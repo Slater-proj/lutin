@@ -32,7 +32,8 @@ SOURCES = ROOT / "src" / "lutin"
 FIXTURE = ROOT / "tests" / "fixtures" / "api_contract.json"
 HANDLER = "Handler"
 METHODS = {"do_GET": "GET", "do_POST": "POST"}
-EVENT = re.compile(r'emit\(\{"type": "([a-z_]+)"')
+# Whitespace and line breaks allowed: `ruff format` may put the dictionary of a long call on its own lines.
+EVENT = re.compile(r'emit\(\s*\{\s*"type":\s*"([a-z_]+)"')
 GATES = {"_configurateur": "configurator", "_configurateur_strict": "configurator_strict"}
 
 
