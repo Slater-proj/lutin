@@ -1,7 +1,8 @@
-"""Détection de la machine : carte graphique et sa mémoire, RAM, processeur, disques.
+"""Machine detection: graphics card and its memory, RAM, processor, disks.
 
-Toutes les lectures du système passent par un `lanceur` (une fonction qui exécute une commande et renvoie sa sortie) : les tests lui donnent des sorties
-enregistrées de vraies machines, sans dépendre du PC qui fait tourner les tests. Rien ici n'écrit sur le disque ni n'ouvre le réseau.
+Every system read goes through a `lanceur` (a function that runs a command and returns its output): tests give it
+recorded outputs of real machines, without depending on the PC running the tests. Nothing here writes to disk or opens
+the network.
 """
 
 import json
@@ -12,6 +13,7 @@ import shutil
 import subprocess
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+
 from .i18n import t as _t
 
 GO = 1024**3
@@ -20,15 +22,18 @@ VENDORS = {"0x10de": "nvidia", "0x1002": "amd", "0x8086": "intel"}
 
 @dataclass
 class Gpu:
+    """A graphics card as detected."""
+
     nom: str
     fabricant: str  # nvidia | amd | intel | apple | inconnu
-    vram_go: float  # mémoire de la carte (mémoire unifiée pour Apple)
-    libre_go: float = 0.0  # 0 = inconnu
-    source: str = ""  # d'où vient le chiffre (utile pour comprendre une erreur de détection)
+    vram_go: float  # card memory (unified memory for Apple)
+    libre_go: float = 0.0  # 0 = unknown
+    source: str = ""  # where the figure comes from (useful to understand a detection error)
 
 
-# Cartes graphiques intégrées au processeur : Ollama ne s'en sert pas (ou mal), et leur « mémoire » n'est qu'une part de la RAM. On les reconnaît à leur nom et on ne s'en sert pas pour choisir
-# les modèles : une machine avec seulement une carte intégrée se choisit comme une machine sans carte (la RAM compte). Une carte déclarée à la main (LUTIN_GPU) est toujours crue.
+# Graphics cards built into the processor: Ollama does not use them (or badly), and their "memory" is only a share of
+# the RAM. They are recognised by their name and are not used to choose models: a machine with only an integrated card
+# is chosen like a machine without a card (the RAM counts). A card declared by hand (LUTIN_GPU) is always believed.
 INTEGRATED = re.compile(
     r"\b(UHD|Iris|HD Graphics|Intel\(R\) Graphics|Arc\(TM\) Graphics|Arc Graphics|Radeon\(TM\) Graphics|Radeon Graphics|Radeon\(TM\) \d{3}M|Radeon \d{3}M|Vega \d+ Graphics|Vega Graphics)",
     re.I,
@@ -36,6 +41,7 @@ INTEGRATED = re.compile(
 
 
 def integrated_is(g):
+    """True if the card is built into the processor (and not declared by hand)."""
     return (
         g.fabricant in ("intel", "amd", "inconnu")
         and not g.source.startswith("déclarée")
@@ -45,6 +51,8 @@ def integrated_is(g):
 
 @dataclass
 class Disk:
+    """A fixed disk with its free and total size."""
+
     racine: str
     libre_go: float
     total_go: float
@@ -52,6 +60,8 @@ class Disk:
 
 @dataclass
 class Profile:
+    """What the machine is: system, processor, RAM, graphics cards, disks."""
+
     systeme: str = ""  # windows | linux | macos
     architecture: str = ""
     cpu: str = ""
@@ -62,23 +72,27 @@ class Profile:
     disques: list = field(default_factory=list)
 
     def gpu_principal(self):
-        """La carte qu'Ollama utilisera le plus probablement : la plus grosse mémoire, NVIDIA d'abord à mémoire égale."""
-        utilisables = [g for g in self.gpus if not integrated_is(g)]
-        if not utilisables:
+        """The card Ollama will most likely use: the largest memory, NVIDIA first at equal memory."""
+        usable = [g for g in self.gpus if not integrated_is(g)]
+        if not usable:
             return None
-        return max(utilisables, key=lambda g: (g.vram_go, g.fabricant == "nvidia"))
+        return max(usable, key=lambda g: (g.vram_go, g.fabricant == "nvidia"))
 
     def gpus_integrees(self):
+        """The graphics cards built into the processor."""
         return [g for g in self.gpus if integrated_is(g)]
 
     def budget_go(self):
-        """Mémoire qu'on accepte de remplir avec un modèle. 85 % de la carte (le bureau en garde un peu) ; sur Mac la mémoire est partagée ; sans carte, la RAM (60 %).
-        LUTIN_BUDGET_GO l'impose (serveur partagé avec d'autres services : « 8 » = au plus 8 Go pour les modèles) ; une limite de mémoire du conteneur est déjà prise en compte dans la RAM."""
-        voulu = impose_budget(os.environ.get("LUTIN_BUDGET_GO", "")) or impose_budget(
-            USER_BUDGET()
-        )  # la variable d'environnement l'emporte sur le réglage
-        if voulu:
-            return voulu
+        """The memory we accept to fill with a model.
+
+        85% of the card (the desktop keeps a little); on a Mac the memory is shared; without a card, the RAM (60%).
+        LUTIN_BUDGET_GO imposes it (server shared with other services: "8" = at most 8 GB for the models); a container
+        memory limit is already taken into account in the RAM.
+        """
+        # The environment variable wins over the setting.
+        wanted = impose_budget(os.environ.get("LUTIN_BUDGET_GO", "")) or impose_budget(USER_BUDGET())
+        if wanted:
+            return wanted
         g = self.gpu_principal()
         if g and g.fabricant == "apple":
             return round(g.vram_go * 0.75, 1)
@@ -87,28 +101,34 @@ class Profile:
         return round(self.ram_go * 0.6, 1)
 
     def budget_impose(self):
-        """La personne a fixé elle-même la mémoire des modèles (LUTIN_BUDGET_GO ou le réglage) : c'est alors un plafond pour tout le modèle, mémoire vive comprise."""
+        """The person fixed the models' memory themselves (LUTIN_BUDGET_GO or the setting).
+
+        It is then a ceiling for the whole model, RAM included.
+        """
         return bool(impose_budget(os.environ.get("LUTIN_BUDGET_GO", "")) or impose_budget(USER_BUDGET()))
 
     def sans_gpu(self):
+        """True if there is no usable graphics card (integrated or too small ones do not count)."""
         g = self.gpu_principal()
         return not (g and (g.fabricant in ("nvidia", "amd", "apple") and g.vram_go >= 3))
 
     def classe(self):
-        b = self.budget_go()
+        """The class of the machine from its budget: sans_gpu, petite, moyenne, grande or tres_grande."""
+        budget = self.budget_go()
         if self.sans_gpu():
             return "sans_gpu"
-        if b < 10:  # cartes de 4 à 11 Go
+        if budget < 10:  # cards of 4 to 11 GB
             return "petite"
-        if b < 18:  # 12 à 20 Go
+        if budget < 18:  # 12 to 20 GB
             return "moyenne"
-        if b < 36:  # 24 à 40 Go
+        if budget < 36:  # 24 to 40 GB
             return "grande"
         return "tres_grande"
 
     def resume(self):
+        """One line describing the machine (processor, RAM, card)."""
         g = self.gpu_principal()
-        carte = (
+        card = (
             _t("{} ({:g} Go)").format(g.nom, g.vram_go)
             if g
             else (
@@ -117,24 +137,26 @@ class Profile:
                 else _t("aucune carte graphique utilisable")
             )
         )
-        return _t("{} · {} Go de RAM · {}").format(self.cpu or _t("processeur inconnu"), round(self.ram_go), carte)
+        return _t("{} · {} Go de RAM · {}").format(self.cpu or _t("processeur inconnu"), round(self.ram_go), card)
 
     def en_dict(self):
+        """The profile as a plain dict."""
         return asdict(self)
 
     @staticmethod
     def depuis_dict(d):
+        """The profile rebuilt from the dict `en_dict` gave."""
         p = Profile(**{k: v for k, v in d.items() if k not in ("gpus", "disques")})
         p.gpus = [Gpu(**g) for g in d.get("gpus", [])]
         p.disques = [Disk(**x) for x in d.get("disques", [])]
         return p
 
 
-# ---------------------------------------------------------------- lecture de commandes
+# ---------------------------------------------------------------- reading commands
 
 
 def launch(commande, delai=8):
-    """Exécute une commande et renvoie sa sortie texte ('' si absente, en erreur ou trop lente)."""
+    """Run a command and return its text output ('' if absent, failing or too slow)."""
     try:
         r = subprocess.run(
             commande,
@@ -150,29 +172,29 @@ def launch(commande, delai=8):
         return ""
 
 
-# ---------------------------------------------------------------- analyse des sorties (fonctions pures, testées sur des enregistrements)
+# ---------------------------------------------------------------- parsing outputs (pure functions, tested on recordings)
 
 
 def parse_nvidia_smi(texte):
-    """`nvidia-smi --query-gpu=name,memory.total,memory.free --format=csv,noheader,nounits` -> liste de Gpu (valeurs en Mo)."""
+    """`nvidia-smi --query-gpu=name,memory.total,memory.free --format=csv,noheader,nounits` -> list of Gpu (MB values)."""
     gpus = []
-    for ligne in (texte or "").splitlines():
-        morceaux = [m.strip() for m in ligne.split(",")]
-        if len(morceaux) < 2:
+    for line in (texte or "").splitlines():
+        parts = [part.strip() for part in line.split(",")]
+        if len(parts) < 2:
             continue
         try:
-            total = float(morceaux[-2] if len(morceaux) >= 3 else morceaux[-1])
-            libre = float(morceaux[-1]) if len(morceaux) >= 3 else 0.0
+            total = float(parts[-2] if len(parts) >= 3 else parts[-1])
+            free = float(parts[-1]) if len(parts) >= 3 else 0.0
         except ValueError:
             continue
-        nom = ", ".join(morceaux[:-2] if len(morceaux) >= 3 else morceaux[:-1]).strip() or "NVIDIA"
-        gpus.append(Gpu(nom, "nvidia", round(total / 1024, 1), round(libre / 1024, 1), "nvidia-smi"))
+        name = ", ".join(parts[:-2] if len(parts) >= 3 else parts[:-1]).strip() or "NVIDIA"
+        gpus.append(Gpu(name, "nvidia", round(total / 1024, 1), round(free / 1024, 1), "nvidia-smi"))
     return gpus
 
 
-def _vendor_from_name(nom):
-    n = nom.lower()
-    for mot, f in (
+def _vendor_from_name(name):
+    lowered = name.lower()
+    for word, vendor in (
         ("nvidia", "nvidia"),
         ("geforce", "nvidia"),
         ("quadro", "nvidia"),
@@ -183,17 +205,17 @@ def _vendor_from_name(nom):
         ("arc", "intel"),
         ("apple", "apple"),
     ):
-        if mot in n:
-            return f
+        if word in lowered:
+            return vendor
     return "inconnu"
 
 
-def _integer_registry(valeur):
-    """Le registre Windows donne la mémoire vidéo soit en entier, soit en liste d'octets (little-endian)."""
-    if isinstance(valeur, int):
-        return valeur
-    if isinstance(valeur, list) and valeur and all(isinstance(x, int) for x in valeur):
-        return int.from_bytes(bytes(x & 255 for x in valeur), "little")
+def _integer_registry(value):
+    """The Windows registry gives video memory either as an integer or as a list of bytes (little-endian)."""
+    if isinstance(value, int):
+        return value
+    if isinstance(value, list) and value and all(isinstance(x, int) for x in value):
+        return int.from_bytes(bytes(x & 255 for x in value), "little")
     return 0
 
 
@@ -207,91 +229,97 @@ SCRIPT_GPU_WINDOWS = (
 
 
 def parse_gpus_windows(texte):
-    """Sortie de SCRIPT_GPU_WINDOWS. Le champ AdapterRAM de WMI plafonne à 4 Go : on préfère la valeur du registre (64 bits) quand elle existe."""
+    """Output of SCRIPT_GPU_WINDOWS.
+
+    WMI's AdapterRAM field caps at 4 GB: the registry value (64 bits) is preferred when it exists.
+    """
     try:
-        donnees = json.loads(texte or "{}")
+        data = json.loads(texte or "{}")
     except ValueError:
         return []
-    if not isinstance(donnees, dict):
+    if not isinstance(data, dict):
         return []
 
-    def liste(x):
+    def as_list(x):
         return x if isinstance(x, list) else ([x] if x else [])
 
-    registre = {}
-    for e in liste(donnees.get("registre")):
-        nom, octets = str(e.get("nom") or "").strip(), _integer_registry(e.get("octets"))
-        if nom and octets:
-            registre[nom] = octets
+    registry = {}
+    for item in as_list(data.get("registre")):
+        name, size = str(item.get("nom") or "").strip(), _integer_registry(item.get("octets"))
+        if name and size:
+            registry[name] = size
     gpus = []
-    for e in liste(donnees.get("wmi")):
-        nom = str(e.get("nom") or "").strip()
-        if not nom or "basic render" in nom.lower() or "remote" in nom.lower() or "virtual" in nom.lower():
+    for item in as_list(data.get("wmi")):
+        name = str(item.get("nom") or "").strip()
+        if not name or "basic render" in name.lower() or "remote" in name.lower() or "virtual" in name.lower():
             continue
-        octets, source = registre.get(nom, 0), "registre"
-        if not octets:
-            octets, source = int(e.get("adapter") or 0), "wmi (plafonné à 4 Go)"
-        gpus.append(Gpu(nom, _vendor_from_name(nom), round(octets / GO, 1), 0.0, source))
+        size, source = registry.get(name, 0), "registre"
+        if not size:
+            size, source = int(item.get("adapter") or 0), "wmi (plafonné à 4 Go)"
+        gpus.append(Gpu(name, _vendor_from_name(name), round(size / GO, 1), 0.0, source))
     return gpus
 
 
 def parse_declared_gpu(texte):
-    """Carte graphique déclarée à la main (variable LUTIN_GPU, utile en conteneur ou quand la détection échoue) : « 24 », « NVIDIA RTX 4090=24 » ou « Radeon RX 7900=20:amd »."""
+    """A graphics card declared by hand (LUTIN_GPU variable, useful in a container or when detection fails).
+
+    Forms: "24", "NVIDIA RTX 4090=24" or "Radeon RX 7900=20:amd".
+    """
     texte = (texte or "").strip()
     if not texte:
         return []
-    nom, _, reste = texte.rpartition("=") if "=" in texte else ("", "", texte)
-    vram, _, fab = reste.partition(":")
+    name, _, rest = texte.rpartition("=") if "=" in texte else ("", "", texte)
+    vram, _, vendor_text = rest.partition(":")
     try:
-        go = float(vram.replace(",", "."))
+        gb = float(vram.replace(",", "."))
     except ValueError:
         return []
-    if not 0.5 <= go <= 1024:
+    if not 0.5 <= gb <= 1024:
         return []
-    nom = nom.strip() or "Carte déclarée"
-    fabricant = (
-        fab.strip().lower()
-        if fab.strip().lower() in ("nvidia", "amd", "intel", "apple")
-        else (_vendor_from_name(nom) if nom != "Carte déclarée" else "nvidia")
+    name = name.strip() or "Carte déclarée"
+    vendor = (
+        vendor_text.strip().lower()
+        if vendor_text.strip().lower() in ("nvidia", "amd", "intel", "apple")
+        else (_vendor_from_name(name) if name != "Carte déclarée" else "nvidia")
     )
-    return [Gpu(nom, "nvidia" if fabricant == "inconnu" else fabricant, round(go, 1), 0.0, "déclarée (LUTIN_GPU)")]
+    return [Gpu(name, "nvidia" if vendor == "inconnu" else vendor, round(gb, 1), 0.0, "déclarée (LUTIN_GPU)")]
 
 
 def read_gpus_linux(racine="/sys/class/drm"):
-    """Cartes AMD/Intel/NVIDIA vues par le noyau (sans outil à installer). La mémoire vient de mem_info_vram_total (AMD)."""
+    """AMD/Intel/NVIDIA cards seen by the kernel (no tool to install). The memory comes from mem_info_vram_total (AMD)."""
     gpus = []
     base = Path(racine)
     if not base.is_dir():
         return gpus
-    for carte in sorted(base.glob("card[0-9]*")):
-        if "-" in carte.name:
+    for card in sorted(base.glob("card[0-9]*")):
+        if "-" in card.name:
             continue
-        dev = carte / "device"
+        device = card / "device"
         try:
-            fabricant = VENDORS.get((dev / "vendor").read_text().strip().lower(), "inconnu")
+            vendor = VENDORS.get((device / "vendor").read_text().strip().lower(), "inconnu")
         except OSError:
             continue
-        octets = 0
+        size = 0
         try:
-            octets = int((dev / "mem_info_vram_total").read_text().strip())
+            size = int((device / "mem_info_vram_total").read_text().strip())
         except (OSError, ValueError):
             pass
-        gpus.append(Gpu(f"Carte {carte.name[4:]} ({fabricant})", fabricant, round(octets / GO, 1), 0.0, "sysfs"))
+        gpus.append(Gpu(f"Carte {card.name[4:]} ({vendor})", vendor, round(size / GO, 1), 0.0, "sysfs"))
     return gpus
 
 
-# ---------------------------------------------------------------- mémoire, processeur, disques
+# ---------------------------------------------------------------- memory, processor, disks
 
 
 def _ram_windows():
     import ctypes
 
-    class Etat(ctypes.Structure):
+    class MemoryStatus(ctypes.Structure):
         _fields_ = [
-            ("longueur", ctypes.c_ulong),
-            ("charge", ctypes.c_ulong),
+            ("length", ctypes.c_ulong),
+            ("load", ctypes.c_ulong),
             ("total", ctypes.c_ulonglong),
-            ("libre", ctypes.c_ulonglong),
+            ("free", ctypes.c_ulonglong),
             ("e1", ctypes.c_ulonglong),
             ("e2", ctypes.c_ulonglong),
             ("e3", ctypes.c_ulonglong),
@@ -299,100 +327,107 @@ def _ram_windows():
             ("e5", ctypes.c_ulonglong),
         ]
 
-    e = Etat()
-    e.longueur = ctypes.sizeof(e)
-    if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(e)):
-        return e.total / GO, e.libre / GO
+    status = MemoryStatus()
+    status.length = ctypes.sizeof(status)
+    if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)):
+        return status.total / GO, status.free / GO
     return 0.0, 0.0
 
 
 def name_cpu_linux(texte):
-    """Le nom du processeur d'après /proc/cpuinfo (« Intel(R) Core(TM) i7-1165G7 »), ou une chaîne vide."""
-    for ligne in (texte or "").splitlines():
-        if ligne.lower().startswith("model name") and ":" in ligne:
-            return " ".join(ligne.split(":", 1)[1].split())
+    """The processor name from /proc/cpuinfo ("Intel(R) Core(TM) i7-1165G7"), or an empty string."""
+    for line in (texte or "").splitlines():
+        if line.lower().startswith("model name") and ":" in line:
+            return " ".join(line.split(":", 1)[1].split())
     return ""
 
 
 def parse_meminfo(texte):
-    """/proc/meminfo -> (total, disponible) en Go."""
-    valeurs = {}
-    for ligne in (texte or "").splitlines():
-        if ":" in ligne:
-            cle, reste = ligne.split(":", 1)
-            morceaux = reste.split()
-            if morceaux and morceaux[0].isdigit():
-                valeurs[cle] = int(morceaux[0]) * 1024
-    return valeurs.get("MemTotal", 0) / GO, valeurs.get("MemAvailable", valeurs.get("MemFree", 0)) / GO
+    """/proc/meminfo -> (total, available) in GB."""
+    values = {}
+    for line in (texte or "").splitlines():
+        if ":" in line:
+            key, rest = line.split(":", 1)
+            parts = rest.split()
+            if parts and parts[0].isdigit():
+                values[key] = int(parts[0]) * 1024
+    return values.get("MemTotal", 0) / GO, values.get("MemAvailable", values.get("MemFree", 0)) / GO
 
 
 def cpus_available(racine="/sys/fs/cgroup"):
-    """Le nombre de processeurs que ce processus peut vraiment utiliser : les cœurs de la machine, sauf si un conteneur a reçu une limite (cpus: '6' dans docker-compose)."""
-    n = os.cpu_count() or 0
+    """The number of processors this process can really use.
+
+    The machine's cores, unless a container was given a limit (cpus: '6' in docker-compose).
+    """
+    count = os.cpu_count() or 0
     try:
-        quota, periode = (
-            (Path(racine) / "cpu.max").read_text().split()[:2]
-        )  # cgroup v2 : « 600000 100000 » = 6 processeurs ; « max 100000 » = pas de limite
-        if quota != "max" and int(periode) > 0:
-            n = min(n, max(1, int(-(-int(quota) // int(periode)))))
-            return n
+        # cgroup v2: "600000 100000" = 6 processors; "max 100000" = no limit.
+        quota, period = (Path(racine) / "cpu.max").read_text().split()[:2]
+        if quota != "max" and int(period) > 0:
+            return min(count, max(1, int(-(-int(quota) // int(period)))))
     except (OSError, ValueError):
         pass
     try:
         quota = int((Path(racine) / "cpu/cpu.cfs_quota_us").read_text().strip())  # cgroup v1
-        periode = int((Path(racine) / "cpu/cpu.cfs_period_us").read_text().strip())
-        if quota > 0 and periode > 0:
-            n = min(n, max(1, int(-(-quota // periode))))
+        period = int((Path(racine) / "cpu/cpu.cfs_period_us").read_text().strip())
+        if quota > 0 and period > 0:
+            count = min(count, max(1, int(-(-quota // period))))
     except (OSError, ValueError):
         pass
-    return n
+    return count
 
 
 def _no_user_budget():
     return ""
 
 
-USER_BUDGET = _no_user_budget  # remplacé par core : le réglage « budget_go » (en Go, 0 = automatique) ; ce module ne lit pas les réglages lui-même
+# Replaced by core: the "budget_go" setting (in GB, 0 = automatic); this module does not read the settings itself.
+USER_BUDGET = _no_user_budget
 
 
 def impose_budget(texte):
-    """Le budget voulu par l'utilisateur (Go), ou 0 s'il n'en a pas donné ou si la valeur est absurde."""
+    """The budget the user wants (GB), or 0 if none was given or the value is absurd."""
     try:
-        v = float(str(texte).replace(",", ".").strip())
+        value = float(str(texte).replace(",", ".").strip())
     except ValueError:
         return 0.0
-    return round(v, 1) if 0.5 <= v <= 4096 else 0.0
+    return round(value, 1) if 0.5 <= value <= 4096 else 0.0
 
 
 def container_limit(racine="/sys/fs/cgroup"):
-    """(limite, utilisé) en Go de la mémoire d'un conteneur à qui on a donné une limite (mem_limit, --memory), ou (0, 0) sans limite : /proc/meminfo montre alors la RAM de la machine hôte, pas ce que le conteneur a le droit d'utiliser."""
+    """(limit, used) in GB of the memory of a container that was given a limit (mem_limit, --memory), else (0, 0).
+
+    Without a limit, /proc/meminfo shows the host machine's RAM, not what the container may use.
+    """
     base = Path(racine)
-    for limite_f, usage_f in (
+    # cgroup v2, then v1.
+    for limit_file, usage_file in (
         ("memory.max", "memory.current"),
         ("memory/memory.limit_in_bytes", "memory/memory.usage_in_bytes"),
-    ):  # cgroup v2, puis v1
+    ):
         try:
-            brut = (base / limite_f).read_text().strip()
-            if not brut.isdigit() or int(brut) >= 1 << 50:  # « max » ou « illimité » (v1 : un nombre énorme)
+            raw = (base / limit_file).read_text().strip()
+            if not raw.isdigit() or int(raw) >= 1 << 50:  # "max" or "unlimited" (v1: a huge number)
                 continue
-            return int(brut) / GO, int((base / usage_f).read_text().strip()) / GO
+            return int(raw) / GO, int((base / usage_file).read_text().strip()) / GO
         except (OSError, ValueError):
             continue
     return 0.0, 0.0
 
 
 def read_ram(systeme, lanceur=launch):
+    """(total, free) RAM in GB on this system; (0, 0) when it cannot be read."""
     if systeme == "windows":
         return _ram_windows()
     if systeme == "linux":
         try:
-            total, dispo = parse_meminfo(Path("/proc/meminfo").read_text())
+            total, available = parse_meminfo(Path("/proc/meminfo").read_text())
         except OSError:
             return 0.0, 0.0
-        limite, utilise = container_limit()
-        if limite and limite < total:  # conteneur limité : c'est cette limite qui compte, pas la RAM de la machine
-            total, dispo = limite, min(dispo, max(0.0, limite - utilise))
-        return total, dispo
+        limit, used = container_limit()
+        if limit and limit < total:  # limited container: that limit counts, not the machine's RAM
+            total, available = limit, min(available, max(0.0, limit - used))
+        return total, available
     if systeme == "macos":
         total = lanceur(["sysctl", "-n", "hw.memsize"]).strip()
         return (int(total) / GO if total.isdigit() else 0.0), 0.0
@@ -400,19 +435,20 @@ def read_ram(systeme, lanceur=launch):
 
 
 def list_disks(systeme):
-    racines = []
+    """The fixed disks of the machine (and, in a container, the volumes), without duplicates."""
+    roots = []
     if systeme == "windows":
         import ctypes
 
-        masque = ctypes.windll.kernel32.GetLogicalDrives()
+        mask = ctypes.windll.kernel32.GetLogicalDrives()
         for i in range(26):
-            lettre = chr(65 + i) + ":\\"
-            if (
-                masque & (1 << i) and ctypes.windll.kernel32.GetDriveTypeW(lettre) == 3
-            ):  # 3 = disque fixe (pas de clé USB, lecteur réseau, CD)
-                racines.append(lettre)
+            letter = chr(65 + i) + ":\\"
+            # 3 = fixed disk (no USB key, network drive, CD).
+            if mask & (1 << i) and ctypes.windll.kernel32.GetDriveTypeW(letter) == 3:
+                roots.append(letter)
     else:
-        racines = ["/", str(Path.home())] + [
+        # In a container, the volumes count.
+        roots = ["/", str(Path.home())] + [
             x
             for x in (
                 os.environ.get("LUTIN_HOME"),
@@ -420,23 +456,26 @@ def list_disks(systeme):
                 os.environ.get("LUTIN_WORKSPACE") or os.environ.get("LUTIN_TRAVAIL"),
             )
             if x and Path(x).exists()
-        ]  # conteneur : les volumes comptent
-    disques, vus = [], set()
-    for r in racines:
+        ]
+    disks, seen = [], set()
+    for root in roots:
         try:
-            u = shutil.disk_usage(r)
+            usage = shutil.disk_usage(root)
         except OSError:
             continue
-        cle = (u.total, u.free)
-        if cle in vus:
+        key = (usage.total, usage.free)
+        if key in seen:
             continue
-        vus.add(cle)
-        disques.append(Disk(r, round(u.free / GO, 1), round(u.total / GO, 1)))
-    return disques
+        seen.add(key)
+        disks.append(Disk(root, round(usage.free / GO, 1), round(usage.total / GO, 1)))
+    return disks
 
 
 def demo_profile():
-    """Une machine fictive (variable LUTIN_DEMO) : les captures d'écran de la documentation ne montrent jamais le matériel ni les chemins de celui qui les prend."""
+    """A fictitious machine (LUTIN_DEMO variable).
+
+    The documentation screenshots never show the hardware or the paths of the person taking them.
+    """
     return Profile(
         systeme="windows",
         architecture="amd64",
@@ -450,24 +489,24 @@ def demo_profile():
 
 
 def detect(lanceur=launch):
-    """Le profil complet de cette machine."""
+    """The full profile of this machine."""
     if os.environ.get("LUTIN_DEMO"):
         return demo_profile()
-    systeme = {"Windows": "windows", "Linux": "linux", "Darwin": "macos"}.get(
+    system = {"Windows": "windows", "Linux": "linux", "Darwin": "macos"}.get(
         platform.system(), platform.system().lower()
     )
     p = Profile(
-        systeme=systeme,
+        systeme=system,
         architecture=platform.machine().lower(),
         cpu=platform.processor() or "",
         coeurs=cpus_available(),
     )
-    if systeme == "linux" and (not p.cpu or p.cpu in ("x86_64", "aarch64")):
+    if system == "linux" and (not p.cpu or p.cpu in ("x86_64", "aarch64")):
         try:
             p.cpu = name_cpu_linux(Path("/proc/cpuinfo").read_text()) or p.cpu
         except OSError:
             pass
-    p.ram_go, p.ram_libre_go = (round(x, 1) for x in read_ram(systeme, lanceur))
+    p.ram_go, p.ram_libre_go = (round(x, 1) for x in read_ram(system, lanceur))
     nvidia = (
         parse_nvidia_smi(
             lanceur(["nvidia-smi", "--query-gpu=name,memory.total,memory.free", "--format=csv,noheader,nounits"])
@@ -475,19 +514,18 @@ def detect(lanceur=launch):
         if shutil.which("nvidia-smi")
         else []
     )
-    autres = []
-    if systeme == "windows":
-        autres = parse_gpus_windows(lanceur(["powershell", "-NoProfile", "-Command", SCRIPT_GPU_WINDOWS], 20))
-        autres = [
-            g for g in autres if not (g.fabricant == "nvidia" and nvidia)
-        ]  # nvidia-smi est plus fiable pour NVIDIA
-    elif systeme == "linux":
-        autres = [g for g in read_gpus_linux() if not (g.fabricant == "nvidia" and nvidia)]
-    elif systeme == "macos" and p.architecture in ("arm64", "aarch64"):
-        autres = [Gpu("Apple Silicon (mémoire partagée)", "apple", round(p.ram_go, 1), 0.0, "mémoire unifiée")]
-    p.gpus = nvidia + autres
-    declare = parse_declared_gpu(os.environ.get("LUTIN_GPU", ""))
-    if declare:
-        p.gpus = declare  # la déclaration de l'utilisateur l'emporte sur la détection
-    p.disques = list_disks(systeme)
+    others = []
+    if system == "windows":
+        others = parse_gpus_windows(lanceur(["powershell", "-NoProfile", "-Command", SCRIPT_GPU_WINDOWS], 20))
+        # nvidia-smi is more reliable for NVIDIA.
+        others = [g for g in others if not (g.fabricant == "nvidia" and nvidia)]
+    elif system == "linux":
+        others = [g for g in read_gpus_linux() if not (g.fabricant == "nvidia" and nvidia)]
+    elif system == "macos" and p.architecture in ("arm64", "aarch64"):
+        others = [Gpu("Apple Silicon (mémoire partagée)", "apple", round(p.ram_go, 1), 0.0, "mémoire unifiée")]
+    p.gpus = nvidia + others
+    declared = parse_declared_gpu(os.environ.get("LUTIN_GPU", ""))
+    if declared:
+        p.gpus = declared  # the user's declaration wins over detection
+    p.disques = list_disks(system)
     return p
