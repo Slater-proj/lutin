@@ -1,17 +1,21 @@
-"""Approval rules for commands (plan step 5, item 5): what decides, before a command is run, whether Lutin refuses it, asks, or runs it without asking.
+"""Approval rules for commands (plan step 5, item 5): decide, before a command runs, whether Lutin refuses it,
+asks, or runs it without asking.
 
 Precedence: **deny > ask > allow**. Four sources, from the strongest:
 
-1. the hardline list (`HARDLINE`): commands that destroy or take over a machine. Never run without a question, whatever the rules and the automatic approvals say,
-   and the answer to that question cannot be remembered;
-2. the rules of the person (`approval_rules.json` in the data folder): `deny`, `ask` or `allow`, written from the Settings screen or by answering « always »;
-3. the rules of the project (`.lutin/approvals.json` in the working folder): they can only `ask` or `deny`. A file of the working folder can be written by the model
-   or come with a cloned repository: it must never be able to grant itself anything;
-4. the answers « for this conversation »: kept in memory, gone when Lutin stops.
+1. the hardline list (`HARDLINE`): commands that destroy or take over a machine. They never run without a question,
+   whatever the rules and the automatic approvals say, and the answer to that question cannot be remembered;
+2. the rules of the person (`approval_rules.json` in the data folder): `deny`, `ask` or `allow`, written from the
+   Settings screen or by answering "always";
+3. the rules of the project (`.lutin/approvals.json` in the working folder): they can only `ask` or `deny`. A file of
+   the working folder can be written by the model or come with a cloned repository: it must never be able to grant
+   itself anything;
+4. the answers "for this conversation": kept in memory, gone when Lutin stops.
 
-A rule names a command exactly, or a beginning followed by ` *` (`git push *`). Commands are compared after their spaces are normalised, without case on Windows.
-The automatic approval of a conversation and the read-only commands recognised by `safe_commands` stay what they are: a rule only adds to them (`allow`) or
-overrides them (`ask`, `deny`)."""
+A rule names a command exactly, or a beginning followed by ` *` (`git push *`). Commands are compared after their
+spaces are normalised, without case on Windows. The automatic approval of a conversation and the read-only commands
+recognised by `safe_commands` stay what they are: a rule only adds to them (`allow`) or overrides them (`ask`, `deny`).
+"""
 
 import json
 import os
@@ -22,24 +26,25 @@ import time
 from pathlib import Path
 
 from . import core as _m
-from . import storage as _storage
+from . import storage
 from .i18n import t as _t
 
 FILE = "approval_rules.json"
 PROJECT_FILE = Path(".lutin") / "approvals.json"
 EFFECTS = ("deny", "ask", "allow")
-_CHAINED = re.compile(
-    r"[\x00-\x08\x0a-\x1f\x7f|&;<>`$]"
-)  # what lets a shell run more than the command a rule names (same set as safe_commands._NEVER)
+# What lets a shell run more than the command a rule names (same set as safe_commands._NEVER).
+_CHAINED = re.compile(r"[\x00-\x08\x0a-\x1f\x7f|&;<>`$]")
 MAX_RULES = 200
 MAX_COMMAND = 300
 
-# What no rule and no automatic approval lets through without a question. Each entry: (pattern, what it is, said to the person).
+# What no rule and no automatic approval lets through without a question.
+# Each entry: (pattern, what it does, said to the person).
 HARDLINE = (
+    # -rf, -fr, -r -f, --recursive --force
     (
         r"\brm\s+(?=(?:-\S+\s+)*-[a-z-]*r)(?=(?:-\S+\s+)*-[a-z-]*f)",
         "deletes folders without asking",
-    ),  # -rf, -fr, -r -f, --recursive --force
+    ),
     (r"\b(?:del|erase)\b[^|&]*\s/[sq]\b", "deletes files in every sub-folder"),
     (r"\b(?:rd|rmdir)\b[^|&]*\s/s\b", "deletes a folder and everything in it"),
     (r"\bremove-item\b[^|;]*-recurse\b", "deletes a folder and everything in it"),
@@ -64,16 +69,20 @@ HARDLINE = (
 _HARDLINE = tuple((re.compile(pattern, re.I), reason) for pattern, reason in HARDLINE)
 
 _LOCK = threading.Lock()
-_CHAT = {}  # conversation id -> set of normalised commands allowed for this conversation
+# conversation id -> set of normalised commands allowed for this conversation
+_CHAT = {}
 
 
 def normalise(command):
+    """The command with its spaces collapsed, lower-cased on Windows (the form used to compare commands)."""
     text = " ".join(str(command or "").split())
     return text.lower() if os.name == "nt" else text
 
 
 def hardline(command):
-    """Why this command is on the hardline list, or '' when it is not. Looked for in the whole text: a dangerous part hidden after `&&` counts."""
+    """Why this command is on the hardline list, or '' when it is not.
+
+    The whole text is searched: a dangerous part hidden after `&&` counts."""
     text = " ".join(str(command or "").split())
     for pattern, reason in _HARDLINE:
         if pattern.search(text):
@@ -82,10 +91,12 @@ def hardline(command):
 
 
 def _path():
+    """The file that holds the rules of the person."""
     return _m.DATA / FILE
 
 
 def _valid(rule, effects=EFFECTS):
+    """True if `rule` is a well-formed rule whose effect is one of `effects`."""
     return (
         isinstance(rule, dict)
         and rule.get("effect") in effects
@@ -95,12 +106,15 @@ def _valid(rule, effects=EFFECTS):
 
 
 def user_rules():
-    stored = _storage.read_json(_path(), [])
+    """The stored rules of the person (invalid entries are dropped)."""
+    stored = storage.read_json(_path(), [])
     return [rule for rule in stored if _valid(rule) and rule.get("id")] if isinstance(stored, list) else []
 
 
 def project_rules(root):
-    """The rules of the working folder. An `allow` there is ignored: the folder cannot grant itself anything. A file that cannot be read gives no rule."""
+    """The rules of the working folder.
+
+    An `allow` there is ignored: the folder cannot grant itself anything. A file that cannot be read gives no rule."""
     try:
         file = Path(root) / PROJECT_FILE
         if not file.is_file() or file.stat().st_size > 200_000:
@@ -122,7 +136,9 @@ def matches(rule_command, command):
 
 
 def decide(command, conversation="", root=None):
-    """(effect, reason): `hardline`, `deny`, `ask`, `allow`, or `none` when no rule speaks (the caller then does what it did before the rules existed)."""
+    """Return (effect, reason): `hardline`, `deny`, `ask`, `allow`, or `none` when no rule speaks.
+
+    With `none`, the caller does what it did before the rules existed."""
     reason = hardline(command)
     if reason:
         return "hardline", reason
@@ -131,7 +147,9 @@ def decide(command, conversation="", root=None):
     for source, rules in (("yours", user_rules()), ("project", project_rules(root) if root else [])):
         for rule in rules:
             if rule["effect"] == "allow" and chained and normalise(rule["command"]).endswith(" *"):
-                continue  # `allow git *` names git, not whatever a shell would run after `&`, `;`, `|`, a redirection or a substitution
+                # `allow git *` names git, not whatever a shell would run after `&`, `;`, `|`, a redirection or a
+                # substitution.
+                continue
             if matches(rule["command"], command):
                 found.setdefault(rule["effect"], source)
     for effect in ("deny", "ask"):
@@ -143,7 +161,9 @@ def decide(command, conversation="", root=None):
 
 
 def add(effect, command):
-    """A rule of the person. An `allow` for a command of the hardline list is refused: it would promise what the list forbids."""
+    """Add a rule of the person and return it.
+
+    An `allow` for a command of the hardline list is refused: it would promise what the list forbids."""
     command = " ".join(str(command or "").split())
     if effect not in EFFECTS or not command or len(command) > MAX_COMMAND:
         raise ValueError(
@@ -165,22 +185,26 @@ def add(effect, command):
         if len(rules) >= MAX_RULES:
             raise ValueError(_t("Déjà {} règles : supprime-en d'abord.").format(MAX_RULES))
         rule = {"id": secrets.token_hex(4), "effect": effect, "command": command, "created": int(time.time())}
-        _storage.write_atomic(_path(), json.dumps(rules + [rule], ensure_ascii=False, indent=1))
+        storage.write_atomic(_path(), json.dumps([*rules, rule], ensure_ascii=False, indent=1))
         return rule
 
 
 def remove(identifier):
+    """Delete the rule of the person with this id; False when there is none."""
     with _LOCK:
         rules = user_rules()
         kept = [rule for rule in rules if rule["id"] != identifier]
         if len(kept) == len(rules):
             return False
-        _storage.write_atomic(_path(), json.dumps(kept, ensure_ascii=False, indent=1))
+        storage.write_atomic(_path(), json.dumps(kept, ensure_ascii=False, indent=1))
         return True
 
 
 def remember(command, scope, conversation=""):
-    """Keeps the « yes » given to a command: `chat` for the rest of this conversation, `always` as a rule of the person. Nothing is kept for a hardline command."""
+    """Keep the "yes" given to a command.
+
+    `chat` keeps it for the rest of this conversation, `always` as a rule of the person. Nothing is kept for a
+    hardline command."""
     if hardline(command):
         return False
     if scope == "always":
@@ -194,5 +218,6 @@ def remember(command, scope, conversation=""):
 
 
 def forget_conversation(conversation):
+    """Drop the answers kept "for this conversation"."""
     with _LOCK:
         _CHAT.pop(conversation, None)
