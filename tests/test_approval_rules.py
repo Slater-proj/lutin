@@ -188,12 +188,12 @@ class CommandTool(Base):
         }
         with (
             mock.patch.object(
-                tools.subprocess,
+                tools.process.subprocess,
                 "Popen",
                 side_effect=lambda *a, **k: ran.append(a) or (_ for _ in ()).throw(OSError("not run in a test")),
             ),
             mock.patch.object(
-                tools.subprocess,
+                tools.process.subprocess,
                 "run",
                 side_effect=lambda *a, **k: ran.append(a) or (_ for _ in ()).throw(OSError("not run in a test")),
             ),

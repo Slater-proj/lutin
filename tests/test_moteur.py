@@ -3829,7 +3829,7 @@ class Assistant(unittest.TestCase):
             lances.append(vrai(*a, **k))
             return lances[-1]
 
-        with mock.patch.object(o.subprocess, "Popen", lancer):
+        with mock.patch.object(o.process.subprocess, "Popen", lancer):
             code, sortie, raison = o.start_process("echo tubes-rendus", True, None)
         self.assertIn(b"tubes-rendus", sortie)
         self.assertEqual([(p.stdout.closed, p.stderr.closed) for p in lances], [(True, True)])

@@ -240,8 +240,8 @@ class ThroughTheTool(unittest.TestCase):
 
     def test_echo_and_file_reads_ask_nothing_and_start_nothing(self):
         started = []
-        real = tools.start_process
-        tools.start_process = lambda *a, **k: started.append(a) or (0, b"", None)
+        real = tools.process.start_process
+        tools.process.start_process = lambda *a, **k: started.append(a) or (0, b"", None)
         try:
             self.assertIn("bonjour", tools.run_tool("echo bonjour", self.ctx))
             if os.name == "nt":
@@ -249,17 +249,19 @@ class ThroughTheTool(unittest.TestCase):
                 self.assertIn("README.md", tools.run_tool("dir", self.ctx))
                 self.assertEqual(started, [], "echo, dir and type are answered by Lutin: no process, no cmd.exe")
         finally:
-            tools.start_process = real
+            tools.process.start_process = real
         self.assertEqual(self.asked, [])
 
     def test_a_safe_program_is_started_from_an_argument_list(self):
         seen = []
-        real = tools.start_process
-        tools.start_process = lambda cmd, shell, cwd, *a, **k: seen.append((cmd, shell, cwd)) or (0, b"ok", None)
+        real = tools.process.start_process
+        tools.process.start_process = lambda cmd, shell, cwd, *a, **k: (
+            seen.append((cmd, shell, cwd)) or (0, b"ok", None)
+        )
         try:
             tools.run_tool("git status --short", self.ctx)
         finally:
-            tools.start_process = real
+            tools.process.start_process = real
         self.assertEqual(
             seen, [(list(GIT) + ["status", "--short"], False, str(A.ROOT))], "a list of arguments and shell=False"
         )
