@@ -1,7 +1,7 @@
-"""Le catalogue de modèles : un fichier de données (jamais du code), validé avant usage.
+"""The model catalogue: a data file (never code), validated before use.
 
-Ordre de lecture : copie récupérée en ligne (cache) si elle est valide et plus récente, sinon copie livrée avec l'application. Un catalogue abîmé
-ou incohérent est ignoré, jamais appliqué à moitié.
+Reading order: the copy fetched online (cache) if it is valid and newer, otherwise the copy shipped with the
+application. A damaged or inconsistent catalogue is ignored, never applied by halves.
 """
 
 import json
@@ -21,26 +21,26 @@ SHIPPED_FILE = Path(__file__).resolve().parent / "data" / "modeles.json"
 
 
 class CatalogError(ValueError):
-    pass
+    """The catalogue is empty, malformed or inconsistent."""
 
 
 def validate(catalogue):
-    """Lève ErreurCatalogue au premier défaut ; renvoie le catalogue sinon."""
+    """Raise CatalogError at the first defect; return the catalogue otherwise."""
     if not isinstance(catalogue, dict) or not isinstance(catalogue.get("modeles"), list) or not catalogue["modeles"]:
         raise CatalogError("catalogue vide ou mal formé")
     if not isinstance(catalogue.get("version"), int):
         raise CatalogError("numéro de version manquant")
-    vus = set()
+    seen = set()
     for m in catalogue["modeles"]:
         if not isinstance(m, dict):
             raise CatalogError("entrée de modèle invalide")
-        for cle in REQUIRED:
-            if cle not in m:
-                raise CatalogError("{} : champ « {} » manquant".format(m.get("id", "?"), cle))
+        for key in REQUIRED:
+            if key not in m:
+                raise CatalogError("{} : champ « {} » manquant".format(m.get("id", "?"), key))
         ident = m["id"]
-        if not isinstance(ident, str) or not ident.strip() or ident in vus:
+        if not isinstance(ident, str) or not ident.strip() or ident in seen:
             raise CatalogError(f"identifiant vide ou en double : {ident!r}")
-        vus.add(ident)
+        seen.add(ident)
         if not (isinstance(m["go"], (int, float)) and 0 < m["go"] < 2000):
             raise CatalogError(f"{ident} : taille incohérente")
         if not isinstance(m["capacites"], list) or not set(m["capacites"]) <= CAPABILITIES:
@@ -63,17 +63,18 @@ def validate(catalogue):
 
 
 def load(cache=None, fichier=SHIPPED_FILE):
-    """Catalogue à utiliser. `cache` : chemin d'une copie récupérée en ligne (facultatif)."""
-    livre = validate(json.loads(Path(fichier).read_text(encoding="utf-8")))
+    """The catalogue to use. `cache`: path of a copy fetched online (optional)."""
+    shipped = validate(json.loads(Path(fichier).read_text(encoding="utf-8")))
     if cache and Path(cache).is_file():
         try:
-            distant = validate(json.loads(Path(cache).read_text(encoding="utf-8")))
-            if (distant["version"], distant.get("date", "")) > (livre["version"], livre.get("date", "")):
-                return distant
+            remote = validate(json.loads(Path(cache).read_text(encoding="utf-8")))
+            if (remote["version"], remote.get("date", "")) > (shipped["version"], shipped.get("date", "")):
+                return remote
         except (OSError, ValueError):
-            pass  # cache abîmé : on garde la copie livrée
-    return livre
+            pass  # damaged cache: keep the shipped copy
+    return shipped
 
 
 def by_id(catalogue):
+    """The catalogue's models indexed by their id."""
     return {m["id"]: m for m in catalogue["modeles"]}

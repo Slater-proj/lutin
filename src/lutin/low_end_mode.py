@@ -1,28 +1,36 @@
-"""Le mode « petite machine » : des réglages adaptés à une machine sans carte graphique ou à peu de mémoire, proposés d'un clic (jamais imposés).
+"""The "small machine" mode: settings suited to a machine without a graphics card or with little memory, offered in one
+click (never imposed).
 
-Sur processeur, relire une grande fenêtre de contexte à chaque réponse prend des minutes, et la réflexion d'un modèle ajoute des centaines de mots avant chaque réponse : les deux réglages par défaut,
-pensés pour une carte graphique, rendent une petite machine lente sans que rien ne dise pourquoi. Ce module compare les réglages actuels à ce qui convient à la machine et propose de les changer."""
+On a processor, rereading a large context window for every answer takes minutes, and a model's reasoning adds hundreds
+of words before each answer: the two default settings, designed for a graphics card, make a small machine slow without
+anything saying why. This module compares the current settings with what suits the machine and proposes to change them.
+"""
 
 from .i18n import t as _t
 
-SMALL_MACHINE_CTX = 12288  # jetons : assez pour une conversation de travail, sans que chaque réponse relise des dizaines de milliers de jetons
-SMALL_BUDGET_GB = 10  # en dessous, même avec une carte, la place pour le contexte est comptée
+# Tokens: enough for a working conversation, without each answer rereading tens of thousands of tokens.
+SMALL_MACHINE_CTX = 12288
+# Below this, even with a card, the room for context is counted.
+SMALL_BUDGET_GB = 10
 
 
 def is_small(profil):
-    """Vrai pour une machine sans carte graphique utilisable, ou dont la mémoire utilisable est petite."""
+    """True for a machine without a usable graphics card, or whose usable memory is small."""
     if profil is None:
         return False
     return bool(profil.sans_gpu() or profil.budget_go() <= SMALL_BUDGET_GB)
 
 
 def advice(profil, reglages):
-    """La liste des changements conseillés : [{cle, actuel, conseille, texte}]. Vide si la machine n'est pas « petite » ou si les réglages conviennent déjà."""
+    """The list of advised changes: [{cle, actuel, conseille, texte}].
+
+    Empty if the machine is not "small" or the settings already suit it.
+    """
     if not is_small(profil):
         return []
-    liste = []
+    changes = []
     if int(reglages.get("num_ctx") or 0) > SMALL_MACHINE_CTX:
-        liste.append(
+        changes.append(
             {
                 "cle": "num_ctx",
                 "actuel": int(reglages["num_ctx"]),
@@ -33,7 +41,7 @@ def advice(profil, reglages):
             }
         )
     if reglages.get("reflexion"):
-        liste.append(
+        changes.append(
             {
                 "cle": "reflexion",
                 "actuel": True,
@@ -43,9 +51,9 @@ def advice(profil, reglages):
                 ),
             }
         )
-    return liste
+    return changes
 
 
 def apply(profil, reglages):
-    """Les réglages à enregistrer pour suivre les conseils (dictionnaire vide s'il n'y a rien à changer)."""
+    """The settings to save to follow the advice (an empty dict when there is nothing to change)."""
     return {c["cle"]: c["conseille"] for c in advice(profil, reglages)}

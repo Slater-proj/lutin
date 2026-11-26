@@ -1,8 +1,9 @@
-"""Choix des modèles selon la machine. Fonctions pures : mêmes entrées, mêmes sorties, testables sans matériel.
+"""Choice of models according to the machine. Pure functions: same inputs, same outputs, testable without hardware.
 
-Principe : pour chaque rôle, le modèle le mieux noté qui TIENT dans la mémoire disponible (poids + mémoire de contexte). Un modèle « à experts » (peu de
-paramètres actifs) peut garder une partie de ses experts en mémoire vive, si le moteur sait le faire : ce qui travaille à chaque mot (attention, poids
-partagés) et la conversation restent sur la carte, les experts qui n'y tiennent pas attendent en mémoire vive. On le signale (« partiel »).
+Principle: for each role, the best-rated model that FITS in the available memory (weights + context memory). An
+"expert" model (few active parameters) can keep part of its experts in RAM, if the engine can do that: what works on
+every word (attention, shared weights) and the conversation stay on the card, the experts that do not fit wait in RAM.
+This is flagged ("partiel").
 """
 
 from dataclasses import dataclass
@@ -10,15 +11,22 @@ from dataclasses import dataclass
 from .model_catalog import ROLES
 
 CTX_PLAFOND, CTX_PLANCHER = 32768, 8192
-COMFORT_CTX = 16384  # en dessous, une conversation est « juste » (model_fit) : un modèle à experts préfère alors garder des experts en mémoire vive
-MARGIN_GB = 0.5  # tampon de calcul d'Ollama
-SCORE_THRESHOLD = 5  # en dessous, un modèle n'est pas proposé pour ce rôle
-SMALL_GB = 5.0  # « Rapide » est coché par défaut seulement s'il pèse peu
-RAM_RESERVE_GB = 2.0  # mémoire vive libre laissée au système et à Lutin quand des experts y attendent
+# Below this, a conversation is "juste" (model_fit): an expert model then prefers to keep experts in RAM.
+COMFORT_CTX = 16384
+# Ollama's compute buffer.
+MARGIN_GB = 0.5
+# Below this, a model is not offered for the role.
+SCORE_THRESHOLD = 5
+# "Rapide" is ticked by default only if it is light.
+SMALL_GB = 5.0
+# Free RAM left to the system and to Lutin when experts wait there.
+RAM_RESERVE_GB = 2.0
 
 
 @dataclass
 class Choice:
+    """A model picked for a role, with the context it can hold and where it fits (gpu, partiel or cpu)."""
+
     modele: dict
     num_ctx: int
     memoire_go: float
@@ -31,96 +39,115 @@ class Choice:
 
 
 def required_memory_gb(modele, num_ctx, cache_compresse=True):
-    """Poids + mémoire de contexte (divisée par 2 si le cache est compressé en q8, réglage par défaut de Lutin) + marge."""
-    contexte = modele["kv_mo_1k"] * (num_ctx / 1000) / 1024 * (0.5 if cache_compresse else 1.0)
-    return modele["go"] + contexte + MARGIN_GB
+    """Weights + context memory + margin.
+
+    The context memory is halved if the cache is compressed to q8, Lutin's default setting.
+    """
+    context = modele["kv_mo_1k"] * (num_ctx / 1000) / 1024 * (0.5 if cache_compresse else 1.0)
+    return modele["go"] + context + MARGIN_GB
 
 
 def expert_share(modele):
-    """La part des poids d'un modèle « à experts » qui sont des experts (0 pour un modèle dense, ou dont les experts actifs sont plus d'un tiers).
-    Estimée par 1 − actifs / total : la part réelle, lue dans les fichiers GGUF de sept modèles du registre d'Ollama, est un peu plus grande
-    (0,92 à 0,97, docs/modernization/LARGE_MODELS.md) : l'estimation laisse un peu plus sur la carte qu'il n'en faut, jamais moins."""
-    params, actifs = modele.get("params_b") or 0, modele.get("actifs_b") or 0
-    if params <= 0 or actifs <= 0 or actifs * 3 > params:
+    """The share of an "expert" model's weights that are experts (0 for a dense model, or one whose active experts
+    are more than a third).
+
+    Estimated as 1 - active / total: the real share, read in the GGUF files of seven models of Ollama's registry, is a
+    little larger (0.92 to 0.97, docs/modernization/LARGE_MODELS.md): the estimate leaves a little more on the card than
+    needed, never less.
+    """
+    params, active = modele.get("params_b") or 0, modele.get("actifs_b") or 0
+    if params <= 0 or active <= 0 or active * 3 > params:
         return 0.0
-    return 1 - actifs / params
+    return 1 - active / params
 
 
 def ram_for_experts(profil):
-    """La mémoire vive libre où des experts peuvent attendre sur cette machine : la mesurée (la moitié de la mémoire si la mesure manque), et aucune quand
-    la personne a fixé elle-même la mémoire des modèles : ce chiffre est alors un plafond pour tout le modèle (machine partagée avec d'autres services)."""
-    impose = getattr(profil, "budget_impose", None)
-    if callable(impose) and impose():
+    """The free RAM where experts can wait on this machine.
+
+    The measured one (half of the memory if the measure is missing), and none when the person fixed the models' memory
+    themselves: that figure is then a ceiling for the whole model (machine shared with other services).
+    """
+    imposed = getattr(profil, "budget_impose", None)
+    if callable(imposed) and imposed():
         return 0.0
     return profil.ram_libre_go or profil.ram_go * 0.5
 
 
 def experts_split(modele, num_ctx, budget_go, ram_libre_go):
-    """Pour un modèle à experts qui ne tient pas sur la carte : (mémoire nécessaire, Go sur la carte, Go en mémoire vive) si ça tient, sinon None.
-    La carte garde ce qui n'est pas un expert, la conversation et la marge, puis se remplit d'experts jusqu'à son budget ; le reste des experts va en mémoire vive,
-    qui doit en garder RAM_RESERVE_GB de libres. `ram_libre_go` : la mémoire vive libre mesurée sur la machine."""
-    part = expert_share(modele)
-    if not part:
+    """For an expert model that does not fit on the card: (memory needed, GB on the card, GB in RAM) if it fits, else None.
+
+    The card keeps what is not an expert, the conversation and the margin, then fills with experts up to its budget; the
+    rest of the experts go to RAM, which must keep RAM_RESERVE_GB free. `ram_libre_go`: the free RAM measured on the
+    machine.
+    """
+    share = expert_share(modele)
+    if not share:
         return None
-    besoin = required_memory_gb(modele, num_ctx)
-    socle = besoin - modele["go"] * part  # tout sauf les experts : il faut que ce soit sur la carte
-    en_ram = max(0.0, besoin - budget_go)
-    if socle > budget_go or en_ram > max(0.0, ram_libre_go - RAM_RESERVE_GB):
+    needed = required_memory_gb(modele, num_ctx)
+    base = needed - modele["go"] * share  # everything except the experts: it must be on the card
+    in_ram = max(0.0, needed - budget_go)
+    if base > budget_go or in_ram > max(0.0, ram_libre_go - RAM_RESERVE_GB):
         return None
-    return besoin, besoin - en_ram, en_ram
+    return needed, needed - in_ram, in_ram
 
 
 def best_context(modele, budget_go, ram_libre_go=0.0, experts_en_ram=True):
-    """(num_ctx, mémoire nécessaire, 'gpu'|'partiel') du plus grand contexte qui tient, ou None. `experts_en_ram` : le moteur sait garder les experts d'un
-    modèle à experts en mémoire vive (aptitude `experts_in_ram`) ; sinon un modèle qui ne tient pas sur la carte ne tient pas."""
-    plafond = min(CTX_PLAFOND, modele["ctx_max"])
-    sur_la_carte = None
-    ctx = plafond
-    while ctx >= min(CTX_PLANCHER, plafond):
-        besoin = required_memory_gb(modele, ctx)
-        if besoin <= budget_go:
-            sur_la_carte = ctx, besoin, "gpu"
+    """(num_ctx, memory needed, 'gpu'|'partiel') of the largest context that fits, or None.
+
+    `experts_en_ram`: the engine can keep the experts of an expert model in RAM (`experts_in_ram` ability); otherwise a
+    model that does not fit on the card does not fit.
+    """
+    ceiling = min(CTX_PLAFOND, modele["ctx_max"])
+    on_card = None
+    ctx = ceiling
+    while ctx >= min(CTX_PLANCHER, ceiling):
+        needed = required_memory_gb(modele, ctx)
+        if needed <= budget_go:
+            on_card = ctx, needed, "gpu"
             break
         ctx //= 2
-    if sur_la_carte is not None and (sur_la_carte[0] >= COMFORT_CTX or not experts_en_ram or not expert_share(modele)):
-        return sur_la_carte
+    if on_card is not None and (on_card[0] >= COMFORT_CTX or not experts_en_ram or not expert_share(modele)):
+        return on_card
     if not experts_en_ram:
         return None
-    # La conversation prend de la place sur la carte, qui pousse des experts en mémoire vive : la plus longue qui tient encore. Un modèle à experts qui ne
-    # tiendrait sur la carte qu'avec une courte conversation y gagne : quelques experts en mémoire vive coûtent peu, une conversation de 8 192 jetons beaucoup.
-    plancher = COMFORT_CTX if sur_la_carte is not None else min(CTX_PLANCHER, plafond)
-    ctx = plafond
-    while ctx >= plancher:
-        place = experts_split(modele, ctx, budget_go, ram_libre_go)
-        if place is not None:
-            return ctx, place[0], "partiel"
+    # The conversation takes room on the card, which pushes experts into RAM: the longest one that still fits. An expert
+    # model that would fit on the card only with a short conversation gains here: a few experts in RAM cost little, a
+    # conversation of 8,192 tokens costs a lot.
+    floor = COMFORT_CTX if on_card is not None else min(CTX_PLANCHER, ceiling)
+    ctx = ceiling
+    while ctx >= floor:
+        split = experts_split(modele, ctx, budget_go, ram_libre_go)
+        if split is not None:
+            return ctx, split[0], "partiel"
         ctx //= 2
-    return sur_la_carte
+    return on_card
 
 
-def _score(modele, role, tient, budget_go):
-    note = modele["notes"].get(role, 0)
-    s = note * 10
-    taille = modele["go"]
-    s += (
-        -taille * 0.2 if role == "rapide" else taille * 0.1
-    )  # rapide : le plus léger à note égale ; les autres : le plus gros qui tient
-    if tient == "partiel":
-        s -= 15
-    if role == "rapide" and modele["actifs_b"] < modele["params_b"] / 3:
-        s += 3  # un modèle à experts répond vite
-    return s
+def _score(model, role, fits, budget_go):
+    rating = model["notes"].get(role, 0)
+    score = rating * 10
+    size = model["go"]
+    # Fast: the lightest at equal rating; the others: the biggest that fits.
+    score += -size * 0.2 if role == "rapide" else size * 0.1
+    if fits == "partiel":
+        score -= 15
+    if role == "rapide" and model["actifs_b"] < model["params_b"] / 3:
+        score += 3  # an expert model answers fast
+    return score
 
 
 def choose(profil, catalogue, experts_en_ram=True):
-    """{rôle: Choix ou None}. Les modèles marqués « avancés » (sans filtre) ne sont JAMAIS choisis automatiquement : ils se choisissent à la main (voir `lister`).
-    `experts_en_ram` : le moteur sait garder des experts en mémoire vive (voir best_context)."""
+    """{role: Choice or None}.
+
+    Models marked "advanced" (unfiltered) are NEVER chosen automatically: they are picked by hand (see `list_models`).
+    `experts_en_ram`: the engine can keep experts in RAM (see best_context).
+    """
     budget = profil.budget_go()
     cpu = profil.sans_gpu()
-    ram_libre = ram_for_experts(profil)
-    resultat = {}
+    free_ram = ram_for_experts(profil)
+    result = {}
     for role in ROLES:
-        meilleur, meilleur_score = None, None
+        best, best_score = None, None
         for m in catalogue["modeles"]:
             if m.get("avance"):
                 continue
@@ -128,56 +155,62 @@ def choose(profil, catalogue, experts_en_ram=True):
                 continue
             if role == "vision" and "vision" not in m["capacites"]:
                 continue
-            place = best_context(m, budget, ram_libre, experts_en_ram=experts_en_ram and not cpu)
-            if place is None:
+            fit = best_context(m, budget, free_ram, experts_en_ram=experts_en_ram and not cpu)
+            if fit is None:
                 continue
-            ctx, besoin, tient = place
+            ctx, needed, fits = fit
             if cpu:
-                tient = "cpu"
-            sc = _score(m, role, tient, budget)
-            if meilleur_score is None or sc > meilleur_score:
-                meilleur, meilleur_score = Choice(m, ctx, round(besoin, 1), tient, role), sc
-        resultat[role] = meilleur
-    return resultat
+                fits = "cpu"
+            score = _score(m, role, fits, budget)
+            if best_score is None or score > best_score:
+                best, best_score = Choice(m, ctx, round(needed, 1), fits, role), score
+        result[role] = best
+    return result
 
 
 def default_choice(choix):
-    """Rôles cochés au départ : Polyvalent, plus Rapide s'il est différent et léger. Les autres se choisissent à la main (un modèle = plusieurs Go)."""
-    coches = []
+    """The roles ticked at the start: Polyvalent, plus Rapide if it is different and light.
+
+    The others are picked by hand (a model is several GB).
+    """
+    ticked = []
     if choix.get("polyvalent"):
-        coches.append("polyvalent")
-    r = choix.get("rapide")
-    if r and (not choix.get("polyvalent") or r.id != choix["polyvalent"].id) and r.modele["go"] <= SMALL_GB:
-        coches.append("rapide")
-    return coches
+        ticked.append("polyvalent")
+    fast = choix.get("rapide")
+    if fast and (not choix.get("polyvalent") or fast.id != choix["polyvalent"].id) and fast.modele["go"] <= SMALL_GB:
+        ticked.append("rapide")
+    return ticked
 
 
 def to_download(choix, roles, deja_installes=()):
-    """(liste de modèles distincts, total en Go) pour les rôles demandés, sans recompter ce qui est déjà là."""
-    vus, liste, total = set(), [], 0.0
+    """(list of distinct models, total in GB) for the requested roles, without counting again what is already there."""
+    seen, models, total = set(), [], 0.0
     for role in roles:
-        c = choix.get(role)
-        if c and c.id not in vus and c.id not in deja_installes:
-            vus.add(c.id)
-            liste.append(c)
-            total += c.modele["go"]
-    return liste, round(total, 1)
+        choice = choix.get(role)
+        if choice and choice.id not in seen and choice.id not in deja_installes:
+            seen.add(choice.id)
+            models.append(choice)
+            total += choice.modele["go"]
+    return models, round(total, 1)
 
 
 def list_models(profil, catalogue, avance=False, experts_en_ram=True):
-    """Tous les modèles du catalogue avec ce qu'il en est pour cette machine (liste « Autres modèles »). Les avancés n'y figurent que si l'utilisateur a ouvert l'option."""
+    """Every catalogue model with how it stands on this machine (the "Other models" list).
+
+    Advanced ones appear only if the user opened the option.
+    """
     budget, cpu = profil.budget_go(), profil.sans_gpu()
-    ram_libre = ram_for_experts(profil)
-    sortie = []
+    free_ram = ram_for_experts(profil)
+    result = []
     for m in catalogue["modeles"]:
         if m.get("avance") and not avance:
             continue
-        place = best_context(m, budget, ram_libre, experts_en_ram=experts_en_ram and not cpu)
-        sortie.append(
+        fit = best_context(m, budget, free_ram, experts_en_ram=experts_en_ram and not cpu)
+        result.append(
             {
                 "modele": m,
-                "tient": None if place is None else ("cpu" if cpu else place[2]),
-                "memoire_go": None if place is None else round(place[1], 1),
+                "tient": None if fit is None else ("cpu" if cpu else fit[2]),
+                "memoire_go": None if fit is None else round(fit[1], 1),
             }
         )
-    return sorted(sortie, key=lambda x: (x["tient"] is None, -x["modele"]["go"]))
+    return sorted(result, key=lambda entry: (entry["tient"] is None, -entry["modele"]["go"]))
