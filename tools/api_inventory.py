@@ -146,7 +146,7 @@ def inventory(server=SERVER, sources=SOURCES):
         else:
             result["helpers"][function.name] = entry
     events = set()
-    for source in sorted(Path(sources).glob("*.py")):
+    for source in sorted(Path(sources).rglob("*.py")):  # packages too (api_v1, agent… are packages)
         events.update(EVENT.findall(source.read_text(encoding="utf-8")))
     result["dynamic"] = sorted(dynamic)
     result["events"] = sorted(events)
