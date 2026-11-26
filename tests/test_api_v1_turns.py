@@ -308,7 +308,7 @@ class Table(unittest.TestCase):
     @staticmethod
     def emitted():
         found = []
-        for file in sorted(SOURCE.glob("*.py")):
+        for file in sorted(SOURCE.rglob("*.py")):  # packages too (agent is a package)
             for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
                 if isinstance(node, ast.Dict):
                     keys = [key.value if isinstance(key, ast.Constant) else None for key in node.keys]

@@ -225,7 +225,7 @@ class Completude(unittest.TestCase):
 
     def textes_enveloppes(self):
         sortie = []
-        for f in sorted(SRC.glob("*.py")):
+        for f in sorted(SRC.rglob("*.py")):  # packages too (agent is a package)
             arbre = ast.parse(f.read_text(encoding="utf-8"))
             for n in ast.walk(arbre):
                 if (
