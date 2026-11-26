@@ -56,7 +56,7 @@ class InUse(unittest.TestCase):
         for patch in (
             mock.patch.object(agent, "local_engine", lambda r=None: engines.ENGINES[identifier]),
             mock.patch.object(model_fit, "ready_profile", lambda *a: None),
-            mock.patch.object(model_sources._offline, "is_active", lambda *a, **k: False),
+            mock.patch.object(model_sources.offline, "is_active", lambda *a, **k: False),
             mock.patch.dict(engines.CONTEXT, hors_ligne=lambda: False),
         ):
             patch.start()
@@ -66,7 +66,7 @@ class InUse(unittest.TestCase):
 class Entries(unittest.TestCase):
     def test_a_model_is_downloaded_unless_something_says_why_not(self):
         with (
-            mock.patch.object(model_sources._offline, "is_active", lambda *a, **k: False),
+            mock.patch.object(model_sources.offline, "is_active", lambda *a, **k: False),
             mock.patch.dict(engines.CONTEXT, hors_ligne=lambda: False),
         ):
             self.assertEqual(model_sources.download_state(GOOD), {"possible": True, "reason": ""})
@@ -320,7 +320,7 @@ class LlamaCpp(InUse):
         asked = []
         with (
             mock.patch.object(engines.ENGINES["llamacpp"], "chercher_modeles", lambda words: asked.append(words) or []),
-            mock.patch.object(model_sources._offline, "is_active", lambda *a, **k: True),
+            mock.patch.object(model_sources.offline, "is_active", lambda *a, **k: True),
             mock.patch.dict(engines.CONTEXT, hors_ligne=lambda: True),
             mock.patch.object(api_v1._offline, "is_active", return_value=True),
         ):

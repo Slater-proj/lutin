@@ -1,39 +1,45 @@
 """The models of an engine, the same way for every engine (ADR 0020, stage 2).
 
-Each engine has one *model source* with the same six operations: `installed`, `recommended`, `search`, `variants`, `download`, `remove` (and `check`, the
-newer versions and the new models of the servers Lutin manages, asked on demand). They answer with
-the same entry whatever the engine, so that one page can show them (stage 3) and one family of routes can serve them (`/engines/{id}/models*`).
-The code that knows how an engine finds and fetches its models stays where it was (`model_catalog` and the library of ollama.com for Ollama, the search
-of Hugging Face in `llamacpp_engine`, `managed_models` for ExLlamaV3, LM Studio and Colibri); a source only puts it behind one shape.
+Each engine has one *model source* with the same six operations: `installed`, `recommended`, `search`, `variants`,
+`download`, `remove` (and `check`, the newer versions and the new models of the servers Lutin manages, asked on
+demand). They answer with the same entry whatever the engine, so that one page can show them (stage 3) and one family
+of routes can serve them (`/engines/{id}/models*`).
+The code that knows how an engine finds and fetches its models stays where it was (`model_catalog` and the library of
+ollama.com for Ollama, the search of Hugging Face in `llamacpp_engine`, `managed_models` for ExLlamaV3, LM Studio and
+Colibri); a source only puts it behind one shape.
 
-An entry: `{id, name, revision, size_gb, approximate, fit, installed, in_use, summary, download, has_variants, incomplete, removable}`. `id` is the name to give to « Download »
-(an Ollama tag, a repository of Hugging Face, the id of a model of Colibri); `revision` is the quantisation or the file to take with it, empty when
-there is none to choose; `fit` is `{level, text}` for THIS machine; `download` is `{possible, reason}`: every entry either can be downloaded or says
-why not (too big, offline, a format this engine cannot read), never a silent absence of the button. `incomplete` is a download that stopped halfway;
-`removable` says whether Lutin may delete an installed model (not one it did not put there, nor the models of a server reached by its address).
+An entry: `{id, name, revision, size_gb, approximate, fit, installed, in_use, summary, download, has_variants,
+incomplete, removable}`. `id` is the name to give to « Download » (an Ollama tag, a repository of Hugging Face, the id
+of a model of Colibri); `revision` is the quantisation or the file to take with it, empty when there is none to choose;
+`fit` is `{level, text}` for THIS machine; `download` is `{possible, reason}`: every entry either can be downloaded or
+says why not (too big, offline, a format this engine cannot read), never a silent absence of the button. `incomplete`
+is a download that stopped halfway; `removable` says whether Lutin may delete an installed model (not one it did not
+put there, nor the models of a server reached by its address).
 
-Every source raises `NotChosen` for what only the engine in use can do, `ValueError` with a message for the person when its catalogue cannot be read
-or when it does not do what is asked.
+Every source raises `NotChosen` for what only the engine in use can do, `ValueError` with a message for the person when
+its catalogue cannot be read or when it does not do what is asked.
 """
 
 from . import core as _m
-from . import engine_capabilities as _capabilities
-from . import engines as _engines
-from . import model_fit as _fit
-from . import offline as _offline
+from . import engine_capabilities
+from . import engines
+from . import model_fit
+from . import offline
 from .i18n import t as _t
 from .managed_models import NotChosen  # one error for « not the engine in use », whoever raises it
 
 FIT_LEVELS = {"ideal": "comfortable", "bien": "good", "limite": "tight", "trop_gros": "too_big"}
+# The orders of a search, as the page names them -> as managed_models names them.
 ORDERS = {
     "recent": "recent",
     "popular": "populaire",
-}  # the orders of a search, as the page names them -> as managed_models names them
+}
+# What a model can do, as the page names it -> as the catalogue does.
 CAPABILITIES = {
     "tools": "outils",
     "vision": "vision",
     "thinking": "reflexion",
-}  # what a model can do, as the page names it -> as the catalogue does
+}
 RECOMMENDED = 5
 
 
@@ -42,29 +48,37 @@ class Unsupported(ValueError):
 
 
 def fit_view(fit):
+    """The verdict of the judge (`{niveau, texte}`) in the shape of the entries (`{level, text}`), or None."""
     return None if not fit else {"level": FIT_LEVELS.get(fit["niveau"], fit["niveau"]), "text": fit["texte"]}
 
 
 def download_state(fit, can=None, installed=False):
-    """`{possible, reason}`: a model can be downloaded unless it is already here, the engine cannot take it, the network is off, or it does not fit."""
+    """`{possible, reason}`: a model can be downloaded.
+
+    Unless it is already here, the engine cannot take it, the network is off, or it does not fit.
+    """
     if installed:
         return {"possible": False, "reason": _t("Déjà installé.")}
     if can is not None and not can.get("possible"):
         return {"possible": False, "reason": can.get("raison") or _t("Ce moteur ne télécharge pas de modèle.")}
-    if _offline.is_active() or _engines.CONTEXT["hors_ligne"]():
+    if offline.is_active() or engines.CONTEXT["hors_ligne"]():
         return {"possible": False, "reason": _t("Mode hors ligne : aucun téléchargement.")}
     if fit and fit.get("niveau") == "trop_gros":
         return {"possible": False, "reason": fit["texte"]}
     return {"possible": True, "reason": ""}
 
 
-# The roles of the catalogue under their v1 names, and the rating from which a role is a strength of the model (as the old catalogue tab said them)
+# The roles of the catalogue under their v1 names, and the rating from which a role is a strength of the model (as the
+# old catalogue tab said them).
 ROLES_V1 = {"polyvalent": "general", "rapide": "fast", "creatif": "creative", "code": "code", "vision": "images"}
 STRONG = 7
 
 
 def strengths_of(model):
-    """The roles a model of the catalogue is good at, the best first: `["code", "general"]`. Empty for a model the catalogue does not rate."""
+    """The roles a model of the catalogue is good at, the best first: `["code", "general"]`.
+
+    Empty for a model the catalogue does not rate.
+    """
     notes = model.get("notes") or {}
     return [
         ROLES_V1.get(role, role)
@@ -89,8 +103,12 @@ def entry(
     removable=None,
     strengths=(),
 ):
-    """One model, in the shape every source gives. `fit` is the verdict as the judge writes it (`{niveau, texte}`). An installed model is removable unless said.
-    `strengths`: the roles it is good at, when the source rates them (the catalogue of Lutin), so that every card says it whatever the engine."""
+    """One model, in the shape every source gives.
+
+    `fit` is the verdict as the judge writes it (`{niveau, texte}`). An installed model is removable unless said.
+    `strengths`: the roles it is good at, when the source rates them (the catalogue of Lutin), so that every card says
+    it whatever the engine.
+    """
     return {
         "id": ident,
         "name": name or ident.split("/")[-1],
@@ -110,45 +128,63 @@ def entry(
 
 
 def _judge(engine):
-    """The verdict for a size in GB on this machine, as the engine runs models: ExLlamaV3 on the card alone, the others the common way."""
-    profile = _fit.ready_profile()
+    """The verdict for a size in GB on this machine, as the engine runs models.
+
+    ExLlamaV3 runs on the card alone, the others the common way.
+    """
+    profile = model_fit.ready_profile()
     if profile is None:
         return lambda gb: None
-    if engine.id == _engines.EXLLAMAV3:
+    if engine.id == engines.EXLLAMAV3:
         from . import managed_models
 
         return managed_models.judge(engine.id)
-    experts = _capabilities.of(engine).experts_in_ram
-    return lambda gb: _fit.judge({"go": gb}, profile, experts_en_ram=experts) if gb else None
+    experts = engine_capabilities.of(engine).experts_in_ram
+    return lambda gb: model_fit.judge({"go": gb}, profile, experts_en_ram=experts) if gb else None
 
 
 class ModelSource:
-    """What every engine answers. A source that does not do an operation says so with a ValueError the person can read."""
+    """What every engine answers.
+
+    A source that does not do an operation says so with a ValueError the person can read.
+    """
 
     def __init__(self, engine):
         self.engine = engine
 
     def installed(self):
+        """The models already on this engine, as entries."""
         raise NotImplementedError
 
     def recommended(self):
+        """The models recommended for this machine, as entries (none by default)."""
         return []
 
     def search(self, words="", page=1, order="recent", community=False, capability=""):
-        """`order` (recent, popular) and `community` are read by the managed servers, `capability` (tools, vision, thinking) by Ollama and the catalogue."""
+        """`{models, more}` for a search.
+
+        `order` (recent, popular) and `community` are read by the managed servers, `capability` (tools, vision,
+        thinking) by Ollama and the catalogue.
+        """
         return {"models": [], "more": False}
 
     def variants(self, ref):
+        """The variants (precisions, files) of the model `ref`, as entries."""
         raise ValueError(_t("Ce moteur n'a pas de précision à choisir pour ses modèles."))
 
     def check(self, scope):
-        """`scope` « updates » or « new »: `{models, errors}`. Ollama and llama.cpp have the proposals of the daily check (POST /models/check) instead."""
+        """`scope` « updates » or « new »: `{models, errors}`.
+
+        Ollama and llama.cpp have the proposals of the daily check (POST /models/check) instead.
+        """
         raise Unsupported(_t("Ce moteur ne cherche pas ici les mises à jour de ses modèles."))
 
     def download(self, ref, revision=""):
+        """Start the download of the model `ref` (and its `revision`, when the engine has some)."""
         raise ValueError(_t("Ce moteur gère ses modèles lui-même : installe-les depuis le moteur."))
 
     def remove(self, name):
+        """Delete the installed model `name`."""
         raise ValueError(_t("Ce moteur gère ses modèles lui-même."))
 
     def _in_use(self):
@@ -162,18 +198,19 @@ class ModelSource:
 
 
 class CatalogueSource(ModelSource):
-    """Ollama and llama.cpp: the curated catalogue of Lutin (Ollama tags, which both can run), then the open library of the engine."""
+    """Ollama and llama.cpp: the curated catalogue of Lutin (Ollama tags, which both can run), then the open library of
+    the engine."""
 
     def _catalogue(self, installed):
         from . import model_compat
 
-        profile = _fit.ready_profile()
+        profile = model_fit.ready_profile()
         for model in _m._CATALOGUE["modeles"]:
             if model.get("avance"):
                 continue
             verdict = model_compat.evaluate(model, self.engine, installed)
             fit = (
-                _fit.judge(model, profile, experts_en_ram=_capabilities.of(self.engine).experts_in_ram)
+                model_fit.judge(model, profile, experts_en_ram=engine_capabilities.of(self.engine).experts_in_ram)
                 if profile is not None
                 else None
             )
@@ -198,7 +235,7 @@ class CatalogueSource(ModelSource):
     def recommended(self):
         from . import model_compat
 
-        profile = _fit.ready_profile()
+        profile = model_fit.ready_profile()
         if profile is None:
             return []
         installed = set(self.engine.modeles().get("installes", []))
@@ -209,7 +246,7 @@ class CatalogueSource(ModelSource):
             if choice and choice.id not in seen:
                 seen.add(choice.id)
                 model = choice.modele
-                fit = _fit.judge(model, profile, experts_en_ram=_capabilities.of(self.engine).experts_in_ram)
+                fit = model_fit.judge(model, profile, experts_en_ram=engine_capabilities.of(self.engine).experts_in_ram)
                 out.append(
                     entry(
                         model["id"],
@@ -228,7 +265,8 @@ class CatalogueSource(ModelSource):
         words = str(words or "").strip().lower()
         installed = set(self.engine.modeles().get("installes", []))
         found = []
-        if int(page) == 1:  # the catalogue is one page: what Lutin knows and recommends, before the open library
+        # The catalogue is one page: what Lutin knows and recommends, before the open library.
+        if int(page) == 1:
             for model, verdict, fit in self._catalogue(installed):
                 if words and words not in (model["id"] + " " + model["nom"] + " " + model.get("phrase", "")).lower():
                     continue
@@ -249,16 +287,16 @@ class CatalogueSource(ModelSource):
                         summary=model.get("phrase", ""),
                         strengths=strengths_of(model),
                         can=can,
-                        has_variants=self.engine.id == _engines.OLLAMA,
+                        has_variants=self.engine.id == engines.OLLAMA,
                     )
                 )
         more = False
-        offline = _offline.is_active() or _engines.CONTEXT["hors_ligne"]()
-        library = (
-            None if offline else self._library(words, page, installed, order, capability)
-        )  # offline: the catalogue only, nothing asked of ollama.com or Hugging Face
+        is_offline = offline.is_active() or engines.CONTEXT["hors_ligne"]()
+        # Offline: the catalogue only, nothing asked of ollama.com or Hugging Face.
+        library = None if is_offline else self._library(words, page, installed, order, capability)
         if library is not None:
-            listed = {model["id"] for model in found}  # a model of the catalogue is not given again by the library
+            # A model of the catalogue is not given again by the library.
+            listed = {model["id"] for model in found}
             found.extend(model for model in library["models"] if model["id"] not in listed)
             more = library["more"]
         return {"models": found, "more": more}
@@ -274,6 +312,8 @@ class CatalogueSource(ModelSource):
 
 
 class OllamaSource(CatalogueSource):
+    """Ollama: its tags, with the precision variants read from ollama.com."""
+
     def _library(self, words, page, installed, order, capability):
         from . import model_discovery
 
@@ -329,14 +369,16 @@ class OllamaSource(CatalogueSource):
         self._require_in_use()
         from . import agent
 
-        return agent.install_model(ref)  # a precision is a tag of its own (« qwen3:8b-q4_K_M »): `ref` already names it
+        # A precision is a tag of its own (« qwen3:8b-q4_K_M »): `ref` already names it.
+        return agent.install_model(ref)
 
 
 class LlamaCppSource(CatalogueSource):
+    """llama.cpp managed by Lutin: the catalogue, then a search of Hugging Face repositories with their GGUF files."""
+
     def _library(self, words, page, installed, order, capability):
-        if (
-            not words or int(page) > 1
-        ):  # Hugging Face is searched for words; without them the catalogue above is the list
+        # Hugging Face is searched for words; without them the catalogue above is the list.
+        if not words or int(page) > 1:
             return None
         found = self.engine.chercher_modeles(words)
         return {
@@ -369,7 +411,8 @@ class LlamaCppSource(CatalogueSource):
 
     def download(self, ref, revision=""):
         self._require_in_use()
-        if not revision:  # an Ollama tag of the catalogue, or a repository whose file must be chosen
+        # An Ollama tag of the catalogue, or a repository whose file must be chosen.
+        if not revision:
             from . import agent
 
             if "/" in ref and ":" not in ref:
@@ -378,7 +421,7 @@ class LlamaCppSource(CatalogueSource):
         possible = self.engine.telechargeable()
         if not possible["possible"]:
             raise ValueError(possible["raison"])
-        return _engines.launch_task(
+        return engines.launch_task(
             self.engine, "telecharger", lambda action, progress: self.engine.telecharger_modele(ref, revision, progress)
         )
 
@@ -441,8 +484,9 @@ class ManagedSource(ModelSource):
         )
 
     def check(self, scope):
-        """« updates »: the newer versions of what ExLlamaV3 downloaded; « new »: new models that fit this machine (at most 8). LookupError for another scope."""
-        if scope not in ("updates", "new") or (scope == "updates" and self.engine.id != _engines.EXLLAMAV3):
+        """« updates »: the newer versions of what ExLlamaV3 downloaded; « new »: new models that fit this machine
+        (at most 8). LookupError for another scope."""
+        if scope not in ("updates", "new") or (scope == "updates" and self.engine.id != engines.EXLLAMAV3):
             raise LookupError(scope)
         found = self._managed().check(self.engine.id, "maj" if scope == "updates" else "nouveaux")
         if scope == "updates":
@@ -456,7 +500,7 @@ class ManagedSource(ModelSource):
         return {"models": [self._listed(item) for item in found.get("propositions", [])], "errors": []}
 
     def variants(self, ref):
-        if self.engine.id == _engines.COLIBRI:
+        if self.engine.id == engines.COLIBRI:
             raise ValueError(_t("Ce serveur n'a pas de quantifications à choisir."))
         return [
             entry(
@@ -481,7 +525,7 @@ class ManagedSource(ModelSource):
         agent.delete_model(name)
 
     def _can(self):
-        return self.engine.telechargeable() if self.engine.id == _engines.COLIBRI else {"possible": True}
+        return self.engine.telechargeable() if self.engine.id == engines.COLIBRI else {"possible": True}
 
 
 class ExternalSource(ModelSource):
@@ -498,10 +542,10 @@ class ExternalSource(ModelSource):
 
 def source_of(engine):
     """The model source of this engine."""
-    if engine.id == _engines.OLLAMA:
+    if engine.id == engines.OLLAMA:
         return OllamaSource(engine)
-    if engine.id == _engines.LLAMACPP:
+    if engine.id == engines.LLAMACPP:
         return LlamaCppSource(engine)
-    if engine.id in _engines.MANAGED_SERVERS:
+    if engine.id in engines.MANAGED_SERVERS:
         return ManagedSource(engine)
     return ExternalSource(engine)
