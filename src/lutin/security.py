@@ -13,13 +13,14 @@ hardline list apply at every level.
 
 import hashlib
 import hmac
-import os
 import ipaddress
 import json
+import os
 import secrets
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
+
 from .i18n import t as _t
 
 LOCAL, RESEAU, PROXY = "local", "reseau", "proxy"

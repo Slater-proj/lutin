@@ -1,10 +1,13 @@
-"""Séparer la réflexion d'un modèle de sa réponse.
+"""Separate the reflection of a model from its answer.
 
-Un modèle « qui réfléchit » écrit sa réflexion avant sa réponse. Ollama et certains serveurs la rendent à part (champ `thinking`) ; d'autres (llama.cpp sans réglage, LM Studio, ExLlamaV3, un modèle dont le
-gabarit n'est pas reconnu…) la laissent DANS le texte, entre `<think>` et `</think>`. Sans traitement, la page montrait un seul énorme message qui commence par la balise. Ce module lit le flux au fil
-de l'eau (une balise coupée entre deux morceaux est reconnue) et rend la réflexion à part : la page l'affiche, comme pour les autres, dans un bloc repliable au-dessus de la réponse.
+A "thinking" model writes its reflection before its answer. Ollama and some servers return it apart (`thinking`
+field); others (llama.cpp without the setting, LM Studio, ExLlamaV3, a model whose template is not recognised...)
+leave it IN the text, between `<think>` and `</think>`. Without processing, the page showed one huge message that
+starts with the tag. This module reads the stream as it comes (a tag cut between two chunks is recognised) and returns
+the reflection apart: the page shows it, as for the others, in a collapsible block above the answer.
 
-Seule une balise placée AU DÉBUT de la réponse ouvre une réflexion : un modèle qui écrirait « <think> » au milieu d'un texte (un article sur le sujet, du code) n'est pas touché."""
+Only a tag placed AT THE START of the answer opens a reflection: a model that writes "<think>" in the middle of a text
+(an article on the subject, code) is left alone."""
 
 import re
 
@@ -13,69 +16,80 @@ RE_BLOCK = re.compile(r"^\s*<(think|thinking|reasoning)>(.*?)</\1>\s*", re.S | r
 
 
 def split(texte):
-    """(réflexion, réponse) d'un texte entier : la réflexion est le bloc balisé du début, s'il y en a un (sinon '' et le texte tel quel). Sert aux conversations déjà enregistrées."""
-    m = RE_BLOCK.match(str(texte or ""))
-    if not m:
+    """(reflection, answer) of a whole text.
+
+    The reflection is the tagged block at the start, if there is one (otherwise '' and the text as it is). Used for
+    the conversations already stored."""
+    match = RE_BLOCK.match(str(texte or ""))
+    if not match:
         return "", str(texte or "")
-    return m.group(2).strip(), str(texte)[m.end() :]
+    return match.group(2).strip(), str(texte)[match.end() :]
 
 
 class Splitter:
-    """À alimenter avec les morceaux du texte d'une réponse, dans l'ordre ; rend à chaque fois une liste de (genre, texte) où genre est « pensee » ou « texte ». `fin()` vide ce qui était retenu."""
+    """Feed it the chunks of the text of an answer, in order; each time it returns a list of (kind, text) where kind
+    is "pensee" (reflection) or "texte" (answer). `fin()` flushes what was held back."""
 
     def __init__(self):
         self.tampon = ""
-        self.ferme = None  # la balise fermante attendue tant qu'on est dans la réflexion
-        self.debut = True  # rien de visible n'a encore été écrit : une balise ouvrante est possible
-        self.apres = False  # la réflexion vient de finir : les sauts de ligne qui séparent la réponse sont retirés
+        # The closing tag expected while inside the reflection.
+        self.ferme = None
+        # Nothing visible has been written yet: an opening tag is possible.
+        self.debut = True
+        # The reflection has just ended: the line breaks that separate the answer are removed.
+        self.apres = False
 
     def alimenter(self, morceau):
+        """Add a chunk and return the (kind, text) pieces that can be released now."""
         self.tampon += str(morceau or "")
-        sortie = []
+        output = []
         while self.tampon:
             if self.ferme:
-                i = self.tampon.lower().find(self.ferme)
-                if i >= 0:
-                    if i:
-                        sortie.append(("pensee", self.tampon[:i]))
-                    self.tampon = self.tampon[i + len(self.ferme) :]
+                index = self.tampon.lower().find(self.ferme)
+                if index >= 0:
+                    if index:
+                        output.append(("pensee", self.tampon[:index]))
+                    self.tampon = self.tampon[index + len(self.ferme) :]
                     self.ferme, self.apres = None, True
                     continue
-                garde = self._debut_de(self.ferme)
-                envoyer = self.tampon[: len(self.tampon) - garde]
-                if envoyer:
-                    sortie.append(("pensee", envoyer))
-                self.tampon = self.tampon[len(self.tampon) - garde :]
+                keep = self._debut_de(self.ferme)
+                to_send = self.tampon[: len(self.tampon) - keep]
+                if to_send:
+                    output.append(("pensee", to_send))
+                self.tampon = self.tampon[len(self.tampon) - keep :]
                 break
             if self.debut:
-                s = self.tampon.lstrip()
-                if not s:
-                    break  # que des espaces pour l'instant : on attend de savoir
-                bas = s.lower()
-                ouverte = next(((o, f) for o, f in TAGS if bas.startswith(o)), None)
-                if ouverte:
-                    self.tampon, self.ferme, self.debut = s[len(ouverte[0]) :], ouverte[1], False
+                stripped = self.tampon.lstrip()
+                if not stripped:
+                    # Only spaces so far: wait to know.
+                    break
+                lowered = stripped.lower()
+                opened = next(((opening, closing) for opening, closing in TAGS if lowered.startswith(opening)), None)
+                if opened:
+                    self.tampon, self.ferme, self.debut = stripped[len(opened[0]) :], opened[1], False
                     continue
-                if any(o.startswith(bas) for o, _ in TAGS):
-                    break  # « <thi » : peut-être le début d'une balise, on attend la suite
+                if any(opening.startswith(lowered) for opening, _ in TAGS):
+                    # "<thi": maybe the start of a tag, wait for the rest.
+                    break
                 self.debut = False
-            texte = self.tampon.lstrip("\r\n") if self.apres else self.tampon
+            text = self.tampon.lstrip("\r\n") if self.apres else self.tampon
             self.tampon = ""
-            if texte:
+            if text:
                 self.apres = False
-                sortie.append(("texte", texte))
-        return sortie
+                output.append(("texte", text))
+        return output
 
     def _debut_de(self, balise):
-        """Combien de caractères de fin du tampon pourraient être le début de cette balise (à garder pour le morceau suivant)."""
-        bas = self.tampon.lower()
-        for n in range(min(len(balise) - 1, len(bas)), 0, -1):
-            if balise.startswith(bas[-n:]):
-                return n
+        """How many characters at the end of the buffer could be the start of this tag (to keep for the next chunk)."""
+        lowered = self.tampon.lower()
+        for size in range(min(len(balise) - 1, len(lowered)), 0, -1):
+            if balise.startswith(lowered[-size:]):
+                return size
         return 0
 
     def fin(self):
-        reste, self.tampon = self.tampon, ""
-        if not reste:
+        """Flush what was held back, as a reflection if the tag was never closed."""
+        rest, self.tampon = self.tampon, ""
+        if not rest:
             return []
-        return [("pensee" if self.ferme else "texte", reste)]
+        return [("pensee" if self.ferme else "texte", rest)]

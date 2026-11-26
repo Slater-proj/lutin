@@ -1,19 +1,32 @@
-"""Réglages des outils de base (exécuteur, lecture, recherche dans les fichiers, outils coupés) : un seul endroit, validé, appliqué sans rien redémarrer.
+"""Settings of the basic tools (runner, reading, file search, disabled tools): one place, validated, applied without
+restarting anything.
 
-Les limites des outils étaient écrites en dur (4 minutes pour une commande, 9 000 caractères de sortie…). Elles se règlent maintenant dans Réglages > Outils, avec des bornes sûres.
-Rien de ce qui est réglé ici n'élargit les accès : le dossier de travail, les accords demandés et les lectures « sans accord » (liste blanche stricte) gardent leurs règles.
-`commandes_sans_accord` : des commandes EXACTES (ou un début suivi d'espace) que l'utilisateur dit sûres, sans chemin hors du projet ni enchaînement."""
+The limits of the tools used to be written in the code (4 minutes for a command, 9,000 characters of output...). They
+are now set in Settings > Tools, within safe bounds.
+Nothing set here widens the access: the working folder, the approvals asked and the "without approval" reads (a strict
+whitelist) keep their rules.
+`commandes_sans_accord`: EXACT commands (or a beginning followed by a space) that the user says are safe, with no path
+outside the project and no chaining."""
 
 import re
 
+from .i18n import t as _t
+
 DEFAULTS = {
-    "outils_desactives": [],  # noms d'outils retirés au modèle (voir DESACTIVABLES)
-    "outil_delai_commande_s": 240,  # temps maximal d'une commande de l'outil « executer »
-    "outil_sortie_max": 9000,  # caractères gardés de la sortie d'une commande
-    "outil_lecture_max": 7000,  # caractères rendus par une lecture de fichier
-    "outil_chercher_delai_s": 25,  # temps maximal d'une recherche dans les fichiers
-    "commandes_sans_accord": [],  # commandes sûres de plus, lancées sans accord (en plus de git status, ls…)
-    "dossiers_ignores_en_plus": [],  # dossiers que les outils ne parcourent jamais, en plus de .git, node_modules…
+    # names of tools removed from the model (see DISABLEABLE)
+    "outils_desactives": [],
+    # longest time of a command of the "executer" tool
+    "outil_delai_commande_s": 240,
+    # characters kept from the output of a command
+    "outil_sortie_max": 9000,
+    # characters returned by a file read
+    "outil_lecture_max": 7000,
+    # longest time of a file search
+    "outil_chercher_delai_s": 25,
+    # more safe commands, run without approval (besides git status, ls...)
+    "commandes_sans_accord": [],
+    # folders the tools never walk, besides .git, node_modules...
+    "dossiers_ignores_en_plus": [],
 }
 LIMITS = {
     "outil_delai_commande_s": (10, 3600),
@@ -21,7 +34,8 @@ LIMITS = {
     "outil_lecture_max": (2000, 60000),
     "outil_chercher_delai_s": (5, 180),
 }
-# Les outils qu'on peut couper sans casser Lutin (ni la fiche de suivi, ni les missions, ni la mémoire, qui ont leurs propres réglages).
+# The tools that can be switched off without breaking Lutin (not the progress sheet, the missions or the memory,
+# which have their own settings).
 DISABLEABLE = (
     "executer",
     "ecrire",
@@ -38,9 +52,8 @@ DISABLEABLE = (
     "trouver",
     "chercher",
 )
-RE_COMMAND = re.compile(
-    r"^[A-Za-z0-9_./:= \-]{2,120}$"
-)  # ni | & ; < > ` $ ( ) { } ni guillemets : pas d'enchaînement, pas de substitution
+# No | & ; < > ` $ ( ) { } and no quotes: no chaining, no substitution.
+RE_COMMAND = re.compile(r"^[A-Za-z0-9_./:= \-]{2,120}$")
 RE_FOLDER = re.compile(r"^[A-Za-z0-9_.\- ]{1,60}$")
 FORBIDDEN_START = (
     "rm",
@@ -79,68 +92,84 @@ FORBIDDEN_START = (
 )
 
 
-def _clamp(valeur, defaut, mini, maxi):
+def _clamp(value, default, low, high):
+    """`value` as an int within [low, high]; `default` when it is not a number."""
     try:
-        return max(mini, min(maxi, int(valeur)))
+        return max(low, min(high, int(value)))
     except (TypeError, ValueError):
-        return defaut
+        return default
 
 
 def valid_command(texte):
-    """Une commande qu'on peut dire sûre sans accord : texte simple, pas d'enchaînement, pas de programme qui efface, installe, télécharge ou ouvre un shell."""
-    t = str(texte or "").strip()
-    if not RE_COMMAND.match(t) or ".." in t or "--output" in t or re.search(r"[A-Za-z]:[\\/]|^[/~]|\s[/~]", t):
+    """True for a command that can be declared safe without approval.
+
+    It is plain text with no chaining, and not a program that deletes, installs, downloads or opens a shell."""
+    command = str(texte or "").strip()
+    if (
+        not RE_COMMAND.match(command)
+        or ".." in command
+        or "--output" in command
+        or re.search(r"[A-Za-z]:[\\/]|^[/~]|\s[/~]", command)
+    ):
         return False
-    return t.split()[0].lower() not in FORBIDDEN_START
+    return command.split()[0].lower() not in FORBIDDEN_START
 
 
 def clean(r):
-    """Remet les réglages d'outils d'un dictionnaire de réglages dans leurs bornes (en place). Une valeur illisible redevient la valeur par défaut."""
-    for cle, (mini, maxi) in LIMITS.items():
-        r[cle] = _clamp(r.get(cle, DEFAULTS[cle]), DEFAULTS[cle], mini, maxi)
-    brut = r.get("outils_desactives")
-    r["outils_desactives"] = sorted({str(x) for x in (brut if isinstance(brut, list) else []) if str(x) in DISABLEABLE})
-    brut = r.get("commandes_sans_accord")
+    """Bring the tool settings of a settings dict back within their bounds (in place).
+
+    An unreadable value goes back to the default."""
+    for key, (low, high) in LIMITS.items():
+        r[key] = _clamp(r.get(key, DEFAULTS[key]), DEFAULTS[key], low, high)
+    raw = r.get("outils_desactives")
+    r["outils_desactives"] = sorted(
+        {str(name) for name in (raw if isinstance(raw, list) else []) if str(name) in DISABLEABLE}
+    )
+    raw = r.get("commandes_sans_accord")
     r["commandes_sans_accord"] = sorted(
-        {str(x).strip() for x in (brut if isinstance(brut, list) else []) if valid_command(x)}
+        {str(command).strip() for command in (raw if isinstance(raw, list) else []) if valid_command(command)}
     )[:40]
-    brut = r.get("dossiers_ignores_en_plus")
+    raw = r.get("dossiers_ignores_en_plus")
     r["dossiers_ignores_en_plus"] = sorted(
-        {str(x).strip() for x in (brut if isinstance(brut, list) else []) if RE_FOLDER.match(str(x).strip())}
+        {str(name).strip() for name in (raw if isinstance(raw, list) else []) if RE_FOLDER.match(str(name).strip())}
     )[:40]
     return r
 
 
 def check(nouveau):
-    """Pour l'enregistrement : refuse avec une explication ce que `nettoyer` ignorerait en silence (une commande dangereuse, un outil inconnu)."""
-    from .i18n import t as _t
-
-    for x in nouveau.get("commandes_sans_accord") or []:
-        if not valid_command(x):
+    """For saving: refuse, with an explanation, what `clean` would silently ignore (a dangerous command, an unknown
+    tool)."""
+    for item in nouveau.get("commandes_sans_accord") or []:
+        if not valid_command(item):
             raise ValueError(
                 _t(
                     "« {} » ne peut pas être lancée sans accord : une commande simple seulement (pas d'enchaînement, de chemin hors du projet, ni de programme qui efface, installe ou télécharge)."
-                ).format(str(x)[:60])
+                ).format(str(item)[:60])
             )
-    for x in nouveau.get("outils_desactives") or []:
-        if str(x) not in DISABLEABLE:
-            raise ValueError(_t("Cet outil ne peut pas être coupé : {}").format(str(x)[:40]))
-    for x in nouveau.get("dossiers_ignores_en_plus") or []:
-        if not RE_FOLDER.match(str(x).strip()):
+    for item in nouveau.get("outils_desactives") or []:
+        if str(item) not in DISABLEABLE:
+            raise ValueError(_t("Cet outil ne peut pas être coupé : {}").format(str(item)[:40]))
+    for item in nouveau.get("dossiers_ignores_en_plus") or []:
+        if not RE_FOLDER.match(str(item).strip()):
             raise ValueError(
-                _t("Nom de dossier à ignorer invalide : un nom seul, sans chemin ({}).").format(str(x)[:40])
+                _t("Nom de dossier à ignorer invalide : un nom seul, sans chemin ({}).").format(str(item)[:40])
             )
 
 
 class Applied:
-    """Ce qui est en vigueur dans le moteur : l'application ne refait rien tant que les réglages d'outils n'ont pas changé (un test qui règle une limite à la main n'est donc pas écrasé)."""
+    """What is in force in the engine.
+
+    Nothing is applied again while the tool settings have not changed (so a test that sets a limit by hand is not
+    overwritten)."""
 
     derniere = None
 
 
 def apply(r, m):
-    """Pose les limites dans le module moteur (`m`), lues à chaque appel d'outil. Appelé à chaque lecture des réglages, mais ne fait quelque chose que s'ils ont changé."""
-    cle = (
+    """Put the limits in the engine module (`m`), read at every tool call.
+
+    Called at every read of the settings, but only does something when they changed."""
+    key = (
         r["outil_delai_commande_s"],
         r["outil_sortie_max"],
         r["outil_lecture_max"],
@@ -148,10 +177,10 @@ def apply(r, m):
         tuple(r["commandes_sans_accord"]),
         tuple(r["dossiers_ignores_en_plus"]),
     )
-    if Applied.derniere == cle:
+    if Applied.derniere == key:
         return
-    Applied.derniere = cle
-    m.COMMAND_TIMEOUT_S, m.OUTPUT_MAX, m.READ_MAX, m.SEARCH_TIMEOUT = cle[0], cle[1], cle[2], cle[3]
-    m.IGNORED_FOLDERS = set(m.BASE_IGNORED_FOLDERS) | set(cle[5])
-    m.READ_COMMANDS = m.build_read_commands(m.os.name != "nt", cle[4])
-    m.COMMANDS_WITHOUT_APPROVAL = cle[4]
+    Applied.derniere = key
+    m.COMMAND_TIMEOUT_S, m.OUTPUT_MAX, m.READ_MAX, m.SEARCH_TIMEOUT = key[0], key[1], key[2], key[3]
+    m.IGNORED_FOLDERS = set(m.BASE_IGNORED_FOLDERS) | set(key[5])
+    m.READ_COMMANDS = m.build_read_commands(m.os.name != "nt", key[4])
+    m.COMMANDS_WITHOUT_APPROVAL = key[4]

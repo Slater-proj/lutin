@@ -1,10 +1,15 @@
-"""Un modèle qui raconte au lieu de faire.
+"""A model that tells instead of doing.
 
-Les petits modèles écrivent volontiers « j'ai créé le fichier », « j'ai lancé la commande », « j'ai cherché sur internet »… sans avoir appelé le moindre outil. L'utilisateur
-croit le travail fait, le modèle s'appuie ensuite sur sa propre fausse réponse et recommence. Ici, on repère ces affirmations quand aucun outil correspondant n'a été
-appelé depuis la dernière demande de l'utilisateur : Lutin le fait remarquer au modèle (une fois), qui peut alors agir pour de vrai.
+Small models readily write "I created the file", "I ran the command", "I searched the internet"... without having called
+a single tool. The user believes the work is done, then the model relies on its own false answer and starts again.
+Here these claims are spotted when no matching tool has been called since the last request of the user: Lutin points
+it out to the model (once), which can then really act.
 
-Le contrôle est volontairement prudent : verbe au passé à la première personne, outil réellement disponible dans ce mode, code cité (``` … ```) ignoré."""
+The check is deliberately careful: a past-tense verb in the first person, a tool that is really available in this
+mode, quoted code (``` ... ```) ignored.
+
+The patterns and the reminders are French on purpose: they match what French-speaking models write and are sent to
+the model as they are."""
 
 import re
 
@@ -13,12 +18,11 @@ _PASSIVE = r"\s+(?:a|ont)\s+[ée]t[ée]\s+"
 _WRITTEN = r"(?:cr[ée]{1,2}|[ée]crit|g[ée]n[ée]r[ée]|enregistr[ée]|modifi[ée]|ajout[ée]|sauvegard[ée])\b"
 _WRITTEN_PASSIVE = r"(?:cr[ée]{1,2}|[ée]crit|g[ée]n[ée]r[ée]|enregistr[ée]|modifi[ée]|sauvegard[ée])s?\b"
 _FILE_NAMES = r"(?:fichiers?|dossiers?|scripts?|documents?|pdf|word|rapports?|compose|configs?|configuration|pages?|\.[a-z]{2,5})\b"
-_OBJECT = (
-    r"[^.\n]{0,80}\b" + _FILE_NAMES
-)  # « j'ai créé le fichier … » : un objet de type fichier dans la phrase, sinon « j'ai ajouté une précision » déclencherait
+# "j'ai créé le fichier ...": a file-like object in the sentence, otherwise "j'ai ajouté une précision" would trigger.
+_OBJECT = r"[^.\n]{0,80}\b" + _FILE_NAMES
 _OBJECT_BEFORE = r"\b" + _FILE_NAMES + r"[^.\n]{0,80}"
 
-# (nom, motif, outils dont l'un au moins doit avoir été appelé, rappel donné au modèle)
+# (name, pattern, tools of which at least one must have been called, reminder given to the model)
 CATEGORIES = (
     (
         "ecriture",
@@ -79,7 +83,8 @@ FORGOT_REMINDER = "L'utilisateur t'a demandé de CRÉER un fichier et tu ne l'as
 CODE_BLOCKS = re.compile(r"```.*?(?:```|$)", re.S)
 
 
-# « Je vais vérifier… » puis rien : le modèle annonce une action, ne l'accomplit pas et rend la main sans répondre à la question.
+# "Je vais vérifier..." and then nothing: the model announces an action, does not carry it out and hands back control
+# without answering the question.
 ANNOUNCEMENT = re.compile(
     r"\b(?:je\s+vais|je\s+m'en\s+occupe|laisse-moi|laissez-moi|un\s+instant|je\s+regarde|je\s+v[ée]rifie\s+(?:cela|ça|tout de suite))\b[^.!?\n]{0,80}",
     re.I,
@@ -91,58 +96,68 @@ ANNOUNCEMENT_REMINDER = (
 
 
 def announces_without_acting(contenu, appels, autorises):
-    """Le rappel à donner si la réponse n'est qu'une annonce (« Je vais vérifier si le profil est disponible. ») sans appel d'outil alors que des outils existent. Une réponse longue ou qui contient autre chose qu'une annonce n'est pas touchée."""
+    """The reminder to give if the answer is only an announcement ("Je vais vérifier si le profil est disponible.")
+    with no tool call although tools exist.
+
+    A long answer, or one that holds more than an announcement, is left alone."""
     if appels or not autorises:
         return ""
-    texte = CODE_BLOCKS.sub(" ", contenu or "").strip()
-    if not 8 <= len(texte) <= 260 or not ANNOUNCEMENT.search(texte):
+    text = CODE_BLOCKS.sub(" ", contenu or "").strip()
+    if not 8 <= len(text) <= 260 or not ANNOUNCEMENT.search(text):
         return ""
-    reste = ANNOUNCEMENT.sub(" ", texte)
-    return ANNOUNCEMENT_REMINDER if len(re.sub(r"[\W_]+", " ", reste).split()) <= 14 else ""
+    rest = ANNOUNCEMENT.sub(" ", text)
+    return ANNOUNCEMENT_REMINDER if len(re.sub(r"[\W_]+", " ", rest).split()) <= 14 else ""
 
 
 def tools_called(messages):
-    """Les noms des outils appelés depuis la dernière demande de l'utilisateur."""
-    vus = set()
-    for x in reversed(messages):
-        if x.get("role") == "user":
+    """The names of the tools called since the last request of the user."""
+    seen = set()
+    for message in reversed(messages):
+        if message.get("role") == "user":
             break
-        if x.get("role") == "tool":
-            vus.add(x.get("tool_name"))
-    return vus
+        if message.get("role") == "tool":
+            seen.add(message.get("tool_name"))
+    return seen
 
 
 def forgot_to_write(demande, messages, autorises):
-    """Le rappel à donner si l'utilisateur a demandé de créer un fichier et que le modèle termine sans avoir appelé un outil d'écriture (il a cherché, puis s'est arrêté, ou a seulement montré le contenu)."""
-    d = str(demande or "")[:400]
-    if not (WRITE_TOOLS & autorises) or not (WRITE_REQUEST.search(d) or BUILD_REQUEST.search(d)):
+    """The reminder to give if the user asked to create a file and the model finishes without calling a writing tool.
+
+    It searched and then stopped, or only showed the content."""
+    request = str(demande or "")[:400]
+    if not (WRITE_TOOLS & autorises) or not (WRITE_REQUEST.search(request) or BUILD_REQUEST.search(request)):
         return ""
     return "" if WRITE_TOOLS & tools_called(messages) else FORGOT_REMINDER
 
 
 def wrongful_refusal(demande, contenu, messages, autorises):
-    """Le rappel à donner si l'utilisateur a demandé de créer quelque chose (un fichier, une page, un petit programme) et que le modèle répond qu'il ne PEUT PAS créer de fichier alors que l'outil d'écriture existe.
-    Certains modèles, surtout via llama.cpp, refusent ainsi au lieu d'appeler l'outil. Une fois seulement par demande (l'appelant s'en assure)."""
+    """The reminder to give if the user asked to create something (a file, a page, a small program) and the model
+    answers that it CANNOT create a file although the writing tool exists.
+
+    Some models, especially through llama.cpp, refuse like this instead of calling the tool. Only once per request
+    (the caller makes sure of it)."""
     if not ({"ecrire", "creer_document"} & autorises) or WRITE_TOOLS & tools_called(messages):
         return ""
-    texte = CODE_BLOCKS.sub(" ", contenu or "")
-    if not REFUSAL.search(texte):
+    text = CODE_BLOCKS.sub(" ", contenu or "")
+    if not REFUSAL.search(text):
         return ""
-    d = str(demande or "")[:400]
-    return REFUSAL_REMINDER if (WRITE_REQUEST.search(d) or BUILD_REQUEST.search(d)) else ""
+    request = str(demande or "")[:400]
+    return REFUSAL_REMINDER if (WRITE_REQUEST.search(request) or BUILD_REQUEST.search(request)) else ""
 
 
 def claims_without_acting(contenu, messages, autorises):
-    """Le rappel à donner au modèle s'il affirme avoir agi sans l'avoir fait ; « » sinon. `autorises` : les outils disponibles (inutile de réclamer un outil absent)."""
-    texte = CODE_BLOCKS.sub(" ", contenu or "")
-    if len(texte) < 12:
+    """The reminder to give the model if it claims to have acted without doing so; '' otherwise.
+
+    `autorises`: the available tools (no point demanding a tool that is absent)."""
+    text = CODE_BLOCKS.sub(" ", contenu or "")
+    if len(text) < 12:
         return ""
-    appeles = None
-    for _, motif, outils, rappel in CATEGORIES:
-        if not (outils & autorises) or not motif.search(texte):
+    called = None
+    for _, pattern, tools, reminder in CATEGORIES:
+        if not (tools & autorises) or not pattern.search(text):
             continue
-        if appeles is None:
-            appeles = tools_called(messages)
-        if not (outils & appeles):
-            return rappel
+        if called is None:
+            called = tools_called(messages)
+        if not (tools & called):
+            return reminder
     return ""
