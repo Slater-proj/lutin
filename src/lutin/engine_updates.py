@@ -1,9 +1,13 @@
-"""Y a-t-il une version plus récente d'un moteur (llama.cpp, Ollama) que celle qui est installée ?
+"""Is there a newer version of an engine (llama.cpp, Ollama) than the one installed?
 
-Même esprit que la vérification de Lutin lui-même : jamais bloquante (fil de fond), au plus une fois par 24 heures, silencieuse hors ligne ou sans réseau, désactivable (réglage `verifier_maj`),
-et RIEN n'est installé sans clic. Mais aucune notification en haut de la page : l'information apparaît sur la carte du moteur, dans Réglages > Moteurs, avec un bouton pour mettre à jour.
+Same spirit as the check of Lutin itself: never blocking (background thread), at most once per 24 hours, silent offline
+or without network, can be disabled (setting `verifier_maj`), and NOTHING is installed without a click. But no
+notification at the top of the page: the information appears on the engine's card, in Settings > Engines, with an
+update button.
 
-Seules données envoyées : une requête GET anonyme vers les publications GitHub du moteur. Le résultat est gardé dans `moteurs_maj.json` du dossier de données."""
+The only data sent: an anonymous GET request to the engine's GitHub releases. The result is kept in `moteurs_maj.json`
+of the data folder.
+"""
 
 import json
 import re
@@ -21,178 +25,213 @@ RUNNING = {"actif": False}
 
 
 def numbers(version):
-    """Les nombres d'une version, pour les comparer : « b12167 (cuda) » -> (12167,) ; « v0.12.3 » -> (0, 12, 3) ; () si illisible."""
-    m = re.search(r"(\d+(?:\.\d+)*)", str(version or ""))
-    return tuple(int(x) for x in m.group(1).split(".")) if m else ()
+    """The numbers of a version, to compare them.
+
+    "b12167 (cuda)" -> (12167,); "v0.12.3" -> (0, 12, 3); () if unreadable.
+    """
+    match = re.search(r"(\d+(?:\.\d+)*)", str(version or ""))
+    return tuple(int(part) for part in match.group(1).split(".")) if match else ()
 
 
 def latest(derniere, actuelle):
-    """Vrai si `derniere` est strictement plus récente que `actuelle` (jamais de « mise à jour » vers une version plus ancienne ou illisible)."""
-    d, a = numbers(derniere), numbers(actuelle)
-    return bool(d) and bool(a) and d > a
+    """True if `derniere` is strictly newer than `actuelle`.
+
+    Never an "update" to an older or unreadable version.
+    """
+    newest, current = numbers(derniere), numbers(actuelle)
+    return bool(newest) and bool(current) and newest > current
 
 
 def _file():
-    donnees = engines.CONTEXT["donnees"]()
-    return Path(donnees) / "moteurs_maj.json" if donnees else None
+    data_folder = engines.CONTEXT["donnees"]()
+    return Path(data_folder) / "moteurs_maj.json" if data_folder else None
 
 
 def load():
-    f = _file()
+    """The result kept by the last check ({engine: {actuelle, derniere, verifie}}); {} if none or unreadable."""
+    path = _file()
     try:
-        d = json.loads(f.read_text(encoding="utf-8")) if f else {}
+        data = json.loads(path.read_text(encoding="utf-8")) if path else {}
     except (OSError, ValueError):
         return {}
-    return d if isinstance(d, dict) else {}
+    return data if isinstance(data, dict) else {}
 
 
-def _write(d):
-    f = _file()
-    if f is None:
+def _write(data):
+    path = _file()
+    if path is None:
         return
     try:
-        f.parent.mkdir(parents=True, exist_ok=True)
-        f.write_text(json.dumps(d, ensure_ascii=False, indent=1), encoding="utf-8")
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
     except OSError:
         pass
 
 
-def _latest_llamacpp(mo, http_json):
-    """(version installée, dernière version publiée avec les fichiers de CETTE machine) pour llama.cpp installé par Lutin ; None sinon."""
-    from . import llamacpp_engine as ml
+def _latest_llamacpp(engine, http_json):
+    """(installed version, latest published version with the files of THIS machine) for llama.cpp installed by Lutin.
 
-    if mo.externe() or mo.serveur_installe() is None or mo.config().get("version_epinglee"):
-        return None  # une version épinglée est voulue : jamais de « mise à jour » proposée
+    None otherwise.
+    """
+    from . import llamacpp_engine
+
+    if engine.externe() or engine.serveur_installe() is None or engine.config().get("version_epinglee"):
+        # A pinned version is wanted: never offer an "update".
+        return None
     import platform
 
-    actuelle = mo.version()
-    variante = str(mo.config().get("variante_installee") or "cpu")
-    choix = ml.choose_files(
-        (http_json or ml._http_json)(ml.API_RELEASES), ml._system(), platform.machine().lower(), variante
+    current = engine.version()
+    variant = str(engine.config().get("variante_installee") or "cpu")
+    choice = llamacpp_engine.choose_files(
+        (http_json or llamacpp_engine._http_json)(llamacpp_engine.API_RELEASES),
+        llamacpp_engine._system(),
+        platform.machine().lower(),
+        variant,
     )
-    return (actuelle, choix[0]) if choix else None
+    return (current, choice[0]) if choice else None
 
 
-def _latest_colibri(mo):
-    """(version installée, dernière version publiée) pour Colibri installé par Lutin ; None sinon."""
-    if not hasattr(mo, "colibri_choisi") or not mo.colibri_choisi() or not mo.version():
+def _latest_colibri(engine):
+    """(installed version, latest published version) for Colibri installed by Lutin; None otherwise."""
+    if not hasattr(engine, "colibri_choisi") or not engine.colibri_choisi() or not engine.version():
         return None
     from . import colibri
 
-    return mo.version(), colibri.latest_version()
+    return engine.version(), colibri.latest_version()
 
 
-def _latest_exllamav3(mo):
-    """(version d'ExLlamaV3 installée, dernière publiée) pour ExLlamaV3 installé par Lutin ; None sinon. TabbyAPI n'a pas de publications : c'est la bibliothèque qui donne le rythme."""
-    if not hasattr(mo, "exllamav3_choisi") or not mo.exllamav3_choisi() or not mo.version():
+def _latest_exllamav3(engine):
+    """(installed ExLlamaV3 version, latest published) for ExLlamaV3 installed by Lutin; None otherwise.
+
+    TabbyAPI has no releases: the library sets the pace.
+    """
+    if not hasattr(engine, "exllamav3_choisi") or not engine.exllamav3_choisi() or not engine.version():
         return None
     from . import exllamav3
 
-    return mo.version(), exllamav3.latest_lib_version()
+    return engine.version(), exllamav3.latest_lib_version()
 
 
-def _latest_server(mo):
-    """Colibri ou ExLlamaV3 installé par Lutin (LM Studio se met à jour par sa propre commande)."""
-    return _latest_colibri(mo) or _latest_exllamav3(mo)
+def _latest_server(engine):
+    """Colibri or ExLlamaV3 installed by Lutin (LM Studio updates through its own command)."""
+    return _latest_colibri(engine) or _latest_exllamav3(engine)
 
 
 def _latest_ollama(http_json):
-    """(version installée, dernière version publiée) pour Ollama local et démarré ; None sinon (Docker : l'image se met à jour avec docker compose)."""
+    """(installed version, latest published version) for a local, running Ollama; None otherwise.
+
+    Docker: the image updates with docker compose.
+    """
     if engines.CONTEXT["en_docker"]():
         from . import docker_engines
 
         if not docker_engines.ollama_installed_by_lutin():
-            return None  # Ollama de l'image ou d'un autre conteneur : il se met à jour avec docker compose
+            # Ollama of the image or of another container: it updates with docker compose.
+            return None
         try:
-            derniere = ((http_json or docker_engines._http_json)(docker_engines.API_OLLAMA) or {}).get("tag_name", "")
-            actuelle = (docker_engines.ollama_folder() / "version.txt").read_text(encoding="utf-8").strip()
+            newest = ((http_json or docker_engines._http_json)(docker_engines.API_OLLAMA) or {}).get("tag_name", "")
+            current = (docker_engines.ollama_folder() / "version.txt").read_text(encoding="utf-8").strip()
         except (OSError, ValueError, urllib.error.URLError):
             return None
-        return (actuelle, derniere) if actuelle and derniere else None
+        return (current, newest) if current and newest else None
     from . import ollama_client
 
     try:
-        actuelle = ollama_client.Ollama().version()
+        current = ollama_client.Ollama().version()
     except (OSError, ValueError, urllib.error.URLError):
         return None
-    from . import llamacpp_engine as ml
+    from . import llamacpp_engine
 
-    derniere = ((http_json or ml._http_json)(API_OLLAMA) or {}).get("tag_name", "")
-    return (actuelle, derniere) if actuelle and derniere else None
+    newest = ((http_json or llamacpp_engine._http_json)(API_OLLAMA) or {}).get("tag_name", "")
+    return (current, newest) if current and newest else None
 
 
 def check(force=False, http_json=None, maintenant=time.time):
-    """Contrôle chaque moteur géré par Lutin (au plus une fois par 24 h, sauf `force`) et garde le résultat. Renvoie l'état complet. Les pannes réseau sont silencieuses : l'ancien résultat reste."""
+    """Check each engine managed by Lutin (at most once per 24 h, unless `force`) and keep the result.
+
+    Returns the whole state. Network failures are silent: the old result stays.
+    """
     if engines.CONTEXT["hors_ligne"]():
         return state()
     with LOCK:
-        d = load()
-        for mo in engines.entries():
-            ancien = d.get(mo.id) or {}
-            if not force and maintenant() - float(ancien.get("verifie") or 0) < INTERVAL_S:
+        data = load()
+        for engine in engines.entries():
+            previous = data.get(engine.id) or {}
+            if not force and maintenant() - float(previous.get("verifie") or 0) < INTERVAL_S:
                 continue
             try:
-                if mo.id == "llamacpp":
-                    r = _latest_llamacpp(mo, http_json)
-                elif mo.id == "ollama":
-                    r = _latest_ollama(http_json)
-                elif mo.id in (engines.COLIBRI, engines.EXLLAMAV3):
-                    r = _latest_server(mo)
+                if engine.id == "llamacpp":
+                    found = _latest_llamacpp(engine, http_json)
+                elif engine.id == "ollama":
+                    found = _latest_ollama(http_json)
+                elif engine.id in (engines.COLIBRI, engines.EXLLAMAV3):
+                    found = _latest_server(engine)
                 else:
-                    r = None
+                    found = None
             except (urllib.error.URLError, OSError, ValueError, KeyError):
-                continue  # pas de réseau, GitHub limite les requêtes… : on réessaiera plus tard
-            d[mo.id] = {"actuelle": r[0] if r else "", "derniere": r[1] if r else "", "verifie": maintenant()}
-        _write(d)
+                # No network, GitHub limits the requests...: we will try again later.
+                continue
+            data[engine.id] = {
+                "actuelle": found[0] if found else "",
+                "derniere": found[1] if found else "",
+                "verifie": maintenant(),
+            }
+        _write(data)
     return state()
 
 
 def state():
-    """{identifiant: {actuelle, derniere, disponible, verifie}} d'après le dernier contrôle. `disponible` est recalculé avec la version installée MAINTENANT (après une mise à jour, l'avis disparaît sans attendre)."""
-    sortie = {}
-    for ident, e in load().items():
-        if not isinstance(e, dict) or not e.get("derniere"):
+    """{identifier: {actuelle, derniere, disponible, verifie}} from the last check.
+
+    `disponible` is recomputed with the version installed NOW (after an update, the notice disappears without waiting).
+    """
+    result = {}
+    for ident, entry in load().items():
+        if not isinstance(entry, dict) or not entry.get("derniere"):
             continue
-        mo = engines.ENGINES.get(ident)
-        actuelle = (
-            mo.version() if mo is not None and ident in ("llamacpp", engines.COLIBRI, engines.EXLLAMAV3) else ""
-        ) or e.get("actuelle", "")
-        sortie[ident] = {
-            "actuelle": actuelle,
-            "derniere": e["derniere"],
-            "disponible": latest(e["derniere"], actuelle),
-            "verifie": e.get("verifie", 0),
+        engine = engines.ENGINES.get(ident)
+        current = (
+            engine.version() if engine is not None and ident in ("llamacpp", engines.COLIBRI, engines.EXLLAMAV3) else ""
+        ) or entry.get("actuelle", "")
+        result[ident] = {
+            "actuelle": current,
+            "derniere": entry["derniere"],
+            "disponible": latest(entry["derniere"], current),
+            "verifie": entry.get("verifie", 0),
         }
-    return sortie
+    return result
 
 
 def forget(ident):
-    """Après une mise à jour (ou une réinstallation), le résultat gardé n'est plus vrai : le prochain contrôle le refera."""
+    """After an update (or a reinstallation), the kept result is no longer true: the next check will redo it."""
     with LOCK:
-        d = load()
-        if d.pop(ident, None) is not None:
-            _write(d)
+        data = load()
+        if data.pop(ident, None) is not None:
+            _write(data)
 
 
 def in_background(activer=True):
-    """Lance un contrôle dans un fil si le dernier date de plus de 24 h (et pas un autre en cours). Jamais bloquant, jamais bruyant."""
+    """Start a check in a thread if the last one is older than 24 h (and none is running).
+
+    Never blocking, never noisy.
+    """
     if not activer or RUNNING["actif"]:
         return
-    d = load()
-    if d and all(
-        time.time() - float((d.get(m.id) or {}).get("verifie") or 0) < INTERVAL_S
-        for m in engines.entries()
-        if m.id in ("llamacpp", "ollama")
+    data = load()
+    if data and all(
+        time.time() - float((data.get(engine.id) or {}).get("verifie") or 0) < INTERVAL_S
+        for engine in engines.entries()
+        if engine.id in ("llamacpp", "ollama")
     ):
         return
     RUNNING["actif"] = True
 
-    def travail():
+    def work():
         try:
             check()
-        except Exception:  # noqa: BLE001  (jamais bloquant)
+        except Exception:  # noqa: BLE001  (never blocking)
             pass
         finally:
             RUNNING["actif"] = False
 
-    threading.Thread(target=travail, daemon=True, name="verification-moteurs").start()
+    threading.Thread(target=work, daemon=True, name="verification-moteurs").start()

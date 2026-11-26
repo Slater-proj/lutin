@@ -1,10 +1,16 @@
-"""Le diagnostic Docker de `lutin doctor` : ce qui fait perdre des modèles ou des données (volumes absents), ce qui ralentit (mémoire donnée à Docker, carte invisible) et ce qui empêche de joindre un moteur.
+"""The Docker diagnostic of `lutin doctor`.
 
-Deux situations, aucune dépendance :
-- DANS le conteneur Lutin (variable LUTIN_DOCKER) : les dossiers /data et /models sont-ils de vrais volumes (sinon tout disparaît quand le conteneur est recréé), sont-ils accessibles en écriture,
-  quelle mémoire le conteneur a-t-il, les moteurs à côté (Ollama, llama.cpp) répondent-ils, la carte graphique est-elle visible.
-- SUR L'HÔTE, si `docker` est installé : version, Compose v2, mémoire donnée à Docker (sous Windows, celle de WSL2 : souvent 50 % de la RAM par défaut), système.
-Chaque ligne est (niveau, texte) : « ok », « info », « attention » ou « erreur ». Rien de personnel (pas de chemins de l'utilisateur, pas de noms)."""
+It covers what loses models or data (missing volumes), what slows things down (memory given to Docker, invisible card)
+and what prevents reaching an engine.
+
+Two situations, no dependency:
+- INSIDE the Lutin container (variable LUTIN_DOCKER): are the /data and /models folders real volumes (otherwise
+  everything disappears when the container is recreated), are they writable, how much memory does the container have,
+  do the engines next to it (Ollama, llama.cpp) answer, is the graphics card visible.
+- ON THE HOST, if `docker` is installed: version, Compose v2, memory given to Docker (on Windows, WSL2's: often 50% of
+  the RAM by default), system.
+Each line is (level, text): "ok", "info", "attention" or "erreur". Nothing personal (no user paths, no names).
+"""
 
 import os
 import shutil
@@ -19,42 +25,43 @@ MIN_MEMORY_GB = 8.0
 
 
 def in_container(env=None):
+    """Does Lutin run in its Docker container (LUTIN_DOCKER=1)?"""
     return (os.environ if env is None else env).get("LUTIN_DOCKER") == "1"
 
 
 def mount_points(texte):
-    """Les dossiers montés d'après le contenu de /proc/self/mountinfo (5e champ de chaque ligne)."""
-    sortie = set()
-    for ligne in texte.splitlines():
-        champs = ligne.split()
-        if len(champs) > 4:
-            sortie.add(champs[4])
-    return sortie
+    """The mounted folders, from the content of /proc/self/mountinfo (5th field of each line)."""
+    result = set()
+    for line in texte.splitlines():
+        fields = line.split()
+        if len(fields) > 4:
+            result.add(fields[4])
+    return result
 
 
 def container_memory(lire=lambda chemin: Path(chemin).read_text(errors="replace")):
-    """(limite du conteneur en octets ou None si aucune, mémoire totale vue par le conteneur en octets ou None)."""
-    limite = None
-    for chemin in ("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"):
+    """(container limit in bytes or None if none, total memory seen by the container in bytes or None)."""
+    limit = None
+    for path in ("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"):
         try:
-            v = lire(chemin).strip()
-            if v.isdigit() and int(v) < 1 << 60:
-                limite = int(v)
+            value = lire(path).strip()
+            if value.isdigit() and int(value) < 1 << 60:
+                limit = int(value)
             break
         except OSError:
             continue
     total = None
     try:
-        for ligne in lire("/proc/meminfo").splitlines():
-            if ligne.startswith("MemTotal:"):
-                total = int(ligne.split()[1]) * 1024
+        for line in lire("/proc/meminfo").splitlines():
+            if line.startswith("MemTotal:"):
+                total = int(line.split()[1]) * 1024
     except (OSError, ValueError, IndexError):
         pass
-    return limite, total
+    return limit, total
 
 
 def joined(url, ouvrir=urllib.request.urlopen, delai=3):
-    """Vrai si ce moteur répond (n'importe quelle réponse HTTP : même une erreur d'accès prouve que quelqu'un écoute)."""
+    """True if this engine answers (any HTTP answer: even an access error proves that someone is listening)."""
     try:
         with ouvrir(urllib.request.Request(url), timeout=delai):
             return True
@@ -72,61 +79,63 @@ def check_container(
     ecriture=os.access,
     libre=lambda d: shutil.disk_usage(d).free,
 ):
-    """Les lignes du diagnostic pour un Lutin qui tourne dans un conteneur."""
+    """The diagnostic lines for a Lutin running in a container."""
     env = os.environ if env is None else env
     if montages is None:
         try:
             montages = mount_points(Path("/proc/self/mountinfo").read_text(errors="replace"))
         except OSError:
             montages = None
-    lignes = [("info", _t("Lutin tourne dans un conteneur Docker."))]
-    for nom, dossier, role in (
+    lines = [("info", _t("Lutin tourne dans un conteneur Docker."))]
+    for name, folder, role in (
         ("/data", env.get("LUTIN_HOME") or "/data", _t("tes réglages et tes conversations")),
         ("/models", env.get("OLLAMA_MODELS") or "/models", _t("tes modèles")),
     ):
-        if not Path(dossier).exists():
-            if nom == "/data":
-                lignes.append(("erreur", _t("Le dossier {} n'existe pas.").format(dossier)))
+        if not Path(folder).exists():
+            if name == "/data":
+                lines.append(("erreur", _t("Le dossier {} n'existe pas.").format(folder)))
             continue
-        if not ecriture(dossier, os.W_OK):
-            lignes.append(
+        if not ecriture(folder, os.W_OK):
+            lines.append(
                 (
                     "erreur",
                     _t(
                         "{} n'est pas accessible en écriture pour l'utilisateur du conteneur (1000) : sudo chown -R 1000:1000 sur le dossier de l'hôte."
-                    ).format(dossier),
+                    ).format(folder),
                 )
             )
-        elif montages is not None and str(dossier) not in montages:
-            lignes.append(
+        elif montages is not None and str(folder) not in montages:
+            lines.append(
                 (
                     "erreur",
                     _t(
                         "{} n'est pas un volume : {} disparaîtront quand le conteneur sera recréé. Ajoute « - lutin-{}:{} » dans les volumes du docker-compose."
-                    ).format(dossier, role, nom.strip("/"), dossier),
+                    ).format(folder, role, name.strip("/"), folder),
                 )
             )
         else:
             try:
-                go = libre(dossier) / 1e9
+                free_gb = libre(folder) / 1e9
             except OSError:
-                go = None
-            lignes.append(
+                free_gb = None
+            lines.append(
                 (
-                    "ok" if go is None or go >= 5 else "attention",
-                    _t("{} : volume monté, {} Go libres.").format(dossier, f"{go:.0f}" if go is not None else "?"),
+                    "ok" if free_gb is None or free_gb >= 5 else "attention",
+                    _t("{} : volume monté, {} Go libres.").format(
+                        folder, f"{free_gb:.0f}" if free_gb is not None else "?"
+                    ),
                 )
             )
-    limite, total = memoire if memoire is not None else container_memory()
-    if limite:
-        lignes.append(
+    limit, total = memoire if memoire is not None else container_memory()
+    if limit:
+        lines.append(
             (
-                "attention" if limite / 1e9 < MIN_MEMORY_GB else "info",
-                _t("Mémoire limitée pour ce conteneur : {:.1f} Go.").format(limite / 1e9),
+                "attention" if limit / 1e9 < MIN_MEMORY_GB else "info",
+                _t("Mémoire limitée pour ce conteneur : {:.1f} Go.").format(limit / 1e9),
             )
         )
     elif total:
-        lignes.append(
+        lines.append(
             (
                 "attention" if total / 1e9 < MIN_MEMORY_GB else "info",
                 _t("Mémoire vue par le conteneur : {:.1f} Go (sous Windows : celle de WSL2, voir .wslconfig).").format(
@@ -134,38 +143,41 @@ def check_container(
                 ),
             )
         )
-    for nom, variable, defaut in (("Ollama", "OLLAMA_URL", ""), ("llama.cpp", "LUTIN_LLAMACPP_URL", "")):
-        url = (env.get(variable) or defaut).strip()
+    for name, variable, default in (("Ollama", "OLLAMA_URL", ""), ("llama.cpp", "LUTIN_LLAMACPP_URL", "")):
+        url = (env.get(variable) or default).strip()
         if url:
-            sonde = url.rstrip("/") + ("/api/version" if variable == "OLLAMA_URL" else "/models")
-            lignes.append(
-                ("ok", _t("{} répond à {}.").format(nom, url))
-                if joined(sonde, ouvrir)
+            probe = url.rstrip("/") + ("/api/version" if variable == "OLLAMA_URL" else "/models")
+            lines.append(
+                ("ok", _t("{} répond à {}.").format(name, url))
+                if joined(probe, ouvrir)
                 else (
                     "erreur",
                     _t(
                         "{} ne répond pas à {} : le conteneur du moteur est-il démarré (profil Compose) et sur le même réseau ?"
-                    ).format(nom, url),
+                    ).format(name, url),
                 )
             )
-    return lignes
+    return lines
 
 
 def check_host(lanceur=subprocess.run, qui=shutil.which, systeme=None):
-    """Les lignes du diagnostic pour la machine qui héberge (ou hébergerait) Docker. Vide si Docker n'est pas installé : ce n'est pas un problème."""
+    """The diagnostic lines for the machine that hosts (or would host) Docker.
+
+    Empty if Docker is not installed: that is not a problem.
+    """
     exe = qui("docker")
     if not exe:
         return []
 
-    def lancer(*args):
+    def run_docker(*args):
         try:
-            r = lanceur([exe, *args], capture_output=True, timeout=8)
-            return r.returncode, r.stdout.decode("utf-8", "replace").strip()
+            result = lanceur([exe, *args], capture_output=True, timeout=8)
+            return result.returncode, result.stdout.decode("utf-8", "replace").strip()
         except (OSError, subprocess.SubprocessError):
             return 1, ""
 
-    lignes = []
-    code, version = lancer("version", "--format", "{{.Server.Version}}")
+    lines = []
+    code, version = run_docker("version", "--format", "{{.Server.Version}}")
     if code != 0 or not version:
         return [
             (
@@ -173,36 +185,36 @@ def check_host(lanceur=subprocess.run, qui=shutil.which, systeme=None):
                 _t("Docker est installé mais ne répond pas (le démon est-il lancé ? Docker Desktop est-il ouvert ?)."),
             )
         ]
-    lignes.append(("ok", _t("Docker {} répond.").format(version)))
-    code, compose = lancer("compose", "version", "--short")
-    lignes.append(
+    lines.append(("ok", _t("Docker {} répond.").format(version)))
+    code, compose = run_docker("compose", "version", "--short")
+    lines.append(
         ("ok", f"Docker Compose {compose} (v2).")
         if code == 0 and compose
         else ("attention", _t("Docker Compose v2 est absent : la commande est « docker compose » (avec un espace)."))
     )
-    code, infos = lancer("info", "--format", "{{.MemTotal}}|{{.OperatingSystem}}")
-    if code == 0 and "|" in infos:
-        memoire, _, os_nom = infos.partition("|")
-        if memoire.isdigit():
-            go = int(memoire) / 1e9
-            conseil = (
+    code, info = run_docker("info", "--format", "{{.MemTotal}}|{{.OperatingSystem}}")
+    if code == 0 and "|" in info:
+        memory, _, os_name = info.partition("|")
+        if memory.isdigit():
+            memory_gb = int(memory) / 1e9
+            advice = (
                 _t(" Sous Windows, augmente-la dans le fichier .wslconfig (memory=…).")
-                if "desktop" in os_nom.lower() or "wsl" in os_nom.lower()
+                if "desktop" in os_name.lower() or "wsl" in os_name.lower()
                 else ""
             )
-            lignes.append(
+            lines.append(
                 (
-                    "attention" if go < MIN_MEMORY_GB else "info",
-                    _t("Mémoire donnée à Docker : {:.1f} Go.").format(go)
-                    + (_t(" Trop peu pour un modèle de taille moyenne.") + conseil if go < MIN_MEMORY_GB else ""),
+                    "attention" if memory_gb < MIN_MEMORY_GB else "info",
+                    _t("Mémoire donnée à Docker : {:.1f} Go.").format(memory_gb)
+                    + (_t(" Trop peu pour un modèle de taille moyenne.") + advice if memory_gb < MIN_MEMORY_GB else ""),
                 )
             )
-    return lignes
+    return lines
 
 
 def diagnose(env=None):
-    """Les lignes à ajouter à `lutin doctor`."""
-    lignes = check_container(env) if in_container(env) else []
+    """The lines to add to `lutin doctor`."""
+    lines = check_container(env) if in_container(env) else []
     if not in_container(env):
-        lignes += check_host()
-    return lignes
+        lines += check_host()
+    return lines
