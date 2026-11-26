@@ -8,9 +8,11 @@
 python tests/lancer_tests.py            # un processus par fichier (le moteur garde des réglages globaux)
 python tools/captures.py                # régénère les captures du README (anglaises et françaises) après un changement d'interface
 python tests/lancer_tests.py securite   # seulement les fichiers dont le nom contient « securite »
-python -m pip install ruff && python -m ruff check src tests tools
+python -m pip install ruff==0.17.6 && python -m ruff format src tests tools && python -m ruff check src tests tools
 cd frontend && npm ci --ignore-scripts && npm run check && npm test && npm run build   # l'interface
 ```
+
+Comment le code s'écrit (anglais, mise en forme, taille des modules, commentaires, erreurs, tests) : [docs/CODING_STYLE.md](docs/CODING_STYLE.md) (en anglais).
 
 Pas de dépendance à installer pour faire tourner Lutin ou ses tests : bibliothèque standard seulement. Garde-le ainsi. Les tests de l'interface utilisent un vrai navigateur (Chrome, Chromium ou Edge) et sont ignorés s'il n'y en a pas.
 

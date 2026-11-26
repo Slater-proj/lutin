@@ -53,7 +53,8 @@ jobs:
           python-version: "3.12"
       # Once, not once per test series: what ruff reports depends on pyproject.toml, not on the Python that runs it.
       - run: |
-          python -m pip install ruff
+          python -m pip install ruff==0.17.6   # pinned: another version may lay the code out differently
+          python -m ruff format --check src tests tools
           python -m ruff check src tests tools
 
   tests:
