@@ -10,6 +10,7 @@ Règles de sécurité :
 - CLONER UNE VOIX demande TOUJOURS un accord explicite qui affirme que la voix est celle de l'utilisateur ou qu'il en a la permission ; la case « accord automatique » ne vaut jamais pour cela ;
   la déclaration est aussi transmise à VoiceStudio, qui la garde avec le profil ;
 - la clé d'API éventuelle ne se retrouve jamais dans un message d'erreur."""
+
 import json
 import re
 import secrets
@@ -26,11 +27,11 @@ from .i18n import t as _t
 IDENT = "voicestudio"
 FORMATS = ("wav", "mp3", "flac")
 AUDIO_TYPES = (".wav", ".mp3", ".flac", ".ogg", ".opus", ".m4a", ".aac", ".webm", ".mp4", ".mkv")
-MAX_TEXT = 4096                 # limite de VoiceStudio pour un appel de synthèse
-REF_MAX_BYTES = 30_000_000      # un enregistrement de référence pour cloner : quelques secondes suffisent
+MAX_TEXT = 4096  # limite de VoiceStudio pour un appel de synthèse
+REF_MAX_BYTES = 30_000_000  # un enregistrement de référence pour cloner : quelques secondes suffisent
 TRANSCRIPTION_MAX_BYTES = 64_000_000
 OUTPUT_MAX_BYTES = 200_000_000
-TIMEOUT = 600                      # une synthèse longue sur processeur peut durer
+TIMEOUT = 600  # une synthèse longue sur processeur peut durer
 
 
 def start():
@@ -56,7 +57,7 @@ def _request(methode, chemin, json_corps=None, champs=None, fichier=None, delai=
     """Un appel à VoiceStudio : (code, type de contenu, octets). `champs` + `fichier` = (nom du champ, nom, octets) font un envoi multipart. Une panne devient une ErreurOutil lisible, sans la clé."""
     valeurs = addons.settings(IDENT)
     cle = str(valeurs.get("cle") or "").strip()
-    url = "http://127.0.0.1:{}{}".format(_port(), chemin)
+    url = f"http://127.0.0.1:{_port()}{chemin}"
     en_tetes = {"User-Agent": "Lutin", "Accept": "*/*"}
     donnees = None
     if json_corps is not None:
@@ -66,12 +67,16 @@ def _request(methode, chemin, json_corps=None, champs=None, fichier=None, delai=
         limite = "lutin" + secrets.token_hex(12)
         morceaux = []
         for nom, valeur in (champs or {}).items():
-            morceaux.append('--{}\r\nContent-Disposition: form-data; name="{}"\r\n\r\n{}\r\n'.format(limite, nom, valeur).encode("utf-8"))
+            morceaux.append(f'--{limite}\r\nContent-Disposition: form-data; name="{nom}"\r\n\r\n{valeur}\r\n'.encode())
         if fichier is not None:
             champ, nom_fichier, octets = fichier
             nom_sur = re.sub(r"[^\w.\-]", "_", nom_fichier)[:80] or "audio"
-            morceaux.append('--{}\r\nContent-Disposition: form-data; name="{}"; filename="{}"\r\nContent-Type: application/octet-stream\r\n\r\n'.format(limite, champ, nom_sur).encode("utf-8") + octets + b"\r\n")
-        morceaux.append("--{}--\r\n".format(limite).encode("utf-8"))
+            morceaux.append(
+                f'--{limite}\r\nContent-Disposition: form-data; name="{champ}"; filename="{nom_sur}"\r\nContent-Type: application/octet-stream\r\n\r\n'.encode()
+                + octets
+                + b"\r\n"
+            )
+        morceaux.append(f"--{limite}--\r\n".encode())
         donnees = b"".join(morceaux)
         en_tetes["Content-Type"] = "multipart/form-data; boundary=" + limite
     if cle:
@@ -85,10 +90,23 @@ def _request(methode, chemin, json_corps=None, champs=None, fichier=None, delai=
     except urllib.error.HTTPError as e:
         corps = e.read(3000).decode("utf-8", "replace")
         if e.code == 401:
-            raise _m.ToolError(_t("VoiceStudio demande une clé API : renseigne-la dans les réglages de l'addon (la valeur de OMNIVOICE_API_KEY)."))
-        raise _m.ToolError(addons.mask(_t("VoiceStudio a refusé (HTTP {}) : {}").format(e.code, _summary_error(corps)), valeurs))
+            raise _m.ToolError(
+                _t(
+                    "VoiceStudio demande une clé API : renseigne-la dans les réglages de l'addon (la valeur de OMNIVOICE_API_KEY)."
+                )
+            )
+        raise _m.ToolError(
+            addons.mask(_t("VoiceStudio a refusé (HTTP {}) : {}").format(e.code, _summary_error(corps)), valeurs)
+        )
     except (urllib.error.URLError, OSError, ValueError) as e:
-        raise _m.ToolError(addons.mask(_t("VoiceStudio ne répond pas sur le port {} ({}). Il doit être lancé sur cette machine.").format(_port(), e), valeurs))
+        raise _m.ToolError(
+            addons.mask(
+                _t("VoiceStudio ne répond pas sur le port {} ({}). Il doit être lancé sur cette machine.").format(
+                    _port(), e
+                ),
+                valeurs,
+            )
+        )
     if len(brut) > max_octets:
         raise _m.ToolError(_t("La réponse de VoiceStudio est trop grosse."))
     return code, type_, brut
@@ -126,7 +144,13 @@ def list_voices():
     sortie = []
     for v in d if isinstance(d, list) else []:
         if isinstance(v, dict):
-            sortie.append({"id": str(v.get("id") or v.get("voice_id") or ""), "nom": str(v.get("name") or v.get("voice_id") or v.get("id") or ""), "langue": str(v.get("language") or "")})
+            sortie.append(
+                {
+                    "id": str(v.get("id") or v.get("voice_id") or ""),
+                    "nom": str(v.get("name") or v.get("voice_id") or v.get("id") or ""),
+                    "langue": str(v.get("language") or ""),
+                }
+            )
         elif isinstance(v, str):
             sortie.append({"id": v, "nom": v, "langue": ""})
     return [v for v in sortie if v["id"] or v["nom"]]
@@ -138,17 +162,30 @@ def check():
         voix = list_voices()
     except _m.ToolError as e:
         return [{"appel": "voix", "ok": False, "message": str(e)}]
-    return [{"appel": "voix", "ok": True, "message": _t("VoiceStudio répond : {} voix disponible(s).").format(len(voix))}]
+    return [
+        {"appel": "voix", "ok": True, "message": _t("VoiceStudio répond : {} voix disponible(s).").format(len(voix))}
+    ]
 
 
 def text_voices():
     voix = list_voices()
     if not voix:
-        return _t("Aucune voix enregistrée dans VoiceStudio. Les voix par défaut du moteur restent utilisables avec le nom « default ». Pour en créer une à partir d'un enregistrement : voix_cloner.")
-    lignes = ["- {}{}{}".format(v["nom"], " (id : {})".format(v["id"]) if v["id"] and v["id"] != v["nom"] else "", " · " + v["langue"] if v["langue"] else "") for v in voix[:60]]
+        return _t(
+            "Aucune voix enregistrée dans VoiceStudio. Les voix par défaut du moteur restent utilisables avec le nom « default ». Pour en créer une à partir d'un enregistrement : voix_cloner."
+        )
+    lignes = [
+        "- {}{}{}".format(
+            v["nom"],
+            " (id : {})".format(v["id"]) if v["id"] and v["id"] != v["nom"] else "",
+            " · " + v["langue"] if v["langue"] else "",
+        )
+        for v in voix[:60]
+    ]
     if len(voix) > 60:
         lignes.append(_t("... ({} voix en tout)").format(len(voix)))
-    return _t("Voix disponibles (le nom ou l'id va dans « voix » de voix_parler ; « default » = la voix par défaut du moteur) :\n") + "\n".join(lignes)
+    return _t(
+        "Voix disponibles (le nom ou l'id va dans « voix » de voix_parler ; « default » = la voix par défaut du moteur) :\n"
+    ) + "\n".join(lignes)
 
 
 # ------------------------------------------------------------------------------- fichiers
@@ -164,6 +201,7 @@ def _folder_audio(ctx):
     if conv.get("id"):
         try:
             from . import produced_files
+
             return produced_files.folder_of_conversation(conv["id"], conv.get("titre", ""), creer=True)
         except OSError:
             pass
@@ -173,6 +211,7 @@ def _folder_audio(ctx):
 def _file_audio(chemin, maximum):
     """Un fichier audio du projet, ou produit plus tôt par l'addon. Lève ErreurOutil sinon (type, taille, chemin hors zone)."""
     from .tools import safe_path
+
     brut = str(chemin or "").strip()
     if not brut:
         raise _m.ToolError(_t("Il faut le chemin d'un enregistrement."))
@@ -200,6 +239,7 @@ def _name_file(texte, extension):
 # ------------------------------------------------------------------------------- outils
 def _refusal(ctx):
     from . import tools
+
     return tools.refusal(ctx, _t("Refusé par l'utilisateur."))
 
 
@@ -208,7 +248,9 @@ def speak_tool(args, ctx):
     if not texte:
         raise _m.ToolError(_t("Il faut un texte à lire."))
     if len(texte) > MAX_TEXT:
-        raise _m.ToolError(_t("Texte trop long ({} caractères au plus par appel) : découpe-le en plusieurs appels.").format(MAX_TEXT))
+        raise _m.ToolError(
+            _t("Texte trop long ({} caractères au plus par appel) : découpe-le en plusieurs appels.").format(MAX_TEXT)
+        )
     voix = str(args.get("voix") or "default").strip()[:120] or "default"
     format_ = str(args.get("format") or addons.settings(IDENT).get("format") or "wav").lower()
     if format_ not in FORMATS:
@@ -224,16 +266,26 @@ def speak_tool(args, ctx):
         corps["language"] = str(args["langue"])[:30]
     if args.get("instructions"):
         corps["instructions"] = str(args["instructions"])[:MAX_TEXT]
-    detail = _t("Voix : {}\nFormat : {}\nTexte : {}").format(voix, format_, texte[:300] + ("…" if len(texte) > 300 else ""))
-    if not ctx["accord"](_t("Lire un texte à voix haute avec VoiceStudio"), detail, "", auto=bool(ctx.get("auto_commandes"))):
+    detail = _t("Voix : {}\nFormat : {}\nTexte : {}").format(
+        voix, format_, texte[:300] + ("…" if len(texte) > 300 else "")
+    )
+    if not ctx["accord"](
+        _t("Lire un texte à voix haute avec VoiceStudio"), detail, "", auto=bool(ctx.get("auto_commandes"))
+    ):
         return _refusal(ctx)
     _, type_, audio = _request("POST", "/v1/audio/speech", json_corps=corps)
-    if "json" in type_.lower() or audio[:1] == b"{" or len(audio) < 100:          # une erreur déguisée en réponse : on la montre, on n'enregistre pas un faux fichier audio
-        raise _m.ToolError(_t("VoiceStudio n'a pas rendu d'audio : {}").format(_summary_error(audio.decode("utf-8", "replace"))))
+    if (
+        "json" in type_.lower() or audio[:1] == b"{" or len(audio) < 100
+    ):  # une erreur déguisée en réponse : on la montre, on n'enregistre pas un faux fichier audio
+        raise _m.ToolError(
+            _t("VoiceStudio n'a pas rendu d'audio : {}").format(_summary_error(audio.decode("utf-8", "replace")))
+        )
     chemin = _folder_audio(ctx) / _name_file(texte, format_)
     chemin.write_bytes(audio)
     ctx.setdefault("fichiers_joints", []).append(str(chemin))
-    return _t("Audio créé : {} ({} Ko, voix « {} », {}). L'utilisateur peut l'écouter et le télécharger depuis la carte sous ton message.").format(chemin, max(1, len(audio) // 1024), voix, format_)
+    return _t(
+        "Audio créé : {} ({} Ko, voix « {} », {}). L'utilisateur peut l'écouter et le télécharger depuis la carte sous ton message."
+    ).format(chemin, max(1, len(audio) // 1024), voix, format_)
 
 
 def transcribe_tool(args, ctx):
@@ -241,11 +293,19 @@ def transcribe_tool(args, ctx):
     champs = {"response_format": "json"}
     if args.get("langue"):
         champs["language"] = str(args["langue"])[:10]
-    _, _, brut = _request("POST", "/v1/audio/transcriptions", champs=champs, fichier=("file", fichier.name, fichier.read_bytes()), max_octets=5_000_000)
+    _, _, brut = _request(
+        "POST",
+        "/v1/audio/transcriptions",
+        champs=champs,
+        fichier=("file", fichier.name, fichier.read_bytes()),
+        max_octets=5_000_000,
+    )
     d = _json(brut)
     texte = str(d.get("text") or "").strip() if isinstance(d, dict) else ""
     if not texte:
-        return _t("VoiceStudio n'a rien entendu dans cet enregistrement (silence, ou langue mal reconnue : précise « langue »).")
+        return _t(
+            "VoiceStudio n'a rien entendu dans cet enregistrement (silence, ou langue mal reconnue : précise « langue »)."
+        )
     return _t("Transcription de {} :\n\n").format(fichier.name) + texte
 
 
@@ -255,25 +315,54 @@ def clone_tool(args, ctx):
         raise _m.ToolError(_t("Il faut un nom pour la nouvelle voix."))
     base = str(args.get("base") or "").lower()
     if base not in ("ma_voix", "permission"):
-        raise _m.ToolError(_t("Précise « base » : « ma_voix » (c'est la voix de l'utilisateur) ou « permission » (la personne a donné son accord). Demande-le à l'utilisateur ; ne le suppose jamais."))
+        raise _m.ToolError(
+            _t(
+                "Précise « base » : « ma_voix » (c'est la voix de l'utilisateur) ou « permission » (la personne a donné son accord). Demande-le à l'utilisateur ; ne le suppose jamais."
+            )
+        )
     fichier = _file_audio(args.get("chemin"), REF_MAX_BYTES)
     champs = {"name": nom, "kind": "clone", "language": str(args.get("langue") or "Auto")[:30]}
     if args.get("texte_reference"):
         champs["ref_text"] = str(args["texte_reference"])[:2000]
-    garantie = _t("C'est la voix de l'utilisateur lui-même.") if base == "ma_voix" else _t("La personne dont c'est la voix a donné sa permission de la cloner.")
-    detail = _t("Nouvelle voix : {}\nEnregistrement : {}\n\nEn acceptant, tu déclares : {}\nNe clone jamais la voix de quelqu'un sans son accord.").format(nom, fichier.name, garantie)
-    if not ctx["accord"](_t("Cloner une voix avec VoiceStudio"), detail, "", auto=False):          # jamais d'accord automatique pour cela
+    garantie = (
+        _t("C'est la voix de l'utilisateur lui-même.")
+        if base == "ma_voix"
+        else _t("La personne dont c'est la voix a donné sa permission de la cloner.")
+    )
+    detail = _t(
+        "Nouvelle voix : {}\nEnregistrement : {}\n\nEn acceptant, tu déclares : {}\nNe clone jamais la voix de quelqu'un sans son accord."
+    ).format(nom, fichier.name, garantie)
+    if not ctx["accord"](
+        _t("Cloner une voix avec VoiceStudio"), detail, "", auto=False
+    ):  # jamais d'accord automatique pour cela
         return _refusal(ctx)
-    _, _, brut = _request("POST", "/profiles", champs=champs, fichier=("ref_audio", fichier.name, fichier.read_bytes()), delai=180, max_octets=2_000_000)
+    _, _, brut = _request(
+        "POST",
+        "/profiles",
+        champs=champs,
+        fichier=("ref_audio", fichier.name, fichier.read_bytes()),
+        delai=180,
+        max_octets=2_000_000,
+    )
     profil = _json(brut)
     ident = str(profil.get("id") or "") if isinstance(profil, dict) else ""
     suite = ""
     if ident:
         try:
-            _request("POST", "/profiles/{}/attestation".format(urllib.parse.quote(ident, safe="")), json_corps={"basis": "own_voice" if base == "ma_voix" else "speaker_permission"}, delai=30, max_octets=200_000)
+            _request(
+                "POST",
+                "/profiles/{}/attestation".format(urllib.parse.quote(ident, safe="")),
+                json_corps={"basis": "own_voice" if base == "ma_voix" else "speaker_permission"},
+                delai=30,
+                max_octets=200_000,
+            )
         except _m.ToolError as e:
-            suite = _t(" (la déclaration d'autorisation n'a pas pu être enregistrée dans VoiceStudio : {})").format(str(e)[:150])
-    return _t("Voix « {} » créée (id : {}){}. Utilise-la avec voix_parler en mettant son nom dans « voix ».").format(nom, ident or "?", suite)
+            suite = _t(" (la déclaration d'autorisation n'a pas pu être enregistrée dans VoiceStudio : {})").format(
+                str(e)[:150]
+            )
+    return _t("Voix « {} » créée (id : {}){}. Utilise-la avec voix_parler en mettant son nom dans « voix ».").format(
+        nom, ident or "?", suite
+    )
 
 
 def voice_tool(nom, args, ctx):

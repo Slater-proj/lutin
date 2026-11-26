@@ -1,4 +1,5 @@
 """Mise à jour sûre et retour arrière : sauvegarde avant de changer de version, jamais bloquante ; réinstallation d'une version publiée, avec un numéro strictement contrôlé."""
+
 import os
 import tempfile
 import unittest
@@ -34,8 +35,10 @@ class Base(unittest.TestCase):
         (self.tmp / "donnees" / "reglages.json").write_text('{"moteur": "ollama"}', encoding="utf-8")
         self.dossiers = {d: self.tmp / d for d in ("config", "donnees", "memoire", "cache")}
         self.sorties, self.erreurs = [], []
-        patchs = [mock.patch.object(cli.config, "folders", lambda *a, **k: self.dossiers),
-                  mock.patch.object(cli, "__version__", "0.22.0")]
+        patchs = [
+            mock.patch.object(cli.config, "folders", lambda *a, **k: self.dossiers),
+            mock.patch.object(cli, "__version__", "0.22.0"),
+        ]
         for p in patchs:
             p.start()
             self.addCleanup(p.stop)
@@ -50,7 +53,11 @@ class Base(unittest.TestCase):
     def lancer(self, source="github:Slater-proj/lutin", faux=None, **kw):
         faux = faux or Faux()
         self.telechargees = []
-        with mock.patch.object(cli.config, "read_source", lambda: source), mock.patch.object(cli.subprocess, "run", faux),                 mock.patch.object(cli.updates, "download_verified_wheel", self.telecharger):
+        with (
+            mock.patch.object(cli.config, "read_source", lambda: source),
+            mock.patch.object(cli.subprocess, "run", faux),
+            mock.patch.object(cli.updates, "download_verified_wheel", self.telecharger),
+        ):
             res = cli.detailed_update(dire=self.sorties.append, erreur=self.erreurs.append, **kw)
         return res, faux
 
@@ -68,7 +75,7 @@ class SauvegardeAvant(Base):
         d = self.dossiers["cache"] / "avant-mise-a-jour"
         d.mkdir()
         for i in range(5):
-            f = d / "lutin-0.1.{}-20200101-00000{}.zip".format(i, i)
+            f = d / f"lutin-0.1.{i}-20200101-00000{i}.zip"
             f.write_bytes(b"x")
             os.utime(f, (1000 + i, 1000 + i))
         cli.backup_before_update(self.sorties.append)
@@ -77,8 +84,10 @@ class SauvegardeAvant(Base):
         self.assertNotIn("lutin-0.1.0-20200101-000000.zip", restes, "les plus anciennes partent")
 
     def test_une_sauvegarde_impossible_ne_bloque_pas_la_mise_a_jour(self):
-        with mock.patch.object(cli.backup, "export", side_effect=OSError("disque plein")), \
-                mock.patch.object(cli.updates, "latest_release", lambda depot: ("0.23.0", "https://exemple/lutin.whl")):
+        with (
+            mock.patch.object(cli.backup, "export", side_effect=OSError("disque plein")),
+            mock.patch.object(cli.updates, "latest_release", lambda depot: ("0.23.0", "https://exemple/lutin.whl")),
+        ):
             (code, avant, apres), faux = self.lancer(faux=Faux(version_apres="0.23.0"))
         self.assertEqual(code, 0)
         self.assertTrue(any("disque plein" in s for s in self.sorties), "l'utilisateur est prévenu")
@@ -102,9 +111,18 @@ class RetourArriere(Base):
         (code, avant, apres), faux = self.lancer(revenir_a="0.21.0", faux=Faux(version_apres="0.21.0"))
         self.assertEqual((code, avant, apres), (0, "0.22.0", "0.21.0"))
         pip = faux.commandes[0]
-        self.assertEqual(self.telechargees, ["https://github.com/Slater-proj/lutin/releases/download/v0.21.0/lutin-0.21.0-py3-none-any.whl"])
-        self.assertTrue(pip[-1].endswith("lutin-0.21.0-py3-none-any.whl") and not pip[-1].startswith("https://"), "pip installe le fichier vérifié, pas l'adresse")
-        self.assertTrue(list((self.dossiers["cache"] / "avant-mise-a-jour").glob("*.zip")), "les données sont sauvegardées avant le retour arrière")
+        self.assertEqual(
+            self.telechargees,
+            ["https://github.com/Slater-proj/lutin/releases/download/v0.21.0/lutin-0.21.0-py3-none-any.whl"],
+        )
+        self.assertTrue(
+            pip[-1].endswith("lutin-0.21.0-py3-none-any.whl") and not pip[-1].startswith("https://"),
+            "pip installe le fichier vérifié, pas l'adresse",
+        )
+        self.assertTrue(
+            list((self.dossiers["cache"] / "avant-mise-a-jour").glob("*.zip")),
+            "les données sont sauvegardées avant le retour arrière",
+        )
 
     def test_numero_invalide_refuse_sans_toucher_a_rien(self):
         for mauvais in ("0.21", "abc", "0.21.0; rm -rf /", "../../0.1.0", "0.21.0 --index-url http://x", ""):

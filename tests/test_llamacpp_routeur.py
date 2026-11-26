@@ -1,4 +1,5 @@
 """llama.cpp en mode routeur (plusieurs modèles sans redémarrer le serveur), clé d'accès générée, couches d'experts, version épinglée, embeddings par le moteur."""
+
 import json
 import os
 import subprocess
@@ -9,8 +10,15 @@ from pathlib import Path
 from unittest import mock
 
 import context  # noqa: F401
+
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-routeur-env-"))
-for cle, valeur in {"LUTIN_RACINE": str(_TEMP / "projet"), "LUTIN_DONNEES": str(_TEMP / "donnees"), "LUTIN_MEMOIRE": str(_TEMP / "memoire"), "LUTIN_SANS_DEMARRAGE": "1", "LUTIN_SANS_GARDE": "1"}.items():
+for cle, valeur in {
+    "LUTIN_RACINE": str(_TEMP / "projet"),
+    "LUTIN_DONNEES": str(_TEMP / "donnees"),
+    "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
+    "LUTIN_SANS_DEMARRAGE": "1",
+    "LUTIN_SANS_GARDE": "1",
+}.items():
     os.environ.setdefault(cle, valeur)
 (_TEMP / "projet").mkdir(exist_ok=True)
 
@@ -26,6 +34,7 @@ MESSAGE = [{"role": "user", "content": "Salut"}]
 
 def port_libre():
     import socket
+
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
@@ -35,8 +44,10 @@ class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="lutin-routeur-"))
         self.ancien = dict(engines.CONTEXT)
-        engines.CONTEXT.update(donnees=lambda: self.tmp, en_docker=lambda: False, hors_ligne=lambda: False, profil=lambda: None)
-        self.m = engines.ENGINES["llamacpp"]          # l'instance enregistrée : c'est elle que regler_avance retrouve
+        engines.CONTEXT.update(
+            donnees=lambda: self.tmp, en_docker=lambda: False, hors_ligne=lambda: False, profil=lambda: None
+        )
+        self.m = engines.ENGINES["llamacpp"]  # l'instance enregistrée : c'est elle que regler_avance retrouve
         self.args = self.tmp / "args.jsonl"
         os.environ["LUTIN_FAUX_ARGS"] = str(self.args)
         self.addCleanup(self.fin)
@@ -46,8 +57,11 @@ class Base(unittest.TestCase):
             (d / (nom + ".gguf")).write_bytes(b"GGUF")
         ml.configure("llamacpp", port=port_libre(), variante_installee="cpu")
         self.aide = AIDE_COMPLETE
-        patchs = [mock.patch.object(self.m, "serveur_pret", lambda: Path("llama-server")), mock.patch.object(ml, "server_help", lambda exe: self.aide),
-                  mock.patch.object(ml.subprocess, "Popen", self.lancer_faux)]
+        patchs = [
+            mock.patch.object(self.m, "serveur_pret", lambda: Path("llama-server")),
+            mock.patch.object(ml, "server_help", lambda exe: self.aide),
+            mock.patch.object(ml.subprocess, "Popen", self.lancer_faux),
+        ]
         for p in patchs:
             p.start()
             self.addCleanup(p.stop)
@@ -67,8 +81,16 @@ class Base(unittest.TestCase):
 
 class Routeur(Base):
     def test_le_preset_decrit_chaque_modele_et_refuse_les_noms_dangereux(self):
-        t = ml.preset_text([("un", Path("C:/m/un.gguf"), None), ("vision", "/m/v.gguf", "/m/mm.gguf"), ("nomic-embed-text", "/m/e.gguf", None), ("mal]\nmodel = /etc/passwd", "/x.gguf", None)],
-                            8192, {"fils": 8, "n_cpu_moe": 20, "ngl": 99})
+        t = ml.preset_text(
+            [
+                ("un", Path("C:/m/un.gguf"), None),
+                ("vision", "/m/v.gguf", "/m/mm.gguf"),
+                ("nomic-embed-text", "/m/e.gguf", None),
+                ("mal]\nmodel = /etc/passwd", "/x.gguf", None),
+            ],
+            8192,
+            {"fils": 8, "n_cpu_moe": 20, "ngl": 99},
+        )
         self.assertIn("[un]\nmodel = C:/m/un.gguf", t)
         self.assertIn("mmproj = /m/mm.gguf", t)
         self.assertIn("[nomic-embed-text]\nmodel = /m/e.gguf\nembeddings = true", t)
@@ -81,7 +103,12 @@ class Routeur(Base):
     def test_le_fichier_n_est_pas_garde_en_ram_en_plus_de_la_carte(self):
         """Un modèle de 22 Go en VRAM était AUSSI gardé en entier en mémoire vive (mmap) : le PC saturait. `no-mmap` dès qu'une carte graphique sert, y compris avec `--fit`."""
         for ajuste in (False, True):
-            self.assertIn("no-mmap = true", ml.preset_text([("un", "/m/un.gguf", None)], 8192, {"fils": 8, "ngl": 99 if not ajuste else 0, "sans_mmap": True}))
+            self.assertIn(
+                "no-mmap = true",
+                ml.preset_text(
+                    [("un", "/m/un.gguf", None)], 8192, {"fils": 8, "ngl": 99 if not ajuste else 0, "sans_mmap": True}
+                ),
+            )
         self.assertNotIn("no-mmap", ml.preset_text([("un", "/m/un.gguf", None)], 8192, {"fils": 8, "sans_mmap": False}))
 
     def test_deux_modeles_se_suivent_sans_redemarrer_le_serveur(self):
@@ -105,15 +132,18 @@ class Routeur(Base):
         self.assertEqual(self.m.en_memoire("deux"), {"taille": 0, "vram": 0})
         self.assertIsNone(self.m.en_memoire("absent"))
         self.assertIs(ml.SERVER["pret"], True, "the server answered: its model is in memory")
-        ml.SERVER["pret"] = False          # as between the launch and its first answer
+        ml.SERVER["pret"] = False  # as between the launch and its first answer
         try:
-            self.assertIsNone(self.m.en_memoire("un"), "a server still reading its model is not « in memory » (the pill says « loading »)")
+            self.assertIsNone(
+                self.m.en_memoire("un"),
+                "a server still reading its model is not « in memory » (the pill says « loading »)",
+            )
         finally:
             ml.SERVER["pret"] = True
         self.assertIn("Routeur démarré", self.m.statut()["detail"])
         preset = (self.m.dossier() / "modeles.ini").read_text(encoding="utf-8")
         for nom in ("un", "deux", "nomic-embed-text"):
-            self.assertIn("[{}]".format(nom), preset)
+            self.assertIn(f"[{nom}]", preset)
 
     def test_un_modele_telecharge_apres_coup_relance_le_routeur_une_fois(self):
         ml.configure_advanced("llamacpp", {"routeur": True})
@@ -144,7 +174,9 @@ class Routeur(Base):
         self.assertEqual([x[0] for x in v], [1.0, 3.0])
         proc = ml.SERVER["proc"]
         self.m.chat({"model": "un", "messages": MESSAGE}, 30)
-        self.assertIs(ml.SERVER["proc"], proc, "le modèle de recherche et celui de conversation vivent dans le même serveur")
+        self.assertIs(
+            ml.SERVER["proc"], proc, "le modèle de recherche et celui de conversation vivent dans le même serveur"
+        )
 
 
 class ClesEtReglages(Base):
@@ -152,7 +184,12 @@ class ClesEtReglages(Base):
         """Sous Windows, moteurs.json se lit mal un instant quand un autre programme le tient (antivirus, une autre écriture qui le remplace).
         lire_config rendait alors {}, et l'appelant réécrivait le fichier avec son seul changement : moteurs externes et clés perdus. Il est
         relu un peu plus tard ; et une écriture qui tombe sur un fichier tenu réessaie au lieu d'échouer."""
-        ml.write_config({"externes": [{"id": "lmstudio", "url": "http://127.0.0.1:1234/v1"}], "llamacpp": {"cle_serveur": "secrete"}})
+        ml.write_config(
+            {
+                "externes": [{"id": "lmstudio", "url": "http://127.0.0.1:1234/v1"}],
+                "llamacpp": {"cle_serveur": "secrete"},
+            }
+        )
         vrai_lire, vrai_remplacer, refus = Path.read_text, os.replace, []
 
         def tenu(chemin, *a, **k):
@@ -160,6 +197,7 @@ class ClesEtReglages(Base):
                 refus.append(chemin)
                 raise PermissionError(13, "Access is denied", str(chemin))
             return vrai_lire(chemin, *a, **k)
+
         with mock.patch.object(Path, "read_text", tenu):
             config = ml.read_config()
         self.assertEqual(config["llamacpp"]["cle_serveur"], "secrete", "relu un instant plus tard, pas lu vide")
@@ -170,10 +208,15 @@ class ClesEtReglages(Base):
             if len(remplacements) < 3:
                 raise PermissionError(13, "Access is denied", str(cible))
             return vrai_remplacer(source, cible)
+
         with mock.patch.object(ml.os, "replace", remplacer):
             ml.write_config(dict(config, nouveau=True))
         self.assertTrue(ml.read_config()["nouveau"], "écrit au troisième essai")
-        self.assertEqual([f.name for f in Path(self.tmp).iterdir() if f.name.endswith(".tmp")], [], "pas de fichier temporaire laissé")
+        self.assertEqual(
+            [f.name for f in Path(self.tmp).iterdir() if f.name.endswith(".tmp")],
+            [],
+            "pas de fichier temporaire laissé",
+        )
 
     def test_le_serveur_gere_a_une_cle_generee_et_stable(self):
         k = self.m.cle()
@@ -220,24 +263,39 @@ class ClesEtReglages(Base):
         self.m.chat({"model": "un", "messages": MESSAGE}, 30)
         self.assertIn("--no-mmap", self.lancements()[1], "un serveur qui connaît encore --no-mmap le garde")
         self.assertNotIn("--load-mode", self.lancements()[1])
-        self.assertIn("load-mode = none", ml.preset_text([("un", "/m/un.gguf", None)], 8192, {"fils": 8, "ngl": 99, "chargement_direct": True}))
+        self.assertIn(
+            "load-mode = none",
+            ml.preset_text([("un", "/m/un.gguf", None)], 8192, {"fils": 8, "ngl": 99, "chargement_direct": True}),
+        )
 
     def test_le_cache_de_conversation_est_en_8_bits_comme_avec_ollama(self):
         """Maintainer (2026-11-22): « the same model as Ollama, and ExLlamaV3 or llama.cpp says not enough memory ». Ollama and TabbyAPI got a cache in 8 bits from Lutin,
         llama.cpp kept 16: twice the memory for the same window (9.4 GB instead of 4.7 for a 32B at 36,864 tokens)."""
         ml.configure("llamacpp", variante_installee="cuda")
-        self.aide = AIDE_COMPLETE + " -fa,   --flash-attn [on|off|auto] -ctk,  --cache-type-k type -ctv,  --cache-type-v type"
+        self.aide = (
+            AIDE_COMPLETE + " -fa,   --flash-attn [on|off|auto] -ctk,  --cache-type-k type -ctv,  --cache-type-v type"
+        )
         self.m.chat({"model": "un", "messages": MESSAGE}, 30)
         c = self.lancements()[0]
-        self.assertEqual((c[c.index("-fa") + 1], c[c.index("-ctk") + 1], c[c.index("-ctv") + 1]), ("on", "q8_0", "q8_0"), "the values' cache in 8 bits needs flash attention")
+        self.assertEqual(
+            (c[c.index("-fa") + 1], c[c.index("-ctk") + 1], c[c.index("-ctv") + 1]),
+            ("on", "q8_0", "q8_0"),
+            "the values' cache in 8 bits needs flash attention",
+        )
         self.m.arreter()
         self.aide = AIDE_COMPLETE + " -fa, --flash-attn -ctk, --cache-type-k -ctv, --cache-type-v"
         self.m.chat({"model": "un", "messages": MESSAGE}, 30)
-        self.assertEqual(self.lancements()[1][self.lancements()[1].index("-fa") + 1], "-ctk", "an older server takes -fa alone")
+        self.assertEqual(
+            self.lancements()[1][self.lancements()[1].index("-fa") + 1], "-ctk", "an older server takes -fa alone"
+        )
         self.m.arreter()
         ml.configure("llamacpp", variante_installee="vulkan")
         self.m.chat({"model": "un", "messages": MESSAGE}, 30)
-        self.assertNotIn("-ctk", self.lancements()[2], "flash attention is not sure everywhere: left as it was outside CUDA and Metal")
+        self.assertNotIn(
+            "-ctk",
+            self.lancements()[2],
+            "flash attention is not sure everywhere: left as it was outside CUDA and Metal",
+        )
         self.m.arreter()
         ml.configure("llamacpp", variante_installee="cuda")
         self.aide = AIDE_COMPLETE
@@ -251,12 +309,16 @@ class ClesEtReglages(Base):
     def test_un_serveur_qui_refuse_le_cache_en_8_bits_repart_comme_avant(self):
         """Some models or cards refuse flash attention: llama-server stops at once. A model that does not start at all would be worse than the memory it saves."""
         ml.configure("llamacpp", variante_installee="cuda")
-        self.aide = AIDE_COMPLETE + " -fa,   --flash-attn [on|off|auto] -ctk,  --cache-type-k type -ctv,  --cache-type-v type"
+        self.aide = (
+            AIDE_COMPLETE + " -fa,   --flash-attn [on|off|auto] -ctk,  --cache-type-k type -ctv,  --cache-type-v type"
+        )
         self.addCleanup(ml.SERVER.pop, "cache_8_refuse", None)
         with mock.patch.dict(os.environ, {"LUTIN_FAUX_SANS_FA": "1"}):
             r = self.m.chat({"model": "un", "messages": MESSAGE}, 30)
         self.assertTrue(r["message"]["content"].startswith("réponse de un"))
-        self.assertEqual([("-ctk" in c) for c in self.lancements()], [True, False], "tried in 8 bits, then started as before")
+        self.assertEqual(
+            [("-ctk" in c) for c in self.lancements()], [True, False], "tried in 8 bits, then started as before"
+        )
         self.m.arreter()
         self.m.chat({"model": "un", "messages": MESSAGE}, 30)
         self.assertNotIn("-ctk", self.lancements()[2], "not tried again in the same session")
@@ -270,30 +332,56 @@ class ClesEtReglages(Base):
             self.m.chat({"model": "un", "messages": MESSAGE}, 30)
         c = self.lancements()[0]
         self.assertNotIn("--fit", c)
-        self.assertEqual((c[c.index("--n-cpu-moe") + 1], c[c.index("-ngl") + 1], c[c.index("--threads") + 1]), ("20", "99", "8"))
+        self.assertEqual(
+            (c[c.index("--n-cpu-moe") + 1], c[c.index("-ngl") + 1], c[c.index("--threads") + 1]), ("20", "99", "8")
+        )
         self.m.arreter()
         ml.configure_advanced("llamacpp", {"n_cpu_moe": 0})
         with mock.patch.object(ml, "machine_settings", lambda *a: (["--threads", "8", "--fit", "on"], True)):
             self.m.chat({"model": "un", "messages": MESSAGE}, 30)
         c = self.lancements()[1]
-        self.assertEqual(c[c.index("--fit") + 1], "on", "sans experts imposés, --fit place lui-même les experts en mémoire vive")
+        self.assertEqual(
+            c[c.index("--fit") + 1], "on", "sans experts imposés, --fit place lui-même les experts en mémoire vive"
+        )
         self.assertNotIn("-ngl", c)
 
     def test_les_valeurs_sont_controlees(self):
-        for donnees in ({"modeles_max": -1}, {"modeles_max": 99}, {"modeles_max": "x"}, {"n_cpu_moe": -1}, {"n_cpu_moe": 9999}, {"n_cpu_moe": "x"}, {"version_epinglee": "latest"}, {"version_epinglee": "b12; rm"}):
+        for donnees in (
+            {"modeles_max": -1},
+            {"modeles_max": 99},
+            {"modeles_max": "x"},
+            {"n_cpu_moe": -1},
+            {"n_cpu_moe": 9999},
+            {"n_cpu_moe": "x"},
+            {"version_epinglee": "latest"},
+            {"version_epinglee": "b12; rm"},
+        ):
             with self.assertRaises(ml.EngineError, msg=str(donnees)):
                 ml.configure_advanced("llamacpp", donnees)
         ml.configure_advanced("llamacpp", {"modeles_max": 3, "n_cpu_moe": 5, "version_epinglee": "B6500"})
         v = ml.settings_view("llamacpp")["avance"]
-        self.assertEqual((v["modeles_max"], v["n_cpu_moe"], v["version_epinglee"], v["routeur_possible"]), (3, 5, "b6500", True))
+        self.assertEqual(
+            (v["modeles_max"], v["n_cpu_moe"], v["version_epinglee"], v["routeur_possible"]), (3, 5, "b6500", True)
+        )
         ml.configure_advanced("llamacpp", {"n_cpu_moe": 0, "version_epinglee": ""})
         v = ml.settings_view("llamacpp")["avance"]
         self.assertEqual((v["n_cpu_moe"], v["version_epinglee"]), (0, ""))
-        self.assertFalse(ml.configure_advanced("openai", {"routeur": True}), "ces réglages ne concernent que llama.cpp géré")
+        self.assertFalse(
+            ml.configure_advanced("openai", {"routeur": True}), "ces réglages ne concernent que llama.cpp géré"
+        )
 
 
 class VersionEpinglee(Base):
-    RELEASES = [{"tag_name": "b200", "assets": [{"name": "llama-b200-bin-win-cpu-x64.zip", "browser_download_url": "https://x/b200.zip"}]}, {"tag_name": "b199", "assets": [{"name": "llama-b199-bin-win-cpu-x64.zip", "browser_download_url": "https://x/b199.zip"}]}]
+    RELEASES = [
+        {
+            "tag_name": "b200",
+            "assets": [{"name": "llama-b200-bin-win-cpu-x64.zip", "browser_download_url": "https://x/b200.zip"}],
+        },
+        {
+            "tag_name": "b199",
+            "assets": [{"name": "llama-b199-bin-win-cpu-x64.zip", "browser_download_url": "https://x/b199.zip"}],
+        },
+    ]
 
     def test_la_version_epinglee_est_la_seule_choisie(self):
         self.assertEqual(ml.choose_files(self.RELEASES, "windows", "amd64", "cpu")[0], "b200")
@@ -307,11 +395,21 @@ class VersionEpinglee(Base):
         def faux_json(url):
             vus.append(url)
             return self.RELEASES[1]
+
         with mock.patch.object(ml, "_system", lambda: "windows"), mock.patch("platform.machine", lambda: "AMD64"):
-            with self.assertRaises(ml.EngineError):          # le téléchargement lui-même n'est pas simulé ici : seule la recherche de la version compte
-                self.m.installer(lambda *a: None, http_json=faux_json, telecharger=lambda *a, **k: (_ for _ in ()).throw(RuntimeError("stop")))
+            with self.assertRaises(
+                ml.EngineError
+            ):  # le téléchargement lui-même n'est pas simulé ici : seule la recherche de la version compte
+                self.m.installer(
+                    lambda *a: None,
+                    http_json=faux_json,
+                    telecharger=lambda *a, **k: (_ for _ in ()).throw(RuntimeError("stop")),
+                )
         self.assertEqual(vus, [ml.API_VERSION + "b199"])
-        self.assertIsNone(engine_updates._latest_llamacpp(self.m, lambda url: self.RELEASES), "version épinglée : aucune mise à jour proposée")
+        self.assertIsNone(
+            engine_updates._latest_llamacpp(self.m, lambda url: self.RELEASES),
+            "version épinglée : aucune mise à jour proposée",
+        )
 
 
 if __name__ == "__main__":
@@ -325,25 +423,31 @@ class SansCouperUneReponse(Base):
         return {"model": "un", "messages": MESSAGE, "options": {"num_ctx": ctx}}
 
     def test_un_contexte_plus_petit_ne_redemarre_pas(self):
-        self.m._assurer(self.corps(8192)); self.m._fini()
-        self.m._assurer(self.corps(2048)); self.m._fini()
-        self.assertEqual(len(self.lancements()), 1, "un contexte plus petit que celui du serveur convient : pas de redémarrage")
+        self.m._assurer(self.corps(8192))
+        self.m._fini()
+        self.m._assurer(self.corps(2048))
+        self.m._fini()
+        self.assertEqual(
+            len(self.lancements()), 1, "un contexte plus petit que celui du serveur convient : pas de redémarrage"
+        )
 
     def test_un_contexte_plus_grand_attend_la_fin_de_la_reponse_en_cours(self):
         import threading
         import time
-        self.m._assurer(self.corps(4096))          # une réponse est en cours (jamais finie ici)
+
+        self.m._assurer(self.corps(4096))  # une réponse est en cours (jamais finie ici)
         fini = []
 
         def autre():
             self.m._assurer(self.corps(16384))
             fini.append(time.time())
             self.m._fini()
+
         t = threading.Thread(target=autre, daemon=True)
         t.start()
         time.sleep(1.5)
         self.assertEqual(len(self.lancements()), 1, "le serveur n'est pas redémarré sous la réponse en cours")
         self.assertFalse(fini)
-        self.m._fini()          # la première réponse se termine
+        self.m._fini()  # la première réponse se termine
         t.join(30)
         self.assertEqual(len(self.lancements()), 2, "puis il redémarre avec le grand contexte")

@@ -15,6 +15,7 @@ often also a local variable or an English word. The tool reads the syntax tree a
 What it does NOT change, and lists instead (`CHECK`): the same word written in other strings, in documentation, in JSON or in a stored file. Those are read by a person.
 After `--apply`, run `ruff` and the full suite: a green suite is the proof, not this tool.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -36,7 +37,9 @@ def python_files():
 def parse(path):
     text = path.read_text(encoding="utf-8")
     with warnings.catch_warnings():
-        warnings.simplefilter("ignore", SyntaxWarning)          # old escapes in strings of other files: not this tool's business
+        warnings.simplefilter(
+            "ignore", SyntaxWarning
+        )  # old escapes in strings of other files: not this tool's business
         return text, ast.parse(text)
 
 
@@ -60,7 +63,7 @@ def uses_of(module, tree, own):
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom):
             base = node.module or ""
-            if node.level >= 1 and base == "" or (node.level == 0 and base == "lutin"):
+            if (node.level >= 1 and base == "") or (node.level == 0 and base == "lutin"):
                 for item in node.names:
                     if item.name == module:
                         aliases.add(item.asname or item.name)
@@ -105,13 +108,23 @@ def collisions(tree, old_names):
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
             arguments = node.args
-            every = arguments.posonlyargs + arguments.args + arguments.kwonlyargs + ([arguments.vararg] if arguments.vararg else []) + ([arguments.kwarg] if arguments.kwarg else [])
+            every = (
+                arguments.posonlyargs
+                + arguments.args
+                + arguments.kwonlyargs
+                + ([arguments.vararg] if arguments.vararg else [])
+                + ([arguments.kwarg] if arguments.kwarg else [])
+            )
             problems += [(arg.arg, arg.lineno) for arg in every if arg.arg in old_names]
             if isinstance(node, ast.Lambda):
                 continue
             for inner in ast.walk(node):
-                if isinstance(inner, ast.Name) and isinstance(inner.ctx, ast.Store) and inner.id in old_names and not any(
-                        isinstance(g, ast.Global) and inner.id in g.names for g in ast.walk(node)):
+                if (
+                    isinstance(inner, ast.Name)
+                    and isinstance(inner.ctx, ast.Store)
+                    and inner.id in old_names
+                    and not any(isinstance(g, ast.Global) and inner.id in g.names for g in ast.walk(node))
+                ):
                     problems.append((inner.id, inner.lineno))
     return problems
 
@@ -134,19 +147,28 @@ def plan(module, mapping, sweep=False):
     for old, new in mapping.items():
         if sweep:
             if new not in defined:
-                sys.exit("--sweep: `{}` is not defined in {}: this is for names that were already renamed there".format(new, module))
+                sys.exit(
+                    f"--sweep: `{new}` is not defined in {module}: this is for names that were already renamed there"
+                )
             continue
         if old not in defined:
-            sys.exit("`{}` is not a top-level name of {}".format(old, module))
+            sys.exit(f"`{old}` is not a top-level name of {module}")
         if new in defined or not re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", new):
-            sys.exit("`{}` cannot be the new name of `{}` (already defined, or not an identifier)".format(new, old))
+            sys.exit(f"`{new}` cannot be the new name of `{old}` (already defined, or not an identifier)")
     if not sweep:
         clash = collisions(own_tree, set(mapping))
         if clash:
-            sys.exit("refused, the name is also a local or an argument: " + ", ".join("{} (line {})".format(n, l) for n, l in clash))
-        clash = collisions(own_tree, set(mapping.values()))          # the new name would be hidden inside a function that has a variable of that name
+            sys.exit(
+                "refused, the name is also a local or an argument: " + ", ".join(f"{n} (line {l})" for n, l in clash)
+            )
+        clash = collisions(
+            own_tree, set(mapping.values())
+        )  # the new name would be hidden inside a function that has a variable of that name
         if clash:
-            sys.exit("refused, the NEW name is already a local or an argument of this module: " + ", ".join("{} (line {})".format(n, l) for n, l in clash))
+            sys.exit(
+                "refused, the NEW name is already a local or an argument of this module: "
+                + ", ".join(f"{n} (line {l})" for n, l in clash)
+            )
     changes, checks = {}, []
     files = [(path,) + parse(path) for path in python_files()]
     targets = [(module, dict(mapping))]
@@ -180,7 +202,11 @@ def outside_none(edits, tree, mapping):
     `capacites`) is not the top-level name: it keeps its name, like the methods of the same name in the other classes."""
     top = set(map(id, tree.body))
     for node in ast.walk(tree):
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) and node.name in mapping and id(node) in top:
+        if (
+            isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+            and node.name in mapping
+            and id(node) in top
+        ):
             position = name_position(edits, node, node.name)
             if position:
                 edits.add(node.lineno, position[0], position[1], mapping[node.name])
@@ -197,29 +223,65 @@ def outside_none(edits, tree, mapping):
 
 def dynamic_import_of(node, target):
     """`__import__("lutin.target", ...)` or `importlib.import_module("lutin.target")`: the module reached by its name written in a string."""
-    if not (isinstance(node, ast.Call) and node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str)):
+    if not (
+        isinstance(node, ast.Call)
+        and node.args
+        and isinstance(node.args[0], ast.Constant)
+        and isinstance(node.args[0].value, str)
+    ):
         return False
     function = node.func
-    named = (isinstance(function, ast.Name) and function.id == "__import__") or (isinstance(function, ast.Attribute) and function.attr == "import_module")
+    named = (isinstance(function, ast.Name) and function.id == "__import__") or (
+        isinstance(function, ast.Attribute) and function.attr == "import_module"
+    )
     return named and node.args[0].value == "lutin." + target
 
 
 def outside_uses(edits, tree, target, mapping, aliases, imported, chain):
     """In another file: `from .target import old`, `alias.old`, and the uses of a name imported without a new local name."""
-    wanted = {local: mapping[orig] for local, orig in imported.items() if orig in mapping and local == orig}   # `import old as _x`: the uses keep `_x`
+    wanted = {
+        local: mapping[orig] for local, orig in imported.items() if orig in mapping and local == orig
+    }  # `import old as _x`: the uses keep `_x`
     # `A = V.A` at the top of a file (a test borrowing the module another test imported): `A` is then the module too
     # (also `T, A = M.T, M.A`)
     for node in tree.body:
         if isinstance(node, ast.Assign) and len(node.targets) == 1:
             names, values = node.targets[0], node.value
-            pairs = zip(names.elts, values.elts) if isinstance(names, ast.Tuple) and isinstance(values, ast.Tuple) else [(names, values)]
-            aliases = set(aliases) | {name.id for name, value in pairs if isinstance(name, ast.Name) and isinstance(value, ast.Attribute) and value.attr in chain}
+            pairs = (
+                zip(names.elts, values.elts)
+                if isinstance(names, ast.Tuple) and isinstance(values, ast.Tuple)
+                else [(names, values)]
+            )
+            aliases = set(aliases) | {
+                name.id
+                for name, value in pairs
+                if isinstance(name, ast.Name) and isinstance(value, ast.Attribute) and value.attr in chain
+            }
     for node in ast.walk(tree):
-        if isinstance(node, ast.Attribute) and node.attr in mapping and (
-                (isinstance(node.value, ast.Name) and node.value.id in aliases) or (isinstance(node.value, ast.Attribute) and node.value.attr in chain and not (isinstance(node.value.value, ast.Name) and node.value.value.id in ("self", "cls")))
-                or dynamic_import_of(node.value, target)):
-            edits.add(node.end_lineno, node.end_col_offset - len(node.attr.encode("utf-8")), node.end_col_offset, mapping[node.attr])
-        elif isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[-1] == target and (node.level >= 1 or (node.module or "").startswith("lutin.")):
+        if (
+            isinstance(node, ast.Attribute)
+            and node.attr in mapping
+            and (
+                (isinstance(node.value, ast.Name) and node.value.id in aliases)
+                or (
+                    isinstance(node.value, ast.Attribute)
+                    and node.value.attr in chain
+                    and not (isinstance(node.value.value, ast.Name) and node.value.value.id in ("self", "cls"))
+                )
+                or dynamic_import_of(node.value, target)
+            )
+        ):
+            edits.add(
+                node.end_lineno,
+                node.end_col_offset - len(node.attr.encode("utf-8")),
+                node.end_col_offset,
+                mapping[node.attr],
+            )
+        elif (
+            isinstance(node, ast.ImportFrom)
+            and (node.module or "").split(".")[-1] == target
+            and (node.level >= 1 or (node.module or "").startswith("lutin."))
+        ):
             for item in node.names:
                 if item.name in mapping:
                     pattern = re.compile(rb"\b" + item.name.encode() + rb"\b")
@@ -234,16 +296,31 @@ def outside_uses(edits, tree, target, mapping, aliases, imported, chain):
         elif isinstance(node, ast.Call):
             function = node.func
             first = node.args[0] if node.args else None
-            patched = isinstance(function, ast.Attribute) and function.attr == "object" and len(node.args) >= 2 and (
-                (isinstance(first, ast.Name) and first.id in aliases) or (isinstance(first, ast.Attribute) and first.attr in chain))
+            patched = (
+                isinstance(function, ast.Attribute)
+                and function.attr == "object"
+                and len(node.args) >= 2
+                and (
+                    (isinstance(first, ast.Name) and first.id in aliases)
+                    or (isinstance(first, ast.Attribute) and first.attr in chain)
+                )
+            )
             if patched and isinstance(node.args[1], ast.Constant) and node.args[1].value in mapping:
                 constant = node.args[1]
-                edits.add(constant.lineno, constant.col_offset + 1, constant.end_col_offset - 1, mapping[constant.value])
-            if isinstance(function, ast.Attribute) and function.attr == "patch" and node.args and isinstance(node.args[0], ast.Constant) and isinstance(node.args[0].value, str):
+                edits.add(
+                    constant.lineno, constant.col_offset + 1, constant.end_col_offset - 1, mapping[constant.value]
+                )
+            if (
+                isinstance(function, ast.Attribute)
+                and function.attr == "patch"
+                and node.args
+                and isinstance(node.args[0], ast.Constant)
+                and isinstance(node.args[0].value, str)
+            ):
                 string = node.args[0]
                 prefix = "lutin." + target + "."
-                if string.value.startswith(prefix) and string.value[len(prefix):].split(".")[0] in mapping:
-                    old = string.value[len(prefix):].split(".")[0]
+                if string.value.startswith(prefix) and string.value[len(prefix) :].split(".")[0] in mapping:
+                    old = string.value[len(prefix) :].split(".")[0]
                     start = string.col_offset + 1 + len(prefix.encode())
                     edits.add(string.lineno, start, start + len(old.encode()), mapping[old])
     if wanted:
@@ -260,7 +337,12 @@ def string_checks(path, tree, names):
         by_name[name] = re.compile(r"\." + re.escape(name) + r"\b|\b" + re.escape(name) + r"\(")
     named = set()
     for node in ast.walk(tree):
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in ("getattr", "setattr", "hasattr", "delattr") and len(node.args) >= 2:
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Name)
+            and node.func.id in ("getattr", "setattr", "hasattr", "delattr")
+            and len(node.args) >= 2
+        ):
             named.add(id(node.args[1]))
     for node in ast.walk(tree):
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
@@ -271,13 +353,19 @@ def string_checks(path, tree, names):
 
 
 def main(argv):
-    sys.stdout.reconfigure(encoding="utf-8", errors="replace")          # a Windows console would refuse the accents of the lines it shows
+    sys.stdout.reconfigure(
+        encoding="utf-8", errors="replace"
+    )  # a Windows console would refuse the accents of the lines it shows
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("module")
     parser.add_argument("pairs", nargs="*", help="old=new")
     parser.add_argument("--list", action="store_true")
     parser.add_argument("--apply", action="store_true")
-    parser.add_argument("--sweep", action="store_true", help="the names were already renamed in the module: only look for the uses that were missed")
+    parser.add_argument(
+        "--sweep",
+        action="store_true",
+        help="the names were already renamed in the module: only look for the uses that were missed",
+    )
     args = parser.parse_args(argv)
     module = args.module.removesuffix(".py")
     if args.list:
@@ -291,7 +379,11 @@ def main(argv):
             aliases, imported = uses_of(module, other_tree, False)
             if aliases or imported:
                 users.append(other.relative_to(ROOT).as_posix())
-        print("{}: {} lines, used by {} file(s): {}".format(module, len(text.split("\n")), len(users), ", ".join(users[:8]) + (" …" if len(users) > 8 else "")))
+        print(
+            "{}: {} lines, used by {} file(s): {}".format(
+                module, len(text.split("\n")), len(users), ", ".join(users[:8]) + (" …" if len(users) > 8 else "")
+            )
+        )
         print("top-level names: " + ", ".join(top_level_names(tree)))
         return 0
     mapping = dict(pair.split("=", 1) for pair in args.pairs)
@@ -303,8 +395,12 @@ def main(argv):
         if args.apply:
             path.write_text(new_text, encoding="utf-8", newline="\n")
     for path, number, old, line in checks:
-        print("CHECK {}:{}  `{}` in a string: {}".format(path.relative_to(ROOT).as_posix(), number, old, line))
-    print("{} file(s) {}; {} string(s) to look at.".format(len(changes), "written" if args.apply else "would change", len(checks)))
+        print(f"CHECK {path.relative_to(ROOT).as_posix()}:{number}  `{old}` in a string: {line}")
+    print(
+        "{} file(s) {}; {} string(s) to look at.".format(
+            len(changes), "written" if args.apply else "would change", len(checks)
+        )
+    )
     return 0
 
 

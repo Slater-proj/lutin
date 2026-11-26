@@ -6,6 +6,7 @@ Règles : seules les versions dont TOUTES les étiquettes sont des candidates (`
 On garde les `--garder` plus récentes et tout ce qui a moins de `--jours` jours. Les versions sans étiquette sont laissées (ce sont des morceaux d'images multi-plateformes ou des attestations).
 Utilise GITHUB_TOKEN (droit packages: write) ; propriétaire et paquet viennent de GITHUB_REPOSITORY.
 """
+
 import argparse
 import json
 import os
@@ -16,8 +17,12 @@ import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 
-RE_RC = re.compile(r"^(rc-.+|\d+\.\d+\.\d+(rc\d+|\.dev\d+)-.+)$")          # a branch candidate: rc-<branch>, or its version (rcN, or .devN during a pre-release channel) followed by its branch
-RE_PUBLISHED = re.compile(r"^\d+\.\d+\.\d+((a|b|rc)\d+)?(-slim|-rocm)?$")          # a version published from main (1.0.0rc1, 1.0.0rc1-slim): never touched
+RE_RC = re.compile(
+    r"^(rc-.+|\d+\.\d+\.\d+(rc\d+|\.dev\d+)-.+)$"
+)  # a branch candidate: rc-<branch>, or its version (rcN, or .devN during a pre-release channel) followed by its branch
+RE_PUBLISHED = re.compile(
+    r"^\d+\.\d+\.\d+((a|b|rc)\d+)?(-slim|-rocm)?$"
+)  # a version published from main (1.0.0rc1, 1.0.0rc1-slim): never touched
 
 
 def est_candidate(etiquettes):
@@ -31,12 +36,25 @@ def date(texte):
 def selectionner(versions, garder=5, jours=14, maintenant=None):
     """Les versions à supprimer : candidates uniquement, hors les `garder` plus récentes, et plus vieilles que `jours` jours."""
     maintenant = time.time() if maintenant is None else maintenant
-    candidates = sorted((v for v in versions if est_candidate(v.get("metadata", {}).get("container", {}).get("tags", []))), key=lambda v: date(v["updated_at"]), reverse=True)
+    candidates = sorted(
+        (v for v in versions if est_candidate(v.get("metadata", {}).get("container", {}).get("tags", []))),
+        key=lambda v: date(v["updated_at"]),
+        reverse=True,
+    )
     return [v for v in candidates[garder:] if maintenant - date(v["updated_at"]) > jours * 86400]
 
 
 def appel(url, jeton, methode="GET"):
-    req = urllib.request.Request(url, method=methode, headers={"Authorization": "Bearer " + jeton, "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "lutin-nettoyage"})
+    req = urllib.request.Request(
+        url,
+        method=methode,
+        headers={
+            "Authorization": "Bearer " + jeton,
+            "Accept": "application/vnd.github+json",
+            "X-GitHub-Api-Version": "2022-11-28",
+            "User-Agent": "lutin-nettoyage",
+        },
+    )
     with urllib.request.urlopen(req, timeout=30) as r:
         corps = r.read()
         suite = re.search(r'<([^>]+)>; rel="next"', r.headers.get("Link", ""))
@@ -64,7 +82,7 @@ def principal(argv=None):
     proprietaire, paquet = depot.lower().split("/")
     versions = None
     for genre in ("users", "orgs"):
-        base = "https://api.github.com/{}/{}/packages/container/{}".format(genre, proprietaire, paquet)
+        base = f"https://api.github.com/{genre}/{proprietaire}/packages/container/{paquet}"
         try:
             versions = lister(base, jeton)
             break
@@ -72,10 +90,12 @@ def principal(argv=None):
             if e.code != 404:
                 raise
     if versions is None:
-        print("Paquet introuvable : {}/{}".format(proprietaire, paquet), file=sys.stderr)
+        print(f"Paquet introuvable : {proprietaire}/{paquet}", file=sys.stderr)
         return 1
     aSupprimer = selectionner(versions, a.garder, a.jours)
-    print("{} versions au total, {} candidates à supprimer (on garde les {} plus récentes et ce qui a moins de {} jours).".format(len(versions), len(aSupprimer), a.garder, a.jours))
+    print(
+        f"{len(versions)} versions au total, {len(aSupprimer)} candidates à supprimer (on garde les {a.garder} plus récentes et ce qui a moins de {a.jours} jours)."
+    )
     for v in aSupprimer:
         etiquettes = ", ".join(v["metadata"]["container"]["tags"])
         if a.oui:

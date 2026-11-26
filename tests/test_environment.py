@@ -1,4 +1,5 @@
 """The English names of the environment variables (lutin.environment): they fill the original names, and an original name that is set always wins."""
+
 import subprocess
 import sys
 import unittest
@@ -23,11 +24,22 @@ class Aliases(unittest.TestCase):
     def test_nothing_set_nothing_done_and_every_name_is_distinct(self):
         self.assertEqual(environment.apply({}), [])
         names = list(environment.ALIASES) + list(environment.ALIASES.values())
-        self.assertEqual(len(set(names)), len(names), "an alias never points to a name that is itself an alias or a double")
+        self.assertEqual(
+            len(set(names)), len(names), "an alias never points to a name that is itself an alias or a double"
+        )
 
     def test_the_package_applies_them_when_it_starts(self):
         code = "import os; import lutin; print(os.environ.get('LUTIN_SANS_DEMARRAGE'))"
-        done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env={"LUTIN_NO_STARTUP": "1", "PYTHONPATH": str(context.SRC), "SYSTEMROOT": __import__("os").environ.get("SYSTEMROOT", "")})
+        done = subprocess.run(
+            [sys.executable, "-c", code],
+            capture_output=True,
+            text=True,
+            env={
+                "LUTIN_NO_STARTUP": "1",
+                "PYTHONPATH": str(context.SRC),
+                "SYSTEMROOT": __import__("os").environ.get("SYSTEMROOT", ""),
+            },
+        )
         self.assertEqual(done.stdout.strip(), "1", done.stderr)
 
 

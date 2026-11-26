@@ -2,6 +2,7 @@
 
 Rien n'est caché : la page « Emplacements » liste tous les dossiers utilisés avec leur taille et la place libre du disque qui les porte. Les tailles sont mesurées avec un temps limité
 (un dossier immense ou un partage réseau lent ne bloque pas la page) et gardées une minute."""
+
 import json
 import os
 import re
@@ -23,7 +24,7 @@ def docker():
 
 def read_models_config():
     """Le dossier des modèles inscrit dans la configuration de Lutin ('' s'il n'y en a pas ; `null` ou une valeur absurde comptent comme absent)."""
-    v = ((_m.read_config().get("emplacements") or {}).get("modeles"))
+    v = (_m.read_config().get("emplacements") or {}).get("modeles")
     return v.strip() if isinstance(v, str) and v.strip() and v.strip().lower() != "null" else ""
 
 
@@ -52,7 +53,17 @@ def seen_folder():
     return d if d and (Path(d) / "manifests").is_dir() else ""
 
 
-SUBFOLDERS = ("", "Ollama", "ollama", "models", "Ollama/models", "ollama/models", "OLLAMA/models", "Models/Ollama", "models/ollama")
+SUBFOLDERS = (
+    "",
+    "Ollama",
+    "ollama",
+    "models",
+    "Ollama/models",
+    "ollama/models",
+    "OLLAMA/models",
+    "Models/Ollama",
+    "models/ollama",
+)
 
 
 RE_FROM = re.compile(r"^FROM\s+(.+)$", re.M)
@@ -79,6 +90,7 @@ def folder_reported_by_ollama(maintenant=time.time):
         o = _m.ollama_state()
         if o["actif"]:
             from . import agent
+
             for nom in o["installes"][:3]:
                 try:
                     trouve = from_modelfile(agent.ollama_json("/api/show", {"model": nom}, 5).get("modelfile"))
@@ -109,7 +121,11 @@ def set_models_folder(chemin):
     if not p.is_absolute():
         raise ValueError(_t("Donne un chemin complet (par exemple D:\\Modeles)."))
     if docker():
-        raise ValueError(_t("Dans Docker, le dossier des modèles est le volume monté sur /models : il se change dans le fichier docker-compose."))
+        raise ValueError(
+            _t(
+                "Dans Docker, le dossier des modèles est le volume monté sur /models : il se change dans le fichier docker-compose."
+            )
+        )
     try:
         p.mkdir(parents=True, exist_ok=True)
         essai = p / ".lutin-essai"
@@ -124,9 +140,10 @@ def set_models_folder(chemin):
     _m.ENV_OLLAMA["OLLAMA_MODELS"] = str(p)
     if os.name == "nt":
         from . import setup_wizard
+
         setup_wizard.set_variables_user({"OLLAMA_MODELS": str(p)}, "windows")
     _s.forget_measures("disques")
-    _REAL["t"] = 0.0                                                      # l'avis d'Ollama sera redemandé (il ne changera qu'à son redémarrage)
+    _REAL["t"] = 0.0  # l'avis d'Ollama sera redemandé (il ne changera qu'à son redémarrage)
     return p
 
 
@@ -140,30 +157,88 @@ def size_of(chemin):
 def location_row(cle, nom, chemin, explication, **plus):
     chemin = Path(chemin)
     disque = _s.disk_space(chemin)
-    return dict({"cle": cle, "nom": nom, "chemin": str(chemin), "explication": explication, "existe": chemin.exists(), "taille": size_of(chemin) if plus.pop("mesurer", True) else None,
-                 "disque": {"libre": disque["libre"], "total": disque["total"], "racine": disque["racine"]} if disque else None}, **plus)
+    return dict(
+        {
+            "cle": cle,
+            "nom": nom,
+            "chemin": str(chemin),
+            "explication": explication,
+            "existe": chemin.exists(),
+            "taille": size_of(chemin) if plus.pop("mesurer", True) else None,
+            "disque": {"libre": disque["libre"], "total": disque["total"], "racine": disque["racine"]}
+            if disque
+            else None,
+        },
+        **plus,
+    )
 
 
 def list_locations():
     """Tous les emplacements utilisés : [{cle, nom, chemin, explication, existe, taille, disque}], et le détail du dossier de données."""
     from . import config
+
     d = config.folders()
     cfg_fichier = _m.config_path()
-    lignes = [location_row("programme", _t("Programme"), Path(sys.prefix), _t("Lutin et son Python (supprimés par la désinstallation)."))]
-    lignes.append(location_row("config", _t("Configuration de Lutin"), cfg_fichier.parent if cfg_fichier else d["config"], _t("config.json : niveau d'accès, dossiers de travail, langue.")))
-    lignes.append(location_row("donnees", _t("Données"), _m.DATA, _t("Conversations, images et fichiers joints, sauvegardes avant import, journal, réglages.")))
+    lignes = [
+        location_row(
+            "programme",
+            _t("Programme"),
+            Path(sys.prefix),
+            _t("Lutin et son Python (supprimés par la désinstallation)."),
+        )
+    ]
+    lignes.append(
+        location_row(
+            "config",
+            _t("Configuration de Lutin"),
+            cfg_fichier.parent if cfg_fichier else d["config"],
+            _t("config.json : niveau d'accès, dossiers de travail, langue."),
+        )
+    )
+    lignes.append(
+        location_row(
+            "donnees",
+            _t("Données"),
+            _m.DATA,
+            _t("Conversations, images et fichiers joints, sauvegardes avant import, journal, réglages."),
+        )
+    )
     lignes.append(location_row("memoire", _t("Mémoire"), _m.MEMORY, _t("Contexte du projet et notes de l'assistant.")))
-    lignes.append(location_row("cache", _t("Cache (fichiers temporaires)"), d["cache"], _t("Catalogue et numéro de version récupérés en ligne (sans risque à supprimer).")))
+    lignes.append(
+        location_row(
+            "cache",
+            _t("Cache (fichiers temporaires)"),
+            d["cache"],
+            _t("Catalogue et numéro de version récupérés en ligne (sans risque à supprimer)."),
+        )
+    )
     o = _m.ollama_state()
-    modeles = location_row("modeles", _t("Modèles d'Ollama"), models_folder(), _t("Les modèles téléchargés : c'est en général le plus gros."), mesurer=False,
-                    modifiable=not docker(), source="ollama" if folder_reported_by_ollama() else ("OLLAMA_MODELS" if os.environ.get("OLLAMA_MODELS") else ("config" if read_models_config() else "defaut")))
+    modeles = location_row(
+        "modeles",
+        _t("Modèles d'Ollama"),
+        models_folder(),
+        _t("Les modèles téléchargés : c'est en général le plus gros."),
+        mesurer=False,
+        modifiable=not docker(),
+        source="ollama"
+        if folder_reported_by_ollama()
+        else ("OLLAMA_MODELS" if os.environ.get("OLLAMA_MODELS") else ("config" if read_models_config() else "defaut")),
+    )
     if o["actif"] and o.get("tailles"):
-        modeles["taille"] = sum(o["tailles"].values())                      # la somme annoncée par Ollama : exacte et instantanée
+        modeles["taille"] = sum(o["tailles"].values())  # la somme annoncée par Ollama : exacte et instantanée
     else:
         modeles["taille"] = size_of(models_folder())
     lignes.append(modeles)
-    for t in (_m.works_state().get("liste") or []):
-        lignes.append(location_row("travail:" + t["id"], _t("Dossier de travail : {}").format(t["nom"]), t["chemin"], _t("Les fichiers que Lutin peut lire et, avec ton accord, modifier."), mesurer=False))
+    for t in _m.works_state().get("liste") or []:
+        lignes.append(
+            location_row(
+                "travail:" + t["id"],
+                _t("Dossier de travail : {}").format(t["nom"]),
+                t["chemin"],
+                _t("Les fichiers que Lutin peut lire et, avec ton accord, modifier."),
+                mesurer=False,
+            )
+        )
     detail = []
     try:
         for sous in sorted(p for p in Path(_m.DATA).iterdir() if p.is_dir()):
@@ -174,15 +249,27 @@ def list_locations():
 
 
 def _gauge():
-    if os.environ.get("LUTIN_DEMO"):          # captures de la documentation : un disque et un chemin fictifs
+    if os.environ.get("LUTIN_DEMO"):  # captures de la documentation : un disque et un chemin fictifs
         o = _m.ollama_state()
-        return {"chemin": r"C:\Users\demo\.ollama\models", "libre": 412 * 10 ** 9, "total": 931 * 10 ** 9, "modeles": sum((o.get("tailles") or {}).values()), "racine": "C:\\"}
+        return {
+            "chemin": r"C:\Users\demo\.ollama\models",
+            "libre": 412 * 10**9,
+            "total": 931 * 10**9,
+            "modeles": sum((o.get("tailles") or {}).values()),
+            "racine": "C:\\",
+        }
     dossier = models_folder()
     disque = _s.disk_space(dossier)
     if not disque:
         return None
     o = _m.ollama_state()
-    return {"chemin": str(dossier), "libre": disque["libre"], "total": disque["total"], "modeles": sum((o.get("tailles") or {}).values()), "racine": disque["racine"]}
+    return {
+        "chemin": str(dossier),
+        "libre": disque["libre"],
+        "total": disque["total"],
+        "modeles": sum((o.get("tailles") or {}).values()),
+        "racine": disque["racine"],
+    }
 
 
 def models_gauge():
@@ -194,7 +281,7 @@ def models_gauge():
 COPY = {"etat": "", "fait": 0, "total": 0, "fichier": "", "erreur": "", "source": "", "cible": ""}
 _copy_lock = threading.Lock()
 TEST_THROUGHPUT_MB = 16
-SLOW_THROUGHPUT_MB_S = 100            # en dessous, charger un gros modèle prend des minutes : on prévient
+SLOW_THROUGHPUT_MB_S = 100  # en dessous, charger un gros modèle prend des minutes : on prévient
 
 
 def measure_throughput(dossier):
@@ -219,28 +306,52 @@ def measure_throughput(dossier):
 def analyze_folder(chemin):
     """Ce qu'il faut savoir avant d'utiliser ce dossier pour les modèles : réseau ou local, débit, place libre, modèles déjà présents."""
     from . import workspaces
+
     p = Path(str(chemin).strip().strip('"'))
     reseau = workspaces.is_network(p) or (os.name == "nt" and p.drive[:1].isalpha() and _network_drive(p.drive))
     avert = []
-    fini, existe = workspaces.with_timeout(p.is_dir, 4)                      # un partage éteint ne doit pas figer la page
+    fini, existe = workspaces.with_timeout(p.is_dir, 4)  # un partage éteint ne doit pas figer la page
     existe = bool(fini and existe)
     debit = measure_throughput(p) if existe else None
     if reseau:
-        avert.append(_t("C'est un dossier réseau : Ollama relit le modèle depuis le réseau à chaque chargement (un modèle de 17 Go prend plusieurs minutes sur un réseau gigabit) et ne marche plus si le NAS est éteint ou injoignable."))
+        avert.append(
+            _t(
+                "C'est un dossier réseau : Ollama relit le modèle depuis le réseau à chaque chargement (un modèle de 17 Go prend plusieurs minutes sur un réseau gigabit) et ne marche plus si le NAS est éteint ou injoignable."
+            )
+        )
         if p.drive[:1].isalpha() and not workspaces.is_network(p):
-            avert.append(_t("Préfère l'adresse réseau complète (\\\\serveur\\partage\\dossier) à une lettre de lecteur : une lettre mappée n'existe pas pour Ollama quand il tourne en service ou dans une autre session."))
+            avert.append(
+                _t(
+                    "Préfère l'adresse réseau complète (\\\\serveur\\partage\\dossier) à une lettre de lecteur : une lettre mappée n'existe pas pour Ollama quand il tourne en service ou dans une autre session."
+                )
+            )
     if debit is not None and debit < SLOW_THROUGHPUT_MB_S:
-        avert.append(_t("Débit d'écriture mesuré : {} Mo/s. C'est lent pour des modèles de plusieurs Go : prévois {} min pour copier 17 Go.").format(debit, round(17 * 1024 / max(debit, 1) / 60)))
+        avert.append(
+            _t(
+                "Débit d'écriture mesuré : {} Mo/s. C'est lent pour des modèles de plusieurs Go : prévois {} min pour copier 17 Go."
+            ).format(debit, round(17 * 1024 / max(debit, 1) / 60))
+        )
     disque = _s.disk_space(p)
     ancien = models_folder()
-    return {"chemin": str(p), "reseau": bool(reseau), "debit": debit, "avertissements": avert, "libre": disque["libre"] if disque else None,
-            "existe": existe, "modeles_ici": existe and (p / "manifests").is_dir(), "source": str(ancien), "source_existe": ancien.is_dir(), "source_octets": installed_models_size()}
+    return {
+        "chemin": str(p),
+        "reseau": bool(reseau),
+        "debit": debit,
+        "avertissements": avert,
+        "libre": disque["libre"] if disque else None,
+        "existe": existe,
+        "modeles_ici": existe and (p / "manifests").is_dir(),
+        "source": str(ancien),
+        "source_existe": ancien.is_dir(),
+        "source_octets": installed_models_size(),
+    }
 
 
 def _network_drive(lecteur):
     try:
         import ctypes
-        return ctypes.windll.kernel32.GetDriveTypeW(lecteur + "\\") == 4          # DRIVE_REMOTE
+
+        return ctypes.windll.kernel32.GetDriveTypeW(lecteur + "\\") == 4  # DRIVE_REMOTE
     except (AttributeError, OSError):
         return False
 
@@ -272,7 +383,11 @@ def copy_models(cible):
     total = sum(f.stat().st_size for f in fichiers)
     disque = _s.disk_space(cible)
     if disque and total > disque["libre"] * 0.98:
-        raise ValueError(_t("Pas assez de place : il faut {} Go et il en reste {} sur ce disque.").format(round(total / 1e9, 1), round(disque["libre"] / 1e9, 1)))
+        raise ValueError(
+            _t("Pas assez de place : il faut {} Go et il en reste {} sur ce disque.").format(
+                round(total / 1e9, 1), round(disque["libre"] / 1e9, 1)
+            )
+        )
     with _copy_lock:
         if COPY["etat"] == "en cours":
             raise ValueError(_t("Une copie est déjà en cours."))
@@ -296,13 +411,19 @@ def copy_models(cible):
                         sortie.write(morceau)
                         COPY["fait"] += len(morceau)
                 tmp.replace(dest)
-            ecart = [f.name for f in fichiers if not (cible / f.relative_to(source)).is_file() or (cible / f.relative_to(source)).stat().st_size != f.stat().st_size]
+            ecart = [
+                f.name
+                for f in fichiers
+                if not (cible / f.relative_to(source)).is_file()
+                or (cible / f.relative_to(source)).stat().st_size != f.stat().st_size
+            ]
             if ecart:
-                raise OSError(_t("Copie incomplète : {} fichier(s) différent(s) ({}).").format(len(ecart), ", ".join(ecart[:3])))
+                raise OSError(
+                    _t("Copie incomplète : {} fichier(s) différent(s) ({}).").format(len(ecart), ", ".join(ecart[:3]))
+                )
             COPY["etat"] = "fini"
         except OSError as e:
             COPY.update(etat="erreur", erreur=str(e))
+
     threading.Thread(target=travail, daemon=True, name="copie-modeles").start()
     return dict(COPY)
-
-

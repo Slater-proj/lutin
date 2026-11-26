@@ -3,6 +3,7 @@
 Le niveau se change seulement depuis cette machine et pour le prochain démarrage (l'adresse d'écoute est choisie au lancement) ; dans Docker il vient de la variable LUTIN_NIVEAU, réappliquée à chaque démarrage.
 L'état de Lutin (SECURITE, APPAREILS…) reste dans moteur : ce module le lit par « _m.NOM ».
 """
+
 import os
 import tempfile
 import threading
@@ -13,8 +14,8 @@ from . import core as _m
 from . import security as _sec
 from .i18n import t as _t
 
-RESTART_CODE = 75          # code de sortie « relance-moi » : le superviseur (lutin / lutin serve) relance tout de suite, sans compter une panne
-MAX_RESTORE = 1024 ** 3
+RESTART_CODE = 75  # code de sortie « relance-moi » : le superviseur (lutin / lutin serve) relance tout de suite, sans compter une panne
+MAX_RESTORE = 1024**3
 
 
 def in_docker():
@@ -30,7 +31,9 @@ def saved_security():
     return _sec.Security.depuis_dict(_m.read_config().get("securite"))
 
 
-RESTORED = {"fait": False}          # une sauvegarde remise pendant cette exécution : elle n'est entièrement prise en compte qu'au prochain démarrage
+RESTORED = {
+    "fait": False
+}  # une sauvegarde remise pendant cette exécution : elle n'est entièrement prise en compte qu'au prochain démarrage
 
 
 def restart_needed():
@@ -44,12 +47,26 @@ def state(configurateur, strict=None, admin_distance=False):
     s = _m.SECURITY
     sur_disque = saved_security()
     return {
-        "niveau": s.niveau, "port": s.port, "url_publique": s.url_publique, "proxy_ips": list(s.proxy_ips), "ecoute": s.ecoute,
-        "enregistre": {"niveau": sur_disque.niveau, "url_publique": sur_disque.url_publique, "proxy_ips": list(sur_disque.proxy_ips)},
+        "niveau": s.niveau,
+        "port": s.port,
+        "url_publique": s.url_publique,
+        "proxy_ips": list(s.proxy_ips),
+        "ecoute": s.ecoute,
+        "enregistre": {
+            "niveau": sur_disque.niveau,
+            "url_publique": sur_disque.url_publique,
+            "proxy_ips": list(sur_disque.proxy_ips),
+        },
         "redemarrage_necessaire": sur_disque != s,
-        "modifiable": bool(configurateur) and not in_docker(), "docker": in_docker(),
-        "admin_distance": {"actif": bool(admin_distance), "docker": in_docker(), "modifiable": bool(configurateur if strict is None else strict) and not in_docker()}, "peut_redemarrer": can_restart(),
-        "adresse": "http://{}:{}/".format(_m.IP_LAN or _m.local_ip(), s.port),
+        "modifiable": bool(configurateur) and not in_docker(),
+        "docker": in_docker(),
+        "admin_distance": {
+            "actif": bool(admin_distance),
+            "docker": in_docker(),
+            "modifiable": bool(configurateur if strict is None else strict) and not in_docker(),
+        },
+        "peut_redemarrer": can_restart(),
+        "adresse": f"http://{_m.IP_LAN or _m.local_ip()}:{s.port}/",
         "appareils": _m.DEVICES.liste(),
         "avertissements": {"reseau": _t(setup_wizard.WARNING_NETWORK), "proxy": _t(setup_wizard.WARNING_PROXY)},
         "niveaux": {n: {"titre": _t(t), "detail": _t(d)} for n, (_, t, d) in setup_wizard.LEVELS_TEXT.items()},
@@ -59,16 +76,26 @@ def state(configurateur, strict=None, admin_distance=False):
 def apply(donnees, configurateur):
     """Enregistre le nouveau niveau d'accès dans la configuration (pour le prochain démarrage). Les accords automatiques ne dépendent pas du niveau : ils se règlent par conversation (décision du 2026-10-31)."""
     if in_docker():
-        raise ValueError(_t("Dans Docker, le niveau d'accès vient de la variable LUTIN_NIVEAU du conteneur : change-la là (docs/DOCKER.md)."))
+        raise ValueError(
+            _t(
+                "Dans Docker, le niveau d'accès vient de la variable LUTIN_NIVEAU du conteneur : change-la là (docs/DOCKER.md)."
+            )
+        )
     if not configurateur:
         raise ValueError(_t("Le niveau d'accès ne se change que depuis cette machine."))
     niveau = str(donnees.get("niveau", ""))
     if niveau not in _sec.LEVELS:
         raise ValueError(_t("Niveau inconnu : {}").format(niveau))
     actuel = _m.SECURITY
-    nouveau = _sec.Security(niveau=niveau, port=actuel.port, ecoute=actuel.ecoute if niveau != _sec.LOCAL else "",
-                            url_publique=str(donnees.get("url_publique", "")).strip() if niveau == _sec.PROXY else "",
-                            proxy_ips=[x for x in str(" ".join(donnees.get("proxy_ips") or [])).replace(",", " ").split() if x] if niveau == _sec.PROXY else [])
+    nouveau = _sec.Security(
+        niveau=niveau,
+        port=actuel.port,
+        ecoute=actuel.ecoute if niveau != _sec.LOCAL else "",
+        url_publique=str(donnees.get("url_publique", "")).strip() if niveau == _sec.PROXY else "",
+        proxy_ips=[x for x in str(" ".join(donnees.get("proxy_ips") or [])).replace(",", " ").split() if x]
+        if niveau == _sec.PROXY
+        else [],
+    )
     if niveau != _sec.LOCAL and not donnees.get("comprend"):
         raise ValueError(_t("Coche « J'ai compris les risques » pour ouvrir l'accès."))
     problemes = nouveau.valider()
@@ -77,7 +104,7 @@ def apply(donnees, configurateur):
     cfg = _m.read_config()
     cfg["securite"] = dict(vars(nouveau), proxy_ips=list(nouveau.proxy_ips))
     _m.write_config(cfg)
-    _m.log_event("Niveau d'accès enregistré : {} (actif au prochain démarrage)".format(niveau))
+    _m.log_event(f"Niveau d'accès enregistré : {niveau} (actif au prochain démarrage)")
     return {"redemarrage_necessaire": nouveau != actuel}
 
 
@@ -99,8 +126,13 @@ _update_lock = threading.Lock()
 def update():
     """Met Lutin à jour depuis la page (même chose que la commande `lutin update --app`), puis le redémarre tout seul s'il tourne sous la supervision de `lutin` ou de l'icône. Le suivi se lit avec etat_maj()."""
     from . import offline
+
     if in_docker():
-        raise ValueError(_t("Dans Docker, la mise à jour se fait en récupérant la nouvelle image : docker compose pull && docker compose up -d"))
+        raise ValueError(
+            _t(
+                "Dans Docker, la mise à jour se fait en récupérant la nouvelle image : docker compose pull && docker compose up -d"
+            )
+        )
     if offline.is_active():
         raise ValueError(_t("Mode hors ligne strict : Lutin n'est pas mis à jour."))
     if _m.ACTIVE_TURNS:
@@ -112,6 +144,7 @@ def update():
 
     def travail():
         from . import cli
+
         try:
             code, avant, apres = cli.detailed_update(UPDATE["lignes"].append, UPDATE["lignes"].append, capturer=True)
         except Exception as erreur:  # noqa: BLE001 — la page doit toujours apprendre comment ça s'est fini
@@ -126,10 +159,11 @@ def update():
         elif can_restart():
             UPDATE["etat"] = "redemarrage"
             UPDATE["lignes"].append(_t("Redémarrage de Lutin pour appliquer la mise à jour…"))
-            threading.Timer(1.5, restart).start()               # le temps que la page lise l'état
+            threading.Timer(1.5, restart).start()  # le temps que la page lise l'état
         else:
             UPDATE["etat"] = "fini"
             UPDATE["lignes"].append(_t("Relance Lutin toi-même pour appliquer la mise à jour (fermer puis rouvrir)."))
+
     threading.Thread(target=travail, daemon=True, name="mise-a-jour").start()
     return dict(UPDATE)
 
@@ -160,4 +194,3 @@ def restore_stream(flux, taille):
     _m.log_event("Sauvegarde restaurée : {} fichiers".format(r["fichiers"]))
     RESTORED["fait"] = True
     return dict(r, redemarrage_necessaire=True)
-

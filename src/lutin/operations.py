@@ -3,25 +3,37 @@
 The downloads and installations are tasks that run in the background and say where they are; these end with their request, so only the screen that asked
 saw them. Asked by the maintainer (2026-11-21): a removal of a model or of a conversation is seen wherever the person is. `track` registers the operation
 while it runs (removing a 20 GB model from a network disk takes a while) and keeps how it ended a moment after, as the engine tasks do."""
+
 import itertools
 import threading
 import time
 from contextlib import contextmanager
 
-KEEP_DONE_S = 8          # what ended well goes by itself
-KEEP_FAILED_S = 120      # a failure stays longer: the bar keeps it until it is closed, or until this delay
+KEEP_DONE_S = 8  # what ended well goes by itself
+KEEP_FAILED_S = 120  # a failure stays longer: the bar keeps it until it is closed, or until this delay
 
 _LOCK = threading.Lock()
 _NEXT = itertools.count(1)
-_ITEMS = {}              # id -> {id, kind, name, action, state, text, done, total, finished_at, ends}
+_ITEMS = {}  # id -> {id, kind, name, action, state, text, done, total, finished_at, ends}
 
 
 @contextmanager
 def track(kind, name, action):
     """`with track("model", "qwen3:8b", "remove"):` the operation is listed while the block runs, then « done », or « failed » with the error if it raises (the error goes on)."""
-    ident = "{}:{}#{}".format(kind, name, next(_NEXT))
+    ident = f"{kind}:{name}#{next(_NEXT)}"
     with _LOCK:
-        _ITEMS[ident] = {"id": ident, "kind": kind, "name": str(name), "action": action, "state": "running", "text": "", "done": 0, "total": 0, "finished_at": 0, "ends": 0}
+        _ITEMS[ident] = {
+            "id": ident,
+            "kind": kind,
+            "name": str(name),
+            "action": action,
+            "state": "running",
+            "text": "",
+            "done": 0,
+            "total": 0,
+            "finished_at": 0,
+            "ends": 0,
+        }
     try:
         yield
     except BaseException as failed:

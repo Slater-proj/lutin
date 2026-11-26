@@ -5,6 +5,7 @@ Le morceau de type « modèle » EST un fichier GGUF (le format de llama.cpp), s
 `huihui_ai/qwen3-abliterated:4b`). Les modèles « sans filtre » d'Ollama sont donc, eux aussi, disponibles sous llama.cpp, sans rien retélécharger.
 
 Rien n'est jamais écrit ni supprimé ici : lecture seule. Le gabarit de conversation et le texte système d'Ollama (autres morceaux) ne sont pas repris : llama.cpp utilise ceux que le fichier GGUF contient."""
+
 import json
 import re
 from pathlib import Path
@@ -40,7 +41,7 @@ def read_shared(dossier_ollama):
         if len(parties) < 3 or not all(RE_PART.match(p) for p in parties):
             continue
         espace, nom, tag = parties[0], "/".join(parties[1:-1]), parties[-1]
-        ident = "{}:{}".format(nom if espace == "library" else "{}/{}".format(espace, nom), tag)
+        ident = "{}:{}".format(nom if espace == "library" else f"{espace}/{nom}", tag)
         if espace == "library" and len(parties) > 3:
             continue
         try:

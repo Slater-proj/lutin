@@ -2,6 +2,7 @@
 without being rewritten, and `GET /api/v1/engines` gives one card per program, each with the same fields and whether it can run on this machine.
 
 Nothing is installed or started: the engines' own questions (state, models, actions) are replaced where a real server could answer."""
+
 import json
 import unittest
 from unittest import mock
@@ -29,7 +30,11 @@ def quiet(test, identifiers=CARDS):
     """The engines answer at once, as stopped: no probe reaches a real Ollama, TabbyAPI or LM Studio of this machine."""
     for identifier in identifiers:
         engine = engines.ENGINES[identifier]
-        for name, value in (("statut", dict(STOPPED)), ("modeles", {"actif": False, "installes": [], "tailles": {}}), ("actif", False)):
+        for name, value in (
+            ("statut", dict(STOPPED)),
+            ("modeles", {"actif": False, "installes": [], "tailles": {}}),
+            ("actif", False),
+        ):
             patch = mock.patch.object(engine, name, return_value=value)
             patch.start()
             test.addCleanup(patch.stop)
@@ -41,7 +46,9 @@ class Files(unittest.TestCase):
     def setUp(self):
         self.settings, self.engines = A.DATA / "reglages.json", A.DATA / "moteurs.json"
         kept = {f: (f.read_bytes() if f.is_file() else None) for f in (self.settings, self.engines)}
-        self.addCleanup(lambda: [f.write_bytes(b) if b is not None else f.unlink(missing_ok=True) for f, b in kept.items()])
+        self.addCleanup(
+            lambda: [f.write_bytes(b) if b is not None else f.unlink(missing_ok=True) for f, b in kept.items()]
+        )
         quiet(self)
 
     def write(self, settings, servers):
@@ -49,11 +56,20 @@ class Files(unittest.TestCase):
         self.engines.write_text(json.dumps(servers), encoding="utf-8")
 
     def read(self):
-        return json.loads(self.settings.read_text(encoding="utf-8")), json.loads(self.engines.read_text(encoding="utf-8"))
+        return json.loads(self.settings.read_text(encoding="utf-8")), json.loads(
+            self.engines.read_text(encoding="utf-8")
+        )
 
 
 class OldSetting(Files):
-    OLD = {"openai": {"serveur": "exllamav3", "port_exllamav3": 5123, "dossier_modeles": "", "url": "http://192.0.2.1:8080/v1"}}
+    OLD = {
+        "openai": {
+            "serveur": "exllamav3",
+            "port_exllamav3": 5123,
+            "dossier_modeles": "",
+            "url": "http://192.0.2.1:8080/v1",
+        }
+    }
 
     def setUp(self):
         super().setUp()
@@ -63,9 +79,13 @@ class OldSetting(Files):
         before = (self.settings.read_bytes(), self.engines.read_bytes())
         self.assertEqual(A.settings()["moteur"], "exllamav3")
         self.assertEqual(agent.current_engine().id, "exllamav3")
-        self.assertEqual(engines.ENGINES["exllamav3"].adresse(), "http://127.0.0.1:5123/v1")          # its port, kept in the old section of « openai »
+        self.assertEqual(
+            engines.ENGINES["exllamav3"].adresse(), "http://127.0.0.1:5123/v1"
+        )  # its port, kept in the old section of « openai »
         self.assertEqual(V.call("GET", "/api/v1/engines", V.OWNER)[1]["current"], "exllamav3")
-        self.assertEqual((self.settings.read_bytes(), self.engines.read_bytes()), before, "reading must not migrate anything")
+        self.assertEqual(
+            (self.settings.read_bytes(), self.engines.read_bytes()), before, "reading must not migrate anything"
+        )
 
     def test_the_model_is_told_which_engine_and_model_answer(self):
         """Maintainer, 2026-11-21: asked, the model said it ran on Ollama while ExLlamaV3 answered; it had deduced it from the code and the processes."""
@@ -83,7 +103,7 @@ class OldSetting(Files):
     def test_choosing_the_address_engine_forgets_the_old_server_and_stops_it(self):
         with mock.patch.object(engines.ENGINES["exllamav3"], "arreter_gere", return_value=True) as stop:
             storage.save_settings({"moteur": "openai"})
-        stop.assert_called_once_with()          # one OpenAI-compatible server at a time, as the old select did
+        stop.assert_called_once_with()  # one OpenAI-compatible server at a time, as the old select did
         settings, servers = self.read()
         self.assertEqual(settings["moteur"], "openai")
         self.assertNotIn("serveur", servers["openai"])
@@ -100,7 +120,7 @@ class OldSetting(Files):
         self.assertEqual((status, answer["exllamav3"]["port"]), (200, 5200), answer)
         servers = self.read()[1]
         self.assertEqual(servers["exllamav3"], {"port_exllamav3": 5200, "dossier_modeles": ""})
-        self.assertEqual(servers["openai"], self.OLD["openai"])          # the old section is not touched
+        self.assertEqual(servers["openai"], self.OLD["openai"])  # the old section is not touched
         self.assertEqual(engines.ENGINES["exllamav3"].adresse(), "http://127.0.0.1:5200/v1")
 
     def test_the_address_engine_is_no_longer_a_managed_server(self):
@@ -128,15 +148,22 @@ class Cards(Files):
         status, answer = V.call("GET", "/api/v1/engines", V.OWNER)
         self.assertEqual([card["id"] for card in answer["engines"]], CARDS)
         names = {card["id"]: card["name"] for card in answer["engines"]}
-        self.assertEqual((names["exllamav3"], names["lmstudio"], names["colibri"]), ("ExLlamaV3", "LM Studio", "Colibri"))
+        self.assertEqual(
+            (names["exllamav3"], names["lmstudio"], names["colibri"]), ("ExLlamaV3", "LM Studio", "Colibri")
+        )
 
     def test_every_card_has_the_same_fields_and_the_same_buttons(self):
         cards = self.cards()
         self.assertEqual({tuple(sorted(card)) for card in cards.values()}, {tuple(sorted(cards["ollama"]))})
-        self.assertEqual({tuple(sorted(card["actions"])) for card in cards.values()}, {("install", "reinstall", "start", "stop", "uninstall", "update")})
+        self.assertEqual(
+            {tuple(sorted(card["actions"])) for card in cards.values()},
+            {("install", "reinstall", "start", "stop", "uninstall", "update")},
+        )
         self.assertEqual({tuple(sorted(card["runs_here"])) for card in cards.values()}, {("possible", "reason")})
         for identifier in ("exllamav3", "lmstudio", "colibri"):
-            self.assertTrue(cards[identifier]["actions"]["install"]["reason"], identifier)          # what Install does, or why it cannot
+            self.assertTrue(
+                cards[identifier]["actions"]["install"]["reason"], identifier
+            )  # what Install does, or why it cannot
 
     def test_a_card_that_cannot_run_here_says_why(self):
         with mock.patch.dict(engines.CONTEXT, profil=lambda: Profile("amd")):
@@ -163,7 +190,9 @@ class Cards(Files):
         for identifier, name in (("exllamav3", "ExLlamaV3"), ("lmstudio", "LM Studio"), ("colibri", "Colibri")):
             self.assertIn(name, cards[identifier]["description"], identifier)
         grid = dict((row["fonction"], row) for row in engines.ENGINES["lmstudio"].vue()["grille"])
-        self.assertNotEqual(grid["installation"]["etat"], "non")          # Lutin installs LM Studio: its own card must not say otherwise
+        self.assertNotEqual(
+            grid["installation"]["etat"], "non"
+        )  # Lutin installs LM Studio: its own card must not say otherwise
 
 
 if __name__ == "__main__":

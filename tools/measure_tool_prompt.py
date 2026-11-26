@@ -13,6 +13,7 @@ A model without tools gets nothing from Lutin today (its answers are text only):
 Usage: LUTIN_HOME=<temporary folder> [VARIANTS=native,json-line] python tools/measure_tool_prompt.py <model> [<model>...]
 (temperature 0, one run per question, 4,096 tokens).
 """
+
 import json
 import os
 import sys
@@ -30,14 +31,23 @@ OLLAMA = os.environ.get("OLLAMA_HOST_URL", "http://127.0.0.1:11434")
 NUM_CTX = 4096
 EXAMPLE = {"name": "lire", "arguments": {"chemin": "src/app.py"}}
 NO_TOOL = "Si aucun outil n'est utile (une question de culture générale, une salutation), réponds normalement en texte"
-FORMAT = ("Pour appeler un outil, réponds UNIQUEMENT par une ligne de cette forme, sans autre texte :\n"
-          "<tool_call>{\"name\": \"NOM_DE_L_OUTIL\", \"arguments\": {\"parametre\": \"valeur\"}}</tool_call>\n"
-          + NO_TOOL + ", sans <tool_call>.\nExemple : pour lire le fichier src/app.py, réponds : <tool_call>" + json.dumps(EXAMPLE, ensure_ascii=False) + "</tool_call>")
+FORMAT = (
+    "Pour appeler un outil, réponds UNIQUEMENT par une ligne de cette forme, sans autre texte :\n"
+    '<tool_call>{"name": "NOM_DE_L_OUTIL", "arguments": {"parametre": "valeur"}}</tool_call>\n'
+    + NO_TOOL
+    + ", sans <tool_call>.\nExemple : pour lire le fichier src/app.py, réponds : <tool_call>"
+    + json.dumps(EXAMPLE, ensure_ascii=False)
+    + "</tool_call>"
+)
 # The same without the tag: on a model whose template has a tool parser (Qwen through Ollama), an answer that writes <tool_call> itself in a request
 # without `tools` ends in « EOF » (measured on 2026-11-22). A JSON object alone is read by `extract_text_calls` too.
-FORMAT_JSON = ("Pour appeler un outil, réponds UNIQUEMENT par un objet JSON de cette forme, sans autre texte :\n"
-               "{\"name\": \"NOM_DE_L_OUTIL\", \"arguments\": {\"parametre\": \"valeur\"}}\n"
-               + NO_TOOL + ", sans JSON.\nExemple : pour lire le fichier src/app.py, réponds : " + json.dumps(EXAMPLE, ensure_ascii=False))
+FORMAT_JSON = (
+    "Pour appeler un outil, réponds UNIQUEMENT par un objet JSON de cette forme, sans autre texte :\n"
+    '{"name": "NOM_DE_L_OUTIL", "arguments": {"parametre": "valeur"}}\n'
+    + NO_TOOL
+    + ", sans JSON.\nExemple : pour lire le fichier src/app.py, réponds : "
+    + json.dumps(EXAMPLE, ensure_ascii=False)
+)
 VARIANTS = [v for v in os.environ.get("VARIANTS", "native,text-full,text-line,json-full,json-line").split(",") if v]
 
 
@@ -46,7 +56,9 @@ def tools_of_small_window():
 
 
 def full_catalogue(tools):
-    return "Tu as ces outils (schémas JSON) :\n" + "\n".join(json.dumps(t["function"], ensure_ascii=False) for t in tools)
+    return "Tu as ces outils (schémas JSON) :\n" + "\n".join(
+        json.dumps(t["function"], ensure_ascii=False) for t in tools
+    )
 
 
 def line_catalogue(tools):
@@ -69,10 +81,18 @@ def system_prompt(variant, tools):
 
 
 def ask(model, messages, tools=None):
-    body = {"model": model, "messages": messages, "stream": False, "think": False, "options": {"temperature": 0, "num_ctx": NUM_CTX, "num_predict": 150}}
+    body = {
+        "model": model,
+        "messages": messages,
+        "stream": False,
+        "think": False,
+        "options": {"temperature": 0, "num_ctx": NUM_CTX, "num_predict": 150},
+    }
     if tools:
         body["tools"] = tools
-    request = urllib.request.Request(OLLAMA + "/api/chat", data=json.dumps(body).encode("utf-8"), headers={"Content-Type": "application/json"})
+    request = urllib.request.Request(
+        OLLAMA + "/api/chat", data=json.dumps(body).encode("utf-8"), headers={"Content-Type": "application/json"}
+    )
     try:
         with urllib.request.urlopen(request, timeout=600) as response:
             return json.loads(response.read().decode("utf-8"))
@@ -114,12 +134,21 @@ def measure(model, variant, tools):
             passed += 1
         else:
             failures.append((question[:40], ((answer.get("message") or {}).get("content") or "")[:90]))
-    return {"model": model, "variant": variant, "passed": passed, "of": len(bench.CASES_TOOLS), "prompt_tokens": max(prompt_tokens or [0]), "failures": failures}
+    return {
+        "model": model,
+        "variant": variant,
+        "passed": passed,
+        "of": len(bench.CASES_TOOLS),
+        "prompt_tokens": max(prompt_tokens or [0]),
+        "failures": failures,
+    }
 
 
 def main(models):
     tools = tools_of_small_window()
-    print("tools sent on {} tokens: {} ({})".format(NUM_CTX, len(tools), ", ".join(t["function"]["name"] for t in tools)))
+    print(
+        "tools sent on {} tokens: {} ({})".format(NUM_CTX, len(tools), ", ".join(t["function"]["name"] for t in tools))
+    )
     for model in models:
         for variant in VARIANTS:
             print(json.dumps(measure(model, variant, tools), ensure_ascii=False), flush=True)

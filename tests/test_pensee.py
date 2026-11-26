@@ -1,4 +1,5 @@
 """La réflexion d'un modèle laissée dans son texte (<think>…</think>) est rendue à part, quel que soit le découpage du flux ; un texte ordinaire n'est jamais touché."""
+
 import random
 import unittest
 
@@ -7,7 +8,7 @@ from lutin import thinking as P
 
 
 def decouper(texte, taille):
-    return [texte[i:i + taille] for i in range(0, len(texte), taille)]
+    return [texte[i : i + taille] for i in range(0, len(texte), taille)]
 
 
 def lire(morceaux):
@@ -35,19 +36,27 @@ class Flux(unittest.TestCase):
             morceaux, i = [], 0
             while i < len(self.TEXTE):
                 n = hasard.randint(1, 9)
-                morceaux.append(self.TEXTE[i:i + n])
+                morceaux.append(self.TEXTE[i : i + n])
                 i += n
-            self.assertEqual(lire(morceaux), ("Je dois d'abord regarder le fichier.\nPuis répondre.", "Voici la réponse : **bonjour**."))
+            self.assertEqual(
+                lire(morceaux),
+                ("Je dois d'abord regarder le fichier.\nPuis répondre.", "Voici la réponse : **bonjour**."),
+            )
 
     def test_la_casse_et_les_autres_balises_sont_reconnues(self):
         self.assertEqual(lire(["<THINK>a</Think>b"]), ("a", "b"))
         self.assertEqual(lire(["<thinking>a</thinking>b"]), ("a", "b"))
-        self.assertEqual(lire(["  \n<reasoning>a</reasoning>b"]), ("a", "b"), "des espaces avant la balise ne la cachent pas")
+        self.assertEqual(
+            lire(["  \n<reasoning>a</reasoning>b"]), ("a", "b"), "des espaces avant la balise ne la cachent pas"
+        )
 
     def test_un_texte_sans_balise_passe_tel_quel_sans_attente_inutile(self):
         s = P.Splitter()
         self.assertEqual(s.alimenter("Bonjour, "), [("texte", "Bonjour, ")])
-        self.assertEqual(s.alimenter("<think> au milieu, ce n'est pas une réflexion"), [("texte", "<think> au milieu, ce n'est pas une réflexion")])
+        self.assertEqual(
+            s.alimenter("<think> au milieu, ce n'est pas une réflexion"),
+            [("texte", "<think> au milieu, ce n'est pas une réflexion")],
+        )
         self.assertEqual(s.fin(), [])
         self.assertEqual(lire(["def f():\n    return 1"]), ("", "def f():\n    return 1"))
 
@@ -67,7 +76,10 @@ class Flux(unittest.TestCase):
         self.assertEqual(lire(["<think>seulement</think>"]), ("seulement", ""))
 
     def test_separer_un_texte_entier_deja_enregistre(self):
-        self.assertEqual(P.split(self.TEXTE), ("Je dois d'abord regarder le fichier.\nPuis répondre.", "Voici la réponse : **bonjour**."))
+        self.assertEqual(
+            P.split(self.TEXTE),
+            ("Je dois d'abord regarder le fichier.\nPuis répondre.", "Voici la réponse : **bonjour**."),
+        )
         self.assertEqual(P.split("Bonjour"), ("", "Bonjour"))
         self.assertEqual(P.split(None), ("", ""))
 

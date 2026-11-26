@@ -13,6 +13,7 @@ Ce que le principal garantit :
 - quatre états observables seulement : injoignable · réveil envoyé (0.24.0) · nœud joignable · moteur opérationnel (le nœud a ce modèle) ;
 - **une machine injoignable ne produit ni erreur ni avertissement dans la conversation** : le repli local est silencieux, l'état est visible dans la page Machines et dans le journal (un seul trait à chaque changement d'état).
 Routage d'abord, répartition ensuite ; un même modèle n'est jamais réparti entre machines."""
+
 import hashlib
 import hmac
 import json
@@ -34,15 +35,24 @@ from .i18n import t as _t
 STATES = ("injoignable", "reveil_envoye", "joignable", "operationnel")
 CODE_TTL_S = 300
 MAX_CODES = 3
-PROBE_TTL_S = 10          # un constat d'état est gardé ce temps : pas de sonde à chaque message
+PROBE_TTL_S = 10  # un constat d'état est gardé ce temps : pas de sonde à chaque message
 WAKE_PROBE_TIMEOUT_S = 3.0
-ON_CHECK_S = 4          # « le système de la machine répond-il ? » est regardé au plus toutes les 4 s pendant un réveil
-WAITING_PROBE_TTL_S = 2          # une machine pas encore opérationnelle (éteinte, qui démarre) est resondée vite : on la voit s'allumer sans attendre
+ON_CHECK_S = 4  # « le système de la machine répond-il ? » est regardé au plus toutes les 4 s pendant un réveil
+WAITING_PROBE_TTL_S = 2  # une machine pas encore opérationnelle (éteinte, qui démarre) est resondée vite : on la voit s'allumer sans attendre
 PROBE_TIMEOUT_S = 1.5
-PROBE_INFO_WAIT_S = 0.4          # ce que le nœud attend ses informations lentes (PowerShell) avant de répondre à une sonde : bien moins que DELAI_SONDE_S, sinon la sonde abandonne avant la réponse
+PROBE_INFO_WAIT_S = 0.4  # ce que le nœud attend ses informations lentes (PowerShell) avant de répondre à une sonde : bien moins que DELAI_SONDE_S, sinon la sonde abandonne avant la réponse
 RE_MAC = re.compile(r"^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$")
 RE_ID = re.compile(r"^[0-9a-f]{32}$")
-CHAT_KEYS = ("model", "messages", "tools", "options", "think", "format", "stream", "keep_alive")          # ce que le nœud accepte de transmettre à son moteur
+CHAT_KEYS = (
+    "model",
+    "messages",
+    "tools",
+    "options",
+    "think",
+    "format",
+    "stream",
+    "keep_alive",
+)  # ce que le nœud accepte de transmettre à son moteur
 
 
 class UnknownMachine(ValueError):
@@ -59,49 +69,62 @@ class MachineUnreachable(ValueError):
 
 class MachineError(ValueError):
     """L'autre machine a répondu autre chose que ce qui était attendu."""
+
+
 # Ce sont des ValueError : la route historique (/api/machines-*) les renvoie en 400 comme avant ; /api/v1 en tire un statut distinct (ADR 0016).
 
-FOLDER = None          # les tests le remplacent ; sinon le dossier de données de Lutin
+FOLDER = None  # les tests le remplacent ; sinon le dossier de données de Lutin
 LOCK = threading.RLock()
-CODES = {}          # code (chiffres) -> instant d'expiration
-PROBES = {}          # id de machine -> (instant, résultat)
-LAST_STATE = {}          # id de machine -> dernier état journalisé
-WAKING = {}          # id de machine -> instant du dernier paquet de réveil envoyé
-WAKE_FAILED = {}          # id de machine -> texte : le réveil n'a pas abouti dans le délai (cinq minutes) ; effacé au prochain réveil ou dès que la machine répond
-POWERED_ON = {}          # id de machine -> (instant, verdict) : « le système répond » constaté pendant un réveil (gardé quelques secondes : la vérification coûte une ou deux secondes)
-ON_SINCE = {}          # id de machine -> instant où elle a été vue allumée pour la première fois pendant ce réveil
-HOST_ON = None          # remplaçable (tests) ; par défaut alimentation.hote_allume
-HAS_ANSWERED = {}          # machines dont Lutin a répondu pendant ce réveil (pour dire « il redémarre » s'il disparaît de nouveau)
-ANSWERED = {}          # id de machine -> instant où Lutin a répondu pour la première fois pendant ce réveil (sans interruption depuis)
-STABLE_ANSWER_S = 25          # le réveil n'est « fini » que quand Lutin répond sans interruption depuis ce temps : un Lutin qui redémarre juste après avoir répondu ne fait pas retomber la machine à « éteinte »
+CODES = {}  # code (chiffres) -> instant d'expiration
+PROBES = {}  # id de machine -> (instant, résultat)
+LAST_STATE = {}  # id de machine -> dernier état journalisé
+WAKING = {}  # id de machine -> instant du dernier paquet de réveil envoyé
+WAKE_FAILED = {}  # id de machine -> texte : le réveil n'a pas abouti dans le délai (cinq minutes) ; effacé au prochain réveil ou dès que la machine répond
+POWERED_ON = {}  # id de machine -> (instant, verdict) : « le système répond » constaté pendant un réveil (gardé quelques secondes : la vérification coûte une ou deux secondes)
+ON_SINCE = {}  # id de machine -> instant où elle a été vue allumée pour la première fois pendant ce réveil
+HOST_ON = None  # remplaçable (tests) ; par défaut alimentation.hote_allume
+HAS_ANSWERED = {}  # machines dont Lutin a répondu pendant ce réveil (pour dire « il redémarre » s'il disparaît de nouveau)
+ANSWERED = {}  # id de machine -> instant où Lutin a répondu pour la première fois pendant ce réveil (sans interruption depuis)
+STABLE_ANSWER_S = 25  # le réveil n'est « fini » que quand Lutin répond sans interruption depuis ce temps : un Lutin qui redémarre juste après avoir répondu ne fait pas retomber la machine à « éteinte »
 _WAKES_RESUMED = {"fait": False}
-NODE_INFO = {}          # adresse locale -> (instant, infos du nœud)
-INFO_RUNNING = {}          # adresse locale -> évènement : un calcul d'infos est en cours
-REMOTES = {"t": 0.0, "v": [], "en_cours": False}          # modèles des autres machines, pour la liste de choix (voir modeles_distants)
-SHUTDOWN = {}          # id de machine -> instant où on lui a demandé de s'éteindre (le suivi « extinction » de la page)
-REMOTE_UPDATE = {}          # id de machine -> (instant, version d'avant) : une mise à jour lui a été demandée
-SYNC = {}          # id de machine -> {"modeles": bool, "conv": bool} : ce qui a été relu depuis qu'elle répond
+NODE_INFO = {}  # adresse locale -> (instant, infos du nœud)
+INFO_RUNNING = {}  # adresse locale -> évènement : un calcul d'infos est en cours
+REMOTES = {
+    "t": 0.0,
+    "v": [],
+    "en_cours": False,
+}  # modèles des autres machines, pour la liste de choix (voir modeles_distants)
+SHUTDOWN = {}  # id de machine -> instant où on lui a demandé de s'éteindre (le suivi « extinction » de la page)
+REMOTE_UPDATE = {}  # id de machine -> (instant, version d'avant) : une mise à jour lui a été demandée
+SYNC = {}  # id de machine -> {"modeles": bool, "conv": bool} : ce qui a été relu depuis qu'elle répond
 SHUTDOWN_TIMEOUT_S = 150
 SYNC_TIMEOUT_S = 90
 UPDATE_TIMEOUT_S = 400
-REMOTE_CAPABILITIES = {}          # (id de machine, modèle) -> (instant, capacités)
+REMOTE_CAPABILITIES = {}  # (id de machine, modèle) -> (instant, capacités)
 
 
 def folder():
     if FOLDER is not None:
         return Path(FOLDER)
     from . import core as _m
+
     return Path(_m.DATA)
 
 
 def _read(nom, defaut):
     from . import storage
-    return storage.read_json(folder() / nom, defaut)          # relu un instant plus tard quand Windows le tient (en cours de remplacement)
+
+    return storage.read_json(
+        folder() / nom, defaut
+    )  # relu un instant plus tard quand Windows le tient (en cours de remplacement)
 
 
 def _write(nom, valeur):
     from . import storage
-    storage.write_atomic(folder() / nom, json.dumps(valeur, ensure_ascii=False, indent=1))          # un fichier temporaire à soi, remplacement réessayé
+
+    storage.write_atomic(
+        folder() / nom, json.dumps(valeur, ensure_ascii=False, indent=1)
+    )  # un fichier temporaire à soi, remplacement réessayé
 
 
 def log_event(texte):
@@ -125,6 +148,7 @@ def read_log(n=30):
 
 # --------------------------------------------------------------------------- côté NŒUD : prêter le moteur de cette machine
 
+
 def node():
     """{id, actif, jetons:[{empreinte, nom, date}]} — l'identifiant est créé une fois et ne change plus."""
     with LOCK:
@@ -144,14 +168,20 @@ def node_active():
 def node_enable(actif, niveau_local=False):
     """Prête (ou cesse de prêter) le moteur de cette machine. Refusé au niveau « cette machine seulement » : personne d'autre ne pourrait de toute façon l'atteindre."""
     if actif and niveau_local:
-        raise ValueError(_t("Le niveau d'accès « cette machine seulement » n'accepte aucune autre machine : passe au niveau « réseau » (Accès) pour prêter le moteur."))
+        raise ValueError(
+            _t(
+                "Le niveau d'accès « cette machine seulement » n'accepte aucune autre machine : passe au niveau « réseau » (Accès) pour prêter le moteur."
+            )
+        )
     with LOCK:
         n = node()
         n["actif"] = bool(actif)
         _write("noeud.json", n)
     log_event("nœud {}".format("activé" if actif else "désactivé"))
     if actif:
-        threading.Thread(target=cached_cards, daemon=True, name="noeud-cartes-chaud").start()          # la première fois est la plus lente : autant la faire avant l'appairage
+        threading.Thread(
+            target=cached_cards, daemon=True, name="noeud-cartes-chaud"
+        ).start()  # la première fois est la plus lente : autant la faire avant l'appairage
     return node_view()
 
 
@@ -163,7 +193,7 @@ def node_new_code():
             del CODES[c]
         if len(CODES) >= MAX_CODES:
             del CODES[min(CODES, key=CODES.get)]
-        code = "{:08d}".format(secrets.randbelow(10 ** 8))
+        code = f"{secrets.randbelow(10**8):08d}"
         CODES[code] = maintenant + CODE_TTL_S
     return {"code": code[:4] + "-" + code[4:], "expire_dans": CODE_TTL_S}
 
@@ -172,7 +202,11 @@ def _fingerprint(jeton):
     return hashlib.sha256(jeton.encode("utf-8")).hexdigest()
 
 
-EMPTY_INFO = {"mac": "", "reveil": {"pret": None, "carte": "", "avertissements": []}, "demarrage": {"installe": False, "possible": False, "docker": False}}
+EMPTY_INFO = {
+    "mac": "",
+    "reveil": {"pret": None, "carte": "", "avertissements": []},
+    "demarrage": {"installe": False, "possible": False, "docker": False},
+}
 
 
 def node_info(ip_locale="", attente=1.5):
@@ -198,6 +232,7 @@ def node_info(ip_locale="", attente=1.5):
                         with LOCK:
                             INFO_RUNNING.pop(ip_locale, None)
                         ev.set()
+
                 threading.Thread(target=travail, daemon=True, name="noeud-infos").start()
         if not gardee:
             evenement.wait(attente)
@@ -225,8 +260,15 @@ def _compute_info(ip_locale):
         demarrage = power.startup_state()
     except Exception:  # noqa: BLE001
         demarrage = {"installe": False, "possible": False}
-    infos = {"mac": reveil.get("mac", ""), "reveil": {k: reveil.get(k) for k in ("pret", "carte", "avertissements")},
-             "demarrage": {"installe": bool(demarrage.get("installe")), "possible": bool(demarrage.get("possible")), "docker": docker}}
+    infos = {
+        "mac": reveil.get("mac", ""),
+        "reveil": {k: reveil.get(k) for k in ("pret", "carte", "avertissements")},
+        "demarrage": {
+            "installe": bool(demarrage.get("installe")),
+            "possible": bool(demarrage.get("possible")),
+            "docker": docker,
+        },
+    }
     return infos
 
 
@@ -242,7 +284,7 @@ def node_exchange(code, nom_demandeur, ip_locale=""):
         jeton = secrets.token_urlsafe(32)
         n["jetons"].append({"empreinte": _fingerprint(jeton), "nom": nom, "date": time.strftime("%Y-%m-%d %H:%M")})
         _write("noeud.json", n)
-    log_event("machine autorisée : {}".format(nom))
+    log_event(f"machine autorisée : {nom}")
     return dict(node_info(ip_locale), jeton=jeton, id=n["id"], nom=socket.gethostname()[:40])
 
 
@@ -264,7 +306,7 @@ def node_revoke(nom):
         n["jetons"] = [j for j in n["jetons"] if j["nom"] != nom]
         _write("noeud.json", n)
     if len(n["jetons"]) != avant:
-        log_event("machine révoquée : {}".format(nom))
+        log_event(f"machine révoquée : {nom}")
     return node_view()
 
 
@@ -292,7 +334,7 @@ def node_rename(ancien, nouveau):
             if d.get("machine") == ancien:
                 d["machine"] = propre
         _write("noeud.json", n)
-    log_event("machine renommée : {} → {}".format(ancien, propre))
+    log_event(f"machine renommée : {ancien} → {propre}")
     return node_view()
 
 
@@ -313,7 +355,9 @@ def node_allow_control(autoriser):
         n = node()
         n["piloter"] = bool(autoriser)
         _write("noeud.json", n)
-    log_event("conversations pilotées par une machine appairée : {}".format("autorisées" if autoriser else "interdites"))
+    log_event(
+        "conversations pilotées par une machine appairée : {}".format("autorisées" if autoriser else "interdites")
+    )
     return node_view()
 
 
@@ -327,8 +371,12 @@ def node_allow_update(autoriser):
     return node_view()
 
 
-REQUESTABLE_RIGHTS = ("piloter", "maj", "extinction")          # ce qu'une machine appairée peut DEMANDER (le propriétaire de celle-ci accepte ou refuse, jamais automatiquement)
-MEMORY_LIMIT = 59000          # caractères : la limite de ecrire_memoire (60 000) moins une marge
+REQUESTABLE_RIGHTS = (
+    "piloter",
+    "maj",
+    "extinction",
+)  # ce qu'une machine appairée peut DEMANDER (le propriétaire de celle-ci accepte ou refuse, jamais automatiquement)
+MEMORY_LIMIT = 59000  # caractères : la limite de ecrire_memoire (60 000) moins une marge
 MAX_REQUESTS = 20
 
 
@@ -344,7 +392,7 @@ def node_request(machine, droit):
         demandes.append({"machine": str(machine)[:40], "droit": droit, "date": time.strftime("%Y-%m-%d %H:%M")})
         n["demandes"] = demandes[-MAX_REQUESTS:]
         _write("noeud.json", n)
-    log_event("{} demande l'autorisation « {} » (en attente de ta réponse)".format(machine, droit))
+    log_event(f"{machine} demande l'autorisation « {droit} » (en attente de ta réponse)")
     return {"deja": False}
 
 
@@ -365,7 +413,10 @@ def node_answer_request(machine, droit, accepter):
     return node_view()
 
 
-RIGHTS = ("skills", "memoire")          # ce qu'une machine appairée peut LIRE si le propriétaire de celle-ci l'a coché (jamais écrire) ; les conversations, elles, se pilotent (voir noeud_autoriser_piloter)
+RIGHTS = (
+    "skills",
+    "memoire",
+)  # ce qu'une machine appairée peut LIRE si le propriétaire de celle-ci l'a coché (jamais écrire) ; les conversations, elles, se pilotent (voir noeud_autoriser_piloter)
 
 
 def node_right(droit, actif):
@@ -388,13 +439,20 @@ def node_rights():
 def node_share(genre, corps):
     """Ce que ce nœud donne à lire à une machine appairée. PermissionError si le propriétaire ne l'a pas autorisé. genre : conversations (la liste, pour les piloter), skills, skill, memoire."""
     from . import core as _m
+
     droit = {"conversations": "piloter", "skills": "skills", "skill": "skills", "memoire": "memoire"}.get(genre)
     if droit is None:
         raise ValueError(_t("Demande inconnue."))
     if not (node().get("piloter") if droit == "piloter" else node_rights()[droit]):
         raise PermissionError(droit)
     if genre == "conversations":
-        return {"conversations": [{"id": c["id"], "titre": c.get("titre", ""), "maj": c.get("maj", ""), "messages": c.get("messages", 0)} for c in _m.conv_list() if not c.get("origine")][:300]}
+        return {
+            "conversations": [
+                {"id": c["id"], "titre": c.get("titre", ""), "maj": c.get("maj", ""), "messages": c.get("messages", 0)}
+                for c in _m.conv_list()
+                if not c.get("origine")
+            ][:300]
+        }
     if genre == "skills":
         return {"skills": [{"nom": nom, "titre": titre} for nom, titre in _m.list_skills()][:300]}
     if genre == "skill":
@@ -405,25 +463,50 @@ def node_share(genre, corps):
 
 def node_view():
     n = node()
-    return {"actif": n["actif"], "id": n["id"], "droits": node_rights(), "extinction": bool(n.get("extinction")), "maj": bool(n.get("maj")), "piloter": bool(n.get("piloter")), "extinction_en_attente": power.pending_shutdown(),
-            "demandes": [dict(d) for d in n.get("demandes", [])], "autorisees": [{"nom": j["nom"], "date": j["date"]} for j in n["jetons"]]}
+    return {
+        "actif": n["actif"],
+        "id": n["id"],
+        "droits": node_rights(),
+        "extinction": bool(n.get("extinction")),
+        "maj": bool(n.get("maj")),
+        "piloter": bool(n.get("piloter")),
+        "extinction_en_attente": power.pending_shutdown(),
+        "demandes": [dict(d) for d in n.get("demandes", [])],
+        "autorisees": [{"nom": j["nom"], "date": j["date"]} for j in n["jetons"]],
+    }
 
 
 def node_load(locale_occupee, distantes):
     """Ce que le nœud dit de sa charge : mémoire, et qui utilise son moteur en ce moment (son utilisateur, des machines appairées). Lecture seule, rien de plus."""
     from . import core as _m
+
     ram, vram = _m.system_memory(), _m.video_memory()
-    return {"locale_occupee": bool(locale_occupee), "distantes": int(distantes),
-            "ram": {"total": ram["total"], "libre": ram["libre"]} if ram else None, "vram": {"total": vram["total"], "libre": vram["libre"], "nom": vram["nom"]} if vram else None}
+    return {
+        "locale_occupee": bool(locale_occupee),
+        "distantes": int(distantes),
+        "ram": {"total": ram["total"], "libre": ram["libre"]} if ram else None,
+        "vram": {"total": vram["total"], "libre": vram["libre"], "nom": vram["nom"]} if vram else None,
+    }
 
 
 def node_state(moteur, modeles, ip_locale="", charge=None, demandeur=""):
     """Ce que le nœud répond à `GET /api/noeud/etat` : de quoi savoir s'il est joignable et si son moteur peut faire tourner le modèle voulu, plus son adresse MAC, son aptitude au réveil et son démarrage automatique."""
     from . import core as _m
+
     n = node()
-    return dict(node_info(ip_locale, attente=PROBE_INFO_WAIT_S), id=n["id"], moteur=moteur.id, moteur_nom=moteur.nom, actif=bool(modeles.get("actif")), modeles=sorted(modeles.get("installes", []))[:500], charge=charge, droits=node_rights(),
-                version=str(_m.VERSION), agir={"extinction": bool(n.get("extinction")), "maj": bool(n.get("maj")), "piloter": bool(n.get("piloter"))},
-                demandes=sorted({d["droit"] for d in n.get("demandes", []) if demandeur and d.get("machine") == demandeur}))          # seulement les demandes DE celui qui interroge
+    return dict(
+        node_info(ip_locale, attente=PROBE_INFO_WAIT_S),
+        id=n["id"],
+        moteur=moteur.id,
+        moteur_nom=moteur.nom,
+        actif=bool(modeles.get("actif")),
+        modeles=sorted(modeles.get("installes", []))[:500],
+        charge=charge,
+        droits=node_rights(),
+        version=str(_m.VERSION),
+        agir={"extinction": bool(n.get("extinction")), "maj": bool(n.get("maj")), "piloter": bool(n.get("piloter"))},
+        demandes=sorted({d["droit"] for d in n.get("demandes", []) if demandeur and d.get("machine") == demandeur}),
+    )  # seulement les demandes DE celui qui interroge
 
 
 def node_capabilities(moteur, modele):
@@ -434,12 +517,17 @@ def node_capabilities(moteur, modele):
 
 def allowed_body(corps):
     """Le corps d'une demande de conversation, réduit à ce que le nœud accepte de transmettre à son moteur."""
-    if not isinstance(corps, dict) or not isinstance(corps.get("model"), str) or not isinstance(corps.get("messages"), list):
+    if (
+        not isinstance(corps, dict)
+        or not isinstance(corps.get("model"), str)
+        or not isinstance(corps.get("messages"), list)
+    ):
         raise ValueError(_t("Demande invalide."))
     return {k: corps[k] for k in CHAT_KEYS if k in corps}
 
 
 # --------------------------------------------------------------------------- côté PRINCIPAL : le registre des machines
+
 
 def normalize_address(adresse):
     """http(s)://hôte:port sans chemin ; port 8777 par défaut. Lève ValueError sinon."""
@@ -455,18 +543,26 @@ def normalize_address(adresse):
         port = p.port or 8777
     except ValueError:
         raise ValueError(_t("Adresse de machine invalide (exemple : 192.168.1.20 ou http://poste:8777).")) from None
-    hote = "[{}]".format(p.hostname) if ":" in p.hostname else p.hostname
-    return "{}://{}:{}".format(p.scheme, hote, port)
+    hote = f"[{p.hostname}]" if ":" in p.hostname else p.hostname
+    return f"{p.scheme}://{hote}:{port}"
 
 
-REGISTRY = {"t": 0.0, "v": [], "d": None}          # le registre est relu au plus toutes les 2 s (moteur_actuel est appelé très souvent)
+REGISTRY = {
+    "t": 0.0,
+    "v": [],
+    "d": None,
+}  # le registre est relu au plus toutes les 2 s (moteur_actuel est appelé très souvent)
 
 
 def read():
     if REGISTRY["d"] == str(folder()) and time.monotonic() - REGISTRY["t"] < 2:
         return [dict(m) for m in REGISTRY["v"]]
     liste = _read("machines.json", [])
-    liste = [m for m in liste if isinstance(m, dict) and RE_ID.match(str(m.get("id", "")))] if isinstance(liste, list) else []
+    liste = (
+        [m for m in liste if isinstance(m, dict) and RE_ID.match(str(m.get("id", "")))]
+        if isinstance(liste, list)
+        else []
+    )
     REGISTRY.update(t=time.monotonic(), v=liste, d=str(folder()))
     return [dict(m) for m in liste]
 
@@ -482,7 +578,7 @@ def find(ident):
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *a, **k):
-        return None          # une redirection enverrait le jeton ailleurs
+        return None  # une redirection enverrait le jeton ailleurs
 
 
 def request(m_ou_adresse, chemin, corps=None, jeton="", delai=PROBE_TIMEOUT_S, ouvrir=None):
@@ -492,7 +588,12 @@ def request(m_ou_adresse, chemin, corps=None, jeton="", delai=PROBE_TIMEOUT_S, o
     en_tetes = {"Content-Type": "application/json"}
     if jeton:
         en_tetes["X-Noeud"] = jeton
-    req = urllib.request.Request(adresse + chemin, data=None if corps is None else json.dumps(corps).encode("utf-8"), headers=en_tetes, method="GET" if corps is None else "POST")
+    req = urllib.request.Request(
+        adresse + chemin,
+        data=None if corps is None else json.dumps(corps).encode("utf-8"),
+        headers=en_tetes,
+        method="GET" if corps is None else "POST",
+    )
     return (ouvrir or urllib.request.build_opener(_NoRedirect).open)(req, timeout=delai)
 
 
@@ -508,23 +609,46 @@ def add(adresse, code, nom="", mac="", ouvrir=None):
     if mac and not RE_MAC.match(mac):
         raise ValueError(_t("Adresse MAC invalide (exemple : 00:1A:2B:3C:4D:5E)."))
     try:
-        rep = _json(adresse, "/api/noeud/appairer", {"code": str(code or ""), "nom": socket.gethostname()[:40]}, delai=5, ouvrir=ouvrir)
+        rep = _json(
+            adresse,
+            "/api/noeud/appairer",
+            {"code": str(code or ""), "nom": socket.gethostname()[:40]},
+            delai=5,
+            ouvrir=ouvrir,
+        )
     except urllib.error.HTTPError as e:
         if e.code in (400, 401, 403):
-            raise MachineRefused(_t("Cette machine a refusé le code (incorrect, expiré, ou elle ne prête pas son moteur).")) from None
+            raise MachineRefused(
+                _t("Cette machine a refusé le code (incorrect, expiré, ou elle ne prête pas son moteur).")
+            ) from None
         raise MachineError(_t("Cette machine a répondu une erreur ({}).").format(e.code)) from None
     except (urllib.error.URLError, OSError, ValueError):
-        raise MachineUnreachable(_t("Impossible de joindre cette machine : vérifie l'adresse et qu'elle est allumée.")) from None
+        raise MachineUnreachable(
+            _t("Impossible de joindre cette machine : vérifie l'adresse et qu'elle est allumée.")
+        ) from None
     if not RE_ID.match(str(rep.get("id", ""))) or not rep.get("jeton"):
         raise MachineError(_t("Réponse inattendue : ce n'est pas un Lutin qui prête son moteur."))
     mac_auto = mac_power(rep.get("mac"))
     with LOCK:
         liste = [m for m in read() if m["id"] != rep["id"]]
-        m = {"id": rep["id"], "nom": (str(nom).strip() or str(rep.get("nom") or "machine"))[:40], "adresse": adresse, "jeton": rep["jeton"], "mac": mac or mac_auto, "ajoutee": time.strftime("%Y-%m-%d %H:%M"),
-             "mac_auto": bool(not mac and mac_auto), "reveil": rep.get("reveil") if isinstance(rep.get("reveil"), dict) else {}, "demarrage": rep.get("demarrage") if isinstance(rep.get("demarrage"), dict) else {}}
+        m = {
+            "id": rep["id"],
+            "nom": (str(nom).strip() or str(rep.get("nom") or "machine"))[:40],
+            "adresse": adresse,
+            "jeton": rep["jeton"],
+            "mac": mac or mac_auto,
+            "ajoutee": time.strftime("%Y-%m-%d %H:%M"),
+            "mac_auto": bool(not mac and mac_auto),
+            "reveil": rep.get("reveil") if isinstance(rep.get("reveil"), dict) else {},
+            "demarrage": rep.get("demarrage") if isinstance(rep.get("demarrage"), dict) else {},
+        }
         liste.append(m)
         _write_registry(liste)
-    log_event("machine ajoutée : {} ({}){}".format(m["nom"], adresse, ", adresse MAC reçue de la machine" if m["mac_auto"] else ""))
+    log_event(
+        "machine ajoutée : {} ({}){}".format(
+            m["nom"], adresse, ", adresse MAC reçue de la machine" if m["mac_auto"] else ""
+        )
+    )
     return view(m)
 
 
@@ -587,13 +711,25 @@ def wake_warnings(m):
     """Ce qui empêche (ou risque d'empêcher) de réveiller cette machine puis de s'en servir, d'après ce qu'elle a elle-même dit : adresse MAC, Wake-on-LAN, démarrage de Lutin."""
     sortie = []
     if not m.get("mac"):
-        sortie.append(_t("Adresse MAC inconnue : elle sera reçue de la machine dès qu'elle aura répondu une fois. Sans elle, impossible de la réveiller."))
+        sortie.append(
+            _t(
+                "Adresse MAC inconnue : elle sera reçue de la machine dès qu'elle aura répondu une fois. Sans elle, impossible de la réveiller."
+            )
+        )
     sortie += [str(x) for x in ((m.get("reveil") or {}).get("avertissements") or [])][:4]
     d = m.get("demarrage") or {}
     if d.get("docker"):
-        sortie.append(_t("Cette machine fait tourner Lutin dans Docker : pour qu'il soit là après un réveil, le conteneur doit avoir « restart: unless-stopped » et Docker doit démarrer avec la machine."))
+        sortie.append(
+            _t(
+                "Cette machine fait tourner Lutin dans Docker : pour qu'il soit là après un réveil, le conteneur doit avoir « restart: unless-stopped » et Docker doit démarrer avec la machine."
+            )
+        )
     elif d and d.get("possible") and not d.get("installe"):
-        sortie.append(_t("Lutin ne démarre pas tout seul sur cette machine : une fois réveillée, personne ne le lance et elle restera injoignable. Sur cette machine : onglet Machines > « Démarrer Lutin à l'ouverture de ma session » (et auto-connexion Windows pour un PC qui démarre sans personne)."))
+        sortie.append(
+            _t(
+                "Lutin ne démarre pas tout seul sur cette machine : une fois réveillée, personne ne le lance et elle restera injoignable. Sur cette machine : onglet Machines > « Démarrer Lutin à l'ouverture de ma session » (et auto-connexion Windows pour un PC qui démarre sans personne)."
+            )
+        )
     return sortie
 
 
@@ -607,16 +743,25 @@ def view(m):
 
 # --------------------------------------------------------------------------- l'état d'une machine (quatre états)
 
+
 def probe(m, modele="", ouvrir=None, maintenant=time.monotonic, force=False):
     """{etat, detail, modeles} : injoignable · joignable (le nœud répond mais n'a pas ce modèle ou son moteur est arrêté) · operationnel. Gardé 10 s. Vérifie que c'est bien la machine appairée."""
     with LOCK:
         gardee = PROBES.get(m["id"])
-        if gardee and not force and maintenant() - gardee[0] < (PROBE_TTL_S if gardee[1].get("etat") == "operationnel" else WAITING_PROBE_TTL_S) and gardee[2] == modele:
+        if (
+            gardee
+            and not force
+            and maintenant() - gardee[0]
+            < (PROBE_TTL_S if gardee[1].get("etat") == "operationnel" else WAITING_PROBE_TTL_S)
+            and gardee[2] == modele
+        ):
             return gardee[1]
     charge, droits, version, agir, allumee, demandes = None, {}, "", {}, False, []
     _resume_wakes()
     try:
-        rep = _json(m, "/api/noeud/etat", ouvrir=ouvrir, delai=WAKE_PROBE_TIMEOUT_S if m["id"] in WAKING else PROBE_TIMEOUT_S)          # une machine qui vient de démarrer répond lentement : plus de patience pendant un réveil
+        rep = _json(
+            m, "/api/noeud/etat", ouvrir=ouvrir, delai=WAKE_PROBE_TIMEOUT_S if m["id"] in WAKING else PROBE_TIMEOUT_S
+        )  # une machine qui vient de démarrer répond lentement : plus de patience pendant un réveil
         if rep.get("id") == m["id"]:
             keep_info(m, rep)
             charge = rep.get("charge") if isinstance(rep.get("charge"), dict) else None
@@ -625,19 +770,54 @@ def probe(m, modele="", ouvrir=None, maintenant=time.monotonic, force=False):
             agir = {k: bool((rep.get("agir") or {}).get(k)) for k in ("extinction", "maj", "piloter")}
             demandes = [d for d in (rep.get("demandes") or []) if d in REQUESTABLE_RIGHTS]
         if rep.get("id") != m["id"]:
-            r = {"etat": "injoignable", "detail": _t("Ce n'est plus la même machine à cette adresse : rien ne lui est envoyé."), "modeles": []}
+            r = {
+                "etat": "injoignable",
+                "detail": _t("Ce n'est plus la même machine à cette adresse : rien ne lui est envoyé."),
+                "modeles": [],
+            }
         elif not rep.get("actif"):
             r = {"etat": "joignable", "detail": _t("La machine répond, mais son moteur est arrêté."), "modeles": []}
         elif modele and modele not in rep.get("modeles", []):
-            r = {"etat": "joignable", "detail": _t("La machine répond, mais le modèle « {} » n'y est pas installé.").format(modele), "modeles": rep.get("modeles", [])}
+            r = {
+                "etat": "joignable",
+                "detail": _t("La machine répond, mais le modèle « {} » n'y est pas installé.").format(modele),
+                "modeles": rep.get("modeles", []),
+            }
         else:
-            r = {"etat": "operationnel", "detail": _t("Moteur opérationnel : {}.").format(rep.get("moteur_nom") or rep.get("moteur") or "?"), "modeles": rep.get("modeles", [])}
+            r = {
+                "etat": "operationnel",
+                "detail": _t("Moteur opérationnel : {}.").format(rep.get("moteur_nom") or rep.get("moteur") or "?"),
+                "modeles": rep.get("modeles", []),
+            }
     except urllib.error.HTTPError as e:
-        r = {"etat": "injoignable", "detail": _t("La machine refuse ce Lutin (erreur {}) : l'autorisation a peut-être été retirée.").format(e.code), "modeles": []}
+        r = {
+            "etat": "injoignable",
+            "detail": _t("La machine refuse ce Lutin (erreur {}) : l'autorisation a peut-être été retirée.").format(
+                e.code
+            ),
+            "modeles": [],
+        }
     except (urllib.error.URLError, OSError, ValueError) as e:
         allumee = _host_on(e) or _on_during_wake(m, maintenant)
-        r = {"etat": "injoignable", "detail": _t("Pas de réponse (éteinte, hors réseau ou Lutin arrêté)."), "modeles": []}
-    r = _with_wake(m, dict(r, charge=charge, droits=droits, version=version, agir=agir, demandes=demandes, maj_disponible=_update_available(version)), maintenant, allumee)
+        r = {
+            "etat": "injoignable",
+            "detail": _t("Pas de réponse (éteinte, hors réseau ou Lutin arrêté)."),
+            "modeles": [],
+        }
+    r = _with_wake(
+        m,
+        dict(
+            r,
+            charge=charge,
+            droits=droits,
+            version=version,
+            agir=agir,
+            demandes=demandes,
+            maj_disponible=_update_available(version),
+        ),
+        maintenant,
+        allumee,
+    )
     r = dict(r, **_step(m, r, allumee))
     _record(m, r["etat"], maintenant, r, modele)
     return r
@@ -658,7 +838,7 @@ def _resume_wakes():
         return
     _WAKES_RESUMED["fait"] = True
     notes = _read("reveils.json", {})
-    for ident, quand in (notes.items() if isinstance(notes, dict) else []):
+    for ident, quand in notes.items() if isinstance(notes, dict) else []:
         try:
             age = time.time() - float(quand or 0)
         except (TypeError, ValueError):
@@ -703,6 +883,7 @@ def _update_available(version_distante):
     if not version_distante:
         return False
     from . import updates, core as _m
+
     return updates.newer(str(_m.VERSION), version_distante)
 
 
@@ -716,17 +897,25 @@ def _step(m, r, allumee):
             SHUTDOWN.pop(m["id"], None)
             arret = None
         majd = REMOTE_UPDATE.get(m["id"])
-        if majd is not None and (maintenant - majd[0] > UPDATE_TIMEOUT_S or (r.get("version") and r["version"] != majd[1])):
+        if majd is not None and (
+            maintenant - majd[0] > UPDATE_TIMEOUT_S or (r.get("version") and r["version"] != majd[1])
+        ):
             REMOTE_UPDATE.pop(m["id"], None)
             majd = None
         if r["etat"] == "injoignable" or r["etat"] == "reveil_envoye":
             if arret is not None:
-                SHUTDOWN.pop(m["id"], None)          # elle ne répond plus : c'est fait
+                SHUTDOWN.pop(m["id"], None)  # elle ne répond plus : c'est fait
             if majd is not None:
                 return {"etape": "maj", "dans_s": 0}
             if r.get("reveil_echec"):
-                return {"etape": "eteinte", "dans_s": 0}          # le réveil n'a pas abouti : « pas démarrée », avec la raison (et le bouton Réveiller)
-            return {"etape": "allumee" if allumee else ("reveil" if r["etat"] == "reveil_envoye" else "eteinte"), "dans_s": 0}
+                return {
+                    "etape": "eteinte",
+                    "dans_s": 0,
+                }  # le réveil n'a pas abouti : « pas démarrée », avec la raison (et le bouton Réveiller)
+            return {
+                "etape": "allumee" if allumee else ("reveil" if r["etat"] == "reveil_envoye" else "eteinte"),
+                "dans_s": 0,
+            }
         if arret is not None:
             return {"etape": "extinction", "dans_s": max(0, round(30 - (maintenant - arret)))}
         if majd is not None:
@@ -734,7 +923,9 @@ def _step(m, r, allumee):
         if r["etat"] == "joignable":
             return {"etape": "lutin", "dans_s": 0}
         s = SYNC.get(m["id"]) or {}
-        coince = maintenant - s.get("debut", maintenant) > SYNC_TIMEOUT_S          # une relecture qui n'aboutit pas ne garde pas la machine « en synchronisation » indéfiniment
+        coince = (
+            maintenant - s.get("debut", maintenant) > SYNC_TIMEOUT_S
+        )  # une relecture qui n'aboutit pas ne garde pas la machine « en synchronisation » indéfiniment
         return {"etape": "pret" if (s.get("modeles") and s.get("conv")) or coince else "synchro", "dans_s": 0}
 
 
@@ -749,13 +940,13 @@ def _with_wake(m, r, maintenant=time.monotonic, allumee=False):
                 HAS_ANSWERED[m["id"]] = True
                 debut = ANSWERED.setdefault(m["id"], maintenant())
                 if maintenant() - debut < STABLE_ANSWER_S:
-                    return r          # Lutin répond, mais depuis trop peu pour dire que le réveil est fini : s'il disparaît de nouveau (il redémarre), la séquence continue
+                    return r  # Lutin répond, mais depuis trop peu pour dire que le réveil est fini : s'il disparaît de nouveau (il redémarre), la séquence continue
                 log_event("{} répond depuis {} s : réveil terminé".format(m["nom"], round(maintenant() - debut)))
             for suivi in (WAKING, POWERED_ON, ON_SINCE, ANSWERED, HAS_ANSWERED):
                 suivi.pop(m["id"], None)
             _save_wakes()
             return r
-        ANSWERED.pop(m["id"], None)          # elle ne répond plus : le compte de stabilité repart de zéro
+        ANSWERED.pop(m["id"], None)  # elle ne répond plus : le compte de stabilité repart de zéro
         if envoye is None:
             if m["id"] in WAKE_FAILED:
                 return dict(r, detail=WAKE_FAILED[m["id"]], reveil_echec=True)
@@ -767,17 +958,33 @@ def _with_wake(m, r, maintenant=time.monotonic, allumee=False):
             HAS_ANSWERED.pop(m["id"], None)
             _save_wakes()
             WAKE_FAILED[m["id"]] = echec = _wake_failure(m, allumee)
-            log_event("réveil de {} non abouti après {} s ({})".format(m["nom"], round(depuis), "allumée, Lutin ne répond pas" if allumee else "aucune réponse"))
+            log_event(
+                "réveil de {} non abouti après {} s ({})".format(
+                    m["nom"], round(depuis), "allumée, Lutin ne répond pas" if allumee else "aucune réponse"
+                )
+            )
             return dict(r, detail=echec, reveil_echec=True)
         vue_depuis = maintenant() - ON_SINCE.get(m["id"], maintenant()) if allumee else 0
     if allumee and m["id"] in HAS_ANSWERED:
-        detail = _t("La machine est allumée et Lutin y avait répondu, mais il ne répond plus : il redémarre (démarrage de session, réseau pas encore prêt). Je continue d'attendre.")
+        detail = _t(
+            "La machine est allumée et Lutin y avait répondu, mais il ne répond plus : il redémarre (démarrage de session, réseau pas encore prêt). Je continue d'attendre."
+        )
         suite = ""
     elif allumee:
-        detail = _t("La machine est allumée (elle répond au réseau) ; Lutin n'y répond pas encore — il démarre, ou ne démarre pas tout seul. Réveil envoyé il y a {} s ; je laisse jusqu'à {} min.").format(round(depuis), power.WAKE_WAIT_S // 60)
-        suite = _t("Si Lutin ne démarre pas après la connexion de la session : sur cette machine, onglet Machines > « Démarrer Lutin à l'ouverture de ma session » (et auto-connexion Windows).") if vue_depuis > 90 else ""
+        detail = _t(
+            "La machine est allumée (elle répond au réseau) ; Lutin n'y répond pas encore — il démarre, ou ne démarre pas tout seul. Réveil envoyé il y a {} s ; je laisse jusqu'à {} min."
+        ).format(round(depuis), power.WAKE_WAIT_S // 60)
+        suite = (
+            _t(
+                "Si Lutin ne démarre pas après la connexion de la session : sur cette machine, onglet Machines > « Démarrer Lutin à l'ouverture de ma session » (et auto-connexion Windows)."
+            )
+            if vue_depuis > 90
+            else ""
+        )
     else:
-        detail = _t("Réveil envoyé il y a {} s : une machine met de 30 secondes à quelques minutes à démarrer. Je laisse jusqu'à {} min.").format(round(depuis), power.WAKE_WAIT_S // 60)
+        detail = _t(
+            "Réveil envoyé il y a {} s : une machine met de 30 secondes à quelques minutes à démarrer. Je laisse jusqu'à {} min."
+        ).format(round(depuis), power.WAKE_WAIT_S // 60)
         suite = power.failure_reason(depuis)
     return {"etat": "reveil_envoye", "detail": detail + (" " + suite if suite else ""), "modeles": []}
 
@@ -786,8 +993,12 @@ def _wake_failure(m, allumee):
     """Pourquoi le réveil n'a pas abouti (le texte qui reste affiché, avec le bouton « Réveiller », jusqu'au prochain essai)."""
     minutes = power.WAKE_WAIT_S // 60
     if allumee:
-        return _t("Réveil non abouti : la machine est bien allumée, mais Lutin n'y répond pas après {} minutes. Vérifie que Lutin y démarre avec la session (sur cette machine : onglet Machines > « Démarrer Lutin à l'ouverture de ma session »), que la session s'ouvre toute seule (auto-connexion Windows) et que le pare-feu laisse passer le port de Lutin.").format(minutes)
-    return _t("Réveil non abouti : aucune réponse après {} minutes. {} Si la machine est en fait allumée, son adresse IP a peut-être changé (réserve-lui une adresse fixe dans ta box).").format(minutes, power.failure_reason(power.WAKE_WAIT_S))
+        return _t(
+            "Réveil non abouti : la machine est bien allumée, mais Lutin n'y répond pas après {} minutes. Vérifie que Lutin y démarre avec la session (sur cette machine : onglet Machines > « Démarrer Lutin à l'ouverture de ma session »), que la session s'ouvre toute seule (auto-connexion Windows) et que le pare-feu laisse passer le port de Lutin."
+        ).format(minutes)
+    return _t(
+        "Réveil non abouti : aucune réponse après {} minutes. {} Si la machine est en fait allumée, son adresse IP a peut-être changé (réserve-lui une adresse fixe dans ta box)."
+    ).format(minutes, power.failure_reason(power.WAKE_WAIT_S))
 
 
 def wake(ident, envoyer=power.send_wake):
@@ -796,7 +1007,11 @@ def wake(ident, envoyer=power.send_wake):
     if m is None:
         raise UnknownMachine(_t("Machine inconnue."))
     if not m.get("mac"):
-        raise ValueError(_t("Pour réveiller cette machine, renseigne son adresse MAC (la liste des cartes réseau : « ipconfig /all » sous Windows, « ip link » sous Linux)."))
+        raise ValueError(
+            _t(
+                "Pour réveiller cette machine, renseigne son adresse MAC (la liste des cartes réseau : « ipconfig /all » sous Windows, « ip link » sous Linux)."
+            )
+        )
     hote = urllib.parse.urlparse(m["adresse"]).hostname or ""
     envoyes = envoyer(m["mac"], hote)
     with LOCK:
@@ -805,7 +1020,13 @@ def wake(ident, envoyer=power.send_wake):
             suivi.pop(ident, None)
         _save_wakes()
     log_event("réveil envoyé à {}".format(m["nom"]))
-    return {"ok": True, "mac": m["mac"], "envois": len(envoyes or []), "cartes": power.local_addresses(), "avertissements": [a for a in [power.limited_send()] + wake_warnings(m) if a][:4]}          # le paquet est parti, mais on dit ce qui risque de l'empêcher de marcher
+    return {
+        "ok": True,
+        "mac": m["mac"],
+        "envois": len(envoyes or []),
+        "cartes": power.local_addresses(),
+        "avertissements": [a for a in [power.limited_send()] + wake_warnings(m) if a][:4],
+    }  # le paquet est parti, mais on dit ce qui risque de l'empêcher de marcher
 
 
 def shut_down(ident, annuler=False, ouvrir=None):
@@ -817,17 +1038,23 @@ def shut_down(ident, annuler=False, ouvrir=None):
         rep = _json(m, "/api/noeud/eteindre", {"annuler": bool(annuler)}, delai=8, ouvrir=ouvrir)
     except urllib.error.HTTPError as e:
         if e.code == 403:
-            raise MachineRefused(_t("Cette machine n'accepte pas d'être éteinte à distance : son propriétaire doit cocher « Autoriser les machines appairées à l'éteindre » dans l'onglet Machines.")) from None
+            raise MachineRefused(
+                _t(
+                    "Cette machine n'accepte pas d'être éteinte à distance : son propriétaire doit cocher « Autoriser les machines appairées à l'éteindre » dans l'onglet Machines."
+                )
+            ) from None
         raise MachineError(_t("Cette machine a répondu une erreur ({}).").format(e.code)) from None
     except (urllib.error.URLError, OSError, ValueError):
-        raise MachineUnreachable(_t("Impossible de joindre cette machine : vérifie l'adresse et qu'elle est allumée.")) from None
+        raise MachineUnreachable(
+            _t("Impossible de joindre cette machine : vérifie l'adresse et qu'elle est allumée.")
+        ) from None
     log_event("{} demandée à {}".format("annulation de l'extinction" if annuler else "extinction", m["nom"]))
     with LOCK:
         if annuler:
             SHUTDOWN.pop(ident, None)
         else:
             SHUTDOWN[ident] = time.monotonic()
-            forget_machine(ident)          # elle va s'éteindre : on ne propose déjà plus ses modèles ni ses conversations
+            forget_machine(ident)  # elle va s'éteindre : on ne propose déjà plus ses modèles ni ses conversations
     PROBES.pop(ident, None)
     return rep
 
@@ -843,10 +1070,16 @@ def request_right(ident, droit, ouvrir=None):
         _json(m, "/api/noeud/demande", {"droit": droit}, delai=8, ouvrir=ouvrir)
     except urllib.error.HTTPError as e:
         if e.code in (401, 404, 405):
-            raise MachineRefused(_t("Cette machine ne reconnaît pas la demande : soit son autorisation a été retirée, soit sa version de Lutin est trop ancienne. Mets-la à jour une première fois sur elle-même (relance l'installeur ou la commande « lutin update »).")) from None
+            raise MachineRefused(
+                _t(
+                    "Cette machine ne reconnaît pas la demande : soit son autorisation a été retirée, soit sa version de Lutin est trop ancienne. Mets-la à jour une première fois sur elle-même (relance l'installeur ou la commande « lutin update »)."
+                )
+            ) from None
         raise MachineError(_t("Cette machine a répondu une erreur ({}).").format(e.code)) from None
     except (urllib.error.URLError, OSError, ValueError):
-        raise MachineUnreachable(_t("Impossible de joindre cette machine : vérifie l'adresse et qu'elle est allumée.")) from None
+        raise MachineUnreachable(
+            _t("Impossible de joindre cette machine : vérifie l'adresse et qu'elle est allumée.")
+        ) from None
     PROBES.pop(ident, None)
     log_event("autorisation « {} » demandée à {}".format(droit, m["nom"]))
     return {"ok": True}
@@ -862,14 +1095,20 @@ def update_remote(ident, ouvrir=None):
         _json(m, "/api/noeud/maj", {}, delai=15, ouvrir=ouvrir)
     except urllib.error.HTTPError as e:
         if e.code == 403:
-            raise MachineRefused(_t("Cette machine n'accepte pas d'être mise à jour à distance : son propriétaire doit cocher « Autoriser les machines appairées à mettre Lutin à jour » dans l'onglet Machines.")) from None
+            raise MachineRefused(
+                _t(
+                    "Cette machine n'accepte pas d'être mise à jour à distance : son propriétaire doit cocher « Autoriser les machines appairées à mettre Lutin à jour » dans l'onglet Machines."
+                )
+            ) from None
         try:
             detail = json.loads(e.read().decode("utf-8", "replace")).get("erreur", "")
         except (ValueError, OSError, AttributeError):
             detail = ""
         raise MachineError(detail or _t("Cette machine a répondu une erreur ({}).").format(e.code)) from None
     except (urllib.error.URLError, OSError, ValueError):
-        raise MachineUnreachable(_t("Impossible de joindre cette machine : vérifie l'adresse et qu'elle est allumée.")) from None
+        raise MachineUnreachable(
+            _t("Impossible de joindre cette machine : vérifie l'adresse et qu'elle est allumée.")
+        ) from None
     with LOCK:
         REMOTE_UPDATE[ident] = (time.monotonic(), ancienne)
     PROBES.pop(ident, None)
@@ -882,15 +1121,17 @@ def _record(m, etat, maintenant, resultat, modele):
         PROBES[m["id"]] = (maintenant(), resultat, modele)
         if LAST_STATE.get(m["id"]) != etat:
             LAST_STATE[m["id"]] = etat
-            log_event("{} : {}".format(m["nom"], etat))          # un trait à chaque CHANGEMENT d'état, jamais à chaque sonde
+            log_event("{} : {}".format(m["nom"], etat))  # un trait à chaque CHANGEMENT d'état, jamais à chaque sonde
             if etat in ("operationnel", "joignable"):
-                REMOTES["t"] = CONVERSATIONS["t"] = 0.0          # elle vient de répondre : ses modèles et ses conversations sont relus tout de suite
+                REMOTES["t"] = CONVERSATIONS["t"] = (
+                    0.0  # elle vient de répondre : ses modèles et ses conversations sont relus tout de suite
+                )
                 SYNC[m["id"]] = {"modeles": False, "conv": False, "debut": time.monotonic()}
             else:
-                forget_machine(m["id"])          # elle ne répond plus : ses modèles et ses conversations ne sont plus proposés
+                forget_machine(m["id"])  # elle ne répond plus : ses modèles et ses conversations ne sont plus proposés
 
 
-FRESHNESS_S = 40          # une machine n'est proposée (modèles, conversations) que si elle a répondu depuis moins que ça
+FRESHNESS_S = 40  # une machine n'est proposée (modèles, conversations) que si elle a répondu depuis moins que ça
 WATCH = {"en_cours": False}
 
 
@@ -905,7 +1146,9 @@ def watch(attente=False):
     Une machine qui ne répond plus disparaît des listes en quelques secondes ; quand elle répond de nouveau, ses modèles et conversations reviennent (voir _noter)."""
     machines = read()
     with LOCK:
-        a_faire = [m for m in machines if not PROBES.get(m["id"]) or time.monotonic() - PROBES[m["id"]][0] > FRESHNESS_S / 2]
+        a_faire = [
+            m for m in machines if not PROBES.get(m["id"]) or time.monotonic() - PROBES[m["id"]][0] > FRESHNESS_S / 2
+        ]
         if not a_faire or WATCH["en_cours"]:
             return
         WATCH["en_cours"] = True
@@ -920,6 +1163,7 @@ def watch(attente=False):
         finally:
             with LOCK:
                 WATCH["en_cours"] = False
+
     if attente:
         travail()
     else:
@@ -951,7 +1195,13 @@ def _sync_done(cle, ids):
 
 def report_failure(m, modele=""):
     """Une demande vers cette machine a échoué : elle passe injoignable tout de suite (la suivante répond en local sans réessayer)."""
-    _record(m, "injoignable", time.monotonic, {"etat": "injoignable", "detail": _t("Pas de réponse (éteinte, hors réseau ou Lutin arrêté)."), "modeles": []}, modele)
+    _record(
+        m,
+        "injoignable",
+        time.monotonic,
+        {"etat": "injoignable", "detail": _t("Pas de réponse (éteinte, hors réseau ou Lutin arrêté)."), "modeles": []},
+        modele,
+    )
 
 
 def cluster_active(reglage):
@@ -966,7 +1216,9 @@ def states(modele="", ouvrir=None, choisie=""):
     return [dict(view(m), **probe(m, modele if m["id"] == choisie else "", ouvrir)) for m in read()]
 
 
-BACKGROUND_PROBES = set()          # id des machines dont une sonde tourne en arrière-plan (etats_sans_attente) : une seule à la fois par machine
+BACKGROUND_PROBES = (
+    set()
+)  # id des machines dont une sonde tourne en arrière-plan (etats_sans_attente) : une seule à la fois par machine
 
 
 def states_without_waiting(modele="", choisie="", maintenant=time.monotonic):
@@ -977,13 +1229,26 @@ def states_without_waiting(modele="", choisie="", maintenant=time.monotonic):
         voulu = modele if m["id"] == choisie else ""
         with LOCK:
             gardee = PROBES.get(m["id"])
-            fraiche = bool(gardee) and gardee[2] == voulu and maintenant() - gardee[0] < (PROBE_TTL_S if gardee[1].get("etat") == "operationnel" else WAITING_PROBE_TTL_S)
+            fraiche = (
+                bool(gardee)
+                and gardee[2] == voulu
+                and maintenant() - gardee[0]
+                < (PROBE_TTL_S if gardee[1].get("etat") == "operationnel" else WAITING_PROBE_TTL_S)
+            )
             lancer = not fraiche and m["id"] not in BACKGROUND_PROBES
             if lancer:
                 BACKGROUND_PROBES.add(m["id"])
         if lancer:
             threading.Thread(target=_probe_in_background, args=(m, voulu), daemon=True, name="machines-sonde").start()
-        etat = gardee[1] if gardee else {"etat": "inconnu", "detail": _t("Pas encore de nouvelles de cette machine : sa réponse arrive."), "modeles": []}
+        etat = (
+            gardee[1]
+            if gardee
+            else {
+                "etat": "inconnu",
+                "detail": _t("Pas encore de nouvelles de cette machine : sa réponse arrive."),
+                "modeles": [],
+            }
+        )
         sortie.append(dict(view(m), **etat))
     return sortie
 
@@ -1009,10 +1274,16 @@ def request_share(m, genre, **corps):
         return _json(m, "/api/noeud/partage", dict(corps, genre=genre), delai=20)
     except urllib.error.HTTPError as e:
         if e.code == 403:
-            raise MachineRefused(_t("La machine « {} » ne partage pas cela : sur elle, onglet Machines > « Partager avec les machines appairées », puis coche la case voulue.").format(m.get("nom", "?"))) from None
+            raise MachineRefused(
+                _t(
+                    "La machine « {} » ne partage pas cela : sur elle, onglet Machines > « Partager avec les machines appairées », puis coche la case voulue."
+                ).format(m.get("nom", "?"))
+            ) from None
         raise MachineError(_t("Cette machine a répondu une erreur ({}).").format(e.code)) from None
     except (urllib.error.URLError, OSError, ValueError):
-        raise MachineUnreachable(_t("Impossible de joindre cette machine : vérifie l'adresse et qu'elle est allumée.")) from None
+        raise MachineUnreachable(
+            _t("Impossible de joindre cette machine : vérifie l'adresse et qu'elle est allumée.")
+        ) from None
 
 
 def _refresh_conversations():
@@ -1023,7 +1294,16 @@ def _refresh_conversations():
                 continue
             for c in request_share(m, "conversations").get("conversations", []):
                 if isinstance(c, dict) and RE_CONV_ID.match(str(c.get("id", ""))):
-                    liste.append({"machine": m["id"], "machine_nom": m["nom"], "id": c["id"], "titre": str(c.get("titre", ""))[:120], "maj": str(c.get("maj", ""))[:30], "messages": int(c.get("messages") or 0)})
+                    liste.append(
+                        {
+                            "machine": m["id"],
+                            "machine_nom": m["nom"],
+                            "id": c["id"],
+                            "titre": str(c.get("titre", ""))[:120],
+                            "maj": str(c.get("maj", ""))[:30],
+                            "messages": int(c.get("messages") or 0),
+                        }
+                    )
         except (ValueError, TypeError):
             continue
     with LOCK:
@@ -1049,14 +1329,18 @@ def remote_conversations(attente=False):
         if attente:
             _refresh_conversations()
         else:
+
             def travail():
                 try:
                     _refresh_conversations()
                 except Exception:  # noqa: BLE001
                     with LOCK:
                         CONVERSATIONS["en_cours"] = False
+
             threading.Thread(target=travail, daemon=True, name="machines-conversations").start()
-    ids = {m["id"] for m in read() if LAST_STATE.get(m["id"]) in ("joignable", "operationnel") and _recent(m["id"])}          # une machine qui ne répond pas n'a plus de conversations proposées
+    ids = {
+        m["id"] for m in read() if LAST_STATE.get(m["id"]) in ("joignable", "operationnel") and _recent(m["id"])
+    }  # une machine qui ne répond pas n'a plus de conversations proposées
     return [dict(c) for c in CONVERSATIONS["v"] if c["machine"] in ids]
 
 
@@ -1074,6 +1358,7 @@ def clean_imported_copies():
         return 0
     CLEANED_COPIES[0] = True
     from . import core as _m
+
     supprimees = 0
     for c in _m.conv_list():
         if not c.get("origine"):
@@ -1091,7 +1376,7 @@ def clean_imported_copies():
     except OSError:
         pass
     if supprimees:
-        log_event("{} ancienne(s) copie(s) de conversations supprimée(s)".format(supprimees))
+        log_event(f"{supprimees} ancienne(s) copie(s) de conversations supprimée(s)")
     return supprimees
 
 
@@ -1106,11 +1391,16 @@ def open_relay(m, methode, chemin, corps=None, type_contenu="application/json", 
     en_tetes = {"X-Noeud": m.get("jeton", ""), "Content-Type": type_contenu}
     if nom:
         en_tetes["X-Nom"] = nom
-    req = urllib.request.Request(m["adresse"] + "/api/noeud/relais" + chemin, data=corps if methode == "POST" else None, headers=en_tetes, method=methode)
+    req = urllib.request.Request(
+        m["adresse"] + "/api/noeud/relais" + chemin,
+        data=corps if methode == "POST" else None,
+        headers=en_tetes,
+        method=methode,
+    )
     return (ouvrir or urllib.request.build_opener(_NoRedirect).open)(req, timeout=RELAY_TIMEOUT_S)
 
 
-RELAY_TIMEOUT_S = 180          # un silence plus long que ça (la machine hôte envoie un battement toutes les quelques secondes) : la machine est perdue
+RELAY_TIMEOUT_S = 180  # un silence plus long que ça (la machine hôte envoie un battement toutes les quelques secondes) : la machine est perdue
 
 
 def import_skills(ident):
@@ -1118,6 +1408,7 @@ def import_skills(ident):
     {ajoutes, mis_a_jour, deja_la}."""
     import hashlib
     from . import core as _m
+
     m = find(ident)
     if m is None:
         raise UnknownMachine(_t("Machine inconnue."))
@@ -1137,7 +1428,11 @@ def import_skills(ident):
                 _m.write_skill(nom, texte)
                 origines[nom] = {"machine": m["nom"], "empreinte": empreinte}
                 ajoutes += 1
-            elif (origines.get(nom) or {}).get("machine") == m["nom"] and hashlib.sha256(local.encode("utf-8")).hexdigest() == origines[nom].get("empreinte") and empreinte != origines[nom].get("empreinte"):
+            elif (
+                (origines.get(nom) or {}).get("machine") == m["nom"]
+                and hashlib.sha256(local.encode("utf-8")).hexdigest() == origines[nom].get("empreinte")
+                and empreinte != origines[nom].get("empreinte")
+            ):
                 _m.write_skill(nom, texte)
                 origines[nom]["empreinte"] = empreinte
                 mis += 1
@@ -1153,6 +1448,7 @@ def import_skills(ident):
 def import_memory(ident):
     """Ajoute à la mémoire de CETTE machine les notes de l'autre qu'elle n'a pas (sous un titre « Depuis <machine> »). Le profil (CONTEXTE.md) n'est copié que s'il est vide ici. {notes_ajoutees, profil_copie}."""
     from . import core as _m
+
     m = find(ident)
     if m is None:
         raise UnknownMachine(_t("Machine inconnue."))
@@ -1176,7 +1472,9 @@ def import_memory(ident):
                 break
             gardees.append(ligne)
             taille += len(ligne) + 1
-        ignorees = len(neuves) - len(gardees)          # ce qui ne tient pas n'est PAS écrit (et le début du fichier local, ses décisions, n'est jamais rogné) : on le dit
+        ignorees = (
+            len(neuves) - len(gardees)
+        )  # ce qui ne tient pas n'est PAS écrit (et le début du fichier local, ses décisions, n'est jamais rogné) : on le dit
         if gardees:
             _m.write_memory("MEMOIRE.md", local.rstrip() + entete + "\n".join(gardees) + "\n")
         neuves = gardees
@@ -1186,18 +1484,30 @@ def import_memory(ident):
         profil_coupe = len(contexte) > MEMORY_LIMIT
         _m.write_memory("CONTEXTE.md", contexte[:MEMORY_LIMIT])
         profil = True
-    log_event("mémoire importée de {} : {} note(s), {} ignorée(s) faute de place{}".format(m["nom"], len(neuves), ignorees, ", profil coupé" if profil_coupe else ""))
-    return {"notes_ajoutees": len(neuves), "notes_ignorees": ignorees, "profil_copie": profil, "profil_coupe": profil_coupe}
+    log_event(
+        "mémoire importée de {} : {} note(s), {} ignorée(s) faute de place{}".format(
+            m["nom"], len(neuves), ignorees, ", profil coupé" if profil_coupe else ""
+        )
+    )
+    return {
+        "notes_ajoutees": len(neuves),
+        "notes_ignorees": ignorees,
+        "profil_copie": profil,
+        "profil_coupe": profil_coupe,
+    }
 
 
 # --------------------------------------------------------------------------- les modèles des autres machines (pour les choisir comme les siens)
+
 
 def _refresh_remotes():
     liste = []
     avant = {d["id"]: d for d in REMOTES["v"]}
     for m in read():
         r = probe(m, "")
-        modeles = list(r.get("modeles") or []) or list((avant.get(m["id"]) or {}).get("modeles") or [])          # une machine éteinte garde sa dernière liste (grisée dans le choix)
+        modeles = list(r.get("modeles") or []) or list(
+            (avant.get(m["id"]) or {}).get("modeles") or []
+        )  # une machine éteinte garde sa dernière liste (grisée dans le choix)
         if modeles:
             liste.append({"id": m["id"], "nom": m["nom"], "etat": r["etat"], "modeles": modeles})
     with LOCK:
@@ -1220,14 +1530,18 @@ def remote_models(attente=False):
         if attente:
             _refresh_remotes()
         else:
+
             def travail():
                 try:
                     _refresh_remotes()
                 except Exception:  # noqa: BLE001
                     with LOCK:
                         REMOTES["en_cours"] = False
+
             threading.Thread(target=travail, daemon=True, name="machines-modeles").start()
-    ids = {m["id"] for m in read() if LAST_STATE.get(m["id"]) == "operationnel" and _recent(m["id"])}          # une machine qui ne répond pas n'est plus proposée
+    ids = {
+        m["id"] for m in read() if LAST_STATE.get(m["id"]) == "operationnel" and _recent(m["id"])
+    }  # une machine qui ne répond pas n'est plus proposée
     return [dict(d) for d in REMOTES["v"] if d["id"] in ids]
 
 
@@ -1245,6 +1559,7 @@ def remote_model(reglages, installes_locaux):
 
 
 # --------------------------------------------------------------------------- le routage
+
 
 class NodeStream:
     """Les évènements d'une réponse en flux d'un nœud (une ligne JSON par évènement, au format d'Ollama). Fermer ferme la connexion : le nœud arrête de générer."""
@@ -1264,7 +1579,9 @@ class NodeStream:
 
     def __iter__(self):
         for brut in self.reponse:
-            ligne = brut.decode("utf-8", "replace").strip() if isinstance(brut, (bytes, bytearray)) else str(brut).strip()
+            ligne = (
+                brut.decode("utf-8", "replace").strip() if isinstance(brut, (bytes, bytearray)) else str(brut).strip()
+            )
             if ligne:
                 try:
                     yield json.loads(ligne)
@@ -1309,13 +1626,21 @@ class Routing:
         modele = corps.get("model", "")
         connu_la_bas = next((d for d in REMOTES["v"] if d["id"] == self.machine["id"] and modele in d["modeles"]), None)
         if connu_la_bas is not None and not self._modele_local(modele):
-            raise ValueError(_t("Le modèle « {} » n'existe que sur la machine « {} », qui ne répond pas pour l'instant (éteinte, hors réseau ou Lutin arrêté). Réveille-la dans l'onglet Machines, ou choisis un modèle de cette machine-ci.").format(modele, self.machine.get("nom", "?")))
+            raise ValueError(
+                _t(
+                    "Le modèle « {} » n'existe que sur la machine « {} », qui ne répond pas pour l'instant (éteinte, hors réseau ou Lutin arrêté). Réveille-la dans l'onglet Machines, ou choisis un modèle de cette machine-ci."
+                ).format(modele, self.machine.get("nom", "?"))
+            )
 
     def _occupee(self, corps):
         """La machine est occupée (trop de demandes à la fois) : le moteur d'ici répond si le modèle y est, sinon on dit de réessayer — jamais « injoignable »."""
         modele = corps.get("model", "")
         if not self._modele_local(modele):
-            raise ValueError(_t("La machine « {} » répond déjà à d'autres demandes : réessaie dans un instant.").format(self.machine.get("nom", "?")))
+            raise ValueError(
+                _t("La machine « {} » répond déjà à d'autres demandes : réessaie dans un instant.").format(
+                    self.machine.get("nom", "?")
+                )
+            )
 
     def _ouvrir_noeud(self, corps, delai):
         if probe(self.machine, corps.get("model", ""), self.ouvrir)["etat"] != "operationnel":
@@ -1323,9 +1648,11 @@ class Routing:
             return None
         try:
             # Le nœud répond tout de suite (état vérifié juste avant) mais peut attendre son moteur : son propre utilisateur, un modèle à charger. Le délai est donc celui de la demande, pas 30 s.
-            return request(self.machine, "/api/noeud/chat", {"corps": allowed_body(corps)}, delai=delai, ouvrir=self.ouvrir)
+            return request(
+                self.machine, "/api/noeud/chat", {"corps": allowed_body(corps)}, delai=delai, ouvrir=self.ouvrir
+            )
         except urllib.error.HTTPError as e:
-            if e.code == 429:          # la machine répond déjà à d'autres demandes : elle n'est pas en panne
+            if e.code == 429:  # la machine répond déjà à d'autres demandes : elle n'est pas en panne
                 self._occupee(corps)
                 return None
             report_failure(self.machine, corps.get("model", ""))
@@ -1334,7 +1661,7 @@ class Routing:
         except (urllib.error.URLError, OSError, ValueError):
             report_failure(self.machine, corps.get("model", ""))
             self._repli(corps)
-            return None          # repli silencieux
+            return None  # repli silencieux
 
     def chat(self, corps, delai=60):
         rep = self._ouvrir_noeud(dict(corps, stream=False), delai)

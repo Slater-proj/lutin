@@ -2,10 +2,11 @@
 
 `verifier` sert à Lutin (≈ 10 ms) ; `cle_publique` et `signer` servent à l'outil de signature (tools/signer_catalogue_moteurs.py) et aux tests. Ce n'est pas un module de chiffrement général :
 il n'est pas écrit à temps constant, ce qui est sans importance pour VÉRIFIER une signature (aucun secret en jeu) et acceptable pour signer un catalogue sur sa propre machine."""
+
 import hashlib
 
-P = 2 ** 255 - 19
-L = 2 ** 252 + 27742317777372353535851937790883648493
+P = 2**255 - 19
+L = 2**252 + 27742317777372353535851937790883648493
 D = -121665 * pow(121666, P - 2, P) % P
 ROOT_M1 = pow(2, (P - 1) // 4, P)
 BASE_Y = 4 * pow(5, P - 2, P) % P

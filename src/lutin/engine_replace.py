@@ -2,6 +2,7 @@
 
 Sous Windows, un antivirus qui analyse les fichiers tout juste écrits, ou un programme resté ouvert dans le dossier, fait échouer le renommage (« Accès refusé ») pendant quelques secondes.
 On réessaie donc avec des pauses, on arrête les programmes restés dans le dossier, et en dernier recours on copie au lieu de renommer."""
+
 import os
 import shutil
 import subprocess
@@ -21,10 +22,18 @@ def free_process(dossier):
     if os.name != "nt":
         return 0
     chemin = str(Path(dossier).resolve()).replace("'", "''")
-    script = ("$d='{}'; $n=0; Get-CimInstance Win32_Process | Where-Object {{ $_.ExecutablePath -and $_.ExecutablePath.StartsWith($d, [StringComparison]::OrdinalIgnoreCase) -and $_.ProcessId -ne $PID }} | "
-              "ForEach-Object {{ try {{ Stop-Process -Id $_.ProcessId -Force -ErrorAction Stop; $n++ }} catch {{}} }}; $n").format(chemin)
+    script = (
+        f"$d='{chemin}'; $n=0; Get-CimInstance Win32_Process | Where-Object {{ $_.ExecutablePath -and $_.ExecutablePath.StartsWith($d, [StringComparison]::OrdinalIgnoreCase) -and $_.ProcessId -ne $PID }} | "
+        "ForEach-Object { try { Stop-Process -Id $_.ProcessId -Force -ErrorAction Stop; $n++ } catch {} }; $n"
+    )
     try:
-        r = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], capture_output=True, text=True, timeout=30, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        r = subprocess.run(
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", script],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
         return int((r.stdout or "0").strip().splitlines()[-1])
     except (OSError, subprocess.SubprocessError, ValueError, IndexError):
         return 0
@@ -32,12 +41,14 @@ def free_process(dossier):
 
 def remove_tree(dossier):
     """Supprime un dossier ; un fichier en lecture seule est d'abord rendu modifiable (Windows). Ce qui reste (fichier verrouillé) fait échouer le test d'existence de l'appelant."""
+
     def _force(fonction, chemin, _info):
         try:
             os.chmod(chemin, 0o700)
             fonction(chemin)
         except OSError:
             pass
+
     shutil.rmtree(dossier, onerror=_force)
 
 
@@ -64,11 +75,13 @@ def replace_folder(neuf, cible, dormir=None, liberer=None, pauses=(0, 1, 2, 4, 8
     try:
         if cible.exists():
             remove_tree(cible)
-        shutil.copytree(neuf, cible, dirs_exist_ok=True)          # dernier recours : copier au lieu de renommer
+        shutil.copytree(neuf, cible, dirs_exist_ok=True)  # dernier recours : copier au lieu de renommer
         shutil.rmtree(neuf, ignore_errors=True)
         return
     except OSError as e:
         derniere = e
-    raise ReplacementError(_t("Impossible de remplacer l'ancienne version ({}). Ferme tout ce qui utilise llama.cpp (un llama-server encore ouvert, un antivirus qui analyse le dossier) puis relance la mise à jour.").format(derniere))
-
-
+    raise ReplacementError(
+        _t(
+            "Impossible de remplacer l'ancienne version ({}). Ferme tout ce qui utilise llama.cpp (un llama-server encore ouvert, un antivirus qui analyse le dossier) puis relance la mise à jour."
+        ).format(derniere)
+    )

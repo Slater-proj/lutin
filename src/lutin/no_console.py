@@ -3,6 +3,7 @@
 Quand un programme sans console lance un programme à console (nvidia-smi pour la carte graphique, git, taskkill, une commande de l'assistant…), Windows ouvre une console pour lui : une fenêtre
 qui clignote, à chaque lancement. Plutôt que d'ajouter `creationflags` à chaque appel (et d'en oublier un), on le fait à un seul endroit : `subprocess.Popen` reçoit CREATE_NO_WINDOW.
 Dans un vrai terminal (`lutin`, `lutin chat`, l'installation guidée) rien ne change : la console existe, les programmes y restent visibles."""
+
 import os
 import subprocess
 
@@ -16,6 +17,7 @@ def console_is_visible():
     """Vrai si ce processus a une fenêtre de console (un terminal)."""
     try:
         import ctypes
+
         return bool(ctypes.windll.kernel32.GetConsoleWindow())
     except (AttributeError, OSError):
         return True
@@ -32,6 +34,7 @@ def wrap(init):
     def popen_init(self, *args, **kw):
         kw["creationflags"] = flags(kw.get("creationflags", 0))
         init(self, *args, **kw)
+
     popen_init.__wrapped__ = init
     return popen_init
 
@@ -59,9 +62,12 @@ def start_trace(fichier):
     Activé par la variable LUTIN_TRACE_PROCESSUS (« 1 » = fichier lutin-processus.log dans le dossier temporaire, ou un chemin de fichier). Renvoie le fichier utilisé."""
     import tempfile
     import time
+
     if _trace["fichier"]:
         return _trace["fichier"]
-    chemin = fichier if fichier not in ("1", "oui", "true") else os.path.join(tempfile.gettempdir(), "lutin-processus.log")
+    chemin = (
+        fichier if fichier not in ("1", "oui", "true") else os.path.join(tempfile.gettempdir(), "lutin-processus.log")
+    )
     _trace["fichier"], _trace["origine"] = chemin, subprocess.Popen.__init__
     init = subprocess.Popen.__init__
 
@@ -71,10 +77,15 @@ def start_trace(fichier):
             masque = bool(int(kw.get("creationflags", 0) or 0) & CREATE_NO_WINDOW) or _enabled
             commande = args if isinstance(args, str) else " ".join(str(x) for x in args)
             with open(chemin, "a", encoding="utf-8") as f:
-                f.write("{} pid={} fenetre_masquee={} shell={} : {}\n".format(time.strftime("%H:%M:%S"), os.getpid(), masque, bool(kw.get("shell")), commande[:400]))
+                f.write(
+                    "{} pid={} fenetre_masquee={} shell={} : {}\n".format(
+                        time.strftime("%H:%M:%S"), os.getpid(), masque, bool(kw.get("shell")), commande[:400]
+                    )
+                )
         except (OSError, ValueError, TypeError):
             pass
         init(self, *a, **kw)
+
     popen_trace.__wrapped__ = init
     subprocess.Popen.__init__ = popen_trace
     return chemin

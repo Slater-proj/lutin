@@ -1,4 +1,5 @@
 """Le serveur fait-il respecter les trois niveaux d'accès ? (serveur réel sur 127.0.0.1, requêtes réelles, en-têtes falsifiés à la main)"""
+
 import http.client
 import json
 import os
@@ -11,8 +12,14 @@ from pathlib import Path
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-secu-"))
-for cle, valeur in {"LUTIN_RACINE": str(_TEMP / "projet"), "LUTIN_DONNEES": str(_TEMP / "donnees"), "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
-                    "LUTIN_SANS_DEMARRAGE": "1", "LUTIN_SANS_GARDE": "1", "OLLAMA_URL": "http://127.0.0.1:9"}.items():
+for cle, valeur in {
+    "LUTIN_RACINE": str(_TEMP / "projet"),
+    "LUTIN_DONNEES": str(_TEMP / "donnees"),
+    "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
+    "LUTIN_SANS_DEMARRAGE": "1",
+    "LUTIN_SANS_GARDE": "1",
+    "OLLAMA_URL": "http://127.0.0.1:9",
+}.items():
     os.environ.setdefault(cle, valeur)
 for d in ("projet", "donnees", "memoire"):
     (_TEMP / d).mkdir(exist_ok=True)
@@ -70,7 +77,9 @@ class NiveauLocal(Base):
         statut, page, _ = requete("GET", "/")
         self.assertEqual(statut, 200)
         self.assertIn(A.TOKEN, page)
-        cadre = (Path(A.__file__).parent / "web" / "diagram_frame.js").read_text(encoding="utf-8")          # the diagrams are drawn in their own frame (ADR 0011)
+        cadre = (Path(A.__file__).parent / "web" / "diagram_frame.js").read_text(
+            encoding="utf-8"
+        )  # the diagrams are drawn in their own frame (ADR 0011)
         self.assertNotIn('securityLevel: "loose"', cadre)
         self.assertIn('securityLevel: "strict"', cadre)
 
@@ -87,13 +96,26 @@ class NiveauLocal(Base):
     def test_un_nom_d_hote_etranger_est_refuse_dns_rebinding(self):
         for chemin in ("/", "/api/v1/skills", "/api/v1/status"):
             self.assertEqual(requete("GET", chemin, {"Host": "evil.example.com", "X-Token": A.TOKEN})[0], 403, chemin)
-        self.assertEqual(requete("PATCH", "/api/v1/settings", {"Host": "evil.example.com", "X-Token": A.TOKEN}, {"mode": "technical"})[0], 403)
+        self.assertEqual(
+            requete(
+                "PATCH", "/api/v1/settings", {"Host": "evil.example.com", "X-Token": A.TOKEN}, {"mode": "technical"}
+            )[0],
+            403,
+        )
 
     def test_une_origine_etrangere_est_refusee_en_ecriture(self):
         h = {"X-Token": A.TOKEN}
-        self.assertEqual(requete("PATCH", "/api/v1/settings", dict(h, Origin="http://evil.example.com"), {"mode": "technical"})[0], 403)
+        self.assertEqual(
+            requete("PATCH", "/api/v1/settings", dict(h, Origin="http://evil.example.com"), {"mode": "technical"})[0],
+            403,
+        )
         self.assertEqual(requete("PATCH", "/api/v1/settings", dict(h, Origin="null"), {"mode": "technical"})[0], 403)
-        self.assertEqual(requete("PATCH", "/api/v1/settings", dict(h, Origin="http://127.0.0.1:%d" % PORT), {"mode": "technical"})[0], 200)
+        self.assertEqual(
+            requete("PATCH", "/api/v1/settings", dict(h, Origin="http://127.0.0.1:%d" % PORT), {"mode": "technical"})[
+                0
+            ],
+            200,
+        )
 
     def test_appairage_inutile_en_local(self):
         statut, texte, _ = requete("POST", "/api/appairer", corps={"pin": "123456"})
@@ -106,7 +128,13 @@ class NiveauLocal(Base):
         _, _, h = requete("GET", "/")
         self.assertEqual(h.get("x-content-type-options"), "nosniff")
         self.assertEqual(h.get("referrer-policy"), "no-referrer")
-        for chemin in ("/image/C:/Windows/win.ini", "/image/..%2f..%2fserver.py", "/piece/%2e%2e/core.py", "/fichier/..%2f..%2fx/core.py", "/app/assets/..%2f..%2fserver.py"):
+        for chemin in (
+            "/image/C:/Windows/win.ini",
+            "/image/..%2f..%2fserver.py",
+            "/piece/%2e%2e/core.py",
+            "/fichier/..%2f..%2fx/core.py",
+            "/app/assets/..%2f..%2fserver.py",
+        ):
             self.assertNotEqual(requete("GET", chemin)[0], 200, chemin)
 
 
@@ -139,12 +167,23 @@ class NiveauReseau(Base):
         statut, page, _ = requete("GET", "/", {"Cookie": session})
         self.assertIn(A.TOKEN, page, "appareil appairé : il reçoit la vraie page")
         self.assertEqual(requete("GET", "/api/v1/skills", {"Cookie": session, "X-Token": A.TOKEN})[0], 200)
-        self.assertEqual(requete("GET", "/api/v1/skills", {"Cookie": session})[0], 403, "la session ne remplace pas le jeton de page")
+        self.assertEqual(
+            requete("GET", "/api/v1/skills", {"Cookie": session})[0], 403, "la session ne remplace pas le jeton de page"
+        )
         self.assertEqual(requete("POST", "/api/appairer", corps={"pin": pin})[0], 403, "un PIN ne sert qu'une fois")
         self.assertEqual(len(A.DEVICES.liste()), 1)
-        self.assertEqual(json_de(requete("GET", "/api/v1/devices", {"Cookie": session, "X-Token": A.TOKEN})[1])["devices"][0]["name"], "Téléphone")
-        self.assertEqual(requete("DELETE", "/api/v1/devices", {"X-Token": A.CONSOLE_TOKEN})[0], 200, "this machine ends the sessions")
-        self.assertEqual(requete("GET", "/api/v1/skills", {"Cookie": session, "X-Token": A.TOKEN})[0], 401, "session révoquée")
+        self.assertEqual(
+            json_de(requete("GET", "/api/v1/devices", {"Cookie": session, "X-Token": A.TOKEN})[1])["devices"][0][
+                "name"
+            ],
+            "Téléphone",
+        )
+        self.assertEqual(
+            requete("DELETE", "/api/v1/devices", {"X-Token": A.CONSOLE_TOKEN})[0], 200, "this machine ends the sessions"
+        )
+        self.assertEqual(
+            requete("GET", "/api/v1/skills", {"Cookie": session, "X-Token": A.TOKEN})[0], 401, "session révoquée"
+        )
 
     def test_trop_d_essais_de_pin_sont_limites(self):
         A.DEVICES.nouveau_pin()
@@ -173,10 +212,15 @@ class ConfigurationSousDocker(Base):
         self.cookie = h["set-cookie"].split(";")[0]
 
     def supprimer(self):
-        return requete("DELETE", "/api/v1/conversations/absente/files/x", {"Cookie": self.cookie, "X-Token": A.TOKEN, "X-Forwarded-For": "10.0.0.5"})
+        return requete(
+            "DELETE",
+            "/api/v1/conversations/absente/files/x",
+            {"Cookie": self.cookie, "X-Token": A.TOKEN, "X-Forwarded-For": "10.0.0.5"},
+        )
 
     def test_sans_la_variable_un_appareil_appaire_ne_configure_pas_et_la_page_dit_quoi_faire(self):
         from unittest import mock
+
         self.assertEqual(self.supprimer()[0], 403)
         with mock.patch.dict(os.environ, {"LUTIN_DOCKER": "1"}):
             statut, texte, _ = self.supprimer()
@@ -185,10 +229,15 @@ class ConfigurationSousDocker(Base):
 
     def test_avec_la_variable_dans_docker_la_configuration_est_ouverte_aux_admis(self):
         from unittest import mock
+
         with mock.patch.dict(os.environ, {"LUTIN_DOCKER": "1", "LUTIN_ADMIN_TOUS": "1"}):
             statut, _, _ = self.supprimer()
             self.assertNotEqual(statut, 403, "la demande est traitée (ici : fichier introuvable)")
-            self.assertEqual(requete("DELETE", "/api/v1/conversations/absente/files/x", {"X-Forwarded-For": "10.0.0.5"})[0], 401, "sans être admis (ni appareil appairé), rien n'est ouvert")
+            self.assertEqual(
+                requete("DELETE", "/api/v1/conversations/absente/files/x", {"X-Forwarded-For": "10.0.0.5"})[0],
+                401,
+                "sans être admis (ni appareil appairé), rien n'est ouvert",
+            )
         with mock.patch.dict(os.environ, {"LUTIN_ADMIN_TOUS": "1"}):
             self.assertEqual(self.supprimer()[0], 403, "hors Docker, la variable ne fait rien")
 
@@ -205,19 +254,34 @@ class AdministrationADistance(Base):
         self.config.unlink(missing_ok=True)
 
     def distant(self, methode, chemin, corps=None):
-        return requete(methode, chemin, {"Cookie": self.cookie, "X-Token": A.TOKEN, "X-Forwarded-For": "10.0.0.5"}, corps)
+        return requete(
+            methode, chemin, {"Cookie": self.cookie, "X-Token": A.TOKEN, "X-Forwarded-For": "10.0.0.5"}, corps
+        )
 
     def test_ferme_par_defaut_ouvert_depuis_la_machine_puis_ferme_de_nouveau(self):
         from unittest import mock
+
         with mock.patch.dict(os.environ, {"LUTIN_CONFIG": str(self.config)}):
             fichier = "/api/v1/conversations/absente/files/x"
             statut, texte, _ = self.distant("DELETE", fichier)
             self.assertEqual(statut, 403)
             self.assertIn("administration à distance", texte.lower(), "le refus dit où l'ouvrir")
-            self.assertEqual(self.distant("PATCH", "/api/v1/access/remote-admin", {"active": True})[0], 403, "un appareil distant ne peut pas s'ouvrir lui-même la porte")
-            self.assertEqual(requete("PATCH", "/api/v1/access/remote-admin", {"X-Token": A.CONSOLE_TOKEN}, {"active": True})[0], 200, "depuis la machine : possible")
+            self.assertEqual(
+                self.distant("PATCH", "/api/v1/access/remote-admin", {"active": True})[0],
+                403,
+                "un appareil distant ne peut pas s'ouvrir lui-même la porte",
+            )
+            self.assertEqual(
+                requete("PATCH", "/api/v1/access/remote-admin", {"X-Token": A.CONSOLE_TOKEN}, {"active": True})[0],
+                200,
+                "depuis la machine : possible",
+            )
             self.assertNotEqual(self.distant("DELETE", fichier)[0], 403, "ouvert : la demande est traitée")
-            self.assertEqual(requete("DELETE", fichier, {"X-Forwarded-For": "10.0.0.5"})[0], 401, "sans être admis, rien n'est ouvert")
+            self.assertEqual(
+                requete("DELETE", fichier, {"X-Forwarded-For": "10.0.0.5"})[0],
+                401,
+                "sans être admis, rien n'est ouvert",
+            )
             self.assertTrue(json_de(self.distant("GET", "/api/v1/access")[1])["remote_admin"]["active"])
             requete("PATCH", "/api/v1/access/remote-admin", {"X-Token": A.CONSOLE_TOKEN}, {"active": False})
             self.assertEqual(self.distant("DELETE", fichier)[0], 403, "refermé")
@@ -235,7 +299,7 @@ class NiveauProxy(Base):
         self.assertEqual(requete("GET", "/api/v1/skills", dict(h, **{"X-Token": A.TOKEN}))[0], 200)
 
     def test_en_tete_falsifie_ignore_quand_la_connexion_ne_vient_pas_du_proxy(self):
-        self.proxy(["10.9.9.9"])                                  # le proxy déclaré n'est pas celui qui se connecte (ici 127.0.0.1)
+        self.proxy(["10.9.9.9"])  # le proxy déclaré n'est pas celui qui se connecte (ici 127.0.0.1)
         h = {"Host": "lutin.exemple.fr", "Remote-User": "admin"}
         statut, page, _ = requete("GET", "/", h)
         self.assertNotIn(A.TOKEN, page)
@@ -253,7 +317,9 @@ class NiveauProxy(Base):
     def test_le_cookie_est_secure_derriere_https(self):
         self.proxy(["10.9.9.9"])
         pin = A.DEVICES.nouveau_pin()
-        statut, _, h = requete("POST", "/api/appairer", {"Host": "lutin.exemple.fr", "Origin": "https://lutin.exemple.fr"}, {"pin": pin})
+        statut, _, h = requete(
+            "POST", "/api/appairer", {"Host": "lutin.exemple.fr", "Origin": "https://lutin.exemple.fr"}, {"pin": pin}
+        )
         self.assertEqual(statut, 200)
         self.assertIn("Secure", h["set-cookie"])
 
@@ -262,7 +328,14 @@ class NiveauProxy(Base):
         self.niveau(niveau=S.LOCAL)
         self.ancien = A.MODEL_CHECKER
         self.appels = []
-        A.MODEL_CHECKER = lambda portee: (self.appels.append(portee), {"propositions": [{"cle": "k", "type": "maj", "modele": "m", "raison": "r"}], "erreurs": [], "catalogue": "absent"})[1]
+        A.MODEL_CHECKER = lambda portee: (
+            self.appels.append(portee),
+            {
+                "propositions": [{"cle": "k", "type": "maj", "modele": "m", "raison": "r"}],
+                "erreurs": [],
+                "catalogue": "absent",
+            },
+        )[1]
 
     def tearDown(self):
         A.MODEL_CHECKER = self.ancien
@@ -297,7 +370,16 @@ class CommandesPortables(unittest.TestCase):
 
     def test_lectures_windows(self):
         lecture = A.build_read_commands(False)
-        for ok in ("git status", "git diff HEAD", "dir", "dir docs", "type README.md", "where python", "echo bonjour", "python -V"):
+        for ok in (
+            "git status",
+            "git diff HEAD",
+            "dir",
+            "dir docs",
+            "type README.md",
+            "where python",
+            "echo bonjour",
+            "python -V",
+        ):
             self.assertTrue(lecture.match(ok), ok)
         for non in ("ls", "cat fichier", "del x", "git push", "git status && del x", "type a | more", "rm -rf ."):
             self.assertFalse(lecture.match(non), non)
@@ -313,7 +395,14 @@ class CommandesPortables(unittest.TestCase):
         windows, posix = A.build_outside_project(False), A.build_outside_project(True)
         for hors in ("type C:\\Windows\\win.ini", "dir \\\\serveur\\partage", "type ..\\secret", "git log --output=x"):
             self.assertTrue(windows.search(hors), hors)
-        for hors in ("cat /etc/passwd", "ls /", "cat ~/.ssh/id_rsa", "ls ../x", "cat x=/etc/hosts", "cat 'a' '/etc/shadow'"):
+        for hors in (
+            "cat /etc/passwd",
+            "ls /",
+            "cat ~/.ssh/id_rsa",
+            "ls ../x",
+            "cat x=/etc/hosts",
+            "cat 'a' '/etc/shadow'",
+        ):
             self.assertTrue(posix.search(hors), hors)
         for dedans in ("cat docs/notes.md", "ls src", "git log -3", "cat HEAD~1.txt"):
             self.assertFalse(posix.search(dedans), dedans)

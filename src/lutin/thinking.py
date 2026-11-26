@@ -5,6 +5,7 @@ gabarit n'est pas reconnu…) la laissent DANS le texte, entre `<think>` et `</t
 de l'eau (une balise coupée entre deux morceaux est reconnue) et rend la réflexion à part : la page l'affiche, comme pour les autres, dans un bloc repliable au-dessus de la réponse.
 
 Seule une balise placée AU DÉBUT de la réponse ouvre une réflexion : un modèle qui écrirait « <think> » au milieu d'un texte (un article sur le sujet, du code) n'est pas touché."""
+
 import re
 
 TAGS = (("<think>", "</think>"), ("<thinking>", "</thinking>"), ("<reasoning>", "</reasoning>"))
@@ -16,7 +17,7 @@ def split(texte):
     m = RE_BLOCK.match(str(texte or ""))
     if not m:
         return "", str(texte or "")
-    return m.group(2).strip(), str(texte)[m.end():]
+    return m.group(2).strip(), str(texte)[m.end() :]
 
 
 class Splitter:
@@ -24,9 +25,9 @@ class Splitter:
 
     def __init__(self):
         self.tampon = ""
-        self.ferme = None          # la balise fermante attendue tant qu'on est dans la réflexion
-        self.debut = True          # rien de visible n'a encore été écrit : une balise ouvrante est possible
-        self.apres = False         # la réflexion vient de finir : les sauts de ligne qui séparent la réponse sont retirés
+        self.ferme = None  # la balise fermante attendue tant qu'on est dans la réflexion
+        self.debut = True  # rien de visible n'a encore été écrit : une balise ouvrante est possible
+        self.apres = False  # la réflexion vient de finir : les sauts de ligne qui séparent la réponse sont retirés
 
     def alimenter(self, morceau):
         self.tampon += str(morceau or "")
@@ -37,26 +38,26 @@ class Splitter:
                 if i >= 0:
                     if i:
                         sortie.append(("pensee", self.tampon[:i]))
-                    self.tampon = self.tampon[i + len(self.ferme):]
+                    self.tampon = self.tampon[i + len(self.ferme) :]
                     self.ferme, self.apres = None, True
                     continue
                 garde = self._debut_de(self.ferme)
-                envoyer = self.tampon[:len(self.tampon) - garde]
+                envoyer = self.tampon[: len(self.tampon) - garde]
                 if envoyer:
                     sortie.append(("pensee", envoyer))
-                self.tampon = self.tampon[len(self.tampon) - garde:]
+                self.tampon = self.tampon[len(self.tampon) - garde :]
                 break
             if self.debut:
                 s = self.tampon.lstrip()
                 if not s:
-                    break                                    # que des espaces pour l'instant : on attend de savoir
+                    break  # que des espaces pour l'instant : on attend de savoir
                 bas = s.lower()
                 ouverte = next(((o, f) for o, f in TAGS if bas.startswith(o)), None)
                 if ouverte:
-                    self.tampon, self.ferme, self.debut = s[len(ouverte[0]):], ouverte[1], False
+                    self.tampon, self.ferme, self.debut = s[len(ouverte[0]) :], ouverte[1], False
                     continue
                 if any(o.startswith(bas) for o, _ in TAGS):
-                    break                                    # « <thi » : peut-être le début d'une balise, on attend la suite
+                    break  # « <thi » : peut-être le début d'une balise, on attend la suite
                 self.debut = False
             texte = self.tampon.lstrip("\r\n") if self.apres else self.tampon
             self.tampon = ""

@@ -6,6 +6,7 @@ Ce que ce module fait, et seulement sur clic explicite de l'utilisateur :
   - télécharger un modèle (`lms get`) et lister ceux qui sont là (`lms ls --json`).
 Ce qu'il ne fait PAS : désinstaller (les modèles sont dans le dossier de LM Studio), ni exposer le serveur sur le réseau (adresse 127.0.0.1 imposée).
 Les commandes viennent de la documentation de LM Studio (lmstudio.ai/docs/cli) ; **elles n'ont pas été lancées par Lutin sur une vraie installation de LM Studio**."""
+
 import glob
 import json
 import os
@@ -22,7 +23,7 @@ from .i18n import t as _t
 
 URL_SH = "https://lmstudio.ai/install.sh"
 URL_PS1 = "https://lmstudio.ai/install.ps1"
-HOST = "127.0.0.1"          # jamais une autre adresse : le serveur de LM Studio ne sort pas de cette machine
+HOST = "127.0.0.1"  # jamais une autre adresse : le serveur de LM Studio ne sort pas de cette machine
 DEFAULT_PORT = 1234
 MAX_SCRIPT_SIZE = 400_000
 RE_MODEL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.\-/@:]{1,120}$")
@@ -39,7 +40,7 @@ def lms_path():
 
 def responds(port):
     try:
-        with urllib.request.urlopen("http://{}:{}/v1/models".format(HOST, int(port)), timeout=3) as r:
+        with urllib.request.urlopen(f"http://{HOST}:{int(port)}/v1/models", timeout=3) as r:
             return r.status == 200
     except (urllib.error.URLError, OSError, ValueError):
         return False
@@ -82,14 +83,29 @@ def _follow(proc, dire, annule=lambda: False):
 
 
 # Sous Linux, llmster a besoin de libatomic (son installeur l'exige). Le paquet dépend du gestionnaire de la distribution.
-LIBATOMIC_PACKAGES = (("apt-get", "libatomic1"), ("dnf", "libatomic"), ("yum", "libatomic"), ("zypper", "libatomic1"), ("apk", "libatomic"))
+LIBATOMIC_PACKAGES = (
+    ("apt-get", "libatomic1"),
+    ("dnf", "libatomic"),
+    ("yum", "libatomic"),
+    ("zypper", "libatomic1"),
+    ("apk", "libatomic"),
+)
 
 
 def libatomic_present():
     """Vrai si libatomic est là (ou sans objet : seul Linux en a besoin)."""
     if os.name != "posix" or os.uname().sysname != "Linux":
         return True
-    return any(glob.glob(motif) for motif in ("/usr/lib*/libatomic.so*", "/usr/lib/*/libatomic.so*", "/lib*/libatomic.so*", "/lib/*/libatomic.so*", "/usr/local/lib*/libatomic.so*"))
+    return any(
+        glob.glob(motif)
+        for motif in (
+            "/usr/lib*/libatomic.so*",
+            "/usr/lib/*/libatomic.so*",
+            "/lib*/libatomic.so*",
+            "/lib/*/libatomic.so*",
+            "/usr/local/lib*/libatomic.so*",
+        )
+    )
 
 
 def libatomic_commands(trouver=shutil.which):
@@ -121,12 +137,28 @@ def prepare_dependencies(dire=print, lancer=subprocess.run, present=None, trouve
         else:
             commandes = []
     if not commandes:
-        raise ValueError(_t("LM Studio a besoin de la bibliothèque libatomic, absente de cette machine, et Lutin ne peut pas l'installer lui-même (pas de droits administrateur). Lance cette commande, puis recommence : sudo {}").format(texte))
+        raise ValueError(
+            _t(
+                "LM Studio a besoin de la bibliothèque libatomic, absente de cette machine, et Lutin ne peut pas l'installer lui-même (pas de droits administrateur). Lance cette commande, puis recommence : sudo {}"
+            ).format(texte)
+        )
     dire(_t("Installation de la bibliothèque libatomic, demandée par LM Studio…"))
     for commande in commandes:
-        r = lancer(prefixe + commande, capture_output=True, text=True, timeout=600, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL)
+        r = lancer(
+            prefixe + commande,
+            capture_output=True,
+            text=True,
+            timeout=600,
+            encoding="utf-8",
+            errors="replace",
+            stdin=subprocess.DEVNULL,
+        )
         if r.returncode != 0:
-            raise ValueError(_t("L'installation de libatomic a échoué ({}). Lance toi-même : sudo {}").format(((r.stdout or "") + (r.stderr or ""))[-200:].strip(), texte))
+            raise ValueError(
+                _t("L'installation de libatomic a échoué ({}). Lance toi-même : sudo {}").format(
+                    ((r.stdout or "") + (r.stderr or ""))[-200:].strip(), texte
+                )
+            )
 
 
 def install(dire=print, ouvrir=urllib.request.urlopen, lancer=subprocess.Popen, annule=lambda: False, dependances=None):
@@ -138,15 +170,35 @@ def install(dire=print, ouvrir=urllib.request.urlopen, lancer=subprocess.Popen, 
         script = Path(tmp) / ("install.ps1" if os.name == "nt" else "install.sh")
         script.write_bytes(corps)
         dire(_t("Installation de LM Studio (llmster)…"))
-        proc = lancer(installer_command(script), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace")
+        proc = lancer(
+            installer_command(script),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            stdin=subprocess.DEVNULL,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+        )
         code, fin = _follow(proc, dire, annule)
     if code != 0 and not annule():
         if any("libatomic" in ligne for ligne in fin):
-            raise ValueError(_t("LM Studio a besoin de la bibliothèque libatomic : installe-la (Debian/Ubuntu : sudo apt-get install -y libatomic1 ; Fedora : sudo dnf install -y libatomic), puis recommence."))
-        raise ValueError(_t("L'installeur de LM Studio s'est arrêté (code {}). Fin de son message :\n{}").format(code, "\n".join(fin[-6:])))
+            raise ValueError(
+                _t(
+                    "LM Studio a besoin de la bibliothèque libatomic : installe-la (Debian/Ubuntu : sudo apt-get install -y libatomic1 ; Fedora : sudo dnf install -y libatomic), puis recommence."
+                )
+            )
+        raise ValueError(
+            _t("L'installeur de LM Studio s'est arrêté (code {}). Fin de son message :\n{}").format(
+                code, "\n".join(fin[-6:])
+            )
+        )
     lms = lms_path()
     if not lms:
-        raise ValueError(_t("L'installation s'est terminée mais la commande « lms » est introuvable : ouvre un nouveau terminal ou relance Lutin pour que le PATH soit relu."))
+        raise ValueError(
+            _t(
+                "L'installation s'est terminée mais la commande « lms » est introuvable : ouvre un nouveau terminal ou relance Lutin pour que le PATH soit relu."
+            )
+        )
     return lms
 
 
@@ -155,7 +207,15 @@ def _lms(args, delai=120, lancer=subprocess.run):
     if not lms:
         raise ValueError(_t("LM Studio n'est pas installé : installe-le d'abord (Réglages > Moteur)."))
     try:
-        return lancer([lms, *args], capture_output=True, text=True, timeout=delai, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL)
+        return lancer(
+            [lms, *args],
+            capture_output=True,
+            text=True,
+            timeout=delai,
+            encoding="utf-8",
+            errors="replace",
+            stdin=subprocess.DEVNULL,
+        )
     except (OSError, subprocess.SubprocessError) as e:
         raise ValueError(_t("La commande « lms » a échoué : {}").format(e)) from None
 
@@ -166,10 +226,14 @@ def start(port=DEFAULT_PORT, attente_s=60, lancer=subprocess.run, repond_=respon
         return port
     r = _lms(["daemon", "up"], 90, lancer)
     if r.returncode != 0:
-        raise ValueError(_t("Le démon de LM Studio n'a pas démarré : {}").format(((r.stdout or "") + (r.stderr or ""))[-300:]))
+        raise ValueError(
+            _t("Le démon de LM Studio n'a pas démarré : {}").format(((r.stdout or "") + (r.stderr or ""))[-300:])
+        )
     r = _lms(["server", "start", "--port", str(int(port))], 90, lancer)
     if r.returncode != 0:
-        raise ValueError(_t("Le serveur de LM Studio n'a pas démarré : {}").format(((r.stdout or "") + (r.stderr or ""))[-300:]))
+        raise ValueError(
+            _t("Le serveur de LM Studio n'a pas démarré : {}").format(((r.stdout or "") + (r.stderr or ""))[-300:])
+        )
     fin = time.time() + attente_s
     while time.time() < fin:
         if repond_(port):
@@ -188,7 +252,9 @@ def stop(lancer=subprocess.run):
 def update(lancer=subprocess.run):
     r = _lms(["daemon", "update"], 600, lancer)
     if r.returncode != 0:
-        raise ValueError(_t("La mise à jour de LM Studio a échoué : {}").format(((r.stdout or "") + (r.stderr or ""))[-300:]))
+        raise ValueError(
+            _t("La mise à jour de LM Studio a échoué : {}").format(((r.stdout or "") + (r.stderr or ""))[-300:])
+        )
     return True
 
 
@@ -200,10 +266,22 @@ def download(nom, dire=print, lancer=subprocess.Popen, annule=lambda: False):
     lms = lms_path()
     if not lms:
         raise ValueError(_t("LM Studio n'est pas installé : installe-le d'abord (Réglages > Moteur)."))
-    proc = lancer([lms, "get", nom], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace")
+    proc = lancer(
+        [lms, "get", nom],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        stdin=subprocess.DEVNULL,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
     code, fin = _follow(proc, dire, annule)
     if code != 0 and not annule():
-        raise ValueError(_t("LM Studio n'a pas pu télécharger ce modèle (code {}). Fin de son message :\n{}").format(code, "\n".join(fin[-6:])))
+        raise ValueError(
+            _t("LM Studio n'a pas pu télécharger ce modèle (code {}). Fin de son message :\n{}").format(
+                code, "\n".join(fin[-6:])
+            )
+        )
     return True
 
 
@@ -219,7 +297,13 @@ def models(lancer=subprocess.run):
         if isinstance(m, dict) and m.get("type", "llm") in ("llm", "vlm"):
             nom = str(m.get("modelKey") or m.get("path") or m.get("displayName") or "")
             if nom:
-                sortie.append({"nom": nom[:120], "taille_go": round(float(m.get("sizeBytes") or 0) / 1e9, 1), "chemin": str(m.get("path") or "")[:300]})
+                sortie.append(
+                    {
+                        "nom": nom[:120],
+                        "taille_go": round(float(m.get("sizeBytes") or 0) / 1e9, 1),
+                        "chemin": str(m.get("path") or "")[:300],
+                    }
+                )
     return sortie
 
 
@@ -235,7 +319,9 @@ def remove_model(nom, lister=None):
         raise ValueError(_t("Ce modèle n'est pas dans la liste de LM Studio."))
     cible = (racine / trouve["chemin"]).resolve()
     if racine not in cible.parents or not cible.is_file():
-        raise ValueError(_t("Le fichier de ce modèle n'est pas dans le dossier des modèles de LM Studio : Lutin ne le supprime pas."))
+        raise ValueError(
+            _t("Le fichier de ce modèle n'est pas dans le dossier des modèles de LM Studio : Lutin ne le supprime pas.")
+        )
     cible.unlink()
     for dossier in (cible.parent, cible.parent.parent):
         try:
@@ -244,4 +330,3 @@ def remove_model(nom, lister=None):
         except OSError:
             break
     return True
-

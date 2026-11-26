@@ -1,4 +1,5 @@
 """Lutin sans console (icône de la zone de notification) : aucun programme lancé n'ouvre de fenêtre noire qui clignote."""
+
 import json
 import subprocess
 import sys
@@ -13,7 +14,7 @@ from lutin import no_console
 SRC = Path(__file__).resolve().parent.parent / "src"
 
 # Un programme lancé par pythonw (donc sans console) : il lance `ping` et note les fenêtres visibles qui apparaissent pendant ce temps.
-SONDE = r'''
+SONDE = r"""
 import ctypes, json, subprocess, sys, threading, time
 from ctypes import wintypes
 mode, sortie = sys.argv[1], sys.argv[2]
@@ -47,13 +48,17 @@ while time.time() - debut < 3:
     time.sleep(0.05)
 fil.join()
 json.dump({"nouvelles": sorted(vues)}, open(sortie, "w"))
-''' % str(SRC)
+""" % str(SRC)
 
 
 class Regle(unittest.TestCase):
     def test_un_programme_lance_sans_console_n_ouvre_pas_de_fenetre(self):
         self.assertEqual(no_console.flags(0), no_console.CREATE_NO_WINDOW)
-        self.assertEqual(no_console.flags(0x200), 0x200 | no_console.CREATE_NO_WINDOW, "les autres drapeaux de l'appelant sont gardés")
+        self.assertEqual(
+            no_console.flags(0x200),
+            0x200 | no_console.CREATE_NO_WINDOW,
+            "les autres drapeaux de l'appelant sont gardés",
+        )
 
     def test_un_processus_detache_ou_une_console_voulue_ne_sont_pas_touches(self):
         for voulu in (no_console.DETACHED_PROCESS, no_console.CREATE_NEW_CONSOLE, no_console.CREATE_NO_WINDOW):
@@ -64,10 +69,16 @@ class Regle(unittest.TestCase):
         enveloppe = no_console.wrap(lambda self, *a, **kw: appels.append(kw))
         enveloppe(object(), ["x"])
         enveloppe(object(), ["x"], creationflags=no_console.CREATE_NEW_CONSOLE)
-        self.assertEqual([c["creationflags"] for c in appels], [no_console.CREATE_NO_WINDOW, no_console.CREATE_NEW_CONSOLE])
+        self.assertEqual(
+            [c["creationflags"] for c in appels], [no_console.CREATE_NO_WINDOW, no_console.CREATE_NEW_CONSOLE]
+        )
 
     def test_dans_un_vrai_terminal_rien_n_est_change(self):
-        with mock.patch.object(no_console, "console_is_visible", return_value=True), mock.patch.object(no_console, "_enabled", False), mock.patch.object(no_console.os, "name", "nt"):
+        with (
+            mock.patch.object(no_console, "console_is_visible", return_value=True),
+            mock.patch.object(no_console, "_enabled", False),
+            mock.patch.object(no_console.os, "name", "nt"),
+        ):
             avant = subprocess.Popen.__init__
             self.assertFalse(no_console.enable())
             self.assertIs(subprocess.Popen.__init__, avant)
@@ -98,13 +109,16 @@ class EnVrai(unittest.TestCase):
     def test_avec_la_regle_aucune_fenetre_n_apparait(self):
         temoin = self.mesurer("sans")
         if not temoin:
-            self.skipTest("cette session n'affiche pas de fenêtre de console (le témoin ne voit rien) : mesure impossible ici")
-        self.assertEqual(self.mesurer("avec"), [], "le témoin voit {} : la règle doit les supprimer".format(temoin))
+            self.skipTest(
+                "cette session n'affiche pas de fenêtre de console (le témoin ne voit rien) : mesure impossible ici"
+            )
+        self.assertEqual(self.mesurer("avec"), [], f"le témoin voit {temoin} : la règle doit les supprimer")
 
 
 class Enquete(unittest.TestCase):
     def test_la_trace_note_chaque_programme_lance_et_se_retire(self):
         import os
+
         with tempfile.TemporaryDirectory() as d:
             fichier = os.path.join(d, "trace.log")
             avant = subprocess.Popen.__init__

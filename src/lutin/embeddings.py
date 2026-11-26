@@ -9,6 +9,7 @@ Règles de solidité :
 - la vectorisation des passages manquants est bornée en temps à chaque réponse (une longue conversation se vectorise sur quelques réponses, sans jamais faire attendre longtemps) ;
 - la similarité minimale évite de remettre au modèle des passages « vaguement proches » ;
 - l'installation du modèle est un téléchargement lancé par le bouton de la page, en arrière-plan, avec sa progression."""
+
 import array
 import base64
 import hashlib
@@ -24,9 +25,9 @@ from . import core as _m
 
 DEFAULT_MODEL = "nomic-embed-text"
 RE_MODEL = re.compile(r"^[A-Za-z0-9_./:-]{1,100}$")
-BATCH = 16                       # passages vectorisés par appel
-THRESHOLD = 0.55                   # similarité (cosinus) minimale pour compter comme « du même sens »
-PAUSE_AFTER_FAILURE = 60         # secondes sans réessayer après un échec (modèle absent, Ollama éteint)
+BATCH = 16  # passages vectorisés par appel
+THRESHOLD = 0.55  # similarité (cosinus) minimale pour compter comme « du même sens »
+PAUSE_AFTER_FAILURE = 60  # secondes sans réessayer après un échec (modèle absent, Ollama éteint)
 FAILURE = {"jusqua": 0.0, "vu": False}
 INSTALLED_CACHE = {"t": 0.0, "v": False, "modele": ""}
 LOCK = threading.Lock()
@@ -47,7 +48,10 @@ def installed(forcer=False):
     if not forcer and INSTALLED_CACHE["modele"] == modele and time.time() - INSTALLED_CACHE["t"] < 20:
         return INSTALLED_CACHE["v"]
     base = modele.split(":")[0]
-    v = any(n.split(":")[0] == base for n in (_m.engine_state() if _m.current_engine().id != "ollama" else _m.ollama_state()).get("installes", []))
+    v = any(
+        n.split(":")[0] == base
+        for n in (_m.engine_state() if _m.current_engine().id != "ollama" else _m.ollama_state()).get("installes", [])
+    )
     INSTALLED_CACHE.update(t=time.time(), v=v, modele=modele)
     return v
 
@@ -55,6 +59,7 @@ def installed(forcer=False):
 def is_search_model(nom):
     """Vrai pour le modèle de recherche par le sens (il ne discute pas : jamais proposé comme modèle de conversation)."""
     from . import model_info
+
     base = str(nom).split(":")[0]
     if base == model_name().split(":")[0]:
         return True
@@ -73,7 +78,9 @@ def _normalize(v):
 
 def vectors(textes, modele=None, delai=60):
     """Les vecteurs (normalisés) d'une liste de textes, par Ollama. Lève ValueError/URLError si Ollama ne répond pas ou si le modèle est absent."""
-    liste = _m.current_engine().vecteurs(modele or model_name(), [str(t)[:1500] or " " for t in textes], delai)          # Ollama, ou le moteur choisi (llama.cpp en mode routeur, serveur externe)
+    liste = _m.current_engine().vecteurs(
+        modele or model_name(), [str(t)[:1500] or " " for t in textes], delai
+    )  # Ollama, ou le moteur choisi (llama.cpp en mode routeur, serveur externe)
     return [_normalize(v) for v in liste]
 
 
@@ -88,7 +95,7 @@ def _path(ident):
 def _load(ident, modele):
     brut = _m.read_json(_path(ident), {})
     if brut.get("modele") != modele:
-        return {}                                                     # un autre modèle d'embeddings : ses vecteurs ne sont pas comparables
+        return {}  # un autre modèle d'embeddings : ses vecteurs ne sont pas comparables
     cache = {}
     for h, b64 in (brut.get("v") or {}).items():
         try:
@@ -140,7 +147,7 @@ def similarities(ident, morceaux, question, budget=8.0):
         for a in range(0, len(manquants), BATCH):
             if time.time() - debut > budget:
                 break
-            lot = manquants[a:a + BATCH]
+            lot = manquants[a : a + BATCH]
             for (i, h), v in zip(lot, vectors([morceaux[i]["texte"] for i, _ in lot], modele)):
                 cache[h] = v
             nouveau = True
@@ -151,7 +158,7 @@ def similarities(ident, morceaux, question, budget=8.0):
         FAILURE["jusqua"] = time.time() + PAUSE_AFTER_FAILURE
         if not FAILURE["vu"]:
             FAILURE["vu"] = True
-            _m.log_event("Recherche par le sens indisponible ({!r}) : recherche par mots seulement.".format(erreur))
+            _m.log_event(f"Recherche par le sens indisponible ({erreur!r}) : recherche par mots seulement.")
         return {}
     sims = {}
     for i, m in enumerate(morceaux):
@@ -164,9 +171,15 @@ def similarities(ident, morceaux, question, budget=8.0):
 # --------------------------------------------------------------------------- installation du modèle
 def installation_state():
     """Où en est le téléchargement du modèle de recherche : {etat: '' | 'en cours' | 'fini' | 'erreur', fait, total, erreur}. C'est le même suivi que pour tous les modèles (onglet Modèles)."""
-    p = (_m.PULLS.get(model_name()) or {})
+    p = _m.PULLS.get(model_name()) or {}
     etat_ = {"en cours": "en cours", "termine": "fini", "erreur": "erreur"}.get(p.get("statut"), "")
-    return {"etat": etat_, "fait": int(p.get("fait") or 0), "total": int(p.get("total") or 0), "erreur": str(p.get("texte") or "") if etat_ == "erreur" else "", "texte": str(p.get("texte") or "")}
+    return {
+        "etat": etat_,
+        "fait": int(p.get("fait") or 0),
+        "total": int(p.get("total") or 0),
+        "erreur": str(p.get("texte") or "") if etat_ == "erreur" else "",
+        "texte": str(p.get("texte") or ""),
+    }
 
 
 def start_installation():

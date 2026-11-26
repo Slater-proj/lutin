@@ -7,6 +7,7 @@ ExLlamaV3 lit des modèles au format EXL3, publiés sur Hugging Face. Son auteur
   - estime la taille d'après le nom du modèle (« 27B » à 4 bits ≈ 16 Go) pour juger un dépôt sans demander toutes ses branches ;
   - dit si un modèle téléchargé a une version plus récente (l'empreinte de sa branche a changé).
 Tout passe par `http(url, entetes) -> (statut, entetes, corps)` : testable sans réseau. Rien n'est téléchargé ici."""
+
 import concurrent.futures
 import json
 import re
@@ -23,9 +24,9 @@ PER_PAGE = 24
 RE_REPO = re.compile(r"^[A-Za-z0-9][\w.-]{0,60}/[A-Za-z0-9][\w.-]{0,100}$")
 RE_BPW = re.compile(r"^(\d+(?:\.\d+)?)bpw")
 RE_PARAMS = re.compile(r"(?<![\w.])(\d{1,4}(?:\.\d+)?)\s?[bB](?![a-zA-Z])")
-CACHE = {}          # url -> (instant, valeur) : ni la liste ni les branches ne bougent en quelques minutes
+CACHE = {}  # url -> (instant, valeur) : ni la liste ni les branches ne bougent en quelques minutes
 CACHE_DURATION = 300
-KV = {}          # (dépôt, révision) -> mémoire de conversation lue dans son config.json
+KV = {}  # (dépôt, révision) -> mémoire de conversation lue dans son config.json
 
 
 def _json(url, http):
@@ -39,7 +40,9 @@ def _json(url, http):
     if statut == 404:
         raise ValueError(_t("Ce dépôt n'existe pas sur Hugging Face."))
     if statut != 200:
-        raise ValueError(_t("Hugging Face a répondu une erreur (HTTP {}). Réessaie dans quelques minutes.").format(statut))
+        raise ValueError(
+            _t("Hugging Face a répondu une erreur (HTTP {}). Réessaie dans quelques minutes.").format(statut)
+        )
     try:
         valeur = json.loads(corps.decode("utf-8"))
     except ValueError:
@@ -54,7 +57,9 @@ def estimate_gb(nom, bpw):
     nombres = [float(x) for x in RE_PARAMS.findall(str(nom))]
     if not nombres or not bpw:
         return None
-    return round(max(nombres) * float(bpw) / 8 * 1.1 + 0.8, 1)          # + la couche d'entrée et de sortie, gardées plus précises (mesuré : 8B à 4 bits = 5,2 Go)
+    return round(
+        max(nombres) * float(bpw) / 8 * 1.1 + 0.8, 1
+    )  # + la couche d'entrée et de sortie, gardées plus précises (mesuré : 8B à 4 bits = 5,2 Go)
 
 
 def _capabilities(m):
@@ -66,13 +71,26 @@ def _capabilities(m):
     return sortie
 
 
-def search(q="", tri="recent", communaute=False, page=1, http=updates.http_get, auteur=OFFICIAL_AUTHOR, etiquette="exl3", bpw=4.0):
+def search(
+    q="",
+    tri="recent",
+    communaute=False,
+    page=1,
+    http=updates.http_get,
+    auteur=OFFICIAL_AUTHOR,
+    etiquette="exl3",
+    bpw=4.0,
+):
     """Les dépôts EXL3 qui correspondent : [{id, nom, telechargements, aime, maj, capacites, licence, base, estimation_go}] et `suite` (il y en a d'autres).
     tri : « recent » ou « populaire » ; communaute : tous les auteurs au lieu du seul auteur officiel. Une page de PAR_PAGE ; `page` agrandit la liste (l'API n'a pas de page suivante simple)."""
     page = max(1, min(int(page or 1), 10))
-    limite = PER_PAGE * page + 1          # un de plus que demandé : sert à savoir s'il y a une suite
+    limite = PER_PAGE * page + 1  # un de plus que demandé : sert à savoir s'il y a une suite
     q = str(q or "").strip()[:60]
-    parametres = [("sort", "downloads" if tri == "populaire" else "lastModified"), ("direction", "-1"), ("limit", str(limite))]
+    parametres = [
+        ("sort", "downloads" if tri == "populaire" else "lastModified"),
+        ("direction", "-1"),
+        ("limit", str(limite)),
+    ]
     if communaute:
         parametres += [("filter", etiquette)] + ([("search", q)] if q else [])
     else:
@@ -84,16 +102,33 @@ def search(q="", tri="recent", communaute=False, page=1, http=updates.http_get, 
     sortie = []
     for m in donnees:
         ident = str(m.get("id", ""))
-        if not RE_REPO.match(ident) or etiquette not in (ident.lower() + " " + " ".join(str(t).lower() for t in (m.get("tags") or []))):
+        if not RE_REPO.match(ident) or etiquette not in (
+            ident.lower() + " " + " ".join(str(t).lower() for t in (m.get("tags") or []))
+        ):
             continue
-        if etiquette != "gguf" and ("gguf" in ident.lower() or "gguf" in [str(t).lower() for t in (m.get("tags") or [])]):
-            continue          # un dépôt GGUF porte parfois l'étiquette « exl3 » de son modèle d'origine : ExLlamaV3 ne le lit pas, il n'aurait aucune précision à proposer
+        if etiquette != "gguf" and (
+            "gguf" in ident.lower() or "gguf" in [str(t).lower() for t in (m.get("tags") or [])]
+        ):
+            continue  # un dépôt GGUF porte parfois l'étiquette « exl3 » de son modèle d'origine : ExLlamaV3 ne le lit pas, il n'aurait aucune précision à proposer
         tags = [str(t) for t in (m.get("tags") or [])]
-        base = next((t.split(":", 2)[2] for t in tags if t.startswith("base_model:quantized:")), "") or next((t.split(":", 1)[1] for t in tags if t.startswith("base_model:") and t.count(":") == 1), "")
-        sortie.append({"id": ident, "nom": ident.split("/")[-1], "auteur": ident.split("/")[0], "telechargements": int(m.get("downloads") or 0), "aime": int(m.get("likes") or 0), "maj": str(m.get("lastModified") or "")[:10],
-                       "capacites": _capabilities(m), "licence": next((t.split(":", 1)[1] for t in tags if t.startswith("license:")), ""), "base": base,
-                       "estimation_go": estimate_gb(ident.split("/")[-1], bpw)})
-    return {"modeles": sortie[:PER_PAGE * page], "suite": len(sortie) > PER_PAGE * page}
+        base = next((t.split(":", 2)[2] for t in tags if t.startswith("base_model:quantized:")), "") or next(
+            (t.split(":", 1)[1] for t in tags if t.startswith("base_model:") and t.count(":") == 1), ""
+        )
+        sortie.append(
+            {
+                "id": ident,
+                "nom": ident.split("/")[-1],
+                "auteur": ident.split("/")[0],
+                "telechargements": int(m.get("downloads") or 0),
+                "aime": int(m.get("likes") or 0),
+                "maj": str(m.get("lastModified") or "")[:10],
+                "capacites": _capabilities(m),
+                "licence": next((t.split(":", 1)[1] for t in tags if t.startswith("license:")), ""),
+                "base": base,
+                "estimation_go": estimate_gb(ident.split("/")[-1], bpw),
+            }
+        )
+    return {"modeles": sortie[: PER_PAGE * page], "suite": len(sortie) > PER_PAGE * page}
 
 
 def kv_of(depot, revision="main", http=updates.http_get):
@@ -105,7 +140,16 @@ def kv_of(depot, revision="main", http=updates.http_get):
     if cle in KV:
         return KV[cle]
     try:
-        valeur = kv_cache.mb_per_1k(_json("https://huggingface.co/" + urllib.parse.quote(cle[0], safe="/") + "/resolve/" + urllib.parse.quote(cle[1], safe="") + "/config.json", http))
+        valeur = kv_cache.mb_per_1k(
+            _json(
+                "https://huggingface.co/"
+                + urllib.parse.quote(cle[0], safe="/")
+                + "/resolve/"
+                + urllib.parse.quote(cle[1], safe="")
+                + "/config.json",
+                http,
+            )
+        )
     except ValueError:
         return None
     if valeur:
@@ -130,7 +174,14 @@ def revision_size(depot, revision, http=updates.http_get):
     """Octets de tous les fichiers d'une révision (somme des fichiers de la branche) : le total d'un téléchargement. ValueError si illisible."""
     if not RE_REPO.match(str(depot)):
         raise ValueError(_t("Nom de dépôt invalide : écris « propriétaire/modèle » (Hugging Face)."))
-    d = _json(API + "/" + urllib.parse.quote(depot, safe="/") + "/tree/" + urllib.parse.quote(str(revision or "main"), safe=""), http)
+    d = _json(
+        API
+        + "/"
+        + urllib.parse.quote(depot, safe="/")
+        + "/tree/"
+        + urllib.parse.quote(str(revision or "main"), safe=""),
+        http,
+    )
     return sum(int(f.get("size") or 0) for f in d if isinstance(f, dict) and f.get("type") == "file")
 
 
@@ -149,19 +200,42 @@ def quantizations(depot, http=updates.http_get):
             liste.append({"revision": nom, "bpw": float(m.group(1)), "commit": empreinte})
     if not liste and "main" in branches:
         try:
-            fichiers = [str(f.get("path", "")).lower() for f in _json(API + "/" + urllib.parse.quote(depot, safe="/") + "/tree/main", http) if isinstance(f, dict) and f.get("type") == "file"]
+            fichiers = [
+                str(f.get("path", "")).lower()
+                for f in _json(API + "/" + urllib.parse.quote(depot, safe="/") + "/tree/main", http)
+                if isinstance(f, dict) and f.get("type") == "file"
+            ]
         except (ValueError, TypeError):
             fichiers = []
-        if "config.json" in fichiers and any(f.endswith(".safetensors") for f in fichiers) and not any(f.endswith(".gguf") for f in fichiers):          # un modèle entier, pas un LoRA (adapter_config.json)
+        if (
+            "config.json" in fichiers
+            and any(f.endswith(".safetensors") for f in fichiers)
+            and not any(f.endswith(".gguf") for f in fichiers)
+        ):  # un modèle entier, pas un LoRA (adapter_config.json)
             dans_le_nom = RE_BPW_IN_NAME.search(str(depot).split("/")[-1])
-            liste.append({"revision": "main", "bpw": float(dans_le_nom.group(1)) if dans_le_nom else 0.0, "commit": branches["main"]})
+            liste.append(
+                {
+                    "revision": "main",
+                    "bpw": float(dans_le_nom.group(1)) if dans_le_nom else 0.0,
+                    "commit": branches["main"],
+                }
+            )
 
     def taille(q):
         try:
-            d = _json(API + "/" + urllib.parse.quote(depot, safe="/") + "/tree/" + urllib.parse.quote(q["revision"], safe=""), http)
-            return round(sum(int(f.get("size") or 0) for f in d if isinstance(f, dict) and f.get("type") == "file") / 1e9, 1) or None
+            d = _json(
+                API + "/" + urllib.parse.quote(depot, safe="/") + "/tree/" + urllib.parse.quote(q["revision"], safe=""),
+                http,
+            )
+            return (
+                round(
+                    sum(int(f.get("size") or 0) for f in d if isinstance(f, dict) and f.get("type") == "file") / 1e9, 1
+                )
+                or None
+            )
         except (ValueError, TypeError):
             return None
+
     if liste:
         with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
             for q, go in zip(liste, pool.map(taille, liste)):

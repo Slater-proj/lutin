@@ -8,6 +8,7 @@ Le workflow hebdomadaire (.github/workflows/veille.yml) ouvre une DEMANDE DE FUS
 (version_testee, notes), le signe avec sa clé, puis fusionne. Rien n'est jamais publié ni signé tout seul. Une erreur réseau n'est pas une nouvelle version : le moteur est simplement ignoré cette fois.
 
 Code de sortie 0 (même s'il y a du neuf : c'est la demande de fusion qui l'annonce). Le rapport est écrit dans veille-rapport.md (corps de la demande de fusion)."""
+
 import argparse
 import json
 import re
@@ -38,12 +39,17 @@ PRE_PUBLICATION = re.compile(r"(rc|alpha|beta|dev|pre)[.\-_]?\d*$", re.I)
 def derniere_version(depot, lire=http_json, motif=None):
     """(étiquette, adresse de la publication) de la dernière publication stable du dépôt, ou None si introuvable. On lit la liste des publications (et non « latest », que certains dépôts
     pointent vers autre chose que leurs versions : llama.cpp numérote ses versions bNNNN) ; `motif` : expression régulière que l'étiquette doit respecter. Brouillons sont ignorés ; sans motif, pré-publications et rc aussi (llama.cpp marque toutes ses versions « pré-publication » : son motif suffit)."""
-    liste = lire("https://api.github.com/repos/{}/releases?per_page=15".format(depot))
+    liste = lire(f"https://api.github.com/repos/{depot}/releases?per_page=15")
     for r in liste if isinstance(liste, list) else []:
         etiquette = str(r.get("tag_name") or "")
-        if not etiquette or r.get("draft") or (motif and not re.match(motif, etiquette)) or (not motif and (r.get("prerelease") or PRE_PUBLICATION.search(etiquette))):
+        if (
+            not etiquette
+            or r.get("draft")
+            or (motif and not re.match(motif, etiquette))
+            or (not motif and (r.get("prerelease") or PRE_PUBLICATION.search(etiquette)))
+        ):
             continue
-        return etiquette, str(r.get("html_url") or "https://github.com/{}/releases".format(depot))
+        return etiquette, str(r.get("html_url") or f"https://github.com/{depot}/releases")
     return None
 
 
@@ -64,7 +70,17 @@ def surveiller(moteurs, etat, lire=http_json):
         ancienne = (etat.get(m["id"]) or {}).get("vue", "")
         neuf[m["id"]] = {"depot": m["depot"], "vue": etiquette}
         if ancienne and etiquette != ancienne and engine_updates.latest(etiquette, ancienne):
-            changements.append({"id": m["id"], "nom": m["nom"], "depot": m["depot"], "ancienne": ancienne, "nouvelle": etiquette, "adresse": adresse, "testee": m.get("version_testee", "")})
+            changements.append(
+                {
+                    "id": m["id"],
+                    "nom": m["nom"],
+                    "depot": m["depot"],
+                    "ancienne": ancienne,
+                    "nouvelle": etiquette,
+                    "adresse": adresse,
+                    "testee": m.get("version_testee", ""),
+                }
+            )
     return neuf, changements
 
 
@@ -72,11 +88,19 @@ def rapport(changements):
     """Le texte de la demande de fusion."""
     if not changements:
         return "Aucune nouvelle version de moteur depuis la dernière veille.\n"
-    lignes = ["# Nouvelles versions de moteurs", "",
-              "Cette demande de fusion a été ouverte automatiquement. **Rien n'a été testé, signé ni publié.** Pour chaque moteur : lire les notes de publication, essayer si besoin,",
-              "puis mettre à jour `tools/moteurs.source.json` (`version_testee`, notes, version du catalogue), relancer `python tools/signer_catalogue_moteurs.py` et fusionner.", ""]
+    lignes = [
+        "# Nouvelles versions de moteurs",
+        "",
+        "Cette demande de fusion a été ouverte automatiquement. **Rien n'a été testé, signé ni publié.** Pour chaque moteur : lire les notes de publication, essayer si besoin,",
+        "puis mettre à jour `tools/moteurs.source.json` (`version_testee`, notes, version du catalogue), relancer `python tools/signer_catalogue_moteurs.py` et fusionner.",
+        "",
+    ]
     for c in changements:
-        testee = " (version testée par Lutin : {})".format(c["testee"]) if c["testee"] else " (aucune version testée enregistrée)"
+        testee = (
+            " (version testée par Lutin : {})".format(c["testee"])
+            if c["testee"]
+            else " (aucune version testée enregistrée)"
+        )
         lignes.append("- **{}** : {} → [{}]({}){}".format(c["nom"], c["ancienne"], c["nouvelle"], c["adresse"], testee))
     return "\n".join(lignes) + "\n"
 
@@ -93,7 +117,9 @@ def principal(argv=None):
     texte = rapport(changements)
     print(texte)
     if not a.sans_ecrire:
-        ETAT.write_text(json.dumps(neuf, ensure_ascii=False, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n")
+        ETAT.write_text(
+            json.dumps(neuf, ensure_ascii=False, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n"
+        )
         if changements:
             RAPPORT.write_text(texte, encoding="utf-8", newline="\n")
         elif RAPPORT.exists():

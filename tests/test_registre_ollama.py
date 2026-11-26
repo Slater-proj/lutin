@@ -1,4 +1,5 @@
 """Télécharger un modèle de la bibliothèque d'Ollama sans Ollama, et retrouver des modèles déjà téléchargés ailleurs."""
+
 import hashlib
 import json
 import shutil
@@ -23,9 +24,19 @@ CONF, EMP_CONF = morceau(b"{}")
 
 
 def manifeste():
-    return json.dumps({"config": {"mediaType": "application/vnd.docker.container.image.v1+json", "digest": EMP_CONF, "size": len(CONF)},
-                       "layers": [{"mediaType": "application/vnd.ollama.image.model", "digest": EMP_GGUF, "size": len(GGUF)},
-                                  {"mediaType": "application/vnd.ollama.image.template", "digest": EMP_GAB, "size": len(GABARIT)}]}).encode()
+    return json.dumps(
+        {
+            "config": {
+                "mediaType": "application/vnd.docker.container.image.v1+json",
+                "digest": EMP_CONF,
+                "size": len(CONF),
+            },
+            "layers": [
+                {"mediaType": "application/vnd.ollama.image.model", "digest": EMP_GGUF, "size": len(GGUF)},
+                {"mediaType": "application/vnd.ollama.image.template", "digest": EMP_GAB, "size": len(GABARIT)},
+            ],
+        }
+    ).encode()
 
 
 def faux_http(statut=200, corps=None):
@@ -34,6 +45,7 @@ def faux_http(statut=200, corps=None):
     def http(url, entetes=None, delai=10):
         appels.append(url)
         return statut, {}, corps if corps is not None else manifeste()
+
     http.appels = appels
     return http
 
@@ -52,6 +64,7 @@ def faux_recuperer(contenus, abime=False):
         if progression:
             progression("téléchargement", len(donnees), len(donnees))
         return Path(destination)
+
     recuperer.pris = pris
     return recuperer
 
@@ -66,7 +79,9 @@ class Telechargement(unittest.TestCase):
 
     def test_noms(self):
         self.assertEqual(ollama_registry.decompose("qwen3:8b"), ("library", "qwen3", "8b"))
-        self.assertEqual(ollama_registry.decompose("huihui_ai/qwen3-abliterated:4b"), ("huihui_ai", "qwen3-abliterated", "4b"))
+        self.assertEqual(
+            ollama_registry.decompose("huihui_ai/qwen3-abliterated:4b"), ("huihui_ai", "qwen3-abliterated", "4b")
+        )
         self.assertEqual(ollama_registry.decompose("qwen3"), ("library", "qwen3", "latest"))
         for mauvais in ("", "../x", "a b", "x/../y:1", "a/b/c:1"):
             with self.assertRaises(ollama_registry.RegistryError):
@@ -75,7 +90,13 @@ class Telechargement(unittest.TestCase):
     def test_un_modele_est_range_comme_ollama_et_relu_sous_le_meme_nom(self):
         http = faux_http()
         suivi = []
-        ollama_registry.download("huihui_ai/qwen3-abliterated:4b", self.d, lambda t, f, tot: suivi.append((f, tot)), http=http, recuperer=faux_recuperer(TOUS))
+        ollama_registry.download(
+            "huihui_ai/qwen3-abliterated:4b",
+            self.d,
+            lambda t, f, tot: suivi.append((f, tot)),
+            http=http,
+            recuperer=faux_recuperer(TOUS),
+        )
         self.assertIn("/v2/huihui_ai/qwen3-abliterated/manifests/4b", http.appels[0])
         lus = ollama_shared_models.read_shared(self.d)
         self.assertEqual(list(lus), ["huihui_ai/qwen3-abliterated:4b"], "le même nom que dans Ollama")
@@ -85,12 +106,22 @@ class Telechargement(unittest.TestCase):
     def test_modele_inexistant_morceau_corrompu_et_reprise(self):
         with self.assertRaises(ollama_registry.RegistryError) as e:
             ollama_registry.download("nexiste:pas", self.d, http=faux_http(404, b""), recuperer=faux_recuperer(TOUS))
-        self.assertIn("does not exist", str(e.exception), "le message est reconnu par la page (modèle retiré de la liste)")
+        self.assertIn(
+            "does not exist", str(e.exception), "le message est reconnu par la page (modèle retiré de la liste)"
+        )
         with self.assertRaises(ollama_registry.RegistryError) as e:
             ollama_registry.download("qwen3:8b", self.d, http=faux_http(), recuperer=faux_recuperer(TOUS, abime=True))
         self.assertIn("corrompu", str(e.exception))
-        self.assertEqual(ollama_shared_models.read_shared(self.d), {}, "rien n'est annoncé tant que le modèle n'est pas entier")
-        self.assertFalse(list((self.d / "blobs").glob("sha256-*")) and any(f.stat().st_size == len(GGUF) and f.read_bytes() != GGUF for f in (self.d / "blobs").glob("sha256-*")), "le morceau abîmé est supprimé")
+        self.assertEqual(
+            ollama_shared_models.read_shared(self.d), {}, "rien n'est annoncé tant que le modèle n'est pas entier"
+        )
+        self.assertFalse(
+            list((self.d / "blobs").glob("sha256-*"))
+            and any(
+                f.stat().st_size == len(GGUF) and f.read_bytes() != GGUF for f in (self.d / "blobs").glob("sha256-*")
+            ),
+            "le morceau abîmé est supprimé",
+        )
         deux = faux_recuperer(TOUS)
         ollama_registry.download("qwen3:8b", self.d, http=faux_http(), recuperer=deux)
         un_autre = faux_recuperer(TOUS)
@@ -98,7 +129,9 @@ class Telechargement(unittest.TestCase):
         self.assertEqual(un_autre.pris, [], "les morceaux déjà présents ne sont pas retéléchargés")
 
     def test_un_manifeste_sans_modele_ou_illisible_est_refuse(self):
-        sans = json.dumps({"layers": [{"mediaType": "application/vnd.ollama.image.template", "digest": EMP_GAB, "size": 3}]}).encode()
+        sans = json.dumps(
+            {"layers": [{"mediaType": "application/vnd.ollama.image.template", "digest": EMP_GAB, "size": 3}]}
+        ).encode()
         with self.assertRaises(ollama_registry.RegistryError):
             ollama_registry.download("x:1", self.d, http=faux_http(200, sans), recuperer=faux_recuperer(TOUS))
         with self.assertRaises(ollama_registry.RegistryError):
@@ -119,14 +152,29 @@ class DansLlamaCpp(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="lutin-registre-llama-"))
         self.ancien = dict(engines.CONTEXT)
-        engines.CONTEXT.update(donnees=lambda: self.tmp, en_docker=lambda: False, hors_ligne=lambda: False, profil=lambda: None, profil_attendu=None, dossier_ollama=lambda: None)
+        engines.CONTEXT.update(
+            donnees=lambda: self.tmp,
+            en_docker=lambda: False,
+            hors_ligne=lambda: False,
+            profil=lambda: None,
+            profil_attendu=None,
+            dossier_ollama=lambda: None,
+        )
         ml.SHARED_CACHE.clear()
         self.m = ml.LlamaCppEngine()
-        self.addCleanup(lambda: (engines.CONTEXT.update(self.ancien), ml.SHARED_CACHE.clear(), shutil.rmtree(self.tmp, ignore_errors=True)))
+        self.addCleanup(
+            lambda: (
+                engines.CONTEXT.update(self.ancien),
+                ml.SHARED_CACHE.clear(),
+                shutil.rmtree(self.tmp, ignore_errors=True),
+            )
+        )
 
     def test_telecharger_puis_lister_puis_supprimer(self):
         vrai = ollama_registry.download
-        ollama_registry.download = lambda modele, dossier, progression=None: vrai(modele, dossier, progression, http=faux_http(), recuperer=faux_recuperer(TOUS))
+        ollama_registry.download = lambda modele, dossier, progression=None: vrai(
+            modele, dossier, progression, http=faux_http(), recuperer=faux_recuperer(TOUS)
+        )
         self.addCleanup(setattr, ollama_registry, "download", vrai)
         self.m.telecharger_ollama("qwen3:8b", lambda *a: None)
         r = self.m.modeles()

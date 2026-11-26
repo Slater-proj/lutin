@@ -1,5 +1,6 @@
 """ADR 0014, stage 1: the environment is read once, by the application context, and the old module names (core.ROOT, core.OLLAMA, web.DDG_URL…)
 read and write it. A patch, a plain assignment and a change of context leave the context, the module attribute and the bare name inside the module equal."""
+
 import tempfile
 import threading
 import unittest
@@ -11,23 +12,44 @@ from lutin import app_context, core, web, web_search
 
 
 def built(**environ):
-    return app_context.AppContext.from_env(environ, cwd=tempfile.mkdtemp(prefix="lutin-ctx-"), home=tempfile.mkdtemp(prefix="lutin-home-"))
+    return app_context.AppContext.from_env(
+        environ, cwd=tempfile.mkdtemp(prefix="lutin-ctx-"), home=tempfile.mkdtemp(prefix="lutin-home-")
+    )
 
 
 class ReadOnce(unittest.TestCase):
     def test_each_variable_is_read_into_its_setting(self):
         root = tempfile.mkdtemp(prefix="lutin-root-")
-        s = app_context.Settings.from_env({"LUTIN_RACINE": root, "LUTIN_DONNEES": "/d/donnees", "LUTIN_MEMOIRE": "/m", "OLLAMA_URL": "http://o:1/",
-                                           "LUTIN_OUTIL_URL": "http://t:2/", "LUTIN_PORT": "9001", "LUTIN_CATALOGUE": "/c.json", "LUTIN_MODELE": "x:1b",
-                                           "LUTIN_SANS_GARDE": "1", "LUTIN_SANS_DEMARRAGE": "1", "LUTIN_RECHERCHE_URL": "http://ddg/", "LUTIN_BRAVE_URL": "http://b/",
-                                           "LUTIN_TAVILY_URL": "http://t/", "LUTIN_EXA_URL": "http://e/", "LUTIN_PERPLEXITY_URL": "http://p/"})
+        s = app_context.Settings.from_env(
+            {
+                "LUTIN_RACINE": root,
+                "LUTIN_DONNEES": "/d/donnees",
+                "LUTIN_MEMOIRE": "/m",
+                "OLLAMA_URL": "http://o:1/",
+                "LUTIN_OUTIL_URL": "http://t:2/",
+                "LUTIN_PORT": "9001",
+                "LUTIN_CATALOGUE": "/c.json",
+                "LUTIN_MODELE": "x:1b",
+                "LUTIN_SANS_GARDE": "1",
+                "LUTIN_SANS_DEMARRAGE": "1",
+                "LUTIN_RECHERCHE_URL": "http://ddg/",
+                "LUTIN_BRAVE_URL": "http://b/",
+                "LUTIN_TAVILY_URL": "http://t/",
+                "LUTIN_EXA_URL": "http://e/",
+                "LUTIN_PERPLEXITY_URL": "http://p/",
+            }
+        )
         self.assertEqual(s.root, Path(root).resolve())
         self.assertEqual((s.data, s.memory), (Path("/d/donnees"), Path("/m")))
-        self.assertEqual((s.ollama_url, s.tool_url), ("http://o:1", "http://t:2"), "the trailing slash is dropped, as before")
+        self.assertEqual(
+            (s.ollama_url, s.tool_url), ("http://o:1", "http://t:2"), "the trailing slash is dropped, as before"
+        )
         self.assertEqual((s.port, s.catalogue, s.default_model), (9001, "/c.json", "x:1b"))
         self.assertEqual((s.resource_guard, s.auto_start), (False, False))
-        self.assertEqual((s.search_ddg_url, s.search_brave_url, s.search_tavily_url, s.search_exa_url, s.search_perplexity_url),
-                         ("http://ddg/", "http://b/", "http://t/", "http://e/", "http://p/"))
+        self.assertEqual(
+            (s.search_ddg_url, s.search_brave_url, s.search_tavily_url, s.search_exa_url, s.search_perplexity_url),
+            ("http://ddg/", "http://b/", "http://t/", "http://e/", "http://p/"),
+        )
 
     def test_the_defaults_are_those_of_before(self):
         cwd, home = tempfile.mkdtemp(prefix="lutin-cwd-"), tempfile.mkdtemp(prefix="lutin-home-")
@@ -35,7 +57,10 @@ class ReadOnce(unittest.TestCase):
         self.assertEqual(s.root, Path(cwd).resolve())
         self.assertEqual(s.data, Path(home) / ".lutin" / "donnees")
         self.assertEqual(s.memory, Path(home) / ".lutin" / "memoire")
-        self.assertEqual((s.ollama_url, s.tool_url, s.port, s.catalogue, s.default_model), ("http://127.0.0.1:11434", "", 8777, None, "qwen3:8b"))
+        self.assertEqual(
+            (s.ollama_url, s.tool_url, s.port, s.catalogue, s.default_model),
+            ("http://127.0.0.1:11434", "", 8777, None, "qwen3:8b"),
+        )
         self.assertEqual((s.resource_guard, s.auto_start), (True, True))
         self.assertEqual(s.search_ddg_url, "https://html.duckduckgo.com/html/")
 
@@ -44,7 +69,9 @@ class ReadOnce(unittest.TestCase):
 
     def test_the_settings_cannot_be_changed_in_place(self):
         with self.assertRaises(AttributeError):
-            app_context.current().settings.port = 1          # a change goes through app_context.change, which keeps the mirrors right
+            app_context.current().settings.port = (
+                1  # a change goes through app_context.change, which keeps the mirrors right
+            )
 
 
 class TheNamesReadTheContext(unittest.TestCase):
@@ -54,8 +81,16 @@ class TheNamesReadTheContext(unittest.TestCase):
 
     def test_the_names_of_core_are_those_of_the_context(self):
         s = app_context.current().settings
-        for name, value in (("ROOT", s.root), ("DATA", s.data), ("MEMORY", s.memory), ("OLLAMA", s.ollama_url), ("TOOL_URL", s.tool_url),
-                            ("PORT", s.port), ("RESOURCE_GUARD", s.resource_guard), ("AUTO_START", s.auto_start)):
+        for name, value in (
+            ("ROOT", s.root),
+            ("DATA", s.data),
+            ("MEMORY", s.memory),
+            ("OLLAMA", s.ollama_url),
+            ("TOOL_URL", s.tool_url),
+            ("PORT", s.port),
+            ("RESOURCE_GUARD", s.resource_guard),
+            ("AUTO_START", s.auto_start),
+        ):
             self.assertSame(name, value)
         self.assertEqual(web.DDG_URL, s.search_ddg_url)
         self.assertEqual(web_search.BRAVE_URL, s.search_brave_url)
@@ -84,7 +119,12 @@ class TheNamesReadTheContext(unittest.TestCase):
 
     def test_a_new_context_changes_every_name_and_the_old_one_comes_back(self):
         before = app_context.current()
-        other = built(OLLAMA_URL="http://127.0.0.1:7", LUTIN_PORT="7000", LUTIN_DONNEES="/elsewhere/donnees", LUTIN_RECHERCHE_URL="http://127.0.0.1:8/")
+        other = built(
+            OLLAMA_URL="http://127.0.0.1:7",
+            LUTIN_PORT="7000",
+            LUTIN_DONNEES="/elsewhere/donnees",
+            LUTIN_RECHERCHE_URL="http://127.0.0.1:8/",
+        )
         with app_context.scope(other):
             self.assertIs(app_context.current(), other)
             self.assertSame("OLLAMA", "http://127.0.0.1:7")
@@ -99,7 +139,9 @@ class TheNamesReadTheContext(unittest.TestCase):
     def test_another_thread_reads_the_same_context(self):
         seen = []
         with mock.patch.object(core, "OLLAMA", "http://127.0.0.1:2"):
-            worker = threading.Thread(target=lambda: seen.append(core.OLLAMA))          # the server answers each request in a new thread
+            worker = threading.Thread(
+                target=lambda: seen.append(core.OLLAMA)
+            )  # the server answers each request in a new thread
             worker.start()
             worker.join(5)
         self.assertEqual(seen, ["http://127.0.0.1:2"])

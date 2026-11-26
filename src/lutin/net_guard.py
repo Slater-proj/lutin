@@ -10,6 +10,7 @@ The web tools fetch addresses chosen by a model that has just read an untrusted 
 
 Standard library only. This module knows nothing about Lutin: `lutin.web` supplies the checks and turns the errors into messages.
 """
+
 from __future__ import annotations
 
 import http.client
@@ -60,7 +61,15 @@ def forbidden_address(text):
             embedded = ipaddress.ip_address(int(ip) & 0xFFFFFFFF)
         if embedded is not None:
             return forbidden_address(embedded)
-    return bool(ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast or ip.is_unspecified or not ip.is_global)
+    return bool(
+        ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_reserved
+        or ip.is_multicast
+        or ip.is_unspecified
+        or not ip.is_global
+    )
 
 
 def resolve_checked(host, port, allowed_host=None):
@@ -112,7 +121,9 @@ class _GuardedHTTPSConnection(http.client.HTTPSConnection):
 
     def connect(self):
         sock = connect_checked(self.host, self.port, self.timeout, self.allowed_host)
-        self.sock = self._guard_context.wrap_socket(sock, server_hostname=self.host)          # the certificate is checked against the NAME, as usual
+        self.sock = self._guard_context.wrap_socket(
+            sock, server_hostname=self.host
+        )  # the certificate is checked against the NAME, as usual
 
 
 class _GuardedHTTPHandler(urllib.request.HTTPHandler):
@@ -154,10 +165,26 @@ def build_opener(allowed_host=None, pinned=True):
     Not pinned (a system proxy, or the tests' local mode): the standard connections, the caller's `check` being then the only guard."""
     if not pinned:
         return urllib.request.build_opener(_NoRedirection())
-    return urllib.request.build_opener(_NoRedirection(), urllib.request.ProxyHandler({}), _GuardedHTTPHandler(allowed_host), _GuardedHTTPSHandler(allowed_host))
+    return urllib.request.build_opener(
+        _NoRedirection(),
+        urllib.request.ProxyHandler({}),
+        _GuardedHTTPHandler(allowed_host),
+        _GuardedHTTPSHandler(allowed_host),
+    )
 
 
-def open_following(url, *, check, data=None, headers=None, private_headers=None, timeout=15, allowed_host=None, pinned=True, opener=None):
+def open_following(
+    url,
+    *,
+    check,
+    data=None,
+    headers=None,
+    private_headers=None,
+    timeout=15,
+    allowed_host=None,
+    pinned=True,
+    opener=None,
+):
     """Opens `url`, following redirections one hop at a time. `check(url)` is called before EVERY request, the first and each redirection target:
     it raises to refuse (wrong scheme, offline mode, local address). Returns the response; its `geturl()` is the final address.
 

@@ -1,4 +1,5 @@
 """Le travail de fond : une consigne appliquée document après document, reprenable, qui cède la place aux conversations, en lecture seule."""
+
 import json
 import os
 import tempfile
@@ -11,7 +12,13 @@ from pathlib import Path
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-fond-"))
-for cle, valeur in {"LUTIN_RACINE": str(_TEMP / "projet"), "LUTIN_DONNEES": str(_TEMP / "donnees"), "LUTIN_MEMOIRE": str(_TEMP / "memoire"), "LUTIN_SANS_DEMARRAGE": "1", "LUTIN_SANS_GARDE": "1"}.items():
+for cle, valeur in {
+    "LUTIN_RACINE": str(_TEMP / "projet"),
+    "LUTIN_DONNEES": str(_TEMP / "donnees"),
+    "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
+    "LUTIN_SANS_DEMARRAGE": "1",
+    "LUTIN_SANS_GARDE": "1",
+}.items():
     os.environ.setdefault(cle, valeur)
 (_TEMP / "projet").mkdir(exist_ok=True)
 
@@ -43,7 +50,7 @@ class FauxOllama(BaseHTTPRequestHandler):
                     time.sleep(0.4)
             self.wfile.write((json.dumps({"message": {"content": ""}, "done": True}) + "\n").encode("utf-8"))
         except OSError:
-            pass                                                              # le travail a interrompu la lecture
+            pass  # le travail a interrompu la lecture
 
 
 class Fond(unittest.TestCase):
@@ -74,7 +81,14 @@ class Fond(unittest.TestCase):
         background_jobs.ALIVE["interrompre"].clear()
 
     def travail(self, **kw):
-        return background_jobs.create(kw.get("nom", "Essai"), kw.get("dossier", str(self.docs)), kw.get("motifs", "*.txt"), kw.get("consigne", "Résume en une ligne."), kw.get("regulier", False), kw.get("intervalle_h", 24))
+        return background_jobs.create(
+            kw.get("nom", "Essai"),
+            kw.get("dossier", str(self.docs)),
+            kw.get("motifs", "*.txt"),
+            kw.get("consigne", "Résume en une ligne."),
+            kw.get("regulier", False),
+            kw.get("intervalle_h", 24),
+        )
 
     def tout_traiter(self, n=20):
         for _ in range(n):
@@ -83,7 +97,9 @@ class Fond(unittest.TestCase):
 
     def test_seuls_les_dossiers_de_travail_sont_permis_et_les_champs_sont_verifies(self):
         with self.assertRaises(ValueError):
-            background_jobs.create("x", str(_TEMP), "*.txt", "consigne")                    # le dossier parent n'est pas un dossier de travail
+            background_jobs.create(
+                "x", str(_TEMP), "*.txt", "consigne"
+            )  # le dossier parent n'est pas un dossier de travail
         with self.assertRaises(ValueError):
             background_jobs.create("x", str(self.docs / "inexistant"), "*.txt", "consigne")
         with self.assertRaises(ValueError):
@@ -93,7 +109,9 @@ class Fond(unittest.TestCase):
         with self.assertRaises(ValueError):
             background_jobs.create("x", str(self.docs), "../../etc/*", "consigne")
         (self.docs / "sous").mkdir()
-        self.assertTrue(self.travail(dossier=str(self.docs / "sous")), "un sous-dossier d'un dossier de travail est permis")
+        self.assertTrue(
+            self.travail(dossier=str(self.docs / "sous")), "un sous-dossier d'un dossier de travail est permis"
+        )
         for _ in range(background_jobs.MAX_WORKS):
             try:
                 self.travail()
@@ -136,7 +154,9 @@ class Fond(unittest.TestCase):
         self.assertIn("premiers résultats", p["dernier_message"])
         self.assertFalse(background_jobs.one_step(), "rien ne se fait tant que tu n'as pas validé")
         self.assertEqual(len(RECUES), background_jobs.TRIAL_DOCUMENTS)
-        self.assertTrue(background_jobs.report(background_jobs.find(avec_essai["id"])), "le rapport des premiers résultats se lit")
+        self.assertTrue(
+            background_jobs.report(background_jobs.find(avec_essai["id"])), "le rapport des premiers résultats se lit"
+        )
         background_jobs.action(avec_essai["id"], "valider")
         self.tout_traiter(50)
         p = background_jobs.progression(background_jobs.find(avec_essai["id"]))
@@ -147,24 +167,30 @@ class Fond(unittest.TestCase):
             (self.docs / ("c%d.txt" % i)).write_text("Court %d." % i, encoding="utf-8")
         background_jobs.create("Court", str(self.docs), "*.txt", "Résume.", False, 24, essai=True)
         self.tout_traiter()
-        self.assertEqual(background_jobs.list_works()[0]["etat"], "termine", "moins de documents que l'essai : rien à valider")
+        self.assertEqual(
+            background_jobs.list_works()[0]["etat"], "termine", "moins de documents que l'essai : rien à valider"
+        )
         for t in background_jobs.read_works():
             background_jobs.action(t["id"], "supprimer")
         for i in range(6):
             (self.docs / ("l%d.txt" % i)).write_text("Long %d." % i, encoding="utf-8")
         t = self.travail()
         self.tout_traiter(50)
-        self.assertEqual(background_jobs.progression(background_jobs.find(t["id"]))["etat"], "termine", "sans essai demandé, comme avant")
+        self.assertEqual(
+            background_jobs.progression(background_jobs.find(t["id"]))["etat"],
+            "termine",
+            "sans essai demandé, comme avant",
+        )
 
     def test_reprise_et_travail_regulier_ne_refont_que_le_nouveau(self):
         a, b = self.docs / "a.txt", self.docs / "b.txt"
         a.write_text("premier", encoding="utf-8")
         b.write_text("second", encoding="utf-8")
         t = self.travail(regulier=True, intervalle_h=1)
-        background_jobs.one_step()                                                            # un seul document, puis « arrêt de Lutin »
+        background_jobs.one_step()  # un seul document, puis « arrêt de Lutin »
         self.assertEqual(len(RECUES), 1)
         RECUES.clear()
-        self.tout_traiter()                                                      # « redémarrage » : l'état est relu depuis le disque
+        self.tout_traiter()  # « redémarrage » : l'état est relu depuis le disque
         self.assertEqual(len(RECUES), 1, "le document déjà fait n'est pas refait après la reprise")
         RECUES.clear()
         self.assertFalse(background_jobs.one_step(), "régulier : pas avant l'intervalle")
@@ -185,7 +211,9 @@ class Fond(unittest.TestCase):
         self.tout_traiter(3)
         e = background_jobs.read_state(t["id"])
         self.assertEqual(len(e["faits"]) + len(e["erreurs"]), 3)
-        self.assertTrue(any("vide" in m for m in e["erreurs"].values()), "un document sans texte est signalé, pas ignoré")
+        self.assertTrue(
+            any("vide" in m for m in e["erreurs"].values()), "un document sans texte est signalé, pas ignoré"
+        )
         MODE["v"] = "erreur"
         self.tout_traiter(20)
         p = background_jobs.progression(background_jobs.find(t["id"]))
@@ -196,7 +224,9 @@ class Fond(unittest.TestCase):
         background_jobs.action(t["id"], "reprendre")
         self.tout_traiter(20)
         p = background_jobs.progression(background_jobs.find(t["id"]))
-        self.assertEqual((p["etat"], p["pause"]), ("termine", False), "reprendre réessaie aussi les documents en erreur")
+        self.assertEqual(
+            (p["etat"], p["pause"]), ("termine", False), "reprendre réessaie aussi les documents en erreur"
+        )
         self.assertEqual(p["faits"], 7)
         self.assertEqual(p["erreurs"], 1, "le document vide reste signalé")
 
@@ -216,9 +246,15 @@ class Fond(unittest.TestCase):
             if background_jobs.ALIVE["document"]:
                 break
             time.sleep(0.05)
-        self.assertTrue(background_jobs.interrupt_for_user(5), "le document en cours est interrompu pour laisser la place")
+        self.assertTrue(
+            background_jobs.interrupt_for_user(5), "le document en cours est interrompu pour laisser la place"
+        )
         fil.join(5)
-        self.assertEqual(background_jobs.progression(background_jobs.find(t["id"]))["faits"], 0, "un document interrompu n'est pas compté : il sera refait")
+        self.assertEqual(
+            background_jobs.progression(background_jobs.find(t["id"]))["faits"],
+            0,
+            "un document interrompu n'est pas compté : il sera refait",
+        )
         MODE["v"] = "ok"
         self.tout_traiter()
         self.assertEqual(background_jobs.progression(background_jobs.find(t["id"]))["faits"], 1)
@@ -232,7 +268,9 @@ class Fond(unittest.TestCase):
         finally:
             background_jobs.MAX_SIZE = vrai
         e = background_jobs.read_state(t["id"])
-        self.assertEqual((len(e["faits"]), len(e["erreurs"]), RECUES), (0, 1, []), "signalé, et le modèle n'est pas sollicité")
+        self.assertEqual(
+            (len(e["faits"]), len(e["erreurs"]), RECUES), (0, 1, []), "signalé, et le modèle n'est pas sollicité"
+        )
         self.assertIn("trop gros", list(e["erreurs"].values())[0])
 
     def test_document_long_tronque_pause_et_suppression(self):

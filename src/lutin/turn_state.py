@@ -7,23 +7,24 @@ a turn that loads a model from one that is frozen. The turn now says where it is
 The turn itself keeps this record: whoever launches it (the web server, a scheduled task, a mission, an add-on) has nothing to do.
 Every function is keyed by the conversation, and does nothing when no turn of that conversation is recorded: the parts of a turn can be called alone.
 """
+
 import threading
 import time
 from contextlib import contextmanager
 
-RUNNING = "running"                        # the turn works: it builds its context, the model writes, a tool runs
-WAITING_APPROVAL = "waiting_approval"      # the turn waits for a person: an approval card, or the memory question
-STALLED = "stalled"                        # the turn works but nothing has come out for STALL_AFTER_S: a model that loads, a long command, or something frozen
-CANCELLED = "cancelled"                    # Stop was asked: the turn is winding down
+RUNNING = "running"  # the turn works: it builds its context, the model writes, a tool runs
+WAITING_APPROVAL = "waiting_approval"  # the turn waits for a person: an approval card, or the memory question
+STALLED = "stalled"  # the turn works but nothing has come out for STALL_AFTER_S: a model that loads, a long command, or something frozen
+CANCELLED = "cancelled"  # Stop was asked: the turn is winding down
 STATES = (RUNNING, WAITING_APPROVAL, STALLED, CANCELLED)
 
-CONTEXT, MODEL, TOOL = "context", "model", "tool"          # what a running turn is doing: the parts of the loop
+CONTEXT, MODEL, TOOL = "context", "model", "tool"  # what a running turn is doing: the parts of the loop
 PHASES = (CONTEXT, MODEL, TOOL)
 
 STALL_AFTER_S = 90
 
 _LOCK = threading.Lock()
-_TURNS = {}          # conversation id -> _Turn
+_TURNS = {}  # conversation id -> _Turn
 
 
 class _Turn:
@@ -31,7 +32,7 @@ class _Turn:
         self.conversation, self.stop, self.clock = conversation, stop, clock
         self.started = self.active = clock()
         self.phase, self.step, self.detail = CONTEXT, 0, ""
-        self.waiting = []          # what the turn waits for, the newest last: a turn can only wait for one thing at a time, a list keeps the code honest if that changes
+        self.waiting = []  # what the turn waits for, the newest last: a turn can only wait for one thing at a time, a list keeps the code honest if that changes
 
     def state(self):
         if self.stop is not None and self.stop.is_set():
@@ -42,8 +43,15 @@ class _Turn:
 
     def view(self):
         now = self.clock()
-        return {"conversation": self.conversation, "state": self.state(), "phase": self.phase, "step": self.step, "detail": self.waiting[-1] if self.waiting else self.detail,
-                "elapsed_s": round(now - self.started, 1), "idle_s": round(now - self.active, 1)}
+        return {
+            "conversation": self.conversation,
+            "state": self.state(),
+            "phase": self.phase,
+            "step": self.step,
+            "detail": self.waiting[-1] if self.waiting else self.detail,
+            "elapsed_s": round(now - self.started, 1),
+            "idle_s": round(now - self.active, 1),
+        }
 
 
 def begin(conversation, stop=None, clock=time.monotonic):
@@ -76,7 +84,7 @@ def touch(conversation):
 def phase(conversation, name, detail="", step=None):
     """The turn enters a part of the loop: `context`, `model` or `tool` (with the name of the tool). `step` is the number of the model call, from 0."""
     if name not in PHASES:
-        raise ValueError("unknown phase: {!r}".format(name))
+        raise ValueError(f"unknown phase: {name!r}")
     turn = _turn(conversation)
     if turn is None:
         return

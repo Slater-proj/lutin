@@ -2,6 +2,7 @@
 
 The first classes go through the real launchers (scheduled tasks, missions, Telegram, automatic replies) with the turn replaced by a fake: each test is a
 gap that ADR 0015 found by reading the code, and failed before the launcher used `turn_runner`. The last class tests the seat itself."""
+
 import itertools
 import os
 import tempfile
@@ -14,8 +15,13 @@ from unittest import mock
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-turn-runner-"))
-for key, value in {"LUTIN_RACINE": str(_TEMP / "project"), "LUTIN_DONNEES": str(_TEMP / "data"), "LUTIN_MEMOIRE": str(_TEMP / "memory"),
-                   "LUTIN_SANS_DEMARRAGE": "1", "LUTIN_SANS_GARDE": "1"}.items():
+for key, value in {
+    "LUTIN_RACINE": str(_TEMP / "project"),
+    "LUTIN_DONNEES": str(_TEMP / "data"),
+    "LUTIN_MEMOIRE": str(_TEMP / "memory"),
+    "LUTIN_SANS_DEMARRAGE": "1",
+    "LUTIN_SANS_GARDE": "1",
+}.items():
     os.environ.setdefault(key, value)
 (_TEMP / "project").mkdir(exist_ok=True)
 (_TEMP / "work").mkdir(exist_ok=True)
@@ -27,9 +33,11 @@ from lutin import scheduled_tasks as tasks  # noqa: E402
 
 def answering(text="Done."):
     """A fake turn that answers and writes its conversation, as the real one does."""
+
     def fake(conv, request, emit, r=None, stop=None, replace=None, **k):
         conv["messages"] += [{"role": "user", "content": request}, {"role": "assistant", "content": text}]
         _m.conv_write(conv)
+
     return fake
 
 
@@ -62,31 +70,44 @@ class ScheduledTasks(Clean):
         super().setUp()
         tasks._write([])
         tasks.RUNNING.clear()
-        for patch in (mock.patch.object(notifications, "find", lambda ident: None), mock.patch.object(notifications, "send", lambda *a: None)):
+        for patch in (
+            mock.patch.object(notifications, "find", lambda ident: None),
+            mock.patch.object(notifications, "send", lambda *a: None),
+        ):
             patch.start()
             self.addCleanup(patch.stop)
-        self.task = tasks.add(nom="Summary", prompt="Summarise the repository.", heure="08:00", jours=[0, 1, 2, 3, 4], travail="", notifier="")
+        self.task = tasks.add(
+            nom="Summary",
+            prompt="Summarise the repository.",
+            heure="08:00",
+            jours=[0, 1, 2, 3, 4],
+            travail="",
+            notifier="",
+        )
         with mock.patch.object(_m, "turn", answering("First summary.")):
-            self.conversation = tasks.execute(self.task["id"])          # the task's own conversation, the same at every run
+            self.conversation = tasks.execute(self.task["id"])  # the task's own conversation, the same at every run
 
     def test_run_now_while_a_person_writes_in_its_conversation_is_refused(self):
         person = self.person_writes_in(self.conversation)
         with mock.patch.object(_m, "turn", refusing), self.assertRaises(ValueError):
             tasks.execute(self.task["id"])
-        self.assertIs(_m.ACTIVE_TURNS.get(self.conversation), person, "the person's Stop button still stops the person's turn")
+        self.assertIs(
+            _m.ACTIVE_TURNS.get(self.conversation), person, "the person's Stop button still stops the person's turn"
+        )
         self.assertEqual(tasks.RUNNING, {}, "the task is not left « at work »")
 
     def test_an_abandoned_turn_writes_nothing_and_keeps_the_newer_seat(self):
         newer = threading.Event()
 
         def abandoned(conv, request, emit, r=None, stop=None, *a, **k):
-            with _m.TURNS_LOCK:                                         # what core._rendre_la_main does 20 s after « Stop », then a person writes again
+            with _m.TURNS_LOCK:  # what core._rendre_la_main does 20 s after « Stop », then a person writes again
                 stop.set()
                 stop.abandonne = True
                 _m.ACTIVE_TURNS.pop(conv["id"], None)
                 _m.ACTIVE_TURNS[conv["id"]] = newer
             conv["messages"] += [{"role": "assistant", "content": "late answer"}]
-            _m.conv_write(conv)                                          # the frozen turn finally ends
+            _m.conv_write(conv)  # the frozen turn finally ends
+
         with mock.patch.object(_m, "turn", abandoned):
             tasks.execute(self.task["id"])
         self.assertNotIn("late answer", [m.get("content") for m in _m.conv_read(self.conversation)["messages"]])
@@ -105,7 +126,9 @@ class Missions(Clean):
     def test_a_mission_waits_while_a_person_writes_in_its_conversation(self):
         conv = _m.conv_new()
         m = mission.create("Game", "Make a small game.", "principal", 8, True, conv_id=conv["id"])
-        person = self.person_writes_in(conv["id"], (_TEMP / "work").resolve())          # the same folder: only the conversation is busy
+        person = self.person_writes_in(
+            conv["id"], (_TEMP / "work").resolve()
+        )  # the same folder: only the conversation is busy
         with mock.patch.object(_m, "turn", refusing):
             self.assertFalse(mission._turn(mission.find(m["id"])), "no turn: the mission tries again at its next round")
         self.assertIs(_m.ACTIVE_TURNS.get(conv["id"]), person)
@@ -131,7 +154,9 @@ class AddOns(Clean):
     def test_an_automatic_reply_chooses_the_work_folder_with_the_lock_held(self):
         seen = self.under_lock()
         with mock.patch.object(_m, "turn", answering("Hi Bob.")):
-            self.assertEqual(auto_reply.reply("mail", "Courriel", "bob@example.org", "Bob", "Hi", pause=0.05), "Hi Bob.")
+            self.assertEqual(
+                auto_reply.reply("mail", "Courriel", "bob@example.org", "Bob", "Hi", pause=0.05), "Hi Bob."
+            )
         self.assertEqual(seen, [True])
 
     def test_telegram_waits_while_a_turn_runs_in_its_conversation(self):
@@ -145,8 +170,11 @@ class AddOns(Clean):
         def fake(conv, request, emit, r=None, stop=None, *a, **k):
             started.set()
             answering("Second.")(conv, request, emit)
+
         with mock.patch.object(_m, "turn", fake):
-            worker = threading.Thread(target=lambda: result.append(addons_telegram.reply_model("chat-2", "Alice", "Again", True)))
+            worker = threading.Thread(
+                target=lambda: result.append(addons_telegram.reply_model("chat-2", "Alice", "Again", True))
+            )
             worker.start()
             self.assertFalse(started.wait(0.5), "no second turn while the first one runs")
             self.assertIs(_m.ACTIVE_TURNS.get(ident), person)
@@ -180,14 +208,20 @@ class Seats(Clean):
 
     def test_a_work_folder_that_cannot_be_used_takes_no_seat(self):
         a = self.conv()
-        with mock.patch.object(_m, "activate_work", mock.Mock(side_effect=ValueError("busy folder"))), self.assertRaises(turn_runner.TurnRefused) as refused:
+        with (
+            mock.patch.object(_m, "activate_work", mock.Mock(side_effect=ValueError("busy folder"))),
+            self.assertRaises(turn_runner.TurnRefused) as refused,
+        ):
             turn_runner.reserve(a, work="elsewhere")
-        self.assertEqual((refused.exception.code, refused.exception.message), (turn_runner.WORKSPACE_CONFLICT, "busy folder"))
+        self.assertEqual(
+            (refused.exception.code, refused.exception.message), (turn_runner.WORKSPACE_CONFLICT, "busy folder")
+        )
         self.assertEqual((_m.ACTIVE_TURNS, _m.TURNS_ROOT), ({}, {}))
 
     def test_a_launcher_registry_that_refuses_gives_the_seat_back(self):
         def also(stop):
             raise ValueError("already at work")
+
         with self.assertRaises(ValueError):
             turn_runner.reserve(self.conv(), also=also)
         self.assertEqual(_m.ACTIVE_TURNS, {})
@@ -197,7 +231,7 @@ class Seats(Clean):
         with mock.patch.object(_m, "CONCURRENT_TURNS", 1):
             held = turn_runner.reserve(a)
             threading.Timer(0.2, held.release).start()
-            turn_runner.reserve(b, wait_s=5, poll_s=0.05).release()       # the seat came free while it waited
+            turn_runner.reserve(b, wait_s=5, poll_s=0.05).release()  # the seat came free while it waited
             held = turn_runner.reserve(a)
             begin = time.monotonic()
             with self.assertRaises(turn_runner.TurnRefused):
@@ -228,7 +262,8 @@ class Seats(Clean):
             marks.append(getattr(_m.TURN_LOCAL, "stop", None) is stop)
             stop.abandonne = True
             conv["messages"].append({"role": "assistant", "content": "late"})
-            _m.conv_write(conv)                                      # abandoned: not written
+            _m.conv_write(conv)  # abandoned: not written
+
         with mock.patch.object(_m, "turn", fake):
             seat = turn_runner.run_turn(a, "question", lambda e: None)
         self.assertEqual(marks, [True])

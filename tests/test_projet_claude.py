@@ -1,4 +1,5 @@
 """Un projet Claude (CLAUDE.md, .claude/) comme contexte : détection, imports, copie, consignes du modèle, rappel, API et ligne de commande."""
+
 import contextlib
 import io
 import json
@@ -11,13 +12,28 @@ from unittest import mock
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-claude-"))
-for cle, valeur in {"LUTIN_RACINE": str(_TEMP / "projet"), "LUTIN_DONNEES": str(_TEMP / "donnees"), "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
-                    "LUTIN_SANS_DEMARRAGE": "1", "LUTIN_SANS_GARDE": "1", "OLLAMA_URL": "http://127.0.0.1:9"}.items():
+for cle, valeur in {
+    "LUTIN_RACINE": str(_TEMP / "projet"),
+    "LUTIN_DONNEES": str(_TEMP / "donnees"),
+    "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
+    "LUTIN_SANS_DEMARRAGE": "1",
+    "LUTIN_SANS_GARDE": "1",
+    "OLLAMA_URL": "http://127.0.0.1:9",
+}.items():
     os.environ.setdefault(cle, valeur)
 os.environ["LUTIN_CONFIG"] = str(_TEMP / "config" / "config.json")
 for d in ("projet", "donnees", "memoire", "config"):
     (_TEMP / d).mkdir(exist_ok=True)
-(_TEMP / "config" / "config.json").write_text(json.dumps({"schema": 1, "installe": True, "emplacements": {"travail": str(_TEMP / "projet"), "travaux": [], "travail_actif": ""}}), encoding="utf-8")
+(_TEMP / "config" / "config.json").write_text(
+    json.dumps(
+        {
+            "schema": 1,
+            "installe": True,
+            "emplacements": {"travail": str(_TEMP / "projet"), "travaux": [], "travail_actif": ""},
+        }
+    ),
+    encoding="utf-8",
+)
 
 from lutin import cli, config, claude_project  # noqa: E402
 from lutin import core as A  # noqa: E402
@@ -34,13 +50,22 @@ def fabriquer(racine):
     (racine / "node_modules" / "x").mkdir(parents=True)
     (racine / ".git").mkdir()
     (racine / ".git" / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
-    (racine / "CLAUDE.md").write_text("# Homelab\nTout tourne sous Proxmox.\n@docs/reseau.md\n@../secret.md\n", encoding="utf-8")
+    (racine / "CLAUDE.md").write_text(
+        "# Homelab\nTout tourne sous Proxmox.\n@docs/reseau.md\n@../secret.md\n", encoding="utf-8"
+    )
     (racine / "docs" / "reseau.md").write_text("Le LAN est en 192.168.1.0/24.", encoding="utf-8")
     (_TEMP / "secret.md").write_text("MOT DE PASSE", encoding="utf-8")
-    (racine / ".claude" / "skills" / "deploy" / "SKILL.md").write_text("---\nname: deploiement\ndescription: >\n  Déployer un service\n  sur le cluster\n---\nÉtapes...\n", encoding="utf-8")
-    (racine / ".claude" / "commands" / "sauvegarde.md").write_text("---\ndescription: Lancer la sauvegarde\n---\nFais la sauvegarde de $ARGUMENTS", encoding="utf-8")
+    (racine / ".claude" / "skills" / "deploy" / "SKILL.md").write_text(
+        "---\nname: deploiement\ndescription: >\n  Déployer un service\n  sur le cluster\n---\nÉtapes...\n",
+        encoding="utf-8",
+    )
+    (racine / ".claude" / "commands" / "sauvegarde.md").write_text(
+        "---\ndescription: Lancer la sauvegarde\n---\nFais la sauvegarde de $ARGUMENTS", encoding="utf-8"
+    )
     (racine / ".claude" / "commands" / "infra" / "dns.md").write_text("# Mettre à jour le DNS\n", encoding="utf-8")
-    (racine / ".claude" / "agents" / "revue.md").write_text("---\nname: revue\ndescription: Relit les changements\n---\n", encoding="utf-8")
+    (racine / ".claude" / "agents" / "revue.md").write_text(
+        "---\nname: revue\ndescription: Relit les changements\n---\n", encoding="utf-8"
+    )
     (racine / ".claude" / "rules" / "style.md").write_text("Pas de tabulations.", encoding="utf-8")
     (racine / "node_modules" / "x" / "gros.js").write_text("x" * 1000, encoding="utf-8")
     return racine
@@ -55,16 +80,27 @@ class Detection(unittest.TestCase):
         self.t.cleanup()
 
     def test_en_tete_markdown(self):
-        self.assertEqual(claude_project.frontmatter("---\nname: a\ndescription: \"Un texte\"\n---\ncorps"), {"name": "a", "description": "Un texte"})
-        self.assertEqual(claude_project.frontmatter("---\ndescription: >\n  deux\n  lignes\n---\n")["description"], "deux lignes")
+        self.assertEqual(
+            claude_project.frontmatter('---\nname: a\ndescription: "Un texte"\n---\ncorps'),
+            {"name": "a", "description": "Un texte"},
+        )
+        self.assertEqual(
+            claude_project.frontmatter("---\ndescription: >\n  deux\n  lignes\n---\n")["description"], "deux lignes"
+        )
         self.assertEqual(claude_project.frontmatter("pas d'en-tête"), {})
         self.assertEqual(claude_project.frontmatter("---\nnon refermé"), {"non refermé": ""} if False else {})
 
     def test_detecte_tout_ce_qui_est_utile(self):
         d = claude_project.detect(self.depot)
         self.assertEqual(d["contexte"], ["CLAUDE.md"])
-        self.assertEqual([(s["nom"], s["description"], s["chemin"]) for s in d["skills"]], [("deploiement", "Déployer un service sur le cluster", ".claude/skills/deploy/SKILL.md")])
-        self.assertEqual({c["nom"]: c["description"] for c in d["commandes"]}, {"sauvegarde": "Lancer la sauvegarde", "infra:dns": "Mettre à jour le DNS"})
+        self.assertEqual(
+            [(s["nom"], s["description"], s["chemin"]) for s in d["skills"]],
+            [("deploiement", "Déployer un service sur le cluster", ".claude/skills/deploy/SKILL.md")],
+        )
+        self.assertEqual(
+            {c["nom"]: c["description"] for c in d["commandes"]},
+            {"sauvegarde": "Lancer la sauvegarde", "infra:dns": "Mettre à jour le DNS"},
+        )
         self.assertEqual([a["nom"] for a in d["agents"]], ["revue"])
         self.assertEqual(d["regles"], [".claude/rules/style.md"])
         self.assertEqual(claude_project.summary(d), "CLAUDE.md, 1 skill(s), 2 commande(s), 1 agent(s), 1 règle(s)")
@@ -100,16 +136,26 @@ class Commandes(unittest.TestCase):
         self.t = tempfile.TemporaryDirectory()
         self.depot = fabriquer(Path(self.t.name) / "homelab")
         c = self.depot / ".claude" / "commands"
-        (c / "dire.md").write_text("---\ndescription: Dire bonjour\n---\nDis bonjour à $1 puis à $2. Tout : $ARGUMENTS. Troisième : [$3]\n", encoding="utf-8")
+        (c / "dire.md").write_text(
+            "---\ndescription: Dire bonjour\n---\nDis bonjour à $1 puis à $2. Tout : $ARGUMENTS. Troisième : [$3]\n",
+            encoding="utf-8",
+        )
         (c / "etat.md").write_text("Fais le point.\n!git status\nPuis résume.", encoding="utf-8")
 
     def tearDown(self):
         self.t.cleanup()
 
     def test_les_arguments_remplacent_arguments_et_les_numeros(self):
-        self.assertEqual(claude_project.command(self.depot, "dire", "Alice Bob"), "Dis bonjour à Alice puis à Bob. Tout : Alice Bob. Troisième : []")
+        self.assertEqual(
+            claude_project.command(self.depot, "dire", "Alice Bob"),
+            "Dis bonjour à Alice puis à Bob. Tout : Alice Bob. Troisième : []",
+        )
         self.assertEqual(claude_project.command(self.depot, "dire"), "Dis bonjour à  puis à . Tout : . Troisième : []")
-        self.assertEqual(claude_project.command(self.depot, "sauvegarde", "x"), "Fais la sauvegarde de x", "l'en-tête n'est jamais envoyé")
+        self.assertEqual(
+            claude_project.command(self.depot, "sauvegarde", "x"),
+            "Fais la sauvegarde de x",
+            "l'en-tête n'est jamais envoyé",
+        )
 
     def test_commande_dans_un_sous_dossier_et_inconnue(self):
         self.assertEqual(claude_project.command(self.depot, "infra:dns"), "# Mettre à jour le DNS")
@@ -179,9 +225,13 @@ class DansLeMoteur(unittest.TestCase):
         self.assertIn("Déployer un service sur le cluster", consignes)
 
     def test_le_rappel_cherche_dans_claude_md_et_dans_le_dossier_claude(self):
-        base = self.depot.resolve()          # Windows : le dossier temporaire peut s'écrire en nom court (RUNNER~1) ou long
+        base = self.depot.resolve()  # Windows : le dossier temporaire peut s'écrire en nom court (RUNNER~1) ou long
         noms = {p.resolve().relative_to(base).as_posix() for p in A.recall_sources() if base in p.resolve().parents}
-        self.assertTrue({"CLAUDE.md", ".claude/skills/deploy/SKILL.md", ".claude/commands/sauvegarde.md", ".claude/rules/style.md"} <= noms, noms)
+        self.assertTrue(
+            {"CLAUDE.md", ".claude/skills/deploy/SKILL.md", ".claude/commands/sauvegarde.md", ".claude/rules/style.md"}
+            <= noms,
+            noms,
+        )
 
     def test_le_modele_peut_lire_un_skill_du_projet(self):
         self.assertIn("Étapes...", A.read_tool(".claude/skills/deploy/SKILL.md"))
@@ -247,7 +297,9 @@ class LigneDeCommande(unittest.TestCase):
     def test_sur_place_demande(self):
         code, sortie = self.lancer("importer", str(self.depot), "--ici", "--nom", "Homelab")
         self.assertEqual(code, 0, sortie)
-        self.assertEqual([(t["nom"], Path(t["chemin"]).resolve()) for t in self.travaux()], [("Homelab", self.depot.resolve())])
+        self.assertEqual(
+            [(t["nom"], Path(t["chemin"]).resolve()) for t in self.travaux()], [("Homelab", self.depot.resolve())]
+        )
 
     def test_question_posee_et_copie_par_defaut(self):
         vers = Path(self.t.name) / "copie2"

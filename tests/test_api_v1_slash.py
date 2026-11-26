@@ -2,6 +2,7 @@
 real server of tests/test_api_v1.py.
 
 Hermetic: the conversation lives in the temporary data folder; the compaction and the project's commands are replaced."""
+
 import unittest
 from unittest import mock
 
@@ -22,7 +23,11 @@ class Slash(unittest.TestCase):
         A.conv_write(conversation)
         self.addCleanup(lambda: A.conv_delete(conversation["id"]))
         base = "/api/v1/conversations/%s/compact" % conversation["id"]
-        with mock.patch.object(A, "compact_conversation", lambda identifier: {"ok": True, "avant": 30, "apres": 8, "jauge": {}, "fiche": False}):
+        with mock.patch.object(
+            A,
+            "compact_conversation",
+            lambda identifier: {"ok": True, "avant": 30, "apres": 8, "jauge": {}, "fiche": False},
+        ):
             status, answer = V.call("POST", base, V.DEVICE, {})
             self.assertEqual((status, answer), (200, {"before": 30, "after": 8, "sheet": False}))
             with mock.patch.dict(A.ACTIVE_TURNS, {conversation["id"]: object()}):
@@ -30,15 +35,30 @@ class Slash(unittest.TestCase):
         self.assertEqual(V.call("POST", "/api/v1/conversations/0123456789ab/compact", V.DEVICE, {})[0], 404)
 
     def test_the_commands_of_a_claude_project(self):
-        found = {"contexte": [], "regles": [], "skills": [], "agents": [], "commandes": [{"nom": "review", "description": "Relis un fichier", "chemin": ".claude/commands/review.md"}]}
+        found = {
+            "contexte": [],
+            "regles": [],
+            "skills": [],
+            "agents": [],
+            "commandes": [{"nom": "review", "description": "Relis un fichier", "chemin": ".claude/commands/review.md"}],
+        }
 
         def command(root, name, arguments=""):
             if name != "review":
                 raise ValueError("Commande du projet inconnue : " + name)
             return "Relis " + arguments
-        with mock.patch.object(claude_project, "detect", lambda root: found), mock.patch.object(claude_project, "command", command):
-            self.assertEqual(V.call("GET", "/api/v1/project-commands", V.DEVICE)[1], {"commands": [{"name": "review", "description": "Relis un fichier"}]})
-            self.assertEqual(V.call("GET", "/api/v1/project-commands/review?args=a.py", V.DEVICE)[1], {"text": "Relis a.py"})
+
+        with (
+            mock.patch.object(claude_project, "detect", lambda root: found),
+            mock.patch.object(claude_project, "command", command),
+        ):
+            self.assertEqual(
+                V.call("GET", "/api/v1/project-commands", V.DEVICE)[1],
+                {"commands": [{"name": "review", "description": "Relis un fichier"}]},
+            )
+            self.assertEqual(
+                V.call("GET", "/api/v1/project-commands/review?args=a.py", V.DEVICE)[1], {"text": "Relis a.py"}
+            )
             self.assertEqual(V.call("GET", "/api/v1/project-commands/other", V.DEVICE)[0], 404)
 
 

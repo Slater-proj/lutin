@@ -1,4 +1,5 @@
 """Les moteurs dans Docker : l'image est légère, Lutin installe Ollama / llama.cpp dans un volume depuis la page."""
+
 import hashlib
 import io
 import os
@@ -53,7 +54,10 @@ class Dossier(unittest.TestCase):
 
     def test_point_de_montage_reconnu(self):
         info = self.tmp / "mountinfo"
-        info.write_text("36 35 98:0 / /engines rw,noatime - ext4 /dev/sda1 rw\n37 35 98:0 / /data rw - ext4 /dev/sda1 rw\n", encoding="utf-8")
+        info.write_text(
+            "36 35 98:0 / /engines rw,noatime - ext4 /dev/sda1 rw\n37 35 98:0 / /data rw - ext4 /dev/sda1 rw\n",
+            encoding="utf-8",
+        )
         self.assertTrue(md.is_mounted("/engines", str(info)))
         self.assertFalse(md.is_mounted("/models", str(info)))
         self.assertFalse(md.is_mounted("/engines", str(self.tmp / "absent")))
@@ -87,16 +91,37 @@ class Extraction(unittest.TestCase):
 class Installation(Dossier):
     def release(self, contenu, bon_digest=True):
         h = hashlib.sha256(contenu).hexdigest() if bon_digest else "0" * 64
-        return {"tag_name": "v9.9.9", "assets": [{"name": "ollama-linux-amd64.tar.zst", "size": len(contenu), "digest": "sha256:" + h, "browser_download_url": "https://exemple.invalid/ollama.tar.zst"},
-                                                 {"name": "ollama-linux-amd64-rocm.tar.zst", "size": 1, "digest": "", "browser_download_url": "https://exemple.invalid/rocm.tar.zst"}]}
+        return {
+            "tag_name": "v9.9.9",
+            "assets": [
+                {
+                    "name": "ollama-linux-amd64.tar.zst",
+                    "size": len(contenu),
+                    "digest": "sha256:" + h,
+                    "browser_download_url": "https://exemple.invalid/ollama.tar.zst",
+                },
+                {
+                    "name": "ollama-linux-amd64-rocm.tar.zst",
+                    "size": 1,
+                    "digest": "",
+                    "browser_download_url": "https://exemple.invalid/rocm.tar.zst",
+                },
+            ],
+        }
 
     def installer(self, contenu, **kw):
         def telecharger(url, destination, progression=None, taille_min=0):
             destination.parent.mkdir(parents=True, exist_ok=True)
             destination.write_bytes(contenu)
             return destination
+
         etapes = []
-        md.install_ollama(lambda t, f, n: etapes.append(t), http_json=lambda url: self.release(contenu, **kw), telecharger=telecharger, ouvrir_archive=lambda f: open(f, "rb"))
+        md.install_ollama(
+            lambda t, f, n: etapes.append(t),
+            http_json=lambda url: self.release(contenu, **kw),
+            telecharger=telecharger,
+            ouvrir_archive=lambda f: open(f, "rb"),
+        )
         return etapes
 
     def test_installe_dans_le_dossier_des_moteurs_et_retient_la_version(self):
@@ -106,19 +131,19 @@ class Installation(Dossier):
         self.assertEqual(Path(exe), self.tmp / "engines" / "ollama" / "bin" / "ollama")
         self.assertEqual((self.tmp / "engines" / "ollama" / "version.txt").read_text(encoding="utf-8"), "v9.9.9")
         self.assertEqual(md.path_ollama(), exe)
-        self.assertFalse((self.tmp / "engines" / "ollama" / "telechargement").exists())          # l'archive de 1,5 Go ne reste pas sur le disque
+        self.assertFalse(
+            (self.tmp / "engines" / "ollama" / "telechargement").exists()
+        )  # l'archive de 1,5 Go ne reste pas sur le disque
 
     def test_une_archive_corrompue_est_refusee(self):
-        with unittest.mock.patch("platform.machine", return_value="x86_64"):
-            with self.assertRaises(ValueError) as e:
-                self.installer(archive({"bin/ollama": b"prog"}), bon_digest=False)
+        with unittest.mock.patch("platform.machine", return_value="x86_64"), self.assertRaises(ValueError) as e:
+            self.installer(archive({"bin/ollama": b"prog"}), bon_digest=False)
         self.assertIn("corrompu", str(e.exception))
         self.assertEqual(md.ollama_installed_by_lutin(), "")
 
     def test_archive_sans_programme(self):
-        with unittest.mock.patch("platform.machine", return_value="x86_64"):
-            with self.assertRaises(ValueError):
-                self.installer(archive({"lib/ollama/a.so": b"lib"}))
+        with unittest.mock.patch("platform.machine", return_value="x86_64"), self.assertRaises(ValueError):
+            self.installer(archive({"lib/ollama/a.so": b"lib"}))
 
     def test_rocm_ajoute_son_archive(self):
         r = self.release(b"x")
@@ -155,18 +180,19 @@ class Actions(Dossier):
         self.assertIn("docker compose", a["installer"]["raison"])
 
     def test_ollama_de_l_ancienne_image_ne_se_desinstalle_pas_ici(self):
-        a = md.actions_ollama(True, False, False)          # installé (dans le PATH), pas par Lutin
+        a = md.actions_ollama(True, False, False)  # installé (dans le PATH), pas par Lutin
         self.assertFalse(a["desinstaller"]["possible"])
         self.assertTrue(a["demarrer"]["possible"])
 
     def test_llamacpp_s_installe_aussi_dans_docker(self):
         from lutin import llamacpp_engine as ml
+
         mo = ml.LlamaCppEngine()
         self.assertEqual(mo.dossier_defaut(), self.tmp / "engines" / "llamacpp")
         a = mo.actions()
         self.assertIn("installer", a)
         self.assertNotIn("indique son adresse", a["installer"]["raison"])
-        self.assertEqual(mo.dossier_modeles().name, "gguf")          # à côté des modèles d'Ollama, dans le volume des modèles
+        self.assertEqual(mo.dossier_modeles().name, "gguf")  # à côté des modèles d'Ollama, dans le volume des modèles
 
 
 if __name__ == "__main__":

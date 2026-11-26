@@ -1,4 +1,5 @@
 """L'addon X : signature OAuth 1.0a vérifiée, publication seulement sur ton clic, mentions (arriéré ignoré, brouillons, réponses seules plafonnées), plafond quotidien, secrets masqués."""
+
 import base64
 import hashlib
 import hmac
@@ -15,15 +16,26 @@ from pathlib import Path
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-x-"))
-for cle, valeur in {"LUTIN_RACINE": str(_TEMP / "projet"), "LUTIN_DONNEES": str(_TEMP / "donnees"), "LUTIN_MEMOIRE": str(_TEMP / "memoire"), "LUTIN_SANS_DEMARRAGE": "1", "LUTIN_SANS_GARDE": "1",
-                    "LUTIN_WEB_LOCAL": "1"}.items():
+for cle, valeur in {
+    "LUTIN_RACINE": str(_TEMP / "projet"),
+    "LUTIN_DONNEES": str(_TEMP / "donnees"),
+    "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
+    "LUTIN_SANS_DEMARRAGE": "1",
+    "LUTIN_SANS_GARDE": "1",
+    "LUTIN_WEB_LOCAL": "1",
+}.items():
     os.environ.setdefault(cle, valeur)
 (_TEMP / "projet").mkdir(exist_ok=True)
 
 from lutin import addons, auto_reply  # noqa: E402
 from lutin import addons_x as x  # noqa: E402
 
-CLES = {"cle_api": "ck-cle-api-xxxx", "secret_api": "cs-secret-api-xxxx", "jeton": "12345-token-xxxx", "secret_jeton": "ts-secret-jeton-xxxx"}
+CLES = {
+    "cle_api": "ck-cle-api-xxxx",
+    "secret_api": "cs-secret-api-xxxx",
+    "jeton": "12345-token-xxxx",
+    "secret_jeton": "ts-secret-jeton-xxxx",
+}
 SERVICE = {"mentions": [], "publies": [], "refus": False, "signatures_ok": [], "plan_gratuit": False}
 
 
@@ -42,14 +54,18 @@ class FauxX(BaseHTTPRequestHandler):
     def _signature_valide(self, methode):
         """Le serveur recalcule la signature OAuth 1.0a comme le ferait X, avec les secrets qu'il connaît."""
         entete = self.headers.get("Authorization", "")
-        champs = dict(p.strip().split("=", 1) for p in entete[len("OAuth "):].split(","))
+        champs = dict(p.strip().split("=", 1) for p in entete[len("OAuth ") :].split(","))
         champs = {k: urllib.parse.unquote(v.strip('"')) for k, v in champs.items()}
         recu = champs.pop("oauth_signature")
         p = urllib.parse.urlsplit(self.path)
         url = "http://127.0.0.1:%d%s" % (self.server.server_address[1], p.path)
         params = urllib.parse.parse_qsl(p.query, keep_blank_values=True) + list(champs.items())
         attendu = x_signature(methode, url, params, CLES["secret_api"], CLES["secret_jeton"])
-        return recu == attendu and champs.get("oauth_consumer_key") == CLES["cle_api"] and champs.get("oauth_token") == CLES["jeton"]
+        return (
+            recu == attendu
+            and champs.get("oauth_consumer_key") == CLES["cle_api"]
+            and champs.get("oauth_token") == CLES["jeton"]
+        )
 
     def do_GET(self):
         SERVICE["signatures_ok"].append(self._signature_valide("GET"))
@@ -65,10 +81,21 @@ class FauxX(BaseHTTPRequestHandler):
             depuis = int(q.get("since_id", 0))
             visibles = [m for m in SERVICE["mentions"] if int(m["id"]) > depuis]
             if "since_id" not in q:
-                visibles = SERVICE["mentions"][-int(q.get("max_results", 5)):]
-            utilisateurs = [{"id": "7", "username": "alice", "name": "Alice"}, {"id": "8", "username": "troll", "name": "Troll"}, {"id": "1", "username": "lutin_compte", "name": "Lutin"}]
+                visibles = SERVICE["mentions"][-int(q.get("max_results", 5)) :]
+            utilisateurs = [
+                {"id": "7", "username": "alice", "name": "Alice"},
+                {"id": "8", "username": "troll", "name": "Troll"},
+                {"id": "1", "username": "lutin_compte", "name": "Lutin"},
+            ]
             plus_recent = max((int(m["id"]) for m in SERVICE["mentions"]), default=0)
-            return self._rep(200, {"data": visibles, "includes": {"users": utilisateurs}, "meta": {"newest_id": str(plus_recent), "result_count": len(visibles)}})
+            return self._rep(
+                200,
+                {
+                    "data": visibles,
+                    "includes": {"users": utilisateurs},
+                    "meta": {"newest_id": str(plus_recent), "result_count": len(visibles)},
+                },
+            )
         return self._rep(404, {})
 
     def do_POST(self):
@@ -99,14 +126,35 @@ class SignatureOAuth(unittest.TestCase):
         # Les valeurs publiées dans la documentation de X (un exemple public, pas des identifiants) : coupées en deux pour que l'analyse de secrets ne les prenne pas pour de vrais.
         cle_client, nonce = "xvz1evFS4wEEPT" + "GEFPHBog", "kYjzVBB8Y0ZFabxSWbWovY3u" + "YSQ2pTgmZeNu2VS4cg"
         jeton = "370773112-GmHxMAgYyLbNEtIKZeRNFsMK" + "PR9EyMZeS9weJAEb"
-        secret_client, secret_jeton = "kAcSOqF21Fu85e7zjz7ZN2U4ZRhfV3Wp" + "wPAoE3Z7kBw", "LswwdoUaIvS8ltyTt5jkRh4J50vUPVVH" + "tR2YPi5kE"
-        params = [("status", "Hello Ladies + Gentlemen, a signed OAuth request!"), ("include_entities", "true"), ("oauth_consumer_key", cle_client), ("oauth_nonce", nonce),
-                  ("oauth_signature_method", "HMAC-SHA1"), ("oauth_timestamp", "1318622958"), ("oauth_token", jeton), ("oauth_version", "1.0")]
-        self.assertEqual(addons.signature_oauth1("POST", "https://api.twitter.com/1.1/statuses/update.json", params, secret_client, secret_jeton),
-                         "hCtSmYh+iHYCEqBWrE7C7hYmtUk=")
+        secret_client, secret_jeton = (
+            "kAcSOqF21Fu85e7zjz7ZN2U4ZRhfV3Wp" + "wPAoE3Z7kBw",
+            "LswwdoUaIvS8ltyTt5jkRh4J50vUPVVH" + "tR2YPi5kE",
+        )
+        params = [
+            ("status", "Hello Ladies + Gentlemen, a signed OAuth request!"),
+            ("include_entities", "true"),
+            ("oauth_consumer_key", cle_client),
+            ("oauth_nonce", nonce),
+            ("oauth_signature_method", "HMAC-SHA1"),
+            ("oauth_timestamp", "1318622958"),
+            ("oauth_token", jeton),
+            ("oauth_version", "1.0"),
+        ]
+        self.assertEqual(
+            addons.signature_oauth1(
+                "POST", "https://api.twitter.com/1.1/statuses/update.json", params, secret_client, secret_jeton
+            ),
+            "hCtSmYh+iHYCEqBWrE7C7hYmtUk=",
+        )
 
     def test_entete(self):
-        e = addons.oauth1_header("GET", "https://api.x.com/2/users/1/mentions?since_id=5&max_results=20", {"consumer_key": "a", "consumer_secret": "b", "token": "c", "token_secret": "d"}, nonce="n", horodatage=1)
+        e = addons.oauth1_header(
+            "GET",
+            "https://api.x.com/2/users/1/mentions?since_id=5&max_results=20",
+            {"consumer_key": "a", "consumer_secret": "b", "token": "c", "token_secret": "d"},
+            nonce="n",
+            horodatage=1,
+        )
         self.assertTrue(e.startswith("OAuth "))
         self.assertIn('oauth_consumer_key="a"', e)
         self.assertIn('oauth_signature="', e)
@@ -125,7 +173,10 @@ class X(unittest.TestCase):
         manifeste = json.loads((reel / "addon.json").read_text(encoding="utf-8"))
         manifeste["hotes"] = ["127.0.0.1"]
         (livres / "addon.json").write_text(json.dumps(manifeste), encoding="utf-8")
-        (livres / "flux.json").write_text((reel / "flux.json").read_text(encoding="utf-8").replace("https://api.x.com", "http://127.0.0.1:%d" % port), encoding="utf-8")
+        (livres / "flux.json").write_text(
+            (reel / "flux.json").read_text(encoding="utf-8").replace("https://api.x.com", "http://127.0.0.1:%d" % port),
+            encoding="utf-8",
+        )
         addons.SHIPPED_FOLDER = _TEMP / "livres"
         cls.vrai_reponse = staticmethod(auto_reply.reply)
 
@@ -139,7 +190,14 @@ class X(unittest.TestCase):
         for f in addons.folder_data().rglob("*"):
             if f.is_file():
                 f.unlink()
-        addons.save_settings("x", dict(CLES, mentions="oui", regles="ton:agressif -> ignorer\nde:@troll -> ignorer\ntexte:*prix* -> brouillon: Donne le lien des tarifs.\n* -> brouillon"))
+        addons.save_settings(
+            "x",
+            dict(
+                CLES,
+                mentions="oui",
+                regles="ton:agressif -> ignorer\nde:@troll -> ignorer\ntexte:*prix* -> brouillon: Donne le lien des tarifs.\n* -> brouillon",
+            ),
+        )
         self.demandes = []
         auto_reply.reply = self.faux_modele
         self.vrai_ton = auto_reply.judge_tone
@@ -157,7 +215,9 @@ class X(unittest.TestCase):
         v = addons.check("x")
         self.assertTrue(v["ok"], v)
         self.assertIn("lutin_compte", v["etapes"][0]["message"])
-        self.assertTrue(SERVICE["signatures_ok"] and all(SERVICE["signatures_ok"]), "le service a pu recalculer la signature")
+        self.assertTrue(
+            SERVICE["signatures_ok"] and all(SERVICE["signatures_ok"]), "le service a pu recalculer la signature"
+        )
         for secret in CLES.values():
             self.assertNotIn(secret, json.dumps(addons.describe("x")), "la page ne voit jamais les clés")
         SERVICE["refus"] = True
@@ -183,7 +243,7 @@ class X(unittest.TestCase):
         self.assertEqual(SERVICE["publies"], [{"text": "Texte corrigé"}])
         self.assertTrue(all(SERVICE["signatures_ok"]))
         with self.assertRaises(addons.AddonError):
-            x.action("publier", {"publication": p[0]["id"]})                        # déjà publiée : jamais deux fois
+            x.action("publier", {"publication": p[0]["id"]})  # déjà publiée : jamais deux fois
         with self.assertRaises(addons.AddonError):
             x.action("publier", {"publication": "zzzz"})
         with self.assertRaises(addons.AddonError):
@@ -199,28 +259,48 @@ class X(unittest.TestCase):
 
     def test_programmer_publie_a_l_heure_et_une_seule_fois(self):
         e = x.read()
-        e["publications"] = [{"id": "aaaa", "texte": "Pour plus tard", "etat": "brouillon"}, {"id": "bbbb", "texte": "Brouillon jamais publié", "etat": "brouillon"}]
+        e["publications"] = [
+            {"id": "aaaa", "texte": "Pour plus tard", "etat": "brouillon"},
+            {"id": "bbbb", "texte": "Brouillon jamais publié", "etat": "brouillon"},
+        ]
         x.write(e)
         x.action("programmer", {"publication": "aaaa", "quand": time.time() + 3600})
         self.assertEqual(x.publish_due(), 0, "l'heure n'est pas venue")
         self.assertEqual(x.publish_due(time.time() + 7200), 1)
         self.assertEqual(x.publish_due(time.time() + 9000), 0, "déjà publiée")
-        self.assertEqual([p["text"] for p in SERVICE["publies"]], ["Pour plus tard"], "le brouillon non programmé n'est jamais publié")
+        self.assertEqual(
+            [p["text"] for p in SERVICE["publies"]],
+            ["Pour plus tard"],
+            "le brouillon non programmé n'est jamais publié",
+        )
         with self.assertRaises(addons.AddonError):
             x.action("programmer", {"publication": "bbbb", "quand": "pas une date"})
         SERVICE["refus"] = True
         x.action("programmer", {"publication": "bbbb", "quand": time.time() - 5})
         SERVICE["publies"].clear()
         self.assertEqual(x.publish_due(), 0)
-        self.assertEqual(next(p for p in x.read()["publications"] if p["id"] == "bbbb")["etat"], "erreur", "un échec est signalé, pas retenté en boucle")
+        self.assertEqual(
+            next(p for p in x.read()["publications"] if p["id"] == "bbbb")["etat"],
+            "erreur",
+            "un échec est signalé, pas retenté en boucle",
+        )
 
     def test_mentions_arriere_ignore_regles_brouillons_et_reponses_seules(self):
         SERVICE["mentions"] = [mention(10, 7, "ancienne mention")]
         self.assertEqual(x.read_mentions(), 0)
         self.assertEqual(self.demandes, [], "l'arriéré est ignoré")
-        SERVICE["mentions"] += [mention(11, 7, "Salut, tu fais quoi ?"), mention(12, 8, "Tu es nul"), mention(13, 7, "Quel est le prix ?"), mention(14, 1, "ma propre mention")]
+        SERVICE["mentions"] += [
+            mention(11, 7, "Salut, tu fais quoi ?"),
+            mention(12, 8, "Tu es nul"),
+            mention(13, 7, "Quel est le prix ?"),
+            mention(14, 1, "ma propre mention"),
+        ]
         self.assertEqual(x.read_mentions(), 4)
-        self.assertEqual([d["message"] for d in self.demandes], ["Message de @alice : Salut, tu fais quoi ?", "Message de @alice : Quel est le prix ?"], "le troll est ignoré, ma propre mention aussi")
+        self.assertEqual(
+            [d["message"] for d in self.demandes],
+            ["Message de @alice : Salut, tu fais quoi ?", "Message de @alice : Quel est le prix ?"],
+            "le troll est ignoré, ma propre mention aussi",
+        )
         self.assertIn("Donne le lien des tarifs.", self.demandes[1]["consigne"])
         self.assertIn("280", self.demandes[0]["consigne"])
         r = x.state()["reponses"]
@@ -248,13 +328,18 @@ class X(unittest.TestCase):
         SERVICE["plan_gratuit"] = True
         x.read_mentions()
         self.assertEqual(x.read_mentions(), -1)
-        self.assertIn("403", x.state()["erreur"], "la formule gratuite ne lit pas les mentions : l'erreur de X est montrée")
+        self.assertIn(
+            "403", x.state()["erreur"], "la formule gratuite ne lit pas les mentions : l'erreur de X est montrée"
+        )
 
     def test_la_boucle_publie_ce_qui_est_programme_et_s_arrete(self):
         import time
+
         addons.save_settings("x", {"mentions": "non"})
         e = x.read()
-        e["publications"] = [{"id": "boucle01", "texte": "Programmé et dû", "etat": "programme", "quand": time.time() - 1}]
+        e["publications"] = [
+            {"id": "boucle01", "texte": "Programmé et dû", "etat": "programme", "quand": time.time() - 1}
+        ]
         x.write(e)
         x.start()
         try:

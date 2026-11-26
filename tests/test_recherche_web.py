@@ -1,4 +1,5 @@
 """La recherche web ne dépend plus d'un seul moteur : si DuckDuckGo limite les requêtes, Bing prend le relais ; un moteur muet est laissé tranquille ; le modèle sait quoi faire quand plus rien ne répond."""
+
 import base64
 import os
 import tempfile
@@ -8,7 +9,12 @@ from pathlib import Path
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-recherche-"))
-for cle, valeur in {"LUTIN_RACINE": str(_TEMP / "projet"), "LUTIN_DONNEES": str(_TEMP / "donnees"), "LUTIN_MEMOIRE": str(_TEMP / "memoire"), "LUTIN_SANS_DEMARRAGE": "1"}.items():
+for cle, valeur in {
+    "LUTIN_RACINE": str(_TEMP / "projet"),
+    "LUTIN_DONNEES": str(_TEMP / "donnees"),
+    "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
+    "LUTIN_SANS_DEMARRAGE": "1",
+}.items():
     os.environ.setdefault(cle, valeur)
 for d in ("projet", "donnees", "memoire"):
     (_TEMP / d).mkdir(exist_ok=True)
@@ -22,15 +28,19 @@ def lien_bing(adresse):
     return "https://www.bing.com/ck/a?!&amp;&amp;p=abc&amp;ptn=3&amp;u=" + u + "&amp;ntb=1"
 
 
-PAGE_BING = ('<ol id="b_results"><li class="b_algo" data-id><h2><a target="_blank" href="%s" h="ID=SERP">Docker <strong>Compose</strong> et SWAG</a></h2><div class="b_caption"><p class="b_lineclamp2">Un exemple de docker-compose pour le proxy SWAG &amp; OVH.</p></div></li>'
-             '<li class="b_algo"><h2><a href="https://exemple.org/direct">Page directe</a></h2><p>Sans suivi.</p></li><li class="b_ad"><h2><a href="https://pub.example/">Publicité</a></h2></li></ol>') % lien_bing("https://docs.linuxserver.io/swag?a=1&b=2")
+PAGE_BING = (
+    '<ol id="b_results"><li class="b_algo" data-id><h2><a target="_blank" href="%s" h="ID=SERP">Docker <strong>Compose</strong> et SWAG</a></h2><div class="b_caption"><p class="b_lineclamp2">Un exemple de docker-compose pour le proxy SWAG &amp; OVH.</p></div></li>'
+    '<li class="b_algo"><h2><a href="https://exemple.org/direct">Page directe</a></h2><p>Sans suivi.</p></li><li class="b_ad"><h2><a href="https://pub.example/">Publicité</a></h2></li></ol>'
+) % lien_bing("https://docs.linuxserver.io/swag?a=1&b=2")
 
 
 class Bing(unittest.TestCase):
     def test_l_adresse_reelle_est_retrouvee_derriere_le_lien_de_suivi(self):
         self.assertEqual(web.address_bing(lien_bing("https://www.docker.com/")), "https://www.docker.com/")
         self.assertEqual(web.address_bing("https://exemple.org/x"), "https://exemple.org/x")
-        self.assertEqual(web.address_bing("https://www.bing.com/ck/a?u=zzz"), "", "un lien de suivi illisible est écarté")
+        self.assertEqual(
+            web.address_bing("https://www.bing.com/ck/a?u=zzz"), "", "un lien de suivi illisible est écarté"
+        )
 
     def test_page_de_resultats(self):
         vrai = web.web_download
@@ -39,7 +49,11 @@ class Bing(unittest.TestCase):
             r = web.results_bing("docker swag")
         finally:
             web.web_download = vrai
-        self.assertEqual([x["url"] for x in r], ["https://docs.linuxserver.io/swag?a=1&b=2", "https://exemple.org/direct"], "les publicités ne sont pas des résultats")
+        self.assertEqual(
+            [x["url"] for x in r],
+            ["https://docs.linuxserver.io/swag?a=1&b=2", "https://exemple.org/direct"],
+            "les publicités ne sont pas des résultats",
+        )
         self.assertEqual(r[0]["titre"], "Docker Compose et SWAG")
         self.assertIn("SWAG & OVH", r[0]["extrait"])
 
@@ -61,14 +75,18 @@ class Relais(unittest.TestCase):
             def appel(requete):
                 self.appels.append(nom)
                 return f(requete)
+
             return nom, appel
+
         web.engines_of_search = lambda: [fabrique(n, f) for n, f in comportements.items()]
 
     def test_duckduckgo_limite_bing_prend_le_relais_puis_duckduckgo_est_laisse_tranquille(self):
         res = [{"titre": "T", "url": "https://exemple.org/", "extrait": "E"}]
         self.moteurs(duckduckgo=lambda q: [], bing=lambda q: res)
         r, raisons = web.search_results("une requête", 5, maintenant=lambda: 1000)
-        self.assertEqual(([{k: x[k] for k in ("titre", "url", "extrait")} for x in r], self.appels), (res, ["duckduckgo", "bing"]))
+        self.assertEqual(
+            ([{k: x[k] for k in ("titre", "url", "extrait")} for x in r], self.appels), (res, ["duckduckgo", "bing"])
+        )
         self.assertEqual([x["source"] for x in r], ["bing"], "chaque résultat dit quel moteur l'a donné")
         self.appels.clear()
         r, _ = web.search_results("une autre requête", 5, maintenant=lambda: 1100)
@@ -83,6 +101,7 @@ class Relais(unittest.TestCase):
     def test_une_erreur_reseau_d_un_moteur_ne_bloque_pas_les_autres(self):
         def casse(q):
             raise A.ToolError("HTTP 429")
+
         self.moteurs(duckduckgo=casse, bing=lambda q: [{"titre": "T", "url": "https://exemple.org/", "extrait": ""}])
         r, _ = web.search_results("x", 3)
         self.assertEqual(len(r), 1)

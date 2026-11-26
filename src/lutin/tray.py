@@ -8,6 +8,7 @@ Quitter et redémarrer arrêtent le serveur (dans un environnement venv, `python
 mesuré). Ollama, s'il a été lancé par le serveur, n'est pas touché : d'autres programmes peuvent l'utiliser.
 Première utilisation : la configuration de base se fait sans fenêtre (valeurs conseillées) ; les questions sont posées par le guide, dans le navigateur.
 Tout passe par ctypes (la bibliothèque standard) : Lutin n'a toujours aucune dépendance. Sur un autre système, la commande le dit et s'arrête."""
+
 import ctypes
 import os
 import subprocess
@@ -22,7 +23,7 @@ from .i18n import t as _t
 
 CREATE_NO_WINDOW, CREATE_NEW_CONSOLE = 0x08000000, 0x00000010
 MENU_PIN, MENU_OUVRIR, MENU_REDEMARRER, MENU_QUITTER, MENU_MAJ = 1, 2, 3, 4, 5
-ICON_MESSAGE = 0x0400 + 1          # WM_USER + 1 : message envoyé par l'icône
+ICON_MESSAGE = 0x0400 + 1  # WM_USER + 1 : message envoyé par l'icône
 WM_LBUTTONUP, WM_LBUTTONDBLCLK, WM_RBUTTONUP, WM_CONTEXTMENU = 0x0202, 0x0203, 0x0205, 0x007B
 WM_NULL, WM_CLOSE, WM_DESTROY = 0x0000, 0x0010, 0x0002
 NIM_ADD, NIM_DELETE = 0, 2
@@ -30,7 +31,7 @@ NIF_MESSAGE, NIF_ICON, NIF_TIP = 1, 2, 4
 IMAGE_ICON, LR_LOADFROMFILE = 1, 0x0010
 MF_STRING = 0x0000
 TPM_RIGHTBUTTON, TPM_BOTTOMALIGN, TPM_RETURNCMD = 0x0002, 0x0020, 0x0100
-WS_EX_TOOLWINDOW = 0x00000080       # fenêtre cachée, jamais dans la barre des tâches
+WS_EX_TOOLWINDOW = 0x00000080  # fenêtre cachée, jamais dans la barre des tâches
 MB_OK, MB_ICONINFORMATION, MB_TOPMOST = 0x0000, 0x0040, 0x00040000
 ERROR_ALREADY_EXISTS = 183
 
@@ -48,24 +49,64 @@ if available():
     WNDPROC = ctypes.WINFUNCTYPE(LRESULT, HANDLE, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM)
 
     class WNDCLASSW(ctypes.Structure):
-        _fields_ = [("style", wintypes.UINT), ("lpfnWndProc", WNDPROC), ("cbClsExtra", ctypes.c_int), ("cbWndExtra", ctypes.c_int), ("hInstance", HANDLE), ("hIcon", HANDLE),
-                    ("hCursor", HANDLE), ("hbrBackground", HANDLE), ("lpszMenuName", wintypes.LPCWSTR), ("lpszClassName", wintypes.LPCWSTR)]
+        _fields_ = [
+            ("style", wintypes.UINT),
+            ("lpfnWndProc", WNDPROC),
+            ("cbClsExtra", ctypes.c_int),
+            ("cbWndExtra", ctypes.c_int),
+            ("hInstance", HANDLE),
+            ("hIcon", HANDLE),
+            ("hCursor", HANDLE),
+            ("hbrBackground", HANDLE),
+            ("lpszMenuName", wintypes.LPCWSTR),
+            ("lpszClassName", wintypes.LPCWSTR),
+        ]
 
     class NOTIFYICONDATAW(ctypes.Structure):
-        _fields_ = [("cbSize", wintypes.DWORD), ("hWnd", HANDLE), ("uID", wintypes.UINT), ("uFlags", wintypes.UINT), ("uCallbackMessage", wintypes.UINT),
-                    ("hIcon", HANDLE), ("szTip", wintypes.WCHAR * 128)]
+        _fields_ = [
+            ("cbSize", wintypes.DWORD),
+            ("hWnd", HANDLE),
+            ("uID", wintypes.UINT),
+            ("uFlags", wintypes.UINT),
+            ("uCallbackMessage", wintypes.UINT),
+            ("hIcon", HANDLE),
+            ("szTip", wintypes.WCHAR * 128),
+        ]
 
     class POINT(ctypes.Structure):
         _fields_ = [("x", wintypes.LONG), ("y", wintypes.LONG)]
 
     class MSG(ctypes.Structure):
-        _fields_ = [("hWnd", HANDLE), ("message", wintypes.UINT), ("wParam", wintypes.WPARAM), ("lParam", wintypes.LPARAM), ("time", wintypes.DWORD), ("pt", POINT)]
+        _fields_ = [
+            ("hWnd", HANDLE),
+            ("message", wintypes.UINT),
+            ("wParam", wintypes.WPARAM),
+            ("lParam", wintypes.LPARAM),
+            ("time", wintypes.DWORD),
+            ("pt", POINT),
+        ]
 
-    user32.DefWindowProcW.restype, user32.DefWindowProcW.argtypes = LRESULT, [HANDLE, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+    user32.DefWindowProcW.restype, user32.DefWindowProcW.argtypes = (
+        LRESULT,
+        [HANDLE, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM],
+    )
     user32.RegisterClassW.restype, user32.RegisterClassW.argtypes = wintypes.ATOM, [ctypes.POINTER(WNDCLASSW)]
     user32.RegisterWindowMessageW.restype, user32.RegisterWindowMessageW.argtypes = wintypes.UINT, [wintypes.LPCWSTR]
     user32.CreateWindowExW.restype = HANDLE
-    user32.CreateWindowExW.argtypes = [wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, HANDLE, HANDLE, HANDLE, HANDLE]
+    user32.CreateWindowExW.argtypes = [
+        wintypes.DWORD,
+        wintypes.LPCWSTR,
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        ctypes.c_int,
+        HANDLE,
+        HANDLE,
+        HANDLE,
+        HANDLE,
+    ]
     user32.DestroyWindow.argtypes = [HANDLE]
     user32.LoadImageW.restype = HANDLE
     user32.LoadImageW.argtypes = [HANDLE, wintypes.LPCWSTR, wintypes.UINT, ctypes.c_int, ctypes.c_int, wintypes.UINT]
@@ -102,6 +143,7 @@ def address_opening(dossiers, cfg):
     if cfg.get("securite", {}).get("niveau") == "reseau":
         try:
             from . import client
+
             return base + "#pin=" + client.LocalClient(dossiers["donnees"]).envoyer("/devices/pairing-code", {})["code"]
         except Exception:  # noqa: BLE001 — le serveur démarre peut-être encore : la page de connexion demandera le code
             pass
@@ -109,7 +151,9 @@ def address_opening(dossiers, cfg):
 
 
 def open_interface(dossiers, cfg):
-    threading.Thread(target=lambda: webbrowser.open(address_opening(dossiers, cfg)), daemon=True, name="zone-ouvrir").start()
+    threading.Thread(
+        target=lambda: webbrowser.open(address_opening(dossiers, cfg)), daemon=True, name="zone-ouvrir"
+    ).start()
 
 
 def log(dossiers, texte):
@@ -139,10 +183,23 @@ def prepare(dossiers, cfg):
     if cfg.get("installe"):
         return cfg
     from . import config
-    r = subprocess.run([python_console(), "-m", "lutin"] + FIRST_SETUP, creationflags=CREATE_NO_WINDOW, capture_output=True, text=True, encoding="utf-8", errors="replace")
+
+    r = subprocess.run(
+        [python_console(), "-m", "lutin"] + FIRST_SETUP,
+        creationflags=CREATE_NO_WINDOW,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
     cfg = config.load(dossiers)
     if not cfg.get("installe"):
-        log(dossiers, "Configuration de base impossible (code {}) :\n{}\n{}".format(getattr(r, "returncode", "?"), getattr(r, "stdout", "") or "", getattr(r, "stderr", "") or ""))
+        log(
+            dossiers,
+            "Configuration de base impossible (code {}) :\n{}\n{}".format(
+                getattr(r, "returncode", "?"), getattr(r, "stdout", "") or "", getattr(r, "stderr", "") or ""
+            ),
+        )
         return None
     return cfg
 
@@ -159,13 +216,21 @@ class Server:
 
     def lancer(self, premiere):
         from .cli import RESTART_CODE
+
         if self.arret:
             return 0
-        cmd = [sys.executable, "-m", "lutin", "serve", "--no-supervisor"] + ([] if premiere and self.ouvrir else ["--no-browser"])
+        cmd = [sys.executable, "-m", "lutin", "serve", "--no-supervisor"] + (
+            [] if premiere and self.ouvrir else ["--no-browser"]
+        )
         Path(self.dossiers["donnees"]).mkdir(parents=True, exist_ok=True)
         with open(Path(self.dossiers["donnees"]) / "serveur.log", "a", encoding="utf-8") as sortie:
-            self.enfant = subprocess.Popen(cmd, env=dict(os.environ, LUTIN_SUPERVISE="1"), stdout=sortie, stderr=subprocess.STDOUT,
-                                           creationflags=CREATE_NO_WINDOW)
+            self.enfant = subprocess.Popen(
+                cmd,
+                env=dict(os.environ, LUTIN_SUPERVISE="1"),
+                stdout=sortie,
+                stderr=subprocess.STDOUT,
+                creationflags=CREATE_NO_WINDOW,
+            )
             code = self.enfant.wait()
         if self.arret:
             return 0
@@ -190,16 +255,24 @@ class Server:
 
 def pin_code(dossiers):
     """Lance `lutin pin` (le même code que la commande) et renvoie son texte."""
-    r = subprocess.run([sys.executable, "-m", "lutin", "pin"], capture_output=True, text=True, encoding="utf-8", errors="replace",
-                       creationflags=CREATE_NO_WINDOW)
+    r = subprocess.run(
+        [sys.executable, "-m", "lutin", "pin"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        creationflags=CREATE_NO_WINDOW,
+    )
     texte = (r.stdout or "").strip() or (r.stderr or "").strip()
     return texte or _t("Lutin ne répond pas : relance-le depuis l'icône.")
 
 
 def relaunch_icon_after_quit(delai=4):
     """Lance, dans quelques secondes et sans fenêtre, une nouvelle icône Lutin (la mise à jour a remplacé le code : l'ancienne icône doit quitter et la nouvelle prendre sa place)."""
-    code = "import time, subprocess, sys; time.sleep({}); subprocess.Popen([sys.executable, '-m', 'lutin', 'zone'])".format(int(delai))
-    subprocess.Popen([sys.executable, "-c", code], creationflags=CREATE_NO_WINDOW | 0x00000008, close_fds=True)          # 0x8 = DETACHED_PROCESS
+    code = f"import time, subprocess, sys; time.sleep({int(delai)}); subprocess.Popen([sys.executable, '-m', 'lutin', 'zone'])"
+    subprocess.Popen(
+        [sys.executable, "-c", code], creationflags=CREATE_NO_WINDOW | 0x00000008, close_fds=True
+    )  # 0x8 = DETACHED_PROCESS
 
 
 def message(titre, texte):
@@ -227,10 +300,14 @@ class Tray:
         if not user32.RegisterClassW(ctypes.byref(classe)):
             raise ctypes.WinError(ctypes.get_last_error())
         # une vraie fenêtre, cachée et absente de la barre des tâches (pas une fenêtre « message seulement » : celle-là ne peut pas passer au premier plan, or le menu en a besoin)
-        self.hwnd = user32.CreateWindowExW(WS_EX_TOOLWINDOW, self.classe, "Lutin", 0, 0, 0, 0, 0, None, None, instance, None)
+        self.hwnd = user32.CreateWindowExW(
+            WS_EX_TOOLWINDOW, self.classe, "Lutin", 0, 0, 0, 0, 0, None, None, instance, None
+        )
         if not self.hwnd:
             raise ctypes.WinError(ctypes.get_last_error())
-        self.msg_barre = user32.RegisterWindowMessageW("TaskbarCreated")          # l'Explorateur a redémarré : il faut remettre l'icône
+        self.msg_barre = user32.RegisterWindowMessageW(
+            "TaskbarCreated"
+        )  # l'Explorateur a redémarré : il faut remettre l'icône
         self.icone = self.charger_icone()
         self.ajouter_icone()
 
@@ -264,9 +341,11 @@ class Tray:
         user32.GetCursorPos(ctypes.byref(pt))
         m = self.menu()
         user32.SetForegroundWindow(self.hwnd)
-        choix = user32.TrackPopupMenu(m, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN | TPM_RETURNCMD, pt.x, pt.y, 0, self.hwnd, None)
+        choix = user32.TrackPopupMenu(
+            m, TPM_RIGHTBUTTON | TPM_BOTTOMALIGN | TPM_RETURNCMD, pt.x, pt.y, 0, self.hwnd, None
+        )
         user32.DestroyMenu(m)
-        user32.PostMessageW(self.hwnd, WM_NULL, 0, 0)           # le menu se referme proprement au prochain clic
+        user32.PostMessageW(self.hwnd, WM_NULL, 0, 0)  # le menu se referme proprement au prochain clic
         if choix:
             self.action(choix)
 
@@ -274,7 +353,9 @@ class Tray:
         if choix == MENU_OUVRIR:
             open_interface(self.dossiers, self.cfg)
         elif choix == MENU_PIN:
-            threading.Thread(target=lambda: message(_t("Lutin : code PIN"), pin_code(self.dossiers)), daemon=True, name="zone-pin").start()
+            threading.Thread(
+                target=lambda: message(_t("Lutin : code PIN"), pin_code(self.dossiers)), daemon=True, name="zone-pin"
+            ).start()
         elif choix == MENU_REDEMARRER:
             threading.Thread(target=self.serveur.redemarrer, daemon=True, name="zone-redemarrer").start()
         elif choix == MENU_MAJ:
@@ -285,6 +366,7 @@ class Tray:
     def mettre_a_jour(self):
         """Met Lutin à jour (comme `lutin update --app`), le dit dans une fenêtre, puis relance le serveur ET l'icône pour que la nouvelle version tourne vraiment."""
         from . import cli
+
         lignes = []
         try:
             code, _, apres = cli.detailed_update(lignes.append, lignes.append, capturer=True)
@@ -336,24 +418,41 @@ class Tray:
 def command(dossiers, cfg, ouvrir=True):
     """Lance Lutin dans la zone de notification. Renvoie un code de sortie."""
     if not available():
-        print(_t("L'icône de zone de notification n'existe que sous Windows : utilise « lutin » dans un terminal."), file=sys.stderr)
+        print(
+            _t("L'icône de zone de notification n'existe que sous Windows : utilise « lutin » dans un terminal."),
+            file=sys.stderr,
+        )
         return 1
     mutex = kernel32.CreateMutexW(None, True, "Local\\LutinZone")
     if ctypes.get_last_error() == ERROR_ALREADY_EXISTS:
         if ouvrir:
-            webbrowser.open(address_opening(dossiers, cfg))                 # déjà lancé : on montre l'interface au lieu d'en lancer une deuxième
+            webbrowser.open(
+                address_opening(dossiers, cfg)
+            )  # déjà lancé : on montre l'interface au lieu d'en lancer une deuxième
         return 0
     try:
         cfg = prepare(dossiers, cfg)
         if cfg is None:
-            message("Lutin", _t("La configuration de Lutin n'a pas pu se faire : le détail est dans zone.log (dossier des données). Relance Lutin pour réessayer."))
+            message(
+                "Lutin",
+                _t(
+                    "La configuration de Lutin n'a pas pu se faire : le détail est dans zone.log (dossier des données). Relance Lutin pour réessayer."
+                ),
+            )
             return 1
         serveur = Server(dossiers, ouvrir)
         zone = Tray(cfg, dossiers, serveur)
         zone.creer()
         from . import cli
-        threading.Thread(target=lambda: cli.supervise(serveur.lancer, ecrire=lambda t: log(dossiers, t)) or user32.PostMessageW(zone.hwnd, WM_CLOSE, 0, 0),
-                         daemon=True, name="zone-serveur").start()
+
+        threading.Thread(
+            target=lambda: (
+                cli.supervise(serveur.lancer, ecrire=lambda t: log(dossiers, t))
+                or user32.PostMessageW(zone.hwnd, WM_CLOSE, 0, 0)
+            ),
+            daemon=True,
+            name="zone-serveur",
+        ).start()
         zone.boucle()
         serveur.arreter()
     except Exception:  # noqa: BLE001 — pas de fenêtre pour montrer l'erreur : le journal la garde

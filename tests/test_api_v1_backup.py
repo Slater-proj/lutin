@@ -2,6 +2,7 @@
 
 A conversation is saved in the archive, changed, then the archive is restored: it comes back as it was, through the store (ADR 0017). Downloading
 and restoring need the right to configure; a paired phone may only see where the data is."""
+
 import http.client
 import io
 import json
@@ -44,22 +45,38 @@ class Backup(unittest.TestCase):
         self.assertEqual(status, 200, archive[:200])
         self.assertIn("attachment", headers.get("Content-Disposition", ""))
         with zipfile.ZipFile(io.BytesIO(archive)) as z:
-            self.assertIn("donnees/conversations/%s.json" % c["id"], z.namelist(), "the conversations of the store are in the archive")
-            self.assertEqual(json.loads(z.read("donnees/conversations/%s.json" % c["id"]))["titre"], "Avant la sauvegarde")
+            self.assertIn(
+                "donnees/conversations/%s.json" % c["id"],
+                z.namelist(),
+                "the conversations of the store are in the archive",
+            )
+            self.assertEqual(
+                json.loads(z.read("donnees/conversations/%s.json" % c["id"]))["titre"], "Avant la sauvegarde"
+            )
         c["titre"] = "Changée après"
         A.conv_write(c)
         status, _, body = raw("POST", "/api/v1/backup/restore", archive)
         answer = json.loads(body)
         self.assertEqual((status, answer["restart_needed"]), (200, True), answer)
         self.assertGreater(answer["files"], 0)
-        self.assertEqual(A.conv_read(c["id"])["titre"], "Avant la sauvegarde", "the conversation is back as it was in the archive")
+        self.assertEqual(
+            A.conv_read(c["id"])["titre"], "Avant la sauvegarde", "the conversation is back as it was in the archive"
+        )
         self.assertTrue(answer["kept_before"], "the state before the restore is kept in a zip of its own")
 
     def test_downloading_and_restoring_need_the_right_to_configure(self):
-        self.assertEqual(raw("GET", "/api/v1/backup", who=V.DEVICE)[0], 403, "an archive holds every conversation: not for a paired phone")
+        self.assertEqual(
+            raw("GET", "/api/v1/backup", who=V.DEVICE)[0],
+            403,
+            "an archive holds every conversation: not for a paired phone",
+        )
         self.assertEqual(raw("POST", "/api/v1/backup/restore", b"PK", who=V.DEVICE)[0], 403)
         status, _, body = raw("POST", "/api/v1/backup/restore", b"not a zip")
-        self.assertEqual((status, json.loads(body)["error"]["code"]), (400, "invalid_request"), "checked whole before anything is written")
+        self.assertEqual(
+            (status, json.loads(body)["error"]["code"]),
+            (400, "invalid_request"),
+            "checked whole before anything is written",
+        )
 
 
 if __name__ == "__main__":

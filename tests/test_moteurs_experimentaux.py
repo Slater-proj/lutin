@@ -1,4 +1,5 @@
 """Moteurs expérimentaux (Colibri, Strata) : des préréglages externes étiquetés « expérimental », jamais proposés par défaut, indépendants, essayés avec un faux serveur."""
+
 import json
 import os
 import tempfile
@@ -10,7 +11,13 @@ from pathlib import Path
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-exper-"))
-for cle, valeur in {"LUTIN_RACINE": str(_TEMP / "projet"), "LUTIN_DONNEES": str(_TEMP / "donnees"), "LUTIN_MEMOIRE": str(_TEMP / "memoire"), "LUTIN_SANS_DEMARRAGE": "1", "LUTIN_SANS_GARDE": "1"}.items():
+for cle, valeur in {
+    "LUTIN_RACINE": str(_TEMP / "projet"),
+    "LUTIN_DONNEES": str(_TEMP / "donnees"),
+    "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
+    "LUTIN_SANS_DEMARRAGE": "1",
+    "LUTIN_SANS_GARDE": "1",
+}.items():
     os.environ.setdefault(cle, valeur)
 (_TEMP / "projet").mkdir(exist_ok=True)
 
@@ -99,7 +106,9 @@ class AvecUnFauxServeur(unittest.TestCase):
     def setUp(self):
         self.ancien = dict(engines.CONTEXT)
         dossier = Path(tempfile.mkdtemp(prefix="lutin-exper-d-"))
-        engines.CONTEXT.update(donnees=lambda: dossier, en_docker=lambda: False, hors_ligne=lambda: False, profil=lambda: None)
+        engines.CONTEXT.update(
+            donnees=lambda: dossier, en_docker=lambda: False, hors_ligne=lambda: False, profil=lambda: None
+        )
         self.addCleanup(engines.CONTEXT.update, self.ancien)
 
     def test_un_serveur_experimental_repond_comme_un_serveur_externe(self):

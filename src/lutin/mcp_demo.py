@@ -1,6 +1,7 @@
 """Serveur MCP de démonstration (stdio), pour essayer les connecteurs sans rien installer : `python -m lutin.mcp_demo`.
 
 Trois outils : « heure » (lecture seule), « additionner » (lecture seule) et « noter » (écrit une ligne dans un fichier : il modifie quelque chose, donc il demande ton accord)."""
+
 import json
 import os
 import sys
@@ -8,11 +9,28 @@ import time
 from pathlib import Path
 
 TOOLS = [
-    {"name": "heure", "description": "Donne la date et l'heure du serveur.", "inputSchema": {"type": "object", "properties": {}}, "annotations": {"readOnlyHint": True}},
-    {"name": "additionner", "description": "Additionne deux nombres.", "inputSchema": {"type": "object", "properties": {"a": {"type": "number"}, "b": {"type": "number"}}, "required": ["a", "b"]},
-     "annotations": {"readOnlyHint": True}},
-    {"name": "noter", "description": "Ajoute une ligne de texte dans le fichier de notes de démonstration.", "inputSchema": {"type": "object", "properties": {"texte": {"type": "string"}}, "required": ["texte"]},
-     "annotations": {"readOnlyHint": False}},
+    {
+        "name": "heure",
+        "description": "Donne la date et l'heure du serveur.",
+        "inputSchema": {"type": "object", "properties": {}},
+        "annotations": {"readOnlyHint": True},
+    },
+    {
+        "name": "additionner",
+        "description": "Additionne deux nombres.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {"a": {"type": "number"}, "b": {"type": "number"}},
+            "required": ["a", "b"],
+        },
+        "annotations": {"readOnlyHint": True},
+    },
+    {
+        "name": "noter",
+        "description": "Ajoute une ligne de texte dans le fichier de notes de démonstration.",
+        "inputSchema": {"type": "object", "properties": {"texte": {"type": "string"}}, "required": ["texte"]},
+        "annotations": {"readOnlyHint": False},
+    },
 ]
 
 
@@ -32,9 +50,13 @@ def call(nom, args):
 def answer(message):
     methode, ident = message.get("method"), message.get("id")
     if ident is None:
-        return None          # notification
+        return None  # notification
     if methode == "initialize":
-        return {"protocolVersion": "2025-03-26", "capabilities": {"tools": {}}, "serverInfo": {"name": "lutin-demo", "version": "1"}}
+        return {
+            "protocolVersion": "2025-03-26",
+            "capabilities": {"tools": {}},
+            "serverInfo": {"name": "lutin-demo", "version": "1"},
+        }
     if methode == "ping":
         return {}
     if methode == "tools/list":

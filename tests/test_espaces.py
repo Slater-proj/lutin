@@ -1,4 +1,5 @@
 """Les dossiers de travail : vérification (messages précis, délai), changement de chemin, déplacement (même disque, autre disque, échec, restes) et navigateur de dossiers."""
+
 import os
 import shutil
 import tempfile
@@ -10,7 +11,13 @@ from unittest import mock
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-espaces-"))
-for cle, valeur in {"LUTIN_RACINE": str(_TEMP / "projet"), "LUTIN_DONNEES": str(_TEMP / "donnees"), "LUTIN_MEMOIRE": str(_TEMP / "memoire"), "LUTIN_SANS_DEMARRAGE": "1", "LUTIN_SANS_GARDE": "1"}.items():
+for cle, valeur in {
+    "LUTIN_RACINE": str(_TEMP / "projet"),
+    "LUTIN_DONNEES": str(_TEMP / "donnees"),
+    "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
+    "LUTIN_SANS_DEMARRAGE": "1",
+    "LUTIN_SANS_GARDE": "1",
+}.items():
     os.environ.setdefault(cle, valeur)
 
 from lutin import core  # noqa: E402,F401  (toujours avant espaces : ses modules lisent l'état de moteur)
@@ -19,7 +26,7 @@ from lutin import workspace_manager, workspaces  # noqa: E402
 
 def cfg_avec(*dossiers):
     """Une configuration : le premier est le dossier principal, les suivants des dossiers ajoutés."""
-    liste = [{"id": "d{}".format(i), "nom": Path(d).name, "chemin": str(d)} for i, d in enumerate(dossiers[1:], 1)]
+    liste = [{"id": f"d{i}", "nom": Path(d).name, "chemin": str(d)} for i, d in enumerate(dossiers[1:], 1)]
     return {"emplacements": {"travail": str(dossiers[0]), "travaux": liste, "travail_actif": ""}}
 
 
@@ -68,7 +75,7 @@ class Diagnostic(Base):
 
     def test_verifier_chemin_lit_les_deux_ecritures_d_un_chemin_reseau_et_les_guillemets(self):
         d = self.dossier("avec espace")
-        for texte in (str(d), '"{}"'.format(d), str(d) + os.sep):
+        for texte in (str(d), f'"{d}"', str(d) + os.sep):
             self.assertEqual(workspaces.check_path(texte), d)
 
     def test_la_racine_d_un_disque_est_refusee(self):
@@ -141,7 +148,10 @@ class Deplacer(Base):
     def test_copie_qui_echoue_rien_ne_change_et_aucun_reste(self):
         source, parent = self.dossier("projet"), self.dossier("ailleurs", ())
         cfg = cfg_avec(self.dossier("principal"), source)
-        with mock.patch.object(workspaces.os, "rename", side_effect=OSError("autre disque")), mock.patch.object(workspaces.shutil, "copytree", side_effect=OSError("disque plein")):
+        with (
+            mock.patch.object(workspaces.os, "rename", side_effect=OSError("autre disque")),
+            mock.patch.object(workspaces.shutil, "copytree", side_effect=OSError("disque plein")),
+        ):
             with self.assertRaisesRegex(workspaces.WorkError, "rien n'a changé.*disque plein"):
                 workspaces.move(cfg, "d1", str(parent))
         self.assertTrue((source / "a.txt").is_file(), "l'original n'a pas bougé")
@@ -154,7 +164,11 @@ class Deplacer(Base):
 
         def rmtree_qui_bloque(chemin, onerror=None, **kw):
             onerror(os.remove, str(Path(chemin) / "a.txt"), None)
-        with mock.patch.object(workspaces.os, "rename", side_effect=OSError("autre disque")), mock.patch.object(workspaces.shutil, "rmtree", side_effect=rmtree_qui_bloque):
+
+        with (
+            mock.patch.object(workspaces.os, "rename", side_effect=OSError("autre disque")),
+            mock.patch.object(workspaces.shutil, "rmtree", side_effect=rmtree_qui_bloque),
+        ):
             t, restes = workspaces.move(cfg, "d1", str(parent))
         self.assertEqual(restes, [str(source / "a.txt")], "dit où est resté ce qu'on n'a pas pu enlever")
         self.assertEqual(t["chemin"], str(parent / "projet"), "la copie est complète : on travaille dessus")
@@ -184,7 +198,9 @@ class Navigateur(Base):
         self.dossier("A", ())
         (self.tmp / "fichier.txt").write_text("x")
         r = workspace_manager.list_folders(str(self.tmp))
-        self.assertEqual([d["nom"] for d in r["dossiers"]], ["A", "b"], "pas de fichiers ; ordre sans tenir compte des majuscules")
+        self.assertEqual(
+            [d["nom"] for d in r["dossiers"]], ["A", "b"], "pas de fichiers ; ordre sans tenir compte des majuscules"
+        )
         self.assertEqual(r["chemin"], str(self.tmp))
         self.assertEqual(r["parent"], str(self.tmp.parent))
         self.assertTrue(all(os.path.isabs(d["chemin"]) for d in r["dossiers"]))
@@ -207,7 +223,7 @@ class Navigateur(Base):
 
     def test_beaucoup_de_dossiers_sont_tronques(self):
         for i in range(5):
-            self.dossier("d{}".format(i), ())
+            self.dossier(f"d{i}", ())
         with mock.patch.object(workspace_manager, "MAX_FOLDERS", 3):
             r = workspace_manager.list_folders(str(self.tmp))
         self.assertEqual((len(r["dossiers"]), r["tronque"]), (3, True))

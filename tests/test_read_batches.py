@@ -1,4 +1,5 @@
 """Read-only batches (plan step 5, item 4): the calls of one step that only read run together; everything else stays sequential, and the order is kept."""
+
 import os
 import tempfile
 import threading
@@ -9,7 +10,13 @@ from pathlib import Path
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-read-batches-"))
-for key, value in {"LUTIN_RACINE": str(_TEMP / "project"), "LUTIN_DONNEES": str(_TEMP / "donnees"), "LUTIN_MEMOIRE": str(_TEMP / "memoire"), "LUTIN_SANS_DEMARRAGE": "1", "LUTIN_SANS_GARDE": "1"}.items():
+for key, value in {
+    "LUTIN_RACINE": str(_TEMP / "project"),
+    "LUTIN_DONNEES": str(_TEMP / "donnees"),
+    "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
+    "LUTIN_SANS_DEMARRAGE": "1",
+    "LUTIN_SANS_GARDE": "1",
+}.items():
     os.environ[key] = value
 for folder in ("project", "donnees", "memoire"):
     (_TEMP / folder).mkdir()
@@ -55,9 +62,18 @@ class Batches(unittest.TestCase):
         self.assertGreaterEqual(most[0], 2)
 
     def test_a_write_or_a_command_is_never_run_ahead_and_cuts_the_batch(self):
-        calls = [call("lire", chemin="a"), call("ecrire", chemin="x"), call("lire", chemin="b"), call("lire", chemin="c"), call("executer", commande="x"), call("lire", chemin="d")]
+        calls = [
+            call("lire", chemin="a"),
+            call("ecrire", chemin="x"),
+            call("lire", chemin="b"),
+            call("lire", chemin="c"),
+            call("executer", commande="x"),
+            call("lire", chemin="d"),
+        ]
         futures, _, done = self.run_batches(calls)
-        self.assertEqual(sorted(futures), [2, 3], "only the two reads that follow each other; a read alone gains nothing")
+        self.assertEqual(
+            sorted(futures), [2, 3], "only the two reads that follow each other; a read alone gains nothing"
+        )
         for future in futures.values():
             future.result()
         self.assertEqual(sorted(done), ["lire", "lire"])
@@ -67,7 +83,11 @@ class Batches(unittest.TestCase):
     def test_what_is_not_a_plain_local_read_is_never_batched(self):
         for name in ("web_lire", "web_chercher", "rappeler", "memoriser", "taches", "apercu_page", "comfy_modeles"):
             self.assertEqual(self.run_batches([call(name), call(name)])[0], {}, name)
-        self.assertEqual(self.run_batches([call("lire"), call("lire")], allowed={"chercher"})[0], {}, "a tool the mode does not allow is not run ahead")
+        self.assertEqual(
+            self.run_batches([call("lire"), call("lire")], allowed={"chercher"})[0],
+            {},
+            "a tool the mode does not allow is not run ahead",
+        )
         self.assertEqual(self.run_batches([])[0], {})
         self.assertEqual(self.run_batches([call("lire")])[0], {})
 

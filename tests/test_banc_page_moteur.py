@@ -1,4 +1,5 @@
 """Les boutons du banc de la page (« Tester mon PC », « Comparer ») mesurent le moteur CHOISI, pas toujours Ollama : avec llama.cpp ou un serveur compatible OpenAI, la mesure passe par l'adaptateur du banc."""
+
 import os
 import tempfile
 import unittest
@@ -7,8 +8,15 @@ from pathlib import Path
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-bancpage-"))
-for cle, valeur in {"LUTIN_RACINE": str(_TEMP / "projet"), "LUTIN_DONNEES": str(_TEMP / "donnees"), "LUTIN_MEMOIRE": str(_TEMP / "memoire"), "LUTIN_BENCH": str(_TEMP / "bench.json"),
-                    "LUTIN_SANS_DEMARRAGE": "1", "LUTIN_SANS_GARDE": "1", "OLLAMA_URL": "http://127.0.0.1:9"}.items():
+for cle, valeur in {
+    "LUTIN_RACINE": str(_TEMP / "projet"),
+    "LUTIN_DONNEES": str(_TEMP / "donnees"),
+    "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
+    "LUTIN_BENCH": str(_TEMP / "bench.json"),
+    "LUTIN_SANS_DEMARRAGE": "1",
+    "LUTIN_SANS_GARDE": "1",
+    "OLLAMA_URL": "http://127.0.0.1:9",
+}.items():
     os.environ.setdefault(cle, valeur)
 for d in ("projet", "donnees", "memoire"):
     (_TEMP / d).mkdir(exist_ok=True)
@@ -19,6 +27,7 @@ from lutin import bench, agent  # noqa: E402
 
 class MoteurFictif:
     """Un moteur qui n'est pas Ollama : il répond au format d'Ollama (c'est le rôle de son adaptateur de traduire)."""
+
     id = "fictif"
     nom = "Moteur fictif"
 
@@ -30,7 +39,13 @@ class MoteurFictif:
 
     def chat(self, corps, delai=60):
         self.demandes.append(corps)
-        return {"message": {"role": "assistant", "content": "texte"}, "eval_count": 100, "eval_duration": 2 * 10 ** 9, "load_duration": 10 ** 9, "done": True}
+        return {
+            "message": {"role": "assistant", "content": "texte"},
+            "eval_count": 100,
+            "eval_duration": 2 * 10**9,
+            "load_duration": 10**9,
+            "done": True,
+        }
 
 
 class BancDeLaPage(unittest.TestCase):

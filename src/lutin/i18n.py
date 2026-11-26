@@ -4,6 +4,7 @@ La langue se choisit (par ordre de priorité) : variable LUTIN_LANGUE, réglage 
 anglais sinon). Le **français est la langue d'écriture du code** : `t("texte français")` renvoie le texte tel quel en français, sa traduction en anglais sinon (dictionnaire
 `langues/messages.en.json`). Un texte sans traduction reste en français : jamais d'erreur, mais un test (`tests/test_langue.py`) garantit que chaque `t("…")` du code est traduit.
 """
+
 import json
 import os
 import re
@@ -12,10 +13,10 @@ from pathlib import Path
 
 LANGUAGES = ("fr", "en")
 FOLDER = Path(__file__).resolve().parent / "langues"
-_lock = threading.RLock()                    # réentrant : gabarits() appelle dico()
+_lock = threading.RLock()  # réentrant : gabarits() appelle dico()
 _dictionaries = {}
 _config = {"chemin": "", "mtime": None, "valeur": None}
-_forced = {"valeur": None}                   # choix fait pendant l'installation guidée, avant que config.json soit écrit
+_forced = {"valeur": None}  # choix fait pendant l'installation guidée, avant que config.json soit écrit
 
 
 def system_language():
@@ -27,6 +28,7 @@ def system_language():
     if os.name == "nt":
         try:
             import ctypes
+
             tampon = ctypes.create_unicode_buffer(85)
             ctypes.windll.kernel32.GetUserDefaultLocaleName(tampon, 85)
             return "fr" if tampon.value.lower().startswith("fr") else "en"
@@ -34,6 +36,7 @@ def system_language():
             pass
     try:
         import locale
+
         return "fr" if (locale.getlocale()[0] or "").lower().startswith("fr") else "en"
     except ValueError:
         return "en"
@@ -44,6 +47,7 @@ def _config_path():
     if chemin:
         return Path(chemin)
     from . import config
+
     return Path(config.folders()["config"]) / "config.json"
 
 
@@ -82,10 +86,13 @@ def force(valeur):
 def save_language(valeur, chemin_config=None):
     """Enregistre la langue dans config.json (« fr », « en », ou « auto » pour suivre le système). Renvoie la langue effective."""
     if valeur not in LANGUAGES + ("auto",):
-        raise ValueError("Langue inconnue : {} (fr, en ou auto).".format(valeur))
+        raise ValueError(f"Langue inconnue : {valeur} (fr, en ou auto).")
     chemin = Path(chemin_config) if chemin_config else _config_path()
     from . import config
-    config.update_file(chemin, {"langue": None if valeur == "auto" else valeur})          # sous le verrou de config.save ; jamais la seule langue à la place du fichier
+
+    config.update_file(
+        chemin, {"langue": None if valeur == "auto" else valeur}
+    )  # sous le verrou de config.save ; jamais la seule langue à la place du fichier
     with _lock:
         _config["mtime"] = None
     return language()
@@ -97,7 +104,7 @@ def dictionary(nom, code="en"):
     with _lock:
         if cle not in _dictionaries:
             try:
-                d = json.loads((FOLDER / "{}.{}.json".format(nom, code)).read_text(encoding="utf-8"))
+                d = json.loads((FOLDER / f"{nom}.{code}.json").read_text(encoding="utf-8"))
             except (OSError, ValueError):
                 d = {}
             _dictionaries[cle] = d if isinstance(d, dict) else {}
@@ -122,14 +129,23 @@ def templates():
             for fr, en in dictionary("messages").items():
                 morceaux = re.split(r"\{[^{}]*\}", fr)
                 if len(morceaux) < 2 or len("".join(morceaux).strip()) < 6:
-                    continue                                             # pas de variable, ou trop peu de texte fixe : il reconnaîtrait n'importe quoi
-                liste.append((len("".join(morceaux)), re.compile("(.*?)".join(re.escape(m) for m in morceaux), re.S), en, tuple(morceaux)))
+                    continue  # pas de variable, ou trop peu de texte fixe : il reconnaîtrait n'importe quoi
+                liste.append(
+                    (
+                        len("".join(morceaux)),
+                        re.compile("(.*?)".join(re.escape(m) for m in morceaux), re.S),
+                        en,
+                        tuple(morceaux),
+                    )
+                )
             liste.sort(key=lambda x: -x[0])
             _templates["liste"] = liste
         return _templates["liste"]
 
 
-TEMPLATE_MAX_LENGTH = 2000                  # au-delà, ce n'est plus un message de l'application (et les expressions à trous deviendraient lentes)
+TEMPLATE_MAX_LENGTH = (
+    2000  # au-delà, ce n'est plus un message de l'application (et les expressions à trous deviendraient lentes)
+)
 
 
 def _possible(texte, morceaux):
@@ -162,7 +178,9 @@ def translate(texte):
         m = regex.fullmatch(texte)
         if m:
             try:
-                return re.sub(r"\{[^{}]*\}", "{}", en).format(*(translate(g) for g in m.groups()))          # les groupes sont déjà du texte : les formats numériques (:g, :.1f) ne s'appliquent plus
+                return re.sub(r"\{[^{}]*\}", "{}", en).format(
+                    *(translate(g) for g in m.groups())
+                )  # les groupes sont déjà du texte : les formats numériques (:g, :.1f) ne s'appliquent plus
             except (IndexError, ValueError, KeyError):
                 return texte
     return texte

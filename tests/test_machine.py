@@ -7,8 +7,10 @@ from lutin.hardware import Disk, Gpu, Profile
 NVIDIA_4090 = "NVIDIA GeForce RTX 4090, 24564, 23012\n"
 NVIDIA_DEUX = "NVIDIA GeForce RTX 3060, 12288, 11000\nNVIDIA GeForce GTX 1050 Ti, 4096, 3900\n"
 # Portable hybride : l'écran est sur la puce Intel, le calcul sur la NVIDIA ; AdapterRAM plafonné à 4 Go (4293918720 = 4 Go - 1 Mo) côté WMI
-WIN_AMD_16GO = ('{"registre":[{"nom":"AMD Radeon RX 7800 XT","octets":[0,0,0,0,4,0,0,0]}],'
-                '"wmi":[{"nom":"AMD Radeon RX 7800 XT","adapter":4293918720},{"nom":"Microsoft Basic Render Driver","adapter":0}]}')
+WIN_AMD_16GO = (
+    '{"registre":[{"nom":"AMD Radeon RX 7800 XT","octets":[0,0,0,0,4,0,0,0]}],'
+    '"wmi":[{"nom":"AMD Radeon RX 7800 XT","adapter":4293918720},{"nom":"Microsoft Basic Render Driver","adapter":0}]}'
+)
 WIN_SANS_REGISTRE = '{"registre":null,"wmi":{"nom":"Intel(R) UHD Graphics 770","adapter":1073741824}}'
 MEMINFO = "MemTotal:       32768000 kB\nMemFree:         1000000 kB\nMemAvailable:   20000000 kB\n"
 
@@ -17,7 +19,9 @@ class Detection(unittest.TestCase):
     def test_nvidia_smi_une_carte(self):
         g = hardware.parse_nvidia_smi(NVIDIA_4090)
         self.assertEqual(len(g), 1)
-        self.assertEqual((g[0].nom, g[0].fabricant, g[0].vram_go, g[0].libre_go), ("NVIDIA GeForce RTX 4090", "nvidia", 24.0, 22.5))
+        self.assertEqual(
+            (g[0].nom, g[0].fabricant, g[0].vram_go, g[0].libre_go), ("NVIDIA GeForce RTX 4090", "nvidia", 24.0, 22.5)
+        )
 
     def test_nvidia_smi_deux_cartes_et_nom_avec_virgule(self):
         self.assertEqual([g.vram_go for g in hardware.parse_nvidia_smi(NVIDIA_DEUX)], [12.0, 4.0])
@@ -51,28 +55,34 @@ class Detection(unittest.TestCase):
     def test_limite_de_memoire_d_un_conteneur_cgroup_v2_et_v1(self):
         import tempfile
         from pathlib import Path
+
         with tempfile.TemporaryDirectory() as d:
             racine = Path(d)
             self.assertEqual(hardware.container_limit(str(racine)), (0.0, 0.0), "pas de fichiers : pas de limite")
             (racine / "memory.max").write_text("max\n")
             self.assertEqual(hardware.container_limit(str(racine)), (0.0, 0.0), "« max » : illimité")
-            (racine / "memory.max").write_text(str(10 * 1024 ** 3) + "\n")
-            (racine / "memory.current").write_text(str(3 * 1024 ** 3) + "\n")
-            self.assertEqual(hardware.container_limit(str(racine)), (10.0, 3.0), "cgroup v2 : 10 Go de limite, 3 Go utilisés")
+            (racine / "memory.max").write_text(str(10 * 1024**3) + "\n")
+            (racine / "memory.current").write_text(str(3 * 1024**3) + "\n")
+            self.assertEqual(
+                hardware.container_limit(str(racine)), (10.0, 3.0), "cgroup v2 : 10 Go de limite, 3 Go utilisés"
+            )
         with tempfile.TemporaryDirectory() as d:
             racine = Path(d)
             (racine / "memory").mkdir()
             (racine / "memory" / "memory.limit_in_bytes").write_text("9223372036854771712\n")
             (racine / "memory" / "memory.usage_in_bytes").write_text("1\n")
-            self.assertEqual(hardware.container_limit(str(racine)), (0.0, 0.0), "cgroup v1 sans limite : un nombre énorme")
-            (racine / "memory" / "memory.limit_in_bytes").write_text(str(8 * 1024 ** 3))
-            (racine / "memory" / "memory.usage_in_bytes").write_text(str(2 * 1024 ** 3))
+            self.assertEqual(
+                hardware.container_limit(str(racine)), (0.0, 0.0), "cgroup v1 sans limite : un nombre énorme"
+            )
+            (racine / "memory" / "memory.limit_in_bytes").write_text(str(8 * 1024**3))
+            (racine / "memory" / "memory.usage_in_bytes").write_text(str(2 * 1024**3))
             self.assertEqual(hardware.container_limit(str(racine)), (8.0, 2.0))
 
     def test_la_limite_de_processeurs_d_un_conteneur_compte(self):
         import os
         import tempfile
         from pathlib import Path
+
         cpus = os.cpu_count() or 1
         with tempfile.TemporaryDirectory() as d:
             racine = Path(d)
@@ -94,6 +104,7 @@ class Detection(unittest.TestCase):
 
     def test_le_budget_peut_etre_impose_pour_un_serveur_partage(self):
         import os
+
         p = Profile(ram_go=32.0, ram_libre_go=10.0)
         vrai = os.environ.get("LUTIN_BUDGET_GO")
         try:
@@ -118,12 +129,13 @@ class Detection(unittest.TestCase):
     def test_sysfs_amd(self):
         import tempfile
         from pathlib import Path
+
         with tempfile.TemporaryDirectory() as t:
             carte = Path(t) / "card0" / "device"
             carte.mkdir(parents=True)
             (carte / "vendor").write_text("0x1002\n")
-            (carte / "mem_info_vram_total").write_text(str(16 * 1024 ** 3))
-            (Path(t) / "card0-HDMI-A-1").mkdir()          # connecteur : ignoré
+            (carte / "mem_info_vram_total").write_text(str(16 * 1024**3))
+            (Path(t) / "card0-HDMI-A-1").mkdir()  # connecteur : ignoré
             g = hardware.read_gpus_linux(t)
             self.assertEqual([(x.fabricant, x.vram_go) for x in g], [("amd", 16.0)])
             self.assertEqual(hardware.read_gpus_linux(str(Path(t) / "absent")), [])
@@ -136,15 +148,22 @@ class Detection(unittest.TestCase):
 
 
 def profil(vram=None, ram=32.0, fabricant="nvidia", ram_libre=20.0):
-    return Profile(systeme="windows", ram_go=ram, ram_libre_go=ram_libre, gpus=[Gpu("Carte", fabricant, vram)] if vram is not None else [],
-                  disques=[Disk("C:\\", 100, 500)])
+    return Profile(
+        systeme="windows",
+        ram_go=ram,
+        ram_libre_go=ram_libre,
+        gpus=[Gpu("Carte", fabricant, vram)] if vram is not None else [],
+        disques=[Disk("C:\\", 100, 500)],
+    )
 
 
 class CarteDeclaree(unittest.TestCase):
     def test_formats(self):
         a = hardware.parse_declared_gpu
         self.assertEqual([(g.nom, g.fabricant, g.vram_go) for g in a("24")], [("Carte déclarée", "nvidia", 24.0)])
-        self.assertEqual([(g.nom, g.fabricant, g.vram_go) for g in a("NVIDIA RTX 4090=24")], [("NVIDIA RTX 4090", "nvidia", 24.0)])
+        self.assertEqual(
+            [(g.nom, g.fabricant, g.vram_go) for g in a("NVIDIA RTX 4090=24")], [("NVIDIA RTX 4090", "nvidia", 24.0)]
+        )
         self.assertEqual([(g.fabricant, g.vram_go) for g in a("Radeon RX 7900 XTX=20")], [("amd", 20.0)])
         self.assertEqual([(g.fabricant, g.vram_go) for g in a("Ma carte=12:intel")], [("intel", 12.0)])
         self.assertEqual([g.vram_go for g in a("Ma carte=11,5")], [11.5])
@@ -156,6 +175,7 @@ class CarteDeclaree(unittest.TestCase):
     def test_la_declaration_remplace_la_detection(self):
         import os
         from unittest import mock
+
         with mock.patch.dict(os.environ, {"LUTIN_GPU": "NVIDIA RTX 3060=12"}):
             p = hardware.detect(lanceur=lambda *a, **k: NVIDIA_4090 if "nvidia-smi" in str(a) else "")
         self.assertEqual([(g.nom, g.vram_go) for g in p.gpus], [("NVIDIA RTX 3060", 12.0)])
@@ -164,7 +184,17 @@ class CarteDeclaree(unittest.TestCase):
 
 class Budget(unittest.TestCase):
     def test_classes(self):
-        attendu = {None: "sans_gpu", 2: "sans_gpu", 6: "petite", 8: "petite", 12: "moyenne", 16: "moyenne", 24: "grande", 32: "grande", 48: "tres_grande"}
+        attendu = {
+            None: "sans_gpu",
+            2: "sans_gpu",
+            6: "petite",
+            8: "petite",
+            12: "moyenne",
+            16: "moyenne",
+            24: "grande",
+            32: "grande",
+            48: "tres_grande",
+        }
         for vram, classe in attendu.items():
             self.assertEqual(profil(vram).classe(), classe, "VRAM " + str(vram))
 

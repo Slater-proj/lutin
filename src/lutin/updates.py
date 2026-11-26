@@ -3,6 +3,7 @@
 Règles : jamais bloquant (thread), au plus une fois par 24 h, silencieux hors ligne, ne télécharge JAMAIS de modèle tout seul : il PROPOSE. La nouvelle version de Lutin lui-même est annoncée de la même façon (verifier_lutin).
 Seules données envoyées : des requêtes GET anonymes (le catalogue, et le registre d'Ollama pour comparer des empreintes). Désactivable (réglage `verifier_maj`).
 """
+
 import hashlib
 import json
 import os
@@ -17,7 +18,7 @@ from . import model_catalog as cat
 from . import offline, model_selection
 from .i18n import t as _t
 
-DEFAULT_CATALOGUE_URL = "https://raw.githubusercontent.com/Slater-proj/lutin/main/src/lutin/data/modeles.json"          # le catalogue de la branche principale ; `catalogue_url` dans la configuration le remplace ("" = pas de catalogue en ligne)
+DEFAULT_CATALOGUE_URL = "https://raw.githubusercontent.com/Slater-proj/lutin/main/src/lutin/data/modeles.json"  # le catalogue de la branche principale ; `catalogue_url` dans la configuration le remplace ("" = pas de catalogue en ligne)
 REPO = "Slater-proj/lutin"
 REGISTRY = "https://registry.ollama.ai/v2"
 INTERVAL_S = 24 * 3600
@@ -31,11 +32,18 @@ def http_get(url, entetes=None, delai=10, ouvrir=urllib.request.urlopen, taille_
         raise OSError(_t("adresse non sécurisée refusée"))
     offline.guard(url)
     from . import github as _github
-    req = urllib.request.Request(url, headers=dict(_github.headers_for(url), **dict(entetes or {}), **{"User-Agent": "lutin"}))          # le compte GitHub (facultatif) lève la limite de requêtes ; il ne part que vers api.github.com
+
+    req = urllib.request.Request(
+        url, headers=dict(_github.headers_for(url), **dict(entetes or {}), **{"User-Agent": "lutin"})
+    )  # le compte GitHub (facultatif) lève la limite de requêtes ; il ne part que vers api.github.com
     try:
         with ouvrir(req, timeout=delai) as r:
             corps = r.read((taille_max or MAX_SIZE) + 1)
-            return r.status, dict({k.lower(): v for k, v in r.headers.items()}, **{"x-lutin-url-finale": r.geturl()}), corps          # l'adresse après redirections : la page des publications y met le numéro de version
+            return (
+                r.status,
+                dict({k.lower(): v for k, v in r.headers.items()}, **{"x-lutin-url-finale": r.geturl()}),
+                corps,
+            )  # l'adresse après redirections : la page des publications y met le numéro de version
     except urllib.error.HTTPError as e:
         return e.code, {k.lower(): v for k, v in (e.headers or {}).items()}, b""
 
@@ -43,6 +51,7 @@ def http_get(url, entetes=None, delai=10, ouvrir=urllib.request.urlopen, taille_
 def followup_error(cause):
     """La fin d'un message « impossible de lire sur GitHub » : le conseil du compte GitHub si la cause est la limite de requêtes, sinon patienter."""
     from . import github as _github
+
     return _github.error_followup(cause)
 
 
@@ -57,7 +66,7 @@ def registry_digest(modele, http=http_get):
     """Empreinte (hexadécimale) du manifeste du modèle dans le registre, ou None (modèle inconnu, hors ligne)."""
     espace, nom, tag = split_model_name(modele)
     try:
-        statut, entetes, corps = http("{}/{}/{}/manifests/{}".format(REGISTRY, espace, nom, tag), {"Accept": ACCEPT_MANIFEST})
+        statut, entetes, corps = http(f"{REGISTRY}/{espace}/{nom}/manifests/{tag}", {"Accept": ACCEPT_MANIFEST})
     except OSError:
         return None
     if statut != 200:
@@ -73,7 +82,14 @@ def available_updates(installes, http=http_get):
         local = (info.get("digest") or "").split(":", 1)[-1]
         distant = registry_digest(nom, http)
         if local and distant and local != distant:
-            sortie.append({"cle": "maj:" + nom, "type": "maj", "modele": nom, "raison": _t("Une version plus récente de ce modèle est disponible.")})
+            sortie.append(
+                {
+                    "cle": "maj:" + nom,
+                    "type": "maj",
+                    "modele": nom,
+                    "raison": _t("Une version plus récente de ce modèle est disponible."),
+                }
+            )
     return sortie
 
 
@@ -87,8 +103,18 @@ def obsolete(catalogue, installes, ignores=()):
         cle = "obsolete:" + nom
         if not nouveau or nouveau not in installes or cle in ignores:
             continue
-        sortie.append({"cle": cle, "type": "obsolete", "modele": nom, "remplace_par": nouveau, "go": vieux.get("go", 0),
-                       "raison": _t("{} est remplacé par {}, déjà installé : tu peux supprimer l'ancien pour libérer de la place.").format(nom, nouveau)})
+        sortie.append(
+            {
+                "cle": cle,
+                "type": "obsolete",
+                "modele": nom,
+                "remplace_par": nouveau,
+                "go": vieux.get("go", 0),
+                "raison": _t(
+                    "{} est remplacé par {}, déjà installé : tu peux supprimer l'ancien pour libérer de la place."
+                ).format(nom, nouveau),
+            }
+        )
     return sortie
 
 
@@ -113,13 +139,26 @@ def news(profil, catalogue, choisis, installes, ignores=()):
         elif model_selection.best_context(vieux, budget, model_selection.ram_for_experts(profil)) is None:
             raison = _t("Le modèle installé ne tient plus dans la mémoire disponible.")
         elif nouveau.modele["notes"].get(role, 0) >= vieux["notes"].get(role, 0) + 1:
-            raison = _t("Mieux noté pour ce rôle ({} contre {}).").format(nouveau.modele["notes"][role], vieux["notes"].get(role, 0))
+            raison = _t("Mieux noté pour ce rôle ({} contre {}).").format(
+                nouveau.modele["notes"][role], vieux["notes"].get(role, 0)
+            )
         if not raison:
             continue
-        cle = "nouveau:{}:{}".format(role, nouveau.id)
+        cle = f"nouveau:{role}:{nouveau.id}"
         if cle in ignores:
             continue
-        sortie.append({"cle": cle, "type": "nouveau", "role": role, "modele": nouveau.id, "ancien": ancien, "phrase": nouveau.modele["phrase"], "go": nouveau.modele["go"], "raison": raison})
+        sortie.append(
+            {
+                "cle": cle,
+                "type": "nouveau",
+                "role": role,
+                "modele": nouveau.id,
+                "ancien": ancien,
+                "phrase": nouveau.modele["phrase"],
+                "go": nouveau.modele["go"],
+                "raison": raison,
+            }
+        )
     return sortie
 
 
@@ -143,7 +182,7 @@ def download_catalogue(url, cache, http=http_get):
     try:
         cat.validate(json.loads(corps.decode("utf-8")))
     except (ValueError, cat.CatalogError):
-        return "echec"                                       # un catalogue invalide n'est jamais appliqué
+        return "echec"  # un catalogue invalide n'est jamais appliqué
     cache.mkdir(parents=True, exist_ok=True)
     fichier.write_bytes(corps)
     if h.get("etag"):
@@ -153,7 +192,7 @@ def download_catalogue(url, cache, http=http_get):
 
 def version_from_page(depot=REPO, http=http_get):
     """La dernière version d'après la page publique des publications (github.com/…/releases/latest redirige vers …/tag/vX.Y.Z), sans passer par l'API de GitHub. Lève OSError."""
-    _, entetes, _ = http("https://github.com/{}/releases/latest".format(depot), {"Accept": "text/html"})
+    _, entetes, _ = http(f"https://github.com/{depot}/releases/latest", {"Accept": "text/html"})
     m = re.search(r"/releases/tag/v?(\d+\.\d+\.\d+[^/?#]*)$", entetes.get("x-lutin-url-finale", ""))
     return m.group(1) if m else None
 
@@ -165,22 +204,31 @@ def release_from_page(depot, etiquette="", http=http_get):
     """Une publication GitHub reconstruite depuis les pages PUBLIQUES de github.com, sans l'API : {tag_name, assets: [{name, browser_download_url}]} (tailles et empreintes inconnues).
     L'API de GitHub limite à 60 requêtes par heure et par adresse (HTTP 403 ensuite : un réseau partagé, une installation répétée) ; ces pages n'ont pas cette limite. Lève OSError ou ValueError."""
     if not etiquette:
-        _, entetes, _ = http("https://github.com/{}/releases/latest".format(depot), {"Accept": "text/html"})
+        _, entetes, _ = http(f"https://github.com/{depot}/releases/latest", {"Accept": "text/html"})
         m = RE_LABEL.search(entetes.get("x-lutin-url-finale", ""))
         if not m:
             raise ValueError(_t("Aucune publication trouvée."))
         etiquette = urllib.parse.unquote(m.group(1))
     jeton = urllib.parse.quote(etiquette, safe="")
-    statut, _, corps = http("https://github.com/{}/releases/expanded_assets/{}".format(depot, jeton), {"Accept": "text/html"})
+    statut, _, corps = http(f"https://github.com/{depot}/releases/expanded_assets/{jeton}", {"Accept": "text/html"})
     if statut != 200:
-        raise ValueError("github.com : HTTP {}".format(statut))
+        raise ValueError(f"github.com : HTTP {statut}")
     page = corps.decode("utf-8", "replace")
     noms = []
-    for brut in re.findall(r'href="/{}/releases/download/{}/([^"?#]+)"'.format(re.escape(depot), re.escape(jeton)), page):
+    for brut in re.findall(rf'href="/{re.escape(depot)}/releases/download/{re.escape(jeton)}/([^"?#]+)"', page):
         nom = urllib.parse.unquote(brut)
         if nom not in noms:
             noms.append(nom)
-    return {"tag_name": etiquette, "assets": [{"name": n, "browser_download_url": "https://github.com/{}/releases/download/{}/{}".format(depot, jeton, urllib.parse.quote(n))} for n in noms]}
+    return {
+        "tag_name": etiquette,
+        "assets": [
+            {
+                "name": n,
+                "browser_download_url": f"https://github.com/{depot}/releases/download/{jeton}/{urllib.parse.quote(n)}",
+            }
+            for n in noms
+        ],
+    }
 
 
 def releases_from_page(depot, motif=r".+", nombre=4, etiquette="", http=http_get):
@@ -189,9 +237,9 @@ def releases_from_page(depot, motif=r".+", nombre=4, etiquette="", http=http_get
     if etiquette:
         etiquettes = [etiquette]
     else:
-        statut, _, corps = http("https://github.com/{}/releases.atom".format(depot), {"Accept": "application/atom+xml"})
+        statut, _, corps = http(f"https://github.com/{depot}/releases.atom", {"Accept": "application/atom+xml"})
         if statut != 200:
-            raise ValueError("github.com : HTTP {}".format(statut))
+            raise ValueError(f"github.com : HTTP {statut}")
         etiquettes = []
         for brute in re.findall(r"/releases/tag/([^\"<]+)", corps.decode("utf-8", "replace")):
             e = urllib.parse.unquote(brute)
@@ -214,27 +262,37 @@ def latest_release_detail(depot=REPO, http=http_get):
     la page publique des publications. Sans réponse : (None, None, texte de l'erreur)."""
     erreur = ""
     try:
-        statut, _, corps = http("https://api.github.com/repos/{}/releases/latest".format(depot), {"Accept": "application/vnd.github+json"})
+        statut, _, corps = http(
+            f"https://api.github.com/repos/{depot}/releases/latest", {"Accept": "application/vnd.github+json"}
+        )
         if statut == 200:
             d = json.loads(corps.decode("utf-8"))
-            roue = next((a.get("browser_download_url") for a in d.get("assets", []) if str(a.get("name", "")).endswith(".whl")), None)
+            roue = next(
+                (a.get("browser_download_url") for a in d.get("assets", []) if str(a.get("name", "")).endswith(".whl")),
+                None,
+            )
             version = str(d.get("tag_name", "")).lstrip("v") or None
             if version:
                 return version, roue, ""
             erreur = _t("aucune publication trouvée")
         else:
-            erreur = "api.github.com : HTTP {}".format(statut)
+            erreur = f"api.github.com : HTTP {statut}"
             if statut in (403, 429):
                 from . import github as _github
+
                 erreur += " — " + _github.advice()
     except (OSError, ValueError) as e:
-        erreur = "api.github.com : {}".format(e)
+        erreur = f"api.github.com : {e}"
     try:
         version = version_from_page(depot, http)
         if version:
-            return version, "https://github.com/{0}/releases/download/v{1}/lutin-{1}-py3-none-any.whl".format(depot, version), ""
+            return (
+                version,
+                f"https://github.com/{depot}/releases/download/v{version}/lutin-{version}-py3-none-any.whl",
+                "",
+            )
     except OSError as e:
-        erreur = "{} ; github.com : {}".format(erreur, e)
+        erreur = f"{erreur} ; github.com : {e}"
     return None, None, erreur
 
 
@@ -249,7 +307,11 @@ class VerificationError(ValueError):
 
 
 MAX_SIZE_WHEEL = 60_000_000
-PAUSES = (2, 5, 12)          # secondes entre les essais quand GitHub est momentanément indisponible (504, 502, 503, 429, coupure) : 4 essais en tout
+PAUSES = (
+    2,
+    5,
+    12,
+)  # secondes entre les essais quand GitHub est momentanément indisponible (504, 502, 503, 429, coupure) : 4 essais en tout
 
 
 def _transient_failure(statut):
@@ -269,6 +331,8 @@ def _with_retries(action, pauses=PAUSES, dormir=None):
             if not _transient_failure(statut) or pause is None:
                 return statut, entetes, corps
         (dormir or time.sleep)(pause)
+
+
 RE_NAME_WHEEL = re.compile(r"^lutin-[0-9A-Za-z.+_-]+-py3-none-any\.whl$")
 
 
@@ -281,7 +345,16 @@ def expected_digest(texte, nom_fichier):
     return None
 
 
-def download_verified_wheel(url_roue, dossier, http=http_get, ouvrir=urllib.request.urlopen, nom_valide=RE_NAME_WHEEL, exiger_sommes=False, prefixe="https://", pauses=PAUSES):
+def download_verified_wheel(
+    url_roue,
+    dossier,
+    http=http_get,
+    ouvrir=urllib.request.urlopen,
+    nom_valide=RE_NAME_WHEEL,
+    exiger_sommes=False,
+    prefixe="https://",
+    pauses=PAUSES,
+):
     """Télécharge la roue dans `dossier`, calcule sa somme SHA-256 pendant la lecture et la compare au SHA256SUMS.txt publié à côté. Renvoie (chemin, verifie).
     `verifie` est faux seulement quand la publication n'a pas de SHA256SUMS.txt (anciennes versions) : l'appelant le dit. Une somme qui ne correspond pas, un fichier absent de la liste ou une roue trop grosse lèvent ErreurVerification ;
     le réseau absent lève OSError. L'installation se fait ensuite depuis CE fichier : aucun octet non vérifié n'est installé."""
@@ -289,15 +362,23 @@ def download_verified_wheel(url_roue, dossier, http=http_get, ouvrir=urllib.requ
     if not str(url_roue).startswith(prefixe) or not nom_valide.match(nom):
         raise VerificationError(_t("Adresse de roue inattendue : {}").format(str(url_roue)[:120]))
     adresse_sommes = str(url_roue).rsplit("/", 1)[0] + "/SHA256SUMS.txt"
-    statut, _, corps = _with_retries(lambda: http(adresse_sommes, delai=20), pauses)          # GitHub a parfois un 504 d'une minute : on patiente avant de renoncer
+    statut, _, corps = _with_retries(
+        lambda: http(adresse_sommes, delai=20), pauses
+    )  # GitHub a parfois un 504 d'une minute : on patiente avant de renoncer
     attendue = None
     if statut == 200:
         attendue = expected_digest(corps.decode("utf-8", "replace"), nom)
         if attendue is None:
             raise VerificationError(_t("{} ne figure pas dans SHA256SUMS.txt : mise à jour refusée.").format(nom))
-    elif statut != 404 or exiger_sommes:          # `exiger_sommes` : pour un programme d'un tiers, pas de somme publiée = pas de téléchargement
+    elif (
+        statut != 404 or exiger_sommes
+    ):  # `exiger_sommes` : pour un programme d'un tiers, pas de somme publiée = pas de téléchargement
         if _transient_failure(statut):
-            raise VerificationError(_t("GitHub est momentanément indisponible (HTTP {}) : la somme de contrôle de la mise à jour n'a pas pu être lue après plusieurs essais. Rien n'a été installé ; réessaie dans quelques minutes.").format(statut))
+            raise VerificationError(
+                _t(
+                    "GitHub est momentanément indisponible (HTTP {}) : la somme de contrôle de la mise à jour n'a pas pu être lue après plusieurs essais. Rien n'a été installé ; réessaie dans quelques minutes."
+                ).format(statut)
+            )
         raise VerificationError(_t("SHA256SUMS.txt illisible (HTTP {}) : mise à jour refusée.").format(statut))
     offline.guard(url_roue)
     requete = urllib.request.Request(url_roue, headers={"User-Agent": "lutin"})
@@ -317,7 +398,10 @@ def download_verified_wheel(url_roue, dossier, http=http_get, ouvrir=urllib.requ
                 sortie.write(bloc)
         return h
 
-    for pause in (*pauses, None):          # une coupure en cours de téléchargement : on recommence au début (le fichier est vérifié en entier)
+    for pause in (
+        *pauses,
+        None,
+    ):  # une coupure en cours de téléchargement : on recommence au début (le fichier est vérifié en entier)
         try:
             h = lire()
             break
@@ -327,7 +411,9 @@ def download_verified_wheel(url_roue, dossier, http=http_get, ouvrir=urllib.requ
             time.sleep(pause)
     if attendue and h.hexdigest() != attendue:
         chemin.unlink(missing_ok=True)
-        raise VerificationError(_t("La somme SHA-256 de {} ne correspond pas à celle de la publication : mise à jour refusée.").format(nom))
+        raise VerificationError(
+            _t("La somme SHA-256 de {} ne correspond pas à celle de la publication : mise à jour refusée.").format(nom)
+        )
     return chemin, bool(attendue)
 
 
@@ -336,7 +422,7 @@ def wheel_of_version(version, depot=REPO):
     v = str(version or "").strip().lstrip("v")
     if not re.fullmatch(r"\d{1,3}\.\d{1,3}\.\d{1,3}", v):
         raise ValueError(_t("Numéro de version invalide (exemple : 0.22.0)."))
-    return v, "https://github.com/{0}/releases/download/v{1}/lutin-{1}-py3-none-any.whl".format(depot, v)
+    return v, f"https://github.com/{depot}/releases/download/v{v}/lutin-{v}-py3-none-any.whl"
 
 
 def numbers(version):
@@ -352,7 +438,11 @@ def newer(distante, locale):
 
 def update_command():
     """La commande à donner pour se mettre à jour : dans un conteneur, c'est l'image qu'on remplace."""
-    return "docker compose pull && docker compose up -d" if os.path.exists("/.dockerenv") or os.environ.get("LUTIN_DOCKER") else "lutin update"
+    return (
+        "docker compose pull && docker compose up -d"
+        if os.path.exists("/.dockerenv") or os.environ.get("LUTIN_DOCKER")
+        else "lutin update"
+    )
 
 
 def version_file(dossiers):
@@ -379,7 +469,9 @@ def check_lutin(dossiers, depot=REPO, http=http_get, maintenant=time.time, force
         d.update(date=maintenant(), version=version, depot=depot)
         d.pop("erreur", None)
     else:
-        d["erreur"] = erreur            # la page la montre (« Impossible de joindre GitHub : … ») ; la date ne bouge pas : on réessaiera
+        d["erreur"] = (
+            erreur  # la page la montre (« Impossible de joindre GitHub : … ») ; la date ne bouge pas : on réessaiera
+        )
     try:
         chemin.parent.mkdir(parents=True, exist_ok=True)
         chemin.write_text(json.dumps(d, indent=1), encoding="utf-8")
@@ -394,7 +486,12 @@ def new_version(chemin, locale):
     v = str(d.get("version") or "")
     if not newer(v, locale) or v == d.get("ignoree"):
         return None
-    return {"version": v, "actuelle": locale, "page": "https://github.com/{}/releases/tag/v{}".format(d.get("depot") or REPO, v), "commande": update_command()}
+    return {
+        "version": v,
+        "actuelle": locale,
+        "page": "https://github.com/{}/releases/tag/v{}".format(d.get("depot") or REPO, v),
+        "commande": update_command(),
+    }
 
 
 def ignore_version(chemin, version):
@@ -428,7 +525,11 @@ def check(profil, cfg, dossiers, ollama, http=http_get, maintenant=time.time, fo
     resultat = {"date": maintenant(), "propositions": [], "erreurs": [], "catalogue": "absent", "portee": portee}
     hors_ligne = offline.is_active(Path(dossiers.get("config", "")) / "config.json" if dossiers.get("config") else None)
     if hors_ligne:
-        resultat["erreurs"].append(_t("mode hors ligne strict : seule la liste livrée avec Lutin est comparée, les mises à jour de modèles ne sont pas cherchées"))
+        resultat["erreurs"].append(
+            _t(
+                "mode hors ligne strict : seule la liste livrée avec Lutin est comparée, les mises à jour de modèles ne sont pas cherchées"
+            )
+        )
         portee_reseau = False
     else:
         portee_reseau = True

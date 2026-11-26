@@ -1,4 +1,5 @@
 """`lutin chat` : discuter dans le terminal, comme dans l'interface web (mêmes outils, mêmes accords, même historique)."""
+
 import sys
 
 from .client import ClientError
@@ -16,10 +17,31 @@ HELP = """Commandes :
 Pendant une réponse : Ctrl+C l'arrête (ce qui est déjà fait est gardé)."""
 
 
-MODE_ALIASES = {"polyvalent": "polyvalent", "travail": "technique", "code": "technique", "technique": "technique", "ecriture": "scenario", "écriture": "scenario", "scenario": "scenario",
-               "recherche": "recherche", "discussion": "discussion"}
-MODE_NAMES = {"polyvalent": "polyvalent", "technique": "travail", "scenario": "écriture", "recherche": "recherche", "discussion": "discussion"}
-V1_MODES = {"polyvalent": "general", "technique": "technical", "scenario": "scenario", "recherche": "research", "discussion": "chat"}          # the words of /api/v1 (api_v1.SETTING_WORDS)
+MODE_ALIASES = {
+    "polyvalent": "polyvalent",
+    "travail": "technique",
+    "code": "technique",
+    "technique": "technique",
+    "ecriture": "scenario",
+    "écriture": "scenario",
+    "scenario": "scenario",
+    "recherche": "recherche",
+    "discussion": "discussion",
+}
+MODE_NAMES = {
+    "polyvalent": "polyvalent",
+    "technique": "travail",
+    "scenario": "écriture",
+    "recherche": "recherche",
+    "discussion": "discussion",
+}
+V1_MODES = {
+    "polyvalent": "general",
+    "technique": "technical",
+    "scenario": "scenario",
+    "recherche": "research",
+    "discussion": "chat",
+}  # the words of /api/v1 (api_v1.SETTING_WORDS)
 
 
 class Terminal:
@@ -30,7 +52,7 @@ class Terminal:
         self.conversation = ""
         self.options = {"mode": "polyvalent", "reflexion": False}
         self.recentes = []
-        self.mode_sent = None          # (conversation, mode) last written to the options of the conversation
+        self.mode_sent = None  # (conversation, mode) last written to the options of the conversation
 
     def ecrire(self, texte="", fin="\n"):
         self.sortie(texte + fin)
@@ -54,9 +76,16 @@ class Terminal:
             if not self.conversation:
                 self.conversation = self.client.envoyer("/conversations", {})["id"]
             if self.mode_sent != (self.conversation, self.options["mode"]):
-                self.client.envoyer("/conversations/{}/options".format(self.conversation), {"mode": V1_MODES[self.options["mode"]]}, "PATCH")
+                self.client.envoyer(
+                    f"/conversations/{self.conversation}/options",
+                    {"mode": V1_MODES[self.options["mode"]]},
+                    "PATCH",
+                )
                 self.mode_sent = (self.conversation, self.options["mode"])
-            for e in self.client.flux("/conversations/{}/turns".format(self.conversation), {"message": message, "thinking": self.options["reflexion"]}):
+            for e in self.client.flux(
+                f"/conversations/{self.conversation}/turns",
+                {"message": message, "thinking": self.options["reflexion"]},
+            ):
                 t = e.get("type")
                 if t == "text":
                     self.ecrire(e.get("text", ""), "")
@@ -76,7 +105,7 @@ class Terminal:
         except KeyboardInterrupt:
             if self.conversation:
                 try:
-                    self.client.envoyer("/conversations/{}/stop".format(self.conversation), {})
+                    self.client.envoyer(f"/conversations/{self.conversation}/stop", {})
                 except ClientError:
                     pass
             self.ecrire("\n(arrêté)")

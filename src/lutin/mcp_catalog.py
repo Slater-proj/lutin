@@ -8,6 +8,7 @@ Règles de solidité :
 - chaque valeur saisie est contrôlée (un dossier ou un fichier qui existe, une adresse http, jamais une valeur qui commence par « - » : elle serait prise pour une option) ;
 - le connecteur est ESSAYÉ tout de suite : s'il ne répond pas, il est retiré et la raison est donnée, au lieu de laisser un connecteur cassé ;
 - seuls les outils que le serveur déclare en lecture seule sont autorisés d'emblée ; les autres restent à cocher par l'utilisateur, et le connecteur reste en lecture seule tant qu'il ne le décide pas."""
+
 import json
 import re
 import shutil
@@ -19,7 +20,10 @@ from . import external_programs
 from .i18n import t as _t
 
 FILE = Path(__file__).parent / "data" / "mcp_catalogue.json"
-PREREQUISITES = {"npx": ("node", "Node.js"), "uvx": ("uv", "uv")}          # programme qui lance le serveur -> (outil à installer, nom affiché) ; voir outils_externes
+PREREQUISITES = {
+    "npx": ("node", "Node.js"),
+    "uvx": ("uv", "uv"),
+}  # programme qui lance le serveur -> (outil à installer, nom affiché) ; voir outils_externes
 RE_ADDRESS = re.compile(r"^https?://[^\s]{3,500}$", re.I)
 MAX_FOLDERS = 10
 
@@ -63,11 +67,33 @@ def entries(chercher=shutil.which):
     for e in load():
         manque = ""
         if e["execution"] in PREREQUISITES and not program(e["execution"], chercher):
-            manque = _t("Lutin installera d'abord {} (un téléchargement d'environ 30 Mo, retirable ensuite).").format(PREREQUISITES[e["execution"]][1])
-        sortie.append({"id": e["id"], "nom": _text(e["nom"]), "description": _text(e["description"]), "categorie": e.get("categorie", ""), "execution": e["execution"],
-                       "version": e.get("version", ""), "installe": e["id"] in installes, "manque": manque, "outil": PREREQUISITES.get(e["execution"], ("", ""))[0] if manque else "",
-                       "champs": [{"cle": c["cle"], "type": c["type"], "obligatoire": bool(c.get("obligatoire")), "multiple": bool(c.get("multiple")),
-                                   "libelle": _text(c["libelle"]), "exemple": c.get("exemple", "")} for c in e.get("champs", [])]})
+            manque = _t("Lutin installera d'abord {} (un téléchargement d'environ 30 Mo, retirable ensuite).").format(
+                PREREQUISITES[e["execution"]][1]
+            )
+        sortie.append(
+            {
+                "id": e["id"],
+                "nom": _text(e["nom"]),
+                "description": _text(e["description"]),
+                "categorie": e.get("categorie", ""),
+                "execution": e["execution"],
+                "version": e.get("version", ""),
+                "installe": e["id"] in installes,
+                "manque": manque,
+                "outil": PREREQUISITES.get(e["execution"], ("", ""))[0] if manque else "",
+                "champs": [
+                    {
+                        "cle": c["cle"],
+                        "type": c["type"],
+                        "obligatoire": bool(c.get("obligatoire")),
+                        "multiple": bool(c.get("multiple")),
+                        "libelle": _text(c["libelle"]),
+                        "exemple": c.get("exemple", ""),
+                    }
+                    for c in e.get("champs", [])
+                ],
+            }
+        )
     return sortie
 
 
@@ -117,7 +143,11 @@ def build(e, saisie, chercher=shutil.which):
     if not chemin:
         raise ValueError(_t("Il faut d'abord installer {}.").format(PREREQUISITES[e["execution"]][1]))
     # npx : paquet@version ; uv : « uv tool run paquet@version » (la version exacte dans les deux cas)
-    commande = [chemin] + (["-y"] if e["execution"] == "npx" else ["tool", "run"]) + ["{}@{}".format(e["paquet"], e["version"])]
+    commande = (
+        [chemin]
+        + (["-y"] if e["execution"] == "npx" else ["tool", "run"])
+        + ["{}@{}".format(e["paquet"], e["version"])]
+    )
     for a in e.get("arguments", []):
         m = re.fullmatch(r"\{([a-z]+)\}", a)
         if m:
@@ -133,7 +163,7 @@ def install(ident, saisie, chercher=shutil.which, installer_outil=None):
     e = entry(ident)
     if any(s.get("catalogue") == ident for s in _mcp.read()["serveurs"].values()):
         raise ValueError(_t("Ce connecteur est déjà branché."))
-    for c in e.get("champs", []):          # les valeurs d'abord : on n'installe rien pour une saisie fausse
+    for c in e.get("champs", []):  # les valeurs d'abord : on n'installe rien pour une saisie fausse
         _validate(c, (saisie or {}).get(c["cle"]))
     if e["execution"] in PREREQUISITES and not program(e["execution"], chercher):
         (installer_outil or external_programs.install)(PREREQUISITES[e["execution"]][0])
@@ -150,7 +180,9 @@ def install(ident, saisie, chercher=shutil.which, installer_outil=None):
         total = _mcp.refresh(ident_mcp)
     except ValueError as erreur:
         _mcp.remove(ident_mcp)
-        raise ValueError(_t("Le connecteur « {} » n'a pas répondu, il n'a pas été branché : {}").format(_text(e["nom"]), erreur)) from erreur
+        raise ValueError(
+            _t("Le connecteur « {} » n'a pas répondu, il n'a pas été branché : {}").format(_text(e["nom"]), erreur)
+        ) from erreur
     autorises = 0
     for nom, o in _mcp.read()["serveurs"][ident_mcp]["outils"].items():
         if o.get("lecture"):

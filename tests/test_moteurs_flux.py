@@ -1,4 +1,5 @@
 """Le flux interruptible : Arrêter coupe l'ouverture comme la lecture, les erreurs du moteur arrivent chez l'appelant."""
+
 import threading
 import time
 import unittest
@@ -46,8 +47,9 @@ class FluxInterruptible(unittest.TestCase):
         threading.Timer(0.3, stop.set).start()
 
         def ouvrir():
-            time.sleep(10)          # un modèle qui charge : la réponse n'arrive pas
+            time.sleep(10)  # un modèle qui charge : la réponse n'arrive pas
             return Flux()
+
         debut = time.time()
         with engines.InterruptibleStream(ouvrir, stop) as flux:
             vus = list(flux)
@@ -55,12 +57,16 @@ class FluxInterruptible(unittest.TestCase):
         self.assertLess(time.time() - debut, 3)
 
     def test_une_erreur_du_moteur_est_relevee_chez_l_appelant(self):
-        with self.assertRaises(OSError):
-            with engines.InterruptibleStream(lambda: Flux([{"a": 1}], erreur=OSError("coupé")), threading.Event()) as flux:
-                list(flux)
+        with (
+            self.assertRaises(OSError),
+            engines.InterruptibleStream(lambda: Flux([{"a": 1}], erreur=OSError("coupé")), threading.Event()) as flux,
+        ):
+            list(flux)
         with self.assertRaises(ValueError):
+
             def ouvrir():
                 raise ValueError("refusé")
+
             with engines.InterruptibleStream(ouvrir, threading.Event()) as flux:
                 list(flux)
 

@@ -1,4 +1,5 @@
 """Recherche web : Tavily, Exa et Perplexity (clé personnelle). Seuls les RÉSULTATS sont repris (le modèle de Lutin répond lui-même), la clé n'est jamais renvoyée, l'ordre d'essai est respecté."""
+
 import json
 import os
 import tempfile
@@ -10,16 +11,47 @@ from pathlib import Path
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-fournisseurs-"))
-for cle, valeur in {"LUTIN_RACINE": str(_TEMP / "projet"), "LUTIN_DONNEES": str(_TEMP / "donnees"), "LUTIN_MEMOIRE": str(_TEMP / "memoire"), "LUTIN_SANS_DEMARRAGE": "1", "LUTIN_SANS_GARDE": "1"}.items():
+for cle, valeur in {
+    "LUTIN_RACINE": str(_TEMP / "projet"),
+    "LUTIN_DONNEES": str(_TEMP / "donnees"),
+    "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
+    "LUTIN_SANS_DEMARRAGE": "1",
+    "LUTIN_SANS_GARDE": "1",
+}.items():
     os.environ.setdefault(cle, valeur)
 for d in ("projet", "donnees", "memoire"):
     (_TEMP / d).mkdir(exist_ok=True)
 
 RECUES = []
 REPONSES = {
-    "/tavily/search": {"answer": "RÉPONSE TOUTE FAITE À IGNORER", "results": [{"title": "T1", "url": "https://exemple.org/a?utm_source=x", "content": "extrait tavily", "published_date": "2026-05-02"}, {"title": "sans adresse"}]},
-    "/exa/search": {"results": [{"title": "E1", "url": "https://exemple.net/b", "text": "  extrait   exa\n sur deux lignes ", "publishedDate": "2026-04-30T10:00:00.000Z"}]},
-    "/perplexity/search": {"results": [{"title": "P1", "url": "https://exemple.com/c", "snippet": "extrait perplexity", "date": "2026-05-01"}], "id": "x"},
+    "/tavily/search": {
+        "answer": "RÉPONSE TOUTE FAITE À IGNORER",
+        "results": [
+            {
+                "title": "T1",
+                "url": "https://exemple.org/a?utm_source=x",
+                "content": "extrait tavily",
+                "published_date": "2026-05-02",
+            },
+            {"title": "sans adresse"},
+        ],
+    },
+    "/exa/search": {
+        "results": [
+            {
+                "title": "E1",
+                "url": "https://exemple.net/b",
+                "text": "  extrait   exa\n sur deux lignes ",
+                "publishedDate": "2026-04-30T10:00:00.000Z",
+            }
+        ]
+    },
+    "/perplexity/search": {
+        "results": [
+            {"title": "P1", "url": "https://exemple.com/c", "snippet": "extrait perplexity", "date": "2026-05-01"}
+        ],
+        "id": "x",
+    },
 }
 
 
@@ -41,7 +73,7 @@ class Faux(BaseHTTPRequestHandler):
 SERVEUR = ThreadingHTTPServer(("127.0.0.1", 0), Faux)
 threading.Thread(target=SERVEUR.serve_forever, daemon=True).start()
 BASE = "http://127.0.0.1:%d" % SERVEUR.server_address[1]
-os.environ["LUTIN_TAVILY_URL"] = BASE + "/tavily"          # avant l'import de lutin.web_search
+os.environ["LUTIN_TAVILY_URL"] = BASE + "/tavily"  # avant l'import de lutin.web_search
 os.environ["LUTIN_EXA_URL"] = BASE + "/exa"
 os.environ["LUTIN_PERPLEXITY_URL"] = BASE + "/perplexity"
 
@@ -58,7 +90,9 @@ class Fournisseurs(unittest.TestCase):
         self.addCleanup(setattr, web_search.CURRENT, "v", {})
 
     def test_les_cles_ne_sont_jamais_renvoyees(self):
-        v = web_search.save(tavily_cle="tvly-abcdefghij1234", exa_cle="exa-key-1234567890", perplexity_cle="pplx-abcdefghij5678")
+        v = web_search.save(
+            tavily_cle="tvly-abcdefghij1234", exa_cle="exa-key-1234567890", perplexity_cle="pplx-abcdefghij5678"
+        )
         self.assertTrue(v["tavily"] and v["exa"] and v["perplexity"])
         self.assertEqual((v["tavily_fin"], v["exa_fin"], v["perplexity_fin"]), ("1234", "7890", "5678"))
         self.assertNotIn("tvly-abcdefghij1234", json.dumps(v))
@@ -72,9 +106,18 @@ class Fournisseurs(unittest.TestCase):
                 web_search.save(**{nom: "pas de espaces ni é"})
 
     def test_ordre_d_essai(self):
-        web_search.save(tavily_cle="tvly-abcdefghij1234", exa_cle="exa-key-1234567890", perplexity_cle="pplx-abcdefghij5678", brave_cle="BSAbravekey12345")
+        web_search.save(
+            tavily_cle="tvly-abcdefghij1234",
+            exa_cle="exa-key-1234567890",
+            perplexity_cle="pplx-abcdefghij5678",
+            brave_cle="BSAbravekey12345",
+        )
         self.assertEqual([n for n, _ in web_search.configured_providers()], ["brave", "tavily", "exa", "perplexity"])
-        self.assertEqual([n for n, _ in web.engines_of_search()][-2:], ["duckduckgo", "bing"], "les moteurs sans clé restent le dernier recours")
+        self.assertEqual(
+            [n for n, _ in web.engines_of_search()][-2:],
+            ["duckduckgo", "bing"],
+            "les moteurs sans clé restent le dernier recours",
+        )
         etat = {e["nom"]: e["configure"] for e in web.state_engines()}
         self.assertTrue(etat["tavily"] and etat["exa"] and etat["perplexity"] and not etat["duckduckgo"])
 
@@ -82,7 +125,17 @@ class Fournisseurs(unittest.TestCase):
         web_search.save(tavily_cle="tvly-abcdefghij1234")
         web_search.CURRENT.v = {"periode": "semaine", "actualites": True}
         r = web_search.results_tavily("lutin assistant")
-        self.assertEqual(r, [{"titre": "T1", "url": "https://exemple.org/a?utm_source=x", "extrait": "extrait tavily", "date": "2026-05-02"}])
+        self.assertEqual(
+            r,
+            [
+                {
+                    "titre": "T1",
+                    "url": "https://exemple.org/a?utm_source=x",
+                    "extrait": "extrait tavily",
+                    "date": "2026-05-02",
+                }
+            ],
+        )
         chemin, tetes, corps = RECUES[0]
         self.assertEqual(chemin, "/tavily/search")
         self.assertEqual(tetes["authorization"], "Bearer tvly-abcdefghij1234")
@@ -93,7 +146,9 @@ class Fournisseurs(unittest.TestCase):
         web_search.save(exa_cle="exa-key-1234567890")
         web_search.CURRENT.v = {"periode": "jour"}
         r = web_search.results_exa("question précise")
-        self.assertEqual((r[0]["titre"], r[0]["extrait"], r[0]["date"]), ("E1", "extrait exa sur deux lignes", "2026-04-30"))
+        self.assertEqual(
+            (r[0]["titre"], r[0]["extrait"], r[0]["date"]), ("E1", "extrait exa sur deux lignes", "2026-04-30")
+        )
         chemin, tetes, corps = RECUES[0]
         self.assertEqual(tetes["x-api-key"], "exa-key-1234567890")
         self.assertIn("startPublishedDate", corps)

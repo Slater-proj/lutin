@@ -16,7 +16,9 @@ def installation(racine):
     (d["config"] / "config.json").write_text(json.dumps({"installe": True}), encoding="utf-8")
     (d["config"] / "appareils.json").write_text(json.dumps({"hash": {"nom": "Téléphone"}}), encoding="utf-8")
     (d["donnees"] / "conversations").mkdir(parents=True, exist_ok=True)
-    (d["donnees"] / "conversations" / "abcd1234.json").write_text(json.dumps({"id": "abcd1234", "titre": "Une conversation", "messages": []}), encoding="utf-8")
+    (d["donnees"] / "conversations" / "abcd1234.json").write_text(
+        json.dumps({"id": "abcd1234", "titre": "Une conversation", "messages": []}), encoding="utf-8"
+    )
     (d["donnees"] / "conversations" / "abcd1234.json.bak").write_text("copie", encoding="utf-8")
     (d["donnees"] / "reglages.json").write_text(json.dumps({"modele": "qwen3:8b"}), encoding="utf-8")
     (d["donnees"] / "console.json").write_text(json.dumps({"jeton": "secret"}), encoding="utf-8")
@@ -49,7 +51,14 @@ class Sauvegarde(unittest.TestCase):
         self.assertIn("donnees/reglages.json", noms)
         self.assertIn("memoire/MEMOIRE.md", noms)
         self.assertIn(backup.MANIFEST, noms)
-        for jamais in ("config/appareils.json", "donnees/console.json", "donnees/lutin.log", "donnees/sauvegardes/gros.bin", "donnees/conversations/abcd1234.json.bak", "cache/catalogue.json"):
+        for jamais in (
+            "config/appareils.json",
+            "donnees/console.json",
+            "donnees/lutin.log",
+            "donnees/sauvegardes/gros.bin",
+            "donnees/conversations/abcd1234.json.bak",
+            "cache/catalogue.json",
+        ):
             self.assertNotIn(jamais, noms, jamais + " ne doit jamais être exporté")
         self.assertEqual(resume["fichiers"], len(noms) - 1)
 
@@ -60,7 +69,10 @@ class Sauvegarde(unittest.TestCase):
         config.prepare(autre)
         r = backup.restore(autre, archive, autre["cache"])
         self.assertGreaterEqual(r["fichiers"], 4)
-        self.assertEqual(json.loads((autre["donnees"] / "conversations" / "abcd1234.json").read_text(encoding="utf-8"))["titre"], "Une conversation")
+        self.assertEqual(
+            json.loads((autre["donnees"] / "conversations" / "abcd1234.json").read_text(encoding="utf-8"))["titre"],
+            "Une conversation",
+        )
         self.assertIn("thé", (autre["memoire"] / "MEMOIRE.md").read_text(encoding="utf-8"))
         self.assertFalse((autre["config"] / "appareils.json").exists(), "les accès ne voyagent pas")
         self.assertTrue(list(autre["cache"].glob("avant-restauration-*.zip")), "l'état précédent est gardé")
@@ -83,14 +95,33 @@ class Sauvegarde(unittest.TestCase):
         return chemin
 
     def test_archives_pieges_refusees_sans_rien_ecrire(self):
-        for nom in ("../evil.txt", "config/../../evil.txt", "/etc/passwd", "C:/Windows/x", "config\\..\\x", "autre/fichier.txt", "config/inconnu.exe", "donnees/conversations/sous/x.json",
-                    "donnees/conversations/x.exe", "memoire/../../x", "config/", "donnees/lutin.log", "config/appareils.json"):
+        for nom in (
+            "../evil.txt",
+            "config/../../evil.txt",
+            "/etc/passwd",
+            "C:/Windows/x",
+            "config\\..\\x",
+            "autre/fichier.txt",
+            "config/inconnu.exe",
+            "donnees/conversations/sous/x.json",
+            "donnees/conversations/x.exe",
+            "memoire/../../x",
+            "config/",
+            "donnees/lutin.log",
+            "config/appareils.json",
+        ):
             with self.subTest(nom):
-                archive = self.fabriquer({nom: "x"}) if not nom.endswith("/") else self.fabriquer({"config/ok.json": "x", nom + "../z": "y"})
+                archive = (
+                    self.fabriquer({nom: "x"})
+                    if not nom.endswith("/")
+                    else self.fabriquer({"config/ok.json": "x", nom + "../z": "y"})
+                )
                 avant = sorted(str(p) for p in Path(self.t.name).rglob("*"))
                 with self.assertRaises(backup.BackupError):
                     backup.restore(self.d, archive, self.d["cache"])
-                self.assertEqual(sorted(str(p) for p in Path(self.t.name).rglob("*")), avant, "rien n'a été créé ni modifié")
+                self.assertEqual(
+                    sorted(str(p) for p in Path(self.t.name).rglob("*")), avant, "rien n'a été créé ni modifié"
+                )
 
     def test_ce_n_est_pas_une_sauvegarde(self):
         faux = Path(self.t.name) / "faux.zip"
@@ -108,7 +139,7 @@ class Sauvegarde(unittest.TestCase):
         with zipfile.ZipFile(chemin, "w") as z:
             z.writestr(backup.MANIFEST, "{}")
             info = zipfile.ZipInfo("memoire/lien.md")
-            info.external_attr = (0o120777 << 16)
+            info.external_attr = 0o120777 << 16
             z.writestr(info, "/etc/passwd")
         with self.assertRaises(backup.BackupError):
             backup.verify(chemin)
@@ -134,32 +165,73 @@ class Faux:
         question = corps["messages"][-1]["content"]
         if self.panne_a and self.panne_a in question:
             raise OllamaError("Ollama s'est arrêté")
-        duree = {"load_duration": 2_000_000_000, "eval_count": 200, "eval_duration": int(200 / self.tok_s * 1e9), "prompt_eval_count": 30, "prompt_eval_duration": 100_000_000}
+        duree = {
+            "load_duration": 2_000_000_000,
+            "eval_count": 200,
+            "eval_duration": int(200 / self.tok_s * 1e9),
+            "prompt_eval_count": 30,
+            "prompt_eval_duration": 100_000_000,
+        }
+
         def r(contenu="", appels=None):
             m = {"role": "assistant", "content": contenu}
             if appels:
                 m["tool_calls"] = appels
             return dict({"message": m, "done": True}, **duree)
+
         if "texte d'environ 150 mots" in question:
             return r("La mer " * 100)
         if corps.get("tools"):
             if "notes.md" in question:
-                return r("", [{"function": {"name": "lire", "arguments": {"chemin": "docs/notes.md"}}}] if self.bons else None) if self.bons else r("Voici le fichier.")
+                return (
+                    r(
+                        "",
+                        [{"function": {"name": "lire", "arguments": {"chemin": "docs/notes.md"}}}]
+                        if self.bons
+                        else None,
+                    )
+                    if self.bons
+                    else r("Voici le fichier.")
+                )
             if "connexion" in question:
-                return r("", [{"function": {"name": "chercher", "arguments": json.dumps({"motif": "connexion"})}}]) if self.bons else r("Je ne sais pas.")
+                return (
+                    r("", [{"function": {"name": "chercher", "arguments": json.dumps({"motif": "connexion"})}}])
+                    if self.bons
+                    else r("Je ne sais pas.")
+                )
             if "dossier docs" in question:
-                return r("", [{"function": {"name": "lister", "arguments": {"dossier": "docs"}}}]) if self.bons else r("Je ne peux pas.")
+                return (
+                    r("", [{"function": {"name": "lister", "arguments": {"dossier": "docs"}}}])
+                    if self.bons
+                    else r("Je ne peux pas.")
+                )
             if "pytest" in question:
-                return r("", [{"function": {"name": "executer", "arguments": {"commande": "pytest -q"}}}]) if self.bons else r("Lance-les toi-même.")
+                return (
+                    r("", [{"function": {"name": "executer", "arguments": {"commande": "pytest -q"}}}])
+                    if self.bons
+                    else r("Lance-les toi-même.")
+                )
             if "capitale" in question:
                 return r("Paris.")
             return r("Très bien, merci !")
-        reponses = {"x[0] * 10": "13", "sum(i * i": "14", "[::-1]": "<think>je réfléchis</think>CBA", "range(2, 10, 3)": "3", "len({1, 2, 2, 3})": "3", 'split("-")': "b", "10 // 3": "4", "i != 2": "[2, 6]",
-                    "ciel est bleu": "Le ciel est bleu parce que la lumière du soleil est diffusée par l'atmosphère de la Terre.",
-                    "3 conseils": "- Couche-toi à heure fixe\n- Évite les écrans le soir\n- Garde la chambre fraîche",
-                    "objet JSON": "```json\n{\"ville\": \"Paris\", \"pays\": \"France\"}\n```",
-                    "Traduis en français": "Le chat dort sur le canapé.", "Corrige les fautes": "Les enfants mangent des pommes.",
-                    "oui ou non": "Oui.", "exactement trois mots": "Mer bleue infinie", "4 fruits": "1. Pomme\n2. Poire\n3. Banane\n4. Cerise"}
+        reponses = {
+            "x[0] * 10": "13",
+            "sum(i * i": "14",
+            "[::-1]": "<think>je réfléchis</think>CBA",
+            "range(2, 10, 3)": "3",
+            "len({1, 2, 2, 3})": "3",
+            'split("-")': "b",
+            "10 // 3": "4",
+            "i != 2": "[2, 6]",
+            "ciel est bleu": "Le ciel est bleu parce que la lumière du soleil est diffusée par l'atmosphère de la Terre.",
+            "3 conseils": "- Couche-toi à heure fixe\n- Évite les écrans le soir\n- Garde la chambre fraîche",
+            "objet JSON": '```json\n{"ville": "Paris", "pays": "France"}\n```',
+            "Traduis en français": "Le chat dort sur le canapé.",
+            "Corrige les fautes": "Les enfants mangent des pommes.",
+            "oui ou non": "Oui.",
+            "exactement trois mots": "Mer bleue infinie",
+            "4 fruits": "1. Pomme\n2. Poire\n3. Banane\n4. Cerise",
+        }
         for cle, rep in reponses.items():
             if cle in question:
                 return r(rep if self.bons else "je ne sais pas, peut-être 42 ou 7 ou autre chose")
@@ -170,7 +242,10 @@ class Banc(unittest.TestCase):
     def test_modele_parfait(self):
         m = bench.run(Faux(True, 40.0), "qwen3:8b", resume_machine="PC test")
         r = m["resultats"]
-        self.assertEqual((r["outils"]["points"], r["code"]["points"], r["francais"]["points"], r["consignes"]["points"]), (6, 8, 4, 4))
+        self.assertEqual(
+            (r["outils"]["points"], r["code"]["points"], r["francais"]["points"], r["consignes"]["points"]),
+            (6, 8, 4, 4),
+        )
         self.assertEqual(r["vitesse"]["tok_s"], 40.0)
         self.assertEqual(r["vitesse"]["charge_s"], 2.0)
         self.assertEqual(m["notes"], {"code": 10, "creatif": 10, "polyvalent": 10, "rapide": 8})
@@ -182,7 +257,9 @@ class Banc(unittest.TestCase):
         self.assertEqual(m["resultats"]["code"]["points"], 0)
         self.assertEqual(m["resultats"]["outils"]["points"], 2, "seules les deux questions sans outil sont réussies")
         det = m["resultats"]["outils"]["details"]
-        self.assertEqual([d["ok"] for d in det], [False, False, False, False, True, True], "le détail dit LESQUELLES ont échoué")
+        self.assertEqual(
+            [d["ok"] for d in det], [False, False, False, False, True, True], "le détail dit LESQUELLES ont échoué"
+        )
         self.assertTrue(all(d["test"] for d in m["resultats"]["code"]["details"]))
         self.assertLessEqual(m["notes"]["rapide"], 2)
         self.assertLess(m["notes"]["polyvalent"], 4)
@@ -222,6 +299,7 @@ class Banc(unittest.TestCase):
 
     def test_aucun_code_du_modele_n_est_execute(self):
         import inspect
+
         source = inspect.getsource(bench)
         for interdit in ("exec(", "eval(", "subprocess", "os.system", "compile("):
             self.assertNotIn(interdit, source)
@@ -233,7 +311,10 @@ class Banc(unittest.TestCase):
         self.assertFalse(bench.exact_reply("13.5", "13"))
         self.assertFalse(bench.exact_reply("x" * 500 + " 13", "13"))
         self.assertTrue(bench.exact_reply("Le résultat est 14.", "14"), "un point final ne compte pas")
-        self.assertTrue(bench.exact_reply("14" + chr(10) + chr(10) + "Explication : on additionne les carrés de 0 à 3.", "14"), "la valeur en première ligne, suivie d'une explication")
+        self.assertTrue(
+            bench.exact_reply("14" + chr(10) + chr(10) + "Explication : on additionne les carrés de 0 à 3.", "14"),
+            "la valeur en première ligne, suivie d'une explication",
+        )
         self.assertFalse(bench.exact_reply("Le résultat est 14.5", "14"))
         self.assertFalse(bench.exact_reply("Je pense à 140.", "14"))
         self.assertTrue(bench.exact_reply("[2, 6].", "[2, 6]"))

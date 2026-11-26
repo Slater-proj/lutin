@@ -2,6 +2,7 @@
 
 Les octets sont gardés dans donnees/images/ sous un nom tiré de leur contenu (la même image envoyée deux fois n'existe qu'une fois) ; la conversation ne garde que ce nom.
 Rien n'est envoyé ailleurs qu'au modèle local. Le type est reconnu au contenu, jamais au nom ni à l'en-tête envoyé par la page."""
+
 import base64
 import hashlib
 import re
@@ -11,9 +12,9 @@ import time
 from .i18n import t as _t
 from . import core as _m
 
-MAX_SIZE = 8 * 1024 * 1024       # octets par image
+MAX_SIZE = 8 * 1024 * 1024  # octets par image
 PER_MESSAGE = 4
-RECENT = 6                         # les images ne sont renvoyées au modèle que pour les derniers messages : les anciennes alourdiraient chaque réponse pour rien
+RECENT = 6  # les images ne sont renvoyées au modèle que pour les derniers messages : les anciennes alourdiraient chaque réponse pour rien
 RE_ID = re.compile(r"^[0-9a-f]{20}\.(png|jpg|gif|webp)$")
 TYPES = {"png": "image/png", "jpg": "image/jpeg", "gif": "image/gif", "webp": "image/webp"}
 
@@ -47,12 +48,14 @@ def save(octets):
     f = folder() / ident
     if not f.is_file():
         folder().mkdir(parents=True, exist_ok=True)
-        tmp = f.with_name("{}.{}.tmp".format(f.name, secrets.token_hex(4)))          # à soi : deux envois du même fichier à la fois partageaient un nom
+        tmp = f.with_name(
+            f"{f.name}.{secrets.token_hex(4)}.tmp"
+        )  # à soi : deux envois du même fichier à la fois partageaient un nom
         try:
             tmp.write_bytes(octets)
             tmp.replace(f)
         except OSError:
-            if not f.is_file():                    # l'autre envoi l'a écrit (même contenu, même nom) : rien à refaire
+            if not f.is_file():  # l'autre envoi l'a écrit (même contenu, même nom) : rien à refaire
                 raise
         finally:
             tmp.unlink(missing_ok=True)
@@ -84,7 +87,7 @@ def check_list(ids):
     return ids
 
 
-CURRENT = "demande_en_cours"          # marque posée par l'agent sur le message de la demande en cours (retirée ici, Ollama ne la reçoit pas)
+CURRENT = "demande_en_cours"  # marque posée par l'agent sur le message de la demande en cours (retirée ici, Ollama ne la reçoit pas)
 
 
 def for_model(messages, voit=True):
@@ -108,13 +111,13 @@ def for_model(messages, voit=True):
                 try:
                     encodees.append(base64.b64encode(path_of(i).read_bytes()).decode("ascii"))
                 except (OSError, ValueError):
-                    pass                      # fichier purgé : on continue sans
+                    pass  # fichier purgé : on continue sans
             m["images"] = encodees
             if not encodees:
                 m.pop("images")
         else:
             m.pop("images")
-            m["content"] = (m.get("content") or "") + "\n[{} image(s) jointe(s), non visible(s) ici]".format(len(ids))
+            m["content"] = (m.get("content") or "") + f"\n[{len(ids)} image(s) jointe(s), non visible(s) ici]"
         sortie.append(m)
     return sortie
 
@@ -122,6 +125,7 @@ def for_model(messages, voit=True):
 def referenced():
     """Identifiants cités par au moins une conversation."""
     from . import store
+
     vus = set()
     for c in store.every():
         for m in c.get("messages", []):

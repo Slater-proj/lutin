@@ -1,4 +1,5 @@
 """ExLlamaV3 piloté par Lutin (TabbyAPI) : installation dans un environnement dédié, démarrage/arrêt, téléchargement de modèles, filtre selon la machine, détection des nouvelles versions ; tout avec de faux processus."""
+
 import io
 import json
 import os
@@ -11,7 +12,12 @@ from unittest import mock
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-exl-"))
-for cle, valeur in {"LUTIN_RACINE": str(_TEMP / "projet"), "LUTIN_DONNEES": str(_TEMP / "donnees"), "LUTIN_MEMOIRE": str(_TEMP / "memoire"), "LUTIN_SANS_DEMARRAGE": "1"}.items():
+for cle, valeur in {
+    "LUTIN_RACINE": str(_TEMP / "projet"),
+    "LUTIN_DONNEES": str(_TEMP / "donnees"),
+    "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
+    "LUTIN_SANS_DEMARRAGE": "1",
+}.items():
     os.environ.setdefault(cle, valeur)
 (_TEMP / "projet").mkdir(exist_ok=True)
 
@@ -71,6 +77,7 @@ def http(commit=SHA, lib="v1.6.6"):
         if "commits/main" in url:
             return 200, {}, json.dumps({"sha": commit}).encode()
         return 200, {}, json.dumps({"tag_name": lib}).encode()
+
     return f
 
 
@@ -86,12 +93,20 @@ class Base(unittest.TestCase):
                 py.parent.mkdir(parents=True, exist_ok=True)
                 py.write_text("", encoding="utf-8")
                 return mock.Mock(returncode=0, stdout="", stderr="")
-            return mock.Mock(returncode=0, stdout="Name: exllamav3\nVersion: {}\n".format(version_lib), stderr="")
+            return mock.Mock(returncode=0, stdout=f"Name: exllamav3\nVersion: {version_lib}\n", stderr="")
+
         return executer
 
     def installer(self, **kw):
-        defauts = dict(dossiers=self.dossiers, port=5000, dire=lambda t: None, http=http(), ouvrir=lambda req, timeout: Reponse(archive()),
-                       lancer=lambda cmd, **k: Faux(["Collecting torch\n", "Successfully installed\n"]), executer=self.faux_executer())
+        defauts = dict(
+            dossiers=self.dossiers,
+            port=5000,
+            dire=lambda t: None,
+            http=http(),
+            ouvrir=lambda req, timeout: Reponse(archive()),
+            lancer=lambda cmd, **k: Faux(["Collecting torch\n", "Successfully installed\n"]),
+            executer=self.faux_executer(),
+        )
         defauts.update(kw)
         return X.install(**defauts)
 
@@ -99,7 +114,14 @@ class Base(unittest.TestCase):
 class Installation(Base):
     def test_le_config_est_local_sans_cle_et_refuse_les_chemins_piegeux(self):
         c = X.config_yaml(5123, self.tmp / "modeles")
-        for attendu in ("host: 127.0.0.1", "port: 5123", "disable_auth: true", "allowed_origins: []", "web_ui: false", "inline_model_loading: true"):
+        for attendu in (
+            "host: 127.0.0.1",
+            "port: 5123",
+            "disable_auth: true",
+            "allowed_origins: []",
+            "web_ui: false",
+            "inline_model_loading: true",
+        ):
             self.assertIn(attendu, c)
         for mauvais in (self.tmp / "a#b", Path("'x")):
             with self.assertRaises(ValueError):
@@ -130,9 +152,8 @@ class Installation(Base):
             self.installer(ouvrir=lambda req, timeout: Reponse(archive(), "https://exemple.org/x.zip"))
         with self.assertRaises(ValueError):
             self.installer(ouvrir=lambda req, timeout: Reponse(b"x"))
-        with mock.patch.object(X, "python_compatible", lambda v=None: False):
-            with self.assertRaises(ValueError):
-                self.installer()
+        with mock.patch.object(X, "python_compatible", lambda v=None: False), self.assertRaises(ValueError):
+            self.installer()
 
     def test_une_archive_sans_tabby_est_refusee(self):
         tampon = io.BytesIO()
@@ -156,11 +177,19 @@ class Vie(Base):
             lances.append((cmd, k.get("cwd")))
             etat["ok"] = True
             return Faux(code=None, pid=777)
-        self.assertEqual(X.start(6001, self.dossiers, lancer=lancer, repond_=lambda p: etat["ok"], dormir=lambda s: None), 6001)
-        self.assertEqual([Path(lances[0][0][0]).name in ("python", "python.exe"), lances[0][0][1:]], [True, ["main.py"]])
+
+        self.assertEqual(
+            X.start(6001, self.dossiers, lancer=lancer, repond_=lambda p: etat["ok"], dormir=lambda s: None), 6001
+        )
+        self.assertEqual(
+            [Path(lances[0][0][0]).name in ("python", "python.exe"), lances[0][0][1:]], [True, ["main.py"]]
+        )
         self.assertIn("port: 6001", (X.folder_tabby(self.dossiers) / "config.yml").read_text(encoding="utf-8"))
         self.assertEqual((X.folder(self.dossiers) / "tabby.pid").read_text(encoding="utf-8"), "777")
-        self.assertEqual(X.start(6001, self.dossiers, lancer=lambda *a, **k: self.fail("déjà en marche"), repond_=lambda p: True), 6001)
+        self.assertEqual(
+            X.start(6001, self.dossiers, lancer=lambda *a, **k: self.fail("déjà en marche"), repond_=lambda p: True),
+            6001,
+        )
 
     def test_tabbyapi_ecrit_son_journal_en_utf8(self):
         """Mainteneur, 2026-11-21 : le chargement d'un modèle échouait sur « 'charmap' codec can't encode character '\\u2514' » : sous Windows, le journal de
@@ -171,6 +200,7 @@ class Vie(Base):
         def lancer(cmd, **k):
             vus.append(k.get("env") or {})
             return Faux(code=None, pid=778)
+
         X.start(6002, self.dossiers, lancer=lancer, repond_=lambda p: bool(vus), dormir=lambda s: None)
         self.assertEqual((vus[0].get("PYTHONIOENCODING"), vus[0].get("PYTHONUTF8")), ("utf-8", "1"))
 
@@ -182,6 +212,7 @@ class Vie(Base):
         def lancer(cmd, **k):
             (X.folder(self.dossiers) / "tabby.log").write_text("CUDA introuvable", encoding="utf-8")
             return Faux(code=1)
+
         with self.assertRaises(ValueError) as e:
             X.start(5000, self.dossiers, lancer=lancer, repond_=lambda p: False, dormir=lambda s: None)
         self.assertIn("introuvable", str(e.exception)) if False else self.assertIn("arrêté", str(e.exception))
@@ -219,7 +250,18 @@ class Modeles(Base):
             X.download_model("turboderp/Qwen-exl3", "--x", self.dossiers, lancer=lancer)
         self.assertEqual(cmds, [])
         X.download_model("turboderp/Qwen2.5-VL-7B-Instruct-exl3", "4.0bpw", self.dossiers, lancer=lancer)
-        self.assertEqual(cmds[0][1:], ["main.py", "download", "turboderp/Qwen2.5-VL-7B-Instruct-exl3", "--folder-name", "Qwen2.5-VL-7B-Instruct-exl3_4.0bpw", "--revision", "4.0bpw"])
+        self.assertEqual(
+            cmds[0][1:],
+            [
+                "main.py",
+                "download",
+                "turboderp/Qwen2.5-VL-7B-Instruct-exl3",
+                "--folder-name",
+                "Qwen2.5-VL-7B-Instruct-exl3_4.0bpw",
+                "--revision",
+                "4.0bpw",
+            ],
+        )
         with self.assertRaises(ValueError):
             X.download_model("turboderp/Qwen-exl3", "", self.dossiers, lancer=lambda cmd, **k: Faux(["boom\n"], 2))
 
@@ -261,6 +303,7 @@ class Versions(Base):
 
             def version(self):
                 return "1.6.6"
+
         with mock.patch.object(X, "latest_lib_version", lambda *a, **k: "1.7.0"):
             self.assertEqual(engine_updates._latest_exllamav3(Fausse()), ("1.6.6", "1.7.0"))
             self.assertTrue(engine_updates.latest("1.7.0", "1.6.6"))
@@ -269,6 +312,7 @@ class Versions(Base):
         class Autre(Fausse):
             def exllamav3_choisi(self):
                 return False
+
         self.assertIsNone(engine_updates._latest_exllamav3(Autre()))
 
 
@@ -286,7 +330,10 @@ class Compatibilite(unittest.TestCase):
         self.assertFalse(cm.compatibility(f, "linux", True, ["nvidia"])[0], "pas dans Docker")
         self.assertFalse(cm.compatibility(f, "windows", False, ["amd"])[0], "un fabricant connu et différent exclut")
         self.assertFalse(cm.compatibility(f, "windows", False, [])[0], "aucune carte détectée : pas proposé")
-        self.assertTrue(cm.compatibility({"plateformes": ["windows", "linux", "macos"]}, "macos", True, [])[0], "sans exigence : toujours proposé")
+        self.assertTrue(
+            cm.compatibility({"plateformes": ["windows", "linux", "macos"]}, "macos", True, [])[0],
+            "sans exigence : toujours proposé",
+        )
 
     def test_le_catalogue_livre_filtre_exllamav3_et_garde_les_autres(self):
         fiches = {m["id"]: cm.view(m) for m in cm.load(None)["moteurs"] if m.get("type", "externe") == "externe"}
@@ -311,7 +358,9 @@ class Carte(unittest.TestCase):
         engines.CONTEXT["donnees"] = lambda: self.tmp
         engines.CONTEXT["hors_ligne"] = lambda: False
         engines.CONTEXT["en_docker"] = lambda: False
-        self.mo = engines.ENGINES["exllamav3"]          # an engine of its own since ADR 0020 (before: the « openai » engine with « serveur » set to it)
+        self.mo = engines.ENGINES[
+            "exllamav3"
+        ]  # an engine of its own since ADR 0020 (before: the « openai » engine with « serveur » set to it)
         self.addCleanup(self.remettre)
         # The tasks ask whether a server already answers on the default port: a real TabbyAPI running on the machine must not change what is asserted.
         patch = mock.patch.object(ml.OpenAIEngine, "actif", lambda self: False)
@@ -333,8 +382,14 @@ class Carte(unittest.TestCase):
             self.assertEqual(self.mo.en_memoire("Qwen-exl3"), {"taille": 0, "vram": 0})
             self.assertIsNone(self.mo.en_memoire("Autre-exl3"), "another model than the one loaded")
         with mock.patch.object(ml.ExternalEngine, "_json", side_effect=OSError("refused")):
-            self.assertIsNone(self.mo.en_memoire("Qwen-exl3"), "a server that is stopped, or that holds no model (TabbyAPI answers by an error)")
-        self.assertFalse(engines.ENGINES["openai"].charge_connue(), "another OpenAI-compatible server does not say which model it holds")
+            self.assertIsNone(
+                self.mo.en_memoire("Qwen-exl3"),
+                "a server that is stopped, or that holds no model (TabbyAPI answers by an error)",
+            )
+        self.assertFalse(
+            engines.ENGINES["openai"].charge_connue(),
+            "another OpenAI-compatible server does not say which model it holds",
+        )
 
     def test_l_installation_demande_une_carte_nvidia_et_pas_docker(self):
         engines.CONTEXT["profil"] = self.profil("nvidia")
@@ -359,23 +414,69 @@ class Carte(unittest.TestCase):
     def test_l_installation_et_le_telechargement_recoivent_la_fenetre_de_conversation_reglee(self):
         """Le moteur passe à TabbyAPI la fenêtre des réglages à chaque écriture de config.yml, pas seulement au démarrage (mainteneur, 2026-11-21)."""
         suivi = []
-        with mock.patch.object(X, "install", lambda dossiers, port, dire, annule=None, **k: (suivi.append(("installer", port, k.get("contexte"))), {"tabby": SHA, "lib": "1.6.6"})[1]), \
-                mock.patch.object(X, "start", lambda port, dossiers=None, **k: None), \
-                mock.patch.object(X, "download_model", lambda depot, rev, dossiers, dire, annule=None, **k: suivi.append(("modele", k.get("port"), k.get("contexte")))), \
-                mock.patch.object(self.mo, "_contexte", lambda: 36864):
+        with (
+            mock.patch.object(
+                X,
+                "install",
+                lambda dossiers, port, dire, annule=None, **k: (
+                    suivi.append(("installer", port, k.get("contexte"))),
+                    {"tabby": SHA, "lib": "1.6.6"},
+                )[1],
+            ),
+            mock.patch.object(X, "start", lambda port, dossiers=None, **k: None),
+            mock.patch.object(
+                X,
+                "download_model",
+                lambda depot, rev, dossiers, dire, annule=None, **k: suivi.append(
+                    ("modele", k.get("port"), k.get("contexte"))
+                ),
+            ),
+            mock.patch.object(self.mo, "_contexte", lambda: 36864),
+        ):
             for action in ("installer", "telecharger:turboderp/Qwen-exl3@4.0bpw"):
                 self.mo.faire(action, lambda *a: None)
         self.assertEqual(suivi, [("installer", 5000, 36864), ("modele", 5000, 36864)])
 
     def test_les_taches_appellent_les_bonnes_fonctions_et_ne_telechargent_pas_hors_ligne(self):
         suivi = []
-        with mock.patch.object(X, "install", lambda dossiers, port, dire, annule=None, **k: (suivi.append(("installer", port)), {"tabby": SHA, "lib": "1.6.6"})[1]), \
-                mock.patch.object(X, "start", lambda port, dossiers=None, **k: suivi.append(("demarrer", port))), mock.patch.object(X, "stop", lambda dossiers=None, **k: suivi.append("arreter")), \
-                mock.patch.object(X, "uninstall", lambda dossiers=None: suivi.append("desinstaller")), \
-                mock.patch.object(X, "download_model", lambda depot, rev, dossiers, dire, annule=None, **k: suivi.append(("modele", depot, rev))):
-            for action in ("installer", "demarrer", "arreter", "desinstaller", "telecharger:turboderp/Qwen-exl3@4.0bpw"):
+        with (
+            mock.patch.object(
+                X,
+                "install",
+                lambda dossiers, port, dire, annule=None, **k: (
+                    suivi.append(("installer", port)),
+                    {"tabby": SHA, "lib": "1.6.6"},
+                )[1],
+            ),
+            mock.patch.object(X, "start", lambda port, dossiers=None, **k: suivi.append(("demarrer", port))),
+            mock.patch.object(X, "stop", lambda dossiers=None, **k: suivi.append("arreter")),
+            mock.patch.object(X, "uninstall", lambda dossiers=None: suivi.append("desinstaller")),
+            mock.patch.object(
+                X,
+                "download_model",
+                lambda depot, rev, dossiers, dire, annule=None, **k: suivi.append(("modele", depot, rev)),
+            ),
+        ):
+            for action in (
+                "installer",
+                "demarrer",
+                "arreter",
+                "desinstaller",
+                "telecharger:turboderp/Qwen-exl3@4.0bpw",
+            ):
                 self.mo.faire(action, lambda *a: None)
-        self.assertEqual(suivi, [("installer", 5000), ("demarrer", 5000), ("demarrer", 5000), "arreter", "desinstaller", ("modele", "turboderp/Qwen-exl3", "4.0bpw")], "installé, puis démarré tout de suite ; « Démarrer » démarre")
+        self.assertEqual(
+            suivi,
+            [
+                ("installer", 5000),
+                ("demarrer", 5000),
+                ("demarrer", 5000),
+                "arreter",
+                "desinstaller",
+                ("modele", "turboderp/Qwen-exl3", "4.0bpw"),
+            ],
+            "installé, puis démarré tout de suite ; « Démarrer » démarre",
+        )
         engines.CONTEXT["hors_ligne"] = lambda: True
         with self.assertRaises(Exception):
             self.mo.faire("installer", lambda *a: None)

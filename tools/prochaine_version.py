@@ -17,6 +17,7 @@ Canal de publication (docs/adr/0004-release-cadence.md) : le fichier `tools/rele
   pas de fichier                            -> le calcul habituel (c'est le cas de la ligne 0.x)
 Sur une branche, avec une cible, la candidate s'appelle `1.0.0.devN+ma.branche` (toujours plus petite que 1.0.0a1).
 """
+
 import argparse
 import json
 import re
@@ -81,16 +82,27 @@ def lire_canal(chemin=FICHIER_CANAL):
     try:
         d = json.loads(chemin.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
-        raise ValueError("{} illisible : {}".format(chemin, e))
+        raise ValueError(f"{chemin} illisible : {e}")
     canal, cible = (d.get("channel"), d.get("target") or "") if isinstance(d, dict) else (None, "")
-    if canal not in ("stable",) + tuple(PHASES) or not isinstance(cible, str) or (cible and not RE_CIBLE.match(cible)) or (canal in PHASES and not cible):
-        raise ValueError("{} : il faut \"channel\" (stable, alpha, beta ou rc) et, sauf pour stable, \"target\" de la forme X.Y.Z".format(chemin))
+    if (
+        canal not in ("stable",) + tuple(PHASES)
+        or not isinstance(cible, str)
+        or (cible and not RE_CIBLE.match(cible))
+        or (canal in PHASES and not cible)
+    ):
+        raise ValueError(
+            f'{chemin} : il faut "channel" (stable, alpha, beta ou rc) et, sauf pour stable, "target" de la forme X.Y.Z'
+        )
     return {"channel": canal, "target": cible}
 
 
 def numero_de_pre_version(etiquettes, cible, phase):
     """Le numéro de la prochaine pré-version de cette cible et de cette phase : 1, ou le plus haut déjà publié + 1."""
-    deja = [int(m.group(3)) for e in etiquettes if (m := RE_PRE.match(e.strip())) and m.group(1) == cible and m.group(2) == phase]
+    deja = [
+        int(m.group(3))
+        for e in etiquettes
+        if (m := RE_PRE.match(e.strip())) and m.group(1) == cible and m.group(2) == phase
+    ]
     return max(deja, default=0) + 1
 
 
@@ -101,27 +113,46 @@ def calcul(etiquettes, messages, mode, branche="", numero=0, etiquettes_de_head=
     prochaine = suivante(base, niveau)
     cible = tuple(int(x) for x in canal["target"].split(".")) if canal["target"] else None
     if cible and (base is None or cible > base):
-        prochaine = cible                                 # la version visée, tant qu'elle n'est pas publiée
+        prochaine = cible  # la version visée, tant qu'elle n'est pas publiée
     elif cible and canal["channel"] in PHASES:
-        raise ValueError("la cible {} est déjà publiée (dernière version stable : {}) : change tools/release_channel.json".format(canal["target"], texte(base)))
+        raise ValueError(
+            "la cible {} est déjà publiée (dernière version stable : {}) : change tools/release_channel.json".format(
+                canal["target"], texte(base)
+            )
+        )
     sortie = {"base": texte(base) if base else "", "niveau": niveau if base else "premiere", "prerelease": "false"}
     if mode == "release":
         deja = any(RE_ETIQUETTE.match(e.strip()) or RE_PRE.match(e.strip()) for e in etiquettes_de_head)
         version = texte(prochaine)
         if canal["channel"] in PHASES:
             phase = PHASES[canal["channel"]]
-            version = "{}{}{}".format(version, phase, numero_de_pre_version(etiquettes, version, phase))
+            version = f"{version}{phase}{numero_de_pre_version(etiquettes, version, phase)}"
             sortie["prerelease"] = "true"
         sortie.update(version=version, etiquette="v" + version, publier="false" if deja else "true")
     elif cible and prochaine == cible:
-        sortie.update(version="{}.dev{}+{}".format(texte(prochaine), int(numero), identifiant_local(branche)), etiquette="", publier="true")
+        sortie.update(
+            version=f"{texte(prochaine)}.dev{int(numero)}+{identifiant_local(branche)}",
+            etiquette="",
+            publier="true",
+        )
     else:
-        sortie.update(version="{}rc{}+{}".format(texte(prochaine), int(numero), identifiant_local(branche)), etiquette="", publier="true")
+        sortie.update(
+            version=f"{texte(prochaine)}rc{int(numero)}+{identifiant_local(branche)}",
+            etiquette="",
+            publier="true",
+        )
     return sortie
 
 
 def git(*args):
-    return subprocess.run(["git", "-c", "safe.directory=*"] + list(args), capture_output=True, text=True, encoding="utf-8", errors="replace", check=True).stdout
+    return subprocess.run(
+        ["git", "-c", "safe.directory=*"] + list(args),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=True,
+    ).stdout
 
 
 def principal(argv=None):
@@ -129,24 +160,30 @@ def principal(argv=None):
     p.add_argument("--mode", choices=("release", "rc"), required=True)
     p.add_argument("--branche", default="")
     p.add_argument("--numero", type=int, default=0, help="numéro de la candidate (numéro d'exécution de la CI)")
-    p.add_argument("--canal", default=str(FICHIER_CANAL), help="fichier du canal de publication (par défaut tools/release_channel.json du dépôt courant)")
+    p.add_argument(
+        "--canal",
+        default=str(FICHIER_CANAL),
+        help="fichier du canal de publication (par défaut tools/release_channel.json du dépôt courant)",
+    )
     a = p.parse_args(argv)
     try:
         canal = lire_canal(a.canal)
     except ValueError as e:
-        print("canal de publication : {}".format(e), file=sys.stderr)
+        print(f"canal de publication : {e}", file=sys.stderr)
         return 2
     etiquettes = git("tag", "--list", "v*").split()
     base = derniere_etiquette(etiquettes)
-    plage = "v{}..HEAD".format(texte(base)) if base else "HEAD"
+    plage = f"v{texte(base)}..HEAD" if base else "HEAD"
     messages = [m for m in git("log", plage, "--format=%B%x00").split("\x00") if m.strip()]
     try:
-        sortie = calcul(etiquettes, messages, a.mode, a.branche, a.numero, git("tag", "--points-at", "HEAD").split(), canal)
+        sortie = calcul(
+            etiquettes, messages, a.mode, a.branche, a.numero, git("tag", "--points-at", "HEAD").split(), canal
+        )
     except ValueError as e:
-        print("canal de publication : {}".format(e), file=sys.stderr)
+        print(f"canal de publication : {e}", file=sys.stderr)
         return 2
     for cle, valeur in sortie.items():
-        print("{}={}".format(cle, valeur))
+        print(f"{cle}={valeur}")
     return 0
 
 

@@ -4,9 +4,30 @@
 """
 
 # versions 1 à 10, niveau M : (octets de données, octets de correction par bloc, [(nombre de blocs, octets de données par bloc), ...])
-VERSIONS = {1: (16, 10, [(1, 16)]), 2: (28, 16, [(1, 28)]), 3: (44, 26, [(1, 44)]), 4: (64, 18, [(2, 32)]), 5: (86, 24, [(2, 43)]), 6: (108, 16, [(4, 27)]),
-            7: (124, 18, [(4, 31)]), 8: (154, 22, [(2, 38), (2, 39)]), 9: (182, 22, [(3, 36), (2, 37)]), 10: (216, 26, [(4, 43), (1, 44)])}
-ALIGNMENT = {1: [], 2: [6, 18], 3: [6, 22], 4: [6, 26], 5: [6, 30], 6: [6, 34], 7: [6, 22, 38], 8: [6, 24, 42], 9: [6, 26, 46], 10: [6, 28, 50]}
+VERSIONS = {
+    1: (16, 10, [(1, 16)]),
+    2: (28, 16, [(1, 28)]),
+    3: (44, 26, [(1, 44)]),
+    4: (64, 18, [(2, 32)]),
+    5: (86, 24, [(2, 43)]),
+    6: (108, 16, [(4, 27)]),
+    7: (124, 18, [(4, 31)]),
+    8: (154, 22, [(2, 38), (2, 39)]),
+    9: (182, 22, [(3, 36), (2, 37)]),
+    10: (216, 26, [(4, 43), (1, 44)]),
+}
+ALIGNMENT = {
+    1: [],
+    2: [6, 18],
+    3: [6, 22],
+    4: [6, 26],
+    5: [6, 30],
+    6: [6, 34],
+    7: [6, 22, 38],
+    8: [6, 24, 42],
+    9: [6, 26, 46],
+    10: [6, 28, 50],
+}
 MAX_CAPACITY = 213
 
 
@@ -49,7 +70,7 @@ def _correction(donnees, n):
         if c:
             for j in range(1, len(g)):
                 reste[i + j] ^= _mul(g[j], c)
-    return reste[len(donnees):]
+    return reste[len(donnees) :]
 
 
 def _data_bits(octets, version):
@@ -57,7 +78,7 @@ def _data_bits(octets, version):
     bits = "0100" + format(len(octets), "016b" if version >= 10 else "08b") + "".join(format(b, "08b") for b in octets)
     bits += "0" * min(4, capacite * 8 - len(bits))
     bits += "0" * (-len(bits) % 8)
-    mots = [int(bits[i:i + 8], 2) for i in range(0, len(bits), 8)]
+    mots = [int(bits[i : i + 8], 2) for i in range(0, len(bits), 8)]
     for k in range(capacite - len(mots)):
         mots.append(0xEC if k % 2 == 0 else 0x11)
     return mots
@@ -68,7 +89,7 @@ def _final_codewords(mots, version):
     blocs, i = [], 0
     for nombre, taille in groupes:
         for _ in range(nombre):
-            blocs.append(mots[i:i + taille])
+            blocs.append(mots[i : i + taille])
             i += taille
     corrections = [_correction(b, ec) for b in blocs]
     sortie = []
@@ -89,8 +110,16 @@ def _bch(valeur, generateur, degre):
     return (valeur << degre) | r
 
 
-MASKS = [lambda r, c: (r + c) % 2 == 0, lambda r, c: r % 2 == 0, lambda r, c: c % 3 == 0, lambda r, c: (r + c) % 3 == 0, lambda r, c: (r // 2 + c // 3) % 2 == 0,
-           lambda r, c: (r * c) % 2 + (r * c) % 3 == 0, lambda r, c: ((r * c) % 2 + (r * c) % 3) % 2 == 0, lambda r, c: ((r + c) % 2 + (r * c) % 3) % 2 == 0]
+MASKS = [
+    lambda r, c: (r + c) % 2 == 0,
+    lambda r, c: r % 2 == 0,
+    lambda r, c: c % 3 == 0,
+    lambda r, c: (r + c) % 3 == 0,
+    lambda r, c: (r // 2 + c // 3) % 2 == 0,
+    lambda r, c: (r * c) % 2 + (r * c) % 3 == 0,
+    lambda r, c: ((r * c) % 2 + (r * c) % 3) % 2 == 0,
+    lambda r, c: ((r + c) % 2 + (r * c) % 3) % 2 == 0,
+]
 
 
 def _functions(version):
@@ -101,7 +130,8 @@ def _functions(version):
     def pose(r, c, v):
         if 0 <= r < n and 0 <= c < n:
             m[r][c] = v
-    for (r0, c0) in ((0, 0), (0, n - 7), (n - 7, 0)):                    # repères de position, avec leur séparateur blanc
+
+    for r0, c0 in ((0, 0), (0, n - 7), (n - 7, 0)):  # repères de position, avec leur séparateur blanc
         for dr in range(-1, 8):
             for dc in range(-1, 8):
                 ext = dr in (-1, 7) or dc in (-1, 7)
@@ -109,7 +139,7 @@ def _functions(version):
                     centre = 2 <= dr <= 4 and 2 <= dc <= 4
                     bord = dr in (0, 6) or dc in (0, 6)
                     pose(r0 + dr, c0 + dc, 0 if ext else (1 if (bord or centre) else 0))
-    for i in range(8, n - 8):                                              # lignes de synchronisation
+    for i in range(8, n - 8):  # lignes de synchronisation
         m[6][i] = m[i][6] = 1 - i % 2
     pos = ALIGNMENT[version]
     for r in pos:
@@ -119,12 +149,12 @@ def _functions(version):
             for dr in range(-2, 3):
                 for dc in range(-2, 3):
                     m[r + dr][c + dc] = 1 if max(abs(dr), abs(dc)) != 1 else 0
-    m[n - 8][8] = 1                                                        # module sombre fixe
-    for i in range(9):                                                     # zones d'information de format (réservées, remplies plus tard)
-        for (r, c) in ((8, i), (i, 8)) + (((8, n - 1 - i), (n - 1 - i, 8)) if i < 8 else ()):
+    m[n - 8][8] = 1  # module sombre fixe
+    for i in range(9):  # zones d'information de format (réservées, remplies plus tard)
+        for r, c in ((8, i), (i, 8)) + (((8, n - 1 - i), (n - 1 - i, 8)) if i < 8 else ()):
             if m[r][c] is None:
                 m[r][c] = 0
-    if version >= 7:                                                       # information de version
+    if version >= 7:  # information de version
         info = _bch(version, 0x1F25, 12)
         for i in range(18):
             bit = (info >> i) & 1
@@ -162,20 +192,21 @@ def _with_mask(base, reserve, donnees, masque):
         for c in range(n):
             if not reserve[r][c] and MASKS[masque](r, c):
                 m[r][c] ^= 1
-    bits = _bch(masque, 0x537, 10) ^ 0x5412          # niveau M = 00, puis le numéro de masque (3 bits)
+    bits = _bch(masque, 0x537, 10) ^ 0x5412  # niveau M = 00, puis le numéro de masque (3 bits)
 
     def bit(i):
         return (bits >> i) & 1
-    for i in range(6):                                # première copie, autour du repère haut-gauche
+
+    for i in range(6):  # première copie, autour du repère haut-gauche
         m[i][8] = bit(i)
     m[7][8], m[8][8], m[8][7] = bit(6), bit(7), bit(8)
     for i in range(9, 15):
         m[8][14 - i] = bit(i)
-    for i in range(8):                                # seconde copie : bas-gauche et haut-droite
+    for i in range(8):  # seconde copie : bas-gauche et haut-droite
         m[8][n - 1 - i] = bit(i)
     for i in range(8, 15):
         m[n - 15 + i][8] = bit(i)
-    m[n - 8][8] = 1                                   # le module sombre fixe
+    m[n - 8][8] = 1  # le module sombre fixe
     return m
 
 
@@ -200,7 +231,7 @@ def _penalty(m):
     for ligne in (m, [list(x) for x in zip(*m)]):
         for l in ligne:
             for i in range(n - 10):
-                morceau = l[i:i + 11]
+                morceau = l[i : i + 11]
                 if morceau == motif1 or morceau == motif2:
                     total += 40
     sombres = sum(sum(l) for l in m)
@@ -213,7 +244,7 @@ def matrix(texte):
     octets = texte.encode("utf-8")
     version = next((v for v in VERSIONS if len(octets) <= (VERSIONS[v][0] * 8 - (20 if v >= 10 else 12)) // 8), None)
     if version is None:
-        raise TooLong("texte trop long pour le code QR ({} octets, {} au plus)".format(len(octets), MAX_CAPACITY))
+        raise TooLong(f"texte trop long pour le code QR ({len(octets)} octets, {MAX_CAPACITY} au plus)")
     base, reserve = _functions(version)
     donnees = _place_data(base, reserve, _final_codewords(_data_bits(octets, version), version))
     meilleure = min((_penalty(m), k, m) for k, m in ((k, _with_mask(base, reserve, donnees, k)) for k in range(8)))

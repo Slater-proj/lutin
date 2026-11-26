@@ -1,4 +1,5 @@
 """Mode hors ligne strict : aucune connexion vers autre chose que cette machine et les services déclarés (vérifié sur les connexions réelles)."""
+
 import http.client
 import json
 import os
@@ -13,8 +14,13 @@ from unittest import mock
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-horsligne-"))
-for cle, valeur in {"LUTIN_RACINE": str(_TEMP / "projet"), "LUTIN_DONNEES": str(_TEMP / "donnees"), "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
-                    "LUTIN_SANS_DEMARRAGE": "1", "LUTIN_SANS_GARDE": "1"}.items():
+for cle, valeur in {
+    "LUTIN_RACINE": str(_TEMP / "projet"),
+    "LUTIN_DONNEES": str(_TEMP / "donnees"),
+    "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
+    "LUTIN_SANS_DEMARRAGE": "1",
+    "LUTIN_SANS_GARDE": "1",
+}.items():
     os.environ.setdefault(cle, valeur)
 for d in ("projet", "donnees", "memoire"):
     (_TEMP / d).mkdir(exist_ok=True)
@@ -30,8 +36,15 @@ class FauxOllama(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
-        corps = json.dumps({"models": [{"name": "qwen2.5-coder:7b", "digest": "d"}]} if self.path == "/api/tags" else {"version": "0.12"}).encode()
-        self.send_response(200); self.send_header("Content-Length", str(len(corps))); self.end_headers(); self.wfile.write(corps)
+        corps = json.dumps(
+            {"models": [{"name": "qwen2.5-coder:7b", "digest": "d"}]}
+            if self.path == "/api/tags"
+            else {"version": "0.12"}
+        ).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(corps)))
+        self.end_headers()
+        self.wfile.write(corps)
 
 
 SERVEUR = ThreadingHTTPServer(("127.0.0.1", 0), FauxOllama)
@@ -85,17 +98,24 @@ class Etat(Base):
         self.assertEqual((d["installe"], d["securite"]["niveau"], d["hors_ligne"]), (True, "reseau", True))
 
     def test_garde(self):
-        offline.guard("https://exemple.org/x")            # mode coupé : tout passe
+        offline.guard("https://exemple.org/x")  # mode coupé : tout passe
         self.couper(True)
         for ok in (ADRESSE_OLLAMA + "/api/tags", "http://localhost:11434/", "http://127.0.0.1/"):
             offline.guard(ok)
-        for non in ("https://exemple.org/x", "http://192.168.1.10/", "https://registry.ollama.ai/v2/library/qwen3/manifests/8b", "http:///"):
+        for non in (
+            "https://exemple.org/x",
+            "http://192.168.1.10/",
+            "https://registry.ollama.ai/v2/library/qwen3/manifests/8b",
+            "http:///",
+        ):
             with self.assertRaises(offline.OfflineError, msg=non):
                 offline.guard(non)
 
     def test_les_services_declares_sont_autorises(self):
         self.couper(True)
-        with mock.patch.dict(os.environ, {"OLLAMA_URL": "http://ollama:11434", "LUTIN_OUTIL_URL": "http://192.168.1.50:8765"}):
+        with mock.patch.dict(
+            os.environ, {"OLLAMA_URL": "http://ollama:11434", "LUTIN_OUTIL_URL": "http://192.168.1.50:8765"}
+        ):
             offline.guard("http://ollama:11434/api/tags")
             offline.guard("http://192.168.1.50:8765/api/sante")
             with self.assertRaises(offline.OfflineError):
@@ -119,6 +139,7 @@ class Points_de_sortie(Base):
         def espion(sock, adresse, *a, **k):
             self.contacts.append(adresse[0] if isinstance(adresse, tuple) else str(adresse))
             return reel(sock, adresse, *a, **k)
+
         self.espion = mock.patch.object(socket.socket, "connect", espion)
         self.espion.start()
 
@@ -155,12 +176,19 @@ class Points_de_sortie(Base):
 
     def test_verification_des_modeles_ne_sort_pas_sur_internet(self):
         machine = Profile(ram_go=32, ram_libre_go=20, gpus=[Gpu("x", "nvidia", 24)])
-        cfg = {"modeles": {"choisis": {"code": "qwen2.5-coder:7b"}, "ignores": []}, "catalogue_url": "https://exemple.org/catalogue.json"}
+        cfg = {
+            "modeles": {"choisis": {"code": "qwen2.5-coder:7b"}, "ignores": []},
+            "catalogue_url": "https://exemple.org/catalogue.json",
+        }
         d = {"cache": Path(self.t.name) / "cache", "config": self.config.parent}
-        r = updates.check(machine, cfg, d, ollama_client.Ollama(ADRESSE_OLLAMA), force=True)        # vrai http_get, vraie résolution : rien ne doit partir
+        r = updates.check(
+            machine, cfg, d, ollama_client.Ollama(ADRESSE_OLLAMA), force=True
+        )  # vrai http_get, vraie résolution : rien ne doit partir
         self.assertEqual(self.exterieur(), [], "aucune connexion vers autre chose que cette machine")
         self.assertTrue(any("hors ligne" in e for e in r["erreurs"]))
-        self.assertEqual([p["type"] for p in r["propositions"]], ["nouveau"], "la comparaison avec la liste livrée reste possible")
+        self.assertEqual(
+            [p["type"] for p in r["propositions"]], ["nouveau"], "la comparaison avec la liste livrée reste possible"
+        )
         self.assertEqual(r["catalogue"], "absent")
 
     def test_http_get_refuse_directement(self):
@@ -190,8 +218,12 @@ class Serveur(Base):
 
     def appel(self, methode, chemin, corps=None):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
-        c.request(methode, chemin, body=json.dumps(corps).encode() if corps is not None else None,
-                  headers={"Host": "127.0.0.1:%d" % self.port, "X-Token": A.TOKEN, "Content-Type": "application/json"})
+        c.request(
+            methode,
+            chemin,
+            body=json.dumps(corps).encode() if corps is not None else None,
+            headers={"Host": "127.0.0.1:%d" % self.port, "X-Token": A.TOKEN, "Content-Type": "application/json"},
+        )
         r = c.getresponse()
         return r.status, json.loads(r.read().decode("utf-8") or "{}")
 
@@ -212,7 +244,19 @@ class Filet(Base):
     """The single net (offline.install_net): what holds when a caller forgets offline.guard."""
 
     def test_adresses_permises(self):
-        for host in ("127.0.0.1", "::1", "localhost", "192.168.1.20", "10.0.0.5", "172.16.3.4", "169.254.10.1", "100.101.102.103", "fd12::1", "fe80::1%3", "::ffff:192.168.1.2"):
+        for host in (
+            "127.0.0.1",
+            "::1",
+            "localhost",
+            "192.168.1.20",
+            "10.0.0.5",
+            "172.16.3.4",
+            "169.254.10.1",
+            "100.101.102.103",
+            "fd12::1",
+            "fe80::1%3",
+            "::ffff:192.168.1.2",
+        ):
             self.assertTrue(offline.address_allowed(host), host)
         for host in ("93.184.216.34", "8.8.8.8", "2606:4700::1111", "::ffff:8.8.8.8", "", "100.128.0.1"):
             self.assertFalse(offline.address_allowed(host), host)
@@ -220,14 +264,18 @@ class Filet(Base):
     def test_un_nom_est_jugé_sur_ses_adresses(self):
         with mock.patch.object(offline.socket, "getaddrinfo", return_value=[(2, 1, 6, "", ("192.168.1.9", 0))]):
             self.assertTrue(offline.address_allowed("nas.maison"))
-        with mock.patch.object(offline.socket, "getaddrinfo", return_value=[(2, 1, 6, "", ("192.168.1.9", 0)), (2, 1, 6, "", ("93.184.216.34", 0))]):
+        with mock.patch.object(
+            offline.socket,
+            "getaddrinfo",
+            return_value=[(2, 1, 6, "", ("192.168.1.9", 0)), (2, 1, 6, "", ("93.184.216.34", 0))],
+        ):
             self.assertFalse(offline.address_allowed("mixte.example"), "one public address is enough to refuse")
         with mock.patch.object(offline.socket, "getaddrinfo", side_effect=OSError("no DNS")):
             self.assertFalse(offline.address_allowed("inconnu.example"))
 
     def test_le_filet_refuse_une_connexion_publique_avant_tout_envoi(self):
         offline.install_net()
-        offline.install_net()                                  # twice: still one hook
+        offline.install_net()  # twice: still one hook
         self.config.write_text(json.dumps({"hors_ligne": True}), encoding="utf-8")
         s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         try:
@@ -240,15 +288,17 @@ class Filet(Base):
         finally:
             s.close()
         serveur = socket.socket()
-        serveur.bind(("127.0.0.1", 0)); serveur.listen(1)
-        c = socket.create_connection(serveur.getsockname(), timeout=5)          # this machine stays reachable
-        c.close(); serveur.close()
+        serveur.bind(("127.0.0.1", 0))
+        serveur.listen(1)
+        c = socket.create_connection(serveur.getsockname(), timeout=5)  # this machine stays reachable
+        c.close()
+        serveur.close()
 
     def test_hors_mode_strict_le_filet_laisse_passer(self):
         offline.install_net()
         self.config.write_text(json.dumps({"hors_ligne": False}), encoding="utf-8")
-        offline._audit("socket.connect", (None, ("93.184.216.34", 80)))          # nothing raised: the mode is off
-        offline._audit("open", ("x", "r", 0))                                      # other events are ignored at once
+        offline._audit("socket.connect", (None, ("93.184.216.34", 80)))  # nothing raised: the mode is off
+        offline._audit("open", ("x", "r", 0))  # other events are ignored at once
 
 
 if __name__ == "__main__":

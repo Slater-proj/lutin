@@ -1,4 +1,5 @@
 """Écrire des PDF et des documents Word : fichiers valides, relus, accents conservés, accord demandé, sauvegarde de l'ancienne version, jamais en dehors du dossier de travail."""
+
 import os
 import re
 import tempfile
@@ -10,7 +11,13 @@ from xml.dom import minidom
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-documents-"))
-for cle, valeur in {"LUTIN_RACINE": str(_TEMP / "projet"), "LUTIN_DONNEES": str(_TEMP / "donnees"), "LUTIN_MEMOIRE": str(_TEMP / "memoire"), "LUTIN_SANS_DEMARRAGE": "1", "LUTIN_SANS_GARDE": "1"}.items():
+for cle, valeur in {
+    "LUTIN_RACINE": str(_TEMP / "projet"),
+    "LUTIN_DONNEES": str(_TEMP / "donnees"),
+    "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
+    "LUTIN_SANS_DEMARRAGE": "1",
+    "LUTIN_SANS_GARDE": "1",
+}.items():
     os.environ.setdefault(cle, valeur)
 (_TEMP / "projet").mkdir(exist_ok=True)
 
@@ -44,20 +51,35 @@ print("bonjour")
 class Documents(unittest.TestCase):
     def ctx(self, accord=True):
         self.accords = []
-        return {"accord": lambda t, d, df, auto=False: (self.accords.append(t), accord)[1], "essai": False, "auto_ecriture": False, "stop": None, "tour": {"id": "t", "conversation": "abcdef01", "fichiers": {}}, "conv": {"id": "abcdef01"}}
+        return {
+            "accord": lambda t, d, df, auto=False: (self.accords.append(t), accord)[1],
+            "essai": False,
+            "auto_ecriture": False,
+            "stop": None,
+            "tour": {"id": "t", "conversation": "abcdef01", "fichiers": {}},
+            "conv": {"id": "abcdef01"},
+        }
 
     def test_le_pdf_est_un_vrai_pdf_et_se_relit(self):
         octets = documents.pdf(MARKDOWN, "Rapport")
         self.assertTrue(octets.startswith(b"%PDF-1.4") and octets.rstrip().endswith(b"%%EOF"))
         # la table des références pointe sur de vrais objets
         debut = int(re.search(rb"startxref\n(\d+)", octets).group(1))
-        self.assertEqual(octets[debut:debut + 4], b"xref")
+        self.assertEqual(octets[debut : debut + 4], b"xref")
         for n, m in enumerate(re.finditer(rb"(\d{10}) 00000 n", octets), 1):
-            self.assertEqual(octets[int(m.group(1)):].split(b" ")[0], b"%d" % n)
+            self.assertEqual(octets[int(m.group(1)) :].split(b" ")[0], b"%d" % n)
         f = _TEMP / "essai.pdf"
         f.write_bytes(octets)
         texte = "\n".join(t for _, t in text_extraction.parts(str(f)))
-        for attendu in ("Rapport", "Bilan de la semaine", "é è à ç œ", "première puce", "deuxième puce", "bonjour", "1 / "):
+        for attendu in (
+            "Rapport",
+            "Bilan de la semaine",
+            "é è à ç œ",
+            "première puce",
+            "deuxième puce",
+            "bonjour",
+            "1 / ",
+        ):
             self.assertIn(attendu, texte)
 
     def test_un_long_texte_fait_plusieurs_pages_sans_deborder(self):
@@ -82,7 +104,7 @@ class Documents(unittest.TestCase):
         with zipfile.ZipFile(f) as z:
             self.assertIsNone(z.testzip())
             for nom in z.namelist():
-                minidom.parseString(z.read(nom))                                 # chaque partie est du XML bien formé
+                minidom.parseString(z.read(nom))  # chaque partie est du XML bien formé
             document = z.read("word/document.xml").decode("utf-8")
         self.assertIn("<w:b/>", document)
         self.assertIn("<w:i/>", document)
@@ -98,18 +120,24 @@ class Documents(unittest.TestCase):
 
     def test_l_outil_demande_l_accord_ecrit_relit_et_sauvegarde(self):
         ctx = self.ctx()
-        res = change_review.call_tool("creer_document", {"chemin": "docs/bilan.pdf", "contenu": MARKDOWN, "titre": "Bilan"}, ctx)
+        res = change_review.call_tool(
+            "creer_document", {"chemin": "docs/bilan.pdf", "contenu": MARKDOWN, "titre": "Bilan"}, ctx
+        )
         self.assertIn("relu", res)
         self.assertEqual(len(self.accords), 1)
         f = _m.ROOT / "docs" / "bilan.pdf"
         self.assertTrue(f.read_bytes().startswith(b"%PDF"))
-        res = change_review.call_tool("creer_document", {"chemin": "docs/bilan.pdf", "contenu": "# Version 2"}, self.ctx())
+        res = change_review.call_tool(
+            "creer_document", {"chemin": "docs/bilan.pdf", "contenu": "# Version 2"}, self.ctx()
+        )
         self.assertIn("Ancienne version sauvegardée", res)
         res = change_review.call_tool("creer_document", {"chemin": "docs/note.docx", "contenu": "Bonjour"}, self.ctx())
         self.assertTrue(zipfile.is_zipfile(_m.ROOT / "docs" / "note.docx"), res)
 
     def test_markdown_et_texte_sont_ecrits_tels_quels(self):
-        change_review.call_tool("creer_document", {"chemin": "docs/lisez.md", "contenu": "# Titre\n\ntexte"}, self.ctx())
+        change_review.call_tool(
+            "creer_document", {"chemin": "docs/lisez.md", "contenu": "# Titre\n\ntexte"}, self.ctx()
+        )
         self.assertEqual((_m.ROOT / "docs" / "lisez.md").read_text(encoding="utf-8"), "# Titre\n\ntexte")
 
     def test_refus_format_inconnu_et_chemin_hors_du_dossier(self):
@@ -120,7 +148,9 @@ class Documents(unittest.TestCase):
         with self.assertRaises(_m.ToolError):
             change_review.call_tool("creer_document", {"chemin": "../dehors.pdf", "contenu": "x"}, self.ctx())
         with self.assertRaises(_m.ToolError):
-            change_review.call_tool("creer_document", {"chemin": "docs/gros.pdf", "contenu": "x" * (documents.MAX_SIZE + 1)}, self.ctx())
+            change_review.call_tool(
+                "creer_document", {"chemin": "docs/gros.pdf", "contenu": "x" * (documents.MAX_SIZE + 1)}, self.ctx()
+            )
 
 
 if __name__ == "__main__":

@@ -1,4 +1,5 @@
 """Mise à jour des moteurs : un contrôle par 24 h au plus, silencieux sans réseau, jamais d'installation toute seule ; l'avis apparaît sur la carte du moteur."""
+
 import os
 import shutil
 import tempfile
@@ -10,7 +11,13 @@ from unittest import mock
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-majmoteurs-"))
-for cle, valeur in {"LUTIN_RACINE": str(_TEMP / "projet"), "LUTIN_DONNEES": str(_TEMP / "donnees"), "LUTIN_MEMOIRE": str(_TEMP / "memoire"), "LUTIN_SANS_DEMARRAGE": "1", "LUTIN_SANS_GARDE": "1"}.items():
+for cle, valeur in {
+    "LUTIN_RACINE": str(_TEMP / "projet"),
+    "LUTIN_DONNEES": str(_TEMP / "donnees"),
+    "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
+    "LUTIN_SANS_DEMARRAGE": "1",
+    "LUTIN_SANS_GARDE": "1",
+}.items():
     os.environ.setdefault(cle, valeur)
 (_TEMP / "projet").mkdir(exist_ok=True)
 
@@ -25,8 +32,12 @@ class Versions(unittest.TestCase):
         self.assertEqual(engine_updates.numbers("rien"), ())
         self.assertTrue(engine_updates.latest("b12200", "b12167 (cuda)"))
         self.assertFalse(engine_updates.latest("b12167", "b12167 (cuda)"))
-        self.assertFalse(engine_updates.latest("b12100", "b12167"), "jamais de « mise à jour » vers une version plus ancienne")
-        self.assertTrue(engine_updates.latest("v0.12.10", "0.12.9"), "0.12.10 est plus récent que 0.12.9 (nombres, pas texte)")
+        self.assertFalse(
+            engine_updates.latest("b12100", "b12167"), "jamais de « mise à jour » vers une version plus ancienne"
+        )
+        self.assertTrue(
+            engine_updates.latest("v0.12.10", "0.12.9"), "0.12.10 est plus récent que 0.12.9 (nombres, pas texte)"
+        )
         self.assertFalse(engine_updates.latest("", "b1"))
         self.assertFalse(engine_updates.latest("b2", ""), "version installée inconnue : on ne prétend rien")
 
@@ -44,6 +55,7 @@ class Controle(unittest.TestCase):
         def llamacpp(mo, http_json):
             self.appels.append("llamacpp")
             return ("b12167 (cuda)", self.derniere)
+
         self.derniere = "b12200"
         p1 = mock.patch.object(engine_updates, "_latest_llamacpp", llamacpp)
         p2 = mock.patch.object(engine_updates, "_latest_ollama", lambda http_json: self.appels.append("ollama") or None)
@@ -69,6 +81,7 @@ class Controle(unittest.TestCase):
 
         def panne(mo, http_json):
             raise urllib.error.URLError("pas de réseau")
+
         with mock.patch.object(engine_updates, "_latest_llamacpp", panne):
             e = engine_updates.check(force=True, maintenant=lambda: 2000.0)
         self.assertTrue(e["llamacpp"]["disponible"], "le dernier résultat connu reste affiché")
@@ -82,7 +95,9 @@ class Controle(unittest.TestCase):
         engine_updates.check(force=True, maintenant=lambda: 1000.0)
         self.assertIn("llamacpp", engine_updates.load())
         engine_updates.forget("llamacpp")
-        self.assertEqual(engine_updates.state(), {}, "le résultat n'est plus vrai : il sera refait au prochain contrôle")
+        self.assertEqual(
+            engine_updates.state(), {}, "le résultat n'est plus vrai : il sera refait au prochain contrôle"
+        )
 
     def test_a_jour_pas_d_avis(self):
         self.derniere = "b12167"

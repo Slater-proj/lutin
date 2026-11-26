@@ -1,4 +1,5 @@
 """La zone de notification (lutin zone) : la supervision du serveur, la première installation, le menu et ses actions. La fenêtre réelle n'est testée que sous Windows."""
+
 import tempfile
 import threading
 import unittest
@@ -40,10 +41,13 @@ class Serveur(unittest.TestCase):
             self.assertNotIn("--no-browser", commande, "la première fois, le navigateur s'ouvre")
             self.assertEqual(popen.call_args[1]["creationflags"], zone.CREATE_NO_WINDOW, "aucune console")
             s.lancer(False)
-            self.assertIn("--no-browser", popen.call_args[0][0], "les relances n'ouvrent pas le navigateur une deuxième fois")
+            self.assertIn(
+                "--no-browser", popen.call_args[0][0], "les relances n'ouvrent pas le navigateur une deuxième fois"
+            )
 
     def test_redemarrer_rend_le_code_de_redemarrage_du_superviseur(self):
         from lutin.cli import RESTART_CODE
+
         s = zone.Server(self.dossiers)
         s.redemarrage = True
         with mock.patch.object(zone.subprocess, "Popen", return_value=Enfant(1)):
@@ -90,23 +94,40 @@ class PremiereUtilisation(unittest.TestCase):
     def test_pas_installe_la_configuration_de_base_se_fait_sans_fenetre_et_les_questions_dans_le_navigateur(self):
         """Remarque du mainteneur (2026-11-19) : une console posait des questions, puis la page les reposait. Sous Windows, seule la page les pose."""
         from lutin import config
-        with mock.patch.object(zone.subprocess, "run") as run, mock.patch.object(config, "load", return_value={"installe": True, "x": 1}):
+
+        with (
+            mock.patch.object(zone.subprocess, "run") as run,
+            mock.patch.object(config, "load", return_value={"installe": True, "x": 1}),
+        ):
             cfg = zone.prepare({"donnees": "x"}, {"installe": False})
-        self.assertEqual(cfg, {"installe": True, "x": 1}, "on repart de la configuration que l'installation vient d'écrire")
+        self.assertEqual(
+            cfg, {"installe": True, "x": 1}, "on repart de la configuration que l'installation vient d'écrire"
+        )
         commande = run.call_args[0][0]
-        self.assertEqual(commande[1:], ["-m", "lutin", "setup", "--yes", "--no-models", "--no-ollama"], "valeurs conseillées, sans moteur ni modèle : le guide du navigateur les propose")
+        self.assertEqual(
+            commande[1:],
+            ["-m", "lutin", "setup", "--yes", "--no-models", "--no-ollama"],
+            "valeurs conseillées, sans moteur ni modèle : le guide du navigateur les propose",
+        )
         self.assertEqual(run.call_args[1]["creationflags"], zone.CREATE_NO_WINDOW, "aucune fenêtre de console")
 
     def test_configuration_de_base_echouee_on_ne_demarre_pas_et_on_le_journalise(self):
         from lutin import config
+
         dossier = Path(tempfile.mkdtemp(prefix="zone-test-"))
-        with mock.patch.object(zone.subprocess, "run", return_value=mock.Mock(returncode=1, stdout="", stderr="Erreur X")), mock.patch.object(config, "load", return_value={"installe": False}):
+        with (
+            mock.patch.object(
+                zone.subprocess, "run", return_value=mock.Mock(returncode=1, stdout="", stderr="Erreur X")
+            ),
+            mock.patch.object(config, "load", return_value={"installe": False}),
+        ):
             self.assertIsNone(zone.prepare({"donnees": str(dossier)}, {"installe": False}))
         self.assertIn("Erreur X", (dossier / "zone.log").read_text(encoding="utf-8"))
 
     def test_la_configuration_de_base_ne_pose_aucune_question(self):
         """« lutin setup --yes --no-models --no-ollama » va au bout sans clavier, et n'installe ni moteur ni modèle."""
         from lutin import cli
+
         args = cli.parser().parse_args(zone.FIRST_SETUP)
         self.assertTrue(args.oui and args.sans_modeles and args.sans_ollama)
 
@@ -133,13 +154,17 @@ class Commande(unittest.TestCase):
     def test_au_niveau_reseau_le_navigateur_de_cette_machine_s_appaire_avec_un_pin(self):
         """Au niveau réseau, la page demande un code PIN même ici : l'icône en demande un au serveur et le glisse dans l'adresse (#pin=), la page de connexion le valide seule."""
         from lutin import client
+
         cfg = {"securite": {"niveau": "reseau", "port": 8790}}
-        with mock.patch.object(client.LocalClient, "envoyer", return_value={"code": "123456", "valid_seconds": 600}) as envoyer:
+        with mock.patch.object(
+            client.LocalClient, "envoyer", return_value={"code": "123456", "valid_seconds": 600}
+        ) as envoyer:
             self.assertEqual(zone.address_opening({"donnees": "x"}, cfg), "http://127.0.0.1:8790/#pin=123456")
         envoyer.assert_called_once_with("/devices/pairing-code", {})
 
     def test_serveur_pas_encore_pret_l_adresse_simple_suffit(self):
         from lutin import client
+
         cfg = {"securite": {"niveau": "reseau", "port": 8790}}
         with mock.patch.object(client.LocalClient, "envoyer", side_effect=client.ClientError("pas prêt")):
             self.assertEqual(zone.address_opening({"donnees": "x"}, cfg), "http://127.0.0.1:8790/")
@@ -158,7 +183,10 @@ class MenuEtFenetre(unittest.TestCase):
         z, _ = self.zone()
         with mock.patch.object(zone.user32, "AppendMenuW") as ajout:
             z.menu()
-        self.assertEqual([c.args[2] for c in ajout.call_args_list], [zone.MENU_PIN, zone.MENU_OUVRIR, zone.MENU_MAJ, zone.MENU_REDEMARRER, zone.MENU_QUITTER])
+        self.assertEqual(
+            [c.args[2] for c in ajout.call_args_list],
+            [zone.MENU_PIN, zone.MENU_OUVRIR, zone.MENU_MAJ, zone.MENU_REDEMARRER, zone.MENU_QUITTER],
+        )
 
     def test_ouvrir_ouvre_l_interface(self):
         z, _ = self.zone()
@@ -183,7 +211,10 @@ class MenuEtFenetre(unittest.TestCase):
     def test_pin_affiche_le_code_dans_une_boite(self):
         z, _ = self.zone()
         fait = threading.Event()
-        with mock.patch.object(zone, "pin_code", return_value="Code : 123456"), mock.patch.object(zone, "message", side_effect=lambda t, m: fait.set()) as boite:
+        with (
+            mock.patch.object(zone, "pin_code", return_value="Code : 123456"),
+            mock.patch.object(zone, "message", side_effect=lambda t, m: fait.set()) as boite,
+        ):
             z.action(zone.MENU_PIN)
             self.assertTrue(fait.wait(5))
         self.assertEqual(boite.call_args[0][1], "Code : 123456")
@@ -191,33 +222,56 @@ class MenuEtFenetre(unittest.TestCase):
     def test_clic_droit_ouvre_le_menu_et_execute_le_choix(self):
         z, _ = self.zone()
         z.hwnd = 1
-        with mock.patch.object(zone.user32, "TrackPopupMenu", return_value=zone.MENU_OUVRIR), mock.patch.object(zone.user32, "SetForegroundWindow"), \
-                mock.patch.object(zone.user32, "PostMessageW"), mock.patch.object(zone, "open_interface") as ouvrir:
+        with (
+            mock.patch.object(zone.user32, "TrackPopupMenu", return_value=zone.MENU_OUVRIR),
+            mock.patch.object(zone.user32, "SetForegroundWindow"),
+            mock.patch.object(zone.user32, "PostMessageW"),
+            mock.patch.object(zone, "open_interface") as ouvrir,
+        ):
             z.traiter(1, zone.ICON_MESSAGE, 1, zone.WM_RBUTTONUP)
         ouvrir.assert_called_once()
 
     def test_mise_a_jour_depuis_l_icone_relance_serveur_et_icone(self):
         from lutin import cli
+
         z, _ = self.zone()
         z.hwnd = 1
-        with mock.patch.object(cli, "detailed_update", return_value=(0, "0.6.2", "0.6.3")), mock.patch.object(zone, "message") as boite,                 mock.patch.object(zone, "relaunch_icon_after_quit") as relance, mock.patch.object(z, "quitter") as quitte:
+        with (
+            mock.patch.object(cli, "detailed_update", return_value=(0, "0.6.2", "0.6.3")),
+            mock.patch.object(zone, "message") as boite,
+            mock.patch.object(zone, "relaunch_icon_after_quit") as relance,
+            mock.patch.object(z, "quitter") as quitte,
+        ):
             z.mettre_a_jour()
         relance.assert_called_once()
         quitte.assert_called_once()
         boite.assert_called_once()
         # rien à installer ou échec : on ne quitte pas
-        with mock.patch.object(cli, "detailed_update", return_value=(0, "0.6.3", None)), mock.patch.object(zone, "message"),                 mock.patch.object(zone, "relaunch_icon_after_quit") as relance, mock.patch.object(z, "quitter") as quitte:
+        with (
+            mock.patch.object(cli, "detailed_update", return_value=(0, "0.6.3", None)),
+            mock.patch.object(zone, "message"),
+            mock.patch.object(zone, "relaunch_icon_after_quit") as relance,
+            mock.patch.object(z, "quitter") as quitte,
+        ):
             z.mettre_a_jour()
         relance.assert_not_called()
         quitte.assert_not_called()
-        with mock.patch.object(cli, "detailed_update", side_effect=OSError("pip absent")), mock.patch.object(zone, "message") as boite,                 mock.patch.object(zone, "relaunch_icon_after_quit") as relance, mock.patch.object(z, "quitter"):
+        with (
+            mock.patch.object(cli, "detailed_update", side_effect=OSError("pip absent")),
+            mock.patch.object(zone, "message") as boite,
+            mock.patch.object(zone, "relaunch_icon_after_quit") as relance,
+            mock.patch.object(z, "quitter"),
+        ):
             z.mettre_a_jour()
         relance.assert_not_called()
         self.assertIn("pip absent", boite.call_args[0][1], "l'erreur est dite dans la fenêtre")
 
     def test_clic_gauche_ouvre_l_interface_sans_menu(self):
         z, _ = self.zone()
-        with mock.patch.object(zone, "open_interface") as ouvrir, mock.patch.object(zone.user32, "TrackPopupMenu") as menu:
+        with (
+            mock.patch.object(zone, "open_interface") as ouvrir,
+            mock.patch.object(zone.user32, "TrackPopupMenu") as menu,
+        ):
             z.traiter(1, zone.ICON_MESSAGE, 1, zone.WM_LBUTTONUP)
         ouvrir.assert_called_once()
         menu.assert_not_called()
@@ -240,11 +294,11 @@ class MenuEtFenetre(unittest.TestCase):
         try:
             z.creer()
         except OSError as erreur:
-            self.skipTest("pas de session de bureau : {}".format(erreur))
+            self.skipTest(f"pas de session de bureau : {erreur}")
         self.assertTrue(z.hwnd)
         self.assertTrue(z.icone, "web/lutin.ico se charge")
         threading.Timer(0.5, lambda: zone.user32.PostMessageW(z.hwnd, zone.WM_CLOSE, 0, 0)).start()
-        z.boucle()                                   # rend la main quand la fenêtre est fermée
+        z.boucle()  # rend la main quand la fenêtre est fermée
 
 
 if __name__ == "__main__":

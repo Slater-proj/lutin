@@ -5,6 +5,7 @@ sans écrire plus vite ; le bon chiffre dépend du processeur (cœurs rapides et
 
 Ce qui est mesuré : le débit d'écriture (jetons/s) du modèle choisi, avec chaque nombre de cœurs, deux fois. Ce qui est proposé : le plus PETIT nombre de cœurs dont le débit est à moins de 3 % du meilleur
 (à vitesse égale, on laisse des cœurs au reste de la machine). Rien n'est appliqué sans ton clic."""
+
 import json
 import os
 import statistics
@@ -16,9 +17,18 @@ from . import core as _m
 from .i18n import t as _t
 from .ollama_client import Ollama
 
-TOLERANCE = 0.03             # un nombre de cœurs plus petit est préféré s'il écrit à moins de 3 % du meilleur
+TOLERANCE = 0.03  # un nombre de cœurs plus petit est préféré s'il écrit à moins de 3 % du meilleur
 REPEATS = 2
-CALIBRATION = {"en_cours": False, "etape": "", "erreur": "", "annule": False, "resultats": [], "recommande": None, "modele": "", "date": ""}
+CALIBRATION = {
+    "en_cours": False,
+    "etape": "",
+    "erreur": "",
+    "annule": False,
+    "resultats": [],
+    "recommande": None,
+    "modele": "",
+    "date": "",
+}
 
 
 def candidates(limite=0, cpus=None):
@@ -71,13 +81,27 @@ def start(mesure=None):
         if _m.BENCH["en_cours"] or CALIBRATION["en_cours"]:
             raise ValueError(_t("Une mesure est déjà en cours."))
         if modele not in _m.ollama_state()["installes"]:
-            raise ValueError(_t("Le modèle « {} » n'est pas installé : installe-le ou choisis-en un autre en haut à gauche.").format(modele))
+            raise ValueError(
+                _t("Le modèle « {} » n'est pas installé : installe-le ou choisis-en un autre en haut à gauche.").format(
+                    modele
+                )
+            )
         from .hardware import cpus_available
+
         liste = candidates(cpus_available())
         if len(liste) < 2:
             raise ValueError(_t("Cette machine n'a que {} cœurs : il n'y a rien à comparer.").format(cpus_available()))
-        CALIBRATION.update(en_cours=True, etape=_t("démarrage"), erreur="", annule=False, resultats=[], recommande=None, modele=modele, date="")
-        _m.BENCH.update(en_cours="calibrage", etape=_t("calibrage"))                  # bloque les bancs d'essai pendant ce temps
+        CALIBRATION.update(
+            en_cours=True,
+            etape=_t("démarrage"),
+            erreur="",
+            annule=False,
+            resultats=[],
+            recommande=None,
+            modele=modele,
+            date="",
+        )
+        _m.BENCH.update(en_cours="calibrage", etape=_t("calibrage"))  # bloque les bancs d'essai pendant ce temps
 
     def travail():
         ollama = Ollama(_m.OLLAMA)
@@ -96,12 +120,19 @@ def start(mesure=None):
             CALIBRATION["date"] = time.strftime("%Y-%m-%dT%H:%M:%S")
             if CALIBRATION["resultats"] and not CALIBRATION["annule"]:
                 try:
-                    path().write_text(json.dumps({k: CALIBRATION[k] for k in ("resultats", "recommande", "modele", "date")}, ensure_ascii=False), encoding="utf-8")
+                    path().write_text(
+                        json.dumps(
+                            {k: CALIBRATION[k] for k in ("resultats", "recommande", "modele", "date")},
+                            ensure_ascii=False,
+                        ),
+                        encoding="utf-8",
+                    )
                 except OSError:
                     pass
         finally:
             CALIBRATION.update(en_cours=False, etape="")
             _m.BENCH.update(en_cours="", etape="")
+
     threading.Thread(target=travail, daemon=True, name="calibrage").start()
     return {"ok": True, "essais": liste}
 

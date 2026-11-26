@@ -15,6 +15,7 @@ could drift apart without any test noticing. The names are the ones the models s
 
 `tests/test_tool_table.py` checks that every tool offered to the models has an entry, that no entry names a tool that does not exist, and that the lists
 derived from the table are the ones the code used before."""
+
 from collections import namedtuple
 
 Tool = namedtuple("Tool", "effect asks network")
@@ -59,15 +60,25 @@ TABLE = {
 # Tools that another one covers, left out when the context window is small (ADR 0018): on 8,192 tokens the schemas took about half of the request.
 # `lire` reads one file at a time, `modifier` makes one replacement at a time, `chercher` finds a function, `web_lire` reads a page.
 SPARE_ON_SMALL_WINDOW = frozenset({"lire_plusieurs", "modifier_plusieurs", "symboles", "apercu_page"})
-SMALL_WINDOW = 8192          # tokens: at this size or below, the spare tools are left out
+SMALL_WINDOW = 8192  # tokens: at this size or below, the spare tools are left out
 
 # On 4,096 tokens the fourteen tools left still weighed 2,782 tokens, 68 % of the window: the history only had its floor and the request overflowed.
 # At this size or below only a core is sent (maintainer's decision, 2026-11-19): lire, ecrire, modifier, chercher, executer, rappeler, and memoriser,
 # which nothing replaces. `executer` lists a folder or finds a file (dir or ls, without approval) and computes (with approval); `ecrire` writes a
 # Markdown, HTML or CSV document. Nothing replaces the task list and the web: they are lost on such a window, and the documentation says so.
-SPARE_ON_TINY_WINDOW = SPARE_ON_SMALL_WINDOW | {"lister", "trouver", "calculer", "creer_document", "taches", "web_chercher", "web_lire"}
-LOST_ON_TINY_WINDOW = frozenset({"taches", "web_chercher", "web_lire"})          # left out without a cover (accepted by the maintainer)
-TINY_WINDOW = 4096           # tokens
+SPARE_ON_TINY_WINDOW = SPARE_ON_SMALL_WINDOW | {
+    "lister",
+    "trouver",
+    "calculer",
+    "creer_document",
+    "taches",
+    "web_chercher",
+    "web_lire",
+}
+LOST_ON_TINY_WINDOW = frozenset(
+    {"taches", "web_chercher", "web_lire"}
+)  # left out without a cover (accepted by the maintainer)
+TINY_WINDOW = 4096  # tokens
 
 
 def spare_tools(num_ctx):
@@ -90,7 +101,9 @@ def names(*effects):
 
 def research_tools():
     """What the research mode keeps: reading, and Lutin's own notes. Nothing that touches a file of the person, runs a command or drives another program."""
-    return names(READ, NOTES) - {"etat_outil"}          # the state of the image tool belongs to the optional image extension (modes.IMAGE_TOOLS)
+    return names(READ, NOTES) - {
+        "etat_outil"
+    }  # the state of the image tool belongs to the optional image extension (modes.IMAGE_TOOLS)
 
 
 def batchable():

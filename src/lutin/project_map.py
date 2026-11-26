@@ -1,4 +1,5 @@
 """Plan du projet : la carte des fichiers et de leurs fonctions donnée au modèle."""
+
 from pathlib import Path
 from .i18n import t as _t
 import os
@@ -12,29 +13,32 @@ from . import core as _m
 PLAN = {"sections": {}, "date": 0.0, "valide": False, "en_cours": False}
 
 
-PLAN_MAX = 6500                 # caractères au plus dans le prompt (environ 2 000 jetons)
+PLAN_MAX = 6500  # caractères au plus dans le prompt (environ 2 000 jetons)
 
 
-PLAN_TIMEOUT = 300                # secondes avant de reconstruire le plan quand rien n'a changé
+PLAN_TIMEOUT = 300  # secondes avant de reconstruire le plan quand rien n'a changé
 
 
 PLAN_EXT = {".py", ".js", ".html", ".md", ".bat", ".ps1", ".txt", ".json"}
 
 
-PLAN_CACHE = {}                 # chemin -> (date, taille, résumé) : seuls les fichiers modifiés sont relus
+PLAN_CACHE = {}  # chemin -> (date, taille, résumé) : seuls les fichiers modifiés sont relus
 
 
 RE_SYM_PY = re.compile(r"^(?:async\s+)?def\s+(\w+)|^class\s+(\w+)", re.M)
 
 
-RE_SYM_JS = re.compile(r"^[ \t]*(?:async\s+)?function\s+(\w+)|^[ \t]*(?:const|let|var)\s+(\w+)\s*=\s*(?:async\s*)?(?:\([^)\n]*\)|\w+)\s*=>", re.M)
+RE_SYM_JS = re.compile(
+    r"^[ \t]*(?:async\s+)?function\s+(\w+)|^[ \t]*(?:const|let|var)\s+(\w+)\s*=\s*(?:async\s*)?(?:\([^)\n]*\)|\w+)\s*=>",
+    re.M,
+)
 
 
 def file_summary(f, taille):
     """« 120 l. : fonction1, fonction2... » pour le plan. Python et JavaScript : noms des fonctions ; Markdown : premier titre."""
     suffixe = f.suffix.lower()
     if suffixe in (".json", ".txt", ".bat", ".ps1"):
-        return "{} Ko".format(max(1, round(taille / 1024)))
+        return f"{max(1, round(taille / 1024))} Ko"
     if taille > 800_000:
         return _t("gros fichier, {} Ko").format(round(taille / 1024))
     try:
@@ -60,7 +64,11 @@ def build_plan():
     """Parcourt le projet et renvoie {dossier de premier niveau: [lignes]}. Les fichiers inchangés ne sont pas relus."""
     sections = {}
     for racine, sous, noms in os.walk(str(_m.ROOT)):
-        sous[:] = sorted(s for s in sous if s not in _m.IGNORED_FOLDERS and not s.startswith(".") and not _m.path_ignored(Path(racine) / s))
+        sous[:] = sorted(
+            s
+            for s in sous
+            if s not in _m.IGNORED_FOLDERS and not s.startswith(".") and not _m.path_ignored(Path(racine) / s)
+        )
         dossier = Path(racine)
         fichiers = [n for n in sorted(noms) if Path(n).suffix.lower() in PLAN_EXT and not n.startswith(".")]
         if not fichiers:
@@ -81,9 +89,9 @@ def build_plan():
             else:
                 resume = file_summary(f, st.st_size)
                 PLAN_CACHE[str(f)] = (st.st_mtime_ns, st.st_size, resume)
-            lignes.append("  {} ({})".format(n, resume) if resume else "  " + n)
+            lignes.append(f"  {n} ({resume})" if resume else "  " + n)
         if len(fichiers) > 25:
-            lignes.append("  ... +{} autres fichiers".format(len(fichiers) - 25))
+            lignes.append(f"  ... +{len(fichiers) - 25} autres fichiers")
     return sections
 
 
@@ -97,9 +105,10 @@ def refresh_plan(force=False):
         try:
             PLAN["sections"], PLAN["date"], PLAN["valide"] = build_plan(), time.time(), True
         except Exception as erreur:  # noqa: BLE001
-            _m.log_event("Plan du projet impossible : {!r}".format(erreur))
+            _m.log_event(f"Plan du projet impossible : {erreur!r}")
         finally:
             PLAN["en_cours"] = False
+
     threading.Thread(target=travail, daemon=True).start()
 
 
@@ -111,7 +120,9 @@ def plan_text(budget, suite=None):
     if not sections or budget < 300:
         return ""
     restant, libre, parts = budget, len(sections), {}
-    for nom, texte in sorted(sections.items(), key=lambda kv: len(kv[1])):          # les petits dossiers prennent ce qu'il leur faut, le reste va aux gros
+    for nom, texte in sorted(
+        sections.items(), key=lambda kv: len(kv[1])
+    ):  # les petits dossiers prennent ce qu'il leur faut, le reste va aux gros
         part = max(200, restant // libre)
         if len(texte) > part:
             coupe = texte[:part].rsplit("\n", 1)[0]

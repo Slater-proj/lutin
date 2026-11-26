@@ -1,4 +1,5 @@
 """uv et Node.js installés (et retirés) par Lutin en un clic : somme vérifiée, archive sûre, ancien programme gardé si la nouvelle installation échoue, venv de repli par uv. Aucun réseau : archives fabriquées."""
+
 import hashlib
 import io
 import os
@@ -25,7 +26,10 @@ def zip_uv():
 def tar_node(lien_sortant=False):
     b = io.BytesIO()
     with tarfile.open(fileobj=b, mode="w:xz") as t:
-        for nom, contenu in (("node-v1-linux-x64/bin/node", b"#!node"), ("node-v1-linux-x64/lib/node_modules/npm/bin/npx-cli.js", b"//npx")):
+        for nom, contenu in (
+            ("node-v1-linux-x64/bin/node", b"#!node"),
+            ("node-v1-linux-x64/lib/node_modules/npm/bin/npx-cli.js", b"//npx"),
+        ):
             i = tarfile.TarInfo(nom)
             i.size = len(contenu)
             t.addfile(i, io.BytesIO(contenu))
@@ -49,7 +53,13 @@ class Faux:
             return 404, {}, b""
         if url.endswith(".sha256"):
             return 200, {}, (self.somme + "  fichier").encode()
-        return 200, {}, "".join("{}  {}\n".format(self.somme, n) for n in (O.node_archive("linux", "x86_64"), O.node_archive("windows", "amd64"))).encode()
+        return (
+            200,
+            {},
+            "".join(
+                f"{self.somme}  {n}\n" for n in (O.node_archive("linux", "x86_64"), O.node_archive("windows", "amd64"))
+            ).encode(),
+        )
 
     def telecharger(self, url, destination, progression=None, taille_min=0):
         Path(destination).write_bytes(self.archive)
@@ -59,7 +69,7 @@ class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="lutin-outils-"))
         self.dossiers = {"donnees": self.tmp}
-        self.sans_systeme = lambda nom: None          # rien d'installé sur « la machine »
+        self.sans_systeme = lambda nom: None  # rien d'installé sur « la machine »
 
     def installer(self, nom, faux, systeme="windows", arch="amd64"):
         return O.install(nom, self.dossiers, lambda t: None, faux.http, faux.telecharger, systeme, arch)
@@ -70,8 +80,8 @@ class Installation(Base):
         self.assertEqual(O.uv_archive("windows", "AMD64"), "uv-x86_64-pc-windows-msvc.zip")
         self.assertEqual(O.uv_archive("linux", "aarch64"), "uv-aarch64-unknown-linux-gnu.tar.gz")
         self.assertEqual(O.uv_archive("darwin", "arm64"), "uv-aarch64-apple-darwin.tar.gz")
-        self.assertEqual(O.node_archive("windows", "x86_64"), "node-v{}-win-x64.zip".format(O.NODE_VERSION))
-        self.assertEqual(O.node_archive("linux", "x86_64"), "node-v{}-linux-x64.tar.xz".format(O.NODE_VERSION))
+        self.assertEqual(O.node_archive("windows", "x86_64"), f"node-v{O.NODE_VERSION}-win-x64.zip")
+        self.assertEqual(O.node_archive("linux", "x86_64"), f"node-v{O.NODE_VERSION}-linux-x64.tar.xz")
         with self.assertRaises(ValueError):
             O.uv_archive("freebsd", "x86_64")
 
@@ -138,7 +148,7 @@ class Retrait(Base):
         self.installer("uv", Faux(zip_uv()))
         O.uninstall("uv", self.dossiers)
         self.assertFalse(O.by_lutin("uv", self.dossiers))
-        with self.assertRaises(ValueError) as e:          # un programme de la machine ne se retire pas d'ici
+        with self.assertRaises(ValueError) as e:  # un programme de la machine ne se retire pas d'ici
             O.uninstall("uv", self.dossiers)
         self.assertIn("pas installé", str(e.exception))
         with self.assertRaises(ValueError):
@@ -147,7 +157,14 @@ class Retrait(Base):
     def test_l_etat_distingue_installe_par_lutin_et_installe_sur_la_machine(self):
         vide = {e["nom"]: e for e in O.state(self.dossiers, lancer=mock.Mock(), chercher=self.sans_systeme)}
         self.assertFalse(vide["uv"]["installe"])
-        machine = {e["nom"]: e for e in O.state(self.dossiers, lancer=mock.Mock(return_value=mock.Mock(stdout="uv 9.9.9")), chercher=lambda n: "/usr/bin/" + n)}
+        machine = {
+            e["nom"]: e
+            for e in O.state(
+                self.dossiers,
+                lancer=mock.Mock(return_value=mock.Mock(stdout="uv 9.9.9")),
+                chercher=lambda n: "/usr/bin/" + n,
+            )
+        }
         self.assertTrue(machine["uv"]["installe"])
         self.assertFalse(machine["uv"]["par_lutin"])
         self.assertEqual(machine["uv"]["version"], "9.9.9")
@@ -160,7 +177,14 @@ class EnvironnementPython(Base):
         def executer(cmd, **kw):
             appels.append(cmd)
             return mock.Mock(returncode=0, stdout="", stderr="")
-        O.create_venv(self.tmp / "venv", self.dossiers, lambda t: None, executer, installer_uv=lambda *a: self.fail("pas besoin de uv"))
+
+        O.create_venv(
+            self.tmp / "venv",
+            self.dossiers,
+            lambda t: None,
+            executer,
+            installer_uv=lambda *a: self.fail("pas besoin de uv"),
+        )
         self.assertEqual(appels, [[sys.executable, "-m", "venv", str(self.tmp / "venv")]])
 
     def test_sans_le_module_venv_uv_est_installe_puis_cree_l_environnement(self):
@@ -176,6 +200,7 @@ class EnvironnementPython(Base):
         def faux_installer(nom, dossiers, dire):
             installe.append(nom)
             return "/outils/uv"
+
         with mock.patch.object(O, "path_of", return_value=""):
             O.create_venv(self.tmp / "venv", self.dossiers, lambda t: None, executer, faux_installer)
         self.assertEqual(installe, ["uv"])
@@ -184,12 +209,16 @@ class EnvironnementPython(Base):
     def test_un_uv_deja_la_n_est_pas_reinstalle(self):
         def executer(cmd, **kw):
             return mock.Mock(returncode=1 if cmd[0] == sys.executable else 0, stdout="", stderr="")
+
         with mock.patch.object(O, "path_of", return_value="/usr/bin/uv"):
-            O.create_venv(self.tmp / "venv", self.dossiers, lambda t: None, executer, lambda *a: self.fail("uv est déjà là"))
+            O.create_venv(
+                self.tmp / "venv", self.dossiers, lambda t: None, executer, lambda *a: self.fail("uv est déjà là")
+            )
 
     def test_l_echec_final_dit_pourquoi(self):
         def executer(cmd, **kw):
             return mock.Mock(returncode=1, stdout="", stderr="pas de réseau")
+
         with mock.patch.object(O, "path_of", return_value="/usr/bin/uv"), self.assertRaises(ValueError) as e:
             O.create_venv(self.tmp / "venv", self.dossiers, lambda t: None, executer)
         self.assertIn("pas de réseau", str(e.exception))

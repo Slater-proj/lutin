@@ -4,6 +4,7 @@ Même esprit que la vérification de Lutin lui-même : jamais bloquante (fil de 
 et RIEN n'est installé sans clic. Mais aucune notification en haut de la page : l'information apparaît sur la carte du moteur, dans Réglages > Moteurs, avec un bouton pour mettre à jour.
 
 Seules données envoyées : une requête GET anonyme vers les publications GitHub du moteur. Le résultat est gardé dans `moteurs_maj.json` du dossier de données."""
+
 import json
 import re
 import threading
@@ -59,12 +60,16 @@ def _write(d):
 def _latest_llamacpp(mo, http_json):
     """(version installée, dernière version publiée avec les fichiers de CETTE machine) pour llama.cpp installé par Lutin ; None sinon."""
     from . import llamacpp_engine as ml
+
     if mo.externe() or mo.serveur_installe() is None or mo.config().get("version_epinglee"):
-        return None          # une version épinglée est voulue : jamais de « mise à jour » proposée
+        return None  # une version épinglée est voulue : jamais de « mise à jour » proposée
     import platform
+
     actuelle = mo.version()
     variante = str(mo.config().get("variante_installee") or "cpu")
-    choix = ml.choose_files((http_json or ml._http_json)(ml.API_RELEASES), ml._system(), platform.machine().lower(), variante)
+    choix = ml.choose_files(
+        (http_json or ml._http_json)(ml.API_RELEASES), ml._system(), platform.machine().lower(), variante
+    )
     return (actuelle, choix[0]) if choix else None
 
 
@@ -73,6 +78,7 @@ def _latest_colibri(mo):
     if not hasattr(mo, "colibri_choisi") or not mo.colibri_choisi() or not mo.version():
         return None
     from . import colibri
+
     return mo.version(), colibri.latest_version()
 
 
@@ -81,6 +87,7 @@ def _latest_exllamav3(mo):
     if not hasattr(mo, "exllamav3_choisi") or not mo.exllamav3_choisi() or not mo.version():
         return None
     from . import exllamav3
+
     return mo.version(), exllamav3.latest_lib_version()
 
 
@@ -93,8 +100,9 @@ def _latest_ollama(http_json):
     """(version installée, dernière version publiée) pour Ollama local et démarré ; None sinon (Docker : l'image se met à jour avec docker compose)."""
     if engines.CONTEXT["en_docker"]():
         from . import docker_engines
+
         if not docker_engines.ollama_installed_by_lutin():
-            return None          # Ollama de l'image ou d'un autre conteneur : il se met à jour avec docker compose
+            return None  # Ollama de l'image ou d'un autre conteneur : il se met à jour avec docker compose
         try:
             derniere = ((http_json or docker_engines._http_json)(docker_engines.API_OLLAMA) or {}).get("tag_name", "")
             actuelle = (docker_engines.ollama_folder() / "version.txt").read_text(encoding="utf-8").strip()
@@ -102,11 +110,13 @@ def _latest_ollama(http_json):
             return None
         return (actuelle, derniere) if actuelle and derniere else None
     from . import ollama_client
+
     try:
         actuelle = ollama_client.Ollama().version()
     except (OSError, ValueError, urllib.error.URLError):
         return None
     from . import llamacpp_engine as ml
+
     derniere = ((http_json or ml._http_json)(API_OLLAMA) or {}).get("tag_name", "")
     return (actuelle, derniere) if actuelle and derniere else None
 
@@ -131,7 +141,7 @@ def check(force=False, http_json=None, maintenant=time.time):
                 else:
                     r = None
             except (urllib.error.URLError, OSError, ValueError, KeyError):
-                continue          # pas de réseau, GitHub limite les requêtes… : on réessaiera plus tard
+                continue  # pas de réseau, GitHub limite les requêtes… : on réessaiera plus tard
             d[mo.id] = {"actuelle": r[0] if r else "", "derniere": r[1] if r else "", "verifie": maintenant()}
         _write(d)
     return state()
@@ -144,8 +154,15 @@ def state():
         if not isinstance(e, dict) or not e.get("derniere"):
             continue
         mo = engines.ENGINES.get(ident)
-        actuelle = (mo.version() if mo is not None and ident in ("llamacpp", engines.COLIBRI, engines.EXLLAMAV3) else "") or e.get("actuelle", "")
-        sortie[ident] = {"actuelle": actuelle, "derniere": e["derniere"], "disponible": latest(e["derniere"], actuelle), "verifie": e.get("verifie", 0)}
+        actuelle = (
+            mo.version() if mo is not None and ident in ("llamacpp", engines.COLIBRI, engines.EXLLAMAV3) else ""
+        ) or e.get("actuelle", "")
+        sortie[ident] = {
+            "actuelle": actuelle,
+            "derniere": e["derniere"],
+            "disponible": latest(e["derniere"], actuelle),
+            "verifie": e.get("verifie", 0),
+        }
     return sortie
 
 
@@ -162,7 +179,11 @@ def in_background(activer=True):
     if not activer or RUNNING["actif"]:
         return
     d = load()
-    if d and all(time.time() - float((d.get(m.id) or {}).get("verifie") or 0) < INTERVAL_S for m in engines.entries() if m.id in ("llamacpp", "ollama")):
+    if d and all(
+        time.time() - float((d.get(m.id) or {}).get("verifie") or 0) < INTERVAL_S
+        for m in engines.entries()
+        if m.id in ("llamacpp", "ollama")
+    ):
         return
     RUNNING["actif"] = True
 
@@ -173,5 +194,5 @@ def in_background(activer=True):
             pass
         finally:
             RUNNING["actif"] = False
-    threading.Thread(target=travail, daemon=True, name="verification-moteurs").start()
 
+    threading.Thread(target=travail, daemon=True, name="verification-moteurs").start()

@@ -3,6 +3,7 @@
 Ordre de lecture : copie récupérée en ligne (cache) si elle est valide et plus récente, sinon copie livrée avec l'application. Un catalogue abîmé
 ou incohérent est ignoré, jamais appliqué à moitié.
 """
+
 import json
 from pathlib import Path
 
@@ -38,20 +39,26 @@ def validate(catalogue):
                 raise CatalogError("{} : champ « {} » manquant".format(m.get("id", "?"), cle))
         ident = m["id"]
         if not isinstance(ident, str) or not ident.strip() or ident in vus:
-            raise CatalogError("identifiant vide ou en double : {!r}".format(ident))
+            raise CatalogError(f"identifiant vide ou en double : {ident!r}")
         vus.add(ident)
         if not (isinstance(m["go"], (int, float)) and 0 < m["go"] < 2000):
-            raise CatalogError("{} : taille incohérente".format(ident))
+            raise CatalogError(f"{ident} : taille incohérente")
         if not isinstance(m["capacites"], list) or not set(m["capacites"]) <= CAPABILITIES:
-            raise CatalogError("{} : capacités inconnues".format(ident))
+            raise CatalogError(f"{ident} : capacités inconnues")
         if len(m["phrase"]) > 140:
-            raise CatalogError("{} : la description doit tenir en une phrase courte (140 caractères)".format(ident))
-        if not isinstance(m["notes"], dict) or not m["notes"] or any((k not in ROLES or not isinstance(v, (int, float)) or not 0 <= v <= 10) for k, v in m["notes"].items()):
-            raise CatalogError("{} : notes invalides".format(ident))
+            raise CatalogError(f"{ident} : la description doit tenir en une phrase courte (140 caractères)")
+        if (
+            not isinstance(m["notes"], dict)
+            or not m["notes"]
+            or any(
+                (k not in ROLES or not isinstance(v, (int, float)) or not 0 <= v <= 10) for k, v in m["notes"].items()
+            )
+        ):
+            raise CatalogError(f"{ident} : notes invalides")
         if "vision" in m["notes"] and "vision" not in m["capacites"]:
-            raise CatalogError("{} : noté en vision sans la capacité".format(ident))
+            raise CatalogError(f"{ident} : noté en vision sans la capacité")
         if m.get("avance") and not m.get("avertissement"):
-            raise CatalogError("{} : un modèle avancé doit porter un avertissement".format(ident))
+            raise CatalogError(f"{ident} : un modèle avancé doit porter un avertissement")
     return catalogue
 
 
@@ -64,7 +71,7 @@ def load(cache=None, fichier=SHIPPED_FILE):
             if (distant["version"], distant.get("date", "")) > (livre["version"], livre.get("date", "")):
                 return distant
         except (OSError, ValueError):
-            pass                                     # cache abîmé : on garde la copie livrée
+            pass  # cache abîmé : on garde la copie livrée
     return livre
 
 

@@ -1,6 +1,7 @@
 """What a Lutin server running in another process (the demonstration server of tools/captures.py) has stored: its conversations are in its database,
 `donnees/lutin.db` (lutin.store, docs/adr/0017-conversations-in-sqlite.md), read here directly. A 0.x file dropped in `donnees/conversations/` is
 imported by that server at its next reading: `has` counts it as there."""
+
 import json
 import sqlite3
 from pathlib import Path
@@ -17,7 +18,10 @@ def conversation(donnees, ident):
         if row is None:
             return None
         c = json.loads(row[0])
-        c["messages"] = [json.loads(body) for (body,) in con.execute("SELECT body FROM messages WHERE conversation = ? ORDER BY position", (ident,))]
+        c["messages"] = [
+            json.loads(body)
+            for (body,) in con.execute("SELECT body FROM messages WHERE conversation = ? ORDER BY position", (ident,))
+        ]
         return c
     finally:
         con.close()

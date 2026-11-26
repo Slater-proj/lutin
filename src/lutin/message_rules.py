@@ -14,6 +14,7 @@ Une règle par ligne, la première qui correspond gagne :
 - sans règle qui correspond, le message est ignoré : rien n'est jamais fait par défaut.
 
 Le texte du message n'est jamais exécuté ni interprété : il ne sert qu'à être comparé aux motifs et à être répondu."""
+
 import re
 
 from .i18n import t as _t
@@ -49,11 +50,15 @@ def parse(texte):
             nom, _, motif = morceau.partition(":")
             nom, motif = nom.strip().lower(), motif.strip()
             if nom not in CRITERIA or not motif:
-                raise RuleError(_t("ligne {} : critère « {} » inconnu (de, sujet, texte, ton ou *)").format(numero, morceau[:40]))
+                raise RuleError(
+                    _t("ligne {} : critère « {} » inconnu (de, sujet, texte, ton ou *)").format(numero, morceau[:40])
+                )
             if nom == "ton" and motif.lower() not in TONES:
                 raise RuleError(_t("ligne {} : ton « {} » inconnu ({})").format(numero, motif, ", ".join(TONES)))
             criteres.append((nom, motif.lower()))
-        regles.append({"criteres": criteres, "action": action, "consigne": (m.group("consigne") or "").strip(), "ligne": numero})
+        regles.append(
+            {"criteres": criteres, "action": action, "consigne": (m.group("consigne") or "").strip(), "ligne": numero}
+        )
     return regles
 
 

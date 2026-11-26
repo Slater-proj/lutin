@@ -6,6 +6,7 @@ Un canal de notification (Gotify, ntfy, Telegram, webhook : voir notifications.p
 
 Une tâche revient chaque semaine aux jours choisis, ou n'a lieu qu'UNE fois à une date donnée (elle se met alors en pause toute seule). On peut la modifier, l'arrêter pendant qu'elle travaille, la supprimer (avec ou sans sa conversation) :
 supprimer une tâche en cours l'arrête. Chaque exécution est notée (les dix dernières), y compris celles qui n'ont pas pu démarrer : rien n'échoue en silence."""
+
 import re
 import secrets
 import threading
@@ -20,10 +21,10 @@ from . import turn_runner as _turns
 MAX_TASKS = 20
 MAX_HISTORY = 10
 RE_HOUR = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
-RUNNING = {}            # id de tâche -> évènement d'arrêt, tant qu'elle travaille
-TO_REMOVE = set()      # conversations de tâches supprimées pendant qu'elles travaillaient : effacées quand le tour se termine (sinon il les réécrirait)
+RUNNING = {}  # id de tâche -> évènement d'arrêt, tant qu'elle travaille
+TO_REMOVE = set()  # conversations de tâches supprimées pendant qu'elles travaillaient : effacées quand le tour se termine (sinon il les réécrirait)
 LOCK = threading.Lock()
-PERIOD = 30            # secondes entre deux regards sur l'horloge
+PERIOD = 30  # secondes entre deux regards sur l'horloge
 
 
 def path():
@@ -37,6 +38,7 @@ def read():
 
 def _write(liste):
     import json
+
     _d.write_atomic(path(), json.dumps(liste, ensure_ascii=False, indent=1))
 
 
@@ -69,9 +71,18 @@ def _validate(nom, prompt, heure, jours, travail, notifier, date, maintenant=Non
     notifier = str(notifier or "")
     if notifier:
         from . import notifications
+
         if notifications.find(notifier) is None:
             raise ValueError(_t("Ce canal de notification n'existe plus."))
-    return {"nom": nom, "prompt": prompt, "heure": heure, "jours": jours, "date": date, "travail": str(travail or "")[:80], "notifier": notifier}
+    return {
+        "nom": nom,
+        "prompt": prompt,
+        "heure": heure,
+        "jours": jours,
+        "date": date,
+        "travail": str(travail or "")[:80],
+        "notifier": notifier,
+    }
 
 
 def add(nom, prompt, heure, jours, travail="", notifier="", date=""):
@@ -80,7 +91,18 @@ def add(nom, prompt, heure, jours, travail="", notifier="", date=""):
         liste = read()
         if len(liste) >= MAX_TASKS:
             raise ValueError(_t("Déjà {} tâches planifiées : supprime-en une d'abord.").format(MAX_TASKS))
-        tache = dict(champs, id=secrets.token_hex(4), derniere_notif="", actif=True, cree=datetime.now().isoformat(timespec="seconds"), derniere_exec="", derniere_conv="", derniere_etat="", derniere_erreur="", historique=[])
+        tache = dict(
+            champs,
+            id=secrets.token_hex(4),
+            derniere_notif="",
+            actif=True,
+            cree=datetime.now().isoformat(timespec="seconds"),
+            derniere_exec="",
+            derniere_conv="",
+            derniere_etat="",
+            derniere_erreur="",
+            historique=[],
+        )
         liste.append(tache)
         _write(liste)
     return tache
@@ -93,7 +115,11 @@ def change(ident, nom, prompt, heure, jours, travail="", notifier="", date=""):
         liste = read()
         for t in liste:
             if t["id"] == ident:
-                moment_change = (t.get("heure"), t.get("jours"), t.get("date", "")) != (champs["heure"], champs["jours"], champs["date"])
+                moment_change = (t.get("heure"), t.get("jours"), t.get("date", "")) != (
+                    champs["heure"],
+                    champs["jours"],
+                    champs["date"],
+                )
                 t.update(champs)
                 if moment_change:
                     t["cree"] = datetime.now().isoformat(timespec="seconds")
@@ -131,7 +157,11 @@ def remove(ident, conversation=False):
             TO_REMOVE.add(conv)
         else:
             _m.conv_delete(conv)
-    _m.log_event("Tâche planifiée « {} » supprimée{}.".format(tache.get("nom", ""), " (et sa conversation)" if conversation and conv else ""))
+    _m.log_event(
+        "Tâche planifiée « {} » supprimée{}.".format(
+            tache.get("nom", ""), " (et sa conversation)" if conversation and conv else ""
+        )
+    )
     return {"ok": True}
 
 
@@ -169,11 +199,12 @@ def next_one(tache, maintenant):
     if not tache.get("actif"):
         return ""
     from datetime import timedelta
+
     h, m = (int(x) for x in tache["heure"].split(":"))
     if tache.get("date"):
         jour = datetime.strptime(tache["date"], "%Y-%m-%d").replace(hour=h, minute=m)
         return jour.isoformat(timespec="minutes") if jour > maintenant or due(tache, maintenant) else ""
-    for plus in range(0, 8):
+    for plus in range(8):
         jour = (maintenant + timedelta(days=plus)).replace(hour=h, minute=m, second=0, microsecond=0)
         if jour.weekday() in tache["jours"] and (jour > maintenant or (plus == 0 and due(tache, maintenant))):
             return jour.isoformat(timespec="minutes")
@@ -186,7 +217,7 @@ def state():
     for t in read():
         etat_t = t.get("derniere_etat", "")
         if etat_t == "en_cours" and t["id"] not in RUNNING:
-            etat_t = "interrompue"          # Lutin s'est arrêté pendant qu'elle travaillait
+            etat_t = "interrompue"  # Lutin s'est arrêté pendant qu'elle travaillait
         taches.append(dict(t, derniere_etat=etat_t, prochaine=next_one(t, maintenant), en_cours=t["id"] in RUNNING))
     return {"taches": taches}
 
@@ -227,7 +258,12 @@ def _record(ident, etat_final, debut, erreur=""):
         liste = read()
         for t in liste:
             if t["id"] == ident:
-                entree = {"date": debut.isoformat(timespec="seconds"), "etat": etat_final, "duree_s": int((datetime.now() - debut).total_seconds()), "erreur": str(erreur)[:300]}
+                entree = {
+                    "date": debut.isoformat(timespec="seconds"),
+                    "etat": etat_final,
+                    "duree_s": int((datetime.now() - debut).total_seconds()),
+                    "erreur": str(erreur)[:300],
+                }
                 t["historique"] = ([entree] + list(t.get("historique") or []))[:MAX_HISTORY]
                 _write(liste)
                 return
@@ -237,7 +273,12 @@ def _failure_startup(tache, texte):
     """La tâche n'a pas pu démarrer (dossier de travail disparu…) : c'est écrit sur la tâche, dans le journal et dans la notification, et elle n'est pas relancée toutes les 30 secondes."""
     debut = datetime.now()
     _m.log_event("Tâche planifiée « {} » : impossible de démarrer ({}).".format(tache["nom"], texte[:200]))
-    if _note(tache["id"], derniere_exec=debut.isoformat(timespec="seconds"), derniere_etat="erreur", derniere_erreur=texte[:300]):
+    if _note(
+        tache["id"],
+        derniere_exec=debut.isoformat(timespec="seconds"),
+        derniere_etat="erreur",
+        derniere_erreur=texte[:300],
+    ):
         _record(tache["id"], "erreur", debut, texte)
         _notify(tache, "erreur", "⚠ " + texte)
 
@@ -255,12 +296,17 @@ def execute(ident):
         raise ValueError(_t("Une réponse est déjà en cours : la tâche attend."))
     conv, neuve = _conversation(tache)
 
-    def au_travail(stop):                                # sous le verrou des tours, avec la place : deux lancements de la même tâche ne passent pas tous les deux
+    def au_travail(
+        stop,
+    ):  # sous le verrou des tours, avec la place : deux lancements de la même tâche ne passent pas tous les deux
         if ident in RUNNING:
             raise ValueError(_t("Cette tâche travaille déjà."))
         RUNNING[ident] = stop
+
     try:
-        siege = _turns.reserve(conv, work=tache.get("travail", "") if neuve else None, also=au_travail)          # une conversation où quelqu'un écrit n'a pas de second tour (ADR 0015)
+        siege = _turns.reserve(
+            conv, work=tache.get("travail", "") if neuve else None, also=au_travail
+        )  # une conversation où quelqu'un écrit n'a pas de second tour (ADR 0015)
     except _turns.TurnRefused as refus:
         if refus.code == _turns.WORKSPACE_CONFLICT:
             _d.conv_delete(conv["id"])
@@ -271,13 +317,28 @@ def execute(ident):
         raise ValueError(_t("Une réponse est déjà en cours : la tâche attend.")) from None
     stop = siege.stop
     debut = datetime.now()
-    _note(ident, derniere_exec=debut.isoformat(timespec="seconds"), derniere_conv=conv["id"], derniere_etat="en_cours", derniere_erreur="")
+    _note(
+        ident,
+        derniere_exec=debut.isoformat(timespec="seconds"),
+        derniere_conv=conv["id"],
+        derniere_etat="en_cours",
+        derniere_erreur="",
+    )
     etat_final, problemes = "ok", []
 
-    def recueillir(evenement):                           # les erreurs du tour arrivent comme des événements : on les garde pour les écrire dans la conversation
+    def recueillir(
+        evenement,
+    ):  # les erreurs du tour arrivent comme des événements : on les garde pour les écrire dans la conversation
         if evenement.get("type") == "erreur":
             problemes.append(str(evenement.get("texte", "")))
-    demande = _t("(Tâche planifiée « {} » lancée le {} à {}.)").format(tache["nom"], debut.strftime("%d/%m/%Y"), debut.strftime("%H:%M")) + " " + tache["prompt"]
+
+    demande = (
+        _t("(Tâche planifiée « {} » lancée le {} à {}.)").format(
+            tache["nom"], debut.strftime("%d/%m/%Y"), debut.strftime("%H:%M")
+        )
+        + " "
+        + tache["prompt"]
+    )
     try:
         _m.log_event("Tâche planifiée « {} » : démarrage (conversation {}).".format(tache["nom"], conv["id"]))
         siege.run(demande, recueillir, _m.settings(), identite="planifié", lecture_seule=True)
@@ -294,17 +355,29 @@ def execute(ident):
     try:
         finale = _m.conv_read(conv["id"])
         resultat = _latest_reply(finale)
-        if (problemes or not resultat) and not arretee:  # une tâche qui n'a rien produit le dit dans sa conversation : jamais « rien fait » sans explication
+        if (
+            (problemes or not resultat) and not arretee
+        ):  # une tâche qui n'a rien produit le dit dans sa conversation : jamais « rien fait » sans explication
             etat_final = "erreur"
-            texte = problemes[-1] if problemes else _t("Aucune réponse n'a été écrite : le moteur n'a rien répondu. Vérifie qu'un moteur est démarré (Réglages > Moteur) puis lance la tâche de nouveau.")
+            texte = (
+                problemes[-1]
+                if problemes
+                else _t(
+                    "Aucune réponse n'a été écrite : le moteur n'a rien répondu. Vérifie qu'un moteur est démarré (Réglages > Moteur) puis lance la tâche de nouveau."
+                )
+            )
             if not resultat or problemes:
-                finale["messages"].append({"role": "assistant", "content": "⚠ " + texte, "ts": datetime.now().isoformat(timespec="seconds")})
+                finale["messages"].append(
+                    {"role": "assistant", "content": "⚠ " + texte, "ts": datetime.now().isoformat(timespec="seconds")}
+                )
                 _m.conv_write(finale)
             resultat = resultat if (resultat and not problemes) else "⚠ " + texte
             _m.log_event("Tâche planifiée « {} » sans résultat : {}".format(tache["nom"], texte[:200]))
     except (OSError, ValueError):
         pass
-    if conv["id"] in TO_REMOVE:                        # sa tâche a été supprimée avec sa conversation pendant qu'elle travaillait : l'écriture de fin de tour est défaite
+    if (
+        conv["id"] in TO_REMOVE
+    ):  # sa tâche a été supprimée avec sa conversation pendant qu'elle travaillait : l'écriture de fin de tour est défaite
         TO_REMOVE.discard(conv["id"])
         try:
             _m.conv_delete(conv["id"])
@@ -313,9 +386,14 @@ def execute(ident):
     if arretee:
         etat_final = "arretee"
     erreur_texte = "" if etat_final == "ok" else (resultat if etat_final == "erreur" else "")
-    existe = _note(ident, derniere_etat=etat_final, derniere_erreur=erreur_texte[:300], **({"actif": False} if tache.get("date") and etat_final != "arretee" else {}))
+    existe = _note(
+        ident,
+        derniere_etat=etat_final,
+        derniere_erreur=erreur_texte[:300],
+        **({"actif": False} if tache.get("date") and etat_final != "arretee" else {}),
+    )
     if not existe:
-        return conv["id"]                                 # supprimée pendant son exécution : rien à noter, personne à prévenir
+        return conv["id"]  # supprimée pendant son exécution : rien à noter, personne à prévenir
     _record(ident, etat_final, debut, erreur_texte)
     if etat_final != "arretee":
         _notify(tache, etat_final, resultat)
@@ -327,6 +405,7 @@ def _notify(tache, etat_final, resultat):
     if not tache.get("notifier"):
         return
     from . import notifications
+
     titre = "⏰ " + tache["nom"] + ("" if etat_final == "ok" else " — " + _t("problème"))
     try:
         notifications.send(tache["notifier"], titre, resultat or _t("(pas de réponse)"))
@@ -358,12 +437,16 @@ def loop():
         try:
             run_first_due()
         except Exception as erreur:  # noqa: BLE001
-            _m.log_event("Planification : {!r}".format(erreur))
+            _m.log_event(f"Planification : {erreur!r}")
         time.sleep(PERIOD)
 
 
 def start():
     for t in read():
         if t.get("derniere_etat") == "en_cours":
-            _note(t["id"], derniere_etat="interrompue", derniere_erreur=_t("Lutin s'est arrêté pendant que la tâche travaillait."))
+            _note(
+                t["id"],
+                derniere_etat="interrompue",
+                derniere_erreur=_t("Lutin s'est arrêté pendant que la tâche travaillait."),
+            )
     threading.Thread(target=loop, daemon=True, name="planification").start()

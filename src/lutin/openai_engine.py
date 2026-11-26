@@ -5,6 +5,7 @@ Lutin garde en interne le format d'Ollama (messages, outils, flux d'évènements
   - la réponse en flux (SSE) : texte, réflexion (`reasoning_content`), appels d'outils reconstitués morceau par morceau, comptes de jetons et durées ;
   - la réponse d'un coup.
 Il ne sait rien de l'installation d'un serveur : voir llamacpp_engine.py. Aucune dépendance."""
+
 import json
 import re
 import socket
@@ -43,24 +44,49 @@ def to_openai(corps, gabarit=False):
                 ident = a.get("id") or "call_%d" % compteur
                 en_attente.append((ident, f.get("name", "")))
                 args = f.get("arguments")
-                appels.append({"id": ident, "type": "function", "function": {"name": f.get("name", ""), "arguments": args if isinstance(args, str) else json.dumps(args or {}, ensure_ascii=False)}})
+                appels.append(
+                    {
+                        "id": ident,
+                        "type": "function",
+                        "function": {
+                            "name": f.get("name", ""),
+                            "arguments": args if isinstance(args, str) else json.dumps(args or {}, ensure_ascii=False),
+                        },
+                    }
+                )
             messages.append({"role": "assistant", "content": m.get("content") or "", "tool_calls": appels})
         elif role == "tool":
             if en_attente:
                 ident, _ = en_attente.pop(0)
                 messages.append({"role": "tool", "tool_call_id": ident, "content": str(m.get("content") or "")})
-            else:          # un résultat dont l'appel n'est plus dans la conversation (début élagué) : le serveur le refuserait, on le garde comme texte
-                messages.append({"role": "user", "content": "[{} : {}]".format(m.get("tool_name") or "outil", str(m.get("content") or "")[:4000])})
+            else:  # un résultat dont l'appel n'est plus dans la conversation (début élagué) : le serveur le refuserait, on le garde comme texte
+                messages.append(
+                    {
+                        "role": "user",
+                        "content": "[{} : {}]".format(
+                            m.get("tool_name") or "outil", str(m.get("content") or "")[:4000]
+                        ),
+                    }
+                )
         elif m.get("images") and role == "user":
             parties = [{"type": "text", "text": m.get("content") or ""}]
-            parties += [{"type": "image_url", "image_url": {"url": "data:{};base64,{}".format(image_type(i), i)}} for i in m["images"]]
+            parties += [
+                {"type": "image_url", "image_url": {"url": f"data:{image_type(i)};base64,{i}"}} for i in m["images"]
+            ]
             messages.append({"role": "user", "content": parties})
         else:
             messages.append({"role": role or "user", "content": m.get("content") or ""})
     options = corps.get("options") or {}
     flux = bool(corps.get("stream", True))
     sortie = {"model": corps.get("model", ""), "messages": messages, "stream": flux}
-    for source, cible in (("temperature", "temperature"), ("top_p", "top_p"), ("top_k", "top_k"), ("min_p", "min_p"), ("repeat_penalty", "repeat_penalty"), ("seed", "seed")):
+    for source, cible in (
+        ("temperature", "temperature"),
+        ("top_p", "top_p"),
+        ("top_k", "top_k"),
+        ("min_p", "min_p"),
+        ("repeat_penalty", "repeat_penalty"),
+        ("seed", "seed"),
+    ):
         if options.get(source) is not None:
             sortie[cible] = options[source]
     if int(options.get("num_predict") or 0) > 0:
@@ -69,8 +95,13 @@ def to_openai(corps, gabarit=False):
         sortie["tools"] = corps["tools"]
     if corps.get("format") == "json":
         sortie["response_format"] = {"type": "json_object"}
-    elif isinstance(corps.get("format"), dict):          # un schéma (format d'Ollama) : la forme d'OpenAI, que llama-server lit aussi (tools/server/README.md)
-        sortie["response_format"] = {"type": "json_schema", "json_schema": {"name": "reponse", "schema": corps["format"]}}
+    elif isinstance(
+        corps.get("format"), dict
+    ):  # un schéma (format d'Ollama) : la forme d'OpenAI, que llama-server lit aussi (tools/server/README.md)
+        sortie["response_format"] = {
+            "type": "json_schema",
+            "json_schema": {"name": "reponse", "schema": corps["format"]},
+        }
     if gabarit and corps.get("think") is False:
         # « no reflection » (a commit message, a title, the scribe…): the servers Lutin runs here (llama-server, TabbyAPI, vLLM, LM Studio) read it from
         # the variables of the model's template. Without it a Qwen3 model thought for minutes before a one-line answer, and the request timed out.
@@ -99,7 +130,10 @@ def arguments_json(texte):
 def counts(usage, timings):
     """Les chiffres de fin de réponse au format d'Ollama (jetons lus et écrits, durées en nanosecondes) d'après `usage` (OpenAI) et `timings` (llama.cpp)."""
     usage, timings = usage or {}, timings or {}
-    sortie = {"prompt_eval_count": int(usage.get("prompt_tokens") or timings.get("prompt_n") or 0), "eval_count": int(usage.get("completion_tokens") or timings.get("predicted_n") or 0)}
+    sortie = {
+        "prompt_eval_count": int(usage.get("prompt_tokens") or timings.get("prompt_n") or 0),
+        "eval_count": int(usage.get("completion_tokens") or timings.get("predicted_n") or 0),
+    }
     if timings.get("predicted_ms"):
         sortie["eval_duration"] = int(float(timings["predicted_ms"]) * 1e6)
     if timings.get("prompt_ms"):
@@ -118,8 +152,19 @@ def from_openai_full(rep):
     if raisonnement:
         message["thinking"] = raisonnement
     if m.get("tool_calls"):
-        message["tool_calls"] = [{"function": {"name": (a.get("function") or {}).get("name", ""), "arguments": arguments_json((a.get("function") or {}).get("arguments"))}} for a in m["tool_calls"]]
-    return dict({"message": message, "done": True, "done_reason": choix.get("finish_reason") or "stop"}, **counts(rep.get("usage"), rep.get("timings")))
+        message["tool_calls"] = [
+            {
+                "function": {
+                    "name": (a.get("function") or {}).get("name", ""),
+                    "arguments": arguments_json((a.get("function") or {}).get("arguments")),
+                }
+            }
+            for a in m["tool_calls"]
+        ]
+    return dict(
+        {"message": message, "done": True, "done_reason": choix.get("finish_reason") or "stop"},
+        **counts(rep.get("usage"), rep.get("timings")),
+    )
 
 
 class OpenAIStream:
@@ -138,7 +183,9 @@ class OpenAIStream:
     def __iter__(self):
         appels, fin, usage, timings = {}, "", None, None
         for brut in self.reponse:
-            ligne = brut.decode("utf-8", "replace").strip() if isinstance(brut, (bytes, bytearray)) else str(brut).strip()
+            ligne = (
+                brut.decode("utf-8", "replace").strip() if isinstance(brut, (bytes, bytearray)) else str(brut).strip()
+            )
             if not ligne.startswith("data:"):
                 continue
             charge = ligne[5:].strip()
@@ -157,7 +204,10 @@ class OpenAIStream:
             for choix in e.get("choices") or []:
                 d = choix.get("delta") or {}
                 if d.get("reasoning_content") or d.get("reasoning"):
-                    yield {"message": {"role": "assistant", "thinking": d.get("reasoning_content") or d.get("reasoning")}, "done": False}
+                    yield {
+                        "message": {"role": "assistant", "thinking": d.get("reasoning_content") or d.get("reasoning")},
+                        "done": False,
+                    }
                 if d.get("content"):
                     yield {"message": {"role": "assistant", "content": d["content"]}, "done": False}
                 for a in d.get("tool_calls") or []:
@@ -167,12 +217,24 @@ class OpenAIStream:
                     cumul["arguments"] += f.get("arguments") or ""
                 fin = choix.get("finish_reason") or fin
         if appels:
-            yield {"message": {"role": "assistant", "tool_calls": [{"function": {"name": a["name"], "arguments": arguments_json(a["arguments"])}} for _, a in sorted(appels.items())]}, "done": False}
-        yield dict({"done": True, "done_reason": "stop" if fin in ("", "tool_calls") else fin}, **counts(usage, timings))
+            yield {
+                "message": {
+                    "role": "assistant",
+                    "tool_calls": [
+                        {"function": {"name": a["name"], "arguments": arguments_json(a["arguments"])}}
+                        for _, a in sorted(appels.items())
+                    ],
+                },
+                "done": False,
+            }
+        yield dict(
+            {"done": True, "done_reason": "stop" if fin in ("", "tool_calls") else fin}, **counts(usage, timings)
+        )
 
 
 class OpenAIEngine(engines.Engine):
     """La conversation avec un serveur compatible OpenAI. Les sous-classes disent où il est (`adresse`) et comment s'identifier (`cle`) ; elles gèrent aussi son installation si elles le peuvent."""
+
     genre = "openai"
 
     def adresse(self):
@@ -191,7 +253,12 @@ class OpenAIEngine(engines.Engine):
         entetes = {"Content-Type": "application/json"}
         if self.cle():
             entetes["Authorization"] = "Bearer " + self.cle()
-        req = urllib.request.Request(base + chemin, data=None if corps is None else json.dumps(corps).encode("utf-8"), headers=entetes, method="GET" if corps is None else "POST")
+        req = urllib.request.Request(
+            base + chemin,
+            data=None if corps is None else json.dumps(corps).encode("utf-8"),
+            headers=entetes,
+            method="GET" if corps is None else "POST",
+        )
         return urllib.request.urlopen(req, timeout=delai)
 
     def _ecoute(self):
@@ -202,7 +269,9 @@ class OpenAIEngine(engines.Engine):
             return True
         partie = urllib.parse.urlsplit(base)
         try:
-            with socket.create_connection((partie.hostname, partie.port or (443 if partie.scheme == "https" else 80)), timeout=0.3):
+            with socket.create_connection(
+                (partie.hostname, partie.port or (443 if partie.scheme == "https" else 80)), timeout=0.3
+            ):
                 return True
         except OSError:
             return False
@@ -228,7 +297,15 @@ class OpenAIEngine(engines.Engine):
         except (urllib.error.URLError, OSError, ValueError):
             return {"actif": False, "installes": [], "tailles": {}}
         noms = [str(m.get("id")) for m in donnees if m.get("id")]
-        return {"actif": True, "installes": noms, "tailles": {str(m["id"]): int((m.get("meta") or {}).get("size") or 0) for m in donnees if m.get("id") and (m.get("meta") or {}).get("size")}}
+        return {
+            "actif": True,
+            "installes": noms,
+            "tailles": {
+                str(m["id"]): int((m.get("meta") or {}).get("size") or 0)
+                for m in donnees
+                if m.get("id") and (m.get("meta") or {}).get("size")
+            },
+        }
 
     def en_memoire(self, modele):
         """Un serveur de ce genre tient son modèle chargé : s'il répond, il est prêt (aucun « chargement » à annoncer)."""
@@ -238,7 +315,9 @@ class OpenAIEngine(engines.Engine):
         """Les vecteurs de ces textes par `/v1/embeddings` (le serveur doit avoir été lancé avec un modèle d'embeddings)."""
         rep = self._json("/embeddings", {"model": modele, "input": list(textes)}, delai)
         donnees = sorted((d for d in (rep.get("data") or []) if isinstance(d, dict)), key=lambda d: d.get("index", 0))
-        if len(donnees) != len(textes) or not all(isinstance(d.get("embedding"), list) and d["embedding"] for d in donnees):
+        if len(donnees) != len(textes) or not all(
+            isinstance(d.get("embedding"), list) and d["embedding"] for d in donnees
+        ):
             raise ValueError(_t("Réponse d'embeddings inattendue."))
         return [d["embedding"] for d in donnees]
 
@@ -247,7 +326,11 @@ class OpenAIEngine(engines.Engine):
         return engines.is_local(self.adresse())
 
     def chat(self, corps, delai=60):
-        return from_openai_full(self._json("/chat/completions", to_openai(dict(corps, stream=False), self._gabarit()), delai))
+        return from_openai_full(
+            self._json("/chat/completions", to_openai(dict(corps, stream=False), self._gabarit()), delai)
+        )
 
     def chat_flux(self, corps, delai=900):
-        return OpenAIStream(self._requete("/chat/completions", to_openai(dict(corps, stream=True), self._gabarit()), delai, True))
+        return OpenAIStream(
+            self._requete("/chat/completions", to_openai(dict(corps, stream=True), self._gabarit()), delai, True)
+        )

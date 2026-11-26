@@ -1,4 +1,5 @@
 """llama.cpp géré par Lutin : choix du programme, installation sûre, serveur démarré à la demande, modèles GGUF ; et le serveur externe."""
+
 import io
 import os
 import socket
@@ -23,10 +24,30 @@ def asset(nom, taille=1000):
     return {"name": nom, "size": taille, "browser_download_url": "https://github.com/x/" + nom}
 
 
-RELEASES = [{"tag_name": "b200", "assets": [asset("llama-b200-bin-win-cpu-x64.zip")]},          # une version récente sans la variante CUDA : on prend la précédente qui l'a
-            {"tag_name": "b199", "assets": [asset(n) for n in ("llama-b199-bin-win-cuda-12.4-x64.zip", "llama-b199-bin-win-cuda-13.4-x64.zip", "cudart-llama-bin-win-cuda-12.4-x64.zip", "llama-b199-bin-win-vulkan-x64.zip",
-                                                                "llama-b199-bin-win-cpu-x64.zip", "llama-b199-bin-ubuntu-x64.tar.gz", "llama-b199-bin-ubuntu-cuda-12.8-x64.tar.gz", "cudart-llama-b199-bin-ubuntu-cuda-12.8-x64.tar.gz",
-                                                                "llama-b199-bin-macos-arm64.tar.gz", "llama-b199-bin-ubuntu-arm64.tar.gz")]}]
+RELEASES = [
+    {
+        "tag_name": "b200",
+        "assets": [asset("llama-b200-bin-win-cpu-x64.zip")],
+    },  # une version récente sans la variante CUDA : on prend la précédente qui l'a
+    {
+        "tag_name": "b199",
+        "assets": [
+            asset(n)
+            for n in (
+                "llama-b199-bin-win-cuda-12.4-x64.zip",
+                "llama-b199-bin-win-cuda-13.4-x64.zip",
+                "cudart-llama-bin-win-cuda-12.4-x64.zip",
+                "llama-b199-bin-win-vulkan-x64.zip",
+                "llama-b199-bin-win-cpu-x64.zip",
+                "llama-b199-bin-ubuntu-x64.tar.gz",
+                "llama-b199-bin-ubuntu-cuda-12.8-x64.tar.gz",
+                "cudart-llama-b199-bin-ubuntu-cuda-12.8-x64.tar.gz",
+                "llama-b199-bin-macos-arm64.tar.gz",
+                "llama-b199-bin-ubuntu-arm64.tar.gz",
+            )
+        ],
+    },
+]
 
 
 def port_libre():
@@ -39,7 +60,9 @@ class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="lutin-llamacpp-"))
         self.ancien = dict(engines.CONTEXT)
-        engines.CONTEXT.update(donnees=lambda: self.tmp, en_docker=lambda: False, hors_ligne=lambda: False, profil=lambda: None)
+        engines.CONTEXT.update(
+            donnees=lambda: self.tmp, en_docker=lambda: False, hors_ligne=lambda: False, profil=lambda: None
+        )
         self.m = ml.LlamaCppEngine()
         self.addCleanup(self.fin)
 
@@ -57,18 +80,30 @@ class Choix(Base):
         class P:
             def __init__(self, *g):
                 self.gpus = list(g)
+
         self.assertEqual(ml.auto_variant(P(G("nvidia", 24)), "windows"), "cuda")
         self.assertEqual(ml.auto_variant(P(G("amd", 16)), "linux"), "vulkan")
-        self.assertEqual(ml.auto_variant(P(G("intel", 0.5)), "windows"), "cpu", "une puce graphique intégrée ne compte pas")
+        self.assertEqual(
+            ml.auto_variant(P(G("intel", 0.5)), "windows"), "cpu", "une puce graphique intégrée ne compte pas"
+        )
         self.assertEqual(ml.auto_variant(P(), "linux"), "cpu")
         self.assertEqual(ml.auto_variant(P(), "macos"), "metal")
 
     def test_fichiers_a_telecharger(self):
         etiquette, fichiers = ml.choose_files(RELEASES, "windows", "amd64", "cuda")
-        self.assertEqual((etiquette, [f["name"] for f in fichiers]), ("b199", ["llama-b199-bin-win-cuda-12.4-x64.zip", "cudart-llama-bin-win-cuda-12.4-x64.zip"]), "CUDA 12 et ses bibliothèques, de la version qui les a")
+        self.assertEqual(
+            (etiquette, [f["name"] for f in fichiers]),
+            ("b199", ["llama-b199-bin-win-cuda-12.4-x64.zip", "cudart-llama-bin-win-cuda-12.4-x64.zip"]),
+            "CUDA 12 et ses bibliothèques, de la version qui les a",
+        )
         self.assertEqual(ml.choose_files(RELEASES, "windows", "amd64", "cpu")[0], "b200")
-        self.assertEqual([f["name"] for f in ml.choose_files(RELEASES, "linux", "x86_64", "cuda")[1]], ["llama-b199-bin-ubuntu-cuda-12.8-x64.tar.gz", "cudart-llama-b199-bin-ubuntu-cuda-12.8-x64.tar.gz"])
-        self.assertEqual(ml.choose_files(RELEASES, "macos", "arm64", "metal")[1][0]["name"], "llama-b199-bin-macos-arm64.tar.gz")
+        self.assertEqual(
+            [f["name"] for f in ml.choose_files(RELEASES, "linux", "x86_64", "cuda")[1]],
+            ["llama-b199-bin-ubuntu-cuda-12.8-x64.tar.gz", "cudart-llama-b199-bin-ubuntu-cuda-12.8-x64.tar.gz"],
+        )
+        self.assertEqual(
+            ml.choose_files(RELEASES, "macos", "arm64", "metal")[1][0]["name"], "llama-b199-bin-macos-arm64.tar.gz"
+        )
         self.assertIsNone(ml.choose_files(RELEASES, "windows", "arm64", "cpu"))
         self.assertIsNone(ml.choose_files([], "windows", "amd64", "cpu"))
 
@@ -93,15 +128,24 @@ class Archives(Base):
         """The name checks are lexical: two symbolic links chained (`a/d -> ..`, `a/d/e -> ..`) pass them and lead a file outside the folder.
         Python's `data` filter checks each member as it is written; before 3.14 it is not the default, so it must be asked for."""
         from lutin import colibri, external_programs
+
         t = self.tmp / "ok.tar.gz"
         with tarfile.open(t, "w:gz") as f:
             info = tarfile.TarInfo("coli")
             info.size = 1
             f.addfile(info, io.BytesIO(b"x"))
-        for name, extract in (("llama.cpp", ml.extract), ("colibri", colibri.extract), ("external programs", external_programs.extract_to)):
+        for name, extract in (
+            ("llama.cpp", ml.extract),
+            ("colibri", colibri.extract),
+            ("external programs", external_programs.extract_to),
+        ):
             seen = []
             real = tarfile.TarFile.extractall
-            with mock.patch.object(tarfile.TarFile, "extractall", lambda archive, *a, **k: seen.append(k.get("filter")) or real(archive, *a, **k)):
+            with mock.patch.object(
+                tarfile.TarFile,
+                "extractall",
+                lambda archive, *a, **k: seen.append(k.get("filter")) or real(archive, *a, **k),
+            ):
                 extract(t, self.tmp / ("dest-" + name.replace(" ", "-")))
             self.assertEqual(seen, ["data"] if hasattr(tarfile, "data_filter") else [None], name)
 
@@ -120,7 +164,10 @@ class Bibliotheques(unittest.TestCase):
         aide = ml.library_help(log)
         self.assertIn("libgomp.so.1", aide)
         self.assertIn("apt install libgomp1", aide)
-        self.assertEqual(ml.library_help("error while loading shared libraries: libinconnue.so.9: nope"), " Bibliothèque manquante : libinconnue.so.9.")
+        self.assertEqual(
+            ml.library_help("error while loading shared libraries: libinconnue.so.9: nope"),
+            " Bibliothèque manquante : libinconnue.so.9.",
+        )
         self.assertEqual(ml.library_help("tout va bien"), "")
 
 
@@ -131,7 +178,9 @@ class Dossier(Base):
         engines.CONTEXT["dossier_ollama"] = lambda: self.tmp / "IA" / "ollama" / "models"
         self.assertEqual(self.m.dossier_propose(), self.tmp / "IA" / "ollama" / "llama.cpp")
         engines.CONTEXT["dossier_ollama"] = lambda: Path.home() / ".ollama" / "models"
-        self.assertIsNone(self.m.dossier_propose(), "Ollama est à son emplacement habituel : rien d'équivalent à proposer")
+        self.assertIsNone(
+            self.m.dossier_propose(), "Ollama est à son emplacement habituel : rien d'équivalent à proposer"
+        )
         engines.CONTEXT["dossier_ollama"] = lambda: None
         self.assertIsNone(self.m.dossier_propose(), "dossier d'Ollama inconnu (Docker, Ollama absent)")
 
@@ -140,11 +189,16 @@ class Dossier(Base):
         engines.ENGINES[self.m.id] = self.m
         self.addCleanup(engines.ENGINES.pop, self.m.id, None)
         info = self.m.info_dossier()
-        self.assertEqual((info["actuel"], info["defaut"]), (str(self.tmp / "engines" / "llamacpp"), str(self.tmp / "engines" / "llamacpp")))
+        self.assertEqual(
+            (info["actuel"], info["defaut"]),
+            (str(self.tmp / "engines" / "llamacpp"), str(self.tmp / "engines" / "llamacpp")),
+        )
         self.assertTrue(info["propose"].endswith("llama.cpp") and not info["personnalise"])
         ml.set_folder(self.m.id, info["propose"])
         self.assertEqual(self.m.dossier(), self.tmp / "IA" / "ollama" / "llama.cpp")
-        self.assertEqual(self.m.dossier_modeles(), self.tmp / "IA" / "ollama" / "llama.cpp" / "modeles", "les modèles suivent")
+        self.assertEqual(
+            self.m.dossier_modeles(), self.tmp / "IA" / "ollama" / "llama.cpp" / "modeles", "les modèles suivent"
+        )
         self.assertTrue(self.m.info_dossier()["personnalise"])
         ml.set_folder(self.m.id, "")
         self.assertEqual(self.m.dossier(), self.tmp / "engines" / "llamacpp", "vide : retour au dossier de Lutin")
@@ -170,8 +224,8 @@ class Dossier(Base):
         self.assertTrue(ml.settings_view(self.m.id)["dossier"]["modifiable"])
         engines.CONTEXT["en_docker"] = lambda: True
         v = ml.settings_view(self.m.id)["dossier"]
-        self.assertIn("actuel", v)          # le dossier est montré (le volume des moteurs)...
-        self.assertTrue(v["modifiable"])          # ...et se choisit aussi dans la page (un chemin du conteneur)
+        self.assertIn("actuel", v)  # le dossier est montré (le volume des moteurs)...
+        self.assertTrue(v["modifiable"])  # ...et se choisit aussi dans la page (un chemin du conteneur)
 
 
 class Reglages(Base):
@@ -186,18 +240,23 @@ class Reglages(Base):
         self.assertEqual((v["url"], v["cle_definie"]), ("http://h:8080/v1", True))
         self.assertNotIn("secret", str(v))
         self.assertTrue(self.m.externe())
-        self.assertTrue(all(not a["possible"] for a in self.m.actions().values()), "avec un serveur externe, rien à installer ni démarrer")
+        self.assertTrue(
+            all(not a["possible"] for a in self.m.actions().values()),
+            "avec un serveur externe, rien à installer ni démarrer",
+        )
         ml.configure("llamacpp", adresse="")
         self.assertFalse(self.m.externe())
 
     def test_sous_docker_llamacpp_s_installe_comme_ailleurs(self):
         engines.CONTEXT["en_docker"] = lambda: True
         a = self.m.actions()
-        self.assertTrue(a["installer"]["possible"])          # plus de « indique son adresse » : l'image est légère, le moteur s'installe dans le volume
+        self.assertTrue(
+            a["installer"]["possible"]
+        )  # plus de « indique son adresse » : l'image est légère, le moteur s'installe dans le volume
         self.assertNotIn("Docker", a["installer"]["raison"])
         engines.CONTEXT["hors_ligne"] = lambda: True
         with self.assertRaises(ml.EngineError):
-            self.m.installer(lambda *x: None)          # hors ligne : aucun téléchargement
+            self.m.installer(lambda *x: None)  # hors ligne : aucun téléchargement
 
 
 class Installation(Base):
@@ -211,11 +270,15 @@ class Installation(Base):
     def test_installer_puis_desinstaller_en_gardant_les_modeles(self):
         etapes = []
         with mock.patch.object(ml, "_system", lambda: "windows"), mock.patch("platform.machine", lambda: "AMD64"):
-            self.m.installer(lambda t, f, tot: etapes.append(t), http_json=lambda url: RELEASES, telecharger=self.faux_telechargement)
+            self.m.installer(
+                lambda t, f, tot: etapes.append(t), http_json=lambda url: RELEASES, telecharger=self.faux_telechargement
+            )
         self.assertTrue(self.m.statut()["installe"])
         self.assertEqual(self.m.statut()["version"], "b200 (cpu)")
         self.assertIn("b200", self.m.version())
-        self.assertFalse((self.tmp / "engines" / "llamacpp" / "telechargement").exists(), "les archives téléchargées sont nettoyées")
+        self.assertFalse(
+            (self.tmp / "engines" / "llamacpp" / "telechargement").exists(), "les archives téléchargées sont nettoyées"
+        )
         modele = self.m.dossier_modeles() / "perso.gguf"
         modele.parent.mkdir(parents=True, exist_ok=True)
         modele.write_bytes(b"GGUF")
@@ -227,6 +290,7 @@ class Installation(Base):
 
     def test_les_bibliotheques_cuda_rejoignent_le_programme_dans_son_sous_dossier(self):
         """L'archive CUDA donne llama-server dans un sous-dossier, l'archive des bibliothèques les met à la racine : elles doivent se retrouver côte à côte."""
+
         def telecharge(url, destination, progression=None, taille_min=0):
             destination = Path(destination)
             destination.parent.mkdir(parents=True, exist_ok=True)
@@ -236,7 +300,15 @@ class Installation(Base):
                 else:
                     z.writestr("build/bin/llama-server.exe" if os.name == "nt" else "build/bin/llama-server", "binaire")
             return destination
-        releases = [{"tag_name": "b1", "assets": [asset(n) for n in ("llama-b1-bin-win-cuda-12.4-x64.zip", "cudart-llama-bin-win-cuda-12.4-x64.zip")]}]
+
+        releases = [
+            {
+                "tag_name": "b1",
+                "assets": [
+                    asset(n) for n in ("llama-b1-bin-win-cuda-12.4-x64.zip", "cudart-llama-bin-win-cuda-12.4-x64.zip")
+                ],
+            }
+        ]
         ml.configure("llamacpp", variante="cuda")
         with mock.patch.object(ml, "_system", lambda: "windows"), mock.patch("platform.machine", lambda: "AMD64"):
             self.m.installer(lambda *x: None, http_json=lambda url: releases, telecharger=telecharge)
@@ -258,6 +330,7 @@ class Installation(Base):
 
         def muet(url):
             raise OSError("pas de réseau")
+
         with self.assertRaises(ml.EngineError) as e:
             self.m.installer(lambda *x: None, http_json=muet)
         self.assertIn("GitHub", str(e.exception))
@@ -270,20 +343,38 @@ class Modeles(Base):
         (d / "a.gguf").write_bytes(b"x" * 10)
         (d / "mmproj-b.gguf").write_bytes(b"x")
         r = self.m.modeles()
-        self.assertEqual((r["installes"], r["tailles"]), (["a"], {"a": 10}), "les projecteurs d'images ne sont pas des modèles")
+        self.assertEqual(
+            (r["installes"], r["tailles"]), (["a"], {"a": 10}), "les projecteurs d'images ne sont pas des modèles"
+        )
         with self.assertRaises(ml.EngineError):
             self.m.supprimer_modele("../../etc/passwd")
         self.m.supprimer_modele("a")
         self.assertEqual(self.m.modeles()["installes"], [])
 
     def test_recherche_et_fichiers_hugging_face(self):
-        trouves = self.m.chercher_modeles("qwen3", http_json=lambda url: [{"id": "unsloth/Qwen3-4B-GGUF", "downloads": 5, "likes": 2}, {"id": "mauvais nom", "downloads": 1}])
+        trouves = self.m.chercher_modeles(
+            "qwen3",
+            http_json=lambda url: [
+                {"id": "unsloth/Qwen3-4B-GGUF", "downloads": 5, "likes": 2},
+                {"id": "mauvais nom", "downloads": 1},
+            ],
+        )
         self.assertEqual([m["id"] for m in trouves], ["unsloth/Qwen3-4B-GGUF"])
         with self.assertRaises(ml.EngineError):
             self.m.chercher_modeles("   ")
-        arbre = [{"type": "file", "path": "Q4_K_M.gguf", "lfs": {"size": 2_500_000_000}}, {"type": "file", "path": "Q8_0.gguf", "size": 4_000_000_000},
-                 {"type": "file", "path": "mmproj-F16.gguf", "size": 5}, {"type": "file", "path": "gros-00001-of-00002.gguf", "size": 9}, {"type": "file", "path": "Qwen3-4B.imatrix.gguf", "size": 4}, {"type": "file", "path": "README.md", "size": 1}, {"type": "directory", "path": "x"}]
-        self.assertEqual([f["fichier"] for f in self.m.fichiers_du_depot("unsloth/Qwen3-4B-GGUF", http_json=lambda url: arbre)], ["Q4_K_M.gguf", "Q8_0.gguf"])
+        arbre = [
+            {"type": "file", "path": "Q4_K_M.gguf", "lfs": {"size": 2_500_000_000}},
+            {"type": "file", "path": "Q8_0.gguf", "size": 4_000_000_000},
+            {"type": "file", "path": "mmproj-F16.gguf", "size": 5},
+            {"type": "file", "path": "gros-00001-of-00002.gguf", "size": 9},
+            {"type": "file", "path": "Qwen3-4B.imatrix.gguf", "size": 4},
+            {"type": "file", "path": "README.md", "size": 1},
+            {"type": "directory", "path": "x"},
+        ]
+        self.assertEqual(
+            [f["fichier"] for f in self.m.fichiers_du_depot("unsloth/Qwen3-4B-GGUF", http_json=lambda url: arbre)],
+            ["Q4_K_M.gguf", "Q8_0.gguf"],
+        )
         with self.assertRaises(ml.EngineError):
             self.m.fichiers_du_depot("../x")
 
@@ -295,6 +386,7 @@ class Modeles(Base):
             Path(destination).parent.mkdir(parents=True, exist_ok=True)
             Path(destination).write_bytes(b"GGUF")
             return destination
+
         nom = self.m.telecharger_modele("unsloth/Qwen3-4B-GGUF", "Q4_K_M.gguf", lambda *a: None, telecharger=faux)
         self.assertEqual(nom, "Q4_K_M")
         self.assertEqual(recu, ["https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/main/Q4_K_M.gguf"])
@@ -314,14 +406,25 @@ class Serveur(Base):
         (d / "un.gguf").write_bytes(b"GGUF")
         (d / "deux.gguf").write_bytes(b"GGUF")
         ml.configure("llamacpp", port=port_libre(), variante_installee="cpu")
-        with mock.patch.object(self.m, "serveur_pret", lambda: Path("llama-server")), mock.patch.object(ml.subprocess, "Popen", self.lancer_faux):
+        with (
+            mock.patch.object(self.m, "serveur_pret", lambda: Path("llama-server")),
+            mock.patch.object(ml.subprocess, "Popen", self.lancer_faux),
+        ):
             self.assertIsNone(self.m.en_memoire("un"), "pas encore démarré")
-            r = self.m.chat({"model": "un", "messages": [{"role": "user", "content": "Salut"}], "options": {"num_ctx": 4096}}, 30)
+            r = self.m.chat(
+                {"model": "un", "messages": [{"role": "user", "content": "Salut"}], "options": {"num_ctx": 4096}}, 30
+            )
             self.assertEqual(r["message"]["content"], "réponse de un (contexte 4096)")
             self.assertEqual(self.m.en_memoire("un"), {"taille": 0, "vram": 0})
             self.assertEqual(self.m.statut()["actif"], True)
-            r = self.m.chat({"model": "deux", "messages": [{"role": "user", "content": "Salut"}], "options": {"num_ctx": 4096}}, 30)
-            self.assertEqual(r["message"]["content"], "réponse de deux (contexte 4096)", "le modèle a changé : le serveur a redémarré")
+            r = self.m.chat(
+                {"model": "deux", "messages": [{"role": "user", "content": "Salut"}], "options": {"num_ctx": 4096}}, 30
+            )
+            self.assertEqual(
+                r["message"]["content"],
+                "réponse de deux (contexte 4096)",
+                "le modèle a changé : le serveur a redémarré",
+            )
             self.assertIsNone(self.m.en_memoire("un"))
             self.m.arreter()
             self.assertFalse(self.m.statut()["actif"])
@@ -329,9 +432,8 @@ class Serveur(Base):
                 self.m.demarrer("absent", 4096, attente=1)
 
     def test_sans_programme_la_demande_est_claire(self):
-        with mock.patch.object(self.m, "serveur_pret", lambda: None):
-            with self.assertRaises(ml.EngineError) as e:
-                self.m.demarrer("x")
+        with mock.patch.object(self.m, "serveur_pret", lambda: None), self.assertRaises(ml.EngineError) as e:
+            self.m.demarrer("x")
         self.assertIn("Installer", str(e.exception))
 
 

@@ -7,6 +7,7 @@ Quatre dossiers, tous séparés du programme (une mise à jour ou une désinstal
   cache     catalogue récupéré en ligne, propositions de mise à jour, téléchargements partiels (supprimable sans perte)
 Variable LUTIN_HOME : tout est rangé sous ce dossier (mode portable, tests).
 """
+
 import copy
 import json
 import os
@@ -25,13 +26,16 @@ DEFAULTS = {
     # modeles : dossier OLLAMA_MODELS ('' = emplacement habituel d'Ollama) ; travail : le dossier principal que Lutin peut lire et modifier ;
     # travaux : les autres dossiers de travail ({id, nom, chemin}) ; travail_actif : l'identifiant du dossier choisi dans l'interface
     "emplacements": {"modeles": "", "travail": "", "travaux": [], "travail_actif": ""},
-    "modeles": {"choisis": {}, "ignores": []},               # choisis : rôle -> identifiant installé par l'assistant ; ignores : propositions refusées
+    "modeles": {
+        "choisis": {},
+        "ignores": [],
+    },  # choisis : rôle -> identifiant installé par l'assistant ; ignores : propositions refusées
     "verifier_maj": True,
-    "catalogue_url": None,                                   # None : le catalogue de Slater-proj/lutin ; "" : aucun catalogue en ligne ; une adresse https : le tien
+    "catalogue_url": None,  # None : le catalogue de Slater-proj/lutin ; "" : aucun catalogue en ligne ; une adresse https : le tien
     "avance": False,
-    "langue": None,                                          # None : langue du système ; "fr" ou "en" (voir lutin.i18n)
-    "admin_a_distance": False,                               # vrai : toute personne déjà admise (appareil appairé, utilisateur du proxy) peut configurer depuis la page (modifiable depuis la machine seulement)
-    "hors_ligne": False,                                     # mode hors ligne strict : aucune connexion vers Internet (voir lutin.offline)
+    "langue": None,  # None : langue du système ; "fr" ou "en" (voir lutin.i18n)
+    "admin_a_distance": False,  # vrai : toute personne déjà admise (appareil appairé, utilisateur du proxy) peut configurer depuis la page (modifiable depuis la machine seulement)
+    "hors_ligne": False,  # mode hors ligne strict : aucune connexion vers Internet (voir lutin.offline)
 }
 
 
@@ -52,7 +56,7 @@ def folders(env=None, os_=None):
     memory = env.get("LUTIN_MEMOIRE") or env.get("LUTIN_MEMORY")
     if data:
         found["donnees"] = Path(data)
-        found["memoire"] = Path(data).parent / "memoire"          # beside it, as app_context.Settings.from_env does
+        found["memoire"] = Path(data).parent / "memoire"  # beside it, as app_context.Settings.from_env does
     if memory:
         found["memoire"] = Path(memory)
     return found
@@ -67,13 +71,28 @@ def _default_folders(env, os_):
     if os_ == "windows":
         roaming = Path(env.get("APPDATA") or utilisateur / "AppData" / "Roaming") / "Lutin"
         local = Path(env.get("LOCALAPPDATA") or utilisateur / "AppData" / "Local") / "Lutin"
-        return {"config": roaming, "donnees": roaming / "donnees", "memoire": roaming / "memoire", "cache": local / "cache"}
+        return {
+            "config": roaming,
+            "donnees": roaming / "donnees",
+            "memoire": roaming / "memoire",
+            "cache": local / "cache",
+        }
     if os_ == "macos":
         base = utilisateur / "Library" / "Application Support" / "Lutin"
-        return {"config": base, "donnees": base / "donnees", "memoire": base / "memoire", "cache": utilisateur / "Library" / "Caches" / "Lutin"}
+        return {
+            "config": base,
+            "donnees": base / "donnees",
+            "memoire": base / "memoire",
+            "cache": utilisateur / "Library" / "Caches" / "Lutin",
+        }
     config = Path(env.get("XDG_CONFIG_HOME") or utilisateur / ".config") / "lutin"
     donnees = Path(env.get("XDG_DATA_HOME") or utilisateur / ".local" / "share") / "lutin"
-    return {"config": config, "donnees": donnees, "memoire": donnees / "memoire", "cache": Path(env.get("XDG_CACHE_HOME") or utilisateur / ".cache") / "lutin"}
+    return {
+        "config": config,
+        "donnees": donnees,
+        "memoire": donnees / "memoire",
+        "cache": Path(env.get("XDG_CACHE_HOME") or utilisateur / ".cache") / "lutin",
+    }
 
 
 def read_source(env=None):
@@ -87,7 +106,7 @@ def read_source(env=None):
         return ""
 
 
-MIGRATIONS = {}          # {version_de_départ: fonction(dict) -> dict} ; ajoutée à chaque changement de schéma, testée avec un ancien fichier réel
+MIGRATIONS = {}  # {version_de_départ: fonction(dict) -> dict} ; ajoutée à chaque changement de schéma, testée avec un ancien fichier réel
 
 
 def migrate_config(d):
@@ -136,7 +155,7 @@ def replace_retrying(tmp, f, essais=20):
 def save(d, cfg):
     f = Path(d["config"]) / "config.json"
     f.parent.mkdir(parents=True, exist_ok=True)
-    with _SAVE_LOCK:                                          # deux enregistrements à la fois : la copie .bak de l'un tenait le fichier que l'autre remplaçait
+    with _SAVE_LOCK:  # deux enregistrements à la fois : la copie .bak de l'un tenait le fichier que l'autre remplaçait
         _write_locked(f, cfg)
 
 
@@ -145,10 +164,10 @@ def _write_locked(f, cfg):
     texte = json.dumps(cfg, ensure_ascii=False, indent=1)
     if f.is_file():
         try:
-            shutil.copyfile(f, str(f) + ".bak")               # la version précédente reste disponible
+            shutil.copyfile(f, str(f) + ".bak")  # la version précédente reste disponible
         except OSError:
             pass
-    tmp = f.with_name("{}.{}.tmp".format(f.stem, threading.get_ident()))
+    tmp = f.with_name(f"{f.stem}.{threading.get_ident()}.tmp")
     try:
         tmp.write_text(texte, encoding="utf-8")
         replace_retrying(tmp, f)
@@ -186,9 +205,12 @@ def prepare(d):
     for chemin in d.values():
         Path(chemin).mkdir(parents=True, exist_ok=True)
     from . import i18n
+
     modeles = Path(__file__).resolve().parent / "data"
     if i18n.language() != "fr" and (modeles / i18n.language()).is_dir():
-        modeles = modeles / i18n.language()                 # les fichiers de départ existent dans la langue choisie ; sans traduction, le français
+        modeles = (
+            modeles / i18n.language()
+        )  # les fichiers de départ existent dans la langue choisie ; sans traduction, le français
     for nom in ("CONTEXTE.md", "MEMOIRE.md"):
         cible = Path(d["memoire"]) / nom
         if not cible.exists():

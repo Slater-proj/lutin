@@ -4,6 +4,7 @@ What is fixed here: the 0.x JSON files are imported once, after a zip backup, th
 of the time before, or reported and left where it is; importing again changes nothing; the list is ordered as in 0.x; the search ignores accents;
 the export writes the 0.x files back (the way back) without changing anything; a damaged database is set aside, never replaced in silence; a data
 folder on a network share is said; and a reader never sees half a conversation while another thread writes it."""
+
 import contextlib
 import io
 import json
@@ -24,7 +25,10 @@ from lutin import store  # noqa: E402
 
 
 def conversation(ident, title, maj, messages=(), **fields):
-    return dict({"id": ident, "titre": title, "date": maj, "maj": maj, "resume": "", "messages": [dict(m) for m in messages]}, **fields)
+    return dict(
+        {"id": ident, "titre": title, "date": maj, "maj": maj, "resume": "", "messages": [dict(m) for m in messages]},
+        **fields,
+    )
 
 
 class Store(unittest.TestCase):
@@ -46,10 +50,20 @@ class Store(unittest.TestCase):
             (self.data / "options" / (ident + ".json")).write_text(json.dumps(fields), encoding="utf-8")
 
     def test_the_files_of_0x_are_imported_after_a_backup_and_kept(self):
-        self.write_files(conversation("0000000a", "Rapport", "2026-01-02T10:00:00", [{"role": "user", "content": "Bonjour"}, {"role": "assistant", "content": "Salut"}]),
-                         conversation("0000000b", "Épinglée", "2026-01-01T10:00:00", epingle=True), options={"0000000a": {"web": True}})
+        self.write_files(
+            conversation(
+                "0000000a",
+                "Rapport",
+                "2026-01-02T10:00:00",
+                [{"role": "user", "content": "Bonjour"}, {"role": "assistant", "content": "Salut"}],
+            ),
+            conversation("0000000b", "Épinglée", "2026-01-01T10:00:00", epingle=True),
+            options={"0000000a": {"web": True}},
+        )
         listed = A.conv_list()
-        self.assertEqual([entry["id"] for entry in listed], ["0000000b", "0000000a"], "pinned first, then the most recent, as in 0.x")
+        self.assertEqual(
+            [entry["id"] for entry in listed], ["0000000b", "0000000a"], "pinned first, then the most recent, as in 0.x"
+        )
         self.assertEqual(sorted(listed[1]), ["epingle", "id", "maj", "memoire", "messages", "origine", "titre"])
         self.assertEqual(listed[1]["messages"], 2)
         self.assertEqual([m["content"] for m in A.conv_read("0000000a")["messages"]], ["Bonjour", "Salut"])
@@ -60,25 +74,34 @@ class Store(unittest.TestCase):
         backups = list((self.data / "sauvegardes").glob("avant-import-*.zip"))
         self.assertEqual(len(backups), 1)
         with zipfile.ZipFile(backups[0]) as archive:
-            self.assertEqual(sorted(archive.namelist()), ["conversations/0000000a.json", "conversations/0000000b.json", "options/0000000a.json"])
+            self.assertEqual(
+                sorted(archive.namelist()),
+                ["conversations/0000000a.json", "conversations/0000000b.json", "options/0000000a.json"],
+            )
 
     def test_a_file_put_back_is_taken_as_it_is_and_the_same_one_twice_writes_nothing(self):
         same = conversation("0000000a", "Ancien", "2026-01-02T10:00:00", [{"role": "user", "content": "x"}])
         self.write_files(same)
         A.conv_list()
-        self.write_files(same)                                                                 # the same file dropped again
+        self.write_files(same)  # the same file dropped again
         self.assertEqual(store.import_files()["skipped"], 1, "nothing to write for the same conversation")
         c = A.conv_read("0000000a")
         c["titre"] = "Changée ici"
         A.conv_write(c)
         self.write_files(conversation("0000000a", "Remise par une restauration", "2026-01-01T00:00:00"))
-        self.assertEqual(A.conv_read("0000000a")["titre"], "Remise par une restauration", "a file put back (a restore, a person) is taken as it is")
+        self.assertEqual(
+            A.conv_read("0000000a")["titre"],
+            "Remise par une restauration",
+            "a file put back (a restore, a person) is taken as it is",
+        )
 
     def test_a_damaged_file_is_taken_from_its_copy_or_reported_and_left(self):
         folder = self.data / "conversations"
         folder.mkdir(parents=True)
         (folder / "0000000c.json").write_text("{abîmé", encoding="utf-8")
-        (folder / "0000000c.json.bak").write_text(json.dumps(conversation("0000000c", "Sauvée", "2026-01-01T00:00:00")), encoding="utf-8")
+        (folder / "0000000c.json.bak").write_text(
+            json.dumps(conversation("0000000c", "Sauvée", "2026-01-01T00:00:00")), encoding="utf-8"
+        )
         (folder / "0000000d.json").write_text("{abîmé aussi", encoding="utf-8")
         A.conv_list()
         self.assertEqual(A.conv_read("0000000c")["titre"], "Sauvée")
@@ -88,7 +111,10 @@ class Store(unittest.TestCase):
     def test_written_read_listed_searched_and_deleted(self):
         c = A.conv_new()
         c["titre"] = "Réglages du modèle"
-        c["messages"] = [{"role": "user", "content": "Comment régler la température ?"}, {"role": "assistant", "content": "Avec le curseur.", "thinking": "facile"}]
+        c["messages"] = [
+            {"role": "user", "content": "Comment régler la température ?"},
+            {"role": "assistant", "content": "Avec le curseur.", "thinking": "facile"},
+        ]
         A.conv_write(c)
         self.assertEqual(A.conv_read(c["id"])["messages"][1]["thinking"], "facile", "a message keeps every field")
         found = store.search("reglages temperature")
@@ -102,7 +128,10 @@ class Store(unittest.TestCase):
         self.assertRaises(ValueError, A.conv_read, "../etc")
 
     def test_the_export_gives_back_the_files_of_0x(self):
-        self.write_files(conversation("0000000a", "Rapport", "2026-01-02T10:00:00", [{"role": "user", "content": "Bonjour"}]), options={"0000000a": {"web": True}})
+        self.write_files(
+            conversation("0000000a", "Rapport", "2026-01-02T10:00:00", [{"role": "user", "content": "Bonjour"}]),
+            options={"0000000a": {"web": True}},
+        )
         A.conv_list()
         target = Path(tempfile.mkdtemp(prefix="lutin-export-"))
         self.assertEqual(store.export_files(target), 1)
@@ -114,7 +143,11 @@ class Store(unittest.TestCase):
         """ADR 0017, item 6: `lutin export --conversations` writes the 0.x files of what the database holds, and changes nothing: a 0.x file waiting
         in donnees/conversations/ is neither imported nor moved, and an empty target is required."""
         from lutin import cli
-        self.write_files(conversation("0000000a", "Rapport", "2026-01-02T10:00:00", [{"role": "user", "content": "Bonjour"}]), options={"0000000a": {"web": True}})
+
+        self.write_files(
+            conversation("0000000a", "Rapport", "2026-01-02T10:00:00", [{"role": "user", "content": "Bonjour"}]),
+            options={"0000000a": {"web": True}},
+        )
         A.conv_list()
         store.close()
         waiting = conversation("0000000c", "En attente", "2026-01-03T10:00:00")
@@ -127,11 +160,20 @@ class Store(unittest.TestCase):
         with mock.patch.dict("os.environ", {"LUTIN_HOME": str(home)}), contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(cli.main(["export", "--conversations", str(target)]), 0)
         self.assertIn("1 conversation(s)", out.getvalue())
-        self.assertEqual(sorted(p.name for p in (target / "conversations").iterdir()), ["0000000a.json"], "only what the database holds")
+        self.assertEqual(
+            sorted(p.name for p in (target / "conversations").iterdir()),
+            ["0000000a.json"],
+            "only what the database holds",
+        )
         self.assertEqual(json.loads((target / "options" / "0000000a.json").read_text(encoding="utf-8")), {"web": True})
-        self.assertTrue((home / "donnees" / "conversations" / "0000000c.json").is_file(), "the waiting 0.x file is not imported nor moved")
+        self.assertTrue(
+            (home / "donnees" / "conversations" / "0000000c.json").is_file(),
+            "the waiting 0.x file is not imported nor moved",
+        )
         with mock.patch.dict("os.environ", {"LUTIN_HOME": str(home)}), contextlib.redirect_stderr(io.StringIO()) as err:
-            self.assertEqual(cli.main(["export", "--conversations", str(target)]), 1, "a folder that is not empty is refused")
+            self.assertEqual(
+                cli.main(["export", "--conversations", str(target)]), 1, "a folder that is not empty is refused"
+            )
             self.assertEqual(cli.main(["export"]), 2, "say what to export")
         self.assertIn("--conversations", err.getvalue())
         self.assertRaises(ValueError, store.export_database, target / "other", home / "donnees" / "absent.db")
@@ -141,7 +183,10 @@ class Store(unittest.TestCase):
         meaning index and the options of every conversation of the database, at the start and every 30 minutes. It lists the database now, and
         removes nothing when the database cannot be read."""
         from lutin import tools
-        A.conv_write(conversation("0000000a", "Gardée", "2026-01-02T10:00:00", [{"role": "user", "content": "Bonjour"}]))
+
+        A.conv_write(
+            conversation("0000000a", "Gardée", "2026-01-02T10:00:00", [{"role": "user", "content": "Bonjour"}])
+        )
         A.options_write("0000000a", {"web": True})
         A.options_write("0000000c", {"web": True})
         self.write_files(conversation("0000000d", "Pas encore importée", "2026-01-03T10:00:00"))
@@ -155,7 +200,11 @@ class Store(unittest.TestCase):
         self.assertTrue(tools.clean_orphans())
         for folder, suffix in (("archives", ".jsonl"), ("suivis", ".md"), ("embeddings", ".json")):
             left = sorted(p.stem for p in (self.data / folder).glob("*" + suffix))
-            self.assertEqual(left, ["0000000a", "0000000d"], "{}: the conversation of the database and the 0.x file keep theirs, the one gone loses its".format(folder))
+            self.assertEqual(
+                left,
+                ["0000000a", "0000000d"],
+                f"{folder}: the conversation of the database and the 0.x file keep theirs, the one gone loses its",
+            )
         self.assertEqual(A.options_read("0000000a"), {"web": True})
         self.assertEqual(store.options_ids(), ["0000000a"], "the options of a conversation gone are removed")
 
@@ -166,7 +215,10 @@ class Store(unittest.TestCase):
         self.assertEqual(A.conv_list(), [], "an empty database to go on")
         copies = store.set_aside_copies()
         self.assertEqual(len(copies), 1)
-        self.assertTrue((copies[0] / "lutin.db").read_bytes().startswith(b"this is not a database"), "the damaged file is kept as it was")
+        self.assertTrue(
+            (copies[0] / "lutin.db").read_bytes().startswith(b"this is not a database"),
+            "the damaged file is kept as it was",
+        )
         notices = store.notices()
         self.assertEqual([level for level, _ in notices], ["erreur"])
         self.assertIn(str(copies[0]), notices[0][1])
@@ -185,10 +237,12 @@ class Store(unittest.TestCase):
 
     def test_a_network_share_is_recognised(self):
         """ADR 0017, item 7: the data folder on a network share is said at start, in `lutin doctor` and in the health screen."""
-        mounts = ("/dev/sda1 / ext4 rw 0 0\n"
-                  "server:/export /mnt/nas nfs4 rw 0 0\n"
-                  "//box/share /mnt/my\\040share cifs rw 0 0\n"
-                  "/dev/sdb1 /mnt/nas/local ext4 rw 0 0\n")
+        mounts = (
+            "/dev/sda1 / ext4 rw 0 0\n"
+            "server:/export /mnt/nas nfs4 rw 0 0\n"
+            "//box/share /mnt/my\\040share cifs rw 0 0\n"
+            "/dev/sdb1 /mnt/nas/local ext4 rw 0 0\n"
+        )
         self.assertEqual(store.mount_type("/home/me/.lutin/donnees", mounts), "ext4")
         self.assertEqual(store.mount_type("/mnt/nas/lutin/donnees", mounts), "nfs4")
         self.assertEqual(store.mount_type("/mnt/my share/donnees", mounts), "cifs", "a space is written \\040")
@@ -199,9 +253,13 @@ class Store(unittest.TestCase):
         with mock.patch.object(store, "on_network_share", return_value=True):
             self.assertEqual([level for level, _ in store.notices()], ["attention"])
             from lutin import health
-            with mock.patch.object(health, "assess_health", return_value={"niveau": "ok", "items": []}), \
-                    mock.patch.object(health, "model_size", return_value=0), mock.patch.object(A, "model_ps", return_value=None), \
-                    mock.patch.object(A, "system_measures", return_value={}):
+
+            with (
+                mock.patch.object(health, "assess_health", return_value={"niveau": "ok", "items": []}),
+                mock.patch.object(health, "model_size", return_value=0),
+                mock.patch.object(A, "model_ps", return_value=None),
+                mock.patch.object(A, "system_measures", return_value={}),
+            ):
                 state = health.health_state(A.settings())
             self.assertEqual((state["niveau"], [i["id"] for i in state["items"]]), ("attention", ["base"]))
         if sys.platform == "win32":
@@ -211,6 +269,7 @@ class Store(unittest.TestCase):
 
     def test_the_doctor_checks_the_database_read_only(self):
         from lutin import cli
+
         self.assertEqual([level for level, _ in cli.diagnostic_base(self.data)], ["info"], "no database yet")
         A.conv_write(A.conv_new())
         lines = cli.diagnostic_base(self.data)
@@ -231,6 +290,7 @@ class Store(unittest.TestCase):
                     A.conv_write(c)
                 except Exception as error:  # noqa: BLE001
                     errors.append(error)
+
         thread = threading.Thread(target=writer, daemon=True)
         thread.start()
         try:

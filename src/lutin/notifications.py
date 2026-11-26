@@ -4,6 +4,7 @@ Un « canal » = un service et ses identifiants, enregistrés sur cette machine 
 Lutin n'envoie que ce que tu lui as demandé : le résultat d'une tâche planifiée à laquelle tu as associé un canal, ou le message de test. Aucune redirection n'est suivie ; chaque envoi a un délai court.
 Gotify et ntfy tournent souvent chez soi : leurs adresses locales sont donc permises (c'est l'utilisateur de cette machine qui les saisit). Telegram a une adresse fixe.
 WhatsApp n'a pas d'API gratuite officielle : passe par un webhook vers un pont que tu héberges (type de canal « Webhook JSON »)."""
+
 import json
 import re
 import secrets
@@ -24,10 +25,32 @@ RE_TEXT = re.compile(r"^[^\x00-\x1f]{1,200}$")
 
 # type -> (libellé, champs publics, champs secrets). Un champ : (clé, libellé, obligatoire).
 TYPES = {
-    "gotify": ("Gotify", [("url", "Adresse du serveur (http://192.168.1.10:8080)", True), ("priorite", "Priorité (0 à 10, 5 par défaut)", False)], [("jeton", "Jeton de l'application", True)]),
-    "ntfy": ("ntfy", [("url", "Adresse du serveur (https://ntfy.sh par défaut)", False), ("sujet", "Sujet (le nom de ta « boîte »)", True)], [("jeton", "Jeton d'accès (facultatif)", False)]),
-    "telegram": ("Telegram", [("chat_id", "Identifiant du chat (nombre)", True)], [("jeton", "Jeton du bot (donné par @BotFather)", True)]),
-    "webhook": ("Webhook", [("format", "Format : discord, slack ou json", False)], [("url", "Adresse du webhook", True)]),
+    "gotify": (
+        "Gotify",
+        [
+            ("url", "Adresse du serveur (http://192.168.1.10:8080)", True),
+            ("priorite", "Priorité (0 à 10, 5 par défaut)", False),
+        ],
+        [("jeton", "Jeton de l'application", True)],
+    ),
+    "ntfy": (
+        "ntfy",
+        [
+            ("url", "Adresse du serveur (https://ntfy.sh par défaut)", False),
+            ("sujet", "Sujet (le nom de ta « boîte »)", True),
+        ],
+        [("jeton", "Jeton d'accès (facultatif)", False)],
+    ),
+    "telegram": (
+        "Telegram",
+        [("chat_id", "Identifiant du chat (nombre)", True)],
+        [("jeton", "Jeton du bot (donné par @BotFather)", True)],
+    ),
+    "webhook": (
+        "Webhook",
+        [("format", "Format : discord, slack ou json", False)],
+        [("url", "Adresse du webhook", True)],
+    ),
 }
 WEBHOOK_FORMATS = ("discord", "slack", "json")
 RE_CHAT = re.compile(r"^-?\d{1,20}$")
@@ -50,7 +73,15 @@ def _write(canaux):
 
 def channel_types():
     """Pour la page : les services proposés et leurs champs."""
-    return [{"id": k, "nom": v[0], "champs": [{"cle": c, "libelle": _t(lib), "obligatoire": ob, "secret": False} for c, lib, ob in v[1]] + [{"cle": c, "libelle": _t(lib), "obligatoire": ob, "secret": True} for c, lib, ob in v[2]]} for k, v in TYPES.items()]
+    return [
+        {
+            "id": k,
+            "nom": v[0],
+            "champs": [{"cle": c, "libelle": _t(lib), "obligatoire": ob, "secret": False} for c, lib, ob in v[1]]
+            + [{"cle": c, "libelle": _t(lib), "obligatoire": ob, "secret": True} for c, lib, ob in v[2]],
+        }
+        for k, v in TYPES.items()
+    ]
 
 
 def list_channels():
@@ -58,7 +89,16 @@ def list_channels():
     sortie = []
     for c in _read():
         pub = {k: str(c.get("params", {}).get(k, "")) for k, _, _ in TYPES[c["type"]][1]}
-        sortie.append({"id": c["id"], "nom": c["nom"], "type": c["type"], "type_nom": TYPES[c["type"]][0], "params": pub, "secrets_definis": [k for k, _, _ in TYPES[c["type"]][2] if c.get("params", {}).get(k)]})
+        sortie.append(
+            {
+                "id": c["id"],
+                "nom": c["nom"],
+                "type": c["type"],
+                "type_nom": TYPES[c["type"]][0],
+                "params": pub,
+                "secrets_definis": [k for k, _, _ in TYPES[c["type"]][2] if c.get("params", {}).get(k)],
+            }
+        )
     return sortie
 
 
@@ -69,7 +109,14 @@ def find(ident):
 def _address(texte, defaut=""):
     texte = str(texte or defaut).strip().rstrip("/")
     p = urllib.parse.urlparse(texte)
-    if p.scheme not in ("http", "https") or not p.hostname or p.username or p.password or len(texte) > 300 or re.search(r"\s", texte):
+    if (
+        p.scheme not in ("http", "https")
+        or not p.hostname
+        or p.username
+        or p.password
+        or len(texte) > 300
+        or re.search(r"\s", texte)
+    ):
         raise ValueError(_t("Adresse invalide (exemple : http://192.168.1.10:8080)."))
     return texte
 
@@ -122,7 +169,7 @@ def add(nom, type_, params):
         canal = {"id": secrets.token_hex(4), "nom": nom, "type": type_, "params": propres}
         canaux.append(canal)
         _write(canaux)
-    _m.log_event("Notification : canal « {} » ({}) ajouté.".format(nom, TYPES[type_][0]))
+    _m.log_event(f"Notification : canal « {nom} » ({TYPES[type_][0]}) ajouté.")
     return list_channels()
 
 
@@ -142,8 +189,12 @@ class _NoRedirection(urllib.request.HTTPRedirectHandler):
 
 
 def _post(adresse, corps, en_tetes=None, ouvrir=None):
-    req = urllib.request.Request(adresse, data=json.dumps(corps, ensure_ascii=False).encode("utf-8"), method="POST",
-                                 headers=dict({"Content-Type": "application/json; charset=utf-8", "User-Agent": "Lutin"}, **(en_tetes or {})))
+    req = urllib.request.Request(
+        adresse,
+        data=json.dumps(corps, ensure_ascii=False).encode("utf-8"),
+        method="POST",
+        headers=dict({"Content-Type": "application/json; charset=utf-8", "User-Agent": "Lutin"}, **(en_tetes or {})),
+    )
     ouvrir = ouvrir or urllib.request.build_opener(_NoRedirection).open
     with ouvrir(req, timeout=TIMEOUT_S) as r:
         r.read(4096)
@@ -155,13 +206,29 @@ def _request(canal, titre, message):
     p, t = canal.get("params", {}), canal["type"]
     titre, message = str(titre or "Lutin")[:120], str(message or "")[:MAX_MESSAGE]
     if t == "gotify":
-        return p["url"] + "/message", {"title": titre, "message": message or "—", "priority": int(p.get("priorite") or 5)}, {"X-Gotify-Key": p["jeton"]}
+        return (
+            p["url"] + "/message",
+            {"title": titre, "message": message or "—", "priority": int(p.get("priorite") or 5)},
+            {"X-Gotify-Key": p["jeton"]},
+        )
     if t == "ntfy":
-        return p["url"], {"topic": p["sujet"], "title": titre, "message": message or "—"}, ({"Authorization": "Bearer " + p["jeton"]} if p.get("jeton") else {})
+        return (
+            p["url"],
+            {"topic": p["sujet"], "title": titre, "message": message or "—"},
+            ({"Authorization": "Bearer " + p["jeton"]} if p.get("jeton") else {}),
+        )
     if t == "telegram":
-        return "https://api.telegram.org/bot{}/sendMessage".format(p["jeton"]), {"chat_id": p["chat_id"], "text": (titre + "\n\n" + message)[:4000]}, {}
+        return (
+            "https://api.telegram.org/bot{}/sendMessage".format(p["jeton"]),
+            {"chat_id": p["chat_id"], "text": (titre + "\n\n" + message)[:4000]},
+            {},
+        )
     texte = (titre + "\n" + message)[:1900]
-    corps = {"content": texte} if p.get("format") == "discord" else ({"text": texte} if p.get("format") == "slack" else {"title": titre, "message": message})
+    corps = (
+        {"content": texte}
+        if p.get("format") == "discord"
+        else ({"text": texte} if p.get("format") == "slack" else {"title": titre, "message": message})
+    )
     return p["url"], corps, {}
 
 
@@ -174,7 +241,9 @@ def send(ident, titre, message, ouvrir=None):
     try:
         _post(adresse, corps, en_tetes, ouvrir)
     except urllib.error.HTTPError as e:
-        raise ValueError(_t("« {} » a refusé le message (erreur {}) : vérifie l'adresse et le jeton.").format(canal["nom"], e.code)) from None
+        raise ValueError(
+            _t("« {} » a refusé le message (erreur {}) : vérifie l'adresse et le jeton.").format(canal["nom"], e.code)
+        ) from None
     except (urllib.error.URLError, OSError, ValueError) as e:
         raison = getattr(e, "reason", e)
         raise ValueError(_t("« {} » n'a pas répondu : {}").format(canal["nom"], str(raison)[:120])) from None

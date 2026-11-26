@@ -1,5 +1,6 @@
 """Tâches planifiées, tout le mécanisme : validation, échéances (semaine ou une seule fois), modification, suppression réelle (avec ou sans conversation, même en plein travail), arrêt,
 exécutions notées, tâche qui ne peut pas démarrer (jamais relancée en boucle), tâche interrompue par l'arrêt de Lutin, notification. Le modèle est remplacé par un faux « tour »."""
+
 import os
 import tempfile
 import threading
@@ -12,7 +13,12 @@ from unittest import mock
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-plan-"))
-for cle, valeur in {"LUTIN_RACINE": str(_TEMP / "projet"), "LUTIN_DONNEES": str(_TEMP / "donnees"), "LUTIN_MEMOIRE": str(_TEMP / "memoire"), "LUTIN_SANS_DEMARRAGE": "1"}.items():
+for cle, valeur in {
+    "LUTIN_RACINE": str(_TEMP / "projet"),
+    "LUTIN_DONNEES": str(_TEMP / "donnees"),
+    "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
+    "LUTIN_SANS_DEMARRAGE": "1",
+}.items():
     os.environ.setdefault(cle, valeur)
 (_TEMP / "projet").mkdir(exist_ok=True)
 
@@ -20,7 +26,7 @@ from lutin import core as _m  # noqa: E402
 from lutin import storage as _d  # noqa: E402
 from lutin import notifications, scheduled_tasks as P  # noqa: E402
 
-LUNDI_8H = datetime(2026, 11, 9, 8, 30)          # un lundi
+LUNDI_8H = datetime(2026, 11, 9, 8, 30)  # un lundi
 
 
 def tour_qui_repond(texte="Voici le résumé."):
@@ -28,6 +34,7 @@ def tour_qui_repond(texte="Voici le résumé."):
         assert lecture_seule and identite == "planifié", "une tâche planifiée tourne toujours en lecture seule"
         conv["messages"] += [{"role": "user", "content": demande}, {"role": "assistant", "content": texte}]
         _m.conv_write(conv)
+
     return faux
 
 
@@ -38,7 +45,9 @@ class Base(unittest.TestCase):
         P.TO_REMOVE.clear()
         self.envoyes = []
         self.canal = mock.patch.object(notifications, "find", lambda ident: {"id": ident} if ident == "c1" else None)
-        self.envoi = mock.patch.object(notifications, "send", lambda canal, titre, texte: self.envoyes.append((canal, titre, texte)))
+        self.envoi = mock.patch.object(
+            notifications, "send", lambda canal, titre, texte: self.envoyes.append((canal, titre, texte))
+        )
         self.canal.start()
         self.envoi.start()
         self.addCleanup(self.canal.stop)
@@ -56,14 +65,27 @@ class Base(unittest.TestCase):
 
 class Validation(Base):
     def test_les_champs_sont_controles(self):
-        for mauvais in (dict(nom=""), dict(prompt="  "), dict(prompt="x" * 4001), dict(heure="8h"), dict(heure="25:00"), dict(jours=[]), dict(jours=[7]), dict(jours=["a"]), dict(notifier="inconnu")):
+        for mauvais in (
+            dict(nom=""),
+            dict(prompt="  "),
+            dict(prompt="x" * 4001),
+            dict(heure="8h"),
+            dict(heure="25:00"),
+            dict(jours=[]),
+            dict(jours=[7]),
+            dict(jours=["a"]),
+            dict(notifier="inconnu"),
+        ):
             with self.assertRaises(ValueError, msg=str(mauvais)):
                 self.tache(**mauvais)
         self.assertEqual(P.read(), [], "rien n'est enregistré à moitié")
 
     def test_une_tache_creee_a_ses_champs_et_un_nom_propre(self):
         t = self.tache(nom="  Résumé   du  matin ", jours=[4, 0, 0], notifier="c1")
-        self.assertEqual((t["nom"], t["jours"], t["notifier"], t["actif"], t["historique"], t["date"]), ("Résumé du matin", [0, 4], "c1", True, [], ""))
+        self.assertEqual(
+            (t["nom"], t["jours"], t["notifier"], t["actif"], t["historique"], t["date"]),
+            ("Résumé du matin", [0, 4], "c1", True, [], ""),
+        )
         self.assertEqual(P.read()[0]["id"], t["id"])
 
     def test_vingt_taches_au_plus(self):
@@ -89,20 +111,43 @@ class Echeances(Base):
         self.assertIsNone(P.due(dict(t, heure="09:00"), LUNDI_8H), "pas encore l'heure")
         self.assertEqual(P.due(t, LUNDI_8H), LUNDI_8H.replace(hour=8, minute=0))
         self.assertIsNone(P.due(t, LUNDI_8H + timedelta(days=1)), "pas le bon jour")
-        self.assertIsNone(P.due(dict(t, derniere_exec=LUNDI_8H.isoformat()), LUNDI_8H + timedelta(hours=2)), "déjà faite aujourd'hui")
+        self.assertIsNone(
+            P.due(dict(t, derniere_exec=LUNDI_8H.isoformat()), LUNDI_8H + timedelta(hours=2)), "déjà faite aujourd'hui"
+        )
         self.assertIsNone(P.due(dict(t, actif=False), LUNDI_8H), "en pause")
-        self.assertIsNone(P.due(dict(t, cree=LUNDI_8H.isoformat()), LUNDI_8H), "créée après l'heure du jour : elle attend le lendemain")
+        self.assertIsNone(
+            P.due(dict(t, cree=LUNDI_8H.isoformat()), LUNDI_8H),
+            "créée après l'heure du jour : elle attend le lendemain",
+        )
 
     def test_une_seule_fois_a_la_date_dite_et_pas_un_autre_jour(self):
-        t = {"actif": True, "heure": "08:00", "jours": [0], "date": "2026-11-09", "cree": "2026-11-01T10:00:00", "derniere_exec": ""}
+        t = {
+            "actif": True,
+            "heure": "08:00",
+            "jours": [0],
+            "date": "2026-11-09",
+            "cree": "2026-11-01T10:00:00",
+            "derniere_exec": "",
+        }
         self.assertIsNotNone(P.due(t, LUNDI_8H))
         self.assertIsNone(P.due(t, LUNDI_8H + timedelta(days=7)), "le lundi suivant n'est pas la date")
         self.assertIsNone(P.due(t, LUNDI_8H - timedelta(days=1)))
         self.assertEqual(P.next_one(dict(t, heure="09:00"), LUNDI_8H), "2026-11-09T09:00")
-        self.assertEqual(P.next_one(dict(t, derniere_exec="2026-11-09T08:00:00"), LUNDI_8H + timedelta(hours=1)), "", "faite : plus de prochaine fois")
+        self.assertEqual(
+            P.next_one(dict(t, derniere_exec="2026-11-09T08:00:00"), LUNDI_8H + timedelta(hours=1)),
+            "",
+            "faite : plus de prochaine fois",
+        )
 
     def test_la_prochaine_fois_saute_au_jour_suivant_prevu(self):
-        t = {"actif": True, "heure": "08:00", "jours": [0, 2], "date": "", "cree": "2026-11-01T10:00:00", "derniere_exec": LUNDI_8H.isoformat()}
+        t = {
+            "actif": True,
+            "heure": "08:00",
+            "jours": [0, 2],
+            "date": "",
+            "cree": "2026-11-01T10:00:00",
+            "derniere_exec": LUNDI_8H.isoformat(),
+        }
         self.assertEqual(P.next_one(t, LUNDI_8H + timedelta(hours=1)), "2026-11-11T08:00")
         self.assertEqual(P.next_one(dict(t, actif=False), LUNDI_8H), "")
 
@@ -113,7 +158,10 @@ class Modification(Base):
         avant = P.read()[0]["cree"]
         time.sleep(1.1)
         n = P.change(t["id"], "Autre nom", "Autre demande", "09:15", [1, 3], "", "c1", "")
-        self.assertEqual((n["nom"], n["prompt"], n["heure"], n["jours"], n["notifier"]), ("Autre nom", "Autre demande", "09:15", [1, 3], "c1"))
+        self.assertEqual(
+            (n["nom"], n["prompt"], n["heure"], n["jours"], n["notifier"]),
+            ("Autre nom", "Autre demande", "09:15", [1, 3], "c1"),
+        )
         self.assertGreater(P.read()[0]["cree"], avant, "le moment a changé : la tâche repart de maintenant")
         garde = P.read()[0]["cree"]
         time.sleep(1.1)
@@ -163,22 +211,27 @@ class Execution(Base):
 
         def muet(conv, demande, emit, *a, **k):
             _m.conv_write(dict(conv, messages=conv["messages"] + [{"role": "user", "content": demande}]))
+
         c = self.lancer(t["id"], muet)
         n = P.read()[0]
         self.assertEqual(n["derniere_etat"], "erreur")
         self.assertIn("Aucune réponse", n["derniere_erreur"])
         dernier = _m.conv_read(c)["messages"][-1]
-        self.assertTrue(dernier["content"].startswith("⚠") and dernier["ts"], "l'explication est écrite dans la conversation, datée")
+        self.assertTrue(
+            dernier["content"].startswith("⚠") and dernier["ts"], "l'explication est écrite dans la conversation, datée"
+        )
         self.assertIn("problème", self.envoyes[-1][1])
 
         def casse(conv, demande, emit, *a, **k):
             emit({"type": "erreur", "texte": "Ollama ne répond pas"})
+
         self.lancer(t["id"], casse)
         self.assertIn("Ollama ne répond pas", P.read()[0]["derniere_erreur"])
         self.assertEqual([h["etat"] for h in P.read()[0]["historique"]], ["erreur", "erreur"])
 
         def leve(conv, demande, emit, *a, **k):
             raise RuntimeError("boum")
+
         self.lancer(t["id"], leve)
         self.assertEqual(P.read()[0]["derniere_etat"], "erreur")
 
@@ -194,19 +247,32 @@ class Execution(Base):
     def test_une_tache_qui_ne_peut_pas_demarrer_l_ecrit_et_n_est_pas_relancee_en_boucle(self):
         t = self.tache(notifier="c1")
         P.modify(t["id"], cree=(LUNDI_8H - timedelta(days=3)).isoformat())
-        with mock.patch.object(_m, "activate_work", mock.Mock(side_effect=ValueError("Le dossier de travail « x » n'est plus dans la liste."))), mock.patch.object(_m, "turn", mock.Mock(side_effect=AssertionError("ne démarre pas"))):
+        with (
+            mock.patch.object(
+                _m,
+                "activate_work",
+                mock.Mock(side_effect=ValueError("Le dossier de travail « x » n'est plus dans la liste.")),
+            ),
+            mock.patch.object(_m, "turn", mock.Mock(side_effect=AssertionError("ne démarre pas"))),
+        ):
             self.assertEqual(P.run_first_due(LUNDI_8H), t["id"])
             n = P.read()[0]
             self.assertEqual((n["derniere_etat"], len(n["historique"])), ("erreur", 1))
             self.assertIn("n'est plus dans la liste", n["derniere_erreur"])
             self.assertIn("n'est plus dans la liste", self.envoyes[-1][2])
-            self.assertIsNone(P.run_first_due(LUNDI_8H + timedelta(minutes=1)), "pas de nouvelle tentative toutes les 30 secondes")
+            self.assertIsNone(
+                P.run_first_due(LUNDI_8H + timedelta(minutes=1)), "pas de nouvelle tentative toutes les 30 secondes"
+            )
             self.assertEqual(len(P.read()[0]["historique"]), 1)
 
     def test_machine_occupee_la_tache_attend_sans_rien_noter(self):
         t = self.tache()
         P.modify(t["id"], cree=(LUNDI_8H - timedelta(days=3)).isoformat())
-        with mock.patch.dict(_m.ACTIVE_TURNS, {"autre": threading.Event()}), mock.patch.object(_m, "CONCURRENT_TURNS", 1), mock.patch.object(_m, "turn", mock.Mock(side_effect=AssertionError("ne démarre pas"))):
+        with (
+            mock.patch.dict(_m.ACTIVE_TURNS, {"autre": threading.Event()}),
+            mock.patch.object(_m, "CONCURRENT_TURNS", 1),
+            mock.patch.object(_m, "turn", mock.Mock(side_effect=AssertionError("ne démarre pas"))),
+        ):
             self.assertIsNone(P.run_first_due(LUNDI_8H))
             with self.assertRaises(ValueError):
                 P.execute(t["id"])
@@ -223,6 +289,7 @@ class Execution(Base):
             libre.wait(10)
             conv["messages"] += [{"role": "assistant", "content": "ok"}]
             _m.conv_write(conv)
+
         fil = threading.Thread(target=lambda: self.lancer(t["id"], lent))
         fil.start()
         self.assertTrue(demarree.wait(10))
@@ -244,6 +311,7 @@ class ArretEtSuppression(Base):
             stop.wait(10)
             conv["messages"] += [{"role": "assistant", "content": "réponse partielle"}]
             _m.conv_write(conv)
+
         fil = threading.Thread(target=lambda: self.lancer(t["id"], attend_l_arret))
         fil.start()
         self.assertTrue(demarree.wait(10))
@@ -266,7 +334,11 @@ class ArretEtSuppression(Base):
         P.remove(t["id"])
         fil.join(10)
         self.assertFalse(fil.is_alive(), "le tour a été arrêté")
-        self.assertEqual((P.read(), self.envoyes, P.RUNNING), ([], [], {}), "supprimée : plus rien ne s'écrit, personne n'est prévenu")
+        self.assertEqual(
+            (P.read(), self.envoyes, P.RUNNING),
+            ([], [], {}),
+            "supprimée : plus rien ne s'écrit, personne n'est prévenu",
+        )
         self.assertIsNone(P.run_first_due(LUNDI_8H + timedelta(days=30)))
 
     def test_la_conversation_est_gardee_par_defaut_et_effacee_sur_demande(self):
@@ -309,6 +381,7 @@ class Notification(Base):
 
         def envoi_casse(canal, titre, texte):
             raise ValueError("Ce canal n'existe plus.")
+
         with mock.patch.object(notifications, "send", envoi_casse):
             self.lancer(t["id"], tour_qui_repond())
         n = P.read()[0]

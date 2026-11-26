@@ -1,4 +1,5 @@
 """Modèles compatibles avec le moteur choisi : la liste ne propose jamais un modèle que le moteur ne peut pas faire tourner ; rôles propres à chaque moteur ; banc indépendant d'Ollama."""
+
 import unittest
 
 import context  # noqa: F401
@@ -17,11 +18,33 @@ class FauxMoteur:
         return {"genre": self._genre, "possible": True, "raison": ""}
 
 
-TOUT = {f: ("natif", "") for f in ("outils", "reflexion", "vision")}
-CATALOGUE = {"modeles": [
-    {"id": "a:8b", "nom": "A", "go": 5.0, "kv_mo_1k": 100, "capacites": ["outils"], "notes": {"polyvalent": 8, "rapide": 5, "creatif": 5, "code": 5}, "ctx_max": 32768, "params_b": 8, "actifs_b": 8},
-    {"id": "v:7b", "nom": "V", "go": 5.0, "kv_mo_1k": 100, "capacites": ["outils", "vision"], "notes": {"polyvalent": 9, "rapide": 5, "creatif": 5, "code": 5}, "ctx_max": 32768, "params_b": 7, "actifs_b": 7},
-]}
+TOUT = dict.fromkeys(("outils", "reflexion", "vision"), ("natif", ""))
+CATALOGUE = {
+    "modeles": [
+        {
+            "id": "a:8b",
+            "nom": "A",
+            "go": 5.0,
+            "kv_mo_1k": 100,
+            "capacites": ["outils"],
+            "notes": {"polyvalent": 8, "rapide": 5, "creatif": 5, "code": 5},
+            "ctx_max": 32768,
+            "params_b": 8,
+            "actifs_b": 8,
+        },
+        {
+            "id": "v:7b",
+            "nom": "V",
+            "go": 5.0,
+            "kv_mo_1k": 100,
+            "capacites": ["outils", "vision"],
+            "notes": {"polyvalent": 9, "rapide": 5, "creatif": 5, "code": 5},
+            "ctx_max": 32768,
+            "params_b": 7,
+            "actifs_b": 7,
+        },
+    ]
+}
 
 
 class Compatibilite(unittest.TestCase):
@@ -75,11 +98,15 @@ class Installation(unittest.TestCase):
     def test_un_modele_incompatible_n_est_jamais_installe(self):
         from unittest import mock
         from lutin import agent
+
         vision = next(m for m in _m._CATALOGUE["modeles"] if "vision" in m["capacites"])
         mo = FauxMoteur("ollama", "Moteur X", dict(TOUT, vision=("non", "pas d'images")))
-        with mock.patch.object(agent, "current_engine", lambda *a, **k: mo), mock.patch.object(agent, "engine_state", lambda: {"installes": []}):
-            with self.assertRaises(ValueError) as e:
-                agent.install_model(vision["id"])
+        with (
+            mock.patch.object(agent, "current_engine", lambda *a, **k: mo),
+            mock.patch.object(agent, "engine_state", lambda: {"installes": []}),
+            self.assertRaises(ValueError) as e,
+        ):
+            agent.install_model(vision["id"])
         self.assertIn("vision", str(e.exception))
         self.assertNotIn(vision["id"], agent.PULLS, "aucun téléchargement n'a commencé")
 
@@ -94,7 +121,14 @@ class BancIndependant(unittest.TestCase):
 
             def chat(self, corps, delai=60):
                 self.appels.append(corps)
-                return {"message": {"content": "Bonjour"}, "eval_count": 100, "eval_duration": 2_000_000_000, "prompt_eval_count": 30, "prompt_eval_duration": 1_000_000_000}
+                return {
+                    "message": {"content": "Bonjour"},
+                    "eval_count": 100,
+                    "eval_duration": 2_000_000_000,
+                    "prompt_eval_count": 30,
+                    "prompt_eval_duration": 1_000_000_000,
+                }
+
         mo = Moteur()
         banc = bench.Bench(bench.EngineAdapter(mo), "m", 4096)
         v = banc.vitesse()
@@ -105,6 +139,7 @@ class BancIndependant(unittest.TestCase):
         class Panne:
             def chat(self, corps, delai=60):
                 raise ValueError("le serveur ne répond pas")
+
         with self.assertRaises(bench.OllamaError):
             bench.Bench(bench.EngineAdapter(Panne()), "m").vitesse()
 

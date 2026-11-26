@@ -1,6 +1,7 @@
 """Documents, notes and the search by meaning in `/api/v1` (docs/modernization/PARITY.md, item 14), on the real server of tests/test_api_v1.py.
 
 Hermetic: MEMOIRE.md lives in the temporary memory folder of test_api_v1; the index of the documents and the embeddings model are replaced."""
+
 import os
 import unittest
 import urllib.parse
@@ -33,15 +34,28 @@ class Notes(unittest.TestCase):
         self.assertRegex(notes[0]["date"], r"^\d{4}-\d{2}-\d{2}$")
         status, answer = V.call("DELETE", "/api/v1/notes?line=" + urllib.parse.quote(notes[0]["line"]), V.DEVICE)
         self.assertEqual([n["text"] for n in answer["notes"]], ["Livraison le 3 décembre."])
-        self.assertEqual(V.call("DELETE", "/api/v1/notes?line=" + urllib.parse.quote(notes[0]["line"]), V.DEVICE)[0], 404)
+        self.assertEqual(
+            V.call("DELETE", "/api/v1/notes?line=" + urllib.parse.quote(notes[0]["line"]), V.DEVICE)[0], 404
+        )
         self.assertEqual(V.call("POST", "/api/v1/notes", V.DEVICE, {"text": "   "})[0], 400)
 
 
 class Documents(unittest.TestCase):
     def test_the_documents_and_their_search(self):
-        seen = {"dossiers": ["documents/"], "formats": [".pdf", ".md"], "fichiers": [{"nom": "contrat.pdf", "passages": 12}], "erreurs": [], "max": 200}
-        found = [{"source": "documents/contrat.pdf", "titre": "contrat.pdf", "extrait": "… la TVA …", "conversation": False}]
-        with mock.patch.object(recall, "documents_state", lambda: seen), mock.patch.object(recall, "search_documents", lambda words: found):
+        seen = {
+            "dossiers": ["documents/"],
+            "formats": [".pdf", ".md"],
+            "fichiers": [{"nom": "contrat.pdf", "passages": 12}],
+            "erreurs": [],
+            "max": 200,
+        }
+        found = [
+            {"source": "documents/contrat.pdf", "titre": "contrat.pdf", "extrait": "… la TVA …", "conversation": False}
+        ]
+        with (
+            mock.patch.object(recall, "documents_state", lambda: seen),
+            mock.patch.object(recall, "search_documents", lambda words: found),
+        ):
             status, answer = V.call("GET", "/api/v1/documents", V.DEVICE)
             self.assertEqual((answer["files"], answer["max"]), ([{"name": "contrat.pdf", "passages": 12}], 200))
             status, answer = V.call("GET", "/api/v1/documents/search?q=" + urllib.parse.quote("taux de TVA"), V.DEVICE)
@@ -52,12 +66,25 @@ class Documents(unittest.TestCase):
 class SearchByMeaning(unittest.TestCase):
     def test_its_model_is_installed_from_this_machine_with_the_network(self):
         started = []
-        state = {"actif": False, "modele": "nomic-embed-text", "installe": False, "installation": {"etat": "", "fait": 0, "total": 0, "erreur": "", "texte": ""}}
-        with mock.patch.object(embeddings, "state", lambda: state), mock.patch.object(embeddings, "start_installation", lambda: started.append(1)):
+        state = {
+            "actif": False,
+            "modele": "nomic-embed-text",
+            "installe": False,
+            "installation": {"etat": "", "fait": 0, "total": 0, "erreur": "", "texte": ""},
+        }
+        with (
+            mock.patch.object(embeddings, "state", lambda: state),
+            mock.patch.object(embeddings, "start_installation", lambda: started.append(1)),
+        ):
             status, answer = V.call("GET", "/api/v1/search-by-meaning", V.DEVICE)
-            self.assertEqual((answer["model"], answer["installed"], answer["installation"]["state"]), ("nomic-embed-text", False, "idle"))
+            self.assertEqual(
+                (answer["model"], answer["installed"], answer["installation"]["state"]),
+                ("nomic-embed-text", False, "idle"),
+            )
             self.assertEqual(V.call("POST", "/api/v1/search-by-meaning/install", V.DEVICE, {})[0], 403)
-            self.assertEqual(V.call("POST", "/api/v1/search-by-meaning/install", V.OWNER, {})[1]["error"]["code"], "offline")
+            self.assertEqual(
+                V.call("POST", "/api/v1/search-by-meaning/install", V.OWNER, {})[1]["error"]["code"], "offline"
+            )
             with mock.patch.dict(os.environ, {"LUTIN_HORS_LIGNE": ""}):
                 self.assertEqual(V.call("POST", "/api/v1/search-by-meaning/install", V.OWNER, {})[0], 202)
         self.assertEqual(started, [1])

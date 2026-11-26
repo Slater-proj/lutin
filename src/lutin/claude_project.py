@@ -5,6 +5,7 @@ et `.claude/rules/**/*.md`. Le contenu de CLAUDE.md entre dans les consignes du 
 leur description et lus à la demande, comme les fiches `skills/` de Lutin. On peut travailler dans le dépôt lui-même (les mêmes fichiers servent à Claude Code et à Lutin : rien ne se perd
 en passant de l'un à l'autre) ou dans une copie (l'original n'est jamais touché).
 """
+
 import re
 import shutil
 from pathlib import Path
@@ -16,7 +17,19 @@ MAX_PER_LIST = 80
 CONTEXT_LIMIT = 7000
 IMPORT_LIMIT = 3000
 COPY_MAX_BYTES = 1_500_000_000
-COPY_IGNORED = ("node_modules", ".venv", "venv", "__pycache__", "dist", "build", ".pytest_cache", ".ruff_cache", ".mypy_cache", "target", ".terraform")
+COPY_IGNORED = (
+    "node_modules",
+    ".venv",
+    "venv",
+    "__pycache__",
+    "dist",
+    "build",
+    ".pytest_cache",
+    ".ruff_cache",
+    ".mypy_cache",
+    "target",
+    ".terraform",
+)
 RE_IMPORT = re.compile(r"^@(\S+)\s*$")
 
 
@@ -68,13 +81,36 @@ def detect(racine):
         for d in sorted(p for p in (c / "skills").iterdir() if p.is_dir()):
             f = d / "SKILL.md"
             if f.is_file():
-                skills.append({"nom": frontmatter(f.read_text(encoding="utf-8-sig", errors="ignore")[:4000]).get("name") or d.name, "description": _description(f), "chemin": f.relative_to(racine).as_posix()})
+                skills.append(
+                    {
+                        "nom": frontmatter(f.read_text(encoding="utf-8-sig", errors="ignore")[:4000]).get("name")
+                        or d.name,
+                        "description": _description(f),
+                        "chemin": f.relative_to(racine).as_posix(),
+                    }
+                )
     except OSError:
         pass
-    commandes = [{"nom": f.relative_to(c / "commands").with_suffix("").as_posix().replace("/", ":"), "description": _description(f), "chemin": f.relative_to(racine).as_posix()} for f in _md_files(c / "commands")]
-    agents = [{"nom": f.stem, "description": _description(f), "chemin": f.relative_to(racine).as_posix()} for f in _md_files(c / "agents")]
+    commandes = [
+        {
+            "nom": f.relative_to(c / "commands").with_suffix("").as_posix().replace("/", ":"),
+            "description": _description(f),
+            "chemin": f.relative_to(racine).as_posix(),
+        }
+        for f in _md_files(c / "commands")
+    ]
+    agents = [
+        {"nom": f.stem, "description": _description(f), "chemin": f.relative_to(racine).as_posix()}
+        for f in _md_files(c / "agents")
+    ]
     regles = [f.relative_to(racine).as_posix() for f in _md_files(c / "rules")]
-    return {"contexte": contexte, "regles": regles[:MAX_PER_LIST], "skills": skills[:MAX_PER_LIST], "commandes": commandes[:MAX_PER_LIST], "agents": agents[:MAX_PER_LIST]}
+    return {
+        "contexte": contexte,
+        "regles": regles[:MAX_PER_LIST],
+        "skills": skills[:MAX_PER_LIST],
+        "commandes": commandes[:MAX_PER_LIST],
+        "agents": agents[:MAX_PER_LIST],
+    }
 
 
 def is_empty(d):
@@ -86,7 +122,12 @@ def summary(d):
     morceaux = []
     if d["contexte"]:
         morceaux.append(", ".join(d["contexte"]))
-    for cle, modele in (("skills", _t("{} skill(s)")), ("commandes", _t("{} commande(s)")), ("agents", _t("{} agent(s)")), ("regles", _t("{} règle(s)"))):
+    for cle, modele in (
+        ("skills", _t("{} skill(s)")),
+        ("commandes", _t("{} commande(s)")),
+        ("agents", _t("{} agent(s)")),
+        ("regles", _t("{} règle(s)")),
+    ):
         if d[cle]:
             morceaux.append(modele.format(len(d[cle])))
     return ", ".join(morceaux)
@@ -111,7 +152,12 @@ def context_text(racine, limite=CONTEXT_LIMIT):
                 cible = (f.parent / m.group(1)).resolve()
                 if (cible == racine or racine in cible.parents) and cible.is_file() and cible.name != f.name:
                     try:
-                        lignes.append("[{}]\n{}".format(cible.relative_to(racine).as_posix(), cible.read_text(encoding="utf-8-sig", errors="ignore")[:IMPORT_LIMIT]))
+                        lignes.append(
+                            "[{}]\n{}".format(
+                                cible.relative_to(racine).as_posix(),
+                                cible.read_text(encoding="utf-8-sig", errors="ignore")[:IMPORT_LIMIT],
+                            )
+                        )
                         continue
                     except OSError:
                         pass
@@ -123,7 +169,12 @@ def context_text(racine, limite=CONTEXT_LIMIT):
 def _list(titre, elements):
     if not elements:
         return ""
-    lignes = "\n".join("- {}{}".format(e["chemin"], (" (" + e["nom"] + ") : " + e["description"]) if e["description"] else (" (" + e["nom"] + ")")) for e in elements)
+    lignes = "\n".join(
+        "- {}{}".format(
+            e["chemin"], (" (" + e["nom"] + ") : " + e["description"]) if e["description"] else (" (" + e["nom"] + ")")
+        )
+        for e in elements
+    )
     return "\n\n## " + titre + "\n" + lignes
 
 
@@ -132,13 +183,18 @@ def prompt_block(racine, limite=CONTEXT_LIMIT):
     d = detect(racine)
     if is_empty(d):
         return ""
-    texte = _t("\n\n# PROJET CLAUDE (CLAUDE.md et dossier .claude/ du dossier de travail)\n"
-               "Ces fichiers viennent d'un projet utilisé avec Claude Code : suis-les comme les consignes du projet. Le contenu des skills, commandes et agents se lit avec l'outil « lire » quand le sujet se présente.\n")
+    texte = _t(
+        "\n\n# PROJET CLAUDE (CLAUDE.md et dossier .claude/ du dossier de travail)\n"
+        "Ces fichiers viennent d'un projet utilisé avec Claude Code : suis-les comme les consignes du projet. Le contenu des skills, commandes et agents se lit avec l'outil « lire » quand le sujet se présente.\n"
+    )
     ctx = context_text(racine, limite)
     if ctx:
         texte += "\n" + ctx
     texte += _list(_t("Skills (.claude/skills)"), d["skills"])
-    texte += _list(_t("Commandes (.claude/commands) : si l'utilisateur en nomme une, lis son fichier et applique-la"), d["commandes"])
+    texte += _list(
+        _t("Commandes (.claude/commands) : si l'utilisateur en nomme une, lis son fichier et applique-la"),
+        d["commandes"],
+    )
     texte += _list(_t("Agents (.claude/agents)"), d["agents"])
     if d["regles"]:
         texte += "\n\n## " + _t("Règles (.claude/rules)") + "\n" + "\n".join("- " + r for r in d["regles"])
@@ -164,9 +220,13 @@ def command(racine, nom, arguments=""):
         raise ValueError(_t("Commande du projet inconnue : {}").format(nom))
     texte = markdown_body((racine / trouvee["chemin"]).read_text(encoding="utf-8-sig", errors="ignore")[:20000]).strip()
     mots = arguments.split()
-    texte = re.sub(r"\$(\d)", lambda m: mots[int(m.group(1)) - 1] if 1 <= int(m.group(1)) <= len(mots) else "", texte).replace("$ARGUMENTS", arguments.strip())
+    texte = re.sub(
+        r"\$(\d)", lambda m: mots[int(m.group(1)) - 1] if 1 <= int(m.group(1)) <= len(mots) else "", texte
+    ).replace("$ARGUMENTS", arguments.strip())
     if re.search(r"^!|!`", texte, re.M):
-        texte += "\n\n" + _t("(Les lignes de commande « !… » de cette commande ne sont pas exécutées toutes seules : lance-les avec l'outil « executer » si besoin.)")
+        texte += "\n\n" + _t(
+            "(Les lignes de commande « !… » de cette commande ne sont pas exécutées toutes seules : lance-les avec l'outil « executer » si besoin.)"
+        )
     return texte
 
 
@@ -197,6 +257,10 @@ def copy(source, vers):
     if vers.exists() and any(vers.iterdir()):
         raise ValueError(_t("Le dossier de destination n'est pas vide : {}").format(vers))
     if size_to_copy(source) > COPY_MAX_BYTES:
-        raise ValueError(_t("Ce projet est trop gros pour être copié (plus de 1,5 Go hors dossiers techniques) : travaille dedans plutôt."))
+        raise ValueError(
+            _t(
+                "Ce projet est trop gros pour être copié (plus de 1,5 Go hors dossiers techniques) : travaille dedans plutôt."
+            )
+        )
     shutil.copytree(source, vers, symlinks=True, ignore=shutil.ignore_patterns(*COPY_IGNORED), dirs_exist_ok=True)
     return vers

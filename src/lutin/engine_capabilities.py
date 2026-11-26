@@ -10,11 +10,12 @@ mixture-of-experts model larger than the card is offered only on an engine that 
 (plan step 6, items 2 and 5: prompt cache and slots, grammar): they say what the engine documents, not what Lutin has measured.
 `tools` and `embeddings` must agree with the grid of the engine, which the conformance suite checks against a fake server (tests/test_engine_capabilities.py).
 """
+
 from dataclasses import dataclass, fields
 
 YES, NO, UNKNOWN = "yes", "no", "unknown"
-NATIVE, TEMPLATE = "native", "template"                 # how tool calls reach the model
-AUTOMATIC, ON_REQUEST = "automatic", "on_request"       # how the start of a prompt is reused
+NATIVE, TEMPLATE = "native", "template"  # how tool calls reach the model
+AUTOMATIC, ON_REQUEST = "automatic", "on_request"  # how the start of a prompt is reused
 
 ALLOWED = {
     "tools": (NATIVE, TEMPLATE, NO, UNKNOWN),
@@ -28,15 +29,17 @@ ALLOWED = {
 
 @dataclass(frozen=True)
 class EngineCapabilities:
-    tools: str = UNKNOWN              # « native »: the engine reads and writes tool calls itself; « template »: through the chat template of the model
-    grammar: str = UNKNOWN            # the output can be constrained by a grammar or a JSON schema
-    slots: str = UNKNOWN              # a conversation can keep a slot of its own, so that another conversation does not evict what the engine kept of it
-    prompt_cache: str = UNKNOWN       # the unchanged start of a prompt is not read again: by itself, or when the request asks for it
-    embeddings: str = UNKNOWN         # vectors for the search by meaning
-    token_counts: str = UNKNOWN       # the end of an answer says how many tokens were read and written
-    starts_on_demand: bool = False    # when the engine does not answer, the loop may start it and try again
-    spills_to_cpu: bool = False       # a model too big for the video memory still loads, slower; otherwise loading fails and the person must choose something smaller
-    experts_in_ram: bool = False      # the experts of a mixture-of-experts model can wait in memory while the rest is on the card, at a good pace
+    tools: str = UNKNOWN  # « native »: the engine reads and writes tool calls itself; « template »: through the chat template of the model
+    grammar: str = UNKNOWN  # the output can be constrained by a grammar or a JSON schema
+    slots: str = UNKNOWN  # a conversation can keep a slot of its own, so that another conversation does not evict what the engine kept of it
+    prompt_cache: str = (
+        UNKNOWN  # the unchanged start of a prompt is not read again: by itself, or when the request asks for it
+    )
+    embeddings: str = UNKNOWN  # vectors for the search by meaning
+    token_counts: str = UNKNOWN  # the end of an answer says how many tokens were read and written
+    starts_on_demand: bool = False  # when the engine does not answer, the loop may start it and try again
+    spills_to_cpu: bool = False  # a model too big for the video memory still loads, slower; otherwise loading fails and the person must choose something smaller
+    experts_in_ram: bool = False  # the experts of a mixture-of-experts model can wait in memory while the rest is on the card, at a good pace
 
     def __post_init__(self):
         for name, allowed in ALLOWED.items():
@@ -44,13 +47,13 @@ class EngineCapabilities:
                 raise ValueError("{}: {!r} is not one of {}".format(name, getattr(self, name), ", ".join(allowed)))
         for name in ("starts_on_demand", "spills_to_cpu", "experts_in_ram"):
             if not isinstance(getattr(self, name), bool):
-                raise ValueError("{} is yes or no".format(name))
+                raise ValueError(f"{name} is yes or no")
 
     def as_dict(self):
         return {field.name: getattr(self, field.name) for field in fields(self)}
 
 
-CAUTIOUS = EngineCapabilities()          # an engine of which nothing is known
+CAUTIOUS = EngineCapabilities()  # an engine of which nothing is known
 
 
 def of(engine):

@@ -7,6 +7,7 @@ Le mode est lu dans config.json (clé `hors_ligne`), ou forcé par la variable L
 `guard(url)` ou `require_online(action)`. The single net (`install_net`, put in place by `lutin.cli.main`) also refuses a connection to a public
 address from a caller that forgot `guard`. Le test `test_hors_ligne.py` surveille les connexions réelles.
 """
+
 import ipaddress
 import json
 import os
@@ -90,13 +91,21 @@ def guard(url, chemin_config=None):
         return
     hote = (urlparse(url).hostname or "").lower()
     if hote not in allowed_hosts():
-        raise OfflineError(_t("Mode hors ligne strict : la connexion vers {} est refusée. Désactive-le pour utiliser Internet (lutin offline off).").format(hote or _t("cette adresse")))
+        raise OfflineError(
+            _t(
+                "Mode hors ligne strict : la connexion vers {} est refusée. Désactive-le pour utiliser Internet (lutin offline off)."
+            ).format(hote or _t("cette adresse"))
+        )
 
 
 def require_online(action, chemin_config=None):
     """Pour les actions qui passent par un autre programme (Ollama télécharge lui-même ses modèles) : on ne peut pas contrôler l'adresse, on refuse l'action."""
     if is_active(chemin_config):
-        raise OfflineError(_t("Mode hors ligne strict : impossible de {}. Désactive-le pour continuer (lutin offline off).").format(action))
+        raise OfflineError(
+            _t("Mode hors ligne strict : impossible de {}. Désactive-le pour continuer (lutin offline off).").format(
+                action
+            )
+        )
 
 
 # ------------------------------------------------------------------------------------------------ the single net
@@ -104,7 +113,9 @@ def require_online(action, chemin_config=None):
 # installed (lutin.cli.main, so every command and the server), Python itself calls it before any socket of this process connects or sends, and in
 # strict mode it refuses an address that is neither this machine nor the local network. The callers keep `guard`: its message says what was refused
 # before anything is tried, the net is what holds when one forgets.
-_SHARED = ipaddress.ip_network("100.64.0.0/10")          # shared address space: Tailscale and carrier NAT, a network the user set up, not the internet
+_SHARED = ipaddress.ip_network(
+    "100.64.0.0/10"
+)  # shared address space: Tailscale and carrier NAT, a network the user set up, not the internet
 _NET = {"installed": False}
 
 
@@ -126,7 +137,7 @@ def address_allowed(host):
         return bool(host)
     try:
         ipaddress.ip_address(host.split("%")[0])
-        return False                                      # a public address
+        return False  # a public address
     except ValueError:
         pass
     try:
@@ -141,9 +152,13 @@ def _audit(event, args):
         return
     address = args[1] if len(args) > 1 else None
     if not isinstance(address, tuple) or not address or not is_active():
-        return                                            # a Unix socket (a path), or the mode is off
+        return  # a Unix socket (a path), or the mode is off
     if not address_allowed(address[0]):
-        raise OfflineError(_t("Mode hors ligne strict : la connexion vers {} est refusée. Désactive-le pour utiliser Internet (lutin offline off).").format(address[0]))
+        raise OfflineError(
+            _t(
+                "Mode hors ligne strict : la connexion vers {} est refusée. Désactive-le pour utiliser Internet (lutin offline off)."
+            ).format(address[0])
+        )
 
 
 def install_net():

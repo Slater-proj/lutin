@@ -9,6 +9,7 @@ Solidité :
 - les serveurs sont joints en connexion chiffrée ; une adresse de ton réseau local n'est permise que si tu le dis ;
 - le mot de passe est rangé à part (utilise un mot de passe d'application, pas celui de ton compte), jamais renvoyé à la page ni écrit dans le journal ;
 - une panne est attendue avec un délai croissant."""
+
 import email
 import email.policy
 import imaplib
@@ -27,14 +28,16 @@ from . import net_guard as _net_guard
 from .i18n import t as _t
 
 IDENT = "mail"
-IMAP = imaplib.IMAP4_SSL                 # remplaçables dans les tests
+IMAP = imaplib.IMAP4_SSL  # remplaçables dans les tests
 SMTP_SSL = smtplib.SMTP_SSL
 SMTP = smtplib.SMTP
-MAX_SIZE = 800_000                     # octets : un courriel plus gros est ignoré
+MAX_SIZE = 800_000  # octets : un courriel plus gros est ignoré
 AUTO_PER_DAY = 20
 ALIVE = {"fil": None, "stop": threading.Event(), "erreur": "", "derniere": 0}
 LOCK = threading.Lock()
-AUTOMATIC_RE = re.compile(r"(^|[._-])(no-?reply|do-?not-?reply|mailer-daemon|postmaster|bounce|notification|notifications)([._-]|@)", re.I)
+AUTOMATIC_RE = re.compile(
+    r"(^|[._-])(no-?reply|do-?not-?reply|mailer-daemon|postmaster|bounce|notification|notifications)([._-]|@)", re.I
+)
 
 
 # --------------------------------------------------------------------------- état
@@ -58,10 +61,12 @@ def write(e):
 def check_server(hote, reseau_local):
     """Refuse un serveur du réseau local sauf si l'utilisateur l'a permis (un réglage modifié ne doit pas faire lire autre chose que le courrier). En mode hors ligne strict, rien ne sort."""
     from . import offline
+
     offline.guard("https://" + hote)
     if reseau_local == "oui":
         return
     from . import web
+
     if _net_guard.local_test_mode():
         return
     web.check_host_web("https://" + hote)
@@ -69,7 +74,13 @@ def check_server(hote, reseau_local):
 
 def settings_mail():
     v = addons.settings(IDENT)
-    for cle, defaut in (("port_imap", "993"), ("port_smtp", "465"), ("dossier", "INBOX"), ("intervalle", "5"), ("reseau_local", "non")):
+    for cle, defaut in (
+        ("port_imap", "993"),
+        ("port_smtp", "465"),
+        ("dossier", "INBOX"),
+        ("intervalle", "5"),
+        ("reseau_local", "non"),
+    ):
         v[cle] = str(v.get(cle) or defaut)
     return v
 
@@ -113,7 +124,9 @@ def check():
                 pass
         etapes.append({"appel": "reception", "ok": True, "message": _t("boîte « {} » lisible").format(v["dossier"])})
     except Exception as e:  # noqa: BLE001
-        return etapes + [{"appel": "reception", "ok": False, "message": addons.mask(_t("Réception impossible : {}").format(e), v)}]
+        return etapes + [
+            {"appel": "reception", "ok": False, "message": addons.mask(_t("Réception impossible : {}").format(e), v)}
+        ]
     try:
         smtp = connection_smtp(v)
         smtp.quit()
@@ -161,14 +174,33 @@ def handle(msg, v, regles_liste):
     nom, adresse = parseaddr(str(msg.get("From", "")))
     sujet = " ".join(str(msg.get("Subject", "")).split())[:200]
     message = {"de": str(msg.get("From", "")), "sujet": sujet, "texte": message_text(msg)}
-    regle = message_rules.choose(regles_liste, message, auto_reply.judge_tone if message_rules.needs_tone(regles_liste) else None)
+    regle = message_rules.choose(
+        regles_liste, message, auto_reply.judge_tone if message_rules.needs_tone(regles_liste) else None
+    )
     if regle is None or regle["action"] == "ignorer":
         return
-    reponse = auto_reply.reply(IDENT, _t("Courriel"), adresse.lower(), nom or adresse, _t("Objet : {}\n\n{}").format(sujet, message["texte"]), regle["consigne"], ALIVE["stop"])
+    reponse = auto_reply.reply(
+        IDENT,
+        _t("Courriel"),
+        adresse.lower(),
+        nom or adresse,
+        _t("Objet : {}\n\n{}").format(sujet, message["texte"]),
+        regle["consigne"],
+        ALIVE["stop"],
+    )
     if not reponse:
         return
-    brouillon = {"id": secrets.token_hex(4), "de": nom or adresse, "adresse": adresse, "sujet": sujet, "extrait": message["texte"][:500], "texte": reponse, "message_id": identifiant,
-                 "references": " ".join(str(msg.get("References", "")).split() + [identifiant])[-900:], "date": int(time.time())}
+    brouillon = {
+        "id": secrets.token_hex(4),
+        "de": nom or adresse,
+        "adresse": adresse,
+        "sujet": sujet,
+        "extrait": message["texte"][:500],
+        "texte": reponse,
+        "message_id": identifiant,
+        "references": " ".join(str(msg.get("References", "")).split() + [identifiant])[-900:],
+        "date": int(time.time()),
+    }
     if regle["action"] == "auto":
         brouillon["auto"] = True
         jour = time.strftime("%Y-%m-%d")
@@ -230,7 +262,9 @@ def one_read():
             raise imaplib.IMAP4.error(_t("dossier « {} » introuvable").format(v["dossier"]))
         validite = ""
         try:
-            validite = " ".join(str(x) for x in (imap.response("UIDVALIDITY")[1] or [])).replace("b'", "").replace("'", "")
+            validite = (
+                " ".join(str(x) for x in (imap.response("UIDVALIDITY")[1] or [])).replace("b'", "").replace("'", "")
+            )
         except (imaplib.IMAP4.error, TypeError):
             pass
         cle = v["dossier"] + "|" + validite
@@ -239,7 +273,7 @@ def one_read():
         typ, donnees = imap.uid("search", None, "ALL")
         uids = sorted(int(x) for x in (donnees[0] or b"").split())
         if dernier is None:
-            e["uid"] = {cle: uids[-1] if uids else 0}                          # première fois : l'arriéré est ignoré
+            e["uid"] = {cle: uids[-1] if uids else 0}  # première fois : l'arriéré est ignoré
             write(e)
             ALIVE["erreur"] = ""
             return 0
@@ -250,7 +284,7 @@ def one_read():
                 try:
                     handle(email.message_from_bytes(brut, policy=email.policy.default), v, regles_liste)
                 except Exception as erreur:  # noqa: BLE001  (un courriel qui plante ne bloque pas les suivants)
-                    _m.log_event("Courriel : message en erreur ({!r}).".format(erreur))
+                    _m.log_event(f"Courriel : message en erreur ({erreur!r}).")
             with LOCK:
                 e = read()
                 e["uid"][cle] = uid
@@ -275,7 +309,7 @@ def loop():
         try:
             n = one_read()
         except Exception as erreur:  # noqa: BLE001
-            _m.log_event("Courriel : lecture en erreur ({!r}).".format(erreur))
+            _m.log_event(f"Courriel : lecture en erreur ({erreur!r}).")
             n = -1
         if n < 0:
             echecs += 1
@@ -304,8 +338,13 @@ def stop():
 # --------------------------------------------------------------------------- panneau
 def state():
     e = read()
-    return {"brouillons": e["brouillons"], "erreur": ALIVE["erreur"], "ecoute": bool(ALIVE["fil"] and ALIVE["fil"].is_alive()), "derniere": ALIVE["derniere"],
-            "adresse": addons.settings(IDENT).get("adresse", "")}
+    return {
+        "brouillons": e["brouillons"],
+        "erreur": ALIVE["erreur"],
+        "ecoute": bool(ALIVE["fil"] and ALIVE["fil"].is_alive()),
+        "derniere": ALIVE["derniere"],
+        "adresse": addons.settings(IDENT).get("adresse", ""),
+    }
 
 
 def action(nom, donnees):
@@ -322,7 +361,9 @@ def action(nom, donnees):
                 try:
                     send(b, texte)
                 except Exception as erreur:  # noqa: BLE001
-                    raise addons.AddonError(_t("Envoi impossible : {}").format(addons.mask(str(erreur), settings_mail())))
+                    raise addons.AddonError(
+                        _t("Envoi impossible : {}").format(addons.mask(str(erreur), settings_mail()))
+                    )
             e["brouillons"] = [x for x in e["brouillons"] if x["id"] != b["id"]]
             write(e)
             return state()
@@ -332,4 +373,3 @@ def action(nom, donnees):
             except message_rules.RuleError as erreur:
                 raise addons.AddonError(str(erreur))
     raise addons.AddonError(_t("Action inconnue."))
-

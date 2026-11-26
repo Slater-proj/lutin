@@ -7,12 +7,17 @@ Un modèle du catalogue est un nom de la bibliothèque d'Ollama (un fichier GGUF
 - Un serveur externe (LM Studio, vLLM…) : il a ses propres modèles et Lutin ne peut pas en installer ; seuls ceux que le serveur propose (déjà installés) sont montrés.
 Chaque réponse porte aussi : le format (GGUF), la quantification (celle du nom si elle y est, sinon celle par défaut de la bibliothèque) et la mémoire estimée (model_fit.py), pour que la liste dise ce qu'elle propose.
 Les rôles (polyvalent, rapide, code…) se choisissent sur le catalogue FILTRÉ : `roles_pour(...)`."""
+
 import re
 
 from . import engine_capabilities, model_selection
 from .i18n import t as _t
 
-CAPABILITIES = {"outils": "outils", "reflexion": "reflexion", "vision": "vision"}          # capacité du catalogue -> fonction de la grille des moteurs
+CAPABILITIES = {
+    "outils": "outils",
+    "reflexion": "reflexion",
+    "vision": "vision",
+}  # capacité du catalogue -> fonction de la grille des moteurs
 ESTIMATION_CTX = 8192
 RE_QUANT = re.compile(r"(?:^|[-_:])(q\d(?:_[a-z0-9]+)*|fp16|f16|bf16|int4|int8)$", re.I)
 
@@ -30,12 +35,23 @@ def _feature_state(moteur, fonction):
         return ("non_teste", "")
 
 
-def evaluate(modele, moteur, installes=(), profil=None):          # profil : réservé (l'adéquation à la machine reste dans model_fit.py)
+def evaluate(
+    modele, moteur, installes=(), profil=None
+):  # profil : réservé (l'adéquation à la machine reste dans model_fit.py)
     """{compatible, raisons, avertissements, format, quant, memoire_go} pour ce modèle du catalogue sur ce moteur."""
     ident = modele["id"]
-    sortie = {"compatible": True, "raisons": [], "avertissements": [], "format": "GGUF", "quant": quantization(ident), "memoire_go": None}
+    sortie = {
+        "compatible": True,
+        "raisons": [],
+        "avertissements": [],
+        "format": "GGUF",
+        "quant": quantization(ident),
+        "memoire_go": None,
+    }
     try:
-        sortie["memoire_go"] = round(model_selection.required_memory_gb(modele, ESTIMATION_CTX), 1)          # poids + mémoire de conversation (8 192 jetons, cache compressé) + marge
+        sortie["memoire_go"] = round(
+            model_selection.required_memory_gb(modele, ESTIMATION_CTX), 1
+        )  # poids + mémoire de conversation (8 192 jetons, cache compressé) + marge
     except (KeyError, TypeError):
         pass
     telechargeable = moteur.telechargeable() if hasattr(moteur, "telechargeable") else {"genre": "ollama"}
@@ -49,7 +65,10 @@ def evaluate(modele, moteur, installes=(), profil=None):          # profil : ré
         etat, note = _feature_state(moteur, fonction)
         if etat == "non":
             sortie["compatible"] = False
-            sortie["raisons"].append(_t("« {} » n'est pas pris en charge par {}.").format(capacite, moteur.nom) + (" " + note if note else ""))
+            sortie["raisons"].append(
+                _t("« {} » n'est pas pris en charge par {}.").format(capacite, moteur.nom)
+                + (" " + note if note else "")
+            )
         elif etat == "non_teste":
             sortie["avertissements"].append(_t("« {} » n'a pas été testé avec {}.").format(capacite, moteur.nom))
     return sortie
@@ -69,4 +88,8 @@ def filter_models(catalogue, moteur, installes=(), profil=None):
 def roles_for(profil, catalogue, moteur, installes=()):
     """{rôle: Choix ou None} sur le catalogue filtré par ce moteur : les rôles sont propres à chaque moteur, y compris pour les modèles à experts plus gros
     que la carte (seulement si le moteur sait garder leurs experts en mémoire vive)."""
-    return model_selection.choose(profil, filter_models(catalogue, moteur, installes), experts_en_ram=engine_capabilities.of(moteur).experts_in_ram)
+    return model_selection.choose(
+        profil,
+        filter_models(catalogue, moteur, installes),
+        experts_en_ram=engine_capabilities.of(moteur).experts_in_ram,
+    )

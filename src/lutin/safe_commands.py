@@ -9,6 +9,7 @@ a newline followed by a second command, or `git branch -D main` all matched the 
 
 This module knows nothing about Lutin's state: the caller gives the confinement function (`confine`), which says whether a path stays inside the workspace.
 """
+
 from __future__ import annotations
 
 import glob
@@ -23,6 +24,7 @@ RUN, ECHO, LIST, READ = "run", "echo", "list", "read"
 @dataclass(frozen=True)
 class Plan:
     """How a safe command is carried out: `run` starts `argv` without a shell; `echo` returns `text`; `list` and `read` use Lutin's own tools on `paths`."""
+
     kind: str
     argv: tuple = ()
     text: str = ""
@@ -43,14 +45,14 @@ _SIMPLE = re.compile(r"^[A-Za-z0-9_./:=\-\\]+$")
 _SHORT_OPTIONS = re.compile(r"^-[A-Za-z0-9]+$")
 _LONG_OPTION = re.compile(r"^--[a-z][a-z0-9-]*(=[\w.,:+-]*)?$")
 _PROGRAM_NAME = re.compile(r"^[\w.+\-]+$")
-_PROGRAM_PATTERN = re.compile(r"^[\w.+\-*?]+$")          # `where` accepts wildcards itself
+_PROGRAM_PATTERN = re.compile(r"^[\w.+\-*?]+$")  # `where` accepts wildcards itself
 
 _OUTSIDE = re.compile(
-    r"[A-Za-z]:[\\/]"                         # a drive: C:\ or D:/
-    r"|^[\\/]|(?<=[=:])[\\/]"                 # an absolute path (or the root of the current drive), bare or after « = » or « : »
-    r"|^~|(?<=[=:])~"                         # the home folder
-    r"|(?:^|[\\/=:])\.\.(?:[\\/]|$)"          # the parent folder as a path segment (not the « a..b » of a git range)
-    r"|^-[A-Za-z]{1,2}[\\/~]"                 # a path glued to a short option: -O/etc/x
+    r"[A-Za-z]:[\\/]"  # a drive: C:\ or D:/
+    r"|^[\\/]|(?<=[=:])[\\/]"  # an absolute path (or the root of the current drive), bare or after « = » or « : »
+    r"|^~|(?<=[=:])~"  # the home folder
+    r"|(?:^|[\\/=:])\.\.(?:[\\/]|$)"  # the parent folder as a path segment (not the « a..b » of a git range)
+    r"|^-[A-Za-z]{1,2}[\\/~]"  # a path glued to a short option: -O/etc/x
 )
 
 
@@ -92,8 +94,21 @@ _GIT_PREFIX = ("git", "-c", "core.fsmonitor=false", "-c", "core.pager=cat", "--n
 # --output writes a file, --no-index compares any two paths of the disk, --ext-diff starts a configured program, --help opens a browser or a pager.
 _GIT_REFUSED = ("--output", "--no-index", "--ext-diff", "--help")
 # No « -l »: it means --list today, but « create the reflog » for a git older than 2.20, where a name after it creates a branch.
-_BRANCH_FLAGS = re.compile(r"^(-[arv]+|--all|--remotes|--verbose|--list|--show-current|--no-color|--no-column|--no-abbrev|--ignore-case)$")
-_BRANCH_VALUED = ("--contains", "--no-contains", "--merged", "--no-merged", "--points-at", "--sort", "--format", "--color", "--column", "--abbrev")
+_BRANCH_FLAGS = re.compile(
+    r"^(-[arv]+|--all|--remotes|--verbose|--list|--show-current|--no-color|--no-column|--no-abbrev|--ignore-case)$"
+)
+_BRANCH_VALUED = (
+    "--contains",
+    "--no-contains",
+    "--merged",
+    "--no-merged",
+    "--points-at",
+    "--sort",
+    "--format",
+    "--color",
+    "--column",
+    "--abbrev",
+)
 _BRANCH_LISTING = ("--list", "--contains", "--no-contains", "--merged", "--no-merged", "--points-at")
 
 
@@ -119,7 +134,10 @@ def _git(args):
     if args[0] == "branch" and not _git_branch(rest):
         return None
     if args[0] in ("diff", "log", "show"):
-        rest = ["--no-ext-diff", "--no-textconv"] + rest          # an external diff or a textconv driver named by the repository is a program
+        rest = [
+            "--no-ext-diff",
+            "--no-textconv",
+        ] + rest  # an external diff or a textconv driver named by the repository is a program
     return list(_GIT_PREFIX) + [args[0]] + rest
 
 
@@ -140,7 +158,9 @@ def _paths(tokens, confine, root, options=_SHORT_OPTIONS, expand=True):
         if _WILDCARD.search(token):
             if not expand:
                 return None
-            matches = sorted(glob.glob(token, root_dir=str(root))) or [token]          # like sh: a pattern that matches nothing stays as written
+            matches = sorted(glob.glob(token, root_dir=str(root))) or [
+                token
+            ]  # like sh: a pattern that matches nothing stays as written
         for match in matches:
             if confine(match) is None:
                 return None
@@ -153,7 +173,11 @@ def _user_command(command, tokens, extra):
     """A command the user declared safe: exactly as written, or followed by simple arguments that stay inside the workspace."""
     for declared in extra:
         base = declared.split()
-        if base and tokens[:len(base)] == base and all(_SIMPLE.match(arg) and not leaves_workspace(arg) for arg in tokens[len(base):]):
+        if (
+            base
+            and tokens[: len(base)] == base
+            and all(_SIMPLE.match(arg) and not leaves_workspace(arg) for arg in tokens[len(base) :])
+        ):
             return list(tokens)
     return None
 
@@ -163,7 +187,7 @@ def _echo(command, args, posix):
         return None
     if posix:
         return None if _ECHO_SH.search(command) else Plan(ECHO, text=" ".join(args))
-    text = command[4:].strip()                            # cmd.exe prints the text as written, quotes included
+    text = command[4:].strip()  # cmd.exe prints the text as written, quotes included
     return None if _ECHO_CMD.search(text) else Plan(ECHO, text=text)
 
 
@@ -199,7 +223,9 @@ def plan(command, *, posix, confine, root=".", extra=(), which=shutil.which):
             argv = ["which"] + args if args and all(a == "-a" or _PROGRAM_NAME.match(a) for a in args) else None
     else:
         if program == "dir":
-            names = [a for a in args if a.lower() != "/b"]          # /b (names only) is the one option kept: Lutin's listing is already bare
+            names = [
+                a for a in args if a.lower() != "/b"
+            ]  # /b (names only) is the one option kept: Lutin's listing is already bare
             checked = _paths(names, confine, root, options=None, expand=False) if len(names) <= 1 else None
             if checked is not None:
                 return Plan(LIST, paths=tuple(checked[1] or ["."]))
@@ -215,5 +241,5 @@ def plan(command, *, posix, confine, root=".", extra=(), which=shutil.which):
         return None
     resolved = which(argv[0]) or ""
     if resolved.lower().endswith((".bat", ".cmd")) and not all(_SIMPLE.match(arg) for arg in argv[1:]):
-        return None                                       # Windows runs a script through cmd.exe, which would interpret the arguments
+        return None  # Windows runs a script through cmd.exe, which would interpret the arguments
     return Plan(RUN, argv=tuple(argv))

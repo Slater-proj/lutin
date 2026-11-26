@@ -1,4 +1,5 @@
 """`/api/v1/addons`: the shipped add-ons, on the real server of tests/test_api_v1.py. Nothing leaves the machine: an add-on that lacks a setting is not even contacted."""
+
 import unittest
 
 import test_api_v1 as V  # its temporary folders, its server and its callers (imported as a module: its tests do not run here)
@@ -32,7 +33,23 @@ class Addons(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual([entry["id"] for entry in answer["addons"]], addons.ids())
         for entry in answer["addons"]:
-            self.assertEqual(sorted(entry), ["active", "check", "description", "doc", "hosts", "id", "missing", "name", "settings", "state", "steps", "stream_modified"])
+            self.assertEqual(
+                sorted(entry),
+                [
+                    "active",
+                    "check",
+                    "description",
+                    "doc",
+                    "hosts",
+                    "id",
+                    "missing",
+                    "name",
+                    "settings",
+                    "state",
+                    "steps",
+                    "stream_modified",
+                ],
+            )
             self.assertFalse(entry["active"], "an add-on is off until it has been set up and checked")
             self.assertTrue(all({"key", "secret", "label", "multiline"} <= set(field) for field in entry["settings"]))
         self.assertEqual(answer["alerts"], [])
@@ -43,7 +60,13 @@ class Addons(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertNotIn("zzz-secret-value", repr(answer))
         self.assertNotIn("zzz-secret-value", repr(call("GET", "/api/v1/addons")[1]))
-        field = next(item for entry in answer["addons"] if entry["id"] == identifier for item in entry["settings"] if item["key"] == key)
+        field = next(
+            item
+            for entry in answer["addons"]
+            if entry["id"] == identifier
+            for item in entry["settings"]
+            if item["key"] == key
+        )
         self.assertEqual((field["set"], "value" in field), (True, False))
         self.assertEqual(addons.settings(identifier)[key], "zzz-secret-value", "the add-on itself has it")
         call("PATCH", "/api/v1/addons/" + identifier, {"settings": {key: ""}})
@@ -60,14 +83,18 @@ class Addons(unittest.TestCase):
         status, answer = call("PATCH", "/api/v1/addons/" + identifier, {"active": True})
         self.assertEqual((status, answer["error"]["code"]), (400, "invalid_request"))
         self.assertTrue(answer["error"]["message"])
-        self.assertFalse(next(entry for entry in call("GET", "/api/v1/addons")[1]["addons"] if entry["id"] == identifier)["active"])
+        self.assertFalse(
+            next(entry for entry in call("GET", "/api/v1/addons")[1]["addons"] if entry["id"] == identifier)["active"]
+        )
 
     def test_refused_requests_say_why(self):
         self.assertEqual(call("PATCH", "/api/v1/addons/nope", {"active": False})[0], 404)
         self.assertEqual(call("POST", "/api/v1/addons/nope/check", {})[0], 404)
         identifier = addons.ids()[0]
         for body in ({}, {"active": "yes"}, {"settings": "x"}, {"colour": 1}):
-            self.assertEqual(call("PATCH", "/api/v1/addons/" + identifier, body)[1]["error"]["code"], "invalid_request", body)
+            self.assertEqual(
+                call("PATCH", "/api/v1/addons/" + identifier, body)[1]["error"]["code"], "invalid_request", body
+            )
 
     def test_a_paired_device_may_read_but_not_set_up_start_or_check_an_addon(self):
         self.assertEqual(call("GET", "/api/v1/addons", who=V.DEVICE)[0], 200)

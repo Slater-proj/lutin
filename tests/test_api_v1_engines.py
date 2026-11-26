@@ -1,4 +1,5 @@
 """`/api/v1/engines`: the state of the engines, the actions that are possible, and the tasks, on the real server of tests/test_api_v1.py and a FAKE engine (nothing is installed or started)."""
+
 import threading
 import time
 import unittest
@@ -28,9 +29,14 @@ class Fake(engines.Engine):
         return {"installe": True, "actif": True, "version": "1.2.3", "detail": ""}
 
     def actions(self):
-        return {"installer": {"possible": True, "raison": "Downloads 120 MB and installs it."}, "desinstaller": {"possible": True, "raison": "Removes it."},
-                "reinstaller": {"possible": True, "raison": ""}, "demarrer": {"possible": True, "raison": ""}, "arreter": {"possible": False, "raison": "Nothing to stop."},
-                "mettre_a_jour": {"possible": True, "raison": ""}}
+        return {
+            "installer": {"possible": True, "raison": "Downloads 120 MB and installs it."},
+            "desinstaller": {"possible": True, "raison": "Removes it."},
+            "reinstaller": {"possible": True, "raison": ""},
+            "demarrer": {"possible": True, "raison": ""},
+            "arreter": {"possible": False, "raison": "Nothing to stop."},
+            "mettre_a_jour": {"possible": True, "raison": ""},
+        }
 
     def faire(self, action, progression):
         progression("working", 1, 2)
@@ -69,10 +75,44 @@ class Engines(unittest.TestCase):
 
     def test_the_list_gives_each_engine_its_state_and_what_it_allows(self):
         status, answer = call("GET", "/api/v1/engines")
-        self.assertEqual((status, sorted(answer), answer["current"]), (200, ["current", "engines"], A.current_engine().id))
+        self.assertEqual(
+            (status, sorted(answer), answer["current"]), (200, ["current", "engines"], A.current_engine().id)
+        )
         fake = next(entry for entry in answer["engines"] if entry["id"] == "fake")
-        self.assertEqual(sorted(fake), ["actions", "current", "description", "detail", "id", "installed", "kind", "manages_models", "models_count", "name", "running", "runs_here", "strengths", "task", "update", "version", "weaknesses"])
-        self.assertEqual((fake["name"], fake["running"], fake["installed"], fake["version"], fake["models_count"], fake["task"], fake["current"]), ("Fake engine", True, True, "1.2.3", 2, None, False))
+        self.assertEqual(
+            sorted(fake),
+            [
+                "actions",
+                "current",
+                "description",
+                "detail",
+                "id",
+                "installed",
+                "kind",
+                "manages_models",
+                "models_count",
+                "name",
+                "running",
+                "runs_here",
+                "strengths",
+                "task",
+                "update",
+                "version",
+                "weaknesses",
+            ],
+        )
+        self.assertEqual(
+            (
+                fake["name"],
+                fake["running"],
+                fake["installed"],
+                fake["version"],
+                fake["models_count"],
+                fake["task"],
+                fake["current"],
+            ),
+            ("Fake engine", True, True, "1.2.3", 2, None, False),
+        )
         self.assertEqual(sorted(fake["actions"]), ["install", "reinstall", "start", "stop", "uninstall", "update"])
         self.assertEqual(fake["actions"]["stop"], {"possible": False, "reason": "Nothing to stop."})
         self.assertEqual(fake["actions"]["install"], {"possible": True, "reason": "Downloads 120 MB and installs it."})
@@ -81,7 +121,10 @@ class Engines(unittest.TestCase):
 
     def test_update_is_offered_only_when_a_newer_version_is_known(self):
         """Seen by the maintainer: « Update » offered for an engine already up to date. The check of engine_updates (once a day at most) decides."""
-        self.assertIsNone(next(entry for entry in self.listing() if entry["id"] == "fake")["update"], "not checked yet: nothing is said")
+        self.assertIsNone(
+            next(entry for entry in self.listing() if entry["id"] == "fake")["update"],
+            "not checked yet: nothing is said",
+        )
         known = {"fake": {"actuelle": "1.2.3", "derniere": "1.2.3", "disponible": False, "verifie": 1}}
         with mock.patch.object(api_v1._engine_updates, "state", return_value=known):
             fake = next(entry for entry in self.listing() if entry["id"] == "fake")
@@ -92,14 +135,19 @@ class Engines(unittest.TestCase):
         known["fake"].update(derniere="1.3.0", disponible=True)
         with mock.patch.object(api_v1._engine_updates, "state", return_value=known):
             fake = next(entry for entry in self.listing() if entry["id"] == "fake")
-        self.assertEqual((fake["update"]["latest"], fake["update"]["available"], fake["actions"]["update"]["possible"]), ("1.3.0", True, True))
+        self.assertEqual(
+            (fake["update"]["latest"], fake["update"]["available"], fake["actions"]["update"]["possible"]),
+            ("1.3.0", True, True),
+        )
 
     def test_starting_runs_in_the_background_and_the_list_follows_it(self):
         self.fake.gate.clear()
         status, task = call("POST", "/api/v1/engines/fake/actions/start", {})
         self.assertEqual((status, task["action"], task["state"]), (202, "start", "running"))
         listed = next(entry for entry in self.listing() if entry["id"] == "fake")["task"]
-        self.assertEqual((listed["state"], listed["text"], listed["done"], listed["total"]), ("running", "working", 1, 2))
+        self.assertEqual(
+            (listed["state"], listed["text"], listed["done"], listed["total"]), ("running", "working", 1, 2)
+        )
         self.fake.gate.set()
         self.assertEqual(self.finished()["state"], "done")
         self.assertEqual(self.fake.done, ["demarrer"])
@@ -108,9 +156,15 @@ class Engines(unittest.TestCase):
         for action in ("install", "uninstall", "reinstall", "update"):
             status, answer = call("POST", "/api/v1/engines/fake/actions/" + action, {})
             self.assertEqual((status, answer["error"]["code"]), (400, "confirmation_required"), action)
-        self.assertEqual(call("POST", "/api/v1/engines/fake/actions/install", {})[1]["error"]["message"], "Downloads 120 MB and installs it.", "what it does is said")
+        self.assertEqual(
+            call("POST", "/api/v1/engines/fake/actions/install", {})[1]["error"]["message"],
+            "Downloads 120 MB and installs it.",
+            "what it does is said",
+        )
         self.assertEqual(self.fake.done, [], "nothing ran without the confirmation")
-        with mock.patch.object(api_v1._offline, "is_active", return_value=False):          # the server of these tests is in strict offline mode, which refuses an install (next test)
+        with mock.patch.object(
+            api_v1._offline, "is_active", return_value=False
+        ):  # the server of these tests is in strict offline mode, which refuses an install (next test)
             status, task = call("POST", "/api/v1/engines/fake/actions/install", {"confirm": True})
         self.assertEqual((status, task["action"]), (202, "install"))
         self.assertEqual(self.finished()["state"], "done")
@@ -126,11 +180,21 @@ class Engines(unittest.TestCase):
         self.assertEqual(self.fake.done, ["demarrer"])
 
     def test_refusals_carry_a_code(self):
-        self.assertEqual(call("POST", "/api/v1/engines/fake/actions/stop", {}), (400, {"error": {"code": "action_impossible", "message": "Nothing to stop."}}))
+        self.assertEqual(
+            call("POST", "/api/v1/engines/fake/actions/stop", {}),
+            (400, {"error": {"code": "action_impossible", "message": "Nothing to stop."}}),
+        )
         self.assertEqual(call("POST", "/api/v1/engines/nope/actions/start", {})[1]["error"]["code"], "not_found")
-        self.assertEqual(call("POST", "/api/v1/engines/fake/actions/explode", {})[1]["error"]["code"], "invalid_request")
-        self.assertEqual(call("POST", "/api/v1/engines/fake/actions/start", {"confirm": "yes"})[1]["error"]["code"], "invalid_request")
-        self.assertEqual(call("POST", "/api/v1/engines/fake/actions/start", {"force": True})[1]["error"]["code"], "invalid_request")
+        self.assertEqual(
+            call("POST", "/api/v1/engines/fake/actions/explode", {})[1]["error"]["code"], "invalid_request"
+        )
+        self.assertEqual(
+            call("POST", "/api/v1/engines/fake/actions/start", {"confirm": "yes"})[1]["error"]["code"],
+            "invalid_request",
+        )
+        self.assertEqual(
+            call("POST", "/api/v1/engines/fake/actions/start", {"force": True})[1]["error"]["code"], "invalid_request"
+        )
         self.assertEqual(self.fake.done, [])
 
     def test_one_task_at_a_time_and_a_task_can_be_cancelled(self):
@@ -146,13 +210,15 @@ class Engines(unittest.TestCase):
 
     def test_a_paired_device_may_read_but_not_act(self):
         self.assertEqual(call("GET", "/api/v1/engines", who=V.DEVICE)[0], 200)
-        self.assertEqual(call("POST", "/api/v1/engines/fake/actions/start", {}, who=V.DEVICE)[1]["error"]["code"], "configurator")
+        self.assertEqual(
+            call("POST", "/api/v1/engines/fake/actions/start", {}, who=V.DEVICE)[1]["error"]["code"], "configurator"
+        )
         self.assertEqual(call("DELETE", "/api/v1/engines/fake/task", who=V.DEVICE)[1]["error"]["code"], "configurator")
         self.assertEqual(self.fake.done, [])
 
     def test_an_engine_that_cannot_be_read_does_not_hide_the_others(self):
         with mock.patch.object(self.fake, "statut", side_effect=OSError("down")):
-            listed = call("GET", "/api/v1/engines")[1]["engines"]          # the real list: the other engines are there too
+            listed = call("GET", "/api/v1/engines")[1]["engines"]  # the real list: the other engines are there too
         fake = next(entry for entry in listed if entry["id"] == "fake")
         self.assertEqual((fake["running"], fake["installed"]), (False, False))
         self.assertGreater(len(listed), 2)

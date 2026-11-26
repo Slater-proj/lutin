@@ -2,6 +2,7 @@
 
 Chaque moteur déclare une grille de capacités (natif / adapté / non / non testé). Cette suite vérifie chaque case « natif » ou « adapté » : la grille ne peut pas promettre ce que l'adaptateur ne sait pas faire.
 Les cases qui ne se vérifient pas avec un simple faux serveur (plusieurs modèles, téléchargement, installation) sont listées dans VERIFIE_AILLEURS, avec le test qui s'en charge."""
+
 import json
 import os
 import tempfile
@@ -14,7 +15,13 @@ from pathlib import Path
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-conformite-"))
-for cle, valeur in {"LUTIN_RACINE": str(_TEMP / "projet"), "LUTIN_DONNEES": str(_TEMP / "donnees"), "LUTIN_MEMOIRE": str(_TEMP / "memoire"), "LUTIN_SANS_DEMARRAGE": "1", "LUTIN_SANS_GARDE": "1"}.items():
+for cle, valeur in {
+    "LUTIN_RACINE": str(_TEMP / "projet"),
+    "LUTIN_DONNEES": str(_TEMP / "donnees"),
+    "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
+    "LUTIN_SANS_DEMARRAGE": "1",
+    "LUTIN_SANS_GARDE": "1",
+}.items():
     os.environ.setdefault(cle, valeur)
 (_TEMP / "projet").mkdir(exist_ok=True)
 
@@ -25,9 +32,18 @@ from lutin import engines  # noqa: E402
 PNG = "iVBORw0KGgo="
 EVENEMENTS = {"ferme": threading.Event(), "dernier": {}}
 USER = [{"role": "user", "content": "Salut"}]
-HEURE = [{"type": "function", "function": {"name": "heure", "description": "L'heure", "parameters": {"type": "object", "properties": {}}}}]
+HEURE = [
+    {
+        "type": "function",
+        "function": {"name": "heure", "description": "L'heure", "parameters": {"type": "object", "properties": {}}},
+    }
+]
 # Ce qui n'est pas vérifiable avec un faux serveur seul : le test qui le vérifie à la place.
-VERIFIE_AILLEURS = {"plusieurs_modeles": "test_moteur_llamacpp.py (mode routeur)", "telechargement": "test_registre_ollama.py et test_ollama_partage.py", "installation": "test_moteur_llamacpp.py (installation)"}
+VERIFIE_AILLEURS = {
+    "plusieurs_modeles": "test_moteur_llamacpp.py (mode routeur)",
+    "telechargement": "test_registre_ollama.py et test_ollama_partage.py",
+    "installation": "test_moteur_llamacpp.py (installation)",
+}
 
 
 class FauxOpenAI(BaseHTTPRequestHandler):
@@ -50,7 +66,9 @@ class FauxOpenAI(BaseHTTPRequestHandler):
         corps = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
         EVENEMENTS["dernier"] = corps
         if self.path.endswith("/embeddings"):
-            return self._json({"data": [{"index": i, "embedding": [float(len(t)), 1.0]} for i, t in enumerate(corps["input"])]})
+            return self._json(
+                {"data": [{"index": i, "embedding": [float(len(t)), 1.0]} for i, t in enumerate(corps["input"])]}
+            )
         dernier = corps["messages"][-1]
         if dernier.get("content") == "LONG":
             self.send_response(200)
@@ -63,17 +81,42 @@ class FauxOpenAI(BaseHTTPRequestHandler):
                     time.sleep(0.05)
             except OSError:
                 EVENEMENTS["ferme"].set()
-            return
+            return None
         appel = bool(corps.get("tools")) and dernier["role"] == "user"
         if not corps.get("stream"):
-            return self._json({"choices": [{"message": {"content": "réponse complète", "reasoning_content": "je réfléchis"}, "finish_reason": "stop"}], "usage": {"prompt_tokens": 3, "completion_tokens": 4}})
+            return self._json(
+                {
+                    "choices": [
+                        {
+                            "message": {"content": "réponse complète", "reasoning_content": "je réfléchis"},
+                            "finish_reason": "stop",
+                        }
+                    ],
+                    "usage": {"prompt_tokens": 3, "completion_tokens": 4},
+                }
+            )
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
         if appel:
-            morceaux = [{"choices": [{"delta": {"tool_calls": [{"index": 0, "id": "c1", "function": {"name": "heure", "arguments": "{}"}}]}, "finish_reason": "tool_calls"}]}]
+            morceaux = [
+                {
+                    "choices": [
+                        {
+                            "delta": {
+                                "tool_calls": [
+                                    {"index": 0, "id": "c1", "function": {"name": "heure", "arguments": "{}"}}
+                                ]
+                            },
+                            "finish_reason": "tool_calls",
+                        }
+                    ]
+                }
+            ]
         else:
-            morceaux = [{"choices": [{"delta": {"reasoning_content": "je réfléchis"}}]}] + [{"choices": [{"delta": {"content": mot + " "}}]} for mot in "réponse du flux".split()]
+            morceaux = [{"choices": [{"delta": {"reasoning_content": "je réfléchis"}}]}] + [
+                {"choices": [{"delta": {"content": mot + " "}}]} for mot in ["réponse", "du", "flux"]
+            ]
         for m in morceaux + [{"choices": [], "usage": {"prompt_tokens": 5, "completion_tokens": 6}}]:
             self.wfile.write(("data: " + json.dumps(m) + "\n\n").encode())
             self.wfile.flush()
@@ -108,21 +151,42 @@ class FauxOllama(BaseHTTPRequestHandler):
             return self._json({"embeddings": [[float(len(t)), 1.0] for t in corps["input"]]})
         dernier = corps["messages"][-1]
         if not corps.get("stream", True):
-            return self._json({"message": {"role": "assistant", "content": "réponse complète", "thinking": "je réfléchis"}, "done": True})
+            return self._json(
+                {
+                    "message": {"role": "assistant", "content": "réponse complète", "thinking": "je réfléchis"},
+                    "done": True,
+                }
+            )
         self.send_response(200)
         self.send_header("Content-Type", "application/x-ndjson")
         self.end_headers()
         try:
             if dernier.get("content") == "LONG":
                 for _ in range(200):
-                    self.wfile.write((json.dumps({"message": {"role": "assistant", "content": "mot "}, "done": False}) + "\n").encode())
+                    self.wfile.write(
+                        (
+                            json.dumps({"message": {"role": "assistant", "content": "mot "}, "done": False}) + "\n"
+                        ).encode()
+                    )
                     self.wfile.flush()
                     time.sleep(0.05)
-                return
+                return None
             if corps.get("tools") and dernier["role"] == "user":
-                lignes = [{"message": {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "heure", "arguments": {}}}]}, "done": False}]
+                lignes = [
+                    {
+                        "message": {
+                            "role": "assistant",
+                            "content": "",
+                            "tool_calls": [{"function": {"name": "heure", "arguments": {}}}],
+                        },
+                        "done": False,
+                    }
+                ]
             else:
-                lignes = [{"message": {"role": "assistant", "thinking": "je réfléchis"}, "done": False}] + [{"message": {"role": "assistant", "content": mot + " "}, "done": False} for mot in "réponse du flux".split()]
+                lignes = [{"message": {"role": "assistant", "thinking": "je réfléchis"}, "done": False}] + [
+                    {"message": {"role": "assistant", "content": mot + " "}, "done": False}
+                    for mot in ["réponse", "du", "flux"]
+                ]
             for ligne in lignes + [{"done": True, "done_reason": "stop", "eval_count": 6, "prompt_eval_count": 5}]:
                 self.wfile.write((json.dumps(ligne) + "\n").encode())
                 self.wfile.flush()
@@ -138,6 +202,7 @@ def serveur(classe):
 
 class Conformite:
     """Les vérifications communes. Chaque sous-classe fournit `moteur` (l'adaptateur) et `modele`."""
+
     moteur = None
     modele = "modele-test"
 
@@ -154,7 +219,9 @@ class Conformite:
 
     def verifier_flux(self):
         evenements = self.flux(self.corps())
-        self.assertEqual("".join((e.get("message") or {}).get("content", "") for e in evenements).strip(), "réponse du flux")
+        self.assertEqual(
+            "".join((e.get("message") or {}).get("content", "") for e in evenements).strip(), "réponse du flux"
+        )
         self.assertTrue(evenements[-1].get("done"), "le dernier évènement annonce la fin")
 
     def verifier_outils(self):
@@ -185,7 +252,9 @@ class Conformite:
         threading.Timer(0.4, stop.set).start()
         debut = time.time()
         lus = 0
-        with engines.InterruptibleStream(lambda: self.moteur.chat_flux(self.corps([{"role": "user", "content": "LONG"}])), stop) as f:
+        with engines.InterruptibleStream(
+            lambda: self.moteur.chat_flux(self.corps([{"role": "user", "content": "LONG"}])), stop
+        ) as f:
             for e in f:
                 lus += 1
                 if stop.is_set():
@@ -214,14 +283,17 @@ class Conformite:
                 continue
             with self.subTest(fonction=f, etat=etat):
                 verif = getattr(self, "verifier_" + f, None)
-                self.assertIsNotNone(verif, "{} : « {} » est déclaré {} mais aucune vérification ne le couvre".format(self.moteur.id, f, etat))
+                self.assertIsNotNone(
+                    verif,
+                    f"{self.moteur.id} : « {f} » est déclaré {etat} mais aucune vérification ne le couvre",
+                )
                 verif()
 
     def test_une_fonction_non_declaree_ne_ment_pas(self):
         """Une fonction « non » ou « non_teste » n'est jamais présentée comme acquise : la note l'explique ou l'état le dit."""
         for f, (etat, note) in self.moteur.grille().items():
             if etat in ("non", "non_teste"):
-                self.assertTrue(note, "{} : {} sans explication".format(f, etat))
+                self.assertTrue(note, f"{f} : {etat} sans explication")
 
 
 class OllamaAdaptateur(Conformite, unittest.TestCase):
@@ -257,7 +329,7 @@ class OpenAIBase(Conformite):
 
 
 class LlamaCppAdaptateur(OpenAIBase, unittest.TestCase):
-    id = "llamacpp"          # joint à une adresse : c'est l'adaptateur OpenAI de llama.cpp, sans programme à lancer
+    id = "llamacpp"  # joint à une adresse : c'est l'adaptateur OpenAI de llama.cpp, sans programme à lancer
 
 
 class ServeurExterneAdaptateur(OpenAIBase, unittest.TestCase):
@@ -271,7 +343,7 @@ class Garde(unittest.TestCase):
             for f in engines.FUNCTIONS:
                 etat = engines.ENGINES[ident].grille()[f][0]
                 if etat in ("natif", "adapte") and f not in VERIFIE_AILLEURS:
-                    self.assertTrue(hasattr(Conformite, "verifier_" + f), "{} : aucune vérification pour « {} »".format(ident, f))
+                    self.assertTrue(hasattr(Conformite, "verifier_" + f), f"{ident} : aucune vérification pour « {f} »")
 
 
 if __name__ == "__main__":

@@ -1,4 +1,5 @@
 """Docker : le diagnostic de `lutin doctor`, les profils Compose des moteurs, les volumes (recréer un conteneur ne perd ni moteurs, ni modèles, ni réglages), l'annulation d'une installation."""
+
 import tempfile
 import time
 import unittest
@@ -38,7 +39,9 @@ class Conteneur(unittest.TestCase):
 
     def lignes(self, tmp, montages, env=None, memoire=(None, 16e9), ouvrir=injoignable):
         env = dict({"LUTIN_HOME": str(tmp / "data"), "OLLAMA_MODELS": str(tmp / "models")}, **(env or {}))
-        return docker_doctor.check_container(env, montages=montages, memoire=memoire, ouvrir=ouvrir, libre=lambda d: 50e9)
+        return docker_doctor.check_container(
+            env, montages=montages, memoire=memoire, ouvrir=ouvrir, libre=lambda d: 50e9
+        )
 
     def test_des_volumes_montes_sont_ok(self):
         tmp = self.prepare()
@@ -59,13 +62,20 @@ class Conteneur(unittest.TestCase):
 
     def test_un_moteur_injoignable_est_une_erreur_qui_dit_quoi_faire(self):
         tmp = self.prepare()
-        lignes = self.lignes(tmp, {str(tmp / "data"), str(tmp / "models")}, env={"LUTIN_LLAMACPP_URL": "http://llamacpp:8080/v1"})
+        lignes = self.lignes(
+            tmp, {str(tmp / "data"), str(tmp / "models")}, env={"LUTIN_LLAMACPP_URL": "http://llamacpp:8080/v1"}
+        )
         erreurs = [t for n, t in lignes if n == "erreur"]
         self.assertTrue(erreurs and "profil Compose" in erreurs[0], lignes)
 
     def test_un_moteur_qui_repond_est_ok(self):
         tmp = self.prepare()
-        lignes = self.lignes(tmp, {str(tmp / "data"), str(tmp / "models")}, env={"OLLAMA_URL": "http://ollama:11434"}, ouvrir=lambda *a, **k: Reponse())
+        lignes = self.lignes(
+            tmp,
+            {str(tmp / "data"), str(tmp / "models")},
+            env={"OLLAMA_URL": "http://ollama:11434"},
+            ouvrir=lambda *a, **k: Reponse(),
+        )
         self.assertTrue(any(n == "ok" and "http://ollama:11434" in t for n, t in lignes), lignes)
 
 
@@ -76,6 +86,7 @@ class Hote(unittest.TestCase):
     def test_docker_arrete(self):
         class R:
             returncode, stdout = 1, b""
+
         lignes = docker_doctor.check_host(lanceur=lambda *a, **k: R(), qui=lambda n: "docker")
         self.assertEqual(lignes[0][0], "attention")
 
@@ -86,7 +97,9 @@ class Hote(unittest.TestCase):
             class R:
                 returncode = 0
                 stdout = reponses[cmd[1]]
+
             return R()
+
         lignes = docker_doctor.check_host(lanceur=lanceur, qui=lambda n: "docker")
         self.assertTrue(any(n == "attention" and ".wslconfig" in t for n, t in lignes), lignes)
 
@@ -132,16 +145,18 @@ class ComposeEtVolumes(unittest.TestCase):
     def test_the_start_reads_the_english_name_of_each_variable_it_reads(self):
         """The shell reads its variables itself, before Lutin applies lutin.environment: an English name (LUTIN_LEVEL) was ignored in Docker."""
         from lutin import environment
+
         e = self.lire("docker/entrypoint.sh")
         for english, original in environment.ALIASES.items():
             if original in e:
-                self.assertIn(english, e, "{} is read by the start, {} must be too".format(original, english))
+                self.assertIn(english, e, f"{original} is read by the start, {english} must be too")
 
 
 class Reglages(unittest.TestCase):
     def test_l_adresse_de_llamacpp_vient_de_l_environnement(self):
         import os
         from unittest import mock
+
         mo = engines.ENGINES["llamacpp"]
         with mock.patch.dict(os.environ, {"LUTIN_LLAMACPP_URL": "http://llamacpp:8080"}):
             self.assertTrue(mo.externe())
@@ -155,11 +170,12 @@ class Annulation(unittest.TestCase):
 
             def faire(self, action, progression):
                 for i in range(200):
-                    progression("téléchargement", i, 200)          # lève ErreurAnnule quand l'utilisateur annule
+                    progression("téléchargement", i, 200)  # lève ErreurAnnule quand l'utilisateur annule
                     time.sleep(0.02)
 
             def statut(self):
                 return {}
+
         engines.launch_task(Faux(), "installer")
         time.sleep(0.2)
         self.assertTrue(engines.cancel_task("faux"))

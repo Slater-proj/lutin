@@ -5,6 +5,7 @@ Une recherche chez Tavily, Exa, Perplexity, Brave, DuckDuckGo ou Bing quitte la 
     adresses IP du réseau local, chemins qui contiennent un nom d'utilisateur. Ce qui a été retiré est dit (la catégorie, jamais la valeur) ;
   - `noter` écrit chaque envoi dans `sorties.jsonl` (heure, service, requête telle qu'elle est partie, catégories retirées, réussite) ; la page Santé le montre et permet de le vider.
 Une instance SearXNG chez soi n'est pas « extérieure » : rien n'y est nettoyé ni noté. Le fichier garde au plus 300 envois."""
+
 import json
 import re
 import threading
@@ -21,7 +22,9 @@ _TOKEN = re.compile(r"\b(?=[A-Za-z0-9_\-]*\d)(?=[A-Za-z0-9_\-]*[A-Za-z])[A-Za-z0
 _EMAIL = re.compile(r"[\w.+\-]+@[\w\-]+(?:\.[\w\-]+)+")
 _IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){3,7}(?:[ ]?[A-Z0-9]{1,3})?\b")
 _CARD = re.compile(r"(?<![\d.])(?:\d[ \-]?){13,19}(?![\d.])")
-_PHONE = re.compile(r"(?<![\w.])(?:\+\d{1,3}[ .\-]?\(?0?\)?|0)\d(?:[ .\-]?\d{2}){4}(?![\w.])|(?<![\w.])\+\d[\d .\-]{8,14}\d(?![\w.])")
+_PHONE = re.compile(
+    r"(?<![\w.])(?:\+\d{1,3}[ .\-]?\(?0?\)?|0)\d(?:[ .\-]?\d{2}){4}(?![\w.])|(?<![\w.])\+\d[\d .\-]{8,14}\d(?![\w.])"
+)
 _PRIVATE_IP = re.compile(r"\b(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}\b")
 _PATH = re.compile(r"(?i)\b[A-Z]:\\Users\\[^\\\s]+(?:\\[^\s]*)?|(?<![\w.])/(?:home|Users)/[^/\s]+(?:/[^\s]*)?")
 
@@ -51,11 +54,17 @@ def clean_query(requete):
             if nom not in retire:
                 retire.append(nom)
             return " "
+
         texte = motif.sub(remplace, texte)
+
     sans(_EMAIL, _t("adresse e-mail"))
     sans(_KEYS, _t("clé ou jeton secret"))
     sans(_PATH, _t("chemin contenant un nom d'utilisateur"))
-    sans(_CARD, _t("numéro de carte bancaire"), lambda s: _luhn(re.sub(r"\D", "", s)) and 13 <= len(re.sub(r"\D", "", s)) <= 19)
+    sans(
+        _CARD,
+        _t("numéro de carte bancaire"),
+        lambda s: _luhn(re.sub(r"\D", "", s)) and 13 <= len(re.sub(r"\D", "", s)) <= 19,
+    )
     sans(_IBAN, "IBAN", lambda s: len(s.replace(" ", "")) >= 15)
     sans(_PHONE, _t("numéro de téléphone"))
     sans(_PRIVATE_IP, _t("adresse du réseau local"))
@@ -65,19 +74,31 @@ def clean_query(requete):
 
 def _path():
     from . import core as _m
+
     return _m.DATA / "sorties.jsonl"
 
 
 def record(service, requete, retire=(), ok=True):
     """Une ligne dans le journal. Ne lève jamais : un journal qui échoue ne doit pas empêcher une recherche."""
     try:
-        ligne = json.dumps({"quand": time.strftime("%Y-%m-%d %H:%M:%S"), "service": str(service), "requete": str(requete)[:300], "retire": list(retire), "ok": bool(ok)}, ensure_ascii=False)
+        ligne = json.dumps(
+            {
+                "quand": time.strftime("%Y-%m-%d %H:%M:%S"),
+                "service": str(service),
+                "requete": str(requete)[:300],
+                "retire": list(retire),
+                "ok": bool(ok),
+            },
+            ensure_ascii=False,
+        )
         with LOCK:
             chemin = _path()
             chemin.parent.mkdir(parents=True, exist_ok=True)
             with open(chemin, "a", encoding="utf-8") as f:
                 f.write(ligne + "\n")
-            if chemin.stat().st_size > MAX_ENTRIES * 700:          # rogner de temps en temps, sans relire le fichier à chaque envoi
+            if (
+                chemin.stat().st_size > MAX_ENTRIES * 700
+            ):  # rogner de temps en temps, sans relire le fichier à chaque envoi
                 lignes = chemin.read_text(encoding="utf-8", errors="replace").splitlines()[-MAX_ENTRIES:]
                 _donnees.write_atomic(chemin, "\n".join(lignes) + "\n")
     except (OSError, ValueError):
@@ -87,7 +108,7 @@ def record(service, requete, retire=(), ok=True):
 def read(n=60):
     """Les derniers envois, du plus récent au plus ancien."""
     try:
-        lignes = _path().read_text(encoding="utf-8", errors="replace").splitlines()[-max(1, min(int(n), MAX_ENTRIES)):]
+        lignes = _path().read_text(encoding="utf-8", errors="replace").splitlines()[-max(1, min(int(n), MAX_ENTRIES)) :]
     except OSError:
         return []
     sortie = []

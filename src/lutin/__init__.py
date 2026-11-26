@@ -1,4 +1,5 @@
 """Lutin : un assistant IA local, simple à installer, qui choisit lui-même les modèles adaptés à ta machine."""
+
 import re
 from importlib.metadata import PackageNotFoundError, distributions, version
 
@@ -23,19 +24,21 @@ def installed_version():
 
 
 try:
-    __version__ = installed_version()           # installé : la version vient des étiquettes git (voir pyproject.toml)
+    __version__ = installed_version()  # installé : la version vient des étiquettes git (voir pyproject.toml)
 except PackageNotFoundError:
-    __version__ = "0.0.0+source"             # lancé depuis les sources, sans installation (tests, développement)
+    __version__ = "0.0.0+source"  # lancé depuis les sources, sans installation (tests, développement)
 
 from . import environment  # noqa: E402
 
-environment.apply()          # les noms anglais des variables d'environnement (LUTIN_ROOT…) remplissent les noms d'origine (LUTIN_RACINE…) avant que rien ne les lise
+environment.apply()  # les noms anglais des variables d'environnement (LUTIN_ROOT…) remplissent les noms d'origine (LUTIN_RACINE…) avant que rien ne les lise
 
 from . import no_console  # noqa: E402
 
-no_console.enable()          # Windows sans console (icône de la zone de notification) : aucun programme lancé n'ouvre de fenêtre noire
+no_console.enable()  # Windows sans console (icône de la zone de notification) : aucun programme lancé n'ouvre de fenêtre noire
 
 import os  # noqa: E402
 
-if os.environ.get("LUTIN_TRACE_PROCESSUS"):          # enquête sur une fenêtre qui clignote : chaque programme lancé par Lutin est noté dans un fichier
+if os.environ.get(
+    "LUTIN_TRACE_PROCESSUS"
+):  # enquête sur une fenêtre qui clignote : chaque programme lancé par Lutin est noté dans un fichier
     no_console.start_trace(os.environ["LUTIN_TRACE_PROCESSUS"])

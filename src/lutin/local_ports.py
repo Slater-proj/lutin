@@ -5,6 +5,7 @@ up), and the Health page asked up to six times: about fifteen seconds before it 
 even when it is busy (the system answers for it), so a quarter of a second is enough to tell; a refusal is remembered a few seconds so the next
 question gets its answer without waiting. Only the addresses of this machine are probed: a server on another machine keeps its own timeouts.
 """
+
 import socket
 import threading
 import time
@@ -54,7 +55,7 @@ def down(url, now=time.monotonic, connect=socket.create_connection):
 def check(url):
     """Raises the error a refused connection raises (urllib.error.URLError, an OSError) when `url` is a local server that does not run."""
     if down(url):
-        raise urllib.error.URLError(ConnectionRefusedError("nothing listens on {}".format(urllib.parse.urlsplit(url).netloc)))
+        raise urllib.error.URLError(ConnectionRefusedError(f"nothing listens on {urllib.parse.urlsplit(url).netloc}"))
 
 
 def forget():

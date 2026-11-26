@@ -9,6 +9,7 @@ Règles de solidité :
 - la carte graphique est libérée du modèle de langage avant de générer (ils se la partagent) ;
 - les appels ne visent que ComfyUI sur cette machine (adresse déclarée par le manifeste) ;
 - l'attente d'un résultat s'arrête sur le bouton Arrêter et au bout d'un délai (réglable par type de workflow)."""
+
 import atexit
 import json
 import os
@@ -30,30 +31,56 @@ from .i18n import t as _t
 
 IDENT = "comfyui"
 EXTENSIONS = (".safetensors", ".ckpt", ".pt", ".pth", ".gguf", ".bin", ".sft")
-FOLDERS_MODELS = ("checkpoints", "loras", "vae", "diffusion_models", "unet", "text_encoders", "clip", "controlnet", "upscale_models")
-NODES = {"checkpoints": "objets_checkpoints", "loras": "objets_loras", "vae": "objets_vae", "diffusion_models": "objets_unet", "text_encoders": "objets_clip"}
-ALIAS = {"unet": "diffusion_models", "clip": "text_encoders"}          # anciens noms de dossiers : mêmes modèles
-FAMILIES = (("image_zimage", ("z_image", "zimage", "z-image")), ("image_qwen", ("qwen",)), ("image_flux", ("flux",)))          # le nom du fichier dit quelle famille de modèle (donc quels nœuds) il faut
+FOLDERS_MODELS = (
+    "checkpoints",
+    "loras",
+    "vae",
+    "diffusion_models",
+    "unet",
+    "text_encoders",
+    "clip",
+    "controlnet",
+    "upscale_models",
+)
+NODES = {
+    "checkpoints": "objets_checkpoints",
+    "loras": "objets_loras",
+    "vae": "objets_vae",
+    "diffusion_models": "objets_unet",
+    "text_encoders": "objets_clip",
+}
+ALIAS = {"unet": "diffusion_models", "clip": "text_encoders"}  # anciens noms de dossiers : mêmes modèles
+FAMILIES = (
+    ("image_zimage", ("z_image", "zimage", "z-image")),
+    ("image_qwen", ("qwen",)),
+    ("image_flux", ("flux",)),
+)  # le nom du fichier dit quelle famille de modèle (donc quels nœuds) il faut
 RE_MARKER = re.compile(r"\{([a-z_][a-z_0-9]*)\}")
 RE_WHOLE_MARKER = re.compile(r"^\{([a-z_][a-z_0-9]*)\}$")
 TYPES = ("image", "video", "son")
 DEFAULT_TIMEOUT = {"image": 600, "video": 3600, "son": 900}
-HOSTS_DOWNLOAD = ("huggingface.co", "hf.co", "civitai.com")          # et leurs sous-domaines (les fichiers sont servis par des réseaux de diffusion de ces sites)
+HOSTS_DOWNLOAD = (
+    "huggingface.co",
+    "hf.co",
+    "civitai.com",
+)  # et leurs sous-domaines (les fichiers sont servis par des réseaux de diffusion de ces sites)
 KINDS_DOWNLOAD = ("checkpoints", "loras", "vae", "diffusion_models", "text_encoders", "controlnet", "upscale_models")
-MAX_SIZE_MODEL = 60 * 1024 ** 3
+MAX_SIZE_MODEL = 60 * 1024**3
 DOWNLOAD = {"etat": "", "nom": "", "fait": 0, "total": 0, "erreur": "", "arret": threading.Event()}
 LOCK_DOWNLOAD = threading.Lock()
-TIMEOUT_STARTUP = 240                    # secondes laissées à ComfyUI pour répondre après son lancement (le premier démarrage charge beaucoup de choses)
-PROCESS = {"popen": None}              # le ComfyUI lancé par Lutin (celui de l'utilisateur n'est jamais fermé par Lutin)
+TIMEOUT_STARTUP = 240  # secondes laissées à ComfyUI pour répondre après son lancement (le premier démarrage charge beaucoup de choses)
+PROCESS = {"popen": None}  # le ComfyUI lancé par Lutin (celui de l'utilisateur n'est jamais fermé par Lutin)
 CACHE = {"modeles": (0, None)}
-DETECTION = {"dossier": ""}               # le dernier dossier d'installation trouvé : le chercher dans les processus coûte (PowerShell), donc seulement à la demande
+DETECTION = {
+    "dossier": ""
+}  # le dernier dossier d'installation trouvé : le chercher dans les processus coûte (PowerShell), donc seulement à la demande
 
 
 def start():
-    pass                                   # rien à faire tourner en arrière-plan : ComfyUI est piloté à la demande
+    pass  # rien à faire tourner en arrière-plan : ComfyUI est piloté à la demande
 
 
-def stop():                 # never called inside this module: the `stop` arguments below (an Event) do not hide it
+def stop():  # never called inside this module: the `stop` arguments below (an Event) do not hide it
     pass
 
 
@@ -71,8 +98,17 @@ def _from_process():
     """La ligne de commande des processus qui lancent ComfyUI (best effort : Windows via PowerShell, Linux/macOS via ps)."""
     try:
         if os.name == "nt":
-            sortie = subprocess.run(["powershell", "-NoProfile", "-Command", "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'main\\.py' } | ForEach-Object { $_.CommandLine }"],
-                                    capture_output=True, text=True, timeout=20).stdout
+            sortie = subprocess.run(
+                [
+                    "powershell",
+                    "-NoProfile",
+                    "-Command",
+                    "Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'main\\.py' } | ForEach-Object { $_.CommandLine }",
+                ],
+                capture_output=True,
+                text=True,
+                timeout=20,
+            ).stdout
         else:
             sortie = subprocess.run(["ps", "-eo", "args"], capture_output=True, text=True, timeout=10).stdout
     except (OSError, subprocess.SubprocessError):
@@ -86,7 +122,15 @@ def _from_process():
 
 def _usual():
     base = Path.home()
-    for c in (base / "ComfyUI", base / "Documents" / "ComfyUI", base / "Desktop" / "ComfyUI", base / "Downloads" / "ComfyUI", Path("C:/ComfyUI"), Path("D:/ComfyUI"), Path("/opt/ComfyUI")):
+    for c in (
+        base / "ComfyUI",
+        base / "Documents" / "ComfyUI",
+        base / "Desktop" / "ComfyUI",
+        base / "Downloads" / "ComfyUI",
+        Path("C:/ComfyUI"),
+        Path("D:/ComfyUI"),
+        Path("/opt/ComfyUI"),
+    ):
         yield c
 
 
@@ -125,7 +169,9 @@ def folder_diagnosis(dossier):
     if not p.is_dir():
         return False, _t("Ce dossier n'existe pas.")
     if not (p / "main.py").is_file():
-        return False, _t("Il n'y a pas de main.py dans ce dossier : choisis celui de ComfyUI (il contient main.py et models).")
+        return False, _t(
+            "Il n'y a pas de main.py dans ce dossier : choisis celui de ComfyUI (il contient main.py et models)."
+        )
     if not (p / "models").is_dir():
         return False, _t("Il n'y a pas de dossier models ici : ce n'est pas une installation de ComfyUI.")
     return True, ""
@@ -171,19 +217,29 @@ def ensure_comfyui(stop=None):
         return False
     dossier = folder_comfy()
     if not dossier:
-        raise _m.ToolError(_t("Je ne trouve pas ComfyUI : l'utilisateur doit choisir son dossier (Automatisation > Extensions > ComfyUI)."))
+        raise _m.ToolError(
+            _t(
+                "Je ne trouve pas ComfyUI : l'utilisateur doit choisir son dossier (Automatisation > Extensions > ComfyUI)."
+            )
+        )
     port = addons.settings(IDENT).get("port") or "8188"
     commande = launch_command(dossier, port)
     if not commande:
-        raise _m.ToolError(_t("ComfyUI ne tourne pas et je ne trouve pas son Python pour le lancer : l'utilisateur doit le lancer lui-même."))
+        raise _m.ToolError(
+            _t(
+                "ComfyUI ne tourne pas et je ne trouve pas son Python pour le lancer : l'utilisateur doit le lancer lui-même."
+            )
+        )
     try:
-        _m.free_vram()                                                       # le modèle de langage cède la carte graphique et la mémoire
+        _m.free_vram()  # le modèle de langage cède la carte graphique et la mémoire
     except Exception as erreur:  # noqa: BLE001
-        _m.log_event("ComfyUI : libération de la mémoire impossible ({!r}).".format(erreur))
+        _m.log_event(f"ComfyUI : libération de la mémoire impossible ({erreur!r}).")
     journal = open(_m.DATA / "comfyui.log", "ab")
-    options = {"creationflags": 0x08000000} if os.name == "nt" else {}          # pas de fenêtre de console
+    options = {"creationflags": 0x08000000} if os.name == "nt" else {}  # pas de fenêtre de console
     try:
-        processus = subprocess.Popen(commande, cwd=dossier, stdout=journal, stderr=journal, stdin=subprocess.DEVNULL, **options)
+        processus = subprocess.Popen(
+            commande, cwd=dossier, stdout=journal, stderr=journal, stdin=subprocess.DEVNULL, **options
+        )
     except OSError as erreur:
         raise _m.ToolError(_t("Impossible de lancer ComfyUI : {}").format(erreur))
     finally:
@@ -192,7 +248,9 @@ def ensure_comfyui(stop=None):
     _m.log_event("ComfyUI lancé par Lutin ({}).".format(" ".join(commande[:3])))
     fin = time.time() + TIMEOUT_STARTUP
     while time.time() < fin:
-        if stop is not None and stop.is_set():          # « Arrêter » pendant le démarrage de ComfyUI : on le referme et on rend la main
+        if (
+            stop is not None and stop.is_set()
+        ):  # « Arrêter » pendant le démarrage de ComfyUI : on le referme et on rend la main
             stop_comfyui()
             raise _m.TurnStopped()
         if processus.poll() is not None:
@@ -202,7 +260,9 @@ def ensure_comfyui(stop=None):
             return True
         time.sleep(2)
     stop_comfyui()
-    raise _m.ToolError(_t("ComfyUI n'a pas répondu après {} secondes (voir donnees/comfyui.log).").format(TIMEOUT_STARTUP))
+    raise _m.ToolError(
+        _t("ComfyUI n'a pas répondu après {} secondes (voir donnees/comfyui.log).").format(TIMEOUT_STARTUP)
+    )
 
 
 def stop_comfyui():
@@ -225,20 +285,46 @@ def check():
     """La vérification de l'addon : trouve (ou valide) le dossier de ComfyUI et regarde si Lutin saura le lancer. ComfyUI n'a PAS besoin de tourner."""
     etapes = []
     regle = addons.settings(IDENT).get("dossier") or ""
-    dossier = regle or find_folder("", profond=True)                         # un dossier choisi est jugé tel quel ; sinon on le cherche
+    dossier = regle or find_folder("", profond=True)  # un dossier choisi est jugé tel quel ; sinon on le cherche
     valide, raison = folder_diagnosis(dossier)
     if not valide:
-        return [{"appel": "dossier", "ok": False, "message": raison if regle else _t("Je ne trouve pas ComfyUI tout seul : choisis son dossier (celui qui contient main.py).")}]
+        return [
+            {
+                "appel": "dossier",
+                "ok": False,
+                "message": raison
+                if regle
+                else _t("Je ne trouve pas ComfyUI tout seul : choisis son dossier (celui qui contient main.py)."),
+            }
+        ]
     if dossier != regle:
-        addons.save_settings(IDENT, {"dossier": dossier})                  # trouvé tout seul : retenu
+        addons.save_settings(IDENT, {"dossier": dossier})  # trouvé tout seul : retenu
     n = sum(len(v) for v in _scan_folder(dossier).values())
-    etapes.append({"appel": "dossier", "ok": True, "message": _t("ComfyUI trouvé dans {} ({} modèle(s))").format(dossier, n)})
+    etapes.append(
+        {"appel": "dossier", "ok": True, "message": _t("ComfyUI trouvé dans {} ({} modèle(s))").format(dossier, n)}
+    )
     tourne = running()
     lanceur = launch_command(dossier, addons.settings(IDENT).get("port") or "8188")
     if lanceur or tourne:
-        etapes.append({"appel": "lancement", "ok": True, "message": _t("il tourne en ce moment") if tourne else _t("Lutin saura le lancer quand tu demanderas une image")})
+        etapes.append(
+            {
+                "appel": "lancement",
+                "ok": True,
+                "message": _t("il tourne en ce moment")
+                if tourne
+                else _t("Lutin saura le lancer quand tu demanderas une image"),
+            }
+        )
     else:
-        etapes.append({"appel": "lancement", "ok": False, "message": _t("je ne trouve pas son Python (python_embeded ou venv) : lance ComfyUI toi-même avant de demander une image")})
+        etapes.append(
+            {
+                "appel": "lancement",
+                "ok": False,
+                "message": _t(
+                    "je ne trouve pas son Python (python_embeded ou venv) : lance ComfyUI toi-même avant de demander une image"
+                ),
+            }
+        )
     return etapes
 
 
@@ -248,8 +334,14 @@ def detect(profond=True):
     trouve = find_folder(_absolute_argv(r), profond)
     if profond or trouve:
         DETECTION["dossier"] = trouve
-    resultat = {"tourne": r["ok"], "erreur": "" if r["ok"] else r["erreur"], "version": (r["extrait"] or {}).get("version") or "", "gpu": (r["extrait"] or {}).get("gpu") or "",
-                "dossier": trouve or DETECTION["dossier"], "dossier_regle": addons.settings(IDENT).get("dossier", "")}
+    resultat = {
+        "tourne": r["ok"],
+        "erreur": "" if r["ok"] else r["erreur"],
+        "version": (r["extrait"] or {}).get("version") or "",
+        "gpu": (r["extrait"] or {}).get("gpu") or "",
+        "dossier": trouve or DETECTION["dossier"],
+        "dossier_regle": addons.settings(IDENT).get("dossier", ""),
+    }
     return resultat
 
 
@@ -335,33 +427,63 @@ def choices(cle):
     """Les valeurs d'un réglage à liste déroulante dynamique (addons.decrire) : le modèle à utiliser = « automatique » ou l'un des modèles que Lutin sait faire tourner."""
     if cle != "modele":
         return None
-    return [["", _t("Automatique (le premier installé, ou celui que Lutin choisit selon ta demande)")]] + [[m["nom"], "{} — {}".format(m["nom"], m["famille"])] for m in usable_models()]
+    return [["", _t("Automatique (le premier installé, ou celui que Lutin choisit selon ta demande)")]] + [
+        [m["nom"], "{} — {}".format(m["nom"], m["famille"])] for m in usable_models()
+    ]
 
 
 def adapt_tool(outil):
     """Une copie de l'outil comfy_generer qui ne propose que ce qui marche : les types qui ont un workflow, et les modèles que Lutin sait faire tourner."""
     import copy
+
     o = copy.deepcopy(outil)
     props = o["function"]["parameters"]["properties"]
     types = [t for t, m in engines().items() if m]
-    props["type"] = {"type": "string", "enum": types, "description": _t("Ce qu'il faut générer (défaut : image). Seuls les types disponibles sont proposés.")}
+    props["type"] = {
+        "type": "string",
+        "enum": types,
+        "description": _t("Ce qu'il faut générer (défaut : image). Seuls les types disponibles sont proposés."),
+    }
     noms = [m["nom"] for m in usable_models()]
     if noms:
         reglage = str(addons.settings(IDENT).get("modele") or "").strip()
-        props["modele"] = {"type": "string", "description": _t("Nom exact d'un de ces modèles (les autres ne fonctionnent pas) : {}.").format(", ".join(noms[:30]) + (" …" if len(noms) > 30 else ""))
-                           + (_t(" L'utilisateur a choisi « {} » dans ses réglages : ne propose un autre modèle que s'il l'a demandé.").format(reglage) if reglage else "")}
+        props["modele"] = {
+            "type": "string",
+            "description": _t("Nom exact d'un de ces modèles (les autres ne fonctionnent pas) : {}.").format(
+                ", ".join(noms[:30]) + (" …" if len(noms) > 30 else "")
+            )
+            + (
+                _t(
+                    " L'utilisateur a choisi « {} » dans ses réglages : ne propose un autre modèle que s'il l'a demandé."
+                ).format(reglage)
+                if reglage
+                else ""
+            ),
+        }
     return o
 
 
 def text_models():
     r = list_models()
     if r["source"] == "aucune":
-        return _t("ComfyUI ne répond pas et aucun dossier d'installation n'est réglé : impossible de lister les modèles.")
-    lignes = [_t("Modèles installés (lus {}) :").format(_t("dans ComfyUI") if r["source"] == "api" else _t("dans le dossier d'installation"))]
+        return _t(
+            "ComfyUI ne répond pas et aucun dossier d'installation n'est réglé : impossible de lister les modèles."
+        )
+    lignes = [
+        _t("Modèles installés (lus {}) :").format(
+            _t("dans ComfyUI") if r["source"] == "api" else _t("dans le dossier d'installation")
+        )
+    ]
     for genre, noms in r["modeles"].items():
-        lignes.append("- {} ({}) : {}".format(genre, len(noms), ", ".join(noms[:40]) + (" …" if len(noms) > 40 else "")))
+        lignes.append(
+            "- {} ({}) : {}".format(genre, len(noms), ", ".join(noms[:40]) + (" …" if len(noms) > 40 else ""))
+        )
         if genre == "diffusion_models":
-            lignes.append("  " + _t("Famille reconnue : ") + ", ".join("{} → {}".format(n, family_of(n) or _t("inconnue")) for n in noms[:15]))
+            lignes.append(
+                "  "
+                + _t("Famille reconnue : ")
+                + ", ".join("{} → {}".format(n, family_of(n) or _t("inconnue")) for n in noms[:15])
+            )
     if len(lignes) == 1:
         lignes.append(_t("(aucun modèle trouvé)"))
     return "\n".join(lignes)
@@ -417,7 +539,7 @@ def known_families():
     for cle, mots in (f.get("familles") or {}).items():
         if isinstance(mots, list) and str(cle) in workflows:
             ajoutees.append((str(cle), tuple(str(m).lower() for m in mots if str(m).strip())))
-    return tuple(ajoutees) + FAMILIES                  # les siennes d'abord : il peut remplacer une famille livrée
+    return tuple(ajoutees) + FAMILIES  # les siennes d'abord : il peut remplacer une famille livrée
 
 
 def family_label(cle):
@@ -447,7 +569,27 @@ def _matches(liste, voulu):
     return contenant[0] if len(contenant) == 1 else ""
 
 
-TRIVIAL_WORDS = {"safetensors", "ckpt", "base", "fp8", "fp16", "fp32", "bf16", "dev", "pruned", "emaonly", "ema", "final", "model", "models", "checkpoint", "diffusion", "scaled", "lora", "vae"}
+TRIVIAL_WORDS = {
+    "safetensors",
+    "ckpt",
+    "base",
+    "fp8",
+    "fp16",
+    "fp32",
+    "bf16",
+    "dev",
+    "pruned",
+    "emaonly",
+    "ema",
+    "final",
+    "model",
+    "models",
+    "checkpoint",
+    "diffusion",
+    "scaled",
+    "lora",
+    "vae",
+}
 
 
 def _named(nom, demande, message):
@@ -456,7 +598,9 @@ def _named(nom, demande, message):
     if not msg:
         return False
     racine = str(nom).rsplit("/", 1)[-1].lower().rsplit(".", 1)[0]
-    mots = {str(demande).lower().strip(), racine} | {m for m in re.split(r"[^a-z0-9]+", racine) if len(m) >= 4 and m not in TRIVIAL_WORDS and not m.isdigit()}
+    mots = {str(demande).lower().strip(), racine} | {
+        m for m in re.split(r"[^a-z0-9]+", racine) if len(m) >= 4 and m not in TRIVIAL_WORDS and not m.isdigit()
+    }
     return any(m and m in msg for m in mots)
 
 
@@ -466,15 +610,23 @@ def choose_model(demande="", message="", detail=False):
     demande = str(demande or "").strip()
     checkpoints, diffusion = _installed("checkpoints"), _installed("diffusion_models")
     if not checkpoints and not diffusion:
-        raise _m.ToolError(_t("Je ne vois aucun modèle d'image dans ComfyUI (ni dans checkpoints ni dans diffusion_models) : l'utilisateur doit en installer un."))
+        raise _m.ToolError(
+            _t(
+                "Je ne vois aucun modèle d'image dans ComfyUI (ni dans checkpoints ni dans diffusion_models) : l'utilisateur doit en installer un."
+            )
+        )
     ecarte = ""
     if reglage and demande:
         proposee = _matches(checkpoints, demande) or _matches(diffusion, demande) or demande
         if not _named(proposee, demande, message):
-            ecarte, demande = demande, ""                  # le modèle de langage propose un modèle que l'utilisateur n'a pas nommé : le réglage de l'utilisateur l'emporte
+            ecarte, demande = (
+                demande,
+                "",
+            )  # le modèle de langage propose un modèle que l'utilisateur n'a pas nommé : le réglage de l'utilisateur l'emporte
 
     def fin(r):
         return r + ((ecarte,) if detail else ())
+
     source_reglage = bool(reglage) and not demande
     demande = demande or reglage
     if demande:
@@ -485,28 +637,54 @@ def choose_model(demande="", message="", detail=False):
         if trouve:
             cle = family_of(trouve)
             if not cle:
-                raise _m.ToolError(_t("Je ne connais pas la famille du modèle « {} » (Flux, Qwen-Image et Z-Image sont gérés) : l'utilisateur peut coller son propre workflow dans « Flux… ».").format(trouve))
+                raise _m.ToolError(
+                    _t(
+                        "Je ne connais pas la famille du modèle « {} » (Flux, Qwen-Image et Z-Image sont gérés) : l'utilisateur peut coller son propre workflow dans « Flux… »."
+                    ).format(trouve)
+                )
             return fin((cle, trouve))
-        raise _m.ToolError(_t("Le modèle « {} » n'est pas installé{}. Disponibles : {}").format(demande, _t(" (c'est le réglage de l'utilisateur)") if source_reglage else "", ", ".join((checkpoints + diffusion)[:25])))
+        raise _m.ToolError(
+            _t("Le modèle « {} » n'est pas installé{}. Disponibles : {}").format(
+                demande,
+                _t(" (c'est le réglage de l'utilisateur)") if source_reglage else "",
+                ", ".join((checkpoints + diffusion)[:25]),
+            )
+        )
     if checkpoints:
         return fin(("image", checkpoints[0]))
     for n in diffusion:
         if family_of(n):
             return fin((family_of(n), n))
-    raise _m.ToolError(_t("Aucun de tes modèles de diffusion n'est d'une famille que je connais (Flux, Qwen-Image, Z-Image) : {}").format(", ".join(diffusion[:15])))
+    raise _m.ToolError(
+        _t(
+            "Aucun de tes modèles de diffusion n'est d'une famille que je connais (Flux, Qwen-Image, Z-Image) : {}"
+        ).format(", ".join(diffusion[:15]))
+    )
 
 
 def resources_for(cle, flux_actuel):
     """Les fichiers dont le workflow a besoin en plus du modèle (encodeur de texte, VAE) : choisis parmi ceux qui sont installés, d'après les mots du flux (« ressources »)."""
     voulues = (flux_actuel.get("ressources") or {}).get(cle) or {}
     trouvees = {}
-    for nom, (genre, mots) in {"clip": ("text_encoders", voulues.get("clip")), "clip2": ("text_encoders", voulues.get("clip2")), "vae": ("vae", voulues.get("vae"))}.items():
+    for nom, (genre, mots) in {
+        "clip": ("text_encoders", voulues.get("clip")),
+        "clip2": ("text_encoders", voulues.get("clip2")),
+        "vae": ("vae", voulues.get("vae")),
+    }.items():
         if not mots:
             continue
         installes = _installed(genre)
         found = next((n for mot in mots for n in installes if mot.lower() in n.lower().rsplit("/", 1)[-1]), "")
         if not found:
-            raise _m.ToolError(_t("Il me manque un fichier pour ce modèle : {} (dossier {}, nom contenant {}). L'utilisateur doit l'installer.").format({"clip": _t("encodeur de texte"), "clip2": _t("second encodeur de texte"), "vae": "VAE"}[nom], genre, " / ".join(mots)))
+            raise _m.ToolError(
+                _t(
+                    "Il me manque un fichier pour ce modèle : {} (dossier {}, nom contenant {}). L'utilisateur doit l'installer."
+                ).format(
+                    {"clip": _t("encodeur de texte"), "clip2": _t("second encodeur de texte"), "vae": "VAE"}[nom],
+                    genre,
+                    " / ".join(mots),
+                )
+            )
         trouvees[nom] = found
     return trouvees
 
@@ -517,12 +695,19 @@ def parameters(args, flux_actuel, type_):
     prompt = str(args.get("prompt") or "").strip()
     if not prompt:
         raise _m.ToolError(_t("Il faut une description (« prompt »)."))
-    v = {"prompt": prompt[:2000], "negatif": str(args.get("negatif") if args.get("negatif") is not None else base.get("negatif", ""))[:1000],
-         "largeur": _integer(args.get("largeur"), "largeur", 64, 4096, int(base.get("largeur", 1024))), "hauteur": _integer(args.get("hauteur"), "hauteur", 64, 4096, int(base.get("hauteur", 1024))),
-         "pas": _integer(args.get("pas"), "pas", 1, 150, int(base.get("pas", 25))), "graine": _integer(args.get("graine"), "graine", 0, 2 ** 53, secrets.randbelow(2 ** 40))}
+    v = {
+        "prompt": prompt[:2000],
+        "negatif": str(args.get("negatif") if args.get("negatif") is not None else base.get("negatif", ""))[:1000],
+        "largeur": _integer(args.get("largeur"), "largeur", 64, 4096, int(base.get("largeur", 1024))),
+        "hauteur": _integer(args.get("hauteur"), "hauteur", 64, 4096, int(base.get("hauteur", 1024))),
+        "pas": _integer(args.get("pas"), "pas", 1, 150, int(base.get("pas", 25))),
+        "graine": _integer(args.get("graine"), "graine", 0, 2**53, secrets.randbelow(2**40)),
+    }
     v["largeur"], v["hauteur"] = v["largeur"] // 8 * 8, v["hauteur"] // 8 * 8
     try:
-        v["cfg"] = max(1.0, min(30.0, float(args.get("cfg") if args.get("cfg") not in (None, "") else base.get("cfg", 6.5))))
+        v["cfg"] = max(
+            1.0, min(30.0, float(args.get("cfg") if args.get("cfg") not in (None, "") else base.get("cfg", 6.5)))
+        )
     except (TypeError, ValueError):
         raise _m.ToolError(_t("« {} » doit être un nombre.").format("cfg"))
     v["guidance"] = float(base.get("guidance", 3.5))
@@ -537,15 +722,28 @@ def generate_tool(args, ctx):
     if type_ not in TYPES:
         raise _m.ToolError(_t("Type inconnu : « {} » (image, video ou son).").format(type_))
     f = addons.stream(IDENT)
-    ecrit = " ".join(str(m.get("content") or "") for m in ((ctx.get("conv") or {}).get("messages") or [])[-40:] if m.get("role") == "user")          # ce que l'utilisateur a écrit : un modèle qu'il nomme lui-même est respecté
+    ecrit = " ".join(
+        str(m.get("content") or "")
+        for m in ((ctx.get("conv") or {}).get("messages") or [])[-40:]
+        if m.get("role") == "user"
+    )  # ce que l'utilisateur a écrit : un modèle qu'il nomme lui-même est respecté
     if ctx.get("mission"):
         from . import mission as _mission
+
         cahier = _mission.find(ctx["mission"]) or {}
-        ecrit += " " + str(cahier.get("cahier") or "") + " " + str(cahier.get("note") or "")             # dans une mission, la demande est le cahier des charges
-    cle, modele, ignore = choose_model(args.get("modele"), ecrit, detail=True) if type_ == "image" else (type_, "", "")          # image : le modèle choisi décide du workflow (checkpoint, Flux, Qwen-Image, Z-Image)
+        ecrit += (
+            " " + str(cahier.get("cahier") or "") + " " + str(cahier.get("note") or "")
+        )  # dans une mission, la demande est le cahier des charges
+    cle, modele, ignore = (
+        choose_model(args.get("modele"), ecrit, detail=True) if type_ == "image" else (type_, "", "")
+    )  # image : le modèle choisi décide du workflow (checkpoint, Flux, Qwen-Image, Z-Image)
     wf = (f.get("workflows") or {}).get(cle)
     if not wf:
-        raise _m.ToolError(_t("Aucun workflow « {} » dans le flux de l'addon ComfyUI : l'utilisateur doit en coller un, ou revenir à la version livrée (Extensions > ComfyUI > Flux…).").format(cle))
+        raise _m.ToolError(
+            _t(
+                "Aucun workflow « {} » dans le flux de l'addon ComfyUI : l'utilisateur doit en coller un, ou revenir à la version livrée (Extensions > ComfyUI > Flux…)."
+            ).format(cle)
+        )
     v = parameters(args, f, cle)
     if modele:
         v["modele"] = modele
@@ -553,21 +751,39 @@ def generate_tool(args, ctx):
     complet = fill_workflow(wf, v)
     restantes = remaining_markers(complet)
     if restantes:
-        raise _m.ToolError(_t("Le workflow contient des marques que Lutin ne sait pas remplir : {}.").format(", ".join(sorted("{" + x + "}" for x in restantes))))
-    detail = _t("Description : {}\nTaille : {}×{} · modèle : {}").format(v["prompt"][:300], v["largeur"], v["hauteur"], v["modele"] or _t("(celui du workflow)"))
-    auto = bool(ctx.get("auto_commandes"))          # générer lance ComfyUI et prend la carte graphique : la case « Commandes automatiques » vaut aussi pour cela
-    if not ctx["accord"](_t("Générer {} avec ComfyUI").format({"image": _t("une image"), "video": _t("une vidéo"), "son": _t("un son")}[type_]), detail, "", auto=auto):
+        raise _m.ToolError(
+            _t("Le workflow contient des marques que Lutin ne sait pas remplir : {}.").format(
+                ", ".join(sorted("{" + x + "}" for x in restantes))
+            )
+        )
+    detail = _t("Description : {}\nTaille : {}×{} · modèle : {}").format(
+        v["prompt"][:300], v["largeur"], v["hauteur"], v["modele"] or _t("(celui du workflow)")
+    )
+    auto = bool(
+        ctx.get("auto_commandes")
+    )  # générer lance ComfyUI et prend la carte graphique : la case « Commandes automatiques » vaut aussi pour cela
+    if not ctx["accord"](
+        _t("Générer {} avec ComfyUI").format(
+            {"image": _t("une image"), "video": _t("une vidéo"), "son": _t("un son")}[type_]
+        ),
+        detail,
+        "",
+        auto=auto,
+    ):
         from . import tools
+
         return tools.refusal(ctx, _t("Refusé par l'utilisateur."))
     lance = ensure_comfyui(ctx.get("stop"))
     try:
         res = _submit_and_wait(f, v, complet, type_, ctx)
         if ignore:
-            res += _t("\nModèle utilisé : {} (réglage de l'utilisateur) ; le modèle « {} » que tu demandais n'a pas été retenu car l'utilisateur ne l'a pas nommé.").format(modele, ignore)
+            res += _t(
+                "\nModèle utilisé : {} (réglage de l'utilisateur) ; le modèle « {} » que tu demandais n'a pas été retenu car l'utilisateur ne l'a pas nommé."
+            ).format(modele, ignore)
         return res
     finally:
         if lance and addons.settings(IDENT).get("fermer_apres", "oui") != "non":
-            stop_comfyui()                                                      # ComfyUI rend la mémoire : le modèle de langage la retrouve à la prochaine question
+            stop_comfyui()  # ComfyUI rend la mémoire : le modèle de langage la retrouve à la prochaine question
 
 
 def _join(fichiers, ctx):
@@ -579,7 +795,11 @@ def _join(fichiers, ctx):
     for f_ in fichiers[:8]:
         try:
             p = (sortie / f_).resolve()
-            if sortie in p.parents and p.is_file() and p.suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp", ".gif"):
+            if (
+                sortie in p.parents
+                and p.is_file()
+                and p.suffix.lower() not in (".png", ".jpg", ".jpeg", ".webp", ".gif")
+            ):
                 ctx.setdefault("fichiers_joints", []).append(str(p))
         except OSError:
             continue
@@ -602,7 +822,11 @@ def detail_error(corps):
     for noeud, info in list((d.get("node_errors") or {}).items())[:8]:
         if not isinstance(info, dict):
             continue
-        erreurs = "; ".join(" ".join(str(x) for x in (x_.get("message"), x_.get("details")) if x) for x_ in (info.get("errors") or [])[:3] if isinstance(x_, dict))
+        erreurs = "; ".join(
+            " ".join(str(x) for x in (x_.get("message"), x_.get("details")) if x)
+            for x_ in (info.get("errors") or [])[:3]
+            if isinstance(x_, dict)
+        )
         lignes.append(_t("Nœud {} ({}) : {}").format(noeud, info.get("class_type", "?"), erreurs or "?"))
     return "\n".join(lignes)[:1500] or str(corps)[:600]
 
@@ -612,13 +836,19 @@ def detail_execution(messages):
     for m in reversed(messages or []):
         if isinstance(m, list) and len(m) == 2 and m[0] == "execution_error" and isinstance(m[1], dict):
             x = m[1]
-            return _t("Nœud {} ({}) : {} — {}").format(x.get("node_id", "?"), x.get("node_type", "?"), x.get("exception_type", "?"), str(x.get("exception_message", "")).strip()[:600])
+            return _t("Nœud {} ({}) : {} — {}").format(
+                x.get("node_id", "?"),
+                x.get("node_type", "?"),
+                x.get("exception_type", "?"),
+                str(x.get("exception_message", "")).strip()[:600],
+            )
     return ""
 
 
 def _show(fichiers, ctx):
     """Copie les images produites (PNG, JPEG, WebP, GIF animé) dans les images de Lutin et les attache au résultat de l'outil : la page les affiche dans la conversation. Renvoie les identifiants."""
     from . import images
+
     dossier = addons.settings(IDENT).get("dossier") or ""
     if not dossier:
         return []
@@ -632,7 +862,7 @@ def _show(fichiers, ctx):
                 ids.append(ident)
                 ctx.setdefault("medias_fichiers", {})[ident] = str(p)
         except (OSError, ValueError):
-            continue                                                       # trop grosse, illisible : le chemin reste dans le résultat
+            continue  # trop grosse, illisible : le chemin reste dans le résultat
     if ids:
         ctx.setdefault("medias", []).extend(ids)
     return ids
@@ -641,12 +871,14 @@ def _show(fichiers, ctx):
 def _submit_and_wait(f, v, complet, type_, ctx):
     try:
         if _m.settings().get("liberer_si_comfy", True):
-            _m.free_vram()                                                      # le modèle de langage cède la carte graphique à ComfyUI
+            _m.free_vram()  # le modèle de langage cède la carte graphique à ComfyUI
     except Exception as erreur:  # noqa: BLE001  (ne pas échouer pour ça)
-        _m.log_event("ComfyUI : libération de la carte impossible ({!r}).".format(erreur))
+        _m.log_event(f"ComfyUI : libération de la carte impossible ({erreur!r}).")
     r = addons.call(IDENT, "soumettre", {"workflow": complet}, delai=30)
     if not r["ok"]:
-        return _t("ComfyUI a refusé le travail :\n{}").format(detail_error(r.get("corps")) if r.get("corps") else r["erreur"])
+        return _t("ComfyUI a refusé le travail :\n{}").format(
+            detail_error(r.get("corps")) if r.get("corps") else r["erreur"]
+        )
     ident = (r["extrait"] or {}).get("id")
     if not ident:
         return _t("ComfyUI n'a pas donné d'identifiant de travail.")
@@ -663,7 +895,9 @@ def _submit_and_wait(f, v, complet, type_, ctx):
             statut = (entree.get("status") or {}).get("status_str")
             if statut == "error":
                 brut = (entree.get("status") or {}).get("messages", [])
-                return _t("ComfyUI a échoué : {}").format(detail_execution(brut) or json.dumps(brut[-2:], ensure_ascii=False)[:400])
+                return _t("ComfyUI a échoué : {}").format(
+                    detail_execution(brut) or json.dumps(brut[-2:], ensure_ascii=False)[:400]
+                )
             fichiers = []
             for sortie in (entree.get("outputs") or {}).values():
                 for genre in ("images", "gifs", "videos", "audio"):
@@ -675,8 +909,15 @@ def _submit_and_wait(f, v, complet, type_, ctx):
                 chemins = [str(Path(dossier) / "output" / f_) if dossier else "output/" + f_ for f_ in fichiers]
                 montrees = _show(fichiers, ctx)
                 _join(fichiers, ctx)
-                return _t("Terminé ({} fichier(s)) :\n{}\nGraine : {}.").format(len(fichiers), "\n".join(chemins) or _t("(ComfyUI n'a rien enregistré)"), v["graine"]) + (
-                    _t("\nL'image est affichée à l'utilisateur dans la conversation : ne la montre pas toi-même et ne répète pas son chemin.") if montrees else "")
+                return _t("Terminé ({} fichier(s)) :\n{}\nGraine : {}.").format(
+                    len(fichiers), "\n".join(chemins) or _t("(ComfyUI n'a rien enregistré)"), v["graine"]
+                ) + (
+                    _t(
+                        "\nL'image est affichée à l'utilisateur dans la conversation : ne la montre pas toi-même et ne répète pas son chemin."
+                    )
+                    if montrees
+                    else ""
+                )
         time.sleep(2)
     return _t("ComfyUI n'a pas fini dans le délai ({} s) : le travail continue peut-être de son côté.").format(delai)
 
@@ -684,7 +925,7 @@ def _submit_and_wait(f, v, complet, type_, ctx):
 # --------------------------------------------------------------------------- télécharger un modèle
 def download_host_allowed(hote):
     hote = (hote or "").lower()
-    if _net_guard.local_test_mode() and hote in ("127.0.0.1", "localhost"):          # pour les tests seulement
+    if _net_guard.local_test_mode() and hote in ("127.0.0.1", "localhost"):  # pour les tests seulement
         return True
     return any(hote == h or hote.endswith("." + h) for h in HOSTS_DOWNLOAD)
 
@@ -710,7 +951,11 @@ class _CheckedRedirect(urllib.request.HTTPRedirectHandler):
         p = urllib.parse.urlsplit(newurl)
         local = _net_guard.local_test_mode() and p.hostname in ("127.0.0.1", "localhost")
         if (p.scheme != "https" and not local) or not download_host_allowed(p.hostname):
-            raise addons.AddonError(_t("Le site redirige vers {} : refusé (seuls Hugging Face et Civitai sont permis).").format(p.hostname or "?"))
+            raise addons.AddonError(
+                _t("Le site redirige vers {} : refusé (seuls Hugging Face et Civitai sont permis).").format(
+                    p.hostname or "?"
+                )
+            )
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
@@ -720,22 +965,35 @@ def _download(url, destination_dossier):
         req = urllib.request.Request(url, headers={"User-Agent": "Lutin"})
         with urllib.request.build_opener(_CheckedRedirect).open(req, timeout=60) as r:
             final = urllib.parse.urlsplit(r.geturl())
-            if final.scheme != "https" and not (_net_guard.local_test_mode() and final.hostname in ("127.0.0.1", "localhost")):
+            if final.scheme != "https" and not (
+                _net_guard.local_test_mode() and final.hostname in ("127.0.0.1", "localhost")
+            ):
                 raise addons.AddonError(_t("Le site redirige vers une adresse non chiffrée : refusé."))
             if not download_host_allowed(final.hostname):
-                raise addons.AddonError(_t("Le site redirige vers {} : refusé (seuls Hugging Face et Civitai sont permis).").format(final.hostname))
+                raise addons.AddonError(
+                    _t("Le site redirige vers {} : refusé (seuls Hugging Face et Civitai sont permis).").format(
+                        final.hostname
+                    )
+                )
             if not _net_guard.local_test_mode():
                 from . import web
+
                 web.check_host_web(r.geturl())
             nom = name_of_file(r.geturl(), r.headers.get("Content-Disposition", "")) if not t["nom"] else t["nom"]
             if r.headers.get_content_type() == "text/html":
-                raise addons.AddonError(_t("Le site a renvoyé une page web, pas un fichier (le modèle demande peut-être une connexion à ton compte)."))
+                raise addons.AddonError(
+                    _t(
+                        "Le site a renvoyé une page web, pas un fichier (le modèle demande peut-être une connexion à ton compte)."
+                    )
+                )
             t["total"] = int(r.headers.get("Content-Length") or 0)
             if t["total"] > MAX_SIZE_MODEL:
-                raise addons.AddonError(_t("Fichier trop gros ({} Go au plus).").format(MAX_SIZE_MODEL // 1024 ** 3))
+                raise addons.AddonError(_t("Fichier trop gros ({} Go au plus).").format(MAX_SIZE_MODEL // 1024**3))
             Path(destination_dossier).mkdir(parents=True, exist_ok=True)
-            if shutil.disk_usage(str(destination_dossier)).free < t["total"] + 2 * 1024 ** 3:
-                raise addons.AddonError(_t("Pas assez de place sur le disque pour ce fichier ({} Go).").format(round(t["total"] / 1e9, 1)))
+            if shutil.disk_usage(str(destination_dossier)).free < t["total"] + 2 * 1024**3:
+                raise addons.AddonError(
+                    _t("Pas assez de place sur le disque pour ce fichier ({} Go).").format(round(t["total"] / 1e9, 1))
+                )
             cible = Path(destination_dossier) / nom
             if cible.exists():
                 raise addons.AddonError(_t("Un fichier « {} » existe déjà : rien n'est écrasé.").format(nom))
@@ -752,9 +1010,13 @@ def _download(url, destination_dossier):
                         sortie.write(bloc)
                         t["fait"] += len(bloc)
                         if t["fait"] > MAX_SIZE_MODEL:
-                            raise addons.AddonError(_t("Fichier trop gros ({} Go au plus).").format(MAX_SIZE_MODEL // 1024 ** 3))
+                            raise addons.AddonError(
+                                _t("Fichier trop gros ({} Go au plus).").format(MAX_SIZE_MODEL // 1024**3)
+                            )
                 if t["total"] and t["fait"] != t["total"]:
-                    raise addons.AddonError(_t("Téléchargement incomplet ({} sur {} octets).").format(t["fait"], t["total"]))
+                    raise addons.AddonError(
+                        _t("Téléchargement incomplet ({} sur {} octets).").format(t["fait"], t["total"])
+                    )
                 partiel.replace(cible)
             finally:
                 partiel.unlink(missing_ok=True)
@@ -785,7 +1047,9 @@ def start_download(url, genre):
             raise addons.AddonError(_t("Un téléchargement est déjà en cours."))
         DOWNLOAD.update(etat="en cours", nom=nom, fait=0, total=0, erreur="")
         DOWNLOAD["arret"].clear()
-    threading.Thread(target=_download, args=(url, Path(dossier) / "models" / genre), daemon=True, name="comfy-telechargement").start()
+    threading.Thread(
+        target=_download, args=(url, Path(dossier) / "models" / genre), daemon=True, name="comfy-telechargement"
+    ).start()
 
 
 # --------------------------------------------------------------------------- panneau de la page

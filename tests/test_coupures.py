@@ -1,4 +1,5 @@
 """Rien n'est coupé en silence : CONTEXTE.md et MEMOIRE.md trop longs, anciens résultats d'outils raccourcis, erreurs de contexte reconnues précisément."""
+
 import os
 import tempfile
 import unittest
@@ -7,7 +8,12 @@ from pathlib import Path
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-coupures-"))
-for cle, valeur in {"LUTIN_RACINE": str(_TEMP / "projet"), "LUTIN_DONNEES": str(_TEMP / "donnees"), "LUTIN_MEMOIRE": str(_TEMP / "memoire"), "LUTIN_SANS_DEMARRAGE": "1"}.items():
+for cle, valeur in {
+    "LUTIN_RACINE": str(_TEMP / "projet"),
+    "LUTIN_DONNEES": str(_TEMP / "donnees"),
+    "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
+    "LUTIN_SANS_DEMARRAGE": "1",
+}.items():
     os.environ.setdefault(cle, valeur)
 (_TEMP / "projet").mkdir(exist_ok=True)
 
@@ -34,7 +40,12 @@ class Coupures(unittest.TestCase):
         self.assertEqual(A.CUTS, {}, "la mention disparaît quand le fichier tient de nouveau")
 
     def test_memoire_longue_dit_ce_qui_n_est_pas_relu_sans_depasser_le_budget(self):
-        long = "# Mémoire\n\n## Décisions\n- FIXE\n" + A.NOTES_MARKER + "\n" + "".join("- note %03d %s\n" % (i, "x" * 60) for i in range(200))
+        long = (
+            "# Mémoire\n\n## Décisions\n- FIXE\n"
+            + A.NOTES_MARKER
+            + "\n"
+            + "".join("- note %03d %s\n" % (i, "x" * 60) for i in range(200))
+        )
         lu = A.memory_text(long)
         self.assertLessEqual(len(lu), 6000)
         self.assertIn("FIXE", lu)
@@ -52,8 +63,14 @@ class Coupures(unittest.TestCase):
     def test_les_anciens_resultats_d_outils_raccourcis_sont_comptes(self):
         msgs = [{"role": "system", "content": "s"}, {"role": "user", "content": "lis tout"}]
         for i in range(6):
-            msgs += [{"role": "assistant", "content": "", "tool_calls": [{"function": {"name": "lire", "arguments": {"chemin": "f%d" % i}}}]},
-                     {"role": "tool", "tool_name": "lire", "content": ("page %d " % i) * 400}]
+            msgs += [
+                {
+                    "role": "assistant",
+                    "content": "",
+                    "tool_calls": [{"function": {"name": "lire", "arguments": {"chemin": "f%d" % i}}}],
+                },
+                {"role": "tool", "tool_name": "lire", "content": ("page %d " % i) * 400},
+            ]
         rapport = {}
         sortie = agent.adjust_context(msgs, 3000, 1.0, [], rapport)
         self.assertGreater(rapport["raccourcis"] + rapport["retires"] + rapport["tronques"], 0, "il a fallu réduire")
@@ -81,9 +98,21 @@ class Coupures(unittest.TestCase):
         self.assertFalse(agent.RE_REPETITION.search("the request exceeds the available context size"))
 
     def test_les_erreurs_de_contexte_sont_reconnues_par_des_expressions_precises(self):
-        for vraie in ("the request exceeds the available context size", "prompt is too long: 9000 tokens", "no query found for input", "input is too large for n_ctx", "maximum context length is 4096"):
+        for vraie in (
+            "the request exceeds the available context size",
+            "prompt is too long: 9000 tokens",
+            "no query found for input",
+            "input is too large for n_ctx",
+            "maximum context length is 4096",
+        ):
             self.assertTrue(agent.RE_CONTEXT.search(vraie), vraie)
-        for fausse in ("Unable to generate parser for this template", "unknown option prompt_format", "model prompt template invalid", "context deadline exceeded while loading", "invalid value for parameter"):
+        for fausse in (
+            "Unable to generate parser for this template",
+            "unknown option prompt_format",
+            "model prompt template invalid",
+            "context deadline exceeded while loading",
+            "invalid value for parameter",
+        ):
             self.assertFalse(agent.RE_CONTEXT.search(fausse), fausse)
 
 

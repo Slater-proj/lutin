@@ -28,7 +28,9 @@ class Ecoute(unittest.TestCase):
         self.assertEqual(s.address_listening(LAN, "192.168.1.5"), "192.168.1.5")
 
     def test_proxy_local_reste_sur_127_proxy_distant_sur_le_reseau(self):
-        self.assertEqual(s.address_listening(Security(niveau=s.PROXY, proxy_ips=["127.0.0.1"]), "192.168.1.5"), "127.0.0.1")
+        self.assertEqual(
+            s.address_listening(Security(niveau=s.PROXY, proxy_ips=["127.0.0.1"]), "192.168.1.5"), "127.0.0.1"
+        )
         self.assertEqual(s.address_listening(PROXY, "192.168.1.5"), "192.168.1.5")
 
 
@@ -40,8 +42,18 @@ class Validation(unittest.TestCase):
 
     def test_proxy_exige_url_https_et_adresse_du_proxy(self):
         self.assertTrue(Security(niveau=s.PROXY).valider())
-        self.assertTrue(any("https" in p for p in Security(niveau=s.PROXY, url_publique="http://x.fr", proxy_ips=["1.2.3.4"]).valider()))
-        self.assertTrue(any("invalide" in p for p in Security(niveau=s.PROXY, url_publique="https://x.fr", proxy_ips=["pas-une-ip"]).valider()))
+        self.assertTrue(
+            any(
+                "https" in p
+                for p in Security(niveau=s.PROXY, url_publique="http://x.fr", proxy_ips=["1.2.3.4"]).valider()
+            )
+        )
+        self.assertTrue(
+            any(
+                "invalide" in p
+                for p in Security(niveau=s.PROXY, url_publique="https://x.fr", proxy_ips=["pas-une-ip"]).valider()
+            )
+        )
 
     def test_niveau_ou_port_inconnu(self):
         self.assertTrue(Security(niveau="ouvert").valider())
@@ -73,7 +85,9 @@ class HoteEtOrigine(unittest.TestCase):
         self.assertTrue(s.allowed_origin(sec, "http://127.0.0.1:8777", "127.0.0.1:8777"))
         self.assertFalse(s.allowed_origin(sec, "http://evil.com", "127.0.0.1:8777"))
         self.assertFalse(s.allowed_origin(sec, "null", "127.0.0.1:8777"))
-        self.assertFalse(s.allowed_origin(sec, "http://localhost:8777", "127.0.0.1:8777"), "autre nom que celui de la requête")
+        self.assertFalse(
+            s.allowed_origin(sec, "http://localhost:8777", "127.0.0.1:8777"), "autre nom que celui de la requête"
+        )
 
 
 class Proxy(unittest.TestCase):
@@ -84,7 +98,9 @@ class Proxy(unittest.TestCase):
         self.assertIsNone(s.identity_proxy(PROXY, "192.168.1.99", en_tetes), "en-tête falsifié par un autre appareil")
         self.assertIsNone(s.identity_proxy(PROXY, "8.8.8.8", en_tetes))
         self.assertIsNone(s.identity_proxy(PROXY, "pas-une-ip", en_tetes))
-        self.assertIsNone(s.identity_proxy(LAN, "192.168.1.10", en_tetes), "hors niveau proxy l'en-tête n'a aucune valeur")
+        self.assertIsNone(
+            s.identity_proxy(LAN, "192.168.1.10", en_tetes), "hors niveau proxy l'en-tête n'a aucune valeur"
+        )
         self.assertIsNone(s.identity_proxy(PROXY, "192.168.1.10", {}))
 
     def test_acces_proxy_sans_identite_demande_une_authentification(self):
@@ -96,17 +112,26 @@ class Proxy(unittest.TestCase):
 class AdministrateursProxy(unittest.TestCase):
     def test_seul_un_administrateur_declare_identifie_par_le_proxy_de_confiance_configure(self):
         import os
+
         vrai = os.environ.get("LUTIN_ADMINS")
         try:
             os.environ.pop("LUTIN_ADMINS", None)
-            self.assertFalse(s.is_admin_proxy(PROXY, "192.168.1.10", {"Remote-User": "alice"}), "personne n'est administrateur par défaut")
+            self.assertFalse(
+                s.is_admin_proxy(PROXY, "192.168.1.10", {"Remote-User": "alice"}),
+                "personne n'est administrateur par défaut",
+            )
             os.environ["LUTIN_ADMINS"] = "Alice, bob;carol"
             self.assertEqual(s.admins(), {"alice", "bob", "carol"})
             self.assertTrue(s.is_admin_proxy(PROXY, "192.168.1.10", {"Remote-User": "ALICE"}), "à la casse près")
             self.assertFalse(s.is_admin_proxy(PROXY, "192.168.1.10", {"Remote-User": "intrus"}))
             self.assertFalse(s.is_admin_proxy(PROXY, "192.168.1.10", {}), "sans identité")
-            self.assertFalse(s.is_admin_proxy(PROXY, "203.0.113.5", {"Remote-User": "alice"}), "l'en-tête n'est cru que du proxy déclaré : n'importe qui peut l'écrire")
-            self.assertFalse(s.is_admin_proxy(LAN, "192.168.1.10", {"Remote-User": "alice"}), "seulement au niveau proxy")
+            self.assertFalse(
+                s.is_admin_proxy(PROXY, "203.0.113.5", {"Remote-User": "alice"}),
+                "l'en-tête n'est cru que du proxy déclaré : n'importe qui peut l'écrire",
+            )
+            self.assertFalse(
+                s.is_admin_proxy(LAN, "192.168.1.10", {"Remote-User": "alice"}), "seulement au niveau proxy"
+            )
         finally:
             if vrai is None:
                 os.environ.pop("LUTIN_ADMINS", None)
@@ -184,7 +209,10 @@ class Appairage(unittest.TestCase):
     def test_acces_reseau_par_cookie(self):
         a = Devices(horloge=self.h)
         jeton = a.appairer(a.nouveau_pin())
-        self.assertEqual(s.access_decision(LAN, a, "192.168.1.7", {"Cookie": "{}={}; autre=1".format(s.NAME_COOKIE, jeton)}), (True, "appareil"))
+        self.assertEqual(
+            s.access_decision(LAN, a, "192.168.1.7", {"Cookie": f"{s.NAME_COOKIE}={jeton}; autre=1"}),
+            (True, "appareil"),
+        )
         self.assertFalse(s.access_decision(LAN, a, "192.168.1.7", {"Cookie": s.NAME_COOKIE + "=faux"})[0])
         self.assertFalse(s.access_decision(LAN, a, "192.168.1.7", {})[0])
         self.assertTrue(s.access_decision(Security(), a, "127.0.0.1", {})[0])

@@ -12,6 +12,7 @@ Precedence: **deny > ask > allow**. Four sources, from the strongest:
 A rule names a command exactly, or a beginning followed by ` *` (`git push *`). Commands are compared after their spaces are normalised, without case on Windows.
 The automatic approval of a conversation and the read-only commands recognised by `safe_commands` stay what they are: a rule only adds to them (`allow`) or
 overrides them (`ask`, `deny`)."""
+
 import json
 import os
 import re
@@ -27,13 +28,18 @@ from .i18n import t as _t
 FILE = "approval_rules.json"
 PROJECT_FILE = Path(".lutin") / "approvals.json"
 EFFECTS = ("deny", "ask", "allow")
-_CHAINED = re.compile(r"[\x00-\x08\x0a-\x1f\x7f|&;<>`$]")          # what lets a shell run more than the command a rule names (same set as safe_commands._NEVER)
+_CHAINED = re.compile(
+    r"[\x00-\x08\x0a-\x1f\x7f|&;<>`$]"
+)  # what lets a shell run more than the command a rule names (same set as safe_commands._NEVER)
 MAX_RULES = 200
 MAX_COMMAND = 300
 
 # What no rule and no automatic approval lets through without a question. Each entry: (pattern, what it is, said to the person).
 HARDLINE = (
-    (r"\brm\s+(?=(?:-\S+\s+)*-[a-z-]*r)(?=(?:-\S+\s+)*-[a-z-]*f)", "deletes folders without asking"),          # -rf, -fr, -r -f, --recursive --force
+    (
+        r"\brm\s+(?=(?:-\S+\s+)*-[a-z-]*r)(?=(?:-\S+\s+)*-[a-z-]*f)",
+        "deletes folders without asking",
+    ),  # -rf, -fr, -r -f, --recursive --force
     (r"\b(?:del|erase)\b[^|&]*\s/[sq]\b", "deletes files in every sub-folder"),
     (r"\b(?:rd|rmdir)\b[^|&]*\s/s\b", "deletes a folder and everything in it"),
     (r"\bremove-item\b[^|;]*-recurse\b", "deletes a folder and everything in it"),
@@ -43,7 +49,10 @@ HARDLINE = (
     (r"\bdd\b[^|&]*\bof=", "writes straight to a disk or a file"),
     (r"\b(?:shutdown|reboot|halt|poweroff)\b", "stops or restarts the machine"),
     (r"\breg(?:\.exe)?\s+(?:delete|add|import)\b", "changes the Windows registry"),
-    (r"\b(?:curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod)\b[^|]*\|\s*(?:sh|bash|zsh|iex|invoke-expression|powershell|pwsh|python\d?)\b", "runs a program downloaded from the internet"),
+    (
+        r"\b(?:curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod)\b[^|]*\|\s*(?:sh|bash|zsh|iex|invoke-expression|powershell|pwsh|python\d?)\b",
+        "runs a program downloaded from the internet",
+    ),
     (r"\s-(?:e|ec|enc|encodedcommand)\s+[A-Za-z0-9+/=]{20,}", "runs a hidden (encoded) PowerShell command"),
     (r"\bgit\s+push\b[^|&]*(?:--force\b|--force-with-lease\b|\s-f\b)", "overwrites the history of a remote repository"),
     (r"\bgit\s+(?:reset\s+--hard|clean\s+-[a-z]*f)", "throws away work that is not committed"),
@@ -55,7 +64,7 @@ HARDLINE = (
 _HARDLINE = tuple((re.compile(pattern, re.I), reason) for pattern, reason in HARDLINE)
 
 _LOCK = threading.Lock()
-_CHAT = {}          # conversation id -> set of normalised commands allowed for this conversation
+_CHAT = {}  # conversation id -> set of normalised commands allowed for this conversation
 
 
 def normalise(command):
@@ -77,7 +86,12 @@ def _path():
 
 
 def _valid(rule, effects=EFFECTS):
-    return isinstance(rule, dict) and rule.get("effect") in effects and isinstance(rule.get("command"), str) and 0 < len(rule["command"]) <= MAX_COMMAND
+    return (
+        isinstance(rule, dict)
+        and rule.get("effect") in effects
+        and isinstance(rule.get("command"), str)
+        and 0 < len(rule["command"]) <= MAX_COMMAND
+    )
 
 
 def user_rules():
@@ -117,7 +131,7 @@ def decide(command, conversation="", root=None):
     for source, rules in (("yours", user_rules()), ("project", project_rules(root) if root else [])):
         for rule in rules:
             if rule["effect"] == "allow" and chained and normalise(rule["command"]).endswith(" *"):
-                continue          # `allow git *` names git, not whatever a shell would run after `&`, `;`, `|`, a redirection or a substitution
+                continue  # `allow git *` names git, not whatever a shell would run after `&`, `;`, `|`, a redirection or a substitution
             if matches(rule["command"], command):
                 found.setdefault(rule["effect"], source)
     for effect in ("deny", "ask"):
@@ -132,9 +146,17 @@ def add(effect, command):
     """A rule of the person. An `allow` for a command of the hardline list is refused: it would promise what the list forbids."""
     command = " ".join(str(command or "").split())
     if effect not in EFFECTS or not command or len(command) > MAX_COMMAND:
-        raise ValueError(_t("Règle invalide : un effet (deny, ask, allow) et une commande de {} caractères au plus.").format(MAX_COMMAND))
+        raise ValueError(
+            _t("Règle invalide : un effet (deny, ask, allow) et une commande de {} caractères au plus.").format(
+                MAX_COMMAND
+            )
+        )
     if effect == "allow" and (hardline(command) or command.strip() in ("*", "")):
-        raise ValueError(_t("Cette commande fait partie de celles qui demandent toujours ton accord : aucune règle ne peut l'autoriser d'avance."))
+        raise ValueError(
+            _t(
+                "Cette commande fait partie de celles qui demandent toujours ton accord : aucune règle ne peut l'autoriser d'avance."
+            )
+        )
     with _LOCK:
         rules = user_rules()
         for rule in rules:

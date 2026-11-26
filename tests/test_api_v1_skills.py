@@ -1,4 +1,5 @@
 """`/api/v1/skills` and `/api/v1/memory`: the sheets of your own and the two notes the model always has, on the real server of tests/test_api_v1.py (temporary folders)."""
+
 import unittest
 
 import test_api_v1 as V  # its temporary folders, its server and its callers (imported as a module: its tests do not run here)
@@ -16,14 +17,26 @@ def call(method, path, body=None, who=None):
 
 class Skills(unittest.TestCase):
     def setUp(self):
-        self.addCleanup(lambda: [call("DELETE", "/api/v1/skills/" + entry["name"]) for entry in call("GET", "/api/v1/skills")[1]["skills"]])
+        self.addCleanup(
+            lambda: [
+                call("DELETE", "/api/v1/skills/" + entry["name"])
+                for entry in call("GET", "/api/v1/skills")[1]["skills"]
+            ]
+        )
 
     def test_a_skill_is_added_listed_read_changed_and_deleted(self):
-        status, answer = call("POST", "/api/v1/skills", {"name": "my notes.md", "text": "# My notes\nÀ lire quand je parle de cuisine.\nSalt first."})
+        status, answer = call(
+            "POST",
+            "/api/v1/skills",
+            {"name": "my notes.md", "text": "# My notes\nÀ lire quand je parle de cuisine.\nSalt first."},
+        )
         self.assertEqual((status, answer["name"]), (201, "my notes.md"))
         listed = call("GET", "/api/v1/skills")[1]["skills"]
         self.assertEqual(listed, [{"name": "my notes.md", "title": "My notes", "read_when": "je parle de cuisine"}])
-        self.assertEqual(call("GET", "/api/v1/skills/my%20notes.md")[1]["text"], "# My notes\nÀ lire quand je parle de cuisine.\nSalt first.")
+        self.assertEqual(
+            call("GET", "/api/v1/skills/my%20notes.md")[1]["text"],
+            "# My notes\nÀ lire quand je parle de cuisine.\nSalt first.",
+        )
         status, answer = call("PATCH", "/api/v1/skills/my%20notes.md", {"text": "# Renamed\nPepper."})
         self.assertEqual((status, answer["text"]), (200, "# Renamed\nPepper."))
         self.assertEqual(call("GET", "/api/v1/skills")[1]["skills"][0]["title"], "Renamed")
@@ -34,7 +47,9 @@ class Skills(unittest.TestCase):
         status, answer = call("POST", "/api/v1/skills", {"name": "one.md", "text": "# Again"})
         self.assertEqual((status, answer["error"]["code"]), (409, "exists"))
         self.assertEqual(call("POST", "/api/v1/skills", {"name": "../escape.md", "text": "x"})[0], 400)
-        self.assertEqual(call("POST", "/api/v1/skills", {"name": "two", "text": "x"})[0], 400, "a skill name ends with .md")
+        self.assertEqual(
+            call("POST", "/api/v1/skills", {"name": "two", "text": "x"})[0], 400, "a skill name ends with .md"
+        )
         self.assertEqual(call("POST", "/api/v1/skills", {"name": "two.md", "text": "x" * 60001})[0], 400)
         self.assertEqual(call("POST", "/api/v1/skills", {"name": "two.md"})[1]["error"]["code"], "invalid_request")
         self.assertEqual(call("GET", "/api/v1/skills/nope.md")[0], 404)
@@ -46,8 +61,12 @@ class Skills(unittest.TestCase):
         call("POST", "/api/v1/skills", {"name": "one.md", "text": "# One"})
         self.assertEqual(call("GET", "/api/v1/skills", who=V.DEVICE)[0], 200)
         self.assertEqual(call("GET", "/api/v1/skills/one.md", who=V.DEVICE)[0], 200)
-        for method, path, body in (("POST", "/api/v1/skills", {"name": "two.md", "text": "x"}), ("PATCH", "/api/v1/skills/one.md", {"text": "x"}), ("DELETE", "/api/v1/skills/one.md", None),
-                                   ("PATCH", "/api/v1/memory", {"memory": "x"})):
+        for method, path, body in (
+            ("POST", "/api/v1/skills", {"name": "two.md", "text": "x"}),
+            ("PATCH", "/api/v1/skills/one.md", {"text": "x"}),
+            ("DELETE", "/api/v1/skills/one.md", None),
+            ("PATCH", "/api/v1/memory", {"memory": "x"}),
+        ):
             self.assertEqual(call(method, path, body, who=V.DEVICE)[1]["error"]["code"], "configurator", path)
 
 

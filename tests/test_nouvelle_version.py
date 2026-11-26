@@ -1,4 +1,5 @@
 """La nouvelle version de Lutin est annoncée sans rien installer : vérification espacée, silencieuse hors ligne, ignorable, vue par la page. (faux GitHub, serveur réel sur 127.0.0.1)"""
+
 import http.client
 import json
 import os
@@ -12,8 +13,14 @@ from unittest import mock
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-version-"))
-for cle, valeur in {"LUTIN_RACINE": str(_TEMP / "projet"), "LUTIN_DONNEES": str(_TEMP / "donnees"), "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
-                    "LUTIN_SANS_DEMARRAGE": "1", "LUTIN_SANS_GARDE": "1", "OLLAMA_URL": "http://127.0.0.1:9"}.items():
+for cle, valeur in {
+    "LUTIN_RACINE": str(_TEMP / "projet"),
+    "LUTIN_DONNEES": str(_TEMP / "donnees"),
+    "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
+    "LUTIN_SANS_DEMARRAGE": "1",
+    "LUTIN_SANS_GARDE": "1",
+    "OLLAMA_URL": "http://127.0.0.1:9",
+}.items():
     os.environ.setdefault(cle, valeur)
 os.environ["LUTIN_CONFIG"] = str(_TEMP / "config" / "config.json")
 os.environ["LUTIN_VERSION_CACHE"] = str(_TEMP / "cache" / "lutin-version.json")
@@ -33,8 +40,19 @@ def faux_github(version, appels=None):
     def http(url, entetes=None, delai=10):
         if appels is not None:
             appels.append(url)
-        corps = json.dumps({"tag_name": "v" + version, "assets": [{"name": "lutin-{}-py3-none-any.whl".format(version), "browser_download_url": "https://exemple/x.whl"}]}).encode()
+        corps = json.dumps(
+            {
+                "tag_name": "v" + version,
+                "assets": [
+                    {
+                        "name": f"lutin-{version}-py3-none-any.whl",
+                        "browser_download_url": "https://exemple/x.whl",
+                    }
+                ],
+            }
+        ).encode()
         return 200, {}, corps
+
     return http
 
 
@@ -73,24 +91,39 @@ class Verification(unittest.TestCase):
         chemin = updates.version_file(DOSSIERS)
         updates.check_lutin(DOSSIERS, http=faux_github("1.2.3"))
         n = updates.new_version(chemin, "1.2.0")
-        self.assertEqual((n["version"], n["actuelle"], n["page"], n["commande"]), ("1.2.3", "1.2.0", "https://github.com/Slater-proj/lutin/releases/tag/v1.2.3", "lutin update"))
+        self.assertEqual(
+            (n["version"], n["actuelle"], n["page"], n["commande"]),
+            ("1.2.3", "1.2.0", "https://github.com/Slater-proj/lutin/releases/tag/v1.2.3", "lutin update"),
+        )
         self.assertIsNone(updates.new_version(chemin, "1.2.3"), "déjà à jour")
         self.assertIsNone(updates.new_version(chemin, "2.0.0"), "jamais de retour en arrière")
-        self.assertIsNone(updates.new_version(chemin, "1.2.3rc4+branche"), "une candidate de la même version n'est pas « en retard »")
+        self.assertIsNone(
+            updates.new_version(chemin, "1.2.3rc4+branche"), "une candidate de la même version n'est pas « en retard »"
+        )
         updates.ignore_version(chemin, "1.2.3")
         self.assertIsNone(updates.new_version(chemin, "1.2.0"))
         updates.check_lutin(DOSSIERS, http=faux_github("1.3.0"), force=True)
-        self.assertEqual(updates.new_version(chemin, "1.2.0")["version"], "1.3.0", "la version suivante est annoncée de nouveau")
+        self.assertEqual(
+            updates.new_version(chemin, "1.2.0")["version"], "1.3.0", "la version suivante est annoncée de nouveau"
+        )
 
     def test_api_bloquee_la_page_publique_donne_la_version(self):
         """Réseau d'entreprise, API de GitHub bloquée : github.com/…/releases/latest redirige vers …/tag/vX.Y.Z, c'est suffisant."""
+
         def api_bloquee(url, entetes=None, delai=10):
             if "api.github.com" in url:
                 raise OSError("API bloquée par le réseau")
-            return 200, {"x-lutin-url-finale": "https://github.com/Slater-proj/lutin/releases/tag/v0.7.0"}, b"<html></html>"
+            return (
+                200,
+                {"x-lutin-url-finale": "https://github.com/Slater-proj/lutin/releases/tag/v0.7.0"},
+                b"<html></html>",
+            )
+
         version, roue, erreur = updates.latest_release_detail(http=api_bloquee)
         self.assertEqual((version, erreur), ("0.7.0", ""))
-        self.assertEqual(roue, "https://github.com/Slater-proj/lutin/releases/download/v0.7.0/lutin-0.7.0-py3-none-any.whl")
+        self.assertEqual(
+            roue, "https://github.com/Slater-proj/lutin/releases/download/v0.7.0/lutin-0.7.0-py3-none-any.whl"
+        )
         d = updates.check_lutin(DOSSIERS, http=api_bloquee, force=True)
         self.assertEqual(d["version"], "0.7.0")
         self.assertNotIn("erreur", d)
@@ -98,6 +131,7 @@ class Verification(unittest.TestCase):
     def test_tout_bloque_la_cause_est_gardee_et_la_date_ne_bouge_pas(self):
         def panne(url, entetes=None, delai=10):
             raise OSError("SSL: CERTIFICATE_VERIFY_FAILED")
+
         version, roue, erreur = updates.latest_release_detail(http=panne)
         self.assertEqual((version, roue), (None, None))
         self.assertIn("api.github.com : SSL: CERTIFICATE_VERIFY_FAILED", erreur)
@@ -122,6 +156,7 @@ class Verification(unittest.TestCase):
 
         def refuse(url, entetes=None, delai=10):
             raise offline.OfflineError("hors ligne")
+
         for faux in (panne, refuse):
             d = updates.check_lutin(DOSSIERS, http=faux, force=True)
             self.assertNotIn("version", d)
@@ -138,11 +173,15 @@ class Serveur(unittest.TestCase):
         updates.check_lutin(DOSSIERS, http=faux_github("99.0.0"))
         n = requete("GET", "/api/v1/status")[1]["new_version"]
         self.assertEqual(n["version"], "99.0.0")
-        self.assertEqual(requete("POST", "/api/v1/lutin/ignored-version", {"version": "99.0.0"}), (200, {"new_version": None}))
+        self.assertEqual(
+            requete("POST", "/api/v1/lutin/ignored-version", {"version": "99.0.0"}), (200, {"new_version": None})
+        )
         self.assertIsNone(requete("GET", "/api/v1/status")[1]["new_version"])
 
     def test_la_page_contient_le_bandeau(self):
-        bandeaux = (Path(__file__).resolve().parent.parent / "frontend" / "src" / "components" / "LutinBanners.svelte").read_text(encoding="utf-8")
+        bandeaux = (
+            Path(__file__).resolve().parent.parent / "frontend" / "src" / "components" / "LutinBanners.svelte"
+        ).read_text(encoding="utf-8")
         self.assertIn("new_version", bandeaux)
         self.assertIn("/lutin/ignored-version", bandeaux)
 

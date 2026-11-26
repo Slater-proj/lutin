@@ -2,6 +2,7 @@
 
 A request makes the fake engine change a file (the tool « modifier », approved): the review shows it with its differences, undoing puts it back as
 it was, the model is told, and a refusal (an answer running, nothing left to undo, a wrong value) comes before any effect."""
+
 import unittest
 
 import test_api_v1_turns as U  # its callers and the fake engine of tests/test_moteur.py (imported as a module: its tests do not run here)
@@ -16,7 +17,9 @@ class Changes(unittest.TestCase):
         self.addCleanup(lambda: FILE.write_text(self.before, encoding="utf-8"))
         self.conversation = U.new_conversation()
         call = T.appel_outil("modifier", chemin="appli/moteur/code.py", ancien="return 1", nouveau="return 2")
-        status, _, events = U.turn(self.conversation, {"message": "Change it"}, [[call], [{"content": "Done."}]], approve=lambda event: True)
+        status, _, events = U.turn(
+            self.conversation, {"message": "Change it"}, [[call], [{"content": "Done."}]], approve=lambda event: True
+        )
         self.assertEqual((status, events[-1]["type"]), (200, "end"))
         self.assertIn("return 2", FILE.read_text(encoding="utf-8"), "the request changed the file")
 
@@ -24,8 +27,17 @@ class Changes(unittest.TestCase):
         status, review = api("GET", "/api/v1/conversations/%s/changes" % self.conversation)
         self.assertEqual((status, sorted(review), review["undoable"]), (200, ["files", "undoable"], True))
         entry = review["files"][0]
-        self.assertEqual((sorted(entry), entry["path"], entry["state"], entry["added"], entry["removed"], entry["changed_since"]),
-                         (["added", "binary", "changed_since", "diff", "path", "removed", "state"], "appli/moteur/code.py", "modified", 1, 1, False))
+        self.assertEqual(
+            (sorted(entry), entry["path"], entry["state"], entry["added"], entry["removed"], entry["changed_since"]),
+            (
+                ["added", "binary", "changed_since", "diff", "path", "removed", "state"],
+                "appli/moteur/code.py",
+                "modified",
+                1,
+                1,
+                False,
+            ),
+        )
         self.assertIn("+    return 2", entry["diff"])
         self.assertEqual(api("GET", "/api/v1/conversations/0123abcd/changes")[0], 404)
 
@@ -40,7 +52,10 @@ class Changes(unittest.TestCase):
         finally:
             A.ACTIVE_TURNS.pop(self.conversation, None)
         status, answer = api("POST", path, {"path": "appli/moteur/code.py"})
-        self.assertEqual((status, answer["restored"], answer["skipped"], answer["undoable"]), (200, ["appli/moteur/code.py"], [], False))
+        self.assertEqual(
+            (status, answer["restored"], answer["skipped"], answer["undoable"]),
+            (200, ["appli/moteur/code.py"], [], False),
+        )
         self.assertEqual(FILE.read_text(encoding="utf-8"), self.before, "as it was before the request")
         last = A.conv_read(self.conversation)["messages"][-1]
         self.assertIn("annulé", last["content"], "the model is told the change was undone")

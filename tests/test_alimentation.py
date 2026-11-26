@@ -1,4 +1,5 @@
 """Alimentation (D8) : paquet de réveil, états « réveil envoyé → joignable → opérationnel », extinction autorisée/annulable/journalisée, démarrage automatique."""
+
 import os
 import socket
 import tempfile
@@ -12,8 +13,13 @@ from unittest import mock
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-alim-"))
-for cle, valeur in {"LUTIN_RACINE": str(_TEMP / "projet"), "LUTIN_DONNEES": str(_TEMP / "donnees"), "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
-                    "LUTIN_SANS_DEMARRAGE": "1", "LUTIN_SANS_GARDE": "1"}.items():
+for cle, valeur in {
+    "LUTIN_RACINE": str(_TEMP / "projet"),
+    "LUTIN_DONNEES": str(_TEMP / "donnees"),
+    "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
+    "LUTIN_SANS_DEMARRAGE": "1",
+    "LUTIN_SANS_GARDE": "1",
+}.items():
     os.environ.setdefault(cle, valeur)
 for d in ("projet", "donnees", "memoire"):
     (_TEMP / d).mkdir(exist_ok=True)
@@ -57,6 +63,7 @@ class Reveil(unittest.TestCase):
 
             def close(self):
                 pass
+
         r = power.send_wake("00:1A:2B:3C:4D:5E", "192.168.1.20", socket_factory=Faux, locales=[])
         self.assertEqual(len(r), 4)
         self.assertIn((102, ("192.168.1.255", 9)), envoyes)
@@ -81,6 +88,7 @@ class Reveil(unittest.TestCase):
 
             def close(self):
                 pass
+
         power.send_wake("00:1A:2B:3C:4D:5E", "192.168.1.20", socket_factory=Faux, locales=["10.8.0.2", "192.168.1.59"])
         self.assertEqual(liees, ["10.8.0.2", "192.168.1.59"])
         self.assertIn(("10.8.0.2", ("10.8.0.255", 9)), envoyes)
@@ -111,7 +119,13 @@ class Extinction(unittest.TestCase):
 
     def test_extinction_apres_le_delai_et_journalisee(self):
         appels, journal = [], []
-        power.schedule_shutdown("Petit PC", lanceur=lambda cmd, **k: appels.append(cmd), delai=0.05, systeme_actuel="linux", journaliser=journal.append)
+        power.schedule_shutdown(
+            "Petit PC",
+            lanceur=lambda cmd, **k: appels.append(cmd),
+            delai=0.05,
+            systeme_actuel="linux",
+            journaliser=journal.append,
+        )
         time.sleep(0.4)
         self.assertEqual(appels, [["systemctl", "poweroff"]])
         self.assertTrue(any("demandée par Petit PC" in j for j in journal))
@@ -119,7 +133,13 @@ class Extinction(unittest.TestCase):
 
     def test_annuler_avant_le_delai(self):
         appels, journal = [], []
-        power.schedule_shutdown("Petit PC", lanceur=lambda cmd, **k: appels.append(cmd), delai=0.5, systeme_actuel="windows", journaliser=journal.append)
+        power.schedule_shutdown(
+            "Petit PC",
+            lanceur=lambda cmd, **k: appels.append(cmd),
+            delai=0.5,
+            systeme_actuel="windows",
+            journaliser=journal.append,
+        )
         self.assertIsNotNone(power.pending_shutdown())
         self.assertTrue(power.cancel_shutdown(journal.append))
         time.sleep(0.8)
@@ -145,6 +165,7 @@ class DemarrageAuto(unittest.TestCase):
 
             class R:
                 returncode, stdout, stderr = self.code, b"", b""
+
             return R()
 
     def test_linux_ecrit_une_unite_utilisateur(self):
@@ -178,10 +199,15 @@ class DemarrageAuto(unittest.TestCase):
 
     def test_windows_s_inscrit_a_l_ouverture_de_session_sans_tache_planifiee(self):
         lanceur, registre = self.Lanceur(code=1), self.Registre()
-        e = power.install_startup(lanceur, "windows", commande=["C:\\Python\\python.exe", "-m", "lutin", "serve"], registre=registre)
+        e = power.install_startup(
+            lanceur, "windows", commande=["C:\\Python\\python.exe", "-m", "lutin", "serve"], registre=registre
+        )
         self.assertIn("-m lutin serve", registre.valeurs["Lutin"])
         self.assertTrue(e["installe"])
-        self.assertFalse(any(c[:2] == ["schtasks", "/Create"] for c in lanceur.appels), "une tâche planifiée à l'ouverture de session demande les droits d'administrateur : Windows la refuse")
+        self.assertFalse(
+            any(c[:2] == ["schtasks", "/Create"] for c in lanceur.appels),
+            "une tâche planifiée à l'ouverture de session demande les droits d'administrateur : Windows la refuse",
+        )
 
     def test_windows_demarre_avec_l_icone_pres_de_l_horloge_sans_ouvrir_le_navigateur(self):
         """Au démarrage de session, c'est « zone » qui est lancé (serveur + icône) : « serve » seul tournait sans aucune icône."""
@@ -220,10 +246,16 @@ class AvecDeuxServeurs(tm.Base):
         self.assertEqual(r["etat"], "reveil_envoye")
         self.assertIn("Réveil envoyé", r["detail"])
         # la machine démarre : son Lutin répond de nouveau
-        self.srv = ThreadingHTTPServer(("127.0.0.1", self.port), __import__("lutin.server", fromlist=["Handler"]).Handler)
+        self.srv = ThreadingHTTPServer(
+            ("127.0.0.1", self.port), __import__("lutin.server", fromlist=["Handler"]).Handler
+        )
         threading.Thread(target=self.srv.serve_forever, daemon=True).start()
         self.assertEqual(machines.probe(mm, "m1", force=True)["etat"], "operationnel")
-        self.assertIn(m["id"], machines.WAKING, "elle vient de répondre : le réveil n'est fini que quand elle répond sans interruption")
+        self.assertIn(
+            m["id"],
+            machines.WAKING,
+            "elle vient de répondre : le réveil n'est fini que quand elle répond sans interruption",
+        )
         machines.ANSWERED[m["id"]] -= machines.STABLE_ANSWER_S + 1
         self.assertEqual(machines.probe(mm, "m1", force=True)["etat"], "operationnel")
         self.assertNotIn(m["id"], machines.WAKING, "le réveil est terminé")
@@ -238,7 +270,7 @@ class AvecDeuxServeurs(tm.Base):
 
     def test_reveiller_sans_adresse_mac_dit_quoi_faire(self):
         m = self.jumeler()
-        machines.set_mac(m["id"], "")          # l'adresse reçue du nœud a été effacée à la main
+        machines.set_mac(m["id"], "")  # l'adresse reçue du nœud a été effacée à la main
         with self.assertRaises(ValueError) as e:
             machines.wake(m["id"])
         self.assertIn("adresse MAC", str(e.exception))
@@ -253,8 +285,10 @@ class AvecDeuxServeurs(tm.Base):
         m = self.jumeler()
         machines.node_allow_shutdown(True)
         appels = []
-        with mock.patch.object(power, "SHUTDOWN_COMMANDS", {"linux": ["echo"], "windows": ["echo"], "macos": ["echo"]}), \
-                mock.patch.object(power.subprocess, "run", lambda cmd, **k: appels.append(cmd)):
+        with (
+            mock.patch.object(power, "SHUTDOWN_COMMANDS", {"linux": ["echo"], "windows": ["echo"], "macos": ["echo"]}),
+            mock.patch.object(power.subprocess, "run", lambda cmd, **k: appels.append(cmd)),
+        ):
             rep = machines.shut_down(m["id"])
             self.assertEqual(rep["dans_s"], power.SHUTDOWN_DELAY_S)
             self.assertIsNotNone(machines.node_view()["extinction_en_attente"])

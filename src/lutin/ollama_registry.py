@@ -3,6 +3,7 @@
 Le registre d'Ollama parle le protocole des registres de conteneurs : un petit « manifeste » liste les morceaux d'un modèle, et chaque morceau se télécharge par son empreinte (adresse publique, sans compte).
 Le morceau « modèle » est un fichier GGUF. On range tout dans la même disposition qu'Ollama (`manifests/registry.ollama.ai/…` et `blobs/sha256-…`), ce qui permet de relire le résultat avec ollama_shared_models.py
 (et, le cas échéant, de le donner à Ollama lui-même). Chaque morceau est vérifié par son empreinte SHA-256 ; un téléchargement interrompu reprend où il s'est arrêté. Rien n'est installé sans clic."""
+
 import hashlib
 import json
 import re
@@ -34,7 +35,9 @@ def decompose(modele):
 def read_manifest(modele, http=updates.http_get):
     espace, nom, tag = decompose(modele)
     try:
-        statut, _, corps = http(URL.format(espace=espace, nom=nom, genre="manifests", reference=tag), {"Accept": ACCEPT}, 20)
+        statut, _, corps = http(
+            URL.format(espace=espace, nom=nom, genre="manifests", reference=tag), {"Accept": ACCEPT}, 20
+        )
     except OSError as e:
         raise RegistryError(_t("Le registre d'Ollama ne répond pas : {}").format(e))
     if statut == 404:
@@ -61,7 +64,9 @@ def _file_digest(f):
 def _chunks(manifeste):
     """[(empreinte hexadécimale, taille, type)] de tous les morceaux, dans l'ordre : configuration, puis couches."""
     sortie = []
-    for c in ([manifeste.get("config")] if isinstance(manifeste.get("config"), dict) else []) + [c for c in manifeste["layers"] if isinstance(c, dict)]:
+    for c in ([manifeste.get("config")] if isinstance(manifeste.get("config"), dict) else []) + [
+        c for c in manifeste["layers"] if isinstance(c, dict)
+    ]:
         m = RE_DIGEST.match(str(c.get("digest") or ""))
         if m:
             sortie.append((m.group(1), int(c.get("size") or 0), str(c.get("mediaType") or "")))
@@ -87,19 +92,27 @@ def download(modele, dossier, progression=None, http=updates.http_get, recuperer
             continue
         base = deja
         try:
-            recuperer(URL.format(espace=espace, nom=nom, genre="blobs", reference="sha256:" + hexa), destination,
-                      (lambda texte, fait, tot, b=base: progression(modele, b + fait, total)) if progression else None, taille_min=1)
+            recuperer(
+                URL.format(espace=espace, nom=nom, genre="blobs", reference="sha256:" + hexa),
+                destination,
+                (lambda texte, fait, tot, b=base: progression(modele, b + fait, total)) if progression else None,
+                taille_min=1,
+            )
         except ollama_client.OllamaError as e:
             raise RegistryError(str(e))
         if _file_digest(destination) != hexa:
             destination.unlink(missing_ok=True)
-            raise RegistryError(_t("Un morceau du modèle est corrompu (empreinte différente) : il a été supprimé, relance le téléchargement."))
+            raise RegistryError(
+                _t(
+                    "Un morceau du modèle est corrompu (empreinte différente) : il a été supprimé, relance le téléchargement."
+                )
+            )
         deja += taille
     manif = dossier / "manifests" / HOST / espace / nom / tag
     manif.parent.mkdir(parents=True, exist_ok=True)
     tmp = manif.with_name(manif.name + ".tmp")
     tmp.write_bytes(brut)
-    tmp.replace(manif)          # le manifeste en dernier : un modèle n'existe pour les autres qu'une fois entier
+    tmp.replace(manif)  # le manifeste en dernier : un modèle n'existe pour les autres qu'une fois entier
     return dossier
 
 
@@ -129,7 +142,7 @@ def remove(modele, dossier):
             f.unlink()
         except OSError:
             pass
-    for d in (manif.parent, manif.parent.parent):          # les dossiers devenus vides
+    for d in (manif.parent, manif.parent.parent):  # les dossiers devenus vides
         try:
             d.rmdir()
         except OSError:

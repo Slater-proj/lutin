@@ -1,4 +1,5 @@
 """Au niveau « réseau », le serveur est joignable AUSSI depuis sa propre machine (127.0.0.1) : sinon ni l'icône de la zone de notification, ni `lutin pin`, ni `lutin chat` ne le trouvent."""
+
 import http.client
 import os
 import socket
@@ -9,8 +10,14 @@ from pathlib import Path
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-ecoute-"))
-for cle, valeur in {"LUTIN_RACINE": str(_TEMP / "projet"), "LUTIN_DONNEES": str(_TEMP / "donnees"), "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
-                    "LUTIN_SANS_DEMARRAGE": "1", "LUTIN_SANS_GARDE": "1", "OLLAMA_URL": "http://127.0.0.1:9"}.items():
+for cle, valeur in {
+    "LUTIN_RACINE": str(_TEMP / "projet"),
+    "LUTIN_DONNEES": str(_TEMP / "donnees"),
+    "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
+    "LUTIN_SANS_DEMARRAGE": "1",
+    "LUTIN_SANS_GARDE": "1",
+    "OLLAMA_URL": "http://127.0.0.1:9",
+}.items():
     os.environ.setdefault(cle, valeur)
 for d in ("projet", "donnees", "memoire"):
     (_TEMP / d).mkdir(exist_ok=True)
@@ -50,7 +57,9 @@ class EcouteLocale(unittest.TestCase):
         with socket.socket() as occupe:
             occupe.bind(("127.0.0.1", A.PORT))
             occupe.listen(1)
-            self.assertIsNone(A.also_listen_locally("127.0.0.2"), "pas d'exception : le serveur principal ne doit pas tomber pour ça")
+            self.assertIsNone(
+                A.also_listen_locally("127.0.0.2"), "pas d'exception : le serveur principal ne doit pas tomber pour ça"
+            )
 
 
 class CetteMachine(unittest.TestCase):
@@ -82,10 +91,17 @@ class CetteMachine(unittest.TestCase):
 
     def test_sur_cette_machine_avec_l_adresse_reseau_comme_nom_d_hote(self):
         self.assertTrue(self.handler("192.168.1.131", host="192.168.1.131:8777")._sur_cette_machine())
-        self.assertFalse(self.handler("192.168.1.50", host="192.168.1.131:8777")._sur_cette_machine(), "un autre appareil du réseau n'est jamais « cette machine »")
+        self.assertFalse(
+            self.handler("192.168.1.50", host="192.168.1.131:8777")._sur_cette_machine(),
+            "un autre appareil du réseau n'est jamais « cette machine »",
+        )
 
     def test_derriere_un_relais_ce_n_est_plus_cette_machine(self):
-        self.assertFalse(self.handler("192.168.1.131", host="192.168.1.131:8777", **{"X-Forwarded-For": "8.8.8.8"})._sur_cette_machine())
+        self.assertFalse(
+            self.handler(
+                "192.168.1.131", host="192.168.1.131:8777", **{"X-Forwarded-For": "8.8.8.8"}
+            )._sur_cette_machine()
+        )
 
 
 if __name__ == "__main__":

@@ -1,4 +1,5 @@
 """Notifications : canaux Gotify / ntfy / Telegram / webhook, secrets jamais renvoyés, envoi sans suivre de redirection, erreurs lisibles ; tout avec de faux serveurs."""
+
 import json
 import os
 import tempfile
@@ -10,7 +11,12 @@ from unittest import mock
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-notif-"))
-for cle, valeur in {"LUTIN_RACINE": str(_TEMP / "projet"), "LUTIN_DONNEES": str(_TEMP / "donnees"), "LUTIN_MEMOIRE": str(_TEMP / "memoire"), "LUTIN_SANS_DEMARRAGE": "1"}.items():
+for cle, valeur in {
+    "LUTIN_RACINE": str(_TEMP / "projet"),
+    "LUTIN_DONNEES": str(_TEMP / "donnees"),
+    "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
+    "LUTIN_SANS_DEMARRAGE": "1",
+}.items():
     os.environ.setdefault(cle, valeur)
 for d in ("projet", "donnees", "memoire"):
     (_TEMP / d).mkdir(exist_ok=True)
@@ -38,8 +44,11 @@ class Canaux(unittest.TestCase):
         self.envois = []
 
         def ouvrir(req, timeout=0):
-            self.envois.append((req.full_url, json.loads(req.data.decode("utf-8")), {k.lower(): v for k, v in req.header_items()}))
+            self.envois.append(
+                (req.full_url, json.loads(req.data.decode("utf-8")), {k.lower(): v for k, v in req.header_items()})
+            )
             return Reponse()
+
         self.ouvrir = ouvrir
 
     def test_gotify_envoie_titre_message_et_jeton_dans_l_en_tete(self):
@@ -81,9 +90,16 @@ class Canaux(unittest.TestCase):
         self.assertEqual(N.list_channels()[0]["secrets_definis"], ["jeton"])
 
     def test_validation_claire(self):
-        for type_, params in (("gotify", {"url": "ftp://x", "jeton": "a"}), ("gotify", {"url": "http://h", "jeton": ""}), ("gotify", {"url": "http://u:p@h", "jeton": "a"}),
-                              ("ntfy", {"sujet": "a b"}), ("telegram", {"chat_id": "abc", "jeton": JETON_TG}), ("telegram", {"chat_id": "1", "jeton": "pasunjeton"}),
-                              ("webhook", {"url": "https://x", "format": "xml"}), ("inconnu", {})):
+        for type_, params in (
+            ("gotify", {"url": "ftp://x", "jeton": "a"}),
+            ("gotify", {"url": "http://h", "jeton": ""}),
+            ("gotify", {"url": "http://u:p@h", "jeton": "a"}),
+            ("ntfy", {"sujet": "a b"}),
+            ("telegram", {"chat_id": "abc", "jeton": JETON_TG}),
+            ("telegram", {"chat_id": "1", "jeton": "pasunjeton"}),
+            ("webhook", {"url": "https://x", "format": "xml"}),
+            ("inconnu", {}),
+        ):
             with self.assertRaises(ValueError, msg=(type_, params)):
                 N.add("x", type_, params)
         with self.assertRaises(ValueError):
@@ -108,6 +124,7 @@ class Canaux(unittest.TestCase):
 
         def muet(req, timeout=0):
             raise urllib.error.URLError(OSError("connexion refusée"))
+
         with self.assertRaises(ValueError) as e:
             N.send(ident, "t", "m", refus)
         self.assertIn("401", str(e.exception))

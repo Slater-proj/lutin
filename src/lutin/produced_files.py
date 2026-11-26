@@ -4,6 +4,7 @@ Lutin n'ouvre jamais le fichier de lui-même. Le bouton « Ouvrir » demande au 
 qu'un double-clic. Il n'existe que depuis cette machine, et seulement pour des types de documents et de médias (jamais un programme ou un script).
 
 Un fichier n'est servi, ouvert ou supprimé que s'il est inscrit dans la conversation par un outil de Lutin ET situé dans un dossier de travail ou dans le dossier de sortie de ComfyUI."""
+
 from datetime import datetime
 import hashlib
 import json
@@ -19,9 +20,40 @@ from pathlib import Path
 from . import core as _m
 from .i18n import t as _t
 
-OPENABLE = {".pdf", ".docx", ".doc", ".odt", ".rtf", ".md", ".txt", ".csv", ".html", ".htm", ".json", ".xlsx", ".ods", ".pptx", ".odp", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg",
-             ".mp4", ".webm", ".mov", ".mkv", ".wav", ".mp3", ".flac", ".ogg", ".m4a", ".zip"}
-MAX_SIZE = 300 * 1024 * 1024          # octets servis à la page
+OPENABLE = {
+    ".pdf",
+    ".docx",
+    ".doc",
+    ".odt",
+    ".rtf",
+    ".md",
+    ".txt",
+    ".csv",
+    ".html",
+    ".htm",
+    ".json",
+    ".xlsx",
+    ".ods",
+    ".pptx",
+    ".odp",
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".gif",
+    ".webp",
+    ".svg",
+    ".mp4",
+    ".webm",
+    ".mov",
+    ".mkv",
+    ".wav",
+    ".mp3",
+    ".flac",
+    ".ogg",
+    ".m4a",
+    ".zip",
+}
+MAX_SIZE = 300 * 1024 * 1024  # octets servis à la page
 
 
 def opening_possible():
@@ -49,6 +81,7 @@ def entry(chemin):
 
 def allowed_roots():
     from . import addons, workspaces
+
     racines = []
     try:
         racines += [Path(t["chemin"]).resolve() for t in workspaces.entries(_m.read_config())]
@@ -90,7 +123,11 @@ def read(ident, fichier_id):
     _, _, e = find(ident, fichier_id)
     p = check(e)
     if p.stat().st_size > MAX_SIZE:
-        raise ValueError(_t("Fichier trop gros pour être envoyé à la page ({} Mo au plus) : ouvre-le depuis son dossier.").format(MAX_SIZE // (1024 * 1024)))
+        raise ValueError(
+            _t("Fichier trop gros pour être envoyé à la page ({} Mo au plus) : ouvre-le depuis son dossier.").format(
+                MAX_SIZE // (1024 * 1024)
+            )
+        )
     return p.read_bytes(), mimetypes.guess_type(p.name)[0] or "application/octet-stream", p.name
 
 
@@ -99,7 +136,11 @@ def open_item(ident, fichier_id):
     _, _, e = find(ident, fichier_id)
     p = check(e)
     if p.suffix.lower() not in OPENABLE:
-        raise ValueError(_t("Ce type de fichier ne s'ouvre pas d'ici (seuls les documents et les médias le permettent) : ouvre-le depuis son dossier."))
+        raise ValueError(
+            _t(
+                "Ce type de fichier ne s'ouvre pas d'ici (seuls les documents et les médias le permettent) : ouvre-le depuis son dossier."
+            )
+        )
     _launch(p)
     return {"ok": True}
 
@@ -107,7 +148,7 @@ def open_item(ident, fichier_id):
 def _launch(p):
     try:
         if sys.platform.startswith("win"):
-            os.startfile(str(p))                                                       # noqa: S606  (le geste d'un double-clic : l'application choisie par l'utilisateur)
+            os.startfile(str(p))  # noqa: S606  (le geste d'un double-clic : l'application choisie par l'utilisateur)
         elif sys.platform == "darwin":
             subprocess.Popen(["open", str(p)])
         else:
@@ -120,6 +161,7 @@ def _launch(p):
 def part_read(piece_id, nom):
     """(octets, type MIME, nom) d'une pièce jointe, pour la télécharger de nouveau sous son vrai nom."""
     from . import attachments
+
     p = attachments.path_of(piece_id)
     nom = attachments.clean_name(nom) if nom else p.name
     return p.read_bytes(), mimetypes.guess_type(nom)[0] or "application/octet-stream", nom
@@ -136,7 +178,7 @@ def remove(ident, fichier_id):
         p.unlink()
         supprime = True
     except (ValueError, OSError):
-        pass                                                                           # déjà parti, ou hors des dossiers permis : la carte est retirée, le fichier n'est pas touché
+        pass  # déjà parti, ou hors des dossiers permis : la carte est retirée, le fichier n'est pas touché
     m["fichiers_joints"] = [x for x in m["fichiers_joints"] if x.get("id") != fichier_id]
     if not m["fichiers_joints"]:
         m.pop("fichiers_joints", None)
@@ -185,6 +227,7 @@ def save(entrees, conversation):
 def _from_the_conversations():
     """Les fichiers déjà inscrits dans des conversations d'avant le registre : repris une seule fois."""
     from . import store
+
     trouves = []
     for c in store.every():
         try:
@@ -220,8 +263,20 @@ def entries():
             except OSError:
                 continue
             gardes.append(e)
-            sortie.append({"id": e["id"], "genre": e.get("genre", "fichier"), "nom": e.get("nom") or p.name, "chemin": str(p), "taille": taille, "date": e.get("date", 0),
-                           "conversation": e.get("conversation", ""), "conversation_existe": _m.conv_exists(e.get("conversation", "")) if e.get("conversation") else False})
+            sortie.append(
+                {
+                    "id": e["id"],
+                    "genre": e.get("genre", "fichier"),
+                    "nom": e.get("nom") or p.name,
+                    "chemin": str(p),
+                    "taille": taille,
+                    "date": e.get("date", 0),
+                    "conversation": e.get("conversation", ""),
+                    "conversation_existe": _m.conv_exists(e.get("conversation", ""))
+                    if e.get("conversation")
+                    else False,
+                }
+            )
         if len(gardes) != len(liste) or not _registry().get("rempli"):
             reg["liste"] = gardes
             _write_registry(reg)
@@ -233,6 +288,7 @@ def _remove_directly(e):
     check(e).unlink()
     if e.get("genre") == "image":
         from . import images
+
         if e["id"] not in images.referenced():
             try:
                 images.path_of(e["id"]).unlink()
@@ -243,6 +299,7 @@ def _remove_directly(e):
 def remove_selection(ids):
     """Supprime ces fichiers créés (du disque, et des conversations qui les montrent) et les retire du registre. Rend ce qui a été fait et ce qui n'a pas pu l'être."""
     from . import change_review
+
     voulus = set(ids)
     reg = _registry()
     cibles = [e for e in (reg.get("liste") or []) if e.get("id") in voulus]
@@ -261,14 +318,16 @@ def remove_selection(ids):
                 if conv and _m.conv_exists(conv):
                     (change_review.delete_media(conv, e["id"]) if e.get("genre") == "image" else remove(conv, e["id"]))
                     if Path(e["chemin"]).is_file():
-                        _remove_directly(e)                        # la conversation ne montrait plus ce fichier : on l'efface quand même
+                        _remove_directly(e)  # la conversation ne montrait plus ce fichier : on l'efface quand même
                 else:
                     _remove_directly(e)
             except ValueError:
-                if conv in _m.ACTIVE_TURNS:                              # une réponse a démarré entre-temps : on ne touche à rien
-                    raise ValueError(_t("Une réponse est en cours dans cette conversation : attends la fin ou arrête-la."))
+                if conv in _m.ACTIVE_TURNS:  # une réponse a démarré entre-temps : on ne touche à rien
+                    raise ValueError(
+                        _t("Une réponse est en cours dans cette conversation : attends la fin ou arrête-la.")
+                    )
                 if Path(e["chemin"]).is_file():
-                    _remove_directly(e)                            # la conversation n'a plus la carte : on supprime le fichier lui-même
+                    _remove_directly(e)  # la conversation n'a plus la carte : on supprime le fichier lui-même
             faits.append(e["id"])
             libere += taille
         except (ValueError, OSError) as erreur:
@@ -284,6 +343,7 @@ def _name_folder_conversation(titre, ident):
     """« conversations/<titre court>-<fin de l'identifiant> » : lisible, et stable même si le titre change (on retrouve le dossier par la fin de l'identifiant)."""
     import re
     import unicodedata
+
     brut = unicodedata.normalize("NFKD", str(titre or "")).encode("ascii", "ignore").decode("ascii").lower()
     slug = "-".join(re.findall(r"[a-z0-9]+", brut))[:40].strip("-") or "conversation"
     return "{}-{}".format(slug, re.sub(r"\W", "", str(ident))[-6:] or "conv")
@@ -316,14 +376,17 @@ def instruction_folder(conv):
         rel = d.relative_to(_m.ROOT).as_posix()
     except ValueError:
         return ""
-    return _t("\n\n# DOSSIER DE CETTE CONVERSATION\nRange dans « {} » ce que tu produis POUR cette conversation (documents, exports, images, audio, résultats de recherche, brouillons) : il se crée tout seul à la première écriture et évite de mélanger les conversations. "
-            "Le code et les fichiers du projet restent là où le projet les attend.").format(rel)
+    return _t(
+        "\n\n# DOSSIER DE CETTE CONVERSATION\nRange dans « {} » ce que tu produis POUR cette conversation (documents, exports, images, audio, résultats de recherche, brouillons) : il se crée tout seul à la première écriture et évite de mélanger les conversations. "
+        "Le code et les fichiers du projet restent là où le projet les attend."
+    ).format(rel)
 
 
 def folders_conversation(ident):
     """Les dossiers propres à une conversation : son dossier de travail, puis ceux où elle a créé des fichiers (cinq au plus). [{chemin, role}] ; seulement des dossiers qui existent et sont permis.
     Sert au menu « ⋯ » de la conversation : ouvrir l'endroit où elle travaille, sans chercher."""
     from . import workspaces
+
     cfg = _m.read_config()
     conv = _m.conv_read(ident)
     t = workspaces.by_id(cfg, conv["travail"]) if conv.get("travail") else None
@@ -340,10 +403,13 @@ def folders_conversation(ident):
             return
         vus.add(r)
         sortie.append({"chemin": str(r), "role": role})
+
     try:
         d = folder_of_conversation(ident, conv.get("titre", ""))
         if d.is_dir():
-            ajouter(d, "conversation")          # le dossier propre à cette conversation, s'il existe (il se crée à la première écriture)
+            ajouter(
+                d, "conversation"
+            )  # le dossier propre à cette conversation, s'il existe (il se crée à la première écriture)
     except OSError:
         pass
     if t:
@@ -358,7 +424,11 @@ def folders_conversation(ident):
 def open_folder_conversation(ident, chemin):
     """Ouvre dans l'explorateur un des dossiers de la conversation (jamais un autre chemin que ceux de dossiers_conversation)."""
     if not opening_possible():
-        raise ValueError(_t("L'ouverture d'un dossier ne marche que depuis cette machine (pas sous Docker ni sur un serveur sans écran) : copie le chemin, ou télécharge les fichiers depuis la conversation."))
+        raise ValueError(
+            _t(
+                "L'ouverture d'un dossier ne marche que depuis cette machine (pas sous Docker ni sur un serveur sans écran) : copie le chemin, ou télécharge les fichiers depuis la conversation."
+            )
+        )
     permis = {d["chemin"] for d in folders_conversation(ident)}
     if str(chemin) not in permis:
         raise ValueError(_t("Ce dossier n'est pas un dossier de cette conversation."))

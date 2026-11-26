@@ -1,4 +1,5 @@
 """Les fichiers produits pendant une conversation : carte avec Ouvrir (application choisie par le système), Télécharger et Supprimer, sans jamais sortir des dossiers permis."""
+
 import os
 import tempfile
 import unittest
@@ -8,7 +9,13 @@ from unittest import mock
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-fichiers-"))
-for cle, valeur in {"LUTIN_RACINE": str(_TEMP / "projet"), "LUTIN_DONNEES": str(_TEMP / "donnees"), "LUTIN_MEMOIRE": str(_TEMP / "memoire"), "LUTIN_SANS_DEMARRAGE": "1", "LUTIN_SANS_GARDE": "1"}.items():
+for cle, valeur in {
+    "LUTIN_RACINE": str(_TEMP / "projet"),
+    "LUTIN_DONNEES": str(_TEMP / "donnees"),
+    "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
+    "LUTIN_SANS_DEMARRAGE": "1",
+    "LUTIN_SANS_GARDE": "1",
+}.items():
     os.environ.setdefault(cle, valeur)
 (_TEMP / "projet").mkdir(exist_ok=True)
 
@@ -20,14 +27,21 @@ class Fichiers(unittest.TestCase):
     def setUp(self):
         self.ouvertures = []
         self.vrai_config = _m.read_config
-        _m.read_config = lambda: {}
+        _m.read_config = dict
 
     def tearDown(self):
         _m.read_config = self.vrai_config
 
     def conversation(self, *chemins):
         c = _m.conv_new()
-        c["messages"] = [{"role": "tool", "tool_name": "creer_document", "content": "ok", "fichiers_joints": [produced_files.entry(p) for p in chemins]}]
+        c["messages"] = [
+            {
+                "role": "tool",
+                "tool_name": "creer_document",
+                "content": "ok",
+                "fichiers_joints": [produced_files.entry(p) for p in chemins],
+            }
+        ]
         _m.conv_write(c)
         return c["id"], [produced_files.entry(p)["id"] for p in chemins]
 
@@ -41,8 +55,15 @@ class Fichiers(unittest.TestCase):
         ident, _ = self.conversation(f, dehors)
         produced_files.save([produced_files.entry(f), produced_files.entry(dehors)], ident)
         dossiers = produced_files.folders_conversation(ident)
-        self.assertEqual([d["chemin"] for d in dossiers], [str(f.parent.resolve())], "le dossier où elle a créé des fichiers ; pas celui hors des dossiers de travail")
-        with mock.patch.object(produced_files, "_launch", lambda p: self.ouvertures.append(str(p))), mock.patch.object(produced_files, "opening_possible", lambda: True):
+        self.assertEqual(
+            [d["chemin"] for d in dossiers],
+            [str(f.parent.resolve())],
+            "le dossier où elle a créé des fichiers ; pas celui hors des dossiers de travail",
+        )
+        with (
+            mock.patch.object(produced_files, "_launch", lambda p: self.ouvertures.append(str(p))),
+            mock.patch.object(produced_files, "opening_possible", lambda: True),
+        ):
             produced_files.open_folder_conversation(ident, str(f.parent.resolve()))
             with self.assertRaises(ValueError):
                 produced_files.open_folder_conversation(ident, str(dehors.parent))
@@ -65,9 +86,9 @@ class Fichiers(unittest.TestCase):
         dehors.write_bytes(b"x")
         ident, (fid,) = self.conversation(dehors)
         with self.assertRaises(ValueError):
-            produced_files.read(ident, fid)                                              # inscrit, mais hors des dossiers de travail
+            produced_files.read(ident, fid)  # inscrit, mais hors des dossiers de travail
         with self.assertRaises(ValueError):
-            produced_files.read(ident, "0123456789ab")                                    # jamais inscrit
+            produced_files.read(ident, "0123456789ab")  # jamais inscrit
         with self.assertRaises(ValueError):
             produced_files.open_item(ident, fid)
 
@@ -78,7 +99,10 @@ class Fichiers(unittest.TestCase):
         document.write_bytes(b"PK")
         programme.write_bytes(b"MZ")
         ident, (d_id, p_id) = self.conversation(document, programme)
-        with mock.patch.object(produced_files.sys, "platform", "linux"), mock.patch.object(produced_files.subprocess, "Popen", lambda cmd: self.ouvertures.append(cmd)):
+        with (
+            mock.patch.object(produced_files.sys, "platform", "linux"),
+            mock.patch.object(produced_files.subprocess, "Popen", lambda cmd: self.ouvertures.append(cmd)),
+        ):
             self.assertTrue(produced_files.open_item(ident, d_id)["ok"])
             with self.assertRaises(ValueError):
                 produced_files.open_item(ident, p_id)
@@ -107,20 +131,24 @@ class Fichiers(unittest.TestCase):
         clic) écrivaient le même fichier temporaire : le second remplacement ne le trouvait plus et l'envoi échouait. Chacun a maintenant le sien."""
         import threading
         from lutin import attachments, images
+
         png = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64 + b"deux-envois"
-        for nom, envoyer in (("image", lambda: images.save(png)), ("pièce jointe", lambda: attachments.save("# Deux envois\nidentiques".encode("utf-8"), "notes.md"))):
+        for nom, envoyer in (
+            ("image", lambda: images.save(png)),
+            ("pièce jointe", lambda: attachments.save(b"# Deux envois\nidentiques", "notes.md")),
+        ):
             with self.subTest(nom):
                 rendez_vous, vrai, erreurs, ids = threading.Barrier(2, timeout=5), Path.write_bytes, [], []
                 vrai_remplacer, un_a_la_fois = Path.replace, threading.Lock()
 
                 def remplacer(source, cible):
-                    with un_a_la_fois:                          # le premier remplacement fini avant que le second commence
+                    with un_a_la_fois:  # le premier remplacement fini avant que le second commence
                         return vrai_remplacer(source, cible)
 
                 def ecrire(chemin, donnees):
                     resultat = vrai(chemin, donnees)
                     if chemin.name.endswith(".tmp"):
-                        rendez_vous.wait()                      # les deux écrivent leur fichier temporaire avant que l'un remplace
+                        rendez_vous.wait()  # les deux écrivent leur fichier temporaire avant que l'un remplace
                     return resultat
 
                 def envoi():
@@ -128,6 +156,7 @@ class Fichiers(unittest.TestCase):
                         ids.append(envoyer())
                     except Exception as erreur:  # noqa: BLE001
                         erreurs.append(erreur)
+
                 with mock.patch.object(Path, "write_bytes", ecrire), mock.patch.object(Path, "replace", remplacer):
                     fils = [threading.Thread(target=envoi) for _ in range(2)]
                     for f in fils:
@@ -137,13 +166,18 @@ class Fichiers(unittest.TestCase):
                 self.assertEqual(erreurs, [])
                 self.assertEqual(len(ids), 2)
                 dossier = (images if nom == "image" else attachments).folder()
-                self.assertEqual([f.name for f in dossier.iterdir() if f.name.endswith(".tmp")], [], "pas de fichier temporaire laissé")
+                self.assertEqual(
+                    [f.name for f in dossier.iterdir() if f.name.endswith(".tmp")],
+                    [],
+                    "pas de fichier temporaire laissé",
+                )
 
     def test_une_piece_jointe_se_retelecharge_sous_son_vrai_nom(self):
         from lutin import attachments
-        ident, nom, _ = attachments.save("# Notes\nbonjour".encode("utf-8"), "mes notes.md")
+
+        ident, nom, _ = attachments.save(b"# Notes\nbonjour", "mes notes.md")
         octets, mime, vrai_nom = produced_files.part_read(ident, "mes notes.md")
-        self.assertEqual((octets, vrai_nom), ("# Notes\nbonjour".encode("utf-8"), "mes notes.md"))
+        self.assertEqual((octets, vrai_nom), (b"# Notes\nbonjour", "mes notes.md"))
         with self.assertRaises(ValueError):
             produced_files.part_read("../../etc/passwd", "x")
 
@@ -153,13 +187,15 @@ class Fichiers(unittest.TestCase):
         a.write_bytes(b"%PDF" + b"x" * 2000)
         b.write_bytes(b"PK" + b"y" * 500)
         ident, (a_id, b_id) = self.conversation(a, b)
-        produced_files.save([dict(produced_files.entry(a), genre="fichier"), dict(produced_files.entry(b), genre="fichier")], ident)
-        produced_files.save([dict(produced_files.entry(a), genre="fichier")], ident)                     # une seule fois chacun
+        produced_files.save(
+            [dict(produced_files.entry(a), genre="fichier"), dict(produced_files.entry(b), genre="fichier")], ident
+        )
+        produced_files.save([dict(produced_files.entry(a), genre="fichier")], ident)  # une seule fois chacun
         r = produced_files.entries()
         noms = [x["nom"] for x in r["liste"] if x["conversation"] == ident]
         self.assertEqual(sorted(noms), ["a.pdf", "b.docx"])
         self.assertGreaterEqual(r["total"], 2500)
-        b.unlink()                                                                                   # supprimé à la main : il quitte la liste tout seul
+        b.unlink()  # supprimé à la main : il quitte la liste tout seul
         self.assertEqual([x["nom"] for x in produced_files.entries()["liste"] if x["conversation"] == ident], ["a.pdf"])
         res = produced_files.remove_selection([a_id, "n-importe-quoi"])
         self.assertEqual(res["supprimes"], 1)
@@ -175,7 +211,10 @@ class Fichiers(unittest.TestCase):
         f.write_text("# x", encoding="utf-8")
         dehors = _TEMP / "intouchable.pdf"
         dehors.write_bytes(b"x")
-        produced_files.save([dict(produced_files.entry(f), genre="fichier"), dict(produced_files.entry(dehors), genre="fichier")], "deadbeef")
+        produced_files.save(
+            [dict(produced_files.entry(f), genre="fichier"), dict(produced_files.entry(dehors), genre="fichier")],
+            "deadbeef",
+        )
         ids = [produced_files.identifier(f), produced_files.identifier(dehors)]
         res = produced_files.remove_selection(ids)
         self.assertFalse(f.exists(), "conversation disparue : le fichier est supprimé quand même")
@@ -185,6 +224,7 @@ class Fichiers(unittest.TestCase):
 
     def test_ouvrir_n_est_propose_que_sur_une_machine_avec_un_bureau(self):
         import os
+
         vrai = os.environ.get("LUTIN_DOCKER")
         try:
             os.environ["LUTIN_DOCKER"] = "1"
@@ -201,7 +241,14 @@ class Fichiers(unittest.TestCase):
                 os.environ["LUTIN_DOCKER"] = vrai
 
     def test_creer_document_attache_le_fichier_au_resultat(self):
-        ctx = {"accord": lambda t, d, df, auto=False: True, "essai": False, "auto_ecriture": False, "stop": None, "tour": {"id": "t", "conversation": "abcdef01", "fichiers": {}}, "conv": {"id": "abcdef01"}}
+        ctx = {
+            "accord": lambda t, d, df, auto=False: True,
+            "essai": False,
+            "auto_ecriture": False,
+            "stop": None,
+            "tour": {"id": "t", "conversation": "abcdef01", "fichiers": {}},
+            "conv": {"id": "abcdef01"},
+        }
         change_review.call_tool("creer_document", {"chemin": "docs/rapport.pdf", "contenu": "# Rapport"}, ctx)
         change_review.call_tool("creer_document", {"chemin": "docs/rapport.md", "contenu": "# Rapport"}, ctx)
         self.assertEqual([Path(p).name for p in ctx["fichiers_joints"]], ["rapport.pdf", "rapport.md"])

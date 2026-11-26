@@ -5,6 +5,7 @@ through the real relay (`/api/noeud/relais/…`, node token, the right « lead �
 the shapes of the local routes, the stream translated into English events, a distinct status for each refusal (404 unknown, 403 « lead » not
 granted, 503 the host does not answer, 400 a wrong value, sent before anything reaches the host), and the files kept by the host. What the node
 reads of this computer (network cards, autostart, memory) is replaced."""
+
 import json
 import unittest
 import urllib.error
@@ -17,12 +18,31 @@ import quiet_node  # noqa: E402  (what a node reads of this computer, replaced)
 
 T, A, api, until = M.T, M.A, M.api, M.until
 UNKNOWN = "0" * 32
-CONVERSATION_FIELDS = ["context", "created_at", "id", "machine", "messages", "pinned", "speed", "summary", "title", "updated_at"]
-PNG = bytes.fromhex("89504e470d0a1a0a0000000d4948445200000001000000010806000000" "1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082")
+CONVERSATION_FIELDS = [
+    "context",
+    "created_at",
+    "id",
+    "machine",
+    "messages",
+    "pinned",
+    "speed",
+    "summary",
+    "title",
+    "updated_at",
+]
+PNG = bytes.fromhex(
+    "89504e470d0a1a0a0000000d4948445200000001000000010806000000"
+    "1f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082"
+)
 
 
 def raw(method, path, data, content_type="application/octet-stream", headers=None):
-    request = urllib.request.Request(T.BASE + path, method=method, data=data, headers=dict({"Content-Type": content_type, "X-Token": A.TOKEN}, **(headers or {})))
+    request = urllib.request.Request(
+        T.BASE + path,
+        method=method,
+        data=data,
+        headers=dict({"Content-Type": content_type, "X-Token": A.TOKEN}, **(headers or {})),
+    )
     try:
         with urllib.request.urlopen(request, timeout=30) as response:
             return response.status, dict(response.headers), response.read()
@@ -33,7 +53,11 @@ def raw(method, path, data, content_type="application/octet-stream", headers=Non
 def stream(path, body, scenario):
     """(status, events) of a relayed turn, or (status, error) when it is refused before the stream."""
     T.SCENARIO[:] = scenario
-    request = urllib.request.Request(T.BASE + path, data=json.dumps(body).encode("utf-8"), headers={"Content-Type": "application/json", "X-Token": A.TOKEN})
+    request = urllib.request.Request(
+        T.BASE + path,
+        data=json.dumps(body).encode("utf-8"),
+        headers={"Content-Type": "application/json", "X-Token": A.TOKEN},
+    )
     try:
         with urllib.request.urlopen(request, timeout=60) as response:
             return response.status, [json.loads(line) for line in response if line.strip()]
@@ -68,39 +92,79 @@ class RemoteConversations(unittest.TestCase):
                 A.conv_delete(self.conversation)
             except (OSError, ValueError):
                 pass
+
         self.addCleanup(restore)
 
     def test_the_conversations_of_the_host_are_listed_under_its_name(self):
         A.conv_rename(self.conversation, "Rapport du bureau")
-        listed = until(lambda: [entry for entry in api("GET", "/api/v1/machines/conversations")[1]["conversations"] if entry["id"] == self.conversation], 20)
+        listed = until(
+            lambda: [
+                entry
+                for entry in api("GET", "/api/v1/machines/conversations")[1]["conversations"]
+                if entry["id"] == self.conversation
+            ],
+            20,
+        )
         self.assertEqual(len(listed), 1, "the host lists it once « lead » is granted")
-        self.assertEqual((sorted(listed[0]), listed[0]["machine"], listed[0]["machine_name"], listed[0]["title"]),
-                         (["id", "machine", "machine_name", "message_count", "title", "updated_at"], self.host["id"], "Bureau", "Rapport du bureau"))
+        self.assertEqual(
+            (sorted(listed[0]), listed[0]["machine"], listed[0]["machine_name"], listed[0]["title"]),
+            (
+                ["id", "machine", "machine_name", "message_count", "title", "updated_at"],
+                self.host["id"],
+                "Bureau",
+                "Rapport du bureau",
+            ),
+        )
         before = A.settings().get("cluster")
         A.save_settings({"cluster": False})
         self.addCleanup(lambda: A.save_settings({"cluster": before}))
-        self.assertEqual(api("GET", "/api/v1/machines/conversations")[1]["conversations"], [], "the multi-machine mode is off")
+        self.assertEqual(
+            api("GET", "/api/v1/machines/conversations")[1]["conversations"], [], "the multi-machine mode is off"
+        )
 
     def test_a_conversation_is_read_in_the_shape_of_a_local_one(self):
         status, read = api("GET", self.base)
-        self.assertEqual((status, sorted(read), read["id"], read["machine"]), (200, CONVERSATION_FIELDS, self.conversation, self.host["id"]))
+        self.assertEqual(
+            (status, sorted(read), read["id"], read["machine"]),
+            (200, CONVERSATION_FIELDS, self.conversation, self.host["id"]),
+        )
         self.assertEqual(read["messages"], [])
 
     def test_each_refusal_has_its_status(self):
-        self.assertEqual(api("GET", "/api/v1/machines/{}/conversations/{}".format(UNKNOWN, self.conversation))[1]["error"]["code"], "not_found")
-        self.assertEqual(api("GET", "/api/v1/machines/{}/conversations/{}".format(self.host["id"], "nothere!"))[1]["error"]["code"], "not_found")
-        self.assertEqual(api("GET", "/api/v1/machines/{}/conversations/{}".format(self.host["id"], "0123abcd"))[0], 404, "the host has no such conversation")
+        self.assertEqual(
+            api("GET", f"/api/v1/machines/{UNKNOWN}/conversations/{self.conversation}")[1]["error"]["code"],
+            "not_found",
+        )
+        self.assertEqual(
+            api("GET", "/api/v1/machines/{}/conversations/{}".format(self.host["id"], "nothere!"))[1]["error"]["code"],
+            "not_found",
+        )
+        self.assertEqual(
+            api("GET", "/api/v1/machines/{}/conversations/{}".format(self.host["id"], "0123abcd"))[0],
+            404,
+            "the host has no such conversation",
+        )
         machines.node_allow_control(False)
         status, answer = api("GET", self.base)
-        self.assertEqual((status, answer["error"]["code"]), (403, "machine_refused"), "the host does not grant « lead »")
+        self.assertEqual(
+            (status, answer["error"]["code"]), (403, "machine_refused"), "the host does not grant « lead »"
+        )
         self.assertIn("conversations pilotées", answer["error"]["message"], "the host's sentence is passed on")
         machines.node_allow_control(True)
         for body in ({}, {"message": ""}, {"message": 1}, {"message": "Hi", "model": "x"}):
             self.assertEqual(stream(self.base + "/turns", body, [])[1]["error"]["code"], "invalid_request", body)
         self.assertEqual(A.conv_read(self.conversation)["messages"], [], "nothing reached the host")
         for body in ({"approved": "yes"}, {"approved": True, "remember": "always"}):
-            self.assertEqual(api("POST", "/api/v1/machines/{}/approvals/abc".format(self.host["id"]), body)[1]["error"]["code"], "invalid_request", body)
-        self.assertEqual(api("POST", self.base + "/memory-choice", {"choice": "summary"})[1]["error"]["code"], "conflict", "no question waits")
+            self.assertEqual(
+                api("POST", "/api/v1/machines/{}/approvals/abc".format(self.host["id"]), body)[1]["error"]["code"],
+                "invalid_request",
+                body,
+            )
+        self.assertEqual(
+            api("POST", self.base + "/memory-choice", {"choice": "summary"})[1]["error"]["code"],
+            "conflict",
+            "no question waits",
+        )
         machines._write_registry([dict(machines.read()[0], adresse="http://127.0.0.1:9")])
         machines.PROBES.clear()
         machines.LAST_STATE.clear()
@@ -109,7 +173,11 @@ class RemoteConversations(unittest.TestCase):
         self.assertIn("Bureau", answer["error"]["message"])
 
     def test_a_turn_runs_on_the_host_and_streams_english_events(self):
-        status, events = stream(self.base + "/turns", {"message": "Hello from here"}, [[{"content": "Hello from "}, {"content": "the host."}]])
+        status, events = stream(
+            self.base + "/turns",
+            {"message": "Hello from here"},
+            [[{"content": "Hello from "}, {"content": "the host."}]],
+        )
         self.assertEqual(status, 200, events)
         english = {name for name, _ in api_v1.EVENTS.values()}
         self.assertEqual(sorted({event["type"] for event in events} - english), [], "no event keeps its French name")
@@ -117,15 +185,21 @@ class RemoteConversations(unittest.TestCase):
         self.assertEqual("".join(event["text"] for event in events if event["type"] == "text"), "Hello from the host.")
         self.assertEqual((events[-1]["type"], events[-1]["conversation"]["id"]), ("end", self.conversation))
         stored = api("GET", self.base)[1]
-        self.assertEqual([(m["role"], m["content"]) for m in stored["messages"] if m["role"] in ("user", "assistant")],
-                         [("user", "Hello from here"), ("assistant", "Hello from the host.")], "kept by the host")
+        self.assertEqual(
+            [(m["role"], m["content"]) for m in stored["messages"] if m["role"] in ("user", "assistant")],
+            [("user", "Hello from here"), ("assistant", "Hello from the host.")],
+            "kept by the host",
+        )
         self.assertEqual(api("POST", self.base + "/stop"), (200, {"was_running": False}))
 
     def test_an_approval_of_the_host_is_answered_through_this_machine(self):
         call = T.appel_outil("modifier", chemin="appli/moteur/code.py", ancien="return 1", nouveau="return 2")
         T.SCENARIO[:] = [[call], [{"content": "Understood."}]]
-        request = urllib.request.Request(T.BASE + self.base + "/turns", data=json.dumps({"message": "Change it"}).encode("utf-8"),
-                                         headers={"Content-Type": "application/json", "X-Token": A.TOKEN})
+        request = urllib.request.Request(
+            T.BASE + self.base + "/turns",
+            data=json.dumps({"message": "Change it"}).encode("utf-8"),
+            headers={"Content-Type": "application/json", "X-Token": A.TOKEN},
+        )
         asked = []
         with urllib.request.urlopen(request, timeout=60) as response:
             for line in response:
@@ -134,14 +208,25 @@ class RemoteConversations(unittest.TestCase):
                 event = json.loads(line)
                 if event["type"] == "approval_request":
                     asked.append(event)
-                    status, answer = api("POST", "/api/v1/machines/{}/approvals/{}".format(self.host["id"], event["id"]), {"approved": False})
+                    status, answer = api(
+                        "POST",
+                        "/api/v1/machines/{}/approvals/{}".format(self.host["id"], event["id"]),
+                        {"approved": False},
+                    )
                     self.assertEqual((status, answer), (200, {"approved": False}))
         self.assertEqual(len(asked), 1)
-        self.assertEqual((T.PROJET / "appli" / "moteur" / "code.py").read_text(encoding="utf-8"), "def f():\n    return 1\n", "refused: the file is untouched")
+        self.assertEqual(
+            (T.PROJET / "appli" / "moteur" / "code.py").read_text(encoding="utf-8"),
+            "def f():\n    return 1\n",
+            "refused: the file is untouched",
+        )
 
     def test_renaming_pinning_and_deleting_happen_on_the_host(self):
         status, changed = api("PATCH", self.base, {"title": "Notes du bureau", "pinned": True})
-        self.assertEqual((status, changed["title"], changed["pinned"], sorted(changed)), (200, "Notes du bureau", True, CONVERSATION_FIELDS))
+        self.assertEqual(
+            (status, changed["title"], changed["pinned"], sorted(changed)),
+            (200, "Notes du bureau", True, CONVERSATION_FIELDS),
+        )
         self.assertEqual(A.conv_read(self.conversation)["titre"], "Notes du bureau")
         for body in ({}, {"title": ""}, {"pinned": "yes"}, {"title": "x", "colour": "red"}):
             self.assertEqual(api("PATCH", self.base, body)[1]["error"]["code"], "invalid_request", body)
@@ -156,35 +241,66 @@ class RemoteConversations(unittest.TestCase):
         status, headers, data = raw("GET", image["url"], None)
         self.assertEqual((status, data, headers.get("Content-Type")), (200, PNG, "image/png"))
         self.assertIn("sandbox", headers.get("Content-Security-Policy", ""))
-        status, _, body = raw("POST", "/api/v1/machines/{}/attachments".format(self.host["id"]), "Ligne une.\nLigne deux.\n".encode("utf-8"),
-                              headers={"X-Name": "notes%20du%20bureau.txt"})
+        status, _, body = raw(
+            "POST",
+            "/api/v1/machines/{}/attachments".format(self.host["id"]),
+            b"Ligne une.\nLigne deux.\n",
+            headers={"X-Name": "notes%20du%20bureau.txt"},
+        )
         document = json.loads(body)
-        self.assertEqual((status, sorted(document), document["name"]), (201, ["characters", "id", "name"], "notes du bureau.txt"), document)
-        status, headers, data = raw("GET", "/api/v1/machines/{}/attachments/{}?name=notes.txt".format(self.host["id"], document["id"]), None)
-        self.assertEqual((status, data), (200, "Ligne une.\nLigne deux.\n".encode("utf-8")))
+        self.assertEqual(
+            (status, sorted(document), document["name"]),
+            (201, ["characters", "id", "name"], "notes du bureau.txt"),
+            document,
+        )
+        status, headers, data = raw(
+            "GET", "/api/v1/machines/{}/attachments/{}?name=notes.txt".format(self.host["id"], document["id"]), None
+        )
+        self.assertEqual((status, data), (200, b"Ligne une.\nLigne deux.\n"))
         self.assertIn("attachment", headers.get("Content-Disposition", ""))
-        self.assertEqual(raw("GET", "/api/v1/machines/{}/images/{}".format(self.host["id"], "..%2Fsecret"), None)[0], 404)
-        status, events = stream(self.base + "/turns", {"message": "Look", "images": [image["id"]], "attachments": [{"id": document["id"], "name": document["name"]}]},
-                                [[{"content": "Seen."}]])
+        self.assertEqual(
+            raw("GET", "/api/v1/machines/{}/images/{}".format(self.host["id"], "..%2Fsecret"), None)[0], 404
+        )
+        status, events = stream(
+            self.base + "/turns",
+            {
+                "message": "Look",
+                "images": [image["id"]],
+                "attachments": [{"id": document["id"], "name": document["name"]}],
+            },
+            [[{"content": "Seen."}]],
+        )
         self.assertEqual((status, events[-1]["type"]), (200, "end"))
         sent = [m for m in A.conv_read(self.conversation)["messages"] if m["role"] == "user"][-1]
-        self.assertEqual((sent.get("images"), [piece["id"] for piece in sent.get("pieces", [])]), ([image["id"]], [document["id"]]), "the host keeps what was sent")
+        self.assertEqual(
+            (sent.get("images"), [piece["id"] for piece in sent.get("pieces", [])]),
+            ([image["id"]], [document["id"]]),
+            "the host keeps what was sent",
+        )
 
     def test_a_file_a_tool_produced_on_the_host_is_downloaded_from_it(self):
         from lutin import produced_files
+
         report = A.ROOT / "rapport du bureau.pdf"
         report.write_bytes(b"%PDF-1.4 host")
         self.addCleanup(report.unlink)
         entry = produced_files.entry(report)
         stored = A.conv_read(self.conversation)
-        stored["messages"].append({"role": "tool", "tool_name": "ecrire_fichier", "content": "Written.", "fichiers_joints": [entry]})
+        stored["messages"].append(
+            {"role": "tool", "tool_name": "ecrire_fichier", "content": "Written.", "fichiers_joints": [entry]}
+        )
         A.conv_write_as_is(stored)
-        status, headers, data = raw("GET", "{}/files/{}?name={}".format(self.base, entry["id"], "rapport%20du%20bureau.pdf"), None)
+        status, headers, data = raw(
+            "GET", "{}/files/{}?name={}".format(self.base, entry["id"], "rapport%20du%20bureau.pdf"), None
+        )
         self.assertEqual((status, data), (200, b"%PDF-1.4 host"))
         self.assertEqual(headers.get("Content-Disposition"), "attachment; filename*=UTF-8''rapport%20du%20bureau.pdf")
-        self.assertEqual((headers.get("Content-Type"), headers.get("X-Content-Type-Options")), ("application/octet-stream", "nosniff"))
+        self.assertEqual(
+            (headers.get("Content-Type"), headers.get("X-Content-Type-Options")),
+            ("application/octet-stream", "nosniff"),
+        )
         for unknown in ("ffffffffffff", "..%2Fsecret"):
-            self.assertEqual(raw("GET", "{}/files/{}".format(self.base, unknown), None)[0], 404, unknown)
+            self.assertEqual(raw("GET", f"{self.base}/files/{unknown}", None)[0], 404, unknown)
 
 
 if __name__ == "__main__":

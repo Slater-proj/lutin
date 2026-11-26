@@ -1,4 +1,5 @@
 """Revue des changements d'une demande (annulation fichier par fichier) et git assisté (état, message de commit, commit)."""
+
 from pathlib import Path
 from .i18n import t as _t
 import json
@@ -32,7 +33,7 @@ def restore_file(dossier, chemin, e):
         f.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, f)
     elif f.is_file():
-        f.unlink()                                                      # le fichier avait été créé par la demande
+        f.unlink()  # le fichier avait été créé par la demande
     return True, ""
 
 
@@ -69,9 +70,17 @@ def turn_review(ident):
         apres = read_utf8(f) if f.is_file() else ""
         binaire = avant is None or apres is None
         diff = "" if binaire else _m.difference(avant, apres, chemin)
-        sortie.append({"chemin": chemin, "etat": "créé" if not e.get("avant") else ("supprimé" if not f.is_file() else "modifié"), "binaire": binaire, "diff": diff,
-                       "plus": sum(1 for l in diff.splitlines() if l.startswith("+") and not l.startswith("+++")), "moins": sum(1 for l in diff.splitlines() if l.startswith("-") and not l.startswith("---")),
-                       "modifie_depuis": bool(e.get("apres")) and _m.file_sha(f) != e["apres"]})
+        sortie.append(
+            {
+                "chemin": chemin,
+                "etat": "créé" if not e.get("avant") else ("supprimé" if not f.is_file() else "modifié"),
+                "binaire": binaire,
+                "diff": diff,
+                "plus": sum(1 for l in diff.splitlines() if l.startswith("+") and not l.startswith("+++")),
+                "moins": sum(1 for l in diff.splitlines() if l.startswith("-") and not l.startswith("---")),
+                "modifie_depuis": bool(e.get("apres")) and _m.file_sha(f) != e["apres"],
+            }
+        )
     return {"fichiers": sortie}
 
 
@@ -88,9 +97,13 @@ def undo_turn(ident, seulement=None):
             retablis.append(chemin)
             e["annule"] = True
         else:
-            ignores.append("{} ({})".format(chemin, raison))
+            ignores.append(f"{chemin} ({raison})")
     if seulement is not None and not retablis:
-        raise ValueError(_t("Pas rétabli : {}").format(ignores[0] if ignores else _t("{} ne fait pas partie de la dernière demande.").format(seulement)))
+        raise ValueError(
+            _t("Pas rétabli : {}").format(
+                ignores[0] if ignores else _t("{} ne fait pas partie de la dernière demande.").format(seulement)
+            )
+        )
     restants = [c for c, e in manifeste["fichiers"].items() if not e.get("annule")]
     manifeste["annule"] = not restants
     _m.write_atomic(dossier / "_tour.json", json.dumps(manifeste, ensure_ascii=False, indent=1))
@@ -98,14 +111,28 @@ def undo_turn(ident, seulement=None):
         conv["annulable"]["fichiers"] = sorted(restants)
     else:
         conv.pop("annulable", None)
-    conv["messages"].append({"role": "user", "content": "[Note automatique : l'utilisateur a annulé des modifications de fichiers de la demande précédente. Rétablis : {}.{} Ne considère plus ces modifications comme faites.]".format(
-        ", ".join(retablis) or "aucun", (" Non rétablis : " + ", ".join(ignores) + ".") if ignores else "")})
+    conv["messages"].append(
+        {
+            "role": "user",
+            "content": "[Note automatique : l'utilisateur a annulé des modifications de fichiers de la demande précédente. Rétablis : {}.{} Ne considère plus ces modifications comme faites.]".format(
+                ", ".join(retablis) or "aucun", (" Non rétablis : " + ", ".join(ignores) + ".") if ignores else ""
+            ),
+        }
+    )
     _m.conv_write(conv)
-    _m.log_event("Demande annulée (conversation {}) : {} rétabli(s), {} ignoré(s).".format(ident, len(retablis), len(ignores)))
+    _m.log_event(f"Demande annulée (conversation {ident}) : {len(retablis)} rétabli(s), {len(ignores)} ignoré(s).")
     return {"ok": True, "retablis": retablis, "ignores": ignores}
 
 
-GIT_STATES = {"??": "nouveau", "M": "modifié", "A": "ajouté", "D": "supprimé", "R": "renommé", "C": "copié", "U": "conflit"}
+GIT_STATES = {
+    "??": "nouveau",
+    "M": "modifié",
+    "A": "ajouté",
+    "D": "supprimé",
+    "R": "renommé",
+    "C": "copié",
+    "U": "conflit",
+}
 
 
 def git_state():
@@ -118,9 +145,19 @@ def git_state():
         return {"dispo": False, "raison": _t("git n'a pas répondu : {}").format(e)}
     if code != 0:
         if "dubious ownership" in erreur or "safe.directory" in erreur:
-            return {"dispo": False, "raison": _t("git refuse encore ce dossier (propriétaire différent, fréquent sur un partage réseau), malgré l'autorisation donnée à chaque appel : ta version de git est peut-être trop ancienne. Mets git à jour, ou lance une fois dans un terminal : git config --global --add safe.directory \"{}\"").format(str(_m.ROOT).replace("\\", "/"))}
-        if "not a git repository" in erreur:          # the usual case, said plainly: git's own sentence (in English, with its path) said nothing more
-            return {"dispo": False, "raison": _t("Le dossier de travail n'est pas un dépôt git : il n'y a rien à montrer ici.")}
+            return {
+                "dispo": False,
+                "raison": _t(
+                    'git refuse encore ce dossier (propriétaire différent, fréquent sur un partage réseau), malgré l\'autorisation donnée à chaque appel : ta version de git est peut-être trop ancienne. Mets git à jour, ou lance une fois dans un terminal : git config --global --add safe.directory "{}"'
+                ).format(str(_m.ROOT).replace("\\", "/")),
+            }
+        if (
+            "not a git repository" in erreur
+        ):  # the usual case, said plainly: git's own sentence (in English, with its path) said nothing more
+            return {
+                "dispo": False,
+                "raison": _t("Le dossier de travail n'est pas un dépôt git : il n'y a rien à montrer ici."),
+            }
         return {"dispo": False, "raison": _t("git a échoué : {}").format(erreur.strip()[:200])}
     modifies = []
     for ligne in sortie.splitlines():
@@ -129,10 +166,17 @@ def git_state():
         xy, chemin = ligne[:2], ligne[3:].strip().strip('"')
         if " -> " in chemin:
             chemin = chemin.split(" -> ", 1)[1]
-        etat = GIT_STATES.get(xy.strip()) or GIT_STATES.get(xy.strip()[:1]) or GIT_STATES.get(xy.strip()[-1:], "modifié")
+        etat = (
+            GIT_STATES.get(xy.strip()) or GIT_STATES.get(xy.strip()[:1]) or GIT_STATES.get(xy.strip()[-1:], "modifié")
+        )
         modifies.append({"chemin": chemin, "etat": etat})
     code2, branche, _ = _m.git(["rev-parse", "--abbrev-ref", "HEAD"])
-    return {"dispo": True, "branche": branche.strip() if code2 == 0 else "(aucun commit)", "modifies": modifies[:400], "total": len(modifies)}
+    return {
+        "dispo": True,
+        "branche": branche.strip() if code2 == 0 else "(aucun commit)",
+        "modifies": modifies[:400],
+        "total": len(modifies),
+    }
 
 
 def git_paths(fichiers):
@@ -159,25 +203,36 @@ def git_message_of(fichiers, r=None):
     if suivis:
         c, stat, _ = _m.git(["diff", "HEAD", "--stat", "--"] + suivis)
         c2, corps, _ = _m.git(["diff", "HEAD", "-U1", "--"] + suivis)
-        if c != 0:                                    # dépôt sans commit : on regarde ce qui est déjà ajouté
+        if c != 0:  # dépôt sans commit : on regarde ce qui est déjà ajouté
             stat, corps = "", _m.git(["diff", "--cached", "-U1", "--"] + suivis)[1]
         diff = stat + "\n" + corps
     for n in nouveaux[:6]:
         p = _m.safe_path(n)
         extrait = "\n".join((read_utf8(p) or "(fichier non texte)").splitlines()[:40]) if p.is_file() else "(dossier)"
-        diff += "\n\nNouveau fichier {} :\n{}".format(n, extrait)
+        diff += f"\n\nNouveau fichier {n} :\n{extrait}"
     if not diff.strip():
         raise ValueError("Aucune différence à décrire pour ces fichiers.")
     if len(diff) > 14000:
         diff = diff[:14000] + "\n[... différences coupées]"
     _, journal, _ = _m.git(["log", "-8", "--pretty=%s"])
-    consigne = ("Écris le message de commit de ces changements.\n"
-                "Format : une première ligne de 72 caractères au plus (ce qui change, en français, au présent ou à l'infinitif), une ligne vide, puis 2 à 6 puces « - » avec les changements importants.\n"
-                "Pas de guillemets autour, pas de blabla : réponds UNIQUEMENT avec le message.\n"
-                "Style des commits récents du projet :\n" + (journal.strip() or "(aucun)") + "\n\nCHANGEMENTS :\n" + diff)
-    corps = {"model": r["modele"], "messages": [{"role": "user", "content": consigne}], "stream": False, "think": False, "options": _m.model_options(r, 0.3)}
+    consigne = (
+        "Écris le message de commit de ces changements.\n"
+        "Format : une première ligne de 72 caractères au plus (ce qui change, en français, au présent ou à l'infinitif), une ligne vide, puis 2 à 6 puces « - » avec les changements importants.\n"
+        "Pas de guillemets autour, pas de blabla : réponds UNIQUEMENT avec le message.\n"
+        "Style des commits récents du projet :\n" + (journal.strip() or "(aucun)") + "\n\nCHANGEMENTS :\n" + diff
+    )
+    corps = {
+        "model": r["modele"],
+        "messages": [{"role": "user", "content": consigne}],
+        "stream": False,
+        "think": False,
+        "options": _m.model_options(r, 0.3),
+    }
     from . import agent
-    reponse = agent.current_engine(r).chat(corps, 300)          # le moteur choisi (Ollama, llama.cpp, une autre machine), pas toujours Ollama
+
+    reponse = agent.current_engine(r).chat(
+        corps, 300
+    )  # le moteur choisi (Ollama, llama.cpp, une autre machine), pas toujours Ollama
     texte = (reponse.get("message", {}).get("content") or "").strip()
     texte = re.sub(r"^```\w*\n|\n```$", "", texte).strip().strip('"')
     if not texte:
@@ -199,26 +254,28 @@ def git_commit(message, fichiers):
         fichier_message.parent.mkdir(parents=True, exist_ok=True)
         fichier_message.write_text(message + "\n", encoding="utf-8")
         a_un_commit = _m.git(["rev-parse", "--verify", "-q", "HEAD"])[0] == 0
-        if a_un_commit:                                  # « --only » : seuls ces fichiers entrent dans le commit, même si d'autres sont déjà ajoutés à l'index
+        if (
+            a_un_commit
+        ):  # « --only » : seuls ces fichiers entrent dans le commit, même si d'autres sont déjà ajoutés à l'index
             code, sortie, erreur = _m.git(["commit", "--only", "-F", str(fichier_message), "--"] + fichiers, delai=120)
-        else:                                            # tout premier commit du dépôt : l'index ne contient que ce qu'on vient d'ajouter
+        else:  # tout premier commit du dépôt : l'index ne contient que ce qu'on vient d'ajouter
             code, sortie, erreur = _m.git(["commit", "-F", str(fichier_message)], delai=120)
     finally:
         fichier_message.unlink(missing_ok=True)
     if code != 0:
         raise ValueError(_t("git commit a échoué : {}").format((erreur.strip() or sortie.strip())[:500]))
-    _m.log_event("Commit de {} fichier(s) depuis l'assistant : {}".format(len(fichiers), message.splitlines()[0][:80]))
+    _m.log_event(f"Commit de {len(fichiers)} fichier(s) depuis l'assistant : {message.splitlines()[0][:80]}")
     return {"ok": True, "sortie": sortie.strip()[:600]}
 
 
 def pin_conversation(ident, epingle):
     c = _m.conv_read(ident)
     c["epingle"] = bool(epingle)
-    _m.conv_write_as_is(c)          # sans toucher à la date « maj » : épingler ne remonte pas la conversation
+    _m.conv_write_as_is(c)  # sans toucher à la date « maj » : épingler ne remonte pas la conversation
     return {"ok": True, "epingle": c["epingle"]}
 
 
-PINS_MAX = 8                 # messages épinglés au plus par conversation (ils prennent de la place à chaque réponse)
+PINS_MAX = 8  # messages épinglés au plus par conversation (ils prennent de la place à chaque réponse)
 
 
 def pin_message(ident, index, epingle):
@@ -231,7 +288,11 @@ def pin_message(ident, index, epingle):
     except (TypeError, ValueError):
         raise ValueError(_t("Message inconnu."))
     msgs = c["messages"]
-    if not 0 <= i < len(msgs) or msgs[i].get("role") not in ("user", "assistant") or not (msgs[i].get("content") or "").strip():
+    if (
+        not 0 <= i < len(msgs)
+        or msgs[i].get("role") not in ("user", "assistant")
+        or not (msgs[i].get("content") or "").strip()
+    ):
         raise ValueError(_t("Ce message ne peut pas être épinglé."))
     if epingle:
         if not msgs[i].get("epingle") and sum(1 for m in msgs if m.get("epingle")) >= PINS_MAX:
@@ -239,7 +300,7 @@ def pin_message(ident, index, epingle):
         msgs[i]["epingle"] = True
     else:
         msgs[i].pop("epingle", None)
-    _m.conv_write_as_is(c)          # sans toucher à la date « maj »
+    _m.conv_write_as_is(c)  # sans toucher à la date « maj »
     return {"ok": True, "epingles": sum(1 for m in msgs if m.get("epingle"))}
 
 
@@ -247,6 +308,7 @@ def delete_media(ident, media_id):
     """Retire une image créée par un outil : de la conversation, de la copie gardée par Lutin si plus rien ne la cite, et du dossier de sortie de ComfyUI (jamais un fichier hors de ce dossier)."""
     from pathlib import Path
     from . import addons, images
+
     if ident in _m.ACTIVE_TURNS:
         raise ValueError(_t("Une réponse est en cours dans cette conversation : attends la fin ou arrête-la."))
     c = _m.conv_read(ident)
@@ -286,6 +348,7 @@ def search_conversations(q):
         return {"resultats": []}
     trouves = []
     from . import store
+
     for c in store.every():
         if not _m.RE_CONV.match(c.get("id", "")):
             continue
@@ -297,10 +360,18 @@ def search_conversations(q):
                 texte = m.get("content") or ""
                 if m.get("role") in ("user", "assistant") and q in texte.lower():
                     i = texte.lower().find(q)
-                    extrait = "…" + " ".join(texte[max(0, i - 60):i + 100].split()) + "…"
+                    extrait = "…" + " ".join(texte[max(0, i - 60) : i + 100].split()) + "…"
                     break
         if extrait:
-            trouves.append({"id": c["id"], "titre": c.get("titre", ""), "extrait": extrait, "maj": c.get("maj", ""), "epingle": bool(c.get("epingle"))})
+            trouves.append(
+                {
+                    "id": c["id"],
+                    "titre": c.get("titre", ""),
+                    "extrait": extrait,
+                    "maj": c.get("maj", ""),
+                    "epingle": bool(c.get("epingle")),
+                }
+            )
     trouves.sort(key=lambda x: x["maj"], reverse=True)
     return {"resultats": trouves[:30]}
 
@@ -310,25 +381,32 @@ def _call_tool(nom, args, ctx):
         raise _m.ToolError("Arguments invalides.")
     if nom.startswith("mcp__"):
         from . import mcp
+
         return mcp.call(nom, args, ctx)
     if nom == "lister":
         return _m.list_tool(args.get("dossier", "."))
     if nom == "lire":
         return _m.read_tool(args.get("chemin"), args.get("debut"), args.get("fin"), ctx.get("plafond_lecture"))
     if nom == "chercher":
-        return _m.search_tool(args.get("motif", ""), args.get("dossier", "."), args.get("contexte", 0), args.get("fichiers", ""))
+        return _m.search_tool(
+            args.get("motif", ""), args.get("dossier", "."), args.get("contexte", 0), args.get("fichiers", "")
+        )
     if nom == "trouver":
         from . import find_tools
+
         return find_tools.tool_find(args.get("motif", ""), args.get("dossier", "."))
     if nom == "calculer":
         from . import find_tools
+
         return find_tools.tool_calculate(args.get("expression", ""))
     if nom == "symboles":
         return _m.symbols_tool(args.get("nom", ""), args.get("dossier", "."))
     if nom == "lire_plusieurs":
         return _m.read_many_tool(args.get("fichiers"), ctx.get("plafond_lecture"))
     if nom == "rappeler":
-        return _m.recall_tool(args.get("requete", ""), args.get("nombre"), (ctx.get("conv") or {}).get("id", ""), bool(args.get("ici")))
+        return _m.recall_tool(
+            args.get("requete", ""), args.get("nombre"), (ctx.get("conv") or {}).get("id", ""), bool(args.get("ici"))
+        )
     if nom == "modifier":
         return _m.edit_tool(args.get("chemin"), str(args.get("ancien", "")), str(args.get("nouveau", "")), ctx)
     if nom == "modifier_plusieurs":
@@ -340,37 +418,55 @@ def _call_tool(nom, args, ctx):
     if nom == "memoriser":
         return _m.add_note(args.get("note", ""))
     if nom == "web_chercher":
-        return _m.tool_web_search(args.get("requete", ""), args.get("nombre"), ctx, args.get("lire"), args.get("periode"), args.get("site"), bool(args.get("actualites")))
+        return _m.tool_web_search(
+            args.get("requete", ""),
+            args.get("nombre"),
+            ctx,
+            args.get("lire"),
+            args.get("periode"),
+            args.get("site"),
+            bool(args.get("actualites")),
+        )
     if nom == "web_lire":
         return _m.tool_web_read(args.get("url", ""), args.get("debut"), ctx, bool(args.get("liens")))
     if nom == "taches":
         return _m.tool_tasks(args.get("liste", []), ctx)
     if nom == "apercu_page":
         from . import page_preview
+
         return page_preview.tool_preview(args.get("chemin"), args.get("largeur"), args.get("hauteur"), ctx)
     if nom == "creer_document":
         return _m.document_tool(args.get("chemin"), str(args.get("contenu", "")), args.get("titre", ""), ctx)
     if nom in ("mission_terminer", "mission_bloquee"):
         from . import mission
+
         if not ctx.get("mission"):
             raise _m.ToolError("Cet outil n'existe que pendant une mission longue.")
-        return mission.report(ctx["mission"], "terminee" if nom == "mission_terminer" else "bloquee", args.get("bilan") or args.get("question") or "")
+        return mission.report(
+            ctx["mission"],
+            "terminee" if nom == "mission_terminer" else "bloquee",
+            args.get("bilan") or args.get("question") or "",
+        )
     if nom == "suivi":
         from . import progress_sheet
+
         conv = ctx.get("conv")
         if conv is None:
             raise _m.ToolError("Pas de conversation active.")
         return progress_sheet.modify(conv["id"], args.get("section", ""), args.get("texte", ""), args.get("mode", ""))
     if nom in ("comfy_modeles", "comfy_generer"):
         from . import addons, addons_comfyui
+
         if not addons.actif("comfyui"):
             raise _m.ToolError("L'addon ComfyUI n'est pas activé.")
         return addons_comfyui.text_models() if nom == "comfy_modeles" else addons_comfyui.generate_tool(args, ctx)
     if nom.startswith("voix_"):
         from . import addons_voicestudio
+
         return addons_voicestudio.voice_tool(nom, args, ctx)
     if nom == "musique_generer":
         from . import addons_acestep
+
         return addons_acestep.acestep_tool(nom, args, ctx)
     if nom == "etat_outil":
         return _m.state_tool()

@@ -2,6 +2,7 @@
 
 What is fixed here: a body that is a file (not JSON), the limits, the right that lets a browser tag read an image (the session cookie, no page token), and (in tests/test_api_v1_turns.py, which needs the fake engine) a turn that carries
 what was uploaded to the model (that part is in tests/test_api_v1_turns.py: it needs the fake engine)."""
+
 import http.client
 import json
 import unittest
@@ -60,7 +61,10 @@ class Images(unittest.TestCase):
 
     def test_an_upload_is_refused_without_a_session_or_the_page_token_and_when_it_is_not_an_image(self):
         self.assertEqual(send("/api/v1/images", PNG, who=V.ELSEWHERE)[0], 401)
-        self.assertEqual(send("/api/v1/images", PNG, who={"Cookie": V.OWNER["Cookie"]})[:2], (403, {"error": {"code": "page_token", "message": "Jeton de page invalide : recharge la page."}}))
+        self.assertEqual(
+            send("/api/v1/images", PNG, who={"Cookie": V.OWNER["Cookie"]})[:2],
+            (403, {"error": {"code": "page_token", "message": "Jeton de page invalide : recharge la page."}}),
+        )
         for data in (b"", b"just text", b"%PDF-1.4"):
             status, answer, _ = send("/api/v1/images", data)
             self.assertEqual((status, answer["error"]["code"]), (400, "invalid_request"), data)
@@ -75,11 +79,17 @@ class Images(unittest.TestCase):
         # held by a paired machine (ADR 0016, stage 7: relayed, read from that machine, with the same sandboxing headers). Any other route that skips the
         # page token fails here.
         entries = [entry for entry in api_v1.table() if entry["right"] == api_v1.READ]
-        self.assertEqual([(entry["method"], entry["path"]) for entry in entries], [("GET", "/api/v1/attachments/{id}"), ("GET", "/api/v1/conversations/{id}/files/{file}"),
-                                                                                  ("GET", "/api/v1/images/{id}"),
-                                                                                  ("GET", "/api/v1/machines/{id}/attachments/{attachment}"),
-                                                                                  ("GET", "/api/v1/machines/{id}/conversations/{conversation}/files/{file}"),
-                                                                                  ("GET", "/api/v1/machines/{id}/images/{image}")])
+        self.assertEqual(
+            [(entry["method"], entry["path"]) for entry in entries],
+            [
+                ("GET", "/api/v1/attachments/{id}"),
+                ("GET", "/api/v1/conversations/{id}/files/{file}"),
+                ("GET", "/api/v1/images/{id}"),
+                ("GET", "/api/v1/machines/{id}/attachments/{attachment}"),
+                ("GET", "/api/v1/machines/{id}/conversations/{conversation}/files/{file}"),
+                ("GET", "/api/v1/machines/{id}/images/{image}"),
+            ],
+        )
 
 
 class Attachments(unittest.TestCase):
@@ -87,18 +97,27 @@ class Attachments(unittest.TestCase):
         return send("/api/v1/attachments", data, {"X-Name": urllib.parse.quote(name)}, who=who)
 
     def test_a_text_file_is_uploaded_with_its_name_and_its_text_is_counted(self):
-        status, answer, _ = self.upload("Marly est une ville.\nLe Tonnerre est un son grave.\n".encode("utf-8"), "résumé notes.txt")
+        status, answer, _ = self.upload(b"Marly est une ville.\nLe Tonnerre est un son grave.\n", "résumé notes.txt")
         self.assertEqual((status, sorted(answer)), (201, ["characters", "id", "name"]))
-        self.assertEqual((answer["name"], answer["characters"]), ("résumé notes.txt", 50), "the characters of the extracted text, trimmed")
+        self.assertEqual(
+            (answer["name"], answer["characters"]),
+            ("résumé notes.txt", 50),
+            "the characters of the extracted text, trimmed",
+        )
 
     def test_a_document_is_downloaded_as_it_was_sent_and_never_displayed(self):
-        content = "Marly est une ville.\n".encode("utf-8")
+        content = b"Marly est une ville.\n"
         identifier = self.upload(content, "notes été.txt")[1]["id"]
-        status, data, headers = send("/api/v1/attachments/" + identifier + "?name=" + urllib.parse.quote("notes été.txt"), None, method="GET")
+        status, data, headers = send(
+            "/api/v1/attachments/" + identifier + "?name=" + urllib.parse.quote("notes été.txt"), None, method="GET"
+        )
         self.assertEqual((status, data), (200, content))
         self.assertEqual(headers["Content-Type"], "application/octet-stream")
         self.assertEqual(headers["Content-Disposition"], "attachment; filename*=UTF-8''notes%20%C3%A9t%C3%A9.txt")
-        self.assertEqual((headers["Content-Security-Policy"], headers["X-Content-Type-Options"]), ("default-src 'none'; sandbox", "nosniff"))
+        self.assertEqual(
+            (headers["Content-Security-Policy"], headers["X-Content-Type-Options"]),
+            ("default-src 'none'; sandbox", "nosniff"),
+        )
         self.assertEqual(send("/api/v1/attachments/" + identifier, None, method="GET", who=V.ELSEWHERE)[0], 401)
         for unknown in ("ffffffffffffffffffff.txt", "..%2F..%2Fconfig", "x"):
             status, answer, _ = send("/api/v1/attachments/" + unknown, None, method="GET")

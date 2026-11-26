@@ -1,4 +1,5 @@
 """Estimation avant chargement : où le modèle ira, quand ça sature, préréglage des modèles à experts, mode prudent, écart avec les mesures du banc."""
+
 import unittest
 
 import context  # noqa: F401
@@ -7,7 +8,12 @@ from lutin import memory_estimate
 
 class Profil:
     def __init__(self, budget, ram, ram_libre=None, gpu=True):
-        self._budget, self.ram_go, self.ram_libre_go, self._gpu = budget, ram, ram_libre if ram_libre is not None else ram * 0.6, gpu
+        self._budget, self.ram_go, self.ram_libre_go, self._gpu = (
+            budget,
+            ram,
+            ram_libre if ram_libre is not None else ram * 0.6,
+            gpu,
+        )
 
     def budget_go(self):
         return self._budget
@@ -73,7 +79,9 @@ class Experts(unittest.TestCase):
         self.assertIsNone(memory_estimate.experts_preset(EXPERTS, Profil(budget=2, ram=32, gpu=False)))
 
     def test_impossible_meme_avec_tous_les_experts_dehors(self):
-        self.assertIsNone(memory_estimate.experts_preset(dict(EXPERTS, go=200.0), Profil(budget=8, ram=32, ram_libre=10)))
+        self.assertIsNone(
+            memory_estimate.experts_preset(dict(EXPERTS, go=200.0), Profil(budget=8, ram=32, ram_libre=10))
+        )
 
     def test_les_conseils_citent_le_preset(self):
         profil = Profil(budget=24 * 0.85, ram=32, ram_libre=24)
@@ -107,8 +115,15 @@ class AvecLeBanc(unittest.TestCase):
         import os
         import tempfile
         from pathlib import Path
+
         tmp = Path(tempfile.mkdtemp(prefix="lutin-est-"))
-        for cle, valeur in {"LUTIN_RACINE": str(tmp / "p"), "LUTIN_DONNEES": str(tmp / "d"), "LUTIN_MEMOIRE": str(tmp / "m"), "LUTIN_SANS_DEMARRAGE": "1", "LUTIN_SANS_GARDE": "1"}.items():
+        for cle, valeur in {
+            "LUTIN_RACINE": str(tmp / "p"),
+            "LUTIN_DONNEES": str(tmp / "d"),
+            "LUTIN_MEMOIRE": str(tmp / "m"),
+            "LUTIN_SANS_DEMARRAGE": "1",
+            "LUTIN_SANS_GARDE": "1",
+        }.items():
             os.environ.setdefault(cle, valeur)
         (tmp / "p").mkdir(exist_ok=True)
         from lutin import core as _m  # noqa: F401
@@ -116,7 +131,16 @@ class AvecLeBanc(unittest.TestCase):
 
         class Flux:
             def __enter__(self):
-                return iter([{"message": {"content": "bonjour"}, "done": True, "eval_count": 100, "eval_duration": 2_000_000_000}])
+                return iter(
+                    [
+                        {
+                            "message": {"content": "bonjour"},
+                            "done": True,
+                            "eval_count": 100,
+                            "eval_duration": 2_000_000_000,
+                        }
+                    ]
+                )
 
             def __exit__(self, *a):
                 return False
@@ -129,7 +153,10 @@ class AvecLeBanc(unittest.TestCase):
 
             def chat_flux(self, corps, delai=60):
                 return Flux()
-        r = bm.measure(Moteur(), "m", "rapide", 4096, memoire=lambda: {"ram": 2 * 1024 ** 3, "vram": 4 * 1024 ** 3}, estime_go=6.6)
+
+        r = bm.measure(
+            Moteur(), "m", "rapide", 4096, memoire=lambda: {"ram": 2 * 1024**3, "vram": 4 * 1024**3}, estime_go=6.6
+        )
         self.assertEqual(r["estimation"]["mesure_go"], 6.0)
         self.assertEqual(r["estimation"]["ecart_pct"], 10.0)
 
@@ -140,16 +167,28 @@ class Avertissement(unittest.TestCase):
         import tempfile
         from pathlib import Path
         from unittest import mock
+
         tmp = Path(tempfile.mkdtemp(prefix="lutin-est2-"))
-        for cle, valeur in {"LUTIN_RACINE": str(tmp / "p"), "LUTIN_DONNEES": str(tmp / "d"), "LUTIN_MEMOIRE": str(tmp / "m"), "LUTIN_SANS_DEMARRAGE": "1", "LUTIN_SANS_GARDE": "1"}.items():
+        for cle, valeur in {
+            "LUTIN_RACINE": str(tmp / "p"),
+            "LUTIN_DONNEES": str(tmp / "d"),
+            "LUTIN_MEMOIRE": str(tmp / "m"),
+            "LUTIN_SANS_DEMARRAGE": "1",
+            "LUTIN_SANS_GARDE": "1",
+        }.items():
             os.environ.setdefault(cle, valeur)
         (tmp / "p").mkdir(exist_ok=True)
         from lutin import core as _m
         from lutin import model_fit, agent
+
         gros = dict(EXPERTS, id="gros:1b", go=90.0, capacites=["outils"], notes={})
         faux_moteur = mock.Mock(en_memoire=lambda m: None)
         evenements = []
-        with mock.patch.object(_m, "_CATALOGUE", {"modeles": [gros]}), mock.patch.object(model_fit, "ready_profile", lambda: Profil(budget=6, ram=16, ram_libre=8)),                 mock.patch.object(agent, "current_engine", lambda *a, **k: faux_moteur):
+        with (
+            mock.patch.object(_m, "_CATALOGUE", {"modeles": [gros]}),
+            mock.patch.object(model_fit, "ready_profile", lambda: Profil(budget=6, ram=16, ram_libre=8)),
+            mock.patch.object(agent, "current_engine", lambda *a, **k: faux_moteur),
+        ):
             agent.CARD_WARNED.clear()
             r = {"modele": "gros:1b", "num_ctx": 8192}
             agent._estimate_before_load(r, evenements.append)

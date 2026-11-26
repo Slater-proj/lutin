@@ -1,6 +1,7 @@
 """`/api/v1/projects/{id}/preview`, `…/move`, `PATCH /projects/{id}` and `/api/v1/takeover*`: what Lutin finds in a work folder, moving it, giving it the path it
 was moved to by hand, and taking over the data of another assistant (parity with the old page, 2026-11-22). On the real server of tests/test_api_v1.py, in
 temporary folders: nothing outside them is read or written."""
+
 import json
 import shutil
 import tempfile
@@ -25,7 +26,13 @@ def old_assistant(base):
     (base / "donnees" / "conversations").mkdir(parents=True)
     (base / "memoire").mkdir()
     (base / "skills").mkdir()
-    conversation = {"id": "0000abcd", "titre": "Old budget", "date": "2026-01-02T10:00:00", "maj": "2026-01-02T10:00:00", "messages": [{"role": "user", "content": "Hello"}]}
+    conversation = {
+        "id": "0000abcd",
+        "titre": "Old budget",
+        "date": "2026-01-02T10:00:00",
+        "maj": "2026-01-02T10:00:00",
+        "messages": [{"role": "user", "content": "Hello"}],
+    }
     (base / "donnees" / "conversations" / "0000abcd.json").write_text(json.dumps(conversation), encoding="utf-8")
     (base / "memoire" / "MEMOIRE.md").write_text("I like short answers.", encoding="utf-8")
     (base / "skills" / "resume.md").write_text("# Summarise\nIn three lines.", encoding="utf-8")
@@ -49,30 +56,47 @@ class Projects(unittest.TestCase):
         self.assertEqual((seen["error"], seen["git"], seen["previous_assistant"]), ("", False, None))
         self.assertGreaterEqual(seen["files"], 2)
         self.assertTrue(any("CLAUDE.md" in line for line in seen["reads"]), seen["reads"])
-        self.assertEqual(sorted(p.name for p in (self.root / "site").iterdir()), ["CLAUDE.md", "index.html"], "nothing written")
+        self.assertEqual(
+            sorted(p.name for p in (self.root / "site").iterdir()), ["CLAUDE.md", "index.html"], "nothing written"
+        )
 
     def test_the_preview_finds_another_assistant_to_take_over(self):
         old_assistant(self.root / "site")
         previous = call("GET", "/projects/%s/preview" % self.project["id"])[1]["previous_assistant"]
-        self.assertEqual((previous["conversations"], previous["memory"], previous["skills"], previous["to_take_over"]), (1, ["MEMOIRE.md"], 1, True), previous)
+        self.assertEqual(
+            (previous["conversations"], previous["memory"], previous["skills"], previous["to_take_over"]),
+            (1, ["MEMOIRE.md"], 1, True),
+            previous,
+        )
 
     def test_a_folder_is_moved_with_its_files_then_given_a_path_by_hand(self):
         (self.root / "elsewhere").mkdir()
-        status, view = call("POST", "/projects/%s/move" % self.project["id"], {"parent": str(self.root / "elsewhere"), "name": "site2"})
+        status, view = call(
+            "POST", "/projects/%s/move" % self.project["id"], {"parent": str(self.root / "elsewhere"), "name": "site2"}
+        )
         self.assertEqual(status, 200, view)
         moved = self.root / "elsewhere" / "site2"
         self.assertTrue((moved / "index.html").is_file(), "the files went with it")
         self.assertFalse((self.root / "site").exists())
-        self.assertEqual(Path(next(p for p in view["projects"] if p["id"] == self.project["id"])["path"]).resolve(), moved.resolve(), "the same folder, whatever the spelling of the path (short names on Windows runners)")
+        self.assertEqual(
+            Path(next(p for p in view["projects"] if p["id"] == self.project["id"])["path"]).resolve(),
+            moved.resolve(),
+            "the same folder, whatever the spelling of the path (short names on Windows runners)",
+        )
         shutil.move(str(moved), str(self.root / "by-hand"))
         status, view = call("PATCH", "/projects/" + self.project["id"], {"path": str(self.root / "by-hand")})
         self.assertEqual(status, 200, view)
-        self.assertEqual(Path(next(p for p in view["projects"] if p["id"] == self.project["id"])["path"]).resolve(), (self.root / "by-hand").resolve())
+        self.assertEqual(
+            Path(next(p for p in view["projects"] if p["id"] == self.project["id"])["path"]).resolve(),
+            (self.root / "by-hand").resolve(),
+        )
         self.assertEqual(call("PATCH", "/projects/" + self.project["id"], {"chemin": "x"})[0], 400)
 
     def test_a_paired_device_may_look_but_not_move(self):
         self.assertEqual(call("GET", "/projects/%s/preview" % self.project["id"], who=V.DEVICE)[0], 200)
-        self.assertEqual(call("POST", "/projects/%s/move" % self.project["id"], {"parent": str(self.root)}, who=V.DEVICE)[0], 403)
+        self.assertEqual(
+            call("POST", "/projects/%s/move" % self.project["id"], {"parent": str(self.root)}, who=V.DEVICE)[0], 403
+        )
 
 
 class Takeover(unittest.TestCase):
@@ -84,12 +108,18 @@ class Takeover(unittest.TestCase):
     def test_what_can_be_taken_over_is_said_first_then_taken_after_a_confirmation(self):
         status, found = call("POST", "/takeover/detect", {"path": str(self.source)})
         self.assertEqual(status, 200, found)
-        self.assertEqual((found["conversations"], found["memory"], found["skills"], found["settings"]), (1, ["MEMOIRE.md"], 1, False))
+        self.assertEqual(
+            (found["conversations"], found["memory"], found["skills"], found["settings"]), (1, ["MEMOIRE.md"], 1, False)
+        )
         self.assertTrue(found["target_skills"])
         body = {"path": str(self.source), "choices": ["conversations"]}
         status, refused = call("POST", "/takeover", body)
         self.assertEqual((status, refused["error"]["code"]), (400, "confirmation_required"))
-        self.assertNotIn("0000abcd", [c["id"] for c in call("GET", "/conversations")[1]["conversations"]], "nothing taken before the confirmation")
+        self.assertNotIn(
+            "0000abcd",
+            [c["id"] for c in call("GET", "/conversations")[1]["conversations"]],
+            "nothing taken before the confirmation",
+        )
         status, done = call("POST", "/takeover", dict(body, confirm=True))
         self.assertEqual(status, 200, done)
         self.assertTrue(done["summary"] and all(isinstance(line, str) for line in done["summary"]), done)
@@ -98,7 +128,12 @@ class Takeover(unittest.TestCase):
 
     def test_refusals(self):
         self.assertEqual(call("POST", "/takeover/detect", {"path": str(self.source / "nowhere")})[0], 400)
-        self.assertEqual(call("POST", "/takeover", {"path": str(self.source), "choices": ["everything"], "confirm": True})[1]["error"]["code"], "invalid_request")
+        self.assertEqual(
+            call("POST", "/takeover", {"path": str(self.source), "choices": ["everything"], "confirm": True})[1][
+                "error"
+            ]["code"],
+            "invalid_request",
+        )
         self.assertEqual(call("POST", "/takeover/detect", {"path": str(self.source)}, who=V.DEVICE)[0], 403)
 
 

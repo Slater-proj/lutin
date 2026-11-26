@@ -7,6 +7,7 @@ THIS machine (lutin.model_fit; Colibri judges for itself). Shared by the old pag
 The answers keep the shape of the old page (French keys); /api/v1 translates them. Every function raises NotChosen when that server is not the one in
 use, and ValueError (a message for the person) when the catalogue cannot be read.
 """
+
 import concurrent.futures
 from pathlib import Path
 
@@ -32,6 +33,7 @@ def engine(kind):
 def chosen(kind):
     """Is `kind` the engine in use? False for an unknown kind."""
     from . import agent as _agent
+
     return kind in KINDS and _agent.local_engine().id == kind
 
 
@@ -59,7 +61,7 @@ def judge(kind):
     return _judge(kind)
 
 
-KV_BUDGET_S = 4.0          # a search waits this long at most for the config.json of its models; those not read by then keep the cautious estimate
+KV_BUDGET_S = 4.0  # a search waits this long at most for the config.json of its models; those not read by then keep the cautious estimate
 
 
 def _kv_of_repo(repo, revisions=(), base=""):
@@ -84,6 +86,7 @@ def _context_size():
     """The conversation window Lutin asks TabbyAPI to reserve (the settings' num_ctx)."""
     try:
         from . import core as _m
+
         return int(_m.settings().get("num_ctx") or 0) or 16384
     except Exception:  # noqa: BLE001  (unreadable settings: the default of the settings)
         return 16384
@@ -93,14 +96,35 @@ def _on_disk(kind, mo):
     """(models on disk, server present, models folder, catalogue search, quantisations) for `kind`."""
     if kind == "exllamav3":
         from . import exllamav3 as _exl
-        return _exl.list_models(mo._dossiers()), mo._exl() is not None, str(_exl.folder_models(mo._dossiers())), _exl_cat.search, _exl_cat.quantizations
+
+        return (
+            _exl.list_models(mo._dossiers()),
+            mo._exl() is not None,
+            str(_exl.folder_models(mo._dossiers())),
+            _exl_cat.search,
+            _exl_cat.quantizations,
+        )
     if kind == "lmstudio":
         from . import lmstudio as _lmstudio
+
         present = mo._lms() is not None
-        return (_lmstudio.models() if present else []), present, str(_lmstudio.models_folder()), _lms_cat.search, _lms_cat.quantizations
+        return (
+            (_lmstudio.models() if present else []),
+            present,
+            str(_lmstudio.models_folder()),
+            _lms_cat.search,
+            _lms_cat.quantizations,
+        )
     from . import colibri as _colibri
+
     present = _colibri.installed(mo._dossiers()) is not None
-    return (_colibri.installed_models(mo._dossiers(), mo.modele_colibri()) if present else []), present, str(_colibri.folder_models(mo._dossiers())), None, None
+    return (
+        (_colibri.installed_models(mo._dossiers(), mo.modele_colibri()) if present else []),
+        present,
+        str(_colibri.folder_models(mo._dossiers())),
+        None,
+        None,
+    )
 
 
 def models(kind, current_model):
@@ -113,10 +137,26 @@ def models(kind, current_model):
         if kind != "exllamav3":
             return None
         from . import kv_cache
+
         return kv_cache.of_folder(Path(folder) / x["nom"])
-    return {"modeles": [dict(x, adequation=judge(x["taille_go"], kv(x)) if x.get("taille_go") else None, utilise=(x["nom"] == current_model) if kind != "colibri" else True) for x in installed],
-            "installe": present, "dossier": folder, "actif": bool(mo.modeles()["actif"]) if present else False, "maj": kind == "exllamav3", "nom": NAMES[kind],
-            "statut": mo.statut().get("detail", "") if present else "", "demarrer": mo.actions().get("demarrer") if present else None}
+
+    return {
+        "modeles": [
+            dict(
+                x,
+                adequation=judge(x["taille_go"], kv(x)) if x.get("taille_go") else None,
+                utilise=(x["nom"] == current_model) if kind != "colibri" else True,
+            )
+            for x in installed
+        ],
+        "installe": present,
+        "dossier": folder,
+        "actif": bool(mo.modeles()["actif"]) if present else False,
+        "maj": kind == "exllamav3",
+        "nom": NAMES[kind],
+        "statut": mo.statut().get("detail", "") if present else "",
+        "demarrer": mo.actions().get("demarrer") if present else None,
+    }
 
 
 def catalog(kind, words="", order="recent", community=False, page=1):
@@ -139,14 +179,34 @@ def catalog(kind, words="", order="recent", community=False, page=1):
 def colibri_catalog(mo, installed, words):
     """Colibri's catalogue in the shape of the others: judged by Colibri itself (« fits » / « does not fit »), filtered by the words searched."""
     from . import colibri as _colibri
+
     wanted = str(words or "").lower().split()
     out = []
     for m in sorted(_colibri.catalogue(mo._dossiers()), key=lambda x: (not x["ok"], x["go"])):
         if wanted and not all(w in m["id"].lower() for w in wanted):
             continue
-        verdict = {"niveau": "bien", "texte": _t("Colibri juge que ce modèle tient sur cette machine.")} if m["ok"] else {"niveau": "trop_gros", "texte": m["raison"] or _t("Ne tient pas sur cette machine.")}
-        out.append({"id": m["id"], "nom": m["id"], "auteur": "colibri", "telechargements": 0, "aime": 0, "maj": "", "capacites": [], "licence": "", "base": "", "estimation_go": m["go"],
-                    "adequation": verdict, "installes": ["prêt"] if any(m["id"] in x["nom"] for x in installed) else [], "direct": True})
+        verdict = (
+            {"niveau": "bien", "texte": _t("Colibri juge que ce modèle tient sur cette machine.")}
+            if m["ok"]
+            else {"niveau": "trop_gros", "texte": m["raison"] or _t("Ne tient pas sur cette machine.")}
+        )
+        out.append(
+            {
+                "id": m["id"],
+                "nom": m["id"],
+                "auteur": "colibri",
+                "telechargements": 0,
+                "aime": 0,
+                "maj": "",
+                "capacites": [],
+                "licence": "",
+                "base": "",
+                "estimation_go": m["go"],
+                "adequation": verdict,
+                "installes": ["prêt"] if any(m["id"] in x["nom"] for x in installed) else [],
+                "direct": True,
+            }
+        )
     return {"modeles": out, "suite": False}
 
 
@@ -165,9 +225,11 @@ def quantizations(kind, repo):
     return found
 
 
-RECOMMENDED = 5          # how many models the « recommended for this machine » list holds
-RECOMMENDED_CANDIDATES = 10          # how many of the most downloaded repositories are looked at (each costs a few requests for its exact sizes)
-GOOD = ("ideal", "bien")          # the verdicts of lutin.model_fit that mean « runs well here »
+RECOMMENDED = 5  # how many models the « recommended for this machine » list holds
+RECOMMENDED_CANDIDATES = (
+    10  # how many of the most downloaded repositories are looked at (each costs a few requests for its exact sizes)
+)
+GOOD = ("ideal", "bien")  # the verdicts of lutin.model_fit that mean « runs well here »
 
 
 def recommended(kind):
@@ -178,12 +240,25 @@ def recommended(kind):
     mo = _require(kind)
     installed, _, _, search, quants = _on_disk(kind, mo)
     if kind == "colibri":
-        fitting = [m for m in colibri_catalog(mo, installed, "")["modeles"] if m["adequation"]["niveau"] in GOOD and not m["installes"]]
-        return [{"id": m["id"], "nom": m["nom"], "revision": "", "go": m["estimation_go"], "adequation": m["adequation"], "installe": False}
-                for m in sorted(fitting, key=lambda m: -(m["estimation_go"] or 0))[:RECOMMENDED]]
+        fitting = [
+            m
+            for m in colibri_catalog(mo, installed, "")["modeles"]
+            if m["adequation"]["niveau"] in GOOD and not m["installes"]
+        ]
+        return [
+            {
+                "id": m["id"],
+                "nom": m["nom"],
+                "revision": "",
+                "go": m["estimation_go"],
+                "adequation": m["adequation"],
+                "installe": False,
+            }
+            for m in sorted(fitting, key=lambda m: -(m["estimation_go"] or 0))[:RECOMMENDED]
+        ]
     judge = _judge(kind)
     candidates = []
-    for m in search("", "populaire", False, 1)["modeles"][:RECOMMENDED_CANDIDATES * 2]:
+    for m in search("", "populaire", False, 1)["modeles"][: RECOMMENDED_CANDIDATES * 2]:
         verdict = judge(m["estimation_go"]) if m.get("estimation_go") else None
         if verdict is not None and verdict["niveau"] != "trop_gros":
             candidates.append(m)
@@ -194,14 +269,25 @@ def recommended(kind):
         try:
             found = [q for q in quants(m["id"]) if q.get("go")]
         except ValueError:
-            return None          # a repository that cannot be read is left out, the others still count
-        kv = _kv_of_repo(m["id"], [q["revision"] for q in found], m.get("base", "")) if kind == "exllamav3" and found else None
+            return None  # a repository that cannot be read is left out, the others still count
+        kv = (
+            _kv_of_repo(m["id"], [q["revision"] for q in found], m.get("base", ""))
+            if kind == "exllamav3" and found
+            else None
+        )
         fitting = [(q, judge(q["go"], kv)) for q in found]
         fitting = [(q, v) for q, v in fitting if v is not None and v["niveau"] in GOOD]
         if not fitting:
             return None
         q, v = max(fitting, key=lambda pair: pair[0]["go"])
-        return {"id": m["id"], "nom": m["nom"], "revision": q["revision"], "go": q["go"], "adequation": v, "installe": (m["id"], q["revision"]) in on_disk}
+        return {
+            "id": m["id"],
+            "nom": m["nom"],
+            "revision": q["revision"],
+            "go": q["go"],
+            "adequation": v,
+            "installe": (m["id"], q["revision"]) in on_disk,
+        }
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         chosen_ones = [x for x in pool.map(best, candidates) if x]
@@ -214,20 +300,30 @@ def check(kind, scope):
     mo = _require(kind)
     if kind == "exllamav3":
         from . import exllamav3 as _exl
+
         installed = _exl.list_models(mo._dossiers())
         if scope == "maj":
             return _exl_cat.newer_versions(installed)
         candidates, known = _exl_cat.search("", "recent", False, 1)["modeles"], {x.get("depot") for x in installed}
     elif kind == "lmstudio":
         from . import lmstudio as _lmstudio
-        candidates, known = _lms_cat.search("", "recent", False, 1)["modeles"], {x["nom"].split("/")[-1] for x in (_lmstudio.models() if mo._lms() else [])}
+
+        candidates, known = (
+            _lms_cat.search("", "recent", False, 1)["modeles"],
+            {x["nom"].split("/")[-1] for x in (_lmstudio.models() if mo._lms() else [])},
+        )
     else:
         from . import colibri as _colibri
+
         installed = _colibri.installed_models(mo._dossiers(), mo.modele_colibri())
         candidates, known = [m for m in colibri_catalog(mo, installed, "")["modeles"] if not m["installes"]], set()
     judge, proposals = _judge(kind), []
     for m in candidates:
-        verdict = (judge(m["estimation_go"]) if m.get("estimation_go") else None) if kind == "exllamav3" else (m.get("adequation") or (judge(m["estimation_go"]) if m.get("estimation_go") else None))
+        verdict = (
+            (judge(m["estimation_go"]) if m.get("estimation_go") else None)
+            if kind == "exllamav3"
+            else (m.get("adequation") or (judge(m["estimation_go"]) if m.get("estimation_go") else None))
+        )
         if m["id"] in known or not verdict or verdict["niveau"] == "trop_gros":
             continue
         proposals.append(dict(m, adequation=verdict))

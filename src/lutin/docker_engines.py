@@ -5,6 +5,7 @@ Avant, l'image contenait Ollama (plus d'1,5 Go) : chaque mise à jour de l'image
   - ce dossier est `/engines` quand le compose le monte (volume ou dossier de l'hôte), sinon `engines/` dans le volume des données `/data` : dans les deux cas, une mise à jour de l'image ne l'efface pas ;
   - les modèles restent dans `/models`.
 Ce module ne contient que ce qui est propre à Docker pour Ollama (llama.cpp se gère dans llamacpp_engine.py, avec le même dossier). Aucune dépendance."""
+
 import hashlib
 import json
 import os
@@ -134,8 +135,12 @@ def external_ollama(env=None):
 
 # --------------------------------------------------------------------------- installation d'Ollama
 
+
 def _http_json(url, delai=20):
-    from .llamacpp_engine import _http_json as lire          # même patience que pour llama.cpp : trois essais si GitHub a une panne passagère
+    from .llamacpp_engine import (
+        _http_json as lire,
+    )  # même patience que pour llama.cpp : trois essais si GitHub a une panne passagère
+
     return lire(url, delai)
 
 
@@ -144,7 +149,9 @@ def files_ollama(release, arch, rocm=False):
     arch = {"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64"}.get(arch.lower())
     if not arch:
         return []
-    voulus = ["ollama-linux-{}.tar.zst".format(arch)] + (["ollama-linux-{}-rocm.tar.zst".format(arch)] if rocm and arch == "amd64" else [])
+    voulus = [f"ollama-linux-{arch}.tar.zst"] + (
+        [f"ollama-linux-{arch}-rocm.tar.zst"] if rocm and arch == "amd64" else []
+    )
     par_nom = {a.get("name"): a for a in release.get("assets", [])}
     return [par_nom[n] for n in voulus if n in par_nom] if all(n in par_nom for n in voulus) else []
 
@@ -196,7 +203,9 @@ def extract_tar(flux, destination):
                     raise ValueError(_t("Archive refusée : un lien sortirait du dossier d'installation."))
             elif not (m.isfile() or m.isdir()):
                 continue
-            archive.extract(m, str(racine), set_attrs=False) if not hasattr(tarfile, "data_filter") else archive.extract(m, str(racine), set_attrs=False, filter="data")
+            archive.extract(m, str(racine), set_attrs=False) if not hasattr(
+                tarfile, "data_filter"
+            ) else archive.extract(m, str(racine), set_attrs=False, filter="data")
             if m.isfile() and (m.mode & 0o111):
                 try:
                     cible.chmod(cible.stat().st_mode | 0o755)
@@ -210,6 +219,7 @@ def install_ollama(progression, rocm=False, http_json=None, telecharger=None, ou
     if base is None:
         raise ValueError(_t("Aucun dossier pour les moteurs."))
     from . import ollama_client
+
     progression(_t("Recherche de la dernière version…"), 0, 0)
     try:
         release = (http_json or _http_json)(API_OLLAMA)
@@ -226,7 +236,12 @@ def install_ollama(progression, rocm=False, http_json=None, telecharger=None, ou
     for a in fichiers:
         nom = a["name"]
         try:
-            f = (telecharger or ollama_client.download_file)(a["browser_download_url"], cache / nom, lambda t, fait, tot, d=deja, n=nom: progression(_t("Téléchargement de {}").format(n), d + fait, total), taille_min=100_000)
+            f = (telecharger or ollama_client.download_file)(
+                a["browser_download_url"],
+                cache / nom,
+                lambda t, fait, tot, d=deja, n=nom: progression(_t("Téléchargement de {}").format(n), d + fait, total),
+                taille_min=100_000,
+            )
         except (RuntimeError, OSError) as e:
             raise ValueError(str(e))
         _check_digest(f, a)
@@ -238,7 +253,7 @@ def install_ollama(progression, rocm=False, http_json=None, telecharger=None, ou
         finally:
             if hasattr(flux, "close"):
                 flux.close()
-        Path(f).unlink(missing_ok=True)          # l'archive n'est plus utile : le disque est précieux
+        Path(f).unlink(missing_ok=True)  # l'archive n'est plus utile : le disque est précieux
     exe = neuf / "bin" / "ollama"
     if not exe.is_file():
         shutil.rmtree(neuf, ignore_errors=True)
@@ -266,9 +281,14 @@ def uninstall_ollama():
 
 # --------------------------------------------------------------------------- démarrage et arrêt
 
+
 def variables_ollama(env=None):
     env = os.environ if env is None else env
-    return {"OLLAMA_HOST": env.get("OLLAMA_HOST") or "127.0.0.1:11434", "OLLAMA_MODELS": env.get("OLLAMA_MODELS") or "/models", "OLLAMA_KEEP_ALIVE": env.get("OLLAMA_KEEP_ALIVE") or "5m"}
+    return {
+        "OLLAMA_HOST": env.get("OLLAMA_HOST") or "127.0.0.1:11434",
+        "OLLAMA_MODELS": env.get("OLLAMA_MODELS") or "/models",
+        "OLLAMA_KEEP_ALIVE": env.get("OLLAMA_KEEP_ALIVE") or "5m",
+    }
 
 
 def start_ollama(attendre=lambda: False, delai=30, lanceur=subprocess.Popen):
@@ -281,12 +301,16 @@ def start_ollama(attendre=lambda: False, delai=30, lanceur=subprocess.Popen):
     donnees = engines.CONTEXT["donnees"]() or os.environ.get("LUTIN_HOME") or "/data"
     journal = open(Path(donnees) / "ollama.log", "ab")
     env = dict(os.environ, **variables_ollama())
-    PROCESS["proc"] = lanceur([exe, "serve"], env=env, stdout=journal, stderr=journal, stdin=subprocess.DEVNULL, start_new_session=True)
+    PROCESS["proc"] = lanceur(
+        [exe, "serve"], env=env, stdout=journal, stderr=journal, stdin=subprocess.DEVNULL, start_new_session=True
+    )
     for _ in range(int(delai * 2)):
         time.sleep(0.5)
         if attendre():
             return
-    raise ValueError(_t("Ollama ne répond pas après son démarrage : regarde le journal ollama.log dans le dossier des données."))
+    raise ValueError(
+        _t("Ollama ne répond pas après son démarrage : regarde le journal ollama.log dans le dossier des données.")
+    )
 
 
 def _pids_ollama():
@@ -320,6 +344,7 @@ def stop_ollama():
 
 # --------------------------------------------------------------------------- ce que la page peut faire avec Ollama dans Docker
 
+
 def actions_ollama(installe, actif, hors_ligne):
     pas, deja = _t("Pas installé."), _t("Déjà installé.")
     if external_ollama():
@@ -328,12 +353,43 @@ def actions_ollama(installe, actif, hors_ligne):
     par_lutin = bool(ollama_installed_by_lutin())
     hl = _t("Mode hors ligne : aucun téléchargement.")
     emplacement = ollama_folder()
-    return {"installer": {"possible": not installe and not hors_ligne, "raison": deja if installe else (hl if hors_ligne else _t("Télécharge Ollama (environ 1,5 Go) dans {} : il reste là quand l'image de Lutin est mise à jour.").format(emplacement))},
-            "mettre_a_jour": {"possible": par_lutin and not hors_ligne, "raison": (hl if hors_ligne else _t("Télécharge la dernière version ; tes modèles sont gardés.")) if par_lutin else (_t("Ollama fait partie de l'image : mets l'image à jour.") if installe else pas)},
-            "desinstaller": {"possible": par_lutin, "raison": _t("Supprime le programme (tes modèles restent dans /models).") if par_lutin else (_t("Ollama fait partie de l'image : il ne se supprime pas ici.") if installe else pas)},
-            "reinstaller": {"possible": par_lutin and not hors_ligne, "raison": (hl if hors_ligne else _t("Télécharge de nouveau la dernière version, en gardant tes modèles.")) if par_lutin else (_t("Ollama fait partie de l'image : mets l'image à jour.") if installe else pas)},
-            "demarrer": {"possible": installe and not actif, "raison": _t("Démarre Ollama.") if installe else pas},
-            "arreter": {"possible": actif, "raison": _t("Arrête Ollama et libère la mémoire.") if actif else _t("Il n'est pas démarré.")}}
+    return {
+        "installer": {
+            "possible": not installe and not hors_ligne,
+            "raison": deja
+            if installe
+            else (
+                hl
+                if hors_ligne
+                else _t(
+                    "Télécharge Ollama (environ 1,5 Go) dans {} : il reste là quand l'image de Lutin est mise à jour."
+                ).format(emplacement)
+            ),
+        },
+        "mettre_a_jour": {
+            "possible": par_lutin and not hors_ligne,
+            "raison": (hl if hors_ligne else _t("Télécharge la dernière version ; tes modèles sont gardés."))
+            if par_lutin
+            else (_t("Ollama fait partie de l'image : mets l'image à jour.") if installe else pas),
+        },
+        "desinstaller": {
+            "possible": par_lutin,
+            "raison": _t("Supprime le programme (tes modèles restent dans /models).")
+            if par_lutin
+            else (_t("Ollama fait partie de l'image : il ne se supprime pas ici.") if installe else pas),
+        },
+        "reinstaller": {
+            "possible": par_lutin and not hors_ligne,
+            "raison": (hl if hors_ligne else _t("Télécharge de nouveau la dernière version, en gardant tes modèles."))
+            if par_lutin
+            else (_t("Ollama fait partie de l'image : mets l'image à jour.") if installe else pas),
+        },
+        "demarrer": {"possible": installe and not actif, "raison": _t("Démarre Ollama.") if installe else pas},
+        "arreter": {
+            "possible": actif,
+            "raison": _t("Arrête Ollama et libère la mémoire.") if actif else _t("Il n'est pas démarré."),
+        },
+    }
 
 
 def do_ollama(action, progression, attendre, rocm=False):

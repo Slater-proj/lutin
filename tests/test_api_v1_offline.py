@@ -1,6 +1,7 @@
 """`/api/v1/offline` (docs/modernization/PARITY.md, item 7): the strict offline switch, on the real server of tests/test_api_v1.py.
 
 Hermetic: the configuration file is a temporary one, and LUTIN_HORS_LIGNE (set by test_api_v1 for the whole module) is cleared or set per test."""
+
 import json
 import os
 import tempfile
@@ -32,7 +33,10 @@ class Offline(unittest.TestCase):
         self.assertEqual((answer["active"], answer["forced"], answer["can_turn_off"]), (False, False, True))
         self.assertIn("127.0.0.1", answer["allowed_hosts"])
         self.assertIn("web_search", answer["blocks"])
-        self.assertFalse(V.call("GET", "/api/v1/offline", V.DEVICE)[1]["can_turn_off"], "a paired device cannot open this machine to the network")
+        self.assertFalse(
+            V.call("GET", "/api/v1/offline", V.DEVICE)[1]["can_turn_off"],
+            "a paired device cannot open this machine to the network",
+        )
 
     def test_it_is_turned_on_kept_and_shown_in_the_status(self):
         status, answer = V.call("POST", "/api/v1/offline", V.DEVICE, {})

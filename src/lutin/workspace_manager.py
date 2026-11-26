@@ -2,6 +2,7 @@
 
 La logique pure (vérifier un chemin, écrire la configuration) est dans workspaces.py ; ici, ce qui touche à l'état du moteur (dossier courant, réponses en cours). Les variables partagées sont lues
 dans lutin.core au moment de l'appel (`_m.RACINE`…), comme dans les autres modules découpés."""
+
 import os
 import shutil
 import sys
@@ -21,7 +22,11 @@ def activate_work(conv, demande=""):
     cfg = _m.read_config()
     t = _trav.by_id(cfg, conv["travail"]) if conv.get("travail") else None
     if conv.get("travail") and t is None:
-        raise ValueError("Le dossier de travail de cette conversation (« {} ») n'est plus dans la liste. Ajoute-le de nouveau, ou ouvre une nouvelle conversation.".format(conv["travail"]))
+        raise ValueError(
+            "Le dossier de travail de cette conversation (« {} ») n'est plus dans la liste. Ajoute-le de nouveau, ou ouvre une nouvelle conversation.".format(
+                conv["travail"]
+            )
+        )
     if t is None:
         t = _trav.by_id(cfg, demande) if demande else None
         t = t or _trav.active(cfg)
@@ -83,7 +88,9 @@ def remove_work(ident, nettoyer=False):
     _trav.remove(cfg, ident)
     _m.write_config(cfg)
     with _m.TURNS_LOCK:
-        if t and str(Path(t["chemin"]).resolve()) == str(_m.ROOT):          # le dossier qu'on retire était le courant : on bascule tout de suite
+        if t and str(Path(t["chemin"]).resolve()) == str(
+            _m.ROOT
+        ):  # le dossier qu'on retire était le courant : on bascule tout de suite
             suivant = _trav.active(cfg)
             defaut = Path.home() / "Lutin"
             if not suivant:
@@ -95,6 +102,7 @@ def remove_work(ident, nettoyer=False):
 def clean_copies(dossier):
     """Supprime le sous-dossier des copies de conversations que Lutin a posé dans ce dossier de travail. Renvoie le nombre de fichiers supprimés (0 s'il n'y en a pas)."""
     from . import storage
+
     cible = Path(dossier) / storage.COPIES_FOLDER
     if not cible.is_dir() or cible.is_symlink():
         return 0
@@ -123,7 +131,12 @@ def work_preview(ident):
     p = Path(t["chemin"])
     fini, resultat = _trav.with_timeout(lambda: _preview(p))
     if fini is None:
-        return {"id": ident, "erreur": _t("Le dossier « {} » ne répond pas (plus de {} s) : un partage réseau éteint, un disque déconnecté ?").format(p, _trav.DISK_TIMEOUT_S)}
+        return {
+            "id": ident,
+            "erreur": _t(
+                "Le dossier « {} » ne répond pas (plus de {} s) : un partage réseau éteint, un disque déconnecté ?"
+            ).format(p, _trav.DISK_TIMEOUT_S),
+        }
     if not fini:
         return {"id": ident, "erreur": str(resultat)}
     return dict(resultat, id=ident)
@@ -141,10 +154,15 @@ def _preview(p):
     skills = sorted((p / "skills").glob("*.md")) if (p / "skills").is_dir() else []
     if skills:
         lus.append(_t("skills/ : {} fiche(s)").format(len(skills)))
-    for cle, modele in (("skills", _t(".claude/skills : {}")), ("commandes", _t("commandes : {}")), ("agents", _t("agents : {}"))):
+    for cle, modele in (
+        ("skills", _t(".claude/skills : {}")),
+        ("commandes", _t("commandes : {}")),
+        ("agents", _t("agents : {}")),
+    ):
         if claude[cle]:
             lus.append(modele.format(len(claude[cle])))
     from . import storage
+
     copies = sum(1 for f in (p / storage.COPIES_FOLDER).glob("*.md")) if (p / storage.COPIES_FOLDER).is_dir() else 0
     ancien = None
     try:
@@ -152,10 +170,22 @@ def _preview(p):
             with _rep.open_source(p) as d:
                 if d["conversations"] or d["memoire"]:
                     nouvelles = _rep.to_migrate(d, _m.DATA, _m.MEMORY, [p / "skills", _m.ROOT / "skills"])
-                    ancien = dict(_rep.describe(d), dossier=d["dossier_utilise"], nouvelles=nouvelles, a_reprendre=any(nouvelles.values()))
+                    ancien = dict(
+                        _rep.describe(d),
+                        dossier=d["dossier_utilise"],
+                        nouvelles=nouvelles,
+                        a_reprendre=any(nouvelles.values()),
+                    )
     except _rep.MigrationError:
         ancien = None
-    return {"fichiers": n, "tronque": tronque, "lus": lus, "copies": copies, "ancien": ancien, "git": (p / ".git").exists()}
+    return {
+        "fichiers": n,
+        "tronque": tronque,
+        "lus": lus,
+        "copies": copies,
+        "ancien": ancien,
+        "git": (p / ".git").exists(),
+    }
 
 
 def move_work(ident, nouveau_parent, nom=""):
@@ -202,12 +232,26 @@ def roots():
     sortie = []
     if sys.platform == "win32":
         import ctypes
+
         masque = ctypes.windll.kernel32.GetLogicalDrives()
-        genres = {2: _t("disque amovible"), 3: _t("disque local"), 4: _t("disque réseau"), 5: _t("lecteur optique"), 6: _t("disque virtuel")}
+        genres = {
+            2: _t("disque amovible"),
+            3: _t("disque local"),
+            4: _t("disque réseau"),
+            5: _t("lecteur optique"),
+            6: _t("disque virtuel"),
+        }
         for i in range(26):
             if masque & (1 << i):
                 lettre = chr(65 + i) + ":" + chr(92)
-                sortie.append({"nom": "{} ({})".format(lettre, genres.get(ctypes.windll.kernel32.GetDriveTypeW(lettre), _t("disque"))), "chemin": lettre})      # on ne touche pas au disque : un lecteur réseau éteint ferait attendre
+                sortie.append(
+                    {
+                        "nom": "{} ({})".format(
+                            lettre, genres.get(ctypes.windll.kernel32.GetDriveTypeW(lettre), _t("disque"))
+                        ),
+                        "chemin": lettre,
+                    }
+                )  # on ne touche pas au disque : un lecteur réseau éteint ferait attendre
     else:
         sortie.append({"nom": "/", "chemin": "/"})
     maison = Path.home()
@@ -239,13 +283,23 @@ def list_folders(chemin=""):
                 except OSError:
                     continue
         return sorted(sortie, key=lambda d: d["nom"].lower())
+
     fini, valeur = _trav.with_timeout(lire)
     if fini is None:
-        raise ValueError(_t("Le dossier « {} » ne répond pas (plus de {} s) : un partage réseau éteint, un disque déconnecté ?").format(p, _trav.DISK_TIMEOUT_S))
+        raise ValueError(
+            _t(
+                "Le dossier « {} » ne répond pas (plus de {} s) : un partage réseau éteint, un disque déconnecté ?"
+            ).format(p, _trav.DISK_TIMEOUT_S)
+        )
     if not fini:
         raise ValueError(_t("Impossible de lire « {} » : {}").format(p, valeur))
     parent = p.parent
-    return {"chemin": str(p), "parent": "" if parent == p else str(parent), "dossiers": valeur[:MAX_FOLDERS], "tronque": len(valeur) > MAX_FOLDERS}
+    return {
+        "chemin": str(p),
+        "parent": "" if parent == p else str(parent),
+        "dossiers": valeur[:MAX_FOLDERS],
+        "tronque": len(valeur) > MAX_FOLDERS,
+    }
 
 
 # --------------------------------------------------------------------------- projet Claude et reprise d'un autre assistant
@@ -258,7 +312,11 @@ def import_claude_project(chemin, mode, vers="", nom=""):
         raise ValueError(raison)
     d = _pc.detect(source)
     if _pc.is_empty(d):
-        raise ValueError(_t("Ni CLAUDE.md ni dossier .claude/ dans ce dossier : ce n'est pas un projet Claude (pour l'utiliser quand même, ajoute-le comme dossier de travail)."))
+        raise ValueError(
+            _t(
+                "Ni CLAUDE.md ni dossier .claude/ dans ce dossier : ce n'est pas un projet Claude (pour l'utiliser quand même, ajoute-le comme dossier de travail)."
+            )
+        )
     if mode not in ("ici", "copie"):
         raise ValueError(_t("Mode inconnu (ici ou copie)."))
     if mode == "copie":
@@ -272,7 +330,7 @@ def import_claude_project(chemin, mode, vers="", nom=""):
     try:
         etat = choose_work(ident)
     except ValueError:
-        choisi = False          # une réponse travaille ailleurs : le dossier est ajouté, on le choisira ensuite
+        choisi = False  # une réponse travaille ailleurs : le dossier est ajouté, on le choisira ensuite
     return {"mode": mode, "chemin": str(cible), "resume": _pc.summary(d), "actif": choisi, "travaux": etat}
 
 
@@ -283,7 +341,14 @@ def resume_detect(chemin, dossier_skills=""):
         liste = [dict(t, claude=_rep.is_claude_project(t["chemin"])) for t in _trav.entries(cfg)]
         actif = _trav.active(cfg)
         cible = Path(actif["chemin"]) if actif else _m.ROOT
-        return dict(_rep.describe(d), dossier_skills=d["dossier_skills"], dossier_utilise=d["dossier_utilise"], travaux=liste, actif=works_state()["actif"], cible_skills=str(cible / "skills"))
+        return dict(
+            _rep.describe(d),
+            dossier_skills=d["dossier_skills"],
+            dossier_utilise=d["dossier_utilise"],
+            travaux=liste,
+            actif=works_state()["actif"],
+            cible_skills=str(cible / "skills"),
+        )
 
 
 def resume_import(chemin, choix, dossier_skills="", ecraser=False, cible=""):
@@ -297,6 +362,13 @@ def resume_import(chemin, choix, dossier_skills="", ecraser=False, cible=""):
     c = _m.config_path()
     dossiers = {"config": c.parent if c else None, "donnees": _m.DATA, "memoire": _m.MEMORY}
     with _rep.open_source(chemin, dossier_skills or None) as d:
-        rapport = _rep.import_all(d, dossiers, choix, racine_travail=racine, ecraser=ecraser, workspaces=[t["id"] for t in _trav.entries(_m.read_config())])
+        rapport = _rep.import_all(
+            d,
+            dossiers,
+            choix,
+            racine_travail=racine,
+            ecraser=ecraser,
+            workspaces=[t["id"] for t in _trav.entries(_m.read_config())],
+        )
     rapport["resume"] = _rep.summary(rapport)
     return rapport

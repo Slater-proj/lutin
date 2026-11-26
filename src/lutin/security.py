@@ -8,6 +8,7 @@ Le module ne touche ni au réseau ni au disque (sauf `Appareils`, qui écrit son
 Les accords automatiques (écriture, commandes) se règlent par conversation, à tous les niveaux, décochés par défaut (décision du 2026-10-31, docs/DECISIONS.md) ;
 une lecture du web les suspend toujours. Les règles d'accord (approval_rules) et la liste dure s'appliquent à tous les niveaux.
 """
+
 import hashlib
 import hmac
 import os
@@ -32,10 +33,10 @@ LOCK_OUT_S = 300
 class Security:
     niveau: str = LOCAL
     port: int = 8777
-    url_publique: str = ""                     # niveau proxy : « https://lutin.exemple.fr »
-    proxy_ips: list = field(default_factory=list)   # niveau proxy : adresses (ou réseaux) dont on accepte l'identité
+    url_publique: str = ""  # niveau proxy : « https://lutin.exemple.fr »
+    proxy_ips: list = field(default_factory=list)  # niveau proxy : adresses (ou réseaux) dont on accepte l'identité
     en_tete_identite: str = "Remote-User"
-    ecoute: str = ""                                # adresse d'écoute imposée (conteneur : « 0.0.0.0 ») ; interdit au niveau « local »
+    ecoute: str = ""  # adresse d'écoute imposée (conteneur : « 0.0.0.0 ») ; interdit au niveau « local »
 
     def valider(self):
         """Liste des problèmes de configuration (vide = correcte)."""
@@ -46,7 +47,11 @@ class Security:
             pb.append("port invalide")
         if self.ecoute:
             if self.niveau == LOCAL:
-                pb.append(_t("une adresse d'écoute imposée n'est pas permise au niveau « local » (il n'écoute que sur 127.0.0.1)"))
+                pb.append(
+                    _t(
+                        "une adresse d'écoute imposée n'est pas permise au niveau « local » (il n'écoute que sur 127.0.0.1)"
+                    )
+                )
             else:
                 try:
                     ipaddress.ip_address(self.ecoute)
@@ -56,7 +61,9 @@ class Security:
             if not self.url_publique.startswith(("http://", "https://")):
                 pb.append(_t("l'adresse publique (https://…) est obligatoire derrière un proxy"))
             elif self.url_publique.startswith("http://"):
-                pb.append(_t("l'adresse publique devrait être en https:// (sinon les mots de passe circulent en clair)"))
+                pb.append(
+                    _t("l'adresse publique devrait être en https:// (sinon les mots de passe circulent en clair)")
+                )
             if not self.proxy_ips:
                 pb.append(_t("indique l'adresse du proxy de confiance (celle qui apparaît côté Lutin)"))
             for ip in self.proxy_ips:
@@ -108,9 +115,11 @@ def allowed_host(sec, entete_host, ip_lan=""):
             permis.add(ip_lan.lower())
         try:
             ipaddress.ip_address(hote.strip("[]"))
-            return ipaddress.ip_address(hote.strip("[]")).is_private or hote in permis      # sur un réseau local : adresses privées seulement
+            return (
+                ipaddress.ip_address(hote.strip("[]")).is_private or hote in permis
+            )  # sur un réseau local : adresses privées seulement
         except ValueError:
-            return hote in permis or hote.endswith(".local") or "." not in hote                  # noms mDNS / noms de machine locaux
+            return hote in permis or hote.endswith(".local") or "." not in hote  # noms mDNS / noms de machine locaux
     if sec.niveau == PROXY:
         permis.add(_without_port(sec.url_publique.split("://", 1)[-1].split("/")[0]))
     return hote in permis
@@ -142,7 +151,11 @@ def ip_in(ip, reseaux):
 
 def admins():
     """Les identités (en minuscules) qui peuvent configurer Lutin depuis la page au niveau « proxy » : variable LUTIN_ADMINS (« alice,bob »). Vide par défaut : personne, tout se configure alors par la commande lutin."""
-    return {x.strip().lower() for x in os.environ.get("LUTIN_ADMINS", "").replace(";", ",").replace(" ", ",").split(",") if x.strip()}
+    return {
+        x.strip().lower()
+        for x in os.environ.get("LUTIN_ADMINS", "").replace(";", ",").replace(" ", ",").split(",")
+        if x.strip()
+    }
 
 
 def is_admin_proxy(sec, ip_client, en_tetes):
@@ -190,8 +203,21 @@ def device_name(donne, agent="", sur_la_machine=False):
     donne = (donne or "").strip()
     if donne and donne.lower() != "qr":
         return donne[:60]
-    systemes = (("iPhone", "iPhone"), ("iPad", "iPad"), ("Android", "Android"), ("Windows", "Windows"), ("Macintosh", "Mac"), ("Linux", "Linux"))
-    navigateurs = (("Edg/", "Edge"), ("OPR/", "Opera"), ("Firefox/", "Firefox"), ("Chrome/", "Chrome"), ("Safari/", "Safari"))
+    systemes = (
+        ("iPhone", "iPhone"),
+        ("iPad", "iPad"),
+        ("Android", "Android"),
+        ("Windows", "Windows"),
+        ("Macintosh", "Mac"),
+        ("Linux", "Linux"),
+    )
+    navigateurs = (
+        ("Edg/", "Edge"),
+        ("OPR/", "Opera"),
+        ("Firefox/", "Firefox"),
+        ("Chrome/", "Chrome"),
+        ("Safari/", "Safari"),
+    )
     agent = agent or ""
     morceaux = [n for cle, n in navigateurs if cle in agent][:1] + [n for cle, n in systemes if cle in agent][:1]
     base = " · ".join(morceaux) or "Appareil"
@@ -225,7 +251,7 @@ class Devices:
 
     def nouveau_pin(self):
         """Affiché sur la machine elle-même (jamais envoyé sur le réseau)."""
-        self.pin = "{:06d}".format(secrets.randbelow(1_000_000))
+        self.pin = f"{secrets.randbelow(1_000_000):06d}"
         self.pin_expire = self.horloge() + DURATION_PIN_S
         self.echecs = 0
         return self.pin
@@ -242,7 +268,7 @@ class Devices:
             return None
         jeton = secrets.token_urlsafe(32)
         self.sessions[_digest(jeton)] = {"nom": (device or "Appareil")[:60], "cree": maintenant, "vu": maintenant}
-        self.pin = None                                     # un PIN ne sert qu'une fois
+        self.pin = None  # un PIN ne sert qu'une fois
         self._ecrire()
         return jeton
 
@@ -266,7 +292,9 @@ class Devices:
     def revoquer(self, identifiant=None):
         """Un appareil (par les 10 premiers caractères de son identifiant), ou tous."""
         avant = len(self.sessions)
-        self.sessions = {} if identifiant is None else {k: v for k, v in self.sessions.items() if not k.startswith(identifiant)}
+        self.sessions = (
+            {} if identifiant is None else {k: v for k, v in self.sessions.items() if not k.startswith(identifiant)}
+        )
         if len(self.sessions) != avant:
             self._ecrire()
         return avant - len(self.sessions)
@@ -282,7 +310,9 @@ def cookie_session(en_tetes_cookie):
 
 
 def set_cookie_header(jeton, https):
-    return "{}={}; Path=/; HttpOnly; SameSite=Strict; Max-Age={}{}".format(NAME_COOKIE, jeton, DURATION_SESSION_S, "; Secure" if https else "")
+    return "{}={}; Path=/; HttpOnly; SameSite=Strict; Max-Age={}{}".format(
+        NAME_COOKIE, jeton, DURATION_SESSION_S, "; Secure" if https else ""
+    )
 
 
 def access_decision(sec, appareils, ip_client, en_tetes, jeton_local=None):

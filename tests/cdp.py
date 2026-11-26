@@ -1,10 +1,11 @@
 """Piloter un vrai Chrome sans dépendance : démarrage, navigation, évaluation de JavaScript (protocole DevTools par WebSocket, écrit avec la bibliothèque standard).
 
-    with Page(chrome, profil) as p:
-        p.aller("http://127.0.0.1:8777/")
-        p.attendre("document.querySelector('#bEnvoyer')")           # une expression JavaScript qui devient vraie
-        p.evaluer("document.querySelector('[data-p=acces]').click()")
+with Page(chrome, profil) as p:
+    p.aller("http://127.0.0.1:8777/")
+    p.attendre("document.querySelector('#bEnvoyer')")           # une expression JavaScript qui devient vraie
+    p.evaluer("document.querySelector('[data-p=acces]').click()")
 """
+
 import base64
 import json
 import os
@@ -26,7 +27,11 @@ class WebSocket:
     def __init__(self, hote, port, chemin):
         self.s = socket.create_connection((hote, port), timeout=30)
         cle = base64.b64encode(os.urandom(16)).decode()
-        self.s.sendall(("GET {} HTTP/1.1\r\nHost: {}:{}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {}\r\nSec-WebSocket-Version: 13\r\n\r\n".format(chemin, hote, port, cle)).encode())
+        self.s.sendall(
+            (
+                f"GET {chemin} HTTP/1.1\r\nHost: {hote}:{port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {cle}\r\nSec-WebSocket-Version: 13\r\n\r\n"
+            ).encode()
+        )
         reponse = b""
         while b"\r\n\r\n" not in reponse:
             morceau = self.s.recv(4096)
@@ -85,8 +90,21 @@ class WebSocket:
 class Page:
     def __init__(self, chrome, profil, taille="1200,1400"):
         self.profil = Path(profil)
-        self.processus = subprocess.Popen([chrome, "--headless=new", "--disable-gpu", "--no-sandbox", "--remote-debugging-port=0", "--user-data-dir=" + str(self.profil),
-                                           "--window-size=" + taille, "--no-first-run", "about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.processus = subprocess.Popen(
+            [
+                chrome,
+                "--headless=new",
+                "--disable-gpu",
+                "--no-sandbox",
+                "--remote-debugging-port=0",
+                "--user-data-dir=" + str(self.profil),
+                "--window-size=" + taille,
+                "--no-first-run",
+                "about:blank",
+            ],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
         fichier = self.profil / "DevToolsActivePort"
         debut = time.time()
         while time.time() - debut < 30 and not fichier.is_file():
@@ -99,7 +117,13 @@ class Page:
         cible = None
         for _ in range(50):
             try:
-                cible = [t for t in json.loads(urllib.request.urlopen("http://127.0.0.1:%d/json" % self.port, timeout=5).read()) if t.get("type") == "page"][0]
+                cible = [
+                    t
+                    for t in json.loads(
+                        urllib.request.urlopen("http://127.0.0.1:%d/json" % self.port, timeout=5).read()
+                    )
+                    if t.get("type") == "page"
+                ][0]
                 break
             except (OSError, IndexError, ValueError):
                 time.sleep(0.2)
@@ -126,9 +150,14 @@ class Page:
         while True:
             message = json.loads(self.ws.recevoir())
             if message.get("method") == "Runtime.exceptionThrown":
-                self.erreurs.append(message["params"]["exceptionDetails"].get("exception", {}).get("description") or message["params"]["exceptionDetails"].get("text", "?"))
+                self.erreurs.append(
+                    message["params"]["exceptionDetails"].get("exception", {}).get("description")
+                    or message["params"]["exceptionDetails"].get("text", "?")
+                )
             elif message.get("method") == "Runtime.consoleAPICalled" and message["params"].get("type") == "error":
-                self.erreurs.append(" ".join(str(a.get("value", a.get("description", ""))) for a in message["params"].get("args", [])))
+                self.erreurs.append(
+                    " ".join(str(a.get("value", a.get("description", ""))) for a in message["params"].get("args", []))
+                )
             if message.get("id") == mon_numero:
                 if "error" in message:
                     raise ErreurCdp(str(message["error"]))
@@ -141,11 +170,16 @@ class Page:
     def evaluer(self, expression):
         r = self.commande("Runtime.evaluate", expression=expression, returnByValue=True, awaitPromise=True)
         if "exceptionDetails" in r:
-            raise ErreurCdp("JavaScript : " + str(r["exceptionDetails"].get("exception", {}).get("description") or r["exceptionDetails"]))
+            raise ErreurCdp(
+                "JavaScript : "
+                + str(r["exceptionDetails"].get("exception", {}).get("description") or r["exceptionDetails"])
+            )
         return r.get("result", {}).get("value")
 
     def attendre(self, expression, delai=None):
-        delai = delai or (60 if os.environ.get("GITHUB_ACTIONS") else 20)          # un exécuteur partagé est plus lent qu'un poste
+        delai = delai or (
+            60 if os.environ.get("GITHUB_ACTIONS") else 20
+        )  # un exécuteur partagé est plus lent qu'un poste
         debut = time.time()
         derniere = None
         while time.time() - debut < delai:
@@ -156,7 +190,7 @@ class Page:
             if derniere:
                 return derniere
             time.sleep(0.25)
-        raise ErreurCdp("jamais vrai en {} s : {}".format(delai, expression))
+        raise ErreurCdp(f"jamais vrai en {delai} s : {expression}")
 
     def fermer(self):
         try:

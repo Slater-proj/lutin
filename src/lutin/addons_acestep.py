@@ -9,6 +9,7 @@ Règles de sécurité :
 - chaque génération demande l'accord de l'utilisateur (comme les images et les voix) ;
 - le fichier n'est téléchargé que depuis le chemin `/v1/audio?path=…` rendu par ACE-Step : une réponse qui désignerait une autre adresse est refusée ;
 - la clé d'API éventuelle ne se retrouve jamais dans un message d'erreur."""
+
 import json
 import re
 import time
@@ -21,12 +22,12 @@ from .i18n import t as _t
 
 IDENT = "acestep"
 FORMATS = ("mp3", "wav", "flac")
-MIN_DURATION, MAX_DURATION, DEFAULT_DURATION = 10, 600, 60          # secondes : les bornes d'ACE-Step 1.5
-MAX_TEXT = 4000                 # un style ou des paroles plus longs n'ont pas de sens pour le modèle
+MIN_DURATION, MAX_DURATION, DEFAULT_DURATION = 10, 600, 60  # secondes : les bornes d'ACE-Step 1.5
+MAX_TEXT = 4000  # un style ou des paroles plus longs n'ont pas de sens pour le modèle
 OUTPUT_MAX_BYTES = 200_000_000
-WAIT_MAX_S = 1800               # une chanson de dix minutes sur processeur peut durer longtemps
+WAIT_MAX_S = 1800  # une chanson de dix minutes sur processeur peut durer longtemps
 POLL_S = 2.0
-INSTRUMENTAL = "[Instrumental]"          # le repère d'ACE-Step pour un morceau sans voix
+INSTRUMENTAL = "[Instrumental]"  # le repère d'ACE-Step pour un morceau sans voix
 
 
 def start():
@@ -52,7 +53,7 @@ def _request(methode, chemin, json_corps=None, delai=60, max_octets=2_000_000):
     """Un appel à ACE-Step : (type de contenu, octets). Une panne devient une ErreurOutil lisible, sans la clé."""
     valeurs = addons.settings(IDENT)
     cle = str(valeurs.get("cle") or "").strip()
-    url = "http://127.0.0.1:{}{}".format(_port(), chemin)
+    url = f"http://127.0.0.1:{_port()}{chemin}"
     en_tetes = {"User-Agent": "Lutin", "Accept": "*/*"}
     donnees = None
     if json_corps is not None:
@@ -69,9 +70,18 @@ def _request(methode, chemin, json_corps=None, delai=60, max_octets=2_000_000):
         corps = e.read(3000).decode("utf-8", "replace")
         if e.code == 401:
             raise _m.ToolError(_t("ACE-Step demande une clé API : renseigne-la dans les réglages de l'addon."))
-        raise _m.ToolError(addons.mask(_t("ACE-Step a refusé (HTTP {}) : {}").format(e.code, _summary_error(corps)), valeurs))
+        raise _m.ToolError(
+            addons.mask(_t("ACE-Step a refusé (HTTP {}) : {}").format(e.code, _summary_error(corps)), valeurs)
+        )
     except (urllib.error.URLError, OSError, ValueError) as e:
-        raise _m.ToolError(addons.mask(_t("ACE-Step ne répond pas sur le port {} ({}). Il doit être lancé sur cette machine (uv run acestep-api).").format(_port(), e), valeurs))
+        raise _m.ToolError(
+            addons.mask(
+                _t(
+                    "ACE-Step ne répond pas sur le port {} ({}). Il doit être lancé sur cette machine (uv run acestep-api)."
+                ).format(_port(), e),
+                valeurs,
+            )
+        )
     if len(brut) > max_octets:
         raise _m.ToolError(_t("La réponse d'ACE-Step est trop grosse."))
     return type_, brut
@@ -127,6 +137,7 @@ def _folder_audio(ctx):
     if conv.get("id"):
         try:
             from . import produced_files
+
             return produced_files.folder_of_conversation(conv["id"], conv.get("titre", ""), creer=True)
         except OSError:
             pass
@@ -141,6 +152,7 @@ def _name_file(texte, extension):
 # ------------------------------------------------------------------------------- l'outil
 def _refusal(ctx):
     from . import tools
+
     return tools.refusal(ctx, _t("Refusé par l'utilisateur."))
 
 
@@ -150,7 +162,11 @@ def _wait_for(task_id):
     while time.monotonic() < fin:
         _, brut = _request("POST", "/query_result", json_corps={"task_id_list": [task_id]}, delai=60)
         data = _answer(brut)
-        entree = next((x for x in data if isinstance(x, dict) and x.get("task_id") == task_id), None) if isinstance(data, list) else None
+        entree = (
+            next((x for x in data if isinstance(x, dict) and x.get("task_id") == task_id), None)
+            if isinstance(data, list)
+            else None
+        )
         status = int(entree.get("status") or 0) if entree else 0
         if status == 2:
             raise _m.ToolError(_t("ACE-Step n'a pas pu composer ce morceau : {}").format(_failure_reason(entree)))
@@ -159,12 +175,18 @@ def _wait_for(task_id):
                 resultats = json.loads(entree.get("result") or "[]")
             except (TypeError, ValueError):
                 resultats = []
-            chemin = next((str(x.get("file") or "") for x in resultats if isinstance(x, dict) and x.get("file")), "") if isinstance(resultats, list) else ""
+            chemin = (
+                next((str(x.get("file") or "") for x in resultats if isinstance(x, dict) and x.get("file")), "")
+                if isinstance(resultats, list)
+                else ""
+            )
             if not chemin:
                 raise _m.ToolError(_t("ACE-Step a fini sans rendre de fichier audio."))
             return chemin
         time.sleep(POLL_S)
-    raise _m.ToolError(_t("ACE-Step n'a pas fini en {} minutes : le travail continue peut-être de son côté.").format(WAIT_MAX_S // 60))
+    raise _m.ToolError(
+        _t("ACE-Step n'a pas fini en {} minutes : le travail continue peut-être de son côté.").format(WAIT_MAX_S // 60)
+    )
 
 
 def _failure_reason(entree):
@@ -195,9 +217,19 @@ def music_tool(args, ctx):
     if format_ not in FORMATS:
         raise _m.ToolError(_t("Format inconnu : « {} » ({}).").format(format_, ", ".join(FORMATS)))
     langue = re.sub(r"[^A-Za-z-]", "", str(args.get("langue") or "en"))[:10] or "en"
-    corps = {"prompt": style, "lyrics": paroles or INSTRUMENTAL, "audio_duration": duree, "audio_format": format_, "vocal_language": langue}
-    detail = _t("Style : {}\nParoles : {}\nDurée : {} s\nFormat : {}").format(style[:300] + ("…" if len(style) > 300 else ""),
-                                                                       paroles[:300] + ("…" if len(paroles) > 300 else "") if paroles else _t("aucune (morceau instrumental)"), duree, format_)
+    corps = {
+        "prompt": style,
+        "lyrics": paroles or INSTRUMENTAL,
+        "audio_duration": duree,
+        "audio_format": format_,
+        "vocal_language": langue,
+    }
+    detail = _t("Style : {}\nParoles : {}\nDurée : {} s\nFormat : {}").format(
+        style[:300] + ("…" if len(style) > 300 else ""),
+        paroles[:300] + ("…" if len(paroles) > 300 else "") if paroles else _t("aucune (morceau instrumental)"),
+        duree,
+        format_,
+    )
     if not ctx["accord"](_t("Composer un morceau avec ACE-Step"), detail, "", auto=bool(ctx.get("auto_commandes"))):
         return _refusal(ctx)
     _, brut = _request("POST", "/release_task", json_corps=corps)
@@ -205,15 +237,23 @@ def music_tool(args, ctx):
     if not task_id:
         raise _m.ToolError(_t("ACE-Step n'a pas pris la demande en compte (pas de numéro de tâche)."))
     chemin = _wait_for(task_id)
-    if not chemin.startswith("/v1/audio?path="):          # le fichier ne vient que de ce service, jamais d'une adresse qu'il désignerait
+    if not chemin.startswith(
+        "/v1/audio?path="
+    ):  # le fichier ne vient que de ce service, jamais d'une adresse qu'il désignerait
         raise _m.ToolError(_t("ACE-Step a désigné un fichier à un endroit inattendu : refusé."))
     type_, audio = _request("GET", chemin, delai=300, max_octets=OUTPUT_MAX_BYTES)
-    if "json" in type_.lower() or audio[:1] == b"{" or len(audio) < 100:          # une erreur déguisée en réponse : on la montre, on n'enregistre pas un faux fichier audio
-        raise _m.ToolError(_t("ACE-Step n'a pas rendu d'audio : {}").format(_summary_error(audio.decode("utf-8", "replace"))))
+    if (
+        "json" in type_.lower() or audio[:1] == b"{" or len(audio) < 100
+    ):  # une erreur déguisée en réponse : on la montre, on n'enregistre pas un faux fichier audio
+        raise _m.ToolError(
+            _t("ACE-Step n'a pas rendu d'audio : {}").format(_summary_error(audio.decode("utf-8", "replace")))
+        )
     sortie = _folder_audio(ctx) / _name_file(style, format_)
     sortie.write_bytes(audio)
     ctx.setdefault("fichiers_joints", []).append(str(sortie))
-    return _t("Morceau créé : {} ({} Ko, {} s, {}). L'utilisateur peut l'écouter et le télécharger depuis la carte sous ton message.").format(sortie, max(1, len(audio) // 1024), duree, format_)
+    return _t(
+        "Morceau créé : {} ({} Ko, {} s, {}). L'utilisateur peut l'écouter et le télécharger depuis la carte sous ton message."
+    ).format(sortie, max(1, len(audio) // 1024), duree, format_)
 
 
 def acestep_tool(nom, args, ctx):

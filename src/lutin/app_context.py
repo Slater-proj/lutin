@@ -8,6 +8,7 @@ that bypasses them (`global ROOT` in the module) would leave them apart, which i
 
 One context per process at a time, not a `ContextVar`: the server answers each request in a new thread, which would not inherit it.
 """
+
 import dataclasses
 import os
 import sys
@@ -19,20 +20,20 @@ from pathlib import Path
 
 @dataclasses.dataclass(frozen=True)
 class Settings:
-    root: Path                  # LUTIN_RACINE: the working folder, the only part of the disk the assistant reads and changes
-    data: Path                  # LUTIN_DONNEES
-    memory: Path                # LUTIN_MEMOIRE
-    ollama_url: str             # OLLAMA_URL
-    tool_url: str               # LUTIN_OUTIL_URL: the optional image tool; without it its tools are not offered
-    port: int                   # LUTIN_PORT
-    catalogue: str | None       # LUTIN_CATALOGUE: another file of proposed models
-    default_model: str          # LUTIN_MODELE
-    resource_guard: bool        # LUTIN_SANS_GARDE != "1"
-    auto_start: bool            # LUTIN_SANS_DEMARRAGE != "1": start Ollama when a request finds it stopped
-    search_ddg_url: str         # LUTIN_RECHERCHE_URL
-    search_brave_url: str       # LUTIN_BRAVE_URL
-    search_tavily_url: str      # LUTIN_TAVILY_URL
-    search_exa_url: str         # LUTIN_EXA_URL
+    root: Path  # LUTIN_RACINE: the working folder, the only part of the disk the assistant reads and changes
+    data: Path  # LUTIN_DONNEES
+    memory: Path  # LUTIN_MEMOIRE
+    ollama_url: str  # OLLAMA_URL
+    tool_url: str  # LUTIN_OUTIL_URL: the optional image tool; without it its tools are not offered
+    port: int  # LUTIN_PORT
+    catalogue: str | None  # LUTIN_CATALOGUE: another file of proposed models
+    default_model: str  # LUTIN_MODELE
+    resource_guard: bool  # LUTIN_SANS_GARDE != "1"
+    auto_start: bool  # LUTIN_SANS_DEMARRAGE != "1": start Ollama when a request finds it stopped
+    search_ddg_url: str  # LUTIN_RECHERCHE_URL
+    search_brave_url: str  # LUTIN_BRAVE_URL
+    search_tavily_url: str  # LUTIN_TAVILY_URL
+    search_exa_url: str  # LUTIN_EXA_URL
     search_perplexity_url: str  # LUTIN_PERPLEXITY_URL
 
     @classmethod
@@ -69,7 +70,7 @@ class AppContext:
 
 _LOCK = threading.RLock()
 _current = None
-_BOUND = {}          # module name -> {module attribute: field of Settings}
+_BOUND = {}  # module name -> {module attribute: field of Settings}
 
 
 def current():
@@ -113,7 +114,7 @@ def scope(ctx):
     try:
         yield ctx
     finally:
-        install(previous)          # None: the next reading builds one from the environment again
+        install(previous)  # None: the next reading builds one from the environment again
 
 
 def _setting(field):
@@ -129,5 +130,7 @@ def bind(module_name, names):
         raise ValueError("not a setting: " + ", ".join(unknown))
     with _LOCK:
         _BOUND[module_name] = dict(names)
-        module.__class__ = type("BoundModule", (types.ModuleType,), {name: _setting(field) for name, field in names.items()})
+        module.__class__ = type(
+            "BoundModule", (types.ModuleType,), {name: _setting(field) for name, field in names.items()}
+        )
         _refresh_mirrors()

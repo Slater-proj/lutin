@@ -1,4 +1,5 @@
 """Machines (D7) : appairage par code, jeton de nœud à portée limitée, quatre états, routage vers le nœud, repli local silencieux, rien d'envoyé à une machine non autorisée."""
+
 import http.client
 import json
 import os
@@ -13,8 +14,13 @@ from unittest import mock
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-machines-"))
-for cle, valeur in {"LUTIN_RACINE": str(_TEMP / "projet"), "LUTIN_DONNEES": str(_TEMP / "donnees"), "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
-                    "LUTIN_SANS_DEMARRAGE": "1", "LUTIN_SANS_GARDE": "1"}.items():
+for cle, valeur in {
+    "LUTIN_RACINE": str(_TEMP / "projet"),
+    "LUTIN_DONNEES": str(_TEMP / "donnees"),
+    "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
+    "LUTIN_SANS_DEMARRAGE": "1",
+    "LUTIN_SANS_GARDE": "1",
+}.items():
     os.environ.setdefault(cle, valeur)
 for d in ("projet", "donnees", "memoire"):
     (_TEMP / d).mkdir(exist_ok=True)
@@ -27,6 +33,7 @@ import quiet_node  # noqa: E402  (what a node reads of this computer, replaced)
 
 class FauxNoeud:
     """Le moteur de la machine qui prête le sien : compte les demandes reçues."""
+
     id, nom = "ollama", "Ollama"
 
     def __init__(self):
@@ -43,7 +50,9 @@ class FauxNoeud:
     def chat_flux(self, corps, delai=900):
         self.demandes.append(corps)
         flux = mock.MagicMock()
-        flux.__enter__.return_value = iter([{"message": {"content": "bon"}}, {"message": {"content": "jour"}}, {"done": True, "eval_count": 2}])
+        flux.__enter__.return_value = iter(
+            [{"message": {"content": "bon"}}, {"message": {"content": "jour"}}, {"done": True, "eval_count": 2}]
+        )
         flux.__exit__.return_value = False
         return flux
 
@@ -83,6 +92,7 @@ class Base(unittest.TestCase):
         self.avant = (A.SECURITY, A.DEVICES)
         A.SECURITY = S.Security()
         import lutin.server as srv
+
         self.p_moteur = mock.patch.object(srv._moteurs, "by_id", lambda ident: self.noeud)
         self.p_reglages = mock.patch.object(srv._m, "settings", lambda: dict(A.DEFAULT_SETTINGS))
         self.p_moteur.start()
@@ -110,7 +120,12 @@ class Base(unittest.TestCase):
 
     def http(self, methode, chemin, corps=None, en_tetes=None):
         c = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
-        c.request(methode, chemin, body=json.dumps(corps).encode() if corps is not None else None, headers=dict({"Host": "127.0.0.1:%d" % self.port, "Content-Type": "application/json"}, **(en_tetes or {})))
+        c.request(
+            methode,
+            chemin,
+            body=json.dumps(corps).encode() if corps is not None else None,
+            headers=dict({"Host": "127.0.0.1:%d" % self.port, "Content-Type": "application/json"}, **(en_tetes or {})),
+        )
         r = c.getresponse()
         return r.status, r.read().decode("utf-8")
 
@@ -130,9 +145,8 @@ class Appairage(Base):
             machines.node_exchange(code, "Petit PC")
         autre = machines.node_new_code()["code"]
         plus_tard = time.time() + machines.CODE_TTL_S + 5
-        with mock.patch.object(machines.time, "time", lambda: plus_tard):
-            with self.assertRaises(ValueError):
-                machines.node_exchange(autre, "Petit PC")
+        with mock.patch.object(machines.time, "time", lambda: plus_tard), self.assertRaises(ValueError):
+            machines.node_exchange(autre, "Petit PC")
 
     def test_un_noeud_eteint_n_accepte_personne(self):
         code = machines.node_new_code()["code"]
@@ -194,7 +208,9 @@ class Portee(Base):
         self.assertEqual(self.http("GET", "/api/noeud/etat", en_tetes={"X-Noeud": jeton})[0], 401)
 
     def test_le_corps_est_reduit_a_ce_que_le_noeud_transmet(self):
-        r = machines.allowed_body({"model": "m", "messages": [], "options": {"num_ctx": 4096}, "evil": "rm -rf", "images": ["x"]})
+        r = machines.allowed_body(
+            {"model": "m", "messages": [], "options": {"num_ctx": 4096}, "evil": "rm -rf", "images": ["x"]}
+        )
         self.assertEqual(sorted(r), ["messages", "model", "options"])
         with self.assertRaises(ValueError):
             machines.allowed_body({"model": 3, "messages": []})
@@ -214,23 +230,28 @@ class Etats(Base):
 
     def test_le_modele_local_n_est_cherche_que_sur_la_machine_choisie(self):
         m = self.jumeler()
-        etat = lambda **kw: machines.states("inconnu", **kw)[0]["etat"]          # noqa: E731
+        etat = lambda **kw: machines.states("inconnu", **kw)[0]["etat"]  # noqa: E731
         machines.PROBES.clear()
         self.assertEqual(etat(), "operationnel")
         machines.PROBES.clear()
         self.assertEqual(etat(choisie=m["id"]), "joignable")
 
     def test_l_onglet_machines_suit_le_reglage_ou_les_machines_appairees(self):
-        self.assertFalse(machines.cluster_active(None))          # rien d'appairé, rien de prêté : caché
+        self.assertFalse(machines.cluster_active(None))  # rien d'appairé, rien de prêté : caché
         self.assertTrue(machines.cluster_active(True))
         self.jumeler()
-        self.assertTrue(machines.cluster_active(None))          # une machine appairée : visible tout seul
-        self.assertFalse(machines.cluster_active(False))          # le réglage explicite l'emporte
+        self.assertTrue(machines.cluster_active(None))  # une machine appairée : visible tout seul
+        self.assertFalse(machines.cluster_active(False))  # le réglage explicite l'emporte
 
     def test_une_machine_qui_ne_repond_plus_disparait_des_listes(self):
         m = self.jumeler()
-        machines.REMOTES.update(t=machines.time.monotonic(), v=[{"id": m["id"], "nom": "x", "etat": "operationnel", "modeles": ["m1"]}])
-        machines.CONVERSATIONS.update(t=machines.time.monotonic(), v=[{"machine": m["id"], "machine_nom": "x", "id": "a" * 8, "titre": "T", "maj": "", "messages": 1}])
+        machines.REMOTES.update(
+            t=machines.time.monotonic(), v=[{"id": m["id"], "nom": "x", "etat": "operationnel", "modeles": ["m1"]}]
+        )
+        machines.CONVERSATIONS.update(
+            t=machines.time.monotonic(),
+            v=[{"machine": m["id"], "machine_nom": "x", "id": "a" * 8, "titre": "T", "maj": "", "messages": 1}],
+        )
         machines.LAST_STATE[m["id"]] = "operationnel"
         machines.PROBES[m["id"]] = (machines.time.monotonic(), {}, "")
         self.assertEqual(len(machines.remote_models()), 1)
@@ -241,14 +262,25 @@ class Etats(Base):
 
     def test_une_machine_eteinte_sans_personne_pour_la_sonder_disparait_quand_meme(self):
         m = self.jumeler()
-        machines.REMOTES.update(t=machines.time.monotonic(), v=[{"id": m["id"], "nom": "x", "etat": "operationnel", "modeles": ["m1"]}])
-        machines.CONVERSATIONS.update(t=machines.time.monotonic(), v=[{"machine": m["id"], "machine_nom": "x", "id": "a" * 8, "titre": "T", "maj": "", "messages": 1}])
+        machines.REMOTES.update(
+            t=machines.time.monotonic(), v=[{"id": m["id"], "nom": "x", "etat": "operationnel", "modeles": ["m1"]}]
+        )
+        machines.CONVERSATIONS.update(
+            t=machines.time.monotonic(),
+            v=[{"machine": m["id"], "machine_nom": "x", "id": "a" * 8, "titre": "T", "maj": "", "messages": 1}],
+        )
         machines.LAST_STATE[m["id"]] = "operationnel"
-        machines.PROBES[m["id"]] = (machines.time.monotonic() - machines.FRESHNESS_S - 1, {}, "")          # dernière réponse trop ancienne
-        with mock.patch.object(machines, "watch", lambda attente=False: None):          # « sans personne pour la sonder » : aucune sonde ne part en arrière-plan pendant le constat
+        machines.PROBES[m["id"]] = (
+            machines.time.monotonic() - machines.FRESHNESS_S - 1,
+            {},
+            "",
+        )  # dernière réponse trop ancienne
+        with mock.patch.object(
+            machines, "watch", lambda attente=False: None
+        ):  # « sans personne pour la sonder » : aucune sonde ne part en arrière-plan pendant le constat
             self.assertEqual(machines.remote_models(), [])
             self.assertEqual(machines.remote_conversations(), [])
-        machines.PROBES[m["id"]] = (machines.time.monotonic(), {}, "")          # elle répond de nouveau
+        machines.PROBES[m["id"]] = (machines.time.monotonic(), {}, "")  # elle répond de nouveau
         self.assertEqual(len(machines.remote_models()), 1)
 
     def test_la_veille_sonde_les_machines_sans_la_page_machines(self):
@@ -274,12 +306,14 @@ class Etats(Base):
         h = machines.find(m["id"])
         machines.PROBES.clear()
         r = machines.probe(h, "", force=True)
-        self.assertEqual(r["etape"], "synchro")          # elle répond, mais ses modèles et conversations ne sont pas encore relus
+        self.assertEqual(
+            r["etape"], "synchro"
+        )  # elle répond, mais ses modèles et conversations ne sont pas encore relus
         machines._sync_done("modeles", [m["id"]])
         machines._sync_done("conv", [m["id"]])
         self.assertEqual(machines.probe(h, "", force=True)["etape"], "pret")
         self.noeud.actif = False
-        self.assertEqual(machines.probe(h, "", force=True)["etape"], "lutin")          # Lutin répond, le moteur est arrêté
+        self.assertEqual(machines.probe(h, "", force=True)["etape"], "lutin")  # Lutin répond, le moteur est arrêté
 
     def test_l_extinction_se_suit_puis_la_machine_est_eteinte(self):
         m = self.jumeler()
@@ -404,6 +438,7 @@ class Reglage(Base):
                 refus.append(chemin)
                 raise PermissionError(13, "Access is denied", str(chemin))
             return vrai_lire(chemin, *a, **k)
+
         with mock.patch.object(Path, "read_text", tenu):
             self.assertEqual(machines._read("noeud.json", {}), {"partage": True, "nom": "atelier"})
         essais = []
@@ -413,12 +448,14 @@ class Reglage(Base):
             if len(essais) < 3:
                 raise PermissionError(13, "Access is denied", str(cible))
             return vrai_remplacer(source, cible)
+
         with mock.patch.object(os, "replace", remplacer):
             machines._write("noeud.json", {"partage": False, "nom": "atelier"})
         self.assertEqual(machines._read("noeud.json", {}), {"partage": False, "nom": "atelier"})
 
     def test_choisir_une_machine_inconnue_est_refuse(self):
         from lutin import storage
+
         with self.assertRaises(ValueError):
             storage._save_settings({"machine": "a" * 32})
 
@@ -428,7 +465,11 @@ class Reglage(Base):
         statut, corps = self.http("GET", "/api/v1/machines", None, {"X-Token": A.TOKEN})
         self.assertEqual(statut, 200, corps)
         vue = json.loads(corps)
-        self.assertIn(vue["machines"][0]["state"], ("unknown", "operational"), "its last known state: the list never waits for the network")
+        self.assertIn(
+            vue["machines"][0]["state"],
+            ("unknown", "operational"),
+            "its last known state: the list never waits for the network",
+        )
         self.assertTrue(json.loads(self.http("GET", "/api/v1/node", None, {"X-Token": A.TOKEN})[1])["lending"])
         self.assertNotIn(machines.read()[0]["jeton"], corps, "never the node token")
         self.assertTrue(engines is not None)
@@ -444,7 +485,9 @@ class Demandes(Base):
         return m
 
     def demander(self, droit, jeton=None):
-        return self.http("POST", "/api/noeud/demande", {"droit": droit}, {"X-Noeud": self.jeton if jeton is None else jeton})
+        return self.http(
+            "POST", "/api/noeud/demande", {"droit": droit}, {"X-Noeud": self.jeton if jeton is None else jeton}
+        )
 
     def test_une_demande_n_accorde_rien_et_attend_la_reponse(self):
         self.preparer()
@@ -530,7 +573,9 @@ class Relais(Base):
         return m, conv
 
     def relais(self, methode, chemin, corps=None, jeton=None):
-        return self.http(methode, "/api/noeud/relais" + chemin, corps, {"X-Noeud": self.jeton if jeton is None else jeton})
+        return self.http(
+            methode, "/api/noeud/relais" + chemin, corps, {"X-Noeud": self.jeton if jeton is None else jeton}
+        )
 
     def test_sans_le_droit_rien_ne_passe(self):
         m, conv = self.preparer(piloter=False)
@@ -551,7 +596,15 @@ class Relais(Base):
 
     def test_seule_une_liste_blanche_est_joignable_et_rien_ne_configure_l_hote(self):
         m, conv = self.preparer()
-        for chemin in ("/api/reglages", "/api/acces", "/api/mettre-a-jour", "/api/nouveau-pin", "/api/memoire", "/api/travaux-ajouter", "/api/machines"):
+        for chemin in (
+            "/api/reglages",
+            "/api/acces",
+            "/api/mettre-a-jour",
+            "/api/nouveau-pin",
+            "/api/memoire",
+            "/api/travaux-ajouter",
+            "/api/machines",
+        ):
             self.assertEqual(self.relais("POST", chemin, {"x": 1})[0], 404, chemin)
         for chemin in ("/api/etat", "/api/acces", "/api/machines", "/api/conversation?id=../../x", "/image/../x"):
             self.assertEqual(self.relais("GET", chemin)[0], 404, chemin)
@@ -563,19 +616,35 @@ class Relais(Base):
         def faux_tour(c, texte, emit, r, stop, depuis, **kw):
             recus.update(texte=texte, modele=r["modele"], machine=r.get("machine"), identite=kw.get("identite"))
             emit({"type": "fin", "conversation": {"id": c["id"], "titre": c["titre"]}})
+
         with mock.patch("lutin.server._m.turn", faux_tour):
-            statut, corps = self.relais("POST", "/api/chat", {"message": "salut", "conversation": conv["id"], "modele": "pirate:70b", "machine": "a" * 32, "options": {"auto_commandes": True, "auto_ecriture": True}})
+            statut, corps = self.relais(
+                "POST",
+                "/api/chat",
+                {
+                    "message": "salut",
+                    "conversation": conv["id"],
+                    "modele": "pirate:70b",
+                    "machine": "a" * 32,
+                    "options": {"auto_commandes": True, "auto_ecriture": True},
+                },
+            )
         self.assertEqual(statut, 200, corps)
         self.assertIn('"type": "fin"', corps)
         self.assertNotEqual(recus["modele"], "pirate:70b")
         self.assertFalse(recus["machine"])
         self.assertTrue(str(recus["identite"]).startswith("machine : "))
-        self.assertFalse(A.options_read(conv["id"]).get("auto_commandes"), "une machine distante n'active pas les accords automatiques")
+        self.assertFalse(
+            A.options_read(conv["id"]).get("auto_commandes"),
+            "une machine distante n'active pas les accords automatiques",
+        )
 
     def test_depuis_cette_page_les_octets_passent_et_rien_n_est_garde_ici(self):
         m, conv = self.preparer()
         machines.LAST_STATE[m["id"]] = "operationnel"
-        statut, corps = self.http("GET", "/api/v1/machines/{}/conversations/{}".format(m["id"], conv["id"]), None, {"X-Token": A.TOKEN})
+        statut, corps = self.http(
+            "GET", "/api/v1/machines/{}/conversations/{}".format(m["id"], conv["id"]), None, {"X-Token": A.TOKEN}
+        )
         self.assertEqual(statut, 200, corps)
         self.assertEqual(json.loads(corps)["title"], "Sur l'hôte")
 
@@ -586,25 +655,40 @@ class Relais(Base):
         def faux_tour(c, texte, emit, r, stop, depuis, **kw):
             emit({"type": "texte", "texte": "voilà"})
             emit({"type": "fin", "conversation": {"id": c["id"], "titre": c["titre"]}})
+
         with mock.patch("lutin.server._m.turn", faux_tour):
-            statut, corps = self.http("POST", "/api/v1/machines/{}/conversations/{}/turns".format(m["id"], conv["id"]), {"message": "salut"}, {"X-Token": A.TOKEN})
+            statut, corps = self.http(
+                "POST",
+                "/api/v1/machines/{}/conversations/{}/turns".format(m["id"], conv["id"]),
+                {"message": "salut"},
+                {"X-Token": A.TOKEN},
+            )
         self.assertEqual(statut, 200, corps)
         evenements = [json.loads(l) for l in corps.splitlines() if l.strip()]
         self.assertEqual([e["type"] for e in evenements], ["start", "text", "end"])
         statut, corps = self.http("POST", "/api/v1/machines/{}/images".format(m["id"]), None, {"X-Token": A.TOKEN})
         self.assertEqual(statut, 400, "l'erreur de l'hôte est rendue telle quelle, pas déguisée en panne")
         machines.node_allow_control(False)
-        statut, corps = self.http("GET", "/api/v1/machines/{}/conversations/{}".format(m["id"], conv["id"]), None, {"X-Token": A.TOKEN})
+        statut, corps = self.http(
+            "GET", "/api/v1/machines/{}/conversations/{}".format(m["id"], conv["id"]), None, {"X-Token": A.TOKEN}
+        )
         self.assertEqual(statut, 403)
         self.assertIn("conversations pilotées", json.loads(corps)["error"]["message"])
 
     def test_une_machine_qui_ne_repond_pas_donne_un_message_clair(self):
         m, conv = self.preparer()
         machines.LAST_STATE[m["id"]] = "injoignable"
-        statut, corps = self.http("GET", "/api/v1/machines/{}/conversations/{}".format(m["id"], conv["id"]), None, {"X-Token": A.TOKEN})
+        statut, corps = self.http(
+            "GET", "/api/v1/machines/{}/conversations/{}".format(m["id"], conv["id"]), None, {"X-Token": A.TOKEN}
+        )
         self.assertEqual(statut, 503)
         self.assertIn("ne répond pas", json.loads(corps)["error"]["message"])
-        self.assertEqual(self.http("GET", "/api/v1/machines/{}/conversations/{}".format("0" * 32, conv["id"]), None, {"X-Token": A.TOKEN})[0], 404)
+        self.assertEqual(
+            self.http(
+                "GET", "/api/v1/machines/{}/conversations/{}".format("0" * 32, conv["id"]), None, {"X-Token": A.TOKEN}
+            )[0],
+            404,
+        )
 
     def test_les_conversations_proposees_exigent_le_droit_de_l_hote(self):
         m, conv = self.preparer(piloter=False)
@@ -618,7 +702,10 @@ class Relais(Base):
         copie.update(messages=[{"role": "user", "content": "a"}], origine={"machine": "X", "messages_importes": 1})
         A.conv_write(copie)
         continuee = A.conv_new()
-        continuee.update(messages=[{"role": "user", "content": "a"}, {"role": "user", "content": "suite"}], origine={"machine": "X", "messages_importes": 1})
+        continuee.update(
+            messages=[{"role": "user", "content": "a"}, {"role": "user", "content": "suite"}],
+            origine={"machine": "X", "messages_importes": 1},
+        )
         A.conv_write(continuee)
         machines.CLEANED_COPIES[0] = False
         self.assertEqual(machines.clean_imported_copies(), 1)
@@ -633,8 +720,15 @@ class MesuresApi(Base):
         self.assertEqual(statut, 200, corps)
         vue = json.loads(corps)
         self.assertEqual(sorted(vue), ["candidates", "count", "error", "measuring", "ranking", "running"])
-        self.assertEqual(self.http("POST", "/api/v1/engines/inconnu/measure", {"model": "x"}, {"X-Token": A.TOKEN})[0], 404)
-        self.assertEqual(self.http("POST", "/api/v1/engines/ollama/measure", {"model": "x", "mode": "danse"}, {"X-Token": A.TOKEN})[0], 400)
+        self.assertEqual(
+            self.http("POST", "/api/v1/engines/inconnu/measure", {"model": "x"}, {"X-Token": A.TOKEN})[0], 404
+        )
+        self.assertEqual(
+            self.http("POST", "/api/v1/engines/ollama/measure", {"model": "x", "mode": "danse"}, {"X-Token": A.TOKEN})[
+                0
+            ],
+            400,
+        )
 
 
 if __name__ == "__main__":

@@ -8,19 +8,29 @@ Désactivé par défaut (réglage « Choix automatique du modèle »). Quand il 
 Il ne change de modèle que pour CETTE demande (le réglage du modèle n'est jamais modifié), dit lequel il a pris et pourquoi, et n'agit jamais sur une mission autonome. Il ne propose que des modèles installés
 (ou ceux d'une machine appairée qui répond), jamais un modèle noté « trop gros » pour la machine, et ne change que si le gain est net (un modèle au moins 1,3 fois plus gros pour réfléchir, 2 fois plus petit pour aller vite).
 `monter` sert à la reprise : quand le modèle échoue (réponse vide, texte qui tourne en rond), Lutin essaie une fois avec un modèle plus gros."""
+
 import re
 
 from .i18n import t as _t
 
-RE_CODE = re.compile(r"```|\b(?:def|class|function|import|return|const|SELECT|CREATE TABLE|docker-compose|Dockerfile)\b|\.(?:py|js|ts|tsx|jsx|cpp|java|rs|go|sh|ps1|sql|html|css|ya?ml)\b"
-                     r"|\b(?:code|script|fonction|bug|programme|compil\w*|regex|sql|api|debug\w*|d[ée]bogu\w*|refactor\w*|python|javascript|typescript|powershell|bash|git|algorithme)\b", re.I)
-RE_REASONING = re.compile(r"\b(?:pourquoi|compar\w+|analys\w+|d[ée]montr\w+|prouv\w+|calcul\w*|r[ée]sou\w+|strat[ée]gi\w+|optimis\w+|[ée]tape par [ée]tape|raisonn\w+|synth[èe]se|avantages et inconv[ée]nients|plan d[ée]taill[ée]|en d[ée]tail"
-                       r"|why|compare|analy[sz]e|prove|step by step|trade-?offs?)\b", re.I)
-RE_ACTION = re.compile(r"\b(?:fichiers?|dossiers?|lis|[ée]cris|cr[ée]e|cherche|recherche|web|internet|installe|lance|ex[ée]cute|supprime|modifie|ouvre|t[ée]l[ée]charge)\b", re.I)
+RE_CODE = re.compile(
+    r"```|\b(?:def|class|function|import|return|const|SELECT|CREATE TABLE|docker-compose|Dockerfile)\b|\.(?:py|js|ts|tsx|jsx|cpp|java|rs|go|sh|ps1|sql|html|css|ya?ml)\b"
+    r"|\b(?:code|script|fonction|bug|programme|compil\w*|regex|sql|api|debug\w*|d[ée]bogu\w*|refactor\w*|python|javascript|typescript|powershell|bash|git|algorithme)\b",
+    re.I,
+)
+RE_REASONING = re.compile(
+    r"\b(?:pourquoi|compar\w+|analys\w+|d[ée]montr\w+|prouv\w+|calcul\w*|r[ée]sou\w+|strat[ée]gi\w+|optimis\w+|[ée]tape par [ée]tape|raisonn\w+|synth[èe]se|avantages et inconv[ée]nients|plan d[ée]taill[ée]|en d[ée]tail"
+    r"|why|compare|analy[sz]e|prove|step by step|trade-?offs?)\b",
+    re.I,
+)
+RE_ACTION = re.compile(
+    r"\b(?:fichiers?|dossiers?|lis|[ée]cris|cr[ée]e|cherche|recherche|web|internet|installe|lance|ex[ée]cute|supprime|modifie|ouvre|t[ée]l[ée]charge)\b",
+    re.I,
+)
 RE_PARAMETERS = re.compile(r"(?<![\w.])(\d+(?:\.\d+)?)b\b", re.I)
-REASONING_GAIN = 1.3          # un modèle au moins 1,3 fois plus gros pour valoir un changement
-FAST_GAIN = 2.0          # un modèle au moins 2 fois plus petit pour valoir un changement
-LONG_REQUEST = 700          # caractères : une demande aussi longue demande de la réflexion
+REASONING_GAIN = 1.3  # un modèle au moins 1,3 fois plus gros pour valoir un changement
+FAST_GAIN = 2.0  # un modèle au moins 2 fois plus petit pour valoir un changement
+LONG_REQUEST = 700  # caractères : une demande aussi longue demande de la réflexion
 SHORT_REQUEST = 140
 
 
@@ -76,7 +86,12 @@ def biggest(courant, installes, catalogue, trop_gros=(), distants=None, exiger_r
     actuel = size_gb(courant, catalogue)
     candidats = []
     for nom in installes:
-        if nom == courant or nom in trop_gros or (exiger_reflexion and not _can_reason(nom, catalogue)) or not _knows_tools(nom, catalogue):
+        if (
+            nom == courant
+            or nom in trop_gros
+            or (exiger_reflexion and not _can_reason(nom, catalogue))
+            or not _knows_tools(nom, catalogue)
+        ):
             continue
         t = size_gb(nom, catalogue)
         if t:
@@ -99,7 +114,14 @@ def choose(demande, installes, courant, catalogue, images=False, trop_gros=(), d
         return None
     actuel = size_gb(courant, catalogue)
     if profil == "code":
-        codeurs = [(size_gb(n, catalogue) or 0, n) for n in installes if n != courant and n not in trop_gros and (_info(n, catalogue) or {}).get("role") == "code" and _knows_tools(n, catalogue)]
+        codeurs = [
+            (size_gb(n, catalogue) or 0, n)
+            for n in installes
+            if n != courant
+            and n not in trop_gros
+            and (_info(n, catalogue) or {}).get("role") == "code"
+            and _knows_tools(n, catalogue)
+        ]
         if not codeurs or (_info(courant, catalogue) or {}).get("role") == "code":
             return None
         return {"modele": max(codeurs)[1], "machine": "", "machine_nom": "", "profil": profil, "raison": raison}
@@ -108,8 +130,15 @@ def choose(demande, installes, courant, catalogue, images=False, trop_gros=(), d
         return dict(choix, profil=profil, raison=raison) if choix else None
     if profil == "rapide":
         if actuel is None:
-            return None          # modèle inconnu du catalogue : on ne le « rétrograde » pas à l'aveugle
-        petits = [(size_gb(n, catalogue) or 99, n) for n in installes if n != courant and n not in trop_gros and (_info(n, catalogue) or {}).get("role") == "rapide" and _knows_tools(n, catalogue)]
+            return None  # modèle inconnu du catalogue : on ne le « rétrograde » pas à l'aveugle
+        petits = [
+            (size_gb(n, catalogue) or 99, n)
+            for n in installes
+            if n != courant
+            and n not in trop_gros
+            and (_info(n, catalogue) or {}).get("role") == "rapide"
+            and _knows_tools(n, catalogue)
+        ]
         petits = [p for p in petits if p[0] * FAST_GAIN <= actuel]
         if not petits:
             return None

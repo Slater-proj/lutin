@@ -1,5 +1,6 @@
 """Recherche web complète : SearXNG et Brave (faux serveurs locaux), options (période, site, actualités, langue), nettoyage des résultats, exception d'hôte très étroite, lecture des PDF, liens, cache, reprise, charset,
 configuration sans fuite de la clé. Aucun accès à Internet ; LUTIN_WEB_LOCAL n'est PAS posé : les adresses locales restent refusées, sauf celle de SearXNG."""
+
 import http.client
 import json
 import os
@@ -15,15 +16,21 @@ from pathlib import Path
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-recherche-"))
-for cle, valeur in {"LUTIN_RACINE": str(_TEMP / "projet"), "LUTIN_DONNEES": str(_TEMP / "donnees"), "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
-                    "LUTIN_SANS_DEMARRAGE": "1", "LUTIN_SANS_GARDE": "1", "OLLAMA_URL": "http://127.0.0.1:9"}.items():
+for cle, valeur in {
+    "LUTIN_RACINE": str(_TEMP / "projet"),
+    "LUTIN_DONNEES": str(_TEMP / "donnees"),
+    "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
+    "LUTIN_SANS_DEMARRAGE": "1",
+    "LUTIN_SANS_GARDE": "1",
+    "OLLAMA_URL": "http://127.0.0.1:9",
+}.items():
     os.environ.setdefault(cle, valeur)
 for d in ("projet", "donnees", "memoire"):
     (_TEMP / d).mkdir(exist_ok=True)
 os.environ.pop("LUTIN_WEB_LOCAL", None)
 os.environ.pop("LUTIN_RECHERCHE_URL", None)
 
-RECU = []          # (serveur, chemin, en-têtes) des demandes reçues
+RECU = []  # (serveur, chemin, en-têtes) des demandes reçues
 ETAT = {"searxng": "json", "page503": 1}
 
 
@@ -42,14 +49,23 @@ class FauxSearxng(BaseHTTPRequestHandler):
         if ETAT["searxng"] == "html":
             corps, type_ = b"<html>pas de json</html>", "text/html"
         else:
-            corps = json.dumps({"results": [
-                {"title": "Docs officielles", "url": "https://docs.exemple.org/guide?utm_source=x&id=3#haut", "content": "Le guide <b>complet</b>", "publishedDate": "2026-10-30T08:00:00"},
-                {"title": "Doublon", "url": "https://www.docs.exemple.org/guide/?id=3", "content": "même page"},
-                {"title": "Blog", "url": "https://blog.exemple.net/a", "content": "un billet"},
-                {"title": "Blog 2", "url": "https://blog.exemple.net/b", "content": "un autre"},
-                {"title": "Blog 3", "url": "https://blog.exemple.net/c", "content": "encore un"},
-                {"title": "Dangereux", "url": "javascript:alert(1)", "content": "x"},
-            ]}).encode()
+            corps = json.dumps(
+                {
+                    "results": [
+                        {
+                            "title": "Docs officielles",
+                            "url": "https://docs.exemple.org/guide?utm_source=x&id=3#haut",
+                            "content": "Le guide <b>complet</b>",
+                            "publishedDate": "2026-10-30T08:00:00",
+                        },
+                        {"title": "Doublon", "url": "https://www.docs.exemple.org/guide/?id=3", "content": "même page"},
+                        {"title": "Blog", "url": "https://blog.exemple.net/a", "content": "un billet"},
+                        {"title": "Blog 2", "url": "https://blog.exemple.net/b", "content": "un autre"},
+                        {"title": "Blog 3", "url": "https://blog.exemple.net/c", "content": "encore un"},
+                        {"title": "Dangereux", "url": "javascript:alert(1)", "content": "x"},
+                    ]
+                }
+            ).encode()
             type_ = "application/json"
         self.send_response(200)
         self.send_header("Content-Type", type_)
@@ -70,9 +86,29 @@ class FauxBrave(BaseHTTPRequestHandler):
             self.end_headers()
             return
         if "/news/" in self.path:
-            donnees = {"results": [{"title": "Une dépêche", "url": "https://presse.exemple.fr/n1", "description": "<strong>Dernière</strong> minute", "age": "2 hours ago"}]}
+            donnees = {
+                "results": [
+                    {
+                        "title": "Une dépêche",
+                        "url": "https://presse.exemple.fr/n1",
+                        "description": "<strong>Dernière</strong> minute",
+                        "age": "2 hours ago",
+                    }
+                ]
+            }
         else:
-            donnees = {"web": {"results": [{"title": "Résultat Brave", "url": "https://brave-site.exemple.org/x", "description": "un <strong>extrait</strong>", "age": "3 days ago"}]}}
+            donnees = {
+                "web": {
+                    "results": [
+                        {
+                            "title": "Résultat Brave",
+                            "url": "https://brave-site.exemple.org/x",
+                            "description": "un <strong>extrait</strong>",
+                            "age": "3 days ago",
+                        }
+                    ]
+                }
+            }
         corps = json.dumps(donnees).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
@@ -81,10 +117,19 @@ class FauxBrave(BaseHTTPRequestHandler):
         self.wfile.write(corps)
 
 
-PAGE_ARTICLE = ("<html><head><title>Article</title><meta charset='iso-8859-1'></head><body><nav><a href='/menu'>Menu du site</a></nav>"
-                "<article><h1>Le titre</h1><p>Un long paragraphe de contenu utile, écrit pour dépasser le seuil de page vide et pour prouver que le menu est ignoré : " + "mot " * 60 + "</p>"
-                "<a href='/suite'>La suite</a> <a href='https://autre.exemple.org/x'>Ailleurs</a> <a href='#haut'>haut</a></article><footer>Mentions légales du pied</footer></body></html>")
-PAGE_NAV_SEULE = "<html><body><nav>Un contenu qui n'existe que dans une balise nav, assez long pour compter : " + "texte " * 50 + "</nav></body></html>"
+PAGE_ARTICLE = (
+    "<html><head><title>Article</title><meta charset='iso-8859-1'></head><body><nav><a href='/menu'>Menu du site</a></nav>"
+    "<article><h1>Le titre</h1><p>Un long paragraphe de contenu utile, écrit pour dépasser le seuil de page vide et pour prouver que le menu est ignoré : "
+    + "mot "
+    * 60
+    + "</p>"
+    "<a href='/suite'>La suite</a> <a href='https://autre.exemple.org/x'>Ailleurs</a> <a href='#haut'>haut</a></article><footer>Mentions légales du pied</footer></body></html>"
+)
+PAGE_NAV_SEULE = (
+    "<html><body><nav>Un contenu qui n'existe que dans une balise nav, assez long pour compter : "
+    + "texte " * 50
+    + "</nav></body></html>"
+)
 
 
 class FauxPages(BaseHTTPRequestHandler):
@@ -108,12 +153,14 @@ class FauxPages(BaseHTTPRequestHandler):
             if ETAT["page503"] > 0:
                 ETAT["page503"] -= 1
                 return self._rep("text/plain", b"occupe", 503)
-            return self._rep("text/plain; charset=utf-8", "Enfin disponible, voici le texte.".encode("utf-8"))
+            return self._rep("text/plain; charset=utf-8", b"Enfin disponible, voici le texte.")
         if self.path == "/doc.pdf":
             from test_extraction import pdf_simple
+
             return self._rep("application/pdf", pdf_simple())
         if self.path == "/sansextension":
             from test_extraction import pdf_simple
+
             return self._rep("application/pdf", pdf_simple(True))
         if self.path == "/long":
             return self._rep("text/plain; charset=utf-8", "".join("ligne %04d\n" % i for i in range(1500)).encode())
@@ -124,7 +171,7 @@ S_SX, S_BR, S_PG = lancer(FauxSearxng), lancer(FauxBrave), lancer(FauxPages)
 URL_SX = "http://127.0.0.1:%d" % S_SX.server_address[1]
 URL_BR = "http://127.0.0.1:%d/res/v1/" % S_BR.server_address[1]
 URL_PG = "http://127.0.0.1:%d" % S_PG.server_address[1]
-os.environ["LUTIN_BRAVE_URL"] = URL_BR          # avant l'import de lutin.web_search
+os.environ["LUTIN_BRAVE_URL"] = URL_BR  # avant l'import de lutin.web_search
 
 from lutin import core as A  # noqa: E402
 from lutin import web_search, web  # noqa: E402
@@ -155,9 +202,18 @@ class Base(unittest.TestCase):
 class Configuration(Base):
     def test_adresse_de_searxng_validee_et_normalisee(self):
         self.assertEqual(web_search.normalize_address("127.0.0.1:8080/"), "http://127.0.0.1:8080")
-        self.assertEqual(web_search.normalize_address("https://sx.exemple.org/moteur/"), "https://sx.exemple.org/moteur")
+        self.assertEqual(
+            web_search.normalize_address("https://sx.exemple.org/moteur/"), "https://sx.exemple.org/moteur"
+        )
         self.assertEqual(web_search.normalize_address(""), "")
-        for mauvaise in ("ftp://x", "http://u:p@x", "http://x/?a=b", "http://x:99999", "http://x/#f", "pas une adresse /"):
+        for mauvaise in (
+            "ftp://x",
+            "http://u:p@x",
+            "http://x/?a=b",
+            "http://x:99999",
+            "http://x/#f",
+            "pas une adresse /",
+        ):
             with self.subTest(mauvaise=mauvaise), self.assertRaises(ValueError):
                 web_search.normalize_address(mauvaise)
 
@@ -175,12 +231,17 @@ class Configuration(Base):
 
     def test_un_fichier_de_configuration_abime_ne_plante_pas(self):
         web_search._path().write_text("[1, 2", encoding="utf-8")
-        self.assertEqual(web_search.config(), {"searxng": "", "brave_cle": "", "tavily_cle": "", "exa_cle": "", "perplexity_cle": ""})
+        self.assertEqual(
+            web_search.config(), {"searxng": "", "brave_cle": "", "tavily_cle": "", "exa_cle": "", "perplexity_cle": ""}
+        )
         web_search._path().write_text('"texte"', encoding="utf-8")
         self.assertEqual(web_search.config()["searxng"], "")
 
     def test_options_validees_et_propres_a_chaque_fil(self):
-        self.assertEqual(web_search.set_options("Semaine", "https://www.Docs.Python.org/3/", True, "en"), {"periode": "semaine", "site": "docs.python.org", "actualites": True, "langue": "en"})
+        self.assertEqual(
+            web_search.set_options("Semaine", "https://www.Docs.Python.org/3/", True, "en"),
+            {"periode": "semaine", "site": "docs.python.org", "actualites": True, "langue": "en"},
+        )
         for periode, site in (("hier", None), (None, "pas un domaine"), (None, "x.y;rm")):
             with self.subTest(periode=periode, site=site), self.assertRaises(ValueError):
                 web_search.set_options(periode, site)
@@ -194,20 +255,38 @@ class Configuration(Base):
 
 class Nettoyage(Base):
     def test_suivi_ancres_et_doublons(self):
-        res = web_search.clean([
-            {"titre": "A", "url": "https://exemple.org/p?utm_source=a&fbclid=1&id=7#ancre"},
-            {"titre": "A bis", "url": "https://www.exemple.org/p/?id=7"},
-            {"titre": "Faux", "url": "javascript:alert(1)"}, {"titre": "Vide", "url": ""}, {"titre": "Mail", "url": "mailto:x@y.z"}], 10)
+        res = web_search.clean(
+            [
+                {"titre": "A", "url": "https://exemple.org/p?utm_source=a&fbclid=1&id=7#ancre"},
+                {"titre": "A bis", "url": "https://www.exemple.org/p/?id=7"},
+                {"titre": "Faux", "url": "javascript:alert(1)"},
+                {"titre": "Vide", "url": ""},
+                {"titre": "Mail", "url": "mailto:x@y.z"},
+            ],
+            10,
+        )
         self.assertEqual([x["url"] for x in res], ["https://exemple.org/p?id=7"])
 
     def test_au_plus_deux_par_site_sauf_si_un_site_est_demande(self):
-        entree = [{"titre": str(i), "url": "https://meme.exemple.org/%d" % i} for i in range(5)] + [{"titre": "autre", "url": "https://autre.exemple.net/"}]
+        entree = [{"titre": str(i), "url": "https://meme.exemple.org/%d" % i} for i in range(5)] + [
+            {"titre": "autre", "url": "https://autre.exemple.net/"}
+        ]
         self.assertEqual(len(web_search.clean(entree, 10)), 3)
         self.assertEqual(len(web_search.clean(entree, 10, par_site=0)), 6)
         self.assertEqual(len(web_search.clean(entree, 2)), 2, "et jamais plus que demandé")
 
     def test_textes_nettoyes_et_bornes(self):
-        r = web_search.clean([{"titre": "  Un   titre \n long ", "url": "https://exemple.org/", "extrait": "x" * 900, "date": "2026-10-30 08:00:00 +0200 et beaucoup trop long pour une date"}], 5)[0]
+        r = web_search.clean(
+            [
+                {
+                    "titre": "  Un   titre \n long ",
+                    "url": "https://exemple.org/",
+                    "extrait": "x" * 900,
+                    "date": "2026-10-30 08:00:00 +0200 et beaucoup trop long pour une date",
+                }
+            ],
+            5,
+        )[0]
         self.assertEqual(r["titre"], "Un titre long")
         self.assertEqual((len(r["extrait"]), len(r["date"])), (300, 40))
 
@@ -220,7 +299,11 @@ class Searxng(Base):
         autre = URL_PG + "/article"
         with self.assertRaises(A.ToolError) as e:
             web.web_download(autre)
-        self.assertIn("Adresse locale refusée", str(e.exception), "la lecture d'une page locale reste interdite, même à côté de SearXNG")
+        self.assertIn(
+            "Adresse locale refusée",
+            str(e.exception),
+            "la lecture d'une page locale reste interdite, même à côté de SearXNG",
+        )
         with self.assertRaises(A.ToolError):
             A.tool_web_read(URL_SX + "/search?q=x", 0, {"web": True})
         with self.assertRaises(A.ToolError):
@@ -231,7 +314,9 @@ class Searxng(Base):
         web_search.set_options("semaine", "docs.exemple.org", True, "en")
         web_search.results_searxng("guide installation")
         q = requete_de(derniere("searxng")[1])
-        self.assertEqual((q["format"], q["language"], q["time_range"], q["categories"]), (["json"], ["en"], ["week"], ["news"]))
+        self.assertEqual(
+            (q["format"], q["language"], q["time_range"], q["categories"]), (["json"], ["en"], ["week"], ["news"])
+        )
         self.assertEqual(q["q"], ["site:docs.exemple.org guide installation"])
         web_search.set_options()
         res, _ = web.search_results("guide", 10, options=web_search.options())
@@ -257,7 +342,15 @@ class Searxng(Base):
     def test_outil_complet_citations_date_et_moteur(self):
         web_search.save(URL_SX)
         texte = A.tool_web_search("guide d'installation", 6, {"web": True}, 0, "mois", "docs.exemple.org")
-        for attendu in ("CONTENU WEB NON FIABLE", "1. Docs officielles", "https://docs.exemple.org/guide?id=3", "Date : 2026-10-30", "Moteur : searxng", "période : mois", "site : docs.exemple.org"):
+        for attendu in (
+            "CONTENU WEB NON FIABLE",
+            "1. Docs officielles",
+            "https://docs.exemple.org/guide?id=3",
+            "Date : 2026-10-30",
+            "Moteur : searxng",
+            "période : mois",
+            "site : docs.exemple.org",
+        ):
             self.assertIn(attendu, texte)
         self.assertNotIn("utm_source", texte)
         for mauvais in ({"periode": "hier"}, {"site": "pas un site"}):
@@ -265,10 +358,20 @@ class Searxng(Base):
                 A.tool_web_search("x", 3, {"web": True}, 0, mauvais.get("periode"), mauvais.get("site"))
 
     def test_une_instance_arretee_laisse_les_autres_moteurs_prendre_le_relais(self):
-        web_search.save("http://127.0.0.1:9")          # personne n'y répond
+        web_search.save("http://127.0.0.1:9")  # personne n'y répond
         appels = []
         vrai = web.engines_of_search
-        web.engines_of_search = lambda: web_search.configured_providers() + [("secours", lambda q: appels.append(q) or [{"titre": "S", "url": "https://secours.exemple.org/", "extrait": ""}])]
+        web.engines_of_search = lambda: (
+            web_search.configured_providers()
+            + [
+                (
+                    "secours",
+                    lambda q: (
+                        appels.append(q) or [{"titre": "S", "url": "https://secours.exemple.org/", "extrait": ""}]
+                    ),
+                )
+            ]
+        )
         try:
             res, raisons = web.search_results("x", 3, options={})
         finally:
@@ -305,7 +408,9 @@ class Brave(Base):
 class LecturePages(Base):
     def setUp(self):
         super().setUp()
-        os.environ["LUTIN_WEB_LOCAL"] = "1"          # les pages de test sont sur la boucle locale (interdite sinon, c'est justement ce que vérifie la classe Searxng)
+        os.environ["LUTIN_WEB_LOCAL"] = (
+            "1"  # les pages de test sont sur la boucle locale (interdite sinon, c'est justement ce que vérifie la classe Searxng)
+        )
 
     def tearDown(self):
         os.environ.pop("LUTIN_WEB_LOCAL", None)
@@ -355,11 +460,13 @@ class LecturePages(Base):
 
     def test_hors_ligne_l_emporte_sur_le_cache(self):
         from lutin import offline
+
         A.tool_web_read(URL_PG + "/long", 0, {"web": True})
         vrai = offline.guard
 
         def refuse(url):
             raise offline.OfflineError("mode hors ligne")
+
         offline.guard = refuse
         try:
             with self.assertRaises(A.ToolError):
@@ -375,10 +482,12 @@ class Legerete(Base):
         appels = []
         ok = [{"titre": "T", "url": "https://exemple.org/%d" % i, "extrait": ""} for i in range(3)]
         vrai = web.engines_of_search
-        web.engines_of_search = lambda: [(n, (lambda q, n=n: appels.append(n) or ok)) for n in ("searxng", "brave", "duckduckgo", "bing")]
+        web.engines_of_search = lambda: [
+            (n, (lambda q, n=n: appels.append(n) or ok)) for n in ("searxng", "brave", "duckduckgo", "bing")
+        ]
         try:
             web.search_results("une requête", 5, options={})
-            web.search_results("une requête", 5, options={})          # la même : le cache répond
+            web.search_results("une requête", 5, options={})  # la même : le cache répond
         finally:
             web.engines_of_search = vrai
         self.assertEqual(appels, ["searxng"], "un moteur, une fois : pas quatre en même temps")
@@ -404,7 +513,10 @@ class Legerete(Base):
     def test_un_apercu_ne_telecharge_que_le_debut_de_la_page(self):
         vues = []
         vrai = web.web_download
-        web.web_download = lambda url, donnees=None, **kw: (vues.append(kw), (url, "text/html", "<p>" + "un texte assez long pour faire un extrait lisible " * 5 + "</p>"))[1]
+        web.web_download = lambda url, donnees=None, **kw: (
+            vues.append(kw),
+            (url, "text/html", "<p>" + "un texte assez long pour faire un extrait lisible " * 5 + "</p>"),
+        )[1]
         try:
             self.assertTrue(web.page_excerpt("https://exemple.org/x"))
         finally:
@@ -445,6 +557,7 @@ class Api(Base):
     @classmethod
     def setUpClass(cls):
         from lutin import security as S
+
         cls.serveur = ThreadingHTTPServer(("127.0.0.1", 0), A.Handler)
         threading.Thread(target=cls.serveur.serve_forever, daemon=True).start()
         cls.port = cls.serveur.server_address[1]
@@ -474,13 +587,19 @@ class Api(Base):
         self.assertEqual(statut, 200)
         self.assertTrue(v["can_configure"] and not cles["brave"]["kept"])
         self.assertEqual([m["id"] for m in v["engines"]], ["duckduckgo", "bing"])
-        statut, v = self.appel("PATCH", "/api/v1/web-search", {"searxng": URL_SX, "keys": {"brave": "cle-brave-123456"}})
+        statut, v = self.appel(
+            "PATCH", "/api/v1/web-search", {"searxng": URL_SX, "keys": {"brave": "cle-brave-123456"}}
+        )
         self.assertEqual(statut, 200)
         cles = {k["provider"]: k for k in v["keys"]}
         self.assertEqual((v["searxng"], cles["brave"]["kept"], cles["brave"]["ends_with"]), (URL_SX, True, "3456"))
         statut, v2 = self.appel("GET", "/api/v1/web-search")
         self.assertNotIn("cle-brave-123456", json.dumps(v) + json.dumps(v2))
-        self.assertNotIn("cle-brave-123456", json.dumps(self.appel("GET", "/api/v1/status")[1]) + json.dumps(self.appel("GET", "/api/v1/settings")[1]), "l'état général ne la contient pas non plus")
+        self.assertNotIn(
+            "cle-brave-123456",
+            json.dumps(self.appel("GET", "/api/v1/status")[1]) + json.dumps(self.appel("GET", "/api/v1/settings")[1]),
+            "l'état général ne la contient pas non plus",
+        )
         statut, t = self.appel("POST", "/api/v1/web-search/test", {})
         self.assertEqual(statut, 200)
         self.assertTrue({r["id"]: r["ok"] for r in t["results"]}["searxng"])
@@ -500,11 +619,17 @@ class Api(Base):
 
     def test_un_autre_appareil_ne_peut_pas_regler(self):
         vrai = self.serveur.RequestHandlerClass._configurateur
-        self.serveur.RequestHandlerClass._configurateur = lambda self_: False          # un appareil appairé ne configure pas Lutin
+        self.serveur.RequestHandlerClass._configurateur = lambda self_: (
+            False
+        )  # un appareil appairé ne configure pas Lutin
         try:
-            statut, v = self.appel("PATCH", "/api/v1/web-search", {"searxng": URL_SX, "keys": {"brave": "cle-brave-123456"}})
+            statut, v = self.appel(
+                "PATCH", "/api/v1/web-search", {"searxng": URL_SX, "keys": {"brave": "cle-brave-123456"}}
+            )
             self.assertEqual(statut, 403)
-            self.assertEqual((web_search.view()["searxng"], web_search.view()["brave"]), ("", False), "rien n'a été enregistré")
+            self.assertEqual(
+                (web_search.view()["searxng"], web_search.view()["brave"]), ("", False), "rien n'a été enregistré"
+            )
             self.assertFalse(self.appel("GET", "/api/v1/web-search")[1]["can_configure"])
         finally:
             self.serveur.RequestHandlerClass._configurateur = vrai

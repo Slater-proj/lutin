@@ -11,6 +11,7 @@ Ce qu'un moteur sait faire (`Moteur`) :
     un modèle. La page ne montre que ce qui est possible, avec la raison de ce qui ne l'est pas (Docker, système, droits) ;
   - faire ces actions en tâche de fond (`lancer_tache`), dont l'avancement est montré dans la barre d'état.
 Aucune dépendance, et aucun import de core.py (pas de cycle) : le moteur Ollama est défini dans agent.py, à côté des fonctions qu'il enveloppe."""
+
 import os
 import queue
 import socket
@@ -22,7 +23,7 @@ from . import engine_capabilities
 
 OLLAMA = "ollama"
 LLAMACPP = "llamacpp"
-OPENAI = "openai"          # a server reached by its address alone
+OPENAI = "openai"  # a server reached by its address alone
 EXLLAMAV3 = "exllamav3"
 LMSTUDIO = "lmstudio"
 COLIBRI = "colibri"
@@ -32,27 +33,47 @@ MANAGED_SERVERS = (EXLLAMAV3, LMSTUDIO, COLIBRI)
 LOCK = threading.Lock()
 # La grille de capacités : pour chaque fonction, ce que le moteur fait « natif » (il le fait lui-même), « adapte » (Lutin traduit ou complète), « non » (impossible) ou « non_teste » (pas vérifié).
 # La suite de conformité (tests/test_conformite_moteurs.py) vérifie chaque case « natif » ou « adapte » contre un faux serveur : la grille ne ment pas.
-FUNCTIONS = ("discuter", "flux", "arret", "outils", "reflexion", "vision", "embeddings", "plusieurs_modeles", "telechargement", "installation")
+FUNCTIONS = (
+    "discuter",
+    "flux",
+    "arret",
+    "outils",
+    "reflexion",
+    "vision",
+    "embeddings",
+    "plusieurs_modeles",
+    "telechargement",
+    "installation",
+)
 STATES = ("natif", "adapte", "non", "non_teste")
-ENGINES = {}          # identifiant -> instance (voir enregistrer)
-TASKS = {}          # identifiant du moteur -> {action, statut, texte, fait, total, erreur, debut}
+ENGINES = {}  # identifiant -> instance (voir enregistrer)
+TASKS = {}  # identifiant du moteur -> {action, statut, texte, fait, total, erreur, debut}
 ACTIONS = ("installer", "desinstaller", "reinstaller", "demarrer", "arreter", "mettre_a_jour")
 # Ce que les moteurs ont besoin de savoir de Lutin sans l'importer (rempli par agent.py) : le dossier des données, Docker, le mode hors ligne, le profil de la machine.
-CONTEXT = {"donnees": lambda: None, "en_docker": lambda: False, "hors_ligne": lambda: False, "profil": lambda: None, "profil_attendu": None, "dossier_ollama": lambda: None}
+CONTEXT = {
+    "donnees": lambda: None,
+    "en_docker": lambda: False,
+    "hors_ligne": lambda: False,
+    "profil": lambda: None,
+    "profil_attendu": None,
+    "dossier_ollama": lambda: None,
+}
 
 
 def is_local(adresse):
     """L'adresse désigne-t-elle cette machine (127.0.0.1, localhost, ::1) ?"""
     import re
+
     return bool(re.match(r"^https?://(127\.0\.0\.1|localhost|\[::1\])(:\d+)?(/|$)", str(adresse or ""), re.I))
 
 
 class Engine:
     """L'interface commune. Les attributs décrivent le moteur pour la page ; les méthodes sont ce que Lutin lui demande."""
+
     id = ""
     nom = ""
-    genre = ""                  # « ollama » ou « openai » (llama.cpp, LM Studio, vLLM, Strata…)
-    gere_modeles = False        # vrai : Lutin peut télécharger et supprimer des modèles par ce moteur
+    genre = ""  # « ollama » ou « openai » (llama.cpp, LM Studio, vLLM, Strata…)
+    gere_modeles = False  # vrai : Lutin peut télécharger et supprimer des modèles par ce moteur
     description = ""
     points_forts = ()
     points_faibles = ()
@@ -69,11 +90,11 @@ class Engine:
 
     def capacites(self, modele):
         """Ensemble des capacités du modèle (« tools », « thinking », « vision »…), ou None si le moteur ne le dit pas."""
-        return None
+        return
 
     def en_memoire(self, modele):
         """{taille, vram} si le modèle est chargé, sinon None."""
-        return None
+        return
 
     def charge_connue(self):
         """Vrai si `en_memoire` sait dire « chargé » de « pas chargé » : sinon son None veut dire « le moteur ne le dit pas », et la page n'affiche rien plutôt que de se tromper."""
@@ -107,7 +128,7 @@ class Engine:
 
     def grille(self):
         """{fonction: (état, note)} pour chaque fonction de FONCTIONS : ce que ce moteur fait, et comment (voir ETATS). Par défaut, rien n'est vérifié."""
-        return {f: ("non_teste", "") for f in FUNCTIONS}
+        return dict.fromkeys(FUNCTIONS, ("non_teste", ""))
 
     def aptitudes(self):
         """Ce que la BOUCLE de l'agent doit savoir pour piloter ce moteur (engine_capabilities.EngineCapabilities) : comment les appels d'outils arrivent au modèle,
@@ -136,14 +157,19 @@ class Engine:
         Un moteur absent du catalogue, ou une machine pas encore mesurée, n'est jamais écarté : la carte le montre, l'installation dira le reste."""
         try:
             from . import engine_catalog
+
             entree = engine_catalog.entry(self.id)
             if not entree:
                 return True, ""
             profil = CONTEXT["profil"]()
-            fabricants = None if profil is None else {getattr(g, "fabricant", "") for g in (getattr(profil, "gpus", None) or [])}
+            fabricants = (
+                None if profil is None else {getattr(g, "fabricant", "") for g in (getattr(profil, "gpus", None) or [])}
+            )
             systeme = "windows" if os.name == "nt" else ("macos" if sys.platform == "darwin" else "linux")
             if fabricants is None:
-                entree = dict(entree, materiel=[])          # cartes pas encore connues : seul ce qui ne dépend pas d'elles écarte
+                entree = dict(
+                    entree, materiel=[]
+                )  # cartes pas encore connues : seul ce qui ne dépend pas d'elles écarte
             return engine_catalog.compatibility(entree, systeme, bool(CONTEXT["en_docker"]()), fabricants or set())
         except Exception:  # noqa: BLE001  (la page ne dépend jamais du catalogue pour s'afficher)
             return True, ""
@@ -152,6 +178,7 @@ class Engine:
         """La fiche du moteur d'après le catalogue signé (description, forces, faiblesses, site, version testée), ou None : alors les textes écrits dans le code servent."""
         try:
             from . import engine_catalog
+
             return engine_catalog.engine_card(self.id)
         except Exception:  # noqa: BLE001  (la page ne dépend jamais du catalogue pour s'afficher)
             return None
@@ -159,10 +186,25 @@ class Engine:
     def vue(self, courant=False):
         """Ce que la page affiche."""
         f = self.fiche() or {}
-        return {"id": self.id, "nom": self.nom, "genre": self.genre, "gere_modeles": self.gere_modeles, "description": f.get("description") or self.description, "courant": bool(courant),
-                "points_forts": f.get("points_forts") or list(self.points_forts), "points_faibles": f.get("points_faibles") or list(self.points_faibles), "adresse_modifiable": self.adresse_modifiable,
-                "site": f.get("site", ""), "version_testee": f.get("version_testee", ""), "remarque": f.get("remarque", ""), "source_fiche": "catalogue" if f else "code",
-                "grille": [{"fonction": f, "etat": e, "note": n} for f, (e, n) in ((f, self.grille().get(f, ("non_teste", ""))) for f in FUNCTIONS)]}
+        return {
+            "id": self.id,
+            "nom": self.nom,
+            "genre": self.genre,
+            "gere_modeles": self.gere_modeles,
+            "description": f.get("description") or self.description,
+            "courant": bool(courant),
+            "points_forts": f.get("points_forts") or list(self.points_forts),
+            "points_faibles": f.get("points_faibles") or list(self.points_faibles),
+            "adresse_modifiable": self.adresse_modifiable,
+            "site": f.get("site", ""),
+            "version_testee": f.get("version_testee", ""),
+            "remarque": f.get("remarque", ""),
+            "source_fiche": "catalogue" if f else "code",
+            "grille": [
+                {"fonction": f, "etat": e, "note": n}
+                for f, (e, n) in ((f, self.grille().get(f, ("non_teste", ""))) for f in FUNCTIONS)
+            ],
+        }
 
 
 def abandon(reponse):
@@ -188,7 +230,7 @@ class InterruptibleStream:
             if self.fini:
                 self.abandonner()
                 try:
-                    self.flux.__exit__(None, None, None)          # libère ce que le moteur compte (réponses en cours)
+                    self.flux.__exit__(None, None, None)  # libère ce que le moteur compte (réponses en cours)
                 except Exception:  # noqa: BLE001
                     pass
                 return
@@ -264,6 +306,7 @@ def chosen_id(stored, legacy_server=""):
 
 # --------------------------------------------------------------------------- tâches de fond d'un moteur (installation, désinstallation, démarrage…)
 
+
 def task(ident):
     with LOCK:
         return dict(TASKS.get(ident) or {})
@@ -288,8 +331,8 @@ def cancel_task(ident):
     return False
 
 
-END_RESULT_S = 25          # un résultat réussi reste affiché ce temps dans la barre du haut
-END_ERROR_S = 600          # une erreur y reste plus longtemps (jusqu'à ce qu'on la ferme)
+END_RESULT_S = 25  # un résultat réussi reste affiché ce temps dans la barre du haut
+END_ERROR_S = 600  # une erreur y reste plus longtemps (jusqu'à ce qu'on la ferme)
 
 
 def recent_ends(maintenant=None):
@@ -302,9 +345,27 @@ def recent_ends(maintenant=None):
                 continue
             age = maintenant - t["fin"]
             if t.get("statut") == "termine" and t.get("resultat") and age < END_RESULT_S:
-                sortie.append({"id": ident, "nom": ENGINES[ident].nom, "statut": "termine", "action": t.get("action", ""), "texte": t["resultat"], "fin": t["fin"]})
+                sortie.append(
+                    {
+                        "id": ident,
+                        "nom": ENGINES[ident].nom,
+                        "statut": "termine",
+                        "action": t.get("action", ""),
+                        "texte": t["resultat"],
+                        "fin": t["fin"],
+                    }
+                )
             elif t.get("statut") == "erreur" and age < END_ERROR_S:
-                sortie.append({"id": ident, "nom": ENGINES[ident].nom, "statut": "erreur", "action": t.get("action", ""), "texte": t.get("erreur", ""), "fin": t["fin"]})
+                sortie.append(
+                    {
+                        "id": ident,
+                        "nom": ENGINES[ident].nom,
+                        "statut": "erreur",
+                        "action": t.get("action", ""),
+                        "texte": t.get("erreur", ""),
+                        "fin": t["fin"],
+                    }
+                )
         return sortie
 
 
@@ -314,7 +375,15 @@ def launch_task(moteur, action, executer=None, synchrone=False):
         en_cours = TASKS.get(moteur.id)
         if en_cours and en_cours.get("statut") == "en cours":
             raise ValueError("Une opération est déjà en cours avec ce moteur : attends sa fin.")
-        TASKS[moteur.id] = {"action": action, "statut": "en cours", "texte": "", "fait": 0, "total": 0, "erreur": "", "debut": time.time()}
+        TASKS[moteur.id] = {
+            "action": action,
+            "statut": "en cours",
+            "texte": "",
+            "fait": 0,
+            "total": 0,
+            "erreur": "",
+            "debut": time.time(),
+        }
 
     def progression(texte="", fait=0, total=0):
         with LOCK:
@@ -329,10 +398,22 @@ def launch_task(moteur, action, executer=None, synchrone=False):
             (executer or moteur.faire)(action, progression)
             with LOCK:
                 # le résultat reste lisible un moment dans la barre du haut : « Installé : Colibri 2.1.0 » ne doit pas disparaître sans un mot
-                TASKS[moteur.id].update({"statut": "termine", "resultat": TASKS[moteur.id].get("dernier", ""), "texte": "", "fait": 0, "total": 0, "fin": time.time()})
+                TASKS[moteur.id].update(
+                    {
+                        "statut": "termine",
+                        "resultat": TASKS[moteur.id].get("dernier", ""),
+                        "texte": "",
+                        "fait": 0,
+                        "total": 0,
+                        "fin": time.time(),
+                    }
+                )
             try:
                 from . import engine_updates
-                engine_updates.forget(moteur.id)          # la version installée a peut-être changé : le prochain contrôle refera le constat
+
+                engine_updates.forget(
+                    moteur.id
+                )  # la version installée a peut-être changé : le prochain contrôle refera le constat
             except Exception:  # noqa: BLE001  (sans importance pour la tâche)
                 pass
         except Exception as erreur:  # noqa: BLE001  (l'échec est montré dans la page, jamais une trace)
@@ -344,6 +425,7 @@ def launch_task(moteur, action, executer=None, synchrone=False):
                     TASKS[moteur.id].update({"statut": "annule", "erreur": "", "texte": "", "fait": 0, "total": 0})
                 else:
                     TASKS[moteur.id].update({"statut": "erreur", "erreur": str(erreur)[:500], "fin": time.time()})
+
     if synchrone:
         travail()
     else:

@@ -5,6 +5,7 @@ Colibri, ExLlamaV3), sa propre mise à jour, et la recherche de skills tiers. Le
   - ne donne AUCUN droit particulier à Lutin : un jeton sans permission suffit (il ne sert qu'à s'identifier), et il n'est envoyé qu'à api.github.com, jamais ailleurs ;
   - est rangé dans un fichier réservé à l'utilisateur (comme la clé Brave), jamais renvoyé à la page (seuls ses 4 derniers caractères le sont) et interdit à l'assistant (dossier de données de Lutin) ;
   - peut aussi venir de la variable d'environnement GITHUB_TOKEN (CI, Docker) : elle l'emporte alors."""
+
 import json
 import os
 import re
@@ -15,11 +16,12 @@ from .i18n import t as _t
 
 API_HOST = "api.github.com"
 RE_TOKEN = re.compile(r"^(?:ghp_|github_pat_|gho_|ghu_|ghs_|ghr_)?[A-Za-z0-9_]{20,255}$")
-LIMIT_URL = "https://api.github.com/rate_limit"          # ne compte pas dans la limite
+LIMIT_URL = "https://api.github.com/rate_limit"  # ne compte pas dans la limite
 
 
 def _path():
     from . import core as _m
+
     return _m.DATA / "github.json"
 
 
@@ -40,13 +42,18 @@ def save(valeur):
     """Enregistre (ou retire, valeur vide) le jeton des réglages. Renvoie la vue, sans le jeton."""
     valeur = str(valeur or "").strip()
     if valeur and not RE_TOKEN.match(valeur):
-        raise ValueError(_t("Ce jeton GitHub n'a pas la bonne forme (des lettres, des chiffres et _ ; il commence souvent par ghp_ ou github_pat_)."))
-    from . import core as _m          # importé ici : github.py est lu très tôt (miseajour), avant que moteur soit prêt
+        raise ValueError(
+            _t(
+                "Ce jeton GitHub n'a pas la bonne forme (des lettres, des chiffres et _ ; il commence souvent par ghp_ ou github_pat_)."
+            )
+        )
+    from . import core as _m  # importé ici : github.py est lu très tôt (miseajour), avant que moteur soit prêt
+
     chemin = _path()
     if valeur:
         _m.write_atomic(chemin, json.dumps({"jeton": valeur}))
         try:
-            os.chmod(chemin, 0o600)          # lisible par son seul propriétaire, là où le système le permet
+            os.chmod(chemin, 0o600)  # lisible par son seul propriétaire, là où le système le permet
         except OSError:
             pass
     else:
@@ -59,7 +66,11 @@ def save(valeur):
 
 def view():
     j = github_token()
-    return {"configure": bool(j), "fin": j[-4:] if j else "", "source": "environnement" if (os.environ.get("GITHUB_TOKEN") or "").strip() else ("reglages" if j else "")}
+    return {
+        "configure": bool(j),
+        "fin": j[-4:] if j else "",
+        "source": "environnement" if (os.environ.get("GITHUB_TOKEN") or "").strip() else ("reglages" if j else ""),
+    }
 
 
 def headers_for(url):
@@ -89,7 +100,9 @@ def advice():
     """La phrase qui dit quoi faire quand la limite est atteinte : ajouter son compte, ou patienter si c'est déjà fait."""
     if github_token():
         return _t("Même avec ton compte GitHub la limite est atteinte : patiente un peu.")
-    return _t("Pour ne plus être limité, ajoute ton compte GitHub (Réglages > Outils > Compte GitHub) : c'est gratuit et ça lève la limite pour toute l'application.")
+    return _t(
+        "Pour ne plus être limité, ajoute ton compte GitHub (Réglages > Outils > Compte GitHub) : c'est gratuit et ça lève la limite pour toute l'application."
+    )
 
 
 def error_followup(cause):
@@ -132,4 +145,10 @@ def test_token(http):
         retour = datetime.fromtimestamp(int(c.get("reset"))).strftime("%H:%M")
     except (TypeError, ValueError, OSError):
         pass
-    return {"limite": int(c.get("limit") or 0), "restantes": int(c.get("remaining") or 0), "retour": retour, "identifie": bool(github_token()), "compte": compte}
+    return {
+        "limite": int(c.get("limit") or 0),
+        "restantes": int(c.get("remaining") or 0),
+        "retour": retour,
+        "identifie": bool(github_token()),
+        "compte": compte,
+    }

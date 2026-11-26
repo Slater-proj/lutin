@@ -4,6 +4,7 @@ On Windows, opening a file at the moment `os.replace` swaps it raises Permission
 a list of missions, a registry or a settings file read as empty for an instant (measured: about five reads in a hundred during a burst of writes).
 The CI saw it as a mission that « no longer exists » (tests/test_web_app_chat.py, test 5q). What is fixed here: a reader never sees the default
 because of a concurrent replace, and a file that is missing, damaged or of the wrong type still gives the default."""
+
 import json
 import tempfile
 import threading
@@ -33,6 +34,7 @@ class ReadsDuringReplaces(unittest.TestCase):
             while not stop.is_set():
                 storage.write_atomic(self.target, payload)
                 writes[0] += 1
+
         thread = threading.Thread(target=writer, daemon=True)
         thread.start()
         self.addCleanup(lambda: (stop.set(), thread.join(5)))
@@ -45,7 +47,7 @@ class ReadsDuringReplaces(unittest.TestCase):
         stop.set()
         thread.join(5)
         self.assertGreater(writes[0], 5, "the file was replaced while it was read")
-        self.assertEqual(empty, 0, "{} reads of {} gave the default".format(empty, reads))
+        self.assertEqual(empty, 0, f"{empty} reads of {reads} gave the default")
 
     def test_missing_damaged_or_of_another_type_gives_the_default(self):
         self.assertEqual(storage.read_json(self.folder / "none.json", []), [])

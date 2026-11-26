@@ -8,6 +8,7 @@ On affiche, pour la recherche par mots :
 - rappel@3 : la bonne réponse est dans les trois premières ;
 - MRR : moyenne de 1/rang de la bonne réponse (1 = toujours première).
 Les tests exigent un minimum (tests/test_rappel_mesure.py) : une régression de la recherche se voit tout de suite."""
+
 import collections
 import sys
 from pathlib import Path
@@ -100,6 +101,10 @@ def mesurer(corpus=None, questions=None, rang_max=3):
 
 if __name__ == "__main__":
     r = mesurer()
-    print("{} questions : rappel@1 {:.0%} · rappel@3 {:.0%} · MRR {:.2f}".format(r["questions"], r["rappel_1"], r["rappel_3"], r["mrr"]))
+    print(
+        "{} questions : rappel@1 {:.0%} · rappel@3 {:.0%} · MRR {:.2f}".format(
+            r["questions"], r["rappel_1"], r["rappel_3"], r["mrr"]
+        )
+    )
     for question, attendu, trouve in r["ratees"]:
         print("  manquée : « {} » (attendu : {}, trouvé : {})".format(question, attendu, trouve or "rien"))

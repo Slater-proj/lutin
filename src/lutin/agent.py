@@ -1,4 +1,5 @@
 """Le dialogue avec Ollama : démarrage et état d'Ollama, requêtes au modèle, boucle de l'agent (tours d'outils), résumé des conversations, titres. L'état reste dans moteur (« _m.NOM »)."""
+
 from pathlib import Path
 from . import archive as _archive
 from . import model_info as _infos
@@ -51,8 +52,10 @@ CALL_REMINDER = "Ton dernier appel d'outil était mal formé et a été rejeté.
 
 # Le gabarit de conversation du modèle (jinja, dans le modèle lui-même) refuse les outils ou le rôle « tool » : Ollama répond 400 « Unable to generate parser for this template »
 # (certains Mistral : « Only user, system and assistant roles are supported », ou « roles must alternate »). Ce n'est ni un plantage ni un appel mal écrit : ce modèle ne peut pas servir avec des outils.
-RE_TEMPLATE = re.compile(r"Unable to generate parser|raise_exception|roles? (are|must)|chat template|jinja|template", re.I)
-TEMPLATE_WITHOUT_TOOLS = set()          # modèles dont le gabarit refuse les outils (gardé aussi dans gabarits.json, pour ne pas refaire l'essai à chaque démarrage)
+RE_TEMPLATE = re.compile(
+    r"Unable to generate parser|raise_exception|roles? (are|must)|chat template|jinja|template", re.I
+)
+TEMPLATE_WITHOUT_TOOLS = set()  # modèles dont le gabarit refuse les outils (gardé aussi dans gabarits.json, pour ne pas refaire l'essai à chaque démarrage)
 
 
 def _templates_file():
@@ -72,10 +75,12 @@ def record_template(modele):
         pass
 
 
-TEXT_TOOLS_FORMAT = ("Pour appeler un outil, réponds UNIQUEMENT par une ligne de cette forme, sans autre texte :\n"
-                     "<tool_call>{\"name\": \"NOM_DE_L_OUTIL\", \"arguments\": {\"parametre\": \"valeur\"}}</tool_call>\n"
-                     "Si aucun outil n'est utile, réponds normalement en texte, sans <tool_call>. Le résultat de l'outil te revient dans le message suivant.\n"
-                     "Exemple : pour lire le fichier src/app.py, réponds : <tool_call>{\"name\": \"lire\", \"arguments\": {\"chemin\": \"src/app.py\"}}</tool_call>")
+TEXT_TOOLS_FORMAT = (
+    "Pour appeler un outil, réponds UNIQUEMENT par une ligne de cette forme, sans autre texte :\n"
+    '<tool_call>{"name": "NOM_DE_L_OUTIL", "arguments": {"parametre": "valeur"}}</tool_call>\n'
+    "Si aucun outil n'est utile, réponds normalement en texte, sans <tool_call>. Le résultat de l'outil te revient dans le message suivant.\n"
+    'Exemple : pour lire le fichier src/app.py, réponds : <tool_call>{"name": "lire", "arguments": {"chemin": "src/app.py"}}</tool_call>'
+)
 
 
 def text_tools_block(outils):
@@ -121,11 +126,15 @@ def flatten_without_tools(corps):
     return {k: v for k, v in dict(corps, messages=sortie).items() if k != "tools"}
 
 
-RE_REPETITION = re.compile(r"token repeat limit|repeat limit reached|prediction aborted", re.I)      # le modèle s'est mis à radoter en boucle : Ollama coupe la génération
-RE_CRASH = re.compile(r"llama-server|out.of.memory|cudaMalloc|exit status|terminated|runner|connection (reset|refused)|unexpectedly", re.I)      # Ollama a planté ou manque de mémoire vidéo : on réessaie avec moins de contexte
+RE_REPETITION = re.compile(
+    r"token repeat limit|repeat limit reached|prediction aborted", re.I
+)  # le modèle s'est mis à radoter en boucle : Ollama coupe la génération
+RE_CRASH = re.compile(
+    r"llama-server|out.of.memory|cudaMalloc|exit status|terminated|runner|connection (reset|refused)|unexpectedly", re.I
+)  # Ollama a planté ou manque de mémoire vidéo : on réessaie avec moins de contexte
 
 
-CAPABILITIES = {}          # modèle -> capacités annoncées par Ollama (« tools », « thinking »...), gardées en mémoire
+CAPABILITIES = {}  # modèle -> capacités annoncées par Ollama (« tools », « thinking »...), gardées en mémoire
 
 
 RE_TAG_CALL = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.S)
@@ -138,7 +147,7 @@ RE_JSON_CALL = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```|^\s*(\{\s*\"name\".*\
 
 
 WEB_TOOLS = {"web_chercher", "web_lire"}
-INTERNAL_TOOLS = WEB_TOOLS          # outils dont le résultat n'est lu que par le modèle (jamais recopié dans la conversation)
+INTERNAL_TOOLS = WEB_TOOLS  # outils dont le résultat n'est lu que par le modèle (jamais recopié dans la conversation)
 
 
 def side_model(r):
@@ -154,13 +163,14 @@ def side_model(r):
     return r["modele"]
 
 
-CARD_WARNED = {}                  # modèle -> instant du dernier avertissement « il ne tient pas sur la carte graphique »
-CARD_WARNING_DELAY = 1800    # secondes : une fois par modèle et par demi-heure, pas à chaque réponse
+CARD_WARNED = {}  # modèle -> instant du dernier avertissement « il ne tient pas sur la carte graphique »
+CARD_WARNING_DELAY = 1800  # secondes : une fois par modèle et par demi-heure, pas à chaque réponse
 
 
 def has_graphics_card():
     """Faux sur une machine sans carte graphique utilisable : tout tourne sur le processeur, c'est connu, inutile de le répéter à chaque réponse. Vrai si on ne sait pas encore."""
     from . import model_fit
+
     profil = model_fit.ready_profile()
     return profil is None or not profil.sans_gpu()
 
@@ -169,13 +179,16 @@ def _estimate_before_load(r, emit):
     """Avant de charger le modèle : s'il ne tient pas (ou à peine), le dire et proposer quoi faire, une fois par modèle et par demi-heure. Ne bloque rien (le garde-fou des ressources s'en charge)."""
     try:
         from . import model_fit, memory_estimate
+
         m = next((x for x in _m._CATALOGUE["modeles"] if x["id"] == r["modele"]), None)
         profil = model_fit.ready_profile()
         if m is None or profil is None or current_engine(r).en_memoire(r["modele"]):
             return
         e = memory_estimate.estimate(m, int(r["num_ctx"]), profil)
         if e["niveau"] in ("trop_gros", "sature") and _warn_once("estimation:" + r["modele"]):
-            emit({"type": "info", "texte": "⚠ " + e["texte"] + (" " + " ".join(e["conseils"]) if e["conseils"] else "")})
+            emit(
+                {"type": "info", "texte": "⚠ " + e["texte"] + (" " + " ".join(e["conseils"]) if e["conseils"] else "")}
+            )
     except Exception:  # noqa: BLE001  (une estimation ratée ne doit jamais empêcher de répondre)
         pass
 
@@ -204,17 +217,30 @@ def long_memory(conv, r):
 def rephrase_search(texte, r):
     """La demande de l'utilisateur transformée en requête de recherche web (3 à 8 mots-clés, fautes corrigées) par un appel court au modèle des petites tâches. '' si le modèle ne répond pas : l'appelant nettoie alors la demande lui-même."""
     try:
-        rep = current_engine(r).chat({"model": side_model(r), "stream": False, "think": False, "options": _m.model_options(r, 0.1),
-                                     "messages": [{"role": "system", "content": "Tu transformes une demande en requête pour un moteur de recherche web. Réponds par la requête seulement : 3 à 8 mots-clés, sans phrase, sans ponctuation, sans date, fautes corrigées, dans la langue de la demande. Garde le sujet précis demandé."},
-                                                  {"role": "user", "content": str(texte)[:300]}]}, 30)
+        rep = current_engine(r).chat(
+            {
+                "model": side_model(r),
+                "stream": False,
+                "think": False,
+                "options": _m.model_options(r, 0.1),
+                "messages": [
+                    {
+                        "role": "system",
+                        "content": "Tu transformes une demande en requête pour un moteur de recherche web. Réponds par la requête seulement : 3 à 8 mots-clés, sans phrase, sans ponctuation, sans date, fautes corrigées, dans la langue de la demande. Garde le sujet précis demandé.",
+                    },
+                    {"role": "user", "content": str(texte)[:300]},
+                ],
+            },
+            30,
+        )
         return (rep.get("message", {}).get("content") or "").strip()
     except (urllib.error.URLError, OSError, ValueError):
         return ""
 
 
-REQUEST_SHARE = 0.68          # part de la fenêtre que la requête peut prendre (ajuster_contexte rogne au-delà) : le reste est la place de la réponse
-ADDED = "consigne_ajoutee"          # marque d'un message que Lutin ajoute à une étape (« Tu as assez d'informations… ») : jamais pris pour la question à garder ; retirée avant l'envoi
-MAX_SHARE = 0.85              # jusqu'où la requête peut aller quand le système et les outils ne laissent pas à l'historique son plancher (un quart de la fenêtre)
+REQUEST_SHARE = 0.68  # part de la fenêtre que la requête peut prendre (ajuster_contexte rogne au-delà) : le reste est la place de la réponse
+ADDED = "consigne_ajoutee"  # marque d'un message que Lutin ajoute à une étape (« Tu as assez d'informations… ») : jamais pris pour la question à garder ; retirée avant l'envoi
+MAX_SHARE = 0.85  # jusqu'où la requête peut aller quand le système et les outils ne laissent pas à l'historique son plancher (un quart de la fenêtre)
 
 
 def history_room(conv, r, outils=None):
@@ -224,11 +250,15 @@ def history_room(conv, r, outils=None):
     la requête changeait à chaque réponse, le cache du moteur ne servait plus). Jamais moins du quart de la fenêtre : en dessous, chaque réponse
     demanderait un retrait."""
     outils = mode_tools(r) if outils is None else outils
-    prise = (len(json.dumps(outils, ensure_ascii=False)) + len(system_instructions(r) + _fichiers.instruction_folder(conv))) // 3
+    prise = (
+        len(json.dumps(outils, ensure_ascii=False)) + len(system_instructions(r) + _fichiers.instruction_folder(conv))
+    ) // 3
     return max(int(r["num_ctx"] * REQUEST_SHARE) - prise, r["num_ctx"] // 4)
 
 
-SHEET_START_SHARE = 0.5        # la fiche de suivi démarre quand l'historique atteint cette part du seuil du retrait (ADR 0019)
+SHEET_START_SHARE = (
+    0.5  # la fiche de suivi démarre quand l'historique atteint cette part du seuil du retrait (ADR 0019)
+)
 
 
 def active_sheet(conv, r, place=None):
@@ -259,19 +289,33 @@ def answer_memory_choice(ident, choix, garder):
     return False
 
 
-SCRIBE_MESSAGES = 6                  # le scribe passe toutes les trois réponses environ (six messages)
-SCRIBE_MAX_ADDITIONS = 4               # lignes ajoutées au plus par section et par passage : un modèle bavard ne peut pas inonder la fiche
+SCRIBE_MESSAGES = 6  # le scribe passe toutes les trois réponses environ (six messages)
+SCRIBE_MAX_ADDITIONS = (
+    4  # lignes ajoutées au plus par section et par passage : un modèle bavard ne peut pas inonder la fiche
+)
 # La forme de la réponse du scribe (ADR 0019, décision 4), envoyée comme « format » aux moteurs qui contraignent la sortie : chaque clé, une liste de
 # phrases, pas plus que ce que _scribe_appliquer garde. Une réponse vide ou illisible ne change rien, comme avant.
-SCHEMA_SCRIBE = {"type": "object", "additionalProperties": False,
-                 "required": ["objectif", "plan", "etape", "decisions", "fait", "ouvert", "resolu"],
-                 "properties": {cle: {"type": "array", "items": {"type": "string"}, "maxItems": maximum}
-                                for cle, maximum in (("objectif", 3), ("plan", 12), ("etape", 3), ("decisions", SCRIBE_MAX_ADDITIONS), ("fait", SCRIBE_MAX_ADDITIONS),
-                                                     ("ouvert", SCRIBE_MAX_ADDITIONS), ("resolu", SCRIBE_MAX_ADDITIONS))}}
+SCHEMA_SCRIBE = {
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["objectif", "plan", "etape", "decisions", "fait", "ouvert", "resolu"],
+    "properties": {
+        cle: {"type": "array", "items": {"type": "string"}, "maxItems": maximum}
+        for cle, maximum in (
+            ("objectif", 3),
+            ("plan", 12),
+            ("etape", 3),
+            ("decisions", SCRIBE_MAX_ADDITIONS),
+            ("fait", SCRIBE_MAX_ADDITIONS),
+            ("ouvert", SCRIBE_MAX_ADDITIONS),
+            ("resolu", SCRIBE_MAX_ADDITIONS),
+        )
+    },
+}
 
 
-SCRIBE_BATCH = 7000                    # caractères d'échanges donnés au scribe en un appel
-SCRIBE_MAX_BATCHES = 3                  # appels au plus par passage (tour normal) ; un retrait demandé (/compact) en fait davantage : rien ne doit disparaître sans être passé dans la fiche
+SCRIBE_BATCH = 7000  # caractères d'échanges donnés au scribe en un appel
+SCRIBE_MAX_BATCHES = 3  # appels au plus par passage (tour normal) ; un retrait demandé (/compact) en fait davantage : rien ne doit disparaître sans être passé dans la fiche
 SCRIBE_MAX_BATCHES_FORCED = 8
 
 
@@ -282,7 +326,14 @@ def unread_messages(conv, fin=None):
     if deja > len(msgs):
         deja = 0
     fin = len(msgs) if fin is None else min(fin, len(msgs))
-    return [(i, m) for i, m in enumerate(msgs[:fin]) if i >= deja and m.get("role") in ("user", "assistant") and (m.get("content") or "").strip() and not str(m["content"]).startswith("[")]
+    return [
+        (i, m)
+        for i, m in enumerate(msgs[:fin])
+        if i >= deja
+        and m.get("role") in ("user", "assistant")
+        and (m.get("content") or "").strip()
+        and not str(m["content"]).startswith("[")
+    ]
 
 
 def scribe(conv, r, emit=None, jusqua=None, forcer=False, travail=None):
@@ -308,7 +359,7 @@ def scribe(conv, r, emit=None, jusqua=None, forcer=False, travail=None):
         taille += len(ligne) + 1
     lots.append(courant)
     total, tous = 0, True
-    for lot in lots[:SCRIBE_MAX_BATCHES_FORCED if forcer else SCRIBE_MAX_BATCHES]:
+    for lot in lots[: SCRIBE_MAX_BATCHES_FORCED if forcer else SCRIBE_MAX_BATCHES]:
         ops = _scribe_call(r, ident, "\n".join(ligne for _, ligne in lot))
         if ops is None:
             tous = False
@@ -319,12 +370,16 @@ def scribe(conv, r, emit=None, jusqua=None, forcer=False, travail=None):
         else:
             n = _keep_batch(conv, travail, ops, lot[-1][0] + 1)
             if n is None:
-                return total                                                    # annulé : ce qui n'est pas lu le sera au prochain passage
+                return total  # annulé : ce qui n'est pas lu le sera au prochain passage
             total += n
     else:
         tous = len(lots) <= (SCRIBE_MAX_BATCHES_FORCED if forcer else SCRIBE_MAX_BATCHES)
-    if tous:                                                                    # tout ce qui était à lire l'a été : les messages sans texte qui suivent (outils) n'ont rien à apporter
-        rang = len(conv["messages"]) if jusqua is None else max(int(conv.get("scribe_a") or 0), min(jusqua, len(conv["messages"])))
+    if tous:  # tout ce qui était à lire l'a été : les messages sans texte qui suivent (outils) n'ont rien à apporter
+        rang = (
+            len(conv["messages"])
+            if jusqua is None
+            else max(int(conv.get("scribe_a") or 0), min(jusqua, len(conv["messages"])))
+        )
         if travail is None:
             conv["scribe_a"] = rang
         else:
@@ -332,8 +387,10 @@ def scribe(conv, r, emit=None, jusqua=None, forcer=False, travail=None):
     return total
 
 
-SCRIBES = {}                          # conversation -> {"annule": Event, "fil": Thread} : le scribe qui travaille hors du tour (ADR 0019, décision 3)
-SCRIBE_LOCK = threading.Lock()      # tenu pour garder un lot et pour annuler : une fois annuler_scribe revenu, ce scribe n'écrit plus rien
+SCRIBES = {}  # conversation -> {"annule": Event, "fil": Thread} : le scribe qui travaille hors du tour (ADR 0019, décision 3)
+SCRIBE_LOCK = (
+    threading.Lock()
+)  # tenu pour garder un lot et pour annuler : une fois annuler_scribe revenu, ce scribe n'écrit plus rien
 
 
 def _signature(conv, rang):
@@ -357,7 +414,7 @@ def _keep_batch(conv, travail, ops, rang):
             return None
         n = _scribe_apply(conv["id"], ops) if ops else 0
         enregistree["scribe_a"] = conv["scribe_a"] = rang
-        _m.conv_write_as_is(enregistree)                                # la liste des conversations ne bouge pas pour une fiche mise à jour
+        _m.conv_write_as_is(enregistree)  # la liste des conversations ne bouge pas pour une fiche mise à jour
         return n
 
 
@@ -388,7 +445,9 @@ def start_scribe(ident, r):
         if ancien and ancien["fil"].is_alive():
             return None
         travail = {"annule": threading.Event()}
-        travail["fil"] = threading.Thread(target=_background_scribe, args=(ident, dict(r), travail), name="scribe-" + ident, daemon=True)
+        travail["fil"] = threading.Thread(
+            target=_background_scribe, args=(ident, dict(r), travail), name="scribe-" + ident, daemon=True
+        )
         SCRIBES[ident] = travail
     travail["fil"].start()
     return travail["fil"]
@@ -399,7 +458,7 @@ def _background_scribe(ident, r, travail):
         if not travail["annule"].is_set():
             scribe(_m.conv_read(ident), r, travail=travail)
     except (OSError, ValueError) as erreur:
-        _m.log_event("Scribe : fiche non mise à jour (conversation {}) : {!r}".format(ident, erreur))
+        _m.log_event(f"Scribe : fiche non mise à jour (conversation {ident}) : {erreur!r}")
     finally:
         with SCRIBE_LOCK:
             if SCRIBES.get(ident) is travail:
@@ -409,25 +468,48 @@ def _background_scribe(ident, r, travail):
 def _scribe_call(r, ident, echange):
     """Un appel au modèle pour un lot d'échanges : ses consignes (un dictionnaire), ou None si l'appel a échoué (le lot sera relu au prochain passage)."""
     sections = _suivi.read(ident)
-    consigne = ("Tu tiens la fiche de suivi d'une conversation. On te donne la fiche actuelle et les derniers échanges. Réponds en JSON avec ces clés (listes de phrases courtes, 150 caractères au plus) : "
-                "objectif (seulement si le but a changé ou vient d'être dit), plan (seulement si un plan vient d'être décidé ou modifié), etape (l'étape en cours maintenant), decisions (NOUVELLES décisions prises), "
-                "fait (ce qui vient d'être terminé), ouvert (NOUVELLES questions restées sans réponse), resolu (questions de la fiche qui ont maintenant une réponse, recopiées telles quelles). "
-                "N'invente rien : ne note que ce qui est dit dans les échanges. Liste vide si rien à ajouter.")
+    consigne = (
+        "Tu tiens la fiche de suivi d'une conversation. On te donne la fiche actuelle et les derniers échanges. Réponds en JSON avec ces clés (listes de phrases courtes, 150 caractères au plus) : "
+        "objectif (seulement si le but a changé ou vient d'être dit), plan (seulement si un plan vient d'être décidé ou modifié), etape (l'étape en cours maintenant), decisions (NOUVELLES décisions prises), "
+        "fait (ce qui vient d'être terminé), ouvert (NOUVELLES questions restées sans réponse), resolu (questions de la fiche qui ont maintenant une réponse, recopiées telles quelles). "
+        "N'invente rien : ne note que ce qui est dit dans les échanges. Liste vide si rien à ajouter."
+    )
     try:
         moteur = current_engine(r)
-        schema = _aptitudes.of(moteur).grammar == _aptitudes.YES          # Ollama et llama.cpp contraignent la sortie par un schéma (ADR 0019, décision 4)
-        corps_scribe = {"model": side_model(r), "stream": False, "think": False, "format": SCHEMA_SCRIBE if schema else "json", "options": _m.model_options(r, 0.1),
-                        "messages": [{"role": "system", "content": consigne}, {"role": "user", "content": "FICHE ACTUELLE :\n" + _suivi.serialize(ident, sections) + "\n\nDERNIERS ÉCHANGES :\n" + echange}]}
-        with _m.background_task("fiche:" + str(ident), _t("Mise à jour de la fiche de suivi")):          # montré dans la barre d'état de la page
+        schema = (
+            _aptitudes.of(moteur).grammar == _aptitudes.YES
+        )  # Ollama et llama.cpp contraignent la sortie par un schéma (ADR 0019, décision 4)
+        corps_scribe = {
+            "model": side_model(r),
+            "stream": False,
+            "think": False,
+            "format": SCHEMA_SCRIBE if schema else "json",
+            "options": _m.model_options(r, 0.1),
+            "messages": [
+                {"role": "system", "content": consigne},
+                {
+                    "role": "user",
+                    "content": "FICHE ACTUELLE :\n"
+                    + _suivi.serialize(ident, sections)
+                    + "\n\nDERNIERS ÉCHANGES :\n"
+                    + echange,
+                },
+            ],
+        }
+        with _m.background_task(
+            "fiche:" + str(ident), _t("Mise à jour de la fiche de suivi")
+        ):  # montré dans la barre d'état de la page
             try:
                 rep = moteur.chat(corps_scribe, 300)
             except urllib.error.HTTPError:
                 if not schema:
                     raise
-                rep = moteur.chat(dict(corps_scribe, format="json"), 300)          # un moteur qui refuse le schéma (Ollama ancien, serveur compatible) : du JSON libre, comme avant
+                rep = moteur.chat(
+                    dict(corps_scribe, format="json"), 300
+                )  # un moteur qui refuse le schéma (Ollama ancien, serveur compatible) : du JSON libre, comme avant
         ops = json.loads((rep.get("message", {}).get("content") or "{}").strip() or "{}")
     except (urllib.error.URLError, OSError, ValueError) as erreur:
-        _m.log_event("Scribe : fiche non mise à jour (conversation {}) : {!r}".format(ident, erreur))
+        _m.log_event(f"Scribe : fiche non mise à jour (conversation {ident}) : {erreur!r}")
         return None
     return ops if isinstance(ops, dict) else {}
 
@@ -440,24 +522,27 @@ def _scribe_apply(ident, ops):
         v = ops.get(cle)
         v = v if isinstance(v, list) else ([v] if v else [])
         return [x for x in (_suivi.clean_line(str(i)) for i in v if i) if x]
+
     n = 0
     try:
-        for cle in ("objectif", "plan", "etape"):                                      # remplacés seulement si le modèle a quelque chose à dire
-            nouveau = lignes(cle)[:REPLACED_LINES.get(cle, 3)]
+        for cle in ("objectif", "plan", "etape"):  # remplacés seulement si le modèle a quelque chose à dire
+            nouveau = lignes(cle)[: REPLACED_LINES.get(cle, 3)]
             if nouveau and nouveau != sections[cle]:
                 _suivi.modify(ident, cle, "\n".join(nouveau), "remplacer")
                 n += len(nouveau)
-        for cle in ("decisions", "fait", "ouvert"):                                   # ajoutés sans doublon
+        for cle in ("decisions", "fait", "ouvert"):  # ajoutés sans doublon
             existantes = {x.lower() for x in sections[cle]}
             neuves = [x for x in lignes(cle) if x.lower() not in existantes][:SCRIBE_MAX_ADDITIONS]
             if neuves:
                 _suivi.modify(ident, cle, "\n".join(neuves), "ajouter")
                 n += len(neuves)
-        for question in lignes("resolu")[:SCRIBE_MAX_ADDITIONS]:                         # une question ouverte n'est retirée que si le modèle la recopie vraiment (jamais une décision)
+        for question in lignes("resolu")[
+            :SCRIBE_MAX_ADDITIONS
+        ]:  # une question ouverte n'est retirée que si le modèle la recopie vraiment (jamais une décision)
             if len(question) >= 12 and any(question.lower() in x.lower() for x in sections["ouvert"]):
                 _suivi.modify(ident, "ouvert", question, "retirer")
     except (ValueError, _m.ToolError) as erreur:
-        _m.log_event("Scribe : consigne refusée (conversation {}) : {!r}".format(ident, erreur))
+        _m.log_event(f"Scribe : consigne refusée (conversation {ident}) : {erreur!r}")
     return n
 
 
@@ -469,35 +554,43 @@ def mode_tools(r):
     exclus = _modes.excluded_tools(r.get("mode"), [t["function"]["name"] for t in _m.TOOLS])
     if not r.get("web", True) or _hl.is_active():
         exclus |= WEB_TOOLS
-    exclus |= set(r.get("outils_desactives") or [])                     # outils coupés par l'utilisateur (Réglages > Outils)
-    exclus |= _tool_table.spare_tools(r.get("num_ctx"))                 # petite fenêtre : les outils qu'un autre couvre laissent leur place à la conversation ; à 4 096 jetons, un noyau seulement (ADR 0018)
+    exclus |= set(r.get("outils_desactives") or [])  # outils coupés par l'utilisateur (Réglages > Outils)
+    exclus |= _tool_table.spare_tools(
+        r.get("num_ctx")
+    )  # petite fenêtre : les outils qu'un autre couvre laissent leur place à la conversation ; à 4 096 jetons, un noyau seulement (ADR 0018)
     if not _m.TOOL_URL:
         exclus |= _modes.IMAGE_TOOLS
     if not r.get("fiche_active"):
-        exclus.add("suivi")                                             # conversation courte : pas encore de fiche de suivi (fiche_active)
+        exclus.add("suivi")  # conversation courte : pas encore de fiche de suivi (fiche_active)
     elif r.get("fiche_scribe", True) and int(r.get("num_ctx") or 0) and int(r["num_ctx"]) <= _tool_table.TINY_WINDOW:
-        exclus.add("suivi")                                             # 4 096 jetons : le scribe tient la fiche, l'outil (240 jetons, 6 % de la fenêtre) laisse sa place (ADR 0019, ADR 0018 décision 9)
+        exclus.add(
+            "suivi"
+        )  # 4 096 jetons : le scribe tient la fiche, l'outil (240 jetons, 6 % de la fenêtre) laisse sa place (ADR 0019, ADR 0018 décision 9)
     if not r.get("_mission"):
-        exclus |= {"mission_terminer", "mission_bloquee"}               # ces deux outils n'existent que pendant une mission longue
+        exclus |= {"mission_terminer", "mission_bloquee"}  # ces deux outils n'existent que pendant une mission longue
     from . import addons
+
     if not addons.actif("comfyui"):
-        exclus |= {"comfy_modeles", "comfy_generer"}                    # les outils de ComfyUI n'existent que si l'addon est activé
+        exclus |= {"comfy_modeles", "comfy_generer"}  # les outils de ComfyUI n'existent que si l'addon est activé
     if not addons.actif("voicestudio"):
-        exclus |= {"voix_liste", "voix_parler", "voix_transcrire", "voix_cloner"}          # idem pour les outils de voix
+        exclus |= {"voix_liste", "voix_parler", "voix_transcrire", "voix_cloner"}  # idem pour les outils de voix
     if not addons.actif("acestep"):
-        exclus.add("musique_generer")                                   # et pour celui de la musique
+        exclus.add("musique_generer")  # et pour celui de la musique
     outils = [t for t in _m.TOOLS if t["function"]["name"] not in exclus]
     if not _modes.without_tools(r.get("mode")):
         try:
-            outils += _mcp.exposed_tools(_modes.read_only(r.get("mode")))          # connecteurs MCP : seulement les outils autorisés un par un (voir mcp.py)
+            outils += _mcp.exposed_tools(
+                _modes.read_only(r.get("mode"))
+            )  # connecteurs MCP : seulement les outils autorisés un par un (voir mcp.py)
         except Exception as erreur:  # noqa: BLE001  (un connecteur en panne ne doit pas empêcher de répondre)
-            _m.log_event("Connecteurs MCP : liste impossible ({!r}).".format(erreur))
+            _m.log_event(f"Connecteurs MCP : liste impossible ({erreur!r}).")
     if any(t["function"]["name"] == "comfy_generer" for t in outils):
         try:
             from . import addons_comfyui
+
             outils = [addons_comfyui.adapt_tool(t) if t["function"]["name"] == "comfy_generer" else t for t in outils]
         except Exception as erreur:  # noqa: BLE001  (l'outil reste utilisable avec sa description générale)
-            _m.log_event("Outil d'images : description adaptée impossible ({!r}).".format(erreur))
+            _m.log_event(f"Outil d'images : description adaptée impossible ({erreur!r}).")
     return outils
 
 
@@ -520,6 +613,7 @@ def extract_text_calls(contenu, autorises=None, sources=""):
         if nom in noms:
             appels.append({"function": {"name": nom, "arguments": args}})
             morceaux.append(span)
+
     for m in RE_TAG_CALL.finditer(contenu):
         if cite(m.group(0)) or cite(m.group(1)):
             continue
@@ -532,8 +626,10 @@ def extract_text_calls(contenu, autorises=None, sources=""):
     for m in RE_XML_CALL.finditer(contenu):
         if cite(m.group(0)):
             continue
-        ajouter(m.group(1), dict(re.findall(r"<parameter=([A-Za-z_]+)>\s*(.*?)\s*</parameter>", m.group(2), re.S)), m.span())
-    if not appels:                      # un bloc JSON n'est un appel que s'il est (presque) toute la réponse : un exemple cité dans une explication ne doit pas s'exécuter
+        ajouter(
+            m.group(1), dict(re.findall(r"<parameter=([A-Za-z_]+)>\s*(.*?)\s*</parameter>", m.group(2), re.S)), m.span()
+        )
+    if not appels:  # un bloc JSON n'est un appel que s'il est (presque) toute la réponse : un exemple cité dans une explication ne doit pas s'exécuter
         for m in RE_JSON_CALL.finditer(contenu):
             brut = m.group(1) or m.group(2)
             if cite(brut):
@@ -542,7 +638,11 @@ def extract_text_calls(contenu, autorises=None, sources=""):
                 d = json.loads(brut)
             except ValueError:
                 continue
-            if isinstance(d, dict) and ("arguments" in d or "parameters" in d) and len(contenu) - (m.end() - m.start()) < 60:
+            if (
+                isinstance(d, dict)
+                and ("arguments" in d or "parameters" in d)
+                and len(contenu) - (m.end() - m.start()) < 60
+            ):
                 ajouter(d.get("name"), d.get("arguments", d.get("parameters", {})), m.span())
     net = contenu
     for debut, fin in sorted(morceaux, reverse=True):
@@ -588,7 +688,7 @@ def keep_alive_duration():
     de 30 s à 2 min entre deux questions) : la surveillance le décharge d'elle-même dès que ComfyUI a besoin de la carte. Sinon, le réglage d'Ollama (5 minutes)."""
     r = _m.settings()
     if r.get("garde_min") is not None:
-        return "{}m".format(r["garde_min"])          # réglé à la main : 0 = déchargé dès la fin de la réponse
+        return "{}m".format(r["garde_min"])  # réglé à la main : 0 = déchargé dès la fin de la réponse
     return "30m" if r.get("liberer_si_comfy", True) else None
 
 
@@ -603,7 +703,10 @@ def ollama_json(chemin, corps=None, delai=8):
         corps = with_keep_alive(corps)
     else:
         from . import local_ports
-        local_ports.check(_m.OLLAMA)          # une lecture (liste, état) : un Ollama local arrêté se sait en 0,25 s, pas en 2 s sous Windows
+
+        local_ports.check(
+            _m.OLLAMA
+        )  # une lecture (liste, état) : un Ollama local arrêté se sait en 0,25 s, pas en 2 s sous Windows
     donnees = None if corps is None else json.dumps(corps).encode("utf-8")
     req = urllib.request.Request(_m.OLLAMA + chemin, data=donnees, headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=delai) as r:
@@ -644,6 +747,7 @@ class _OllamaStream:
 
 class OllamaEngine(_moteurs.Engine):
     """Ollama : le moteur d'origine de Lutin. Il enveloppe les fonctions de ce module (ollama_json, etat_ollama, capacites, ps_modele) : rien de ce qui marchait ne change."""
+
     id = _moteurs.OLLAMA
     nom = "Ollama"
     genre = "ollama"
@@ -651,19 +755,27 @@ class OllamaEngine(_moteurs.Engine):
 
     @property
     def description(self):
-        return _t("Le moteur installé et géré par Lutin : modèles téléchargés depuis la bibliothèque d'Ollama, réglages de vitesse et de mémoire.")
+        return _t(
+            "Le moteur installé et géré par Lutin : modèles téléchargés depuis la bibliothèque d'Ollama, réglages de vitesse et de mémoire."
+        )
 
     @property
     def points_forts(self):
-        return (_t("Le plus simple : un clic pour télécharger un modèle de sa bibliothèque, qui garde plusieurs modèles prêts."),
-                _t("Décharge tout seul un modèle inutilisé et en recharge un autre à la demande."),
-                _t("Lutin sait le régler (cœurs, mémoire, contexte) et en mesurer la vitesse."))
+        return (
+            _t(
+                "Le plus simple : un clic pour télécharger un modèle de sa bibliothèque, qui garde plusieurs modèles prêts."
+            ),
+            _t("Décharge tout seul un modèle inutilisé et en recharge un autre à la demande."),
+            _t("Lutin sait le régler (cœurs, mémoire, contexte) et en mesurer la vitesse."),
+        )
 
     @property
     def points_faibles(self):
-        return (_t("Un peu moins rapide que llama.cpp utilisé directement, surtout avec les modèles à experts."),
-                _t("Reçoit les nouveaux modèles et les optimisations avec un peu de retard."),
-                _t("Un service de plus qui tourne en arrière-plan."))
+        return (
+            _t("Un peu moins rapide que llama.cpp utilisé directement, surtout avec les modèles à experts."),
+            _t("Reçoit les nouveaux modèles et les optimisations avec un peu de retard."),
+            _t("Un service de plus qui tourne en arrière-plan."),
+        )
 
     def config(self):
         return _llamacpp.read_config().get(self.id, {})
@@ -674,7 +786,10 @@ class OllamaEngine(_moteurs.Engine):
     def dossier_defaut(self):
         if os.name == "nt":
             from . import docker_engines
-            choisi = docker_engines.setting_folder_engines()          # tu as choisi un dossier pour tous les moteurs : Ollama s'y installe aussi (sous-dossier ollama)
+
+            choisi = (
+                docker_engines.setting_folder_engines()
+            )  # tu as choisi un dossier pour tous les moteurs : Ollama s'y installe aussi (sous-dossier ollama)
             if choisi:
                 return Path(choisi) / "ollama"
         base = os.environ.get("LOCALAPPDATA")
@@ -686,6 +801,7 @@ class OllamaEngine(_moteurs.Engine):
         if propre:
             return propre
         from . import docker_engines
+
         return str(self.dossier_defaut()) if os.name == "nt" and docker_engines.setting_folder_engines() else None
 
     def info_dossier(self):
@@ -696,17 +812,30 @@ class OllamaEngine(_moteurs.Engine):
         actuel = Path(exe).parent if exe else (Path(choisi) if choisi else defaut)
         if os.environ.get("LUTIN_DOCKER"):
             from . import docker_engines
+
             defaut = docker_engines.ollama_folder()
             actuel = Path(exe).parent.parent if exe and defaut and str(defaut) in exe else (defaut or actuel)
         modeles = __import__("lutin.locations", fromlist=["x"]).models_folder()
-        return {"actuel": str(actuel or ""), "propose": "", "defaut": str(defaut or ""), "personnalise": bool(choisi), "libre_go": {"actuel": _llamacpp.free_space(actuel), "propose": None, "defaut": _llamacpp.free_space(defaut)},
-                "installe": exe is not None, "modifiable": os.name == "nt" and not os.environ.get("LUTIN_DOCKER"),
-                "modeles": {"actuel": str(modeles), "libre_go": _llamacpp.free_space(modeles), "modifiable": False}}
+        return {
+            "actuel": str(actuel or ""),
+            "propose": "",
+            "defaut": str(defaut or ""),
+            "personnalise": bool(choisi),
+            "libre_go": {
+                "actuel": _llamacpp.free_space(actuel),
+                "propose": None,
+                "defaut": _llamacpp.free_space(defaut),
+            },
+            "installe": exe is not None,
+            "modifiable": os.name == "nt" and not os.environ.get("LUTIN_DOCKER"),
+            "modeles": {"actuel": str(modeles), "libre_go": _llamacpp.free_space(modeles), "modifiable": False},
+        }
 
     def _retenir_dossier_modeles(self):
         """Le dossier où Ollama range ses modèles AVANT une installation, s'il contient des modèles : une installation (ou une réinstallation) peut le faire retomber sur le dossier par défaut, vide."""
         try:
             from . import locations
+
             dossier = locations.models_folder()
             if (Path(dossier) / "manifests").is_dir():
                 locations.remember_seen_folder(dossier)
@@ -721,45 +850,115 @@ class OllamaEngine(_moteurs.Engine):
             return
         try:
             from . import locations
+
             locations.set_models_folder(dossier)
         except (OSError, ValueError) as erreur:
-            _m.log_event("Dossier des modèles d'Ollama non rétabli après l'installation ({!r}).".format(erreur))
+            _m.log_event(f"Dossier des modèles d'Ollama non rétabli après l'installation ({erreur!r}).")
 
     def statut(self):
         actif = ollama_state()["actif"]
         installe = bool(ollama_path()) or actif
-        return {"installe": installe, "actif": actif, "version": "", "mode": "gere",
-                "detail": _t("Ollama répond.") if actif else (_t("Installé, mais arrêté.") if installe else _t("Pas installé."))}
+        return {
+            "installe": installe,
+            "actif": actif,
+            "version": "",
+            "mode": "gere",
+            "detail": _t("Ollama répond.")
+            if actif
+            else (_t("Installé, mais arrêté.") if installe else _t("Pas installé.")),
+        }
 
     def actions(self):
         if os.environ.get("LUTIN_DOCKER"):
             from . import docker_engines
+
             st = self.statut()
             return docker_engines.actions_ollama(st["installe"], st["actif"], _hl.is_active())
         st = self.statut()
         hors = _hl.is_active()
         pas_installe, deja = _t("Pas installé."), _t("Déjà installé.")
-        demarrer = {"possible": st["installe"] and not st["actif"], "raison": _t("Démarre Ollama.") if st["installe"] else pas_installe}
-        arreter = {"possible": st["actif"], "raison": _t("Arrête Ollama et libère la mémoire.") if st["actif"] else _t("Il n'est pas démarré.")}
+        demarrer = {
+            "possible": st["installe"] and not st["actif"],
+            "raison": _t("Démarre Ollama.") if st["installe"] else pas_installe,
+        }
+        arreter = {
+            "possible": st["actif"],
+            "raison": _t("Arrête Ollama et libère la mémoire.") if st["actif"] else _t("Il n'est pas démarré."),
+        }
         if os.name == "nt":
             unins = ollama_client.windows_uninstaller()
             gardes = _t("Tes modèles téléchargés sont gardés.")
-            maj = {"possible": st["installe"] and not hors, "raison": _t("Installe la dernière version par-dessus l'actuelle (sans désinstaller) ; tes modèles, leur dossier et tes réglages sont gardés.") if st["installe"] else pas_installe}
+            maj = {
+                "possible": st["installe"] and not hors,
+                "raison": _t(
+                    "Installe la dernière version par-dessus l'actuelle (sans désinstaller) ; tes modèles, leur dossier et tes réglages sont gardés."
+                )
+                if st["installe"]
+                else pas_installe,
+            }
             if hors:
                 maj["raison"] = _t("Hors ligne : aucun téléchargement.")
-            return {"mettre_a_jour": maj, "installer": {"possible": not st["installe"] and not hors, "raison": (_t("Hors ligne : aucun téléchargement.") if hors else _t("Télécharge l'installateur officiel, vérifie sa signature et l'installe pour toi (sans droits administrateur).")) if not st["installe"] else deja},
-                    "desinstaller": {"possible": st["installe"] and unins is not None, "raison": _t("Désinstalle Ollama. ") + gardes if unins else (pas_installe if not st["installe"] else _t("Désinstalleur introuvable : utilise « Applications installées » de Windows."))},
-                    "reinstaller": {"possible": st["installe"] and unins is not None and not hors, "raison": _t("Désinstalle puis réinstalle la dernière version. ") + gardes if st["installe"] else pas_installe},
-                    "demarrer": demarrer, "arreter": arreter}
+            return {
+                "mettre_a_jour": maj,
+                "installer": {
+                    "possible": not st["installe"] and not hors,
+                    "raison": (
+                        _t("Hors ligne : aucun téléchargement.")
+                        if hors
+                        else _t(
+                            "Télécharge l'installateur officiel, vérifie sa signature et l'installe pour toi (sans droits administrateur)."
+                        )
+                    )
+                    if not st["installe"]
+                    else deja,
+                },
+                "desinstaller": {
+                    "possible": st["installe"] and unins is not None,
+                    "raison": _t("Désinstalle Ollama. ") + gardes
+                    if unins
+                    else (
+                        pas_installe
+                        if not st["installe"]
+                        else _t("Désinstalleur introuvable : utilise « Applications installées » de Windows.")
+                    ),
+                },
+                "reinstaller": {
+                    "possible": st["installe"] and unins is not None and not hors,
+                    "raison": _t("Désinstalle puis réinstalle la dernière version. ") + gardes
+                    if st["installe"]
+                    else pas_installe,
+                },
+                "demarrer": demarrer,
+                "arreter": arreter,
+            }
         if sys.platform == "darwin":
             installer = _t("Télécharge Ollama sur https://ollama.com/download, puis ouvre-le.")
             retirer = _t("Glisse l'application Ollama dans la corbeille.")
         else:
-            installer = _t("Sous Linux, l'installation demande les droits administrateur : lance dans un terminal « {} ».").format(ollama_client.COMMAND_LINUX)
-            retirer = _t("Sous Linux, la désinstallation demande les droits administrateur : suis la procédure de https://docs.ollama.com/linux#uninstall.")
-        return {"mettre_a_jour": {"possible": False, "raison": _t("Relance la commande d'installation dans un terminal.") if st["installe"] else pas_installe},
-                "installer": {"possible": False, "raison": deja if st["installe"] else installer}, "desinstaller": {"possible": False, "raison": retirer if st["installe"] else pas_installe},
-                "reinstaller": {"possible": False, "raison": _t("Relance la commande d'installation dans un terminal.") if st["installe"] else pas_installe}, "demarrer": demarrer, "arreter": arreter}
+            installer = _t(
+                "Sous Linux, l'installation demande les droits administrateur : lance dans un terminal « {} »."
+            ).format(ollama_client.COMMAND_LINUX)
+            retirer = _t(
+                "Sous Linux, la désinstallation demande les droits administrateur : suis la procédure de https://docs.ollama.com/linux#uninstall."
+            )
+        return {
+            "mettre_a_jour": {
+                "possible": False,
+                "raison": _t("Relance la commande d'installation dans un terminal.")
+                if st["installe"]
+                else pas_installe,
+            },
+            "installer": {"possible": False, "raison": deja if st["installe"] else installer},
+            "desinstaller": {"possible": False, "raison": retirer if st["installe"] else pas_installe},
+            "reinstaller": {
+                "possible": False,
+                "raison": _t("Relance la commande d'installation dans un terminal.")
+                if st["installe"]
+                else pas_installe,
+            },
+            "demarrer": demarrer,
+            "arreter": arreter,
+        }
 
     def faire(self, action, progression):
         a = self.actions().get(action) or {}
@@ -767,14 +966,22 @@ class OllamaEngine(_moteurs.Engine):
             raise ValueError(a.get("raison") or _t("Action impossible avec ce moteur."))
         if os.environ.get("LUTIN_DOCKER"):
             from . import docker_engines
+
             try:
                 gpus = getattr(_moteurs.CONTEXT["profil"](), "gpus", None) or []
-                docker_engines.do_ollama(action, progression, lambda: ollama_state()["actif"], rocm=any(getattr(g, "fabricant", "") == "amd" for g in gpus))
+                docker_engines.do_ollama(
+                    action,
+                    progression,
+                    lambda: ollama_state()["actif"],
+                    rocm=any(getattr(g, "fabricant", "") == "amd" for g in gpus),
+                )
             finally:
                 CAPABILITIES.clear()
             return
         cache = Path(tempfile.gettempdir()) / "lutin-ollama"
-        dossier_modeles = self._retenir_dossier_modeles() if action in ("mettre_a_jour", "reinstaller", "installer") else ""
+        dossier_modeles = (
+            self._retenir_dossier_modeles() if action in ("mettre_a_jour", "reinstaller", "installer") else ""
+        )
         try:
             if action == "demarrer":
                 progression(_t("Démarrage d'Ollama…"), 0, 0)
@@ -784,7 +991,9 @@ class OllamaEngine(_moteurs.Engine):
             elif action == "mettre_a_jour":
                 progression(_t("Arrêt d'Ollama…"), 0, 0)
                 _m.stop_ollama()
-                ollama_client.install_windows(cache, progression)          # par-dessus l'existant : le même dossier, rien n'est désinstallé
+                ollama_client.install_windows(
+                    cache, progression
+                )  # par-dessus l'existant : le même dossier, rien n'est désinstallé
                 self._rendre_dossier_modeles(dossier_modeles)
                 _m.start_ollama()
             elif action in ("desinstaller", "reinstaller"):
@@ -807,7 +1016,11 @@ class OllamaEngine(_moteurs.Engine):
     def telechargeable(self):
         if _hl.is_active():
             return {"possible": False, "raison": _t("Hors ligne : aucun téléchargement."), "genre": "bibliotheque"}
-        return {"possible": True, "raison": _t("La bibliothèque d'Ollama : un clic par modèle."), "genre": "bibliotheque"}
+        return {
+            "possible": True,
+            "raison": _t("La bibliothèque d'Ollama : un clic par modèle."),
+            "genre": "bibliotheque",
+        }
 
     def supprimer_modele(self, nom):
         return delete_model(nom)
@@ -830,17 +1043,38 @@ class OllamaEngine(_moteurs.Engine):
     def aptitudes(self):
         # Ollama lit et écrit lui-même les appels d'outils, garde tout seul le début d'une requête, accepte un schéma JSON (« format »), n'a pas de place réservée par conversation ;
         # un modèle trop gros pour la carte déborde sur le processeur au lieu d'échouer ; et Lutin sait le démarrer.
-        return _aptitudes.EngineCapabilities(tools=_aptitudes.NATIVE, grammar=_aptitudes.YES, slots=_aptitudes.NO, prompt_cache=_aptitudes.AUTOMATIC, embeddings=_aptitudes.YES,
-                                             token_counts=_aptitudes.YES, starts_on_demand=True, spills_to_cpu=True,
-                                             experts_in_ram=True)          # Ollama ≥ 0.30 lance llama-server, dont `--fit` place les experts ; avant, il répartit par couches
+        return _aptitudes.EngineCapabilities(
+            tools=_aptitudes.NATIVE,
+            grammar=_aptitudes.YES,
+            slots=_aptitudes.NO,
+            prompt_cache=_aptitudes.AUTOMATIC,
+            embeddings=_aptitudes.YES,
+            token_counts=_aptitudes.YES,
+            starts_on_demand=True,
+            spills_to_cpu=True,
+            experts_in_ram=True,
+        )  # Ollama ≥ 0.30 lance llama-server, dont `--fit` place les experts ; avant, il répartit par couches
 
     def demarrer_sur_demande(self):
         return _m.start_ollama()
 
     def grille(self):
         natif = ("natif", "")
-        return {"discuter": natif, "flux": natif, "arret": natif, "outils": natif, "reflexion": natif, "vision": natif, "embeddings": natif,
-                "plusieurs_modeles": ("natif", _t("Ollama garde plusieurs modèles en mémoire et décharge les plus anciens.")), "telechargement": natif, "installation": natif}
+        return {
+            "discuter": natif,
+            "flux": natif,
+            "arret": natif,
+            "outils": natif,
+            "reflexion": natif,
+            "vision": natif,
+            "embeddings": natif,
+            "plusieurs_modeles": (
+                "natif",
+                _t("Ollama garde plusieurs modèles en mémoire et décharge les plus anciens."),
+            ),
+            "telechargement": natif,
+            "installation": natif,
+        }
 
     def vecteurs(self, modele, textes, delai=60):
         corps = json.dumps({"model": modele, "input": [str(t) for t in textes]}).encode("utf-8")
@@ -848,7 +1082,11 @@ class OllamaEngine(_moteurs.Engine):
         with urllib.request.urlopen(req, timeout=delai) as r:
             donnees = json.loads(r.read().decode("utf-8"))
         liste = donnees.get("embeddings")
-        if not isinstance(liste, list) or len(liste) != len(textes) or not all(isinstance(v, list) and v for v in liste):
+        if (
+            not isinstance(liste, list)
+            or len(liste) != len(textes)
+            or not all(isinstance(v, list) and v for v in liste)
+        ):
             raise ValueError(_t("Réponse d'embeddings inattendue."))
         return liste
 
@@ -856,17 +1094,33 @@ class OllamaEngine(_moteurs.Engine):
         return ollama_json("/api/chat", corps, delai)
 
     def chat_flux(self, corps, delai=900):
-        req = urllib.request.Request(_m.OLLAMA + "/api/chat", data=json.dumps(with_keep_alive(corps)).encode("utf-8"), headers={"Content-Type": "application/json"})
-        return _OllamaStream(urllib.request.urlopen(req, timeout=delai))          # l'erreur de connexion ou HTTP est levée ici, chez l'appelant
+        req = urllib.request.Request(
+            _m.OLLAMA + "/api/chat",
+            data=json.dumps(with_keep_alive(corps)).encode("utf-8"),
+            headers={"Content-Type": "application/json"},
+        )
+        return _OllamaStream(
+            urllib.request.urlopen(req, timeout=delai)
+        )  # l'erreur de connexion ou HTTP est levée ici, chez l'appelant
 
 
 _moteurs.save(OllamaEngine())
-_moteurs.CONTEXT.update(donnees=lambda: _m.DATA, en_docker=lambda: bool(os.environ.get("LUTIN_DOCKER")), hors_ligne=lambda: _hl.is_active(),
-                         profil=lambda: __import__("lutin.model_fit", fromlist=["x"]).ready_profile(),
-                         profil_attendu=lambda: __import__("lutin.model_fit", fromlist=["x"]).awaited_profile(),
-                         dossier_ollama=lambda: (None if os.environ.get("LUTIN_DOCKER") else __import__("lutin.locations", fromlist=["x"]).models_folder()))
+_moteurs.CONTEXT.update(
+    donnees=lambda: _m.DATA,
+    en_docker=lambda: bool(os.environ.get("LUTIN_DOCKER")),
+    hors_ligne=lambda: _hl.is_active(),
+    profil=lambda: __import__("lutin.model_fit", fromlist=["x"]).ready_profile(),
+    profil_attendu=lambda: __import__("lutin.model_fit", fromlist=["x"]).awaited_profile(),
+    dossier_ollama=lambda: (
+        None if os.environ.get("LUTIN_DOCKER") else __import__("lutin.locations", fromlist=["x"]).models_folder()
+    ),
+)
 _moteurs.save(_llamacpp.LlamaCppEngine())
-for _gere in (_llamacpp.ExLlamaV3Engine, _llamacpp.LMStudioEngine, _llamacpp.ColibriEngine):          # one engine per program (ADR 0020), in the order of the cards
+for _gere in (
+    _llamacpp.ExLlamaV3Engine,
+    _llamacpp.LMStudioEngine,
+    _llamacpp.ColibriEngine,
+):  # one engine per program (ADR 0020), in the order of the cards
     _moteurs.save(_gere())
 _moteurs.save(_llamacpp.ExternalEngine())
 
@@ -895,6 +1149,7 @@ def local_engine(r=None):
 def bench_client(r=None):
     """Ce que le banc d'essai interroge : Ollama directement, ou le moteur choisi (llama.cpp, serveur compatible OpenAI) derrière l'adaptateur du banc."""
     from . import bench
+
     local = local_engine(r)
     return _m._Ollama(_m.OLLAMA) if local.id == _moteurs.OLLAMA else bench.EngineAdapter(local)
 
@@ -903,8 +1158,11 @@ def current_engine(r=None):
     """Le moteur choisi dans les réglages (Ollama par défaut, et si le réglage est inconnu)."""
     r = r if r is not None else _m.settings()
     local = _moteurs.by_id(r.get("moteur") or _moteurs.OLLAMA)
-    if r.get("machine"):          # une machine est choisie : ses demandes de conversation partent chez elle quand elle est opérationnelle, sinon ce moteur répond (en silence)
+    if r.get(
+        "machine"
+    ):  # une machine est choisie : ses demandes de conversation partent chez elle quand elle est opérationnelle, sinon ce moteur répond (en silence)
         from . import machines
+
         return machines.route(local, r)
     return local
 
@@ -913,7 +1171,11 @@ def ollama_state():
     """Ollama lui-même : ses modèles installés et s'il répond (voir etat_moteur pour le moteur choisi)."""
     try:
         tags = ollama_json("/api/tags", None, 3)
-        return {"actif": True, "installes": [m["name"] for m in tags.get("models", [])], "tailles": {m["name"]: int(m.get("size") or 0) for m in tags.get("models", [])}}
+        return {
+            "actif": True,
+            "installes": [m["name"] for m in tags.get("models", [])],
+            "tailles": {m["name"]: int(m.get("size") or 0) for m in tags.get("models", [])},
+        }
     except (urllib.error.URLError, OSError, ValueError):
         return {"actif": False, "installes": [], "tailles": {}}
 
@@ -921,11 +1183,14 @@ def ollama_state():
 def ollama_path():
     if os.environ.get("LUTIN_DOCKER"):
         from . import docker_engines
-        return docker_engines.path_ollama()          # celui que Lutin a installé dans le dossier des moteurs (volume)
+
+        return docker_engines.path_ollama()  # celui que Lutin a installé dans le dossier des moteurs (volume)
     exe = shutil.which("ollama")
     if exe:
         return exe
-    if os.environ.get("LUTIN_TESTS") == "1":          # tests never look at the real machine's standard install folders (tests/context.py also removes Ollama from the PATH)
+    if (
+        os.environ.get("LUTIN_TESTS") == "1"
+    ):  # tests never look at the real machine's standard install folders (tests/context.py also removes Ollama from the PATH)
         return ""
     for base in (os.environ.get("LOCALAPPDATA", ""), os.environ.get("ProgramFiles", "")):
         c = Path(base) / "Programs" / "Ollama" / "ollama.exe" if base else None
@@ -947,6 +1212,7 @@ def read_model_registry():
 
     def propre(liste):
         return [x for x in (liste if isinstance(liste, list) else []) if isinstance(x, str) and RE_MODEL_NAME.match(x)]
+
     return {"perso": propre(d.get("perso")), "masques": propre(d.get("masques"))}
 
 
@@ -961,10 +1227,14 @@ def known_models(installes, tailles=None):
     reg = read_model_registry()
     catalogue = {m["id"] for m in _m.MODELS}
     avance = bool(_m.settings().get("avance"))
-    liste = [dict(m, origine="catalogue") for m in _m.MODELS if (m["id"] not in reg["masques"] and (avance or not m["avance"])) or m["id"] in installes]
+    liste = [
+        dict(m, origine="catalogue")
+        for m in _m.MODELS
+        if (m["id"] not in reg["masques"] and (avance or not m["avance"])) or m["id"] in installes
+    ]
     vus = set(catalogue)
     a_lire = []
-    for entree in liste:                                                                   # la précision installée (4 bits, 8 bits…) de chaque modèle du catalogue qui est installé
+    for entree in liste:  # la précision installée (4 bits, 8 bits…) de chaque modèle du catalogue qui est installé
         if entree["id"] in installes:
             infos = _infos.already_known(entree["id"], _m.DATA)
             if infos is None:
@@ -975,21 +1245,37 @@ def known_models(installes, tailles=None):
         if nom in vus:
             continue
         vus.add(nom)
-        entree = {"id": nom, "nom": nom, "go": round(tailles.get(nom, 0) / 1e9, 1), "role": "perso", "origine": "perso" if nom in reg["perso"] else "installe"}
+        entree = {
+            "id": nom,
+            "nom": nom,
+            "go": round(tailles.get(nom, 0) / 1e9, 1),
+            "role": "perso",
+            "origine": "perso" if nom in reg["perso"] else "installe",
+        }
         if nom in installes:
             infos = _infos.already_known(nom, _m.DATA)
             if infos is None:
                 a_lire.append(nom)
             elif infos:
-                entree.update({k: infos[k] for k in ("params_b", "actifs_b", "ctx_max", "kv_mo_1k", "quantification") if k in infos})          # les vrais chiffres d'Ollama au lieu d'une estimation
+                entree.update(
+                    {
+                        k: infos[k]
+                        for k in ("params_b", "actifs_b", "ctx_max", "kv_mo_1k", "quantification")
+                        if k in infos
+                    }
+                )  # les vrais chiffres d'Ollama au lieu d'une estimation
                 if "capacites" in infos:
                     entree["capacites"] = infos["capacites"]
                 if infos.get("embedding"):
-                    entree["embedding"] = True                                          # la page ne propose ni « Utiliser » ni banc d'essai pour un modèle de recherche
+                    entree["embedding"] = (
+                        True  # la page ne propose ni « Utiliser » ni banc d'essai pour un modèle de recherche
+                    )
                 entree["phrase"] = _infos.sentence(infos)
         liste.append(entree)
     if a_lire:
-        _infos.ask(a_lire, _m.DATA, lambda n: ollama_json("/api/show", {"model": n}, 8))          # en arrière-plan : la liste s'améliore au rafraîchissement suivant
+        _infos.ask(
+            a_lire, _m.DATA, lambda n: ollama_json("/api/show", {"model": n}, 8)
+        )  # en arrière-plan : la liste s'améliore au rafraîchissement suivant
     return liste
 
 
@@ -1000,9 +1286,13 @@ def forget_model(modele):
         raise ValueError("Nom de modèle invalide.")
     o = ollama_state()
     if not o["actif"]:
-        raise ValueError("Ollama ne répond pas : je ne peux pas vérifier que ce modèle n'est pas installé. Démarre Ollama d'abord.")
+        raise ValueError(
+            "Ollama ne répond pas : je ne peux pas vérifier que ce modèle n'est pas installé. Démarre Ollama d'abord."
+        )
     if modele in o["installes"]:
-        raise ValueError("Ce modèle est installé : désinstalle-le d'abord (sinon tu perdrais le bouton de nettoyage). Tu pourras ensuite le retirer de la liste.")
+        raise ValueError(
+            "Ce modèle est installé : désinstalle-le d'abord (sinon tu perdrais le bouton de nettoyage). Tu pourras ensuite le retirer de la liste."
+        )
     if _m.settings()["modele"] == modele:
         raise ValueError("C'est le modèle actif : choisis-en un autre avant de le retirer.")
     if PULLS.get(modele, {}).get("statut") == "en cours":
@@ -1037,14 +1327,15 @@ def install_model(modele):
     if modele not in [m["id"] for m in _m.MODELS] and not RE_MODEL_NAME.match(modele):
         raise ValueError("Nom de modèle invalide.")
     catalogue_m = next((m for m in _m._CATALOGUE["modeles"] if m["id"] == modele), None)
-    if catalogue_m is not None:          # un modèle du catalogue que ce moteur ne sait pas faire tourner n'est jamais installé
+    if catalogue_m is not None:  # un modèle du catalogue que ce moteur ne sait pas faire tourner n'est jamais installé
         from . import model_compat
+
         verdict = model_compat.evaluate(catalogue_m, current_engine(), engine_state()["installes"])
         if not verdict["compatible"]:
             raise ValueError(" ".join(verdict["raisons"]))
     if PULLS.get(modele, {}).get("statut") == "en cours":
         return PULLS[modele]
-    reg = read_model_registry()                       # le modèle entre dans la liste dès le début du téléchargement (et y reste, pour pouvoir le suivre, le supprimer ou le retirer)
+    reg = read_model_registry()  # le modèle entre dans la liste dès le début du téléchargement (et y reste, pour pouvoir le suivre, le supprimer ou le retirer)
     if modele in [m["id"] for m in _m.MODELS]:
         if modele in reg["masques"]:
             reg["masques"].remove(modele)
@@ -1056,13 +1347,21 @@ def install_model(modele):
 
     def travail():
         try:
-            if current_engine().id != _moteurs.OLLAMA:          # un autre moteur : le même modèle, téléchargé depuis la bibliothèque d'Ollama sans Ollama
+            if (
+                current_engine().id != _moteurs.OLLAMA
+            ):  # un autre moteur : le même modèle, téléchargé depuis la bibliothèque d'Ollama sans Ollama
+
                 def progression(texte="", fait=0, total=0):
                     PULLS[modele].update({"texte": _t("téléchargement"), "fait": fait, "total": total})
+
                 current_engine().telecharger_ollama(modele, progression)
                 PULLS[modele]["statut"] = "termine"
                 return
-            req = urllib.request.Request(_m.OLLAMA + "/api/pull", data=json.dumps({"model": modele, "stream": True}).encode("utf-8"), headers={"Content-Type": "application/json"})
+            req = urllib.request.Request(
+                _m.OLLAMA + "/api/pull",
+                data=json.dumps({"model": modele, "stream": True}).encode("utf-8"),
+                headers={"Content-Type": "application/json"},
+            )
             with urllib.request.urlopen(req, timeout=3600) as r:
                 for brut in r:
                     try:
@@ -1071,20 +1370,38 @@ def install_model(modele):
                         continue
                     if e.get("error"):
                         raise RuntimeError(e["error"])
-                    PULLS[modele].update({"texte": e.get("status", ""), "fait": e.get("completed", PULLS[modele]["fait"]), "total": e.get("total", PULLS[modele]["total"])})
+                    PULLS[modele].update(
+                        {
+                            "texte": e.get("status", ""),
+                            "fait": e.get("completed", PULLS[modele]["fait"]),
+                            "total": e.get("total", PULLS[modele]["total"]),
+                        }
+                    )
             PULLS[modele]["statut"] = "termine"
         except Exception as erreur:  # noqa: BLE001
             texte = str(erreur)[:300]
             if "id_ed25519" in texte:
                 # Ollama signe ses demandes au registre avec une clé gardée dans son dossier « .ollama » (à côté de son historique, PAS dans le dossier des modèles). Si ce dossier a été supprimé ou
                 # déplacé pendant qu'Ollama tournait, il ne la retrouve plus : il la recrée à son démarrage.
-                PULLS[modele].update({"statut": "erreur", "aide": "redemarrer", "texte": _t("Ollama ne retrouve plus son fichier d'identité (id_ed25519, dans son dossier .ollama : il a été supprimé ou déplacé). Il le recrée à son démarrage : redémarre Ollama, puis réessaie.")})
+                PULLS[modele].update(
+                    {
+                        "statut": "erreur",
+                        "aide": "redemarrer",
+                        "texte": _t(
+                            "Ollama ne retrouve plus son fichier d'identité (id_ed25519, dans son dossier .ollama : il a été supprimé ou déplacé). Il le recrée à son démarrage : redémarre Ollama, puis réessaie."
+                        ),
+                    }
+                )
             elif "does not exist" in texte.lower() or "requires mlx" in texte.lower() or "mlx runtime" in texte.lower():
                 if "mlx" in texte.lower():
-                    message = _t("« {} » est fait pour les Mac (MLX, la puce Apple) : il ne tourne pas sur cette machine. Choisis un autre modèle, ou une autre taille sans « mlx » dans son nom. Il est retiré de ta liste.").format(modele)
+                    message = _t(
+                        "« {} » est fait pour les Mac (MLX, la puce Apple) : il ne tourne pas sur cette machine. Choisis un autre modèle, ou une autre taille sans « mlx » dans son nom. Il est retiré de ta liste."
+                    ).format(modele)
                 else:
-                    message = _t("Ce modèle (ou cette taille) n'existe pas dans la bibliothèque d'Ollama : « {} ». Vérifie son nom exact sur sa page ollama.com. Il est retiré de ta liste.").format(modele)
-                try:          # retiré de la liste AVANT d'annoncer l'échec : la page (et les tests) qui voient « erreur » trouvent déjà la liste à jour
+                    message = _t(
+                        "Ce modèle (ou cette taille) n'existe pas dans la bibliothèque d'Ollama : « {} ». Vérifie son nom exact sur sa page ollama.com. Il est retiré de ta liste."
+                    ).format(modele)
+                try:  # retiré de la liste AVANT d'annoncer l'échec : la page (et les tests) qui voient « erreur » trouvent déjà la liste à jour
                     reg2 = read_model_registry()
                     if modele in reg2["perso"]:
                         reg2["perso"].remove(modele)
@@ -1094,6 +1411,7 @@ def install_model(modele):
                 PULLS[modele].update({"statut": "erreur", "texte": message})
             else:
                 PULLS[modele].update({"statut": "erreur", "texte": texte})
+
     threading.Thread(target=travail, daemon=True).start()
     return PULLS[modele]
 
@@ -1115,8 +1433,15 @@ def delete_model(modele):
                 nouveau = restants[0]
                 _m.save_settings({"modele": nouveau})
         return {"ok": True, "modele": modele, "nouveau_actif": nouveau}
-    suppression_active = _m.settings()["modele"] == modele          # permis : sinon impossible de supprimer son seul modèle (pour déplacer le dossier, par exemple) ; on bascule sur un autre s'il y en a un
-    req = urllib.request.Request(_m.OLLAMA + "/api/delete", data=json.dumps({"model": modele}).encode("utf-8"), headers={"Content-Type": "application/json"}, method="DELETE")
+    suppression_active = (
+        _m.settings()["modele"] == modele
+    )  # permis : sinon impossible de supprimer son seul modèle (pour déplacer le dossier, par exemple) ; on bascule sur un autre s'il y en a un
+    req = urllib.request.Request(
+        _m.OLLAMA + "/api/delete",
+        data=json.dumps({"model": modele}).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="DELETE",
+    )
     try:
         with urllib.request.urlopen(req, timeout=300) as r:
             r.read()
@@ -1129,6 +1454,7 @@ def delete_model(modele):
     nouveau = ""
     if suppression_active:
         from . import embeddings
+
         restants = [n for n in ollama_state().get("installes", []) if n != modele and not embeddings.is_search_model(n)]
         if restants:
             nouveau = restants[0]
@@ -1136,8 +1462,8 @@ def delete_model(modele):
     return {"ok": True, "modele": modele, "nouveau_actif": nouveau}
 
 
-CONTEXT_SHARE = 0.05         # part de la fenêtre que CONTEXTE.md peut prendre (décision du mainteneur, 2026-11-19 : le borner selon la fenêtre)
-MIN_CONTEXT = 600           # caractères relus au moins, même sur une toute petite fenêtre
+CONTEXT_SHARE = 0.05  # part de la fenêtre que CONTEXTE.md peut prendre (décision du mainteneur, 2026-11-19 : le borner selon la fenêtre)
+MIN_CONTEXT = 600  # caractères relus au moins, même sur une toute petite fenêtre
 
 
 def context_limit(num_ctx):
@@ -1155,20 +1481,61 @@ def system_instructions(r):
     skills = _m.list_skills()
     bloc_skills = ""
     if skills:
-        lignes = "\n".join("- skills/{} : {}{}".format(nom, titre, (_t(" — à lire quand ") + d) if (d := _m.skill_description(nom)) else "") for nom, titre in skills)
-        bloc_skills = (_t("\n\n# SKILLS (fiches du projet, à lire avec l'outil « lire » quand le sujet t'est demandé)\n"
-                       "Ces fiches décrivent le projet de l'utilisateur (univers, règles, outil). Lis-les au moment où tu en as besoin, pas avant.\n") + lignes + "\n")
-    return (_t("Tu es Lutin, l'assistant local de l'utilisateur. Tu réponds dans la langue de l'utilisateur, de façon directe et concise. Tu disposes d'outils pour lire et modifier le projet : utilise-les plutôt que de deviner. "
-            "Chaque modification de fichier garde une sauvegarde de l'ancienne version et passe par l'accord de l'utilisateur, sauf s'il a activé l'accord automatique.\n\n") + mode + _t("\n\n# CONTEXTE DU PROJET (memoire/CONTEXTE.md)\n") + _m.bound_context(contexte, context_limit(r.get("num_ctx") or 0)) + _t("\n\n# NOTES DURABLES (memoire/MEMOIRE.md)\n") + (_m.memory_text(memoire) or _t("(aucune pour l'instant)"))
-            + bloc_skills
-            + (_mission.instruction_system() if r.get("_mission") else "")
-            + ("" if r.get("mode") in ("discussion", "recherche") else _t("\n\n# CRÉER UN FICHIER\nQuand on te demande de créer ou d'écrire un fichier (docker-compose, script, configuration, document), appelle l'outil « ecrire » avec le chemin et le contenu complet, y compris après une recherche web. Ne te contente pas de montrer le contenu dans ta réponse."))
-            + (_t("\n\n# ESSAI À BLANC\nTes écritures et tes commandes ne sont PAS exécutées : c'est une simulation, l'utilisateur voit ce que tu proposes. Propose ce que tu ferais (fichiers, contenu, commandes), sans insister ni réessayer. Ce que tu simules n'existe PAS ensuite : un fichier « créé » ici ne se relira pas, une commande « lancée » n'a rien produit. Ne dis jamais que c'est fait : conclus par « voici ce que je ferais ». Lire et chercher fonctionnent normalement.\n") if r.get("essai_a_blanc") else "")
-            + (_t("\n\n# DÉBUT DE LA CONVERSATION\nLes premiers échanges ne sont plus tous sous tes yeux (fiche de suivi ou résumé). Pour retrouver un détail précis (une décision, un nom, un chiffre, un texte), appelle « rappeler » avec quelques mots-clés et ici=true : ne le devine pas.\n") if r.get("rappel_ici") else "")
-            + _pc.prompt_block(_m.ROOT)
-            + plan_block(r)
-            + _t("\n\nDate : ") + datetime.now().strftime("%Y-%m-%d") + _t(". Dossier du projet : ") + str(_m.ROOT)
-            + engine_line(r))
+        lignes = "\n".join(
+            "- skills/{} : {}{}".format(
+                nom, titre, (_t(" — à lire quand ") + d) if (d := _m.skill_description(nom)) else ""
+            )
+            for nom, titre in skills
+        )
+        bloc_skills = (
+            _t(
+                "\n\n# SKILLS (fiches du projet, à lire avec l'outil « lire » quand le sujet t'est demandé)\n"
+                "Ces fiches décrivent le projet de l'utilisateur (univers, règles, outil). Lis-les au moment où tu en as besoin, pas avant.\n"
+            )
+            + lignes
+            + "\n"
+        )
+    return (
+        _t(
+            "Tu es Lutin, l'assistant local de l'utilisateur. Tu réponds dans la langue de l'utilisateur, de façon directe et concise. Tu disposes d'outils pour lire et modifier le projet : utilise-les plutôt que de deviner. "
+            "Chaque modification de fichier garde une sauvegarde de l'ancienne version et passe par l'accord de l'utilisateur, sauf s'il a activé l'accord automatique.\n\n"
+        )
+        + mode
+        + _t("\n\n# CONTEXTE DU PROJET (memoire/CONTEXTE.md)\n")
+        + _m.bound_context(contexte, context_limit(r.get("num_ctx") or 0))
+        + _t("\n\n# NOTES DURABLES (memoire/MEMOIRE.md)\n")
+        + (_m.memory_text(memoire) or _t("(aucune pour l'instant)"))
+        + bloc_skills
+        + (_mission.instruction_system() if r.get("_mission") else "")
+        + (
+            ""
+            if r.get("mode") in ("discussion", "recherche")
+            else _t(
+                "\n\n# CRÉER UN FICHIER\nQuand on te demande de créer ou d'écrire un fichier (docker-compose, script, configuration, document), appelle l'outil « ecrire » avec le chemin et le contenu complet, y compris après une recherche web. Ne te contente pas de montrer le contenu dans ta réponse."
+            )
+        )
+        + (
+            _t(
+                "\n\n# ESSAI À BLANC\nTes écritures et tes commandes ne sont PAS exécutées : c'est une simulation, l'utilisateur voit ce que tu proposes. Propose ce que tu ferais (fichiers, contenu, commandes), sans insister ni réessayer. Ce que tu simules n'existe PAS ensuite : un fichier « créé » ici ne se relira pas, une commande « lancée » n'a rien produit. Ne dis jamais que c'est fait : conclus par « voici ce que je ferais ». Lire et chercher fonctionnent normalement.\n"
+            )
+            if r.get("essai_a_blanc")
+            else ""
+        )
+        + (
+            _t(
+                "\n\n# DÉBUT DE LA CONVERSATION\nLes premiers échanges ne sont plus tous sous tes yeux (fiche de suivi ou résumé). Pour retrouver un détail précis (une décision, un nom, un chiffre, un texte), appelle « rappeler » avec quelques mots-clés et ici=true : ne le devine pas.\n"
+            )
+            if r.get("rappel_ici")
+            else ""
+        )
+        + _pc.prompt_block(_m.ROOT)
+        + plan_block(r)
+        + _t("\n\nDate : ")
+        + datetime.now().strftime("%Y-%m-%d")
+        + _t(". Dossier du projet : ")
+        + str(_m.ROOT)
+        + engine_line(r)
+    )
 
 
 def engine_line(r):
@@ -1179,20 +1546,36 @@ def engine_line(r):
     except Exception:  # noqa: BLE001  (une phrase de plus ne doit jamais empêcher de répondre)
         return ""
     ailleurs = _t(", par une autre machine appairée") if r.get("machine") else ""
-    return _t("\nTu tournes sur le moteur {}{}, modèle {}. Si on te le demande, c'est la réponse : ne le déduis pas du code ni des processus de la machine.").format(_t(nom), ailleurs, r.get("modele") or "?")
+    return _t(
+        "\nTu tournes sur le moteur {}{}, modèle {}. Si on te le demande, c'est la réponse : ne le déduis pas du code ni des processus de la machine."
+    ).format(_t(nom), ailleurs, r.get("modele") or "?")
 
 
 def plan_block(r):
     """Le plan du projet dans le prompt (un quart de la fenêtre au plus, 6 500 caractères au plus) : le modèle sait où chercher sans dix recherches."""
-    sans_lister = "lister" in _tool_table.spare_tools(r.get("num_ctx"))          # fenêtre minuscule : « lister » n'est pas envoyé (ADR 0018)
-    plan = _m.plan_text(min(_m.PLAN_MAX, int(r["num_ctx"] * 0.25)), "  ... (suite : « executer » avec dir ou ls)" if sans_lister else None)
+    sans_lister = "lister" in _tool_table.spare_tools(
+        r.get("num_ctx")
+    )  # fenêtre minuscule : « lister » n'est pas envoyé (ADR 0018)
+    plan = _m.plan_text(
+        min(_m.PLAN_MAX, int(r["num_ctx"] * 0.25)),
+        "  ... (suite : « executer » avec dir ou ls)" if sans_lister else None,
+    )
     if not plan:
         return ""
-    return _t("\n\n# PLAN DU PROJET (dossiers, fichiers, taille en lignes et fonctions principales ; il peut être en retard de quelques minutes : vérifie avec « lire » avant de modifier)\n") + plan + "\n"
+    return (
+        _t(
+            "\n\n# PLAN DU PROJET (dossiers, fichiers, taille en lignes et fonctions principales ; il peut être en retard de quelques minutes : vérifie avec « lire » avant de modifier)\n"
+        )
+        + plan
+        + "\n"
+    )
 
 
 def estimate(messages):
-    return (sum(len(json.dumps(m, ensure_ascii=False)) for m in messages) + 2400 * sum(len(m.get("images") or ()) for m in messages)) // 3     # une image coûte environ 800 jetons
+    return (
+        sum(len(json.dumps(m, ensure_ascii=False)) for m in messages)
+        + 2400 * sum(len(m.get("images") or ()) for m in messages)
+    ) // 3  # une image coûte environ 800 jetons
 
 
 def compute_speed(e):
@@ -1202,8 +1585,13 @@ def compute_speed(e):
     d_ecrit, d_lu = (e.get("eval_duration") or 0) / 1e9, (e.get("prompt_eval_duration") or 0) / 1e9
     if ecrits < 5 or d_ecrit <= 0:
         return None
-    return {"ecriture": round(ecrits / d_ecrit, 1), "lecture": round(lus / d_lu) if d_lu > 0 and lus >= 50 else None,
-            "chargement": round((e.get("load_duration") or 0) / 1e9, 1), "total": round((e.get("total_duration") or 0) / 1e9, 1), "jetons": ecrits}
+    return {
+        "ecriture": round(ecrits / d_ecrit, 1),
+        "lecture": round(lus / d_lu) if d_lu > 0 and lus >= 50 else None,
+        "chargement": round((e.get("load_duration") or 0) / 1e9, 1),
+        "total": round((e.get("total_duration") or 0) / 1e9, 1),
+        "jetons": ecrits,
+    }
 
 
 def context_gauge(conv, r=None):
@@ -1211,39 +1599,62 @@ def context_gauge(conv, r=None):
     r = r or _m.settings()
     if conv.get("jetons"):
         return {"utilise": int(conv["jetons"]["utilise"]), "total": r["num_ctx"], "reel": True}
-    msgs = [{"role": "system", "content": system_instructions(r) + _fichiers.instruction_folder(conv) + _m.text_tasks(conv)}]
+    msgs = [
+        {"role": "system", "content": system_instructions(r) + _fichiers.instruction_folder(conv) + _m.text_tasks(conv)}
+    ]
     if conv.get("resume"):
         msgs.append({"role": "user", "content": conv["resume"]})
     msgs += conv.get("messages", [])
     if conv.get("id"):
         try:
-            msgs.append({"role": "user", "content": _suivi.text_for_model(conv["id"], r["num_ctx"])})          # la place de la fiche compte dans la jauge
+            msgs.append(
+                {"role": "user", "content": _suivi.text_for_model(conv["id"], r["num_ctx"])}
+            )  # la place de la fiche compte dans la jauge
         except ValueError:
             pass
     outils = mode_tools(dict(r, fiche_active=active_sheet(conv, r)))
-    return {"utilise": estimate(msgs) + len(json.dumps(outils, ensure_ascii=False)) // 3, "total": r["num_ctx"], "reel": False}          # les outils réellement envoyés, pas toute la liste
+    return {
+        "utilise": estimate(msgs) + len(json.dumps(outils, ensure_ascii=False)) // 3,
+        "total": r["num_ctx"],
+        "reel": False,
+    }  # les outils réellement envoyés, pas toute la liste
 
 
 # Une erreur d'Ollama qui parle d'une conversation trop longue pour la fenêtre : des expressions précises. Le mot « prompt » ou « context » seul se retrouve dans des erreurs sans rapport (gabarit, option inconnue…).
-RE_CONTEXT = re.compile(r"no query found|context (length|window|size|limit)|(exceeds?|exceeded) .{0,40}(context|maximum|limit)|maximum context|n_ctx|too long|truncat(ed|ing) (the )?(prompt|input)|prompt .{0,30}(too long|exceed)|input .{0,30}too (long|large)", re.I)
+RE_CONTEXT = re.compile(
+    r"no query found|context (length|window|size|limit)|(exceeds?|exceeded) .{0,40}(context|maximum|limit)|maximum context|n_ctx|too long|truncat(ed|ing) (the )?(prompt|input)|prompt .{0,30}(too long|exceed)|input .{0,30}too (long|large)",
+    re.I,
+)
 
 
-CUTS_TOLD = set()          # (conversation, fichier, taille) : l'avertissement « fichier de mémoire trop long » n'est donné qu'une fois
+CUTS_TOLD = (
+    set()
+)  # (conversation, fichier, taille) : l'avertissement « fichier de mémoire trop long » n'est donné qu'une fois
 
 
-TOLD = {"reduction": {}, "rappel": {}}          # id de conversation -> ce qui a déjà été annoncé (une information répétée à chaque réponse n'informe plus : elle prend de la place pour rien)
-NO_NEW_NOTICE = 6          # une réduction du contexte n'est redite que si elle a grossi d'au moins ça (résultats raccourcis + messages retirés)
+TOLD = {
+    "reduction": {},
+    "rappel": {},
+}  # id de conversation -> ce qui a déjà été annoncé (une information répétée à chaque réponse n'informe plus : elle prend de la place pour rien)
+NO_NEW_NOTICE = 6  # une réduction du contexte n'est redite que si elle a grossi d'au moins ça (résultats raccourcis + messages retirés)
 
 
 # Un modèle qui n'a pas pu se charger pour une raison qui n'est PAS la mémoire : « failed to load » est commun aux deux, la suite dit laquelle.
-RE_OTHER_LOAD_CAUSE = re.compile(r"codec\s+can't\s+(?:en|de)code|unicode(?:en|de)codeerror|extends\s+past\s+end\s+of\s+file|no\s+such\s+file|headertoolarge|incomplete\s+metadata", re.I)
-RE_VIDEO_MEMORY = re.compile(r"insufficient\s+vram|out\s+of\s+memory|cuda\s+out\s+of\s+memory|failed\s+to\s+load|not\s+enough\s+(?:gpu\s+)?memory|oom\b", re.I)
+RE_OTHER_LOAD_CAUSE = re.compile(
+    r"codec\s+can't\s+(?:en|de)code|unicode(?:en|de)codeerror|extends\s+past\s+end\s+of\s+file|no\s+such\s+file|headertoolarge|incomplete\s+metadata",
+    re.I,
+)
+RE_VIDEO_MEMORY = re.compile(
+    r"insufficient\s+vram|out\s+of\s+memory|cuda\s+out\s+of\s+memory|failed\s+to\s+load|not\s+enough\s+(?:gpu\s+)?memory|oom\b",
+    re.I,
+)
 
 
 def engine_name(r):
     """Le nom que l'utilisateur reconnaît pour le moteur de cette réponse (Ollama, llama.cpp, ExLlamaV3, Colibri, LM Studio…) : une erreur d'ExLlamaV3 ne doit pas commencer par « Ollama »."""
     try:
         from . import engine_metrics
+
         return engine_metrics.display_name(current_engine(r))
     except Exception:  # noqa: BLE001  (un nom de plus : jamais une réponse perdue)
         return "Ollama"
@@ -1261,12 +1672,21 @@ def announce_reduction(rapport, emit, ctx, num_ctx):
     TOLD["reduction"][ident] = total
     parties = []
     if rapport["raccourcis"] or rapport["tronques"]:
-        parties.append(_t("{} ancien(s) résultat(s) d'outil raccourci(s)").format(rapport["raccourcis"] + rapport["tronques"]))
+        parties.append(
+            _t("{} ancien(s) résultat(s) d'outil raccourci(s)").format(rapport["raccourcis"] + rapport["tronques"])
+        )
     if rapport["retires"]:
         parties.append(_t("{} échange(s) d'outils retiré(s)").format(rapport["retires"]))
     if rapport["tours"]:
         parties.append(_t("{} ancien(s) message(s) retiré(s)").format(rapport["tours"]))
-    emit({"type": "info", "texte": _t("↧ Pour tenir dans la fenêtre de contexte ({} jetons) : {}. Ce qui a été raccourci peut se relire (outil « lire »). Une fenêtre plus grande (Réglages > Conversation) évite cela.").format(num_ctx, ", ".join(parties))})
+    emit(
+        {
+            "type": "info",
+            "texte": _t(
+                "↧ Pour tenir dans la fenêtre de contexte ({} jetons) : {}. Ce qui a été raccourci peut se relire (outil « lire »). Une fenêtre plus grande (Réglages > Conversation) évite cela."
+            ).format(num_ctx, ", ".join(parties)),
+        }
+    )
 
 
 def adjust_context(msgs, num_ctx, facteur=1.0, outils=None, rapport=None):
@@ -1296,9 +1716,17 @@ def adjust_context(msgs, num_ctx, facteur=1.0, outils=None, rapport=None):
 
     # la demande de départ (le premier message de l'utilisateur encore là, avant la question actuelle) n'est jamais retirée : sans elle, une longue
     # conversation perd son objectif et le modèle le redemande. Trop longue, elle est raccourcie (un sixième du budget au plus).
-    depart = next((i for i in range(1, max(dernier_user, 0)) if msgs[i]["role"] == "user" and not str(msgs[i].get("content", "")).startswith(("[Résumé", "[Fiche de suivi", "[Extraits"))), None)
+    depart = next(
+        (
+            i
+            for i in range(1, max(dernier_user, 0))
+            if msgs[i]["role"] == "user"
+            and not str(msgs[i].get("content", "")).startswith(("[Résumé", "[Fiche de suivi", "[Extraits"))
+        ),
+        None,
+    )
     if any(str(m.get("content", "")).startswith("[Résumé") for m in msgs[1:]):
-        depart = None                  # le résumé porte la demande de départ (bloc_du_debut) : le plus ancien message restant n'est qu'un vieux message, il ne vaut pas le dernier échange
+        depart = None  # le résumé porte la demande de départ (bloc_du_debut) : le plus ancien message restant n'est qu'un vieux message, il ne vaut pas le dernier échange
     if depart is not None:
         plafond = max(300, (budget // 6) * 3)
         if len(str(msgs[depart].get("content", ""))) > plafond:
@@ -1307,18 +1735,27 @@ def adjust_context(msgs, num_ctx, facteur=1.0, outils=None, rapport=None):
 
     def taille():
         return estimate(msgs)
+
     # 1) résultats d'outils anciens raccourcis (on garde les deux plus récents entiers)
     outils = [i for i, m in enumerate(msgs) if m["role"] == "tool"]
     for i in outils[:-2]:
         if taille() <= budget:
             break
         if len(msgs[i].get("content", "")) > 500:
-            msgs[i]["content"] = msgs[i]["content"][:400] + "\n[... résultat ancien raccourci pour économiser le contexte ; relis le fichier si besoin]"
+            msgs[i]["content"] = (
+                msgs[i]["content"][:400]
+                + "\n[... résultat ancien raccourci pour économiser le contexte ; relis le fichier si besoin]"
+            )
             rapport["raccourcis"] += 1
     # 2) puis les échanges d'outils les plus anciens sont retirés (jamais la question de l'utilisateur ni ce qui la précède immédiatement)
     i = 1
     while taille() > budget and i < len(msgs) - 2:
-        if i != dernier_user and msgs[i]["role"] in ("assistant", "tool") and i > 0 and (dernier_user < 0 or i > dernier_user):
+        if (
+            i != dernier_user
+            and msgs[i]["role"] in ("assistant", "tool")
+            and i > 0
+            and (dernier_user < 0 or i > dernier_user)
+        ):
             del msgs[i]
             rapport["retires"] += 1
             continue
@@ -1333,7 +1770,14 @@ def adjust_context(msgs, num_ctx, facteur=1.0, outils=None, rapport=None):
     # 4) les anciens tours de conversation (avant la question actuelle) sont retirés s'il le faut, en gardant le système, le résumé et la question
     while taille() > budget and dernier_user > 2:
         for i in range(1, dernier_user):
-            if msgs[i]["role"] in ("user", "assistant", "tool") and id(msgs[i]) not in protege and not msgs[i].get(_disposition.KEPT) and not msgs[i].get("content", "").startswith(("[Résumé", "[Fiche de suivi", "[Extraits", "Compris, je m'appuie")):
+            if (
+                msgs[i]["role"] in ("user", "assistant", "tool")
+                and id(msgs[i]) not in protege
+                and not msgs[i].get(_disposition.KEPT)
+                and not msgs[i]
+                .get("content", "")
+                .startswith(("[Résumé", "[Fiche de suivi", "[Extraits", "Compris, je m'appuie"))
+            ):
                 del msgs[i]
                 rapport["tours"] += 1
                 dernier_user -= 1
@@ -1341,14 +1785,16 @@ def adjust_context(msgs, num_ctx, facteur=1.0, outils=None, rapport=None):
         else:
             break
     for m in msgs:
-        m.pop("epingle", None)                                   # le marquage est à nous : Ollama ne le reçoit pas
-        m.pop("ts", None)                                        # l'horodatage aussi : il sert à la page, pas au modèle
-        m.pop("reflexion", None)                                 # et la réflexion enregistrée pour l'affichage
+        m.pop("epingle", None)  # le marquage est à nous : Ollama ne le reçoit pas
+        m.pop("ts", None)  # l'horodatage aussi : il sert à la page, pas au modèle
+        m.pop("reflexion", None)  # et la réflexion enregistrée pour l'affichage
         m.pop("medias", None)
         m.pop("medias_fichiers", None)
         m.pop("fichiers_joints", None)
         m.pop(ADDED, None)
-        _disposition.merge_tail(m)                               # ce qui s'écrit à la fin d'un message (la liste de tâches) s'écrit ici, la place une fois faite : un résultat coupé ne l'emporte pas
+        _disposition.merge_tail(
+            m
+        )  # ce qui s'écrit à la fin d'un message (la liste de tâches) s'écrit ici, la place une fois faite : un résultat coupé ne l'emporte pas
     return msgs
 
 
@@ -1378,19 +1824,32 @@ def handover_document(conv, r):
     texte = "\n\n".join(morceaux)
     if len(texte) > 40000:
         texte = texte[:40000] + "\n[…tronqué…]"
-    consigne = _t("Tu vas produire un document de reprise pour un AUTRE modèle d'IA qui doit continuer le travail.\n"
-                  "Le document doit contenir, dans cet ordre, en markdown :\n"
-                  "1. ## Objectif — ce que l'utilisateur voulait faire (1-3 phrases)\n"
-                  "2. ## Ce qui a été fait — liste des tâches terminées, fichiers modifiés, décisions prises\n"
-                  "3. ## État actuel — où en est-on, ce qui marche, ce qui est en attente\n"
-                  "4. ## À faire ensuite — les prochaines étapes concrètes, dans l'ordre\n"
-                  "5. ## Contraintes et règles — préférences utilisateur, règles du projet, limites connues\n"
-                  "6. ## Fichiers clés — chemins des fichiers importants et leur rôle\n"
-                  "7. ## Notes techniques — détails utiles (versions, réglages, bugs connus)\n"
-                  "Sois précis, concis, sans répétition. Pas de blabla. Le document doit être directement collable comme contexte system/user message.\n"
-                  "Réponds UNIQUEMENT avec le document markdown, sans préambule.\n\n"
-                  "CONVERSATION :\n") + texte
-    rep = current_engine(r).chat({"model": r["modele"], "stream": False, "messages": [{"role": "user", "content": consigne}], "options": _m.model_options(r, 0.3)}, 300)
+    consigne = (
+        _t(
+            "Tu vas produire un document de reprise pour un AUTRE modèle d'IA qui doit continuer le travail.\n"
+            "Le document doit contenir, dans cet ordre, en markdown :\n"
+            "1. ## Objectif — ce que l'utilisateur voulait faire (1-3 phrases)\n"
+            "2. ## Ce qui a été fait — liste des tâches terminées, fichiers modifiés, décisions prises\n"
+            "3. ## État actuel — où en est-on, ce qui marche, ce qui est en attente\n"
+            "4. ## À faire ensuite — les prochaines étapes concrètes, dans l'ordre\n"
+            "5. ## Contraintes et règles — préférences utilisateur, règles du projet, limites connues\n"
+            "6. ## Fichiers clés — chemins des fichiers importants et leur rôle\n"
+            "7. ## Notes techniques — détails utiles (versions, réglages, bugs connus)\n"
+            "Sois précis, concis, sans répétition. Pas de blabla. Le document doit être directement collable comme contexte system/user message.\n"
+            "Réponds UNIQUEMENT avec le document markdown, sans préambule.\n\n"
+            "CONVERSATION :\n"
+        )
+        + texte
+    )
+    rep = current_engine(r).chat(
+        {
+            "model": r["modele"],
+            "stream": False,
+            "messages": [{"role": "user", "content": consigne}],
+            "options": _m.model_options(r, 0.3),
+        },
+        300,
+    )
     sortie = (rep.get("message", {}).get("content") or "").strip()
     if not sortie:
         raise ValueError(_t("Le modèle n'a pas répondu."))
@@ -1407,19 +1866,34 @@ def proposed_title(conv, r):
         contenu = (m.get("content") or "").strip()
         if contenu and m.get("role") in ("user", "assistant"):
             morceaux.append(("[U] " if m.get("role") == "user" else "[A] ") + contenu[:500])
-    consigne = (_t("Donne un TITRE de 3 à 6 mots (en français) qui résume l'objet principal de cette conversation. "
-                   "Pas de ponctuation finale, pas de guillemets, pas de préambule. Réponds UNIQUEMENT avec le titre.\n\n"
-                   "CONVERSATION :\n") + "\n".join(morceaux)[:6000])
-    rep = current_engine(r).chat({"model": side_model(r), "stream": False, "think": False, "messages": [{"role": "user", "content": consigne}],
-                                 "options": _m.model_options(r, 0.4)}, 120)
-    sortie = re.sub(r"(?s)<think>.*?</think>", "", rep.get("message", {}).get("content") or "")          # un modèle qui réfléchit à voix haute malgré think=false
+    consigne = (
+        _t(
+            "Donne un TITRE de 3 à 6 mots (en français) qui résume l'objet principal de cette conversation. "
+            "Pas de ponctuation finale, pas de guillemets, pas de préambule. Réponds UNIQUEMENT avec le titre.\n\n"
+            "CONVERSATION :\n"
+        )
+        + "\n".join(morceaux)[:6000]
+    )
+    rep = current_engine(r).chat(
+        {
+            "model": side_model(r),
+            "stream": False,
+            "think": False,
+            "messages": [{"role": "user", "content": consigne}],
+            "options": _m.model_options(r, 0.4),
+        },
+        120,
+    )
+    sortie = re.sub(
+        r"(?s)<think>.*?</think>", "", rep.get("message", {}).get("content") or ""
+    )  # un modèle qui réfléchit à voix haute malgré think=false
     titre = " ".join(sortie.strip().strip('"«»').strip().split())[:60]
     if not titre:
         raise ValueError(_t("Le modèle n'a pas répondu."))
     return titre
 
 
-MAX_START = 800          # caractères de la demande de départ gardés mot pour mot en tête de la requête (bloc_du_debut)
+MAX_START = 800  # caractères de la demande de départ gardés mot pour mot en tête de la requête (bloc_du_debut)
 
 
 def keep_start(conv, ancien):
@@ -1436,12 +1910,18 @@ def _shift_scribe(conv, coupe, gardes):
         conv["scribe_a"] = max(0, int(conv["scribe_a"]) - coupe) + gardes
 
 
-FULL_THRESHOLD = 0.6              # au-delà (ou bien au-delà de ce que la requête laisse aux messages : MARGE_PLEIN), le retrait n'attend plus le scribe : mieux vaut une fiche en retard (le début reste retrouvable avec « rappeler ») qu'une conversation qui n'a plus de place pour répondre
-REAL_FULL_THRESHOLD = 0.8         # idem d'après le chiffre réel d'Ollama
-KEPT_SHARE = 0.25            # /compact en mode fiche : les messages récents gardés tels quels tiennent dans ce quart de la fenêtre
-SHARE_AFTER_REMOVAL = 0.4     # après un retrait, les messages gardés tiennent dans cette part du seuil (ADR 0019, décision 2)
-PRUNE_THRESHOLD = 0.45         # part de la fenêtre que les messages peuvent prendre avant le retrait (ou ce que la requête leur laisse une fois la fiche comptée, si c'est moins)
-FULL_MARGIN = 0.1            # au-delà de ce que la requête leur laisse, de cette part de la fenêtre : le retrait n'attend plus le scribe
+FULL_THRESHOLD = 0.6  # au-delà (ou bien au-delà de ce que la requête laisse aux messages : MARGE_PLEIN), le retrait n'attend plus le scribe : mieux vaut une fiche en retard (le début reste retrouvable avec « rappeler ») qu'une conversation qui n'a plus de place pour répondre
+REAL_FULL_THRESHOLD = 0.8  # idem d'après le chiffre réel d'Ollama
+KEPT_SHARE = (
+    0.25  # /compact en mode fiche : les messages récents gardés tels quels tiennent dans ce quart de la fenêtre
+)
+SHARE_AFTER_REMOVAL = (
+    0.4  # après un retrait, les messages gardés tiennent dans cette part du seuil (ADR 0019, décision 2)
+)
+PRUNE_THRESHOLD = 0.45  # part de la fenêtre que les messages peuvent prendre avant le retrait (ou ce que la requête leur laisse une fois la fiche comptée, si c'est moins)
+FULL_MARGIN = (
+    0.1  # au-delà de ce que la requête leur laisse, de cette part de la fenêtre : le retrait n'attend plus le scribe
+)
 
 
 def _sheet_size(conv, r):
@@ -1459,25 +1939,31 @@ def prune(conv, r, emit, forcer=False, place=None):
     msgs = conv["messages"]
     if forcer:
         derniere = max((i for i, m in enumerate(msgs) if m["role"] == "user"), default=0)
-        coupe = max(2, len(msgs) // 2)                                          # au moins la moitié sort…
+        coupe = max(2, len(msgs) // 2)  # au moins la moitié sort…
         while coupe < derniere and msgs[coupe]["role"] != "user":
             coupe += 1
-        while coupe < derniere and estimate(msgs[coupe:]) > int(r["num_ctx"] * KEPT_SHARE):          # …et plus encore jusqu'à ce que le reste tienne dans le quart de la fenêtre : les VRAIS messages récents restent, la fiche garde le fil
+        while (
+            coupe < derniere and estimate(msgs[coupe:]) > int(r["num_ctx"] * KEPT_SHARE)
+        ):  # …et plus encore jusqu'à ce que le reste tienne dans le quart de la fenêtre : les VRAIS messages récents restent, la fiche garde le fil
             coupe += 1
             while coupe < derniere and msgs[coupe]["role"] != "user":
                 coupe += 1
         coupe = min(coupe, derniere)
     else:
-        reel = int((conv.get("jetons") or {}).get("utilise") or 0)                # le chiffre d'Ollama après la dernière réponse : l'estimation (caractères / 3) peut se tromper
+        reel = int(
+            (conv.get("jetons") or {}).get("utilise") or 0
+        )  # le chiffre d'Ollama après la dernière réponse : l'estimation (caractères / 3) peut se tromper
         if len(msgs) < 8:
             return False
         place = (history_room(conv, r) if place is None else place) - _sheet_size(conv, r)
         taille = estimate(msgs)
-        plein = taille >= min(int(r["num_ctx"] * FULL_THRESHOLD), place + int(r["num_ctx"] * FULL_MARGIN)) or reel >= int(r["num_ctx"] * REAL_FULL_THRESHOLD)
+        plein = taille >= min(
+            int(r["num_ctx"] * FULL_THRESHOLD), place + int(r["num_ctx"] * FULL_MARGIN)
+        ) or reel >= int(r["num_ctx"] * REAL_FULL_THRESHOLD)
         if taille < min(int(r["num_ctx"] * PRUNE_THRESHOLD), place) and reel < int(r["num_ctx"] * REAL_FULL_THRESHOLD):
             return False
         coupe = max(2, len(msgs) // 2)
-        while coupe < len(msgs) and msgs[coupe]["role"] != "user":              # on coupe avant un message de l'utilisateur
+        while coupe < len(msgs) and msgs[coupe]["role"] != "user":  # on coupe avant un message de l'utilisateur
             coupe += 1
         # ADR 0019, décision 2 : le reste descend bien sous le seuil (PART_APRES_RETRAIT), pour que plusieurs échanges tiennent avant le retrait
         # suivant ; avant, la moitié sortait et l'historique revenait au seuil un ou deux échanges plus tard (9 retraits en 22 tours, chacun change
@@ -1485,13 +1971,17 @@ def prune(conv, r, emit, forcer=False, place=None):
         moitie = coupe
         cible = int(min(int(r["num_ctx"] * PRUNE_THRESHOLD), place) * SHARE_AFTER_REMOVAL)
         users = [i for i, m in enumerate(msgs) if m["role"] == "user"]
-        garde = users[-2] if len(users) >= 2 else coupe                            # le dernier échange : la demande précédente, sa réponse et la question
+        garde = (
+            users[-2] if len(users) >= 2 else coupe
+        )  # le dernier échange : la demande précédente, sa réponse et la question
         while coupe < garde and estimate(msgs[coupe:]) > cible:
             coupe += 1
             while coupe < garde and msgs[coupe]["role"] != "user":
                 coupe += 1
         lu = int(conv.get("scribe_a") or 0)
-        if r.get("fiche_scribe", True) and lu < coupe:                            # jamais de message que le scribe n'a pas encore lu : il ne serait plus dans la fiche
+        if (
+            r.get("fiche_scribe", True) and lu < coupe
+        ):  # jamais de message que le scribe n'a pas encore lu : il ne serait plus dans la fiche
             limite = lu
             while limite > 0 and limite < len(msgs) and msgs[limite]["role"] != "user":
                 limite -= 1
@@ -1501,16 +1991,29 @@ def prune(conv, r, emit, forcer=False, place=None):
     if coupe < 2 or coupe >= len(msgs):
         return False
     if forcer and r.get("fiche_scribe", True):
-        scribe(conv, r, jusqua=coupe, forcer=True)                              # la fiche se met à jour avant que le début disparaisse : tout ce qui sort doit y être passé
+        scribe(
+            conv, r, jusqua=coupe, forcer=True
+        )  # la fiche se met à jour avant que le début disparaisse : tout ce qui sort doit y être passé
         if unread_messages(conv, coupe):
-            raise ValueError(_t("La fiche de suivi n'a pas pu être mise à jour (le modèle ne répond pas ?) : rien n'est retiré, pour ne rien perdre. Réessaie dans un moment."))
+            raise ValueError(
+                _t(
+                    "La fiche de suivi n'a pas pu être mise à jour (le modèle ne répond pas ?) : rien n'est retiré, pour ne rien perdre. Réessaie dans un moment."
+                )
+            )
     ancien = msgs[:coupe]
     _archive.add(conv["id"], ancien)
-    keep_start(conv, ancien)                                                # la fiche ne la garde pas forcément : elle passe en tête de la requête (bloc_du_debut)
+    keep_start(conv, ancien)  # la fiche ne la garde pas forcément : elle passe en tête de la requête (bloc_du_debut)
     conv["messages"] = [m for m in ancien if m.get("epingle")] + msgs[coupe:]
     _shift_scribe(conv, coupe, len([m for m in ancien if m.get("epingle")]))
-    conv.pop("jetons", None)                                                    # le chiffre de contexte d'avant le retrait n'est plus vrai
-    emit({"type": "info", "texte": _t("Conversation longue : les {} plus anciens messages sortent du contexte (la fiche de suivi garde le fil, et tu peux les retrouver avec « rappeler »).").format(len(ancien))})
+    conv.pop("jetons", None)  # le chiffre de contexte d'avant le retrait n'est plus vrai
+    emit(
+        {
+            "type": "info",
+            "texte": _t(
+                "Conversation longue : les {} plus anciens messages sortent du contexte (la fiche de suivi garde le fil, et tu peux les retrouver avec « rappeler »)."
+            ).format(len(ancien)),
+        }
+    )
     return True
 
 
@@ -1519,7 +2022,7 @@ def compact_conversation(ident):
     par le scribe, comptez quelques secondes). « fiche » reste dans la réponse pour les anciennes pages : toujours vrai (ADR 0019)."""
     if ident in _m.ACTIVE_TURNS:
         raise ValueError("Une réponse est en cours dans cette conversation : attends la fin ou arrête-la.")
-    cancel_scribe(ident)                                                       # le retrait relit ce qui sort lui-même, avec la conversation à jour
+    cancel_scribe(ident)  # le retrait relit ce qui sort lui-même, avec la conversation à jour
     conv = _m.conv_read(ident)
     avant = len(conv["messages"])
     info = []
@@ -1535,7 +2038,7 @@ def timestamp():
     return datetime.now().isoformat(timespec="seconds")
 
 
-READS_TOGETHER = 4          # au plus quatre lectures à la fois : le disque, pas le processeur, est la limite
+READS_TOGETHER = 4  # au plus quatre lectures à la fois : le disque, pas le processeur, est la limite
 
 
 def grouped_reads(appels, preparer, executer, autorises):
@@ -1544,6 +2047,7 @@ def grouped_reads(appels, preparer, executer, autorises):
     Une lecture lancée d'avance dont la boucle ne veut finalement pas (appel répété, arrêt) est simplement ignorée : elle n'a rien changé."""
     from concurrent.futures import ThreadPoolExecutor
     from . import tool_table
+
     lisibles = tool_table.batchable()
     groupes, courant = [], []
     for position, appel in enumerate(appels):
@@ -1565,11 +2069,13 @@ def grouped_reads(appels, preparer, executer, autorises):
             for position, nom, brut in groupe:
                 avance[position] = bassin.submit(lambda n=nom, b=brut: executer(n, preparer(n, b)))
     finally:
-        bassin.shutdown(wait=False)          # les lectures lancées se terminent ; la boucle attend chacune à son tour
+        bassin.shutdown(wait=False)  # les lectures lancées se terminent ; la boucle attend chacune à son tour
     return avance
 
 
-def turn(conv, texte, emit, r=None, stop=None, remplacer_depuis=None, identite="", lecture_seule=False, images=(), pieces=()):
+def turn(
+    conv, texte, emit, r=None, stop=None, remplacer_depuis=None, identite="", lecture_seule=False, images=(), pieces=()
+):
     """Un tour de conversation : message de l'utilisateur, puis la boucle de l'agent (réponse, outils, réponse...). emit(evenement) envoie à la page.
     stop (threading.Event) : déclenché par le bouton Arrêter ; le tour s'arrête alors pour de bon (modèle, outils, accords). Fermer la page ne l'arrête pas.
     remplacer_depuis : indice d'un message de l'utilisateur à remplacer (modifier un message / régénérer) ; ce message et tout ce qui le suit sont retirés d'abord.
@@ -1579,8 +2085,10 @@ def turn(conv, texte, emit, r=None, stop=None, remplacer_depuis=None, identite="
     if lecture_seule:
         r["essai_a_blanc"] = True
     stop = stop if stop is not None else threading.Event()
-    etat = _etat_tour.begin(conv["id"], stop)          # le tour dit lui-même où il en est (turn_state.py), quel que soit celui qui le lance : page, tâche planifiée, mission, addon
-    cancel_scribe(conv.get("id"))                                              # une nouvelle demande : le scribe de fond n'écrit plus rien
+    etat = _etat_tour.begin(
+        conv["id"], stop
+    )  # le tour dit lui-même où il en est (turn_state.py), quel que soit celui qui le lance : page, tâche planifiée, mission, addon
+    cancel_scribe(conv.get("id"))  # une nouvelle demande : le scribe de fond n'écrit plus rien
     _scribe_rank(conv)
     try:
         _run_turn(conv, texte, emit, r, stop, remplacer_depuis, identite, lecture_seule, images, pieces)
@@ -1595,7 +2103,9 @@ def _scribe_rank(conv):
         enregistree = _m.conv_read(conv["id"])
     except (KeyError, ValueError):
         return
-    if enregistree.get("scribe_a") and _signature(enregistree, len(enregistree.get("messages") or [])) == _signature(conv, len(conv.get("messages") or [])):
+    if enregistree.get("scribe_a") and _signature(enregistree, len(enregistree.get("messages") or [])) == _signature(
+        conv, len(conv.get("messages") or [])
+    ):
         conv["scribe_a"] = enregistree["scribe_a"]
 
 
@@ -1603,21 +2113,24 @@ def _run_turn(conv, texte, emit, r, stop, remplacer_depuis, identite, lecture_se
     """Le corps de `tour` : `r` est déjà une copie des réglages et `stop` existe."""
     sortie_page, parle = emit, {"texte": False}
 
-    def emit(evenement):                                                  # noqa: F811  (même nom : tout le tour passe par ici, pour savoir si la page a reçu une réponse)
+    def emit(evenement):  # noqa: F811  (même nom : tout le tour passe par ici, pour savoir si la page a reçu une réponse)
         if evenement.get("type") in ("texte", "erreur"):
             parle["texte"] = True
-        _etat_tour.touch(conv["id"])                                      # un signe de vie : un tour qui n'en donne plus est dit « sans signe de vie », pas « en cours »
+        _etat_tour.touch(
+            conv["id"]
+        )  # un signe de vie : un tour qui n'en donne plus est dit « sans signe de vie », pas « en cours »
         sortie_page(evenement)
+
     _m.refresh_plan()
     if remplacer_depuis is not None:
         i = int(remplacer_depuis)
         if not (0 <= i < len(conv["messages"]) and conv["messages"][i].get("role") == "user"):
             raise ValueError("Ce message n'existe plus dans la conversation (recharge-la).")
         del conv["messages"][i:]
-        conv["taches"] = []                       # la liste de tâches venait de la suite supprimée
-        conv.pop("jetons", None)                  # le chiffre de contexte de l'ancienne suite n'est plus vrai
+        conv["taches"] = []  # la liste de tâches venait de la suite supprimée
+        conv.pop("jetons", None)  # le chiffre de contexte de l'ancienne suite n'est plus vrai
     if conv.get("taches") and all(t.get("etat") == "fait" for t in conv["taches"]):
-        conv["taches"] = []                       # la liste de la demande précédente est entièrement faite : on repart d'une page blanche
+        conv["taches"] = []  # la liste de la demande précédente est entièrement faite : on repart d'une page blanche
         emit({"type": "taches", "liste": []})
 
     def accord(titre, detail, diff, auto=False):
@@ -1627,18 +2140,40 @@ def _run_turn(conv, texte, emit, r, stop, remplacer_depuis, identite, lecture_se
             # Essai à blanc : on montre ce qui aurait été fait, rien n'est écrit ni lancé, personne n'a à répondre.
             emit({"type": "essai", "titre": titre, "detail": detail, "diff": diff})
             ctx["dernier_accord"] = "essai"
-            ctx["essai_titre"] = str(titre)[:120]          # le modèle le relit dans le résultat : de QUOI il s'agit, et que cela n'existe pas
+            ctx["essai_titre"] = str(titre)[
+                :120
+            ]  # le modèle le relit dans le résultat : de QUOI il s'agit, et que cela n'existe pas
             return False
-        sujet = ctx.get("sujet_accord") or {}          # posé par l'outil qui demande (une commande) : ce qui peut être retenu, et pourquoi on demande
-        raison = "" if auto else (sujet.get("raison") or _t("La case d'accord automatique correspondante n'est pas cochée pour cette conversation."))          # pourquoi on te demande : jamais un mystère
+        sujet = (
+            ctx.get("sujet_accord") or {}
+        )  # posé par l'outil qui demande (une commande) : ce qui peut être retenu, et pourquoi on demande
+        raison = (
+            ""
+            if auto
+            else (
+                sujet.get("raison")
+                or _t("La case d'accord automatique correspondante n'est pas cochée pour cette conversation.")
+            )
+        )  # pourquoi on te demande : jamais un mystère
         if auto and ctx.get("web_lu") and not ctx.get("web_confiance"):
             # Garde-fou : du texte venu d'internet a été lu pendant ce tour, il pourrait contenir une consigne piégée. Plus d'accord automatique jusqu'à la fin du tour.
-            emit({"type": "info", "texte": _t("Du contenu web a été lu : l'accord automatique est suspendu pour la suite de cette demande (il revient tout seul à la demande suivante), ta confirmation est demandée.")})
+            emit(
+                {
+                    "type": "info",
+                    "texte": _t(
+                        "Du contenu web a été lu : l'accord automatique est suspendu pour la suite de cette demande (il revient tout seul à la demande suivante), ta confirmation est demandée."
+                    ),
+                }
+            )
             auto = False
-            raison = _t("Accord automatique suspendu : du contenu web a été lu pendant cette demande, il pourrait contenir une consigne piégée.")
+            raison = _t(
+                "Accord automatique suspendu : du contenu web a été lu pendant cette demande, il pourrait contenir une consigne piégée."
+            )
             if not ctx.get("suspension_signalee"):
                 ctx["suspension_signalee"] = True
-                emit({"type": "accord_suspendu", "raison": raison})                # la page marque les cases : cochées, mais suspendues jusqu'à la fin de CETTE demande seulement
+                emit(
+                    {"type": "accord_suspendu", "raison": raison}
+                )  # la page marque les cases : cochées, mais suspendues jusqu'à la fin de CETTE demande seulement
         if auto:
             emit({"type": "info", "texte": "Accord automatique : " + titre})
             ctx["dernier_accord"] = "auto"
@@ -1650,69 +2185,149 @@ def _run_turn(conv, texte, emit, r, stop, remplacer_depuis, identite, lecture_se
             return False
         a = _m.PendingApproval(titre, detail, diff, conv["id"])
         suspendu = bool(ctx.get("suspension_signalee"))
-        a.carte = {"type": "approbation", "id": a.id, "titre": titre, "detail": detail, "diff": diff, "raison": raison, "suspendu": suspendu, "retenir": bool(sujet.get("retenir"))}
-        with _etat_tour.waiting(conv["id"], titre):          # dit AVANT la carte : quand la page la reçoit, le tour est déjà « en attente d'un accord »
-            emit({"type": "approbation", **a.carte})          # le type écrit ici aussi : les lectures de la source (inventaire du contrat, tests/test_api_v1_turns.py) le voient
+        a.carte = {
+            "type": "approbation",
+            "id": a.id,
+            "titre": titre,
+            "detail": detail,
+            "diff": diff,
+            "raison": raison,
+            "suspendu": suspendu,
+            "retenir": bool(sujet.get("retenir")),
+        }
+        with _etat_tour.waiting(
+            conv["id"], titre
+        ):  # dit AVANT la carte : quand la page la reçoit, le tour est déjà « en attente d'un accord »
+            emit(
+                {"type": "approbation", **a.carte}
+            )  # le type écrit ici aussi : les lectures de la source (inventaire du contrat, tests/test_api_v1_turns.py) le voient
             ok = a.attendre(stop=stop)
         if stop.is_set():
             raise _m.TurnStopped()
         if ok and a.retenir != "once" and sujet.get("retenir") and sujet.get("commande"):
             from . import approval_rules
+
             try:
                 if approval_rules.remember(sujet["commande"], a.retenir, conv["id"]):
-                    emit({"type": "info", "texte": _t("Retenu : cette commande ne sera plus demandée ({}).").format(_t("dans cette conversation") if a.retenir == "chat" else _t("règle enregistrée, à retirer dans Réglages"))})
+                    emit(
+                        {
+                            "type": "info",
+                            "texte": _t("Retenu : cette commande ne sera plus demandée ({}).").format(
+                                _t("dans cette conversation")
+                                if a.retenir == "chat"
+                                else _t("règle enregistrée, à retirer dans Réglages")
+                            ),
+                        }
+                    )
             except ValueError as refus_regle:
                 emit({"type": "info", "texte": str(refus_regle)})
         if ok and a.reactiver and suspendu:
-            ctx["web_confiance"] = True                                          # choisi sur la carte : l'accord automatique reprend pour la suite de CETTE demande
+            ctx["web_confiance"] = (
+                True  # choisi sur la carte : l'accord automatique reprend pour la suite de CETTE demande
+            )
             emit({"type": "accord_retabli"})
         emit({"type": "info", "texte": (_t("Accepté : {}") if ok else _t("Refusé : {}")).format(titre)})
         ctx["dernier_accord"] = "manuel"
         return ok
-    ctx = {"essai": bool(r.get("essai_a_blanc")), "identite": identite, "accord": accord, "auto_ecriture": bool(r.get("auto_ecriture")), "auto_commandes": bool(r.get("auto_commandes")), "mission": r.get("_mission", ""), "stop": stop, "conv": conv, "emit": emit, "web": bool(r.get("web", True)), "limite_ram": int(r.get("limite_ram_commande_go", 0) * _m.GB),
-           "tour": {"id": datetime.now().strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(2), "conversation": conv["id"], "fichiers": {}}}
+
+    ctx = {
+        "essai": bool(r.get("essai_a_blanc")),
+        "identite": identite,
+        "accord": accord,
+        "auto_ecriture": bool(r.get("auto_ecriture")),
+        "auto_commandes": bool(r.get("auto_commandes")),
+        "mission": r.get("_mission", ""),
+        "stop": stop,
+        "conv": conv,
+        "emit": emit,
+        "web": bool(r.get("web", True)),
+        "limite_ram": int(r.get("limite_ram_commande_go", 0) * _m.GB),
+        "tour": {
+            "id": datetime.now().strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(2),
+            "conversation": conv["id"],
+            "fichiers": {},
+        },
+    }
     dernier = conv["messages"][-1] if conv["messages"] else None
     if dernier and dernier.get("role") == "user" and dernier.get("content") == texte:
-        emit({"type": "info", "texte": "Cette demande est déjà dans la conversation sans réponse : je la reprends sans la dupliquer."})
+        emit(
+            {
+                "type": "info",
+                "texte": "Cette demande est déjà dans la conversation sans réponse : je la reprends sans la dupliquer.",
+            }
+        )
     else:
-        conv["messages"].append(dict({"role": "user", "content": texte, "ts": timestamp()}, **({"images": list(images)} if images else {}), **({"pieces": list(pieces)} if pieces else {})))
+        conv["messages"].append(
+            dict(
+                {"role": "user", "content": texte, "ts": timestamp()},
+                **({"images": list(images)} if images else {}),
+                **({"pieces": list(pieces)} if pieces else {}),
+            )
+        )
     if images and not any(m.get("images") for m in conv["messages"][-1:]):
-        conv["messages"][-1]["images"] = list(images)           # demande reprise sans doublon : on lui rend ses images
+        conv["messages"][-1]["images"] = list(images)  # demande reprise sans doublon : on lui rend ses images
     if pieces and not conv["messages"][-1].get("pieces"):
         conv["messages"][-1]["pieces"] = list(pieces)
     if conv["titre"] == "Nouvelle conversation":
         conv["titre"] = " ".join(texte.split())[:60]
     _m.repair_conversation(conv)
     if not _m.check_before_request(r, emit, conv["id"], stop):
-        _m.conv_write(conv)                             # la demande est gardée : « continue » la relancera quand le problème sera réglé
+        _m.conv_write(conv)  # la demande est gardée : « continue » la relancera quand le problème sera réglé
         emit({"type": "fin", "conversation": {"id": conv["id"], "titre": conv["titre"]}})
         return
     _estimate_before_load(r, emit)
-    r["memoire_longue"] = long_memory(conv, r)                                      # la fiche de suivi, pour toute conversation (ADR 0019)
+    r["memoire_longue"] = long_memory(conv, r)  # la fiche de suivi, pour toute conversation (ADR 0019)
     try:
-        place = history_room(conv, r)                                          # une fois pour le tour : les outils et le système ne changent pas d'ici la réponse
+        place = history_room(
+            conv, r
+        )  # une fois pour le tour : les outils et le système ne changent pas d'ici la réponse
         r["fiche_active"] = active_sheet(conv, r, place)
         if r["fiche_active"]:
-            place = history_room(conv, r)                                      # avec l'outil de la fiche
-        prune(conv, r, emit, place=place)                                             # tâches planifiées et réponses automatiques comprises : elles prenaient le résumé, leur conversation ne doit pas grossir sans fin
+            place = history_room(conv, r)  # avec l'outil de la fiche
+        prune(
+            conv, r, emit, place=place
+        )  # tâches planifiées et réponses automatiques comprises : elles prenaient le résumé, leur conversation ne doit pas grossir sans fin
         # le rappel du fil (et sa consigne dans le système) seulement quand le modèle ne voit plus tout : un début retiré (la demande de départ est
         # alors retenue), un ancien résumé, ou un historique qui déborde. Avant ADR 0019, le mode fiche l'allumait dès le premier message.
         r["rappel_ici"] = bool(conv.get("depart") or conv.get("resume")) or overflows(conv, r, place)
         agent_loop(conv, r, emit, ctx, stop)
     except _m.TurnStopped:
         _m.log_event("Tour arrêté par l'utilisateur (conversation {}).".format(conv["id"]))
-        emit({"type": "info", "texte": "Arrêté. Ce qui était déjà fait est gardé dans la conversation ; écris « continue » pour reprendre."})
+        emit(
+            {
+                "type": "info",
+                "texte": "Arrêté. Ce qui était déjà fait est gardé dans la conversation ; écris « continue » pour reprendre.",
+            }
+        )
     except Exception as erreur:  # noqa: BLE001
         _m.log_event("Erreur inattendue dans le tour (conversation {}) : {!r}".format(conv["id"], erreur))
-        emit({"type": "erreur", "texte": _t("Erreur inattendue : {} (détail dans donnees/lutin.log). Ta demande est gardée.").format(str(erreur)[:300])})
+        emit(
+            {
+                "type": "erreur",
+                "texte": _t("Erreur inattendue : {} (détail dans donnees/lutin.log). Ta demande est gardée.").format(
+                    str(erreur)[:300]
+                ),
+            }
+        )
     scribe_ensuite = False
     try:
-        if r.get("fiche_active") or active_sheet(conv, r):                              # la réponse a pu faire passer la conversation à mi-chemin du retrait
-            reponse = next((m.get("content") or "" for m in reversed(conv["messages"]) if m.get("role") == "assistant" and m.get("content")), "")
+        if r.get("fiche_active") or active_sheet(
+            conv, r
+        ):  # la réponse a pu faire passer la conversation à mi-chemin du retrait
+            reponse = next(
+                (
+                    m.get("content") or ""
+                    for m in reversed(conv["messages"])
+                    if m.get("role") == "assistant" and m.get("content")
+                ),
+                "",
+            )
             _suivi.after_turn(conv["id"], texte, reponse, sorted(ctx["tour"]["fichiers"]))
             if r.get("fiche_scribe", True) and not stop.is_set():
                 if r.get("_mission"):
-                    scribe(conv, r, emit)                                               # une mission enchaîne ses tours sans attendre personne : un scribe de fond serait annulé à chaque fois
+                    scribe(
+                        conv, r, emit
+                    )  # une mission enchaîne ses tours sans attendre personne : un scribe de fond serait annulé à chaque fois
                 else:
                     scribe_ensuite = len(unread_messages(conv)) >= SCRIBE_MESSAGES
     except (OSError, ValueError) as erreur:
@@ -1720,38 +2335,83 @@ def _run_turn(conv, texte, emit, r, stop, remplacer_depuis, identite, lecture_se
     try:
         if _boucles.repeats_last_answer(conv):
             conv["boucle"] = int(conv.get("boucle") or 0) + 1
-            emit({"type": "info", "texte": _t("↻ Cette réponse ressemble presque mot pour mot à la précédente : à ta prochaine demande, j'ordonnerai au modèle d'agir au lieu de répéter.")})
+            emit(
+                {
+                    "type": "info",
+                    "texte": _t(
+                        "↻ Cette réponse ressemble presque mot pour mot à la précédente : à ta prochaine demande, j'ordonnerai au modèle d'agir au lieu de répéter."
+                    ),
+                }
+            )
         else:
             conv.pop("boucle", None)
     except Exception as erreur:  # noqa: BLE001
-        _m.log_event("Détection de boucle impossible : {!r}".format(erreur))
+        _m.log_event(f"Détection de boucle impossible : {erreur!r}")
     if conv.get("taches") and not ctx.get("taches_maj") and not lecture_seule:
         conv["taches_age"] = int(conv.get("taches_age") or 0) + 1
-        if conv["taches_age"] >= _m.MAX_TASK_AGE:               # le modèle est parti sur autre chose : la liste n'est plus vraie, elle ne doit pas rester là pour toujours
+        if (
+            conv["taches_age"] >= _m.MAX_TASK_AGE
+        ):  # le modèle est parti sur autre chose : la liste n'est plus vraie, elle ne doit pas rester là pour toujours
             conv["taches"], conv["taches_age"] = [], 0
             emit({"type": "taches", "liste": []})
-            emit({"type": "info", "texte": _t("La liste de tâches n'était plus mise à jour depuis {} réponses : je la ferme.").format(_m.MAX_TASK_AGE)})
+            emit(
+                {
+                    "type": "info",
+                    "texte": _t("La liste de tâches n'était plus mise à jour depuis {} réponses : je la ferme.").format(
+                        _m.MAX_TASK_AGE
+                    ),
+                }
+            )
     if not parle["texte"] and not stop.is_set() and not lecture_seule and not r.get("_mission"):
-        _m.log_event("Demande terminée sans aucune réponse écrite (conversation {}, modèle {}).".format(conv["id"], r["modele"]))
-        emit({"type": "erreur", "texte": _t("Aucune réponse n'a été écrite. Causes fréquentes : la fenêtre de contexte est pleine (jauge en haut de la page : écris /compact ou ouvre une nouvelle conversation), ou le modèle manque de mémoire (ComfyUI occupe la carte graphique). Ta demande est gardée : écris « continue » pour réessayer.")})
-    if ctx["tour"]["fichiers"]:                       # cette demande a touché des fichiers : le bouton « Annuler » les rétablira
+        _m.log_event(
+            "Demande terminée sans aucune réponse écrite (conversation {}, modèle {}).".format(conv["id"], r["modele"])
+        )
+        emit(
+            {
+                "type": "erreur",
+                "texte": _t(
+                    "Aucune réponse n'a été écrite. Causes fréquentes : la fenêtre de contexte est pleine (jauge en haut de la page : écris /compact ou ouvre une nouvelle conversation), ou le modèle manque de mémoire (ComfyUI occupe la carte graphique). Ta demande est gardée : écris « continue » pour réessayer."
+                ),
+            }
+        )
+    if ctx["tour"]["fichiers"]:  # cette demande a touché des fichiers : le bouton « Annuler » les rétablira
         conv["annulable"] = {"id": ctx["tour"]["id"], "fichiers": sorted(ctx["tour"]["fichiers"])}
     _m.conv_write(conv)
     if scribe_ensuite:
-        start_scribe(conv["id"], r)                                                    # hors du tour (ADR 0019, décision 3) : la fin de la réponse n'attend plus le modèle
-    if time.time() - _m.PURGE["derniere"] > 1800:        # au plus une fois toutes les 30 minutes
+        start_scribe(
+            conv["id"], r
+        )  # hors du tour (ADR 0019, décision 3) : la fin de la réponse n'attend plus le modèle
+    if time.time() - _m.PURGE["derniere"] > 1800:  # au plus une fois toutes les 30 minutes
         try:
             _m.purge_data()
         except OSError as erreur:
-            _m.log_event("Purge impossible : {!r}".format(erreur))
+            _m.log_event(f"Purge impossible : {erreur!r}")
     emit({"type": "fin", "conversation": {"id": conv["id"], "titre": conv["titre"]}})
 
 
-SINGLE_PARAMETER = {"executer": "commande", "memoriser": "note"}          # outils dont l'argument principal est une chaîne : un modèle l'envoie parfois « nue », sans objet autour
+SINGLE_PARAMETER = {
+    "executer": "commande",
+    "memoriser": "note",
+}  # outils dont l'argument principal est une chaîne : un modèle l'envoie parfois « nue », sans objet autour
 
 
-NEIGHBOUR_NAMES = {"command": "commande", "cmd": "commande", "path": "chemin", "file": "chemin", "filepath": "chemin", "filename": "chemin", "folder": "dossier", "directory": "dossier",
-                "dir": "dossier", "content": "contenu", "text": "contenu", "pattern": "motif", "query": "requete", "old": "ancien", "new": "nouveau"}
+NEIGHBOUR_NAMES = {
+    "command": "commande",
+    "cmd": "commande",
+    "path": "chemin",
+    "file": "chemin",
+    "filepath": "chemin",
+    "filename": "chemin",
+    "folder": "dossier",
+    "directory": "dossier",
+    "dir": "dossier",
+    "content": "contenu",
+    "text": "contenu",
+    "pattern": "motif",
+    "query": "requete",
+    "old": "ancien",
+    "new": "nouveau",
+}
 
 
 def _neighbour_names(args, proprietes):
@@ -1771,18 +2431,39 @@ def check_arguments(nom, args, parametres=None):
     chemin lisait « . » et répondait « fichier introuvable », sans dire que le chemin manquait. ErreurOutil ; rien si tout va bien."""
     parametres = parametres if isinstance(parametres, dict) else {}
     proprietes = parametres.get("properties") or {}
-    manquants = [k for k in (parametres.get("required") or []) if args.get(k) is None or (isinstance(args.get(k), str) and not args[k].strip())]
-    illisibles = [k for k, v in args.items() if (proprietes.get(k) or {}).get("type") == "integer" and v not in (None, "") and not isinstance(v, bool)
-                  and not (isinstance(v, int) or (isinstance(v, str) and v.strip().lstrip("-").isdigit()))]
+    manquants = [
+        k
+        for k in (parametres.get("required") or [])
+        if args.get(k) is None or (isinstance(args.get(k), str) and not args[k].strip())
+    ]
+    illisibles = [
+        k
+        for k, v in args.items()
+        if (proprietes.get(k) or {}).get("type") == "integer"
+        and v not in (None, "")
+        and not isinstance(v, bool)
+        and not (isinstance(v, int) or (isinstance(v, str) and v.strip().lstrip("-").isdigit()))
+    ]
     if not manquants and not illisibles:
         return
-    forme = "{" + ", ".join('"{}": {}'.format(k, "…" if (proprietes.get(k) or {}).get("type") != "integer" else "1") for k in (parametres.get("required") or [])) + "}"
+    forme = (
+        "{"
+        + ", ".join(
+            '"{}": {}'.format(k, "…" if (proprietes.get(k) or {}).get("type") != "integer" else "1")
+            for k in (parametres.get("required") or [])
+        )
+        + "}"
+    )
     parties = []
     if manquants:
-        parties.append(_t("argument obligatoire manquant : {}").format(", ".join("« {} »".format(k) for k in manquants)))
+        parties.append(_t("argument obligatoire manquant : {}").format(", ".join(f"« {k} »" for k in manquants)))
     if illisibles:
-        parties.append(_t("nombre entier attendu pour {}").format(", ".join("« {} »".format(k) for k in illisibles)))
-    raise _m.ToolError(_t("Appel de « {} » non lancé : {}. Rappelle l'outil avec ses arguments, par exemple {}.").format(nom, " ; ".join(parties), forme))
+        parties.append(_t("nombre entier attendu pour {}").format(", ".join(f"« {k} »" for k in illisibles)))
+    raise _m.ToolError(
+        _t("Appel de « {} » non lancé : {}. Rappelle l'outil avec ses arguments, par exemple {}.").format(
+            nom, " ; ".join(parties), forme
+        )
+    )
 
 
 def normalize_arguments(nom, args, parametres=None):
@@ -1793,7 +2474,11 @@ def normalize_arguments(nom, args, parametres=None):
     parametres = parametres if isinstance(parametres, dict) else {}
     proprietes = set(parametres.get("properties") or {})
     requis = list(parametres.get("required") or [])
-    principal = requis[0] if len(requis) == 1 else (next(iter(proprietes)) if len(proprietes) == 1 else SINGLE_PARAMETER.get(nom))
+    principal = (
+        requis[0]
+        if len(requis) == 1
+        else (next(iter(proprietes)) if len(proprietes) == 1 else SINGLE_PARAMETER.get(nom))
+    )
     if isinstance(args, dict):
         return _neighbour_names(args, proprietes)
     if args is None:
@@ -1814,7 +2499,7 @@ def normalize_arguments(nom, args, parametres=None):
         morceaux = [p for p in texte.split("&")]
         paires = [p.split("=", 1) for p in morceaux if "=" in p]
         if proprietes and paires and len(paires) == len(morceaux) and all(k.strip() in proprietes for k, _ in paires):
-            return {k.strip(): v for k, v in paires}                      # « commande=dir&shell=cmd »
+            return {k.strip(): v for k, v in paires}  # « commande=dir&shell=cmd »
         return {principal: texte} if principal and texte else {}
     if isinstance(args, (int, float)) and not isinstance(args, bool):
         return {principal: str(args)} if principal else {}
@@ -1824,10 +2509,11 @@ def normalize_arguments(nom, args, parametres=None):
 def routing_context():
     """(modèles installés pour discuter, ceux qui sont trop gros pour la machine, modèles des machines appairées) : ce dont le routeur a besoin. Jamais d'attente réseau (les machines sont lues en cache)."""
     from . import embeddings, machines
+
     installes = [n for n in engine_state().get("installes", []) if not embeddings.is_search_model(n)]
     try:
         vram, ram = _m.video_memory(), _m.system_memory()
-        budget = (vram["total"] / 1024 ** 3) if vram else ((ram["total"] / 1024 ** 3) * 0.6 if ram else 0)
+        budget = (vram["total"] / 1024**3) if vram else ((ram["total"] / 1024**3) * 0.6 if ram else 0)
     except Exception:  # noqa: BLE001  (une mesure qui échoue ne doit pas empêcher de répondre)
         budget = 0
     trop_gros = {n for n in installes if budget and (_routeur.size_gb(n, _m.MODELS) or 0) > budget * 0.95}
@@ -1842,8 +2528,21 @@ def apply_choice(r, choix, emit, conv_id, motif_court):
     """Prend le modèle choisi pour CETTE demande (jamais le réglage), le dit et le note dans l'observatoire."""
     r["modele"], r["machine"] = choix["modele"], choix.get("machine", "")
     chez = _t(" (sur la machine « {} »)").format(choix["machine_nom"]) if choix.get("machine") else ""
-    emit({"type": "info", "texte": "🧭 " + _t("Modèle choisi pour cette demande : {}{} — {}.").format(choix["modele"], chez, motif_court)})
-    _observatoire.record("routage", conv_id, profil=choix.get("profil", "reprise"), modele=choix["modele"], machine=choix.get("machine", ""), raison=motif_court)
+    emit(
+        {
+            "type": "info",
+            "texte": "🧭 "
+            + _t("Modèle choisi pour cette demande : {}{} — {}.").format(choix["modele"], chez, motif_court),
+        }
+    )
+    _observatoire.record(
+        "routage",
+        conv_id,
+        profil=choix.get("profil", "reprise"),
+        modele=choix["modele"],
+        machine=choix.get("machine", ""),
+        raison=motif_court,
+    )
 
 
 def route_request(r, demande, images, emit, conv_id):
@@ -1857,7 +2556,7 @@ def route_request(r, demande, images, emit, conv_id):
             apply_choice(r, choix, emit, conv_id, choix["raison"])
             return True
     except Exception as erreur:  # noqa: BLE001
-        _m.log_event("Routeur de modèles : {!r}".format(erreur))
+        _m.log_event(f"Routeur de modèles : {erreur!r}")
     return False
 
 
@@ -1875,7 +2574,7 @@ def step_up(r, corps, emit, conv_id, motif):
         corps["model"] = r["modele"]
         return True
     except Exception as erreur:  # noqa: BLE001
-        _m.log_event("Routeur de modèles (reprise) : {!r}".format(erreur))
+        _m.log_event(f"Routeur de modèles (reprise) : {erreur!r}")
         return False
 
 
@@ -1885,7 +2584,11 @@ def start_block(conv):
     même dans la requête et dans ce que le rappel croit envoyé. [] tant que rien n'a été retiré : la demande de départ est alors encore dans l'historique."""
     depart = conv.get("depart") or ""
     if conv.get("resume"):
-        texte = "[Résumé de la conversation jusqu'ici]\n" + (("Demande de départ : " + depart + "\n\n") if depart else "") + conv["resume"]
+        texte = (
+            "[Résumé de la conversation jusqu'ici]\n"
+            + (("Demande de départ : " + depart + "\n\n") if depart else "")
+            + conv["resume"]
+        )
     elif depart:
         texte = "[Demande de départ]\n" + depart
     else:
@@ -1893,7 +2596,7 @@ def start_block(conv):
     return [{"role": "user", "content": texte}, {"role": "assistant", "content": "Compris, je continue."}]
 
 
-REMINDERS_MARGIN = 120          # jetons : les en-têtes des blocs du tour et l'accusé de réception qui les suit
+REMINDERS_MARGIN = 120  # jetons : les en-têtes des blocs du tour et l'accusé de réception qui les suit
 
 
 def reminders_room(conv, r, outils, fiche=""):
@@ -1901,8 +2604,14 @@ def reminders_room(conv, r, outils, fiche=""):
     comptés le système, les outils, le bloc du début, la fiche et la question.
     Avant, leur part était fixe (un dixième de la fenêtre) : sur 4 096 jetons en mode fiche, la requête montait à 95 % de la fenêtre, la réponse
     n'avait presque plus de place et un moteur pouvait refuser la requête (ADR 0018, décision 10)."""
-    recents = estimate((conv.get("messages") or [])[-1:])          # la question ; le dernier échange, lui, cède sa place si besoin (le rappel le remet : ADR 0018, décision 7)
-    pris =(len(json.dumps(outils, ensure_ascii=False)) + len(system_instructions(r) + _fichiers.instruction_folder(conv)) + len(fiche)) // 3
+    recents = estimate(
+        (conv.get("messages") or [])[-1:]
+    )  # la question ; le dernier échange, lui, cède sa place si besoin (le rappel le remet : ADR 0018, décision 7)
+    pris = (
+        len(json.dumps(outils, ensure_ascii=False))
+        + len(system_instructions(r) + _fichiers.instruction_folder(conv))
+        + len(fiche)
+    ) // 3
     reste = int(r["num_ctx"] * MAX_SHARE) - pris - estimate(start_block(conv)) - recents - REMINDERS_MARGIN
     return max(0, reste) * _disposition.CHARS_PER_TOKEN
 
@@ -1911,8 +2620,10 @@ def what_the_model_sees(conv, r, outils, fiche="", masquer=False):
     """Les messages de la conversation que la requête enverra vraiment, une fois ajustée à la fenêtre (ADR 0018) : le rappel du fil ne remet pas ce
     que le modèle a sous les yeux, et cherche d'abord dans ce que l'ajustement retire. La requête est reconstruite comme dans _messages_de_l_etape
     (système, résumé, fiche), avec la place des extraits réservée ; le système n'est pas rendu."""
-    msgs = [{"role": "system", "content": system_instructions(r) + _fichiers.instruction_folder(conv)}] + start_block(conv)
-    reserve ="·" * _disposition.thread_budget(r["num_ctx"])                   # les extraits eux-mêmes prendront cette place
+    msgs = [{"role": "system", "content": system_instructions(r) + _fichiers.instruction_folder(conv)}] + start_block(
+        conv
+    )
+    reserve = "·" * _disposition.thread_budget(r["num_ctx"])  # les extraits eux-mêmes prendront cette place
     historique = list(conv.get("messages") or [])
     if masquer:
         historique = _disposition.mask_old_results(historique, removed_result_line)
@@ -1925,63 +2636,121 @@ def _prepare_loop(conv, r, emit, ctx):
     Rien de ce qui est lu ici ne change d'une étape à l'autre du tour : le début de la requête reste identique, et le moteur le garde en cache.
     Les passages rappelés (fil et documents) se partagent une part de la fenêtre, le fil servi d'abord (prompt_layout, ADR 0013)."""
     tours_max = max(4, int(r.get("tours_max", _m.MAX_TURNS)))
-    outils = mode_tools(r)                                      # seulement les outils utiles dans ce mode : moins de jetons, moins de confusion
+    outils = mode_tools(r)  # seulement les outils utiles dans ce mode : moins de jetons, moins de confusion
     ctx["outils_autorises"] = {t["function"]["name"] for t in outils}
-    ctx["plafond_resultat"] = _disposition.result_budget(r["num_ctx"], _m.READ_MAX + 2000)          # un résultat d'outil prend au plus un dixième de la fenêtre (ADR 0019)
-    ctx["plafond_lecture"] = ctx["plafond_resultat"] - 200          # « lire » s'arrête avant, et dit où reprendre : son en-tête et sa dernière ligne tiennent dans le plafond
-    masquer = active_sheet(conv, r)                                   # conversation longue : les résultats des demandes finies ne sont plus qu'une ligne (ADR 0019)
+    ctx["plafond_resultat"] = _disposition.result_budget(
+        r["num_ctx"], _m.READ_MAX + 2000
+    )  # un résultat d'outil prend au plus un dixième de la fenêtre (ADR 0019)
+    ctx["plafond_lecture"] = (
+        ctx["plafond_resultat"] - 200
+    )  # « lire » s'arrête avant, et dit où reprendre : son en-tête et sa dernière ligne tiennent dans le plafond
+    masquer = active_sheet(
+        conv, r
+    )  # conversation longue : les résultats des demandes finies ne sont plus qu'une ligne (ADR 0019)
     fiche, consigne = "", ""
-    forcer_fin = False                                                # le modèle tourne en rond : un dernier tour SANS outil pour qu'il conclue, au lieu de couper net
+    forcer_fin = (
+        False  # le modèle tourne en rond : un dernier tour SANS outil pour qu'il conclue, au lieu de couper net
+    )
     try:
-        fiche = _suivi.text_for_model(conv["id"], r["num_ctx"])                # lue UNE fois pour tout le tour : le début de la requête reste identique, Ollama le garde en cache
+        fiche = _suivi.text_for_model(
+            conv["id"], r["num_ctx"]
+        )  # lue UNE fois pour tout le tour : le début de la requête reste identique, Ollama le garde en cache
     except ValueError:
         fiche = ""
     extraits = ""
     place = reminders_room(conv, r, outils, fiche)
     derniere_demande = next((m.get("content") or "" for m in reversed(conv["messages"]) if m.get("role") == "user"), "")
     if fiche and _suivi.is_state_question(derniere_demande):
-        place = 0                          # « où en est-on ? » : la fiche répond (ADR 0019, décision 6) ; un passage qui partage « où » ou « reste » ne ferait que brouiller
-    if r.get("rappel_ici") and min(_disposition.thread_budget(r["num_ctx"]), place) >= _disposition.RECALL_MIN:          # le début de la conversation n'est plus sous les yeux du modèle : on lui remet ce qui touche à la demande
+        place = 0  # « où en est-on ? » : la fiche répond (ADR 0019, décision 6) ; un passage qui partage « où » ou « reste » ne ferait que brouiller
+    if (
+        r.get("rappel_ici") and min(_disposition.thread_budget(r["num_ctx"]), place) >= _disposition.RECALL_MIN
+    ):  # le début de la conversation n'est plus sous les yeux du modèle : on lui remet ce qui touche à la demande
         try:
             etape = " ".join(_suivi.read(conv["id"])["etape"] + _suivi.read(conv["id"])["objectif"])
             vus = what_the_model_sees(conv, r, outils, fiche, masquer)
-            extraits, nb_extraits = _m.thread_recall(conv, etape, min(_disposition.thread_budget(r["num_ctx"]), place), vus)
-            if nb_extraits and TOLD["rappel"].get(conv["id"]) != nb_extraits:          # dit une fois, et quand le nombre change : pas à chaque réponse
+            extraits, nb_extraits = _m.thread_recall(
+                conv, etape, min(_disposition.thread_budget(r["num_ctx"]), place), vus
+            )
+            if (
+                nb_extraits and TOLD["rappel"].get(conv["id"]) != nb_extraits
+            ):  # dit une fois, et quand le nombre change : pas à chaque réponse
                 TOLD["rappel"][conv["id"]] = nb_extraits
-                emit({"type": "info", "texte": _t("📎 {} passage(s) retrouvé(s) plus tôt dans cette conversation.").format(nb_extraits)})
+                emit(
+                    {
+                        "type": "info",
+                        "texte": _t("📎 {} passage(s) retrouvé(s) plus tôt dans cette conversation.").format(
+                            nb_extraits
+                        ),
+                    }
+                )
         except Exception as erreur:  # noqa: BLE001  (la recherche ne doit jamais empêcher de répondre)
-            _m.log_event("Rappel du fil impossible : {!r}".format(erreur))
+            _m.log_event(f"Rappel du fil impossible : {erreur!r}")
     rappels_texte, rappels_sources = "", []
-    place_documents = min(_disposition.documents_budget(r["num_ctx"], extraits), place - len(extraits))          # ce que le fil a laissé de la part des rappels
+    place_documents = min(
+        _disposition.documents_budget(r["num_ctx"], extraits), place - len(extraits)
+    )  # ce que le fil a laissé de la part des rappels
     place_documents = place_documents if place_documents >= _disposition.RECALL_MIN else 0
     if place_documents:
         try:
             rappels_texte, rappels_sources = _m.automatic_recalls(conv, r, place_documents)
         except Exception as erreur:  # noqa: BLE001
-            _m.log_event("Rappels automatiques impossibles : {!r}".format(erreur))
+            _m.log_event(f"Rappels automatiques impossibles : {erreur!r}")
     if rappels_sources:
-        emit({"type": "info", "texte": _t("📎 Rappels ajoutés d'après tes documents : {}").format(" ; ".join(rappels_sources[:4]))})
+        emit(
+            {
+                "type": "info",
+                "texte": _t("📎 Rappels ajoutés d'après tes documents : {}").format(" ; ".join(rappels_sources[:4])),
+            }
+        )
     try:
         consigne = _suivi.execution_directive(conv, derniere_demande, conv["id"])
     except ValueError:
         consigne = ""
     if consigne:
         emit({"type": "info", "texte": _t("▶ Validation reçue : j'exécute l'étape en cours sans replanifier.")})
-    elif conv.get("boucle"):                                      # la dernière réponse répétait la précédente : cette fois on ordonne d'agir
+    elif conv.get("boucle"):  # la dernière réponse répétait la précédente : cette fois on ordonne d'agir
         consigne = _boucles.instruction()
     garde = _boucles.Guard()
     guide = ""
-    if not consigne and not r.get("_mission") and "web_chercher" in ctx["outils_autorises"] and conv["messages"] and conv["messages"][-1].get("role") == "user":
+    if (
+        not consigne
+        and not r.get("_mission")
+        and "web_chercher" in ctx["outils_autorises"]
+        and conv["messages"]
+        and conv["messages"][-1].get("role") == "user"
+    ):
         guide = _actualites.guided_mode(derniere_demande, r["modele"])
     if guide:
-        try:                                                              # actualités, recherche demandée, adresse collée : Lutin cherche et lit lui-même, le modèle ne fait que répondre d'après ce qu'on lui montre
-            consigne = _actualites.prepare(conv, derniere_demande, ctx, emit, reformuler=lambda t: rephrase_search(t, r), mode=guide) or ""
+        try:  # actualités, recherche demandée, adresse collée : Lutin cherche et lit lui-même, le modèle ne fait que répondre d'après ce qu'on lui montre
+            consigne = (
+                _actualites.prepare(
+                    conv, derniere_demande, ctx, emit, reformuler=lambda t: rephrase_search(t, r), mode=guide
+                )
+                or ""
+            )
             forcer_fin = bool(consigne)
         except (_m.ToolError, OSError) as erreur:
-            _m.log_event("Actualités guidées impossibles : {!r}".format(erreur))
-            emit({"type": "info", "texte": _t("La recherche d'actualités n'a pas pu se faire ({}) : je continue normalement.").format(erreur)})
-    return types.SimpleNamespace(tours_max=tours_max, outils=outils, rappels_texte=rappels_texte, fiche=fiche, extraits=extraits, consigne=consigne, derniere_demande=derniere_demande, garde=garde, forcer_fin=forcer_fin,
-                                 masquer=masquer)
+            _m.log_event(f"Actualités guidées impossibles : {erreur!r}")
+            emit(
+                {
+                    "type": "info",
+                    "texte": _t("La recherche d'actualités n'a pas pu se faire ({}) : je continue normalement.").format(
+                        erreur
+                    ),
+                }
+            )
+    return types.SimpleNamespace(
+        tours_max=tours_max,
+        outils=outils,
+        rappels_texte=rappels_texte,
+        fiche=fiche,
+        extraits=extraits,
+        consigne=consigne,
+        derniere_demande=derniere_demande,
+        garde=garde,
+        forcer_fin=forcer_fin,
+        masquer=masquer,
+    )
 
 
 def _step_messages(conv, r, emit, p, idx_tour, dernier_tour, faux_accompli):
@@ -1991,28 +2760,62 @@ def _step_messages(conv, r, emit, p, idx_tour, dernier_tour, faux_accompli):
     rappels_texte, consigne, fiche, extraits = p.rappels_texte, p.consigne, p.fiche, p.extraits
     msgs = [{"role": "system", "content": system_instructions(r) + _fichiers.instruction_folder(conv)}]
     if idx_tour == 0:
-        for nom_coupe, (taille_coupe, relu_coupe) in sorted(_m.CUTS.items()):          # un fichier de mémoire plus long que ce que le modèle relit : tu le sais, au lieu de le découvrir plus tard
-            if (conv.get("id"), nom_coupe, taille_coupe) in CUTS_TOLD:          # une fois par conversation et par taille, pas à chaque message
+        for nom_coupe, (taille_coupe, relu_coupe) in sorted(
+            _m.CUTS.items()
+        ):  # un fichier de mémoire plus long que ce que le modèle relit : tu le sais, au lieu de le découvrir plus tard
+            if (
+                conv.get("id"),
+                nom_coupe,
+                taille_coupe,
+            ) in CUTS_TOLD:  # une fois par conversation et par taille, pas à chaque message
                 continue
             CUTS_TOLD.add((conv.get("id"), nom_coupe, taille_coupe))
-            emit({"type": "info", "texte": _t("⚠ {} fait {} caractères et l'assistant n'en relit que {} à chaque conversation : le reste est ignoré. Raccourcis-le (onglet Mémoire) si des informations manquent.").format(nom_coupe, taille_coupe, relu_coupe)})
+            emit(
+                {
+                    "type": "info",
+                    "texte": _t(
+                        "⚠ {} fait {} caractères et l'assistant n'en relit que {} à chaque conversation : le reste est ignoré. Raccourcis-le (onglet Mémoire) si des informations manquent."
+                    ).format(nom_coupe, taille_coupe, relu_coupe),
+                }
+            )
     msgs += start_block(conv)
     dernier_user = max((i for i, m in enumerate(conv["messages"]) if m.get("role") == "user"), default=-1)
-    historique =_pieces.for_model(conv["messages"], _pieces.character_budget(r["num_ctx"]), depuis=dernier_user if dernier_user >= 0 else None)          # le texte des fichiers joints s'ajoute ici, jamais dans la conversation enregistrée
+    historique = _pieces.for_model(
+        conv["messages"], _pieces.character_budget(r["num_ctx"]), depuis=dernier_user if dernier_user >= 0 else None
+    )  # le texte des fichiers joints s'ajoute ici, jamais dans la conversation enregistrée
     if getattr(p, "masquer", False):
-        historique = _disposition.mask_old_results(historique, removed_result_line)          # en un lot, au début de la demande : la requête ne change qu'une fois
+        historique = _disposition.mask_old_results(
+            historique, removed_result_line
+        )  # en un lot, au début de la demande : la requête ne change qu'une fois
     if dernier_user >= 0:
         historique = list(historique)
-        historique[dernier_user] = dict(historique[dernier_user], **{_images.CURRENT: True})          # ses images restent envoyées pendant toute la demande, quel que soit le nombre d'outils
+        historique[dernier_user] = dict(
+            historique[dernier_user], **{_images.CURRENT: True}
+        )  # ses images restent envoyées pendant toute la demande, quel que soit le nombre d'outils
     if consigne and dernier_user >= 0:
         historique = list(historique)
-        historique[dernier_user] = dict(historique[dernier_user], content=(historique[dernier_user].get("content") or "") + "\n\n[" + consigne + "]")
-    msgs += _disposition.before_last_question(list(historique), _disposition.turn_block(fiche, extraits, rappels_texte))          # juste AVANT la dernière question : tout ce qui précède est identique d'une réponse à l'autre (cache du moteur)
-    if dernier_tour:             # plus d'outils : le modèle doit répondre avec ce qu'il a trouvé
-        msgs.append({"role": "user", "content": "Tu as assez d'informations. Réponds maintenant à ma demande avec ce que tu as vu, sans appeler d'outil. Si quelque chose manque, dis-le.", ADDED: True})
+        historique[dernier_user] = dict(
+            historique[dernier_user], content=(historique[dernier_user].get("content") or "") + "\n\n[" + consigne + "]"
+        )
+    msgs += _disposition.before_last_question(
+        list(historique), _disposition.turn_block(fiche, extraits, rappels_texte)
+    )  # juste AVANT la dernière question : tout ce qui précède est identique d'une réponse à l'autre (cache du moteur)
+    if dernier_tour:  # plus d'outils : le modèle doit répondre avec ce qu'il a trouvé
+        msgs.append(
+            {
+                "role": "user",
+                "content": "Tu as assez d'informations. Réponds maintenant à ma demande avec ce que tu as vu, sans appeler d'outil. Si quelque chose manque, dis-le.",
+                ADDED: True,
+            }
+        )
     if faux_accompli:
-        msgs += [{"role": "assistant", "content": faux_accompli[0], ADDED: True}, {"role": "user", "content": faux_accompli[1], ADDED: True}]
-    return _disposition.attach_tail(msgs, _m.text_tasks(conv))          # la liste de tâches à la fin du dernier message : quand elle change, rien de ce qui précède ne change
+        msgs += [
+            {"role": "assistant", "content": faux_accompli[0], ADDED: True},
+            {"role": "user", "content": faux_accompli[1], ADDED: True},
+        ]
+    return _disposition.attach_tail(
+        msgs, _m.text_tasks(conv)
+    )  # la liste de tâches à la fin du dernier message : quand elle change, rien de ce qui précède ne change
 
 
 def _prepare_request(conv, r, emit, ctx, msgs, outils, idx_tour, dernier_tour, derniere_demande):
@@ -2022,23 +2825,41 @@ def _prepare_request(conv, r, emit, ctx, msgs, outils, idx_tour, dernier_tour, d
     if r.get("num_predict", 0) > 0:
         options["num_predict"] = r["num_predict"]
     caps = current_engine(r).capacites(r["modele"])
-    reflechit = bool(r["reflexion"]) and not (r.get("reflexion_tours") == "premier" and idx_tour > 0)          # option : la réflexion seulement avant la première réponse, pas à chaque retour d'outil
+    reflechit = bool(r["reflexion"]) and not (
+        r.get("reflexion_tours") == "premier" and idx_tour > 0
+    )  # option : la réflexion seulement avant la première réponse, pas à chaque retour d'outil
     if reflechit and caps is not None and "thinking" not in caps:
         reflechit = False
         if idx_tour == 0:
             emit({"type": "info", "texte": "Ce modèle n'a pas de mode réflexion : je le désactive pour cette demande."})
     options.update(_m.sampling_options(r, reflechit))
-    if idx_tour == 0 and any(m.get("images") for m in conv["messages"][-_images.RECENT:]):
+    if idx_tour == 0 and any(m.get("images") for m in conv["messages"][-_images.RECENT :]):
         voit = caps is None or "vision" in caps
         if not voit:
             autre = vision_model(r["modele"])
             if autre:
-                emit({"type": "info", "texte": _t("Ce modèle ne voit pas les images : je passe sur « {} » pour cette demande.").format(autre)})
+                emit(
+                    {
+                        "type": "info",
+                        "texte": _t(
+                            "Ce modèle ne voit pas les images : je passe sur « {} » pour cette demande."
+                        ).format(autre),
+                    }
+                )
                 r["modele"] = autre
                 caps = current_engine(r).capacites(autre)
             else:
-                emit({"type": "info", "texte": _t("Ce modèle ne voit pas les images et aucun modèle « Images » n'est installé : elles sont ignorées. Onglet Modèles pour en installer un.")})
-    if idx_tour == 0 and route_request(r, derniere_demande, any(m.get("images") for m in conv["messages"][-_images.RECENT:]), emit, conv["id"]):
+                emit(
+                    {
+                        "type": "info",
+                        "texte": _t(
+                            "Ce modèle ne voit pas les images et aucun modèle « Images » n'est installé : elles sont ignorées. Onglet Modèles pour en installer un."
+                        ),
+                    }
+                )
+    if idx_tour == 0 and route_request(
+        r, derniere_demande, any(m.get("images") for m in conv["messages"][-_images.RECENT :]), emit, conv["id"]
+    ):
         caps = current_engine(r).capacites(r["modele"])
         reflechit = reflechit and (caps is None or "thinking" in caps)
     # un modèle dont /api/show n'annonce pas les outils : ils sont décrits dans sa consigne et il les appelle en texte (proposition 8, mesurée : voir
@@ -2046,13 +2867,28 @@ def _prepare_request(conv, r, emit, ctx, msgs, outils, idx_tour, dernier_tour, d
     texte_outils = bool(not dernier_tour and outils and caps is not None and "tools" not in caps)
     ctx["outils_texte"] = texte_outils
     if texte_outils and msgs and msgs[0].get("role") == "system":
-        msgs[0] = dict(msgs[0], content=(msgs[0].get("content") or "") + "\n\n" + text_tools_block(outils))          # dans la liste de l'étape : les nouveaux essais la gardent
+        msgs[0] = dict(
+            msgs[0], content=(msgs[0].get("content") or "") + "\n\n" + text_tools_block(outils)
+        )  # dans la liste de l'étape : les nouveaux essais la gardent
     rapport_contexte = {}
-    corps = {"model": r["modele"], "messages": adjust_context(msgs, r["num_ctx"], 1.0, outils, rapport_contexte), "stream": True, "options": options, "think": reflechit}
-    if not dernier_tour and outils:                      # mode « discussion » : aucun outil, donc rien à envoyer ni à signaler
+    corps = {
+        "model": r["modele"],
+        "messages": adjust_context(msgs, r["num_ctx"], 1.0, outils, rapport_contexte),
+        "stream": True,
+        "options": options,
+        "think": reflechit,
+    }
+    if not dernier_tour and outils:  # mode « discussion » : aucun outil, donc rien à envoyer ni à signaler
         if texte_outils:
             if idx_tour == 0:
-                emit({"type": "info", "texte": _t("Ce modèle n\'annonce pas d\'appel d\'outils : je lui décris les outils dans la consigne et il les appelle en texte. C\'est moins sûr qu\'un modèle prévu pour cela (Qwen 3.8 ou Gemma 4).")})
+                emit(
+                    {
+                        "type": "info",
+                        "texte": _t(
+                            "Ce modèle n'annonce pas d'appel d'outils : je lui décris les outils dans la consigne et il les appelle en texte. C'est moins sûr qu'un modèle prévu pour cela (Qwen 3.8 ou Gemma 4)."
+                        ),
+                    }
+                )
         else:
             corps["tools"] = outils
     announce_reduction(rapport_contexte, emit, ctx, r["num_ctx"])
@@ -2060,29 +2896,72 @@ def _prepare_request(conv, r, emit, ctx, msgs, outils, idx_tour, dernier_tour, d
     if plat or texte_outils:
         corps = flatten_without_tools(corps)
         if plat and idx_tour == 0 and outils:
-            emit({"type": "info", "texte": _t("Le gabarit de ce modèle refuse les outils : il répond sans lire ni modifier de fichiers. Pour cela, choisis un autre modèle (Qwen ou Gemma).")})
+            emit(
+                {
+                    "type": "info",
+                    "texte": _t(
+                        "Le gabarit de ce modèle refuse les outils : il répond sans lire ni modifier de fichiers. Pour cela, choisis un autre modèle (Qwen ou Gemma)."
+                    ),
+                }
+            )
     if current_engine(r).en_memoire(r["modele"]) is None:
-        emit({"type": "etat", "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte)."})
-    return corps, caps, plat or texte_outils          # « plat » : chaque nouvel essai de l'étape est aplati aussi
+        emit(
+            {
+                "type": "etat",
+                "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte).",
+            }
+        )
+    return corps, caps, plat or texte_outils  # « plat » : chaque nouvel essai de l'étape est aplati aussi
 
 
 def _call_model(conv, r, emit, ctx, stop, corps, msgs_base, outils, caps, plat):
     """L'appel du modèle pour une étape, avec ses reprises (trois essais) : lit le flux, sépare réflexion, texte et appels d'outils, reconnaît une réponse vide ou qui tourne en rond,
     classe les erreurs du moteur et décide quoi changer à l'essai suivant. Renvoie (fini, repli_demande, contenu, pensee, appels) ; `repli_demande` : refaire l'étape avec le modèle de repli."""
-    fini, verifie, relance_outil, repli_demande, relance_vide, relance_repetition = False, False, False, False, False, False
+    fini, verifie, relance_outil, repli_demande, relance_vide, relance_repetition = (
+        False,
+        False,
+        False,
+        False,
+        False,
+        False,
+    )
     for tentative in range(3):
         contenu, pensee, appels = "", "", []
-        separateur = _pensee.Splitter()          # une réflexion laissée dans le texte (<think>…</think>) est rendue à part, comme celle que le moteur sépare lui-même
+        separateur = _pensee.Splitter()  # une réflexion laissée dans le texte (<think>…</think>) est rendue à part, comme celle que le moteur sépare lui-même
         rond, verifie_rond, raison_fin, rond_de_suite = False, 0, "", 0
-        corps_t = corps if tentative == 0 else dict(corps, messages=adjust_context(msgs_base, r["num_ctx"], 0.7 ** tentative, outils) + ([{"role": "user", "content": CALL_REMINDER}] if relance_outil else [{"role": "user", "content": REPETITION_REMINDER}] if relance_repetition else [{"role": "user", "content": EMPTY_REMINDER}] if relance_vide else []), options=dict(corps["options"], temperature=0.3, **({"repeat_penalty": 1.15} if relance_repetition else {})), think=False if (relance_vide or relance_repetition) else corps["think"])
+        corps_t = (
+            corps
+            if tentative == 0
+            else dict(
+                corps,
+                messages=adjust_context(msgs_base, r["num_ctx"], 0.7**tentative, outils)
+                + (
+                    [{"role": "user", "content": CALL_REMINDER}]
+                    if relance_outil
+                    else [{"role": "user", "content": REPETITION_REMINDER}]
+                    if relance_repetition
+                    else [{"role": "user", "content": EMPTY_REMINDER}]
+                    if relance_vide
+                    else []
+                ),
+                options=dict(
+                    corps["options"], temperature=0.3, **({"repeat_penalty": 1.15} if relance_repetition else {})
+                ),
+                think=False if (relance_vide or relance_repetition) else corps["think"],
+            )
+        )
         if plat:
             corps_t = flatten_without_tools(corps_t)
         if relance_vide and tentative >= 2 and "tools" in corps_t:
-            corps_t = {k: v for k, v in corps_t.items() if k != "tools"}          # dernier essai SANS outils : certains petits modèles ne produisent plus rien quand les outils sont déclarés ; mieux vaut une réponse en texte
+            corps_t = {
+                k: v for k, v in corps_t.items() if k != "tools"
+            }  # dernier essai SANS outils : certains petits modèles ne produisent plus rien quand les outils sont déclarés ; mieux vaut une réponse en texte
         try:
             corps_t = dict(corps_t, messages=_images.for_model(corps_t["messages"], caps is None or "vision" in caps))
             moteur_choisi = current_engine(r)
-            with _moteurs.InterruptibleStream(lambda: moteur_choisi.chat_flux(corps_t, 900), stop) as flux:          # le moteur choisi (engines.py) ; Arrêter coupe même un modèle qui charge ou qui se fige
+            with _moteurs.InterruptibleStream(
+                lambda: moteur_choisi.chat_flux(corps_t, 900), stop
+            ) as flux:  # le moteur choisi (engines.py) ; Arrêter coupe même un modèle qui charge ou qui se fige
                 for e in flux:
                     if stop.is_set():
                         if contenu.strip():
@@ -2091,22 +2970,47 @@ def _call_model(conv, r, emit, ctx, stop, corps, msgs_base, outils, caps, plat):
                     if e.get("error"):
                         raise RuntimeError(e["error"])
                     m = e.get("message") or {}
-                    if e.get("done") and e.get("prompt_eval_count"):          # chiffres réels d'Ollama : jetons lus + écrits = place prise dans la fenêtre de contexte
-                        conv["jetons"] = {"utilise": int(e["prompt_eval_count"]) + int(e.get("eval_count") or 0), "total": r["num_ctx"]}
+                    if e.get("done") and e.get(
+                        "prompt_eval_count"
+                    ):  # chiffres réels d'Ollama : jetons lus + écrits = place prise dans la fenêtre de contexte
+                        conv["jetons"] = {
+                            "utilise": int(e["prompt_eval_count"]) + int(e.get("eval_count") or 0),
+                            "total": r["num_ctx"],
+                        }
                         emit(dict(conv["jetons"], type="jetons", reel=True))
                     if e.get("done"):
                         raison_fin = str(e.get("done_reason") or "")
                         vitesse = compute_speed(e)
-                        _observatoire.record("tour", conv["id"], modele=r["modele"], machine=r.get("machine", ""), jetons=int(e.get("eval_count") or 0), tok_s=vitesse["ecriture"] if vitesse else None,
-                                            duree_s=vitesse["total"] if vitesse else None)
+                        _observatoire.record(
+                            "tour",
+                            conv["id"],
+                            modele=r["modele"],
+                            machine=r.get("machine", ""),
+                            jetons=int(e.get("eval_count") or 0),
+                            tok_s=vitesse["ecriture"] if vitesse else None,
+                            duree_s=vitesse["total"] if vitesse else None,
+                        )
                         if vitesse:
                             conv["vitesse"] = vitesse
                             emit(dict(vitesse, type="vitesse"))
                     if not verifie:
                         verifie = True
                         ps = current_engine(r).en_memoire(r["modele"])
-                        if ps and ps["taille"] and ps["vram"] < 0.9 * ps["taille"] and has_graphics_card() and _warn_once(r["modele"]):
-                            emit({"type": "info", "texte": "Attention : seulement {} % du modèle tient sur la carte graphique, le reste tourne sur le processeur, donc c'est lent. Ferme ComfyUI et le navigateur d'images, ou baisse le contexte dans Réglages.".format(round(100 * ps["vram"] / ps["taille"]))})
+                        if (
+                            ps
+                            and ps["taille"]
+                            and ps["vram"] < 0.9 * ps["taille"]
+                            and has_graphics_card()
+                            and _warn_once(r["modele"])
+                        ):
+                            emit(
+                                {
+                                    "type": "info",
+                                    "texte": "Attention : seulement {} % du modèle tient sur la carte graphique, le reste tourne sur le processeur, donc c'est lent. Ferme ComfyUI et le navigateur d'images, ou baisse le contexte dans Réglages.".format(
+                                        round(100 * ps["vram"] / ps["taille"])
+                                    ),
+                                }
+                            )
                     if m.get("thinking"):
                         pensee += m["thinking"]
                         emit({"type": "pensee", "texte": m["thinking"]})
@@ -2118,16 +3022,20 @@ def _call_model(conv, r, emit, ctx, stop, corps, msgs_base, outils, caps, plat):
                             contenu += morceau
                             emit({"type": "texte", "texte": morceau})
                     appels += m.get("tool_calls") or []
-                    if len(pensee) + len(contenu) - verifie_rond >= 400:                       # toutes les 400 lettres : le texte tourne-t-il en rond ? (sortir du « with » ferme la connexion, Ollama arrête de générer)
+                    if (
+                        len(pensee) + len(contenu) - verifie_rond >= 400
+                    ):  # toutes les 400 lettres : le texte tourne-t-il en rond ? (sortir du « with » ferme la connexion, Ollama arrête de générer)
                         verifie_rond = len(pensee) + len(contenu)
                         if _boucles.repeated_text(pensee) or _boucles.repeated_text(contenu):
                             rond_de_suite += 1
-                            if rond_de_suite >= _boucles.CONSECUTIVE_CHECKS:          # il TOURNE en rond : un seul contrôle positif ne coupe pas une analyse qui se répète un instant
+                            if (
+                                rond_de_suite >= _boucles.CONSECUTIVE_CHECKS
+                            ):  # il TOURNE en rond : un seul contrôle positif ne coupe pas une analyse qui se répète un instant
                                 rond = True
                                 break
                         else:
                             rond_de_suite = 0
-            for genre_m, morceau in separateur.fin():          # ce que la détection de balise retenait encore
+            for genre_m, morceau in separateur.fin():  # ce que la détection de balise retenait encore
                 if genre_m == "pensee":
                     pensee += morceau
                     emit({"type": "pensee", "texte": morceau})
@@ -2135,32 +3043,84 @@ def _call_model(conv, r, emit, ctx, stop, corps, msgs_base, outils, caps, plat):
                     contenu += morceau
                     emit({"type": "texte", "texte": morceau})
             if rond:
-                _m.log_event("Texte répété par le modèle {} (pensée : {} caractères, réponse : {}, essai {})".format(r["modele"], len(pensee), len(contenu), tentative + 1))
+                _m.log_event(
+                    "Texte répété par le modèle {} (pensée : {} caractères, réponse : {}, essai {})".format(
+                        r["modele"], len(pensee), len(contenu), tentative + 1
+                    )
+                )
                 _observatoire.record("relance", conv["id"], motif="texte répété", modele=r["modele"])
                 if tentative < 2:
                     relance_repetition = True
-                    emit({"type": "info", "texte": _t("Le modèle répète les mêmes phrases : je l'arrête et je relance sans réflexion, avec une pénalité de répétition.")})
+                    emit(
+                        {
+                            "type": "info",
+                            "texte": _t(
+                                "Le modèle répète les mêmes phrases : je l'arrête et je relance sans réflexion, avec une pénalité de répétition."
+                            ),
+                        }
+                    )
                     if tentative >= 1:
                         step_up(r, corps, emit, conv["id"], _t("le modèle répète les mêmes phrases"))
                     continue
-                emit({"type": "info", "texte": _t("Le modèle répète encore les mêmes phrases : j'arrête là. Reformule en plus court, ou choisis un autre modèle.")})
-            if not contenu.strip() and not appels:             # le modèle a (peut-être) réfléchi puis s'est tu : sans ceci la page restait sur « Réflexion » sans aucune réponse ni explication
-                _m.log_event("Réponse vide du modèle {} (pensée : {} caractères, raison de fin : {!r}, essai {}, outils : {})".format(r["modele"], len(pensee), raison_fin, tentative + 1, "tools" in corps_t))
+                emit(
+                    {
+                        "type": "info",
+                        "texte": _t(
+                            "Le modèle répète encore les mêmes phrases : j'arrête là. Reformule en plus court, ou choisis un autre modèle."
+                        ),
+                    }
+                )
+            if (
+                not contenu.strip() and not appels
+            ):  # le modèle a (peut-être) réfléchi puis s'est tu : sans ceci la page restait sur « Réflexion » sans aucune réponse ni explication
+                _m.log_event(
+                    "Réponse vide du modèle {} (pensée : {} caractères, raison de fin : {!r}, essai {}, outils : {})".format(
+                        r["modele"], len(pensee), raison_fin, tentative + 1, "tools" in corps_t
+                    )
+                )
                 _observatoire.record("relance", conv["id"], motif="réponse vide", modele=r["modele"])
                 if tentative < 2:
                     relance_vide = True
                     if tentative >= 1:
                         step_up(r, corps, emit, conv["id"], _t("le modèle n'a rien écrit"))
                     if pensee:
-                        emit({"type": "info", "texte": _t("Le modèle a réfléchi sans rien répondre : je relance (réflexion coupée pour cet essai).")})
+                        emit(
+                            {
+                                "type": "info",
+                                "texte": _t(
+                                    "Le modèle a réfléchi sans rien répondre : je relance (réflexion coupée pour cet essai)."
+                                ),
+                            }
+                        )
                     else:
-                        emit({"type": "info", "texte": _t("Le modèle n'a rien écrit : je relance{}.").format(_t(", sans outils cette fois") if tentative == 1 and "tools" in corps else "")})
+                        emit(
+                            {
+                                "type": "info",
+                                "texte": _t("Le modèle n'a rien écrit : je relance{}.").format(
+                                    _t(", sans outils cette fois") if tentative == 1 and "tools" in corps else ""
+                                ),
+                            }
+                        )
                     continue
                 utilise = int((conv.get("jetons") or {}).get("utilise") or 0)
                 if utilise >= int(r["num_ctx"] * 0.85):
-                    emit({"type": "erreur", "texte": _t("Le modèle n'a rien répondu, même après deux relances. Cause fréquente : la conversation dépasse sa fenêtre de contexte ({} jetons) ; ouvre une nouvelle conversation, ou augmente la fenêtre dans Réglages. Tu peux aussi écrire « continue ».").format(r["num_ctx"])})
+                    emit(
+                        {
+                            "type": "erreur",
+                            "texte": _t(
+                                "Le modèle n'a rien répondu, même après deux relances. Cause fréquente : la conversation dépasse sa fenêtre de contexte ({} jetons) ; ouvre une nouvelle conversation, ou augmente la fenêtre dans Réglages. Tu peux aussi écrire « continue »."
+                            ).format(r["num_ctx"]),
+                        }
+                    )
                 else:
-                    emit({"type": "erreur", "texte": _t("Le modèle n'a rien produit, même après trois essais (dont un sans outils), alors que la fenêtre de contexte n'est pas pleine ({} / {} jetons). Ce n'est pas ta conversation : ce modèle ne répond pas correctement ici. Essaie un autre modèle (Réglages), ou écris « continue ».").format(utilise, r["num_ctx"])})
+                    emit(
+                        {
+                            "type": "erreur",
+                            "texte": _t(
+                                "Le modèle n'a rien produit, même après trois essais (dont un sans outils), alors que la fenêtre de contexte n'est pas pleine ({} / {} jetons). Ce n'est pas ta conversation : ce modèle ne répond pas correctement ici. Essaie un autre modèle (Réglages), ou écris « continue »."
+                            ).format(utilise, r["num_ctx"]),
+                        }
+                    )
             fini = True
             break
         except _m.TurnStopped:
@@ -2171,66 +3131,191 @@ def _call_model(conv, r, emit, ctx, stop, corps, msgs_base, outils, caps, plat):
                 detail = erreur.read().decode("utf-8", "replace")[:300]
             else:
                 detail = str(erreur)[:300]
-            _m.log_event("Ollama ({}, essai {}) : {}".format("HTTP {}".format(erreur.code) if http else type(erreur).__name__, tentative + 1, detail))
+            _m.log_event(
+                "Ollama ({}, essai {}) : {}".format(
+                    f"HTTP {erreur.code}" if http else type(erreur).__name__, tentative + 1, detail
+                )
+            )
             # Une erreur d'Ollama qu'on peut réessayer (HTTP 500, ou erreur arrivée dans le flux) : le genre dit quoi changer au prochain essai.
             if (not http or erreur.code in (400, 500)) and RE_TEMPLATE.search(detail) and not plat:
                 genre = "gabarit"
             elif (http and erreur.code == 500) or isinstance(erreur, RuntimeError):
-                genre = "repetition" if RE_REPETITION.search(detail) else "outil" if RE_MALFORMED_CALL.search(detail) else "contexte" if RE_CONTEXT.search(detail) else "plantage" if RE_CRASH.search(detail) else ""
+                genre = (
+                    "repetition"
+                    if RE_REPETITION.search(detail)
+                    else "outil"
+                    if RE_MALFORMED_CALL.search(detail)
+                    else "contexte"
+                    if RE_CONTEXT.search(detail)
+                    else "plantage"
+                    if RE_CRASH.search(detail)
+                    else ""
+                )
             else:
                 genre = ""
             nom_mo = engine_name(r)
-            if not _aptitudes.of(current_engine(r)).spills_to_cpu and short_of_video_memory(detail):          # le modèle ne tient pas avec sa mémoire de conversation : le dire clairement, sans relancer pour rien
-                emit({"type": "erreur", "texte": _t("{} n'a pas pu charger « {} » : la mémoire de la carte graphique ne suffit pas pour le modèle ET sa mémoire de conversation. Choisis une quantification plus légère (onglet Modèles), ou une fenêtre de contexte plus petite (Réglages > Conversation), puis redémarre {} (Réglages > Moteur). Détail : {}").format(nom_mo, r["modele"], nom_mo, detail[:160])})
+            if not _aptitudes.of(current_engine(r)).spills_to_cpu and short_of_video_memory(
+                detail
+            ):  # le modèle ne tient pas avec sa mémoire de conversation : le dire clairement, sans relancer pour rien
+                emit(
+                    {
+                        "type": "erreur",
+                        "texte": _t(
+                            "{} n'a pas pu charger « {} » : la mémoire de la carte graphique ne suffit pas pour le modèle ET sa mémoire de conversation. Choisis une quantification plus légère (onglet Modèles), ou une fenêtre de contexte plus petite (Réglages > Conversation), puis redémarre {} (Réglages > Moteur). Détail : {}"
+                        ).format(nom_mo, r["modele"], nom_mo, detail[:160]),
+                    }
+                )
                 break
-            if not http and not isinstance(erreur, RuntimeError) and _m.AUTO_START and tentative < 2 and not ctx.get("ollama_relance") and _aptitudes.of(current_engine(r)).starts_on_demand:
-                ctx["ollama_relance"] = True                        # Ollama est arrêté (ou a planté) : on le démarre et on réessaie, une seule fois par demande
+            if (
+                not http
+                and not isinstance(erreur, RuntimeError)
+                and _m.AUTO_START
+                and tentative < 2
+                and not ctx.get("ollama_relance")
+                and _aptitudes.of(current_engine(r)).starts_on_demand
+            ):
+                ctx["ollama_relance"] = (
+                    True  # Ollama est arrêté (ou a planté) : on le démarre et on réessaie, une seule fois par demande
+                )
                 emit({"type": "info", "texte": "Ollama ne répond pas : je le démarre (quelques secondes)..."})
                 try:
-                    current_engine(r).demarrer_sur_demande()          # le moteur dit lui-même qu'il se démarre à la demande (aptitudes) : la boucle ne demande plus « est-ce Ollama ? »
+                    current_engine(
+                        r
+                    ).demarrer_sur_demande()  # le moteur dit lui-même qu'il se démarre à la demande (aptitudes) : la boucle ne demande plus « est-ce Ollama ? »
                 except ValueError as e2:
-                    emit({"type": "erreur", "texte": _t("Ollama ne répond pas et je n'ai pas pu le démarrer : {}").format(e2)})
+                    emit(
+                        {
+                            "type": "erreur",
+                            "texte": _t("Ollama ne répond pas et je n'ai pas pu le démarrer : {}").format(e2),
+                        }
+                    )
                     break
                 continue
             if genre in ("outil", "plantage") and not ctx.get("repli_fait") and (tentative >= 2 or not genre):
                 repli = fallback_model(r["modele"], genre)
                 if repli:
                     ctx["repli_fait"] = True
-                    emit({"type": "info", "texte": "Le modèle {} échoue ({}). Je bascule sur {} pour cette demande.".format(r["modele"], "appels d'outils mal formés" if genre == "outil" else "plantage ou mémoire vidéo", repli)})
+                    emit(
+                        {
+                            "type": "info",
+                            "texte": "Le modèle {} échoue ({}). Je bascule sur {} pour cette demande.".format(
+                                r["modele"],
+                                "appels d'outils mal formés" if genre == "outil" else "plantage ou mémoire vidéo",
+                                repli,
+                            ),
+                        }
+                    )
                     r["modele"] = repli
                     repli_demande = True
                     break
             if genre == "gabarit" and tentative < 2:
                 record_template(r["modele"])
                 plat = True
-                emit({"type": "info", "texte": _t("Le gabarit de conversation de « {} » refuse les outils (erreur d'Ollama : {}). Je réponds sans outils, en texte seulement ; ce modèle est retenu comme tel. Pour lire ou modifier des fichiers, choisis un autre modèle (Qwen ou Gemma).").format(r["modele"], detail[:90])})
+                emit(
+                    {
+                        "type": "info",
+                        "texte": _t(
+                            "Le gabarit de conversation de « {} » refuse les outils (erreur d'Ollama : {}). Je réponds sans outils, en texte seulement ; ce modèle est retenu comme tel. Pour lire ou modifier des fichiers, choisis un autre modèle (Qwen ou Gemma)."
+                        ).format(r["modele"], detail[:90]),
+                    }
+                )
                 continue
             if genre and tentative < 2:
                 if genre == "outil":
                     relance_outil = True
-                    emit({"type": "info", "texte": _t("Le modèle a mal écrit un appel d'outil (erreur d'Ollama : {}). Nouvelle tentative...").format(detail[:120])})
+                    emit(
+                        {
+                            "type": "info",
+                            "texte": _t(
+                                "Le modèle a mal écrit un appel d'outil (erreur d'Ollama : {}). Nouvelle tentative..."
+                            ).format(detail[:120]),
+                        }
+                    )
                 elif genre == "repetition":
-                    emit({"type": "info", "texte": _t("Le modèle s'est mis à se répéter en boucle et Ollama a coupé la réponse. Je relance.")})
+                    emit(
+                        {
+                            "type": "info",
+                            "texte": _t(
+                                "Le modèle s'est mis à se répéter en boucle et Ollama a coupé la réponse. Je relance."
+                            ),
+                        }
+                    )
                 elif genre == "contexte":
-                    emit({"type": "info", "texte": _t("Ollama a perdu le début de la conversation (contexte trop plein : {}). Je réduis les anciens résultats et je relance, ta demande est gardée.").format(detail[:80])})
+                    emit(
+                        {
+                            "type": "info",
+                            "texte": _t(
+                                "Ollama a perdu le début de la conversation (contexte trop plein : {}). Je réduis les anciens résultats et je relance, ta demande est gardée."
+                            ).format(detail[:80]),
+                        }
+                    )
                 else:
-                    emit({"type": "info", "texte": _t("Ollama a planté ou manque de mémoire vidéo ({}). J'attends quelques secondes et je relance avec moins de contexte, ta demande est gardée.").format(detail[:100])})
-                    for _ in range(6):                  # le temps qu'Ollama relance son moteur (3 s), en restant interruptible
+                    emit(
+                        {
+                            "type": "info",
+                            "texte": _t(
+                                "Ollama a planté ou manque de mémoire vidéo ({}). J'attends quelques secondes et je relance avec moins de contexte, ta demande est gardée."
+                            ).format(detail[:100]),
+                        }
+                    )
+                    for _ in range(6):  # le temps qu'Ollama relance son moteur (3 s), en restant interruptible
                         if stop.wait(0.5):
                             raise _m.TurnStopped()
                 continue
             if genre == "outil":
-                emit({"type": "erreur", "texte": _t("Le modèle écrit mal ses appels d'outils ({}). Reformule en une demande plus simple, ou choisis un autre modèle dans Réglages (gemma4:26b).").format(detail[:200])})
+                emit(
+                    {
+                        "type": "erreur",
+                        "texte": _t(
+                            "Le modèle écrit mal ses appels d'outils ({}). Reformule en une demande plus simple, ou choisis un autre modèle dans Réglages (gemma4:26b)."
+                        ).format(detail[:200]),
+                    }
+                )
             elif genre == "repetition":
-                emit({"type": "erreur", "texte": _t("Le modèle se répète en boucle (Ollama : « token repeat limit reached ») : ce n'est pas un bug de Lutin. Dans Réglages > Avancé, monte la pénalité de répétition (1,1 à 1,2) ou baisse la température, ou essaie une autre quantification ou un autre modèle. Reformule ou écris « continue » pour reprendre.")})
+                emit(
+                    {
+                        "type": "erreur",
+                        "texte": _t(
+                            "Le modèle se répète en boucle (Ollama : « token repeat limit reached ») : ce n'est pas un bug de Lutin. Dans Réglages > Avancé, monte la pénalité de répétition (1,1 à 1,2) ou baisse la température, ou essaie une autre quantification ou un autre modèle. Reformule ou écris « continue » pour reprendre."
+                        ),
+                    }
+                )
             elif genre == "plantage":
-                emit({"type": "erreur", "texte": _t("Ollama plante encore ({}). Ferme ComfyUI ou clique sur « 🧹 VRAM », baisse la fenêtre de contexte dans Réglages, puis écris « continue ».").format(detail[:200])})
+                emit(
+                    {
+                        "type": "erreur",
+                        "texte": _t(
+                            "Ollama plante encore ({}). Ferme ComfyUI ou clique sur « 🧹 VRAM », baisse la fenêtre de contexte dans Réglages, puis écris « continue »."
+                        ).format(detail[:200]),
+                    }
+                )
             elif http or isinstance(erreur, RuntimeError):
-                emit({"type": "erreur", "texte": _t("{} a répondu une erreur : {}{}").format(nom_mo, detail, _t(" (le modèle est-il installé ? onglet Modèles)") if http and erreur.code == 404 else "")})
+                emit(
+                    {
+                        "type": "erreur",
+                        "texte": _t("{} a répondu une erreur : {}{}").format(
+                            nom_mo,
+                            detail,
+                            _t(" (le modèle est-il installé ? onglet Modèles)") if http and erreur.code == 404 else "",
+                        ),
+                    }
+                )
             elif current_engine(r).id != "ollama":
-                emit({"type": "erreur", "texte": _t("{} ne répond pas : {}. Démarre-le (bouton « Démarrer » de la page Modèles, ou Réglages > Moteur).").format(nom_mo, detail)})
+                emit(
+                    {
+                        "type": "erreur",
+                        "texte": _t(
+                            "{} ne répond pas : {}. Démarre-le (bouton « Démarrer » de la page Modèles, ou Réglages > Moteur)."
+                        ).format(nom_mo, detail),
+                    }
+                )
             else:
-                emit({"type": "erreur", "texte": _t("Ollama ne répond pas : {}. Clique sur « Démarrer Ollama ».").format(detail)})
+                emit(
+                    {
+                        "type": "erreur",
+                        "texte": _t("Ollama ne répond pas : {}. Clique sur « Démarrer Ollama ».").format(detail),
+                    }
+                )
             break
     return fini, repli_demande, contenu, pensee, appels
 
@@ -2247,8 +3332,9 @@ def arguments_summary(nom, args):
 def removed_result_line(nom, args, taille):
     """La ligne qui remplace un résultat d'outil d'une demande finie (ADR 0019) : l'outil, ses arguments, sa taille, et comment le retrouver."""
     arguments = arguments_summary(nom, args)
-    return _t("[Résultat de « {} »{} : {} caractères, retiré du contexte une fois la demande finie. S'il te sert encore, relis-le (« lire ») ou retrouve-le (« rappeler » avec ici=true).]").format(
-        nom, " (" + arguments + ")" if arguments else "", taille)
+    return _t(
+        "[Résultat de « {} »{} : {} caractères, retiré du contexte une fois la demande finie. S'il te sert encore, relis-le (« lire ») ou retrouve-le (« rappeler » avec ici=true).]"
+    ).format(nom, " (" + arguments + ")" if arguments else "", taille)
 
 
 def bound_result(conv, ctx, nom, resultat):
@@ -2260,75 +3346,160 @@ def bound_result(conv, ctx, nom, resultat):
         return resultat
     if nom in ("lire", "lire_plusieurs"):
         comment = _t("relis la partie qui manque avec « lire » (debut et fin)")
-    elif "rappeler" in ctx.get("outils_autorises", ()) and conv.get("id") and _archive.add_result(conv["id"], nom, resultat):
-        comment = _t("le texte complet est gardé : appelle « rappeler » avec ici=true et des mots de la partie qui manque")
+    elif (
+        "rappeler" in ctx.get("outils_autorises", ())
+        and conv.get("id")
+        and _archive.add_result(conv["id"], nom, resultat)
+    ):
+        comment = _t(
+            "le texte complet est gardé : appelle « rappeler » avec ici=true et des mots de la partie qui manque"
+        )
     else:
         comment = _t("relance l'outil avec une demande plus précise")
-    return _disposition.cut_middle(resultat, plafond, lambda retires: _t("[Résultat coupé au milieu pour tenir dans la fenêtre : {} caractères sur {} retirés ; {}.]").format(retires, len(resultat), comment) + "\n")[0]
+    return _disposition.cut_middle(
+        resultat,
+        plafond,
+        lambda retires: (
+            _t("[Résultat coupé au milieu pour tenir dans la fenêtre : {} caractères sur {} retirés ; {}.]").format(
+                retires, len(resultat), comment
+            )
+            + "\n"
+        ),
+    )[0]
 
 
 def _run_calls(conv, r, emit, ctx, stop, appels, outils, garde):
     """Les outils demandés par le modèle, dans l'ordre des appels : garde contre les boucles, exécution (l'accord se demande dans l'outil), résultat rendu au modèle et montré à la page,
     conversation enregistrée après chaque outil."""
+
     def schema(nom):
         return next((t["function"].get("parameters") for t in outils if t["function"]["name"] == nom), None)
 
     def lancer(nom, args):
-        check_arguments(nom, args, schema(nom))                     # un appel mal formé n'est pas lancé : le modèle reçoit ce qu'il doit corriger
+        check_arguments(
+            nom, args, schema(nom)
+        )  # un appel mal formé n'est pas lancé : le modèle reçoit ce qu'il doit corriger
         return _m.call_tool(nom, args, ctx)
-    avance = grouped_reads(appels, lambda nom, brut: normalize_arguments(nom, brut, schema(nom)), lancer, ctx["outils_autorises"])
+
+    avance = grouped_reads(
+        appels, lambda nom, brut: normalize_arguments(nom, brut, schema(nom)), lancer, ctx["outils_autorises"]
+    )
     for position, a in enumerate(appels):
-        if stop.is_set():                        # arrêt demandé : les appels restants reçoivent une réponse, pour garder une conversation cohérente
+        if (
+            stop.is_set()
+        ):  # arrêt demandé : les appels restants reçoivent une réponse, pour garder une conversation cohérente
             for b in appels[position:]:
-                conv["messages"].append({"role": "tool", "tool_name": (b.get("function") or {}).get("name", ""), "content": "Interrompu par l'utilisateur."})
+                conv["messages"].append(
+                    {
+                        "role": "tool",
+                        "tool_name": (b.get("function") or {}).get("name", ""),
+                        "content": "Interrompu par l'utilisateur.",
+                    }
+                )
             raise _m.TurnStopped()
         f = a.get("function") or {}
         nom = f.get("name", "")
         args = normalize_arguments(nom, f.get("arguments"), schema(nom))
         repetitions = garde.compter(nom, args)
         debut_outil = time.monotonic()
-        _m.refresh_approvals(ctx)                                  # une case cochée ou décochée pendant la réponse compte dès cet outil
+        _m.refresh_approvals(ctx)  # une case cochée ou décochée pendant la réponse compte dès cet outil
         _etat_tour.phase(conv["id"], _etat_tour.TOOL, nom)
-        emit({"type": "outil", "nom": nom, "args": {k: (v if not isinstance(v, str) or len(v) < 300 else v[:300] + "...") for k, v in args.items()}})
+        emit(
+            {
+                "type": "outil",
+                "nom": nom,
+                "args": {
+                    k: (v if not isinstance(v, str) or len(v) < 300 else v[:300] + "...") for k, v in args.items()
+                },
+            }
+        )
         try:
-            if repetitions >= _boucles.CALL_THRESHOLD:                  # le même appel pour la énième fois : on n'exécute plus, on dit de passer à autre chose
-                emit({"type": "info", "texte": _t("↻ Le modèle refait le même appel ({} fois) : je lui dis de passer à autre chose.").format(repetitions)})
+            if (
+                repetitions >= _boucles.CALL_THRESHOLD
+            ):  # le même appel pour la énième fois : on n'exécute plus, on dit de passer à autre chose
+                emit(
+                    {
+                        "type": "info",
+                        "texte": _t(
+                            "↻ Le modèle refait le même appel ({} fois) : je lui dis de passer à autre chose."
+                        ).format(repetitions),
+                    }
+                )
                 resultat = _boucles.Guard.message(repetitions)
             elif nom not in ctx["outils_autorises"]:
-                raise _m.ToolError("L'outil « {} » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : {}.".format(nom, ", ".join(sorted(ctx["outils_autorises"]))))
+                raise _m.ToolError(
+                    "L'outil « {} » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : {}.".format(
+                        nom, ", ".join(sorted(ctx["outils_autorises"]))
+                    )
+                )
             elif position in avance:
-                resultat = avance[position].result()          # lu en même temps que les lectures voisines ; l'ordre des évènements reste celui des appels
+                resultat = avance[
+                    position
+                ].result()  # lu en même temps que les lectures voisines ; l'ordre des évènements reste celui des appels
             else:
                 resultat = lancer(nom, args)
         except _m.TurnStopped:
             for b in appels[position:]:
-                conv["messages"].append({"role": "tool", "tool_name": (b.get("function") or {}).get("name", ""), "content": "Interrompu par l'utilisateur."})
+                conv["messages"].append(
+                    {
+                        "role": "tool",
+                        "tool_name": (b.get("function") or {}).get("name", ""),
+                        "content": "Interrompu par l'utilisateur.",
+                    }
+                )
             raise
         except _m.ToolError as erreur:
             resultat = "Erreur : " + str(erreur)
         except Exception as erreur:  # noqa: BLE001
-            _m.log_event("Outil « {} » : erreur inattendue {!r}".format(nom, erreur))
+            _m.log_event(f"Outil « {nom} » : erreur inattendue {erreur!r}")
             resultat = "Erreur inattendue : " + str(erreur)[:300]
         if repetitions >= _boucles.CALL_THRESHOLD:
             garde.refuser(nom, args)
         else:
-            garde.noter_resultat(nom, args, resultat)          # un résultat qui change n'est pas une boucle
-            resultat = garde.noter_erreur(nom, resultat)          # the same tool failing again and again, whatever its arguments: told to change its approach
-        _observatoire.record("outil", conv["id"], outil=nom, duree_ms=int((time.monotonic() - debut_outil) * 1000), ok=not str(resultat).startswith(("Erreur", "Interrompu")), modele=r["modele"],
-                            detail=str(resultat)[:100] if str(resultat).startswith("Erreur") else "")
-        medias, fichiers = ctx.pop("medias", []), ctx.pop("medias_fichiers", {})          # images produites par l'outil (et où elles sont), affichées dans la conversation
+            garde.noter_resultat(nom, args, resultat)  # un résultat qui change n'est pas une boucle
+            resultat = garde.noter_erreur(
+                nom, resultat
+            )  # the same tool failing again and again, whatever its arguments: told to change its approach
+        _observatoire.record(
+            "outil",
+            conv["id"],
+            outil=nom,
+            duree_ms=int((time.monotonic() - debut_outil) * 1000),
+            ok=not str(resultat).startswith(("Erreur", "Interrompu")),
+            modele=r["modele"],
+            detail=str(resultat)[:100] if str(resultat).startswith("Erreur") else "",
+        )
+        medias, fichiers = (
+            ctx.pop("medias", []),
+            ctx.pop("medias_fichiers", {}),
+        )  # images produites par l'outil (et où elles sont), affichées dans la conversation
         extra = {"medias": medias, "medias_fichiers": fichiers} if medias else {}
-        joints = [_fichiers.entry(c) for c in ctx.pop("fichiers_joints", [])][:8]           # documents et médias créés : une carte (ouvrir, télécharger, supprimer) sous le message
+        joints = [_fichiers.entry(c) for c in ctx.pop("fichiers_joints", [])][
+            :8
+        ]  # documents et médias créés : une carte (ouvrir, télécharger, supprimer) sous le message
         if joints:
             extra["fichiers_joints"] = joints
         try:
-            _fichiers.save([dict(e, genre="fichier") for e in joints] + [_fichiers.image_entry(i, fichiers.get(i)) for i in medias if fichiers.get(i)], conv["id"])
+            _fichiers.save(
+                [dict(e, genre="fichier") for e in joints]
+                + [_fichiers.image_entry(i, fichiers.get(i)) for i in medias if fichiers.get(i)],
+                conv["id"],
+            )
         except Exception as erreur:  # noqa: BLE001  (le registre aide au ménage, il ne doit jamais gêner une réponse)
-            _m.log_event("Registre des fichiers créés : {!r}".format(erreur))
-        affiche = _t("(résultat transmis à l'assistant, non affiché)") if (nom in INTERNAL_TOOLS or _mcp.is_tool(nom)) and ("CONTENU WEB NON FIABLE" in resultat[:60] or _mcp.MARKER in resultat[:60]) else resultat[:1500]          # la recherche web sert à l'assistant, pas à remplir la conversation : c'est à lui d'en tirer la réponse
+            _m.log_event(f"Registre des fichiers créés : {erreur!r}")
+        affiche = (
+            _t("(résultat transmis à l'assistant, non affiché)")
+            if (nom in INTERNAL_TOOLS or _mcp.is_tool(nom))
+            and ("CONTENU WEB NON FIABLE" in resultat[:60] or _mcp.MARKER in resultat[:60])
+            else resultat[:1500]
+        )  # la recherche web sert à l'assistant, pas à remplir la conversation : c'est à lui d'en tirer la réponse
         emit(dict({"type": "resultat", "nom": nom, "texte": affiche}, **extra))
-        conv["messages"].append(dict({"role": "tool", "tool_name": nom, "content": bound_result(conv, ctx, nom, resultat)}, **extra))
-        _m.conv_write(conv)                        # enregistré à chaque étape : un plantage du PC en pleine demande ne perd que l'étape en cours
+        conv["messages"].append(
+            dict({"role": "tool", "tool_name": nom, "content": bound_result(conv, ctx, nom, resultat)}, **extra)
+        )
+        _m.conv_write(
+            conv
+        )  # enregistré à chaque étape : un plantage du PC en pleine demande ne perd que l'étape en cours
 
 
 def agent_loop(conv, r, emit, ctx, stop):
@@ -2336,8 +3507,14 @@ def agent_loop(conv, r, emit, ctx, stop):
     Ses parties : `_preparer_boucle` (le contexte du tour), puis à chaque étape `_messages_de_l_etape`, `_preparer_requete`, `_appeler_modele` et `_executer_appels` ;
     ce qui reste ici est la décision : continuer, relancer, conclure, garder la réponse."""
     p = _prepare_loop(conv, r, emit, ctx)
-    tours_max, outils, derniere_demande, garde, forcer_fin = p.tours_max, p.outils, p.derniere_demande, p.garde, p.forcer_fin
-    faux_accompli = None                                              # texte d'un modèle qui prétend avoir écrit un fichier sans l'avoir fait (corrigé une seule fois par demande)
+    tours_max, outils, derniere_demande, garde, forcer_fin = (
+        p.tours_max,
+        p.outils,
+        p.derniere_demande,
+        p.garde,
+        p.forcer_fin,
+    )
+    faux_accompli = None  # texte d'un modèle qui prétend avoir écrit un fichier sans l'avoir fait (corrigé une seule fois par demande)
     corrige_affirmation = False
     for idx_tour in range(tours_max):
         _etat_tour.phase(conv["id"], _etat_tour.CONTEXT, step=idx_tour)
@@ -2346,16 +3523,23 @@ def agent_loop(conv, r, emit, ctx, stop):
         faux_accompli = None
         corps, caps, plat = _prepare_request(conv, r, emit, ctx, msgs, outils, idx_tour, dernier_tour, derniere_demande)
         _etat_tour.phase(conv["id"], _etat_tour.MODEL, r["modele"])
-        fini, repli_demande, contenu, pensee, appels = _call_model(conv, r, emit, ctx, stop, corps, msgs, outils, caps, plat)
+        fini, repli_demande, contenu, pensee, appels = _call_model(
+            conv, r, emit, ctx, stop, corps, msgs, outils, caps, plat
+        )
         if repli_demande:
-            continue                                 # on refait ce tour avec le modèle de repli (capacités, échantillonnage et contexte recalculés)
+            continue  # on refait ce tour avec le modèle de repli (capacités, échantillonnage et contexte recalculés)
         if not fini:
-            if contenu.strip():                      # le texte déjà écrit est gardé dans la conversation
+            if contenu.strip():  # le texte déjà écrit est gardé dans la conversation
                 conv["messages"].append({"role": "assistant", "content": contenu, "ts": timestamp()})
-            emit({"type": "info", "texte": "Ta demande est gardée dans la conversation. Écris « continue » pour que je reprenne là où ça s'est arrêté."})
+            emit(
+                {
+                    "type": "info",
+                    "texte": "Ta demande est gardée dans la conversation. Écris « continue » pour que je reprenne là où ça s'est arrêté.",
+                }
+            )
             break
         if not appels and contenu and ("tools" in corps or ctx.get("outils_texte")):
-            recu = []                                     # ce que le modèle a lu depuis la dernière demande de l'utilisateur : résultats d'outils (fichiers, pages web)
+            recu = []  # ce que le modèle a lu depuis la dernière demande de l'utilisateur : résultats d'outils (fichiers, pages web)
             for x in reversed(conv["messages"]):
                 if x.get("role") == "user":
                     break
@@ -2364,26 +3548,67 @@ def agent_loop(conv, r, emit, ctx, stop):
             appels, contenu_net = extract_text_calls(contenu, ctx["outils_autorises"], " ".join(recu))
             if appels:
                 contenu = contenu_net
-                if not ctx.get("outils_texte"):          # un modèle sans outils annoncés appelle en texte : c'est la règle pour lui, pas un écart à signaler
-                    emit({"type": "info", "texte": "Le modèle a écrit son appel d'outil en texte au lieu d'utiliser le mécanisme prévu : je l'exécute quand même."})
-        if forcer_fin and appels:                                   # le dernier tour est sans outil : un appel quand même demandé n'est pas exécuté (ce serait recommencer la boucle)
+                if not ctx.get(
+                    "outils_texte"
+                ):  # un modèle sans outils annoncés appelle en texte : c'est la règle pour lui, pas un écart à signaler
+                    emit(
+                        {
+                            "type": "info",
+                            "texte": "Le modèle a écrit son appel d'outil en texte au lieu d'utiliser le mécanisme prévu : je l'exécute quand même.",
+                        }
+                    )
+        if (
+            forcer_fin and appels
+        ):  # le dernier tour est sans outil : un appel quand même demandé n'est pas exécuté (ce serait recommencer la boucle)
             appels = []
             if not contenu.strip():
-                emit({"type": "info", "texte": _t("Le modèle n'a pas conclu. Écris « continue », ou reformule ta demande.")})
+                emit(
+                    {
+                        "type": "info",
+                        "texte": _t("Le modèle n'a pas conclu. Écris « continue », ou reformule ta demande."),
+                    }
+                )
         message = {"role": "assistant", "content": contenu}
         if pensee.strip():
-            message["reflexion"] = pensee.strip()[:20000]          # gardée pour l'affichage de la conversation (bloc repliable) ; le modèle ne la reçoit jamais
+            message["reflexion"] = pensee.strip()[
+                :20000
+            ]  # gardée pour l'affichage de la conversation (bloc repliable) ; le modèle ne la reçoit jamais
         if appels:
             message["tool_calls"] = appels
-        rappel_faux = "" if appels or corrige_affirmation or dernier_tour else (_affirmations.claims_without_acting(contenu, conv["messages"], ctx["outils_autorises"])
-                                                                              or _affirmations.announces_without_acting(contenu, appels, ctx["outils_autorises"])
-                                                                              or ("" if r.get("_mission") or r.get("essai_a_blanc") else _affirmations.forgot_to_write(derniere_demande, conv["messages"], ctx["outils_autorises"]))
-                                                                              or ("" if r.get("essai_a_blanc") else _affirmations.wrongful_refusal(derniere_demande, contenu, conv["messages"], ctx["outils_autorises"])))
+        rappel_faux = (
+            ""
+            if appels or corrige_affirmation or dernier_tour
+            else (
+                _affirmations.claims_without_acting(contenu, conv["messages"], ctx["outils_autorises"])
+                or _affirmations.announces_without_acting(contenu, appels, ctx["outils_autorises"])
+                or (
+                    ""
+                    if r.get("_mission") or r.get("essai_a_blanc")
+                    else _affirmations.forgot_to_write(derniere_demande, conv["messages"], ctx["outils_autorises"])
+                )
+                or (
+                    ""
+                    if r.get("essai_a_blanc")
+                    else _affirmations.wrongful_refusal(
+                        derniere_demande, contenu, conv["messages"], ctx["outils_autorises"]
+                    )
+                )
+            )
+        )
         if rappel_faux:
             corrige_affirmation, faux_accompli = True, (contenu, rappel_faux)
-            _m.log_event("Le modèle {} affirme avoir agi sans appeler d'outil : je le lui fais remarquer.".format(r["modele"]))
+            _m.log_event(
+                "Le modèle {} affirme avoir agi sans appeler d'outil : je le lui fais remarquer.".format(r["modele"])
+            )
             _observatoire.record("relance", conv["id"], motif="affirme sans agir", modele=r["modele"])
-            emit({"type": "info", "texte": _t("Le modèle dit avoir agi (fichier, commande, recherche…) sans appeler d'outil : je lui demande de le faire pour de vrai.")})
+            emit(
+                {
+                    "type": "info",
+                    "texte": _t(
+                        "Le modèle dit avoir agi (fichier, commande, recherche…) sans appeler d'outil : je lui demande de le faire pour de vrai."
+                    ),
+                }
+            )
             continue
         message.setdefault("ts", timestamp())
         conv["messages"].append(message)
@@ -2395,9 +3620,28 @@ def agent_loop(conv, r, emit, ctx, stop):
                 break
             forcer_fin = True
             if garde.raison == "errors":
-                emit({"type": "info", "texte": _t("↻ Le modèle échoue encore et encore avec le même outil ({} fois de suite) : je lui demande de conclure avec ce qu'il a déjà obtenu.").format(_boucles.ERRORS_GIVE_UP)})
+                emit(
+                    {
+                        "type": "info",
+                        "texte": _t(
+                            "↻ Le modèle échoue encore et encore avec le même outil ({} fois de suite) : je lui demande de conclure avec ce qu'il a déjà obtenu."
+                        ).format(_boucles.ERRORS_GIVE_UP),
+                    }
+                )
             else:
-                emit({"type": "info", "texte": _t("↻ Le modèle tourne en rond (le même appel {} fois) : je lui demande de conclure avec ce qu'il a déjà obtenu.").format(_boucles.GIVE_UP_THRESHOLD)})
+                emit(
+                    {
+                        "type": "info",
+                        "texte": _t(
+                            "↻ Le modèle tourne en rond (le même appel {} fois) : je lui demande de conclure avec ce qu'il a déjà obtenu."
+                        ).format(_boucles.GIVE_UP_THRESHOLD),
+                    }
+                )
             continue
     else:
-        emit({"type": "info", "texte": "Beaucoup d'étapes d'outils dans ce tour : écris « continue » pour que je poursuive."})
+        emit(
+            {
+                "type": "info",
+                "texte": "Beaucoup d'étapes d'outils dans ce tour : écris « continue » pour que je poursuive.",
+            }
+        )

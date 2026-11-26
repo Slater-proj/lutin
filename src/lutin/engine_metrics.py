@@ -3,6 +3,7 @@
 Le banc existant (bench_moteurs) compare Ollama et llama.cpp avec le même modèle. Ici on mesure N'IMPORTE quel moteur actif (Ollama, llama.cpp, Colibri, LM Studio, tout serveur compatible OpenAI) avec SON modèle,
 parce que leurs noms de modèles diffèrent d'un moteur à l'autre. Le classement ne conseille rien d'autre que ce qui a été mesuré ici : pas de règle devinée.
 Une mesure charge le modèle et écrit une courte réponse (quelques secondes à quelques minutes selon le modèle) ; elle n'écrit rien dans les conversations."""
+
 import json
 import threading
 import time
@@ -43,9 +44,22 @@ def _write(dossier, mesures):
 
 def record(dossier, moteur, modele, mesure, mode="rapide", date=None):
     """Garde une mesure (réussie ou non : une panne mesurée est une information). Renvoie l'entrée gardée."""
-    entree = {"date": date or time.strftime("%Y-%m-%d %H:%M"), "moteur": moteur.id, "nom": display_name(moteur), "modele": modele, "mode": mode, "ok": bool(mesure.get("ok")),
-              "tok_s": mesure.get("tok_s"), "premier_jeton_s": mesure.get("premier_jeton_s"), "charge_s": mesure.get("charge_s"), "lecture_tok_s": mesure.get("lecture_tok_s"),
-              "ram": mesure.get("ram"), "vram": mesure.get("vram"), "version": mesure.get("version", ""), "erreur": ("; ".join(mesure.get("erreurs") or []))[:200]}
+    entree = {
+        "date": date or time.strftime("%Y-%m-%d %H:%M"),
+        "moteur": moteur.id,
+        "nom": display_name(moteur),
+        "modele": modele,
+        "mode": mode,
+        "ok": bool(mesure.get("ok")),
+        "tok_s": mesure.get("tok_s"),
+        "premier_jeton_s": mesure.get("premier_jeton_s"),
+        "charge_s": mesure.get("charge_s"),
+        "lecture_tok_s": mesure.get("lecture_tok_s"),
+        "ram": mesure.get("ram"),
+        "vram": mesure.get("vram"),
+        "version": mesure.get("version", ""),
+        "erreur": ("; ".join(mesure.get("erreurs") or []))[:200],
+    }
     with LOCK:
         mesures = load(dossier) + [entree]
         _write(dossier, mesures)
@@ -77,12 +91,24 @@ def candidates(moteurs_, reglages):
         if not installes:
             continue
         voulu = str(reglages.get("modele") or "")
-        sortie.append({"moteur": mo.id, "nom": display_name(mo), "modele": voulu if voulu in installes else installes[0], "modeles": installes[:60]})
+        sortie.append(
+            {
+                "moteur": mo.id,
+                "nom": display_name(mo),
+                "modele": voulu if voulu in installes else installes[0],
+                "modeles": installes[:60],
+            }
+        )
     return sortie
 
 
 def view(dossier, moteurs_, reglages):
-    return {"etat": dict(STATE), "classement": ranking(load(dossier)), "candidats": candidates(moteurs_, reglages) if not STATE["en_cours"] else [], "nombre": len(load(dossier))}
+    return {
+        "etat": dict(STATE),
+        "classement": ranking(load(dossier)),
+        "candidats": candidates(moteurs_, reglages) if not STATE["en_cours"] else [],
+        "nombre": len(load(dossier)),
+    }
 
 
 def launch(dossier, moteur, modele, mode="rapide", ctx=4096, memoire=None, synchrone=False, horloge=time.monotonic):
@@ -102,11 +128,16 @@ def launch(dossier, moteur, modele, mode="rapide", ctx=4096, memoire=None, synch
         try:
             mesure = engine_bench.measure(moteur, modele, mode, ctx, horloge, memoire)
             record(dossier, moteur, modele, mesure, mode)
-            STATE["erreur"] = "" if mesure.get("ok") else ("; ".join(mesure.get("erreurs") or []) or _t("La mesure n'a pas abouti."))[:200]
+            STATE["erreur"] = (
+                ""
+                if mesure.get("ok")
+                else ("; ".join(mesure.get("erreurs") or []) or _t("La mesure n'a pas abouti."))[:200]
+            )
         except Exception as e:  # noqa: BLE001  (jamais une trace dans la page)
             STATE["erreur"] = str(e)[:200]
         finally:
             STATE["en_cours"] = False
+
     if synchrone:
         travail()
     else:

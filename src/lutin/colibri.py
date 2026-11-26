@@ -6,6 +6,7 @@ Ce que ce module fait, et seulement sur commande explicite de l'utilisateur (`lu
   - lancer `coli serve` (adresse locale 127.0.0.1 seulement) et `coli stop`, les commandes décrites par Colibri lui-même.
 Ce qu'il ne fait PAS : choisir ou télécharger un modèle (plusieurs dizaines de Go : `coli setup` / `coli import` de Colibri), ni l'exposer sur le réseau.
 Les commandes viennent de la lecture du script `coli` de la v2.1.0 ; **Colibri n'a pas été lancé avec un modèle** : le démarrage est à essayer (voir docs/VALIDATION.md, moteurs)."""
+
 import json
 import os
 import re
@@ -25,11 +26,11 @@ from .engine_replace import replace_folder
 from .i18n import t as _t
 
 REPO = "JustVugg/colibri"
-PREFIX = "https://github.com/{}/releases/download/".format(REPO)
+PREFIX = f"https://github.com/{REPO}/releases/download/"
 RE_NAME = re.compile(r"^colibri-v\d+\.\d+\.\d+-(windows|linux|macos)-[a-z0-9_]+\.(zip|tar\.gz)$")
 RE_VERSION = re.compile(r"^\d{1,3}\.\d{1,3}\.\d{1,3}$")
 DEFAULT_PORT = 8000
-HOST = "127.0.0.1"          # jamais une autre adresse : Colibri ne sort pas de cette machine
+HOST = "127.0.0.1"  # jamais une autre adresse : Colibri ne sort pas de cette machine
 
 
 def archive_name(version, systeme=None, architecture=None):
@@ -45,33 +46,38 @@ def archive_name(version, systeme=None, architecture=None):
         fin = "macos-arm64.tar.gz"
     else:
         raise ValueError(_t("Colibri ne publie pas d'archive pour ce système ({} {}).").format(systeme, architecture))
-    return "colibri-v{}-{}".format(version, fin)
+    return f"colibri-v{version}-{fin}"
 
 
 def latest_version(http=updates.http_get):
     """Le numéro (X.Y.Z) de la dernière publication de Colibri, par l'API de GitHub. OSError sans réseau, ValueError si illisible."""
     cause = ""
     try:
-        statut, _, corps = http("https://api.github.com/repos/{}/releases/latest".format(REPO), {"Accept": "application/vnd.github+json"})
+        statut, _, corps = http(
+            f"https://api.github.com/repos/{REPO}/releases/latest", {"Accept": "application/vnd.github+json"}
+        )
         if statut == 200:
             version = str(json.loads(corps.decode("utf-8")).get("tag_name", "")).lstrip("v")
             if not RE_VERSION.match(version):
                 raise ValueError(_t("Numéro de version de Colibri illisible : {}").format(version[:30]))
             return version
-        cause = "HTTP {}".format(statut)
+        cause = f"HTTP {statut}"
     except OSError as e:
         cause = str(e)
-    try:          # l'API de GitHub refuse (limite de requêtes : HTTP 403) ou ne répond pas : la page publique des publications dit la même chose
+    try:  # l'API de GitHub refuse (limite de requêtes : HTTP 403) ou ne répond pas : la page publique des publications dit la même chose
         version = (updates.version_from_page(REPO, http) or "").lstrip("v")
         if RE_VERSION.match(version):
             return version
     except OSError:
         pass
-    raise ValueError(_t("Impossible de lire la dernière version de Colibri ({}). {}").format(cause, updates.followup_error(cause)))
+    raise ValueError(
+        _t("Impossible de lire la dernière version de Colibri ({}). {}").format(cause, updates.followup_error(cause))
+    )
 
 
 def folder_colibri(dossiers=None):
     from . import docker_engines
+
     return docker_engines.base_engines((dossiers or config.folders())["donnees"]) / "colibri"
 
 
@@ -83,8 +89,11 @@ def extract(archive, cible):
     def sur(nom):
         dest = (cible / nom).resolve()
         if cible != dest and cible not in dest.parents:
-            raise ValueError(_t("Archive refusée : un fichier sortirait du dossier d'installation ({}).").format(nom[:80]))
+            raise ValueError(
+                _t("Archive refusée : un fichier sortirait du dossier d'installation ({}).").format(nom[:80])
+            )
         return dest
+
     archive = str(archive)
     if archive.endswith(".zip"):
         with zipfile.ZipFile(archive) as z:
@@ -97,7 +106,7 @@ def extract(archive, cible):
                 sur(m.name)
                 if m.issym() or m.islnk() or m.isdev():
                     raise ValueError(_t("Archive refusée : lien ou fichier spécial ({}).").format(m.name[:80]))
-            tf.extractall(cible, **({"filter": "data"} if hasattr(tarfile, "data_filter") else {}))          # noqa: S202  (chaque nom a été vérifié au-dessus ; le filtre vérifie chaque membre à l'écriture)
+            tf.extractall(cible, **({"filter": "data"} if hasattr(tarfile, "data_filter") else {}))  # noqa: S202  (chaque nom a été vérifié au-dessus ; le filtre vérifie chaque membre à l'écriture)
 
 
 def archive_root(cible):
@@ -111,7 +120,15 @@ def archive_root(cible):
     raise ValueError(_t("Le script « coli » est introuvable dans l'archive de Colibri."))
 
 
-def install(version=None, dossiers=None, http=updates.http_get, ouvrir=urllib.request.urlopen, systeme=None, architecture=None, dire=print):
+def install(
+    version=None,
+    dossiers=None,
+    http=updates.http_get,
+    ouvrir=urllib.request.urlopen,
+    systeme=None,
+    architecture=None,
+    dire=print,
+):
     """Télécharge, vérifie et décompresse Colibri. Renvoie (version, dossier contenant `coli`). Ne fait rien si cette version est déjà là."""
     version = (version or latest_version(http)).lstrip("v")
     if not RE_VERSION.match(version):
@@ -122,10 +139,12 @@ def install(version=None, dossiers=None, http=updates.http_get, ouvrir=urllib.re
     if (cible / "coli").is_file() or (cible.is_dir() and any(cible.glob("*/coli"))):
         dire(_t("Colibri {} est déjà installé.").format(version))
     else:
-        url = "{}v{}/{}".format(PREFIX, version, nom)
+        url = f"{PREFIX}v{version}/{nom}"
         with tempfile.TemporaryDirectory(prefix="lutin-colibri-") as tmp:
             dire(_t("Téléchargement de {} …").format(nom))
-            archive, _ = updates.download_verified_wheel(url, tmp, http=http, ouvrir=ouvrir, nom_valide=RE_NAME, exiger_sommes=True, prefixe=PREFIX)
+            archive, _ = updates.download_verified_wheel(
+                url, tmp, http=http, ouvrir=ouvrir, nom_valide=RE_NAME, exiger_sommes=True, prefixe=PREFIX
+            )
             dire(_t("✔ Somme SHA-256 vérifiée."))
             partiel = base / ("v" + version + ".partiel")
             shutil.rmtree(partiel, ignore_errors=True)
@@ -135,7 +154,9 @@ def install(version=None, dossiers=None, http=updates.http_get, ouvrir=urllib.re
             except (ValueError, OSError, zipfile.BadZipFile, tarfile.TarError):
                 shutil.rmtree(partiel, ignore_errors=True)
                 raise
-            replace_folder(partiel, cible)          # même remplacement robuste que llama.cpp (antivirus, fichiers ouverts sous Windows)
+            replace_folder(
+                partiel, cible
+            )  # même remplacement robuste que llama.cpp (antivirus, fichiers ouverts sous Windows)
     (base / "actuelle.txt").write_text(version, encoding="utf-8")
     return version, archive_root(cible)
 
@@ -152,31 +173,61 @@ def installed(dossiers=None):
 
 def command_server(racine, modele, port=DEFAULT_PORT, python=None):
     """La commande de Colibri (`coli serve`), toujours sur 127.0.0.1."""
-    return [python or sys.executable, str(Path(racine) / "coli"), "serve", "--host", HOST, "--port", str(int(port)), "--model", str(modele)]
+    return [
+        python or sys.executable,
+        str(Path(racine) / "coli"),
+        "serve",
+        "--host",
+        HOST,
+        "--port",
+        str(int(port)),
+        "--model",
+        str(modele),
+    ]
 
 
 def responds(port):
     """Le serveur de Colibri répond-il sur /v1/models ? (en clair, sur la boucle locale seulement)"""
     try:
-        with urllib.request.urlopen("http://{}:{}/v1/models".format(HOST, int(port)), timeout=3) as r:
+        with urllib.request.urlopen(f"http://{HOST}:{int(port)}/v1/models", timeout=3) as r:
             return r.status == 200
     except (urllib.error.URLError, OSError, ValueError):
         return False
 
 
-def start(modele, port=DEFAULT_PORT, dossiers=None, attente_s=90, lancer=subprocess.Popen, repond_=responds, dormir=time.sleep):
+def start(
+    modele, port=DEFAULT_PORT, dossiers=None, attente_s=90, lancer=subprocess.Popen, repond_=responds, dormir=time.sleep
+):
     """Lance `coli serve` sur un dossier de modèle déjà préparé par Colibri (`coli setup` ou `coli import`), puis attend qu'il réponde. ValueError avec la fin du journal s'il s'arrête."""
     trouve = installed(dossiers)
     if not trouve:
         raise ValueError(_t("Colibri n'est pas installé : lance d'abord « lutin colibri install »."))
     if not Path(modele).is_dir():
-        raise ValueError(_t("Le dossier de modèle n'existe pas : {} (prépare-le avec « coli setup » ou « coli import » de Colibri).").format(modele))
+        raise ValueError(
+            _t(
+                "Le dossier de modèle n'existe pas : {} (prépare-le avec « coli setup » ou « coli import » de Colibri)."
+            ).format(modele)
+        )
     _, racine = trouve
     journal = folder_colibri(dossiers) / "colibri.log"
     journal.parent.mkdir(parents=True, exist_ok=True)
-    extra = {"creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0) | getattr(subprocess, "DETACHED_PROCESS", 0)} if sys.platform.startswith("win") else {"start_new_session": True}
+    extra = (
+        {
+            "creationflags": getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+            | getattr(subprocess, "DETACHED_PROCESS", 0)
+        }
+        if sys.platform.startswith("win")
+        else {"start_new_session": True}
+    )
     with open(journal, "wb") as sortie:
-        proc = lancer(command_server(racine, modele, port), cwd=str(racine), stdout=sortie, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, **extra)
+        proc = lancer(
+            command_server(racine, modele, port),
+            cwd=str(racine),
+            stdout=sortie,
+            stderr=subprocess.STDOUT,
+            stdin=subprocess.DEVNULL,
+            **extra,
+        )
     fin = time.time() + attente_s
     while time.time() < fin:
         if proc.poll() is not None:
@@ -191,6 +242,7 @@ def start(modele, port=DEFAULT_PORT, dossiers=None, attente_s=90, lancer=subproc
 def setup_home():
     """Où `coli setup` garde sa configuration (la même règle que Colibri : COLI_SETUP_HOME, sinon le dossier de données de l'utilisateur)."""
     import os
+
     explicite = os.environ.get("COLI_SETUP_HOME")
     if explicite:
         return Path(explicite).expanduser()
@@ -221,16 +273,44 @@ def catalogue(dossiers=None, lancer=subprocess.run):
     if not trouve:
         raise ValueError(_t("Colibri n'est pas installé : installe-le d'abord (Réglages > Moteur)."))
     try:
-        r = lancer([sys.executable, str(Path(trouve[1]) / "coli"), "setup", "--list", "--all", "--dir", str(folder_models(dossiers))], cwd=str(trouve[1]), capture_output=True, text=True, timeout=90, encoding="utf-8", errors="replace")
+        r = lancer(
+            [
+                sys.executable,
+                str(Path(trouve[1]) / "coli"),
+                "setup",
+                "--list",
+                "--all",
+                "--dir",
+                str(folder_models(dossiers)),
+            ],
+            cwd=str(trouve[1]),
+            capture_output=True,
+            text=True,
+            timeout=90,
+            encoding="utf-8",
+            errors="replace",
+        )
     except (OSError, subprocess.SubprocessError) as e:
         raise ValueError(_t("Colibri n'a pas pu lister ses modèles : {}").format(e)) from None
     modeles = []
     for ligne in (r.stdout or "").splitlines():
         m = RE_CATALOGUE_LINE.match(ligne)
         if m:
-            modeles.append({"id": m.group(1), "go": float(m.group(2)), "ok": not m.group(3).startswith("needs"), "statut": m.group(3), "raison": m.group(4).strip()})
+            modeles.append(
+                {
+                    "id": m.group(1),
+                    "go": float(m.group(2)),
+                    "ok": not m.group(3).startswith("needs"),
+                    "statut": m.group(3),
+                    "raison": m.group(4).strip(),
+                }
+            )
     if not modeles:
-        raise ValueError(_t("Colibri n'a rendu aucun modèle (version trop différente ?). Sa réponse : {}").format(((r.stdout or "") + (r.stderr or ""))[-300:]))
+        raise ValueError(
+            _t("Colibri n'a rendu aucun modèle (version trop différente ?). Sa réponse : {}").format(
+                ((r.stdout or "") + (r.stderr or ""))[-300:]
+            )
+        )
     return modeles
 
 
@@ -266,7 +346,9 @@ def installed_models(dossiers=None, modele=""):
         sortie.append({"nom": p.name, "chemin": str(p), "taille_go": _size_folder(p), "supprimable": True})
         vus.add(os.path.normcase(str(p)))
     if modele and Path(modele).is_dir() and os.path.normcase(str(Path(modele))) not in vus:
-        sortie.append({"nom": Path(modele).name, "chemin": str(modele), "taille_go": _size_folder(modele), "supprimable": False})
+        sortie.append(
+            {"nom": Path(modele).name, "chemin": str(modele), "taille_go": _size_folder(modele), "supprimable": False}
+        )
     return sortie
 
 
@@ -275,8 +357,19 @@ def remove_model(nom, dossiers=None):
     nom = str(nom or "")
     racine = folder_models(dossiers)
     cible = racine / nom
-    if not nom or nom in (".", "..") or "/" in nom or "\\" in nom or not cible.is_dir() or cible.parent.resolve() != racine.resolve():
-        raise ValueError(_t("Ce modèle n'est pas dans le dossier des modèles de Colibri : Lutin ne supprime que ce qu'il a téléchargé."))
+    if (
+        not nom
+        or nom in (".", "..")
+        or "/" in nom
+        or "\\" in nom
+        or not cible.is_dir()
+        or cible.parent.resolve() != racine.resolve()
+    ):
+        raise ValueError(
+            _t(
+                "Ce modèle n'est pas dans le dossier des modèles de Colibri : Lutin ne supprime que ce qu'il a téléchargé."
+            )
+        )
     shutil.rmtree(cible)
     return True
 
@@ -292,8 +385,32 @@ def prepare(ident, port=DEFAULT_PORT, dossiers=None, dire=print, lancer=subproce
     _, racine = installed(dossiers)
     dossier = folder_models(dossiers)
     dossier.mkdir(parents=True, exist_ok=True)
-    cmd = [sys.executable, str(Path(racine) / "coli"), "setup", "--model", ident, "--yes", "--no-browser", "--background", "--host", HOST, "--port", str(int(port)), "--dir", str(dossier)]
-    proc = lancer(cmd, cwd=str(racine), stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, text=True, encoding="utf-8", errors="replace")
+    cmd = [
+        sys.executable,
+        str(Path(racine) / "coli"),
+        "setup",
+        "--model",
+        ident,
+        "--yes",
+        "--no-browser",
+        "--background",
+        "--host",
+        HOST,
+        "--port",
+        str(int(port)),
+        "--dir",
+        str(dossier),
+    ]
+    proc = lancer(
+        cmd,
+        cwd=str(racine),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        stdin=subprocess.DEVNULL,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+    )
     fin = []
     try:
         for ligne in proc.stdout:
@@ -309,7 +426,9 @@ def prepare(ident, port=DEFAULT_PORT, dossiers=None, dire=print, lancer=subproce
         if proc.poll() is None:
             proc.kill()
     if code != 0 and not annule():
-        raise ValueError(_t("Colibri s'est arrêté (code {}). Fin de son message :\n{}").format(code, "\n".join(fin[-6:])))
+        raise ValueError(
+            _t("Colibri s'est arrêté (code {}). Fin de son message :\n{}").format(code, "\n".join(fin[-6:]))
+        )
     return True
 
 
@@ -318,5 +437,11 @@ def stop(port=DEFAULT_PORT, dossiers=None, lancer=subprocess.run):
     trouve = installed(dossiers)
     if not trouve:
         raise ValueError(_t("Colibri n'est pas installé : lance d'abord « lutin colibri install »."))
-    r = lancer([sys.executable, str(Path(trouve[1]) / "coli"), "stop", "--port", str(int(port))], cwd=str(trouve[1]), capture_output=True, text=True, timeout=60)
+    r = lancer(
+        [sys.executable, str(Path(trouve[1]) / "coli"), "stop", "--port", str(int(port))],
+        cwd=str(trouve[1]),
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
     return r.returncode == 0

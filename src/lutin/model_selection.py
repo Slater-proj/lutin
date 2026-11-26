@@ -4,16 +4,17 @@ Principe : pour chaque rôle, le modèle le mieux noté qui TIENT dans la mémoi
 paramètres actifs) peut garder une partie de ses experts en mémoire vive, si le moteur sait le faire : ce qui travaille à chaque mot (attention, poids
 partagés) et la conversation restent sur la carte, les experts qui n'y tiennent pas attendent en mémoire vive. On le signale (« partiel »).
 """
+
 from dataclasses import dataclass
 
 from .model_catalog import ROLES
 
 CTX_PLAFOND, CTX_PLANCHER = 32768, 8192
-COMFORT_CTX = 16384                       # en dessous, une conversation est « juste » (model_fit) : un modèle à experts préfère alors garder des experts en mémoire vive
-MARGIN_GB = 0.5                       # tampon de calcul d'Ollama
-SCORE_THRESHOLD = 5                       # en dessous, un modèle n'est pas proposé pour ce rôle
-SMALL_GB = 5.0                       # « Rapide » est coché par défaut seulement s'il pèse peu
-RAM_RESERVE_GB = 2.0                       # mémoire vive libre laissée au système et à Lutin quand des experts y attendent
+COMFORT_CTX = 16384  # en dessous, une conversation est « juste » (model_fit) : un modèle à experts préfère alors garder des experts en mémoire vive
+MARGIN_GB = 0.5  # tampon de calcul d'Ollama
+SCORE_THRESHOLD = 5  # en dessous, un modèle n'est pas proposé pour ce rôle
+SMALL_GB = 5.0  # « Rapide » est coché par défaut seulement s'il pèse peu
+RAM_RESERVE_GB = 2.0  # mémoire vive libre laissée au système et à Lutin quand des experts y attendent
 
 
 @dataclass
@@ -21,7 +22,7 @@ class Choice:
     modele: dict
     num_ctx: int
     memoire_go: float
-    tient: str                       # gpu | partiel | cpu
+    tient: str  # gpu | partiel | cpu
     role: str
 
     @property
@@ -62,7 +63,7 @@ def experts_split(modele, num_ctx, budget_go, ram_libre_go):
     if not part:
         return None
     besoin = required_memory_gb(modele, num_ctx)
-    socle = besoin - modele["go"] * part          # tout sauf les experts : il faut que ce soit sur la carte
+    socle = besoin - modele["go"] * part  # tout sauf les experts : il faut que ce soit sur la carte
     en_ram = max(0.0, besoin - budget_go)
     if socle > budget_go or en_ram > max(0.0, ram_libre_go - RAM_RESERVE_GB):
         return None
@@ -101,11 +102,13 @@ def _score(modele, role, tient, budget_go):
     note = modele["notes"].get(role, 0)
     s = note * 10
     taille = modele["go"]
-    s += -taille * 0.2 if role == "rapide" else taille * 0.1          # rapide : le plus léger à note égale ; les autres : le plus gros qui tient
+    s += (
+        -taille * 0.2 if role == "rapide" else taille * 0.1
+    )  # rapide : le plus léger à note égale ; les autres : le plus gros qui tient
     if tient == "partiel":
         s -= 15
     if role == "rapide" and modele["actifs_b"] < modele["params_b"] / 3:
-        s += 3                                                      # un modèle à experts répond vite
+        s += 3  # un modèle à experts répond vite
     return s
 
 
@@ -170,5 +173,11 @@ def list_models(profil, catalogue, avance=False, experts_en_ram=True):
         if m.get("avance") and not avance:
             continue
         place = best_context(m, budget, ram_libre, experts_en_ram=experts_en_ram and not cpu)
-        sortie.append({"modele": m, "tient": None if place is None else ("cpu" if cpu else place[2]), "memoire_go": None if place is None else round(place[1], 1)})
+        sortie.append(
+            {
+                "modele": m,
+                "tient": None if place is None else ("cpu" if cpu else place[2]),
+                "memoire_go": None if place is None else round(place[1], 1),
+            }
+        )
     return sorted(sortie, key=lambda x: (x["tient"] is None, -x["modele"]["go"]))

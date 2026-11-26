@@ -4,6 +4,7 @@ Chaque fonction renvoie une liste de « parties » (page, diapositive, feuille) 
 donc pas de bombe d'entités). Le PDF est lu au mieux : texte des pages (flux compressés, flux d'objets, table ToUnicode des polices) ; pas de scans (images), pas de PDF chiffré.
 `parties(chemin)` choisit selon l'extension et lève ErreurExtraction si le fichier est illisible ou trop gros.
 """
+
 import base64
 import html
 import re
@@ -36,7 +37,7 @@ def clean(text):
 # ----------------------------------------------------------------- formats zip
 def _zip(chemin):
     if Path(chemin).stat().st_size > MAX_SIZE:
-        raise ExtractionError(_t("Document trop gros ({} Mo au plus).").format(MAX_SIZE // 1024 ** 2))
+        raise ExtractionError(_t("Document trop gros ({} Mo au plus).").format(MAX_SIZE // 1024**2))
     try:
         z = zipfile.ZipFile(chemin)
     except (zipfile.BadZipFile, OSError) as e:
@@ -90,11 +91,16 @@ def odt(chemin):
 
 def pptx(chemin):
     z = _zip(chemin)
-    noms = sorted((n for n in z.namelist() if re.match(r"^ppt/slides/slide\d+\.xml$", n)), key=lambda n: int(re.search(r"(\d+)\.xml$", n).group(1)))
+    noms = sorted(
+        (n for n in z.namelist() if re.match(r"^ppt/slides/slide\d+\.xml$", n)),
+        key=lambda n: int(re.search(r"(\d+)\.xml$", n).group(1)),
+    )
     sortie = []
     for i, n in enumerate(noms, 1):
         xml = _read(z, n)
-        paragraphes = [_concat(m.group(1), "a:t").strip() for m in re.finditer(r"<a:p(?:\s[^>]*)?>(.*?)</a:p>", xml, re.S)]
+        paragraphes = [
+            _concat(m.group(1), "a:t").strip() for m in re.finditer(r"<a:p(?:\s[^>]*)?>(.*?)</a:p>", xml, re.S)
+        ]
         text = clean("\n".join(p for p in paragraphes if p))
         if text:
             sortie.append((_t("Diapositive {}").format(i), text))
@@ -103,9 +109,15 @@ def pptx(chemin):
 
 def xlsx(chemin):
     z = _zip(chemin)
-    partages = [_concat(m.group(1), "t") for m in re.finditer(r"<si(?:\s[^>]*)?>(.*?)</si>", _read(z, "xl/sharedStrings.xml"), re.S)]
+    partages = [
+        _concat(m.group(1), "t")
+        for m in re.finditer(r"<si(?:\s[^>]*)?>(.*?)</si>", _read(z, "xl/sharedStrings.xml"), re.S)
+    ]
     noms_feuilles = re.findall(r'<sheet [^>]*name="([^"]*)"', _read(z, "xl/workbook.xml"))
-    feuilles = sorted((n for n in z.namelist() if re.match(r"^xl/worksheets/sheet\d+\.xml$", n)), key=lambda n: int(re.search(r"(\d+)\.xml$", n).group(1)))
+    feuilles = sorted(
+        (n for n in z.namelist() if re.match(r"^xl/worksheets/sheet\d+\.xml$", n)),
+        key=lambda n: int(re.search(r"(\d+)\.xml$", n).group(1)),
+    )
     sortie = []
     for i, n in enumerate(feuilles):
         lignes = []
@@ -124,16 +136,23 @@ def xlsx(chemin):
                 lignes.append(" | ".join(cases))
         text = clean("\n".join(lignes))
         if text:
-            sortie.append((html.unescape(noms_feuilles[i]) if i < len(noms_feuilles) else _t("Feuille {}").format(i + 1), text))
+            sortie.append(
+                (html.unescape(noms_feuilles[i]) if i < len(noms_feuilles) else _t("Feuille {}").format(i + 1), text)
+            )
     return sortie
 
 
 def page_html(chemin):
     if Path(chemin).stat().st_size > MAX_SIZE:
-        raise ExtractionError(_t("Document trop gros ({} Mo au plus).").format(MAX_SIZE // 1024 ** 2))
+        raise ExtractionError(_t("Document trop gros ({} Mo au plus).").format(MAX_SIZE // 1024**2))
     brut = Path(chemin).read_bytes().decode("utf-8", "replace")
     brut = re.sub(r"<(script|style|noscript|svg)\b.*?</\1>", " ", brut, flags=re.S | re.I)
-    brut = re.sub(r"<(h[1-6])\b[^>]*>(.*?)</\1>", lambda m: "\n\n# " + re.sub(r"<[^>]+>", "", m.group(2)) + "\n\n", brut, flags=re.S | re.I)
+    brut = re.sub(
+        r"<(h[1-6])\b[^>]*>(.*?)</\1>",
+        lambda m: "\n\n# " + re.sub(r"<[^>]+>", "", m.group(2)) + "\n\n",
+        brut,
+        flags=re.S | re.I,
+    )
     brut = re.sub(r"</(p|div|li|tr|br|h\d)>|<br\s*/?>", "\n", brut, flags=re.I)
     return [("", clean(re.sub(r"<[^>]+>", " ", brut)))]
 
@@ -179,11 +198,11 @@ class Analysis:
 
     def sauter(self):
         while self.i < len(self.o):
-            c = self.o[self.i:self.i + 1]
+            c = self.o[self.i : self.i + 1]
             if c in self.ESPACES:
                 self.i += 1
             elif c == b"%":
-                while self.i < len(self.o) and self.o[self.i:self.i + 1] not in b"\r\n":
+                while self.i < len(self.o) and self.o[self.i : self.i + 1] not in b"\r\n":
                     self.i += 1
             else:
                 break
@@ -194,7 +213,7 @@ class Analysis:
         self.sauter()
         if self.i >= len(self.o):
             raise ExtractionError("fin inattendue")
-        c = self.o[self.i:self.i + 1]
+        c = self.o[self.i : self.i + 1]
         if c == b"/":
             return self.nom()
         if self.o.startswith(b"<<", self.i):
@@ -212,7 +231,7 @@ class Analysis:
             liste = []
             while True:
                 self.sauter()
-                if self.o[self.i:self.i + 1] == b"]":
+                if self.o[self.i : self.i + 1] == b"]":
                     self.i += 1
                     return liste
                 liste.append(self.valeur(profondeur + 1))
@@ -247,19 +266,28 @@ class Analysis:
         while self.i < len(self.o):
             c = self.o[self.i]
             self.i += 1
-            if c == 0x5C:                                              # barre oblique inverse
-                s = self.o[self.i:self.i + 1]
+            if c == 0x5C:  # barre oblique inverse
+                s = self.o[self.i : self.i + 1]
                 self.i += 1
                 if s in b"nrtbf":
                     sortie.append({b"n": 10, b"r": 13, b"t": 9, b"b": 8, b"f": 12}[s])
                 elif s in b"01234567":
                     k = s
-                    while len(k) < 3 and self.o[self.i:self.i + 1] in (b"0", b"1", b"2", b"3", b"4", b"5", b"6", b"7"):
-                        k += self.o[self.i:self.i + 1]
+                    while len(k) < 3 and self.o[self.i : self.i + 1] in (
+                        b"0",
+                        b"1",
+                        b"2",
+                        b"3",
+                        b"4",
+                        b"5",
+                        b"6",
+                        b"7",
+                    ):
+                        k += self.o[self.i : self.i + 1]
                         self.i += 1
                     sortie.append(int(k, 8) & 255)
                 elif s in (b"\r", b"\n"):
-                    if s == b"\r" and self.o[self.i:self.i + 1] == b"\n":
+                    if s == b"\r" and self.o[self.i : self.i + 1] == b"\n":
                         self.i += 1
                 else:
                     sortie += s
@@ -277,7 +305,7 @@ class Analysis:
 
     def hexa(self):
         fin = self.o.index(b">", self.i)
-        h = re.sub(rb"[^0-9A-Fa-f]", b"", self.o[self.i + 1:fin])
+        h = re.sub(rb"[^0-9A-Fa-f]", b"", self.o[self.i + 1 : fin])
         self.i = fin + 1
         if len(h) % 2:
             h += b"0"
@@ -299,12 +327,12 @@ def _pdf_objects(donnees):
             apres = morceau.find(b"stream", a.i)
             if isinstance(valeur, dict) and apres >= 0 and apres - a.i < 20:
                 debut_flux = apres + 6
-                if morceau[debut_flux:debut_flux + 2] == b"\r\n":
+                if morceau[debut_flux : debut_flux + 2] == b"\r\n":
                     debut_flux += 2
-                elif morceau[debut_flux:debut_flux + 1] in (b"\n", b"\r"):
+                elif morceau[debut_flux : debut_flux + 1] in (b"\n", b"\r"):
                     debut_flux += 1
                 fin_flux = morceau.rfind(b"endstream")
-                brut = morceau[debut_flux:fin_flux if fin_flux >= debut_flux else len(morceau)]
+                brut = morceau[debut_flux : fin_flux if fin_flux >= debut_flux else len(morceau)]
                 flux = _decode_stream(valeur, brut.rstrip(b"\r\n") if "/FlateDecode" not in _filters(valeur) else brut)
                 if flux is not None:
                     total += len(flux)
@@ -313,13 +341,16 @@ def _pdf_objects(donnees):
             objets[num] = (valeur, flux)
         except Suspect:
             raise
-        except (ValueError, IndexError):          # ErreurExtraction est une ValueError : un objet illisible est sauté, pas le document
+        except (
+            ValueError,
+            IndexError,
+        ):  # ErreurExtraction est une ValueError : un objet illisible est sauté, pas le document
             continue
-    for num, (valeur, flux) in list(objets.items()):                      # flux d'objets : on y range d'autres objets
+    for num, (valeur, flux) in list(objets.items()):  # flux d'objets : on y range d'autres objets
         if isinstance(valeur, dict) and valeur.get("/Type") == "/ObjStm" and flux:
             try:
                 n, premier = int(valeur.get("/N", 0)), int(valeur.get("/First", 0))
-                paires = [int(x) for x in re.findall(rb"\d+", flux[:premier])][:2 * n]
+                paires = [int(x) for x in re.findall(rb"\d+", flux[:premier])][: 2 * n]
                 for j in range(0, len(paires) - 1, 2):
                     debut = premier + paires[j + 1]
                     fin_o = premier + paires[j + 3] if j + 3 < len(paires) else len(flux)
@@ -349,6 +380,7 @@ def _cmap(flux):
             return bytes.fromhex(h if len(h) % 2 == 0 else "0" + h).decode("utf-16-be", "replace")
         except ValueError:
             return ""
+
     for bloc in re.findall(r"beginbfchar(.*?)endbfchar", text, re.S):
         for src, dst in re.findall(r"<([0-9A-Fa-f]+)>\s*<([0-9A-Fa-f]+)>", bloc):
             table[int(src, 16)] = u(dst)
@@ -385,9 +417,11 @@ class Font:
     def decoder(self, octets):
         if self.connue:
             n = self.longueur
-            return "".join(self.table.get(int.from_bytes(octets[i:i + n], "big"), "") for i in range(0, len(octets) - n + 1, n))
+            return "".join(
+                self.table.get(int.from_bytes(octets[i : i + n], "big"), "") for i in range(0, len(octets) - n + 1, n)
+            )
         if self.longueur == 2:
-            return ""                                             # police à codes sur 2 octets sans table : illisible, on ne produit pas de bruit
+            return ""  # police à codes sur 2 octets sans table : illisible, on ne produit pas de bruit
         return octets.decode("cp1252", "replace")
 
 
@@ -403,12 +437,13 @@ def _content_text(flux, polices):
     def ligne():
         if sortie and not sortie[-1].endswith("\n"):
             sortie.append("\n")
+
     n = len(flux)
     while a.i < n:
         a.sauter()
         if a.i >= n:
             break
-        c = flux[a.i:a.i + 1]
+        c = flux[a.i : a.i + 1]
         try:
             if c in (b"/", b"(", b"[", b"<"):
                 pile.append(a.valeur())
@@ -425,7 +460,7 @@ def _content_text(flux, polices):
             except ValueError:
                 pass
             op = mot.decode("latin-1")
-            if op == "BI":                                         # image en ligne : on saute jusqu'à EI
+            if op == "BI":  # image en ligne : on saute jusqu'à EI
                 fin = re.compile(rb"\sEI(?=\s|$)").search(flux, a.i)
                 a.i = fin.end() if fin else n
             elif op == "Tf" and len(pile) >= 2:
@@ -459,7 +494,7 @@ def _content_text(flux, polices):
 
 def pdf(chemin):
     if Path(chemin).stat().st_size > MAX_SIZE:
-        raise ExtractionError(_t("Document trop gros ({} Mo au plus).").format(MAX_SIZE // 1024 ** 2))
+        raise ExtractionError(_t("Document trop gros ({} Mo au plus).").format(MAX_SIZE // 1024**2))
     donnees = Path(chemin).read_bytes()
     if not donnees.startswith(b"%PDF") and b"%PDF" not in donnees[:1024]:
         raise ExtractionError(_t("Ce n'est pas un PDF lisible."))
@@ -479,11 +514,16 @@ def pdf(chemin):
                 descendre(k, res, profondeur + 1)
         else:
             pages.append((d, res))
+
     racine = next((v for v, _ in objets.values() if isinstance(v, dict) and v.get("/Type") == "/Catalog"), None)
     if racine:
         descendre(racine.get("/Pages"), None)
     if not pages:
-        pages = [(v, v.get("/Resources")) for num, (v, _) in sorted(objets.items()) if isinstance(v, dict) and v.get("/Type") == "/Page"]
+        pages = [
+            (v, v.get("/Resources"))
+            for num, (v, _) in sorted(objets.items())
+            if isinstance(v, dict) and v.get("/Type") == "/Page"
+        ]
     sortie = []
     for numero, (page, ressources) in enumerate(pages, 1):
         res = _resolve(objets, ressources) or {}
@@ -501,7 +541,17 @@ def pdf(chemin):
 def parts(chemin):
     """[(titre de la partie, texte)] d'un document ; ErreurExtraction s'il est illisible."""
     ext = Path(chemin).suffix.lower()
-    fonctions = {".pdf": pdf, ".docx": docx, ".odt": odt, ".ods": odt, ".odp": odt, ".pptx": pptx, ".xlsx": xlsx, ".html": page_html, ".htm": page_html}
+    fonctions = {
+        ".pdf": pdf,
+        ".docx": docx,
+        ".odt": odt,
+        ".ods": odt,
+        ".odp": odt,
+        ".pptx": pptx,
+        ".xlsx": xlsx,
+        ".html": page_html,
+        ".htm": page_html,
+    }
     if ext not in fonctions:
         raise ExtractionError(_t("Format non géré : {}").format(ext))
     try:
@@ -514,4 +564,4 @@ def parts(chemin):
 
 def extract_text(chemin):
     """Tout le texte d'un document, parties séparées par leur titre en Markdown."""
-    return "\n\n".join(("## {}\n\n".format(titre) if titre else "") + corps for titre, corps in parts(chemin))
+    return "\n\n".join((f"## {titre}\n\n" if titre else "") + corps for titre, corps in parts(chemin))

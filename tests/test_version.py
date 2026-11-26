@@ -1,4 +1,5 @@
 """La version affichée est celle du code installé, même quand une mise à jour a laissé les métadonnées d'une ancienne version à côté des nouvelles."""
+
 import sys
 import tempfile
 import unittest
@@ -11,9 +12,9 @@ import lutin
 def faux_dossier_de_paquets(versions):
     tmp = tempfile.mkdtemp(prefix="lutin-version-")
     for v in versions:
-        d = Path(tmp) / "lutin-{}.dist-info".format(v)
+        d = Path(tmp) / f"lutin-{v}.dist-info"
         d.mkdir()
-        (d / "METADATA").write_text("Metadata-Version: 2.1\nName: lutin\nVersion: {}\n".format(v), encoding="utf-8")
+        (d / "METADATA").write_text(f"Metadata-Version: 2.1\nName: lutin\nVersion: {v}\n", encoding="utf-8")
     return tmp
 
 
@@ -25,7 +26,11 @@ class VersionInstallee(unittest.TestCase):
 
     def test_la_plus_haute_gagne_quelle_que_soit_l_ordre_des_dossiers(self):
         self.avec(["98.4.1", "98.5.1", "98.5.0"])
-        self.assertEqual(lutin.installed_version(), "98.5.1", "l'ancienne 98.4.1 vient en premier dans l'ordre alphabétique : ce n'est pas elle qu'on affiche")
+        self.assertEqual(
+            lutin.installed_version(),
+            "98.5.1",
+            "l'ancienne 98.4.1 vient en premier dans l'ordre alphabétique : ce n'est pas elle qu'on affiche",
+        )
 
     def test_les_nombres_sont_compares_comme_des_nombres(self):
         self.avec(["98.9.0", "98.10.0"])

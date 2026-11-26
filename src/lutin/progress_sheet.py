@@ -9,27 +9,106 @@ Règles de solidité :
 - elle est BORNÉE (nombre de lignes par section, longueur des lignes, part de la fenêtre de contexte) : elle ne peut pas grossir sans fin ni ralentir chaque réponse ; la part prise est mesurée et affichée ;
 - le modèle peut la mettre à jour (outil « suivi »), mais elle se remplit aussi toute seule (dernières demandes, fichiers touchés) : un petit modèle qui oublie l'outil ne la laisse pas vide ;
 - elle est ajoutée AVANT la dernière question et non dans le message système : le début de la conversation reste identique d'une réponse à l'autre, donc Ollama le garde en cache et la relit plus vite."""
+
 import re
 import unicodedata
 
 from . import core as _m
 from .i18n import t as _t
 
-SECTIONS = (("objectif", "Objectif"), ("decisions", "Décisions"), ("plan", "Plan"), ("etape", "Étape en cours"), ("fait", "Fait"),
-            ("ouvert", "Questions ouvertes"), ("fichiers", "Fichiers touchés"), ("demandes", "Dernières demandes"))
+SECTIONS = (
+    ("objectif", "Objectif"),
+    ("decisions", "Décisions"),
+    ("plan", "Plan"),
+    ("etape", "Étape en cours"),
+    ("fait", "Fait"),
+    ("ouvert", "Questions ouvertes"),
+    ("fichiers", "Fichiers touchés"),
+    ("demandes", "Dernières demandes"),
+)
 KEYS = tuple(c for c, _ in SECTIONS)
 TITLES = dict(SECTIONS)
-MAX_LINES = {"objectif": 3, "decisions": 25, "plan": 20, "etape": 3, "fait": 15, "ouvert": 10, "fichiers": 30, "demandes": 6}
+MAX_LINES = {
+    "objectif": 3,
+    "decisions": 25,
+    "plan": 20,
+    "etape": 3,
+    "fait": 15,
+    "ouvert": 10,
+    "fichiers": 30,
+    "demandes": 6,
+}
 MAX_LINE = 240
-KEPT_FIRST_DECISIONS = 5              # au-delà du plafond, les 5 premières décisions restent, avec les plus récentes
-RENDER_ORDER = ("objectif", "etape", "ouvert", "decisions", "plan", "fait", "fichiers", "demandes")          # pour le modèle : l'essentiel d'abord, une coupe n'enlève que la fin
-MAX_SHARE = 0.10                      # part de la fenêtre de contexte que la fiche peut prendre (au-delà, elle est raccourcie)
-SHARE_WARNING = 0.07                # au-delà, la page avertit
+KEPT_FIRST_DECISIONS = 5  # au-delà du plafond, les 5 premières décisions restent, avec les plus récentes
+RENDER_ORDER = (
+    "objectif",
+    "etape",
+    "ouvert",
+    "decisions",
+    "plan",
+    "fait",
+    "fichiers",
+    "demandes",
+)  # pour le modèle : l'essentiel d'abord, une coupe n'enlève que la fin
+MAX_SHARE = 0.10  # part de la fenêtre de contexte que la fiche peut prendre (au-delà, elle est raccourcie)
+SHARE_WARNING = 0.07  # au-delà, la page avertit
 CHARS_PER_TOKEN = 3
 RE_ID = re.compile(r"^[A-Za-z0-9_-]{4,64}$")
-CONFIRMATION_WORDS = {"oui", "ok", "okay", "yes", "go", "daccord", "dac", "ouais", "parfait", "valide", "valider", "lance", "lancez", "continue", "continuez", "allez", "vasy", "fais", "faisle", "fonce",
-                     "cestbon", "onyva", "action", "proceed", "confirm", "confirme", "execute", "executez", "vas", "y", "on", "passe", "a", "laction", "le", "c", "est", "bon", "d", "accord", "do", "it",
-                     "cest", "daccord", "ahead", "please", "svp", "stp", "merci", "super", "nickel", "bien", "sur", "carrement"}
+CONFIRMATION_WORDS = {
+    "oui",
+    "ok",
+    "okay",
+    "yes",
+    "go",
+    "daccord",
+    "dac",
+    "ouais",
+    "parfait",
+    "valide",
+    "valider",
+    "lance",
+    "lancez",
+    "continue",
+    "continuez",
+    "allez",
+    "vasy",
+    "fais",
+    "faisle",
+    "fonce",
+    "cestbon",
+    "onyva",
+    "action",
+    "proceed",
+    "confirm",
+    "confirme",
+    "execute",
+    "executez",
+    "vas",
+    "y",
+    "on",
+    "passe",
+    "a",
+    "laction",
+    "le",
+    "c",
+    "est",
+    "bon",
+    "d",
+    "accord",
+    "do",
+    "it",
+    "cest",
+    "ahead",
+    "please",
+    "svp",
+    "stp",
+    "merci",
+    "super",
+    "nickel",
+    "bien",
+    "sur",
+    "carrement",
+}
 _cache = {}
 
 
@@ -50,9 +129,31 @@ def clean_line(texte):
 def normalize_section(nom):
     base = unicodedata.normalize("NFKD", str(nom or "").lower()).encode("ascii", "ignore").decode()
     base = re.sub(r"[^a-z]", "", base)
-    alias = {"objectif": "objectif", "but": "objectif", "decision": "decisions", "decisions": "decisions", "plan": "plan", "etape": "etape", "etapeencours": "etape", "encours": "etape",
-             "fait": "fait", "faits": "fait", "fini": "fait", "termine": "fait", "ouvert": "ouvert", "ouverts": "ouvert", "questions": "ouvert", "questionsouvertes": "ouvert", "question": "ouvert",
-             "fichier": "fichiers", "fichiers": "fichiers", "fichierstouches": "fichiers", "demande": "demandes", "demandes": "demandes", "dernieresdemandes": "demandes"}
+    alias = {
+        "objectif": "objectif",
+        "but": "objectif",
+        "decision": "decisions",
+        "decisions": "decisions",
+        "plan": "plan",
+        "etape": "etape",
+        "etapeencours": "etape",
+        "encours": "etape",
+        "fait": "fait",
+        "faits": "fait",
+        "fini": "fait",
+        "termine": "fait",
+        "ouvert": "ouvert",
+        "ouverts": "ouvert",
+        "questions": "ouvert",
+        "questionsouvertes": "ouvert",
+        "question": "ouvert",
+        "fichier": "fichiers",
+        "fichiers": "fichiers",
+        "fichierstouches": "fichiers",
+        "demande": "demandes",
+        "demandes": "demandes",
+        "dernieresdemandes": "demandes",
+    }
     cle = alias.get(base)
     if not cle:
         raise _m.ToolError(_t("Section inconnue : « {} ». Sections : {}.").format(nom, ", ".join(KEYS)))
@@ -74,13 +175,15 @@ def clamp(sections):
                 vues.add(ligne.lower())
                 lignes.append(ligne)
         if cle == "decisions" and len(lignes) > MAX_LINES[cle]:
-            lignes = lignes[:KEPT_FIRST_DECISIONS] + lignes[len(lignes) - (MAX_LINES[cle] - KEPT_FIRST_DECISIONS):]          # les premières décisions fondent le projet : gardées
-        sortie[cle] = lignes[-MAX_LINES[cle]:]
+            lignes = (
+                lignes[:KEPT_FIRST_DECISIONS] + lignes[len(lignes) - (MAX_LINES[cle] - KEPT_FIRST_DECISIONS) :]
+            )  # les premières décisions fondent le projet : gardées
+        sortie[cle] = lignes[-MAX_LINES[cle] :]
     return sortie
 
 
 def serialize(ident, sections):
-    morceaux = ["# " + _t("Fiche de suivi"), "<!-- lutin-suivi conversation={} -->".format(ident), ""]
+    morceaux = ["# " + _t("Fiche de suivi"), f"<!-- lutin-suivi conversation={ident} -->", ""]
     for cle, titre in SECTIONS:
         if sections.get(cle):
             morceaux.append("## " + titre)
@@ -200,14 +303,23 @@ def render(sections, budget):
         morceaux = []
         for cle in RENDER_ORDER:
             if sections.get(cle):
-                morceaux.append("{} :\n".format(TITLES[cle]) + "\n".join("- " + ligne for ligne in sections[cle]))
+                morceaux.append(f"{TITLES[cle]} :\n" + "\n".join("- " + ligne for ligne in sections[cle]))
         return "\n".join(morceaux)
-    for cle, garder in (("demandes", 0), ("fichiers", 0), ("fait", 2), ("plan", 1), ("decisions", 2), ("fait", 0), ("ouvert", 1)):
+
+    for cle, garder in (
+        ("demandes", 0),
+        ("fichiers", 0),
+        ("fait", 2),
+        ("plan", 1),
+        ("decisions", 2),
+        ("fait", 0),
+        ("ouvert", 1),
+    ):
         while len(texte()) > budget and len(sections.get(cle) or []) > garder:
             if cle == "plan":
-                sections[cle].pop()                               # la fin du plan : les étapes les plus lointaines
+                sections[cle].pop()  # la fin du plan : les étapes les plus lointaines
             elif cle == "decisions":
-                sections[cle].pop(1)                              # celles du milieu : la première et les plus récentes restent
+                sections[cle].pop(1)  # celles du milieu : la première et les plus récentes restent
             else:
                 sections[cle].pop(0)
     return texte()[:budget]
@@ -230,7 +342,14 @@ def text_for_model(ident, num_ctx):
     t = render(read(ident), character_budget(num_ctx))
     if not t:
         return ""
-    return "[Fiche de suivi] " + _t("Tenue à jour pour cette conversation : fie-toi à elle pour savoir où on en est. Elle fait foi sur l'objectif, les décisions et l'étape en cours.") + "\n" + t
+    return (
+        "[Fiche de suivi] "
+        + _t(
+            "Tenue à jour pour cette conversation : fie-toi à elle pour savoir où on en est. Elle fait foi sur l'objectif, les décisions et l'étape en cours."
+        )
+        + "\n"
+        + t
+    )
 
 
 def measure(ident, num_ctx):
@@ -239,11 +358,19 @@ def measure(ident, num_ctx):
     lignes = sum(len(v) for v in sections.values())
     if not lignes:
         return {"lignes": 0, "jetons": 0, "part": 0.0, "niveau": "vide", "avertissement": ""}
-    jetons = len(render(sections, 10 ** 9)) // CHARS_PER_TOKEN
+    jetons = len(render(sections, 10**9)) // CHARS_PER_TOKEN
     part = round(jetons / max(1, num_ctx), 3)
     plafond = max_share()
-    niveau = "attention" if part >= plafond * SHARE_WARNING / MAX_SHARE else "ok"          # l'avertissement vient aux sept dixièmes du plafond
-    avert = _t("La fiche prend {} % de la fenêtre de contexte : elle ralentit chaque réponse et laisse moins de place à la conversation. Elle est raccourcie automatiquement au-delà de {} %.").format(round(part * 100), round(plafond * 100)) if niveau == "attention" else ""
+    niveau = (
+        "attention" if part >= plafond * SHARE_WARNING / MAX_SHARE else "ok"
+    )  # l'avertissement vient aux sept dixièmes du plafond
+    avert = (
+        _t(
+            "La fiche prend {} % de la fenêtre de contexte : elle ralentit chaque réponse et laisse moins de place à la conversation. Elle est raccourcie automatiquement au-delà de {} %."
+        ).format(round(part * 100), round(plafond * 100))
+        if niveau == "attention"
+        else ""
+    )
     return {"lignes": lignes, "jetons": jetons, "part": part, "niveau": niveau, "avertissement": avert}
 
 
@@ -259,7 +386,8 @@ def is_confirmation(texte):
 RE_STATE_QUESTION = re.compile(
     r"\bou en (est|sont|sommes|etait|etions)\b|\bon en est ou\b|\bou on en est\b|\bfai(s|re|t) (le|un) point\b|\bpoint (sur|d etape)\b"
     r"|\b(etat|point) (d avancement|du travail|du projet|des travaux)\b|\brecap\w*|\bresume (moi )?(ce qu|ou)\b|\b(que|qu est ce qui) reste\b"
-    r"|\breste (t il )?a faire\b|\bwhere (are|do) we( stand| at)?\b|\bwhat (is|s) left\b|\bwhat remains\b|\bstatus update\b|\bprogress so far\b")
+    r"|\breste (t il )?a faire\b|\bwhere (are|do) we( stand| at)?\b|\bwhat (is|s) left\b|\bwhat remains\b|\bstatus update\b|\bprogress so far\b"
+)
 STATE_QUESTION_MAX_WORDS = 14
 
 
@@ -284,10 +412,23 @@ def execution_directive(conv, texte, ident):
         except ValueError:
             etape = []
         cible = etape[0] if etape else ""
-    derniere = next((str(m.get("content") or "") for m in reversed(conv.get("messages") or []) if m.get("role") == "assistant" and m.get("content")), "")
-    propose = "?" in derniere[-300:]                                       # ton dernier message se terminait par une proposition ou une question : c'est elle que « oui » valide
+    derniere = next(
+        (
+            str(m.get("content") or "")
+            for m in reversed(conv.get("messages") or [])
+            if m.get("role") == "assistant" and m.get("content")
+        ),
+        "",
+    )
+    propose = (
+        "?" in derniere[-300:]
+    )  # ton dernier message se terminait par une proposition ou une question : c'est elle que « oui » valide
     if not cible and not propose:
         return ""
     if not cible:
-        return _t("L'utilisateur vient de VALIDER. Exécute maintenant, avec tes outils, ce que tu viens de lui proposer dans ton dernier message. Ne refais pas le plan, ne redemande pas de confirmation ; fais l'action, dis ce qui est fait.")
-    return _t("L'utilisateur vient de VALIDER. Exécute maintenant, avec tes outils, ce que tu viens de lui proposer dans ton dernier message. Étape en cours de la fiche, pour mémoire (elle peut être déjà faite : dans ce cas ne le répète pas, vérifie en une action puis passe à la suite) : « {} ». Ne refais pas le plan, ne redemande pas de confirmation ; fais l'action, dis ce qui est fait.").format(cible)
+        return _t(
+            "L'utilisateur vient de VALIDER. Exécute maintenant, avec tes outils, ce que tu viens de lui proposer dans ton dernier message. Ne refais pas le plan, ne redemande pas de confirmation ; fais l'action, dis ce qui est fait."
+        )
+    return _t(
+        "L'utilisateur vient de VALIDER. Exécute maintenant, avec tes outils, ce que tu viens de lui proposer dans ton dernier message. Étape en cours de la fiche, pour mémoire (elle peut être déjà faite : dans ce cas ne le répète pas, vérifie en une action puis passe à la suite) : « {} ». Ne refais pas le plan, ne redemande pas de confirmation ; fais l'action, dis ce qui est fait."
+    ).format(cible)

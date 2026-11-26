@@ -3,6 +3,7 @@
 La liste est dans config.json (`emplacements.travaux`) ; `emplacements.travail` reste le dossier principal choisi à l'installation.
 Règles de prudence : un dossier doit exister, ne pas être la racine d'un disque, ni contenir ou être dans les dossiers de Lutin lui-même.
 """
+
 import os
 import re
 import shutil
@@ -19,10 +20,15 @@ class WorkError(ValueError):
 
 
 def _id_from(nom, deja):
-    base = re.sub(r"[^a-z0-9]+", "-", unicodedata.normalize("NFKD", nom).encode("ascii", "ignore").decode().lower()).strip("-") or "dossier"
+    base = (
+        re.sub(r"[^a-z0-9]+", "-", unicodedata.normalize("NFKD", nom).encode("ascii", "ignore").decode().lower()).strip(
+            "-"
+        )
+        or "dossier"
+    )
     ident, n = base, 2
     while ident in deja:
-        ident, n = "{}-{}".format(base, n), n + 1
+        ident, n = f"{base}-{n}", n + 1
     return ident
 
 
@@ -36,7 +42,13 @@ def entries(cfg):
         chemins.add(key(principal))
     for t in em.get("travaux", []):
         if isinstance(t, dict) and t.get("chemin") and key(t["chemin"]) not in chemins and t.get("id") != MAIN:
-            sortie.append({"id": str(t.get("id") or _id_from(t.get("nom", ""), {x["id"] for x in sortie})), "nom": str(t.get("nom") or Path(t["chemin"]).name), "chemin": t["chemin"]})
+            sortie.append(
+                {
+                    "id": str(t.get("id") or _id_from(t.get("nom", ""), {x["id"] for x in sortie})),
+                    "nom": str(t.get("nom") or Path(t["chemin"]).name),
+                    "chemin": t["chemin"],
+                }
+            )
             chemins.add(key(t["chemin"]))
     return sortie
 
@@ -59,7 +71,7 @@ def by_id(cfg, ident):
     return next((t for t in entries(cfg) if t["id"] == ident), None)
 
 
-DISK_TIMEOUT_S = 10          # un partage réseau éteint peut faire attendre Windows une minute : on rend la main avant
+DISK_TIMEOUT_S = 10  # un partage réseau éteint peut faire attendre Windows une minute : on rend la main avant
 
 
 def is_network(chemin):
@@ -76,6 +88,7 @@ def with_timeout(fonction, delai=DISK_TIMEOUT_S):
             sortie.append((True, fonction()))
         except Exception as e:  # noqa: BLE001
             sortie.append((False, e))
+
     fil = threading.Thread(target=travail, daemon=True, name="acces-disque")
     fil.start()
     fil.join(delai)
@@ -86,20 +99,28 @@ def diagnostic(p):
     """Pourquoi ce dossier n'est pas utilisable, en une phrase qui dit quoi faire ; None s'il l'est (existe, est un dossier, se lit)."""
     fini, valeur = with_timeout(lambda: (p.exists(), p.is_dir(), os.access(str(p), os.R_OK | os.X_OK)))
     if fini is None:
-        return _t("Le dossier « {} » ne répond pas (plus de {} s) : un partage réseau éteint, un disque déconnecté ?").format(p, DISK_TIMEOUT_S)
+        return _t(
+            "Le dossier « {} » ne répond pas (plus de {} s) : un partage réseau éteint, un disque déconnecté ?"
+        ).format(p, DISK_TIMEOUT_S)
     if not fini:
         if isinstance(valeur, PermissionError):
-            return _t("Accès refusé à « {} » : Lutin tourne avec ton compte Windows, qui n'a pas le droit d'y entrer.").format(p)
+            return _t(
+                "Accès refusé à « {} » : Lutin tourne avec ton compte Windows, qui n'a pas le droit d'y entrer."
+            ).format(p)
         return _t("Dossier illisible « {} » : {}").format(p, valeur)
     existe, est_dossier, lisible = valeur
     if not existe:
         if is_network(p):
-            return _t("Le dossier réseau « {} » est introuvable ou inaccessible depuis cet ordinateur. Vérifie que le partage répond (ouvre-le dans l'Explorateur avec le même compte Windows, ou connecte les identifiants du partage), puis réessaie.").format(p)
+            return _t(
+                "Le dossier réseau « {} » est introuvable ou inaccessible depuis cet ordinateur. Vérifie que le partage répond (ouvre-le dans l'Explorateur avec le même compte Windows, ou connecte les identifiants du partage), puis réessaie."
+            ).format(p)
         return _t("Ce dossier n'existe pas : {}").format(p)
     if not est_dossier:
         return _t("« {} » est un fichier, pas un dossier.").format(p)
     if not lisible:
-        return _t("Accès refusé à « {} » : Lutin tourne avec ton compte Windows, qui n'a pas le droit d'y entrer.").format(p)
+        return _t(
+            "Accès refusé à « {} » : Lutin tourne avec ton compte Windows, qui n'a pas le droit d'y entrer."
+        ).format(p)
     return None
 
 
@@ -123,7 +144,11 @@ def check_path(chemin, interdits=()):
     p = Path(texte).expanduser()
     fini, valeur = with_timeout(p.resolve)
     if fini is None:
-        raise WorkError(_t("Le dossier « {} » ne répond pas (plus de {} s) : un partage réseau éteint, un disque déconnecté ?").format(texte, DISK_TIMEOUT_S))
+        raise WorkError(
+            _t(
+                "Le dossier « {} » ne répond pas (plus de {} s) : un partage réseau éteint, un disque déconnecté ?"
+            ).format(texte, DISK_TIMEOUT_S)
+        )
     p = valeur if fini else p
     raison = diagnostic(p)
     if raison:
@@ -132,7 +157,9 @@ def check_path(chemin, interdits=()):
         raise WorkError(_t("Un disque entier n'est pas un dossier de travail : choisis un dossier précis."))
     conflit = in_conflict(p, interdits)
     if conflit:
-        raise WorkError(_t("Ce dossier contient ou est dans les dossiers de Lutin ({}) : choisis-en un autre.").format(conflit))
+        raise WorkError(
+            _t("Ce dossier contient ou est dans les dossiers de Lutin ({}) : choisis-en un autre.").format(conflit)
+        )
     return p
 
 
@@ -212,18 +239,24 @@ def move(cfg, ident, nouveau_parent, nom="", interdits=()):
     if source in destination.parents:
         raise WorkError(_t("On ne peut pas déplacer un dossier dans lui-même."))
     if destination.exists():
-        raise WorkError(_t("« {} » existe déjà à cet endroit : choisis un autre nom ou un autre endroit.").format(destination))
+        raise WorkError(
+            _t("« {} » existe déjà à cet endroit : choisis un autre nom ou un autre endroit.").format(destination)
+        )
     conflit = in_conflict(destination, interdits)
     if conflit:
-        raise WorkError(_t("Ce dossier contient ou est dans les dossiers de Lutin ({}) : choisis-en un autre.").format(conflit))
+        raise WorkError(
+            _t("Ce dossier contient ou est dans les dossiers de Lutin ({}) : choisis-en un autre.").format(conflit)
+        )
     restes = []
     try:
-        os.rename(str(source), str(destination))                 # même disque : instantané
+        os.rename(str(source), str(destination))  # même disque : instantané
     except OSError:
         try:
             shutil.copytree(str(source), str(destination), symlinks=True)
         except (OSError, shutil.Error) as e:
-            shutil.rmtree(str(destination), ignore_errors=True)  # copie partielle : on ne la laisse pas, l'original n'a pas bougé
+            shutil.rmtree(
+                str(destination), ignore_errors=True
+            )  # copie partielle : on ne la laisse pas, l'original n'a pas bougé
             raise WorkError(_t("Déplacement impossible, rien n'a changé : {}").format(e))
         shutil.rmtree(str(source), onerror=lambda fonction, chemin, info: restes.append(str(chemin)))
         if source.exists() and not restes:

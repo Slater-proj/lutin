@@ -6,6 +6,7 @@
   l'extinction a 30 secondes de délai et se laisse annuler ; tout est journalisé des deux côtés.
 - **Démarrage automatique** : la clé « Run » de la session de l'utilisateur sous Windows (une tâche planifiée « à l'ouverture de session » exige les droits d'administrateur) (pas un service : un service tourne dans la session 0, sans accès à la carte graphique ni au bureau), une unité systemd
   utilisateur sous Linux. Une machine qui doit démarrer SANS personne devant doit ouvrir sa session toute seule (auto-connexion Windows) : c'est une limite, dite à l'utilisateur."""
+
 import os
 import re
 import shlex
@@ -20,14 +21,24 @@ from .i18n import t as _t
 
 RE_MAC = re.compile(r"^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$")
 SHUTDOWN_DELAY_S = 30
-WAKE_WAIT_S = 300          # cinq minutes : au-delà, le réveil n'a pas abouti — l'état revient à « pas démarrée » avec la raison, au lieu de rester bloqué sur « réveil envoyé »
-REASONS_THRESHOLD_S = 120          # après deux minutes sans réponse, on liste ce qui bloque d'habitude
-PROBE_PORTS = (445, 135, 139, 3389, 22, 80, 443, 5985)          # un système allumé accepte ou REFUSE une connexion sur l'un d'eux (un port fermé répond « refusé ») : c'est la preuve qu'il est là
+WAKE_WAIT_S = 300  # cinq minutes : au-delà, le réveil n'a pas abouti — l'état revient à « pas démarrée » avec la raison, au lieu de rester bloqué sur « réveil envoyé »
+REASONS_THRESHOLD_S = 120  # après deux minutes sans réponse, on liste ce qui bloque d'habitude
+PROBE_PORTS = (
+    445,
+    135,
+    139,
+    3389,
+    22,
+    80,
+    443,
+    5985,
+)  # un système allumé accepte ou REFUSE une connexion sur l'un d'eux (un port fermé répond « refusé ») : c'est la preuve qu'il est là
 TASK_NAME = "Lutin"
 UNIT_NAME = "lutin.service"
 
 
 # --------------------------------------------------------------------------- réveil
+
 
 def magic_packet(mac):
     """Le paquet de réveil pour cette adresse MAC (102 octets). Lève ValueError si l'adresse est invalide."""
@@ -57,7 +68,9 @@ def local_addresses():
     except OSError:
         pass
     try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:        # l'adresse de la route par défaut (rien n'est envoyé)
+        with socket.socket(
+            socket.AF_INET, socket.SOCK_DGRAM
+        ) as s:  # l'adresse de la route par défaut (rien n'est envoyé)
             s.connect(("192.0.2.1", 9))
             trouvees.append(s.getsockname()[0])
     except OSError:
@@ -76,7 +89,9 @@ def limited_send():
     locales = local_addresses()
     if locales and not all(re.match(r"^172\.(1[6-9]|2\d|3[01])\.", a) for a in locales):
         return ""
-    return _t("Lutin tourne dans Docker en réseau « bridge » : un paquet de réveil ne sort pas sur ton réseau local. Dans docker-compose.yml, ajoute « network_mode: host » (et retire « ports: ») pour pouvoir réveiller des machines (le code PIN de Lutin reste demandé).")
+    return _t(
+        "Lutin tourne dans Docker en réseau « bridge » : un paquet de réveil ne sort pas sur ton réseau local. Dans docker-compose.yml, ajoute « network_mode: host » (et retire « ports: ») pour pouvoir réveiller des machines (le code PIN de Lutin reste demandé)."
+    )
 
 
 def send_wake(mac, adresse_machine="", ports=(9, 7), socket_factory=socket.socket, locales=None):
@@ -111,7 +126,11 @@ def send_wake(mac, adresse_machine="", ports=(9, 7), socket_factory=socket.socke
         finally:
             s.close()
     if not envoyes:
-        raise ValueError(_t("Le paquet de réveil n'a pu partir sur aucun réseau : cette machine est-elle connectée au réseau local ?"))
+        raise ValueError(
+            _t(
+                "Le paquet de réveil n'a pu partir sur aucun réseau : cette machine est-elle connectée au réseau local ?"
+            )
+        )
     return envoyes
 
 
@@ -119,11 +138,14 @@ def failure_reason(secondes_depuis_reveil, adresse_machine=""):
     """Quand la machine ne répond toujours pas : ce qu'il faut vérifier, dans l'ordre. Vide tant qu'il est trop tôt pour conclure."""
     if secondes_depuis_reveil < REASONS_THRESHOLD_S:
         return ""
-    return _t("Elle ne répond toujours pas. Vérifie : le Wake-on-LAN activé dans le BIOS de la machine ; la carte réseau autorisée à la réveiller ; "
-              "un câble Ethernet (le Wi-Fi réveille rarement) ; sous Windows, le « démarrage rapide » désactivé ; l'adresse MAC exacte ; et qu'elle ouvre sa session toute seule (auto-connexion) pour que Lutin démarre.")
+    return _t(
+        "Elle ne répond toujours pas. Vérifie : le Wake-on-LAN activé dans le BIOS de la machine ; la carte réseau autorisée à la réveiller ; "
+        "un câble Ethernet (le Wi-Fi réveille rarement) ; sous Windows, le « démarrage rapide » désactivé ; l'adresse MAC exacte ; et qu'elle ouvre sa session toute seule (auto-connexion) pour que Lutin démarre."
+    )
 
 
 # --------------------------------------------------------------------------- la machine est-elle allumée ? (sans dépendre de Lutin ni de son port)
+
 
 def _window_mask():
     return {"creationflags": 0x08000000} if os.name == "nt" else {}
@@ -137,17 +159,23 @@ def _tcp(hote, port, delai):
     except ConnectionRefusedError:
         return True
     except OSError as e:
-        return getattr(e, "errno", None) in (111, 10061)          # « refusé » : Linux, Windows
+        return getattr(e, "errno", None) in (111, 10061)  # « refusé » : Linux, Windows
 
 
 def _ping(hote, delai, lancer=subprocess.run):
     """Vrai si la machine répond au ping (beaucoup de pare-feu l'interdisent : un « non » ne prouve rien)."""
-    commande = ["ping", "-n", "1", "-w", str(int(delai * 1000)), hote] if os.name == "nt" else ["ping", "-c", "1", "-W", str(max(1, int(delai))), hote]
+    commande = (
+        ["ping", "-n", "1", "-w", str(int(delai * 1000)), hote]
+        if os.name == "nt"
+        else ["ping", "-c", "1", "-W", str(max(1, int(delai))), hote]
+    )
     try:
         r = lancer(commande, capture_output=True, text=True, timeout=delai + 3, **_window_mask())
     except (OSError, subprocess.SubprocessError):
         return False
-    return r.returncode == 0 and (os.name != "nt" or "TTL=" in (r.stdout or "").upper())          # Windows rend 0 aussi pour « hôte inaccessible » : on exige une vraie réponse
+    return r.returncode == 0 and (
+        os.name != "nt" or "TTL=" in (r.stdout or "").upper()
+    )  # Windows rend 0 aussi pour « hôte inaccessible » : on exige une vraie réponse
 
 
 def neighbor(hote, mac="", lancer=subprocess.run):
@@ -156,9 +184,23 @@ def neighbor(hote, mac="", lancer=subprocess.run):
     mac = normalize_mac(mac)
     try:
         if os.name == "nt":
-            sortie = lancer(["powershell", "-NoProfile", "-NonInteractive", "-Command",
-                             "$n = Get-NetNeighbor -IPAddress '%s' -AddressFamily IPv4 -ErrorAction SilentlyContinue | Select-Object -First 1; if ($n) { '{0} {1}' -f $n.State, $n.LinkLayerAddress }" % hote],
-                            capture_output=True, text=True, timeout=8, **_window_mask()).stdout or ""
+            sortie = (
+                lancer(
+                    [
+                        "powershell",
+                        "-NoProfile",
+                        "-NonInteractive",
+                        "-Command",
+                        "$n = Get-NetNeighbor -IPAddress '%s' -AddressFamily IPv4 -ErrorAction SilentlyContinue | Select-Object -First 1; if ($n) { '{0} {1}' -f $n.State, $n.LinkLayerAddress }"
+                        % hote,
+                    ],
+                    capture_output=True,
+                    text=True,
+                    timeout=8,
+                    **_window_mask(),
+                ).stdout
+                or ""
+            )
         else:
             sortie = lancer(["ip", "-4", "neigh", "show", hote], capture_output=True, text=True, timeout=5).stdout or ""
     except (OSError, subprocess.SubprocessError):
@@ -172,12 +214,19 @@ def parse_neighbor(texte, mac=""):
     if not ligne:
         return None
     trouve = re.search(r"((?:[0-9a-f]{2}[:-]){5}[0-9a-f]{2})", ligne)
-    mots = set(re.split(r"[^a-z]+", ligne))          # des mots entiers : « unreachable » ne contient pas « reachable »
-    etat = next((e for e in ("reachable", "permanent", "stale", "delay", "probe", "incomplete", "failed", "unreachable") if e in mots), "")
+    mots = set(re.split(r"[^a-z]+", ligne))  # des mots entiers : « unreachable » ne contient pas « reachable »
+    etat = next(
+        (
+            e
+            for e in ("reachable", "permanent", "stale", "delay", "probe", "incomplete", "failed", "unreachable")
+            if e in mots
+        ),
+        "",
+    )
     if etat in ("failed", "incomplete", "unreachable"):
         return False
     if etat not in ("reachable", "permanent") or not trouve:
-        return None          # « stale » : peut dater d'avant l'extinction
+        return None  # « stale » : peut dater d'avant l'extinction
     vue = normalize_mac(trouve.group(1))
     return (vue == mac) if (mac and vue) else True
 
@@ -196,12 +245,13 @@ def host_is_up(hote, mac="", port_lutin=0, delai=0.7, tcp=_tcp, ping=_ping, tabl
         if tcp(hote, p, delai):
             with verrou:
                 reponses.append(p)
+
     fils = [threading.Thread(target=essai, args=(p,), daemon=True) for p in ports]
     for f in fils:
         f.start()
     for f in fils:
         f.join(delai + 0.5)
-    verdict = table(hote, mac)          # après les connexions : elles ont forcé la résolution ARP
+    verdict = table(hote, mac)  # après les connexions : elles ont forcé la résolution ARP
     if verdict is not None:
         return verdict
     return bool(reponses) or bool(ping(hote, delai))
@@ -209,17 +259,19 @@ def host_is_up(hote, mac="", port_lutin=0, delai=0.7, tcp=_tcp, ping=_ping, tabl
 
 # --------------------------------------------------------------------------- l'adresse MAC de cette machine, et peut-elle être réveillée à distance ?
 
+
 def normalize_mac(mac):
     """« 00-1A-2B-3C-4D-5E » ou « 001a2b3c4d5e » -> « 00:1A:2B:3C:4D:5E » ; « » si ce n'est pas une adresse MAC utilisable (nulle, multicast, mal formée)."""
     brut = re.sub(r"[^0-9A-Fa-f]", "", str(mac or ""))
     if len(brut) != 12 or int(brut, 16) == 0 or int(brut[1], 16) & 1:
         return ""
-    return ":".join(brut[i:i + 2] for i in range(0, 12, 2)).upper()
+    return ":".join(brut[i : i + 2] for i in range(0, 12, 2)).upper()
 
 
 def parse_windows_adapters(texte):
     """Sortie JSON de `Get-NetAdapter -Physical` (+ adresses IPv4) -> [{nom, mac, ip, filaire, pret}]."""
     import json
+
     try:
         brut = json.loads(texte) if str(texte).strip() else []
     except ValueError:
@@ -230,15 +282,27 @@ def parse_windows_adapters(texte):
     for x in brut if isinstance(brut, list) else []:
         mac = normalize_mac(x.get("mac"))
         if mac and str(x.get("etat", "")).lower() == "up":
-            cartes.append({"nom": str(x.get("nom") or ""), "mac": mac, "ip": str(x.get("ip") or ""), "filaire": not re.search(r"wi-?fi|wireless|wlan|sans fil", str(x.get("description") or "") + " " + str(x.get("nom") or ""), re.I),
-                           "reveil": x.get("reveil")})
+            cartes.append(
+                {
+                    "nom": str(x.get("nom") or ""),
+                    "mac": mac,
+                    "ip": str(x.get("ip") or ""),
+                    "filaire": not re.search(
+                        r"wi-?fi|wireless|wlan|sans fil",
+                        str(x.get("description") or "") + " " + str(x.get("nom") or ""),
+                        re.I,
+                    ),
+                    "reveil": x.get("reveil"),
+                }
+            )
     return cartes
 
 
 WINDOWS_ADAPTERS_SCRIPT = (
     "[Console]::OutputEncoding=[Text.Encoding]::UTF8; $r=@(Get-NetAdapter -Physical -ErrorAction SilentlyContinue | ForEach-Object { $i=$_; $ip=(Get-NetIPAddress -InterfaceIndex $i.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue | Select-Object -First 1).IPAddress; "
     "$w=$null; try { $pm=Get-NetAdapterPowerManagement -Name $i.Name -ErrorAction Stop; $w=($pm.WakeOnMagicPacket -eq 'Enabled') } catch {}; "
-    "[pscustomobject]@{nom=$i.Name; description=$i.InterfaceDescription; mac=$i.MacAddress; etat=[string]$i.Status; ip=$ip; reveil=$w} }); ConvertTo-Json -Compress -InputObject $r")
+    "[pscustomobject]@{nom=$i.Name; description=$i.InterfaceDescription; mac=$i.MacAddress; etat=[string]$i.Status; ip=$ip; reveil=$w} }); ConvertTo-Json -Compress -InputObject $r"
+)
 
 
 def network_adapters(lanceur=subprocess.run, systeme_actuel=None, racine_sys="/sys/class/net", sortie_ip=None):
@@ -246,11 +310,22 @@ def network_adapters(lanceur=subprocess.run, systeme_actuel=None, racine_sys="/s
     s = systeme_actuel or system()
     try:
         if s == "windows":
-            r = lanceur(["powershell", "-NoProfile", "-NonInteractive", "-Command", WINDOWS_ADAPTERS_SCRIPT], capture_output=True, timeout=20, creationflags=0x08000000)
+            r = lanceur(
+                ["powershell", "-NoProfile", "-NonInteractive", "-Command", WINDOWS_ADAPTERS_SCRIPT],
+                capture_output=True,
+                timeout=20,
+                creationflags=0x08000000,
+            )
             return parse_windows_adapters(r.stdout.decode("utf-8", "replace"))
         if s == "linux":
             adresses = {}
-            texte = sortie_ip if sortie_ip is not None else lanceur(["ip", "-o", "-4", "addr"], capture_output=True, timeout=10).stdout.decode("utf-8", "replace")
+            texte = (
+                sortie_ip
+                if sortie_ip is not None
+                else lanceur(["ip", "-o", "-4", "addr"], capture_output=True, timeout=10).stdout.decode(
+                    "utf-8", "replace"
+                )
+            )
             for ligne in texte.splitlines():
                 m = re.match(r"^\d+:\s+(\S+)\s+inet\s+(\d+\.\d+\.\d+\.\d+)", ligne)
                 if m:
@@ -258,12 +333,20 @@ def network_adapters(lanceur=subprocess.run, systeme_actuel=None, racine_sys="/s
             cartes = []
             for d in sorted(Path(racine_sys).iterdir()):
                 if not (d / "device").exists():
-                    continue          # lo, docker0, veth…, ponts : pas de matériel derrière
+                    continue  # lo, docker0, veth…, ponts : pas de matériel derrière
                 if (d / "operstate").read_text(encoding="utf-8", errors="replace").strip() != "up":
                     continue
                 mac = normalize_mac((d / "address").read_text(encoding="utf-8", errors="replace"))
                 if mac:
-                    cartes.append({"nom": d.name, "mac": mac, "ip": adresses.get(d.name, ""), "filaire": not (d / "wireless").exists(), "reveil": linux_wake(d.name, lanceur)})
+                    cartes.append(
+                        {
+                            "nom": d.name,
+                            "mac": mac,
+                            "ip": adresses.get(d.name, ""),
+                            "filaire": not (d / "wireless").exists(),
+                            "reveil": linux_wake(d.name, lanceur),
+                        }
+                    )
             return cartes
     except (OSError, subprocess.SubprocessError):
         pass
@@ -284,7 +367,9 @@ def choose_adapter(cartes, ip_locale=""):
     """La carte à retenir pour réveiller cette machine : celle qui porte l'adresse par laquelle l'autre Lutin l'a jointe, sinon une carte filaire, sinon la première."""
     if not cartes:
         return None
-    return next((c for c in cartes if ip_locale and c["ip"] == ip_locale), None) or next((c for c in cartes if c["filaire"]), cartes[0])
+    return next((c for c in cartes if ip_locale and c["ip"] == ip_locale), None) or next(
+        (c for c in cartes if c["filaire"]), cartes[0]
+    )
 
 
 def windows_fast_startup():
@@ -293,7 +378,10 @@ def windows_fast_startup():
         return None
     try:
         import winreg
-        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Power", 0, winreg.KEY_READ) as cle:
+
+        with winreg.OpenKey(
+            winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Power", 0, winreg.KEY_READ
+        ) as cle:
             return bool(winreg.QueryValueEx(cle, "HiberbootEnabled")[0])
     except OSError:
         return None
@@ -303,34 +391,71 @@ def wake_state(ip_locale="", cartes=None, en_docker=False, systeme_actuel=None, 
     """Ce que cette machine dit de sa capacité à être réveillée à distance : {mac, carte, pret, avertissements}. `pret` : True (tout est en règle), False (un réglage manque), None (impossible à vérifier d'ici)."""
     s = systeme_actuel or system()
     if en_docker:
-        return {"mac": "", "carte": "", "pret": None, "avertissements": [_t("Lutin tourne dans un conteneur : il ne voit pas la carte réseau de la machine hôte. Renseigne son adresse MAC à la main (« ip link » sur l'hôte) et active le Wake-on-LAN sur l'hôte.")]}
+        return {
+            "mac": "",
+            "carte": "",
+            "pret": None,
+            "avertissements": [
+                _t(
+                    "Lutin tourne dans un conteneur : il ne voit pas la carte réseau de la machine hôte. Renseigne son adresse MAC à la main (« ip link » sur l'hôte) et active le Wake-on-LAN sur l'hôte."
+                )
+            ],
+        }
     cartes = cartes if cartes is not None else network_adapters(systeme_actuel=s)
     carte = choose_adapter(cartes, ip_locale)
     if carte is None:
-        return {"mac": "", "carte": "", "pret": None, "avertissements": [_t("Aucune carte réseau physique active n'a été trouvée : l'adresse MAC est à saisir à la main.")]}
+        return {
+            "mac": "",
+            "carte": "",
+            "pret": None,
+            "avertissements": [
+                _t("Aucune carte réseau physique active n'a été trouvée : l'adresse MAC est à saisir à la main.")
+            ],
+        }
     avertissements = []
     pret = True
     if carte["reveil"] is False:
         pret = False
-        avertissements.append(_t("Le réveil par le réseau (Wake-on-LAN) est désactivé sur la carte « {} » : active-le dans les propriétés de la carte (Gestion de l'alimentation > « Autoriser ce périphérique à sortir l'ordinateur de veille » et « Magic packet ») et dans le BIOS.").format(carte["nom"]) if s == "windows"
-                              else _t("Le Wake-on-LAN est désactivé sur la carte « {} » : « sudo ethtool -s {} wol g » (à rendre permanent avec NetworkManager ou systemd-networkd), et activé dans le BIOS.").format(carte["nom"], carte["nom"]))
+        avertissements.append(
+            _t(
+                "Le réveil par le réseau (Wake-on-LAN) est désactivé sur la carte « {} » : active-le dans les propriétés de la carte (Gestion de l'alimentation > « Autoriser ce périphérique à sortir l'ordinateur de veille » et « Magic packet ») et dans le BIOS."
+            ).format(carte["nom"])
+            if s == "windows"
+            else _t(
+                "Le Wake-on-LAN est désactivé sur la carte « {} » : « sudo ethtool -s {} wol g » (à rendre permanent avec NetworkManager ou systemd-networkd), et activé dans le BIOS."
+            ).format(carte["nom"], carte["nom"])
+        )
     elif carte["reveil"] is None:
         pret = None
-        avertissements.append(_t("Impossible de vérifier d'ici que le Wake-on-LAN est activé sur la carte « {} » : vérifie-le dans ses propriétés et dans le BIOS.").format(carte["nom"]))
+        avertissements.append(
+            _t(
+                "Impossible de vérifier d'ici que le Wake-on-LAN est activé sur la carte « {} » : vérifie-le dans ses propriétés et dans le BIOS."
+            ).format(carte["nom"])
+        )
     if not carte["filaire"]:
         pret = False if pret is not None else pret
-        avertissements.append(_t("Cette machine est en Wi-Fi : le réveil par le réseau marche rarement sans câble Ethernet."))
+        avertissements.append(
+            _t("Cette machine est en Wi-Fi : le réveil par le réseau marche rarement sans câble Ethernet.")
+        )
     if s == "windows":
         rapide = windows_fast_startup() if demarrage_rapide is None else demarrage_rapide
         if rapide:
             pret = False
-            avertissements.append(_t("Le « démarrage rapide » de Windows est actif : une machine éteinte avec lui ne se réveille souvent pas par le réseau. Désactive-le (Options d'alimentation > Choisir l'action des boutons d'alimentation)."))
+            avertissements.append(
+                _t(
+                    "Le « démarrage rapide » de Windows est actif : une machine éteinte avec lui ne se réveille souvent pas par le réseau. Désactive-le (Options d'alimentation > Choisir l'action des boutons d'alimentation)."
+                )
+            )
     return {"mac": carte["mac"], "carte": carte["nom"], "pret": pret, "avertissements": avertissements}
 
 
 # --------------------------------------------------------------------------- extinction
 
-SHUTDOWN_COMMANDS = {"windows": ["shutdown", "/s", "/t", "0"], "linux": ["systemctl", "poweroff"], "macos": ["osascript", "-e", 'tell application "System Events" to shut down']}
+SHUTDOWN_COMMANDS = {
+    "windows": ["shutdown", "/s", "/t", "0"],
+    "linux": ["systemctl", "poweroff"],
+    "macos": ["osascript", "-e", 'tell application "System Events" to shut down'],
+}
 SHUTDOWN = {"minuteur": None, "quand": 0.0, "par": ""}
 LOCK = threading.Lock()
 
@@ -341,18 +466,21 @@ def system():
     return "macos" if sys.platform == "darwin" else "linux"
 
 
-def schedule_shutdown(par, lanceur=subprocess.run, delai=SHUTDOWN_DELAY_S, systeme_actuel=None, journaliser=lambda t: None):
+def schedule_shutdown(
+    par, lanceur=subprocess.run, delai=SHUTDOWN_DELAY_S, systeme_actuel=None, journaliser=lambda t: None
+):
     """Éteint cette machine dans `delai` secondes (annulable). Renvoie le délai. À n'appeler que si le propriétaire l'a autorisée."""
     commande = SHUTDOWN_COMMANDS.get(systeme_actuel or system())
     if not commande:
         raise ValueError(_t("Système non pris en charge."))
 
     def partir():
-        journaliser("extinction lancée (demandée par {})".format(par))
+        journaliser(f"extinction lancée (demandée par {par})")
         try:
             lanceur(commande, timeout=30)
         except (OSError, subprocess.SubprocessError) as e:
-            journaliser("extinction impossible : {}".format(e))
+            journaliser(f"extinction impossible : {e}")
+
     with LOCK:
         if SHUTDOWN["minuteur"] is not None:
             SHUTDOWN["minuteur"].cancel()
@@ -360,7 +488,7 @@ def schedule_shutdown(par, lanceur=subprocess.run, delai=SHUTDOWN_DELAY_S, syste
         t.daemon = True
         SHUTDOWN.update(minuteur=t, quand=time.time() + delai, par=par)
         t.start()
-    journaliser("extinction demandée par {} : dans {} s".format(par, delai))
+    journaliser(f"extinction demandée par {par} : dans {delai} s")
     return delai
 
 
@@ -386,6 +514,7 @@ def pending_shutdown():
 
 # --------------------------------------------------------------------------- démarrage automatique
 
+
 def lutin_command():
     """Le programme qui lance Lutin : [python, -m, lutin] (celui qui tourne en ce moment, donc celui qui est installé)."""
     return [sys.executable, "-m", "lutin", "serve", "--no-browser"]
@@ -394,8 +523,9 @@ def lutin_command():
 def unit_text(commande=None):
     """L'unité systemd UTILISATEUR (~/.config/systemd/user/lutin.service)."""
     commande = commande or lutin_command()
-    return ("[Unit]\nDescription=Lutin, assistant IA local\nAfter=network-online.target\n\n[Service]\nExecStart={}\nRestart=on-failure\nRestartSec=10\n\n[Install]\nWantedBy=default.target\n"
-            .format(" ".join(shlex.quote(c) for c in commande)))
+    return "[Unit]\nDescription=Lutin, assistant IA local\nAfter=network-online.target\n\n[Service]\nExecStart={}\nRestart=on-failure\nRestartSec=10\n\n[Install]\nWantedBy=default.target\n".format(
+        " ".join(shlex.quote(c) for c in commande)
+    )
 
 
 def unit_folder(maison=None):
@@ -406,9 +536,13 @@ def limits(systeme_actuel=None):
     """Ce que le démarrage automatique ne peut PAS faire, dit à l'utilisateur."""
     s = systeme_actuel or system()
     if s == "windows":
-        return _t("Lutin démarre à l'ouverture de ta session Windows (pas comme service : un service n'a ni la carte graphique ni le bureau). Pour un PC qui doit démarrer sans personne, active l'auto-connexion Windows et, dans le BIOS, « redémarrer après une coupure de courant ».")
+        return _t(
+            "Lutin démarre à l'ouverture de ta session Windows (pas comme service : un service n'a ni la carte graphique ni le bureau). Pour un PC qui doit démarrer sans personne, active l'auto-connexion Windows et, dans le BIOS, « redémarrer après une coupure de courant »."
+        )
     if s == "linux":
-        return _t("Lutin démarre à l'ouverture de ta session. Pour qu'il démarre au démarrage de la machine sans ouvrir de session, lance une fois « sudo loginctl enable-linger $USER ».")
+        return _t(
+            "Lutin démarre à l'ouverture de ta session. Pour qu'il démarre au démarrage de la machine sans ouvrir de session, lance une fois « sudo loginctl enable-linger $USER »."
+        )
     return _t("Le démarrage automatique n'est pas pris en charge sur ce système.")
 
 
@@ -427,6 +561,7 @@ class WindowsRegistry:
 
     def lire(self, nom):
         import winreg
+
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_READ) as cle:
                 return str(winreg.QueryValueEx(cle, nom)[0])
@@ -436,12 +571,14 @@ class WindowsRegistry:
     def ecrire(self, nom, valeur):
         forbidden_during_tests()
         import winreg
+
         with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as cle:
             winreg.SetValueEx(cle, nom, 0, winreg.REG_SZ, valeur)
 
     def supprimer(self, nom):
         forbidden_during_tests()
         import winreg
+
         try:
             with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as cle:
                 winreg.DeleteValue(cle, nom)
@@ -464,9 +601,13 @@ def startup_state(lanceur=subprocess.run, systeme_actuel=None, maison=None, regi
     s = systeme_actuel or system()
     if s == "windows":
         installe = bool((registre or WindowsRegistry()).lire(TASK_NAME))
-        if not installe:          # une ancienne version a pu créer une tâche planifiée : elle compte aussi (et se retire avec le bouton)
+        if (
+            not installe
+        ):  # une ancienne version a pu créer une tâche planifiée : elle compte aussi (et se retire avec le bouton)
             try:
-                installe = lanceur(["schtasks", "/Query", "/TN", TASK_NAME], capture_output=True, timeout=15).returncode == 0
+                installe = (
+                    lanceur(["schtasks", "/Query", "/TN", TASK_NAME], capture_output=True, timeout=15).returncode == 0
+                )
             except (OSError, subprocess.SubprocessError):
                 installe = False
         return {"installe": installe, "possible": True, "limites": limits(s)}
@@ -488,13 +629,21 @@ def startup_state_memo():
 def install_startup(lanceur=subprocess.run, systeme_actuel=None, maison=None, commande=None, registre=None):
     s = systeme_actuel or system()
     if s == "windows":
-        commande = commande or [sys.executable, "-m", "lutin", "zone", "--no-browser"]          # « zone » = le serveur ET l'icône près de l'horloge ; « serve » seul tournait sans aucune icône
+        commande = commande or [
+            sys.executable,
+            "-m",
+            "lutin",
+            "zone",
+            "--no-browser",
+        ]  # « zone » = le serveur ET l'icône près de l'horloge ; « serve » seul tournait sans aucune icône
         try:
             (registre or WindowsRegistry()).ecrire(TASK_NAME, windows_command(commande))
         except OSError as e:
             raise ValueError(_t("Windows a refusé d'inscrire Lutin au démarrage de ta session : {}").format(e)) from e
         try:
-            lanceur(["schtasks", "/Delete", "/TN", TASK_NAME, "/F"], capture_output=True, timeout=15)          # une ancienne tâche planifiée « Lutin » lancerait un SECOND Lutin à chaque ouverture de session
+            lanceur(
+                ["schtasks", "/Delete", "/TN", TASK_NAME, "/F"], capture_output=True, timeout=15
+            )  # une ancienne tâche planifiée « Lutin » lancerait un SECOND Lutin à chaque ouverture de session
         except (OSError, subprocess.SubprocessError):
             pass
     elif s == "linux":
@@ -517,7 +666,9 @@ def remove_startup(lanceur=subprocess.run, systeme_actuel=None, maison=None, reg
     if s == "windows":
         (registre or WindowsRegistry()).supprimer(TASK_NAME)
         try:
-            lanceur(["schtasks", "/Delete", "/TN", TASK_NAME, "/F"], capture_output=True, timeout=15)          # l'ancienne tâche planifiée, s'il y en a une
+            lanceur(
+                ["schtasks", "/Delete", "/TN", TASK_NAME, "/F"], capture_output=True, timeout=15
+            )  # l'ancienne tâche planifiée, s'il y en a une
         except (OSError, subprocess.SubprocessError):
             pass
     elif s == "linux":

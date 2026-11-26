@@ -1,5 +1,6 @@
 """L'addon VoiceStudio : vérification, voix, lecture à voix haute avec accord, transcription, clonage avec déclaration d'autorisation, clé d'API, garde-fous. Contre un FAUX VoiceStudio
 (l'application réelle n'est pas lancée par les tests : voir docs/VALIDATION)."""
+
 import json
 import os
 import tempfile
@@ -11,7 +12,14 @@ from pathlib import Path
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-voix-"))
-for cle, valeur in {"LUTIN_RACINE": str(_TEMP / "projet"), "LUTIN_DONNEES": str(_TEMP / "donnees"), "LUTIN_MEMOIRE": str(_TEMP / "memoire"), "LUTIN_SANS_DEMARRAGE": "1", "LUTIN_SANS_GARDE": "1", "LUTIN_WEB_LOCAL": "1"}.items():
+for cle, valeur in {
+    "LUTIN_RACINE": str(_TEMP / "projet"),
+    "LUTIN_DONNEES": str(_TEMP / "donnees"),
+    "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
+    "LUTIN_SANS_DEMARRAGE": "1",
+    "LUTIN_SANS_GARDE": "1",
+    "LUTIN_WEB_LOCAL": "1",
+}.items():
     os.environ.setdefault(cle, valeur)
 (_TEMP / "projet").mkdir(exist_ok=True)
 
@@ -39,7 +47,15 @@ class FauxVoiceStudio(BaseHTTPRequestHandler):
         return self.rfile.read(int(self.headers.get("Content-Length") or 0))
 
     def _entree(self, corps=b""):
-        SERVICE["appels"].append({"methode": self.command, "chemin": self.path, "corps": corps, "auth": self.headers.get("Authorization", ""), "type": self.headers.get("Content-Type", "")})
+        SERVICE["appels"].append(
+            {
+                "methode": self.command,
+                "chemin": self.path,
+                "corps": corps,
+                "auth": self.headers.get("Authorization", ""),
+                "type": self.headers.get("Content-Type", ""),
+            }
+        )
         if SERVICE.get("cle") and self.headers.get("Authorization") != "Bearer " + SERVICE["cle"]:
             self._rep(401, {"detail": "API key required"})
             return False
@@ -47,16 +63,19 @@ class FauxVoiceStudio(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if not self._entree():
-            return
+            return None
         if self.path == "/v1/audio/voices":
-            voix = [{"voice_id": "p1", "id": "p1", "name": "Narrateur", "type": "profile", "language": "fr"}, {"voice_id": "p2", "id": "p2", "name": "Anna", "type": "profile", "language": "en"}]
+            voix = [
+                {"voice_id": "p1", "id": "p1", "name": "Narrateur", "type": "profile", "language": "fr"},
+                {"voice_id": "p2", "id": "p2", "name": "Anna", "type": "profile", "language": "en"},
+            ]
             return self._rep(200, {"data": voix} if SERVICE.get("enveloppe") else voix)
         self._rep(404, {"detail": "nope"})
 
     def do_POST(self):
         corps = self._corps()
         if not self._entree(corps):
-            return
+            return None
         if self.path == "/v1/audio/speech":
             if SERVICE.get("erreur_deguisee"):
                 return self._rep(200, {"error": {"message": "moteur non chargé"}})
@@ -130,13 +149,18 @@ class VoiceStudio(unittest.TestCase):
     # --- lire à voix haute
     def test_parler_demande_l_accord_cree_le_fichier_et_le_joint(self):
         ctx = self.ctx()
-        res = change_review._call_tool("voix_parler", {"texte": "Bonjour à tous", "voix": "Narrateur", "vitesse": 1.5, "langue": "fr"}, ctx)
+        res = change_review._call_tool(
+            "voix_parler", {"texte": "Bonjour à tous", "voix": "Narrateur", "vitesse": 1.5, "langue": "fr"}, ctx
+        )
         self.assertIn("Audio créé", res)
         self.assertEqual(len(self.accords), 1)
         self.assertFalse(self.accords[0][2], "pas d'accord automatique sans la case")
         envoi = next(a for a in SERVICE["appels"] if a["chemin"] == "/v1/audio/speech")
         corps = json.loads(envoi["corps"])
-        self.assertEqual((corps["input"], corps["voice"], corps["response_format"], corps["speed"], corps["language"]), ("Bonjour à tous", "Narrateur", "wav", 1.5, "fr"))
+        self.assertEqual(
+            (corps["input"], corps["voice"], corps["response_format"], corps["speed"], corps["language"]),
+            ("Bonjour à tous", "Narrateur", "wav", 1.5, "fr"),
+        )
         fichier = Path(ctx["fichiers_joints"][0])
         self.assertEqual(fichier.read_bytes(), AUDIO)
         self.assertTrue(fichier.name.endswith(".wav") and "bonjour" in fichier.name)
@@ -165,7 +189,9 @@ class VoiceStudio(unittest.TestCase):
         SERVICE["erreur_deguisee"] = True
         with self.assertRaises(_m.ToolError) as e:
             vs.speak_tool({"texte": "Salut"}, self.ctx())
-        self.assertIn("moteur non chargé", str(e.exception), "une erreur en JSON n'est pas enregistrée comme un fichier audio")
+        self.assertIn(
+            "moteur non chargé", str(e.exception), "une erreur en JSON n'est pas enregistrée comme un fichier audio"
+        )
 
     # --- clé d'API
     def test_cle_envoyee_et_jamais_affichee(self):
@@ -177,7 +203,11 @@ class VoiceStudio(unittest.TestCase):
         addons.save_settings(vs.IDENT, {"cle": "secret-tres-long-1234"})
         self.assertEqual(len(vs.list_voices()), 2)
         self.assertEqual(SERVICE["appels"][-1]["auth"], "Bearer secret-tres-long-1234")
-        self.assertNotIn("secret-tres-long", json.dumps(addons.describe(vs.IDENT), default=str), "la clé n'est jamais renvoyée à la page")
+        self.assertNotIn(
+            "secret-tres-long",
+            json.dumps(addons.describe(vs.IDENT), default=str),
+            "la clé n'est jamais renvoyée à la page",
+        )
 
     # --- transcription
     def test_transcrire_envoie_le_fichier_en_multipart(self):
@@ -204,7 +234,11 @@ class VoiceStudio(unittest.TestCase):
 
     # --- clonage
     def test_cloner_exige_la_base_et_l_accord_meme_en_automatique(self):
-        for args in ({"nom": "Moi", "chemin": "voix.wav"}, {"nom": "Moi", "chemin": "voix.wav", "base": "peut-etre"}, {"nom": "", "chemin": "voix.wav", "base": "ma_voix"}):
+        for args in (
+            {"nom": "Moi", "chemin": "voix.wav"},
+            {"nom": "Moi", "chemin": "voix.wav", "base": "peut-etre"},
+            {"nom": "", "chemin": "voix.wav", "base": "ma_voix"},
+        ):
             with self.assertRaises(_m.ToolError, msg=str(args)):
                 vs.clone_tool(args, self.ctx())
         self.assertEqual(self.accords, [])
@@ -217,11 +251,25 @@ class VoiceStudio(unittest.TestCase):
         self.assertEqual([a for a in SERVICE["appels"] if a["chemin"] == "/profiles"], [])
 
     def test_cloner_cree_le_profil_et_transmet_la_declaration(self):
-        res = vs.clone_tool({"nom": "Ma voix", "chemin": "voix.wav", "base": "permission", "texte_reference": "Ceci est un test.", "langue": "fr"}, self.ctx())
+        res = vs.clone_tool(
+            {
+                "nom": "Ma voix",
+                "chemin": "voix.wav",
+                "base": "permission",
+                "texte_reference": "Ceci est un test.",
+                "langue": "fr",
+            },
+            self.ctx(),
+        )
         self.assertIn("nouveau1", res)
         self.assertIn("permission", self.accords[0][1].lower())
         envoi = next(a for a in SERVICE["appels"] if a["chemin"] == "/profiles")
-        for attendu in (b'name="name"\r\n\r\nMa voix', b'name="kind"\r\n\r\nclone', b'name="ref_text"\r\n\r\nCeci est un test.', b'name="ref_audio"; filename="voix.wav"'):
+        for attendu in (
+            b'name="name"\r\n\r\nMa voix',
+            b'name="kind"\r\n\r\nclone',
+            b'name="ref_text"\r\n\r\nCeci est un test.',
+            b'name="ref_audio"; filename="voix.wav"',
+        ):
             self.assertIn(attendu, envoi["corps"])
         attestation = next(a for a in SERVICE["appels"] if a["chemin"] == "/profiles/nouveau1/attestation")
         self.assertEqual(json.loads(attestation["corps"]), {"basis": "speaker_permission"})
@@ -246,7 +294,9 @@ class VoiceStudio(unittest.TestCase):
         (self.projet / "bi zarre'.wav").write_bytes(b"RIFFxxxx")
         vs.transcribe_tool({"chemin": "bi zarre'.wav"}, self.ctx())
         envoi = next(a for a in SERVICE["appels"] if a["chemin"] == "/v1/audio/transcriptions")
-        self.assertIn(b'filename="bi_zarre_.wav"', envoi["corps"], "espaces et apostrophes remplacés : l'en-tête reste valide")
+        self.assertIn(
+            b'filename="bi_zarre_.wav"', envoi["corps"], "espaces et apostrophes remplacés : l'en-tête reste valide"
+        )
 
 
 if __name__ == "__main__":

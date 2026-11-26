@@ -2,13 +2,14 @@
 
 Le résumé garde l'essentiel mais perd des détails. Pour que rien ne soit définitivement perdu, les messages retirés sont gardés dans donnees/archives/<identifiant>.jsonl ;
 l'outil « rappeler » les retrouve par mots-clés (voir recall.py). L'archive disparaît avec la conversation, et les archives orphelines sont nettoyées."""
+
 import json
 import re
 
 from . import core as _m
 
 RE_ID = re.compile(r"^[A-Za-z0-9_-]{4,64}$")
-MAX_SIZE = 20_000_000                 # au-delà, l'archive n'est plus agrandie (la conversation, elle, continue)
+MAX_SIZE = 20_000_000  # au-delà, l'archive n'est plus agrandie (la conversation, elle, continue)
 
 
 def folder():
@@ -28,7 +29,9 @@ def add(ident, messages):
         role, contenu = m.get("role"), (m.get("content") or "").strip()
         if role not in ("user", "assistant", "tool") or not contenu:
             continue
-        lignes.append(json.dumps({"role": role, "content": contenu[:1500 if role == "tool" else 20000]}, ensure_ascii=False))
+        lignes.append(
+            json.dumps({"role": role, "content": contenu[: 1500 if role == "tool" else 20000]}, ensure_ascii=False)
+        )
     if not lignes:
         return 0
     try:
@@ -40,11 +43,11 @@ def add(ident, messages):
             sortie.write("\n".join(lignes) + "\n")
         return len(lignes)
     except (OSError, ValueError) as erreur:
-        _m.log_event("Archive non écrite (conversation {}) : {!r}".format(ident, erreur))
+        _m.log_event(f"Archive non écrite (conversation {ident}) : {erreur!r}")
         return 0
 
 
-RESULT_MAX = 200_000                 # characters of one tool result kept in full (a result cut to fit the window, ADR 0019 decision 5)
+RESULT_MAX = 200_000  # characters of one tool result kept in full (a result cut to fit the window, ADR 0019 decision 5)
 
 
 def add_result(ident, tool_name, text):
@@ -59,10 +62,16 @@ def add_result(ident, tool_name, text):
             return False
         f.parent.mkdir(parents=True, exist_ok=True)
         with open(f, "a", encoding="utf-8", newline="\n") as out:
-            out.write(json.dumps({"role": "result", "tool_name": str(tool_name or ""), "content": text[:RESULT_MAX]}, ensure_ascii=False) + "\n")
+            out.write(
+                json.dumps(
+                    {"role": "result", "tool_name": str(tool_name or ""), "content": text[:RESULT_MAX]},
+                    ensure_ascii=False,
+                )
+                + "\n"
+            )
         return True
     except (OSError, ValueError) as error:
-        _m.log_event("Archive non écrite (conversation {}) : {!r}".format(ident, error))
+        _m.log_event(f"Archive non écrite (conversation {ident}) : {error!r}")
         return False
 
 

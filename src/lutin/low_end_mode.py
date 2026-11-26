@@ -2,10 +2,11 @@
 
 Sur processeur, relire une grande fenêtre de contexte à chaque réponse prend des minutes, et la réflexion d'un modèle ajoute des centaines de mots avant chaque réponse : les deux réglages par défaut,
 pensés pour une carte graphique, rendent une petite machine lente sans que rien ne dise pourquoi. Ce module compare les réglages actuels à ce qui convient à la machine et propose de les changer."""
+
 from .i18n import t as _t
 
-SMALL_MACHINE_CTX = 12288          # jetons : assez pour une conversation de travail, sans que chaque réponse relise des dizaines de milliers de jetons
-SMALL_BUDGET_GB = 10                # en dessous, même avec une carte, la place pour le contexte est comptée
+SMALL_MACHINE_CTX = 12288  # jetons : assez pour une conversation de travail, sans que chaque réponse relise des dizaines de milliers de jetons
+SMALL_BUDGET_GB = 10  # en dessous, même avec une carte, la place pour le contexte est comptée
 
 
 def is_small(profil):
@@ -21,11 +22,27 @@ def advice(profil, reglages):
         return []
     liste = []
     if int(reglages.get("num_ctx") or 0) > SMALL_MACHINE_CTX:
-        liste.append({"cle": "num_ctx", "actuel": int(reglages["num_ctx"]), "conseille": SMALL_MACHINE_CTX,
-                      "texte": _t("Fenêtre de contexte : {} → {} jetons. Sur cette machine, chaque réponse relit toute la conversation ; une fenêtre plus petite répond bien plus vite.").format(int(reglages["num_ctx"]), SMALL_MACHINE_CTX)})
+        liste.append(
+            {
+                "cle": "num_ctx",
+                "actuel": int(reglages["num_ctx"]),
+                "conseille": SMALL_MACHINE_CTX,
+                "texte": _t(
+                    "Fenêtre de contexte : {} → {} jetons. Sur cette machine, chaque réponse relit toute la conversation ; une fenêtre plus petite répond bien plus vite."
+                ).format(int(reglages["num_ctx"]), SMALL_MACHINE_CTX),
+            }
+        )
     if reglages.get("reflexion"):
-        liste.append({"cle": "reflexion", "actuel": True, "conseille": False,
-                      "texte": _t("Réflexion : activée → coupée par défaut. La réflexion ajoute de longs paragraphes avant chaque réponse ; tu peux la rallumer conversation par conversation.")})
+        liste.append(
+            {
+                "cle": "reflexion",
+                "actuel": True,
+                "conseille": False,
+                "texte": _t(
+                    "Réflexion : activée → coupée par défaut. La réflexion ajoute de longs paragraphes avant chaque réponse ; tu peux la rallumer conversation par conversation."
+                ),
+            }
+        )
     return liste
 
 

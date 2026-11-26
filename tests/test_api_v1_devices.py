@@ -1,5 +1,6 @@
 """`/api/v1/devices`: the paired devices and the pairing code, on the real server of tests/test_api_v1.py (level « network »). What is checked first is who may ask:
 the code is for the person in front of the machine, never for a paired device; revoking ends a session for real."""
+
 import unittest
 from unittest import mock
 
@@ -26,28 +27,50 @@ class Devices(unittest.TestCase):
         self.assertTrue(answer["devices"], "the session of the test is a paired device")
         for device in answer["devices"]:
             self.assertEqual(sorted(device), ["id", "name", "paired_at", "seen_at"])
-            self.assertRegex(device["id"], r"^[0-9a-f]{10}$", "ten characters of a digest: not enough to be a token, and a token is never stored")
+            self.assertRegex(
+                device["id"],
+                r"^[0-9a-f]{10}$",
+                "ten characters of a digest: not enough to be a token, and a token is never stored",
+            )
         self.assertEqual(call("GET", "/api/v1/devices", who=V.ELSEWHERE)[0], 401)
 
     def test_the_pairing_code_is_given_to_this_machine_only_and_pairs_a_device(self):
         status, answer = call("POST", "/api/v1/devices/pairing-code", {}, who=V.DEVICE)
-        self.assertEqual((status, answer["error"]["code"]), (403, "local_only"), "a paired phone cannot mint a code for another device")
+        self.assertEqual(
+            (status, answer["error"]["code"]),
+            (403, "local_only"),
+            "a paired phone cannot mint a code for another device",
+        )
         self.assertEqual(call("POST", "/api/v1/devices/pairing-code", {}, who=V.ELSEWHERE)[0], 401)
         status, answer = call("POST", "/api/v1/devices/pairing-code", {})
         self.assertEqual((status, sorted(answer)), (201, ["address", "code", "qr", "valid_seconds"]))
         self.assertRegex(answer["code"], r"^\d{6,}$")
         self.assertEqual(answer["valid_seconds"], S.DURATION_PIN_S)
         self.assertEqual(len(answer["qr"]["rows"]), answer["qr"]["size"])
-        self.assertTrue(all(len(row) == answer["qr"]["size"] and set(row) <= {"0", "1"} for row in answer["qr"]["rows"]), "a square of 0 and 1")
+        self.assertTrue(
+            all(len(row) == answer["qr"]["size"] and set(row) <= {"0", "1"} for row in answer["qr"]["rows"]),
+            "a square of 0 and 1",
+        )
         self.assertTrue(answer["address"].startswith("http://"))
         before = len(A.DEVICES.liste())
-        self.assertIsNone(A.DEVICES.appairer("000000" if answer["code"] != "000000" else "111111", "Wrong"), "a wrong code pairs nothing")
+        self.assertIsNone(
+            A.DEVICES.appairer("000000" if answer["code"] != "000000" else "111111", "Wrong"),
+            "a wrong code pairs nothing",
+        )
         token = A.DEVICES.appairer(answer["code"], "Phone of the test")
         self.assertTrue(token and A.DEVICES.valide(token))
         self.assertEqual(len(A.DEVICES.liste()), before + 1)
         self.assertIsNone(A.DEVICES.appairer(answer["code"], "Again"), "a code serves once")
-        identifier = next(device["id"] for device in call("GET", "/api/v1/devices")[1]["devices"] if device["name"] == "Phone of the test")
-        self.assertEqual(call("DELETE", "/api/v1/devices/" + identifier, who=V.DEVICE)[1]["error"]["code"], "configurator", "a paired device does not revoke another")
+        identifier = next(
+            device["id"]
+            for device in call("GET", "/api/v1/devices")[1]["devices"]
+            if device["name"] == "Phone of the test"
+        )
+        self.assertEqual(
+            call("DELETE", "/api/v1/devices/" + identifier, who=V.DEVICE)[1]["error"]["code"],
+            "configurator",
+            "a paired device does not revoke another",
+        )
         status, answer = call("DELETE", "/api/v1/devices/" + identifier)
         self.assertEqual(status, 200)
         self.assertNotIn(identifier, [device["id"] for device in answer["devices"]])

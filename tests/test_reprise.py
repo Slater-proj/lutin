@@ -1,4 +1,5 @@
 """Reprendre les données d'un autre assistant : choix par catégorie, rien d'écrasé, archives sûres, réglages dangereux jamais repris."""
+
 import contextlib
 import io
 import json
@@ -12,20 +13,45 @@ from unittest import mock
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-reprise-"))
-for cle, valeur in {"LUTIN_RACINE": str(_TEMP / "projet"), "LUTIN_DONNEES": str(_TEMP / "donnees"), "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
-                    "LUTIN_SANS_DEMARRAGE": "1", "LUTIN_SANS_GARDE": "1", "OLLAMA_URL": "http://127.0.0.1:9"}.items():
+for cle, valeur in {
+    "LUTIN_RACINE": str(_TEMP / "projet"),
+    "LUTIN_DONNEES": str(_TEMP / "donnees"),
+    "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
+    "LUTIN_SANS_DEMARRAGE": "1",
+    "LUTIN_SANS_GARDE": "1",
+    "OLLAMA_URL": "http://127.0.0.1:9",
+}.items():
     os.environ.setdefault(cle, valeur)
 os.environ["LUTIN_CONFIG"] = str(_TEMP / "config" / "config.json")
 for d in ("projet", "donnees", "memoire", "config"):
     (_TEMP / d).mkdir(exist_ok=True)
-(_TEMP / "config" / "config.json").write_text(json.dumps({"schema": 1, "installe": True, "emplacements": {"travail": str(_TEMP / "projet"), "travaux": [], "travail_actif": ""}}), encoding="utf-8")
+(_TEMP / "config" / "config.json").write_text(
+    json.dumps(
+        {
+            "schema": 1,
+            "installe": True,
+            "emplacements": {"travail": str(_TEMP / "projet"), "travaux": [], "travail_actif": ""},
+        }
+    ),
+    encoding="utf-8",
+)
 
 from lutin import cli, migrate, backup  # noqa: E402
 from lutin import core as A  # noqa: E402
 
 
 def conversation(ident, titre="Une conversation", **plus):
-    return dict({"id": ident, "titre": titre, "date": "2026-10-01T10:00:00", "maj": "2026-10-02T10:00:00.000", "resume": "", "messages": [{"role": "user", "content": "bonjour"}]}, **plus)
+    return dict(
+        {
+            "id": ident,
+            "titre": titre,
+            "date": "2026-10-01T10:00:00",
+            "maj": "2026-10-02T10:00:00.000",
+            "resume": "",
+            "messages": [{"role": "user", "content": "bonjour"}],
+        },
+        **plus,
+    )
 
 
 def ancien_assistant(base):
@@ -37,13 +63,29 @@ def ancien_assistant(base):
     (assistant / "memoire").mkdir()
     (projet / "skills").mkdir()
     c = assistant / "donnees" / "conversations"
-    (c / "a1b2c3d4.json").write_text(json.dumps(conversation("a1b2c3d4", "Première", annulable={"fichiers": ["x"]}, travail="inconnu")), encoding="utf-8")
+    (c / "a1b2c3d4.json").write_text(
+        json.dumps(conversation("a1b2c3d4", "Première", annulable={"fichiers": ["x"]}, travail="inconnu")),
+        encoding="utf-8",
+    )
     (c / "b2c3d4e5.json").write_text(json.dumps(conversation("b2c3d4e5", "Deuxième")), encoding="utf-8")
     (c / "b2c3d4e5.json.bak").write_text("{}", encoding="utf-8")
     (c / "cassee.json").write_text("{pas du json", encoding="utf-8")
     (c / "mauvais.json").write_text(json.dumps({"id": "../evil", "messages": []}), encoding="utf-8")
-    (assistant / "donnees" / "reglages.json").write_text(json.dumps({"modele": "huihui_ai/Qwen3.8-abliterated:27b", "num_ctx": 32768, "temperature": 0.7, "auto_ecriture": True,
-                                                                     "auto_commandes": True, "avance": True, "tours_max": 20, "inconnu": 1}), encoding="utf-8")
+    (assistant / "donnees" / "reglages.json").write_text(
+        json.dumps(
+            {
+                "modele": "huihui_ai/Qwen3.8-abliterated:27b",
+                "num_ctx": 32768,
+                "temperature": 0.7,
+                "auto_ecriture": True,
+                "auto_commandes": True,
+                "avance": True,
+                "tours_max": 20,
+                "inconnu": 1,
+            }
+        ),
+        encoding="utf-8",
+    )
     (assistant / "memoire" / "CONTEXTE.md").write_text("# Mon contexte\nJe fais un jeu.\n", encoding="utf-8")
     (assistant / "memoire" / "MEMOIRE.md").write_text("# Notes\n- une note\n", encoding="utf-8")
     (projet / "skills" / "univers.md").write_text("# Univers\n", encoding="utf-8")
@@ -57,7 +99,12 @@ class Base(unittest.TestCase):
         self.t = tempfile.TemporaryDirectory()
         self.assistant = ancien_assistant(self.t.name)
         self.lutin = Path(self.t.name) / "lutin"
-        self.dossiers = {"config": self.lutin / "config", "donnees": self.lutin / "donnees", "memoire": self.lutin / "memoire", "cache": self.lutin / "cache"}
+        self.dossiers = {
+            "config": self.lutin / "config",
+            "donnees": self.lutin / "donnees",
+            "memoire": self.lutin / "memoire",
+            "cache": self.lutin / "cache",
+        }
         for d in self.dossiers.values():
             d.mkdir(parents=True)
         (self.dossiers["config"] / "config.json").write_text("{}", encoding="utf-8")
@@ -69,13 +116,18 @@ class Base(unittest.TestCase):
 
     def reprendre(self, source=None, choix=migrate.CATEGORIES, **kw):
         with migrate.open_source(source or self.assistant) as d:
-            return migrate.import_all(d, self.dossiers, choix, racine_travail=self.travail, workspaces=kw.pop("workspaces", ()), **kw)
+            return migrate.import_all(
+                d, self.dossiers, choix, racine_travail=self.travail, workspaces=kw.pop("workspaces", ()), **kw
+            )
 
 
 class Detection(Base):
     def test_ce_qui_est_trouve(self):
         with migrate.open_source(self.assistant) as d:
-            self.assertEqual(migrate.describe(d), {"conversations": 4, "memoire": ["CONTEXTE.md", "MEMOIRE.md"], "skills": 2, "reglages": True})
+            self.assertEqual(
+                migrate.describe(d),
+                {"conversations": 4, "memoire": ["CONTEXTE.md", "MEMOIRE.md"], "skills": 2, "reglages": True},
+            )
             self.assertTrue(d["dossier_skills"].endswith("skills"))
 
     def test_on_peut_donner_le_dossier_donnees_ou_un_dossier_de_skills(self):
@@ -107,18 +159,26 @@ class Import(Base):
         self.assertEqual(r["conversations"], {"importees": 2, "deja_presentes": 0, "illisibles": 2})
         c = json.loads((self.dossiers["donnees"] / "conversations" / "a1b2c3d4.json").read_text(encoding="utf-8"))
         self.assertEqual(c["titre"], "Première")
-        self.assertEqual(c["maj"], "2026-10-02T10:00:00.000", "les dates d'origine sont gardées : l'ordre des conversations ne change pas")
+        self.assertEqual(
+            c["maj"],
+            "2026-10-02T10:00:00.000",
+            "les dates d'origine sont gardées : l'ordre des conversations ne change pas",
+        )
         self.assertNotIn("annulable", c)
         self.assertNotIn("travail", c, "un dossier de travail inconnu ici est oublié")
         self.assertFalse((self.dossiers["donnees"] / "conversations" / "b2c3d4e5.json.bak").exists())
         self.assertEqual(sorted(p.name for p in (self.travail / "skills").iterdir()), ["regles.md", "univers.md"])
-        self.assertEqual((self.dossiers["memoire"] / "CONTEXTE.md").read_text(encoding="utf-8"), "# Mon contexte\nJe fais un jeu.\n")
+        self.assertEqual(
+            (self.dossiers["memoire"] / "CONTEXTE.md").read_text(encoding="utf-8"), "# Mon contexte\nJe fais un jeu.\n"
+        )
         self.assertTrue(Path(r["sauvegarde"]).is_file())
         with zipfile.ZipFile(r["sauvegarde"]) as z:
             self.assertIn("manifeste.json", z.namelist())
 
     def test_un_dossier_de_travail_connu_est_garde(self):
-        (self.assistant / "donnees" / "conversations" / "a1b2c3d4.json").write_text(json.dumps(conversation("a1b2c3d4", travail="principal")), encoding="utf-8")
+        (self.assistant / "donnees" / "conversations" / "a1b2c3d4.json").write_text(
+            json.dumps(conversation("a1b2c3d4", travail="principal")), encoding="utf-8"
+        )
         self.reprendre(choix=("conversations",), workspaces=("principal",))
         importee = self.dossiers["donnees"] / "conversations" / "a1b2c3d4.json"
         self.assertEqual(json.loads(importee.read_text(encoding="utf-8"))["travail"], "principal")
@@ -130,7 +190,9 @@ class Import(Base):
         self.assertEqual(sorted(r["reglages"]["laisses"]), ["auto_commandes", "auto_ecriture", "avance", "modele"])
 
     def test_les_reglages_existants_sont_completes_pas_remplaces(self):
-        (self.dossiers["donnees"] / "reglages.json").write_text(json.dumps({"modele": "qwen3:8b", "web": False}), encoding="utf-8")
+        (self.dossiers["donnees"] / "reglages.json").write_text(
+            json.dumps({"modele": "qwen3:8b", "web": False}), encoding="utf-8"
+        )
         self.reprendre(choix=("reglages",))
         reglages = json.loads((self.dossiers["donnees"] / "reglages.json").read_text(encoding="utf-8"))
         self.assertEqual((reglages["modele"], reglages["web"], reglages["num_ctx"]), ("qwen3:8b", False, 32768))
@@ -145,22 +207,37 @@ class Import(Base):
 
     def test_rien_n_est_ecrase_sans_le_dire(self):
         self.reprendre()
-        (self.dossiers["donnees"] / "conversations" / "a1b2c3d4.json").write_text(json.dumps(conversation("a1b2c3d4", "Modifiée ici")), encoding="utf-8")
+        (self.dossiers["donnees"] / "conversations" / "a1b2c3d4.json").write_text(
+            json.dumps(conversation("a1b2c3d4", "Modifiée ici")), encoding="utf-8"
+        )
         (self.travail / "skills" / "univers.md").write_text("# Mon univers à moi", encoding="utf-8")
         (self.dossiers["memoire"] / "MEMOIRE.md").write_text("# Notes de Lutin\n- autre chose\n", encoding="utf-8")
         r = self.reprendre()
         self.assertEqual(r["conversations"]["deja_presentes"], 2)
-        self.assertEqual(json.loads((self.dossiers["donnees"] / "conversations" / "a1b2c3d4.json").read_text(encoding="utf-8"))["titre"], "Modifiée ici")
+        self.assertEqual(
+            json.loads((self.dossiers["donnees"] / "conversations" / "a1b2c3d4.json").read_text(encoding="utf-8"))[
+                "titre"
+            ],
+            "Modifiée ici",
+        )
         self.assertEqual((self.travail / "skills" / "univers.md").read_text(encoding="utf-8"), "# Mon univers à moi")
         self.assertEqual(len(r["memoire"]["a_cote"]), 1)
-        self.assertEqual((self.dossiers["memoire"] / "MEMOIRE.md").read_text(encoding="utf-8"), "# Notes de Lutin\n- autre chose\n")
+        self.assertEqual(
+            (self.dossiers["memoire"] / "MEMOIRE.md").read_text(encoding="utf-8"), "# Notes de Lutin\n- autre chose\n"
+        )
         self.assertTrue(any(p.name.startswith("MEMOIRE.importe-") for p in self.dossiers["memoire"].iterdir()))
         r = self.reprendre(ecraser=True)
-        self.assertEqual(json.loads((self.dossiers["donnees"] / "conversations" / "a1b2c3d4.json").read_text(encoding="utf-8"))["titre"], "Première")
+        self.assertEqual(
+            json.loads((self.dossiers["donnees"] / "conversations" / "a1b2c3d4.json").read_text(encoding="utf-8"))[
+                "titre"
+            ],
+            "Première",
+        )
         self.assertEqual((self.travail / "skills" / "univers.md").read_text(encoding="utf-8"), "# Univers\n")
 
     def test_la_memoire_de_depart_non_touchee_est_remplacee_sans_perte(self):
         from lutin import config as _config
+
         _config.prepare(self.dossiers)
         self.assertIn("Mémoire de Lutin", (self.dossiers["memoire"] / "MEMOIRE.md").read_text(encoding="utf-8"))
         r = self.reprendre(choix=("memoire",))
@@ -269,19 +346,31 @@ class OuEstLaDonnee(Base):
     # 4 fichiers .json dans l'ancien dossier : 2 conversations, un fichier cassé, un à l'identifiant interdit (l'import les écarte et le dit)
     def compter(self, chemin):
         with migrate.open_source(chemin) as d:
-            return (len(d["conversations"]), [m.name for m in d["memoire"]], len(d["skills"]), bool(d["reglages"]), Path(d["dossier_utilise"]))
+            return (
+                len(d["conversations"]),
+                [m.name for m in d["memoire"]],
+                len(d["skills"]),
+                bool(d["reglages"]),
+                Path(d["dossier_utilise"]),
+            )
 
     def test_le_dossier_de_l_assistant(self):
         self.assertEqual(self.compter(self.assistant)[:4], (4, ["CONTEXTE.md", "MEMOIRE.md"], 2, True))
 
     def test_le_dossier_du_projet_qui_le_contient(self):
         r = self.compter(self.assistant.parent)
-        self.assertEqual(r[:4], (4, ["CONTEXTE.md", "MEMOIRE.md"], 2, True), "rien n'est raté parce qu'on a donné le dossier au-dessus")
+        self.assertEqual(
+            r[:4],
+            (4, ["CONTEXTE.md", "MEMOIRE.md"], 2, True),
+            "rien n'est raté parce qu'on a donné le dossier au-dessus",
+        )
         self.assertEqual(r[4], self.assistant, "l'écran dit quel dossier a été retenu")
 
     def test_donnees_lui_meme(self):
         r = self.compter(self.assistant / "donnees")
-        self.assertEqual(r[:3], (4, ["CONTEXTE.md", "MEMOIRE.md"], 2), "la mémoire et les skills voisins sont retrouvés aussi")
+        self.assertEqual(
+            r[:3], (4, ["CONTEXTE.md", "MEMOIRE.md"], 2), "la mémoire et les skills voisins sont retrouvés aussi"
+        )
 
     def test_memoire_elle_meme(self):
         r = self.compter(self.assistant / "memoire")
@@ -303,9 +392,13 @@ class OuEstLaDonnee(Base):
 
     def test_un_partage_reseau_introuvable_dit_quoi_verifier(self):
         reseau = Path(chr(92) * 2 + "nas" + chr(92) + "partage")
-        with mock.patch.object(migrate.travaux, "with_timeout", side_effect=[(True, False), (True, (False, False, False))]):
-            with self.assertRaisesRegex(migrate.MigrationError, "réseau.*compte Windows"):
-                self.compter(reseau)
+        with (
+            mock.patch.object(
+                migrate.travaux, "with_timeout", side_effect=[(True, False), (True, (False, False, False))]
+            ),
+            self.assertRaisesRegex(migrate.MigrationError, "réseau.*compte Windows"),
+        ):
+            self.compter(reseau)
 
 
 if __name__ == "__main__":

@@ -2,6 +2,7 @@
 
 Reproduced during the audit, and now refused: the target of a redirection was contacted before being checked; the host name was resolved twice
 (once to check it, once to connect), which a changing DNS answer exploits; the carrier-grade NAT range (Tailscale) was accepted."""
+
 import http.server
 import os
 import socket
@@ -14,16 +15,22 @@ from unittest import mock
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-net-guard-"))
-for key, value in {"LUTIN_RACINE": str(_TEMP / "project"), "LUTIN_DONNEES": str(_TEMP / "donnees"), "LUTIN_MEMOIRE": str(_TEMP / "memoire"), "LUTIN_CONFIG": str(_TEMP / "config.json"),
-                   "LUTIN_SANS_DEMARRAGE": "1", "LUTIN_SANS_GARDE": "1"}.items():
+for key, value in {
+    "LUTIN_RACINE": str(_TEMP / "project"),
+    "LUTIN_DONNEES": str(_TEMP / "donnees"),
+    "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
+    "LUTIN_CONFIG": str(_TEMP / "config.json"),
+    "LUTIN_SANS_DEMARRAGE": "1",
+    "LUTIN_SANS_GARDE": "1",
+}.items():
     os.environ[key] = value
-os.environ.pop("LUTIN_WEB_LOCAL", None)          # the guard is tested for real: no local test mode in this file
+os.environ.pop("LUTIN_WEB_LOCAL", None)  # the guard is tested for real: no local test mode in this file
 (_TEMP / "project").mkdir()
 
 from lutin import core as A  # noqa: E402
 from lutin import net_guard, web  # noqa: E402
 
-RECEIVED = []          # every request that reached the « internal » service
+RECEIVED = []  # every request that reached the « internal » service
 
 
 class Internal(http.server.BaseHTTPRequestHandler):
@@ -34,7 +41,9 @@ class Internal(http.server.BaseHTTPRequestHandler):
 
     def _answer(self):
         RECEIVED.append((self.command, self.path, self.headers.get("X-Api-Key")))
-        self.rfile.read(int(self.headers.get("Content-Length") or 0))          # answering a POST without reading its body resets the caller's connection on Windows, now and then
+        self.rfile.read(
+            int(self.headers.get("Content-Length") or 0)
+        )  # answering a POST without reading its body resets the caller's connection on Windows, now and then
         if self.path.startswith("/to-internal"):
             self.send_response(302)
             self.send_header("Location", "http://127.0.0.1:%d/admin/delete-everything" % PORT)
@@ -82,15 +91,43 @@ def fake_dns(names):
         answers = names[host]
         address = answers[min(len(calls), len(answers)) - 1]
         family = socket.AF_INET6 if ":" in address else socket.AF_INET
-        return [(family, socket.SOCK_STREAM, 6, "", (address, port or 0) if family == socket.AF_INET else (address, port or 0, 0, 0))]
+        return [
+            (
+                family,
+                socket.SOCK_STREAM,
+                6,
+                "",
+                (address, port or 0) if family == socket.AF_INET else (address, port or 0, 0, 0),
+            )
+        ]
+
     return mock.patch.object(socket, "getaddrinfo", getaddrinfo), calls
 
 
 class Addresses(unittest.TestCase):
     def test_only_public_addresses_are_accepted(self):
-        for address in ("127.0.0.1", "10.0.0.1", "192.168.1.10", "172.16.0.1", "169.254.169.254", "0.0.0.0", "224.0.0.1", "255.255.255.255",
-                        "100.64.0.1", "100.100.100.100",                                   # carrier-grade NAT: where Tailscale machines live
-                        "::1", "fe80::1", "fc00::1", "::ffff:127.0.0.1", "::ffff:192.168.1.1", "64:ff9b::7f00:1", "64:ff9b::a00:1", "2002:7f00:1::1", "2001:db8::1", "fe80::1%eth0"):
+        for address in (
+            "127.0.0.1",
+            "10.0.0.1",
+            "192.168.1.10",
+            "172.16.0.1",
+            "169.254.169.254",
+            "0.0.0.0",
+            "224.0.0.1",
+            "255.255.255.255",
+            "100.64.0.1",
+            "100.100.100.100",  # carrier-grade NAT: where Tailscale machines live
+            "::1",
+            "fe80::1",
+            "fc00::1",
+            "::ffff:127.0.0.1",
+            "::ffff:192.168.1.1",
+            "64:ff9b::7f00:1",
+            "64:ff9b::a00:1",
+            "2002:7f00:1::1",
+            "2001:db8::1",
+            "fe80::1%eth0",
+        ):
             self.assertTrue(net_guard.forbidden_address(address), address)
         for address in ("93.184.216.34", "1.1.1.1", "8.8.8.8", "2606:4700:4700::1111", "64:ff9b::808:808"):
             self.assertFalse(net_guard.forbidden_address(address), address)
@@ -104,7 +141,10 @@ class Addresses(unittest.TestCase):
 
     def test_the_test_switch_needs_both_variables(self):
         with mock.patch.dict(os.environ, {"LUTIN_WEB_LOCAL": "1", "LUTIN_TESTS": ""}):
-            self.assertFalse(net_guard.local_test_mode(), "LUTIN_WEB_LOCAL alone (a shell profile, a compose file) no longer switches the guard off")
+            self.assertFalse(
+                net_guard.local_test_mode(),
+                "LUTIN_WEB_LOCAL alone (a shell profile, a compose file) no longer switches the guard off",
+            )
         with mock.patch.dict(os.environ, {"LUTIN_WEB_LOCAL": "1", "LUTIN_TESTS": "1"}):
             self.assertTrue(net_guard.local_test_mode())
 
@@ -163,18 +203,37 @@ class Redirections(unittest.TestCase):
     def test_a_post_becomes_a_get_and_private_headers_stay_with_the_first_host(self):
         patch, _ = fake_dns({"api.test": ["127.0.0.1"]})
         with patch:
-            with net_guard.open_following("http://api.test:%d/next" % PORT, check=lambda url: None, data=b"q=1", private_headers={"X-Api-Key": "secret"}, pinned=False):
+            with net_guard.open_following(
+                "http://api.test:%d/next" % PORT,
+                check=lambda url: None,
+                data=b"q=1",
+                private_headers={"X-Api-Key": "secret"},
+                pinned=False,
+            ):
                 pass
-            self.assertEqual(RECEIVED, [("POST", "/next", "secret"), ("GET", "/page", "secret")], "same host: the key follows")
+            self.assertEqual(
+                RECEIVED, [("POST", "/next", "secret"), ("GET", "/page", "secret")], "same host: the key follows"
+            )
             RECEIVED.clear()
             with self.assertRaises(RuntimeError):
-                net_guard.open_following("http://api.test:%d/to-internal" % PORT, private_headers={"X-Api-Key": "secret"}, pinned=False,
-                                         check=lambda url: (_ for _ in ()).throw(RuntimeError(url)) if "127.0.0.1" in url else None)
+                net_guard.open_following(
+                    "http://api.test:%d/to-internal" % PORT,
+                    private_headers={"X-Api-Key": "secret"},
+                    pinned=False,
+                    check=lambda url: (_ for _ in ()).throw(RuntimeError(url)) if "127.0.0.1" in url else None,
+                )
             self.assertEqual(RECEIVED, [("GET", "/to-internal", "secret")])
             RECEIVED.clear()
-            with net_guard.open_following("http://api.test:%d/to-internal" % PORT, check=lambda url: None, private_headers={"X-Api-Key": "secret"}, pinned=False):
+            with net_guard.open_following(
+                "http://api.test:%d/to-internal" % PORT,
+                check=lambda url: None,
+                private_headers={"X-Api-Key": "secret"},
+                pinned=False,
+            ):
                 pass
-            self.assertEqual(RECEIVED[-1], ("GET", "/admin/delete-everything", None), "another host never receives the key")
+            self.assertEqual(
+                RECEIVED[-1], ("GET", "/admin/delete-everything", None), "another host never receives the key"
+            )
 
     def test_endless_redirections_stop(self):
         with self.assertRaises(net_guard.TooManyRedirections):

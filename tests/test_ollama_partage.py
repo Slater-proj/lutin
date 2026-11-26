@@ -1,4 +1,5 @@
 """Les modèles d'Ollama lus tels quels par llama.cpp : mêmes noms, mêmes octets, aucune copie, aucune suppression."""
+
 import json
 import shutil
 import tempfile
@@ -22,7 +23,9 @@ def ranger(dossier, hote, chemin, couches):
     manif.parent.mkdir(parents=True, exist_ok=True)
     liste = []
     for type_, c, present in couches:
-        liste.append({"mediaType": "application/vnd.ollama.image." + type_, "digest": "sha256:" + empreinte(c), "size": 5})
+        liste.append(
+            {"mediaType": "application/vnd.ollama.image." + type_, "digest": "sha256:" + empreinte(c), "size": 5}
+        )
         if present:
             (Path(dossier) / "blobs").mkdir(parents=True, exist_ok=True)
             (Path(dossier) / "blobs" / ("sha256-" + empreinte(c))).write_bytes(b"GGUF-" + c.encode())
@@ -43,9 +46,13 @@ class Lecture(unittest.TestCase):
         self.assertEqual(lus["qwen3:8b"]["taille"], 6)
 
     def test_ce_qui_n_est_pas_utilisable_est_ignore(self):
-        ranger(self.d, "registry.ollama.ai", "library/sans-fichier/1b", [("model", "d", False)])          # le morceau manque
-        ranger(self.d, "exemple.org", "library/autre/1b", [("model", "e", True)])                           # hébergé ailleurs que sur le registre officiel
-        ranger(self.d, "registry.ollama.ai", "library/gabarit-seul/1b", [("template", "f", True)])          # pas de morceau « modèle »
+        ranger(self.d, "registry.ollama.ai", "library/sans-fichier/1b", [("model", "d", False)])  # le morceau manque
+        ranger(
+            self.d, "exemple.org", "library/autre/1b", [("model", "e", True)]
+        )  # hébergé ailleurs que sur le registre officiel
+        ranger(
+            self.d, "registry.ollama.ai", "library/gabarit-seul/1b", [("template", "f", True)]
+        )  # pas de morceau « modèle »
         casse = Path(self.d) / "manifests" / "registry.ollama.ai" / "library" / "casse" / "1b"
         casse.parent.mkdir(parents=True)
         casse.write_text("{pas du json", encoding="utf-8")
@@ -56,8 +63,17 @@ class Lecture(unittest.TestCase):
     def test_empreinte_piegee_refusee(self):
         manif = Path(self.d) / "manifests" / "registry.ollama.ai" / "library" / "piege" / "1b"
         manif.parent.mkdir(parents=True)
-        manif.write_text(json.dumps({"layers": [{"mediaType": ollama_shared_models.MODEL_TYPE, "digest": "sha256:../../secret", "size": 1}]}), encoding="utf-8")
-        self.assertEqual(ollama_shared_models.read_shared(self.d), {}, "un chemin glissé dans l'empreinte ne sort jamais du dossier des morceaux")
+        manif.write_text(
+            json.dumps(
+                {"layers": [{"mediaType": ollama_shared_models.MODEL_TYPE, "digest": "sha256:../../secret", "size": 1}]}
+            ),
+            encoding="utf-8",
+        )
+        self.assertEqual(
+            ollama_shared_models.read_shared(self.d),
+            {},
+            "un chemin glissé dans l'empreinte ne sort jamais du dossier des morceaux",
+        )
 
     def test_projecteur_d_un_modele_qui_voit(self):
         ranger(self.d, "registry.ollama.ai", "library/gemma3/4b", [("model", "1", True), ("projector", "2", True)])
@@ -71,7 +87,14 @@ class DansLlamaCpp(unittest.TestCase):
         self.ollama = self.tmp / "ollama-models"
         ranger(self.ollama, "registry.ollama.ai", "library/qwen3/8b", [("model", "a", True)])
         self.ancien = dict(engines.CONTEXT)
-        engines.CONTEXT.update(donnees=lambda: self.tmp, en_docker=lambda: False, hors_ligne=lambda: False, profil=lambda: None, profil_attendu=None, dossier_ollama=lambda: self.ollama)
+        engines.CONTEXT.update(
+            donnees=lambda: self.tmp,
+            en_docker=lambda: False,
+            hors_ligne=lambda: False,
+            profil=lambda: None,
+            profil_attendu=None,
+            dossier_ollama=lambda: self.ollama,
+        )
         ml.SHARED_CACHE.clear()
         self.m = ml.LlamaCppEngine()
         self.addCleanup(self.fin)
@@ -127,12 +150,13 @@ class DansLlamaCpp(unittest.TestCase):
 
             def kill(self):
                 pass
+
         vrai = subprocess.Popen
         subprocess.Popen = lambda cmd, **kw: lances.append(cmd) or Faux()
         self.addCleanup(setattr, subprocess, "Popen", vrai)
         self.m._pret = lambda: True
         vrai_aide = ml.server_help
-        ml.server_help = lambda exe: ""          # pas de vrai llama-server ici : aucune option adaptée à la machine
+        ml.server_help = lambda exe: ""  # pas de vrai llama-server ici : aucune option adaptée à la machine
         self.addCleanup(setattr, ml, "aide_serveur", vrai_aide)
         self.m.demarrer("gemma3:4b")
         self.assertIn("--mmproj", lances[0])
@@ -146,7 +170,13 @@ class DossiersCommuns(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="lutin-dossiers-"))
         self.ancien = dict(engines.CONTEXT)
-        engines.CONTEXT.update(donnees=lambda: self.tmp, en_docker=lambda: False, hors_ligne=lambda: False, profil=lambda: None, dossier_ollama=lambda: self.tmp / "ollama-models")
+        engines.CONTEXT.update(
+            donnees=lambda: self.tmp,
+            en_docker=lambda: False,
+            hors_ligne=lambda: False,
+            profil=lambda: None,
+            dossier_ollama=lambda: self.tmp / "ollama-models",
+        )
         self.addCleanup(lambda: (engines.CONTEXT.update(self.ancien), shutil.rmtree(self.tmp, ignore_errors=True)))
 
     def test_llama_cpp_dossier_des_modeles_reglable(self):
@@ -160,15 +190,23 @@ class DossiersCommuns(unittest.TestCase):
         self.assertEqual(mo.dossier_modeles(), ailleurs)
         self.assertTrue(mo.info_dossier()["modeles"]["personnalise"])
         ml.set_models_folder(mo.id, "")
-        self.assertEqual(mo.dossier_modeles(), self.tmp / "engines" / "llamacpp" / "modeles", "vide : retour au dossier par défaut")
+        self.assertEqual(
+            mo.dossier_modeles(), self.tmp / "engines" / "llamacpp" / "modeles", "vide : retour au dossier par défaut"
+        )
         with self.assertRaises(ml.EngineError):
             ml.set_models_folder(mo.id, "relatif/dossier")
 
     def test_ollama_montre_les_memes_lignes(self):
         mo = agent.OllamaEngine()
         info = mo.info_dossier()
-        self.assertEqual(set(info) & {"actuel", "defaut", "libre_go", "installe", "modeles"}, {"actuel", "defaut", "libre_go", "installe", "modeles"})
-        self.assertFalse(info["modeles"]["modifiable"], "les modèles d'Ollama se règlent dans l'onglet Modèles (qui sait copier ceux déjà téléchargés)")
+        self.assertEqual(
+            set(info) & {"actuel", "defaut", "libre_go", "installe", "modeles"},
+            {"actuel", "defaut", "libre_go", "installe", "modeles"},
+        )
+        self.assertFalse(
+            info["modeles"]["modifiable"],
+            "les modèles d'Ollama se règlent dans l'onglet Modèles (qui sait copier ceux déjà téléchargés)",
+        )
 
     def test_l_installateur_d_ollama_recoit_le_dossier_choisi(self):
         from lutin import ollama_client
@@ -186,12 +224,20 @@ class DossiersCommuns(unittest.TestCase):
 
             def __exit__(self, *a):
                 return False
+
         lances = []
         with tempfile.TemporaryDirectory() as t:
             try:
-                ollama_client.install_windows(t, ouvrir=lambda r, timeout: Rep(b"x" * 100), lanceur_sortie=lambda c, d=0: "Valid|CN=Ollama Inc, O=Ollama", executer=lambda cmd, **k: lances.append(cmd) or type("R", (), {"returncode": 0})(), taille_min=10, dossier="E:/IA/Ollama")
+                ollama_client.install_windows(
+                    t,
+                    ouvrir=lambda r, timeout: Rep(b"x" * 100),
+                    lanceur_sortie=lambda c, d=0: "Valid|CN=Ollama Inc, O=Ollama",
+                    executer=lambda cmd, **k: lances.append(cmd) or type("R", (), {"returncode": 0})(),
+                    taille_min=10,
+                    dossier="E:/IA/Ollama",
+                )
             except ollama_client.OllamaError:
-                pass          # « introuvable » après installation : sans importance ici, seule la commande lancée compte
+                pass  # « introuvable » après installation : sans importance ici, seule la commande lancée compte
         self.assertTrue(lances and "/DIR=E:/IA/Ollama" in lances[0] and "/SILENT" in lances[0], lances)
 
 
@@ -200,6 +246,7 @@ class ModelesRetrouves(unittest.TestCase):
 
     def setUp(self):
         from unittest import mock
+
         self.tmp = Path(tempfile.mkdtemp(prefix="lutin-retrouves-"))
         self.models = self.tmp / "gros-disque" / "ollama-models"
         ranger(self.models, "registry.ollama.ai", "library/qwen3/8b", [("model", "a", True)])
@@ -214,24 +261,44 @@ class ModelesRetrouves(unittest.TestCase):
         engines.CONTEXT.update(self.avant[1])
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-
     def test_ollama_relance_par_lutin_retrouve_le_dossier_habituel(self):
         from lutin import locations
+
         locations.remember_seen_folder(str(self.models))
         lances = []
-        with self.mock.patch.dict("os.environ", {}, clear=False), self.mock.patch.object(_m, "ollama_path", lambda: "ollama"), self.mock.patch.object(_m, "ollama_state", lambda: {"actif": bool(lances)}),                 self.mock.patch.object(locations, "read_models_config", lambda: ""), self.mock.patch("subprocess.Popen", lambda cmd, **kw: lances.append(kw["env"]) or None), self.mock.patch("time.sleep", lambda s: None):
+        with (
+            self.mock.patch.dict("os.environ", {}, clear=False),
+            self.mock.patch.object(_m, "ollama_path", lambda: "ollama"),
+            self.mock.patch.object(_m, "ollama_state", lambda: {"actif": bool(lances)}),
+            self.mock.patch.object(locations, "read_models_config", lambda: ""),
+            self.mock.patch("subprocess.Popen", lambda cmd, **kw: lances.append(kw["env"]) or None),
+            self.mock.patch("time.sleep", lambda s: None),
+        ):
             __import__("os").environ.pop("OLLAMA_MODELS", None)
             _m.start_ollama()
         self.assertEqual(lances[0].get("OLLAMA_MODELS"), str(self.models), "pas le dossier par défaut, vide")
 
     def test_la_mise_a_jour_d_ollama_garde_le_dossier_des_modeles(self):
         from lutin import locations, ollama_client
+
         mo = agent.OllamaEngine()
         appels = []
         possibles = {k: {"possible": True, "raison": "ok"} for k in engines.ACTIONS}
-        with self.mock.patch.object(mo, "actions", lambda: possibles), self.mock.patch.object(_m, "stop_ollama", lambda: appels.append("arreter")), self.mock.patch.object(_m, "start_ollama", lambda: appels.append("demarrer")),                 self.mock.patch.object(ollama_client, "uninstall_windows", lambda: appels.append("desinstaller")), self.mock.patch.object(ollama_client, "install_windows", lambda c, p, **k: appels.append("installer")),                 self.mock.patch.object(locations, "models_folder", lambda: self.models), self.mock.patch.object(locations, "set_models_folder", lambda d: appels.append("dossier:" + str(d))):
+        with (
+            self.mock.patch.object(mo, "actions", lambda: possibles),
+            self.mock.patch.object(_m, "stop_ollama", lambda: appels.append("arreter")),
+            self.mock.patch.object(_m, "start_ollama", lambda: appels.append("demarrer")),
+            self.mock.patch.object(ollama_client, "uninstall_windows", lambda: appels.append("desinstaller")),
+            self.mock.patch.object(ollama_client, "install_windows", lambda c, p, **k: appels.append("installer")),
+            self.mock.patch.object(locations, "models_folder", lambda: self.models),
+            self.mock.patch.object(locations, "set_models_folder", lambda d: appels.append("dossier:" + str(d))),
+        ):
             mo.faire("mettre_a_jour", lambda *x: None)
-        self.assertEqual(appels, ["arreter", "installer", "dossier:" + str(self.models), "demarrer"], "par-dessus, sans désinstaller, et le dossier des modèles est rétabli avant le redémarrage")
+        self.assertEqual(
+            appels,
+            ["arreter", "installer", "dossier:" + str(self.models), "demarrer"],
+            "par-dessus, sans désinstaller, et le dossier des modèles est rétabli avant le redémarrage",
+        )
         self.assertEqual(locations.seen_folder(), str(self.models))
 
 
@@ -240,28 +307,50 @@ class ReglagesMachine(unittest.TestCase):
 
     def profil(self, vram, coeurs=8, ram=32):
         from lutin.hardware import Gpu, Profile
-        return Profile(systeme="windows", cpu="x", coeurs=coeurs, ram_go=ram, ram_libre_go=20, gpus=[Gpu("NVIDIA GeForce RTX", "nvidia", vram)])
+
+        return Profile(
+            systeme="windows",
+            cpu="x",
+            coeurs=coeurs,
+            ram_go=ram,
+            ram_libre_go=20,
+            gpus=[Gpu("NVIDIA GeForce RTX", "nvidia", vram)],
+        )
 
     def test_fils_de_calcul_et_repartition_selon_la_machine(self):
         aide = "--threads n  --fit [on|off]"
         args, ajuste = ml.machine_settings(aide, "cuda", 2.5, self.profil(24))
         self.assertEqual((args, ajuste), (["--threads", "8"], False), "petit modèle, grosse carte : tout sur la carte")
         args, ajuste = ml.machine_settings(aide, "cuda", 40.0, self.profil(8))
-        self.assertTrue(ajuste and args[-2:] == ["--fit", "on"], "modèle trop gros pour la carte : llama.cpp répartit les couches")
+        self.assertTrue(
+            ajuste and args[-2:] == ["--fit", "on"], "modèle trop gros pour la carte : llama.cpp répartit les couches"
+        )
         args, ajuste = ml.machine_settings(aide, "cpu", 40.0, self.profil(8))
         self.assertEqual((args, ajuste), (["--threads", "8"], False), "sans carte utilisée, pas de répartition")
 
     def test_une_option_inconnue_n_est_jamais_passee(self):
         self.assertEqual(ml.machine_settings("rien de connu", "cuda", 40.0, self.profil(8)), ([], False))
-        self.assertEqual(ml.machine_settings("--threads --fit", "cuda", 40.0, None), ([], False), "machine inconnue : rien d'inventé")
+        self.assertEqual(
+            ml.machine_settings("--threads --fit", "cuda", 40.0, None), ([], False), "machine inconnue : rien d'inventé"
+        )
 
     def test_le_cache_de_conversations_en_memoire_vive_est_borne(self):
         """Constat du mainteneur : llama.cpp « chargé deux fois », en mémoire vive ET dans la carte. Les versions récentes de llama-server gardent par défaut jusqu'à 8 Go de cache en mémoire vive."""
-        self.assertEqual([ml.ram_cache_mb(self.profil(24, ram=ram)) for ram in (8, 16, 32, 64, 128)], [0, 819, 1638, 2048, 2048])
+        self.assertEqual(
+            [ml.ram_cache_mb(self.profil(24, ram=ram)) for ram in (8, 16, 32, 64, 128)], [0, 819, 1638, 2048, 2048]
+        )
         args, _ = ml.machine_settings("--threads n --cache-ram n --fit [on|off]", "cuda", 2.5, self.profil(24, ram=32))
         self.assertEqual(args[args.index("--cache-ram") + 1], "1638")
-        self.assertNotIn("--cache-ram", ml.machine_settings("--threads n", "cuda", 2.5, self.profil(24, ram=32))[0], "une version qui ne connaît pas l'option ne la reçoit pas")
-        self.assertIn("cache-ram = 0", ml.preset_text([("un", "/m/un.gguf", None)], 8192, {"cache_ram": 0}), "0 coupe le cache : il doit être écrit, pas oublié")
+        self.assertNotIn(
+            "--cache-ram",
+            ml.machine_settings("--threads n", "cuda", 2.5, self.profil(24, ram=32))[0],
+            "une version qui ne connaît pas l'option ne la reçoit pas",
+        )
+        self.assertIn(
+            "cache-ram = 0",
+            ml.preset_text([("un", "/m/un.gguf", None)], 8192, {"cache_ram": 0}),
+            "0 coupe le cache : il doit être écrit, pas oublié",
+        )
         self.assertNotIn("cache-ram", ml.preset_text([("un", "/m/un.gguf", None)], 8192, {"fils": 8}))
 
 

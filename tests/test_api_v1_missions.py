@@ -1,4 +1,5 @@
 """`/api/v1/missions`: the long jobs, on the real server of tests/test_api_v1.py. The loop that carries a mission on is not started in tests: only the list and the actions are checked."""
+
 import shutil
 import tempfile
 import unittest
@@ -20,20 +21,51 @@ class Missions(unittest.TestCase):
     def setUp(self):
         folder = tempfile.mkdtemp(prefix="lutin-mission-folder-")
         self.addCleanup(lambda: shutil.rmtree(folder, ignore_errors=True))
-        self.project = call("POST", "/api/v1/projects", {"path": folder, "name": "Mission folder"})[1]["projects"][-1]["id"]
+        self.project = call("POST", "/api/v1/projects", {"path": folder, "name": "Mission folder"})[1]["projects"][-1][
+            "id"
+        ]
         self.addCleanup(lambda: call("DELETE", "/api/v1/projects/" + self.project))
-        self.addCleanup(lambda: [call("DELETE", "/api/v1/missions/" + entry["id"]) for entry in call("GET", "/api/v1/missions")[1]["missions"]])
+        self.addCleanup(
+            lambda: [
+                call("DELETE", "/api/v1/missions/" + entry["id"])
+                for entry in call("GET", "/api/v1/missions")[1]["missions"]
+            ]
+        )
 
     def start(self, **more):
-        body = dict({"name": "Build a game", "brief": "Write a small game and test it.", "project": self.project}, **more)
+        body = dict(
+            {"name": "Build a game", "brief": "Write a small game and test it.", "project": self.project}, **more
+        )
         status, answer = call("POST", "/api/v1/missions", body)
         self.assertEqual(status, 201, answer)
         return answer
 
     def test_a_mission_is_started_listed_in_english_keys_and_its_brief_is_kept(self):
         started = self.start(hours=2, autonomous=False)
-        self.assertEqual(sorted(started), ["actions", "autonomous", "brief", "conversation", "ended_at", "hours", "id", "log", "message", "name", "project_path", "question", "report", "started_at", "state", "turns"])
-        self.assertEqual((started["state"], started["hours"], started["autonomous"], started["turns"]), ("running", 2, False, 0))
+        self.assertEqual(
+            sorted(started),
+            [
+                "actions",
+                "autonomous",
+                "brief",
+                "conversation",
+                "ended_at",
+                "hours",
+                "id",
+                "log",
+                "message",
+                "name",
+                "project_path",
+                "question",
+                "report",
+                "started_at",
+                "state",
+                "turns",
+            ],
+        )
+        self.assertEqual(
+            (started["state"], started["hours"], started["autonomous"], started["turns"]), ("running", 2, False, 0)
+        )
         listed = call("GET", "/api/v1/missions")[1]["missions"]
         self.assertEqual([entry["id"] for entry in listed], [started["id"]])
         self.assertEqual(listed[0]["brief"], "Write a small game and test it.")
@@ -61,9 +93,17 @@ class Missions(unittest.TestCase):
         self.assertEqual(call("DELETE", "/api/v1/missions/nope")[0], 404)
         identifier = self.start()["id"]
         self.assertEqual(call("POST", "/api/v1/missions/%s/reply" % identifier, {"text": "  "})[0], 400)
-        self.assertEqual(call("POST", "/api/v1/missions/%s/reply" % identifier, {"words": "x"})[1]["error"]["code"], "invalid_request")
-        for body in ({}, {"name": "x", "brief": "y"}, {"name": "x", "brief": "y", "project": self.project, "hours": "8"}, {"name": "x", "brief": "y", "project": self.project, "autonomous": "yes"},
-                     {"name": "x", "brief": "y", "project": self.project, "colour": 1}):
+        self.assertEqual(
+            call("POST", "/api/v1/missions/%s/reply" % identifier, {"words": "x"})[1]["error"]["code"],
+            "invalid_request",
+        )
+        for body in (
+            {},
+            {"name": "x", "brief": "y"},
+            {"name": "x", "brief": "y", "project": self.project, "hours": "8"},
+            {"name": "x", "brief": "y", "project": self.project, "autonomous": "yes"},
+            {"name": "x", "brief": "y", "project": self.project, "colour": 1},
+        ):
             self.assertEqual(call("POST", "/api/v1/missions", body)[1]["error"]["code"], "invalid_request", body)
         status, answer = call("POST", "/api/v1/missions", {"name": "x", "brief": "y", "project": "no-such-project"})
         self.assertEqual(status, 400)
@@ -74,7 +114,9 @@ class Missions(unittest.TestCase):
     def test_at_most_five_unfinished_missions(self):
         for number in range(mission.MAX_MISSIONS):
             self.start(name="Mission %d" % number)
-        status, answer = call("POST", "/api/v1/missions", {"name": "One too many", "brief": "y", "project": self.project})
+        status, answer = call(
+            "POST", "/api/v1/missions", {"name": "One too many", "brief": "y", "project": self.project}
+        )
         self.assertEqual(status, 400)
         self.assertTrue(answer["error"]["message"])
 
@@ -83,8 +125,15 @@ class Missions(unittest.TestCase):
         device = V.DEVICE
         self.assertEqual(call("GET", "/api/v1/missions", who=device)[0], 200)
         self.assertEqual(call("POST", "/api/v1/missions/%s/pause" % identifier, {}, who=device)[0], 200)
-        self.assertEqual(call("POST", "/api/v1/missions", {"name": "x", "brief": "y", "project": self.project}, who=device)[1]["error"]["code"], "configurator")
-        self.assertEqual(call("DELETE", "/api/v1/missions/" + identifier, who=device)[1]["error"]["code"], "configurator")
+        self.assertEqual(
+            call("POST", "/api/v1/missions", {"name": "x", "brief": "y", "project": self.project}, who=device)[1][
+                "error"
+            ]["code"],
+            "configurator",
+        )
+        self.assertEqual(
+            call("DELETE", "/api/v1/missions/" + identifier, who=device)[1]["error"]["code"], "configurator"
+        )
 
 
 if __name__ == "__main__":

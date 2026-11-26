@@ -9,19 +9,20 @@ An engine keeps what it has already read: a request that starts like the previou
 
 The loop (`agent._messages_de_l_etape`) assembles; this module says where things go and how much room recalls and tool results may take.
 """
+
 import json
 
-CHARS_PER_TOKEN = 3          # the estimate used everywhere in Lutin
-RECALL_SHARE = 0.10          # of the window, for the extracts of the thread and the recalls of the documents together
-THREAD_MAX = 1800            # characters of passages: the ceiling of the extracts of the thread
-DOCUMENTS_MAX = 2200         # and of the recalls drawn from the documents
-RECALL_MIN = 300             # below this, a recall is a title and half a sentence: none is better
-RESULT_SHARE = 0.10          # of the window, for one tool result (ADR 0019, decision 5)
-RESULT_WRAPPER = 120         # characters of the message around a result (role, tool name) and of the rounding of the estimate
-RESULT_MIN = 600             # characters: below this, a result says nothing useful
+CHARS_PER_TOKEN = 3  # the estimate used everywhere in Lutin
+RECALL_SHARE = 0.10  # of the window, for the extracts of the thread and the recalls of the documents together
+THREAD_MAX = 1800  # characters of passages: the ceiling of the extracts of the thread
+DOCUMENTS_MAX = 2200  # and of the recalls drawn from the documents
+RECALL_MIN = 300  # below this, a recall is a title and half a sentence: none is better
+RESULT_SHARE = 0.10  # of the window, for one tool result (ADR 0019, decision 5)
+RESULT_WRAPPER = 120  # characters of the message around a result (role, tool name) and of the rounding of the estimate
+RESULT_MIN = 600  # characters: below this, a result says nothing useful
 
-TAIL = "tail"                # private key of a message: text to write at its end once the request fits the window
-KEPT = "kept"                # private key of a message: part of the block of the turn, never removed to make room
+TAIL = "tail"  # private key of a message: text to write at its end once the request fits the window
+KEPT = "kept"  # private key of a message: part of the block of the turn, never removed to make room
 PRIVATE = (TAIL, KEPT)
 
 
@@ -82,7 +83,9 @@ def mask_old_results(history, line):
             call = calls.pop(0) if calls else {}
             content = str(m.get("content") or "")
             args = call.get("arguments")
-            short = line(m.get("tool_name") or call.get("name") or "", args if isinstance(args, dict) else {}, len(content))
+            short = line(
+                m.get("tool_name") or call.get("name") or "", args if isinstance(args, dict) else {}, len(content)
+            )
             if len(content) > len(short):
                 m = dict(m, content=short)
         out.append(m)
@@ -94,8 +97,14 @@ def turn_block(sheet="", extracts="", recalls=""):
     parts = [x.strip() for x in (sheet, extracts, recalls) if x and x.strip()]
     if not parts:
         return []
-    return [{"role": "user", "content": "\n\n".join(parts), KEPT: True},
-            {"role": "assistant", "content": "Compris, je m'appuie sur " + ("cette fiche." if sheet else "ces extraits."), KEPT: True}]
+    return [
+        {"role": "user", "content": "\n\n".join(parts), KEPT: True},
+        {
+            "role": "assistant",
+            "content": "Compris, je m'appuie sur " + ("cette fiche." if sheet else "ces extraits."),
+            KEPT: True,
+        },
+    ]
 
 
 def before_last_question(history, block):
@@ -114,7 +123,7 @@ def attach_tail(messages, text):
         return messages
     for i in reversed(range(len(messages))):
         if messages[i].get("role") in ("user", "tool"):
-            return messages[:i] + [dict(messages[i], **{TAIL: text})] + messages[i + 1:]
+            return messages[:i] + [dict(messages[i], **{TAIL: text})] + messages[i + 1 :]
     return messages
 
 

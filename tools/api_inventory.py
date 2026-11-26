@@ -19,6 +19,7 @@ route marked unconditional with a paired device's session to verify the refusal 
 What it does not see (listed, not guessed): routes built at import time (`dynamic`), the fields of each request and answer, the sub-actions under a prefix,
 and the stream events that are not written as a literal `emit({"type": "..."})`. Those need the contract tests planned with the new API, not a reader of source code.
 """
+
 import ast
 import json
 import re
@@ -41,13 +42,20 @@ def _is_path(node):
         node = node.value
     if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "split":
         node = node.func.value
-    return (isinstance(node, ast.Name) and node.id == "chemin") or (isinstance(node, ast.Attribute) and node.attr == "path" and isinstance(node.value, ast.Name) and node.value.id == "self")
+    return (isinstance(node, ast.Name) and node.id == "chemin") or (
+        isinstance(node, ast.Attribute)
+        and node.attr == "path"
+        and isinstance(node.value, ast.Name)
+        and node.value.id == "self"
+    )
 
 
 def _texts(node):
     """The route texts of a constant or of a tuple, list or set of constants."""
     nodes = node.elts if isinstance(node, (ast.Tuple, ast.List, ast.Set)) else [node]
-    return [n.value for n in nodes if isinstance(n, ast.Constant) and isinstance(n.value, str) and n.value.startswith("/")]
+    return [
+        n.value for n in nodes if isinstance(n, ast.Constant) and isinstance(n.value, str) and n.value.startswith("/")
+    ]
 
 
 def _routes(function):
@@ -59,14 +67,26 @@ def _routes(function):
                 exact.update(_texts(other))
                 if isinstance(other, ast.Name) and other.id.isupper():
                     dynamic.add(other.id)
-        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "startswith" and _is_path(node.func.value) and node.args:
+        elif (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "startswith"
+            and _is_path(node.func.value)
+            and node.args
+        ):
             prefix.update(_texts(node.args[0]))
     return exact, prefix, dynamic
 
 
 def _gate_call(node):
     """The right asked by `self._configurateur()` or `self._configurateur_strict()`, or None for any other expression."""
-    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in GATES and isinstance(node.func.value, ast.Name) and node.func.value.id == "self":
+    if (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr in GATES
+        and isinstance(node.func.value, ast.Name)
+        and node.func.value.id == "self"
+    ):
         return GATES[node.func.attr]
     return None
 
@@ -87,7 +107,12 @@ def _rights(function):
         routes = exact | prefix
         if not routes:
             continue
-        in_test = [_refusal(part) for part in (node.test.values if isinstance(node.test, ast.BoolOp) and isinstance(node.test.op, ast.And) else [])]
+        in_test = [
+            _refusal(part)
+            for part in (
+                node.test.values if isinstance(node.test, ast.BoolOp) and isinstance(node.test.op, ast.And) else []
+            )
+        ]
         first = node.body[0] if node.body else None
         right = next((r for r in in_test if r), None) or (_refusal(first.test) if isinstance(first, ast.If) else None)
         if right is None:

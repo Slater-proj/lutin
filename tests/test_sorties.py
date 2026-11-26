@@ -1,4 +1,5 @@
 """Ce qui sort de la machine : requêtes nettoyées avant un service extérieur, journal des envois, aperçu /web, SearXNG chez soi non concerné."""
+
 import http.client
 import json
 import os
@@ -12,7 +13,13 @@ from unittest import mock
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-sorties-"))
-for cle, valeur in {"LUTIN_RACINE": str(_TEMP / "projet"), "LUTIN_DONNEES": str(_TEMP / "donnees"), "LUTIN_MEMOIRE": str(_TEMP / "memoire"), "LUTIN_SANS_DEMARRAGE": "1", "LUTIN_SANS_GARDE": "1"}.items():
+for cle, valeur in {
+    "LUTIN_RACINE": str(_TEMP / "projet"),
+    "LUTIN_DONNEES": str(_TEMP / "donnees"),
+    "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
+    "LUTIN_SANS_DEMARRAGE": "1",
+    "LUTIN_SANS_GARDE": "1",
+}.items():
     os.environ.setdefault(cle, valeur)
 for d in ("projet", "donnees", "memoire"):
     (_TEMP / d).mkdir(exist_ok=True)
@@ -41,7 +48,15 @@ class Nettoyage(unittest.TestCase):
             self.assertNotIn(disparu, propre, texte)
 
     def test_une_question_normale_n_est_pas_touchee(self):
-        for texte in ("prix du kWh en France en 2026", "python 3.12.4 asyncio timeout", "version 10.2.1 de node", "date 12 03 2024 rapport", "numéro 4111 1111 1111 1112 invalide luhn", "iPhone 15 Pro Max 256 Go", "résultats du match 3-2 hier soir"):
+        for texte in (
+            "prix du kWh en France en 2026",
+            "python 3.12.4 asyncio timeout",
+            "version 10.2.1 de node",
+            "date 12 03 2024 rapport",
+            "numéro 4111 1111 1111 1112 invalide luhn",
+            "iPhone 15 Pro Max 256 Go",
+            "résultats du match 3-2 hier soir",
+        ):
             propre, retire = outbound.clean_query(texte)
             self.assertEqual((propre, retire), (texte, []), texte)
 
@@ -57,7 +72,9 @@ class Journal(unittest.TestCase):
         outbound.record("tavily", "une requête", ["adresse e-mail"], True)
         outbound.record("exa", "autre", [], False)
         e = outbound.read()
-        self.assertEqual([(x["service"], x["ok"]) for x in e], [("exa", False), ("tavily", True)], "le plus récent d'abord")
+        self.assertEqual(
+            [(x["service"], x["ok"]) for x in e], [("exa", False), ("tavily", True)], "le plus récent d'abord"
+        )
         self.assertEqual(e[1]["retire"], ["adresse e-mail"])
         for i in range(outbound.MAX_ENTRIES + 80):
             outbound.record("duckduckgo", "q%d" % i, [], True)
@@ -66,7 +83,7 @@ class Journal(unittest.TestCase):
         self.assertEqual(outbound.read(), [])
 
     def test_un_journal_illisible_ne_plante_pas(self):
-        outbound._path().write_text("pas du json\n{\"service\": \"x\"}\n", encoding="utf-8")
+        outbound._path().write_text('pas du json\n{"service": "x"}\n', encoding="utf-8")
         self.assertEqual([x["service"] for x in outbound.read()], ["x"])
 
     def test_une_requete_tres_longue_est_coupee(self):
@@ -76,9 +93,17 @@ class Journal(unittest.TestCase):
 
 class ChezSoi(unittest.TestCase):
     def test_searxng_local_n_est_pas_exterieur_les_autres_si(self):
-        for adresse, attendu in (("http://127.0.0.1:8080", True), ("http://192.168.1.20:8080", True), ("http://searxng:8080", True), ("http://nas.local:8080", True),
-                                 ("https://searx.exemple.org", False), ("http://8.8.8.8:8080", False)):
-            with mock.patch.object(web_search, "allowed_host", lambda a=adresse: web_search.urllib.parse.urlparse(a).hostname):
+        for adresse, attendu in (
+            ("http://127.0.0.1:8080", True),
+            ("http://192.168.1.20:8080", True),
+            ("http://searxng:8080", True),
+            ("http://nas.local:8080", True),
+            ("https://searx.exemple.org", False),
+            ("http://8.8.8.8:8080", False),
+        ):
+            with mock.patch.object(
+                web_search, "allowed_host", lambda a=adresse: web_search.urllib.parse.urlparse(a).hostname
+            ):
                 self.assertEqual(web_search.is_at_home("searxng"), attendu, adresse)
         for nom in ("brave", "tavily", "exa", "perplexity", "duckduckgo", "bing"):
             self.assertFalse(web_search.is_at_home(nom))
@@ -96,18 +121,36 @@ class RechercheEtJournal(unittest.TestCase):
         def faux(requete):
             recues.append(requete)
             return [{"titre": "T", "url": "https://exemple.org/a", "extrait": "e", "date": ""}]
+
         with mock.patch.object(web, "engines_of_search", lambda: [("tavily", faux)]):
             trouves, raisons = web.search_results("aide pour jean@example.com sur le kWh", 5)
         self.assertEqual(recues, ["aide pour sur le kWh"])
         self.assertTrue(trouves)
         e = outbound.read()[0]
-        self.assertEqual((e["service"], e["requete"], e["retire"], e["ok"]), ("tavily", "aide pour sur le kWh", ["adresse e-mail"], True))
+        self.assertEqual(
+            (e["service"], e["requete"], e["retire"], e["ok"]),
+            ("tavily", "aide pour sur le kWh", ["adresse e-mail"], True),
+        )
         self.assertNotIn("jean@example.com", json.dumps(outbound.read()), "l'adresse n'est même pas dans le journal")
 
     def test_un_searxng_chez_soi_recoit_la_requete_telle_quelle_sans_journal(self):
         recues = []
-        with mock.patch.object(web, "engines_of_search", lambda: [("searxng", lambda q: recues.append(q) or [{"titre": "T", "url": "https://exemple.org/b", "extrait": "e", "date": ""}])]), \
-                mock.patch.object(web_search, "is_at_home", lambda nom: nom == "searxng"):
+        with (
+            mock.patch.object(
+                web,
+                "engines_of_search",
+                lambda: [
+                    (
+                        "searxng",
+                        lambda q: (
+                            recues.append(q)
+                            or [{"titre": "T", "url": "https://exemple.org/b", "extrait": "e", "date": ""}]
+                        ),
+                    )
+                ],
+            ),
+            mock.patch.object(web_search, "is_at_home", lambda nom: nom == "searxng"),
+        ):
             web.search_results("contacter jean@example.com", 5)
         self.assertEqual(recues, ["contacter jean@example.com"])
         self.assertEqual(outbound.read(), [])
@@ -123,6 +166,7 @@ class RechercheEtJournal(unittest.TestCase):
     def test_un_echec_est_note_aussi(self):
         def casse(requete):
             raise A.ToolError("HTTP 500")
+
         with mock.patch.object(web, "engines_of_search", lambda: [("perplexity", casse)]):
             web.search_results("question simple", 5)
         self.assertFalse(outbound.read()[0]["ok"])
@@ -132,6 +176,7 @@ class Api(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         from lutin import security as S
+
         cls.serveur = ThreadingHTTPServer(("127.0.0.1", 0), A.Handler)
         threading.Thread(target=cls.serveur.serve_forever, daemon=True).start()
         cls.port = cls.serveur.server_address[1]
@@ -159,12 +204,33 @@ class Api(unittest.TestCase):
         outbound.clear()
         web.SEARCH_CACHE.clear()
         web.BLOCKED.clear()
-        with mock.patch.object(web, "engines_of_search", lambda: [("tavily", lambda q: [{"titre": "T1", "url": "https://exemple.org/a?utm_source=x", "extrait": "e" * 500, "date": "2026-05-01"}])]):
-            statut, r = self.appel("POST", "/api/v1/web-search/preview", {"q": "tarif électricité écrire à marie@example.com"})
+        with mock.patch.object(
+            web,
+            "engines_of_search",
+            lambda: [
+                (
+                    "tavily",
+                    lambda q: [
+                        {
+                            "titre": "T1",
+                            "url": "https://exemple.org/a?utm_source=x",
+                            "extrait": "e" * 500,
+                            "date": "2026-05-01",
+                        }
+                    ],
+                )
+            ],
+        ):
+            statut, r = self.appel(
+                "POST", "/api/v1/web-search/preview", {"q": "tarif électricité écrire à marie@example.com"}
+            )
         self.assertEqual(statut, 200)
         self.assertEqual(r["removed"], ["adresse e-mail"])
         self.assertEqual(r["query"], "tarif électricité écrire à")
-        self.assertEqual((r["results"][0]["domain"], r["results"][0]["source"], len(r["results"][0]["extract"])), ("exemple.org", "tavily", 300))
+        self.assertEqual(
+            (r["results"][0]["domain"], r["results"][0]["source"], len(r["results"][0]["extract"])),
+            ("exemple.org", "tavily", 300),
+        )
         self.assertEqual(r["results"][0]["url"], "https://exemple.org/a")
         self.assertEqual(self.appel("POST", "/api/v1/web-search/preview", {"q": "x"})[0], 400)
 

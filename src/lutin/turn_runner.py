@@ -10,6 +10,7 @@ the same for every launcher (the page, the missions, the scheduled tasks, Telegr
 
 `reserve` then `Seat.run` is for a launcher that has something to do in between (the page sends the head of its stream); `run_turn` does all of it.
 """
+
 import threading
 import time
 
@@ -53,7 +54,9 @@ class Seat:
         try:
             return _m.turn(self.conv, text, emit, settings, self.stop, replace_from, **options)
         finally:
-            _m.TURN_LOCAL.stop = before          # a thread that runs several turns (a mission, an add-on) is not left marked by an abandoned one
+            _m.TURN_LOCAL.stop = (
+                before  # a thread that runs several turns (a mission, an add-on) is not left marked by an abandoned one
+            )
 
     def release(self):
         with _m.TURNS_LOCK:
@@ -110,7 +113,20 @@ def reserve(conv, *, work=None, wait_s=0, give_up=None, poll_s=2, also=None):
         time.sleep(poll_s)
 
 
-def run_turn(conv, text, emit, settings=None, *, work=None, wait_s=0, give_up=None, poll_s=2, also=None, replace_from=None, **options):
+def run_turn(
+    conv,
+    text,
+    emit,
+    settings=None,
+    *,
+    work=None,
+    wait_s=0,
+    give_up=None,
+    poll_s=2,
+    also=None,
+    replace_from=None,
+    **options,
+):
     """Takes a seat (see `reserve`, which may raise TurnRefused), runs the turn, frees the seat. Returns the Seat, to read `stop` and `abandoned`."""
     with reserve(conv, work=work, wait_s=wait_s, give_up=give_up, poll_s=poll_s, also=also) as seat:
         seat.run(text, emit, settings, replace_from, **options)

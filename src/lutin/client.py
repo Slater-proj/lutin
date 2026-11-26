@@ -1,4 +1,5 @@
 """Client de la ligne de commande : parle au serveur Lutin de CETTE machine avec le jeton de la console (fichier réservé à l'utilisateur), par /api/v1."""
+
 import json
 import urllib.error
 import urllib.request
@@ -27,17 +28,28 @@ class LocalClient:
         if not self.adresse and not self.lire_fichier():
             raise ClientError(_t("Lutin ne tourne pas. Lance « lutin serve » dans une autre fenêtre."))
         donnees = None if corps is None else json.dumps(corps).encode("utf-8")
-        req = urllib.request.Request(self.adresse + "/api/v1" + chemin, data=donnees, headers={"Content-Type": "application/json", "X-Token": self.jeton}, method=methode)
+        req = urllib.request.Request(
+            self.adresse + "/api/v1" + chemin,
+            data=donnees,
+            headers={"Content-Type": "application/json", "X-Token": self.jeton},
+            method=methode,
+        )
         try:
             return self.ouvrir(req, timeout=delai)
         except urllib.error.HTTPError as e:
             try:
-                message = (json.loads(e.read().decode("utf-8")).get("error") or {}).get("message", "")          # every v1 error: {"error": {"code", "message"}}
+                message = (json.loads(e.read().decode("utf-8")).get("error") or {}).get(
+                    "message", ""
+                )  # every v1 error: {"error": {"code", "message"}}
             except (ValueError, AttributeError):
                 message = ""
-            raise ClientError(message or "erreur {}".format(e.code)) from e
+            raise ClientError(message or f"erreur {e.code}") from e
         except (OSError, urllib.error.URLError) as e:
-            raise ClientError(_t("Lutin ne répond pas ({}). Lance « lutin serve » dans une autre fenêtre.").format(self.adresse or "serveur inconnu")) from e
+            raise ClientError(
+                _t("Lutin ne répond pas ({}). Lance « lutin serve » dans une autre fenêtre.").format(
+                    self.adresse or "serveur inconnu"
+                )
+            ) from e
 
     def disponible(self):
         if not self.lire_fichier():
