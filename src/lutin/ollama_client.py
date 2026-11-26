@@ -1,6 +1,7 @@
-"""Parler à Ollama (le moteur qui fait tourner les modèles) et l'installer si besoin.
+"""Talk to Ollama (the engine that runs the models) and install it if needed.
 
-Tout ce qui touche au réseau ou au système passe par des fonctions injectables : les tests utilisent un faux Ollama et ne téléchargent rien.
+Everything that touches the network or the system goes through injectable functions: tests use a fake Ollama and
+download nothing.
 """
 
 import json
@@ -18,50 +19,54 @@ from .i18n import t as _t
 DEFAULT_URL = "http://127.0.0.1:11434"
 URL_DOWNLOAD_WINDOWS = "https://ollama.com/download/OllamaSetup.exe"
 COMMAND_LINUX = "curl -fsSL https://ollama.com/install.sh | sh"
-EXPECTED_PUBLISHER = "ollama"  # le nom de l'éditeur dans la signature Authenticode de l'installateur Windows
+# The publisher name in the Authenticode signature of the Windows installer.
+EXPECTED_PUBLISHER = "ollama"
 
 
 class OllamaError(RuntimeError):
-    pass
+    """Ollama could not be reached, refused, or an installation step failed; the message is shown to the user."""
 
 
 class Ollama:
+    """A client of Ollama's HTTP API. `ouvrir` is injectable so that tests use a fake server."""
+
     def __init__(self, url=None, ouvrir=urllib.request.urlopen):
         self.url = (url or os.environ.get("OLLAMA_URL") or DEFAULT_URL).rstrip("/")
         self.ouvrir = ouvrir
 
     def _requete(self, chemin, corps=None, delai=5, methode=None):
-        donnees = None if corps is None else json.dumps(corps).encode("utf-8")
-        req = urllib.request.Request(
-            self.url + chemin, data=donnees, method=methode, headers={"Content-Type": "application/json"}
+        data = None if corps is None else json.dumps(corps).encode("utf-8")
+        request = urllib.request.Request(
+            self.url + chemin, data=data, method=methode, headers={"Content-Type": "application/json"}
         )
-        return self.ouvrir(req, timeout=delai)
+        return self.ouvrir(request, timeout=delai)
 
     def json(self, chemin, corps=None, delai=5, methode=None):
+        """Call the API and return the parsed answer. Raises OllamaError, with a clear message, on any failure."""
         try:
-            with self._requete(chemin, corps, delai, methode) as r:
-                return json.loads(r.read().decode("utf-8") or "{}")
-        except (
-            urllib.error.HTTPError
-        ) as e:  # Ollama a répondu, mais par une erreur : on dit laquelle au lieu de prétendre qu'il est éteint
+            with self._requete(chemin, corps, delai, methode) as response:
+                return json.loads(response.read().decode("utf-8") or "{}")
+        except urllib.error.HTTPError as error:
+            # Ollama answered, but with an error: say which instead of pretending that it is off.
             try:
-                detail = str((json.loads(e.read().decode("utf-8", "replace")) or {}).get("error") or "")[:300]
+                detail = str((json.loads(error.read().decode("utf-8", "replace")) or {}).get("error") or "")[:300]
             except (OSError, ValueError, AttributeError):
                 detail = ""
-            modele = (corps or {}).get("model") if isinstance(corps, dict) else None
-            if e.code == 404 and modele:
+            model = (corps or {}).get("model") if isinstance(corps, dict) else None
+            if error.code == 404 and model:
                 raise OllamaError(
                     _t(
                         "Le modèle « {} » n'est pas installé dans Ollama. Installe-le (onglet Modèles, ou en ligne de commande : lutin models install {}) ou choisis-en un déjà installé en haut à gauche."
-                    ).format(modele, modele)
-                ) from e
+                    ).format(model, model)
+                ) from error
             raise OllamaError(
-                _t("Ollama a répondu une erreur (HTTP {}) : {}").format(e.code, detail or e.reason)
-            ) from e
-        except (OSError, ValueError, urllib.error.URLError) as e:
-            raise OllamaError(_t("Ollama ne répond pas ({}) : {}").format(self.url, e)) from e
+                _t("Ollama a répondu une erreur (HTTP {}) : {}").format(error.code, detail or error.reason)
+            ) from error
+        except (OSError, ValueError, urllib.error.URLError) as error:
+            raise OllamaError(_t("Ollama ne répond pas ({}) : {}").format(self.url, error)) from error
 
     def actif(self):
+        """Does Ollama answer?"""
         try:
             self.json("/api/version", delai=2)
             return True
@@ -69,101 +74,108 @@ class Ollama:
             return False
 
     def version(self):
+        """The version Ollama reports."""
         return self.json("/api/version", delai=3).get("version", "")
 
     def installes(self):
-        """{nom: {"digest": ..., "taille": octets}}"""
+        """{name: {"digest": ..., "taille": bytes}}"""
         return {
-            m["name"]: {"digest": m.get("digest", ""), "taille": m.get("size", 0)}
-            for m in self.json("/api/tags").get("models", [])
-            if m.get("name")
+            model["name"]: {"digest": model.get("digest", ""), "taille": model.get("size", 0)}
+            for model in self.json("/api/tags").get("models", [])
+            if model.get("name")
         }
 
     def capacites(self, modele):
-        """Liste des capacités annoncées (« tools », « vision »…) ou None si Ollama ne le dit pas (ancienne version)."""
+        """List of the announced capabilities ("tools", "vision"...), or None if Ollama does not say (old version)."""
         try:
-            c = self.json("/api/show", {"model": modele}, 8).get("capabilities")
+            capabilities = self.json("/api/show", {"model": modele}, 8).get("capabilities")
         except OllamaError:
             return None
-        return c if isinstance(c, list) else None
+        return capabilities if isinstance(capabilities, list) else None
 
     def telecharger(self, modele, progression=None):
-        """Télécharge un modèle (reprise automatique par Ollama). progression(texte, fait, total) est appelée pendant le téléchargement."""
+        """Download a model (Ollama resumes by itself). progression(text, done, total) is called while downloading."""
         offline.require_online(_t("télécharger un modèle"))
         try:
-            with self._requete("/api/pull", {"model": modele, "stream": True}, delai=3600) as r:
-                for brut in r:
+            with self._requete("/api/pull", {"model": modele, "stream": True}, delai=3600) as response:
+                for raw in response:
                     try:
-                        e = json.loads(brut.decode("utf-8"))
+                        event = json.loads(raw.decode("utf-8"))
                     except ValueError:
                         continue
-                    if e.get("error"):
-                        raise OllamaError(e["error"])
+                    if event.get("error"):
+                        raise OllamaError(event["error"])
                     if progression:
-                        progression(e.get("status", ""), e.get("completed") or 0, e.get("total") or 0)
-        except (OSError, urllib.error.URLError) as e:
-            raise OllamaError(_t("Téléchargement interrompu : {}").format(e)) from e
+                        progression(event.get("status", ""), event.get("completed") or 0, event.get("total") or 0)
+        except (OSError, urllib.error.URLError) as error:
+            raise OllamaError(_t("Téléchargement interrompu : {}").format(error)) from error
 
     def supprimer(self, modele):
+        """Delete a model from Ollama."""
         self.json("/api/delete", {"model": modele}, methode="DELETE")
 
 
-# ---------------------------------------------------------------- installation d'Ollama
+# ---------------------------------------------------------------- installing Ollama
 
 
 def find_executable(systeme, env=None, quelle=shutil.which):
+    """The path of the `ollama` program on this system, or "" if it is not found."""
     env = os.environ if env is None else env
-    trouve = quelle("ollama")
-    if trouve:
-        return trouve
-    candidats = []
+    found = quelle("ollama")
+    if found:
+        return found
+    candidates = []
     if systeme == "windows":
-        candidats = [
+        candidates = [
             Path(env.get("LOCALAPPDATA", "")) / "Programs" / "Ollama" / "ollama.exe",
             Path(env.get("ProgramFiles", "")) / "Ollama" / "ollama.exe",
         ]
     elif systeme == "macos":
-        candidats = [
+        candidates = [
             Path("/Applications/Ollama.app/Contents/Resources/ollama"),
             Path("/usr/local/bin/ollama"),
             Path("/opt/homebrew/bin/ollama"),
         ]
     else:
-        candidats = [Path("/usr/local/bin/ollama"), Path("/usr/bin/ollama")]
+        candidates = [Path("/usr/local/bin/ollama"), Path("/usr/bin/ollama")]
         if env.get("LUTIN_DOCKER") == "1":
             from . import docker_engines
 
-            installe = (
-                docker_engines.ollama_installed_by_lutin()
-            )  # Docker : celui que Lutin a installé dans le volume des moteurs
-            if installe:
-                candidats.insert(0, Path(installe))
-    for c in candidats:
-        if c.is_file():
-            return str(c)
+            # Docker: the one Lutin installed in the engines volume.
+            installed = docker_engines.ollama_installed_by_lutin()
+            if installed:
+                candidates.insert(0, Path(installed))
+    for candidate in candidates:
+        if candidate.is_file():
+            return str(candidate)
     return ""
 
 
 def variables_server(profil, dossier_modeles=""):
-    """Réglages d'Ollama adaptés à CETTE machine (au lieu de ceux d'une carte précise) : attention rapide, cache de contexte compressé, déchargement après 5 min."""
-    v = {"OLLAMA_KEEP_ALIVE": "5m"}
+    """Ollama settings suited to THIS machine (instead of those of a given card).
+
+    Fast attention, compressed context cache, unloading after 5 minutes.
+    """
+    variables = {"OLLAMA_KEEP_ALIVE": "5m"}
     if not profil.sans_gpu():
-        v["OLLAMA_FLASH_ATTENTION"] = "1"
-        v["OLLAMA_KV_CACHE_TYPE"] = "q8_0"
+        variables["OLLAMA_FLASH_ATTENTION"] = "1"
+        variables["OLLAMA_KV_CACHE_TYPE"] = "q8_0"
     if dossier_modeles:
-        v["OLLAMA_MODELS"] = str(dossier_modeles)
-    return v
+        variables["OLLAMA_MODELS"] = str(dossier_modeles)
+    return variables
 
 
 def start_server(exe, variables, systeme, lanceur=subprocess.Popen):
+    """Start `ollama serve` in the background, with these environment variables, and return the process."""
     env = dict(os.environ)
     env.update(variables)
     options = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "stdin": subprocess.DEVNULL, "env": env}
     if systeme == "windows":
-        options["creationflags"] = (
-            getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
-            | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200)
-        )  # pas DETACHED_PROCESS : sans console, les programmes lancés par Ollama (un moteur par modèle chargé) ouvriraient chacun une fenêtre noire
+        # Not DETACHED_PROCESS: without a console, the programs Ollama starts (one engine per loaded model) would
+        # each open a black window.
+        options["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000) | getattr(
+            subprocess, "CREATE_NEW_PROCESS_GROUP", 0x00000200
+        )
     else:
         options["start_new_session"] = True
     return lanceur([exe, "serve"], **options)
@@ -172,7 +184,7 @@ def start_server(exe, variables, systeme, lanceur=subprocess.Popen):
 def download_file(
     url, destination, progression=None, ouvrir=urllib.request.urlopen, taille_min=50_000_000, pauses=(3, 8)
 ):
-    """Télécharge `url` vers `destination` (fichier .part renommé à la fin, reprise si interrompu). HTTPS obligatoire."""
+    """Download `url` to `destination` (a .part file renamed at the end, resumed if interrupted). HTTPS only."""
     if not url.startswith("https://"):
         raise OllamaError(_t("téléchargement refusé : adresse non sécurisée"))
     offline.guard(url)
@@ -180,35 +192,36 @@ def download_file(
     destination.parent.mkdir(parents=True, exist_ok=True)
     part = destination.with_suffix(destination.suffix + ".part")
 
-    def une_fois():
-        deja = part.stat().st_size if part.is_file() else 0  # chaque essai reprend là où le précédent s'est arrêté
-        req = urllib.request.Request(url, headers={"Range": f"bytes={deja}-"} if deja else {})
-        with ouvrir(req, timeout=60) as r:
-            reprise = deja and getattr(r, "status", 200) == 206
-            total = int(r.headers.get("Content-Length") or 0) + (deja if reprise else 0)
-            with open(part, "ab" if reprise else "wb") as f:
-                fait = deja if reprise else 0
+    def attempt():
+        # Each attempt resumes where the previous one stopped.
+        already = part.stat().st_size if part.is_file() else 0
+        request = urllib.request.Request(url, headers={"Range": f"bytes={already}-"} if already else {})
+        with ouvrir(request, timeout=60) as response:
+            resumed = already and getattr(response, "status", 200) == 206
+            total = int(response.headers.get("Content-Length") or 0) + (already if resumed else 0)
+            with open(part, "ab" if resumed else "wb") as stream:
+                done = already if resumed else 0
                 while True:
-                    bloc = r.read(1 << 20)
-                    if not bloc:
+                    block = response.read(1 << 20)
+                    if not block:
                         break
-                    f.write(bloc)
-                    fait += len(bloc)
+                    stream.write(block)
+                    done += len(block)
                     if progression:
-                        progression(_t("téléchargement"), fait, total)
+                        progression(_t("téléchargement"), done, total)
 
-    for pause in (
-        *pauses,
-        None,
-    ):  # GitHub coupe ou tarde parfois : trois essais (3 s, 8 s) avant de demander à l'utilisateur de relancer
+    # GitHub sometimes cuts or is slow: three attempts (3 s, 8 s) before asking the user to start again.
+    for pause in (*pauses, None):
         try:
-            une_fois()
+            attempt()
             break
-        except (OSError, urllib.error.URLError) as e:
+        except (OSError, urllib.error.URLError) as error:
             if pause is None:
                 raise OllamaError(
-                    _t("téléchargement interrompu (relance la commande : il reprend où il s'est arrêté) : {}").format(e)
-                ) from e
+                    _t("téléchargement interrompu (relance la commande : il reprend où il s'est arrêté) : {}").format(
+                        error
+                    )
+                ) from error
             time.sleep(pause)
     if part.stat().st_size < taille_min:
         part.unlink(missing_ok=True)
@@ -218,8 +231,8 @@ def download_file(
 
 
 def check_signature_windows(chemin, lanceur):
-    """(ok, sujet) : l'installateur doit porter une signature Authenticode valide dont le sujet contient « Ollama »."""
-    sortie = lanceur(
+    """(ok, subject): the installer must carry a valid Authenticode signature whose subject contains "Ollama"."""
+    output = lanceur(
         [
             "powershell",
             "-NoProfile",
@@ -230,22 +243,22 @@ def check_signature_windows(chemin, lanceur):
         ],
         30,
     )
-    statut, _, sujet = (sortie or "").strip().partition("|")
-    return statut == "Valid" and EXPECTED_PUBLISHER in sujet.lower(), sujet
+    status, _, subject = (output or "").strip().partition("|")
+    return status == "Valid" and EXPECTED_PUBLISHER in subject.lower(), subject
 
 
 def windows_uninstaller(env=None):
-    """Le programme de désinstallation d'Ollama (installé pour l'utilisateur courant), ou None."""
+    """The uninstall program of Ollama (installed for the current user), or None."""
     env = os.environ if env is None else env
     base = env.get("LOCALAPPDATA") or ""
-    for c in (Path(base) / "Programs" / "Ollama" / "unins000.exe",) if base else ():
-        if c.is_file():
-            return c
+    for candidate in (Path(base) / "Programs" / "Ollama" / "unins000.exe",) if base else ():
+        if candidate.is_file():
+            return candidate
     return None
 
 
 def uninstall_windows(executer=subprocess.run, env=None):
-    """Désinstalle Ollama en silence ; les modèles téléchargés (dans le dossier .ollama de l'utilisateur) ne sont pas touchés."""
+    """Uninstall Ollama silently; the downloaded models (in the user's .ollama folder) are not touched."""
     exe = windows_uninstaller(env)
     if exe is None:
         raise OllamaError(
@@ -253,9 +266,9 @@ def uninstall_windows(executer=subprocess.run, env=None):
                 "Le désinstalleur d'Ollama est introuvable (il n'a pas été installé pour cet utilisateur) : utilise « Applications installées » de Windows."
             )
         )
-    r = executer([str(exe), "/VERYSILENT", "/NORESTART"], timeout=600)
-    if getattr(r, "returncode", 0) != 0:
-        raise OllamaError(_t("la désinstallation d'Ollama a échoué (code {})").format(r.returncode))
+    result = executer([str(exe), "/VERYSILENT", "/NORESTART"], timeout=600)
+    if getattr(result, "returncode", 0) != 0:
+        raise OllamaError(_t("la désinstallation d'Ollama a échoué (code {})").format(result.returncode))
 
 
 def install_windows(
@@ -267,30 +280,28 @@ def install_windows(
     taille_min=50_000_000,
     dossier=None,
 ):
-    """Télécharge, VÉRIFIE LA SIGNATURE, puis installe Ollama en silence (pour l'utilisateur courant, sans droits administrateur)."""
+    """Download, CHECK THE SIGNATURE, then install Ollama silently (for the current user, without admin rights)."""
     from .hardware import launch
 
     if os.environ.get("LUTIN_TESTS") == "1" and executer is subprocess.run:
-        raise OllamaError(
-            "installation réelle d'Ollama interdite pendant les tests : donne un faux `executer`"
-        )  # garde-fou : un test ne doit jamais installer un vrai programme sur la machine
+        # Safeguard: a test must never install a real program on the machine.
+        raise OllamaError("installation réelle d'Ollama interdite pendant les tests : donne un faux `executer`")
     lanceur_sortie = lanceur_sortie or launch
-    installateur = download_file(
+    installer = download_file(
         URL_DOWNLOAD_WINDOWS, Path(dossier_cache) / "OllamaSetup.exe", progression, ouvrir, taille_min
     )
-    ok, sujet = check_signature_windows(installateur, lanceur_sortie)
+    ok, subject = check_signature_windows(installer, lanceur_sortie)
     if not ok:
-        installateur.unlink(missing_ok=True)
+        installer.unlink(missing_ok=True)
         raise OllamaError(
             _t("la signature de l'installateur d'Ollama n'est pas valide ({}) : installation annulée").format(
-                sujet or "aucune signature"
+                subject or "aucune signature"
             )
         )
-    r = executer(
-        [str(installateur), "/SILENT"] + (["/DIR=" + str(dossier)] if dossier else []), timeout=900
-    )  # /DIR : l'option d'installation du programme d'installation (Inno Setup) d'Ollama
-    if getattr(r, "returncode", 0) != 0:
-        raise OllamaError(_t("l'installation d'Ollama a échoué (code {})").format(r.returncode))
+    # /DIR: the install option of Ollama's (Inno Setup) installer.
+    result = executer([str(installer), "/SILENT"] + (["/DIR=" + str(dossier)] if dossier else []), timeout=900)
+    if getattr(result, "returncode", 0) != 0:
+        raise OllamaError(_t("l'installation d'Ollama a échoué (code {})").format(result.returncode))
     exe = find_executable("windows")
     if not exe:
         raise OllamaError(_t("Ollama est installé mais introuvable : relance Lutin dans une nouvelle fenêtre"))
