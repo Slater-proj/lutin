@@ -1,19 +1,25 @@
-"""Les moteurs de modèles : ce qui fait réellement tourner un modèle de langage derrière Lutin.
+"""Model engines: what actually runs a language model behind Lutin.
 
-Lutin parlait directement à Ollama. Cette couche met un nom sur ce que Lutin demande à un moteur, pour qu'un autre (llama.cpp server, LM Studio, vLLM, Strata… par leur interface compatible OpenAI)
-prenne la place d'Ollama sans toucher au reste : conversation, outils, mémoire, missions, connecteurs.
+Lutin used to talk to Ollama directly. This layer names what Lutin asks of an engine, so that another one (llama.cpp
+server, LM Studio, vLLM, Strata... through their OpenAI-compatible interface) can take Ollama's place without touching
+the rest: conversation, tools, memory, missions, connectors.
 
-Ce qu'un moteur sait faire (`Moteur`) :
-  - discuter en flux continu (`chat_flux`) ou d'un coup (`chat`) : les messages vont et viennent dans le format d'Ollama (messages, outils, flux d'évènements {message, done, …}) ; un moteur d'un
-    autre genre traduit à ses frontières ;
-  - dire s'il répond (`actif`), quels modèles il propose (`modeles`), ce qu'un modèle sait faire (`capacites`) et la mémoire qu'il prend (`en_memoire`) ;
-  - se décrire (`points_forts`, `points_faibles`, `description`) et dire ce qui est POSSIBLE avec lui (`actions`) : installer, désinstaller, réinstaller, démarrer, arrêter, télécharger ou supprimer
-    un modèle. La page ne montre que ce qui est possible, avec la raison de ce qui ne l'est pas (Docker, système, droits) ;
-  - faire ces actions en tâche de fond (`lancer_tache`), dont l'avancement est montré dans la barre d'état.
-Aucune dépendance, et aucun import de core.py (pas de cycle) : le moteur Ollama est défini dans agent.py, à côté des fonctions qu'il enveloppe."""
+What an engine can do (`Engine`):
+  - chat as a stream (`chat_flux`) or in one go (`chat`): messages travel in Ollama's format (messages, tools, stream
+    events {message, done, ...}); an engine of another kind translates at its borders;
+  - say whether it answers (`actif`), which models it offers (`modeles`), what a model can do (`capacites`) and the
+    memory it takes (`en_memoire`);
+  - describe itself (`points_forts`, `points_faibles`, `description`) and say what is POSSIBLE with it (`actions`):
+    install, uninstall, reinstall, start, stop, download or delete a model. The page shows only what is possible, with
+    the reason for what is not (Docker, system, rights);
+  - run these actions as a background task (`launch_task`), whose progress is shown in the status bar.
+No dependency, and no import of core.py (no cycle): the Ollama engine is defined in agent.py, next to the functions it
+wraps.
+"""
 
 import os
 import queue
+import re
 import socket
 import sys
 import threading
@@ -27,12 +33,14 @@ OPENAI = "openai"  # a server reached by its address alone
 EXLLAMAV3 = "exllamav3"
 LMSTUDIO = "lmstudio"
 COLIBRI = "colibri"
-# The servers Lutin installs and starts itself, each an engine of its own (ADR 0020). Before, they were a choice (`serveur`) inside the settings of the
-# `openai` engine; such an old setting is read as the engine it names (see `chosen_id`), without rewriting anything.
+# The servers Lutin installs and starts itself, each an engine of its own (ADR 0020). Before, they were a choice
+# (`serveur`) inside the settings of the `openai` engine; such an old setting is read as the engine it names (see
+# `chosen_id`), without rewriting anything.
 MANAGED_SERVERS = (EXLLAMAV3, LMSTUDIO, COLIBRI)
 LOCK = threading.Lock()
-# La grille de capacités : pour chaque fonction, ce que le moteur fait « natif » (il le fait lui-même), « adapte » (Lutin traduit ou complète), « non » (impossible) ou « non_teste » (pas vérifié).
-# La suite de conformité (tests/test_conformite_moteurs.py) vérifie chaque case « natif » ou « adapte » contre un faux serveur : la grille ne ment pas.
+# The capability grid: for each function, what the engine does "natif" (itself), "adapte" (Lutin translates or
+# completes), "non" (impossible) or "non_teste" (not verified). The conformance suite
+# (tests/test_conformite_moteurs.py) checks every "natif" or "adapte" cell against a fake server: the grid does not lie.
 FUNCTIONS = (
     "discuter",
     "flux",
@@ -46,10 +54,11 @@ FUNCTIONS = (
     "installation",
 )
 STATES = ("natif", "adapte", "non", "non_teste")
-ENGINES = {}  # identifiant -> instance (voir enregistrer)
-TASKS = {}  # identifiant du moteur -> {action, statut, texte, fait, total, erreur, debut}
+ENGINES = {}  # identifier -> instance (see `save`)
+TASKS = {}  # engine identifier -> {action, statut, texte, fait, total, erreur, debut}
 ACTIONS = ("installer", "desinstaller", "reinstaller", "demarrer", "arreter", "mettre_a_jour")
-# Ce que les moteurs ont besoin de savoir de Lutin sans l'importer (rempli par agent.py) : le dossier des données, Docker, le mode hors ligne, le profil de la machine.
+# What the engines need to know about Lutin without importing it (filled in by agent.py): the data folder, Docker,
+# offline mode, the machine profile.
 CONTEXT = {
     "donnees": lambda: None,
     "en_docker": lambda: False,
@@ -61,154 +70,190 @@ CONTEXT = {
 
 
 def is_local(adresse):
-    """L'adresse désigne-t-elle cette machine (127.0.0.1, localhost, ::1) ?"""
-    import re
-
+    """Does the address designate this machine (127.0.0.1, localhost, ::1)?"""
     return bool(re.match(r"^https?://(127\.0\.0\.1|localhost|\[::1\])(:\d+)?(/|$)", str(adresse or ""), re.I))
 
 
 class Engine:
-    """L'interface commune. Les attributs décrivent le moteur pour la page ; les méthodes sont ce que Lutin lui demande."""
+    """The common interface. Attributes describe the engine for the page; methods are what Lutin asks of it."""
 
     id = ""
     nom = ""
-    genre = ""  # « ollama » ou « openai » (llama.cpp, LM Studio, vLLM, Strata…)
-    gere_modeles = False  # vrai : Lutin peut télécharger et supprimer des modèles par ce moteur
+    genre = ""  # "ollama" or "openai" (llama.cpp, LM Studio, vLLM, Strata...)
+    gere_modeles = False  # true: Lutin can download and delete models through this engine
     description = ""
     points_forts = ()
     points_faibles = ()
-    adresse_modifiable = False  # vrai : l'adresse du moteur se règle dans la page (moteur externe)
+    adresse_modifiable = False  # true: the engine address is set in the page (external engine)
 
-    # -- ce que Lutin demande pour discuter
+    # -- what Lutin asks to chat
     def actif(self):
-        """Le moteur répond-il ?"""
+        """Does the engine answer?"""
         raise NotImplementedError
 
     def modeles(self):
-        """{actif, installes: [noms], tailles: {nom: octets}} : les modèles que le moteur propose."""
+        """{actif, installes: [names], tailles: {name: bytes}}: the models the engine offers."""
         raise NotImplementedError
 
     def capacites(self, modele):
-        """Ensemble des capacités du modèle (« tools », « thinking », « vision »…), ou None si le moteur ne le dit pas."""
+        """Set of the model's capabilities ("tools", "thinking", "vision"...), or None if the engine does not say."""
         return
 
     def en_memoire(self, modele):
-        """{taille, vram} si le modèle est chargé, sinon None."""
+        """{taille, vram} if the model is loaded, else None."""
         return
 
     def charge_connue(self):
-        """Vrai si `en_memoire` sait dire « chargé » de « pas chargé » : sinon son None veut dire « le moteur ne le dit pas », et la page n'affiche rien plutôt que de se tromper."""
+        """True if `en_memoire` can tell "loaded" from "not loaded".
+
+        Otherwise its None means "the engine does not say", and the page shows nothing rather than being wrong.
+        """
         return False
 
     def cache_reserve(self, modele, ctx):
-        """Octets que le moteur réserve sur la carte, au chargement, pour le cache d'une fenêtre de `ctx` jetons, quand il ne sait pas déborder sur le processeur (le garde-fou
-        les compte avec les poids). 0 : le moteur ne réserve rien de tel, ou il déborde au lieu d'échouer."""
+        """Bytes the engine reserves on the card at load time for the cache of a `ctx`-token window.
+
+        Only for an engine that cannot spill over to the processor (the guard counts them with the weights). 0: the
+        engine reserves nothing of the kind, or it spills over instead of failing.
+        """
         return 0
 
     def chat(self, corps, delai=60):
-        """Une réponse complète (sans flux) : renvoie le dictionnaire de la réponse, au format d'Ollama."""
+        """A complete answer (no stream): returns the answer dictionary, in Ollama's format."""
         raise NotImplementedError
 
     def chat_flux(self, corps, delai=900):
-        """Gestionnaire de contexte qui rend les évènements d'une réponse en flux, au format d'Ollama ({message, done, …} ; {error} en cas d'erreur). Fermer le gestionnaire coupe la génération."""
+        """Context manager yielding the events of a streamed answer, in Ollama's format.
+
+        Events are {message, done, ...}, or {error} on failure. Closing the manager stops the generation.
+        """
         raise NotImplementedError
 
-    # -- ce que la page demande pour gérer le moteur
+    # -- what the page asks to manage the engine
     def statut(self):
-        """{installe, actif, version, detail} : l'état du moteur lui-même."""
+        """{installe, actif, version, detail}: the state of the engine itself."""
         return {"installe": True, "actif": bool(self.actif()), "version": "", "detail": ""}
 
     def actions(self):
-        """{action: {possible: bool, raison: texte}} pour chaque action de ACTIONS. « raison » dit pourquoi une action n'est pas possible (ou ce qu'elle fait)."""
-        return {a: {"possible": False, "raison": ""} for a in ACTIONS}
+        """{action: {possible: bool, raison: text}} for each action of ACTIONS.
+
+        "raison" says why an action is not possible (or what it does).
+        """
+        return {action: {"possible": False, "raison": ""} for action in ACTIONS}
 
     def faire(self, action, progression):
-        """Fait une action de `actions()` ; `progression(texte, fait, total)` montre l'avancement. Lève ValueError avec un message clair en cas d'échec."""
+        """Do an action of `actions()`; `progression(text, done, total)` shows the progress.
+
+        Raises ValueError with a clear message on failure.
+        """
         raise ValueError("Action impossible avec ce moteur.")
 
     def grille(self):
-        """{fonction: (état, note)} pour chaque fonction de FONCTIONS : ce que ce moteur fait, et comment (voir ETATS). Par défaut, rien n'est vérifié."""
+        """{function: (state, note)} for each function of FUNCTIONS: what this engine does, and how (see STATES).
+
+        By default, nothing is verified.
+        """
         return dict.fromkeys(FUNCTIONS, ("non_teste", ""))
 
     def aptitudes(self):
-        """Ce que la BOUCLE de l'agent doit savoir pour piloter ce moteur (engine_capabilities.EngineCapabilities) : comment les appels d'outils arrivent au modèle,
-        si le début d'une requête est relu, ce qui arrive quand le modèle ne tient pas dans la mémoire vidéo, si la boucle peut démarrer le moteur.
-        Par défaut, rien n'est supposé. La grille ci-dessus dit, elle, ce qu'une personne peut faire avec le moteur."""
+        """What the agent LOOP must know to drive this engine (engine_capabilities.EngineCapabilities).
+
+        That is: how tool calls reach the model, whether the start of a request is re-read, what happens when the model
+        does not fit in video memory, whether the loop may start the engine. By default, nothing is assumed. The grid
+        above says what a person can do with the engine.
+        """
         return engine_capabilities.CAUTIOUS
 
     def demarrer_sur_demande(self):
-        """Démarre le moteur quand la boucle constate qu'il ne répond pas. Appelé seulement pour un moteur dont les aptitudes disent `starts_on_demand`.
-        Lève ValueError, avec un message clair, quand le démarrage est impossible."""
+        """Start the engine when the loop finds that it does not answer.
+
+        Called only for an engine whose capabilities say `starts_on_demand`. Raises ValueError, with a clear message,
+        when starting is impossible.
+        """
         raise ValueError("Ce moteur ne se démarre pas tout seul.")
 
     def vecteurs(self, modele, textes, delai=60):
-        """Les vecteurs (listes de nombres) de ces textes, pour la recherche par le sens. Lève ValueError si le moteur ne sait pas."""
+        """The vectors (lists of numbers) of these texts, for search by meaning. Raises ValueError if unsupported."""
         raise ValueError("Ce moteur ne fournit pas d'embeddings.")
 
     def telechargeable(self):
-        """Décrit comment obtenir des modèles avec ce moteur : {possible, raison, genre} (genre : « bibliotheque », « huggingface », « aucun »)."""
+        """How to get models with this engine: {possible, raison, genre} (genre: "bibliotheque", "huggingface", "aucun")."""
         return {"possible": False, "raison": "", "genre": "aucun"}
 
     def supprimer_modele(self, nom):
+        """Delete a model of this engine; the default says that Lutin cannot."""
         raise ValueError("Ce moteur ne supprime pas ses modèles depuis Lutin.")
 
     def compatibilite(self):
-        """(possible, raison) : ce moteur peut-il tourner sur CETTE machine ? D'après le catalogue signé (systèmes, Docker, fabricant de carte graphique, engine_catalog.compatibility).
-        Un moteur absent du catalogue, ou une machine pas encore mesurée, n'est jamais écarté : la carte le montre, l'installation dira le reste."""
+        """(possible, reason): can this engine run on THIS machine?
+
+        From the signed catalog (systems, Docker, graphics card maker, engine_catalog.compatibility). An engine absent
+        from the catalog, or a machine not measured yet, is never ruled out: the card shows it, the installation will
+        say the rest.
+        """
         try:
             from . import engine_catalog
 
-            entree = engine_catalog.entry(self.id)
-            if not entree:
+            entry = engine_catalog.entry(self.id)
+            if not entry:
                 return True, ""
-            profil = CONTEXT["profil"]()
-            fabricants = (
-                None if profil is None else {getattr(g, "fabricant", "") for g in (getattr(profil, "gpus", None) or [])}
+            profile = CONTEXT["profil"]()
+            makers = (
+                None
+                if profile is None
+                else {getattr(gpu, "fabricant", "") for gpu in (getattr(profile, "gpus", None) or [])}
             )
-            systeme = "windows" if os.name == "nt" else ("macos" if sys.platform == "darwin" else "linux")
-            if fabricants is None:
-                entree = dict(
-                    entree, materiel=[]
-                )  # cartes pas encore connues : seul ce qui ne dépend pas d'elles écarte
-            return engine_catalog.compatibility(entree, systeme, bool(CONTEXT["en_docker"]()), fabricants or set())
-        except Exception:  # noqa: BLE001  (la page ne dépend jamais du catalogue pour s'afficher)
+            system = "windows" if os.name == "nt" else ("macos" if sys.platform == "darwin" else "linux")
+            if makers is None:
+                # Cards not known yet: only what does not depend on them rules the engine out.
+                entry = dict(entry, materiel=[])
+            return engine_catalog.compatibility(entry, system, bool(CONTEXT["en_docker"]()), makers or set())
+        except Exception:  # noqa: BLE001  (the page never depends on the catalog to display)
             return True, ""
 
     def fiche(self):
-        """La fiche du moteur d'après le catalogue signé (description, forces, faiblesses, site, version testée), ou None : alors les textes écrits dans le code servent."""
+        """The engine card from the signed catalog (description, strengths, weaknesses, site, tested version).
+
+        None when there is none: the texts written in the code are used then.
+        """
         try:
             from . import engine_catalog
 
             return engine_catalog.engine_card(self.id)
-        except Exception:  # noqa: BLE001  (la page ne dépend jamais du catalogue pour s'afficher)
+        except Exception:  # noqa: BLE001  (the page never depends on the catalog to display)
             return None
 
     def vue(self, courant=False):
-        """Ce que la page affiche."""
-        f = self.fiche() or {}
+        """What the page displays."""
+        card = self.fiche() or {}
         return {
             "id": self.id,
             "nom": self.nom,
             "genre": self.genre,
             "gere_modeles": self.gere_modeles,
-            "description": f.get("description") or self.description,
+            "description": card.get("description") or self.description,
             "courant": bool(courant),
-            "points_forts": f.get("points_forts") or list(self.points_forts),
-            "points_faibles": f.get("points_faibles") or list(self.points_faibles),
+            "points_forts": card.get("points_forts") or list(self.points_forts),
+            "points_faibles": card.get("points_faibles") or list(self.points_faibles),
             "adresse_modifiable": self.adresse_modifiable,
-            "site": f.get("site", ""),
-            "version_testee": f.get("version_testee", ""),
-            "remarque": f.get("remarque", ""),
-            "source_fiche": "catalogue" if f else "code",
+            "site": card.get("site", ""),
+            "version_testee": card.get("version_testee", ""),
+            "remarque": card.get("remarque", ""),
+            "source_fiche": "catalogue" if card else "code",
             "grille": [
-                {"fonction": f, "etat": e, "note": n}
-                for f, (e, n) in ((f, self.grille().get(f, ("non_teste", ""))) for f in FUNCTIONS)
+                {"fonction": function, "etat": state, "note": note}
+                for function, (state, note) in (
+                    (function, self.grille().get(function, ("non_teste", ""))) for function in FUNCTIONS
+                )
             ],
         }
 
 
 def abandon(reponse):
-    """Coupe net une connexion HTTP en cours de lecture, même si un autre fil est bloqué dessus : le serveur de modèle voit la connexion se fermer et arrête de générer."""
+    """Cut an HTTP connection that is being read, even if another thread is blocked on it.
+
+    The model server sees the connection close and stops generating.
+    """
     try:
         reponse.fp.raw._sock.shutdown(socket.SHUT_RDWR)
     except (AttributeError, OSError, ValueError):
@@ -216,33 +261,38 @@ def abandon(reponse):
 
 
 class InterruptibleStream:
-    """Les évènements d'une réponse en flux, lus dans un fil à part pour que le bouton Arrêter marche TOUJOURS : l'ouverture de la connexion (un modèle qui charge peut mettre des minutes à répondre)
-    comme la lecture (un modèle qui se fige). `ouvrir()` rend le gestionnaire de flux du moteur ; `stop` est l'évènement du bouton Arrêter. Quand il est levé, la connexion est coupée et un évènement
-    {"__stop__": True} est rendu : l'appelant le voit comme n'importe quel autre arrêt. Les erreurs du moteur (HTTP, réseau) sont relevées chez l'appelant, comme avant."""
+    """The events of a streamed answer, read in a separate thread so that the Stop button ALWAYS works.
+
+    Both opening the connection (a loading model can take minutes to answer) and reading (a model that freezes) are
+    covered. `ouvrir()` returns the engine's stream manager; `stop` is the Stop button's event. When it is set, the
+    connection is cut and an event {"__stop__": True} is returned: the caller sees it like any other stop. Engine errors
+    (HTTP, network) are raised in the caller, as before.
+    """
 
     def __init__(self, ouvrir, stop, sondage=0.4):
         self.ouvrir, self.stop, self.sondage = ouvrir, stop, sondage
         self.file, self.flux, self.fini = queue.Queue(), None, False
 
-    def _lire(self):
+    def _read(self):
         try:
             self.flux = self.ouvrir()
             if self.fini:
                 self.abandonner()
                 try:
-                    self.flux.__exit__(None, None, None)  # libère ce que le moteur compte (réponses en cours)
+                    # Releases what the engine counts (answers in progress).
+                    self.flux.__exit__(None, None, None)
                 except Exception:  # noqa: BLE001
                     pass
                 return
             with self.flux:
-                for e in self.flux:
-                    self.file.put(("e", e))
+                for event in self.flux:
+                    self.file.put(("e", event))
             self.file.put(("fin", None))
-        except BaseException as erreur:  # noqa: BLE001  (relevée chez l'appelant)
-            self.file.put(("err", erreur))
+        except BaseException as error:  # noqa: BLE001  (raised in the caller)
+            self.file.put(("err", error))
 
     def __enter__(self):
-        threading.Thread(target=self._lire, daemon=True, name="flux-moteur").start()
+        threading.Thread(target=self._read, daemon=True, name="flux-moteur").start()
         return self
 
     def __exit__(self, *_):
@@ -251,14 +301,15 @@ class InterruptibleStream:
         return False
 
     def abandonner(self):
-        reponse = getattr(self.flux, "reponse", None)
-        if reponse is not None:
-            abandon(reponse)
+        """Cut the connection of the stream being read, if one is open."""
+        response = getattr(self.flux, "reponse", None)
+        if response is not None:
+            abandon(response)
 
     def __iter__(self):
         while True:
             try:
-                genre, valeur = self.file.get(timeout=self.sondage)
+                kind, value = self.file.get(timeout=self.sondage)
             except queue.Empty:
                 if self.stop is not None and self.stop.is_set():
                     self.fini = True
@@ -266,114 +317,135 @@ class InterruptibleStream:
                     yield {"__stop__": True}
                     return
                 continue
-            if genre == "e":
-                yield valeur
-            elif genre == "fin":
+            if kind == "e":
+                yield value
+            elif kind == "fin":
                 return
             else:
-                raise valeur
+                raise value
 
 
 def save(moteur):
+    """Register an engine under its identifier and return it."""
     with LOCK:
         ENGINES[moteur.id] = moteur
     return moteur
 
 
 def entries():
+    """The registered engines."""
     with LOCK:
         return list(ENGINES.values())
 
 
 def by_id(ident):
-    """Le moteur de cet identifiant ; Ollama si l'identifiant est inconnu ou vide (un réglage ancien ne doit jamais empêcher de discuter)."""
+    """The engine with this identifier; Ollama if the identifier is unknown or empty.
+
+    An old setting must never prevent chatting.
+    """
     with LOCK:
         return ENGINES.get(ident) or ENGINES.get(OLLAMA)
 
 
 def valid(ident):
+    """Is this identifier a registered engine?"""
     with LOCK:
         return ident in ENGINES
 
 
 def chosen_id(stored, legacy_server=""):
-    """The engine a stored `moteur` setting names. `openai` with the old `serveur` setting of that engine set to one of MANAGED_SERVERS is that server:
-    it was chosen in a select inside the settings of the `openai` engine before ADR 0020. Nothing is rewritten here."""
+    """The engine a stored `moteur` setting names.
+
+    `openai` with the old `serveur` setting of that engine set to one of MANAGED_SERVERS is that server: it was chosen
+    in a select inside the settings of the `openai` engine before ADR 0020. Nothing is rewritten here.
+    """
     stored = str(stored or OLLAMA)
     legacy_server = str(legacy_server or "")
     return legacy_server if stored == OPENAI and legacy_server in MANAGED_SERVERS else stored
 
 
-# --------------------------------------------------------------------------- tâches de fond d'un moteur (installation, désinstallation, démarrage…)
+# --------------------------------------------------------------------------- background tasks of an engine
+# (installation, uninstallation, start...)
 
 
 def task(ident):
+    """A copy of the current (or last) task of this engine, {} if none."""
     with LOCK:
         return dict(TASKS.get(ident) or {})
 
 
 def all_tasks():
+    """A copy of the tasks of every engine."""
     with LOCK:
-        return {k: dict(v) for k, v in TASKS.items()}
+        return {ident: dict(entry) for ident, entry in TASKS.items()}
 
 
 class TaskCancelled(ValueError):
-    """L'utilisateur a annulé l'opération en cours (installation, mise à jour, téléchargement). Ce qui était déjà téléchargé est gardé : relancer reprend où ça s'était arrêté."""
+    """The user cancelled the running operation (installation, update, download).
+
+    What was already downloaded is kept: starting again resumes where it stopped.
+    """
 
 
 def cancel_task(ident):
-    """Demande l'arrêt de l'opération en cours de ce moteur. True si une opération tournait."""
+    """Ask the running operation of this engine to stop. True if an operation was running."""
     with LOCK:
-        t = TASKS.get(ident)
-        if t and t.get("statut") == "en cours":
-            t["annule"] = True
+        entry = TASKS.get(ident)
+        if entry and entry.get("statut") == "en cours":
+            entry["annule"] = True
             return True
     return False
 
 
-END_RESULT_S = 25  # un résultat réussi reste affiché ce temps dans la barre du haut
-END_ERROR_S = 600  # une erreur y reste plus longtemps (jusqu'à ce qu'on la ferme)
+END_RESULT_S = 25  # a successful result stays displayed this long in the top bar
+END_ERROR_S = 600  # an error stays longer (until it is closed)
 
 
 def recent_ends(maintenant=None):
-    """Les opérations de moteur terminées depuis peu : [{id, nom, statut (termine | erreur), action, texte}] pour la barre du haut. Rien ne disparaît sans avoir dit comment ça s'est fini."""
+    """Engine operations finished recently: [{id, nom, statut (termine | erreur), action, texte}] for the top bar.
+
+    Nothing disappears without saying how it ended.
+    """
     maintenant = maintenant or time.time()
     with LOCK:
-        sortie = []
-        for ident, t in TASKS.items():
-            if ident not in ENGINES or not t.get("fin"):
+        result = []
+        for ident, entry in TASKS.items():
+            if ident not in ENGINES or not entry.get("fin"):
                 continue
-            age = maintenant - t["fin"]
-            if t.get("statut") == "termine" and t.get("resultat") and age < END_RESULT_S:
-                sortie.append(
+            age = maintenant - entry["fin"]
+            if entry.get("statut") == "termine" and entry.get("resultat") and age < END_RESULT_S:
+                result.append(
                     {
                         "id": ident,
                         "nom": ENGINES[ident].nom,
                         "statut": "termine",
-                        "action": t.get("action", ""),
-                        "texte": t["resultat"],
-                        "fin": t["fin"],
+                        "action": entry.get("action", ""),
+                        "texte": entry["resultat"],
+                        "fin": entry["fin"],
                     }
                 )
-            elif t.get("statut") == "erreur" and age < END_ERROR_S:
-                sortie.append(
+            elif entry.get("statut") == "erreur" and age < END_ERROR_S:
+                result.append(
                     {
                         "id": ident,
                         "nom": ENGINES[ident].nom,
                         "statut": "erreur",
-                        "action": t.get("action", ""),
-                        "texte": t.get("erreur", ""),
-                        "fin": t["fin"],
+                        "action": entry.get("action", ""),
+                        "texte": entry.get("erreur", ""),
+                        "fin": entry["fin"],
                     }
                 )
-        return sortie
+        return result
 
 
 def launch_task(moteur, action, executer=None, synchrone=False):
-    """Lance `moteur.faire(action, progression)` dans un fil (ou tout de suite si `synchrone`, pour les tests). Une seule tâche à la fois par moteur."""
+    """Run `moteur.faire(action, progression)` in a thread (or at once if `synchrone`, for tests).
+
+    One task at a time per engine.
+    """
     with LOCK:
-        en_cours = TASKS.get(moteur.id)
-        if en_cours and en_cours.get("statut") == "en cours":
+        running = TASKS.get(moteur.id)
+        if running and running.get("statut") == "en cours":
             raise ValueError("Une opération est déjà en cours avec ce moteur : attends sa fin.")
         TASKS[moteur.id] = {
             "action": action,
@@ -393,11 +465,12 @@ def launch_task(moteur, action, executer=None, synchrone=False):
             if texte:
                 TASKS[moteur.id]["dernier"] = str(texte)
 
-    def travail():
+    def work():
         try:
             (executer or moteur.faire)(action, progression)
             with LOCK:
-                # le résultat reste lisible un moment dans la barre du haut : « Installé : Colibri 2.1.0 » ne doit pas disparaître sans un mot
+                # The result stays readable for a while in the top bar: "Installed: Colibri 2.1.0" must not
+                # disappear without a word.
                 TASKS[moteur.id].update(
                     {
                         "statut": "termine",
@@ -411,23 +484,22 @@ def launch_task(moteur, action, executer=None, synchrone=False):
             try:
                 from . import engine_updates
 
-                engine_updates.forget(
-                    moteur.id
-                )  # la version installée a peut-être changé : le prochain contrôle refera le constat
-            except Exception:  # noqa: BLE001  (sans importance pour la tâche)
+                # The installed version may have changed: the next check will find out again.
+                engine_updates.forget(moteur.id)
+            except Exception:  # noqa: BLE001  (unimportant for the task)
                 pass
-        except Exception as erreur:  # noqa: BLE001  (l'échec est montré dans la page, jamais une trace)
+        except Exception as error:  # noqa: BLE001  (the failure is shown in the page, never a trace)
             with LOCK:
-                cause = erreur
+                cause = error
                 while cause is not None and not isinstance(cause, TaskCancelled):
                     cause = cause.__cause__ or cause.__context__
                 if cause is not None:
                     TASKS[moteur.id].update({"statut": "annule", "erreur": "", "texte": "", "fait": 0, "total": 0})
                 else:
-                    TASKS[moteur.id].update({"statut": "erreur", "erreur": str(erreur)[:500], "fin": time.time()})
+                    TASKS[moteur.id].update({"statut": "erreur", "erreur": str(error)[:500], "fin": time.time()})
 
     if synchrone:
-        travail()
+        work()
     else:
-        threading.Thread(target=travail, daemon=True, name="moteur-" + moteur.id).start()
+        threading.Thread(target=work, daemon=True, name="moteur-" + moteur.id).start()
     return task(moteur.id)
