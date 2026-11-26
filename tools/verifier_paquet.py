@@ -10,7 +10,7 @@ from pathlib import Path
 
 DANS_LA_ROUE = (
     "lutin/__init__.py",
-    "lutin/cli.py",
+    "lutin/cli/__init__.py",
     "lutin/core.py",
     "lutin/web/app/index.html",
     "lutin/web/app/build.json",

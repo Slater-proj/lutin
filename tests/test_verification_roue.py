@@ -162,12 +162,14 @@ class DansLaMiseAJour(unittest.TestCase):
         appels = []
         sorties, erreurs = [], []
         with (
-            mock.patch.object(cli.config, "read_source", lambda: "github:Slater-proj/lutin"),
-            mock.patch.object(cli, "__version__", "1.0.0"),
-            mock.patch.object(cli.updates, "latest_release", lambda depot: ("1.2.3", URL)),
-            mock.patch.object(cli, "backup_before_update", lambda dire=None: None),
-            mock.patch.object(cli.updates, "download_verified_wheel", side_effect=m.VerificationError("somme fausse")),
-            mock.patch.object(cli.subprocess, "run", lambda c, **k: appels.append(c)),
+            mock.patch.object(cli.update.config, "read_source", lambda: "github:Slater-proj/lutin"),
+            mock.patch.object(cli.update, "__version__", "1.0.0"),
+            mock.patch.object(cli.update.updates, "latest_release", lambda depot: ("1.2.3", URL)),
+            mock.patch.object(cli.update, "backup_before_update", lambda dire=None: None),
+            mock.patch.object(
+                cli.update.updates, "download_verified_wheel", side_effect=m.VerificationError("somme fausse")
+            ),
+            mock.patch.object(cli.update.subprocess, "run", lambda c, **k: appels.append(c)),
         ):
             code, avant, apres = cli.detailed_update(dire=sorties.append, erreur=erreurs.append)
         self.assertEqual((code, apres, appels), (1, None, []), "pip n'est jamais lancé")

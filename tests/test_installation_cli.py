@@ -547,7 +547,10 @@ class Update(unittest.TestCase):
     def test_sans_source_connue_explique_quoi_faire_sans_rien_changer(self):
         faux = mock.MagicMock()  # le module « subprocess » vu par cli est remplacé : le vrai (partagé avec les autres threads) n'est jamais touché
         faux.run.side_effect = AssertionError("pas de pip sans source")
-        with mock.patch.object(config, "read_source", return_value=""), mock.patch.object(cli, "subprocess", faux):
+        with (
+            mock.patch.object(config, "read_source", return_value=""),
+            mock.patch.object(cli.update, "subprocess", faux),
+        ):
             code, sortie = self.lancer("update", "--app")
         self.assertEqual(code, 0)
         self.assertIn("ne sait pas d'où", sortie)
@@ -557,7 +560,7 @@ class Update(unittest.TestCase):
         faux.run.return_value = mock.Mock(returncode=0, stdout="Lutin " + cli.__version__ + "\n")
         with (
             mock.patch.object(config, "read_source", return_value="git+https://exemple/lutin"),
-            mock.patch.object(cli, "subprocess", faux),
+            mock.patch.object(cli.update, "subprocess", faux),
         ):
             code, sortie = self.lancer("update", "--app")
         self.assertEqual(code, 0)
@@ -567,10 +570,16 @@ class Update(unittest.TestCase):
     def test_mise_a_jour_et_echec_de_pip(self):
         faux = mock.MagicMock()
         faux.run.return_value = mock.Mock(returncode=0, stdout="Lutin 9.9.9\n")
-        with mock.patch.object(config, "read_source", return_value="x"), mock.patch.object(cli, "subprocess", faux):
+        with (
+            mock.patch.object(config, "read_source", return_value="x"),
+            mock.patch.object(cli.update, "subprocess", faux),
+        ):
             self.assertIn("→ 9.9.9", self.lancer("update", "--app")[1])
         faux.run.return_value = mock.Mock(returncode=1, stdout="")
-        with mock.patch.object(config, "read_source", return_value="x"), mock.patch.object(cli, "subprocess", faux):
+        with (
+            mock.patch.object(config, "read_source", return_value="x"),
+            mock.patch.object(cli.update, "subprocess", faux),
+        ):
             code, sortie = self.lancer("update", "--app")
         self.assertEqual(code, 1)
         self.assertIn("a échoué", sortie)
@@ -580,7 +589,7 @@ class Update(unittest.TestCase):
         faux.run.return_value = mock.Mock(returncode=0, stdout="Lutin 9.9.9\n")
         with (
             mock.patch.object(config, "read_source", return_value="github:Slater-proj/lutin"),
-            mock.patch.object(cli, "subprocess", faux),
+            mock.patch.object(cli.update, "subprocess", faux),
             mock.patch.object(
                 updates,
                 "latest_release",
@@ -610,7 +619,7 @@ class Update(unittest.TestCase):
         faux.run.side_effect = AssertionError("pas de pip")
         with (
             mock.patch.object(config, "read_source", return_value="github:Slater-proj/lutin"),
-            mock.patch.object(cli, "subprocess", faux),
+            mock.patch.object(cli.update, "subprocess", faux),
         ):
             with mock.patch.object(updates, "latest_release", return_value=("0.0.0", "https://x/y.whl")):
                 code, sortie = self.lancer("update", "--app")

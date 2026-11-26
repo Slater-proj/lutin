@@ -36,8 +36,8 @@ class Base(unittest.TestCase):
         self.dossiers = {d: self.tmp / d for d in ("config", "donnees", "memoire", "cache")}
         self.sorties, self.erreurs = [], []
         patchs = [
-            mock.patch.object(cli.config, "folders", lambda *a, **k: self.dossiers),
-            mock.patch.object(cli, "__version__", "0.22.0"),
+            mock.patch.object(cli.update.config, "folders", lambda *a, **k: self.dossiers),
+            mock.patch.object(cli.update, "__version__", "0.22.0"),
         ]
         for p in patchs:
             p.start()
@@ -54,9 +54,9 @@ class Base(unittest.TestCase):
         faux = faux or Faux()
         self.telechargees = []
         with (
-            mock.patch.object(cli.config, "read_source", lambda: source),
-            mock.patch.object(cli.subprocess, "run", faux),
-            mock.patch.object(cli.updates, "download_verified_wheel", self.telecharger),
+            mock.patch.object(cli.update.config, "read_source", lambda: source),
+            mock.patch.object(cli.update.subprocess, "run", faux),
+            mock.patch.object(cli.update.updates, "download_verified_wheel", self.telecharger),
         ):
             res = cli.detailed_update(dire=self.sorties.append, erreur=self.erreurs.append, **kw)
         return res, faux
@@ -64,7 +64,9 @@ class Base(unittest.TestCase):
 
 class SauvegardeAvant(Base):
     def test_une_sauvegarde_est_faite_avant_pip(self):
-        with mock.patch.object(cli.updates, "latest_release", lambda depot: ("0.23.0", "https://exemple/lutin.whl")):
+        with mock.patch.object(
+            cli.update.updates, "latest_release", lambda depot: ("0.23.0", "https://exemple/lutin.whl")
+        ):
             (code, avant, apres), faux = self.lancer(faux=Faux(version_apres="0.23.0"))
         self.assertEqual((code, apres), (0, "0.23.0"))
         zips = list((self.dossiers["cache"] / "avant-mise-a-jour").glob("lutin-*.zip"))
@@ -85,8 +87,10 @@ class SauvegardeAvant(Base):
 
     def test_une_sauvegarde_impossible_ne_bloque_pas_la_mise_a_jour(self):
         with (
-            mock.patch.object(cli.backup, "export", side_effect=OSError("disque plein")),
-            mock.patch.object(cli.updates, "latest_release", lambda depot: ("0.23.0", "https://exemple/lutin.whl")),
+            mock.patch.object(cli.update.backup, "export", side_effect=OSError("disque plein")),
+            mock.patch.object(
+                cli.update.updates, "latest_release", lambda depot: ("0.23.0", "https://exemple/lutin.whl")
+            ),
         ):
             (code, avant, apres), faux = self.lancer(faux=Faux(version_apres="0.23.0"))
         self.assertEqual(code, 0)
@@ -94,13 +98,17 @@ class SauvegardeAvant(Base):
         self.assertTrue(any("pip" in c for c in faux.commandes[0]))
 
     def test_rien_n_est_sauvegarde_quand_deja_a_jour(self):
-        with mock.patch.object(cli.updates, "latest_release", lambda depot: ("0.22.0", "https://exemple/lutin.whl")):
+        with mock.patch.object(
+            cli.update.updates, "latest_release", lambda depot: ("0.22.0", "https://exemple/lutin.whl")
+        ):
             (code, avant, apres), faux = self.lancer()
         self.assertEqual((code, apres, faux.commandes), (0, None, []))
         self.assertFalse((self.dossiers["cache"] / "avant-mise-a-jour").exists())
 
     def test_echec_de_pip_garde_la_version_actuelle(self):
-        with mock.patch.object(cli.updates, "latest_release", lambda depot: ("0.23.0", "https://exemple/lutin.whl")):
+        with mock.patch.object(
+            cli.update.updates, "latest_release", lambda depot: ("0.23.0", "https://exemple/lutin.whl")
+        ):
             (code, avant, apres), faux = self.lancer(faux=Faux(pip=1))
         self.assertEqual((code, apres), (1, None))
         self.assertTrue(any("reste en place" in e for e in self.erreurs))
