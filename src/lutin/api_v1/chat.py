@@ -1,0 +1,531 @@
+"""The conversations: the list, one conversation, its options, the changes of the last request, the slash commands, the progress sheet, the
+title, the folders, the project's Git and the actions log, and a pinned message."""
+
+from __future__ import annotations
+
+import urllib.error
+
+from .. import claude_project as _claude_project
+from .. import core as _m
+from .. import mission as _mission
+from .. import operations as _operations
+from .. import produced_files as _produced
+from .. import storage as _storage
+from ..i18n import t as _t
+from .routing import ApiError, CONFIGURATOR, SESSION, route
+from .configuration import KINDS, SETTING_WORDS
+
+
+# --------------------------------------------------------------------------------------------------------- conversations
+def _summary(entry):
+    return {
+        "id": entry["id"],
+        "title": entry.get("titre", ""),
+        "updated_at": entry.get("maj", ""),
+        "message_count": int(entry.get("messages") or 0),
+        "pinned": bool(entry.get("epingle")),
+        "origin_machine": entry.get("origine", ""),
+    }
+
+
+def _conversation(stored):
+    """A stored conversation under its v1 names. The messages keep their shape: it is already the chat format of the engines (role, content, tool_calls…).
+    `context` and `speed` are the figures of its last answer, as the engine gave them (null before the first, or when the engine does not give them):
+    the page keeps them under the field once the answer is written, as LM Studio does."""
+    tokens, speed = stored.get("jetons") or {}, stored.get("vitesse") or {}
+    return {
+        "id": stored["id"],
+        "title": stored.get("titre", ""),
+        "created_at": stored.get("date", ""),
+        "updated_at": stored.get("maj", stored.get("date", "")),
+        "pinned": bool(stored.get("epingle")),
+        "summary": stored.get("resume", ""),
+        "messages": stored.get("messages", []),
+        "context": {"used": int(tokens["utilise"]), "total": int(tokens.get("total") or 0)}
+        if tokens.get("utilise")
+        else None,
+        "speed": {
+            "write_tokens_per_s": speed.get("ecriture"),
+            "read_tokens_per_s": speed.get("lecture"),
+            "load_s": speed.get("chargement"),
+            "total_s": speed.get("total"),
+            "tokens": speed.get("jetons"),
+        }
+        if speed.get("ecriture")
+        else None,
+    }
+
+
+def _read(identifier):
+    try:
+        return _m.conv_read(identifier)
+    except ValueError:  # a malformed identifier or a missing file: the same answer, in the caller's language
+        raise ApiError(404, "not_found", _t("Conversation inconnue.")) from None
+
+
+def _not_running(identifier):
+    if identifier in _m.ACTIVE_TURNS:
+        raise ApiError(
+            409, "turn_running", _t("Une réponse est en cours dans cette conversation : attends la fin ou arrête-la.")
+        )
+
+
+@route("GET", "/conversations", SESSION)
+def conversations(request):
+    """Every conversation, pinned ones first, then the most recent. `?q=words` searches their titles and texts instead (accents ignored, every word
+    needed, best first), each with an `extract` around what was found (ADR 0017: the full-text index of the store)."""
+    query = request.query.get("q", "").strip()
+    if not query:
+        return {"conversations": [_summary(entry) for entry in _m.conv_list()]}
+    from .. import store as _store
+
+    if len(query) > 200:
+        raise ApiError(400, "invalid_request", _t("Valeur invalide pour « {} » (attendu : {}).").format("q", "200"))
+    listed = {entry["id"]: entry for entry in _m.conv_list()}
+    return {
+        "query": query,
+        "conversations": [
+            dict(_summary(listed[found["id"]]), extract=found.get("extrait", ""))
+            for found in _store.search(query, 50)
+            if found["id"] in listed
+        ],
+    }
+
+
+@route("POST", "/conversations", SESSION)
+def create_conversation(request):
+    return 201, _conversation(_m.conv_new())
+
+
+@route("GET", "/conversations/{id}", SESSION)
+def conversation(request):
+    return _conversation(_read(request.params["id"]))
+
+
+@route("PATCH", "/conversations/{id}", SESSION)
+def update_conversation(request):
+    """Changes the title and/or the pin: {"title": "...", "pinned": true}. Refused while the conversation is answering (the end of the turn would write over it)."""
+    identifier, body = request.params["id"], request.body
+    unknown = sorted(set(body) - {"title", "pinned"})
+    if unknown or not body:
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("title, pinned"))
+    _read(identifier)
+    _not_running(identifier)
+    if "title" in body:
+        if not isinstance(body["title"], str) or not body["title"].strip():
+            raise ApiError(400, "invalid_request", _t("Le titre doit être un texte non vide."))
+        _m.conv_rename(identifier, body["title"])
+    if "pinned" in body:
+        if not isinstance(body["pinned"], bool):
+            raise ApiError(400, "invalid_request", _t("« pinned » doit être vrai ou faux."))
+        _m.pin_conversation(identifier, body["pinned"])
+    return _conversation(_read(identifier))
+
+
+# The options of ONE conversation: what the page shows beside the field (mode, automatic approvals…). They override the settings of the machine for that conversation,
+# except the two automatic approvals, which never come from the settings: false until the user ticks them for this conversation (storage.appliquer_options).
+OPTIONS = {
+    "mode": ("mode", "string"),
+    "thinking": ("reflexion", "boolean"),
+    "web": ("web", "boolean"),
+    "dry_run": ("essai_a_blanc", "boolean"),
+    "auto_approve_writes": ("auto_ecriture", "boolean"),
+    "auto_approve_commands": ("auto_commandes", "boolean"),
+    "num_predict": ("num_predict", "integer"),
+    "mission_hours": ("mission_duree_h", "integer"),
+}
+OPTION_MODES = dict(
+    SETTING_WORDS["mode"], mission="mission"
+)  # « mission » is chosen conversation by conversation, never as a setting
+OPTION_CHOICES = {"num_predict": _storage.LENGTHS, "mission_hours": _storage.MISSION_DURATIONS}
+MISSION_HOURS_DEFAULT = 8
+
+
+def _options_view(identifier):
+    stored = _m.options_read(identifier)
+    effective = _m.apply_options(_m.settings(), identifier)
+    shown = {name: effective[key] for name, (key, _) in OPTIONS.items() if key in effective}
+    shown["mode"] = OPTION_MODES.get(effective["mode"], effective["mode"])
+    shown["mission_hours"] = stored.get("mission_duree_h", MISSION_HOURS_DEFAULT)
+    return shown
+
+
+@route("GET", "/conversations/{id}/options", SESSION)
+def conversation_options(request):
+    identifier = request.params["id"]
+    _read(identifier)
+    return _options_view(identifier)
+
+
+@route("PATCH", "/conversations/{id}/options", SESSION)
+def update_conversation_options(request):
+    """Changes some options of the conversation: {"auto_approve_commands": true, "mode": "technical"}. All or nothing; answers every option as it now stands.
+    Allowed while a turn runs, as for the French route: a box ticked during an answer counts from the next tool."""
+    identifier, body, changed = request.params["id"], request.body, {}
+    _read(identifier)
+    unknown = sorted(set(body) - set(OPTIONS))
+    if unknown:
+        raise ApiError(400, "invalid_request", _t("Réglage inconnu : {}.").format(", ".join(unknown)))
+    words = {v1: stored for stored, v1 in OPTION_MODES.items()}
+    for name, value in body.items():
+        key, kind = OPTIONS[name]
+        if name == "mode":
+            valid, expected = value in words, ", ".join(words)
+        elif name in OPTION_CHOICES:
+            valid, expected = (
+                KINDS["integer"](value) and value in OPTION_CHOICES[name],
+                ", ".join(str(choice) for choice in OPTION_CHOICES[name]),
+            )
+        else:
+            valid, expected = KINDS[kind](value), kind
+        if not valid:
+            raise ApiError(
+                400, "invalid_request", _t("Valeur invalide pour « {} » (attendu : {}).").format(name, expected)
+            )
+        changed[key] = words[value] if name == "mode" else value
+    if changed:
+        _m.options_write(identifier, changed)
+    return _options_view(identifier)
+
+
+@route("DELETE", "/conversations/{id}", SESSION)
+def delete_conversation(request):
+    identifier = request.params["id"]
+    conversation = _read(identifier)
+    _not_running(identifier)
+    with _operations.track(
+        "conversation", conversation.get("titre") or identifier, "remove"
+    ):  # seen by the activity bar of every screen
+        _mission.forget_conversation(identifier)  # its mission, if any, ends with it
+        _m.conv_delete(identifier)
+    return {"deleted": True}
+
+
+@route("POST", "/conversations/{id}/stop", SESSION)
+def stop_turn(request):
+    """The Stop button: the model, the tools and the pending approvals of the running turn stop. `was_running` says whether there was anything to stop."""
+    return {"was_running": bool(_m.stop_conversation(request.params["id"]).get("actif"))}
+
+
+# ------------------------------------------------------------------------------------------- the changes of the last request
+# What the last request of a conversation did to files (the tools that write: modifier, ecrire, modifier_plusieurs; not the effects of commands),
+# with the differences, and the way back: every file, or one. The backups are those the tools made before writing (donnees/sauvegardes/).
+CHANGE_STATES = {"créé": "created", "modifié": "modified", "supprimé": "deleted"}
+
+
+def _changes(identifier):
+    review = _m.turn_review(identifier)
+    return {
+        "undoable": bool(review["fichiers"]),
+        "files": [
+            {
+                "path": entry["chemin"],
+                "state": CHANGE_STATES.get(entry["etat"], entry["etat"]),
+                "binary": bool(entry["binaire"]),
+                "diff": entry["diff"],
+                "added": entry["plus"],
+                "removed": entry["moins"],
+                "changed_since": bool(entry["modifie_depuis"]),
+            }
+            for entry in review["fichiers"]
+        ],
+    }
+
+
+@route("GET", "/conversations/{id}/changes", SESSION)
+def conversation_changes(request):
+    """The files the last request changed (created, modified, deleted), each with its differences and whether someone changed it since."""
+    _read(request.params["id"])
+    return _changes(request.params["id"])
+
+
+@route("POST", "/conversations/{id}/changes/undo", SESSION)
+def undo_conversation_changes(request):
+    """Puts back the files of the last request as they were before it: every one, or `{"path": "..."}` only. A file changed since by someone else is
+    left as it is and said (`skipped`). The model is told in the conversation. 409 `turn_running` during an answer, `nothing_to_undo` when nothing is left."""
+    identifier, body = request.params["id"], request.body
+    if set(body) - {"path"} or ("path" in body and (not isinstance(body["path"], str) or not body["path"])):
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("path"))
+    _read(identifier)
+    _not_running(identifier)
+    if not _changes(identifier)["undoable"]:
+        raise ApiError(409, "nothing_to_undo", _t("Aucune modification de fichier à annuler dans cette conversation."))
+    try:
+        done = _m.undo_turn(identifier, body.get("path"))
+    except ValueError as refused:
+        raise ApiError(409, "nothing_to_undo", str(refused)) from None
+    return {"restored": done["retablis"], "skipped": done["ignores"], **_changes(identifier)}
+
+
+# --------------------------------------------------------------------------------------------------------- slash commands
+# What the commands typed in the Chat need from the server (docs/modernization/PARITY.md, item 15): « /compact » now, and the commands of a Claude
+# project (`.claude/commands/<name>.md` in the work folder): their list, and the message one makes (its « !… » lines are never run: the model is told).
+@route("POST", "/conversations/{id}/compact", SESSION)
+def compact_conversation(request):
+    """« /compact »: moves the start of the conversation out in one block now, the progress sheet updated first (ADR 0019). Answers {before, after,
+    sheet}: the messages before and after, and `sheet`, always true (kept for older clients). 409 `turn_running`."""
+    identifier = request.params["id"]
+    _read(identifier)
+    _not_running(identifier)
+    done = _m.compact_conversation(identifier)
+    return {"before": done["avant"], "after": done["apres"], "sheet": bool(done.get("fiche"))}
+
+
+@route("GET", "/project-commands", SESSION)
+def project_commands(request):
+    """The commands of the Claude project in the work folder: `{commands: [{name, description}]}` (empty without a `.claude/commands` folder)."""
+    found = _claude_project.detect(_m.ROOT)
+    return {
+        "commands": [{"name": c["nom"], "description": c.get("description", "")} for c in found.get("commandes") or []]
+    }
+
+
+@route("GET", "/project-commands/{name}", SESSION)
+def project_command(request):
+    """`?args=`: the message the command makes, its $ARGUMENTS and $1, $2… replaced: `{text}`. 404 for a command the project does not have."""
+    try:
+        return {"text": _claude_project.command(_m.ROOT, request.params["name"], request.query.get("args", "")[:2000])}
+    except ValueError as missing:
+        raise ApiError(404, "not_found", str(missing)) from None
+
+
+# ------------------------------------------------------------------------------------------------------- conversation tools
+# What one conversation offers beyond its messages (docs/modernization/PARITY.md, item 12): how it keeps its thread (summary, progress sheet, or the
+# general setting), its progress sheet read, edited or deleted, a handover document written by the model, and its folders. The project's Git
+# (what changed, a proposed message, a commit of chosen files, never a push) and the log of the actions that changed something are Lutin's.
+SHEET_KEYS = {
+    "objectif": "objective",
+    "decisions": "decisions",
+    "plan": "plan",
+    "etape": "current_step",
+    "fait": "done",
+    "ouvert": "open_questions",
+    "fichiers": "files",
+    "demandes": "requests",
+}
+
+
+def _sheet_view(identifier, conversation=None):
+    from .. import progress_sheet as _sheet
+
+    settings = _m.settings()
+    conversation = conversation or _read(identifier)
+    sections = _sheet.read(identifier)
+    measure = _sheet.measure(identifier, settings["num_ctx"])
+    # one memory since ADR 0019: `mode` and `general_mode` are always « sheet » and `own_mode` null, kept for older clients
+    return {
+        "mode": "sheet",
+        "own_mode": None,
+        "general_mode": "sheet",
+        "sections": {SHEET_KEYS[k]: list(v) for k, v in sections.items() if k in SHEET_KEYS},
+        "text": _sheet.serialize(identifier, sections),
+        "measure": {
+            "lines": measure.get("lignes", 0),
+            "tokens": measure.get("jetons", 0),
+            "share": measure.get("part", 0),
+            "level": {"attention": "warning", "vide": "empty"}.get(measure.get("niveau"), measure.get("niveau", "")),
+            "warning": measure.get("avertissement", ""),
+        },
+        "first_request": conversation.get("depart") or None,
+    }
+
+
+@route("GET", "/conversations/{id}/memory", SESSION)
+def conversation_memory(request):
+    """How this conversation keeps its thread: `mode` (always « sheet » since ADR 0019), `own_mode` (null) and `general_mode` (« sheet »), its
+    progress sheet (`sections`, and the `text` the person edits), what the sheet costs each answer (`measure`), and the first request kept word for word."""
+    return _sheet_view(request.params["id"])
+
+
+@route("PATCH", "/conversations/{id}/memory", SESSION)
+def change_conversation_memory(request):
+    """`{"sheet": text}` (the sheet as edited, its « ## » sections). `{"mode": "summary" | "sheet" | null}` is still accepted and changes nothing:
+    every conversation keeps its thread with the sheet (ADR 0019). 409 `turn_running` during an answer."""
+    from .. import progress_sheet as _sheet
+
+    identifier, body = request.params["id"], request.body
+    if not body or set(body) - {"mode", "sheet"}:
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("mode, sheet"))
+    if "mode" in body and body["mode"] not in ("summary", "sheet", None):
+        raise ApiError(
+            400,
+            "invalid_request",
+            _t("Valeur invalide pour « {} » (attendu : {}).").format("mode", "summary, sheet, null"),
+        )
+    conversation = _read(identifier)
+    _not_running(identifier)
+    if "sheet" in body:
+        if not isinstance(body["sheet"], str):
+            raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("sheet"))
+        _sheet.write(identifier, _sheet.parse(body["sheet"][:20000]))
+    return _sheet_view(identifier, conversation)
+
+
+@route("DELETE", "/conversations/{id}/memory/sheet", SESSION)
+def delete_conversation_sheet(request):
+    """Deletes the progress sheet (it is made again while the sheet mode is on)."""
+    from .. import progress_sheet as _sheet
+
+    identifier = request.params["id"]
+    _read(identifier)
+    _not_running(identifier)
+    _sheet.delete(identifier)
+    return _sheet_view(identifier)
+
+
+@route("POST", "/conversations/{id}/ai-title", SESSION)
+def conversation_ai_title(request):
+    """Names the conversation from what it says, by the model of the small tasks, and applies it: `{title, applied}`. The page asks it after the first
+    answer of a new conversation, as the old page did. A mission keeps its name (`applied` false). 409 `turn_running` during an answer."""
+    identifier = request.params["id"]
+    conversation = _read(identifier)
+    _not_running(identifier)
+    try:
+        title = _m.proposed_title(conversation, _m.settings())
+    except ValueError as failed:
+        raise ApiError(502, "engine_failed", str(failed)) from None
+    except (OSError, urllib.error.URLError) as failed:
+        raise ApiError(503, "engine_unreachable", str(failed)) from None
+    if (
+        not title or identifier in _m.ACTIVE_TURNS
+    ):  # a mission keeps its name; an answer started meanwhile writes the conversation, it is not renamed under it
+        return {"title": conversation.get("titre", ""), "applied": False}
+    _m.conv_rename(identifier, title)
+    return {"title": title, "applied": True}
+
+
+@route("POST", "/conversations/{id}/handover", SESSION)
+def conversation_handover(request):
+    """A handover document written by the model in use (objective, what is done, state, next steps, constraints, key files, notes), to continue the
+    work with another AI. Answers `{text, model}`; it may take a minute. 409 `turn_running` during an answer of this conversation."""
+    identifier = request.params["id"]
+    conversation = _read(identifier)
+    _not_running(identifier)
+    settings = _m.settings()
+    try:
+        return {"text": _m.handover_document(conversation, settings), "model": settings["modele"]}
+    except (OSError, urllib.error.URLError) as failed:
+        raise ApiError(503, "engine_unreachable", str(failed)) from None
+
+
+@route("GET", "/conversations/{id}/folders", CONFIGURATOR)
+def conversation_folders(request):
+    """The folders of this conversation (its own, its work folder, where it wrote files): `{folders: [{path, role}], can_open}`. A path of this machine:
+    for this machine only, as on the old page."""
+    _read(request.params["id"])
+    roles = {"conversation": "conversation", "travail": "work", "fichiers": "files"}
+    return {
+        "folders": [
+            {"path": f["chemin"], "role": roles.get(f["role"], f["role"])}
+            for f in _produced.folders_conversation(request.params["id"])
+        ],
+        "can_open": bool(_produced.opening_possible()),
+    }
+
+
+@route("POST", "/conversations/{id}/folders/open", CONFIGURATOR)
+def open_conversation_folder(request):
+    """`{"path"}`, one of GET …/folders: opened in the file explorer of this machine. 409 `cannot_open` without a screen (Docker, a server)."""
+    _read(request.params["id"])
+    if not _produced.opening_possible():
+        raise ApiError(
+            409,
+            "cannot_open",
+            _t(
+                "L'ouverture d'un dossier ne marche que depuis cette machine (pas sous Docker ni sur un serveur sans écran) : copie le chemin, ou télécharge les fichiers depuis la conversation."
+            ),
+        )
+    _produced.open_folder_conversation(request.params["id"], str(request.body.get("path") or ""))
+    return {"opened": True}
+
+
+GIT_STATES = {"M": "modified", "A": "added", "D": "deleted", "R": "renamed", "??": "untracked", "U": "conflict"}
+
+
+@route("GET", "/git", SESSION)
+def git_state(request):
+    """The pending changes of the project's repository: `{available, reason, branch, files: [{path, state}], total}`."""
+    from .. import change_review as _review
+
+    seen = _review.git_state()
+    if not seen.get("dispo"):
+        return {"available": False, "reason": seen.get("raison", ""), "branch": "", "files": [], "total": 0}
+    return {
+        "available": True,
+        "reason": "",
+        "branch": seen["branche"],
+        "total": seen["total"],
+        "files": [
+            {"path": f["chemin"], "state": GIT_STATES.get(str(f["etat"]).strip()[:2], str(f["etat"]).strip())}
+            for f in seen["modifies"]
+        ],
+    }
+
+
+@route("POST", "/git/message", SESSION)
+def git_message(request):
+    """`{"files": [...]}`: a commit message proposed by the model from their changes. Answers `{message}`."""
+    from .. import change_review as _review
+
+    files = request.body.get("files")
+    if not isinstance(files, list) or not files:
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("files"))
+    return {"message": _review.git_message_of(files)["message"]}
+
+
+@route("POST", "/git/commit", CONFIGURATOR)
+def git_commit(request):
+    """`{"message", "files": [...]}`: commits those files only (never a push). Answers `{output}`. Stricter than the old page: it changes the project's
+    history, so from this machine."""
+    from .. import change_review as _review
+
+    files = request.body.get("files")
+    if not isinstance(files, list) or not files or not isinstance(request.body.get("message"), str):
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("message, files"))
+    done = _review.git_commit(request.body["message"], files)
+    return {"output": done.get("sortie", "")}
+
+
+@route("GET", "/actions-log", SESSION)
+def actions_log(request):
+    """The log of the actions that changed something (a file written, a command run…), the most recent last: `?n=200` (1 to 2000). Never a file's
+    content nor a command's output: what, where, with which approval, for which conversation."""
+    try:
+        count = int(request.query.get("n", "200"))
+    except ValueError:
+        raise ApiError(
+            400, "invalid_request", _t("Valeur invalide pour « {} » (attendu : {}).").format("n", "1-2000")
+        ) from None
+    return {
+        "entries": [
+            {
+                "at": e.get("ts", ""),
+                "conversation": e.get("conversation", ""),
+                "folder": e.get("dossier", ""),
+                "tool": e.get("outil", ""),
+                "target": e.get("cible", ""),
+                "outcome": e.get("issue", ""),
+                "approval": e.get("accord", ""),
+                "who": e.get("qui", ""),
+            }
+            for e in _m.read_log(count)
+            if isinstance(e, dict)
+        ]
+    }
+
+
+# One message pinned: one of the last gaps of PARITY.md (item 18).
+@route("PATCH", "/conversations/{id}/messages/{index}", SESSION)
+def pin_one_message(request):
+    """`{"pinned": true | false}`: a pinned message stays in front of the model (never dropped when the window is trimmed, kept by the summary); eight
+    at most per conversation. 400 with why (an unknown message, too many, an answer running)."""
+    identifier = request.params["id"]
+    _read(identifier)
+    try:
+        index = int(request.params["index"])
+    except ValueError:
+        raise ApiError(400, "invalid_request", _t("Message inconnu.")) from None
+    if set(request.body) != {"pinned"} or not isinstance(request.body["pinned"], bool):
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("pinned"))
+    done = _m.pin_message(identifier, index, request.body["pinned"])
+    return {"pinned": bool(request.body["pinned"]), "count": int(done.get("epingles", 0))}

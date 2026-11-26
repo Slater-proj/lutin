@@ -3099,7 +3099,7 @@ class Chat(unittest.TestCase):
             )
         )
         T.INSTALLES[:] = []
-        history = mock.patch.object(api_v1, "_has_history", return_value=False)
+        history = mock.patch.object(api_v1.first_run, "_has_history", return_value=False)
         history.start()
         self.addCleanup(history.stop)
         return flag
@@ -4944,8 +4944,8 @@ class Chat(unittest.TestCase):
         )
         self.assertFalse(flag.exists(), "not recorded before the end")
         with (
-            mock.patch.object(api_v1, "_measure_speed", return_value=33.0),
-            mock.patch.object(api_v1, "SPEED", dict(api_v1.SPEED)),
+            mock.patch.object(api_v1.first_run, "_measure_speed", return_value=33.0),
+            mock.patch.object(api_v1.first_run, "SPEED", dict(api_v1.first_run.SPEED)),
         ):
             p.attendre("!!document.querySelector('.setup .speed')")
             self.assertEqual(
@@ -4953,7 +4953,7 @@ class Chat(unittest.TestCase):
                 "Oui, mesurer",
                 "the test is offered, as a choice: nothing runs before the click",
             )
-            self.assertEqual(api_v1.SPEED["state"], "idle")
+            self.assertEqual(api_v1.first_run.SPEED["state"], "idle")
             p.evaluer("document.querySelector('.setup .speed .button.primary').click()")
             p.attendre(
                 "!!document.querySelector('.setup .speed [role=status]') && document.querySelector('.setup .speed [role=status]').innerText.includes('Rapide')",
@@ -4987,7 +4987,7 @@ class Chat(unittest.TestCase):
         self.assertEqual(json.loads(flag.read_text(encoding="utf-8")), {"done": True, "skipped": True})
         flag.unlink()
         with mock.patch.object(
-            api_v1, "_has_history", return_value=True
+            api_v1.first_run, "_has_history", return_value=True
         ):  # a machine that has lived: the same empty engine, but a history
             p.aller(T.BASE + "/app/")
             p.attendre("!!document.querySelector('#message')")

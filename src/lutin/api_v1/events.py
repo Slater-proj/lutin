@@ -1,0 +1,84 @@
+"""The answer stream under its v1 names (API_V1.md, rule 6): the agent emits French events, renamed here, at the boundary, field by field."""
+
+from __future__ import annotations
+
+
+# The answer stream (API_V1.md, rule 6): application/x-ndjson, one event per line, an empty line as a heartbeat. The agent emits French events; they are
+# renamed here, at the boundary, field by field. A type or a field that is not in this table goes through unchanged: tests/test_api_v1_turns.py reads the
+# source and fails when the agent emits one that the table does not know.
+TASK_STATES = {"a_faire": "todo", "en_cours": "in_progress", "fait": "done"}
+EVENTS = {
+    "debut": ("start", {"conversation": "conversation_id"}),
+    "texte": ("text", {"texte": "text"}),
+    "pensee": ("thinking", {"texte": "text"}),
+    "outil": ("tool_call", {"nom": "name", "args": "arguments"}),
+    "resultat": (
+        "tool_result",
+        {
+            "nom": "name",
+            "texte": "text",
+            "medias": "media",
+            "medias_fichiers": "media_files",
+            "fichiers_joints": "attached_files",
+        },
+    ),
+    "approbation": (
+        "approval_request",
+        {
+            "id": "id",
+            "titre": "title",
+            "detail": "detail",
+            "diff": "diff",
+            "raison": "reason",
+            "suspendu": "auto_approval_suspended",
+            "retenir": "can_remember",
+        },
+    ),
+    "accord_suspendu": ("auto_approval_suspended", {"raison": "reason"}),
+    "accord_retabli": ("auto_approval_restored", {}),
+    "choix_memoire": (
+        "memory_choice",
+        {"conversation": "conversation_id"},
+    ),  # no longer emitted (ADR 0019); kept for a paired machine that still runs an older Lutin
+    "taches": ("tasks", {"liste": "tasks"}),
+    "etat": ("status", {"texte": "text"}),
+    "info": ("notice", {"texte": "text"}),
+    "essai": ("dry_run", {"titre": "title", "detail": "detail", "diff": "diff"}),
+    "erreur": ("error", {"texte": "message"}),
+    "jetons": ("tokens", {"utilise": "used", "total": "total", "reel": "measured"}),
+    "vitesse": (
+        "speed",
+        {
+            "ecriture": "write_tokens_per_s",
+            "lecture": "read_tokens_per_s",
+            "chargement": "load_s",
+            "total": "total_s",
+            "jetons": "tokens",
+        },
+    ),
+    "fin": ("end", {"conversation": "conversation"}),
+}
+
+
+def event(stored):
+    """One event of the answer stream under its v1 names. Tool names and their arguments are what the model wrote: they are not translated (ADR 0007)."""
+    known = EVENTS.get(stored.get("type")) if isinstance(stored, dict) else None
+    if known is None:
+        return stored
+    name, fields = known
+    if name == "error":  # the shape of every v1 error
+        return {"type": name, "error": {"code": "turn_failed", "message": stored.get("texte", "")}}
+    translated = {"type": name}
+    translated.update((fields.get(key, key), value) for key, value in stored.items() if key != "type")
+    if name == "end" and isinstance(stored.get("conversation"), dict):
+        translated["conversation"] = {
+            "id": stored["conversation"].get("id", ""),
+            "title": stored["conversation"].get("titre", ""),
+        }
+    if name == "tasks":
+        translated["tasks"] = [
+            {"text": task.get("texte", ""), "state": TASK_STATES.get(task.get("etat"), "todo")}
+            for task in stored.get("liste") or []
+            if isinstance(task, dict)
+        ]
+    return translated

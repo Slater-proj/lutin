@@ -1,0 +1,97 @@
+"""A turn of a conversation: the message sent and its streamed answer, the memory choice of older Lutins, and the approvals waiting for an answer."""
+
+from __future__ import annotations
+
+from .. import core as _m
+from ..i18n import t as _t
+from .routing import ApiError, SESSION, Streamed, route
+from .chat import _read
+from .events import event
+
+
+# ----------------------------------------------------------------------------------------------------------------- turns
+TURN_FIELDS = {
+    "message": "message",
+    "model": "modele",
+    "thinking": "reflexion",
+    "replace_from": "remplacer_depuis",
+    "images": "images",
+    "attachments": "pieces",
+    "workspace": "travail",
+    "machine": "machine",
+}
+
+
+@route("POST", "/conversations/{id}/turns", SESSION)
+def create_turn(request):
+    """Sends a message in a conversation and streams the answer: {"message": "..."} and, optionally, `model`, `thinking`, `replace_from` (the index of the
+    user message to rewrite from), `images` and `attachments` (identifiers of uploaded files), `workspace`. A refusal comes before the stream, as an
+    ordinary error: 400 `invalid_request`, 409 `turn_running` or `workspace_conflict`, 429 `too_many_turns`. Once the stream has begun, a failure is an
+    `error` event. The turn itself is the one the French route runs (`lutin.server.Gestionnaire._chat`), mission mode included."""
+    identifier, body = request.params["id"], request.body
+    if set(body) - set(TURN_FIELDS) or not isinstance(body.get("message"), str):
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format(", ".join(TURN_FIELDS)))
+    _read(identifier)
+    handler = request.handler
+    handler._flux_v1 = True
+    payload = {TURN_FIELDS[key]: value for key, value in body.items()}
+    if isinstance(body.get("attachments"), list):  # {"id", "name"} in v1, {"id", "nom"} for the function underneath
+        payload["pieces"] = [
+            {"id": item.get("id"), "nom": item.get("name")} if isinstance(item, dict) else item
+            for item in body["attachments"]
+        ]
+    return Streamed(lambda: handler._chat(dict(payload, conversation=identifier)))
+
+
+@route("POST", "/conversations/{id}/memory-choice", SESSION)
+def answer_memory_choice(request):
+    """Answered the `memory_choice` event of a long conversation: {"choice": "summary" | "file"}, and `remember`. The question is no longer asked
+    (ADR 0019: the progress sheet for every conversation): a valid answer gets 409 `no_pending_choice`, as an answer that came too late did."""
+    body = request.body
+    choices = {"summary": "resume", "file": "fichier"}
+    if (
+        set(body) - {"choice", "remember"}
+        or body.get("choice") not in choices
+        or not isinstance(body.get("remember", False), bool)
+    ):
+        raise ApiError(
+            400,
+            "invalid_request",
+            _t("Valeur invalide pour « {} » (attendu : {}).").format("choice", ", ".join(choices)),
+        )
+    if not _m.answer_memory_choice(request.params["id"], choices[body["choice"]], body.get("remember", False)):
+        raise ApiError(409, "no_pending_choice", _t("Plus de question en attente pour cette conversation."))
+    return {"choice": body["choice"]}
+
+
+# ------------------------------------------------------------------------------------------------------------- approvals
+@route("GET", "/conversations/{id}/approvals", SESSION)
+def pending_approvals(request):
+    """The approval cards this conversation waits for, as the stream sent them (`approval_request` events): `{approvals: [...]}`. A page opened again while
+    a card waits shows it and answers with POST /approvals/{id}; before, only the page that sent the message could, and a reloaded page could only stop."""
+    _read(request.params["id"])
+    return {"approvals": [event(_m.translate_event(card)) for card in _m.pending_for(request.params["id"])]}
+
+
+@route("POST", "/approvals/{id}", SESSION)
+def answer_approval(request):
+    """Answers a pending action: {"approved": true}. `restore_auto_approval` re-enables the automatic approvals suspended after a web read, for this request only.
+    `remember` (`once`, `chat`, `always`) keeps a « yes » given to a command whose request said `can_remember`: for the rest of the conversation, or as a rule
+    (`always` needs the right to configure: a paired device cannot write a permanent rule)."""
+    body = request.body
+    if not isinstance(body.get("approved"), bool):
+        raise ApiError(400, "invalid_request", _t("« approved » doit être vrai ou faux."))
+    remember = body.get("remember", "once")
+    if remember not in ("once", "chat", "always"):
+        raise ApiError(
+            400,
+            "invalid_request",
+            _t("Valeur invalide pour « {} » (attendu : {}).").format("remember", "once, chat, always"),
+        )
+    if remember == "always" and not request.handler._configurateur():
+        raise ApiError(403, "configurator", _t("Une règle permanente s'enregistre depuis cette machine."))
+    try:
+        _m.answer_pending(request.params["id"], body["approved"], bool(body.get("restore_auto_approval")), remember)
+    except ValueError as gone:
+        raise ApiError(404, "not_found", str(gone)) from None
+    return {"approved": body["approved"]}

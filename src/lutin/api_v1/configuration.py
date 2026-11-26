@@ -1,0 +1,447 @@
+"""The routes of Lutin's own settings: the status the page draws itself from, the settings and the interface language, the backup of Lutin's data,
+the strict offline mode and the web search keys (with « Verify », a web search shown without the model)."""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+from .. import core as _m
+from .. import i18n as _i18n
+from .. import machines as _machines
+from .. import offline as _offline
+from .. import produced_files as _produced
+from .. import turn_state as _turn_state
+from ..i18n import t as _t
+from .routing import ACCESS_LEVELS, ApiError, Binary, CONFIGURATOR, SESSION, route
+from .lutin_version import _new_version
+
+
+# ---------------------------------------------------------------------------------------------------------------- status
+@route("GET", "/status", SESSION)
+def status(request):
+    """What the page needs to draw itself: who is asking, which engine and model answer, what is running. Deliberately small: each area has its own routes."""
+    settings = _m.settings()
+    engine = _m.current_engine(settings)
+    state = _m.engine_state()
+    from .. import access as _access
+
+    return {
+        "version": _m.VERSION,
+        "new_version": _new_version(),  # a newer Lutin announced by the launch check, for the banner (null: none, or ignored)
+        "restart": {
+            "needed": bool(_access.restart_needed()),
+            "possible": bool(_access.can_restart()),
+        },  # a change waits for the next start
+        "language": _i18n.language(),
+        "access": {
+            "level": ACCESS_LEVELS.get(_m.SECURITY.niveau, _m.SECURITY.niveau),
+            "can_configure": bool(request.handler._configurateur()),
+        },
+        "offline": bool(_offline.is_active()),
+        "engine": {"id": engine.id, "name": engine.nom, "running": bool(state["actif"])},
+        "model": str(settings.get("modele") or ""),
+        "installed_models": list(state["installes"]),
+        "workspace": {"path": str(_m.ROOT)},
+        "can_open_files": bool(
+            request.handler._configurateur() and _produced.opening_possible()
+        ),  # « Open » asks this machine's system to open a file
+        "active_turns": sorted(_m.ACTIVE_TURNS),
+        "turns": _turn_state.snapshot(),  # where each running turn is: running, waiting_approval, stalled or cancelled, and in which part of the loop (turn_state.py)
+        "pending_approvals": sorted({a.conv for a in _m.PendingApproval.EN_COURS.values() if a.conv}),
+    }
+
+
+# -------------------------------------------------------------------------------------------------------------- settings
+# The settings (defaults of new conversations, and settings of this machine) under their v1 names: {v1 name: (stored key, kind)}. A kind ending with
+# "?" also accepts null, which means « automatic ». The names of engine parameters (num_ctx, top_p…) are kept: they are the engines' own names.
+# tests/test_api_v1_settings.py compares this table with lutin.core.REGLAGES_DEFAUT: a setting added without a v1 name fails a test.
+SETTINGS = {
+    "model": ("modele", "string"),
+    "engine": ("moteur", "string"),
+    "machine": ("machine", "string"),
+    "models_by_engine": ("modeles_par_moteur", "object"),
+    "auxiliary_model": ("modele_annexe", "string"),
+    "embedding_model": ("modele_embeddings", "string"),
+    "mode": ("mode", "string"),
+    "advanced": ("avance", "boolean"),
+    "web": ("web", "boolean"),
+    "dry_run": ("essai_a_blanc", "boolean"),
+    "thinking": ("reflexion", "boolean"),
+    "thinking_steps": ("reflexion_tours", "string"),
+    "max_steps": ("tours_max", "integer"),
+    "auto_approve_writes": ("auto_ecriture", "boolean"),
+    "auto_approve_commands": ("auto_commandes", "boolean"),
+    "num_ctx": ("num_ctx", "integer"),
+    "num_predict": ("num_predict", "integer"),
+    "temperature": ("temperature", "number"),
+    "top_p": ("top_p", "number?"),
+    "top_k": ("top_k", "number?"),
+    "min_p": ("min_p", "number?"),
+    "repeat_penalty": ("repeat_penalty", "number?"),
+    "num_thread": ("num_thread", "integer?"),
+    "keep_alive_min": ("garde_min", "integer?"),
+    "resource_guard": ("garde_ressources", "boolean"),
+    "ram_threshold_gb": ("seuil_ram_go", "number"),
+    "disk_threshold_gb": ("seuil_disque_go", "number"),
+    "data_cap_gb": ("plafond_donnees_go", "number"),
+    "memory_budget_gb": ("budget_go", "number"),
+    "command_ram_limit_gb": ("limite_ram_commande_go", "number"),
+    "free_for_comfyui": ("liberer_si_comfy", "boolean"),
+    "machine_advice": ("conseil_machine", "boolean"),
+    "routing": ("routage", "boolean"),
+    "cluster": ("cluster", "boolean?"),
+    "conversation_backup": ("copie_conversations", "boolean"),
+    "long_memory": ("memoire_longue", "string"),
+    "progress_sheet_share": ("fiche_part", "integer"),
+    "progress_sheet_scribe": ("fiche_scribe", "boolean"),
+    "auto_recall": ("rappels_auto", "string"),
+    "semantic_search": ("recherche_sens", "boolean"),
+    "disabled_tools": ("outils_desactives", "strings"),
+    "tool_command_timeout_s": ("outil_delai_commande_s", "integer"),
+    "tool_output_max": ("outil_sortie_max", "integer"),
+    "tool_read_max": ("outil_lecture_max", "integer"),
+    "tool_search_timeout_s": ("outil_chercher_delai_s", "integer"),
+    "commands_without_approval": ("commandes_sans_accord", "strings"),
+    "extra_ignored_folders": ("dossiers_ignores_en_plus", "strings"),
+}
+# Settings whose value is a word: {v1 name: {stored word: v1 word}}. Tool names (disabled_tools) are what the models see: not translated (ADR 0007).
+SETTING_WORDS = {
+    "mode": {
+        "polyvalent": "general",
+        "technique": "technical",
+        "scenario": "scenario",
+        "recherche": "research",
+        "discussion": "chat",
+    },
+    "thinking_steps": {"toujours": "always", "premier": "first"},
+    "long_memory": {
+        "resume": "summary",
+        "fichier": "file",
+        "demander": "ask",
+    },  # all three accepted, all mean the progress sheet (ADR 0019): read back as « file »
+    "auto_recall": {"scenario": "scenario", "toujours": "always", "jamais": "never"},
+}
+KINDS = {
+    "boolean": lambda v: isinstance(v, bool),
+    "integer": lambda v: isinstance(v, int) and not isinstance(v, bool),
+    "number": lambda v: isinstance(v, (int, float)) and not isinstance(v, bool),
+    "string": lambda v: isinstance(v, str),
+    "strings": lambda v: isinstance(v, list) and all(isinstance(item, str) for item in v),
+    "object": lambda v: isinstance(v, dict) and all(isinstance(item, str) for item in v.values()),
+}
+
+
+def _settings(stored):
+    shown = {}
+    for name, (key, _) in SETTINGS.items():
+        value = stored.get(key)
+        shown[name] = SETTING_WORDS[name].get(value, value) if name in SETTING_WORDS else value
+    return shown
+
+
+@route("GET", "/language", SESSION)
+def language(request):
+    """The language of the page and of the messages: `language` is the one in use, `choice` what was chosen (`fr`, `en`, or `auto` to follow the system)."""
+    return {"language": _i18n.language(), "choice": _i18n.configured_language() or "auto"}
+
+
+@route("PATCH", "/language", SESSION)
+def set_language(request):
+    """{"language": "fr" | "en" | "auto"}. The pages read the language when they load: the caller loads the page again."""
+    value = request.body.get("language")
+    if value not in ("fr", "en", "auto"):
+        raise ApiError(400, "invalid_request", _t("Langue inconnue (fr, en ou auto)."))
+    _i18n.save_language(value)
+    return {"language": _i18n.language(), "choice": _i18n.configured_language() or "auto"}
+
+
+@route("GET", "/settings", SESSION)
+def settings(request):
+    return _settings(_m.settings())
+
+
+# What may run without an approval, which tools exist and how long a command may run: a stronger « allow » than an approval rule, so the same right
+# (configurator) changes them, on a route of their own (decided by the maintainer on 2026-11-24, review of 1.0).
+TOOL_SAFETY = ("commands_without_approval", "disabled_tools", "tool_command_timeout_s")
+
+
+@route("PATCH", "/settings", SESSION)
+def update_settings(request):
+    """Changes some settings: {"temperature": 0.4, "web": false}. All or nothing: one unknown name or one value of the wrong kind and nothing is written.
+    The values are then checked and bounded by the function the French route calls; the answer is every setting as it now stands.
+    The settings of TOOL_SAFETY are refused here: they go through PATCH /settings/tool-safety."""
+    reserved = sorted(set(request.body) & set(TOOL_SAFETY))
+    if reserved:
+        raise ApiError(
+            400,
+            "invalid_request",
+            _t("Réglage à changer par PATCH /settings/tool-safety (droit de configurer Lutin) : {}.").format(
+                ", ".join(reserved)
+            ),
+        )
+    return _patch_settings(request.body)
+
+
+@route("PATCH", "/settings/tool-safety", CONFIGURATOR)
+def update_tool_safety(request):
+    """The settings of TOOL_SAFETY, for whoever can configure Lutin; the answer is every setting as it now stands."""
+    others = sorted(set(request.body) - set(TOOL_SAFETY))
+    if others:
+        raise ApiError(400, "invalid_request", _t("Réglage inconnu : {}.").format(", ".join(others)))
+    return _patch_settings(request.body)
+
+
+def _patch_settings(body):
+    changed = {}
+    unknown = sorted(set(body) - set(SETTINGS))
+    if unknown:
+        raise ApiError(400, "invalid_request", _t("Réglage inconnu : {}.").format(", ".join(unknown)))
+    if not body:
+        return _settings(_m.settings())
+    for name, value in body.items():
+        key, kind = SETTINGS[name]
+        words = {v1: stored for stored, v1 in SETTING_WORDS.get(name, {}).items()}
+        expected = ", ".join(words) if words else kind.rstrip("?") + (" or null" if kind.endswith("?") else "")
+        if not ((value is None and kind.endswith("?")) or (value is not None and KINDS[kind.rstrip("?")](value))) or (
+            words and value not in words
+        ):
+            raise ApiError(
+                400, "invalid_request", _t("Valeur invalide pour « {} » (attendu : {}).").format(name, expected)
+            )
+        changed[key] = words[value] if words else value
+    stored = _m.save_settings(changed)
+    if changed.get("cluster") is False:
+        _machines.clear_lists()  # multi-machine mode switched off: no model and no conversation of another machine is kept
+    return _settings(stored)
+
+
+# ----------------------------------------------------------------------------------------------------------------- backup
+# One .zip of the data (settings, conversations, memory), and putting one back (docs/modernization/PARITY.md, item 3). Both need `configurator`:
+# an archive holds every conversation and the memory (the old page let any session download it: tightened here). A restore keeps the state before
+# it in a zip of its own and asks for a restart.
+def _backup_folders():
+    config = _m.config_path()
+    return {"config": config.parent if config else None, "donnees": _m.DATA, "memoire": _m.MEMORY}
+
+
+@route("GET", "/backup/where", SESSION)
+def backup_where(request):
+    """Where this Lutin keeps its data: the folders a backup takes, and the folder of the backups made before a migration or a restore."""
+    folders = _backup_folders()
+    return {
+        "config": str(folders["config"] or ""),
+        "data": str(folders["donnees"]),
+        "memory": str(folders["memoire"]),
+        "backups": str(Path(_m.DATA) / "sauvegardes"),
+    }
+
+
+@route("GET", "/backup", CONFIGURATOR)
+def backup_download(request):
+    """The .zip of the data, to keep elsewhere (lutin restore, or POST /backup/restore, puts it back)."""
+    import io
+    from datetime import datetime
+    from .. import backup as _backup
+
+    buffer = io.BytesIO()
+    try:
+        _backup.export(_backup_folders(), buffer)
+    except _backup.BackupError as refused:
+        raise ApiError(400, "invalid_request", str(refused)) from None
+    name = "lutin-backup-{}.zip".format(datetime.now().strftime("%Y%m%d-%H%M%S"))
+    return Binary(buffer.getvalue(), "application/zip", {"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+@route("POST", "/backup/restore", CONFIGURATOR, raw=True, limit=1024**3)
+def backup_restore(request):
+    """The bytes of a .zip made by Lutin as the body: checked whole before anything is written, the state before it kept in donnees/import/, then
+    put back. Answers {files, kept_before, version, date, restart_needed}."""
+    import io
+    from .. import access as _access
+
+    done = _access.restore_stream(io.BytesIO(request.raw), len(request.raw))
+    return {
+        "files": done["fichiers"],
+        "kept_before": done["secours"],
+        "version": done["version"],
+        "date": done["date"],
+        "restart_needed": bool(done.get("redemarrage_necessaire")),
+    }
+
+
+# ------------------------------------------------------------------------------------------------------ strict offline mode
+# The switch of lutin.offline: no connection leaves for the Internet, only this machine and the services the person set up. Anyone with a session may
+# turn it on (it only takes something away); turning it off needs `configurator`, as on the old page: a paired phone cannot open this machine to
+# the network. LUTIN_HORS_LIGNE=1 forces it for the whole launch: the page then says so and nothing can turn it off.
+OFFLINE_BLOCKS = ("web_search", "online_catalogue", "model_downloads", "lutin_update", "third_party_skills")
+
+
+def _offline_view(request):
+    forced = _offline._truthy(os.environ.get("LUTIN_HORS_LIGNE", ""))
+    return {
+        "active": bool(_offline.is_active()),
+        "forced": forced,
+        "can_turn_off": bool(request.handler._configurateur()) and not forced,
+        "allowed_hosts": sorted(_offline.allowed_hosts()),
+        "blocks": list(OFFLINE_BLOCKS),
+    }
+
+
+@route("GET", "/offline", SESSION)
+def offline_state(request):
+    """Whether strict offline mode is on: `active`, `forced` by LUTIN_HORS_LIGNE (nothing turns it off then), whether this caller `can_turn_off`
+    it, the `allowed_hosts` Lutin still speaks to, and what it `blocks`."""
+    return _offline_view(request)
+
+
+@route("POST", "/offline", SESSION)
+def offline_on(request):
+    """Turns strict offline mode on (kept in config.json). 409 `not_available` when this launch has no configuration file."""
+    try:
+        _offline.set_mode(True)
+    except ValueError as missing:
+        raise ApiError(409, "not_available", str(missing)) from None
+    return _offline_view(request)
+
+
+@route("DELETE", "/offline", CONFIGURATOR)
+def offline_off(request):
+    """Turns strict offline mode off, from this machine only. 409 `forced` when LUTIN_HORS_LIGNE keeps it on for this launch."""
+    if _offline._truthy(os.environ.get("LUTIN_HORS_LIGNE", "")):
+        raise ApiError(409, "forced", _t("Le mode hors ligne est imposé par LUTIN_HORS_LIGNE=1 pour ce lancement."))
+    try:
+        _offline.set_mode(False)
+    except ValueError as missing:
+        raise ApiError(409, "not_available", str(missing)) from None
+    return _offline_view(request)
+
+
+# ------------------------------------------------------------------------------------------------------------- web search
+# Where a web search goes (lutin.web_search, lutin.web): the engines in the order they are tried (the ones the person set up first, then DuckDuckGo and
+# Bing), a SearXNG of their own (the one local address a search may reach) and the personal keys of Brave, Tavily, Exa and Perplexity. A key is never
+# sent back: only whether one is kept and its last four characters. Changing them is `configurator`, as on the old page (a key is a secret, the
+# address opens a host of the network).
+WEB_SEARCH_KEYS = ("brave", "tavily", "exa", "perplexity")
+
+
+def _web_search_view(request):
+    from .. import web_search as _web_search
+
+    kept = _web_search.view()
+    return {
+        "searxng": kept["searxng"],
+        "keys": [
+            {"provider": name, "kept": bool(kept[name]), "ends_with": kept[name + "_fin"]} for name in WEB_SEARCH_KEYS
+        ],
+        "engines": [
+            {
+                "id": e["nom"],
+                "configured": bool(e["configure"]),
+                "paused_s": int(e["en_pause_s"]),
+                "at_home": _web_search.is_at_home(e["nom"]),
+            }
+            for e in _m.etat_moteurs_recherche()
+        ],
+        "can_configure": bool(request.handler._configurateur()),
+        "offline": bool(_offline.is_active()),
+    }
+
+
+@route("GET", "/web-search", SESSION)
+def web_search_state(request):
+    """How the web is searched: `searxng` (its address, or ""), the `keys` kept (`{provider, kept, ends_with}`, never the key), the `engines` in
+    the order they are tried (`{id, configured, paused_s, at_home}`: paused a few minutes after giving nothing; at home = the query stays on the
+    local network), whether this caller `can_configure`, and `offline`."""
+    return _web_search_view(request)
+
+
+@route("PATCH", "/web-search", CONFIGURATOR)
+def web_search_change(request):
+    """Changes `searxng` (an http(s) address, "" to remove it) and/or `keys` `{brave?, tavily?, exa?, perplexity?}` ("" removes a key). Fields
+    left out are untouched. 400 `invalid_request` for an address or a key that cannot be one."""
+    from .. import web_search as _web_search
+
+    body, change = request.body, {}
+    if "searxng" in body:
+        change["searxng"] = str(body.get("searxng") or "")[:500]
+    keys = body.get("keys") or {}
+    if not isinstance(keys, dict) or set(keys) - set(WEB_SEARCH_KEYS):
+        raise ApiError(400, "invalid_request", _t("Fournisseur inconnu."))
+    for name, value in keys.items():
+        change[name + "_cle"] = str(value or "")[:400]
+    _web_search.save(**change)
+    return _web_search_view(request)
+
+
+@route("POST", "/web-search/test", SESSION)
+def web_search_test(request):
+    """« Test the search »: asks each engine separately, at once (at most 40 s), without changing their pauses. Answers {results: [{id, ok, count,
+    ms, error, example}]}. 409 `offline` in strict offline mode: nothing would leave."""
+    if _offline.is_active():
+        raise ApiError(
+            409,
+            "offline",
+            _t("Mode hors ligne strict : impossible de {}. Désactive-le pour continuer (lutin offline off).").format(
+                _t("tester la recherche web")
+            ),
+        )
+    return {
+        "results": [
+            {
+                "id": r["nom"],
+                "ok": bool(r["ok"]),
+                "count": int(r["nombre"]),
+                "ms": int(r["ms"]),
+                "error": str(r["erreur"]),
+                "example": str(r["exemple"]),
+            }
+            for r in _m.tester_moteurs_recherche()
+        ]
+    }
+
+
+# « Verify »: the raw results of a web search for the question asked, without the model (PARITY.md, item 18).
+@route("POST", "/web-search/preview", SESSION)
+def web_search_preview(request):
+    """« Verify »: `{q}` (the question asked) searched on the web, the raw results shown to the person and never sent to the model. What is personal is
+    taken out of the query first (`removed`); `reasons` says why an engine gave nothing. 409 `offline`."""
+    from .. import outbound as _outbound
+    from .. import web as _web
+    from .. import web_search as _web_search
+
+    query = str(request.body.get("q") or "").strip()[:300]
+    if len(query) < 2:
+        raise ApiError(
+            400, "invalid_request", _t("Écris quelques mots à chercher, par exemple /web prix du kWh en France.")
+        )
+    if _offline.is_active():
+        raise ApiError(
+            409,
+            "offline",
+            _t("Mode hors ligne strict : impossible de {}. Désactive-le pour continuer (lutin offline off).").format(
+                _t("tester la recherche web")
+            ),
+        )
+    clean, removed = _outbound.clean_query(query)
+    found, reasons = (
+        _web.search_results(clean or query, 8)
+        if clean
+        else ([], [_t("requête vide une fois les données personnelles retirées")])
+    )
+    return {
+        "query": clean,
+        "removed": list(removed),
+        "reasons": list(reasons),
+        "results": [
+            {
+                "title": x.get("titre", ""),
+                "url": x.get("url", ""),
+                "extract": str(x.get("extrait", ""))[:300],
+                "date": x.get("date", ""),
+                "source": x.get("source", ""),
+                "domain": _web_search.domain(x.get("url", "")),
+            }
+            for x in found
+        ],
+    }

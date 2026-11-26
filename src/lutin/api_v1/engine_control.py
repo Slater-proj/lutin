@@ -1,0 +1,487 @@
+"""The engines: their state, the actions on them and their tasks, the activity bar, and the models of any engine in the same way (ADR 0020)."""
+
+from __future__ import annotations
+
+import concurrent.futures
+
+from .. import core as _m
+from .. import engine_updates as _engine_updates
+from .. import engines as _engines
+from .. import model_fit as _model_fit
+from .. import model_sources as _model_sources
+from .. import offline as _offline
+from .. import operations as _operations
+from ..i18n import t as _t
+from .routing import ApiError, CONFIGURATOR, SESSION, route
+
+
+# ----------------------------------------------------------------------------------------------------- models of an engine
+# The models of any engine in the same way (ADR 0020, stage 2): what is installed, what this machine would run well, a search in the source of the engine,
+# the precisions of one model, a download, a removal. One shape for an entry (lutin.model_sources), whatever the engine: `{id, name, revision, size_gb,
+# approximate, fit, installed, in_use, summary, download: {possible, reason}, has_variants, incomplete, removable}`. They answer 409 `not_chosen` for an engine that
+# is not the one in use.
+def _source(request):
+    engine = _known_engine(request.params["id"])
+    return engine, _model_sources.source_of(engine)
+
+
+def _sourced(action):
+    """Runs an operation of a source: not the engine in use -> 409, a catalogue that cannot be read or an engine that refuses -> 502 / 400."""
+    try:
+        return action()
+    except _model_sources.NotChosen as refused:
+        raise ApiError(409, "not_chosen", str(refused)) from None
+    except _offline.OfflineError:
+        raise
+    except OSError as failed:
+        raise ApiError(502, "unreachable", str(failed)) from None
+
+
+def _source_list(action):
+    """A list read from the source: a catalogue that cannot be read (a ValueError with its message) -> 502, never a crash of the route."""
+    try:
+        return _sourced(action)
+    except ValueError as failed:
+        raise ApiError(502, "unreachable", str(failed)) from None
+
+
+@route("GET", "/engines/{id}/models", SESSION)
+def engine_models(request):
+    """The models installed with this engine: `{"engine", "models": [entry]}`."""
+    engine, source = _source(request)
+    return {"engine": engine.id, "models": _source_list(source.installed)}
+
+
+@route("GET", "/engines/{id}/models/recommended", SESSION)
+def engine_models_recommended(request):
+    """What this machine runs well with this engine, the largest first, at most five, each with the precision to take and its exact size. Can be empty
+    (nothing fits, or the engine manages its models itself). `detecting`: the machine is not measured yet, the list comes a few seconds later.
+    Before, that case was an empty list the page took for « nothing fits » (maintainer, ExLlamaV3, 2026-11-22)."""
+    engine, source = _source(request)
+    models = _source_list(
+        source.recommended
+    )  # not the engine in use (409) and a catalogue that cannot be read (502) are said first
+    detecting = (
+        not models and _model_fit.ready_profile() is None
+    )  # the machine is being measured (the first visit starts it): the page asks again
+    return {"engine": engine.id, "models": models, "detecting": detecting}
+
+
+@route("GET", "/engines/{id}/models/search", SESSION)
+def engine_models_search(request):
+    """`?q=&page=1&order=recent|popular&community=1&capability=tools|vision|thinking`: the models of the source of this engine (the catalogue of Lutin, then the library of the engine: ollama.com,
+    Hugging Face), each judged for this machine; `more` when another page follows. Without `q`, what the source offers first. `order` and `community` (all the
+    authors, not only the official ones) are read by the servers Lutin manages (ExLlamaV3, LM Studio); `capability` by Ollama (its catalogue and ollama.com)."""
+    engine, source = _source(request)
+    query = request.query
+    try:
+        page = max(1, int(query.get("page", "1")))
+    except ValueError:
+        raise ApiError(
+            400, "invalid_request", _t("Valeur invalide pour « {} » (attendu : {}).").format("page", "1, 2…")
+        ) from None
+    order = query.get("order", "recent")
+    if order not in _model_sources.ORDERS:
+        raise ApiError(
+            400,
+            "invalid_request",
+            _t("Valeur invalide pour « {} » (attendu : {}).").format("order", ", ".join(_model_sources.ORDERS)),
+        )
+    capability = query.get("capability", "")
+    if capability and capability not in _model_sources.CAPABILITIES:
+        raise ApiError(
+            400,
+            "invalid_request",
+            _t("Valeur invalide pour « {} » (attendu : {}).").format(
+                "capability", ", ".join(_model_sources.CAPABILITIES)
+            ),
+        )
+    found = _source_list(
+        lambda: source.search(query.get("q", "")[:100], page, order, query.get("community") == "1", capability)
+    )
+    return {"engine": engine.id, "models": found["models"], "more": found["more"]}
+
+
+@route("GET", "/engines/{id}/models/variants", SESSION)
+def engine_models_variants(request):
+    """`?ref=`: the precisions of one model (quantisations, files), each as an entry with its `revision`, size and `fit`. 400 for a model that has none to choose."""
+    engine, source = _source(request)
+    ref = request.query.get("ref", "")[:160]
+    if not ref:
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("ref"))
+    _offline.require_online(
+        _t("lire les précisions d'un modèle")
+    )  # they come from ollama.com or Hugging Face, whatever the engine
+    try:
+        found = _sourced(lambda: source.variants(ref))
+    except ValueError as invalid:
+        raise ApiError(400, "invalid_request", str(invalid)) from None
+    return {"engine": engine.id, "ref": ref, "variants": found}
+
+
+@route("POST", "/engines/{id}/models/check", SESSION)
+def engine_models_check(request):
+    """`{"scope": "updates" | "new"}`: the newer versions of what ExLlamaV3 downloaded, or new models that fit this machine (at most 8), asked now: `{"engine",
+    "models": [entry], "errors"}`. For the servers Lutin manages; Ollama and llama.cpp keep their models current with the proposals (`POST /models/check`): 400
+    `action_impossible`. 400 `invalid_request` for another scope, or « updates » on a server that cannot say them."""
+    engine, source = _source(request)
+    scope = str(request.body.get("scope") or "")
+    try:
+        found = _sourced(lambda: source.check(scope))
+    except LookupError:
+        raise ApiError(
+            400, "invalid_request", _t("Valeur invalide pour « {} » (attendu : {}).").format("scope", "updates, new")
+        ) from None
+    except _model_sources.Unsupported as refused:
+        raise ApiError(400, "action_impossible", str(refused)) from None
+    except ValueError as failed:
+        raise ApiError(502, "unreachable", str(failed)) from None
+    return {"engine": engine.id, "models": found["models"], "errors": found["errors"]}
+
+
+@route("POST", "/engines/{id}/models/downloads", CONFIGURATOR)
+def engine_models_download(request):
+    """`{"ref", "revision"?, "confirm": true}`: downloads a model as a task of the engine in use (`GET /engines` follows it, and so does the bar at the top). Answers 202.
+    `confirm` is always needed: several gigabytes."""
+    body = request.body
+    if set(body) - {"ref", "revision", "confirm"} or not isinstance(body.get("ref"), str) or not body["ref"].strip():
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("ref, revision, confirm"))
+    if body.get("confirm") is not True:
+        raise ApiError(
+            400, "confirmation_required", _t("Ce téléchargement peut peser plusieurs Go : confirme pour le lancer.")
+        )
+    engine, source = _source(request)
+    _offline.require_online(_t("télécharger un modèle"))
+    try:
+        _sourced(lambda: source.download(body["ref"].strip()[:160], str(body.get("revision") or "").strip()[:80]))
+    except ValueError as invalid:
+        raise ApiError(400, "action_impossible", str(invalid)) from None
+    return 202, {"started": True, "engine": engine.id}
+
+
+@route("DELETE", "/engines/{id}/models/{name}", CONFIGURATOR)
+def engine_models_remove(request):
+    """Removes an installed model of the engine in use. The model in use may be removed: the answer says which one Lutin switched to (`current`)."""
+    engine, source = _source(request)
+    try:
+        with _operations.track(
+            "model", "{} ({})".format(request.params["name"], engine.nom), "remove"
+        ):  # seen by the activity bar of every screen
+            _sourced(lambda: source.remove(request.params["name"]))
+    except ValueError as invalid:
+        raise ApiError(400, "invalid_request", str(invalid)) from None
+    return {"deleted": True, "engine": engine.id, "current": str(_m.settings().get("modele") or "")}
+
+
+# --------------------------------------------------------------------------------------------------------------------- engines
+# The engines (Ollama, llama.cpp, servers compatible with OpenAI…) and what can be done with each: the state, the actions that are possible (or why not), the task that runs.
+# It is the machinery of the present page (lutin.engines: `actions()`, `lancer_tache`, `annuler_tache`), under English names. An action that changes the machine is not started
+# without `{"confirm": true}`: a client must have shown what it does (the reason given by `actions`) and had it accepted.
+ENGINE_ACTIONS = {
+    "install": "installer",
+    "uninstall": "desinstaller",
+    "reinstall": "reinstaller",
+    "start": "demarrer",
+    "stop": "arreter",
+    "update": "mettre_a_jour",
+}
+NEEDS_CONFIRMATION = ("install", "uninstall", "reinstall", "update")
+NEEDS_NETWORK = ("install", "reinstall", "update")
+ENGINE_TASK_STATES = {"en cours": "running", "termine": "done", "erreur": "failed"}
+
+
+def _task(engine_id):
+    task = _engines.task(engine_id)
+    if not task:
+        return None
+    return {
+        "action": next(
+            (name for name, stored in ENGINE_ACTIONS.items() if stored == task.get("action")), task.get("action", "")
+        ),
+        "state": ENGINE_TASK_STATES.get(task.get("statut"), task.get("statut", "")),
+        "text": task.get("texte") or task.get("dernier", ""),
+        "done": int(task.get("fait") or 0),
+        "total": int(task.get("total") or 0),
+        "error": task.get("erreur", ""),
+        "result": task.get("resultat", ""),
+    }
+
+
+def _settled(future, default):
+    try:
+        return future.result()
+    except Exception:  # noqa: BLE001  (an engine that cannot be read is shown as stopped, it must not hide the others)
+        return default
+
+
+def _engine_view(engine, current, state, models, possible, updates=None):
+    """`update` is what the daily check of engine_updates knows (null until it ran): an engine known to be up to date is not offered an update."""
+    sheet = engine.vue(engine.id == current)
+    actions = {
+        name: {
+            "possible": bool((possible.get(stored) or {}).get("possible")),
+            "reason": (possible.get(stored) or {}).get("raison", ""),
+        }
+        for name, stored in ENGINE_ACTIONS.items()
+    }
+    known = (updates or {}).get(engine.id)
+    runs, why = engine.compatibilite()
+    if known and not known.get("disponible") and actions["update"]["possible"]:
+        actions["update"] = {
+            "possible": False,
+            "reason": _t("À jour : {} est la dernière version connue (Réinstaller la remet si besoin).").format(
+                known.get("actuelle") or known.get("derniere")
+            ),
+        }
+    return {
+        "id": engine.id,
+        "name": engine.nom,
+        "kind": engine.genre,
+        "manages_models": bool(engine.gere_modeles),
+        "current": engine.id == current,
+        "description": sheet["description"],
+        "strengths": sheet["points_forts"],
+        "weaknesses": sheet["points_faibles"],
+        "installed": bool(state.get("installe")),
+        "running": bool(state.get("actif")),
+        "version": state.get("version", ""),
+        "detail": state.get("detail", ""),
+        "models_count": len(models.get("installes") or []),
+        "runs_here": {"possible": bool(runs), "reason": "" if runs else str(why)},
+        "actions": actions,
+        "update": {
+            "current": known.get("actuelle", ""),
+            "latest": known.get("derniere", ""),
+            "available": bool(known.get("disponible")),
+        }
+        if known
+        else None,
+        "task": _task(engine.id),
+    }
+
+
+@route("GET", "/engines", SESSION)
+def engines(request):
+    """Every engine with its state, the actions it allows and its running task: one card per program (ADR 0020), each with the same fields. `runs_here` says
+    whether it can run on this machine and, when not, why. The engines are read at the same time: one that does not answer must not make the others wait."""
+    current = _m.current_engine().id
+    _engine_updates.in_background(
+        bool(_m.read_config().get("verifier_maj", True)) and not _offline.is_active()
+    )  # once a day at most, never waited for
+    updates = _engine_updates.state()
+    listed = _engines.entries()
+    unknown = ({"installe": False, "actif": False, "version": "", "detail": ""}, {"installes": []}, {})
+    # Three questions per engine, each of which waits 2 s when the engine does not answer: all asked at the same time, so the whole list costs one wait and not three per engine.
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, min(24, 3 * len(listed)))) as pool:
+        asked = [
+            (engine, pool.submit(engine.statut), pool.submit(engine.modeles), pool.submit(engine.actions))
+            for engine in listed
+        ]
+        views = [
+            _engine_view(
+                engine, current, _settled(a, unknown[0]), _settled(b, unknown[1]), _settled(c, unknown[2]), updates
+            )
+            for engine, a, b, c in asked
+        ]
+    return {"current": current, "engines": views}
+
+
+ACTIVITY_SKIPPED_ACTIONS = ("arreter",)  # stopping a server is over before anyone could read it
+
+
+def _activity_items():
+    """What Lutin is downloading or installing right now, whatever started it, in one shape: `{id, kind, name, action, state, text, done, total, finished_at}` (`state`: `running`,
+    `done` or `failed`; `text` is the last line of progress, or the result, or the error). Engine tasks (install, download of a model by the engine, start) and the downloads of Ollama
+    are read where they are kept; one that ended is kept a moment (`engines.END_RESULT_S`, `END_ERROR_S`) so that nothing disappears without saying how it ended."""
+    items = []
+    names = {engine.id: engine.nom for engine in _engines.entries()}
+    ended = {end["id"]: end for end in _engines.recent_ends()}
+    for identifier, task in _engines.all_tasks().items():
+        if identifier not in names or task.get("action") in ACTIVITY_SKIPPED_ACTIONS:
+            continue
+        raw = str(task.get("action", ""))
+        verb, _, target = raw.partition(
+            ":"
+        )  # « telecharger:owner/model@4.0bpw », « preparer:name »: an action on one model of the engine
+        action = next(
+            (name for name, stored in ENGINE_ACTIONS.items() if stored == raw),
+            "download" if verb == "telecharger" else "prepare" if verb == "preparer" else raw,
+        )
+        name = names[identifier] if not target else "{} ({})".format(target.partition("@")[0], names[identifier])
+        if task.get("statut") == "en cours":
+            items.append(
+                {
+                    "id": "engine:" + identifier,
+                    "kind": "engine",
+                    "name": name,
+                    "action": action,
+                    "state": "running",
+                    "text": task.get("texte") or task.get("dernier", ""),
+                    "done": int(task.get("fait") or 0),
+                    "total": int(task.get("total") or 0),
+                    "finished_at": 0,
+                }
+            )
+        elif identifier in ended:
+            end = ended[identifier]
+            items.append(
+                {
+                    "id": "engine:" + identifier,
+                    "kind": "engine",
+                    "name": name,
+                    "action": action,
+                    "state": "failed" if end["statut"] == "erreur" else "done",
+                    "text": end["texte"],
+                    "done": 0,
+                    "total": 0,
+                    "finished_at": int(end["fin"]),
+                }
+            )
+    for name, stored in sorted(_m.PULLS.items()):
+        if stored.get("statut") == "en cours":
+            items.append(
+                {
+                    "id": "model:" + name,
+                    "kind": "model",
+                    "name": name,
+                    "action": "download",
+                    "state": "running",
+                    "text": str(stored.get("texte") or ""),
+                    "done": int(stored.get("fait") or 0),
+                    "total": int(stored.get("total") or 0),
+                    "finished_at": 0,
+                }
+            )
+        elif stored.get("statut") == "erreur":
+            items.append(
+                {
+                    "id": "model:" + name,
+                    "kind": "model",
+                    "name": name,
+                    "action": "download",
+                    "state": "failed",
+                    "text": str(stored.get("texte") or ""),
+                    "done": 0,
+                    "total": 0,
+                    "finished_at": 0,
+                }
+            )
+    items.extend(_background_items())
+    items.extend(_operations.items())  # a model or a conversation removed by a request, from any screen
+    from .. import embeddings as _embeddings
+
+    install = _embeddings.state()["installation"]
+    if install["etat"] == "en cours":
+        items.append(
+            {
+                "id": "meaning",
+                "kind": "meaning",
+                "name": _embeddings.model_name(),
+                "action": "install",
+                "state": "running",
+                "text": "",
+                "done": int(install["fait"] or 0),
+                "total": int(install["total"] or 0),
+                "finished_at": 0,
+            }
+        )
+    return items
+
+
+def _background_items():
+    """The long background tasks of the programs Lutin drives besides the engines: a model downloaded into ComfyUI, the copy of the models of Ollama to another folder.
+    Running ones are listed; a failure stays until it is closed (as for the downloads of Ollama); one that ended well leaves quietly. The update of Lutin itself has its own banner.
+    The installations of third-party skills and of add-ons end with their request, so there is nothing to follow."""
+    from .. import addons_comfyui as _comfyui
+    from .. import locations as _locations
+
+    items = []
+    download = _comfyui.DOWNLOAD
+    if download["etat"] in ("en cours", "erreur"):
+        items.append(
+            {
+                "id": "comfyui:download",
+                "kind": "comfyui",
+                "name": "{} (ComfyUI)".format(download["nom"]),
+                "action": "download",
+                "state": "running" if download["etat"] == "en cours" else "failed",
+                "text": "" if download["etat"] == "en cours" else str(download["erreur"]),
+                "done": int(download["fait"] or 0),
+                "total": int(download["total"] or 0),
+                "finished_at": 0,
+            }
+        )
+    copy = _locations.COPY
+    if copy["etat"] in ("en cours", "erreur"):
+        items.append(
+            {
+                "id": "copy:models",
+                "kind": "copy",
+                "name": _t("modèles d'Ollama"),
+                "action": "copy",
+                "state": "running" if copy["etat"] == "en cours" else "failed",
+                "text": str(copy.get("fichier") or "") if copy["etat"] == "en cours" else str(copy["erreur"]),
+                "done": int(copy["fait"] or 0),
+                "total": int(copy["total"] or 0),
+                "finished_at": 0,
+            }
+        )
+    return items
+
+
+@route("GET", "/activity", SESSION)
+def activity(request):
+    """`{"items": [...]}`: the bar at the top of every screen. One call answers for every engine, model and installation, so that a download is seen wherever the person is."""
+    return {"items": _activity_items()}
+
+
+def _known_engine(identifier):
+    engine = _engines.ENGINES.get(identifier)
+    if engine is None:
+        raise ApiError(404, "not_found", _t("Moteur inconnu."))
+    return engine
+
+
+@route("POST", "/engines/{id}/actions/{action}", CONFIGURATOR)
+def engine_action(request):
+    """Starts an action in the background: `install`, `uninstall`, `reinstall`, `start`, `stop` or `update`. Answers 202 with the task; `GET /engines` follows it.
+    What changes the machine (all but start and stop) needs `{"confirm": true}`; what needs the network is refused in strict offline mode (409 `offline`); one task at a time per engine (409 `task_running`)."""
+    engine, name = _known_engine(request.params["id"]), request.params["action"]
+    if name not in ENGINE_ACTIONS:
+        raise ApiError(
+            400,
+            "invalid_request",
+            _t("Valeur invalide pour « {} » (attendu : {}).").format("action", ", ".join(ENGINE_ACTIONS)),
+        )
+    if set(request.body) - {"confirm"} or not isinstance(request.body.get("confirm", False), bool):
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("confirm"))
+    possible = engine.actions().get(ENGINE_ACTIONS[name]) or {}
+    if not possible.get("possible"):
+        raise ApiError(
+            400, "action_impossible", possible.get("raison") or _t("Cette action n'est pas possible avec ce moteur.")
+        )
+    if name in NEEDS_CONFIRMATION and not request.body.get("confirm"):
+        raise ApiError(
+            400,
+            "confirmation_required",
+            possible.get("raison") or _t("Cette action modifie cette machine : elle demande une confirmation."),
+        )
+    if name in NEEDS_NETWORK and _offline.is_active():
+        raise ApiError(
+            409,
+            "offline",
+            _t("Mode hors ligne strict : impossible de {}. Désactive-le pour continuer (lutin offline off).").format(
+                name
+            ),
+        )
+    try:
+        _engines.launch_task(engine, ENGINE_ACTIONS[name])
+    except ValueError as busy:
+        raise ApiError(409, "task_running", str(busy)) from None
+    return 202, _task(engine.id)
+
+
+@route("DELETE", "/engines/{id}/task", CONFIGURATOR)
+def cancel_engine_task(request):
+    """Asks the running task of this engine to stop; what was already downloaded is kept. `cancelled` says whether something was running."""
+    return {"cancelled": bool(_engines.cancel_task(_known_engine(request.params["id"]).id))}

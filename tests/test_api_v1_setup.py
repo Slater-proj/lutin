@@ -19,7 +19,7 @@ def setUpModule():
 def state(installed=(), history=False):
     """The answer of /setup for a machine with this engine state and this history."""
     with (
-        mock.patch.object(api_v1, "_has_history", return_value=history),
+        mock.patch.object(api_v1.first_run, "_has_history", return_value=history),
         mock.patch.object(A, "engine_state", return_value={"actif": True, "installes": list(installed), "tailles": {}}),
     ):
         return V.call("GET", "/api/v1/setup", V.OWNER)
@@ -47,7 +47,7 @@ class Setup(unittest.TestCase):
 
     def test_history_is_decided_before_the_engine_is_asked(self):
         with (
-            mock.patch.object(api_v1, "_has_history", return_value=True),
+            mock.patch.object(api_v1.first_run, "_has_history", return_value=True),
             mock.patch.object(A, "engine_state", side_effect=AssertionError("the engine must not be asked")),
         ):
             self.assertEqual(V.call("GET", "/api/v1/setup", V.OWNER)[1]["needed"], False)
@@ -130,7 +130,7 @@ class SpeedTest(unittest.TestCase):
             api_v1._m, "ollama_state", return_value={"installes": [api_v1._m.settings()["modele"]]}
         )
         engine = mock.patch.object(api_v1._m, "current_engine", return_value=mock.Mock(id="ollama"))
-        with installed, engine, mock.patch.object(api_v1, "_measure_speed", return_value=21.4):
+        with installed, engine, mock.patch.object(api_v1.first_run, "_measure_speed", return_value=21.4):
             status, answer = V.call("POST", "/api/v1/speed-test", V.OWNER, {})
             self.assertEqual((status, answer["state"]), (202, "running"))
             done = self.wait("done")
@@ -144,7 +144,11 @@ class SpeedTest(unittest.TestCase):
             api_v1._m, "ollama_state", return_value={"installes": [api_v1._m.settings()["modele"]]}
         )
         engine = mock.patch.object(api_v1._m, "current_engine", return_value=mock.Mock(id="ollama"))
-        with installed, engine, mock.patch.object(api_v1, "_measure_speed", side_effect=RuntimeError("engine down")):
+        with (
+            installed,
+            engine,
+            mock.patch.object(api_v1.first_run, "_measure_speed", side_effect=RuntimeError("engine down")),
+        ):
             V.call("POST", "/api/v1/speed-test", V.OWNER, {})
             failed = self.wait("failed")
         self.assertEqual(failed["error"], "engine down")
