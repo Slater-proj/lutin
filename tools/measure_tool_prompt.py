@@ -1,12 +1,12 @@
-"""Measures proposal 8 of docs/modernization/CONTEXT_RESEARCH.md on real models of this machine's Ollama (ADR 0007: measure before changing).
+"""Measure proposal 8 of docs/modernization/CONTEXT_RESEARCH.md on real models of this machine's Ollama (ADR 0007: measure before changing).
 
-Ways to give the model its tools, on the tool questions of the bench (`lutin.bench.CASES_TOOLS`) and the tools Lutin really sends on a 4,096-token
-window (`agent.mode_tools`):
+Ways to give the model its tools, on the tool questions of the bench (`lutin.bench.CASES_TOOLS`) and the tools Lutin really sends on a
+4,096-token window (`agent.mode_tools`):
 
 - native: the tools in the request (`tools`), what Lutin does today for a model whose /api/show announces them;
 - text-full: no `tools`; their full schemas in the system prompt, the call written as <tool_call>{...}</tool_call> and read by
-  `agent.extract_text_calls` (AnythingLLM « UnTooled »);
-- text-line: the same, with a one-line catalogue (name, arguments, first sentence) instead of the schemas (Cline `xs`, Goose tiny prompt);
+  `agent.extract_text_calls` (AnythingLLM "UnTooled");
+- text-line: the same, with a one-line catalog (name, arguments, first sentence) instead of the schemas (Cline `xs`, Goose tiny prompt);
 - json-full, json-line: the same two, the call written as a JSON object alone (no tag: see FORMAT_JSON).
 
 A model without tools gets nothing from Lutin today (its answers are text only): every tool question fails for it, the two others pass.
@@ -56,28 +56,30 @@ def tools_of_small_window():
 
 
 def full_catalogue(tools):
+    """The system-prompt block with the full JSON schema of every tool."""
     return "Tu as ces outils (schémas JSON) :\n" + "\n".join(
         json.dumps(t["function"], ensure_ascii=False) for t in tools
     )
 
 
 def line_catalogue(tools):
+    """The system-prompt block with one line per tool: name, arguments (`?` = optional) and the first sentence."""
     lines = []
     for t in tools:
-        f = t["function"]
-        properties = (f.get("parameters") or {}).get("properties") or {}
-        required = set((f.get("parameters") or {}).get("required") or [])
+        spec = t["function"]
+        properties = (spec.get("parameters") or {}).get("properties") or {}
+        required = set((spec.get("parameters") or {}).get("required") or [])
         arguments = ", ".join(name + ("" if name in required else "?") for name in properties)
-        first = (f.get("description") or "").split(". ")[0].split("\n")[0][:110]
-        lines.append("- {}({}) : {}".format(f["name"], arguments, first))
+        first = (spec.get("description") or "").split(". ")[0].split("\n")[0][:110]
+        lines.append("- {}({}) : {}".format(spec["name"], arguments, first))
     return "Tu as ces outils :\n" + "\n".join(lines)
 
 
 def system_prompt(variant, tools):
     if variant == "native":
         return ""
-    catalogue = full_catalogue(tools) if variant.endswith("full") else line_catalogue(tools)
-    return catalogue + "\n\n" + (FORMAT if variant.startswith("text") else FORMAT_JSON)
+    catalog = full_catalogue(tools) if variant.endswith("full") else line_catalogue(tools)
+    return catalog + "\n\n" + (FORMAT if variant.startswith("text") else FORMAT_JSON)
 
 
 def ask(model, messages, tools=None):

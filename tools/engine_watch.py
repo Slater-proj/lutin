@@ -1,13 +1,16 @@
-"""Veille des moteurs : y a-t-il une nouvelle version d'un moteur du catalogue (llama.cpp, Ollama, vLLM, SGLang, LocalAI, llama-swap…) depuis la dernière fois ?
+"""Engine watch: is there a new version of an engine of the catalog (llama.cpp, Ollama, vLLM, SGLang, LocalAI, llama-swap...) since last time?
 
-    python tools/engine_watch.py                # compare, met à jour tools/veille_moteurs.json, écrit le rapport
-    python tools/engine_watch.py --sans-ecrire  # compare seulement
+    python tools/engine_watch.py                # compares, updates tools/veille_moteurs.json, writes the report
+    python tools/engine_watch.py --sans-ecrire  # compares only
 
-Les moteurs surveillés sont ceux de tools/moteurs.source.json qui ont un champ « depot » (propriétaire/nom sur GitHub). L'état (dernière version vue) est tools/veille_moteurs.json.
-Le workflow hebdomadaire (.github/workflows/veille.yml) ouvre une DEMANDE DE FUSION avec ce changement : une personne la relit, teste le moteur si besoin, met à jour le catalogue
-(version_testee, notes), le signe avec sa clé, puis fusionne. Rien n'est jamais publié ni signé tout seul. Une erreur réseau n'est pas une nouvelle version : le moteur est simplement ignoré cette fois.
+The watched engines are those of tools/moteurs.source.json that have a "depot" field (owner/name on GitHub). The state (last version seen)
+is tools/veille_moteurs.json.
+The weekly workflow (.github/workflows/veille.yml) opens a PULL REQUEST with this change: a person reviews it, tests the engine if needed,
+updates the catalog (version_testee, notes), signs it with their key, then merges. Nothing is ever published or signed by itself.
+A network error is not a new version: the engine is simply skipped this time.
 
-Code de sortie 0 (même s'il y a du neuf : c'est la demande de fusion qui l'annonce). Le rapport est écrit dans veille-rapport.md (corps de la demande de fusion)."""
+Exit code 0 (even when there is news: it is the pull request that announces it). The report is written to veille-rapport.md
+(body of the pull request)."""
 
 import argparse
 import json
@@ -27,101 +30,113 @@ ETAT = RACINE / "tools" / "veille_moteurs.json"
 RAPPORT = RACINE / "veille-rapport.md"
 
 
-def http_json(url, delai=20):
+def http_json(url, delay=20):
+    """GET `url` and decode its JSON body (GitHub API headers)."""
     req = urllib.request.Request(url, headers={"Accept": "application/vnd.github+json", "User-Agent": "lutin-veille"})
-    with urllib.request.urlopen(req, timeout=delai) as r:
+    with urllib.request.urlopen(req, timeout=delay) as r:
         return json.loads(r.read().decode("utf-8"))
 
 
 PRE_PUBLICATION = re.compile(r"(rc|alpha|beta|dev|pre)[.\-_]?\d*$", re.I)
 
 
-def derniere_version(depot, lire=http_json, motif=None):
-    """(étiquette, adresse de la publication) de la dernière publication stable du dépôt, ou None si introuvable. On lit la liste des publications (et non « latest », que certains dépôts
-    pointent vers autre chose que leurs versions : llama.cpp numérote ses versions bNNNN) ; `motif` : expression régulière que l'étiquette doit respecter. Brouillons sont ignorés ; sans motif, pré-publications et rc aussi (llama.cpp marque toutes ses versions « pré-publication » : son motif suffit)."""
-    liste = lire(f"https://api.github.com/repos/{depot}/releases?per_page=15")
-    for r in liste if isinstance(liste, list) else []:
-        etiquette = str(r.get("tag_name") or "")
+def derniere_version(depot, read=http_json, pattern=None):
+    """(tag, URL of the publication) of the latest stable release of the repository, or None if there is none.
+
+    We read the list of releases, not "latest": some repositories point "latest" to something other than their versions
+    (llama.cpp numbers its versions bNNNN). `pattern`: a regex the tag must match. Drafts are ignored; without a pattern,
+    pre-releases and rc are ignored too (llama.cpp marks all its versions "pre-release": its pattern is enough).
+    """
+    releases = read(f"https://api.github.com/repos/{depot}/releases?per_page=15")
+    for r in releases if isinstance(releases, list) else []:
+        tag = str(r.get("tag_name") or "")
         if (
-            not etiquette
+            not tag
             or r.get("draft")
-            or (motif and not re.match(motif, etiquette))
-            or (not motif and (r.get("prerelease") or PRE_PUBLICATION.search(etiquette)))
+            or (pattern and not re.match(pattern, tag))
+            or (not pattern and (r.get("prerelease") or PRE_PUBLICATION.search(tag)))
         ):
             continue
-        return etiquette, str(r.get("html_url") or f"https://github.com/{depot}/releases")
+        return tag, str(r.get("html_url") or f"https://github.com/{depot}/releases")
     return None
 
 
-def surveiller(moteurs, etat, lire=http_json):
-    """(nouvel état, changements) : `moteurs` = [{id, nom, depot, version_testee?}], `etat` = {id: {depot, vue}}. Un changement : {id, nom, depot, ancienne, nouvelle, adresse, testee}.
-    Le premier passage pour un moteur (aucune version vue) enregistre sa version sans l'annoncer. Une erreur réseau garde l'ancien état."""
-    neuf, changements = dict(etat), []
-    for m in moteurs:
+def surveiller(engines, state, read=http_json):
+    """(new state, changes): `engines` = [{id, nom, depot, version_testee?}], `state` = {id: {depot, vue}}.
+
+    A change is {id, nom, depot, ancienne, nouvelle, adresse, testee}. The first pass for an engine (no version seen yet)
+    records its version without announcing it. A network error keeps the old state.
+    """
+    new_state, changes = dict(state), []
+    for m in engines:
         if not m.get("depot"):
             continue
         try:
-            r = derniere_version(m["depot"], lire, m.get("etiquette"))
+            latest = derniere_version(m["depot"], read, m.get("etiquette"))
         except (urllib.error.URLError, OSError, ValueError):
             continue
-        if r is None:
+        if latest is None:
             continue
-        etiquette, adresse = r
-        ancienne = (etat.get(m["id"]) or {}).get("vue", "")
-        neuf[m["id"]] = {"depot": m["depot"], "vue": etiquette}
-        if ancienne and etiquette != ancienne and engine_updates.latest(etiquette, ancienne):
-            changements.append(
+        tag, url = latest
+        previous = (state.get(m["id"]) or {}).get("vue", "")
+        new_state[m["id"]] = {"depot": m["depot"], "vue": tag}
+        if previous and tag != previous and engine_updates.latest(tag, previous):
+            changes.append(
                 {
                     "id": m["id"],
                     "nom": m["nom"],
                     "depot": m["depot"],
-                    "ancienne": ancienne,
-                    "nouvelle": etiquette,
-                    "adresse": adresse,
+                    "ancienne": previous,
+                    "nouvelle": tag,
+                    "adresse": url,
                     "testee": m.get("version_testee", ""),
                 }
             )
-    return neuf, changements
+    return new_state, changes
 
 
-def rapport(changements):
-    """Le texte de la demande de fusion."""
-    if not changements:
+def rapport(changes):
+    """The text of the pull request."""
+    if not changes:
         return "Aucune nouvelle version de moteur depuis la dernière veille.\n"
-    lignes = [
+    lines = [
         "# Nouvelles versions de moteurs",
         "",
         "Cette demande de fusion a été ouverte automatiquement. **Rien n'a été testé, signé ni publié.** Pour chaque moteur : lire les notes de publication, essayer si besoin,",
         "puis mettre à jour `tools/moteurs.source.json` (`version_testee`, notes, version du catalogue), relancer `python tools/sign_engine_catalog.py` et fusionner.",
         "",
     ]
-    for c in changements:
-        testee = (
-            " (version testée par Lutin : {})".format(c["testee"])
-            if c["testee"]
+    for change in changes:
+        tested = (
+            " (version testée par Lutin : {})".format(change["testee"])
+            if change["testee"]
             else " (aucune version testée enregistrée)"
         )
-        lignes.append("- **{}** : {} → [{}]({}){}".format(c["nom"], c["ancienne"], c["nouvelle"], c["adresse"], testee))
-    return "\n".join(lignes) + "\n"
+        lines.append(
+            "- **{}** : {} → [{}]({}){}".format(
+                change["nom"], change["ancienne"], change["nouvelle"], change["adresse"], tested
+            )
+        )
+    return "\n".join(lines) + "\n"
 
 
 def principal(argv=None):
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--sans-ecrire", action="store_true", help="comparer sans toucher à l'état ni au rapport")
-    a = p.parse_args(argv)
-    moteurs = json.loads(SOURCE.read_text(encoding="utf-8"))["moteurs"]
-    etat = json.loads(ETAT.read_text(encoding="utf-8")) if ETAT.is_file() else {}
-    neuf, changements = surveiller(moteurs, etat)
-    texte = rapport(changements)
-    print(texte)
-    if not a.sans_ecrire:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--sans-ecrire", action="store_true", help="comparer sans toucher à l'état ni au rapport")
+    args = parser.parse_args(argv)
+    engines = json.loads(SOURCE.read_text(encoding="utf-8"))["moteurs"]
+    state = json.loads(ETAT.read_text(encoding="utf-8")) if ETAT.is_file() else {}
+    new_state, changes = surveiller(engines, state)
+    text = rapport(changes)
+    print(text)
+    if not args.sans_ecrire:
         ETAT.write_text(
-            json.dumps(neuf, ensure_ascii=False, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n"
+            json.dumps(new_state, ensure_ascii=False, indent=1, sort_keys=True) + "\n", encoding="utf-8", newline="\n"
         )
-        if changements:
-            RAPPORT.write_text(texte, encoding="utf-8", newline="\n")
+        if changes:
+            RAPPORT.write_text(text, encoding="utf-8", newline="\n")
         elif RAPPORT.exists():
             RAPPORT.unlink()
     return 0

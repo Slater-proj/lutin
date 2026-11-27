@@ -1,13 +1,14 @@
-"""Mesure la qualité de la recherche par mots (recall.py) sur un petit corpus bilingue de référence.
+"""Measure the quality of the word search (recall.py) on a small bilingual reference corpus.
 
     python tools/measure_recall.py
 
-Chaque question est une REFORMULATION du passage attendu (pluriels, accents, conjugaisons, synonymes proches, anglais) : c'est ce qui fait échouer une recherche trop littérale.
-On affiche, pour la recherche par mots :
-- rappel@1 : la bonne réponse est classée première ;
-- rappel@3 : la bonne réponse est dans les trois premières ;
-- MRR : moyenne de 1/rang de la bonne réponse (1 = toujours première).
-Les tests exigent un minimum (tests/test_recall_measure.py) : une régression de la recherche se voit tout de suite."""
+Each question is a REWORDING of the expected passage (plurals, accents, conjugations, close synonyms, English): this is what makes
+a too literal search fail.
+For the word search, it prints:
+- recall@1: the right answer is ranked first;
+- recall@3: the right answer is among the first three;
+- MRR: mean of 1/rank of the right answer (1 = always first).
+The tests require a minimum (tests/test_recall_measure.py): a regression of the search shows up at once."""
 
 import collections
 import sys
@@ -15,7 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-from lutin import core  # noqa: E402,F401  (à charger avant rappel : ils s'importent l'un l'autre)
+from lutin import core  # noqa: E402,F401  (load before recall: they import each other)
 from lutin import recall  # noqa: E402
 
 CORPUS = {
@@ -33,7 +34,7 @@ CORPUS = {
     "budget": "# Budget vacances\nLe budget total des vacances d'été est fixé à deux mille euros, dont six cents pour le logement.",
 }
 
-# (question reformulée, identifiant du passage attendu)
+# (reworded question, id of the expected passage)
 QUESTIONS = [
     ("à quelle heure sont sauvegardées mes bases de données ?", "sauvegarde"),
     ("combien de temps garde-t-on les backups ?", "sauvegarde"),
@@ -63,48 +64,48 @@ QUESTIONS = [
 
 
 def indexer(corpus=None):
-    """Les morceaux du corpus avec leurs comptes de mots, comme recall.file_chunks les fabrique."""
-    morceaux = []
-    for ident, texte in (corpus or CORPUS).items():
-        for m in recall.split_text(texte, ident):
+    """The chunks of the corpus with their word counts, the way recall.file_chunks builds them."""
+    chunks = []
+    for doc_id, text in (corpus or CORPUS).items():
+        for m in recall.split_text(text, doc_id):
             m["tf"] = collections.Counter(recall.words(m["titre"] + " " + m["texte"]))
             m["longueur"] = sum(m["tf"].values()) or 1
-            morceaux.append(m)
+            chunks.append(m)
     df = collections.Counter()
-    for m in morceaux:
+    for m in chunks:
         df.update(m["tf"].keys())
-    return morceaux, df, (sum(m["longueur"] for m in morceaux) / len(morceaux)) or 1.0
+    return chunks, df, (sum(m["longueur"] for m in chunks) / len(chunks)) or 1.0
 
 
 def mesurer(corpus=None, questions=None, rang_max=3):
-    """{rappel_1, rappel_3, mrr, ratees: [(question, attendu, trouve)]} pour la recherche par mots seule."""
-    morceaux, df, moyenne = indexer(corpus)
+    """{rappel_1, rappel_3, mrr, ratees: [(question, expected, found)]} for the word search alone."""
+    chunks, df, average = indexer(corpus)
     questions = questions or QUESTIONS
-    premier = trois = 0
-    inverse = 0.0
-    ratees = []
-    for question, attendu in questions:
-        termes = set(recall.words(question))
-        classes = recall.rank_chunks(morceaux, df, moyenne, len(morceaux), termes, 10, 1) if termes else []
-        sources = [c["m"]["source"] for c in classes]
-        if sources[:1] == [attendu]:
-            premier += 1
-        if attendu in sources[:rang_max]:
-            trois += 1
-        if attendu in sources:
-            inverse += 1.0 / (sources.index(attendu) + 1)
+    first = top3 = 0
+    reciprocal = 0.0
+    missed = []
+    for question, expected in questions:
+        terms = set(recall.words(question))
+        ranked = recall.rank_chunks(chunks, df, average, len(chunks), terms, 10, 1) if terms else []
+        sources = [c["m"]["source"] for c in ranked]
+        if sources[:1] == [expected]:
+            first += 1
+        if expected in sources[:rang_max]:
+            top3 += 1
+        if expected in sources:
+            reciprocal += 1.0 / (sources.index(expected) + 1)
         else:
-            ratees.append((question, attendu, sources[:1]))
+            missed.append((question, expected, sources[:1]))
     n = len(questions)
-    return {"rappel_1": premier / n, "rappel_3": trois / n, "mrr": inverse / n, "ratees": ratees, "questions": n}
+    return {"rappel_1": first / n, "rappel_3": top3 / n, "mrr": reciprocal / n, "ratees": missed, "questions": n}
 
 
 if __name__ == "__main__":
-    r = mesurer()
+    result = mesurer()
     print(
         "{} questions : rappel@1 {:.0%} · rappel@3 {:.0%} · MRR {:.2f}".format(
-            r["questions"], r["rappel_1"], r["rappel_3"], r["mrr"]
+            result["questions"], result["rappel_1"], result["rappel_3"], result["mrr"]
         )
     )
-    for question, attendu, trouve in r["ratees"]:
-        print("  manquée : « {} » (attendu : {}, trouvé : {})".format(question, attendu, trouve or "rien"))
+    for question, expected, found in result["ratees"]:
+        print("  manquée : « {} » (attendu : {}, trouvé : {})".format(question, expected, found or "rien"))

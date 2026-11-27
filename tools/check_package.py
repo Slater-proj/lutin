@@ -1,4 +1,4 @@
-"""Vérifie le contenu des fichiers construits (roue et archive source) : ce qui doit y être y est, ce qui ne doit pas y être n'y est pas.
+"""Check the content of the built files (wheel and source archive): what must be in them is there, what must not be is not.
 
 python tools/check_package.py dist/
 """
@@ -96,31 +96,32 @@ JAMAIS = (
 
 
 def problemes(dossier):
+    """The problems found in the wheel and the source archive of `dossier` (an empty list when all is well)."""
     dossier = Path(dossier)
-    p = []
-    roues, sources = sorted(dossier.glob("*.whl")), sorted(dossier.glob("*.tar.gz"))
-    if len(roues) != 1:
-        return [f"il faut exactement une roue (.whl) dans {dossier} : {len(roues)} trouvée(s)"]
-    with zipfile.ZipFile(roues[0]) as z:
-        noms = z.namelist()
-        p.extend(f"roue : « {attendu} » manque" for attendu in DANS_LA_ROUE if attendu not in noms)
+    problems = []
+    wheels, sources = sorted(dossier.glob("*.whl")), sorted(dossier.glob("*.tar.gz"))
+    if len(wheels) != 1:
+        return [f"il faut exactement une roue (.whl) dans {dossier} : {len(wheels)} trouvée(s)"]
+    with zipfile.ZipFile(wheels[0]) as z:
+        names = z.namelist()
+        problems.extend(f"roue : « {expected} » manque" for expected in DANS_LA_ROUE if expected not in names)
         # the repository's assets/ folder is excluded; the one of the built interface (ADR 0002) is shipped
-        p.extend(
+        problems.extend(
             f"roue : « {n} » ne devrait pas y être"
-            for n in noms
+            for n in names
             if any(j in n for j in JAMAIS) and not n.startswith("lutin/web/app/assets/")
         )
-        meta = next((n for n in noms if n.endswith(".dist-info/METADATA")), None)
+        meta = next((n for n in names if n.endswith(".dist-info/METADATA")), None)
         if meta and "Requires-Dist" in z.read(meta).decode("utf-8", "replace"):
-            p.append("roue : une dépendance est déclarée (Lutin n'en a aucune)")
-        if not any(n.endswith("entry_points.txt") and b"lutin = lutin.cli:main" in z.read(n) for n in noms):
-            p.append("roue : la commande « lutin » n'est pas déclarée")
+            problems.append("roue : une dépendance est déclarée (Lutin n'en a aucune)")
+        if not any(n.endswith("entry_points.txt") and b"lutin = lutin.cli:main" in z.read(n) for n in names):
+            problems.append("roue : la commande « lutin » n'est pas déclarée")
     for s in sources:
         with tarfile.open(s) as t:
-            for nom in t.getnames():
-                reste = nom.split("/", 1)[-1]
-                if not reste.startswith("src/lutin/web/app/assets/") and any(
-                    reste.startswith(j) or ("/" + j) in "/" + reste
+            for name in t.getnames():
+                rest = name.split("/", 1)[-1]
+                if not rest.startswith("src/lutin/web/app/assets/") and any(
+                    rest.startswith(j) or ("/" + j) in "/" + rest
                     for j in (
                         "tests/",
                         "docs/",
@@ -132,20 +133,20 @@ def problemes(dossier):
                         "frontend/",
                     )
                 ):
-                    p.append(f"source : « {nom} » ne devrait pas y être")
-    return p
+                    problems.append(f"source : « {name} » ne devrait pas y être")
+    return problems
 
 
 def principal(argv):
     if not argv:
         print(__doc__)
         return 2
-    pb = problemes(argv[0])
-    for ligne in pb:
-        print("✘ " + ligne)
-    if not pb:
+    problems = problemes(argv[0])
+    for line in problems:
+        print("✘ " + line)
+    if not problems:
         print("✔ roue et archive source conformes")
-    return 1 if pb else 0
+    return 1 if problems else 0
 
 
 if __name__ == "__main__":
