@@ -1,11 +1,17 @@
-"""Tâches planifiées : une demande que Lutin traite tout seul à heure fixe (« chaque matin, résume les changements du dépôt »).
+"""Scheduled tasks: a request that Lutin handles on its own at a fixed time ("each morning, summarise the
+repository changes").
 
-Personne n'est là pour accepter quoi que ce soit : la tâche tourne en lecture seule, comme dans l'essai à blanc (lecture et recherche réelles, tout le reste simulé).
-Le résultat est UNE conversation « ⏰ nom » par tâche, à retrouver dans la liste : chaque exécution y ajoute sa demande (datée) et sa réponse. Un problème (moteur absent, mémoire pleine…) y est écrit, jamais passé sous silence.
-Un canal de notification (Gotify, ntfy, Telegram, webhook : voir notifications.py) peut être associé à une tâche : le résultat y est envoyé quand elle a fini. Une tâche ne démarre que si aucune réponse n'est en cours (une seule carte graphique).
+Nobody is there to accept anything, so the task runs read-only, as in the dry run (real reading and search,
+everything else simulated). The result is ONE conversation "⏰ name" per task, found in the list: each run adds its
+request (dated) and its reply to it. A problem (engine missing, memory full...) is written there, never passed
+over in silence.
+A notification channel (Gotify, ntfy, Telegram, webhook: see notifications.py) can be attached to a task: the result is
+sent to it when the task has finished. A task starts only if no reply is in progress (there is a single graphics card).
 
-Une tâche revient chaque semaine aux jours choisis, ou n'a lieu qu'UNE fois à une date donnée (elle se met alors en pause toute seule). On peut la modifier, l'arrêter pendant qu'elle travaille, la supprimer (avec ou sans sa conversation) :
-supprimer une tâche en cours l'arrête. Chaque exécution est notée (les dix dernières), y compris celles qui n'ont pas pu démarrer : rien n'échoue en silence."""
+A task comes back every week on the days chosen, or happens only ONCE on a given date (it then pauses itself). It can be
+changed, stopped while it works, and deleted (with or without its conversation). Deleting a running task stops it. Each
+run is noted (the last ten), including the runs that could not start: nothing fails silently.
+"""
 
 import re
 import secrets
@@ -13,60 +19,67 @@ import threading
 import time
 from datetime import datetime
 
-from . import storage as _d
+from . import storage
 from .i18n import t as _t
 from . import core as _m
-from . import turn_runner as _turns
+from . import turn_runner
 
 MAX_TASKS = 20
 MAX_HISTORY = 10
 RE_HOUR = re.compile(r"^([01]\d|2[0-3]):([0-5]\d)$")
-RUNNING = {}  # id de tâche -> évènement d'arrêt, tant qu'elle travaille
-TO_REMOVE = set()  # conversations de tâches supprimées pendant qu'elles travaillaient : effacées quand le tour se termine (sinon il les réécrirait)
+# Task id -> stop event, while the task works.
+RUNNING = {}
+# Conversations of tasks deleted while they worked: erased when the turn ends (otherwise the turn would write them
+# back).
+TO_REMOVE = set()
 LOCK = threading.Lock()
-PERIOD = 30  # secondes entre deux regards sur l'horloge
+PERIOD = 30  # seconds between two looks at the clock
 
 
 def path():
+    """The file of the tasks, in the data folder."""
     return _m.DATA / "planifie.json"
 
 
 def read():
-    liste = _d.read_json(path(), [])
-    return [t for t in liste if isinstance(t, dict) and t.get("id")] if isinstance(liste, list) else []
+    """The tasks, as stored. Entries that are not dictionaries or have no id are dropped."""
+    tasks = storage.read_json(path(), [])
+    return [t for t in tasks if isinstance(t, dict) and t.get("id")] if isinstance(tasks, list) else []
 
 
-def _write(liste):
+def _write(tasks):
+    """Writes the whole list of tasks, atomically."""
     import json
 
-    _d.write_atomic(path(), json.dumps(liste, ensure_ascii=False, indent=1))
+    storage.write_atomic(path(), json.dumps(tasks, ensure_ascii=False, indent=1))
 
 
-def _validate(nom, prompt, heure, jours, travail, notifier, date, maintenant=None):
-    nom, prompt = " ".join(str(nom or "").split())[:60], str(prompt or "").strip()
-    if not nom or not prompt:
+def _validate(name, prompt, hour, days, folder, notifier, date, now=None):
+    """Checks the settings of a task and returns the fields to store. Raises ValueError with a message for the user."""
+    name, prompt = " ".join(str(name or "").split())[:60], str(prompt or "").strip()
+    if not name or not prompt:
         raise ValueError(_t("Donne un nom et la demande à traiter."))
     if len(prompt) > 4000:
         raise ValueError(_t("La demande est trop longue (4 000 caractères au plus)."))
-    if not RE_HOUR.match(str(heure or "")):
+    if not RE_HOUR.match(str(hour or "")):
         raise ValueError(_t("L'heure doit être au format HH:MM (par exemple 08:30)."))
-    maintenant = maintenant or datetime.now()
+    now = now or datetime.now()
     date = str(date or "").strip()
     if date:
         try:
-            jour = datetime.strptime(date, "%Y-%m-%d")
+            day = datetime.strptime(date, "%Y-%m-%d")
         except ValueError:
-            raise ValueError(_t("La date doit être au format AAAA-MM-JJ."))
-        h, m = (int(x) for x in heure.split(":"))
-        if jour.replace(hour=h, minute=m) <= maintenant:
+            raise ValueError(_t("La date doit être au format AAAA-MM-JJ.")) from None
+        h, m = (int(x) for x in hour.split(":"))
+        if day.replace(hour=h, minute=m) <= now:
             raise ValueError(_t("Cette date et cette heure sont déjà passées."))
-        jours = [jour.weekday()]
+        days = [day.weekday()]
     else:
         try:
-            jours = sorted({int(j) for j in (jours or [])})
+            days = sorted({int(j) for j in (days or [])})
         except (TypeError, ValueError):
-            jours = []
-        if not jours or any(j < 0 or j > 6 for j in jours):
+            days = []
+        if not days or any(j < 0 or j > 6 for j in days):
             raise ValueError(_t("Choisis au moins un jour de la semaine."))
     notifier = str(notifier or "")
     if notifier:
@@ -75,24 +88,25 @@ def _validate(nom, prompt, heure, jours, travail, notifier, date, maintenant=Non
         if notifications.find(notifier) is None:
             raise ValueError(_t("Ce canal de notification n'existe plus."))
     return {
-        "nom": nom,
+        "nom": name,
         "prompt": prompt,
-        "heure": heure,
-        "jours": jours,
+        "heure": hour,
+        "jours": days,
         "date": date,
-        "travail": str(travail or "")[:80],
+        "travail": str(folder or "")[:80],
         "notifier": notifier,
     }
 
 
 def add(nom, prompt, heure, jours, travail="", notifier="", date=""):
-    champs = _validate(nom, prompt, heure, jours, travail, notifier, date)
+    """Creates a task and returns it. Raises ValueError when the list is full or the settings are wrong."""
+    fields = _validate(nom, prompt, heure, jours, travail, notifier, date)
     with LOCK:
-        liste = read()
-        if len(liste) >= MAX_TASKS:
+        tasks = read()
+        if len(tasks) >= MAX_TASKS:
             raise ValueError(_t("Déjà {} tâches planifiées : supprime-en une d'abord.").format(MAX_TASKS))
-        tache = dict(
-            champs,
+        task = dict(
+            fields,
             id=secrets.token_hex(4),
             derniere_notif="",
             actif=True,
@@ -103,345 +117,365 @@ def add(nom, prompt, heure, jours, travail="", notifier="", date=""):
             derniere_erreur="",
             historique=[],
         )
-        liste.append(tache)
-        _write(liste)
-    return tache
+        tasks.append(task)
+        _write(tasks)
+    return task
 
 
 def change(ident, nom, prompt, heure, jours, travail="", notifier="", date=""):
-    """Modifie une tâche (tout ce qu'on peut régler à la création). Si le moment change, la tâche repart de maintenant : elle ne « rattrape » pas une heure qui vient de passer."""
-    champs = _validate(nom, prompt, heure, jours, travail, notifier, date)
+    """Changes a task (everything that can be set at creation).
+
+    If the moment changes, the task starts again from now: it does not "catch up" with an hour that has just passed.
+    """
+    fields = _validate(nom, prompt, heure, jours, travail, notifier, date)
     with LOCK:
-        liste = read()
-        for t in liste:
+        tasks = read()
+        for t in tasks:
             if t["id"] == ident:
-                moment_change = (t.get("heure"), t.get("jours"), t.get("date", "")) != (
-                    champs["heure"],
-                    champs["jours"],
-                    champs["date"],
+                moment_changed = (t.get("heure"), t.get("jours"), t.get("date", "")) != (
+                    fields["heure"],
+                    fields["jours"],
+                    fields["date"],
                 )
-                t.update(champs)
-                if moment_change:
+                t.update(fields)
+                if moment_changed:
                     t["cree"] = datetime.now().isoformat(timespec="seconds")
                     t["actif"] = True
-                _write(liste)
+                _write(tasks)
                 return t
     raise ValueError(_t("Cette tâche planifiée n'existe plus."))
 
 
 def modify(ident, **champs):
+    """Sets some stored fields of a task (keyword arguments are the stored keys). Returns the task."""
     with LOCK:
-        liste = read()
-        for t in liste:
+        tasks = read()
+        for t in tasks:
             if t["id"] == ident:
                 t.update(champs)
-                _write(liste)
+                _write(tasks)
                 return t
     raise ValueError(_t("Cette tâche planifiée n'existe plus."))
 
 
 def remove(ident, conversation=False):
-    """Supprime la tâche pour de bon (elle ne se relancera plus). Si elle travaille en ce moment, elle est arrêtée. `conversation` : efface aussi sa conversation « ⏰ … » (par défaut elle est gardée)."""
+    """Deletes the task for good (it will not run again). A task at work is stopped.
+
+    `conversation` also deletes its "⏰ ..." conversation (kept by default).
+    """
     with LOCK:
-        liste = read()
-        tache = next((t for t in liste if t["id"] == ident), None)
-        if tache is None:
+        tasks = read()
+        task = next((t for t in tasks if t["id"] == ident), None)
+        if task is None:
             raise ValueError(_t("Cette tâche planifiée n'existe plus."))
-        _write([t for t in liste if t["id"] != ident])
-    arret = RUNNING.get(ident)
-    if arret is not None:
-        arret.set()
-    conv = tache.get("derniere_conv")
+        _write([t for t in tasks if t["id"] != ident])
+    stop_event = RUNNING.get(ident)
+    if stop_event is not None:
+        stop_event.set()
+    conv = task.get("derniere_conv")
     if conversation and conv:
-        if arret is not None:
+        if stop_event is not None:
             TO_REMOVE.add(conv)
         else:
             _m.conv_delete(conv)
     _m.log_event(
         "Tâche planifiée « {} » supprimée{}.".format(
-            tache.get("nom", ""), " (et sa conversation)" if conversation and conv else ""
+            task.get("nom", ""), " (et sa conversation)" if conversation and conv else ""
         )
     )
     return {"ok": True}
 
 
 def stop_task(ident):
-    """Arrête la tâche pendant qu'elle travaille (elle reste planifiée pour la prochaine fois)."""
-    arret = RUNNING.get(ident)
-    if arret is None:
+    """Stops the task while it works (it stays scheduled for the next time)."""
+    stop_event = RUNNING.get(ident)
+    if stop_event is None:
         raise ValueError(_t("Cette tâche ne travaille pas en ce moment."))
-    arret.set()
+    stop_event.set()
     return {"ok": True}
 
 
-def due(tache, maintenant):
-    """Date de la dernière occurrence prévue (aujourd'hui à l'heure dite) si elle est passée et pas encore traitée, sinon None.
-    Une tâche créée après l'heure du jour attend le lendemain ; un PC éteint à l'heure dite la rattrape au démarrage, le jour même seulement."""
-    if not tache.get("actif"):
+def due(task, now):
+    """The date of the last planned run (today at the set hour) if it has passed and is not done yet, else None.
+
+    A task created after that hour of the day waits for the next day. A PC that was off at the set hour catches up at
+    start-up, on the same day only.
+    """
+    if not task.get("actif"):
         return None
-    if tache.get("date"):
-        if maintenant.date().isoformat() != tache["date"]:
+    if task.get("date"):
+        if now.date().isoformat() != task["date"]:
             return None
-    elif maintenant.weekday() not in tache.get("jours", []):
+    elif now.weekday() not in task.get("jours", []):
         return None
-    h, m = (int(x) for x in tache["heure"].split(":"))
-    prevue = maintenant.replace(hour=h, minute=m, second=0, microsecond=0)
-    if maintenant < prevue:
+    h, m = (int(x) for x in task["heure"].split(":"))
+    planned = now.replace(hour=h, minute=m, second=0, microsecond=0)
+    if now < planned:
         return None
-    for date in (tache.get("cree"), tache.get("derniere_exec")):
-        if date and datetime.fromisoformat(date) >= prevue:
+    for date in (task.get("cree"), task.get("derniere_exec")):
+        if date and datetime.fromisoformat(date) >= planned:
             return None
-    return prevue
+    return planned
 
 
-def next_one(tache, maintenant):
-    """Texte ISO de la prochaine exécution prévue, pour l'affichage."""
-    if not tache.get("actif"):
+def next_one(task, now):
+    """The ISO text of the next planned run, for the display."""
+    if not task.get("actif"):
         return ""
     from datetime import timedelta
 
-    h, m = (int(x) for x in tache["heure"].split(":"))
-    if tache.get("date"):
-        jour = datetime.strptime(tache["date"], "%Y-%m-%d").replace(hour=h, minute=m)
-        return jour.isoformat(timespec="minutes") if jour > maintenant or due(tache, maintenant) else ""
-    for plus in range(8):
-        jour = (maintenant + timedelta(days=plus)).replace(hour=h, minute=m, second=0, microsecond=0)
-        if jour.weekday() in tache["jours"] and (jour > maintenant or (plus == 0 and due(tache, maintenant))):
-            return jour.isoformat(timespec="minutes")
+    h, m = (int(x) for x in task["heure"].split(":"))
+    if task.get("date"):
+        day = datetime.strptime(task["date"], "%Y-%m-%d").replace(hour=h, minute=m)
+        return day.isoformat(timespec="minutes") if day > now or due(task, now) else ""
+    for ahead in range(8):
+        day = (now + timedelta(days=ahead)).replace(hour=h, minute=m, second=0, microsecond=0)
+        if day.weekday() in task["jours"] and (day > now or (ahead == 0 and due(task, now))):
+            return day.isoformat(timespec="minutes")
     return ""
 
 
 def state():
-    maintenant = datetime.now()
-    taches = []
+    """The tasks, with their next run and whether they work now, for the page."""
+    now = datetime.now()
+    tasks = []
     for t in read():
-        etat_t = t.get("derniere_etat", "")
-        if etat_t == "en_cours" and t["id"] not in RUNNING:
-            etat_t = "interrompue"  # Lutin s'est arrêté pendant qu'elle travaillait
-        taches.append(dict(t, derniere_etat=etat_t, prochaine=next_one(t, maintenant), en_cours=t["id"] in RUNNING))
-    return {"taches": taches}
+        task_state = t.get("derniere_etat", "")
+        if task_state == "en_cours" and t["id"] not in RUNNING:
+            task_state = "interrompue"  # Lutin stopped while it was working
+        tasks.append(dict(t, derniere_etat=task_state, prochaine=next_one(t, now), en_cours=t["id"] in RUNNING))
+    return {"taches": tasks}
 
 
-def _conversation(tache):
-    """(conversation, neuve) : toujours la MÊME conversation pour une tâche (créée à la première exécution), au lieu d'en ouvrir une nouvelle à chaque fois."""
-    if tache.get("derniere_conv"):
+def _conversation(task):
+    """(conversation, new): always the SAME conversation for a task (created at its first run).
+
+    Not a new one each time.
+    """
+    if task.get("derniere_conv"):
         try:
-            return _m.conv_read(tache["derniere_conv"]), False
+            return _m.conv_read(task["derniere_conv"]), False
         except (OSError, ValueError):
             pass
     conv = _m.conv_new()
-    conv["titre"] = "⏰ " + tache["nom"]
+    conv["titre"] = "⏰ " + task["nom"]
     return conv, True
 
 
 def _latest_reply(conv):
-    for m in reversed(conv.get("messages", [])):
-        if m.get("role") == "assistant" and isinstance(m.get("content"), str) and m["content"].strip():
-            return m["content"].strip()
-        if m.get("role") == "user":
+    """The last assistant reply after the last user message, or '' when there is none."""
+    for msg in reversed(conv.get("messages", [])):
+        if msg.get("role") == "assistant" and isinstance(msg.get("content"), str) and msg["content"].strip():
+            return msg["content"].strip()
+        if msg.get("role") == "user":
             break
     return ""
 
 
-def _note(ident, **champs):
-    """Met à jour une tâche sans jamais échouer si elle a été supprimée entre-temps. Vrai si elle existe encore."""
+def _note(ident, **fields):
+    """Updates a task, and never fails if it was deleted meanwhile. True if it still exists."""
     try:
-        modify(ident, **champs)
+        modify(ident, **fields)
         return True
     except ValueError:
         return False
 
 
-def _record(ident, etat_final, debut, erreur=""):
-    """Ajoute cette exécution aux dix dernières (date, résultat, durée, erreur) de la tâche."""
+def _record(ident, final_state, start, error=""):
+    """Adds this run to the last ten runs of the task (date, result, duration, error)."""
     with LOCK:
-        liste = read()
-        for t in liste:
+        tasks = read()
+        for t in tasks:
             if t["id"] == ident:
-                entree = {
-                    "date": debut.isoformat(timespec="seconds"),
-                    "etat": etat_final,
-                    "duree_s": int((datetime.now() - debut).total_seconds()),
-                    "erreur": str(erreur)[:300],
+                entry = {
+                    "date": start.isoformat(timespec="seconds"),
+                    "etat": final_state,
+                    "duree_s": int((datetime.now() - start).total_seconds()),
+                    "erreur": str(error)[:300],
                 }
-                t["historique"] = ([entree] + list(t.get("historique") or []))[:MAX_HISTORY]
-                _write(liste)
+                t["historique"] = ([entry, *list(t.get("historique") or [])])[:MAX_HISTORY]
+                _write(tasks)
                 return
 
 
-def _failure_startup(tache, texte):
-    """La tâche n'a pas pu démarrer (dossier de travail disparu…) : c'est écrit sur la tâche, dans le journal et dans la notification, et elle n'est pas relancée toutes les 30 secondes."""
-    debut = datetime.now()
-    _m.log_event("Tâche planifiée « {} » : impossible de démarrer ({}).".format(tache["nom"], texte[:200]))
+def _failure_startup(task, text):
+    """The task could not start (its working folder has gone...). This is written on the task, in the log and in the
+    notification, and the task is not retried every 30 seconds.
+    """
+    start = datetime.now()
+    _m.log_event("Tâche planifiée « {} » : impossible de démarrer ({}).".format(task["nom"], text[:200]))
     if _note(
-        tache["id"],
-        derniere_exec=debut.isoformat(timespec="seconds"),
+        task["id"],
+        derniere_exec=start.isoformat(timespec="seconds"),
         derniere_etat="erreur",
-        derniere_erreur=texte[:300],
+        derniere_erreur=text[:300],
     ):
-        _record(tache["id"], "erreur", debut, texte)
-        _notify(tache, "erreur", "⚠ " + texte)
+        _record(task["id"], "erreur", start, text)
+        _notify(task, "erreur", "⚠ " + text)
 
 
 def execute(ident):
-    """Traite une tâche maintenant. Renvoie l'identifiant de SA conversation (la même à chaque exécution), ou lève ValueError si la machine est déjà occupée ou si la tâche travaille déjà.
-    Une tâche qui ne peut pas démarrer (dossier de travail disparu) l'écrit sur elle-même et renvoie ''."""
-    tache = next((t for t in read() if t["id"] == ident), None)
-    if tache is None:
+    """Runs a task now. Returns the id of ITS conversation (the same at every run).
+
+    Raises ValueError if the machine is already busy or the task already works. A task that cannot start (its working
+    folder has gone) writes this on itself and returns ''.
+    """
+    task = next((t for t in read() if t["id"] == ident), None)
+    if task is None:
         raise ValueError(_t("Cette tâche planifiée n'existe plus."))
     with _m.TURNS_LOCK:
         if ident in RUNNING:
             raise ValueError(_t("Cette tâche travaille déjà."))
-    if _turns.full():
+    if turn_runner.full():
         raise ValueError(_t("Une réponse est déjà en cours : la tâche attend."))
-    conv, neuve = _conversation(tache)
+    conv, new = _conversation(task)
 
-    def au_travail(
-        stop,
-    ):  # sous le verrou des tours, avec la place : deux lancements de la même tâche ne passent pas tous les deux
+    def in_turn(stop):
+        # Under the turn lock, with the seat: two launches of the same task cannot both pass.
         if ident in RUNNING:
             raise ValueError(_t("Cette tâche travaille déjà."))
         RUNNING[ident] = stop
 
     try:
-        siege = _turns.reserve(
-            conv, work=tache.get("travail", "") if neuve else None, also=au_travail
-        )  # une conversation où quelqu'un écrit n'a pas de second tour (ADR 0015)
-    except _turns.TurnRefused as refus:
-        if refus.code == _turns.WORKSPACE_CONFLICT:
-            _d.conv_delete(conv["id"])
-            _failure_startup(tache, refus.message)
+        # A conversation where someone is typing has no second turn (ADR 0015).
+        seat = turn_runner.reserve(conv, work=task.get("travail", "") if new else None, also=in_turn)
+    except turn_runner.TurnRefused as refusal:
+        if refusal.code == turn_runner.WORKSPACE_CONFLICT:
+            storage.conv_delete(conv["id"])
+            _failure_startup(task, refusal.message)
             return ""
-        if neuve:
-            _d.conv_delete(conv["id"])
+        if new:
+            storage.conv_delete(conv["id"])
         raise ValueError(_t("Une réponse est déjà en cours : la tâche attend.")) from None
-    stop = siege.stop
-    debut = datetime.now()
+    stop = seat.stop
+    start = datetime.now()
     _note(
         ident,
-        derniere_exec=debut.isoformat(timespec="seconds"),
+        derniere_exec=start.isoformat(timespec="seconds"),
         derniere_conv=conv["id"],
         derniere_etat="en_cours",
         derniere_erreur="",
     )
-    etat_final, problemes = "ok", []
+    final_state, problems = "ok", []
 
-    def recueillir(
-        evenement,
-    ):  # les erreurs du tour arrivent comme des événements : on les garde pour les écrire dans la conversation
-        if evenement.get("type") == "erreur":
-            problemes.append(str(evenement.get("texte", "")))
+    def collect(event):
+        # The errors of the turn arrive as events: they are kept to be written in the conversation.
+        if event.get("type") == "erreur":
+            problems.append(str(event.get("texte", "")))
 
-    demande = (
+    request = (
         _t("(Tâche planifiée « {} » lancée le {} à {}.)").format(
-            tache["nom"], debut.strftime("%d/%m/%Y"), debut.strftime("%H:%M")
+            task["nom"], start.strftime("%d/%m/%Y"), start.strftime("%H:%M")
         )
         + " "
-        + tache["prompt"]
+        + task["prompt"]
     )
     try:
-        _m.log_event("Tâche planifiée « {} » : démarrage (conversation {}).".format(tache["nom"], conv["id"]))
-        siege.run(demande, recueillir, _m.settings(), identite="planifié", lecture_seule=True)
-    except Exception as erreur:  # noqa: BLE001
-        etat_final = "erreur"
-        problemes.append(_t("Erreur inattendue : {}").format(str(erreur)[:300]))
-        _m.log_event("Tâche planifiée « {} » en erreur : {!r}".format(tache["nom"], erreur))
+        _m.log_event("Tâche planifiée « {} » : démarrage (conversation {}).".format(task["nom"], conv["id"]))
+        seat.run(request, collect, _m.settings(), identite="planifié", lecture_seule=True)
+    except Exception as error:  # noqa: BLE001
+        final_state = "erreur"
+        problems.append(_t("Erreur inattendue : {}").format(str(error)[:300]))
+        _m.log_event("Tâche planifiée « {} » en erreur : {!r}".format(task["nom"], error))
     finally:
-        siege.release()
+        seat.release()
         with _m.TURNS_LOCK:
             RUNNING.pop(ident, None)
-    arretee = stop.is_set()
-    resultat = ""
+    stopped = stop.is_set()
+    result = ""
     try:
-        finale = _m.conv_read(conv["id"])
-        resultat = _latest_reply(finale)
-        if (
-            (problemes or not resultat) and not arretee
-        ):  # une tâche qui n'a rien produit le dit dans sa conversation : jamais « rien fait » sans explication
-            etat_final = "erreur"
-            texte = (
-                problemes[-1]
-                if problemes
+        final = _m.conv_read(conv["id"])
+        result = _latest_reply(final)
+        # A task that produced nothing says so in its conversation: never "nothing done" without an explanation.
+        if (problems or not result) and not stopped:
+            final_state = "erreur"
+            text = (
+                problems[-1]
+                if problems
                 else _t(
                     "Aucune réponse n'a été écrite : le moteur n'a rien répondu. Vérifie qu'un moteur est démarré (Réglages > Moteur) puis lance la tâche de nouveau."
                 )
             )
-            if not resultat or problemes:
-                finale["messages"].append(
-                    {"role": "assistant", "content": "⚠ " + texte, "ts": datetime.now().isoformat(timespec="seconds")}
+            if not result or problems:
+                final["messages"].append(
+                    {"role": "assistant", "content": "⚠ " + text, "ts": datetime.now().isoformat(timespec="seconds")}
                 )
-                _m.conv_write(finale)
-            resultat = resultat if (resultat and not problemes) else "⚠ " + texte
-            _m.log_event("Tâche planifiée « {} » sans résultat : {}".format(tache["nom"], texte[:200]))
+                _m.conv_write(final)
+            result = result if (result and not problems) else "⚠ " + text
+            _m.log_event("Tâche planifiée « {} » sans résultat : {}".format(task["nom"], text[:200]))
     except (OSError, ValueError):
         pass
-    if (
-        conv["id"] in TO_REMOVE
-    ):  # sa tâche a été supprimée avec sa conversation pendant qu'elle travaillait : l'écriture de fin de tour est défaite
+    if conv["id"] in TO_REMOVE:
+        # Its task was deleted with its conversation while it worked: the end-of-turn write is undone.
         TO_REMOVE.discard(conv["id"])
         try:
             _m.conv_delete(conv["id"])
         except (OSError, ValueError):
             pass
-    if arretee:
-        etat_final = "arretee"
-    erreur_texte = "" if etat_final == "ok" else (resultat if etat_final == "erreur" else "")
-    existe = _note(
+    if stopped:
+        final_state = "arretee"
+    error_text = "" if final_state == "ok" else (result if final_state == "erreur" else "")
+    exists = _note(
         ident,
-        derniere_etat=etat_final,
-        derniere_erreur=erreur_texte[:300],
-        **({"actif": False} if tache.get("date") and etat_final != "arretee" else {}),
+        derniere_etat=final_state,
+        derniere_erreur=error_text[:300],
+        **({"actif": False} if task.get("date") and final_state != "arretee" else {}),
     )
-    if not existe:
-        return conv["id"]  # supprimée pendant son exécution : rien à noter, personne à prévenir
-    _record(ident, etat_final, debut, erreur_texte)
-    if etat_final != "arretee":
-        _notify(tache, etat_final, resultat)
+    if not exists:
+        return conv["id"]  # deleted while it ran: nothing to note, nobody to tell
+    _record(ident, final_state, start, error_text)
+    if final_state != "arretee":
+        _notify(task, final_state, result)
     return conv["id"]
 
 
-def _notify(tache, etat_final, resultat):
-    """Envoie le résultat par le canal associé à la tâche (s'il y en a un) ; le résultat de l'envoi est gardé pour la page."""
-    if not tache.get("notifier"):
+def _notify(task, final_state, result):
+    """Sends the result through the channel attached to the task, if there is one.
+
+    The outcome of the sending is kept for the page.
+    """
+    if not task.get("notifier"):
         return
     from . import notifications
 
-    titre = "⏰ " + tache["nom"] + ("" if etat_final == "ok" else " — " + _t("problème"))
+    title = "⏰ " + task["nom"] + ("" if final_state == "ok" else " — " + _t("problème"))
     try:
-        notifications.send(tache["notifier"], titre, resultat or _t("(pas de réponse)"))
-        bilan = "ok"
-    except ValueError as erreur:
-        bilan = str(erreur)[:200]
-        _m.log_event("Tâche planifiée « {} » : notification impossible ({}).".format(tache["nom"], bilan))
+        notifications.send(task["notifier"], title, result or _t("(pas de réponse)"))
+        outcome = "ok"
+    except ValueError as error:
+        outcome = str(error)[:200]
+        _m.log_event("Tâche planifiée « {} » : notification impossible ({}).".format(task["nom"], outcome))
     try:
-        modify(tache["id"], derniere_notif=bilan)
+        modify(task["id"], derniere_notif=outcome)
     except ValueError:
         pass
 
 
 def run_first_due(maintenant=None):
-    """Lance la première tâche échue si la machine est libre. Renvoie son identifiant (ou None)."""
+    """Starts the first due task if the machine is free. Returns its id, or None."""
     maintenant = maintenant or datetime.now()
-    for tache in read():
-        if due(tache, maintenant) and not _m.ACTIVE_TURNS and tache["id"] not in RUNNING:
+    for task in read():
+        if due(task, maintenant) and not _m.ACTIVE_TURNS and task["id"] not in RUNNING:
             try:
-                execute(tache["id"])
+                execute(task["id"])
             except ValueError:
                 return None
-            return tache["id"]
+            return task["id"]
     return None
 
 
 def loop():
+    """The scheduler's loop: checks for a due task every PERIOD seconds. Runs in a daemon thread."""
     while True:
         try:
             run_first_due()
-        except Exception as erreur:  # noqa: BLE001
-            _m.log_event(f"Planification : {erreur!r}")
+        except Exception as error:  # noqa: BLE001
+            _m.log_event(f"Planification : {error!r}")
         time.sleep(PERIOD)
 
 
 def start():
+    """Starts the scheduler. The tasks that were running when Lutin stopped are marked "interrompue" first."""
     for t in read():
         if t.get("derniere_etat") == "en_cours":
             _note(
