@@ -5,6 +5,7 @@ import difflib
 import secrets
 import threading
 import time
+from typing import ClassVar
 
 from ..i18n import t as _t
 
@@ -13,67 +14,73 @@ DIFF_LIMIT = 12000
 
 
 def difference(avant, apres, nom):
-    """Les différences montrées à l'utilisateur avant qu'il accepte : si elles sont coupées, un marqueur le dit (il ne donne pas son accord à ce qu'il ne voit pas sans le savoir)."""
-    complet = "".join(
+    """The diff shown to the user before they accept.
+
+    When it is cut, a marker says so: the user must not agree, without knowing it, to what they cannot see.
+    """
+    full_diff = "".join(
         difflib.unified_diff(avant.splitlines(True), apres.splitlines(True), "avant/" + nom, "après/" + nom, n=2)
     )
-    if len(complet) <= DIFF_LIMIT:
-        return complet
-    return complet[:DIFF_LIMIT] + _t(
+    if len(full_diff) <= DIFF_LIMIT:
+        return full_diff
+    return full_diff[:DIFF_LIMIT] + _t(
         "\n[... différences coupées : {} caractères de plus ne sont pas affichés ; le fichier sera tout de même modifié en entier]"
-    ).format(len(complet) - DIFF_LIMIT)
+    ).format(len(full_diff) - DIFF_LIMIT)
 
 
 class PendingApproval:
-    """Une demande d'accord à l'utilisateur : l'agent s'arrête jusqu'à la réponse (ou 15 minutes)."""
+    """A request for the user's approval: the agent stops until the answer (or 15 minutes)."""
 
-    EN_COURS = {}
+    EN_COURS: ClassVar[dict] = {}
 
     def __init__(self, titre, detail, diff="", conv=""):
         self.id = secrets.token_hex(4)
-        self.titre, self.detail, self.diff, self.conv = (
-            titre,
-            detail,
-            diff,
-            conv,
-        )  # conv : la conversation qui attend (pour le point jaune de la liste)
+        # conv: the conversation that is waiting (for the yellow dot in the list)
+        self.titre, self.detail, self.diff, self.conv = titre, detail, diff, conv
         self.evenement = threading.Event()
         self.ok = None
-        self.reactiver = False  # « Accepter et réactiver l'accord automatique » : l'utilisateur accepte aussi le risque du contenu web pour la suite de la demande
-        self.retenir = "once"  # « once », « chat » (le reste de cette conversation) ou « always » (une règle) : voir approval_rules
-        self.carte = {}  # l'évènement « approbation » envoyé à la page : une page rouverte pendant l'attente le relit (GET /conversations/{id}/approvals)
+        # "Accept and re-enable automatic approval": the user also accepts the risk of web content for the rest of the
+        # request
+        self.reactiver = False
+        # "once", "chat" (the rest of this conversation) or "always" (a rule): see approval_rules
+        self.retenir = "once"
+        # The "approval" event sent to the page: a page reopened during the wait reads it again
+        # (GET /conversations/{id}/approvals)
+        self.carte = {}
         PendingApproval.EN_COURS[self.id] = self
 
     def attendre(self, delai=900, stop=None):
-        """Attend la réponse ; s'arrête dès que stop (un threading.Event) est déclenché. Renvoie True si accepté."""
-        fin = time.time() + delai
-        while not self.evenement.is_set() and time.time() < fin and not (stop and stop.is_set()):
+        """Wait for the answer; stop as soon as `stop` (a threading.Event) is set. Return True if accepted."""
+        deadline = time.time() + delai
+        while not self.evenement.is_set() and time.time() < deadline and not (stop and stop.is_set()):
             self.evenement.wait(0.5)
         PendingApproval.EN_COURS.pop(self.id, None)
         return bool(self.ok) and not (stop and stop.is_set())
 
 
 def pending_for(conv):
-    """Les cartes d'accord qui attendent une réponse dans cette conversation, les plus anciennes d'abord (évènements « approbation » de la page)."""
+    """The approval cards waiting for an answer in this conversation, oldest first (the page's "approval" events)."""
     return [
-        dict(a.carte)
-        for a in list(PendingApproval.EN_COURS.values())
-        if a.conv == conv and a.carte and not a.evenement.is_set()
+        dict(approval.carte)
+        for approval in list(PendingApproval.EN_COURS.values())
+        if approval.conv == conv and approval.carte and not approval.evenement.is_set()
     ]
 
 
 def answer_pending(ident, ok, reactiver=False, retenir="once"):
-    a = PendingApproval.EN_COURS.get(ident)
-    if not a:
+    """Record the user's answer to a pending approval and wake up the agent that waits on it."""
+    approval = PendingApproval.EN_COURS.get(ident)
+    if not approval:
         raise ValueError("Demande inconnue ou déjà traitée.")
-    a.ok = bool(ok)
-    a.reactiver = bool(ok and reactiver)
-    a.retenir = retenir if ok and retenir in ("chat", "always") else "once"
-    a.evenement.set()
+    approval.ok = bool(ok)
+    approval.reactiver = bool(ok and reactiver)
+    approval.retenir = retenir if ok and retenir in ("chat", "always") else "once"
+    approval.evenement.set()
 
 
 def refusal(ctx, texte):
-    """Ce que le modèle lit quand une action n'a pas eu lieu : un refus, ou — en essai à blanc — la simulation (pour qu'il ne réessaie pas)."""
+    """What the model reads when an action did not happen: a refusal or, in a dry run, the simulation (so it does not
+    retry)."""
     if ctx.get("essai"):
         return _t(
             "Essai à blanc : « {} » n'a PAS été fait, rien n'existe ni n'a changé (simulation : l'utilisateur voit ce que tu proposes). N'écris jamais que c'est fait ou créé : dis « je ferais » ou « voici ce que je ferais ». Ne le refais pas : passe à la suite."
