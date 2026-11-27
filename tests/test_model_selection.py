@@ -11,20 +11,20 @@ from lutin.hardware import Gpu, Profile
 CAT = model_catalog.load()
 
 
-def profil(vram=None, ram=32.0, fabricant="nvidia"):
+def make_profile(vram=None, ram=32.0, vendor="nvidia"):
     return Profile(
         systeme="windows",
         ram_go=ram,
         ram_libre_go=ram * 0.6,
-        gpus=[Gpu("Carte", fabricant, vram)] if vram is not None else [],
+        gpus=[Gpu("Carte", vendor, vram)] if vram is not None else [],
     )
 
 
 class Catalogue(unittest.TestCase):
-    def test_le_catalogue_livre_est_valide(self):
+    def test_the_shipped_catalogue_is_valid(self):
         model_catalog.validate(CAT)
 
-    def test_chaque_role_a_au_moins_un_modele_et_une_phrase(self):
+    def test_each_role_has_at_least_one_model_and_a_sentence(self):
         for role in model_catalog.ROLES:
             self.assertTrue(
                 [
@@ -37,70 +37,70 @@ class Catalogue(unittest.TestCase):
         for m in CAT["modeles"]:
             self.assertTrue(m["phrase"].endswith("."), m["id"])
 
-    def test_defauts_detectes(self):
-        mauvais = []
+    def test_defects_detected(self):
+        bad = []
         c = copy.deepcopy(CAT)
         c["modeles"][0].pop("go")
-        mauvais.append(c)
+        bad.append(c)
         c = copy.deepcopy(CAT)
         c["modeles"][1]["id"] = c["modeles"][0]["id"]
-        mauvais.append(c)
+        bad.append(c)
         c = copy.deepcopy(CAT)
         c["modeles"][0]["capacites"] = ["telepathie"]
-        mauvais.append(c)
+        bad.append(c)
         c = copy.deepcopy(CAT)
         c["modeles"][0]["phrase"] = "x" * 200
-        mauvais.append(c)
+        bad.append(c)
         c = copy.deepcopy(CAT)
         c["modeles"][0]["notes"] = {"rapide": 11}
-        mauvais.append(c)
+        bad.append(c)
         c = copy.deepcopy(CAT)
         c["modeles"][0]["notes"] = {"vision": 7}
         c["modeles"][0]["capacites"] = ["outils"]
-        mauvais.append(c)
+        bad.append(c)
         c = copy.deepcopy(CAT)
         next(m for m in c["modeles"] if m.get("avance")).pop("avertissement")
-        mauvais.append(c)
-        mauvais += [{}, {"version": 1, "modeles": []}, {"modeles": [{}]}]
-        for c in mauvais:
+        bad.append(c)
+        bad += [{}, {"version": 1, "modeles": []}, {"modeles": [{}]}]
+        for c in bad:
             with self.assertRaises(model_catalog.CatalogError):
                 model_catalog.validate(c)
 
-    def test_cache_plus_recent_gagne_cache_abime_ignore(self):
+    def test_newer_cache_wins_broken_cache_ignored(self):
         with tempfile.TemporaryDirectory() as t:
             cache = Path(t) / "c.json"
-            plus_recent = copy.deepcopy(CAT)
-            plus_recent["version"] += 1
-            cache.write_text(json.dumps(plus_recent), encoding="utf-8")
+            newer = copy.deepcopy(CAT)
+            newer["version"] += 1
+            cache.write_text(json.dumps(newer), encoding="utf-8")
             self.assertEqual(model_catalog.load(cache)["version"], CAT["version"] + 1)
             cache.write_text("{pas du json", encoding="utf-8")
             self.assertEqual(model_catalog.load(cache)["version"], CAT["version"])
-            plus_vieux = copy.deepcopy(CAT)
-            plus_vieux["version"] = 0
-            cache.write_text(json.dumps(plus_vieux), encoding="utf-8")
+            older = copy.deepcopy(CAT)
+            older["version"] = 0
+            cache.write_text(json.dumps(older), encoding="utf-8")
             self.assertEqual(model_catalog.load(cache)["version"], CAT["version"])
 
 
 class Selection(unittest.TestCase):
-    def test_propriete_tout_choix_tient_dans_le_budget(self):
-        """Pour toute taille de mémoire vidéo de 0 à 96 Go, aucun choix ne dépasse ce que la machine peut porter."""
+    def test_property_every_choice_fits_the_budget(self):
+        """For any video memory from 0 to 96 GB, no choice exceeds what the machine can carry."""
         for vram in [None] + [v / 2 for v in range(2, 193)]:
-            p = profil(vram, ram=32)
+            p = make_profile(vram, ram=32)
             for role, c in model_selection.choose(p, CAT).items():
                 if c is None:
                     continue
-                # Un modèle à experts « partiel » : la carte pleine, le reste des experts dans la mémoire vive libre mesurée moins la réserve du système,
-                # et tout ce qui n'est pas un expert (plus la conversation) sur la carte.
-                limite = p.budget_go() + (
+                # A "partial" expert model: the full card, the rest of the experts in the measured free RAM minus the system
+                # reserve, and everything that is not an expert (plus the conversation) on the card.
+                limit = p.budget_go() + (
                     max(0.0, p.ram_libre_go - model_selection.RAM_RESERVE_GB) if c.tient == "partiel" else 0
                 )
-                self.assertLessEqual(c.memoire_go, limite + 0.1, f"{vram} Go / {role} : {c.id} dépasse")
+                self.assertLessEqual(c.memoire_go, limit + 0.1, f"{vram} Go / {role} : {c.id} dépasse")
                 if c.tient == "partiel":
-                    socle = model_selection.required_memory_gb(c.modele, c.num_ctx) - c.modele[
+                    base = model_selection.required_memory_gb(c.modele, c.num_ctx) - c.modele[
                         "go"
                     ] * model_selection.expert_share(c.modele)
                     self.assertLessEqual(
-                        socle,
+                        base,
                         p.budget_go() + 1e-6,
                         f"{vram} Go / {role} : {c.id} ne garde pas l'essentiel sur la carte",
                     )
@@ -108,52 +108,52 @@ class Selection(unittest.TestCase):
                 self.assertGreaterEqual(c.modele["notes"][role], model_selection.SCORE_THRESHOLD)
                 self.assertGreaterEqual(c.num_ctx, 1024)
 
-    def test_propriete_plus_de_memoire_jamais_un_modele_moins_bien_note(self):
+    def test_property_more_memory_never_a_worse_rated_model(self):
         for role in ("polyvalent", "code", "creatif"):
-            precedent = 0
+            previous = 0
             for vram in range(4, 97, 2):
-                c = model_selection.choose(profil(vram), CAT)[role]
+                c = model_selection.choose(make_profile(vram), CAT)[role]
                 note = c.modele["notes"][role] if c else 0
                 self.assertGreaterEqual(
-                    note, precedent - 1, f"{vram} Go {role}"
-                )  # tolérance 1 : un partiel peut céder la place
-                precedent = max(precedent, note)
+                    note, previous - 1, f"{vram} Go {role}"
+                )  # tolerance 1: a partial model can give way
+                previous = max(previous, note)
 
-    def test_polyvalent_existe_des_8_go(self):
+    def test_polyvalent_exists_from_8_gb(self):
         for vram in (8, 12, 16, 24, 48):
-            self.assertIsNotNone(model_selection.choose(profil(vram), CAT)["polyvalent"], vram)
+            self.assertIsNotNone(model_selection.choose(make_profile(vram), CAT)["polyvalent"], vram)
 
-    def test_machine_modeste_et_sans_gpu_ont_un_choix_honnete(self):
-        c = model_selection.choose(profil(None, ram=16), CAT)
+    def test_modest_machine_without_gpu_has_an_honest_choice(self):
+        c = model_selection.choose(make_profile(None, ram=16), CAT)
         self.assertEqual(c["polyvalent"].tient, "cpu")
         self.assertLessEqual(c["polyvalent"].modele["go"], 9.6)
-        tout_petit = model_selection.choose(profil(None, ram=4), CAT)
-        self.assertTrue(all(x is None or x.modele["go"] < 2.5 for x in tout_petit.values()))
+        tiny = model_selection.choose(make_profile(None, ram=4), CAT)
+        self.assertTrue(all(x is None or x.modele["go"] < 2.5 for x in tiny.values()))
 
-    def test_carte_24_go_prend_un_gros_modele_et_un_rapide_leger(self):
-        c = model_selection.choose(profil(24), CAT)
+    def test_24_gb_card_takes_a_big_model_and_a_fast_light_one(self):
+        c = model_selection.choose(make_profile(24), CAT)
         self.assertGreaterEqual(c["polyvalent"].modele["go"], 13)
         self.assertGreaterEqual(c["code"].modele["notes"]["code"], 8)
         self.assertLessEqual(c["rapide"].memoire_go, 20.4)
         self.assertIn("vision", c["vision"].modele["capacites"])
 
-    def test_un_modele_sans_filtre_n_est_jamais_choisi_automatiquement(self):
+    def test_a_model_without_filter_is_never_chosen_automatically(self):
         for vram in (8, 24, 48, 96):
-            for c in model_selection.choose(profil(vram), CAT).values():
+            for c in model_selection.choose(make_profile(vram), CAT).values():
                 self.assertFalse(c and c.modele.get("avance"))
 
-    def test_liste_cache_les_avances_sauf_option(self):
-        sans = [x["modele"]["id"] for x in model_selection.list_models(profil(24), CAT)]
-        avec = [x["modele"]["id"] for x in model_selection.list_models(profil(24), CAT, avance=True)]
-        self.assertFalse([i for i in sans if "abliterated" in i])
-        self.assertTrue([i for i in avec if "abliterated" in i])
+    def test_list_hides_advanced_unless_option(self):
+        without = [x["modele"]["id"] for x in model_selection.list_models(make_profile(24), CAT)]
+        with_adv = [x["modele"]["id"] for x in model_selection.list_models(make_profile(24), CAT, avance=True)]
+        self.assertFalse([i for i in without if "abliterated" in i])
+        self.assertTrue([i for i in with_adv if "abliterated" in i])
 
-    def test_liste_marque_ce_qui_ne_tient_pas(self):
-        par_id = {x["modele"]["id"]: x for x in model_selection.list_models(profil(8), CAT)}
-        self.assertIsNone(par_id["llama3.3:70b"]["tient"])
-        self.assertEqual(par_id["qwen3:4b"]["tient"], "gpu")
+    def test_list_marks_what_does_not_fit(self):
+        by_id = {x["modele"]["id"]: x for x in model_selection.list_models(make_profile(8), CAT)}
+        self.assertIsNone(by_id["llama3.3:70b"]["tient"])
+        self.assertEqual(by_id["qwen3:4b"]["tient"], "gpu")
 
-    def test_moe_deborde_en_ram_et_le_dit(self):
+    def test_moe_spills_into_ram_and_says_so(self):
         c = model_selection.best_context(
             next(m for m in CAT["modeles"] if m["id"] == "qwen3:30b"), budget_go=14, ram_libre_go=30
         )
@@ -165,37 +165,37 @@ class Selection(unittest.TestCase):
             "un modèle dense ne déborde pas",
         )
 
-    def test_un_moe_tient_si_la_carte_garde_l_essentiel_et_la_memoire_vive_mesuree_le_reste(self):
-        """Demande du mainteneur (2026-11-20) : cohérent avec la machine mesurée. RTX 4090 (24 Go) et 32 Go de mémoire vive dont 22 libres."""
-        par_id = {m["id"]: m for m in CAT["modeles"]}
+    def test_a_moe_fits_if_the_card_keeps_the_essentials_and_measured_ram_the_rest(self):
+        """Maintainer's request (2026-11-20): consistent with the measured machine. RTX 4090 (24 GB) and 32 GB of RAM, 22 free."""
+        by_id = {m["id"]: m for m in CAT["modeles"]}
         budget = 24 * 0.85
-        ctx, besoin, tient = model_selection.best_context(par_id["qwen3.6:35b"], budget, 22)
+        ctx, need, fits = model_selection.best_context(by_id["qwen3.6:35b"], budget, 22)
         self.assertEqual(
-            (tient, ctx), ("partiel", 32768), "22,6 Go : un peu d'experts en mémoire vive, et toute la conversation"
+            (fits, ctx), ("partiel", 32768), "22,6 Go : un peu d'experts en mémoire vive, et toute la conversation"
         )
-        self.assertLessEqual(besoin - budget, 22 - model_selection.RAM_RESERVE_GB)
+        self.assertLessEqual(need - budget, 22 - model_selection.RAM_RESERVE_GB)
         self.assertIsNone(
-            model_selection.best_context(par_id["qwen3-next:80b"], budget, 22),
+            model_selection.best_context(by_id["qwen3-next:80b"], budget, 22),
             "50 Go : 30 en mémoire vive, il n'y en a que 20 de disponibles",
         )
-        self.assertIsNone(model_selection.best_context(par_id["gpt-oss:120b"], budget, 22))
+        self.assertIsNone(model_selection.best_context(by_id["gpt-oss:120b"], budget, 22))
         self.assertEqual(
-            model_selection.best_context(par_id["qwen3-next:80b"], budget, 52)[2],
+            model_selection.best_context(by_id["qwen3-next:80b"], budget, 52)[2],
             "partiel",
             "avec 64 Go (52 libres), il tient",
         )
 
-    def test_un_moe_ne_deborde_que_si_le_moteur_sait_le_faire(self):
+    def test_a_moe_spills_only_if_the_engine_can(self):
         m = next(m for m in CAT["modeles"] if m["id"] == "qwen3.6:35b")
         self.assertEqual(model_selection.best_context(m, 20.4, 22)[2], "partiel")
         self.assertIsNone(model_selection.best_context(m, 20.4, 22, experts_en_ram=False))
-        roles = model_selection.choose(profil(24, ram=32), CAT, experts_en_ram=False)
+        roles = model_selection.choose(make_profile(24, ram=32), CAT, experts_en_ram=False)
         self.assertFalse(
             [c for c in roles.values() if c is not None and c.tient == "partiel"],
             "aucun choix ne compte sur des experts en mémoire vive",
         )
 
-    def test_ce_qui_n_est_pas_un_expert_reste_sur_la_carte(self):
+    def test_what_is_not_an_expert_stays_on_the_card(self):
         m = next(m for m in CAT["modeles"] if m["id"] == "qwen3-next:80b")
         self.assertIsNone(
             model_selection.best_context(m, 2.0, 500),
@@ -206,22 +206,22 @@ class Selection(unittest.TestCase):
         )
         self.assertAlmostEqual(model_selection.expert_share(m), 1 - 3.9 / 79.7)
 
-    def test_la_conversation_la_plus_longue_qui_tient_encore(self):
+    def test_the_longest_conversation_that_still_fits(self):
         m = next(
             m for m in CAT["modeles"] if m["id"] == "glm-4.7-flash:latest"
-        )  # 105 Mo par millier de jetons : la conversation pèse
-        larges = model_selection.best_context(m, 10.2, 40)
-        serre = model_selection.best_context(m, 10.2, 12.5)
-        self.assertEqual((larges[2], serre[2]), ("partiel", "partiel"))
-        self.assertGreater(larges[0], serre[0], "moins de mémoire vive : une conversation plus courte plutôt que rien")
+        )  # 105 MB per thousand tokens: the conversation weighs
+        wide = model_selection.best_context(m, 10.2, 40)
+        tight = model_selection.best_context(m, 10.2, 12.5)
+        self.assertEqual((wide[2], tight[2]), ("partiel", "partiel"))
+        self.assertGreater(wide[0], tight[0], "moins de mémoire vive : une conversation plus courte plutôt que rien")
 
-    def test_un_moe_prefere_quelques_experts_en_memoire_vive_a_une_courte_conversation(self):
+    def test_a_moe_prefers_a_few_experts_in_ram_to_a_short_conversation(self):
         m = next(
             m for m in CAT["modeles"] if m["id"] == "gemma4:26b"
-        )  # 19 Go et une conversation lourde : sur 20,4 Go, la carte seule laisse 8 192 jetons
+        )  # 19 GB and a heavy conversation: on 20.4 GB, the card alone leaves 8,192 tokens
         self.assertEqual(model_selection.best_context(m, 20.4, 22, experts_en_ram=False)[::2], (8192, "gpu"))
-        ctx, _, tient = model_selection.best_context(m, 20.4, 22)
-        self.assertEqual(tient, "partiel")
+        ctx, _, fits = model_selection.best_context(m, 20.4, 22)
+        self.assertEqual(fits, "partiel")
         self.assertGreaterEqual(ctx, model_selection.COMFORT_CTX)
         self.assertEqual(
             model_selection.best_context(m, 20.4, 2)[::2],
@@ -229,15 +229,15 @@ class Selection(unittest.TestCase):
             "sans mémoire vive libre, la carte seule reste le choix",
         )
 
-    def test_defaut_et_total_a_telecharger(self):
-        c = model_selection.choose(profil(24), CAT)
-        coches = model_selection.default_choice(c)
-        self.assertEqual(coches[0], "polyvalent")
-        liste, total = model_selection.to_download(c, ["polyvalent", "rapide", "code"])
-        self.assertEqual(len({x.id for x in liste}), len(liste), "pas de doublon")
-        self.assertAlmostEqual(total, sum(x.modele["go"] for x in liste), places=1)
-        _, rien = model_selection.to_download(c, ["polyvalent"], deja_installes=[c["polyvalent"].id])
-        self.assertEqual(rien, 0)
+    def test_default_and_total_to_download(self):
+        c = model_selection.choose(make_profile(24), CAT)
+        ticked = model_selection.default_choice(c)
+        self.assertEqual(ticked[0], "polyvalent")
+        listing, total = model_selection.to_download(c, ["polyvalent", "rapide", "code"])
+        self.assertEqual(len({x.id for x in listing}), len(listing), "pas de doublon")
+        self.assertAlmostEqual(total, sum(x.modele["go"] for x in listing), places=1)
+        _, nothing = model_selection.to_download(c, ["polyvalent"], deja_installes=[c["polyvalent"].id])
+        self.assertEqual(nothing, 0)
 
 
 if __name__ == "__main__":

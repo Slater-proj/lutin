@@ -1,4 +1,5 @@
-"""Catalogue MCP : valeurs contrôlées, version exacte, programme absent signalé, connecteur cassé retiré, branchement réel de bout en bout (serveur de démonstration), tout le catalogue cohérent."""
+"""MCP catalogue: controlled values, exact version, missing program reported, broken connector removed, real end-to-end
+connection (demonstration server), the whole catalogue consistent."""
 
 import json
 import os
@@ -10,13 +11,13 @@ from pathlib import Path
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-mcpcat-"))
-for cle, valeur in {
+for key, value in {
     "LUTIN_RACINE": str(_TEMP / "projet"),
     "LUTIN_DONNEES": str(_TEMP / "donnees"),
     "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
     "LUTIN_SANS_DEMARRAGE": "1",
 }.items():
-    os.environ.setdefault(cle, valeur)
+    os.environ.setdefault(key, value)
 (_TEMP / "projet").mkdir(exist_ok=True)
 
 from lutin import mcp, mcp_catalog  # noqa: E402
@@ -24,11 +25,11 @@ from lutin import mcp, mcp_catalog  # noqa: E402
 SRC = str(Path(__file__).resolve().parent.parent / "src")
 
 
-def chercher_tout(nom):
-    return "/usr/bin/" + nom
+def find_all(name):
+    return "/usr/bin/" + name
 
 
-def chercher_rien(nom):
+def find_none(name):
     return None
 
 
@@ -36,15 +37,15 @@ class Catalogue(unittest.TestCase):
     def setUp(self):
         mcp.write({"serveurs": {}})
 
-    def test_chaque_entree_est_complete_et_epinglee(self):
-        entrees = mcp_catalog.load()
-        self.assertGreaterEqual(len(entrees), 8)
-        ids = [e["id"] for e in entrees]
+    def test_every_entry_is_complete_and_pinned(self):
+        entries = mcp_catalog.load()
+        self.assertGreaterEqual(len(entries), 8)
+        ids = [e["id"] for e in entries]
         self.assertEqual(len(ids), len(set(ids)), "pas de doublon")
-        for e in entrees:
+        for e in entries:
             self.assertIn(e["execution"], ("npx", "uvx", "http"), e["id"])
-            for texte in ("nom", "description"):
-                self.assertTrue(e[texte].get("fr") and e[texte].get("en"), (e["id"], texte, "les deux langues"))
+            for text in ("nom", "description"):
+                self.assertTrue(e[text].get("fr") and e[text].get("en"), (e["id"], text, "les deux langues"))
             for c in e.get("champs", []):
                 self.assertTrue(c["libelle"].get("fr") and c["libelle"].get("en"), (e["id"], c["cle"]))
                 self.assertIn(c["type"], ("dossier", "fichier", "url", "secret"))
@@ -54,83 +55,83 @@ class Catalogue(unittest.TestCase):
             else:
                 self.assertTrue(e["url"].startswith("{"))
 
-    def test_la_commande_porte_la_version_exacte_et_le_chemin_complet(self):
-        dossier = str(_TEMP)
-        commande, url, entetes = mcp_catalog.build(
-            mcp_catalog.entry("fichiers"), {"dossiers": dossier + "\n" + dossier}, chercher_tout
+    def test_the_command_carries_the_exact_version_and_the_full_path(self):
+        folder = str(_TEMP)
+        command, url, headers = mcp_catalog.build(
+            mcp_catalog.entry("fichiers"), {"dossiers": folder + "\n" + folder}, find_all
         )
-        self.assertEqual(commande[:3], ["/usr/bin/npx", "-y", "@modelcontextprotocol/server-filesystem@2.2.0"])
-        self.assertEqual(commande[3:], [dossier, dossier])
-        self.assertEqual((url, entetes), ("", {}))
-        commande, _, _ = mcp_catalog.build(mcp_catalog.entry("git"), {"depot": dossier}, chercher_tout)
-        self.assertEqual(commande[:4], ["/usr/bin/uv", "tool", "run", "mcp-server-git@2026.11.4"])
-        self.assertEqual(commande[4:], ["--repository", dossier])
+        self.assertEqual(command[:3], ["/usr/bin/npx", "-y", "@modelcontextprotocol/server-filesystem@2.2.0"])
+        self.assertEqual(command[3:], [folder, folder])
+        self.assertEqual((url, headers), ("", {}))
+        command, _, _ = mcp_catalog.build(mcp_catalog.entry("git"), {"depot": folder}, find_all)
+        self.assertEqual(command[:4], ["/usr/bin/uv", "tool", "run", "mcp-server-git@2026.11.4"])
+        self.assertEqual(command[4:], ["--repository", folder])
 
-    def test_les_valeurs_sont_controlees(self):
+    def test_values_are_controlled(self):
         e = mcp_catalog.entry("git")
-        for mauvaise in ("", "/dossier/qui/n/existe/pas/xyz", "--config=evil"):
-            with self.assertRaises(ValueError, msg=mauvaise):
-                mcp_catalog.build(e, {"depot": mauvaise}, chercher_tout)
-        with self.assertRaises(ValueError):  # un fichier n'est pas un dossier
-            mcp_catalog.build(e, {"depot": __file__}, chercher_tout)
-        with self.assertRaises(ValueError):  # une seule valeur pour un champ simple
-            mcp_catalog.build(e, {"depot": str(_TEMP) + "\n" + str(_TEMP)}, chercher_tout)
-        with self.assertRaises(ValueError):  # trop de dossiers
-            mcp_catalog.build(mcp_catalog.entry("fichiers"), {"dossiers": "\n".join([str(_TEMP)] * 11)}, chercher_tout)
+        for bad in ("", "/dossier/qui/n/existe/pas/xyz", "--config=evil"):
+            with self.assertRaises(ValueError, msg=bad):
+                mcp_catalog.build(e, {"depot": bad}, find_all)
+        with self.assertRaises(ValueError):  # a file is not a folder
+            mcp_catalog.build(e, {"depot": __file__}, find_all)
+        with self.assertRaises(ValueError):  # one value only for a simple field
+            mcp_catalog.build(e, {"depot": str(_TEMP) + "\n" + str(_TEMP)}, find_all)
+        with self.assertRaises(ValueError):  # too many folders
+            mcp_catalog.build(mcp_catalog.entry("fichiers"), {"dossiers": "\n".join([str(_TEMP)] * 11)}, find_all)
         with self.assertRaises(ValueError):
-            mcp_catalog.build(mcp_catalog.entry("home-assistant"), {"adresse": "ftp://x", "jeton": "t"}, chercher_tout)
-        with self.assertRaises(ValueError):  # le jeton est obligatoire pour Home Assistant
+            mcp_catalog.build(mcp_catalog.entry("home-assistant"), {"adresse": "ftp://x", "jeton": "t"}, find_all)
+        with self.assertRaises(ValueError):  # the token is required for Home Assistant
             mcp_catalog.build(
-                mcp_catalog.entry("home-assistant"), {"adresse": "http://ha.local:8123/api/mcp"}, chercher_tout
+                mcp_catalog.entry("home-assistant"), {"adresse": "http://ha.local:8123/api/mcp"}, find_all
             )
 
-    def test_un_serveur_distant_prend_l_adresse_et_le_jeton_en_entete(self):
-        _, url, entetes = mcp_catalog.build(
+    def test_a_remote_server_takes_the_address_and_the_token_as_a_header(self):
+        _, url, headers = mcp_catalog.build(
             mcp_catalog.entry("home-assistant"),
             {"adresse": "http://ha.local:8123/api/mcp", "jeton": "abc"},
-            chercher_rien,
+            find_none,
         )
-        self.assertEqual((url, entetes), ("http://ha.local:8123/api/mcp", {"Authorization": "Bearer abc"}))
-        _, url, entetes = mcp_catalog.build(
-            mcp_catalog.entry("n8n"), {"adresse": "https://n8n.exemple.fr/mcp/x"}, chercher_rien
+        self.assertEqual((url, headers), ("http://ha.local:8123/api/mcp", {"Authorization": "Bearer abc"}))
+        _, url, headers = mcp_catalog.build(
+            mcp_catalog.entry("n8n"), {"adresse": "https://n8n.exemple.fr/mcp/x"}, find_none
         )
-        self.assertEqual(entetes, {}, "le jeton de n8n est facultatif : sans jeton, pas d'en-tête")
+        self.assertEqual(headers, {}, "le jeton de n8n est facultatif : sans jeton, pas d'en-tête")
 
-    def test_un_programme_absent_est_dit_avec_la_marche_a_suivre(self):
-        entrees = {e["id"]: e for e in mcp_catalog.entries(chercher_rien)}
-        self.assertIn("Node.js", entrees["fichiers"]["manque"])
-        self.assertIn("uv", entrees["pages-web"]["manque"])
-        self.assertEqual(entrees["home-assistant"]["manque"], "", "un serveur distant n'a besoin d'aucun programme")
-        self.assertIn("Lutin installera", entrees["pages-web"]["manque"])
-        self.assertEqual(entrees["pages-web"]["outil"], "uv")
-        self.assertEqual(entrees["fichiers"]["outil"], "node")
+    def test_a_missing_program_is_reported_with_what_to_do(self):
+        entries = {e["id"]: e for e in mcp_catalog.entries(find_none)}
+        self.assertIn("Node.js", entries["fichiers"]["manque"])
+        self.assertIn("uv", entries["pages-web"]["manque"])
+        self.assertEqual(entries["home-assistant"]["manque"], "", "un serveur distant n'a besoin d'aucun programme")
+        self.assertIn("Lutin installera", entries["pages-web"]["manque"])
+        self.assertEqual(entries["pages-web"]["outil"], "uv")
+        self.assertEqual(entries["fichiers"]["outil"], "node")
 
-    def test_le_programme_manquant_est_installe_au_passage_apres_controle_des_valeurs(self):
-        installes = []
+    def test_the_missing_program_is_installed_on_the_way_after_the_values_are_checked(self):
+        installed = []
 
-        def hors_ligne(nom):
-            installes.append(nom)
+        def offline(name):
+            installed.append(name)
             raise ValueError("Mode hors ligne")
 
         with self.assertRaises(ValueError) as e:
-            mcp_catalog.install("pages-web", {}, chercher_rien, hors_ligne)
-        self.assertEqual(installes, ["uv"], "uv est installé par Lutin au passage")
+            mcp_catalog.install("pages-web", {}, find_none, offline)
+        self.assertEqual(installed, ["uv"], "uv est installé par Lutin au passage")
         self.assertIn("hors ligne", str(e.exception))
         self.assertEqual(mcp.read()["serveurs"], {}, "rien n'est resté")
-        installes.clear()
-        with self.assertRaises(ValueError):  # une saisie fausse : rien n'est téléchargé
-            mcp_catalog.install("git", {"depot": "/n/existe/pas"}, chercher_rien, hors_ligne)
-        self.assertEqual(installes, [])
+        installed.clear()
+        with self.assertRaises(ValueError):  # a wrong input: nothing is downloaded
+            mcp_catalog.install("git", {"depot": "/n/existe/pas"}, find_none, offline)
+        self.assertEqual(installed, [])
 
-    def test_un_connecteur_qui_ne_repond_pas_est_retire(self):
+    def test_a_connector_that_does_not_answer_is_removed(self):
         with self.assertRaises(ValueError) as e:
             mcp_catalog.install("pages-web", {}, lambda nom: sys.executable.replace("python", "programme-introuvable"))
         self.assertIn("pas été branché", str(e.exception))
         self.assertEqual(mcp.read()["serveurs"], {}, "un connecteur cassé ne reste pas dans la liste")
 
-    def test_branchement_reel_de_bout_en_bout_avec_le_serveur_de_demonstration(self):
-        """Une entrée du catalogue lancée pour de vrai : le serveur de démonstration de Lutin joue le rôle du serveur npx/uvx."""
-        entree = {
+    def test_real_end_to_end_connection_with_the_demonstration_server(self):
+        """A catalogue entry launched for real: Lutin's demonstration server plays the part of the npx/uvx server."""
+        entry = {
             "id": "demo",
             "nom": {"fr": "Démo", "en": "Demo"},
             "execution": "uvx",
@@ -140,35 +141,35 @@ class Catalogue(unittest.TestCase):
             "arguments": [],
             "description": {"fr": "x", "en": "x"},
         }
-        avant = (mcp_catalog.load, mcp_catalog.program)
-        mcp_catalog.load = lambda: [entree]
+        before = (mcp_catalog.load, mcp_catalog.program)
+        mcp_catalog.load = lambda: [entry]
         mcp_catalog.program = lambda execution, chercher=None: sys.executable
         original = mcp_catalog.build
 
-        def construire(e, saisie, chercher=None):
-            _commande, url, entetes = original(e, saisie, chercher)
-            return [sys.executable, "-m", "lutin.mcp_demo"], url, entetes
+        def build_fake(e, saisie, chercher=None):
+            _commande, url, headers = original(e, saisie, chercher)
+            return [sys.executable, "-m", "lutin.mcp_demo"], url, headers
 
-        mcp_catalog.build = construire
+        mcp_catalog.build = build_fake
         try:
             mcp.write({"serveurs": {}})
-            ancien_env = os.environ.get("PYTHONPATH")
-            os.environ["PYTHONPATH"] = SRC + (os.pathsep + ancien_env if ancien_env else "")
+            previous_env = os.environ.get("PYTHONPATH")
+            os.environ["PYTHONPATH"] = SRC + (os.pathsep + previous_env if previous_env else "")
             try:
                 r = mcp_catalog.install("demo", {})
             finally:
-                if ancien_env is None:
+                if previous_env is None:
                     os.environ.pop("PYTHONPATH", None)
                 else:
-                    os.environ["PYTHONPATH"] = ancien_env
+                    os.environ["PYTHONPATH"] = previous_env
             self.assertGreaterEqual(r["outils"], 1)
-            serveur = mcp.read()["serveurs"][r["id"]]
-            self.assertEqual(serveur["catalogue"], "demo")
-            self.assertTrue(serveur["lecture_seule"], "reste en lecture seule")
-            lecture = [n for n, o in serveur["outils"].items() if o["lecture"]]
-            self.assertEqual(r["autorises"], len(lecture))
+            server = mcp.read()["serveurs"][r["id"]]
+            self.assertEqual(server["catalogue"], "demo")
+            self.assertTrue(server["lecture_seule"], "reste en lecture seule")
+            reading = [n for n, o in server["outils"].items() if o["lecture"]]
+            self.assertEqual(r["autorises"], len(reading))
             self.assertTrue(
-                all(serveur["outils"][n]["autorise"] == serveur["outils"][n]["lecture"] for n in serveur["outils"]),
+                all(server["outils"][n]["autorise"] == server["outils"][n]["lecture"] for n in server["outils"]),
                 "seuls les outils en lecture sont autorisés d'emblée",
             )
             with self.assertRaises(ValueError) as e:
@@ -177,10 +178,10 @@ class Catalogue(unittest.TestCase):
             self.assertTrue(mcp_catalog.entries()[0]["installe"])
             mcp.close()
         finally:
-            mcp_catalog.load, mcp_catalog.program = avant
+            mcp_catalog.load, mcp_catalog.program = before
             mcp_catalog.build = original
 
-    def test_le_fichier_du_catalogue_est_du_json_valide(self):
+    def test_the_catalogue_file_is_valid_json(self):
         self.assertEqual(json.loads(mcp_catalog.FILE.read_text(encoding="utf-8"))["version"], 1)
 
 

@@ -1,4 +1,5 @@
-"""Les missions longues : un cahier des charges mené tour après tour, seul, jusqu'au bilan ; autonomie choisie, limites, reprise, question du modèle."""
+"""Long missions: a specification carried out turn after turn, alone, up to the final report; chosen autonomy, limits,
+resumption, the model's questions."""
 
 import json
 import os
@@ -11,39 +12,39 @@ from pathlib import Path
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-mission-"))
-for cle, valeur in {
+for key, value in {
     "LUTIN_RACINE": str(_TEMP / "projet"),
     "LUTIN_DONNEES": str(_TEMP / "donnees"),
     "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
     "LUTIN_SANS_DEMARRAGE": "1",
     "LUTIN_SANS_GARDE": "1",
 }.items():
-    os.environ.setdefault(cle, valeur)
+    os.environ.setdefault(key, value)
 (_TEMP / "projet").mkdir(exist_ok=True)
 
 from lutin import core as _m  # noqa: E402
 from lutin import mission  # noqa: E402
 
-MODE, RECUES = {"v": "normal"}, []
+MODE, RECEIVED = {"v": "normal"}, []
 
 
-def appel(nom, **args):
-    return {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": nom, "arguments": args}}]}
+def tool_call(name, **args):
+    return {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": name, "arguments": args}}]}
 
 
-class FauxOllama(BaseHTTPRequestHandler):
+class FakeOllama(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
     def do_GET(self):
-        corps = json.dumps({"models": [{"name": "qwen3.8:27b"}]}).encode("utf-8")
+        body = json.dumps({"models": [{"name": "qwen3.8:27b"}]}).encode("utf-8")
         self.send_response(200)
-        self.send_header("Content-Length", str(len(corps)))
+        self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(corps)
+        self.wfile.write(body)
 
     def do_POST(self):
-        corps = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
         if self.path == "/api/show":
             d = json.dumps({"capabilities": ["completion", "tools"]}).encode("utf-8")
             self.send_response(200)
@@ -51,65 +52,65 @@ class FauxOllama(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(d)
             return
-        RECUES.append(corps)
-        msgs = corps.get("messages", [])
-        dernier = msgs[-1] if msgs else {}
-        noms = {t["function"]["name"] for t in corps.get("tools", [])}
-        reponse = {"role": "assistant", "content": "Étape faite."}
-        if dernier.get("role") == "user" and dernier.get("content", "").startswith("MISSION") and MODE["v"] == "normal":
-            reponse = appel("ecrire", chemin="jeu.txt", contenu="version 1")
+        RECEIVED.append(body)
+        msgs = body.get("messages", [])
+        last = msgs[-1] if msgs else {}
+        names = {t["function"]["name"] for t in body.get("tools", [])}
+        reply = {"role": "assistant", "content": "Étape faite."}
+        if last.get("role") == "user" and last.get("content", "").startswith("MISSION") and MODE["v"] == "normal":
+            reply = tool_call("ecrire", chemin="jeu.txt", contenu="version 1")
         elif (
-            dernier.get("role") == "user"
-            and dernier.get("content", "").startswith("Continue la mission")
+            last.get("role") == "user"
+            and last.get("content", "").startswith("Continue la mission")
             and MODE["v"] == "normal"
         ):
-            reponse = (
-                appel("mission_terminer", bilan="Jeu écrit dans jeu.txt.")
-                if "mission_terminer" in noms
+            reply = (
+                tool_call("mission_terminer", bilan="Jeu écrit dans jeu.txt.")
+                if "mission_terminer" in names
                 else {"role": "assistant", "content": "pas d'outil de fin"}
             )
         elif (
-            dernier.get("role") == "user"
-            and dernier.get("content", "").startswith("Continue la mission")
+            last.get("role") == "user"
+            and last.get("content", "").startswith("Continue la mission")
             and MODE["v"] == "question"
         ):
-            reponse = appel("mission_bloquee", question="Quel moteur utiliser ?")
+            reply = tool_call("mission_bloquee", question="Quel moteur utiliser ?")
         self.send_response(200)
         self.send_header("Content-Type", "application/x-ndjson")
         self.end_headers()
-        if not corps.get("stream", True):
-            self.wfile.write(json.dumps({"message": reponse, "done": True}).encode("utf-8"))
+        if not body.get("stream", True):
+            self.wfile.write(json.dumps({"message": reply, "done": True}).encode("utf-8"))
             return
-        self.wfile.write((json.dumps({"message": reponse, "done": True}) + "\n").encode("utf-8"))
+        self.wfile.write((json.dumps({"message": reply, "done": True}) + "\n").encode("utf-8"))
 
 
 class Mission(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.serveur = ThreadingHTTPServer(("127.0.0.1", 0), FauxOllama)
-        threading.Thread(target=cls.serveur.serve_forever, daemon=True).start()
-        cls.vrai_ollama, _m.OLLAMA = _m.OLLAMA, "http://127.0.0.1:%d" % cls.serveur.server_address[1]
-        cls.dossier = _TEMP / "travail"
-        cls.dossier.mkdir()
-        cls.vrai_config = _m.read_config
-        _m.read_config = lambda: {"emplacements": {"travail": str(cls.dossier)}}
+        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), FakeOllama)
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        cls.real_ollama, _m.OLLAMA = _m.OLLAMA, "http://127.0.0.1:%d" % cls.server.server_address[1]
+        cls.folder = _TEMP / "travail"
+        cls.folder.mkdir()
+        cls.real_config = _m.read_config
+        _m.read_config = lambda: {"emplacements": {"travail": str(cls.folder)}}
 
     @classmethod
     def tearDownClass(cls):
-        _m.OLLAMA, _m.read_config = cls.vrai_ollama, cls.vrai_config
-        cls.serveur.shutdown()
+        _m.OLLAMA, _m.read_config = cls.real_ollama, cls.real_config
+        cls.server.shutdown()
 
     def setUp(self):
         MODE["v"] = "normal"
-        RECUES.clear()
+        RECEIVED.clear()
         _m.ACTIVE_TURNS.clear()
         _m.TURNS_ROOT.clear()
         for m in mission.read():
             mission.action("supprimer", {"id": m["id"]})
-        for f in self.dossier.glob("*"):
+        for f in self.folder.glob("*"):
             f.unlink()
 
-    def creer(self, **kw):
+    def create_mission(self, **kw):
         return mission.create(
             kw.get("nom", "Jeu"),
             kw.get("cahier", "Crée un petit jeu."),
@@ -118,75 +119,75 @@ class Mission(unittest.TestCase):
             kw.get("autonome", True),
         )
 
-    def test_une_mission_autonome_travaille_seule_puis_rend_son_bilan(self):
-        m = self.creer()
-        self.assertTrue(mission.one_step())  # tour 1 : le plan puis le fichier, sans que personne n'accepte
-        self.assertEqual((self.dossier / "jeu.txt").read_text(encoding="utf-8"), "version 1")
+    def test_an_autonomous_mission_works_alone_then_returns_its_report(self):
+        m = self.create_mission()
+        self.assertTrue(mission.one_step())  # turn 1: the plan then the file, without anyone accepting
+        self.assertEqual((self.folder / "jeu.txt").read_text(encoding="utf-8"), "version 1")
         self.assertEqual(mission.find(m["id"])["etat"], "en_cours")
-        self.assertTrue(mission.one_step())  # tour 2 : le modèle déclare la fin
-        fin = mission.find(m["id"])
-        self.assertEqual((fin["etat"], fin["bilan"], fin["tours"]), ("terminee", "Jeu écrit dans jeu.txt.", 2))
-        self.assertGreaterEqual(fin["actions"], 2)
+        self.assertTrue(mission.one_step())  # turn 2: the model declares the end
+        finished = mission.find(m["id"])
+        self.assertEqual(
+            (finished["etat"], finished["bilan"], finished["tours"]), ("terminee", "Jeu écrit dans jeu.txt.", 2)
+        )
+        self.assertGreaterEqual(finished["actions"], 2)
         self.assertFalse(mission.one_step(), "une mission terminée ne tourne plus")
-        self.assertTrue(fin["conv"])
-        self.assertTrue(_m.conv_read(fin["conv"])["titre"].startswith("🎯"))
+        self.assertTrue(finished["conv"])
+        self.assertTrue(_m.conv_read(finished["conv"])["titre"].startswith("🎯"))
 
-    def test_l_avancement_du_tour_se_voit_pendant_qu_il_tourne(self):
-        """Pendant un tour (des minutes sur une petite machine), la bannière dit ce que fait le modèle et garde les dernières actions : plus de « tour 1 en cours… » muet."""
-        m = self.creer()
-        horloge = {"t": 100.0}
-        emettre = mission.follow_turn(m["id"], maintenant=lambda: horloge["t"])
-        emettre({"type": "pensee", "texte": "a" * 120})
+    def test_the_progress_of_a_turn_is_visible_while_it_runs(self):
+        """During a turn (minutes on a small machine), the banner says what the model does and keeps the last actions: no more mute "turn 1 running..."."""
+        m = self.create_mission()
+        clock = {"t": 100.0}
+        emit = mission.follow_turn(m["id"], maintenant=lambda: clock["t"])
+        emit({"type": "pensee", "texte": "a" * 120})
         self.assertIn("réfléchit", mission.find(m["id"])["message"])
         self.assertIn("120", mission.find(m["id"])["message"])
-        horloge["t"] += 1.0
-        emettre({"type": "pensee", "texte": "b" * 50})
+        clock["t"] += 1.0
+        emit({"type": "pensee", "texte": "b" * 50})
         self.assertIn(
             "120",
             mission.find(m["id"])["message"],
             "pas de réécriture du fichier à chaque jeton : au plus toutes les 3 secondes",
         )
-        horloge["t"] += 5.0
-        emettre({"type": "texte", "texte": "voilà"})
+        clock["t"] += 5.0
+        emit({"type": "texte", "texte": "voilà"})
         self.assertIn("écrit sa réponse", mission.find(m["id"])["message"])
-        emettre({"type": "outil", "nom": "executer", "args": {"commande": "ping -n 1 google.fr"}})
-        emettre(
-            {"type": "resultat", "nom": "executer", "texte": "Code de sortie 0." + chr(10) + "Réponse de google.fr"}
-        )
-        emettre({"type": "info", "texte": "Refusé (mission sans surveillance) : Lancer une commande"})
-        j = mission.find(m["id"])["journal"]
-        self.assertEqual(len(j), 3)
-        self.assertTrue(j[0].startswith("⚙ executer") and "ping" in j[0])
-        self.assertIn("Code de sortie 0.", j[1])
+        emit({"type": "outil", "nom": "executer", "args": {"commande": "ping -n 1 google.fr"}})
+        emit({"type": "resultat", "nom": "executer", "texte": "Code de sortie 0." + chr(10) + "Réponse de google.fr"})
+        emit({"type": "info", "texte": "Refusé (mission sans surveillance) : Lancer une commande"})
+        log = mission.find(m["id"])["journal"]
+        self.assertEqual(len(log), 3)
+        self.assertTrue(log[0].startswith("⚙ executer") and "ping" in log[0])
+        self.assertIn("Code de sortie 0.", log[1])
         for i in range(12):
-            emettre({"type": "info", "texte": "ligne %d" % i})
+            emit({"type": "info", "texte": "ligne %d" % i})
         self.assertEqual(len(mission.find(m["id"])["journal"]), mission.MAX_LOG, "les dernières actions seulement")
         self.assertIn("journal", mission.summary(mission.find(m["id"])), "la page le reçoit")
-        emettre({"type": "approbation", "titre": "x"})  # un évènement qu'on ne suit pas ne casse rien
+        emit({"type": "approbation", "titre": "x"})  # an event we do not follow breaks nothing
 
-    def test_la_consigne_demande_un_point_d_avancement_a_chaque_tour(self):
-        m = self.creer()
+    def test_the_instruction_asks_for_a_progress_point_on_every_turn(self):
+        m = self.create_mission()
         self.assertIn("point d'avancement", mission.turn_prompt(m))
         self.assertIn("point d'avancement", mission.turn_prompt(dict(m, tours=2)))
 
-    def test_le_modele_recoit_les_outils_de_mission_et_la_consigne_seulement_pendant_une_mission(self):
-        self.creer()
+    def test_the_model_gets_the_mission_tools_and_the_instruction_only_during_a_mission(self):
+        self.create_mission()
         mission.one_step()
-        outils = {t["function"]["name"] for t in RECUES[0]["tools"]}
-        self.assertTrue({"mission_terminer", "mission_bloquee", "suivi", "executer"} <= outils)
-        self.assertIn("MISSION LONGUE", RECUES[0]["messages"][0]["content"])
+        tools = {t["function"]["name"] for t in RECEIVED[0]["tools"]}
+        self.assertTrue({"mission_terminer", "mission_bloquee", "suivi", "executer"} <= tools)
+        self.assertIn("MISSION LONGUE", RECEIVED[0]["messages"][0]["content"])
         from lutin import agent
 
         self.assertNotIn("mission_terminer", {t["function"]["name"] for t in agent.mode_tools(_m.settings())})
 
-    def test_sans_autonomie_rien_n_est_ecrit(self):
-        m = self.creer(autonome=False)
+    def test_without_autonomy_nothing_is_written(self):
+        m = self.create_mission(autonome=False)
         mission.one_step()
-        self.assertFalse((self.dossier / "jeu.txt").exists())
+        self.assertFalse((self.folder / "jeu.txt").exists())
         self.assertEqual(mission.find(m["id"])["etat"], "en_cours")
 
-    def test_le_modele_pose_une_question_et_la_reponse_est_donnee_au_tour_suivant(self):
-        m = self.creer()
+    def test_the_model_asks_a_question_and_the_answer_is_given_on_the_next_turn(self):
+        m = self.create_mission()
         mission.one_step()
         MODE["v"] = "question"
         mission.one_step()
@@ -197,12 +198,12 @@ class Mission(unittest.TestCase):
         self.assertEqual(mission.find(m["id"])["etat"], "en_cours")
         MODE["v"] = "normal"
         mission.one_step()
-        dernier = RECUES[-1]["messages"]
-        self.assertTrue(any("Godot" in (x.get("content") or "") for x in dernier if x.get("role") == "user"))
+        last = RECEIVED[-1]["messages"]
+        self.assertTrue(any("Godot" in (x.get("content") or "") for x in last if x.get("role") == "user"))
         self.assertEqual(mission.find(m["id"])["note"], "")
 
-    def test_sans_place_libre_la_mission_attend_au_lieu_de_tourner_a_vide(self):
-        self.creer()
+    def test_without_a_free_slot_the_mission_waits_instead_of_turning_empty(self):
+        self.create_mission()
         for i in range(_m.CONCURRENT_TURNS):
             _m.ACTIVE_TURNS["occupe%d" % i] = __import__("threading").Event()
         try:
@@ -214,64 +215,63 @@ class Mission(unittest.TestCase):
             _m.ACTIVE_TURNS.clear()
         self.assertTrue(mission.one_step(), "une place se libère : le tour a lieu")
 
-    def test_une_mission_dont_le_dossier_est_occupe_ne_bloque_pas_la_suivante(self):
-        premiere, seconde = self.creer(nom="A"), self.creer(nom="B")
-        vrai = _m.activate_work
-        appels = []
+    def test_a_mission_whose_folder_is_busy_does_not_block_the_next_one(self):
+        first, second = self.create_mission(nom="A"), self.create_mission(nom="B")
+        real = _m.activate_work
+        calls = []
 
-        def activer(conv, demande=""):
-            appels.append(demande)
-            if len(appels) == 1:
+        def activate(conv, demande=""):
+            calls.append(demande)
+            if len(calls) == 1:
                 raise ValueError("dossier occupé")
-            return vrai(conv, demande)
+            return real(conv, demande)
 
-        _m.activate_work = activer
+        _m.activate_work = activate
         try:
             self.assertTrue(mission.one_step(), "la seconde mission a tourné")
         finally:
-            _m.activate_work = vrai
-        self.assertEqual(mission.find(premiere["id"])["tours"], 0)
-        self.assertEqual(mission.find(seconde["id"])["tours"], 1)
+            _m.activate_work = real
+        self.assertEqual(mission.find(first["id"])["tours"], 0)
+        self.assertEqual(mission.find(second["id"])["tours"], 1)
 
-    def test_une_mission_menee_dans_une_conversation_suit_ses_options_et_le_dit_a_la_page(self):
-        """Mission liée à une conversation : elle travaille dans CETTE conversation, son autonomie suit les cases de la conversation (relues à chaque tour), elle est résumée par conversation et s'efface avec elle."""
+    def test_a_mission_linked_to_a_conversation_follows_its_options_and_tells_the_page(self):
+        """A mission linked to a conversation works in THAT conversation; its autonomy follows the conversation's ticks (reread on
+        every turn); it is summarised per conversation and removed with it."""
         c = _m.conv_new()
         _m.conv_write(c)
         m = mission.create("Jeu", "Crée un petit jeu.", "principal", 2, False, c["id"])
         self.assertTrue(m["lie"] and m["conv"] == c["id"])
         self.assertEqual(mission.find_for_conversation(c["id"])["id"], m["id"])
-        self.assertTrue(mission.one_step())  # sans cases cochées : à blanc, rien n'est écrit
-        self.assertFalse((self.dossier / "jeu.txt").exists())
+        self.assertTrue(mission.one_step())  # without ticks: blank, nothing is written
+        self.assertFalse((self.folder / "jeu.txt").exists())
         self.assertFalse(mission.find(m["id"])["autonome"])
-        _m.options_write(
-            c["id"], {"auto_ecriture": True, "auto_commandes": True}
-        )  # l'utilisateur coche les deux cases dans la conversation
+        _m.options_write(c["id"], {"auto_ecriture": True, "auto_commandes": True})  # the user ticks both boxes
         self.assertTrue(mission.one_step())
         self.assertTrue(mission.find(m["id"])["autonome"], "l'autonomie suit les cases, relues à chaque tour")
-        apres = _m.conv_read(c["id"])
+        after = _m.conv_read(c["id"])
         self.assertEqual(mission.find(m["id"])["conv"], c["id"], "toujours la même conversation")
         self.assertTrue(
-            any("Crée un petit jeu." in (x.get("content") or "") for x in apres["messages"] if x.get("role") == "user"),
+            any("Crée un petit jeu." in (x.get("content") or "") for x in after["messages"] if x.get("role") == "user"),
             "le cahier des charges est dans la conversation",
         )
         mission.forget_conversation(c["id"])
         self.assertIsNone(mission.find_for_conversation(c["id"]))
 
-    def test_arreter_la_reponse_en_cours_met_la_mission_en_pause(self):
+    def test_stopping_the_current_answer_pauses_the_mission(self):
         c = _m.conv_new()
         _m.conv_write(c)
         m = mission.create("Jeu", "Crée un petit jeu.", "principal", 2, True, c["id"])
-        vrai_tour = _m.turn
+        real_turn = _m.turn
 
-        def tour_arrete(conv, texte, emit, r, stop, *a, **k):
-            stop.set()  # l'utilisateur clique sur Arrêter pendant le tour
-            return vrai_tour(conv, texte, emit, r, stop, *a, **k)
+        def stopped_turn(conv, texte, emit, r, stop, *a, **k):
+            stop.set()  # the user clicks Stop during the turn
+            return real_turn(conv, texte, emit, r, stop, *a, **k)
 
-        _m.turn = tour_arrete
+        _m.turn = stopped_turn
         try:
             mission.one_step()
         finally:
-            _m.turn = vrai_tour
+            _m.turn = real_turn
         x = mission.find(m["id"])
         self.assertEqual(x["etat"], "pause")
         self.assertIn("Arrêtée par toi", x["message"])
@@ -279,35 +279,35 @@ class Mission(unittest.TestCase):
         mission.action("reprendre", {"id": m["id"]})
         self.assertEqual(mission.find(m["id"])["etat"], "en_cours")
 
-    def test_le_proprietaire_est_prevenu_par_telegram_quand_la_mission_finit_ou_se_bloque(self):
+    def test_the_owner_is_warned_by_telegram_when_the_mission_ends_or_blocks(self):
         from lutin import addons, addons_telegram
 
-        envoyes = []
-        vrai_actif, vrai_prevenir = addons.actif, addons_telegram.notify_owners
+        sent = []
+        real_active, real_notify = addons.actif, addons_telegram.notify_owners
         addons.actif = lambda ident: ident == "telegram"
-        addons_telegram.notify_owners = lambda texte: envoyes.append(texte)
+        addons_telegram.notify_owners = lambda texte: sent.append(texte)
         try:
-            self.creer()
+            self.create_mission()
             mission.one_step()
-            mission.one_step()  # le modèle déclare la fin
-            self.assertEqual(len(envoyes), 1)
-            self.assertIn("Jeu", envoyes[0])
-            self.assertIn("terminée", envoyes[0])
+            mission.one_step()  # the model declares the end
+            self.assertEqual(len(sent), 1)
+            self.assertIn("Jeu", sent[0])
+            self.assertIn("terminée", sent[0])
             MODE["v"] = "question"
-            m2 = self.creer(nom="Autre")
+            m2 = self.create_mission(nom="Autre")
             mission.one_step()
             mission.one_step()
             self.assertEqual(mission.find(m2["id"])["etat"], "bloquee")
-            self.assertTrue(any("a besoin de toi" in x for x in envoyes[1:]))
-            addons.actif = lambda ident: False  # Telegram n'est pas activé : aucune notification, aucune erreur
-            avant = len(envoyes)
+            self.assertTrue(any("a besoin de toi" in x for x in sent[1:]))
+            addons.actif = lambda ident: False  # Telegram is not enabled: no notification, no error
+            before = len(sent)
             mission.report(m2["id"], "terminee", "fini")
-            self.assertEqual(len(envoyes), avant)
+            self.assertEqual(len(sent), before)
         finally:
-            addons.actif, addons_telegram.notify_owners = vrai_actif, vrai_prevenir
+            addons.actif, addons_telegram.notify_owners = real_active, real_notify
 
-    def test_pause_reprise_arret(self):
-        m = self.creer()
+    def test_pause_resume_stop(self):
+        m = self.create_mission()
         mission.action("pause", {"id": m["id"]})
         self.assertFalse(mission.one_step())
         mission.action("reprendre", {"id": m["id"]})
@@ -315,40 +315,40 @@ class Mission(unittest.TestCase):
         mission.action("arreter", {"id": m["id"]})
         self.assertEqual(mission.find(m["id"])["etat"], "terminee")
 
-    def test_trois_reponses_sans_aucune_action_demandent_de_l_aide(self):
+    def test_three_answers_without_any_action_ask_for_help(self):
         MODE["v"] = "muet"
-        m = self.creer()
+        m = self.create_mission()
         for _ in range(mission.MAX_IDLE_TURNS):
             mission.one_step()
         x = mission.find(m["id"])
         self.assertEqual(x["etat"], "bloquee")
         self.assertIn("n'avance plus", x["question"])
 
-    def test_la_duree_maximale_arrete_la_mission(self):
-        m = self.creer()
+    def test_the_maximum_duration_stops_the_mission(self):
+        m = self.create_mission()
         mission.modify(m["id"], debut=0)
         mission.one_step()
         self.assertEqual(mission.find(m["id"])["etat"], "terminee")
 
-    def test_les_champs_sont_verifies(self):
+    def test_the_fields_are_checked(self):
         for kw in ({"nom": ""}, {"cahier": ""}, {"cahier": "x" * (mission.MAX_NOTEBOOK + 1)}):
             with self.assertRaises(ValueError):
-                self.creer(**kw)
+                self.create_mission(**kw)
         with self.assertRaises(ValueError):
             mission.create("x", "y", "dossier-inconnu")
-        self.assertEqual(self.creer(duree_h=500)["duree_h"], mission.DURATION_MAX_H)
+        self.assertEqual(self.create_mission(duree_h=500)["duree_h"], mission.DURATION_MAX_H)
         for _ in range(mission.MAX_MISSIONS - 1):
-            self.creer()
+            self.create_mission()
         with self.assertRaises(ValueError):
-            self.creer()
+            self.create_mission()
 
-    def test_une_mission_est_reprise_apres_un_redemarrage(self):
-        m = self.creer()
+    def test_a_mission_is_resumed_after_a_restart(self):
+        m = self.create_mission()
         mission.one_step()
-        avant = mission.find(m["id"])["conv"]
-        mission.ALIVE["arrets"].clear()  # « redémarrage » : seul le fichier d'état reste
+        before = mission.find(m["id"])["conv"]
+        mission.ALIVE["arrets"].clear()  # "restart": only the state file remains
         mission.one_step()
-        self.assertEqual(mission.find(m["id"])["conv"], avant, "même conversation")
+        self.assertEqual(mission.find(m["id"])["conv"], before, "même conversation")
         self.assertEqual(mission.find(m["id"])["etat"], "terminee")
 
 

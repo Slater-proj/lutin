@@ -5,11 +5,11 @@ from lutin import low_end_mode, model_variants
 from lutin.hardware import Gpu, Profile
 
 
-def bloc(nom, tag, taille):
+def bloc(name, tag, size):
     return (
-        f'<div class="group px-4 py-3"><a href="/library/{nom}:{tag}" class="md:hidden flex flex-col space-y-[6px] group"><div class="flex items-center font-medium">'
-        f'<span class="group-hover:underline">{nom}:{tag}</span></div><div><span><span class="font-mono"> abc123</span> &nbsp;·&nbsp; {taille} &nbsp;·&nbsp; 40K context window &nbsp;·&nbsp; '
-        f'Text input</span></div></a><div class="hidden md:flex"><a href="/library/{nom}:{tag}" class="group-hover:underline">{nom}:{tag}</a></div></div>'
+        f'<div class="group px-4 py-3"><a href="/library/{name}:{tag}" class="md:hidden flex flex-col space-y-[6px] group"><div class="flex items-center font-medium">'
+        f'<span class="group-hover:underline">{name}:{tag}</span></div><div><span><span class="font-mono"> abc123</span> &nbsp;·&nbsp; {size} &nbsp;·&nbsp; 40K context window &nbsp;·&nbsp; '
+        f'Text input</span></div></a><div class="hidden md:flex"><a href="/library/{name}:{tag}" class="group-hover:underline">{name}:{tag}</a></div></div>'
     )
 
 
@@ -29,8 +29,8 @@ PAGE = "".join(
 )
 
 
-class Lecture(unittest.TestCase):
-    def test_variantes_d_un_modele(self):
+class Reading(unittest.TestCase):
+    def test_variants_of_a_model(self):
         r = model_variants.parse(PAGE, "qwen3", "8b")
         self.assertEqual(r["defaut"], {"id": "qwen3:8b", "go": 5.2})
         self.assertEqual(
@@ -40,35 +40,35 @@ class Lecture(unittest.TestCase):
         )
         self.assertEqual(r["variantes"][1]["id"], "qwen3:8b-q8_0")
 
-    def test_la_variante_par_defaut_tolere_un_petit_ecart_d_arrondi(self):
+    def test_the_default_variant_tolerates_a_small_rounding_gap(self):
         r = model_variants.parse(PAGE, "qwen3", "4b")
         self.assertTrue(
             next(v for v in r["variantes"] if v["precision"] == "q4_K_M")["defaut"], "2,5 contre 2,6 Go : c'est la même"
         )
         self.assertFalse(next(v for v in r["variantes"] if v["precision"] == "q8_0")["defaut"])
 
-    def test_page_meconnaissable_ou_sans_variantes(self):
+    def test_unrecognisable_page_or_without_variants(self):
         self.assertEqual(model_variants.parse("<html>rien</html>", "qwen3", "8b"), {"defaut": None, "variantes": []})
         self.assertEqual(model_variants.parse(None, "qwen3", "8b"), {"defaut": None, "variantes": []})
 
-    def test_megaoctets(self):
+    def test_megabytes(self):
         r = model_variants.parse(PAGE, "qwen3", "0.6b")
         self.assertEqual(r["variantes"][0]["go"], 0.64)
 
-    def test_lister_utilise_le_cache_et_refuse_les_noms_sans_taille_ou_deja_precis(self):
+    def test_listing_uses_the_cache_and_refuses_names_without_size_or_already_precise(self):
         model_variants.CACHE.clear()
-        appels = []
+        calls = []
 
         def http(url):
-            appels.append(url)
+            calls.append(url)
             return 200, {}, PAGE.encode("utf-8")
 
         self.assertEqual(len(model_variants.list_variants("qwen3:8b", http=http)["variantes"]), 3)
         model_variants.list_variants("qwen3:4b", http=http)
-        self.assertEqual(appels, ["https://ollama.com/library/qwen3/tags"], "une seule lecture par modèle")
-        for mauvais in ("qwen3", "qwen3:8b-q8_0", "huihui_ai/qwen3-abliterated:4b-q8_0", "", "qwen3:8b:q8", "a/b/c:8b"):
-            with self.assertRaises(ValueError, msg=mauvais):
-                model_variants.list_variants(mauvais, http=http)
+        self.assertEqual(calls, ["https://ollama.com/library/qwen3/tags"], "une seule lecture par modèle")
+        for bad in ("qwen3", "qwen3:8b-q8_0", "huihui_ai/qwen3-abliterated:4b-q8_0", "", "qwen3:8b:q8", "a/b/c:8b"):
+            with self.assertRaises(ValueError, msg=bad):
+                model_variants.list_variants(bad, http=http)
         model_variants.CACHE.clear()
         with self.assertRaises(OSError):
             model_variants.list_variants("qwen3:8b", http=lambda u: (500, {}, b""))
@@ -76,7 +76,7 @@ class Lecture(unittest.TestCase):
             model_variants.list_variants("zzz:8b", http=lambda u: (200, {}, PAGE.encode("utf-8")))
         model_variants.CACHE.clear()
 
-    def test_modeles_sans_filtre_d_un_auteur_ont_aussi_leurs_variantes(self):
+    def test_models_without_an_author_filter_also_have_their_variants(self):
         page = (
             bloc("huihui_ai/qwen3-abliterated", "4b", "2.5GB")
             + bloc("huihui_ai/qwen3-abliterated", "4b-q8_0", "4.3GB")
@@ -89,37 +89,37 @@ class Lecture(unittest.TestCase):
             [("q8_0", "huihui_ai/qwen3-abliterated:4b-q8_0")],
             "la variante « v2 » n'est pas une précision",
         )
-        adresses = []
+        addresses = []
         model_variants.CACHE.clear()
         model_variants.list_variants(
-            "huihui_ai/qwen3-abliterated:4b", http=lambda u: (adresses.append(u), (200, {}, page.encode("utf-8")))[1]
+            "huihui_ai/qwen3-abliterated:4b", http=lambda u: (addresses.append(u), (200, {}, page.encode("utf-8")))[1]
         )
-        self.assertEqual(adresses, ["https://ollama.com/huihui_ai/qwen3-abliterated/tags"])
+        self.assertEqual(addresses, ["https://ollama.com/huihui_ai/qwen3-abliterated/tags"])
         model_variants.CACHE.clear()
 
-    def test_chaque_precision_a_son_explication(self):
+    def test_each_precision_has_its_explanation(self):
         for p in ("q4_K_M", "q5_K_M", "q6_K", "q8_0", "fp16", "q3_K_S"):
             self.assertTrue(model_variants.describe(p).endswith("."), p)
         self.assertNotEqual(model_variants.describe("q4_K_M"), model_variants.describe("q8_0"))
 
 
 CPU = Profile(systeme="linux", ram_go=32.0, ram_libre_go=13.0, gpus=[])
-GROS = Profile(systeme="linux", ram_go=64.0, ram_libre_go=40.0, gpus=[Gpu("RTX", "nvidia", 24)])
+BIG = Profile(systeme="linux", ram_go=64.0, ram_libre_go=40.0, gpus=[Gpu("RTX", "nvidia", 24)])
 
 
-class ConseilMachine(unittest.TestCase):
-    def test_machine_sans_carte_graphique(self):
-        c = low_end_mode.advice(CPU, {"num_ctx": 24576, "reflexion": True})
-        self.assertEqual({x["cle"]: x["conseille"] for x in c}, {"num_ctx": 12288, "reflexion": False})
+class MachineAdvice(unittest.TestCase):
+    def test_machine_without_graphics_card(self):
+        advice = low_end_mode.advice(CPU, {"num_ctx": 24576, "reflexion": True})
+        self.assertEqual({x["cle"]: x["conseille"] for x in advice}, {"num_ctx": 12288, "reflexion": False})
         self.assertEqual(
             low_end_mode.apply(CPU, {"num_ctx": 24576, "reflexion": True}), {"num_ctx": 12288, "reflexion": False}
         )
 
-    def test_rien_a_conseiller_quand_les_reglages_conviennent_ou_que_la_machine_est_grosse(self):
+    def test_nothing_to_advise_when_settings_suit_or_the_machine_is_big(self):
         self.assertEqual(low_end_mode.advice(CPU, {"num_ctx": 8192, "reflexion": False}), [])
-        self.assertEqual(low_end_mode.advice(GROS, {"num_ctx": 24576, "reflexion": True}), [])
+        self.assertEqual(low_end_mode.advice(BIG, {"num_ctx": 24576, "reflexion": True}), [])
         self.assertEqual(low_end_mode.advice(None, {"num_ctx": 24576}), [])
-        self.assertEqual(low_end_mode.apply(GROS, {"num_ctx": 24576}), {})
+        self.assertEqual(low_end_mode.apply(BIG, {"num_ctx": 24576}), {})
         self.assertEqual(
             [x["cle"] for x in low_end_mode.advice(CPU, {"num_ctx": 8192, "reflexion": True})],
             ["reflexion"],

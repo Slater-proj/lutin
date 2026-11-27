@@ -1,21 +1,22 @@
-"""Modèles compatibles avec le moteur choisi : la liste ne propose jamais un modèle que le moteur ne peut pas faire tourner ; rôles propres à chaque moteur ; banc indépendant d'Ollama."""
+"""Models compatible with the chosen engine: the list never offers a model the engine cannot run; roles specific to each engine;
+the bench independent of Ollama."""
 
 import unittest
 
 import context  # noqa: F401
-from lutin import core as _m  # noqa: F401  (avant les autres : import circulaire sinon)
+from lutin import core as _m  # noqa: F401  (before the others: otherwise a circular import)
 from lutin import bench, model_compat, engines
 
 
-class FauxMoteur:
-    def __init__(self, ident, nom, grille, genre="ollama"):
-        self.id, self.nom, self._grille, self._genre = ident, nom, grille, genre
+class FakeEngine:
+    def __init__(self, ident, nom, grid, kind="ollama"):
+        self.id, self.nom, self._grid, self._kind = ident, nom, grid, kind
 
     def grille(self):
-        return self._grille
+        return self._grid
 
     def telechargeable(self):
-        return {"genre": self._genre, "possible": True, "raison": ""}
+        return {"genre": self._kind, "possible": True, "raison": ""}
 
 
 TOUT = dict.fromkeys(("outils", "reflexion", "vision"), ("natif", ""))
@@ -47,62 +48,62 @@ CATALOGUE = {
 }
 
 
-class Compatibilite(unittest.TestCase):
-    def test_ollama_accepte_tout_le_catalogue(self):
-        mo = FauxMoteur("ollama", "Ollama", TOUT)
+class Compatibility(unittest.TestCase):
+    def test_ollama_accepts_the_whole_catalogue(self):
+        engine = FakeEngine("ollama", "Ollama", TOUT)
         for m in CATALOGUE["modeles"]:
-            self.assertTrue(model_compat.evaluate(m, mo)["compatible"])
+            self.assertTrue(model_compat.evaluate(m, engine)["compatible"])
 
-    def test_une_capacite_non_supportee_exclut_le_modele_avec_la_raison(self):
-        grille = dict(TOUT, vision=("non", "pas d'images ici"))
-        mo = FauxMoteur("x", "Moteur X", grille)
-        r = model_compat.evaluate(CATALOGUE["modeles"][1], mo)
+    def test_an_unsupported_capability_excludes_the_model_with_the_reason(self):
+        grid = dict(TOUT, vision=("non", "pas d'images ici"))
+        engine = FakeEngine("x", "Moteur X", grid)
+        r = model_compat.evaluate(CATALOGUE["modeles"][1], engine)
         self.assertFalse(r["compatible"])
         self.assertIn("vision", r["raisons"][0])
         self.assertIn("pas d'images ici", r["raisons"][0])
-        self.assertTrue(model_compat.evaluate(CATALOGUE["modeles"][0], mo)["compatible"])
+        self.assertTrue(model_compat.evaluate(CATALOGUE["modeles"][0], engine)["compatible"])
 
-    def test_une_capacite_non_testee_est_un_avertissement_pas_un_refus(self):
-        mo = FauxMoteur("x", "Moteur X", dict(TOUT, vision=("non_teste", "")))
-        r = model_compat.evaluate(CATALOGUE["modeles"][1], mo)
+    def test_an_untested_capability_is_a_warning_not_a_refusal(self):
+        engine = FakeEngine("x", "Moteur X", dict(TOUT, vision=("non_teste", "")))
+        r = model_compat.evaluate(CATALOGUE["modeles"][1], engine)
         self.assertTrue(r["compatible"])
         self.assertTrue(r["avertissements"])
 
-    def test_un_serveur_externe_ne_propose_que_ses_modeles(self):
-        mo = FauxMoteur("openai", "Serveur", TOUT, genre="aucun")
-        self.assertFalse(model_compat.evaluate(CATALOGUE["modeles"][0], mo)["compatible"])
-        self.assertTrue(model_compat.evaluate(CATALOGUE["modeles"][0], mo, installes=["a:8b"])["compatible"])
+    def test_an_external_server_only_offers_its_own_models(self):
+        engine = FakeEngine("openai", "Serveur", TOUT, kind="aucun")
+        self.assertFalse(model_compat.evaluate(CATALOGUE["modeles"][0], engine)["compatible"])
+        self.assertTrue(model_compat.evaluate(CATALOGUE["modeles"][0], engine, installes=["a:8b"])["compatible"])
 
-    def test_quantification_et_memoire(self):
+    def test_quantisation_and_memory(self):
         self.assertEqual(model_compat.quantization("qwen3:8b-q8_0"), "Q8_0")
         self.assertEqual(model_compat.quantization("qwen3:8b-q4_K_M"), "Q4_K_M")
         self.assertEqual(model_compat.quantization("qwen3:8b"), "par défaut")
-        r = model_compat.evaluate(CATALOGUE["modeles"][0], FauxMoteur("ollama", "Ollama", TOUT))
+        r = model_compat.evaluate(CATALOGUE["modeles"][0], FakeEngine("ollama", "Ollama", TOUT))
         self.assertEqual(r["format"], "GGUF")
         self.assertGreater(r["memoire_go"], 5.0)
 
-    def test_le_catalogue_filtre_ne_garde_que_le_compatible(self):
-        mo = FauxMoteur("x", "Moteur X", dict(TOUT, vision=("non", "")))
-        f = model_compat.filter_models(CATALOGUE, mo)
+    def test_the_filtered_catalogue_keeps_only_the_compatible(self):
+        engine = FakeEngine("x", "Moteur X", dict(TOUT, vision=("non", "")))
+        f = model_compat.filter_models(CATALOGUE, engine)
         self.assertEqual([m["id"] for m in f["modeles"]], ["a:8b"])
 
-    def test_les_vrais_moteurs_ont_une_grille_utilisable(self):
-        """Le catalogue livré, filtré par chaque vrai moteur, garde au moins un modèle à outils (sinon Lutin n'aurait rien à proposer)."""
+    def test_the_real_engines_have_a_usable_grid(self):
+        """The shipped catalogue, filtered by each real engine, keeps at least one model with tools (otherwise Lutin would have nothing to offer)."""
         for ident in ("ollama", "llamacpp"):
-            mo = engines.ENGINES[ident]
-            f = model_compat.filter_models(_m._CATALOGUE, mo)
+            engine = engines.ENGINES[ident]
+            f = model_compat.filter_models(_m._CATALOGUE, engine)
             self.assertTrue(any("outils" in m["capacites"] for m in f["modeles"]), ident)
 
 
 class Installation(unittest.TestCase):
-    def test_un_modele_incompatible_n_est_jamais_installe(self):
+    def test_an_incompatible_model_is_never_installed(self):
         from unittest import mock
         from lutin import agent
 
         vision = next(m for m in _m._CATALOGUE["modeles"] if "vision" in m["capacites"])
-        mo = FauxMoteur("ollama", "Moteur X", dict(TOUT, vision=("non", "pas d'images")))
+        engine = FakeEngine("ollama", "Moteur X", dict(TOUT, vision=("non", "pas d'images")))
         with (
-            mock.patch.object(agent, "current_engine", lambda *a, **k: mo),
+            mock.patch.object(agent, "current_engine", lambda *a, **k: engine),
             mock.patch.object(agent, "engine_state", lambda: {"installes": []}),
             self.assertRaises(ValueError) as e,
         ):
@@ -111,16 +112,16 @@ class Installation(unittest.TestCase):
         self.assertNotIn(vision["id"], agent.PULLS, "aucun téléchargement n'a commencé")
 
 
-class BancIndependant(unittest.TestCase):
-    def test_le_banc_parle_au_moteur_choisi(self):
-        class Moteur:
+class IndependentBench(unittest.TestCase):
+    def test_the_bench_talks_to_the_chosen_engine(self):
+        class Engine:
             id = "llamacpp"
 
             def __init__(self):
-                self.appels = []
+                self.calls = []
 
             def chat(self, corps, delai=60):
-                self.appels.append(corps)
+                self.calls.append(corps)
                 return {
                     "message": {"content": "Bonjour"},
                     "eval_count": 100,
@@ -129,19 +130,19 @@ class BancIndependant(unittest.TestCase):
                     "prompt_eval_duration": 1_000_000_000,
                 }
 
-        mo = Moteur()
-        banc = bench.Bench(bench.EngineAdapter(mo), "m", 4096)
-        v = banc.vitesse()
+        engine = Engine()
+        bench_run = bench.Bench(bench.EngineAdapter(engine), "m", 4096)
+        v = bench_run.vitesse()
         self.assertEqual(v["tok_s"], 50.0)
-        self.assertEqual(mo.appels[0]["model"], "m")
+        self.assertEqual(engine.calls[0]["model"], "m")
 
-    def test_une_panne_du_moteur_devient_une_erreur_du_banc(self):
-        class Panne:
+    def test_an_engine_failure_becomes_a_bench_error(self):
+        class Failure:
             def chat(self, corps, delai=60):
                 raise ValueError("le serveur ne répond pas")
 
         with self.assertRaises(bench.OllamaError):
-            bench.Bench(bench.EngineAdapter(Panne()), "m").vitesse()
+            bench.Bench(bench.EngineAdapter(Failure()), "m").vitesse()
 
 
 if __name__ == "__main__":

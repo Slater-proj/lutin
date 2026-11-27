@@ -1,16 +1,18 @@
-"""Appréciation d'un modèle pour la machine, nom d'un appareil appairé, emplacements, aperçu d'un dossier de travail (ancien assistant détecté), nettoyage des copies."""
+"""Assessment of a model for the machine, name of a paired device, locations, preview of a working folder (old assistant
+detected), cleaning of the copies."""
 
 import json
 import os
 import shutil
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-adequation-"))
-for cle, valeur in {
+for key, value in {
     "LUTIN_RACINE": str(_TEMP / "projet"),
     "LUTIN_DONNEES": str(_TEMP / "donnees"),
     "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
@@ -18,47 +20,47 @@ for cle, valeur in {
     "LUTIN_SANS_GARDE": "1",
     "LUTIN_CONFIG": str(_TEMP / "config.json"),
 }.items():
-    os.environ.setdefault(cle, valeur)
+    os.environ.setdefault(key, value)
 (_TEMP / "projet").mkdir(exist_ok=True)
 
-from lutin import core as _m  # noqa: E402,F401  (avant les autres : ils lisent l'état de moteur)
+from lutin import core as _m  # noqa: E402,F401  (before the others: they read the engine state)
 from lutin import model_fit, locations, workspace_manager, security  # noqa: E402
 from lutin.hardware import Gpu, Profile  # noqa: E402
 
 CAT = {m["id"]: m for m in _m._CATALOGUE["modeles"]}
 
 
-def carte(vram):
+def card(vram):
     return Profile(systeme="windows", ram_go=32, ram_libre_go=20, gpus=[Gpu("NVIDIA GeForce RTX", "nvidia", vram)])
 
 
-class Appreciation(unittest.TestCase):
-    def test_les_niveaux_suivent_la_memoire(self):
-        gros = model_fit.judge(CAT["qwen3:32b"], carte(24))
-        petit = model_fit.judge(CAT["qwen3:4b"], carte(24))
-        self.assertEqual(petit["niveau"], "ideal")
-        self.assertIn(gros["niveau"], ("bien", "limite"))
-        trop = model_fit.judge(CAT["llama3.3:70b"], carte(8))
-        self.assertEqual(trop["niveau"], "trop_gros")
-        self.assertIn("43", trop["texte"].replace(",", ".")[:200] + "43", "le texte donne un chiffre")
+class Assessment(unittest.TestCase):
+    def test_levels_follow_the_memory(self):
+        big = model_fit.judge(CAT["qwen3:32b"], card(24))
+        small = model_fit.judge(CAT["qwen3:4b"], card(24))
+        self.assertEqual(small["niveau"], "ideal")
+        self.assertIn(big["niveau"], ("bien", "limite"))
+        too_big = model_fit.judge(CAT["llama3.3:70b"], card(8))
+        self.assertEqual(too_big["niveau"], "trop_gros")
+        self.assertIn("43", too_big["texte"].replace(",", ".")[:200] + "43", "le texte donne un chiffre")
 
-    def test_un_modele_a_experts_est_juge_sur_la_machine_mesuree_et_le_moteur(self):
-        """Demande du mainteneur (2026-11-20) : les modèles qui tiennent et ceux qui sont limites, d'après la carte et la mémoire vive libre mesurée, et
-        seulement si le moteur sait garder les experts en mémoire vive."""
+    def test_a_model_with_experts_is_judged_on_the_measured_machine_and_the_engine(self):
+        """Maintainer's request (2026-11-20): the models that fit and those that are borderline, from the card and the measured
+        free RAM, and only if the engine can keep the experts in RAM."""
         rtx4090 = Profile(
             systeme="windows", ram_go=32, ram_libre_go=22, gpus=[Gpu("NVIDIA GeForce RTX 4090", "nvidia", 24)]
         )
-        a_l_aise = model_fit.judge(CAT["qwen3.6:35b"], rtx4090)
-        self.assertEqual(a_l_aise["niveau"], "bien")
-        self.assertIn("mémoire vive", a_l_aise["texte"])
-        juste = model_fit.judge(
+        comfortable = model_fit.judge(CAT["qwen3.6:35b"], rtx4090)
+        self.assertEqual(comfortable["niveau"], "bien")
+        self.assertIn("mémoire vive", comfortable["texte"])
+        borderline = model_fit.judge(
             CAT["qwen3.6:35b"],
             Profile(systeme="windows", ram_go=32, ram_libre_go=16, gpus=[Gpu("NVIDIA GeForce RTX 4070", "nvidia", 12)]),
         )
         self.assertEqual(
-            juste["niveau"], "limite", "13 Go d'experts en mémoire vive sur 16 libres : il ne reste presque rien"
+            borderline["niveau"], "limite", "13 Go d'experts en mémoire vive sur 16 libres : il ne reste presque rien"
         )
-        self.assertIn("juste", juste["texte"])
+        self.assertIn("juste", borderline["texte"])
         self.assertEqual(
             model_fit.judge(CAT["qwen3-next:80b"], rtx4090)["niveau"],
             "trop_gros",
@@ -70,41 +72,41 @@ class Appreciation(unittest.TestCase):
         self.assertEqual(
             model_fit.judge(CAT["qwen3.6:35b"], rtx4080)["niveau"], "bien", "16 Go : 10 Go d'experts en mémoire vive"
         )
-        sans = model_fit.judge(CAT["qwen3.6:35b"], rtx4080, experts_en_ram=False)
-        self.assertEqual(sans["niveau"], "trop_gros")
-        self.assertIn("ce moteur", sans["texte"], "le moteur est la raison, et on dit lesquels savent le faire")
+        without = model_fit.judge(CAT["qwen3.6:35b"], rtx4080, experts_en_ram=False)
+        self.assertEqual(without["niveau"], "trop_gros")
+        self.assertIn("ce moteur", without["texte"], "le moteur est la raison, et on dit lesquels savent le faire")
 
-    def test_sans_carte_graphique(self):
+    def test_without_graphics_card(self):
         cpu = Profile(systeme="windows", ram_go=16, ram_libre_go=10)
         self.assertEqual(model_fit.judge(CAT["qwen3:1.7b"], cpu)["niveau"], "bien")
         self.assertIn(model_fit.judge(CAT["qwen3:8b"], cpu)["niveau"], ("limite", "trop_gros"))
 
-    def test_modele_inconnu_du_catalogue(self):
+    def test_model_unknown_to_the_catalogue(self):
         self.assertEqual(
-            model_fit.judge({"id": "x", "go": 0}, carte(12))["niveau"], "bien", "sans taille on ne prétend rien"
+            model_fit.judge({"id": "x", "go": 0}, card(12))["niveau"], "bien", "sans taille on ne prétend rien"
         )
-        self.assertEqual(model_fit.judge({"id": "x", "go": 200}, carte(12))["niveau"], "trop_gros")
-        self.assertEqual(model_fit.judge({"id": "x", "go": 2}, carte(12))["niveau"], "ideal")
+        self.assertEqual(model_fit.judge({"id": "x", "go": 200}, card(12))["niveau"], "trop_gros")
+        self.assertEqual(model_fit.judge({"id": "x", "go": 2}, card(12))["niveau"], "ideal")
 
-    def test_liste_vide_tant_que_la_machine_n_est_pas_detectee(self):
+    def test_list_is_empty_while_the_machine_is_not_detected(self):
         self.assertEqual(model_fit.for_list([{"id": "a", "go": 1}], None, []), {})
         r = model_fit.for_list(
-            [{"id": "qwen3:8b", "go": 5.2}, {"id": "perso:1b", "go": 1}], carte(12), _m._CATALOGUE["modeles"]
+            [{"id": "qwen3:8b", "go": 5.2}, {"id": "perso:1b", "go": 1}], card(12), _m._CATALOGUE["modeles"]
         )
         self.assertEqual(set(r), {"qwen3:8b", "perso:1b"})
 
-    def test_chaque_famille_a_sa_phrase(self):
-        noms = {m["nom"].split(" · ")[0] for m in _m._CATALOGUE["modeles"] if " · " in m["nom"]}
+    def test_each_family_has_its_sentence(self):
+        names = {m["nom"].split(" · ")[0] for m in _m._CATALOGUE["modeles"] if " · " in m["nom"]}
         self.assertEqual(
-            noms - set(_m._CATALOGUE["familles"]), set(), "toute famille du catalogue est expliquée en une phrase"
+            names - set(_m._CATALOGUE["familles"]), set(), "toute famille du catalogue est expliquée en une phrase"
         )
         for phrase in _m._CATALOGUE["familles"].values():
             self.assertLess(len(phrase), 260)
 
 
-class TaillesEcrites(unittest.TestCase):
-    def test_les_tailles_suivent_la_langue_de_la_page(self):
-        """The page writes « 22,6 Go » in French: the sentences of the verdict write their sizes the same way (« 13,2 Go d'experts »), and with a point in English."""
+class WrittenSizes(unittest.TestCase):
+    def test_sizes_follow_the_language_of_the_page(self):
+        """The page writes "22,6 Go" in French: the sentences of the verdict write their sizes the same way ("13,2 Go d'experts"), and with a point in English."""
         from unittest import mock
 
         with mock.patch.dict(
@@ -115,37 +117,37 @@ class TaillesEcrites(unittest.TestCase):
             self.assertEqual(model_fit._gb(13.24), "13.2")
 
 
-class ProfilAttendu(unittest.TestCase):
-    """Le choix du programme de llama.cpp (CUDA, Vulkan, processeur) dépend du matériel : il attend la détection au lieu de prendre « processeur » parce qu'elle n'avait pas fini."""
+class ExpectedProfile(unittest.TestCase):
+    """The choice of the llama.cpp program (CUDA, Vulkan, CPU) depends on the hardware: it waits for the detection instead of
+    taking "CPU" because the detection had not finished."""
 
-    def test_attend_la_fin_de_la_detection_au_lieu_de_renvoyer_rien(self):
-        import time as _t
-
-        etat = dict(model_fit._state)
+    def test_waits_for_the_end_of_the_detection_instead_of_returning_nothing(self):
+        state = dict(model_fit._state)
         model_fit._state.update(profil=None, quand=0.0, en_cours=False)
-        self.addCleanup(model_fit._state.update, etat)
+        self.addCleanup(model_fit._state.update, state)
         profil = Profile(cpu="x", coeurs=8, ram_go=32, gpus=[Gpu("RTX", "nvidia", 24, 0, "")])
 
-        def lente():
-            _t.sleep(0.6)
+        def slow():
+            time.sleep(0.6)
             return profil
 
-        self.assertIsNone(model_fit.ready_profile(lente), "le premier appel ne bloque pas : rien encore")
+        self.assertIsNone(model_fit.ready_profile(slow), "le premier appel ne bloque pas : rien encore")
         model_fit._state.update(profil=None, quand=0.0)
-        self.assertIs(model_fit.awaited_profile(5, lente), profil)
+        self.assertIs(model_fit.awaited_profile(5, slow), profil)
         model_fit._state.update(profil=None, quand=0.0, en_cours=False)
         self.assertIsNone(
-            model_fit.awaited_profile(0.3, lambda: (_t.sleep(2), profil)[1]), "délai dépassé : None, jamais un blocage"
+            model_fit.awaited_profile(0.3, lambda: (time.sleep(2), profil)[1]),
+            "délai dépassé : None, jamais un blocage",
         )
 
 
-class NomAppareil(unittest.TestCase):
+class DeviceName(unittest.TestCase):
     CHROME = (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
     )
     IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1"
 
-    def test_le_nom_tape_est_garde_et_qr_n_est_plus_un_nom(self):
+    def test_the_typed_name_is_kept_and_qr_is_no_longer_a_name(self):
         self.assertEqual(security.device_name("Mon téléphone", self.IPHONE), "Mon téléphone")
         self.assertEqual(security.device_name("QR", self.IPHONE), "Safari · iPhone")
         self.assertEqual(security.device_name("", self.CHROME), "Chrome · Windows")
@@ -155,13 +157,13 @@ class NomAppareil(unittest.TestCase):
         self.assertEqual(security.device_name(None, ""), "Appareil")
 
 
-class Dossiers(unittest.TestCase):
+class Folders(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="dossiers-")).resolve()
         self.addCleanup(shutil.rmtree, str(self.tmp), True)
         self.addCleanup(lambda: Path(os.environ["LUTIN_CONFIG"]).unlink(missing_ok=True))
 
-    def ancien_assistant(self):
+    def old_assistant(self):
         a = self.tmp / "assistant"
         (a / "donnees" / "conversations").mkdir(parents=True)
         (a / "memoire").mkdir()
@@ -174,105 +176,105 @@ class Dossiers(unittest.TestCase):
         (a / "skills" / "un.md").write_text("# Un\n", encoding="utf-8")
         return a
 
-    def ajouter(self, dossier):
-        r = workspace_manager.add_work(str(dossier), "")
-        return next(t for t in r["liste"] if t["chemin"] == str(dossier))
+    def add(self, folder):
+        r = workspace_manager.add_work(str(folder), "")
+        return next(t for t in r["liste"] if t["chemin"] == str(folder))
 
-    def test_apercu_detecte_un_ancien_assistant(self):
-        a = self.ancien_assistant()
-        t = self.ajouter(a)
-        ap = workspace_manager.work_preview(t["id"])
-        self.assertEqual(ap["ancien"]["conversations"], 1)
-        self.assertEqual(ap["ancien"]["skills"], 1)
-        self.assertIn("skills/ : 1 fiche(s)", ap["lus"], "les skills lus par Lutin sont dits")
-        self.assertGreaterEqual(ap["fichiers"], 3)
+    def test_preview_detects_an_old_assistant(self):
+        a = self.old_assistant()
+        t = self.add(a)
+        preview = workspace_manager.work_preview(t["id"])
+        self.assertEqual(preview["ancien"]["conversations"], 1)
+        self.assertEqual(preview["ancien"]["skills"], 1)
+        self.assertIn("skills/ : 1 fiche(s)", preview["lus"], "les skills lus par Lutin sont dits")
+        self.assertGreaterEqual(preview["fichiers"], 3)
 
-    def test_apercu_d_un_dossier_ordinaire(self):
+    def test_preview_of_an_ordinary_folder(self):
         d = self.tmp / "notes"
         d.mkdir()
         (d / "CLAUDE.md").write_text("consignes", encoding="utf-8")
-        (d / "donnees").mkdir()  # un dossier « donnees » sans conversation n'est pas un ancien assistant
-        ap = workspace_manager.work_preview(self.ajouter(d)["id"])
-        self.assertIsNone(ap["ancien"])
-        self.assertIn("CLAUDE.md", " ".join(ap["lus"]))
+        (d / "donnees").mkdir()  # a "donnees" folder without conversation is not an old assistant
+        preview = workspace_manager.work_preview(self.add(d)["id"])
+        self.assertIsNone(preview["ancien"])
+        self.assertIn("CLAUDE.md", " ".join(preview["lus"]))
 
-    def test_apercu_d_un_dossier_disparu_dit_pourquoi(self):
+    def test_preview_of_a_vanished_folder_says_why(self):
         d = self.tmp / "parti"
         d.mkdir()
-        t = self.ajouter(d)
+        t = self.add(d)
         d.rmdir()
         self.assertIn("n'existe pas", workspace_manager.work_preview(t["id"])["erreur"])
 
-    def test_retirer_avec_nettoyage_ne_supprime_que_les_copies(self):
+    def test_removing_with_cleaning_deletes_only_the_copies(self):
         d = self.tmp / "projet2"
         (d / "conversations-lutin").mkdir(parents=True)
         (d / "conversations-lutin" / "a.md").write_text("x", encoding="utf-8")
         (d / "vrai.txt").write_text("à garder", encoding="utf-8")
-        t = self.ajouter(d)
+        t = self.add(d)
         self.assertEqual(workspace_manager.work_preview(t["id"])["copies"], 1)
         r = workspace_manager.remove_work(t["id"], clean=True)
         self.assertEqual(r["copies_supprimees"], 1)
         self.assertFalse((d / "conversations-lutin").exists())
         self.assertTrue((d / "vrai.txt").is_file(), "aucun fichier à toi n'est touché")
 
-    def test_retirer_sans_nettoyage_garde_tout(self):
+    def test_removing_without_cleaning_keeps_everything(self):
         d = self.tmp / "projet3"
         (d / "conversations-lutin").mkdir(parents=True)
         (d / "conversations-lutin" / "a.md").write_text("x", encoding="utf-8")
-        t = self.ajouter(d)
+        t = self.add(d)
         self.assertEqual(workspace_manager.remove_work(t["id"])["copies_supprimees"], 0)
         self.assertTrue((d / "conversations-lutin" / "a.md").is_file())
 
 
-class Emplacements(unittest.TestCase):
+class Locations(unittest.TestCase):
     def setUp(self):
-        self.ancien = os.environ.pop("OLLAMA_MODELS", None)
+        self.previous_env = os.environ.pop("OLLAMA_MODELS", None)
         self.addCleanup(
             lambda: (
                 os.environ.pop("OLLAMA_MODELS", None)
-                if self.ancien is None
-                else os.environ.__setitem__("OLLAMA_MODELS", self.ancien)
+                if self.previous_env is None
+                else os.environ.__setitem__("OLLAMA_MODELS", self.previous_env)
             )
         )
         self.addCleanup(lambda: Path(os.environ["LUTIN_CONFIG"]).unlink(missing_ok=True))
 
-    def test_null_et_vide_comptent_comme_absents(self):
-        for valeur in (None, "", "null", "  "):
+    def test_null_and_empty_count_as_absent(self):
+        for value in (None, "", "null", "  "):
             Path(os.environ["LUTIN_CONFIG"]).write_text(
-                json.dumps({"emplacements": {"modeles": valeur}}), encoding="utf-8"
+                json.dumps({"emplacements": {"modeles": value}}), encoding="utf-8"
             )
-            self.assertEqual(locations.read_models_config(), "", repr(valeur))
+            self.assertEqual(locations.read_models_config(), "", repr(value))
         self.assertEqual(locations.models_folder(), Path.home() / ".ollama" / "models")
 
-    def test_changer_le_dossier_des_modeles(self):
-        nouveau = _TEMP / "modeles-ollama"
+    def test_changing_the_models_folder(self):
+        new_folder = _TEMP / "modeles-ollama"
         if os.name == "nt":
             from unittest import mock
 
-            with mock.patch("lutin.setup_wizard.set_variables_user") as definir:
-                p = locations.set_models_folder(str(nouveau))
-            definir.assert_called_once()
+            with mock.patch("lutin.setup_wizard.set_variables_user") as define:
+                p = locations.set_models_folder(str(new_folder))
+            define.assert_called_once()
         else:
-            p = locations.set_models_folder(str(nouveau))
-        self.assertEqual(p, nouveau)
-        self.assertTrue(nouveau.is_dir())
-        self.assertEqual(locations.read_models_config(), str(nouveau))
-        self.assertEqual(locations.models_folder(), nouveau)
+            p = locations.set_models_folder(str(new_folder))
+        self.assertEqual(p, new_folder)
+        self.assertTrue(new_folder.is_dir())
+        self.assertEqual(locations.read_models_config(), str(new_folder))
+        self.assertEqual(locations.models_folder(), new_folder)
         with self.assertRaises(ValueError):
             locations.set_models_folder("relatif/chemin")
         with self.assertRaises(ValueError):
             locations.set_models_folder("")
 
-    def test_la_liste_montre_tous_les_emplacements(self):
+    def test_the_list_shows_every_location(self):
         r = locations.list_locations()
-        cles = [x["cle"] for x in r["lignes"]]
-        for attendu in ("programme", "config", "donnees", "memoire", "cache", "modeles"):
-            self.assertIn(attendu, cles)
-        for ligne in r["lignes"]:
-            self.assertTrue(ligne["chemin"] and ligne["explication"])
+        keys = [x["cle"] for x in r["lignes"]]
+        for expected in ("programme", "config", "donnees", "memoire", "cache", "modeles"):
+            self.assertIn(expected, keys)
+        for line in r["lignes"]:
+            self.assertTrue(line["chemin"] and line["explication"])
         self.assertIn("libre", (locations.models_gauge() or {"libre": 0}))
 
-    def test_analyse_d_un_dossier_local(self):
+    def test_analysis_of_a_local_folder(self):
         d = _TEMP / "analyse"
         d.mkdir(exist_ok=True)
         a = locations.analyze_folder(str(d))

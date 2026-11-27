@@ -1,4 +1,4 @@
-"""Client MCP : un serveur de démonstration lancé en local apparaît, est autorisé outil par outil, et le refus est respecté."""
+"""MCP client: a demonstration server started locally appears, is authorised tool by tool, and a refusal is respected."""
 
 import json
 import os
@@ -11,13 +11,13 @@ from pathlib import Path
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-mcp-"))
-for cle, valeur in {
+for key, value in {
     "LUTIN_RACINE": str(_TEMP / "projet"),
     "LUTIN_DONNEES": str(_TEMP / "donnees"),
     "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
     "LUTIN_SANS_DEMARRAGE": "1",
 }.items():
-    os.environ.setdefault(cle, valeur)
+    os.environ.setdefault(key, value)
 (_TEMP / "projet").mkdir(exist_ok=True)
 
 from lutin import mcp, modes, change_review  # noqa: E402
@@ -27,14 +27,14 @@ SRC = str(Path(__file__).resolve().parent.parent / "src")
 NOTES = _TEMP / "notes.txt"
 
 
-def contexte(accorde=True):
-    demandes = []
+def make_context(granted=True):
+    requests = []
 
-    def accord(titre, detail, diff, auto=False):
-        demandes.append((titre, detail, auto))
-        return accorde
+    def agree(titre, detail, diff, auto=False):
+        requests.append((titre, detail, auto))
+        return granted
 
-    return {"accord": accord, "demandes": demandes, "stop": threading.Event(), "identite": "test"}
+    return {"accord": agree, "demandes": requests, "stop": threading.Event(), "identite": "test"}
 
 
 class Mcp(unittest.TestCase):
@@ -46,7 +46,7 @@ class Mcp(unittest.TestCase):
             [sys.executable, "-m", "lutin.mcp_demo"],
             env={"PYTHONPATH": SRC, "LUTIN_DEMO_FICHIER": str(NOTES)},
         )
-        cls.nombre = mcp.refresh(cls.ident)
+        cls.count = mcp.refresh(cls.ident)
 
     @classmethod
     def tearDownClass(cls):
@@ -54,13 +54,13 @@ class Mcp(unittest.TestCase):
 
     def setUp(self):
         mcp.set_value(self.ident, lecture_seule=True)
-        for o in ("heure", "additionner", "noter"):
-            mcp.set_value(self.ident, outil=o, autorise=False)
+        for tool in ("heure", "additionner", "noter"):
+            mcp.set_value(self.ident, outil=tool, autorise=False)
         NOTES.unlink(missing_ok=True)
 
-    def test_le_serveur_apparait_avec_ses_outils_mais_aucun_n_est_donne_au_modele(self):
+    def test_the_server_appears_with_its_tools_but_none_is_given_to_the_model(self):
         self.assertEqual(self.ident, "demonstration")
-        self.assertEqual(self.nombre, 3)
+        self.assertEqual(self.count, 3)
         v = mcp.view()[0]
         self.assertEqual(
             {o["nom"]: o["lecture"] for o in v["outils"]}, {"heure": True, "additionner": True, "noter": False}
@@ -73,12 +73,12 @@ class Mcp(unittest.TestCase):
         )
         self.assertEqual(v["cles_env"], ["LUTIN_DEMO_FICHIER", "PYTHONPATH"])
 
-    def test_autorisation_outil_par_outil_et_lecture_seule(self):
+    def test_authorisation_tool_by_tool_and_read_only(self):
         mcp.set_value(self.ident, outil="heure", autorise=True)
         mcp.set_value(self.ident, outil="noter", autorise=True)
-        noms = [t["function"]["name"] for t in mcp.exposed_tools()]
+        names = [t["function"]["name"] for t in mcp.exposed_tools()]
         self.assertEqual(
-            noms,
+            names,
             ["mcp__demonstration__heure"],
             "lecture seule par défaut : « noter » modifie quelque chose, il n'est pas proposé",
         )
@@ -93,45 +93,45 @@ class Mcp(unittest.TestCase):
             "le mode « recherche » ne garde que la lecture",
         )
 
-    def test_appel_en_lecture_resultat_non_fiable_et_accord_automatique_suspendu(self):
+    def test_read_call_untrusted_result_and_automatic_agreement_suspended(self):
         mcp.set_value(self.ident, outil="additionner", autorise=True)
-        ctx = contexte()
+        ctx = make_context()
         r = change_review.call_tool("mcp__demonstration__additionner", {"a": 2, "b": 3}, ctx)
         self.assertIn(mcp.MARKER, r[:80])
         self.assertIn("5.0", r)
         self.assertTrue(ctx["web_lu"], "après un appel externe, l'accord automatique est suspendu")
         self.assertEqual(ctx["demandes"], [], "une lecture ne demande pas d'accord")
 
-    def test_un_outil_non_autorise_n_est_pas_appelable(self):
+    def test_an_unauthorised_tool_cannot_be_called(self):
         with self.assertRaises(_m.ToolError):
-            change_review.call_tool("mcp__demonstration__heure", {}, contexte())
+            change_review.call_tool("mcp__demonstration__heure", {}, make_context())
 
-    def test_le_refus_est_respecte(self):
+    def test_refusal_is_respected(self):
         mcp.set_value(self.ident, lecture_seule=False)
         mcp.set_value(self.ident, outil="noter", autorise=True)
-        ctx = contexte(accorde=False)
+        ctx = make_context(granted=False)
         r = change_review.call_tool("mcp__demonstration__noter", {"texte": "ne doit pas exister"}, ctx)
         self.assertIn("Refusé", r)
         self.assertFalse(NOTES.exists(), "refusé : rien n'a été écrit par le connecteur")
         self.assertEqual(len(ctx["demandes"]), 1)
         self.assertFalse(ctx["demandes"][0][2], "jamais d'accord automatique pour un connecteur")
 
-    def test_accord_donne_action_faite_et_journalisee(self):
+    def test_agreement_given_action_done_and_logged(self):
         mcp.set_value(self.ident, lecture_seule=False)
         mcp.set_value(self.ident, outil="noter", autorise=True)
-        r = change_review.call_tool("mcp__demonstration__noter", {"texte": "bonjour"}, contexte(accorde=True))
+        r = change_review.call_tool("mcp__demonstration__noter", {"texte": "bonjour"}, make_context(granted=True))
         self.assertIn(mcp.MARKER, r[:80])
         self.assertEqual(NOTES.read_text(encoding="utf-8"), "bonjour\n")
         journal = _m.read_log(20)
         self.assertIn("mcp__demonstration__noter", json.dumps(journal, ensure_ascii=False))
 
-    def test_lecture_seule_refuse_meme_un_appel_force(self):
+    def test_read_only_refuses_even_a_forced_call(self):
         mcp.set_value(self.ident, outil="noter", autorise=True)
         with self.assertRaises(_m.ToolError):
-            change_review.call_tool("mcp__demonstration__noter", {"texte": "x"}, contexte())
+            change_review.call_tool("mcp__demonstration__noter", {"texte": "x"}, make_context())
         self.assertFalse(NOTES.exists())
 
-    def test_programme_introuvable_et_mauvaises_entrees(self):
+    def test_program_not_found_and_bad_input(self):
         ident = mcp.add("Fantôme", ["programme-qui-n-existe-pas-xyz"])
         with self.assertRaises(ValueError) as e:
             mcp.refresh(ident)
@@ -146,60 +146,60 @@ class Mcp(unittest.TestCase):
         with self.assertRaises(ValueError):
             mcp.add("Démonstration", ["a"])
 
-    def test_la_ligne_de_commande_ajoute_actualise_autorise_et_retire(self):
-        """Dans Docker la page ne peut pas modifier les connecteurs : `lutin mcp …` le fait."""
+    def test_the_command_line_adds_refreshes_authorises_and_removes(self):
+        """In Docker the page cannot change the connectors: `lutin mcp …` does it."""
         import contextlib
         import io
         from lutin import cli
 
-        ancienne = mcp.read()
-        self.addCleanup(lambda: mcp.write(ancienne))
+        previous = mcp.read()
+        self.addCleanup(lambda: mcp.write(previous))
 
-        def commande(action, nom=None, cible=None, env=()):
-            with contextlib.redirect_stdout(io.StringIO()) as sortie:
+        def run(action, nom=None, cible=None, env=()):
+            with contextlib.redirect_stdout(io.StringIO()) as output:
                 code = cli.command_mcp(
                     type("A", (), {"action": action, "nom": nom, "cible": cible, "env": list(env)})()
                 )
-            return code, sortie.getvalue()
+            return code, output.getvalue()
 
-        code, texte = commande("lister")
+        code, text = run("lister")
         self.assertEqual(code, 0)
-        self.assertIn("demonstration", texte)
-        code, texte = commande("ajouter", "Autre", "https://exemple.org/mcp")
+        self.assertIn("demonstration", text)
+        code, text = run("ajouter", "Autre", "https://exemple.org/mcp")
         self.assertEqual(code, 0)
-        self.assertIn("autre", texte)
+        self.assertIn("autre", text)
         self.assertEqual(mcp.read()["serveurs"]["autre"]["type"], "http")
-        code, texte = commande("ajouter", "Autre", "https://exemple.org/mcp")
+        code, text = run("ajouter", "Autre", "https://exemple.org/mcp")
         self.assertEqual(code, 1, "un nom déjà pris est refusé")
-        code, texte = commande("retirer", "Autre")
+        code, text = run("retirer", "Autre")
         self.assertEqual(code, 0)
         self.assertNotIn("autre", mcp.read()["serveurs"])
-        code, texte = commande("autoriser", "Démonstration", "heure")
+        code, text = run("autoriser", "Démonstration", "heure")
         self.assertEqual(code, 0)
         self.assertTrue(mcp.read()["serveurs"]["demonstration"]["outils"]["heure"]["autorise"])
-        commande("interdire", "Démonstration", "heure")
+        run("interdire", "Démonstration", "heure")
 
-    def test_les_cles_d_acces_se_valident_se_remplacent_et_ne_sortent_jamais(self):
+    def test_access_keys_are_validated_replaced_and_never_leave(self):
         ident = mcp.add("Distant", url="http://127.0.0.1:9/mcp", env={}, entetes={"Authorization": "Bearer secret-123"})
         try:
             v = next(x for x in mcp.view() if x["id"] == ident)
             self.assertEqual(v["cles_entetes"], ["Authorization"])
             self.assertNotIn("secret-123", json.dumps(mcp.view()), "la valeur d'un en-tête ne sort jamais")
-            mcp.set_value(ident, env={"TOKEN": "abc"})  # remplace les variables, les en-têtes restent
+            mcp.set_value(ident, env={"TOKEN": "abc"})  # replaces the variables, the headers stay
             v = next(x for x in mcp.view() if x["id"] == ident)
             self.assertEqual((v["cles_env"], v["cles_entetes"]), (["TOKEN"], ["Authorization"]))
             mcp.set_value(ident, env={}, entetes={})
             v = next(x for x in mcp.view() if x["id"] == ident)
             self.assertEqual((v["cles_env"], v["cles_entetes"]), ([], []))
-            for mauvais in (
+            for bad in (
                 {"env": {"a b": "x"}},
                 {"env": {"A": "ligne1\nligne2"}},
                 {"entetes": {"X Y": "1"}},
                 {"entetes": {"Authorization": "a\r\nb: c"}},
                 {"env": {str(i): "x" for i in range(31)}},
             ):
-                with self.assertRaises(ValueError, msg=str(mauvais)[:40]):
-                    mcp.set_value(ident, **mauvais)
+                with self.assertRaises(ValueError, msg=str(bad)[:40]):
+                    mcp.set_value(ident, **bad)
             with self.assertRaises(ValueError):
                 mcp.add("Mauvais", url="http://127.0.0.1:9/mcp", entetes={"X\nY": "1"})
         finally:
@@ -210,16 +210,16 @@ class Mcp(unittest.TestCase):
         self.assertTrue(modes.read_only("recherche"))
         self.assertFalse(modes.read_only("technique"))
 
-    def test_noms(self):
+    def test_names(self):
         self.assertEqual(mcp.parse_name("mcp__home_assistant__turn_on-light"), ("home_assistant", "turn_on-light"))
         self.assertEqual(mcp.parse_name("lire"), (None, None))
 
 
-class Limite(unittest.TestCase):
-    def test_les_outils_au_dela_de_la_limite_sont_comptes_pas_ecartes_en_silence(self):
-        """Au-delà de OUTILS_MAX outils autorisés, le modèle n'en reçoit que les premiers : la page dit combien sont écartés."""
-        avant = mcp.read()
-        outils = {
+class Limit(unittest.TestCase):
+    def test_tools_beyond_the_limit_are_counted_not_silently_dropped(self):
+        """Beyond MAX_TOOLS authorised tools, the model receives only the first ones: the page says how many are dropped."""
+        before = mcp.read()
+        tools = {
             "outil%02d" % i: {"description": "x", "schema": {}, "lecture": True, "autorise": True}
             for i in range(mcp.MAX_TOOLS + 7)
         }
@@ -233,7 +233,7 @@ class Limite(unittest.TestCase):
                             "commande": ["x"],
                             "actif": True,
                             "lecture_seule": True,
-                            "outils": outils,
+                            "outils": tools,
                         }
                     }
                 }
@@ -241,7 +241,7 @@ class Limite(unittest.TestCase):
             self.assertEqual(len(mcp.exposed_tools()), mcp.MAX_TOOLS)
             self.assertEqual(mcp.limit_tools(), {"max": mcp.MAX_TOOLS, "exposables": mcp.MAX_TOOLS + 7, "ecartes": 7})
         finally:
-            mcp.write(avant)
+            mcp.write(before)
         self.assertEqual(mcp.limit_tools()["ecartes"], 0)
 
 
