@@ -1157,16 +1157,22 @@ class Chat(unittest.TestCase):
         from lutin import access, cli, offline, updates
 
         cache = Path(tempfile.mkdtemp(prefix="lutin-version-")) / "lutin-version.json"
-        announce = lambda version, **more: cache.write_text(
-            json.dumps(dict({"date": 1, "version": version, "depot": "example/lutin"}, **more)), encoding="utf-8"
-        )
+
+        def announce(version, **more):
+            return cache.write_text(
+                json.dumps(dict({"date": 1, "version": version, "depot": "example/lutin"}, **more)), encoding="utf-8"
+            )
+
         announce("999.0.0")
         supervised, timers, started, release = [False], [], [], threading.Event()
+
         # Read again once the status is read (the version shows in the navigation): a banner is drawn from it, or not at all.
-        reload = lambda: (
-            p.evaluer("location.hash = '#/chat'; window.__old = true; location.reload()"),
-            p.attendre("!window.__old && !!document.querySelector('.rail .version')"),
-        )
+        def reload():
+            return (
+                p.evaluer("location.hash = '#/chat'; window.__old = true; location.reload()"),
+                p.attendre("!window.__old && !!document.querySelector('.rail .version')"),
+            )
+
         self.addCleanup(
             lambda: (p.evaluer("sessionStorage.clear()"), reload())
         )  # registered first, so it runs last: once every patch is undone
@@ -1293,9 +1299,10 @@ class Chat(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
         section = "document.querySelector('.offline')"
-        button = lambda label: (
-            "[...%s.querySelectorAll('.button')].find(b => b.innerText === %s)" % (section, js(label))
-        )
+
+        def button(label):
+            return "[...%s.querySelectorAll('.button')].find(b => b.innerText === %s)" % (section, js(label))
+
         p.evaluer("location.hash = '#/settings/safety'")
         p.attendre("!!%s && !!%s" % (section, button("Passer hors ligne")))
         self.assertFalse(p.evaluer("!!document.querySelector('.offline-mark')"))
@@ -1404,15 +1411,21 @@ class Chat(unittest.TestCase):
         ):
             patch.start()
             self.addCleanup(patch.stop)
-        reload = lambda: (
-            p.evaluer("window.__old = true; location.reload()"),
-            p.attendre("!window.__old && !!document.querySelector('.rail .version')"),
-        )
+
+        def reload():
+            return (
+                p.evaluer("window.__old = true; location.reload()"),
+                p.attendre("!window.__old && !!document.querySelector('.rail .version')"),
+            )
+
         self.addCleanup(
             lambda: (config.unlink(missing_ok=True), p.evaluer("location.hash = '#/chat'"), reload())
         )  # the banner « restart » goes with the file
         section = "document.querySelector('.access')"
-        radio = lambda level: "document.querySelector('.access input[value=%s]')" % level
+
+        def radio(level):
+            return "document.querySelector('.access input[value=%s]')" % level
+
         p.evaluer("location.hash = '#/settings/devices'")
         p.attendre("!!%s && !!%s" % (section, radio("local")))
         self.assertTrue(p.evaluer("%s.checked" % radio("local")))
@@ -1541,9 +1554,10 @@ class Chat(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
         section = "document.querySelector('.proposals')"
-        button = lambda where, label: (
-            "[...%s.querySelectorAll('button')].find(b => b.innerText === %s)" % (where, js(label))
-        )
+
+        def button(where, label):
+            return "[...%s.querySelectorAll('button')].find(b => b.innerText === %s)" % (where, js(label))
+
         p.evaluer("location.hash = '#/models'")
         p.attendre("%s?.querySelectorAll('.card').length === 2" % section)
         self.assertIn("Mise à jour : qwen3:8b", p.evaluer("%s.innerText" % section))
@@ -1771,10 +1785,13 @@ class Chat(unittest.TestCase):
             ],
         }
         started = []
-        reload = lambda: (
-            p.evaluer("window.__old = true; location.reload()"),
-            p.attendre("!window.__old && !!document.querySelector('.rail .version')"),
-        )
+
+        def reload():
+            return (
+                p.evaluer("window.__old = true; location.reload()"),
+                p.attendre("!window.__old && !!document.querySelector('.rail .version')"),
+            )
+
         # registered before the patches, so it runs after they are undone (cleanups run last in, first out): the next test finds the real engine
         self.addCleanup(lambda: (p.evaluer("location.hash = '#/chat'"), reload()))
         for patch in (
@@ -1882,10 +1899,13 @@ class Chat(unittest.TestCase):
             },
         ]
         started = []
-        reload = lambda: (
-            p.evaluer("window.__old = true; location.reload()"),
-            p.attendre("!window.__old && !!document.querySelector('.rail .version')"),
-        )
+
+        def reload():
+            return (
+                p.evaluer("window.__old = true; location.reload()"),
+                p.attendre("!window.__old && !!document.querySelector('.rail .version')"),
+            )
+
         self.addCleanup(lambda: (p.evaluer("location.hash = '#/chat'"), reload()))
         for patch in (
             mock.patch.object(T.A, "current_engine", lambda *args: Shown()),
@@ -1959,10 +1979,13 @@ class Chat(unittest.TestCase):
                 self.gpus = [mock.Mock(fabricant=maker)]
 
         cards = {"maker": "amd"}
-        reload = lambda: (
-            p.evaluer("window.__old = true; location.reload()"),
-            p.attendre("!window.__old && !!document.querySelector('.rail .version')"),
-        )
+
+        def reload():
+            return (
+                p.evaluer("window.__old = true; location.reload()"),
+                p.attendre("!window.__old && !!document.querySelector('.rail .version')"),
+            )
+
         self.addCleanup(
             lambda: (p.evaluer("location.hash = '#/chat'"), reload())
         )  # registered before the patches: runs once they are undone
@@ -4424,9 +4447,9 @@ class Chat(unittest.TestCase):
             [(entry["nom"], entry["etat"], entry["autonome"]) for entry in mission.read()],
             [("Build a game", "en_cours", True)],
         )
-        button = lambda label: (
-            "[...document.querySelectorAll('.missions .card .button')].find(b => b.innerText === %s)" % js(label)
-        )
+
+        def button(label):
+            return "[...document.querySelectorAll('.missions .card .button')].find(b => b.innerText === %s)" % js(label)
 
         def click(label):
             # The buttons are disabled while the page waits for an answer (a reply, a reading): a click then does nothing. Seen on a slow CI

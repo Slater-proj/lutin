@@ -1,25 +1,23 @@
 """Un faux llama-server pour les tests : mêmes arguments (-m, --port, -c), sert /health, /v1/models et /v1/chat/completions (d'un coup ou en flux, avec un appel d'outil si des outils sont fournis)."""
 
 import json
+import os
 import sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 args = sys.argv[1:]
 port = int(args[args.index("--port") + 1])
-import os
 
 if os.environ.get("LUTIN_FAUX_ARGS"):
-    open(os.environ["LUTIN_FAUX_ARGS"], "a", encoding="utf-8").write(json.dumps(args) + chr(10))
+    with open(os.environ["LUTIN_FAUX_ARGS"], "a", encoding="utf-8") as args_log:
+        args_log.write(json.dumps(args) + chr(10))
 if os.environ.get("LUTIN_FAUX_SANS_FA") and "-ctk" in args:
     print("flash_attn requested but not supported by this model")
     sys.exit(1)  # a model or a card that refuses flash attention
 ROUTEUR = "--models-preset" in args
 if ROUTEUR:
-    NOMS = [
-        line.strip()[1:-1]
-        for line in open(args[args.index("--models-preset") + 1], encoding="utf-8")
-        if line.strip().startswith("[") and line.strip() != "[*]"
-    ]
+    with open(args[args.index("--models-preset") + 1], encoding="utf-8") as preset:
+        NOMS = [line.strip()[1:-1] for line in preset if line.strip().startswith("[") and line.strip() != "[*]"]
     modele = "?"
 else:
     modele = args[args.index("-m") + 1].replace("\\", "/").rsplit("/", 1)[-1].rsplit(".", 1)[0]

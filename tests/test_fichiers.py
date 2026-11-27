@@ -143,17 +143,17 @@ class Fichiers(unittest.TestCase):
                 rendez_vous, vrai, erreurs, ids = threading.Barrier(2, timeout=5), Path.write_bytes, [], []
                 vrai_remplacer, un_a_la_fois = Path.replace, threading.Lock()
 
-                def remplacer(source, cible):
+                def remplacer(source, cible, un_a_la_fois=un_a_la_fois, vrai_remplacer=vrai_remplacer):
                     with un_a_la_fois:  # le premier remplacement fini avant que le second commence
                         return vrai_remplacer(source, cible)
 
-                def ecrire(chemin, donnees):
+                def ecrire(chemin, donnees, vrai=vrai, rendez_vous=rendez_vous):
                     resultat = vrai(chemin, donnees)
                     if chemin.name.endswith(".tmp"):
                         rendez_vous.wait()  # les deux écrivent leur fichier temporaire avant que l'un remplace
                     return resultat
 
-                def envoi():
+                def envoi(envoyer=envoyer, ids=ids, erreurs=erreurs):
                     try:
                         ids.append(envoyer())
                     except Exception as erreur:  # noqa: BLE001

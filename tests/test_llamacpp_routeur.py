@@ -25,7 +25,7 @@ for cle, valeur in {
 
 from lutin import core as _m  # noqa: E402,F401  (avant les autres : import circulaire sinon ; enregistre les moteurs)
 from lutin import llamacpp_engine as ml  # noqa: E402
-from lutin import engines, engine_updates
+from lutin import engines, engine_updates  # noqa: E402  (after the environment set-up above)
 
 VRAI_POPEN = subprocess.Popen
 FAUX = str(Path(__file__).resolve().parent / "fixtures" / "faux_llama_server.py")

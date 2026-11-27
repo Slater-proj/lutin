@@ -9,6 +9,7 @@ qualité des réponses d'un vrai modèle.
 import base64
 import contextlib
 import io
+import itertools
 import json
 import os
 import shutil
@@ -355,7 +356,6 @@ from lutin import api_v1 as V1  # noqa: E402
 
 _web.AUTO_READ = 0  # les tests n'ouvrent aucune page du vrai internet : la lecture automatique des premiers résultats a son propre test
 from lutin.storage import COPIES_FOLDER  # noqa: E402
-import itertools
 
 S_ASSISTANT = lancer(A.Handler)
 BASE = "http://127.0.0.1:%d" % S_ASSISTANT.server_address[1]

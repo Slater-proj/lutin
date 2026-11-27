@@ -130,7 +130,8 @@ class Enquete(unittest.TestCase):
             finally:
                 no_console.stop_trace()
             self.assertIs(subprocess.Popen.__init__, avant, "la trace se retire proprement")
-            lignes = open(fichier, encoding="utf-8").read().splitlines()
+            with open(fichier, encoding="utf-8") as trace:
+                lignes = trace.read().splitlines()
             self.assertEqual(len(lignes), 3)
             self.assertIn("fenetre_masquee=", lignes[0])
             self.assertIn("shell=True", lignes[1])

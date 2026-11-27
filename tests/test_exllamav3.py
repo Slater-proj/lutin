@@ -407,7 +407,7 @@ class Carte(unittest.TestCase):
         ml.configure_server("exllamav3", {"port_exllamav3": 5555})
         self.assertEqual(self.mo.adresse(), "http://127.0.0.1:5555/v1")
         for mauvais in (80, "abc", 99999):
-            with self.assertRaises(Exception):
+            with self.assertRaises(ml.EngineError):
                 ml.configure_server("exllamav3", {"port_exllamav3": mauvais})
         self.assertEqual(self.mo.statut()["detail"], "ExLlamaV3 n'est pas installé.")
 
@@ -478,7 +478,7 @@ class Carte(unittest.TestCase):
             "installé, puis démarré tout de suite ; « Démarrer » démarre",
         )
         engines.CONTEXT["hors_ligne"] = lambda: True
-        with self.assertRaises(Exception):
+        with self.assertRaises(ml.EngineError):
             self.mo.faire("installer", lambda *a: None)
 
 

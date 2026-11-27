@@ -100,11 +100,14 @@ class Suppression(unittest.TestCase):
         (racine / "pub" / "modele").mkdir(parents=True)
         (racine / "pub" / "modele" / "a.gguf").write_bytes(b"x")
         (self.tmp / "ailleurs.txt").write_text("à garder", encoding="utf-8")
-        liste = lambda: [
-            {"nom": "a", "chemin": "pub/modele/a.gguf"},
-            {"nom": "piege", "chemin": "../ailleurs.txt"},
-            {"nom": "vide", "chemin": ""},
-        ]  # noqa: E731
+
+        def liste():
+            return [
+                {"nom": "a", "chemin": "pub/modele/a.gguf"},
+                {"nom": "piege", "chemin": "../ailleurs.txt"},
+                {"nom": "vide", "chemin": ""},
+            ]
+
         with mock.patch.object(L, "models_folder", lambda: racine):
             for mauvais in ("inconnu", "piege", "vide"):
                 with self.assertRaises(ValueError, msg=mauvais):

@@ -144,7 +144,7 @@ class Archives(Base):
             with mock.patch.object(
                 tarfile.TarFile,
                 "extractall",
-                lambda archive, *a, **k: seen.append(k.get("filter")) or real(archive, *a, **k),
+                lambda archive, *a, seen=seen, real=real, **k: seen.append(k.get("filter")) or real(archive, *a, **k),
             ):
                 extract(t, self.tmp / ("dest-" + name.replace(" ", "-")))
             self.assertEqual(seen, ["data"] if hasattr(tarfile, "data_filter") else [None], name)

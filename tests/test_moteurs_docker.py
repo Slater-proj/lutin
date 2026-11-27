@@ -120,7 +120,7 @@ class Installation(Dossier):
             lambda t, f, n: etapes.append(t),
             http_json=lambda url: self.release(contenu, **kw),
             telecharger=telecharger,
-            ouvrir_archive=lambda f: open(f, "rb"),
+            ouvrir_archive=lambda f: open(f, "rb"),  # noqa: SIM115  (the installer under test closes the archive)
         )
         return etapes
 
