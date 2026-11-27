@@ -19,10 +19,11 @@ from .i18n import t as _t
 
 
 def local_ip():
-    """Adresse IP du réseau local (pour ouvrir l'assistant depuis un téléphone/tablette)."""
+    """IP address on the local network (to open the assistant from a phone or tablet)."""
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
-        s.connect(("8.8.8.8", 80))  # aucune donnée envoyée : juste pour connaître l'interface
+        # No data is sent: this only tells which interface would be used.
+        s.connect(("8.8.8.8", 80))
         return s.getsockname()[0]
     except OSError:
         return "127.0.0.1"
@@ -34,52 +35,64 @@ LOCAL_ADDRESSES = ("127.0.0.1", "localhost", "::1")
 
 
 class LutinServer(ThreadingHTTPServer):
-    """Le serveur de Lutin. Sous Windows, l'option « réutiliser l'adresse » (activée par défaut par Python) autorise DEUX serveurs sur le même port : un second Lutin démarrait sans erreur et les connexions
-    allaient à l'un ou à l'autre. Elle n'y sert à rien (Windows ne bloque pas un port à cause des connexions fermées) : on la coupe. Ailleurs, on la garde pour pouvoir redémarrer tout de suite."""
+    """The Lutin server.
+
+    On Windows, the "reuse address" option (on by default in Python) allows TWO servers on the same port: a second
+    Lutin started without error and connections went to one or the other. It is useless there (Windows does not block
+    a port because of closed connections), so it is turned off. Elsewhere it stays on, to allow an immediate restart.
+    """
 
     allow_reuse_address = os.name != "nt"
 
 
-def bind_port(hote, essais=6, pause=0.5, dormir=time.sleep):
-    """Ouvre le port ; quelques essais rapprochés absorbent un redémarrage (l'ancien Lutin finit de s'arrêter). OSError si le port reste pris : c'est qu'un autre Lutin tourne."""
-    for rang in range(essais):
+def bind_port(host, attempts=6, pause=0.5, sleep=time.sleep):
+    """Open the port; a few close attempts absorb a restart (the old Lutin is still shutting down).
+
+    Raises OSError if the port stays taken: another Lutin is running.
+    """
+    for attempt in range(attempts):
         try:
-            return LutinServer((hote, _m.PORT), _m.Handler)
+            return LutinServer((host, _m.PORT), _m.Handler)
         except OSError:
-            if rang == essais - 1:
+            if attempt == attempts - 1:
                 raise
-            dormir(pause)
+            sleep(pause)
+    return None
 
 
-def also_listen_locally(hote):
-    """Au niveau réseau (ou proxy distant) le serveur se lie à l'adresse du réseau local seulement : 127.0.0.1 ne répondrait plus, donc ni l'icône de la zone de notification ni
-    `lutin pin` / `lutin chat` ne pourraient joindre le serveur de leur propre machine. On ouvre alors aussi 127.0.0.1 (même port, même protection). Renvoie ce second serveur, ou None."""
-    if hote in LOCAL_ADDRESSES or hote in ("0.0.0.0", "", "::"):
+def also_listen_locally(host):
+    """Also open 127.0.0.1 when the server is bound to the local network address only.
+
+    At the network level (or behind a remote proxy) the server binds to the local network address only: 127.0.0.1
+    would no longer answer, so neither the tray icon nor `lutin pin` / `lutin chat` could reach the server of their own
+    machine. So 127.0.0.1 is opened too (same port, same protection). Returns that second server, or None.
+    """
+    if host in LOCAL_ADDRESSES or host in ("0.0.0.0", "", "::"):
         return None
     try:
         local = LutinServer(("127.0.0.1", _m.PORT), _m.Handler)
-    except OSError as erreur:
-        _m.log_event(f"Impossible d'écouter aussi sur 127.0.0.1:{_m.PORT} : {erreur!r}")
+    except OSError as error:
+        _m.log_event(f"Impossible d'écouter aussi sur 127.0.0.1:{_m.PORT} : {error!r}")
         return None
     threading.Thread(target=local.serve_forever, daemon=True, name="ecoute-locale").start()
     return local
 
 
-def write_console_file(hote):
-    """Adresse et jeton de la console locale (lutin chat) : un fichier que seul l'utilisateur de cette machine peut lire."""
-    f = _m.DATA / "console.json"
+def write_console_file(host):
+    """Address and token of the local console (lutin chat): a file only the user of this machine can read."""
+    path = _m.DATA / "console.json"
     _m.write_atomic(
-        f,
+        path,
         json.dumps(
             {
-                "adresse": "http://{}:{}".format("127.0.0.1" if hote in ("0.0.0.0", "") else hote, _m.PORT),
+                "adresse": "http://{}:{}".format("127.0.0.1" if host in ("0.0.0.0", "") else host, _m.PORT),
                 "jeton": _m.CONSOLE_TOKEN,
                 "pid": os.getpid(),
             }
         ),
     )
     try:
-        os.chmod(f, 0o600)
+        os.chmod(path, 0o600)
     except OSError:
         pass
 
@@ -105,57 +118,55 @@ const q=(location.hash.match(/pin=([0-9]{6})/)||[])[1];if(q){document.getElement
 def main():
     for d in (_m.DATA, _m.MEMORY):
         d.mkdir(parents=True, exist_ok=True)
-    sys.excepthook = lambda genre, valeur, trace: (
-        _m.log_event(f"Exception non gérée : {valeur!r}"),
-        sys.__excepthook__(genre, valeur, trace),
+    sys.excepthook = lambda kind, value, tb: (
+        _m.log_event(f"Exception non gérée : {value!r}"),
+        sys.__excepthook__(kind, value, tb),
     )
     threading.excepthook = lambda a: _m.log_event(
         "Exception dans un thread ({}) : {!r}".format(a.thread.name if a.thread else "?", a.exc_value)
     )
-    # Le port est pris AVANT de lancer la surveillance, les missions, les tâches planifiées et les addons : un second Lutin (la tâche de démarrage ET un lancement à la main, par exemple) s'arrête ici,
-    # au lieu de faire tourner un deuxième jeu de travaux de fond et un deuxième serveur de modèle.
-    problemes = _m.SECURITY.valider()
-    if problemes:
-        raise SystemExit(_t("Configuration de sécurité invalide : {}").format(" ; ".join(problemes)))
+    # The port is taken BEFORE starting the watch, the missions, the scheduled tasks and the addons: a second Lutin
+    # (the start-up task AND a manual launch, for example) stops here instead of running a second set of background
+    # jobs and a second model server.
+    problems = _m.SECURITY.valider()
+    if problems:
+        raise SystemExit(_t("Configuration de sécurité invalide : {}").format(" ; ".join(problems)))
     _m.IP_LAN = local_ip() if _m.SECURITY.niveau != _sec.LOCAL else ""
-    hote = _sec.address_listening(_m.SECURITY, _m.IP_LAN)
+    host = _sec.address_listening(_m.SECURITY, _m.IP_LAN)
     try:
-        serveur = bind_port(hote)
-    except OSError as erreur:
-        _m.log_event(f"Impossible d'écouter sur {hote}:{_m.PORT} : {erreur!r}")
+        server = bind_port(host)
+    except OSError as error:
+        _m.log_event(f"Impossible d'écouter sur {host}:{_m.PORT} : {error!r}")
         raise SystemExit(
             _t(
                 "Le port {} est déjà pris, sans doute par un autre Lutin déjà lancé sur cette machine : celui-ci s'arrête. ({})"
-            ).format(_m.PORT, erreur)
-        )
+            ).format(_m.PORT, error)
+        ) from error
     _m.purge_backups()
     try:
         _m.purge_data()
-    except OSError as erreur:
-        _m.log_event(f"Purge impossible : {erreur!r}")
+    except OSError as error:
+        _m.log_event(f"Purge impossible : {error!r}")
     _m.refresh_plan(force=True)
     threading.Thread(target=_m.watch_loop, daemon=True).start()
     from . import scheduled_tasks
 
     scheduled_tasks.start()
-    from . import (
-        background_jobs as fond,
-        mission,
-    )  # le traitement de documents et les missions longues : toujours là, ils ne font rien tant qu'il n'y a rien à traiter
+    # Document processing and long missions: always there, they do nothing while there is nothing to process.
+    from . import background_jobs, mission
 
-    fond.start()
+    background_jobs.start()
     mission.start()
     from . import addons
 
     addons.start_active()
     _m.log_event(f"Démarrage de Lutin (version {_m.VERSION}, dossier de travail {_m.ROOT}).")
-    boucle_locale = also_listen_locally(hote)
-    en_local = boucle_locale is not None or hote in LOCAL_ADDRESSES
-    write_console_file(
-        "127.0.0.1" if en_local else hote
-    )  # la console de cette machine (lutin pin, lutin chat, l'icône) passe toujours par 127.0.0.1
-    adresse = "http://{}:{}".format("127.0.0.1" if en_local or hote in ("0.0.0.0", "") else hote, _m.PORT)
-    print(_t("Lutin        : {}   (niveau de sécurité : {})").format(adresse, _m.SECURITY.niveau))
+    local_loop = also_listen_locally(host)
+    is_local = local_loop is not None or host in LOCAL_ADDRESSES
+    # The console of this machine (lutin pin, lutin chat, the icon) always goes through 127.0.0.1.
+    write_console_file("127.0.0.1" if is_local else host)
+    address = "http://{}:{}".format("127.0.0.1" if is_local or host in ("0.0.0.0", "") else host, _m.PORT)
+    print(_t("Lutin        : {}   (niveau de sécurité : {})").format(address, _m.SECURITY.niveau))
     pin = ""
     if _m.SECURITY.niveau == _sec.RESEAU:
         pin = _m.DEVICES.nouveau_pin()
@@ -174,23 +185,24 @@ def main():
     try:
         from . import store as _store
 
-        _store.connection()  # ouverte ici : une base illisible est mise de côté et dite au démarrage, pas à la première demande
-        for _niveau, texte in _store.notices():
-            print("⚠ " + texte)
-            _m.log_event(texte)
-    except Exception as erreur:  # noqa: BLE001  (un avertissement de plus : jamais un démarrage empêché)
-        _m.log_event(f"Base des conversations : vérification au démarrage impossible ({erreur!r}).")
+        # Opened here: an unreadable database is set aside and reported at start-up, not at the first request.
+        _store.connection()
+        for _level, text in _store.notices():
+            print("⚠ " + text)
+            _m.log_event(text)
+    # One more warning: never a start-up prevented.
+    except Exception as error:  # noqa: BLE001
+        _m.log_event(f"Base des conversations : vérification au démarrage impossible ({error!r}).")
     print(_t("(dossier de travail : {})").format(_m.ROOT))
     if "--no-browser" not in sys.argv and not os.environ.get("LUTIN_SANS_NAVIGATEUR"):
         try:
             import webbrowser
 
-            threading.Timer(
-                1.0, lambda: webbrowser.open(adresse + ("/#pin=" + pin if pin else ""))
-            ).start()  # au niveau réseau, le navigateur de cette machine s'appaire tout seul avec ce code
+            # At the network level, the browser of this machine pairs itself with this code.
+            threading.Timer(1.0, lambda: webbrowser.open(address + ("/#pin=" + pin if pin else ""))).start()
         except Exception:  # noqa: BLE001
             pass
     try:
-        serveur.serve_forever()
+        server.serve_forever()
     except KeyboardInterrupt:
         pass

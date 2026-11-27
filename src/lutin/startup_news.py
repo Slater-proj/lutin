@@ -12,41 +12,46 @@ from . import core as _m
 
 
 def new_lutin_version():
-    """La version de Lutin annoncée par la vérification au lancement (un fichier du cache, jamais le réseau) ; None s'il n'y en a pas de nouvelle ou si tu l'as ignorée."""
-    chemin = os.environ.get("LUTIN_VERSION_CACHE")
-    if not chemin:
+    """The Lutin version announced by the start-up check (a cache file, never the network).
+
+    None when there is no newer one or when it was dismissed.
+    """
+    path = os.environ.get("LUTIN_VERSION_CACHE")
+    if not path:
         return None
     from . import updates
 
-    return updates.new_version(chemin, _m.VERSION)
+    return updates.new_version(path, _m.VERSION)
 
 
 def read_proposals():
-    """Nouveautés de modèles trouvées par la vérification au lancement (voir lutin.updates) : un fichier du cache, jamais le réseau."""
-    chemin = os.environ.get("LUTIN_PROPOSITIONS")
-    d = _m.read_json(Path(chemin), None) if chemin else None
+    """Model news found by the start-up check (see lutin.updates): a cache file, never the network."""
+    path = os.environ.get("LUTIN_PROPOSITIONS")
+    d = _m.read_json(Path(path), None) if path else None
     return d if isinstance(d, dict) else {"propositions": [], "erreurs": [], "date": 0}
 
 
-def handle_proposal(cle, appliquer):
-    """« Ne plus proposer » (appliquer=False) ou « installé : c'est maintenant mon modèle pour ce rôle » (appliquer=True). Les deux retirent la proposition de la liste."""
-    config_f = os.environ.get("LUTIN_CONFIG")
+def handle_proposal(cle, apply):
+    """Handle a proposal: "stop proposing" (apply=False) or "installed, now my model for this role" (apply=True).
+
+    Both remove the proposal from the list.
+    """
+    config_file = os.environ.get("LUTIN_CONFIG")
     prop = next((p for p in read_proposals().get("propositions", []) if p.get("cle") == cle), None)
-    if not config_f or not prop:
+    if not config_file or not prop:
         raise ValueError("Proposition introuvable.")
-    cfg = _m.read_json(Path(config_f), {})
-    modeles = cfg.setdefault("modeles", {})
-    modeles.setdefault("ignores", [])
-    if cle not in modeles["ignores"] and not (
-        appliquer and prop.get("type") == "maj"
-    ):  # une mise à jour installée ne doit pas faire taire les suivantes
-        modeles["ignores"].append(cle)
-    if appliquer and prop.get("role"):
-        modeles.setdefault("choisis", {})[prop["role"]] = prop["modele"]
-    _m.write_atomic(Path(config_f), json.dumps(cfg, ensure_ascii=False, indent=1))
-    chemin = os.environ.get("LUTIN_PROPOSITIONS")
-    if chemin:
+    cfg = _m.read_json(Path(config_file), {})
+    models = cfg.setdefault("modeles", {})
+    models.setdefault("ignores", [])
+    # An installed update must not silence the following ones.
+    if cle not in models["ignores"] and not (apply and prop.get("type") == "maj"):
+        models["ignores"].append(cle)
+    if apply and prop.get("role"):
+        models.setdefault("choisis", {})[prop["role"]] = prop["modele"]
+    _m.write_atomic(Path(config_file), json.dumps(cfg, ensure_ascii=False, indent=1))
+    path = os.environ.get("LUTIN_PROPOSITIONS")
+    if path:
         d = read_proposals()
         d["propositions"] = [p for p in d.get("propositions", []) if p.get("cle") != cle]
-        _m.write_atomic(Path(chemin), json.dumps(d, ensure_ascii=False, indent=1))
+        _m.write_atomic(Path(path), json.dumps(d, ensure_ascii=False, indent=1))
     return {"ok": True}

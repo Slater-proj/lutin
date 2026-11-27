@@ -6,6 +6,7 @@ Re-exported by `core` under the same names.
 from . import i18n as _i18n
 from .i18n import translate as _tr
 
+# Keys holding texts written by Lutin (never the content of conversations or files).
 UI_TEXT_KEYS = {
     "erreur",
     "raison",
@@ -18,22 +19,28 @@ UI_TEXT_KEYS = {
     "avertissement",
     "etape",
     "ancien_nom",
-}  # textes écrits par Lutin (jamais le contenu des conversations ni des fichiers)
+}
 
 
-def translate_json(objet, cle=""):
-    """Traduit, dans une réponse JSON, les textes que Lutin a écrits lui-même (messages d'erreur, mesures de santé, descriptions de modèles…) quand la langue n'est pas le français."""
-    if isinstance(objet, dict):
-        return {k: translate_json(v, k) for k, v in objet.items()}
-    if isinstance(objet, list):
-        return [translate_json(v, cle) for v in objet]
-    if isinstance(objet, str) and cle in UI_TEXT_KEYS:
-        return _tr(objet)
-    return objet
+def translate_json(obj, key=""):
+    """Translate the texts Lutin wrote itself in a JSON answer (error messages, health measures, model descriptions...).
+
+    Only when the language is not French.
+    """
+    if isinstance(obj, dict):
+        return {k: translate_json(v, k) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [translate_json(v, key) for v in obj]
+    if isinstance(obj, str) and key in UI_TEXT_KEYS:
+        return _tr(obj)
+    return obj
 
 
 def translate_event(e):
-    """Évènements du flux de réponse : seuls les messages de Lutin (info, erreur, accord, état) sont traduits, jamais le texte du modèle."""
+    """Events of the response stream: only Lutin's own messages (info, error, approval, state) are translated.
+
+    Never the model's text.
+    """
     if (
         not isinstance(e, dict)
         or e.get("type") not in ("info", "erreur", "approbation", "etat")
