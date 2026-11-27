@@ -12,7 +12,6 @@ import json
 import os
 import re
 import secrets
-import struct
 import subprocess
 import sys
 import threading
@@ -23,20 +22,16 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 import socket
-from http.server import ThreadingHTTPServer
 from pathlib import Path
-import zlib
 
 from . import __version__ as _VERSION_LUTIN
 from . import app_context as _context
 from . import bench as _bench
 from . import model_catalog as _catalogue
 from . import config as _config
-from . import i18n as _i18n
 from . import tool_settings as _reglages_outils
 from . import security as _sec
 from .i18n import t as _t
-from .i18n import translate as _tr
 from .ollama_client import Ollama as _Ollama  # noqa: F401  (client_banc et les tests s’en servent par ce module)
 
 HERE = Path(__file__).resolve().parent
@@ -122,94 +117,20 @@ DEFAULT_SETTINGS = {
     "recherche_sens": False,
     "modele_embeddings": "nomic-embed-text",
 }  # charge de la machine : cœurs du processeur utilisés et minutes de garde du modèle en mémoire (None = automatique)          # rappels_auto : « scenario » (mode scénariste seulement), « toujours » ou « jamais »
-REMINDER_CHOICES = ("scenario", "toujours", "jamais")
-LOAD_BOUNDS = {"num_thread": (1, 256), "garde_min": (0, 240)}
-RESOURCE_BOUNDS = {
-    "seuil_ram_go": (0.5, 64.0),
-    "seuil_disque_go": (1.0, 2000.0),
-    "plafond_donnees_go": (0.2, 500.0),
-    "limite_ram_commande_go": (0.0, 256.0),
-    "budget_go": (0.0, 4096.0),
-}
+from .settings_bounds import (  # noqa: F401  (moved to settings_bounds.py: core re-exports its names)
+    REMINDER_CHOICES,
+    LOAD_BOUNDS,
+    RESOURCE_BOUNDS,
+    clean_resources,
+    SAMPLING_BOUNDS,
+    clean_sampling,
+    sampling_profile,
+    model_options,
+    sampling_options,
+)
+
 
 DEFAULT_SETTINGS.update(_reglages_outils.DEFAULTS)
-
-
-def clean_resources(r):
-    """Seuils de surveillance : des nombres dans leurs bornes (valeur par défaut si absurde)."""
-    r["garde_ressources"] = bool(r.get("garde_ressources", True))
-    r["liberer_si_comfy"] = bool(r.get("liberer_si_comfy", True))
-    if r.get("rappels_auto") not in REMINDER_CHOICES:
-        r["rappels_auto"] = "scenario"
-    for cle, (bas, haut) in RESOURCE_BOUNDS.items():
-        try:
-            r[cle] = max(bas, min(haut, float(r.get(cle, DEFAULT_SETTINGS[cle]))))
-        except (TypeError, ValueError):
-            r[cle] = DEFAULT_SETTINGS[cle]
-    for cle, (bas, haut) in LOAD_BOUNDS.items():  # entiers, ou None = automatique
-        v = r.get(cle)
-        try:
-            r[cle] = None if v in (None, "") else int(max(bas, min(haut, int(float(v)))))
-        except (TypeError, ValueError):
-            r[cle] = None
-    return r
-
-
-SAMPLING_BOUNDS = {"top_p": (0.0, 1.0), "top_k": (0, 200), "min_p": (0.0, 1.0), "repeat_penalty": (0.8, 2.0)}
-
-
-def clean_sampling(r):
-    """Chaque paramètre vaut None (automatique) ou un nombre dans ses bornes."""
-    for cle, (bas, haut) in SAMPLING_BOUNDS.items():
-        v = r.get(cle)
-        if v is None or v == "":
-            r[cle] = None
-            continue
-        try:
-            v = float(v)
-        except (TypeError, ValueError):
-            r[cle] = None
-            continue
-        v = max(bas, min(haut, v))
-        r[cle] = int(v) if cle == "top_k" else round(v, 3)
-    return r
-
-
-def sampling_profile(modele, reflechit):
-    """Réglages d'échantillonnage conseillés par les éditeurs pour la famille du modèle (à vérifier sur la fiche de ton modèle exact) : moins de boucles et de dérives
-    qu'avec la température seule. Qwen : réflexion → top_p 0,95 ; sans réflexion → top_p 0,8. Gemma : top_k 64, top_p 0,95."""
-    m = str(modele).lower()
-    if "qwen" in m:
-        return {"top_p": 0.95 if reflechit else 0.8, "top_k": 20, "min_p": 0.0}
-    if "gemma" in m:
-        return {"top_p": 0.95, "top_k": 64, "min_p": 0.0}
-    return {}
-
-
-def model_options(r, temperature, **extra):
-    """Les options Ollama communes à TOUTES les requêtes au modèle : un seul jeu de valeurs, sinon Ollama recharge le modèle entre deux requêtes (lent, et risque de manquer de mémoire)."""
-    options = {"num_ctx": r["num_ctx"], "temperature": temperature}
-    if r.get("num_thread"):
-        options["num_thread"] = r["num_thread"]
-    else:
-        from .hardware import cpus_available
-
-        limite = cpus_available()
-        if 0 < limite < (os.cpu_count() or 0):
-            options["num_thread"] = (
-                limite  # conteneur limité à N processeurs : Ollama ne lance pas 18 fils sur 6 processeurs (ils se gêneraient)
-            )
-    options.update(extra)
-    return options
-
-
-def sampling_options(r, reflechit):
-    """Profil du modèle, puis les valeurs que l'utilisateur a fixées à la main par-dessus."""
-    options = sampling_profile(r["modele"], reflechit)
-    for cle in SAMPLING_BOUNDS:
-        if r.get(cle) is not None:
-            options[cle] = r[cle]
-    return options
 
 
 ENV_OLLAMA = {"OLLAMA_FLASH_ATTENTION": "1", "OLLAMA_KV_CACHE_TYPE": "q8_0", "OLLAMA_KEEP_ALIVE": "5m"}
@@ -834,59 +755,11 @@ def restart_ollama():
 
 
 # --------------------------------------------------------------------------- serveur HTTP
-try:
-    ICONE_SVG = (WEB / "logo.svg").read_text(encoding="utf-8")
-except OSError:
-    ICONE_SVG = (
-        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#0b0f14"/>'
-        '<circle cx="50" cy="50" r="38" fill="#5aa9ff" opacity=".18"/><circle cx="50" cy="50" r="27" fill="#5aa9ff"/></svg>'
-    )
-ICONS = {}
-
-
-def icon_png(n):
-    """Icône carrée n x n : le logo de Lutin (web/icones/icone-n.png). Sans ce fichier : un point lumineux dessiné à la main (PNG fabriqué avec zlib). Gardée en mémoire."""
-    if n in ICONS:
-        return ICONS[n]
-    try:
-        ICONS[n] = (WEB / "icones" / f"icone-{n}.png").read_bytes()
-        return ICONS[n]
-    except OSError:
-        pass
-    centre, rayon, halo = n / 2, n * 0.27, n * 0.38
-    fond, bleu = (11, 15, 20), (90, 169, 255)
-    lignes = bytearray()
-    for y in range(n):
-        lignes.append(0)  # filtre « aucun » de la ligne
-        dy = y + 0.5 - centre
-        for x in range(n):
-            d = ((x + 0.5 - centre) ** 2 + dy * dy) ** 0.5
-            if d >= halo:
-                lignes += bytes(fond)
-                continue
-            if d <= rayon - 0.7:
-                t = 1.0
-            elif d <= rayon + 0.7:
-                t = (rayon + 0.7 - d) / 1.4
-            else:
-                t = 0.35 * ((halo - d) / (halo - rayon)) ** 2
-            lignes += bytes(int(fond[i] + (bleu[i] - fond[i]) * t) for i in range(3))
-
-    def bloc(genre, donnees):
-        return (
-            struct.pack(">I", len(donnees))
-            + genre
-            + donnees
-            + struct.pack(">I", zlib.crc32(genre + donnees) & 0xFFFFFFFF)
-        )
-
-    ICONS[n] = (
-        b"\x89PNG\r\n\x1a\n"
-        + bloc(b"IHDR", struct.pack(">IIBBBBB", n, n, 8, 2, 0, 0, 0))
-        + bloc(b"IDAT", zlib.compress(bytes(lignes), 9))
-        + bloc(b"IEND", b"")
-    )
-    return ICONS[n]
+from .icons import (  # noqa: F401  (moved to icons.py: core re-exports its names)
+    ICONE_SVG,
+    ICONS,
+    icon_png,
+)
 
 
 CONCURRENT_TURNS = (
@@ -959,60 +832,13 @@ def set_root(chemin):
         RECALL["signature"] = None
 
 
-# --------------------------------------------------------------------------- journal des actions (qui a modifié quoi, lancé quelle commande, avec quel accord)
-ACTION_LOG_MAX = 5_000_000  # its own name: as a second LOG_MAX it replaced the limit of lutin.log (1 MB) above
-LOGGED_TOOLS = {"ecrire", "modifier", "modifier_plusieurs", "executer", "installer_module", "comfy_generer"}
-
-
-def log_path():
-    return DATA / "journal-actions.jsonl"
-
-
-def record_action(ctx, outil, args, issue):
-    """Une ligne par action qui modifie quelque chose. Jamais le contenu des fichiers ni la sortie des commandes : seulement quoi, où, avec quel accord, pour qui. Ne plante jamais."""
-    try:
-        cible = ""
-        if outil in ("ecrire", "modifier", "modifier_plusieurs"):
-            cible = str(args.get("chemin", ""))
-        elif outil == "executer":
-            cible = str(args.get("commande", ""))
-        elif outil == "installer_module":
-            cible = str(args.get("module", ""))
-        elif outil.startswith("mcp__"):
-            cible = outil  # un outil d'un connecteur MCP : on garde son nom, jamais ses arguments
-        entree = {
-            "ts": datetime.now().isoformat(timespec="seconds"),
-            "conversation": (ctx.get("conv") or {}).get("id", ""),
-            "dossier": str(ROOT),
-            "outil": outil,
-            "cible": cible[:300],
-            "issue": issue[:200],
-            "accord": ctx.pop("dernier_accord", "aucun"),
-            "qui": ctx.get("identite", ""),
-        }
-        f = log_path()
-        f.parent.mkdir(parents=True, exist_ok=True)
-        if f.is_file() and f.stat().st_size > ACTION_LOG_MAX:
-            os.replace(str(f), str(f.with_name(f.name + ".1")))
-        with open(f, "a", encoding="utf-8") as h:
-            h.write(json.dumps(entree, ensure_ascii=False) + "\n")
-    except OSError:
-        pass
-
-
-def read_log(n=200):
-    n = max(1, min(2000, int(n)))
-    try:
-        lignes = log_path().read_text(encoding="utf-8").splitlines()[-n:]
-    except OSError:
-        return []
-    sortie = []
-    for ligne in lignes:
-        try:
-            sortie.append(json.loads(ligne))
-        except ValueError:
-            continue
-    return sortie[::-1]  # la plus récente d'abord
+from .action_log import (  # noqa: F401  (moved to action_log.py: core re-exports its names)
+    ACTION_LOG_MAX,
+    LOGGED_TOOLS,
+    log_path,
+    record_action,
+    read_log,
+)
 
 
 # --------------------------------------------------------------------------- banc d'essai des modèles (vitesse et notes mesurées)
@@ -1134,263 +960,27 @@ from .workspace_manager import (  # noqa: F401  (déplacé dans workspace_manage
 from .server import (  # noqa: F401  (déplacé dans server.py : moteur ré-exporte ses noms)
     Handler,
 )
-
-
-def local_ip():
-    """Adresse IP du réseau local (pour ouvrir l'assistant depuis un téléphone/tablette)."""
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-    try:
-        s.connect(("8.8.8.8", 80))  # aucune donnée envoyée : juste pour connaître l'interface
-        return s.getsockname()[0]
-    except OSError:
-        return "127.0.0.1"
-    finally:
-        s.close()
-
-
-UI_TEXT_KEYS = {
-    "erreur",
-    "raison",
-    "message",
-    "nom",
-    "valeur",
-    "conseil",
-    "detail",
-    "phrase",
-    "avertissement",
-    "etape",
-    "ancien_nom",
-}  # textes écrits par Lutin (jamais le contenu des conversations ni des fichiers)
-
-
-def new_lutin_version():
-    """La version de Lutin annoncée par la vérification au lancement (un fichier du cache, jamais le réseau) ; None s'il n'y en a pas de nouvelle ou si tu l'as ignorée."""
-    chemin = os.environ.get("LUTIN_VERSION_CACHE")
-    if not chemin:
-        return None
-    from . import updates
-
-    return updates.new_version(chemin, VERSION)
-
-
-def translate_json(objet, cle=""):
-    """Traduit, dans une réponse JSON, les textes que Lutin a écrits lui-même (messages d'erreur, mesures de santé, descriptions de modèles…) quand la langue n'est pas le français."""
-    if isinstance(objet, dict):
-        return {k: translate_json(v, k) for k, v in objet.items()}
-    if isinstance(objet, list):
-        return [translate_json(v, cle) for v in objet]
-    if isinstance(objet, str) and cle in UI_TEXT_KEYS:
-        return _tr(objet)
-    return objet
-
-
-def translate_event(e):
-    """Évènements du flux de réponse : seuls les messages de Lutin (info, erreur, accord, état) sont traduits, jamais le texte du modèle."""
-    if (
-        not isinstance(e, dict)
-        or e.get("type") not in ("info", "erreur", "approbation", "etat")
-        or _i18n.language() == "fr"
-    ):
-        return e
-    return dict(e, **{k: _tr(e[k]) for k in ("texte", "titre") if isinstance(e.get(k), str)})
-
-
-def read_proposals():
-    """Nouveautés de modèles trouvées par la vérification au lancement (voir lutin.updates) : un fichier du cache, jamais le réseau."""
-    chemin = os.environ.get("LUTIN_PROPOSITIONS")
-    d = read_json(Path(chemin), None) if chemin else None
-    return d if isinstance(d, dict) else {"propositions": [], "erreurs": [], "date": 0}
-
-
-def handle_proposal(cle, appliquer):
-    """« Ne plus proposer » (appliquer=False) ou « installé : c'est maintenant mon modèle pour ce rôle » (appliquer=True). Les deux retirent la proposition de la liste."""
-    config_f = os.environ.get("LUTIN_CONFIG")
-    prop = next((p for p in read_proposals().get("propositions", []) if p.get("cle") == cle), None)
-    if not config_f or not prop:
-        raise ValueError("Proposition introuvable.")
-    cfg = read_json(Path(config_f), {})
-    modeles = cfg.setdefault("modeles", {})
-    modeles.setdefault("ignores", [])
-    if cle not in modeles["ignores"] and not (
-        appliquer and prop.get("type") == "maj"
-    ):  # une mise à jour installée ne doit pas faire taire les suivantes
-        modeles["ignores"].append(cle)
-    if appliquer and prop.get("role"):
-        modeles.setdefault("choisis", {})[prop["role"]] = prop["modele"]
-    write_atomic(Path(config_f), json.dumps(cfg, ensure_ascii=False, indent=1))
-    chemin = os.environ.get("LUTIN_PROPOSITIONS")
-    if chemin:
-        d = read_proposals()
-        d["propositions"] = [p for p in d.get("propositions", []) if p.get("cle") != cle]
-        write_atomic(Path(chemin), json.dumps(d, ensure_ascii=False, indent=1))
-    return {"ok": True}
-
-
-LOCAL_ADDRESSES = ("127.0.0.1", "localhost", "::1")
-
-
-class LutinServer(ThreadingHTTPServer):
-    """Le serveur de Lutin. Sous Windows, l'option « réutiliser l'adresse » (activée par défaut par Python) autorise DEUX serveurs sur le même port : un second Lutin démarrait sans erreur et les connexions
-    allaient à l'un ou à l'autre. Elle n'y sert à rien (Windows ne bloque pas un port à cause des connexions fermées) : on la coupe. Ailleurs, on la garde pour pouvoir redémarrer tout de suite."""
-
-    allow_reuse_address = os.name != "nt"
-
-
-def bind_port(hote, essais=6, pause=0.5, dormir=time.sleep):
-    """Ouvre le port ; quelques essais rapprochés absorbent un redémarrage (l'ancien Lutin finit de s'arrêter). OSError si le port reste pris : c'est qu'un autre Lutin tourne."""
-    for rang in range(essais):
-        try:
-            return LutinServer((hote, PORT), Handler)
-        except OSError:
-            if rang == essais - 1:
-                raise
-            dormir(pause)
-
-
-def also_listen_locally(hote):
-    """Au niveau réseau (ou proxy distant) le serveur se lie à l'adresse du réseau local seulement : 127.0.0.1 ne répondrait plus, donc ni l'icône de la zone de notification ni
-    `lutin pin` / `lutin chat` ne pourraient joindre le serveur de leur propre machine. On ouvre alors aussi 127.0.0.1 (même port, même protection). Renvoie ce second serveur, ou None."""
-    if hote in LOCAL_ADDRESSES or hote in ("0.0.0.0", "", "::"):
-        return None
-    try:
-        local = LutinServer(("127.0.0.1", PORT), Handler)
-    except OSError as erreur:
-        log_event(f"Impossible d'écouter aussi sur 127.0.0.1:{PORT} : {erreur!r}")
-        return None
-    threading.Thread(target=local.serve_forever, daemon=True, name="ecoute-locale").start()
-    return local
-
-
-def write_console_file(hote):
-    """Adresse et jeton de la console locale (lutin chat) : un fichier que seul l'utilisateur de cette machine peut lire."""
-    f = DATA / "console.json"
-    write_atomic(
-        f,
-        json.dumps(
-            {
-                "adresse": "http://{}:{}".format("127.0.0.1" if hote in ("0.0.0.0", "") else hote, PORT),
-                "jeton": CONSOLE_TOKEN,
-                "pid": os.getpid(),
-            }
-        ),
-    )
-    try:
-        os.chmod(f, 0o600)
-    except OSError:
-        pass
-
-
-LOGIN_PAGE_TEXTS = (
-    "Lutin : connexion",
-    "Entre le code à 6 chiffres affiché sur l'ordinateur qui fait tourner Lutin (commande <code>lutin pin</code> pour en obtenir un nouveau).",
-    "Nom de cet appareil (facultatif)",
-    "Se connecter",
-    "Erreur ",
+from .ui_translation import (  # noqa: F401  (moved to ui_translation.py: core re-exports its names)
+    UI_TEXT_KEYS,
+    translate_json,
+    translate_event,
 )
-LOGIN_PAGE = """<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Lutin : connexion</title>
-<style>body{font-family:system-ui,sans-serif;background:#0b0f14;color:#e6edf3;display:grid;place-items:center;min-height:100vh;margin:0}main{max-width:340px;padding:24px}
-input,button{font:inherit;padding:10px 12px;border-radius:8px;border:1px solid #30363d;background:#161b22;color:inherit;width:100%;box-sizing:border-box;margin-top:10px}
-button{background:#238636;border-color:#238636;cursor:pointer}#m{color:#f85149;min-height:1.4em;margin-top:8px}</style></head><body><main>
-<img src="/logo.svg" alt="" width="72" height="72" style="display:block;margin:0 auto 6px"><h1 style="text-align:center">Lutin</h1><p>Entre le code à 6 chiffres affiché sur l'ordinateur qui fait tourner Lutin (commande <code>lutin pin</code> pour en obtenir un nouveau).</p>
-<form id="f"><input id="pin" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="000000" autofocus><input id="nom" placeholder="Nom de cet appareil (facultatif)"><button>Se connecter</button></form><div id="m"></div>
-<script>document.getElementById('f').addEventListener('submit',async e=>{e.preventDefault();const r=await fetch('/api/appairer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:document.getElementById('pin').value,nom:document.getElementById('nom').value})});
-const d=await r.json().catch(()=>({}));if(r.ok)location.reload();else document.getElementById('m').textContent=d.erreur||'Erreur '+r.status;});
-const q=(location.hash.match(/pin=([0-9]{6})/)||[])[1];if(q){document.getElementById('pin').value=q;document.getElementById('nom').value=document.getElementById('nom').value;history.replaceState(null,'',location.pathname);document.querySelector('#f button').click();}</script></main></body></html>"""
-
-
-def main():
-    for d in (DATA, MEMORY):
-        d.mkdir(parents=True, exist_ok=True)
-    sys.excepthook = lambda genre, valeur, trace: (
-        log_event(f"Exception non gérée : {valeur!r}"),
-        sys.__excepthook__(genre, valeur, trace),
-    )
-    threading.excepthook = lambda a: log_event(
-        "Exception dans un thread ({}) : {!r}".format(a.thread.name if a.thread else "?", a.exc_value)
-    )
-    # Le port est pris AVANT de lancer la surveillance, les missions, les tâches planifiées et les addons : un second Lutin (la tâche de démarrage ET un lancement à la main, par exemple) s'arrête ici,
-    # au lieu de faire tourner un deuxième jeu de travaux de fond et un deuxième serveur de modèle.
-    global IP_LAN
-    problemes = SECURITY.valider()
-    if problemes:
-        raise SystemExit(_t("Configuration de sécurité invalide : {}").format(" ; ".join(problemes)))
-    IP_LAN = local_ip() if SECURITY.niveau != _sec.LOCAL else ""
-    hote = _sec.address_listening(SECURITY, IP_LAN)
-    try:
-        serveur = bind_port(hote)
-    except OSError as erreur:
-        log_event(f"Impossible d'écouter sur {hote}:{PORT} : {erreur!r}")
-        raise SystemExit(
-            _t(
-                "Le port {} est déjà pris, sans doute par un autre Lutin déjà lancé sur cette machine : celui-ci s'arrête. ({})"
-            ).format(PORT, erreur)
-        )
-    purge_backups()
-    try:
-        purge_data()
-    except OSError as erreur:
-        log_event(f"Purge impossible : {erreur!r}")
-    refresh_plan(force=True)
-    threading.Thread(target=watch_loop, daemon=True).start()
-    from . import scheduled_tasks
-
-    scheduled_tasks.start()
-    from . import (
-        background_jobs as fond,
-        mission,
-    )  # le traitement de documents et les missions longues : toujours là, ils ne font rien tant qu'il n'y a rien à traiter
-
-    fond.start()
-    mission.start()
-    from . import addons
-
-    addons.start_active()
-    log_event(f"Démarrage de Lutin (version {VERSION}, dossier de travail {ROOT}).")
-    boucle_locale = also_listen_locally(hote)
-    en_local = boucle_locale is not None or hote in LOCAL_ADDRESSES
-    write_console_file(
-        "127.0.0.1" if en_local else hote
-    )  # la console de cette machine (lutin pin, lutin chat, l'icône) passe toujours par 127.0.0.1
-    adresse = "http://{}:{}".format("127.0.0.1" if en_local or hote in ("0.0.0.0", "") else hote, PORT)
-    print(_t("Lutin        : {}   (niveau de sécurité : {})").format(adresse, SECURITY.niveau))
-    pin = ""
-    if SECURITY.niveau == _sec.RESEAU:
-        pin = DEVICES.nouveau_pin()
-        print(
-            _t("Code PIN     : {}   (valable {} min ; pour appairer un appareil)").format(
-                pin, _sec.DURATION_PIN_S // 60
-            )
-        )
-    if SECURITY.niveau == _sec.PROXY:
-        print(
-            _t("Adresse publique : {}   (proxy de confiance : {})").format(
-                SECURITY.url_publique, ", ".join(SECURITY.proxy_ips)
-            )
-        )
-    print(_t("Journal      : {}").format(DATA / "lutin.log"))
-    try:
-        from . import store as _store
-
-        _store.connection()  # ouverte ici : une base illisible est mise de côté et dite au démarrage, pas à la première demande
-        for _niveau, texte in _store.notices():
-            print("⚠ " + texte)
-            log_event(texte)
-    except Exception as erreur:  # noqa: BLE001  (un avertissement de plus : jamais un démarrage empêché)
-        log_event(f"Base des conversations : vérification au démarrage impossible ({erreur!r}).")
-    print(_t("(dossier de travail : {})").format(ROOT))
-    if "--no-browser" not in sys.argv and not os.environ.get("LUTIN_SANS_NAVIGATEUR"):
-        try:
-            import webbrowser
-
-            threading.Timer(
-                1.0, lambda: webbrowser.open(adresse + ("/#pin=" + pin if pin else ""))
-            ).start()  # au niveau réseau, le navigateur de cette machine s'appaire tout seul avec ce code
-        except Exception:  # noqa: BLE001
-            pass
-    try:
-        serveur.serve_forever()
-    except KeyboardInterrupt:
-        pass
+from .startup_news import (  # noqa: F401  (moved to startup_news.py: core re-exports its names)
+    new_lutin_version,
+    read_proposals,
+    handle_proposal,
+)
+from .serving import (  # noqa: F401  (moved to serving.py: core re-exports its names)
+    local_ip,
+    LOCAL_ADDRESSES,
+    LutinServer,
+    bind_port,
+    also_listen_locally,
+    write_console_file,
+    LOGIN_PAGE_TEXTS,
+    LOGIN_PAGE,
+    main,
+)
 
 
 if __name__ == "__main__":

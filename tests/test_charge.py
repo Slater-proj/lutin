@@ -116,7 +116,9 @@ class ReglagesDeCharge(unittest.TestCase):
         r = A.settings()
         for temperature in (0, 0.2, 0.3, 0.4, r["temperature"]):
             self.assertEqual(A.model_options(r, temperature)["num_thread"], 3)
-        source = (Path(__file__).resolve().parent.parent / "src" / "lutin" / "core.py").read_text(encoding="utf-8")
+        source = (Path(__file__).resolve().parent.parent / "src" / "lutin" / "settings_bounds.py").read_text(
+            encoding="utf-8"
+        )
         self.assertEqual(
             source.count('{"num_ctx": r["num_ctx"]'),
             1,
