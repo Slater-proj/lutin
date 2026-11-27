@@ -257,20 +257,22 @@ def list_locations():
     else:
         models_row["taille"] = size_of(models_folder())
     rows.append(models_row)
-    for entry in _m.works_state().get("liste") or []:
-        rows.append(
-            location_row(
-                "travail:" + entry["id"],
-                _t("Dossier de travail : {}").format(entry["nom"]),
-                entry["chemin"],
-                _t("Les fichiers que Lutin peut lire et, avec ton accord, modifier."),
-                mesurer=False,
-            )
+    rows.extend(
+        location_row(
+            "travail:" + entry["id"],
+            _t("Dossier de travail : {}").format(entry["nom"]),
+            entry["chemin"],
+            _t("Les fichiers que Lutin peut lire et, avec ton accord, modifier."),
+            mesurer=False,
         )
+        for entry in _m.works_state().get("liste") or []
+    )
     detail = []
     try:
-        for sub in sorted(p for p in Path(_m.DATA).iterdir() if p.is_dir()):
-            detail.append({"nom": sub.name, "taille": size_of(sub)})
+        detail.extend(
+            {"nom": sub.name, "taille": size_of(sub)}
+            for sub in sorted(p for p in Path(_m.DATA).iterdir() if p.is_dir())
+        )
     except OSError:
         pass
     return {"lignes": rows, "donnees_detail": sorted(detail, key=lambda x: -(x["taille"] or 0))[:8]}
