@@ -1,4 +1,4 @@
-"""The new interface under `/app/` (lutin.web_app, ADR 0002), on the real server of tests/test_api_v1.py (« network » level).
+"""The new interface under `/app/` (lutin.web_app, ADR 0002), on the real server of tests/test_api_v1.py ("network" level).
 
 What is fixed here: nothing is served without a session, the page receives the token and a strict content security policy, only plain file names of
 `web/app/assets/` can be read, and a build that does not match the sources is detected. The files are a fake build in a temporary folder: these tests
@@ -205,7 +205,7 @@ class Served(unittest.TestCase):
             self.assertEqual(get("/app/diagram.html", V.OWNER)[0], 404)
 
     def test_the_new_interface_is_the_only_page(self):
-        """1.0: « / » is the interface; /app/ keeps working; the old page and its addresses are gone (ADR 0022); without a session « / » is the sign-in page."""
+        """1.0: "/" is the interface; /app/ keeps working; the old page and its addresses are gone (ADR 0022); without a session "/" is the sign-in page."""
         status, headers, body = get("/", V.OWNER)
         self.assertEqual((status, headers["Content-Security-Policy"]), (200, web_app.CSP))
         self.assertEqual(body, get("/app/", V.OWNER)[2])
@@ -236,7 +236,7 @@ class Served(unittest.TestCase):
 
 
 class Stamp(unittest.TestCase):
-    """A build is recognised by the hash of the sources it was made from (ADR 0002: « a test fails if the shipped assets do not match the sources »)."""
+    """A build is recognised by the hash of the sources it was made from (ADR 0002: "a test fails if the shipped assets do not match the sources")."""
 
     def sources(self, script=b"let a = 1;\n"):
         folder = Path(tempfile.mkdtemp(prefix="lutin-frontend-"))

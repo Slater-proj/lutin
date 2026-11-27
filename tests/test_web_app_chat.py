@@ -17,7 +17,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import test_engine as T  # the fake engine and a server at the « this machine » level (imported as a module: its tests do not run here)
+import test_engine as T  # the fake engine and a server at the " this machine " level (imported as a module: its tests do not run here)
 from fake_github import FauxGithub, depot_type
 
 import cdp  # noqa: E402
@@ -211,7 +211,7 @@ class Chat(unittest.TestCase):
         self.picture("2-answer")
 
     def test_2a_an_error_of_the_engine_stays_on_screen_after_the_turn(self):
-        """Maintainer's report (2026-11-20): with ExLlamaV3 « a red box appears and goes away at once ». The error was a block of the turn being written, and the stored
+        """Maintainer's report (2026-11-20): with ExLlamaV3 " a red box appears and goes away at once ". The error was a block of the turn being written, and the stored
         conversation read again at the end of the turn does not hold it."""
         p = self.page
         kept = p.evaluer("location.hash")  # the conversation of test_2, which the next tests go on writing in
@@ -280,7 +280,7 @@ class Chat(unittest.TestCase):
         self.assertEqual(p.erreurs, [])
 
     def test_3la_the_navigation_lights_settings_when_the_machine_needs_attention(self):
-        """The health light of the old page (PARITY.md, second audit): a ring on Settings when the health says « warning », said in words for a screen reader."""
+        """The health light of the old page (PARITY.md, second audit): a ring on Settings when the health says " warning ", said in words for a screen reader."""
         p = self.page
         state = {
             "niveau": "attention",
@@ -306,7 +306,7 @@ class Chat(unittest.TestCase):
         self.assertEqual(p.erreurs, [])
 
     def test_3l_the_health_of_the_machine_is_shown_and_checked(self):
-        """docs/modernization/PARITY.md, item 2: the section « Health » of Settings shows the state of the machine and runs the self-test; what reads the
+        """docs/modernization/PARITY.md, item 2: the section " Health " of Settings shows the state of the machine and runs the self-test; what reads the
         computer is replaced (the fictive machine of setUpClass, and a fixed self-test)."""
         p = self.page
         from lutin import loaded_resources
@@ -379,7 +379,7 @@ class Chat(unittest.TestCase):
         p.evaluer("location.hash = '#/chat'")
 
     def test_3m_a_backup_is_downloaded_and_put_back_from_the_settings(self):
-        """docs/modernization/PARITY.md, item 3: the section « Data » says where the data is, downloads a backup and puts one back (a second click)."""
+        """docs/modernization/PARITY.md, item 3: the section " Data " says where the data is, downloads a backup and puts one back (a second click)."""
         p = self.page
         p.evaluer("location.hash = '#/settings/data'")
         p.attendre("!!document.querySelector('.backup dl')")
@@ -452,7 +452,7 @@ class Chat(unittest.TestCase):
         self.assertEqual(p.erreurs, [])
 
     def test_3o_an_answer_is_copied_and_given_again(self):
-        """docs/modernization/PARITY.md, item 5: « Copy » puts the text of an answer on the clipboard (not its tools), « Answer again » sends the last
+        """docs/modernization/PARITY.md, item 5: " Copy " puts the text of an answer on the clipboard (not its tools), " Answer again " sends the last
         request again and the new answer replaces the old one."""
         p = self.page
         p.evaluer("[...document.querySelectorAll('.list .new')].forEach(b => b.click())")
@@ -481,7 +481,7 @@ class Chat(unittest.TestCase):
     def test_3p_what_a_tool_produced_is_shown_opened_downloaded_and_deleted(self):
         """docs/modernization/PARITY.md, item 5: the image a tool generated and the file it created are shown under its result, not folded with it;
         the file is downloaded through a link and opened by this machine's system; each is deleted after a second click, from the disk too.
-        The system's « open » is replaced: no application is launched."""
+        The system's " open " is replaced: no application is launched."""
         from lutin import images, produced_files
 
         p = self.page
@@ -1151,7 +1151,7 @@ class Chat(unittest.TestCase):
         self.assertEqual(p.erreurs, [])
 
     def test_3q_lutin_tells_its_new_version_updates_itself_and_restarts(self):
-        """PARITY.md item 6: the banners of Lutin's own version and « Lutin's version » in Settings › General, on /api/v1/lutin/… . Hermetic: the
+        """PARITY.md item 6: the banners of Lutin's own version and " Lutin's version " in Settings › General, on /api/v1/lutin/… . Hermetic: the
         version cache is a temporary file, GitHub and the update steps are replaced, and the restart is a timer that is never started."""
         p = self.page
         from lutin import access, cli, offline, updates
@@ -1291,7 +1291,7 @@ class Chat(unittest.TestCase):
         self.assertEqual(p.erreurs, [])
 
     def test_3r_strict_offline_mode_is_turned_on_marked_and_turned_off(self):
-        """PARITY.md item 7: « Strict offline mode » in Settings › Safety, on /api/v1/offline. The navigation marks it and the « Web » option of the
+        """PARITY.md item 7: " Strict offline mode " in Settings › Safety, on /api/v1/offline. The navigation marks it and the " Web " option of the
         Chat is greyed while it is on. Hermetic: a temporary configuration file, LUTIN_HORS_LIGNE cleared."""
         p = self.page
         config = Path(tempfile.mkdtemp(prefix="lutin-offline-")) / "config.json"
@@ -1336,7 +1336,7 @@ class Chat(unittest.TestCase):
         p.evaluer("location.hash = '#/chat'")
 
     def test_3s_the_web_search_is_set_up_and_tested_from_the_settings(self):
-        """PARITY.md item 8: « Web search » in Settings › Knowledge, on /api/v1/web-search. Hermetic: recherche.json is in the temporary data folder,
+        """PARITY.md item 8: " Web search " in Settings › Knowledge, on /api/v1/web-search. Hermetic: recherche.json is in the temporary data folder,
         and the test of the engines is replaced (nothing reaches the network)."""
         p = self.page
         kept = T.A.DATA / "recherche.json"
@@ -1398,8 +1398,8 @@ class Chat(unittest.TestCase):
         p.evaluer("location.hash = '#/chat'")
 
     def test_3t_the_access_level_and_the_remote_administration_are_changed_from_this_machine(self):
-        """PARITY.md item 9: « Access » in Settings › Devices, on /api/v1/access, and « Disconnect every device ». The level is saved for the next
-        start, never applied at once: this server keeps running at the level « this machine only ». Hermetic: a temporary configuration file."""
+        """PARITY.md item 9: " Access " in Settings › Devices, on /api/v1/access, and " Disconnect every device ". The level is saved for the next
+        start, never applied at once: this server keeps running at the level " this machine only ". Hermetic: a temporary configuration file."""
         p = self.page
         from lutin import security as S
 
@@ -1420,7 +1420,7 @@ class Chat(unittest.TestCase):
 
         self.addCleanup(
             lambda: (config.unlink(missing_ok=True), p.evaluer("location.hash = '#/chat'"), reload())
-        )  # the banner « restart » goes with the file
+        )  # the banner " restart " goes with the file
         section = "document.querySelector('.access')"
 
         def radio(level):
@@ -1593,7 +1593,7 @@ class Chat(unittest.TestCase):
             " document.querySelector('.engine-models form.search').requestSubmit(); })()"
         )
         sizes = "document.querySelectorAll('.engine-models .results .model-card[data-model^=gemma3]')"
-        # « Suited to my machine » is ticked by default: the 27b, too big for the fictive machine, is hidden; untick it and both sizes show.
+        # " Suited to my machine " is ticked by default: the 27b, too big for the fictive machine, is hidden; untick it and both sizes show.
         p.attendre("%s.length === 1" % sizes)
         self.assertFalse(
             p.evaluer("[...%s].some(card => card.innerText.includes('27b'))" % sizes),
@@ -1613,7 +1613,7 @@ class Chat(unittest.TestCase):
         p.evaluer("location.hash = '#/chat'")
 
     def test_3v_the_models_are_measured_and_the_engines_compared(self):
-        """PARITY.md item 10 (second part): the « Measures » tab of the Models screen, on /api/v1/bench and /api/v1/engines/comparison. Hermetic: the
+        """PARITY.md item 10 (second part): the " Measures " tab of the Models screen, on /api/v1/bench and /api/v1/engines/comparison. Hermetic: the
         bench file is temporary, the series writes its result at once instead of measuring, and the comparison's view and launcher are replaced."""
         p = self.page
         from lutin import bench, engine_bench
@@ -1739,7 +1739,7 @@ class Chat(unittest.TestCase):
 
     def test_3w_the_models_of_a_managed_server_are_explored_and_downloaded(self):
         """PARITY.md item 10 (last part): the models of LM Studio when it is the engine in use, on the one models page (/api/v1/engines/lmstudio/models…, ADR 0020).
-        Hermetic: the engine is the fake one shown as « lmstudio » (an engine of its own since ADR 0020), and what lutin.managed_models reads (disk, Hugging Face)
+        Hermetic: the engine is the fake one shown as " lmstudio " (an engine of its own since ADR 0020), and what lutin.managed_models reads (disk, Hugging Face)
         and starts (a download) is replaced."""
         p = self.page
         from lutin import managed_models
@@ -1839,7 +1839,7 @@ class Chat(unittest.TestCase):
         self.picture("3w-model-card-and-help")
         self.press(
             "[...document.querySelectorAll('.engine-models .button')].find(b => b.innerText.startsWith('Télécharger…'))"
-        )  # one « Download » on every card: it shows the precisions first
+        )  # one " Download " on every card: it shows the precisions first
         p.attendre("document.querySelectorAll('.engine-models .precisions li').length === 2")
         first = p.evaluer("document.querySelector('.engine-models .precisions li').innerText")
         self.assertIn("Q8_0", first, "the advised precision first: the heaviest that runs well here")
@@ -1857,7 +1857,7 @@ class Chat(unittest.TestCase):
     def test_3wc_the_models_recommended_for_this_machine_are_listed_with_the_quantisation_and_downloaded_after_a_confirmation(
         self,
     ):
-        """Maintainer's request (2026-11-20): « I do not see which model would be best with this engine ». Hermetic like test_3w."""
+        """Maintainer's request (2026-11-20): " I do not see which model would be best with this engine ". Hermetic like test_3w."""
         p = self.page
         from lutin import managed_models
 
@@ -1951,8 +1951,8 @@ class Chat(unittest.TestCase):
         self.assertEqual(p.erreurs, [])
 
     def test_3wb_every_program_has_its_own_card_and_the_one_in_use_has_its_catalogue(self):
-        """ADR 0020, stage 1 (maintainer's request of 2026-11-20, « every engine installed and used the same way »): ExLlamaV3, LM Studio and Colibri have their
-        own card, beside Ollama, llama.cpp and another server reached by its address; an engine that cannot run here is folded under « Other engines » with the
+        """ADR 0020, stage 1 (maintainer's request of 2026-11-20, " every engine installed and used the same way "): ExLlamaV3, LM Studio and Colibri have their
+        own card, beside Ollama, llama.cpp and another server reached by its address; an engine that cannot run here is folded under " Other engines " with the
         reason on its card and no Use button; the settings no longer hold a select of servers; the Catalogue tab shows the models of the engine in use, and for a
         server reached by its address it says why there are none. Hermetic: the engine in use is a fake one, what lutin.managed_models reads is replaced, no
         server of this machine is probed, and the graphics cards are given."""
@@ -2360,7 +2360,7 @@ class Chat(unittest.TestCase):
             p.evaluer("!!document.querySelector('.conversation-tools input[type=radio]')"),
             "no mode to choose: the progress sheet for every conversation (ADR 0019)",
         )
-        # its own files and folders, as the « ⋯ » menu of the old page had them (maintainer, 2026-11-22); the button of a folder says what it does
+        # its own files and folders, as the " ⋯ " menu of the old page had them (maintainer, 2026-11-22); the button of a folder says what it does
         p.attendre("document.querySelectorAll('.conversation-tools .files li').length === 1")
         self.assertIn(
             "devis.pdf",
@@ -2433,7 +2433,7 @@ class Chat(unittest.TestCase):
         p.evaluer("location.hash = '#/chat'")
 
     def test_3zab_the_project_files_are_ticked_at_once_and_the_proposal_says_it_is_being_written(self):
-        """Maintainer's report (2026-11-20): no way to tick every changed file at once, and « Propose a message » seemed to do nothing (the model may take
+        """Maintainer's report (2026-11-20): no way to tick every changed file at once, and " Propose a message " seemed to do nothing (the model may take
         a while, and an error was shown at the top of the section, far from the button)."""
         p = self.page
         from lutin import change_review
@@ -2510,7 +2510,7 @@ class Chat(unittest.TestCase):
         p.evaluer("location.hash = '#/chat'")
 
     def test_3zb_documents_are_processed_in_the_background_after_a_trial(self):
-        """PARITY.md item 13: « Background work » on the Agents screen, on /api/v1/background-jobs. Hermetic: the jobs live in the temporary data folder
+        """PARITY.md item 13: " Background work " on the Agents screen, on /api/v1/background-jobs. Hermetic: the jobs live in the temporary data folder
         and point at a temporary folder declared as a work folder; no document is processed (the worker is not part of this test)."""
         p = self.page
         from lutin import background_jobs, workspaces
@@ -2547,7 +2547,7 @@ class Chat(unittest.TestCase):
         p.evaluer("location.hash = '#/chat'")
 
     def test_3zc_documents_are_searched_and_notes_kept_one_by_one(self):
-        """PARITY.md item 14: « Documents and notes » in Settings › Knowledge. Hermetic: MEMOIRE.md is put back as it was; the documents index and the
+        """PARITY.md item 14: " Documents and notes " in Settings › Knowledge. Hermetic: MEMOIRE.md is put back as it was; the documents index and the
         search model are replaced."""
         p = self.page
         from lutin import embeddings, recall
@@ -2610,7 +2610,7 @@ class Chat(unittest.TestCase):
         p.evaluer("location.hash = '#/chat'")
 
     def test_3zd_commands_are_suggested_and_run_a_message_waits_its_turn_and_the_palette_goes_anywhere(self):
-        """PARITY.md item 15: « / » commands (suggested, carried out, listed), a message typed during an answer sent after it, and the Ctrl+K palette.
+        """PARITY.md item 15: " / " commands (suggested, carried out, listed), a message typed during an answer sent after it, and the Ctrl+K palette.
         Hermetic: the fake engine answers; the first answer pauses a moment so a second message can be typed meanwhile."""
         p = self.page
         T.SCENARIO[:] = [
@@ -2673,7 +2673,7 @@ class Chat(unittest.TestCase):
         p.evaluer("location.hash = '#/chat'")
 
     def test_3ze_the_locations_are_measured_and_created_files_cleaned_after_a_second_click(self):
-        """PARITY.md item 17: « Files and locations » in Settings › Data. Hermetic: the list of locations and the registry of created files are
+        """PARITY.md item 17: " Files and locations " in Settings › Data. Hermetic: the list of locations and the registry of created files are
         replaced; nothing is deleted from the disk."""
         p = self.page
         from lutin import locations, produced_files
@@ -2749,7 +2749,7 @@ class Chat(unittest.TestCase):
         p.evaluer("location.hash = '#/chat'")
 
     def test_3zf_a_message_is_pinned_an_answer_verified_and_the_small_gaps_filled(self):
-        """PARITY.md item 18: a request pinned and its time shown, « Verify » with the raw web results, ↑ brings back what was sent, the demonstration
+        """PARITY.md item 18: a request pinned and its time shown, " Verify " with the raw web results, ↑ brings back what was sent, the demonstration
         connector and its keys, the helper programs. Hermetic: the web search and the helper programs are replaced; the connector is never started."""
         p = self.page
         from lutin import external_programs, mcp, web
@@ -3128,7 +3128,7 @@ class Chat(unittest.TestCase):
         return flag
 
     def test_5g_the_memory_given_to_models_can_be_corrected_in_the_guide(self):
-        """The block that says the machine is the same in the guide of the first launch and at the top of « Recommended » for every engine (MachineSummary)."""
+        """The block that says the machine is the same in the guide of the first launch and at the top of " Recommended " for every engine (MachineSummary)."""
         p = self.page
         self.addCleanup(lambda: T.A.save_settings({"budget_go": 0.0}))
         p.evaluer("location.hash = '#/models'")
@@ -3211,7 +3211,7 @@ class Chat(unittest.TestCase):
         p.evaluer("location.hash = '#/chat'")
 
     def test_5h2_settings_have_sections_and_a_wide_screen_is_used(self):
-        """docs/modernization/INTERFACE.md, « Layout and widths »: one section of the settings at a time, kept in the address; a wide screen gets the
+        """docs/modernization/INTERFACE.md, " Layout and widths ": one section of the settings at a time, kept in the address; a wide screen gets the
         fields in columns and the other screens use its width, a line of text stays readable; a phone shows the list of sections, then one section."""
         p = self.page
         visible = "(s => { const e = document.querySelector(s); return !!e && e.getClientRects().length > 0; })"
@@ -3508,8 +3508,8 @@ class Chat(unittest.TestCase):
         p.evaluer("location.hash = '#/chat'")
 
     def test_5h4_this_machine_is_lent_from_its_settings(self):
-        """ADR 0016, stage 5: « Lend this machine » in the section « This machine » of Settings, on GET /node and its routes. The test server is at
-        the level « this machine only »: lending cannot be turned on from the page, so it is turned on underneath, as on a machine whose level
+        """ADR 0016, stage 5: " Lend this machine " in the section " This machine " of Settings, on GET /node and its routes. The test server is at
+        the level " this machine only ": lending cannot be turned on from the page, so it is turned on underneath, as on a machine whose level
         changed. Nothing reaches the computer: autostart and the shutdown are replaced."""
         p = self.page
         for kept in (machines.CODES,):
@@ -3634,9 +3634,9 @@ class Chat(unittest.TestCase):
         p.evaluer("location.hash = '#/chat'")
 
     def test_5h5_a_conversation_held_by_another_machine_is_continued_renamed_and_deleted(self):
-        """ADR 0016, stages 6 and 7: the Chat lists the conversations of a machine that grants « lead » under its name, opens one, sends a message with
-        an image (kept by that machine), renames it and deletes it, all through the relayed routes. The server is paired with itself, so « the other
-        machine » is the real node code; what it reads of this computer is replaced."""
+        """ADR 0016, stages 6 and 7: the Chat lists the conversations of a machine that grants " lead " under its name, opens one, sends a message with
+        an image (kept by that machine), renames it and deletes it, all through the relayed routes. The server is paired with itself, so " the other
+        machine " is the real node code; what it reads of this computer is replaced."""
         p = self.page
         before = {key: T.A.settings().get(key) for key in ("cluster", "machine")}
         for kept in (machines.PROBES, machines.LAST_STATE, machines.CODES, machines.NODE_INFO):
@@ -4020,7 +4020,7 @@ class Chat(unittest.TestCase):
         spare = S.Devices()
         patch = mock.patch.object(
             T.A, "DEVICES", spare
-        )  # the test server is at the level « this machine only »: the page reaches it without a session
+        )  # the test server is at the level " this machine only ": the page reaches it without a session
         patch.start()
         self.addCleanup(patch.stop)
         p.evaluer("location.hash = '#/settings/devices'")
@@ -4453,7 +4453,7 @@ class Chat(unittest.TestCase):
 
         def click(label):
             # The buttons are disabled while the page waits for an answer (a reply, a reading): a click then does nothing. Seen on a slow CI
-            # runner (Linux, 3.13): « Arrêter » clicked while the answer to the question was still on its way, and its confirmation never came.
+            # runner (Linux, 3.13): " Arrêter " clicked while the answer to the question was still on its way, and its confirmation never came.
             p.attendre("(b => !!b && !b.disabled)(%s)" % button(label))
             p.evaluer(button(label) + ".click()")
 
@@ -4730,7 +4730,7 @@ class Chat(unittest.TestCase):
         self.assertIn("author/Qwen-GGUF", p.evaluer(repo + ".innerText"))
         p.evaluer(
             "[...%s.querySelectorAll('.button')].find(b => b.innerText.startsWith('Télécharger…')).click()" % repo
-        )  # one « Download » on every card
+        )  # one " Download " on every card
         p.attendre("%s.querySelectorAll('.precisions li').length === 2" % repo)
         small, huge = repo + ".querySelectorAll('.precisions li')[0]", repo + ".querySelectorAll('.precisions li')[1]"
         self.assertTrue(
@@ -5085,7 +5085,7 @@ class Chat(unittest.TestCase):
         p.evaluer("location.hash = '#/chat'")
 
     def test_5x_a_long_conversation_has_a_button_back_to_its_end(self):
-        """Maintainer's report (2026-11-20): the old page's « ↓ » button was missing. The thread follows its end only when the person is there."""
+        """Maintainer's report (2026-11-20): the old page's " ↓ " button was missing. The thread follows its end only when the person is there."""
         p = self.page
         c = T.A.conv_new()
         c["titre"] = "Longue"
@@ -5132,7 +5132,7 @@ class Chat(unittest.TestCase):
         self.assertEqual(p.erreurs, [])
 
     def test_5y_a_download_is_followed_in_a_bar_on_every_screen_and_a_failure_stays_until_it_is_closed(self):
-        """Maintainer's report (2026-11-20): « a download of a model by ExLlamaV3 shows nothing, one has to know to look at the page of the engines ». One bar for every
+        """Maintainer's report (2026-11-20): " a download of a model by ExLlamaV3 shows nothing, one has to know to look at the page of the engines ". One bar for every
         download and installation, at the top of every screen, with its progress."""
         p = self.page
         from lutin import engines
@@ -5185,7 +5185,7 @@ class Chat(unittest.TestCase):
         self.assertEqual(p.erreurs, [])
 
     def test_5z_the_selector_says_whether_the_model_is_in_memory(self):
-        """Maintainer's request (2026-11-20): « a status of the model loaded in RAM or not, around the selector »."""
+        """Maintainer's request (2026-11-20): " a status of the model loaded in RAM or not, around the selector "."""
         p = self.page
         self.addCleanup(lambda: T.PS.clear())
         model = T.A.settings()[
