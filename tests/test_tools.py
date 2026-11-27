@@ -15,12 +15,12 @@ from lutin import model_catalog  # noqa: E402
 CAT = model_catalog.load()
 
 
-class VerifierCatalogue(unittest.TestCase):
-    def test_tout_existe(self):
-        manquants, incertains = check_catalog.disparus(CAT, lambda url, h=None: (200, {}, b""))
-        self.assertEqual((manquants, incertains), ([], []))
+class VerifyCatalogue(unittest.TestCase):
+    def test_everything_exists(self):
+        missing, uncertain = check_catalog.disparus(CAT, lambda url, h=None: (200, {}, b""))
+        self.assertEqual((missing, uncertain), ([], []))
 
-    def test_un_modele_disparu_est_signale_mais_pas_une_panne_reseau(self):
+    def test_a_removed_model_is_reported_but_not_a_network_outage(self):
         def http(url, h=None):
             if "/qwen3/manifests/8b" in url:
                 return 404, {}, b""
@@ -30,13 +30,13 @@ class VerifierCatalogue(unittest.TestCase):
                 return 503, {}, b""
             return 200, {}, b""
 
-        manquants, incertains = check_catalog.disparus(CAT, http)
-        self.assertEqual([m[0] for m in manquants], ["qwen3:8b"])
-        self.assertTrue({"gpt-oss:20b", "llama3.2:3b"} <= {i[0] for i in incertains})
+        missing, uncertain = check_catalog.disparus(CAT, http)
+        self.assertEqual([m[0] for m in missing], ["qwen3:8b"])
+        self.assertTrue({"gpt-oss:20b", "llama3.2:3b"} <= {i[0] for i in uncertain})
 
 
-class ProchaineVersion(unittest.TestCase):
-    def test_derniere_etiquette_stable_la_plus_haute(self):
+class NextVersion(unittest.TestCase):
+    def test_last_stable_tag_is_the_highest(self):
         self.assertEqual(
             next_version.derniere_etiquette(["v0.1.0", "v0.10.2", "v0.9.9", "v1.0.0-rc1", "foo", "release-3"]),
             (0, 10, 2),
@@ -44,7 +44,7 @@ class ProchaineVersion(unittest.TestCase):
         self.assertIsNone(next_version.derniere_etiquette([]))
         self.assertIsNone(next_version.derniere_etiquette(["v1.0", "latest"]))
 
-    def test_niveau_selon_les_commits(self):
+    def test_level_by_commits(self):
         n = next_version.niveau_de_changement
         self.assertEqual(n(["fix: une faute"]), "correctif")
         self.assertEqual(n(["docs: readme", "chore: nettoyage"]), "correctif")
@@ -57,7 +57,7 @@ class ProchaineVersion(unittest.TestCase):
         self.assertEqual(n(["fix: a", "feat!: b"]), "majeur", "une rupture l'emporte sur le reste")
         self.assertEqual(n([]), "correctif")
 
-    def test_version_suivante(self):
+    def test_next_version(self):
         s = next_version.suivante
         self.assertEqual(s(None, "majeur"), (0, 1, 0), "première publication")
         self.assertEqual(
@@ -67,7 +67,7 @@ class ProchaineVersion(unittest.TestCase):
         self.assertEqual(s((1, 2, 3), "mineur"), (1, 3, 0))
         self.assertEqual(s((1, 2, 3), "correctif"), (1, 2, 4))
 
-    def test_calcul_release_et_rc(self):
+    def test_release_and_rc_calculation(self):
         c = next_version.calcul
         r = c(["v0.2.0"], ["feat: a"], "release")
         self.assertEqual((r["version"], r["etiquette"], r["publier"], r["base"]), ("0.3.0", "v0.3.0", "true", "0.2.0"))
@@ -84,8 +84,8 @@ class ProchaineVersion(unittest.TestCase):
             "une candidate n'a jamais d'étiquette",
         )
 
-    def test_versions_valides_pour_pip(self):
-        """Les versions produites sont de vraies versions PEP 440 (pip les accepte)."""
+    def test_versions_valid_for_pip(self):
+        """The versions produced are real PEP 440 versions (pip accepts them)."""
         import re
 
         pep440 = re.compile(r"^\d+\.\d+\.\d+(rc\d+)?(\+[a-z0-9]+(\.[a-z0-9]+)*)?$")
@@ -96,7 +96,7 @@ class ProchaineVersion(unittest.TestCase):
         ):
             self.assertRegex(v, pep440)
 
-    def test_avec_un_vrai_depot_git(self):
+    def test_with_a_real_git_repository(self):
         with tempfile.TemporaryDirectory() as d:
 
             def git(*a):
@@ -131,7 +131,7 @@ class ProchaineVersion(unittest.TestCase):
                     text=True,
                 )
                 self.assertEqual(r.returncode, 0, r.stderr)
-                return dict(ligne.split("=", 1) for ligne in r.stdout.splitlines())
+                return dict(line.split("=", 1) for line in r.stdout.splitlines())
 
             git("init", "-q", "-b", "main")
             git("commit", "-q", "--allow-empty", "-m", "feat: début")
@@ -267,49 +267,49 @@ class ReleaseChannel(unittest.TestCase):
         )
 
 
-class CheminReseau(unittest.TestCase):
-    """Un chemin réseau perd un antislash de tête en passant par le JSON d'un petit modèle : Lutin le rend à la commande."""
+class NetworkPath(unittest.TestCase):
+    """A network path loses its leading backslash when it goes through the JSON of a small model: Lutin gives it back to the command."""
 
-    def test_le_chemin_reseau_de_la_demande_est_retabli_dans_la_commande(self):
-        from lutin import core  # noqa: F401  (avant outils : import circulaire sinon)
-        from lutin import tools as o
+    def test_the_network_path_of_the_request_is_restored_in_the_command(self):
+        from lutin import core  # noqa: F401  (before tools: otherwise a circular import)
+        from lutin import tools
 
-        B = chr(92)
-        unc = B * 2 + "NAS" + B + "Partage" + B + "Dossier" + B + "sorties"
-        demande = "dis-moi ce qu'il y a ici " + unc
-        self.assertEqual(o.repair_unc("dir " + unc[1:], demande), "dir " + unc, "un antislash perdu est rendu")
-        self.assertEqual(o.repair_unc("dir " + unc, demande), "dir " + unc, "déjà correct : inchangé")
-        lecteur = "dir C:" + B + "NAS" + B + "Partage" + B + "Dossier" + B + "sorties"
-        self.assertEqual(o.repair_unc(lecteur, demande), lecteur, "un chemin de lecteur n'est jamais touché")
+        BS = chr(92)
+        unc = BS * 2 + "NAS" + BS + "Partage" + BS + "Dossier" + BS + "sorties"
+        request = "dis-moi ce qu'il y a ici " + unc
+        self.assertEqual(tools.repair_unc("dir " + unc[1:], request), "dir " + unc, "un antislash perdu est rendu")
+        self.assertEqual(tools.repair_unc("dir " + unc, request), "dir " + unc, "déjà correct : inchangé")
+        drive_path = "dir C:" + BS + "NAS" + BS + "Partage" + BS + "Dossier" + BS + "sorties"
+        self.assertEqual(tools.repair_unc(drive_path, request), drive_path, "un chemin de lecteur n'est jamais touché")
         self.assertEqual(
-            o.repair_unc("dir " + unc[1:], "bonjour"),
+            tools.repair_unc("dir " + unc[1:], "bonjour"),
             "dir " + unc[1:],
             "la demande ne parle d'aucun chemin réseau : rien n'est deviné",
         )
 
 
-class DonneesReservees(unittest.TestCase):
-    def test_l_assistant_ne_lit_ni_n_ecrit_le_dossier_des_donnees(self):
-        """Jetons, canaux de notification et clés vivent dans le dossier de données : même s'il est dans le projet, l'outil de lecture le refuse."""
-        from lutin import core as m
+class ReservedData(unittest.TestCase):
+    def test_the_assistant_neither_reads_nor_writes_the_data_folder(self):
+        """Tokens, notification channels and keys live in the data folder: even if it is in the project, the read tool refuses it."""
+        from lutin import core
         from lutin import tools
 
         with tempfile.TemporaryDirectory() as t:
-            racine, donnees = Path(t).resolve(), Path(t).resolve() / "donnees"
-            donnees.mkdir()
-            (donnees / "notifications.json").write_text("{}", encoding="utf-8")
-            (racine / "ok.txt").write_text("x", encoding="utf-8")
-            avant = (m.ROOT, m.DATA)
-            m.ROOT, m.DATA = racine, donnees
+            root, data_folder = Path(t).resolve(), Path(t).resolve() / "donnees"
+            data_folder.mkdir()
+            (data_folder / "notifications.json").write_text("{}", encoding="utf-8")
+            (root / "ok.txt").write_text("x", encoding="utf-8")
+            before = (core.ROOT, core.DATA)
+            core.ROOT, core.DATA = root, data_folder
             try:
-                self.assertEqual(tools.safe_path("ok.txt"), racine / "ok.txt")
-                for ecriture in (False, True):
-                    with self.assertRaises(m.ToolError):
-                        tools.safe_path("donnees/notifications.json", ecriture)
-                with self.assertRaises(m.ToolError):
+                self.assertEqual(tools.safe_path("ok.txt"), root / "ok.txt")
+                for writing in (False, True):
+                    with self.assertRaises(core.ToolError):
+                        tools.safe_path("donnees/notifications.json", writing)
+                with self.assertRaises(core.ToolError):
                     tools.safe_path("donnees")
             finally:
-                m.ROOT, m.DATA = avant
+                core.ROOT, core.DATA = before
 
 
 if __name__ == "__main__":
