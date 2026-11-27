@@ -1,9 +1,9 @@
-"""`lutin chat` : discuter dans le terminal, comme dans l'interface web (mêmes outils, mêmes accords, même historique)."""
+"""`lutin chat`: talk in the terminal, as in the web interface (same tools, same approvals, same history)."""
 
 import sys
 
 from .client import ClientError
-from .i18n import t as _t
+from .i18n import t
 
 HELP = """Commandes :
   /aide                 cette aide
@@ -45,33 +45,38 @@ V1_MODES = {
 
 
 class Terminal:
+    """The chat loop of `lutin chat`: reads a line, sends it as a turn, prints the events of the answer."""
+
     def __init__(self, client, entree=input, sortie=None, erreur=None):
         self.client, self.entree = client, entree
-        self.sortie = sortie or (lambda t: (sys.stdout.write(t), sys.stdout.flush()))
-        self.erreur = erreur or (lambda t: print(t, file=sys.stderr))
+        self.sortie = sortie or (lambda text: (sys.stdout.write(text), sys.stdout.flush()))
+        self.erreur = erreur or (lambda text: print(text, file=sys.stderr))
         self.conversation = ""
         self.options = {"mode": "polyvalent", "reflexion": False}
         self.recentes = []
         self.mode_sent = None  # (conversation, mode) last written to the options of the conversation
 
     def ecrire(self, texte="", fin="\n"):
+        """Write a line (or the given end of text) to the output."""
         self.sortie(texte + fin)
 
     def demander_accord(self, e):
-        self.ecrire(_t("\n── Accord demandé : {}").format(e.get("titre", "")))
+        """Show an approval request and send the user's answer (only « o », « oui », « y » or « yes » accept)."""
+        self.ecrire(t("\n── Accord demandé : {}").format(e.get("titre", "")))
         if e.get("detail"):
             self.ecrire(str(e["detail"])[:1500])
         if e.get("diff"):
             self.ecrire(str(e["diff"])[:3000])
         try:
-            reponse = self.entree("Autoriser ? [o/N] ").strip().lower()
+            answer = self.entree("Autoriser ? [o/N] ").strip().lower()
         except EOFError:
-            reponse = ""
-        ok = reponse in ("o", "oui", "y", "yes")
+            answer = ""
+        ok = answer in ("o", "oui", "y", "yes")
         self.client.envoyer("/approvals/" + e["id"], {"approved": ok})
-        self.ecrire("   → " + (_t("accepté") if ok else _t("refusé")))
+        self.ecrire("   → " + (t("accepté") if ok else t("refusé")))
 
     def repondre(self, message):
+        """Send one message as a turn in the current conversation (created when needed) and print its events."""
         try:
             if not self.conversation:
                 self.conversation = self.client.envoyer("/conversations", {})["id"]
@@ -86,20 +91,20 @@ class Terminal:
                 f"/conversations/{self.conversation}/turns",
                 {"message": message, "thinking": self.options["reflexion"]},
             ):
-                t = e.get("type")
-                if t == "text":
+                kind = e.get("type")
+                if kind == "text":
                     self.ecrire(e.get("text", ""), "")
-                elif t == "tool_call":
+                elif kind == "tool_call":
                     self.ecrire("\n⚙ {} {}".format(e.get("name", ""), str(e.get("arguments", ""))[:160]))
-                elif t == "tool_result":
+                elif kind == "tool_result":
                     self.ecrire("  ↳ " + " ".join(str(e.get("text", "")).split())[:200])
-                elif t == "approval_request":
+                elif kind == "approval_request":
                     self.demander_accord(e)
-                elif t == "notice":
+                elif kind == "notice":
                     self.ecrire("\nⓘ " + str(e.get("text", "")))
-                elif t == "error":
+                elif kind == "error":
                     self.ecrire("\n✘ " + str((e.get("error") or {}).get("message", "")))
-                elif t == "end":
+                elif kind == "end":
                     self.conversation = (e.get("conversation") or {}).get("id") or self.conversation
                 # the thinking stays in the web interface: here only the answer is shown
         except KeyboardInterrupt:
@@ -114,60 +119,62 @@ class Terminal:
         self.ecrire()
 
     def commande(self, ligne):
-        mot, _, arg = ligne[1:].partition(" ")
+        """Run one slash command. Returns False when the user wants to quit."""
+        word, _, arg = ligne[1:].partition(" ")
         arg = arg.strip()
-        if mot in ("quitter", "q", "exit"):
+        if word in ("quitter", "q", "exit"):
             return False
-        if mot == "aide":
-            self.ecrire(_t(HELP))
-        elif mot == "nouvelle":
+        if word == "aide":
+            self.ecrire(t(HELP))
+        elif word == "nouvelle":
             self.conversation = ""
             self.ecrire("Nouvelle conversation.")
-        elif mot == "liste":
+        elif word == "liste":
             self.recentes = self.client.obtenir("/conversations")["conversations"][:15]
-            for i, c in enumerate(self.recentes, 1):
-                self.ecrire("{:>3}. {}".format(i, c.get("title") or "(sans titre)"))
-        elif mot == "reprendre":
+            for i, conv in enumerate(self.recentes, 1):
+                self.ecrire("{:>3}. {}".format(i, conv.get("title") or "(sans titre)"))
+        elif word == "reprendre":
             if arg.isdigit() and 1 <= int(arg) <= len(self.recentes):
                 self.conversation = self.recentes[int(arg) - 1]["id"]
                 self.ecrire("Conversation reprise : " + (self.recentes[int(arg) - 1].get("title") or ""))
             else:
-                self.ecrire(_t("Fais d'abord /liste, puis /reprendre <numéro>."))
-        elif mot == "modele":
+                self.ecrire(t("Fais d'abord /liste, puis /reprendre <numéro>."))
+        elif word == "modele":
             if arg:
                 self.client.envoyer("/settings", {"model": arg}, "PATCH")
-            self.ecrire(_t("Modèle : ") + self.client.obtenir("/settings")["model"])
-        elif mot == "mode":
+            self.ecrire(t("Modèle : ") + self.client.obtenir("/settings")["model"])
+        elif word == "mode":
             if arg in MODE_ALIASES:
                 self.options["mode"] = MODE_ALIASES[arg]
             elif arg:
-                self.ecrire(_t("Modes : polyvalent, travail, écriture, recherche, discussion."))
-            self.ecrire(_t("Mode : ") + _t(MODE_NAMES[self.options["mode"]]))
-        elif mot == "reflexion":
+                self.ecrire(t("Modes : polyvalent, travail, écriture, recherche, discussion."))
+            self.ecrire(t("Mode : ") + t(MODE_NAMES[self.options["mode"]]))
+        elif word == "reflexion":
             self.options["reflexion"] = not self.options["reflexion"]
-            self.ecrire(_t("Réflexion : ") + (_t("activée") if self.options["reflexion"] else _t("coupée")))
+            self.ecrire(t("Réflexion : ") + (t("activée") if self.options["reflexion"] else t("coupée")))
         else:
-            self.ecrire(_t("Commande inconnue. /aide pour la liste."))
+            self.ecrire(t("Commande inconnue. /aide pour la liste."))
         return True
 
     def boucle(self):
-        self.ecrire(_t("Lutin : écris ta demande (/aide pour les commandes, /quitter pour sortir)."))
+        """Read lines until the user quits (Ctrl+D or /quitter). Returns 0."""
+        self.ecrire(t("Lutin : écris ta demande (/aide pour les commandes, /quitter pour sortir)."))
         while True:
             try:
-                ligne = self.entree("› ").strip()
+                line = self.entree("› ").strip()
             except EOFError:
                 self.ecrire()
                 return 0
             except KeyboardInterrupt:
-                self.ecrire(_t("\n(Ctrl+D ou /quitter pour sortir)"))
+                self.ecrire(t("\n(Ctrl+D ou /quitter pour sortir)"))
                 continue
-            if not ligne:
+            if not line:
                 continue
-            if ligne.startswith("/"):
+            if line.startswith("/"):
                 try:
-                    if not self.commande(ligne):
+                    if not self.commande(line):
                         return 0
                 except ClientError as e:
                     self.erreur("✘ " + str(e))
                 continue
-            self.repondre(ligne)
+            self.repondre(line)
