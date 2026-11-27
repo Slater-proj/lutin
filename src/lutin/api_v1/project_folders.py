@@ -1,24 +1,25 @@
-"""The projects (the working folders): the list, a folder added, moved or removed, the import of a Claude project and the takeover of the data of
-another assistant."""
+"""The projects (the working folders): the list, a folder added, moved or removed, the import of a Claude project and
+the takeover of the data of another assistant."""
 
 from __future__ import annotations
 
 from pathlib import Path
 
-from .. import claude_project as _claude_project
+from .. import claude_project
 from .. import core as _m
-from .. import workspaces as _workspaces
+from .. import workspaces
 from ..i18n import t as _t
 from .routing import ApiError, CONFIGURATOR, SESSION, route
 
 
 # --------------------------------------------------------------------------------------------------------- projects
-# A project is a working folder: where Lutin reads and writes files for the conversations. The present page calls them « dossiers de travail ».
+# A project is a working folder: where Lutin reads and writes files for the conversations. The present page calls them «
+# dossiers de travail ».
 def _projects_view():
     state = _m.works_state()
     projects = []
     for entry in state["liste"]:
-        problem = _workspaces.diagnostic(Path(entry["chemin"]))
+        problem = workspaces.diagnostic(Path(entry["chemin"]))
         projects.append(
             {
                 "id": entry["id"],
@@ -33,13 +34,15 @@ def _projects_view():
 
 @route("GET", "/projects", SESSION)
 def projects(request):
-    """The working folders and the one in use. `usable` is false, with the reason in `problem`, for a folder that cannot be used now (gone, read-only, on a disk that does not answer)."""
+    """The working folders and the one in use. `usable` is false, with the reason in `problem`, for a folder that cannot
+    be used now (gone, read-only, on a disk that does not answer)."""
     return _projects_view()
 
 
 @route("POST", "/projects", CONFIGURATOR)
 def add_project(request):
-    """{"path": "/home/me/code", "name": "optional"}: adds a folder to the list (it is not made the current one). Refused with the reason when the folder cannot be used."""
+    """{"path": "/home/me/code", "name": "optional"}: adds a folder to the list (it is not made the current one).
+    Refused with the reason when the folder cannot be used."""
     path = request.body.get("path")
     if not isinstance(path, str) or not path.strip() or not isinstance(request.body.get("name", ""), str):
         raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("path, name"))
@@ -49,15 +52,17 @@ def add_project(request):
 
 @route("POST", "/projects/map/refresh", SESSION)
 def refresh_project_map(request):
-    """Rebuilds the map of the project (its files and functions, what the model reads to find its way) in the background now, as « /plan » did on the old
-    page. Answers 202 at once; a rebuild already running is left to end."""
+    """Rebuilds the map of the project (its files and functions, what the model reads to find its way) in the background
+    now, as « /plan » did on the old page. Answers 202 at once; a rebuild already running is left to end."""
     _m.refresh_plan(force=True)
     return 202, {"started": True}
 
 
 @route("GET", "/projects/folders", CONFIGURATOR)
 def browse_folders(request):
-    """The sub-folders of `?path=` (never files), sorted, with the `parent` to go up. Without a path: the starting points (home, documents, drives) and an empty `parent`. Refused with the reason when the folder cannot be read. For the person at this machine only: it shows the disk."""
+    """The sub-folders of `?path=` (never files), sorted, with the `parent` to go up. Without a path: the starting
+    points (home, documents, drives) and an empty `parent`. Refused with the reason when the folder cannot be read. For
+    the person at this machine only: it shows the disk."""
     listing = _m.list_folders(request.query.get("path", ""))
     return {
         "path": listing["chemin"],
@@ -77,7 +82,8 @@ CLAUDE_FOUND = {
 
 
 def _claude_found(found):
-    """What a folder holds on Claude's side, in English names: `context` and `rules` are file paths, the others lists of {name, description, path}."""
+    """What a folder holds on Claude's side, in English names: `context` and `rules` are file paths, the others lists of
+    {name, description, path}."""
     view = {}
     for french, english in CLAUDE_FOUND.items():
         items = found.get(french) or []
@@ -92,20 +98,21 @@ def _claude_found(found):
 
 @route("GET", "/projects/claude", CONFIGURATOR)
 def detect_claude_project(request):
-    """What the folder `?path=` holds of a Claude project (CLAUDE.md, a `.claude/` folder): `is_claude_project`, a `summary` sentence and the `found` lists. Nothing is written."""
+    """What the folder `?path=` holds of a Claude project (CLAUDE.md, a `.claude/` folder): `is_claude_project`, a
+    `summary` sentence and the `found` lists. Nothing is written."""
     path = request.query.get("path", "").strip()
     if not path:
         raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("path"))
     folder = Path(path).expanduser()
-    problem = _workspaces.diagnostic(folder)
+    problem = workspaces.diagnostic(folder)
     if problem:
         raise ApiError(400, "invalid_request", problem)
-    found = _claude_project.detect(folder)
-    empty = _claude_project.is_empty(found)
+    found = claude_project.detect(folder)
+    empty = claude_project.is_empty(found)
     return {
         "path": str(folder),
         "is_claude_project": not empty,
-        "summary": "" if empty else _claude_project.summary(found),
+        "summary": "" if empty else claude_project.summary(found),
         "found": _claude_found(found),
     }
 
@@ -115,8 +122,10 @@ CLAUDE_IMPORT_MODES = {"in_place": "ici", "copy": "copie"}
 
 @route("POST", "/projects/import-claude", CONFIGURATOR)
 def import_claude_project(request):
-    """{"path", "mode": "in_place" | "copy", "to": optional folder for the copy, "name": optional}. `in_place`: Lutin works in the folder itself; `copy`: in a copy, and the original is never
-    touched. The folder joins the list and becomes the current one, unless an answer is being written elsewhere (`current` then stays and `selected` is false)."""
+    """{"path", "mode": "in_place" | "copy", "to": optional folder for the copy, "name": optional}. `in_place`: Lutin
+    works in the folder itself; `copy`: in a copy, and the original is never touched. The folder joins the list and
+    becomes the current one, unless an answer is being written elsewhere (`current` then stays and `selected` is
+    false)."""
     body = request.body
     if (
         set(body) - {"path", "mode", "to", "name"}
@@ -139,7 +148,8 @@ def import_claude_project(request):
 
 @route("POST", "/projects/{id}/select", SESSION)
 def select_project(request):
-    """Makes this folder the one the next conversations work in. Refused (409 `workspace_conflict`) while an answer is being written in another folder."""
+    """Makes this folder the one the next conversations work in. Refused (409 `workspace_conflict`) while an answer is
+    being written in another folder."""
     try:
         _m.choose_work(request.params["id"])
     except ValueError as refused:
@@ -162,9 +172,10 @@ def _previous_assistant(found):
 
 @route("GET", "/projects/{id}/preview", SESSION)
 def project_preview(request):
-    """What Lutin finds and uses in this folder, said after it is added (parity with the old page): `{id, error, files, truncated, reads, conversation_copies,
-    git, previous_assistant}`. `previous_assistant`: another assistant's data found there (null when none), with `new` what Lutin does not have yet and
-    `to_take_over` whether there is any (POST /takeover brings it). `error`: the folder cannot be read (a network share switched off…). Nothing is written."""
+    """What Lutin finds and uses in this folder, said after it is added (parity with the old page): `{id, error, files,
+    truncated, reads, conversation_copies, git, previous_assistant}`. `previous_assistant`: another assistant's data
+    found there (null when none), with `new` what Lutin does not have yet and `to_take_over` whether there is any (POST
+    /takeover brings it). `error`: the folder cannot be read (a network share switched off…). Nothing is written."""
     seen = _m.work_preview(request.params["id"])
     if seen.get("erreur"):
         return {
@@ -205,8 +216,9 @@ def project_preview(request):
 
 @route("POST", "/projects/{id}/move", CONFIGURATOR)
 def move_project(request):
-    """`{"parent": "D:/work", "name"?: "new name"}`: moves the folder, its files with it, and updates the list (parity with the old page). Refused while an
-    answer works in it. Answers the projects with `old_path`, `new_path` and `left` (what could not be moved, kept where it was)."""
+    """`{"parent": "D:/work", "name"?: "new name"}`: moves the folder, its files with it, and updates the list (parity
+    with the old page). Refused while an answer works in it. Answers the projects with `old_path`, `new_path` and `left`
+    (what could not be moved, kept where it was)."""
     body = request.body
     if (
         set(body) - {"parent", "name"}
@@ -233,15 +245,17 @@ def change_project_path(request):
     return _projects_view()
 
 
-# The data of another assistant (an earlier Lutin, a folder of the same layout, or its .zip): what can be taken over, then the taking over, the present
-# state kept in a .zip first (lutin.migrate). Parity with the old page; also `lutin migrate`. A folder or an archive that cannot be read is a 400 (MigrationError).
+# The data of another assistant (an earlier Lutin, a folder of the same layout, or its .zip): what can be taken over,
+# then the taking over, the present state kept in a .zip first (lutin.migrate). Parity with the old page; also `lutin
+# migrate`. A folder or an archive that cannot be read is a 400 (MigrationError).
 TAKEOVER_CHOICES = {"conversations": "conversations", "memory": "memoire", "skills": "skills", "settings": "reglages"}
 
 
 @route("POST", "/takeover/detect", CONFIGURATOR)
 def takeover_detect(request):
-    """`{"path", "skills_folder"?}`: what that folder or archive holds (`conversations`, `memory`, `skills`, `settings`), the folder it was read from, the
-    projects where its skills can go and the folder they go to by default (`target_skills`). Nothing is written."""
+    """`{"path", "skills_folder"?}`: what that folder or archive holds (`conversations`, `memory`, `skills`,
+    `settings`), the folder it was read from, the projects where its skills can go and the folder they go to by default
+    (`target_skills`). Nothing is written."""
     body = request.body
     if (
         set(body) - {"path", "skills_folder"}
@@ -265,9 +279,10 @@ def takeover_detect(request):
 
 @route("POST", "/takeover", CONFIGURATOR)
 def takeover(request):
-    """`{"path", "choices": ["conversations", "memory", "skills", "settings"], "overwrite"?, "project"?, "skills_folder"?, "confirm": true}`: takes over what is
-    chosen. The present data is kept in a .zip first; a memory file that differs from Lutin's is put beside it, not over it, unless `overwrite`. `project`: the
-    project whose folder receives the skills (the current one by default). Answers `{summary: [lines]}`."""
+    """`{"path", "choices": ["conversations", "memory", "skills", "settings"], "overwrite"?, "project"?,
+    "skills_folder"?, "confirm": true}`: takes over what is chosen. The present data is kept in a .zip first; a memory
+    file that differs from Lutin's is put beside it, not over it, unless `overwrite`. `project`: the project whose
+    folder receives the skills (the current one by default). Answers `{summary: [lines]}`."""
     body = request.body
     choices = body.get("choices")
     if (
@@ -313,6 +328,7 @@ def takeover(request):
 
 @route("DELETE", "/projects/{id}", CONFIGURATOR)
 def remove_project(request):
-    """Takes the folder out of the list. Nothing in it is deleted, except with `?clean=1`: the copies of conversations that Lutin itself wrote there, never another file."""
+    """Takes the folder out of the list. Nothing in it is deleted, except with `?clean=1`: the copies of conversations
+    that Lutin itself wrote there, never another file."""
     result = _m.remove_work(request.params["id"], request.query.get("clean") == "1")
     return dict(_projects_view(), copies_removed=result.get("copies_supprimees", 0))
