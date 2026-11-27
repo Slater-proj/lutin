@@ -1,4 +1,4 @@
-"""Fiches des moteurs gérés tirées du catalogue signé, et veille hebdomadaire des nouvelles versions (demande de fusion à relire, jamais publiée toute seule)."""
+"""Managed engine cards from the signed catalogue, and a weekly watch of new versions (a merge request to re-read, never published by itself)."""
 
 import importlib.util
 import json
@@ -12,17 +12,17 @@ from typing import ClassVar
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-veille-"))
-for cle, valeur in {
+for key, value in {
     "LUTIN_RACINE": str(_TEMP / "projet"),
     "LUTIN_DONNEES": str(_TEMP / "donnees"),
     "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
     "LUTIN_SANS_DEMARRAGE": "1",
     "LUTIN_SANS_GARDE": "1",
 }.items():
-    os.environ.setdefault(cle, valeur)
+    os.environ.setdefault(key, value)
 (_TEMP / "projet").mkdir(exist_ok=True)
 
-from lutin import core as _m  # noqa: E402,F401  (avant les autres : import circulaire sinon ; enregistre les moteurs)
+from lutin import core as _m  # noqa: E402,F401  (imported first: otherwise import cycle; it registers the engines)
 from lutin import engine_catalog as cm  # noqa: E402
 from lutin import ed25519, engines  # noqa: E402
 
@@ -46,7 +46,7 @@ def bloc(**plus):
 
 
 class Fiches(unittest.TestCase):
-    def test_les_cartes_d_ollama_et_de_llamacpp_viennent_du_catalogue(self):
+    def test_ollama_and_llamacpp_cards_come_from_catalogue(self):
         for ident in ("ollama", "llamacpp"):
             f = cm.engine_card(ident)
             self.assertIsNotNone(f, ident)
@@ -56,7 +56,7 @@ class Fiches(unittest.TestCase):
             self.assertEqual(vue["points_forts"], f["points_forts"])
             self.assertTrue(vue["points_faibles"] and vue["site"].startswith("https://"))
 
-    def test_langue_et_repli_sur_le_code(self):
+    def test_language_and_fallback_to_code(self):
         os.environ["LUTIN_LANGUE"] = "en"
         try:
             self.assertIn("Ollama", engines.ENGINES["ollama"].vue()["description"])
@@ -70,22 +70,22 @@ class Fiches(unittest.TestCase):
             engines.ENGINES["openai"].vue()["source_fiche"], "code", "le serveur externe n'est pas un moteur géré"
         )
 
-    def test_les_moteurs_geres_ne_sont_pas_des_prereglages(self):
+    def test_managed_engines_are_not_presets(self):
         ids = [p["id"] for p in cm.presets()]
         self.assertNotIn("ollama", ids)
         self.assertNotIn("llamacpp", ids)
         self.assertIn("lmstudio", ids)
 
-    def test_schema_des_moteurs_geres(self):
+    def test_managed_engines_schema(self):
         def ok(m):
             return cm.validate({"version": 1, "moteurs": [m]})
 
         ok(bloc(depot="ollama/ollama", version_testee="0.12.0"))
         ok(bloc(id="llamacpp", genre="openai", nom="llama.cpp", etiquette="^b[0-9]+$"))
-        for mauvais in (
-            bloc(type="gere", id="vllm"),  # un moteur géré porte un identifiant réservé
-            bloc(type="externe"),  # et un identifiant réservé ne sert pas à un serveur externe
-            bloc(genre="ollama", id="llamacpp"),  # seul Ollama a le genre « ollama »
+        for bad in (
+            bloc(type="gere", id="vllm"),  # a managed engine carries a reserved identifier
+            bloc(type="externe"),  # and a reserved identifier is not for an external server
+            bloc(genre="ollama", id="llamacpp"),  # only Ollama has the "ollama" kind
             bloc(depot="pas un depot"),
             bloc(depot="a/b/c"),
             bloc(version_testee=""),
@@ -94,11 +94,11 @@ class Fiches(unittest.TestCase):
             bloc(etiquette=3),
             bloc(type="autre"),
         ):
-            with self.assertRaises(cm.CatalogueError, msg=str(mauvais)):
-                ok(mauvais)
+            with self.assertRaises(cm.CatalogueError, msg=str(bad)):
+                ok(bad)
 
-    def test_un_catalogue_falsifie_ne_change_pas_les_fiches(self):
-        ancien = dict(cm.PUBLIC_KEYS)
+    def test_tampered_catalogue_does_not_change_cards(self):
+        old = dict(cm.PUBLIC_KEYS)
         cm.PUBLIC_KEYS["test"] = ed25519.public_key(GRAINE).hex()
         try:
             e = cm.sign({"version": 99, "moteurs": [bloc(description={"fr": "Pirate."})]}, GRAINE, "test")
@@ -108,7 +108,7 @@ class Fiches(unittest.TestCase):
             self.assertLess(cm.load(f)["version"], 99)
         finally:
             cm.PUBLIC_KEYS.clear()
-            cm.PUBLIC_KEYS.update(ancien)
+            cm.PUBLIC_KEYS.update(old)
 
 
 class Veille(unittest.TestCase):
@@ -126,7 +126,7 @@ class Veille(unittest.TestCase):
 
     @staticmethod
     def depots(versions):
-        """Un faux GitHub : {depot: [(étiquette, pré-publication)]}."""
+        """A fake GitHub: {repo: [(label, pre-release)]}."""
 
         def lire(url):
             depot = url.split("/repos/")[1].split("/releases")[0]
@@ -139,7 +139,7 @@ class Veille(unittest.TestCase):
 
         return lire
 
-    def test_une_nouvelle_version_est_annoncee_et_la_premiere_vue_ne_l_est_pas(self):
+    def test_new_version_announced_and_first_sighting_is_not(self):
         lire = self.depots(
             {
                 "ggml-org/llama.cpp": [("v0.9.0", True), ("b200", True), ("b199", True)],
@@ -163,18 +163,18 @@ class Veille(unittest.TestCase):
         _, encore = veille.surveiller(self.MOTEURS, neuf2, lire)
         self.assertEqual(encore, [], "annoncée une seule fois")
 
-    def test_une_panne_reseau_n_est_pas_une_nouvelle_version(self):
+    def test_network_failure_is_not_a_new_version(self):
         etat = {"llamacpp": {"depot": "ggml-org/llama.cpp", "vue": "b200"}}
         neuf, changements = veille.surveiller(self.MOTEURS, etat, self.depots({}))
         self.assertEqual(neuf, etat)
         self.assertEqual(changements, [])
 
-    def test_une_version_plus_ancienne_n_est_jamais_une_nouveaute(self):
+    def test_older_version_is_never_news(self):
         etat = {"vllm": {"depot": "vllm-project/vllm", "vue": "v0.40.0"}}
         _, changements = veille.surveiller(self.MOTEURS, etat, self.depots({"vllm-project/vllm": [("v0.33.0", False)]}))
         self.assertEqual(changements, [])
 
-    def test_le_rapport_dit_que_rien_n_est_signe_ni_publie(self):
+    def test_report_says_nothing_is_signed_or_published(self):
         self.assertIn("Aucune nouvelle version", veille.rapport([]))
         t = veille.rapport(
             [
@@ -192,12 +192,12 @@ class Veille(unittest.TestCase):
         self.assertIn("vLLM", t)
         self.assertIn("Rien n'a été testé, signé ni publié", t)
 
-    def test_l_etat_livre_couvre_tous_les_moteurs_a_depot(self):
+    def test_shipped_state_covers_all_engines_with_repo(self):
         source = json.loads((RACINE / "tools" / "moteurs.source.json").read_text(encoding="utf-8"))["moteurs"]
         etat = json.loads((RACINE / "tools" / "veille_moteurs.json").read_text(encoding="utf-8"))
         self.assertEqual({m["id"] for m in source if m.get("depot")}, set(etat))
 
-    def test_le_workflow_ne_signe_ni_ne_fusionne_ni_ne_publie(self):
+    def test_workflow_signs_merges_and_publishes_nothing(self):
         w = (RACINE / ".github" / "workflows" / "veille.yml").read_text(encoding="utf-8")
         self.assertIn("gh pr create", w)
         for interdit in ("gh pr merge", "sign_engine_catalog", "gh release", "git push origin main", "--auto"):

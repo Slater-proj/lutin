@@ -1,4 +1,4 @@
-"""Retours d'essai sur la 0.32 : mise à jour de llama.cpp sous Windows (« Accès refusé »), Colibri géré depuis la carte « compatible OpenAI », message du premier lancement, mémoire vidéo/RAM réelles et programmes oubliés."""
+"""Trial feedback on 0.32: llama.cpp update under Windows ("Accès refusé"), Colibri managed from the "OpenAI-compatible" card, first-launch message, real video memory/RAM and forgotten programs."""
 
 import json
 import os
@@ -11,25 +11,25 @@ from typing import ClassVar
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-correctifs-"))
-for cle, valeur in {
+for key, valeur in {
     "LUTIN_RACINE": str(_TEMP / "projet"),
     "LUTIN_DONNEES": str(_TEMP / "donnees"),
     "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
     "LUTIN_SANS_DEMARRAGE": "1",
     "LUTIN_SANS_GARDE": "1",
 }.items():
-    os.environ.setdefault(cle, valeur)
+    os.environ.setdefault(key, valeur)
 (_TEMP / "projet").mkdir(exist_ok=True)
 
-from lutin import core as _m  # noqa: E402  (avant les autres : import circulaire sinon)
+from lutin import core as _m  # noqa: E402  (imported first: otherwise import cycle)
 from lutin import engines, health  # noqa: E402
 from lutin import llamacpp_engine as ml  # noqa: E402
 from lutin import engine_replace, loaded_resources as rc  # noqa: E402
 
 
-def dossier_avec(racine, fichiers):
+def dossier_avec(racine, files):
     racine.mkdir(parents=True, exist_ok=True)
-    for nom, contenu in fichiers.items():
+    for nom, contenu in files.items():
         (racine / nom).write_text(contenu, encoding="utf-8")
     return racine
 
@@ -40,19 +40,19 @@ class RemplacerDossier(unittest.TestCase):
         self.neuf = dossier_avec(self.tmp / "bin.neuf", {"llama-server.exe": "v2"})
         self.cible = dossier_avec(self.tmp / "bin", {"llama-server.exe": "v1"})
 
-    def test_cas_normal(self):
+    def test_normal_case(self):
         ml.replace_folder(self.neuf, self.cible, dormir=lambda s: self.fail("aucune attente quand tout va bien"))
         self.assertEqual((self.cible / "llama-server.exe").read_text(encoding="utf-8"), "v2")
         self.assertFalse(self.neuf.exists())
 
-    def test_acces_refuse_passager_on_reessaie(self):
+    def test_passenger_access_refused_retried(self):
         vrai = os.replace
         essais = []
 
         def capricieux(a, b):
             essais.append(a)
             if len(essais) < 3:
-                raise PermissionError(5, "Accès refusé")  # l'antivirus analyse les fichiers tout neufs
+                raise PermissionError(5, "Accès refusé")  # the antivirus scans brand-new files
             return vrai(a, b)
 
         attentes = []
@@ -62,24 +62,24 @@ class RemplacerDossier(unittest.TestCase):
         self.assertEqual(len(essais), 3)
         self.assertEqual(attentes, [1, 2], "pauses croissantes entre les essais")
 
-    def test_renommage_impossible_copie_en_dernier_recours(self):
+    def test_rename_impossible_copy_as_last_resort(self):
         with mock.patch.object(ml.os, "replace", side_effect=PermissionError(5, "Accès refusé")):
             ml.replace_folder(self.neuf, self.cible, dormir=lambda s: None)
         self.assertEqual((self.cible / "llama-server.exe").read_text(encoding="utf-8"), "v2")
         self.assertFalse(self.neuf.exists())
 
-    def test_fichier_verrouille_arrete_les_processus_puis_dit_pourquoi(self):
-        appels = []
+    def test_locked_file_stops_processes_then_says_why(self):
+        calls = []
         with (
             mock.patch.object(engine_replace, "remove_tree", lambda d: None),
             mock.patch.object(ml.shutil, "copytree", side_effect=PermissionError(5, "Accès refusé")),
             self.assertRaises(engine_replace.ReplacementError) as e,
         ):
-            ml.replace_folder(self.neuf, self.cible, dormir=lambda s: None, liberer=lambda: appels.append(1))
+            ml.replace_folder(self.neuf, self.cible, dormir=lambda s: None, liberer=lambda: calls.append(1))
         self.assertIn("Ferme tout ce qui utilise llama.cpp", str(e.exception))
-        self.assertGreaterEqual(len(appels), 1, "les programmes restés dans le dossier sont arrêtés")
+        self.assertGreaterEqual(len(calls), 1, "les programmes restés dans le dossier sont arrêtés")
 
-    def test_pas_de_powershell_hors_windows(self):
+    def test_no_powershell_outside_windows(self):
         with (
             mock.patch.object(engine_replace.os, "name", "posix"),
             mock.patch.object(engine_replace.subprocess, "run", side_effect=AssertionError("ne doit rien lancer")),
@@ -88,9 +88,9 @@ class RemplacerDossier(unittest.TestCase):
 
 
 class ModeleDuSetup(unittest.TestCase):
-    """Le modèle que `coli setup` a préparé est retrouvé sans qu'on indique son dossier (lecture seule de son setup.json)."""
+    """The model that `coli setup` prepared is found without its folder being given (read-only access to its setup.json)."""
 
-    def test_le_dossier_du_modele_est_lu_dans_le_setup_de_colibri(self):
+    def test_model_folder_read_from_colibri_setup(self):
         from lutin import colibri
 
         base = Path(tempfile.mkdtemp(prefix="lutin-setup-"))
@@ -125,12 +125,12 @@ class Colibri(unittest.TestCase):
     def regler(self, **d):
         ml.configure_server("colibri", d)
 
-    def test_sans_choix_rien_n_est_installable_et_on_dit_comment(self):
+    def test_without_choice_nothing_installable_and_says_how(self):
         a = self.adresse_seule.actions()
         self.assertFalse(any(x["possible"] for x in a.values()))
         self.assertIn("Colibri", a["installer"]["raison"])
 
-    def test_colibri_choisi_propose_installer_puis_le_reste(self):
+    def test_colibri_chosen_offers_install_then_rest(self):
         a = self.mo.actions()
         self.assertTrue(a["installer"]["possible"])
         self.assertFalse(
@@ -142,7 +142,7 @@ class Colibri(unittest.TestCase):
         self.assertEqual(self.mo.statut()["detail"], "Colibri n'est pas installé.")
         self.assertEqual(self.mo.adresse(), "http://127.0.0.1:8000/v1", "adresse locale imposée, jamais une autre")
 
-    def test_installation_mise_a_jour_desinstallation(self):
+    def test_install_update_uninstall(self):
         from lutin import colibri
 
         vues = []
@@ -179,7 +179,7 @@ class Colibri(unittest.TestCase):
         self.assertIsNone(self.mo._colibri())
         self.assertTrue(self.mo.actions()["installer"]["possible"])
 
-    def test_reglages_refuses(self):
+    def test_settings_refused(self):
         for d in (
             {"modele_colibri": "dossier/relatif"},
             {"modele_colibri": str(_TEMP / "absent")},
@@ -192,13 +192,13 @@ class Colibri(unittest.TestCase):
         with self.assertRaises(ml.EngineError):
             ml.configure_server("openai", {"serveur": "../x"})  # the old select, still read from an old client
 
-    def test_hors_ligne_pas_de_telechargement(self):
+    def test_offline_no_download(self):
         engines.CONTEXT["hors_ligne"] = lambda: True
         a = self.mo.actions()
         self.assertFalse(a["installer"]["possible"])
         self.assertIn("hors ligne", a["installer"]["raison"])
 
-    def test_la_page_recoit_le_serveur_choisi_et_les_reglages_de_colibri(self):
+    def test_page_receives_chosen_server_and_colibri_settings(self):
         self.assertEqual(ml.settings_view("openai")["serveur"], "")
         v = ml.settings_view("colibri")
         self.assertEqual(v["serveur"], "colibri")
@@ -207,9 +207,9 @@ class Colibri(unittest.TestCase):
 
 
 class ColibriRemplacement(unittest.TestCase):
-    """Colibri passe par le même remplacement robuste que llama.cpp : « Accès refusé » passager sous Windows, on réessaie."""
+    """Colibri goes through the same robust replacement as llama.cpp: a passenger "Accès refusé" under Windows, we retry."""
 
-    def test_l_installation_de_colibri_survit_a_un_acces_refuse_passager(self):
+    def test_colibri_install_survives_passenger_access_refused(self):
         from lutin import colibri
 
         tmp = Path(tempfile.mkdtemp(prefix="lutin-colibri-rempl-"))
@@ -235,13 +235,13 @@ class ColibriRemplacement(unittest.TestCase):
 
 
 class SeuilVideoPourTousLesMoteurs(unittest.TestCase):
-    def test_ollama_et_llamacpp_repartissent_tout_seuls_pas_un_serveur_externe(self):
+    def test_ollama_and_llamacpp_spread_by_themselves_not_external_server(self):
         for moteur, attendu in (("ollama", True), ("llamacpp", True), ("openai", False), (None, True)):
             self.assertEqual(health._engine_splits_itself({"moteur": moteur}), attendu, str(moteur))
 
 
 class ProcessusMoteurs(unittest.TestCase):
-    def test_arbre_du_routeur(self):
+    def test_router_tree(self):
         proc = [
             {"pid": 10, "ppid": 1, "nom": "llama-server", "exe": "", "ram": 1, "vram": 0},
             {"pid": 11, "ppid": 10, "nom": "llama-server", "exe": "", "ram": 1, "vram": 7 * 1024**3},
@@ -250,8 +250,8 @@ class ProcessusMoteurs(unittest.TestCase):
         ]
         self.assertEqual(rc.descendants(proc, 10), {10, 11, 12})
 
-    def test_instantane_windows_lu_depuis_le_json_de_powershell(self):
-        texte = json.dumps(
+    def test_windows_snapshot_read_from_powershell_json(self):
+        text = json.dumps(
             [
                 {
                     "pid": 5,
@@ -265,7 +265,7 @@ class ProcessusMoteurs(unittest.TestCase):
                 {"casse": 1},
             ]
         )
-        r = rc.parse_snapshot(texte)
+        r = rc.parse_snapshot(text)
         self.assertEqual([x["pid"] for x in r], [5, 6])
         self.assertEqual(r[0]["nom"], "llama-server")
         self.assertIsNone(r[1]["vram"], "inconnu n'est pas zéro")
@@ -276,7 +276,7 @@ class ProcessusMoteurs(unittest.TestCase):
         )
         self.assertEqual(rc.parse_snapshot("pas du json"), [])
 
-    def test_vram_du_routeur_est_celle_de_ses_fils_et_le_cache_du_fichier_n_est_pas_de_la_ram(self):
+    def test_router_vram_is_its_children_and_file_cache_is_not_ram(self):
         class Proc:
             pid = 10
 
@@ -309,7 +309,7 @@ class ProcessusMoteurs(unittest.TestCase):
         self.assertIn("cache libérable", c["detail"])
         self.assertEqual(c["pids"], [10, 11])
 
-    def test_journal_dernier_chargement_et_memoire_hote(self):
+    def test_journal_last_load_and_host_memory(self):
         j = (
             "load_tensors: offloading 10 repeating layers to GPU\nload_tensors: offloaded 11/11 layers to GPU\nCUDA0 model buffer size = 100.00 MiB\nCPU_Mapped model buffer size = 50.00 MiB\n"
             "load_tensors: offloading 30 repeating layers to GPU\nload_tensors: offloaded 31/31 layers to GPU\nCUDA0 model buffer size = 4000.00 MiB\nCUDA_Host model buffer size = 300.00 MiB\nCUDA0 KV buffer size = 500.00 MiB\nCPU compute buffer size = 20.00 MiB\n"
@@ -321,7 +321,7 @@ class ProcessusMoteurs(unittest.TestCase):
         self.assertEqual(p["gpu_total"], 4500 * 1024**2)
         self.assertEqual(p["cpu_total"], 320 * 1024**2)
 
-    def test_un_serveur_oublie_est_liste_et_arretable_seulement_s_il_vient_du_dossier_de_lutin(self):
+    def test_forgotten_server_listed_and_stoppable_only_if_from_lutin_folder(self):
         dossier = Path(tempfile.mkdtemp(prefix="lutin-llama-")).resolve()
         exe = dossier / "bin" / "llama-server.exe"
         exe.parent.mkdir()
@@ -357,7 +357,7 @@ class ProcessusMoteurs(unittest.TestCase):
                 self.assertIn("arrêté", rc.unload("processus:50")["message"])
                 self.assertEqual(arretes, [(50, [50, 51])])
                 with self.assertRaises(ValueError):
-                    rc.unload("processus:60")  # pas à Lutin
+                    rc.unload("processus:60")  # not Lutin's
                 with self.assertRaises(ValueError):
                     rc.unload("processus:12345")  # inconnu
                 with self.assertRaises(ValueError):
@@ -382,18 +382,18 @@ class SanteVideo(unittest.TestCase):
             if i["id"] == "vram"
         )
 
-    def test_ollama_modele_trop_gros_pour_la_place_libre_reste_bloquant_mais_explique(self):
+    def test_ollama_model_too_big_for_free_room_stays_blocking_but_explained(self):
         i = self.item(False)
         self.assertEqual(i["niveau"], "critique")
         self.assertIn("7.0 Go déjà pris", i["valeur"])
         self.assertIn("il manque environ 2.5 Go", i["conseil"])
 
-    def test_llamacpp_repartit_tout_seul_ce_n_est_pas_un_blocage(self):
+    def test_llamacpp_spreads_by_itself_not_a_blocker(self):
         i = self.item(True)
         self.assertEqual(i["niveau"], "attention")
         self.assertIn("partie sur le processeur", i["conseil"])
 
-    def test_llamacpp_charge_sans_taille_connue_pas_de_zero_pour_cent(self):
+    def test_llamacpp_loads_without_known_size_no_zero_percent(self):
         r = _m.settings()
         i = next(
             i
@@ -405,7 +405,7 @@ class SanteVideo(unittest.TestCase):
 
 
 class DossierDesMoteurs(unittest.TestCase):
-    """Un seul dossier pour tous les moteurs, choisi dans la page ; noms de dossiers en anglais (engines), l'ancien « moteurs » est repris."""
+    """One single folder for all engines, chosen in the page; folder names in English (engines), the old "moteurs" is taken over."""
 
     def setUp(self):
         from lutin import docker_engines as md
@@ -424,22 +424,22 @@ class DossierDesMoteurs(unittest.TestCase):
         engines.CONTEXT.clear()
         engines.CONTEXT.update(self.ancien)
 
-    def test_par_defaut_engines_en_anglais(self):
+    def test_by_default_engines_in_english(self):
         self.assertEqual(self.md.base_engines(), self.tmp / "engines")
 
-    def test_l_ancien_dossier_moteurs_est_renomme_sans_rien_perdre(self):
+    def test_old_engines_folder_renamed_without_losing_anything(self):
         (self.tmp / "moteurs" / "llamacpp").mkdir(parents=True)
         (self.tmp / "moteurs" / "llamacpp" / "version.txt").write_text("b1", encoding="utf-8")
         self.assertEqual(self.md.base_engines(), self.tmp / "engines")
         self.assertEqual((self.tmp / "engines" / "llamacpp" / "version.txt").read_text(encoding="utf-8"), "b1")
         self.assertFalse((self.tmp / "moteurs").exists())
 
-    def test_renommage_impossible_l_ancien_reste_utilise(self):
+    def test_rename_impossible_old_still_used(self):
         (self.tmp / "moteurs").mkdir()
         with mock.patch.object(Path, "rename", side_effect=PermissionError(5, "Accès refusé")):
             self.assertEqual(self.md.base_engines(), self.tmp / "moteurs")
 
-    def test_choix_dans_la_page_et_retour_au_defaut(self):
+    def test_choice_in_page_and_back_to_default(self):
         choisi = self.tmp / "ailleurs"
         ml.set_engines_folder(str(choisi))
         self.assertEqual(self.md.base_engines(), choisi)
@@ -449,7 +449,7 @@ class DossierDesMoteurs(unittest.TestCase):
         ml.set_engines_folder("")
         self.assertEqual(self.md.base_engines(), self.tmp / "engines")
 
-    def test_refuse_un_chemin_relatif_et_tant_qu_un_moteur_y_est_installe(self):
+    def test_refuses_relative_path_while_an_engine_is_installed_there(self):
         with self.assertRaises(ml.EngineError):
             ml.set_engines_folder("relatif/dossier")
         installe = engines.ENGINES["llamacpp"]
@@ -461,7 +461,7 @@ class DossierDesMoteurs(unittest.TestCase):
         self.assertIn("llama.cpp", str(e.exception))
         self.assertIn("désinstalle", str(e.exception))
 
-    def test_docker_priorites_et_cause_quand_engines_n_est_pas_utilise(self):
+    def test_docker_priorities_and_cause_when_engines_unused(self):
         env = {"LUTIN_DOCKER": "1"}
         engines.CONTEXT["en_docker"] = lambda: True
         d = self.md.detail_folder_engines(env, monte=lambda p: True, ecriture=lambda p: False)
@@ -482,7 +482,7 @@ class DossierDesMoteurs(unittest.TestCase):
         d = self.md.detail_folder_engines(dict(env, LUTIN_MOTEURS="/ancien"), monte=lambda p: True)
         self.assertEqual(d["dossier"], Path("/ancien"), "l'ancienne variable française est encore lue")
 
-    def test_docker_le_dossier_est_choisissable_dans_la_page_sauf_si_impose_par_la_variable(self):
+    def test_docker_folder_chosen_in_page_unless_set_by_variable(self):
         engines.CONTEXT["en_docker"] = lambda: True
         with mock.patch.dict(os.environ, {"LUTIN_DOCKER": "1", "LUTIN_ENGINES": "/vol"}):
             self.assertFalse(ml.engines_folder_view()["modifiable"])

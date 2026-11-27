@@ -1,5 +1,5 @@
-"""ExLlamaV3 côté modèles et côté carte : le catalogue (Hugging Face simulé), les quantifications, les mises à jour, la suppression, l'origine des modèles, les étapes de l'installation,
-le démarrage juste après l'installation, les dossiers (mêmes lignes pour tous les moteurs) et le changement de serveur. Aucun réseau, aucun vrai processus."""
+"""ExLlamaV3 on the models side and the card side: the catalogue (simulated Hugging Face), quantisations, updates, deletion, model origin, install steps,
+start right after install, folders (same lines for all engines) and server change. No network, no real process."""
 
 import json
 import os
@@ -13,16 +13,16 @@ from unittest import mock
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-exlm-"))
-for cle, valeur in {
+for key, valeur in {
     "LUTIN_RACINE": str(_TEMP / "projet"),
     "LUTIN_DONNEES": str(_TEMP / "donnees"),
     "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
     "LUTIN_SANS_DEMARRAGE": "1",
 }.items():
-    os.environ.setdefault(cle, valeur)
+    os.environ.setdefault(key, valeur)
 (_TEMP / "projet").mkdir(exist_ok=True)
 
-from lutin import core as _m  # noqa: E402,F401  (avant les autres : import circulaire sinon)
+from lutin import core as _m  # noqa: E402,F401  (imported first: otherwise import cycle)
 from lutin import exllamav3 as X  # noqa: E402
 from lutin import exllamav3_catalog as C  # noqa: E402
 from lutin import llamacpp_engine as ml  # noqa: E402
@@ -33,7 +33,7 @@ TAILLES = {"4.0bpw": 5_200_000_000, "6.0bpw": 6_900_000_000, "8.0bpw_H8": 8_800_
 
 
 def faux_hf(depots=None, appels=None, branches=None):
-    """Un faux Hugging Face : liste de dépôts, branches (« refs ») et fichiers d'une branche (« tree »)."""
+    """A fake Hugging Face: list of repos, branches ("refs") and files of a branch ("tree")."""
     branches = branches or {"main": "m" * 40, "4.0bpw": "a" * 40, "6.0bpw": "b" * 40, "8.0bpw_H8": "c" * 40}
 
     def f(url, entetes=None):
@@ -83,7 +83,7 @@ class Catalogue(unittest.TestCase):
     def setUp(self):
         C.CACHE.clear()
 
-    def test_l_auteur_officiel_est_la_valeur_par_defaut_et_la_communaute_un_choix(self):
+    def test_official_author_is_default_and_community_is_a_choice(self):
         appels = []
         C.search("qwen", "recent", False, 1, faux_hf([depot("Qwen3-8B-exl3")], appels))
         C.search("qwen", "populaire", True, 1, faux_hf([depot("Qwen3-8B-exl3")], appels))
@@ -93,7 +93,7 @@ class Catalogue(unittest.TestCase):
         self.assertNotIn("author=", appels[1])
         self.assertIn("sort=downloads", appels[1])
 
-    def test_les_depots_sont_decrits_et_ceux_qui_ne_sont_pas_exl3_ecartes(self):
+    def test_repos_are_described_and_non_exl3_ones_set_aside(self):
         brut = [
             depot("Qwen3-8B-exl3"),
             depot("Qwen2.5-VL-7B-exl3", pipeline_tag="image-text-to-text"),
@@ -111,7 +111,7 @@ class Catalogue(unittest.TestCase):
         self.assertEqual(r["modeles"][1]["capacites"], ["vision"])
         self.assertEqual(m["capacites"], [])
 
-    def test_une_page_de_plus_agrandit_la_liste_et_dit_s_il_y_a_une_suite(self):
+    def test_one_more_page_enlarges_list_and_says_if_more_follow(self):
         brut = [depot(f"M{i}-8B-exl3") for i in range(C.PER_PAGE + 5)]
         a = C.search("", "recent", False, 1, faux_hf(brut))
         self.assertEqual((len(a["modeles"]), a["suite"]), (C.PER_PAGE, True))
@@ -119,13 +119,13 @@ class Catalogue(unittest.TestCase):
         b = C.search("", "recent", False, 2, faux_hf(brut))
         self.assertEqual((len(b["modeles"]), b["suite"]), (C.PER_PAGE + 5, False))
 
-    def test_l_estimation_vient_du_nom_et_ne_se_trompe_pas_sur_les_modeles_a_experts(self):
+    def test_estimate_comes_from_name_and_is_right_on_expert_models(self):
         self.assertEqual(C.estimate_gb("Qwen3-8B-exl3", 4.0), 5.2, "mesuré : 8B à 4 bits = 5,2 Go")
         self.assertGreater(C.estimate_gb("Qwen3-30B-A3B-exl3", 4.0), 15, "30 milliards de poids, pas 3")
         self.assertIsNone(C.estimate_gb("GLM-Flash-exl3", 4.0))
         self.assertIsNone(C.estimate_gb("Qwen3-8B-exl3", 0))
 
-    def test_les_quantifications_ont_leur_taille_exacte_et_sont_triees(self):
+    def test_quantisations_have_exact_size_and_are_sorted(self):
         q = C.quantizations("turboderp/Qwen3-8B-exl3", faux_hf())
         self.assertEqual(
             [x["revision"] for x in q], ["4.0bpw", "6.0bpw", "8.0bpw_H8"], "« main » n'est pas une quantification"
@@ -133,9 +133,9 @@ class Catalogue(unittest.TestCase):
         self.assertEqual([x["go"] for x in q], [5.2, 6.9, 8.8])
         self.assertEqual(q[0]["commit"], "a" * 40)
 
-    def test_un_depot_a_une_seule_branche_propose_main(self):
-        """Beaucoup de dépôts EXL3 de la communauté rangent leur seule quantification sur « main » (« …-2.75bpw ») : elle est proposée, sinon la page
-        n'avait aucun bouton (retour du mainteneur, 22/11). Un LoRA ou un dépôt GGUF sur « main » n'est pas un modèle qu'ExLlamaV3 lance."""
+    def test_repo_with_one_branch_offers_main(self):
+        """Many community EXL3 repos put their only quantisation on "main" ("…-2.75bpw"): it is offered, otherwise the page
+        had no button (maintainer feedback, 22/11). A LoRA or a GGUF repo on "main" is not a model ExLlamaV3 runs."""
         q = C.quantizations("0xSero/Laguna-S-2.1-Hybrid-2.75bpw", faux_hf(branches={"main": "m" * 40}))
         self.assertEqual([(x["revision"], x["bpw"], x["go"], x["commit"]) for x in q], [("main", 2.75, 1.0, "m" * 40)])
 
@@ -156,9 +156,9 @@ class Catalogue(unittest.TestCase):
             "des fichiers GGUF",
         )
 
-    def test_un_depot_gguf_n_est_jamais_propose_a_exllamav3(self):
-        """Un dépôt GGUF peut porter l'étiquette « exl3 » de son modèle d'origine (mradermacher/…-i1-GGUF) : Hugging Face le rend pour « filter=exl3 », la page le
-        montrait, et ExLlamaV3 n'avait aucune précision à proposer (retour du mainteneur, 22/11)."""
+    def test_gguf_repo_is_never_offered_to_exllamav3(self):
+        """A GGUF repo can carry the "exl3" tag of its original model (mradermacher/…-i1-GGUF): Hugging Face returns it for "filter=exl3", the page
+        showed it, and ExLlamaV3 had no detail to offer (maintainer feedback, 22/11)."""
         brut = [
             depot("Laguna-S-2.1-Heretic-i1-GGUF", auteur="mradermacher", tags=["gguf", "exl3"]),
             depot("Autre", auteur="y", tags=["exl3", "gguf"]),
@@ -169,28 +169,28 @@ class Catalogue(unittest.TestCase):
             ["turboderp/Laguna-S-2.1-exl3"],
         )
 
-    def test_les_pannes_de_hugging_face_sont_dites_clairement(self):
+    def test_hugging_face_failures_are_stated_clearly(self):
         def panne(code):
             return lambda url, entetes=None: (code, {}, b"")
 
         def coupe(url, entetes=None):
             raise OSError("pas de réseau")
 
-        for http, mot in (
+        for http, word in (
             (panne(404), "n'existe pas"),
             (panne(500), "HTTP 500"),
             (coupe, "ne répond pas"),
             (lambda url, entetes=None: (200, {}, b"pas du json"), "illisible"),
         ):
             C.CACHE.clear()
-            with self.assertRaises(ValueError, msg=mot) as e:
+            with self.assertRaises(ValueError, msg=word) as e:
                 C.quantizations("turboderp/Qwen3-8B-exl3", http)
-            self.assertIn(mot, str(e.exception))
-        for mauvais in ("--help", "a b/c", "solo", "../x/y"):
-            with self.assertRaises(ValueError, msg=mauvais):
-                C.quantizations(mauvais, faux_hf())
+            self.assertIn(word, str(e.exception))
+        for bad in ("--help", "a b/c", "solo", "../x/y"):
+            with self.assertRaises(ValueError, msg=bad):
+                C.quantizations(bad, faux_hf())
 
-    def test_une_version_plus_recente_est_reperee_par_l_empreinte_de_la_branche(self):
+    def test_newer_version_detected_by_branch_fingerprint(self):
         installes = [
             {"nom": "A_4.0bpw", "depot": "turboderp/A", "revision": "4.0bpw", "commit": "a" * 40},
             {"nom": "B_6.0bpw", "depot": "turboderp/B", "revision": "6.0bpw", "commit": "z" * 40},
@@ -208,7 +208,7 @@ class Catalogue(unittest.TestCase):
 
 
 class Modeles(Base):
-    def test_un_modele_telecharge_garde_son_origine(self):
+    def test_downloaded_model_keeps_its_origin(self):
         self.installer()
         racine = X.folder_models(self.dossiers)
 
@@ -227,7 +227,7 @@ class Modeles(Base):
         )
         self.assertEqual(X.name_folder_model("turboderp/Qwen3-8B-exl3", ""), "Qwen3-8B-exl3")
 
-    def test_un_modele_pose_a_la_main_n_a_pas_d_origine_mais_est_liste(self):
+    def test_hand_placed_model_has_no_origin_but_is_listed(self):
         d = X.folder_models(self.dossiers) / "maison"
         d.mkdir(parents=True)
         (d / "config.json").write_text("{}", encoding="utf-8")
@@ -235,7 +235,7 @@ class Modeles(Base):
             [(m["nom"], m["depot"], m["commit"]) for m in X.list_models(self.dossiers)], [("maison", "", "")]
         )
 
-    def test_un_depot_sans_reseau_ne_fait_pas_echouer_le_telechargement(self):
+    def test_repo_without_network_does_not_fail_download(self):
         self.installer()
         racine = X.folder_models(self.dossiers)
 
@@ -251,7 +251,7 @@ class Modeles(Base):
         self.assertTrue(X.download_model("turboderp/M-exl3", "", self.dossiers, lancer=lancer, http=coupe))
         self.assertEqual(X.list_models(self.dossiers)[0]["commit"], "")
 
-    def test_un_fichier_de_poids_coupe_rend_le_modele_incomplet(self):
+    def test_truncated_weights_file_makes_model_incomplete(self):
         """Maintainer (2026-11-22): « Tensor model.language_model.layers.19.self_attn.q_proj.trellis … extends past end of file: needs 6212421986 bytes » at load,
         for a model listed as complete because its config.json was there."""
         import struct
@@ -264,8 +264,8 @@ class Modeles(Base):
                     "b": {"dtype": "F16", "shape": [8], "data_offsets": [8, donnees]},
                 }
             ).encode()
-            corps = struct.pack("<Q", len(entete)) + entete + b"\0" * donnees
-            (dossier / "model-00001-of-00001.safetensors").write_bytes(corps[: len(corps) - coupe])
+            body = struct.pack("<Q", len(entete)) + entete + b"\0" * donnees
+            (dossier / "model-00001-of-00001.safetensors").write_bytes(body[: len(body) - coupe])
 
         racine = X.folder_models(self.dossiers)
         for nom, coupe in (("Entier", 0), ("Coupe", 5)):
@@ -281,19 +281,19 @@ class Modeles(Base):
             "a header that cannot be read is unknown, not cut",
         )
 
-    def test_supprimer_n_efface_que_le_dossier_d_un_modele(self):
+    def test_delete_erases_only_the_model_folder(self):
         racine = X.folder_models(self.dossiers)
         (racine / "A").mkdir(parents=True)
         (racine / "A" / "config.json").write_text("{}", encoding="utf-8")
         (self.tmp / "intouchable").mkdir()
-        for mauvais in ("", "..", "../intouchable", "a/b", "a\\b", "absent"):
-            with self.assertRaises(ValueError, msg=repr(mauvais)):
-                X.remove_model(mauvais, self.dossiers)
+        for bad in ("", "..", "../intouchable", "a/b", "a\\b", "absent"):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                X.remove_model(bad, self.dossiers)
         self.assertTrue((self.tmp / "intouchable").is_dir())
         self.assertTrue(X.remove_model("A", self.dossiers))
         self.assertEqual(X.list_models(self.dossiers), [])
 
-    def test_le_dossier_des_modeles_choisi_va_dans_la_configuration_de_tabby(self):
+    def test_chosen_models_folder_goes_into_tabby_config(self):
         ailleurs = self.tmp / "disque-d" / "modeles"
         d = {"donnees": self.tmp, "modeles": str(ailleurs)}
         self.assertEqual(X.folder_models(d), ailleurs)
@@ -301,7 +301,7 @@ class Modeles(Base):
         self.installer(dossiers=d)
         self.assertIn(ailleurs.as_posix(), (X.folder_tabby(d) / "config.yml").read_text(encoding="utf-8"))
 
-    def test_l_installation_annonce_ses_etapes(self):
+    def test_install_announces_its_steps(self):
         textes, etapes = [], []
         self.installer(dire=textes.append, etape=lambda n, total: etapes.append((n, total)))
         self.assertEqual(etapes, [(n, X.INSTALL_STEPS) for n in range(1, X.INSTALL_STEPS + 1)])
@@ -310,8 +310,8 @@ class Modeles(Base):
 
 
 class Telechargement(Base):
-    def test_la_progression_suit_la_taille_du_dossier_et_dit_le_pourcentage(self):
-        """Le téléchargeur de TabbyAPI réécrit une barre sur UNE ligne : rien ne s'affichait. La taille du dossier qui grossit, comparée à la taille annoncée par Hugging Face, donne le vrai avancement."""
+    def test_progress_follows_folder_size_and_states_percentage(self):
+        """The TabbyAPI downloader rewrites a bar on ONE line: nothing was displayed. The growing folder size, compared with the size announced by Hugging Face, gives the true progress."""
         self.installer()
         racine = X.folder_models(self.dossiers)
 
@@ -333,7 +333,7 @@ class Telechargement(Base):
                     (dossier / ".cache").mkdir(exist_ok=True)
                     (dossier / ".cache" / "poids.incomplete").write_bytes(
                         b"x" * (i * 1_300_000_000 // 40)
-                    )  # 32,5 Mo, 65, 97,5, 130 Mo : un fichier en cours dans le sous-dossier caché
+                    )  # 32.5 MB, 65, 97.5, 130 MB: a file in progress in the hidden subfolder
                     time.sleep(0.12)
                     yield "ligne\n"
 
@@ -382,7 +382,7 @@ class Telechargement(Base):
         self.assertTrue(any("%" in t and "Go" in t for t in textes), textes)
         self.assertTrue(any("Téléchargement :" in t for t in textes))
 
-    def test_sans_taille_connue_on_montre_ce_qui_est_recu(self):
+    def test_without_known_size_shows_what_was_received(self):
         self.installer()
         racine = X.folder_models(self.dossiers)
 
@@ -433,8 +433,8 @@ class SuppressionSure(Base):
         (d / "model.safetensors").write_bytes(b"x" * 1000)
         return d
 
-    def test_un_fichier_utilise_ne_laisse_pas_un_modele_a_moitie_efface(self):
-        """Le défaut : la suppression effaçait fichier par fichier ; un fichier tenu par le serveur faisait échouer la fin, mais config.json était déjà parti — le modèle « disparaissait » de la liste en restant sur le disque."""
+    def test_used_file_does_not_leave_half_erased_model(self):
+        """The defect: deletion erased file by file; a file held by the server made the end fail, but config.json had already gone, so the model "vanished" from the list while staying on disk."""
         d = self.modele()
         with (
             mock.patch.object(X.os, "replace", side_effect=PermissionError("fichier utilisé")),
@@ -444,19 +444,19 @@ class SuppressionSure(Base):
         self.assertTrue((d / "config.json").is_file() and (d / "model.safetensors").is_file(), "rien n'a été touché")
         self.assertEqual([m["nom"] for m in X.list_models(self.dossiers)], [d.name], "il est toujours dans la liste")
 
-    def test_la_suppression_reussie_ne_laisse_aucun_dossier(self):
+    def test_successful_delete_leaves_no_folder(self):
         d = self.modele()
         X.remove_model(d.name, self.dossiers)
         self.assertEqual(list(X.folder_models(self.dossiers).iterdir()), [])
 
-    def test_les_restes_d_une_suppression_interrompue_sont_effaces_et_jamais_listes(self):
+    def test_leftovers_of_interrupted_delete_are_erased_and_never_listed(self):
         reste = X.folder_models(self.dossiers) / ".suppression-Vieux-a1b2c3"
         reste.mkdir(parents=True)
         (reste / "config.json").write_text("{}", encoding="utf-8")
         self.assertEqual(X.list_models(self.dossiers), [])
         self.assertFalse(reste.exists())
 
-    def test_un_dossier_sans_config_mais_avec_des_poids_est_liste_comme_incomplet(self):
+    def test_folder_without_config_but_with_weights_listed_as_incomplete(self):
         d = self.modele("Abime-exl3", config=False)
         m = X.list_models(self.dossiers)
         self.assertEqual([(x["nom"], x["incomplet"]) for x in m], [(d.name, True)])
@@ -465,8 +465,8 @@ class SuppressionSure(Base):
 
 
 class ContexteBorne(Base):
-    def test_la_memoire_de_conversation_est_bornee_et_compressee(self):
-        """« Insufficient VRAM in split for model and cache » : sans borne, TabbyAPI réserve la longueur maximale du modèle (parfois plus de 100 000 jetons) pour sa mémoire de conversation."""
+    def test_conversation_memory_is_bounded_and_compressed(self):
+        """ "Insufficient VRAM in split for model and cache": without a bound, TabbyAPI reserves the model's maximum length (sometimes over 100,000 tokens) for its conversation memory."""
         c = X.config_yaml(5000, self.tmp / "modeles", 24576)
         self.assertIn("max_seq_len: 24576", c)
         self.assertIn("cache_mode: Q8", c)
@@ -478,7 +478,7 @@ class ContexteBorne(Base):
         self.assertIn("max_seq_len: 2048", X.config_yaml(5000, self.tmp / "modeles", 10))
         self.assertIn("max_seq_len: 262144", X.config_yaml(5000, self.tmp / "modeles", 10**9))
 
-    def test_un_modele_charge_a_la_demande_herite_de_la_longueur_et_de_la_taille_du_cache(self):
+    def test_model_loaded_on_demand_inherits_length_and_cache_size(self):
         """Seen on a real RTX 4090 (24 GB) with a 27B model: TabbyAPI logged « cache_size is undefined. Defaulting to 262144 tokens » and « Models loaded by request ignore these options
         unless they are in model.use_as_default », then failed with « Insufficient VRAM in split for model and cache ». The three options must be named there, and the cache sized."""
         for contexte in (0, 10, 24576, 30000, 10**9):
@@ -502,7 +502,7 @@ class ContexteBorne(Base):
             "30 000 rounded up to the next multiple of 256",
         )
 
-    def test_le_demarrage_ecrit_le_contexte_des_reglages(self):
+    def test_start_writes_the_settings_context(self):
         self.installer()
         etat = {"ok": False}
 
@@ -524,8 +524,8 @@ class Carte(unittest.TestCase):
         self.mo = engines.ENGINES[
             "exllamav3"
         ]  # an engine of its own since ADR 0020 (before: the « openai » engine with « serveur » set to it)
-        # Changer de serveur arrête celui qui tourne, et « tourne » se lit sur un port fixe de la machine (1234 pour LM Studio) : si quelque chose y répond,
-        # le test lancerait le vrai « lms server stop ». Ici rien ne tourne : un test ne sonde ni n'arrête rien sur la machine qui le lance.
+        # Switching server stops the running one, and "running" is read on a fixed port of the machine (1234 for LM Studio): if something answers there,
+        # the test would run the real "lms server stop". Here nothing runs: a test probes and stops nothing on the machine that runs it.
         eteint = mock.patch.object(ml.OpenAIEngine, "actif", return_value=False)
         eteint.start()
         self.addCleanup(eteint.stop)
@@ -544,7 +544,7 @@ class Carte(unittest.TestCase):
         (racine / "A-exl3").mkdir(parents=True)
         (racine / "A-exl3" / "config.json").write_text("{}", encoding="utf-8")
 
-    def test_l_installation_est_suivie_d_un_demarrage_et_la_barre_avance_par_etapes(self):
+    def test_install_is_followed_by_start_and_bar_advances_by_steps(self):
         suivi, progression = [], []
         with (
             mock.patch.object(
@@ -569,7 +569,7 @@ class Carte(unittest.TestCase):
             "le texte de pip accompagne l'étape en cours (4 étapes faites sur 6 quand la 5e commence)",
         )
 
-    def test_un_demarrage_qui_echoue_ne_defait_pas_l_installation_et_est_dit(self):
+    def test_failed_start_does_not_undo_install_and_is_said(self):
         progression = []
         with (
             mock.patch.object(
@@ -579,12 +579,12 @@ class Carte(unittest.TestCase):
         ):
             self.mo.faire(
                 "installer", lambda t, f, total: progression.append((t, f, total))
-            )  # aucune exception : l'installation a réussi
+            )  # no exception: the install succeeded
         self.assertTrue(progression[-1][0].startswith("⚠"), progression[-1])
         self.assertIn("CUDA introuvable", progression[-1][0])
         self.assertNotIn("suite du journal", progression[-1][0], "une seule ligne dans la barre")
 
-    def test_les_dossiers_ont_les_memes_lignes_pour_chaque_serveur_gere(self):
+    def test_folders_have_same_lines_for_each_managed_server(self):
         info = self.mo.info_dossier()
         self.assertEqual(
             {"actuel", "installe", "modifiable", "modeles", "libre_go", "par", "personnalise"} - set(info), set()
@@ -600,7 +600,7 @@ class Carte(unittest.TestCase):
         )
         self.assertNotIn("dossier", ml.settings_view("openai"))
 
-    def test_le_dossier_des_modeles_se_choisit_et_arrete_le_serveur_qui_le_lit(self):
+    def test_models_folder_is_chosen_and_stops_the_server_reading_it(self):
         ailleurs = self.tmp / "autre-disque"
         arrets = []
         with (
@@ -617,7 +617,7 @@ class Carte(unittest.TestCase):
         with self.assertRaises(ml.EngineError):
             ml.set_models_folder("exllamav3", "pas/absolu")
 
-    def test_choisir_un_autre_serveur_arrete_celui_qui_tourne_au_lieu_de_refuser(self):
+    def test_choosing_another_server_stops_the_running_one_instead_of_refusing(self):
         """The old select of the « openai » engine, as an older client still sends it (ADR 0020 reads it): the server it left is stopped."""
         ml.configure_server("openai", {"serveur": "exllamav3"})
         arrets = []
@@ -633,10 +633,10 @@ class Carte(unittest.TestCase):
             mock.patch.object(ml.OpenAIEngine, "actif", lambda self: True),
             mock.patch.object(X, "stop", lambda dossiers=None, **k: arrets.append("x")),
         ):
-            ml.configure_server("openai", {"serveur": "colibri"})  # le même serveur : rien n'est arrêté
+            ml.configure_server("openai", {"serveur": "colibri"})  # the same server: nothing is stopped
         self.assertEqual(arrets, [])
 
-    def test_changer_de_serveur_eteint_ne_demande_rien(self):
+    def test_changing_server_switches_off_without_asking(self):
         with (
             mock.patch.object(ml.OpenAIEngine, "actif", lambda self: False),
             mock.patch.object(X, "stop", lambda dossiers=None, **k: self.fail("rien ne tourne")),
@@ -644,7 +644,7 @@ class Carte(unittest.TestCase):
             ml.configure_server("openai", {"serveur": "lmstudio"})
         self.assertEqual(ml.old_server(), "lmstudio")
 
-    def test_supprimer_un_modele_passe_par_le_moteur_et_dit_pourquoi_il_refuse(self):
+    def test_deleting_a_model_goes_through_engine_and_says_why_it_refuses(self):
         self.faux_modeles()
         with self.assertRaises(ml.EngineError):
             self.mo.supprimer_modele("../x")
@@ -659,12 +659,12 @@ class Carte(unittest.TestCase):
         with self.assertRaises(ml.EngineError):
             engines.ENGINES["colibri"].supprimer_modele("A-exl3")
 
-    def test_le_dossier_des_moteurs_compte_exllamav3_parmi_ce_qui_est_installe(self):
+    def test_engines_folder_counts_exllamav3_among_installed(self):
         with mock.patch.object(ml.ExternalEngine, "_exl", lambda self: {"tabby": SHA, "lib": "1"}):
             self.assertIn("ExLlamaV3", ml.engines_installed_by_lutin())
         self.assertNotIn("ExLlamaV3", ml.engines_installed_by_lutin())
 
-    def test_supprimer_un_modele_tenu_par_le_serveur_l_arrete_puis_reessaie(self):
+    def test_deleting_a_model_held_by_server_stops_it_then_retries(self):
         suivi = []
         appels = {"n": 0}
 
@@ -683,7 +683,7 @@ class Carte(unittest.TestCase):
             self.mo.supprimer_modele("A-exl3")
         self.assertEqual(suivi, ["arret", ("supprime", "A-exl3")], "arrêté une fois, puis supprimé")
 
-    def test_si_le_fichier_reste_utilise_le_modele_reste_entier_et_l_erreur_est_dite(self):
+    def test_if_file_stays_in_use_model_stays_whole_and_error_is_said(self):
         with (
             mock.patch.object(ml.OpenAIEngine, "actif", lambda self: False),
             mock.patch.object(X, "remove_model", mock.Mock(side_effect=PermissionError())),
@@ -693,16 +693,16 @@ class Carte(unittest.TestCase):
             self.mo.supprimer_modele("A-exl3")
         self.assertIn("arrête ExLlamaV3", str(e.exception))
 
-    def test_le_demarrage_donne_au_serveur_le_contexte_des_reglages(self):
-        vus = []
+    def test_start_gives_server_the_settings_context(self):
+        seen = []
         with (
-            mock.patch.object(X, "start", lambda port, dossiers=None, **k: vus.append(k.get("contexte"))),
+            mock.patch.object(X, "start", lambda port, dossiers=None, **k: seen.append(k.get("contexte"))),
             mock.patch.object(ml.ExternalEngine, "_context_length", lambda self: 20480),
         ):
             self.mo.faire("demarrer", lambda *a: None)
-        self.assertEqual(vus, [20480])
+        self.assertEqual(seen, [20480])
 
-    def test_les_serveurs_installes_sont_dits_pour_la_liste_deroulante(self):
+    def test_installed_servers_are_said_for_the_dropdown(self):
         with (
             mock.patch.object(ml.ExternalEngine, "_exl", lambda self: {"tabby": SHA, "lib": "1"}),
             mock.patch.object(ml.ExternalEngine, "_colibri", lambda self: None),
@@ -712,7 +712,7 @@ class Carte(unittest.TestCase):
                 ml.settings_view("openai")["serveurs_geres"], {"exllamav3": True, "colibri": False, "lmstudio": False}
             )
 
-    def test_la_grille_dit_que_lutin_telecharge_et_installe_exllamav3(self):
+    def test_grid_says_lutin_downloads_and_installs_exllamav3(self):
         g = self.mo.grille()
         self.assertEqual(g["telechargement"][0], "adapte")
         self.assertEqual(g["installation"][0], "non_teste")

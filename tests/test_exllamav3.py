@@ -1,4 +1,4 @@
-"""ExLlamaV3 piloté par Lutin (TabbyAPI) : installation dans un environnement dédié, démarrage/arrêt, téléchargement de modèles, filtre selon la machine, détection des nouvelles versions ; tout avec de faux processus."""
+"""ExLlamaV3 driven by Lutin (TabbyAPI): install in a dedicated environment, start/stop, model downloads, filter by machine, detection of new versions; all with fake processes."""
 
 import io
 import json
@@ -12,16 +12,16 @@ from unittest import mock
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-exl-"))
-for cle, valeur in {
+for key, value in {
     "LUTIN_RACINE": str(_TEMP / "projet"),
     "LUTIN_DONNEES": str(_TEMP / "donnees"),
     "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
     "LUTIN_SANS_DEMARRAGE": "1",
 }.items():
-    os.environ.setdefault(cle, valeur)
+    os.environ.setdefault(key, value)
 (_TEMP / "projet").mkdir(exist_ok=True)
 
-from lutin import core as _m  # noqa: E402,F401  (avant les autres : import circulaire sinon)
+from lutin import core as _m  # noqa: E402,F401  (imported first: otherwise import cycle)
 from lutin import engine_catalog as cm  # noqa: E402
 from lutin import exllamav3 as X  # noqa: E402
 from lutin import llamacpp_engine as ml  # noqa: E402
@@ -112,7 +112,7 @@ class Base(unittest.TestCase):
 
 
 class Installation(Base):
-    def test_le_config_est_local_sans_cle_et_refuse_les_chemins_piegeux(self):
+    def test_config_is_local_without_key_and_refuses_trap_paths(self):
         c = X.config_yaml(5123, self.tmp / "modeles")
         for attendu in (
             "host: 127.0.0.1",
@@ -123,11 +123,11 @@ class Installation(Base):
             "inline_model_loading: true",
         ):
             self.assertIn(attendu, c)
-        for mauvais in (self.tmp / "a#b", Path("'x")):
+        for bad in (self.tmp / "a#b", Path("'x")):
             with self.assertRaises(ValueError):
-                X.config_yaml(5000, mauvais)
+                X.config_yaml(5000, bad)
 
-    def test_installation_complete_epingle_le_commit_et_note_la_version_de_la_bibliotheque(self):
+    def test_full_install_pins_commit_and_notes_library_version(self):
         r = self.installer()
         self.assertEqual(r, {"tabby": SHA, "lib": "1.6.6"})
         self.assertEqual(X.installed(self.dossiers), {"tabby": SHA, "lib": "1.6.6"})
@@ -135,7 +135,7 @@ class Installation(Base):
         self.assertIn("model_dir:", (X.folder_tabby(self.dossiers) / "config.yml").read_text(encoding="utf-8"))
         self.assertTrue(X.folder_models(self.dossiers).is_dir())
 
-    def test_les_commandes_lancees_sont_celles_de_la_documentation_dans_l_environnement_dedie(self):
+    def test_commands_run_are_documented_ones_in_dedicated_env(self):
         cmds = []
         self.installer(lancer=lambda cmd, **k: (cmds.append((cmd, k.get("cwd"))), Faux(["ok\n"]))[1])
         cmd, cwd = cmds[0]
@@ -143,7 +143,7 @@ class Installation(Base):
         self.assertEqual(Path(cmd[0]), X.python_venv(self.dossiers))
         self.assertEqual(Path(cwd), X.folder_tabby(self.dossiers))
 
-    def test_un_echec_de_pip_une_archive_redirigee_ou_trop_petite_ou_un_python_trop_ancien_sont_refuses(self):
+    def test_pip_failure_redirected_too_small_or_too_old_python_refused(self):
         with self.assertRaises(ValueError) as e:
             self.installer(lancer=lambda cmd, **k: Faux(["ERROR: boom\n"], 1))
         self.assertIn("boom", str(e.exception))
@@ -155,21 +155,21 @@ class Installation(Base):
         with mock.patch.object(X, "python_compatible", lambda v=None: False), self.assertRaises(ValueError):
             self.installer()
 
-    def test_une_archive_sans_tabby_est_refusee(self):
+    def test_archive_without_tabby_refused(self):
         tampon = io.BytesIO()
         with zipfile.ZipFile(tampon, "w") as z:
             z.writestr("autre/lisezmoi.txt", "x" * 2000)
         with self.assertRaises(ValueError):
             self.installer(ouvrir=lambda req, timeout: Reponse(tampon.getvalue()))
 
-    def test_python_compatible(self):
+    def test_compatible_python(self):
         self.assertTrue(X.python_compatible((3, 12)))
         self.assertFalse(X.python_compatible((3, 9)))
         self.assertFalse(X.python_compatible((3, 15)))
 
 
 class Vie(Base):
-    def test_demarrer_ecrit_le_port_lance_main_dans_le_venv_et_note_le_processus(self):
+    def test_start_writes_port_runs_main_in_venv_and_notes_process(self):
         self.installer()
         etat, lances = {"ok": False}, []
 
@@ -191,20 +191,20 @@ class Vie(Base):
             6001,
         )
 
-    def test_tabbyapi_ecrit_son_journal_en_utf8(self):
-        """Mainteneur, 2026-11-21 : le chargement d'un modèle échouait sur « 'charmap' codec can't encode character '\\u2514' » : sous Windows, le journal de
-        TabbyAPI (un fichier) s'écrivait dans la page de code du système, et sa barre de chargement contient des caractères qu'elle n'a pas."""
+    def test_tabbyapi_writes_its_log_in_utf8(self):
+        """Maintainer, 2026-11-21: loading a model failed on "'charmap' codec can't encode character '\u2514'": under Windows, the TabbyAPI log (a file)
+        was written in the system code page, and its loading bar holds characters it does not have."""
         self.installer()
-        vus = []
+        seen = []
 
         def lancer(cmd, **k):
-            vus.append(k.get("env") or {})
+            seen.append(k.get("env") or {})
             return Faux(code=None, pid=778)
 
-        X.start(6002, self.dossiers, lancer=lancer, repond_=lambda p: bool(vus), dormir=lambda s: None)
-        self.assertEqual((vus[0].get("PYTHONIOENCODING"), vus[0].get("PYTHONUTF8")), ("utf-8", "1"))
+        X.start(6002, self.dossiers, lancer=lancer, repond_=lambda p: bool(seen), dormir=lambda s: None)
+        self.assertEqual((seen[0].get("PYTHONIOENCODING"), seen[0].get("PYTHONUTF8")), ("utf-8", "1"))
 
-    def test_demarrer_sans_installation_ou_avec_un_programme_qui_s_arrete_donne_son_journal(self):
+    def test_start_without_install_or_stopping_program_gives_its_log(self):
         with self.assertRaises(ValueError):
             X.start(5000, self.dossiers, repond_=lambda p: False)
         self.installer()
@@ -217,7 +217,7 @@ class Vie(Base):
             X.start(5000, self.dossiers, lancer=lancer, repond_=lambda p: False, dormir=lambda s: None)
         self.assertIn("introuvable", str(e.exception)) if False else self.assertIn("arrêté", str(e.exception))
 
-    def test_arreter_tue_l_arbre_de_processus_note_puis_oublie_le_numero(self):
+    def test_stop_kills_process_tree_then_notes_and_forgets_number(self):
         self.installer()
         pid = X.folder(self.dossiers) / "tabby.pid"
         pid.write_text("555", encoding="utf-8")
@@ -227,7 +227,7 @@ class Vie(Base):
         self.assertFalse(pid.exists())
         self.assertTrue(X.stop(self.dossiers, tuer=lambda p: self.fail("rien à arrêter")))
 
-    def test_desinstaller_garde_les_modeles(self):
+    def test_uninstall_keeps_models(self):
         self.installer()
         modele = X.folder_models(self.dossiers) / "Qwen-exl3"
         modele.mkdir(parents=True)
@@ -239,13 +239,13 @@ class Vie(Base):
 
 
 class Modeles(Base):
-    def test_telecharger_n_accepte_que_des_depots_et_revisions_simples(self):
+    def test_download_accepts_only_simple_repos_and_revisions(self):
         self.installer()
         cmds = []
         lancer = lambda cmd, **k: (cmds.append(cmd), Faux(["10 %\n"]))[1]  # noqa: E731
-        for mauvais in ("--help", "a b/c", "../x", "x;y/z", "solo", ""):
-            with self.assertRaises(ValueError, msg=mauvais):
-                X.download_model(mauvais, "", self.dossiers, lancer=lancer)
+        for bad in ("--help", "a b/c", "../x", "x;y/z", "solo", ""):
+            with self.assertRaises(ValueError, msg=bad):
+                X.download_model(bad, "", self.dossiers, lancer=lancer)
         with self.assertRaises(ValueError):
             X.download_model("turboderp/Qwen-exl3", "--x", self.dossiers, lancer=lancer)
         self.assertEqual(cmds, [])
@@ -265,9 +265,9 @@ class Modeles(Base):
         with self.assertRaises(ValueError):
             X.download_model("turboderp/Qwen-exl3", "", self.dossiers, lancer=lambda cmd, **k: Faux(["boom\n"], 2))
 
-    def test_telecharger_et_installer_gardent_le_port_et_la_fenetre_de_conversation_reglee(self):
-        """Mainteneur, 2026-11-21 : après un téléchargement, config.yml disait le port par défaut et 16 384 jetons, quand les réglages en voulaient 36 864 :
-        le serveur relancé ne réservait plus ce que Lutin croyait, et le jugement « tient sur la carte » ne parlait plus du même serveur."""
+    def test_download_and_install_keep_port_and_set_conversation_window(self):
+        """Maintainer, 2026-11-21: after a download, config.yml gave the default port and 16,384 tokens, while the settings wanted 36,864:
+        the restarted server no longer reserved what Lutin believed, and the "fits on the card" judgement no longer spoke of the same server."""
         self.installer()
         lancer = lambda cmd, **k: Faux(["10 %\n"])  # noqa: E731
         X.download_model("turboderp/Qwen-exl3", "4.0bpw", self.dossiers, lancer=lancer, port=6003, contexte=36864)
@@ -275,7 +275,7 @@ class Modeles(Base):
         self.assertIn("port: 6003", config)
         self.assertIn("max_seq_len: 36864", config)
 
-    def test_la_liste_ne_garde_que_les_dossiers_de_modele(self):
+    def test_listing_keeps_only_model_folders(self):
         racine = X.folder_models(self.dossiers)
         for nom, config in (("A-exl3", True), ("vide", False)):
             (racine / nom).mkdir(parents=True)
@@ -288,7 +288,7 @@ class Modeles(Base):
 
 
 class Versions(Base):
-    def test_la_derniere_version_de_la_bibliotheque_et_le_dernier_commit_se_lisent(self):
+    def test_latest_library_version_and_last_commit_are_read(self):
         self.assertEqual(X.latest_lib_version(http("x", "v1.7.0")), "1.7.0")
         self.assertEqual(X.latest_commit(http("b" * 40)), "b" * 40)
         with self.assertRaises(ValueError):
@@ -296,7 +296,7 @@ class Versions(Base):
         with self.assertRaises(ValueError):
             X.latest_commit(http("pas un sha"))
 
-    def test_la_mise_a_jour_est_proposee_seulement_si_une_version_plus_recente_est_publiee(self):
+    def test_update_offered_only_if_newer_version_published(self):
         class Fausse:
             def exllamav3_choisi(self):
                 return True
@@ -317,12 +317,12 @@ class Versions(Base):
 
 
 class Compatibilite(unittest.TestCase):
-    """Les serveurs proposés dépendent de la machine : système, Docker, carte graphique."""
+    """The servers offered depend on the machine: system, Docker, graphics card."""
 
     def fiche(self):
         return {"plateformes": ["windows", "linux"], "materiel": ["nvidia"], "docker": False}
 
-    def test_systeme_docker_et_carte(self):
+    def test_system_docker_and_card(self):
         f = self.fiche()
         self.assertEqual(cm.compatibility(f, "windows", False, ["nvidia"]), (True, ""))
         self.assertEqual(cm.compatibility(f, "linux", False, ["intel", "nvidia"]), (True, ""))
@@ -335,7 +335,7 @@ class Compatibilite(unittest.TestCase):
             "sans exigence : toujours proposé",
         )
 
-    def test_le_catalogue_livre_filtre_exllamav3_et_garde_les_autres(self):
+    def test_shipped_catalogue_filters_exllamav3_and_keeps_others(self):
         fiches = {m["id"]: cm.view(m) for m in cm.load(None)["moteurs"] if m.get("type", "externe") == "externe"}
         self.assertIn("exllamav3", fiches)
         self.assertEqual(fiches["exllamav3"]["materiel"], ["nvidia"])
@@ -343,11 +343,11 @@ class Compatibilite(unittest.TestCase):
         self.assertTrue(cm.compatibility(fiches["lmstudio"], "linux", True, [])[0])
         self.assertFalse(cm.compatibility(fiches["exllamav3"], "linux", True, ["nvidia"])[0])
 
-    def test_un_catalogue_avec_un_materiel_inconnu_est_refuse(self):
+    def test_catalogue_with_unknown_hardware_refused(self):
         base = {"id": "x", "nom": "X", "genre": "openai", "description": "d", "type": "externe"}
-        for mauvais in ({"materiel": ["quantique"]}, {"materiel": []}, {"materiel": "nvidia"}, {"docker": "oui"}):
-            with self.assertRaises(cm.CatalogueError, msg=str(mauvais)):
-                cm.validate({"version": 1, "moteurs": [dict(base, **mauvais)]})
+        for bad in ({"materiel": ["quantique"]}, {"materiel": []}, {"materiel": "nvidia"}, {"docker": "oui"}):
+            with self.assertRaises(cm.CatalogueError, msg=str(bad)):
+                cm.validate({"version": 1, "moteurs": [dict(base, **bad)]})
         cm.validate({"version": 1, "moteurs": [dict(base, materiel=["nvidia"], docker=False)]})
 
 
@@ -375,7 +375,7 @@ class Carte(unittest.TestCase):
     def profil(self, fabricant):
         return lambda: mock.Mock(gpus=[mock.Mock(fabricant=fabricant)])
 
-    def test_le_modele_charge_est_celui_que_tabbyapi_dit(self):
+    def test_loaded_model_is_the_one_tabbyapi_reports(self):
         """TabbyAPI loads the model on the first request: until then nothing is in memory, and a stopped server holds nothing. The engine says so, the page shows it by the selector."""
         self.assertTrue(self.mo.charge_connue())
         with mock.patch.object(ml.ExternalEngine, "_json", return_value={"id": "Qwen-exl3"}):
@@ -391,7 +391,7 @@ class Carte(unittest.TestCase):
             "another OpenAI-compatible server does not say which model it holds",
         )
 
-    def test_l_installation_demande_une_carte_nvidia_et_pas_docker(self):
+    def test_install_requires_nvidia_card_and_not_docker(self):
         engines.CONTEXT["profil"] = self.profil("nvidia")
         self.assertTrue(self.mo.actions()["installer"]["possible"])
         engines.CONTEXT["profil"] = self.profil("amd")
@@ -402,17 +402,17 @@ class Carte(unittest.TestCase):
         engines.CONTEXT["en_docker"] = lambda: True
         self.assertFalse(self.mo.actions()["installer"]["possible"])
 
-    def test_adresse_locale_imposee_port_regle_et_statut(self):
+    def test_local_address_forced_port_set_and_status(self):
         self.assertEqual(self.mo.adresse(), "http://127.0.0.1:5000/v1")
         ml.configure_server("exllamav3", {"port_exllamav3": 5555})
         self.assertEqual(self.mo.adresse(), "http://127.0.0.1:5555/v1")
-        for mauvais in (80, "abc", 99999):
+        for bad in (80, "abc", 99999):
             with self.assertRaises(ml.EngineError):
-                ml.configure_server("exllamav3", {"port_exllamav3": mauvais})
+                ml.configure_server("exllamav3", {"port_exllamav3": bad})
         self.assertEqual(self.mo.statut()["detail"], "ExLlamaV3 n'est pas installé.")
 
-    def test_l_installation_et_le_telechargement_recoivent_la_fenetre_de_conversation_reglee(self):
-        """Le moteur passe à TabbyAPI la fenêtre des réglages à chaque écriture de config.yml, pas seulement au démarrage (mainteneur, 2026-11-21)."""
+    def test_install_and_download_receive_set_conversation_window(self):
+        """The engine passes the settings window to TabbyAPI at each write of config.yml, not only at start (maintainer, 2026-11-21)."""
         suivi = []
         with (
             mock.patch.object(
@@ -437,7 +437,7 @@ class Carte(unittest.TestCase):
                 self.mo.faire(action, lambda *a: None)
         self.assertEqual(suivi, [("installer", 5000, 36864), ("modele", 5000, 36864)])
 
-    def test_les_taches_appellent_les_bonnes_fonctions_et_ne_telechargent_pas_hors_ligne(self):
+    def test_tasks_call_right_functions_and_do_not_download_offline(self):
         suivi = []
         with (
             mock.patch.object(

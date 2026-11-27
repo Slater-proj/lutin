@@ -1,4 +1,4 @@
-"""Le moteur d'une machine prêtée est partagé entre son utilisateur et les autres machines : pas de panne imaginaire quand il est occupé, attente longue acceptée, charge visible ; un seul Lutin par port ; l'ancienne tâche de démarrage est retirée ; un llama-server se reconnaît à sa ligne de commande."""
+"""The engine of a lent machine is shared between its user and the other machines: no imaginary failure when it is busy, long wait accepted, visible load; one Lutin per port; the old startup task is removed; a llama-server is recognised by its command line."""
 
 import os
 import socket
@@ -13,18 +13,18 @@ from unittest import mock
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-partage-"))
-for cle, valeur in {
+for key, value in {
     "LUTIN_RACINE": str(_TEMP / "projet"),
     "LUTIN_DONNEES": str(_TEMP / "donnees"),
     "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
     "LUTIN_SANS_DEMARRAGE": "1",
     "LUTIN_SANS_GARDE": "1",
 }.items():
-    os.environ.setdefault(cle, valeur)
+    os.environ.setdefault(key, value)
 for d in ("projet", "donnees", "memoire"):
     (_TEMP / d).mkdir(exist_ok=True)
 
-from lutin import core as _m  # noqa: E402,F401  (avant les autres : import circulaire sinon)
+from lutin import core as _m  # noqa: E402,F401  (imported first: otherwise import cycle)
 from lutin import power, machines  # noqa: E402
 from lutin import loaded_resources as rc  # noqa: E402
 import quiet_node  # noqa: E402  (what a node reads of this computer, replaced)
@@ -71,7 +71,7 @@ class PartageDuMoteur(unittest.TestCase):
         }
         machines._write_registry([self.m])
 
-    def test_machine_occupee_429_n_est_pas_une_panne_le_local_repond(self):
+    def test_busy_machine_429_is_not_a_failure_local_answers(self):
         r = machines.Routing(Local(["petit:8b"]), self.m)
         with (
             mock.patch.object(machines.probing, "probe", operationnelle(["petit:8b"])),
@@ -85,7 +85,7 @@ class PartageDuMoteur(unittest.TestCase):
             "occupée n'est pas injoignable",
         )
 
-    def test_modele_qui_n_existe_que_la_bas_et_machine_occupee_message_clair(self):
+    def test_model_only_there_and_busy_machine_clear_message(self):
         machines.REMOTES.update(
             t=machines.time.monotonic(),
             v=[{"id": self.m["id"], "nom": "Gros PC", "etat": "operationnel", "modeles": ["gros:70b"]}],
@@ -99,11 +99,11 @@ class PartageDuMoteur(unittest.TestCase):
             r.chat({"model": "gros:70b", "messages": []})
         self.assertIn("répond déjà à d'autres demandes", str(e.exception))
 
-    def test_la_demande_attend_le_moteur_longtemps_pas_30_secondes(self):
+    def test_request_waits_for_engine_long_not_30_seconds(self):
         r = machines.Routing(Local(["petit:8b"]), self.m)
         delais = []
 
-        def requete(m, chemin, corps=None, jeton="", delai=0, ouvrir=None):
+        def requete(m, path, corps=None, jeton="", delai=0, ouvrir=None):
             delais.append(delai)
             raise OSError("fin du test")
 
@@ -114,14 +114,14 @@ class PartageDuMoteur(unittest.TestCase):
             r.chat({"model": "petit:8b", "messages": []}, 600)
         self.assertEqual(delais, [600])
 
-    def test_la_charge_du_noeud_est_dite_a_l_autre_machine(self):
+    def test_node_load_is_reported_to_the_other_machine(self):
         c = machines.node_load(True, 2)
         self.assertEqual((c["locale_occupee"], c["distantes"]), (True, 2))
         self.assertIn("ram", c)
         with mock.patch.object(
             machines.client,
             "_json",
-            lambda m, chemin, corps=None, **kw: {
+            lambda m, path, corps=None, **kw: {
                 "id": self.m["id"],
                 "actif": True,
                 "modeles": ["a"],
@@ -134,7 +134,7 @@ class PartageDuMoteur(unittest.TestCase):
 
 
 class DemarrageSansDoublon(unittest.TestCase):
-    def test_installer_le_demarrage_retire_l_ancienne_tache_planifiee(self):
+    def test_install_startup_removes_old_scheduled_task(self):
         class Registre:
             def __init__(self):
                 self.v = {}
@@ -142,8 +142,8 @@ class DemarrageSansDoublon(unittest.TestCase):
             def lire(self, nom):
                 return self.v.get(nom, "")
 
-            def ecrire(self, nom, valeur):
-                self.v[nom] = valeur
+            def ecrire(self, nom, value):
+                self.v[nom] = value
 
             def supprimer(self, nom):
                 self.v.pop(nom, None)
@@ -160,7 +160,7 @@ class DemarrageSansDoublon(unittest.TestCase):
             "sinon deux Lutin se lanceraient à l'ouverture de session",
         )
 
-    def test_un_second_lutin_sur_le_meme_port_s_arrete_avant_de_lancer_quoi_que_ce_soit(self):
+    def test_second_lutin_on_same_port_stops_before_launching_anything(self):
         occupe = socket.socket()
         occupe.bind(("127.0.0.1", 0))
         occupe.listen(1)
@@ -181,7 +181,7 @@ class DemarrageSansDoublon(unittest.TestCase):
         self.assertIn("déjà pris", str(e.exception), "message clair, pas une trace")
         self.assertEqual(lances, [], "rien (surveillance, missions, tâches planifiées) n'est lancé par un second Lutin")
 
-    def test_le_port_est_exclusif_sous_windows_et_les_redemarrages_sont_absorbes(self):
+    def test_port_is_exclusive_under_windows_and_restarts_absorbed(self):
         if os.name == "nt":
             self.assertFalse(_m.LutinServer.allow_reuse_address, "sinon deux Lutin peuvent écouter sur le même port")
         occupe = socket.socket()
@@ -198,21 +198,21 @@ class DemarrageSansDoublon(unittest.TestCase):
         finally:
             occupe.close()
         with mock.patch.object(_m, "PORT", port):
-            s = _m.bind_port("127.0.0.1", essais=1)  # le port s'est libéré : l'ouverture réussit
+            s = _m.bind_port("127.0.0.1", essais=1)  # the port was freed: the opening succeeds
             s.server_close()
 
 
 class GardeFousDesTests(unittest.TestCase):
-    """Un test ne doit jamais modifier la machine de développement : ni le vrai registre Windows, ni installer un vrai programme."""
+    """A test must never change the development machine: neither the real Windows registry, nor install a real program."""
 
-    def test_le_vrai_registre_est_interdit_aux_tests(self):
+    def test_real_registry_forbidden_to_tests(self):
         self.assertEqual(os.environ.get("LUTIN_TESTS"), "1")
         with self.assertRaises(OSError):
             power.WindowsRegistry().ecrire("Lutin", "x")
         with self.assertRaises(OSError):
             power.WindowsRegistry().supprimer("Lutin")
 
-    def test_l_installation_reelle_d_ollama_est_interdite_aux_tests(self):
+    def test_real_ollama_install_forbidden_to_tests(self):
         from lutin import ollama_client
 
         with self.assertRaises(ollama_client.OllamaError):
@@ -220,12 +220,12 @@ class GardeFousDesTests(unittest.TestCase):
 
 
 class JetonGitHub(unittest.TestCase):
-    """Un jeton GITHUB_TOKEN (la CI) n'est envoyé qu'à l'API de GitHub, jamais ailleurs."""
+    """A GITHUB_TOKEN (the CI) is only sent to the GitHub API, never anywhere else."""
 
-    def test_le_jeton_ne_part_qu_vers_api_github(self):
+    def test_token_only_goes_to_github_api(self):
         from lutin import llamacpp_engine as ml
 
-        vus = []
+        seen = []
 
         class Reponse:
             def __enter__(self):
@@ -239,22 +239,22 @@ class JetonGitHub(unittest.TestCase):
 
         with (
             mock.patch.dict(os.environ, {"GITHUB_TOKEN": "jeton-secret"}),
-            mock.patch.object(ml.urllib.request, "urlopen", lambda req, timeout=0: vus.append(req) or Reponse()),
+            mock.patch.object(ml.urllib.request, "urlopen", lambda req, timeout=0: seen.append(req) or Reponse()),
         ):
             ml._http_json("https://api.github.com/repos/ggml-org/llama.cpp/releases")
             ml._http_json("https://huggingface.co/api/models")
-        self.assertEqual(vus[0].get_header("Authorization"), "Bearer jeton-secret")
-        self.assertIsNone(vus[1].get_header("Authorization"), "pas de jeton envoyé à un autre site")
+        self.assertEqual(seen[0].get_header("Authorization"), "Bearer jeton-secret")
+        self.assertIsNone(seen[1].get_header("Authorization"), "pas de jeton envoyé à un autre site")
         with (
             mock.patch.dict(os.environ, {"GITHUB_TOKEN": ""}),
-            mock.patch.object(ml.urllib.request, "urlopen", lambda req, timeout=0: vus.append(req) or Reponse()),
+            mock.patch.object(ml.urllib.request, "urlopen", lambda req, timeout=0: seen.append(req) or Reponse()),
         ):
             ml._http_json("https://api.github.com/x")
-        self.assertIsNone(vus[2].get_header("Authorization"))
+        self.assertIsNone(seen[2].get_header("Authorization"))
 
 
 class ReconnaitreUnLlamaServer(unittest.TestCase):
-    def test_port_et_modele_viennent_de_la_ligne_de_commande(self):
+    def test_port_and_model_come_from_command_line(self):
         self.assertEqual(
             rc.describe_command(
                 '"E:/IA/llama.cpp/bin/llama-server.exe" -m "E:/IA/modeles/qwen3-27b.gguf" -c 8192 --port 8081'
@@ -267,18 +267,16 @@ class ReconnaitreUnLlamaServer(unittest.TestCase):
         )
         self.assertEqual(rc.describe_command(""), "")
 
-    def test_un_programme_sans_chemin_connu_est_reconnu_par_sa_ligne_de_commande(self):
-        dossier = Path(tempfile.mkdtemp(prefix="lutin-llama-cmd-")).resolve()
-        with mock.patch.object(rc, "folders_lutin", lambda: [dossier]):
+    def test_program_without_known_path_recognised_by_command_line(self):
+        folder = Path(tempfile.mkdtemp(prefix="lutin-llama-cmd-")).resolve()
+        with mock.patch.object(rc, "folders_lutin", lambda: [folder]):
             self.assertFalse(rc._at_lutin("", "llama-server -m x.gguf --port 8081"))
             self.assertTrue(
-                rc._at_lutin(
-                    "", 'llama-server --models-preset "{}/modeles.ini"'.format(str(dossier).replace("\\", "/"))
-                )
+                rc._at_lutin("", 'llama-server --models-preset "{}/modeles.ini"'.format(str(folder).replace("\\", "/")))
             )
-            self.assertTrue(rc._at_lutin(str(dossier / "bin" / "llama-server.exe"), ""))
+            self.assertTrue(rc._at_lutin(str(folder / "bin" / "llama-server.exe"), ""))
 
-    def test_la_ligne_de_commande_est_lue_dans_le_json_de_windows(self):
+    def test_command_line_read_from_windows_json(self):
         r = rc.parse_snapshot(
             '[{"pid": 5, "ppid": 1, "nom": "llama-server.exe", "exe": null, "cmd": "llama-server --port 8081", "ram": 10, "vram": null}]'
         )
