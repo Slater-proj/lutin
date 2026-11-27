@@ -33,6 +33,7 @@ class Faux(BaseHTTPRequestHandler):
         if self.path == "/api/tags":
             return self._json(200, {"models": [{"name": n, "digest": d} for n, d in INSTALLES.items()]})
         self._json(404, {})
+        return None
 
     def do_POST(self):
         corps = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")

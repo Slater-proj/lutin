@@ -201,9 +201,11 @@ class Copie(unittest.TestCase):
             claude_project.copy(self.depot, base)
         with self.assertRaisesRegex(ValueError, "n'existe pas"):
             claude_project.copy(base / "absent", base / "x")
-        with mock.patch.object(claude_project, "COPY_MAX_BYTES", 100):
-            with self.assertRaisesRegex(ValueError, "trop gros"):
-                claude_project.copy(self.depot, base / "gros")
+        with (
+            mock.patch.object(claude_project, "COPY_MAX_BYTES", 100),
+            self.assertRaisesRegex(ValueError, "trop gros"),
+        ):
+            claude_project.copy(self.depot, base / "gros")
         self.assertFalse((base / "gros").exists())
 
 

@@ -191,6 +191,7 @@ class Faux(BaseHTTPRequestHandler):
                 200, {"models": [{"name": n, "digest": d, "size": 5_000_000_000} for n, d in INSTALLES.items()]}
             )
         self._json(404, {})
+        return None
 
     def do_POST(self):
         corps = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
@@ -208,6 +209,7 @@ class Faux(BaseHTTPRequestHandler):
                 self.wfile.flush()
             return None
         self._json(404, {})
+        return None
 
 
 SERVEUR = ThreadingHTTPServer(("127.0.0.1", 0), Faux)

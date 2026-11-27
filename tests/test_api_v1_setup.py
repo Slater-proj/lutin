@@ -124,6 +124,7 @@ class SpeedTest(unittest.TestCase):
                 return answer
             time.sleep(0.05)
         self.fail("the test never reached %s: %s" % (wanted, answer))
+        return None
 
     def test_a_short_measure_is_started_followed_and_put_in_words(self):
         installed = mock.patch.object(

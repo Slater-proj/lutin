@@ -41,6 +41,7 @@ class FauxOllama(BaseHTTPRequestHandler):
         if self.path == "/api/ps":
             return self._json(200, {"models": []})
         self._json(404, {})
+        return None
 
     def do_POST(self):
         corps = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
@@ -65,6 +66,7 @@ class FauxOllama(BaseHTTPRequestHandler):
                 )
             return None
         self._json(404, {})
+        return None
 
 
 def port_libre():

@@ -165,6 +165,7 @@ class FauxPages(BaseHTTPRequestHandler):
         if self.path == "/long":
             return self._rep("text/plain; charset=utf-8", "".join("ligne %04d\n" % i for i in range(1500)).encode())
         self._rep("text/plain", b"", 404)
+        return None
 
 
 S_SX, S_BR, S_PG = lancer(FauxSearxng), lancer(FauxBrave), lancer(FauxPages)

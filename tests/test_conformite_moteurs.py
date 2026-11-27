@@ -122,6 +122,7 @@ class FauxOpenAI(BaseHTTPRequestHandler):
             self.wfile.flush()
         self.wfile.write(b"data: [DONE]\n\n")
         self.wfile.flush()
+        return None
 
 
 class FauxOllama(BaseHTTPRequestHandler):
@@ -143,6 +144,7 @@ class FauxOllama(BaseHTTPRequestHandler):
         if self.path.startswith("/api/ps"):
             return self._json({"models": []})
         self._json({"version": "0.0-test"})
+        return None
 
     def do_POST(self):
         corps = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))

@@ -246,9 +246,11 @@ class Import(Base):
         self.assertIn("Je fais un jeu", (self.dossiers["memoire"] / "CONTEXTE.md").read_text(encoding="utf-8"))
 
     def test_skills_refuses_sans_dossier_de_travail_et_noms_dangereux(self):
-        with migrate.open_source(self.assistant) as d:
-            with self.assertRaisesRegex(migrate.MigrationError, "Pas de dossier de travail"):
-                migrate.import_all(d, self.dossiers, ("skills",), racine_travail=None)
+        with (
+            migrate.open_source(self.assistant) as d,
+            self.assertRaisesRegex(migrate.MigrationError, "Pas de dossier de travail"),
+        ):
+            migrate.import_all(d, self.dossiers, ("skills",), racine_travail=None)
         self.assertEqual(migrate.RE_MD_NAME.match("../x.md"), None)
         self.assertEqual(migrate.RE_MD_NAME.match("a/b.md"), None)
         self.assertIsNotNone(migrate.RE_MD_NAME.match("mon skill-2.md"))

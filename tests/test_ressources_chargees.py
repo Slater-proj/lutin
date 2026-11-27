@@ -81,6 +81,7 @@ class FauxOutils(BaseHTTPRequestHandler):
         if self.path == "/queue":
             return self._json({"queue_running": [1] * FauxOutils.en_cours, "queue_pending": []})
         self._json({})
+        return None
 
     def do_POST(self):
         corps = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")

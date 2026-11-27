@@ -41,6 +41,7 @@ class H(BaseHTTPRequestHandler):
         if self.path.endswith("/health"):
             return self._json({"status": "ok"})
         self._json({"data": [{"id": n} for n in NOMS] if ROUTEUR else [{"id": modele}]})
+        return None
 
     def do_POST(self):
         corps = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
@@ -101,6 +102,7 @@ class H(BaseHTTPRequestHandler):
             self.wfile.write(("data: " + json.dumps(m) + "\n\n").encode())
             self.wfile.flush()
         self.wfile.write(b"data: [DONE]\n\n")
+        return None
 
 
 HTTPServer(("127.0.0.1", port), H).serve_forever()

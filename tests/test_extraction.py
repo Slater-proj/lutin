@@ -59,7 +59,7 @@ def pdf_avec_police_unicode_et_flux_d_objets():
     ]
     numeros = [10, 11, 12, 13]
     corps, entete, position = "", "", 0
-    for n, d in zip(numeros, dicts):
+    for n, d in zip(numeros, dicts, strict=False):
         entete += f"{n} {position} "
         corps += d + "\n"
         position += len(d) + 1
@@ -152,9 +152,11 @@ class FormatsZip(unittest.TestCase):
             bombe = ecrire_zip(self.d / "bombe.docx", {"word/document.xml": "<w:p><w:t>" + "a" * 5000 + "</w:t></w:p>"})
             with self.assertRaisesRegex(text_extraction.ExtractionError, "suspect"):
                 text_extraction.parts(bombe)
-        with mock.patch.object(text_extraction, "MAX_SIZE", 10):
-            with self.assertRaisesRegex(text_extraction.ExtractionError, "trop gros"):
-                text_extraction.parts(self.d / "bombe.docx")
+        with (
+            mock.patch.object(text_extraction, "MAX_SIZE", 10),
+            self.assertRaisesRegex(text_extraction.ExtractionError, "trop gros"),
+        ):
+            text_extraction.parts(self.d / "bombe.docx")
 
 
 class Pdf(unittest.TestCase):

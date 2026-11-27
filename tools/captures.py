@@ -52,6 +52,7 @@ class FauxOllama(BaseHTTPRequestHandler):
         if self.path == "/api/tags":
             return self._json({"models": [{"name": n, "digest": d, "size": 5_000_000_000} for n, d in MODELES.items()]})
         self._json({"version": "0.12.0", "models": []})
+        return None
 
     def do_POST(self):
         corps = self.rfile.read(int(self.headers.get("Content-Length") or 0))
@@ -100,6 +101,7 @@ class FauxOllama(BaseHTTPRequestHandler):
             self.wfile.write(d)
             return None
         self._json({"capabilities": ["completion", "tools"]})
+        return None
 
 
 def navigateur(choix=None):
@@ -248,7 +250,7 @@ def serveur_demo(variables=None, niveau="local"):
             encoding="utf-8",
         )
         for (ident, minutes), titre in zip(
-            (("a1b2c3d4", 2), ("b2c3d4e5", 95), ("c3d4e5f6", 1500)), DEMO[langue]["titres"]
+            (("a1b2c3d4", 2), ("b2c3d4e5", 95), ("c3d4e5f6", 1500)), DEMO[langue]["titres"], strict=False
         ):
             (home / "donnees" / "conversations" / (ident + ".json")).write_text(
                 json.dumps(conversation_demo(ident, titre, minutes, langue), ensure_ascii=False), encoding="utf-8"

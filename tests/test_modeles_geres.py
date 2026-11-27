@@ -154,9 +154,11 @@ class Moteur(unittest.TestCase):
         with mock.patch.object(L, "remove_model", lambda nom: appels.append(nom)):
             self.mo.supprimer_modele("a")
         self.assertEqual(appels, ["a"])
-        with mock.patch.object(L, "remove_model", mock.Mock(side_effect=PermissionError())):
-            with self.assertRaises(ml.EngineError) as e:
-                self.mo.supprimer_modele("a")
+        with (
+            mock.patch.object(L, "remove_model", mock.Mock(side_effect=PermissionError())),
+            self.assertRaises(ml.EngineError) as e,
+        ):
+            self.mo.supprimer_modele("a")
         self.assertIn("arrête LM Studio", str(e.exception))
 
     def test_colibri_est_arrete_avant_que_son_modele_soit_efface(self):

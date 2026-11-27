@@ -172,9 +172,9 @@ class DemarrageSansDoublon(unittest.TestCase):
                 mock.patch.object(_m, "PORT", port),
                 mock.patch.object(_m, "watch_loop", lambda: lances.append("surveillance")),
                 mock.patch.object(_m, "purge_backups", lambda: lances.append("purge")),
+                self.assertRaises(SystemExit) as e,
             ):
-                with self.assertRaises(SystemExit) as e:
-                    _m.main()
+                _m.main()
         finally:
             occupe.close()
             sys.excepthook, threading.excepthook = avant

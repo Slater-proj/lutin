@@ -94,6 +94,7 @@ class FauxOllama(BaseHTTPRequestHandler):
                 return self._json(200, {"status": "success"})
             return self._json(404, {"error": "model %s not found" % nom})
         self._json(404, {})
+        return None
 
     def _json(self, code, objet):
         d = json.dumps(objet).encode("utf-8")
@@ -185,6 +186,7 @@ class FauxOllama(BaseHTTPRequestHandler):
                 total_duration=4_000_000_000,
             )
         )
+        return None
 
 
 GO = 1024**3
@@ -259,6 +261,7 @@ class FauxOutil(BaseHTTPRequestHandler):
         if self.path == "/api/sante":
             return self._rep(200, {"comfy": True})
         self._rep(404, {})
+        return None
 
     def do_POST(self):
         corps = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
@@ -313,6 +316,7 @@ class FauxWeb(BaseHTTPRequestHandler):
         self.send_response(404)
         self.send_header("Content-Length", "0")
         self.end_headers()
+        return None
 
     def do_POST(self):
         corps = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode("utf-8")
@@ -897,9 +901,11 @@ class Assistant(unittest.TestCase):
             appels.clear()
             mo.faire("desinstaller", lambda *x: None)
             self.assertEqual(appels, ["arreter", "desinstaller"], "désinstaller ne réinstalle pas")
-        with mock.patch.object(mo, "actions", lambda: {"installer": {"possible": False, "raison": "Déjà installé."}}):
-            with self.assertRaises(ValueError):
-                mo.faire("installer", lambda *x: None)
+        with (
+            mock.patch.object(mo, "actions", lambda: {"installer": {"possible": False, "raison": "Déjà installé."}}),
+            self.assertRaises(ValueError),
+        ):
+            mo.faire("installer", lambda *x: None)
 
     def test_une_longue_sortie_ne_prend_qu_un_dixieme_de_la_fenetre_et_reste_retrouvable(self):
         """ADR 0019, décision 5 : sur 4 096 jetons, une sortie de 30 000 caractères entrait dans la conversation à 9 000 caractères (près des trois quarts
@@ -2401,7 +2407,8 @@ class Assistant(unittest.TestCase):
 
         def taches(*etats):
             return appel_outil(
-                "taches", liste=[{"texte": t, "etat": e} for t, e in zip(("Lire", "Corriger", "Tester"), etats)]
+                "taches",
+                liste=[{"texte": t, "etat": e} for t, e in zip(("Lire", "Corriger", "Tester"), etats, strict=False)],
             )
 
         chat(

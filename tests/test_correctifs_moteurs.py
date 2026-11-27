@@ -72,9 +72,9 @@ class RemplacerDossier(unittest.TestCase):
         with (
             mock.patch.object(engine_replace, "remove_tree", lambda d: None),
             mock.patch.object(ml.shutil, "copytree", side_effect=PermissionError(5, "Accès refusé")),
+            self.assertRaises(engine_replace.ReplacementError) as e,
         ):
-            with self.assertRaises(engine_replace.ReplacementError) as e:
-                ml.replace_folder(self.neuf, self.cible, dormir=lambda s: None, liberer=lambda: appels.append(1))
+            ml.replace_folder(self.neuf, self.cible, dormir=lambda s: None, liberer=lambda: appels.append(1))
         self.assertIn("Ferme tout ce qui utilise llama.cpp", str(e.exception))
         self.assertGreaterEqual(len(appels), 1, "les programmes restés dans le dossier sont arrêtés")
 

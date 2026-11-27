@@ -400,18 +400,17 @@ class VersionEpinglee(Base):
             vus.append(url)
             return self.RELEASES[1]
 
+        # le téléchargement lui-même n'est pas simulé ici : seule la recherche de la version compte
         with (
             mock.patch.object(ml.common, "_system", lambda: "windows"),
             mock.patch("platform.machine", lambda: "AMD64"),
+            self.assertRaises(ml.EngineError),
         ):
-            with self.assertRaises(
-                ml.EngineError
-            ):  # le téléchargement lui-même n'est pas simulé ici : seule la recherche de la version compte
-                self.m.installer(
-                    lambda *a: None,
-                    http_json=faux_json,
-                    telecharger=lambda *a, **k: (_ for _ in ()).throw(RuntimeError("stop")),
-                )
+            self.m.installer(
+                lambda *a: None,
+                http_json=faux_json,
+                telecharger=lambda *a, **k: (_ for _ in ()).throw(RuntimeError("stop")),
+            )
         self.assertEqual(vus, [ml.API_VERSION + "b199"])
         self.assertIsNone(
             engine_updates._latest_llamacpp(self.m, lambda url: self.RELEASES),

@@ -45,7 +45,7 @@ def relire(m):
             corrections[b].append(mots[i])
             i += 1
     donnees = []
-    for b, cor in zip(blocs, corrections):
+    for b, cor in zip(blocs, corrections, strict=False):
         for racine in range(ec):  # syndromes : le bloc entier s'annule sur α^0 … α^(ec-1)
             valeur = 0
             for coef in b + cor:

@@ -151,9 +151,9 @@ class Deplacer(Base):
         with (
             mock.patch.object(workspaces.os, "rename", side_effect=OSError("autre disque")),
             mock.patch.object(workspaces.shutil, "copytree", side_effect=OSError("disque plein")),
+            self.assertRaisesRegex(workspaces.WorkError, "rien n'a changé.*disque plein"),
         ):
-            with self.assertRaisesRegex(workspaces.WorkError, "rien n'a changé.*disque plein"):
-                workspaces.move(cfg, "d1", str(parent))
+            workspaces.move(cfg, "d1", str(parent))
         self.assertTrue((source / "a.txt").is_file(), "l'original n'a pas bougé")
         self.assertFalse((parent / "projet").exists(), "pas de copie à moitié faite")
         self.assertEqual(cfg["emplacements"]["travaux"][0]["chemin"], str(source), "la liste n'a pas bougé")

@@ -71,6 +71,7 @@ class FauxAceStep(BaseHTTPRequestHandler):
                 return self._rep(200, {"error": "fichier effacé"})
             return self._rep(200, AUDIO, "audio/mpeg")
         self._rep(404, {"detail": "nope"})
+        return None
 
     def do_POST(self):
         corps = self.rfile.read(int(self.headers.get("Content-Length") or 0))
@@ -111,6 +112,7 @@ class FauxAceStep(BaseHTTPRequestHandler):
                 ),
             )
         self._rep(404, {"detail": "nope"})
+        return None
 
 
 class AceStep(unittest.TestCase):

@@ -68,9 +68,11 @@ class Fichiers(unittest.TestCase):
             with self.assertRaises(ValueError):
                 produced_files.open_folder_conversation(ident, str(dehors.parent))
         self.assertEqual(self.ouvertures, [str(f.parent.resolve())])
-        with mock.patch.object(produced_files, "opening_possible", lambda: False):
-            with self.assertRaises(ValueError) as e:
-                produced_files.open_folder_conversation(ident, str(f.parent.resolve()))
+        with (
+            mock.patch.object(produced_files, "opening_possible", lambda: False),
+            self.assertRaises(ValueError) as e,
+        ):
+            produced_files.open_folder_conversation(ident, str(f.parent.resolve()))
         self.assertIn("Docker", str(e.exception), "sous Docker : explication, pas d'échec muet")
 
     def test_telechargement_d_un_fichier_inscrit(self):

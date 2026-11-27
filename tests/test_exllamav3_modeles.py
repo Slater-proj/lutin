@@ -436,9 +436,11 @@ class SuppressionSure(Base):
     def test_un_fichier_utilise_ne_laisse_pas_un_modele_a_moitie_efface(self):
         """Le défaut : la suppression effaçait fichier par fichier ; un fichier tenu par le serveur faisait échouer la fin, mais config.json était déjà parti — le modèle « disparaissait » de la liste en restant sur le disque."""
         d = self.modele()
-        with mock.patch.object(X.os, "replace", side_effect=PermissionError("fichier utilisé")):
-            with self.assertRaises(PermissionError):
-                X.remove_model(d.name, self.dossiers)
+        with (
+            mock.patch.object(X.os, "replace", side_effect=PermissionError("fichier utilisé")),
+            self.assertRaises(PermissionError),
+        ):
+            X.remove_model(d.name, self.dossiers)
         self.assertTrue((d / "config.json").is_file() and (d / "model.safetensors").is_file(), "rien n'a été touché")
         self.assertEqual([m["nom"] for m in X.list_models(self.dossiers)], [d.name], "il est toujours dans la liste")
 
@@ -648,9 +650,11 @@ class Carte(unittest.TestCase):
             self.mo.supprimer_modele("../x")
         self.mo.supprimer_modele("A-exl3")
         self.assertEqual(X.list_models(self.mo._dossiers()), [])
-        with mock.patch.object(X, "remove_model", mock.Mock(side_effect=PermissionError())):
-            with self.assertRaises(ml.EngineError) as e:
-                self.mo.supprimer_modele("A-exl3")
+        with (
+            mock.patch.object(X, "remove_model", mock.Mock(side_effect=PermissionError())),
+            self.assertRaises(ml.EngineError) as e,
+        ):
+            self.mo.supprimer_modele("A-exl3")
         self.assertIn("arrête ExLlamaV3", str(e.exception))
         with self.assertRaises(ml.EngineError):
             engines.ENGINES["colibri"].supprimer_modele("A-exl3")

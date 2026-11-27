@@ -347,9 +347,9 @@ class LlamaCpp(InUse):
         with (
             mock.patch.object(offline, "is_active", lambda *a, **k: True),
             mock.patch.object(llamacpp_engine.urllib.request, "urlopen", side_effect=AssertionError("no connection")),
+            self.assertRaises(offline.OfflineError),
         ):
-            with self.assertRaises(offline.OfflineError):
-                llamacpp_engine._http_json("https://huggingface.co/api/models?search=x")
+            llamacpp_engine._http_json("https://huggingface.co/api/models?search=x")
 
 
 class Managed(InUse):

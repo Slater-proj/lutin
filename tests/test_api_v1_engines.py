@@ -72,6 +72,7 @@ class Engines(unittest.TestCase):
                 return task
             time.sleep(0.05)
         self.fail("the task did not finish")
+        return None
 
     def test_the_list_gives_each_engine_its_state_and_what_it_allows(self):
         status, answer = call("GET", "/api/v1/engines")

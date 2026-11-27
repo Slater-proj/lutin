@@ -297,9 +297,11 @@ class ImporterSkillsEtMemoire(Base):
         with mock.patch.object(machines.client, "_json", side_effect=erreur), self.assertRaises(ValueError) as e:
             machines.request_share(self.m, "skills")
         self.assertIn("ne partage pas cela", str(e.exception))
-        with mock.patch.object(machines.client, "_json", side_effect=urllib.error.URLError("hors réseau")):
-            with self.assertRaises(ValueError) as e:
-                machines.request_share(self.m, "skills")
+        with (
+            mock.patch.object(machines.client, "_json", side_effect=urllib.error.URLError("hors réseau")),
+            self.assertRaises(ValueError) as e,
+        ):
+            machines.request_share(self.m, "skills")
         self.assertIn("Impossible de joindre", str(e.exception))
 
 

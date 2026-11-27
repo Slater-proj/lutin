@@ -560,6 +560,7 @@ class ComfyUI(unittest.TestCase):
                 return cu.DOWNLOAD["etat"]
             time.sleep(0.05)
         self.fail("téléchargement jamais terminé")
+        return None
 
     def test_telecharger_un_modele_dans_le_bon_dossier_et_refuser_le_reste(self):
         site = ThreadingHTTPServer(("127.0.0.1", 0), FauxSiteDeModeles)

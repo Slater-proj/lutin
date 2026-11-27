@@ -248,7 +248,7 @@ def outside_uses(edits, tree, target, mapping, aliases, imported, chain):
         if isinstance(node, ast.Assign) and len(node.targets) == 1:
             names, values = node.targets[0], node.value
             pairs = (
-                zip(names.elts, values.elts)
+                zip(names.elts, values.elts, strict=False)
                 if isinstance(names, ast.Tuple) and isinstance(values, ast.Tuple)
                 else [(names, values)]
             )

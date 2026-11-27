@@ -71,6 +71,7 @@ class FauxVoiceStudio(BaseHTTPRequestHandler):
             ]
             return self._rep(200, {"data": voix} if SERVICE.get("enveloppe") else voix)
         self._rep(404, {"detail": "nope"})
+        return None
 
     def do_POST(self):
         corps = self._corps()
@@ -89,6 +90,7 @@ class FauxVoiceStudio(BaseHTTPRequestHandler):
         if self.path.endswith("/attestation"):
             return self._rep(500 if SERVICE.get("attestation_en_panne") else 200, {"ok": True})
         self._rep(404, {"detail": "nope"})
+        return None
 
 
 class VoiceStudio(unittest.TestCase):
