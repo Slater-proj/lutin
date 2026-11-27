@@ -19,29 +19,21 @@
   import { fromStored, MAX_DOCUMENTS, MAX_IMAGES, kindOf, refusal, turnFields, uploading, type Attachment } from "../lib/attachments";
   import { conversationOf } from "../lib/address";
   import { latestOnly } from "../lib/latest";
-  import { markSeen, readSeen, tabTitle } from "../lib/marks";
+  import { markSeen } from "../lib/marks";
+  import { createListing } from "../lib/chat_listing.svelte";
   import { parseChoice, selector, type MachinesView } from "../lib/machines";
-  import { approvalPath, byMachine, conversationPath, uploadPath, type Listed } from "../lib/place";
+  import { approvalPath, byMachine, conversationPath, uploadPath } from "../lib/place";
   import { t } from "../lib/messages";
   import { byUse } from "../lib/model_card";
   import { applyEvent, approvalOf, elsewhereNotice, newTurn, storedToItems, type Approval, type Item, type LiveTurn, type Sent } from "../lib/turn";
   import ConversationTools from "../components/ConversationTools.svelte";
   import { parse, suggest as suggestCommands } from "../lib/slash";
   import { runSlashCommand, type SlashContext } from "../lib/slash_run";
-  import type { Conversation, ConversationOptions, ConversationSummary, InMemory, Models, Settings, SourceCheck, Status, TurnState } from "../lib/types";
+  import type { Conversation, ConversationOptions, InMemory, Models, Settings, SourceCheck, Status, TurnState } from "../lib/types";
 
   let { status, onchanged }: { status: Status | null; onchanged: () => void } = $props();
 
-  let conversations = $state<ConversationSummary[]>([]);
-  let remote = $state<Listed[]>([]); // the conversations of the paired machines that grant « lead » (ADR 0016, stage 6)
   let where = $state(""); // the machine that holds the open conversation: "" for this one
-  const hosts = $derived(byMachine(remote));
-  let query = $state(""); // what is searched in the conversations (titles and texts, GET /conversations?q=)
-  let found = $state<(ConversationSummary & { extract: string })[] | null>(null);
-  let searchTimer: ReturnType<typeof setTimeout> | undefined;
-  let seen = $state<Record<string, string>>(readSeen()); // when each conversation was last seen, in this browser
-  let activeNow = $state<string[]>([]);
-  let waitingNow = $state<string[]>([]);
   let conversation = $state<Conversation | null>(null);
   let queue = $state<string[]>([]); // messages typed while an answer runs: sent one by one after it
   let projectCommands = $state<{ name: string; description: string }[]>([]); // the commands of a Claude project in the work folder
@@ -67,7 +59,6 @@
   // Under the field, as LM Studio does: the figures of the answer being written, otherwise those of the last answer of this conversation.
   const meterContext = $derived(shownLive ? shownLive.tokens : (conversation?.context ?? null));
   const meterSpeed = $derived(shownLive ? shownLive.tokensPerSecond : (conversation?.speed?.write_tokens_per_s ?? null));
-  const hostName = $derived(remote.find((entry) => entry.machine === where)?.machine_name ?? paired?.machines.find((entry) => entry.id === where)?.name ?? "");
   const shownPending = $derived(liveHere ? pending : null);
   let attachments = $state<Attachment[]>([]);
   let counter = 0;
@@ -137,7 +128,7 @@
       stopWatching();
       const stored = await api<Conversation>("GET", `/conversations/${encodeURIComponent(id)}`).catch(() => null);
       if (stored && conversation?.id === id) conversation = stored;
-      await loadList().catch(() => undefined);
+      await listing.loadList().catch(() => undefined);
       onchanged();
     }, 2000);
   }
@@ -156,44 +147,9 @@
     }
   }
 
-  async function loadList(): Promise<void> {
-    const [here, others] = await Promise.all([
-      api<{ conversations: ConversationSummary[] }>("GET", "/conversations"),
-      api<{ conversations: { machine: string; machine_name: string; id: string; title: string }[] }>("GET", "/machines/conversations").catch(() => ({ conversations: [] })),
-    ]);
-    conversations = here.conversations;
-    remote = others.conversations.map((entry) => ({ id: entry.id, title: entry.title, pinned: false, machine: entry.machine, machine_name: entry.machine_name }));
-  }
-
-  function onSearch(): void {
-    clearTimeout(searchTimer);
-    const words = query.trim();
-    if (!words) {
-      found = null;
-      return;
-    }
-    searchTimer = setTimeout(async () => {
-      const answer = await api<{ conversations: (ConversationSummary & { extract: string })[] }>("GET", "/conversations?q=" + encodeURIComponent(words)).catch(() => null);
-      if (answer && query.trim() === words) found = answer.conversations;
-    }, 250);
-  }
-
-  /** The turns running and the approvals waiting, for the marks of the list; a turn that ended reads the list again (its date changed). */
-  let doneUnseen = $state(false); // an answer ended while the tab was hidden: the tab says so until the person comes back
-  const baseTitle = document.title || "Lutin";
-  $effect(() => {
-    document.title = tabTitle(baseTitle, live !== null && liveAt ? [...new Set([...activeNow, liveAt.id])] : activeNow, waitingNow, doneUnseen);
-  });
-
-  async function followTurns(): Promise<void> {
-    const now = await api<Status>("GET", "/status").catch(() => null);
-    if (!now) return;
-    const ended = activeNow.some((id) => !now.active_turns.includes(id));
-    if (ended && document.hidden) doneUnseen = true;
-    activeNow = now.active_turns;
-    waitingNow = now.pending_approvals;
-    if (ended) await loadList().catch(() => undefined);
-  }
+  const listing = createListing(() => (live !== null && liveAt ? liveAt.id : null));
+  const hosts = $derived(byMachine(listing.remote));
+  const hostName = $derived(listing.remote.find((entry) => entry.machine === where)?.machine_name ?? paired?.machines.find((entry) => entry.id === where)?.name ?? "");
 
   async function loadModels(): Promise<void> {
     const [found, view] = await Promise.all([api<Models>("GET", "/models"), api<MachinesView>("GET", "/machines").catch(() => null)]);
@@ -207,7 +163,7 @@
     const named = await api<{ title: string; applied: boolean }>("POST", `/conversations/${encodeURIComponent(id)}/ai-title`, {}).catch(() => null);
     if (!named?.applied) return;
     if (conversation?.id === id && !where) conversation = { ...conversation, title: named.title };
-    await loadList().catch(() => undefined);
+    await listing.loadList().catch(() => undefined);
   }
 
   /** Is the model in use in memory? Asked again every few seconds with the marks of the list, and after a turn or a change of model. `known` false: the engine cannot say, nothing is shown. */
@@ -256,7 +212,7 @@
       renaming = false;
       cancelEdit();
       history.replaceState(null, "", machine ? "#/chat" : "#/chat/" + id); // a reload or a bookmark opens it again (one of another machine is not kept)
-      if (!machine && conversation) seen = markSeen(id, conversation.updated_at);
+      if (!machine && conversation) listing.seen = markSeen(id, conversation.updated_at);
       toolsOpen = false;
       mission = null;
       if (!machine) void api<{ missions: { name: string; state: string; conversation: string }[] }>("GET", "/missions").then((answer) => (mission = answer.missions.find((entry) => entry.conversation === id) ?? null), () => undefined);
@@ -298,7 +254,7 @@
     if (!current || !title || title === current.title) return;
     await guarded(async () => {
       conversation = await api<Conversation>("PATCH", conversationPath(where, current.id), { title });
-      await loadList();
+      await listing.loadList();
     });
   }
 
@@ -311,7 +267,7 @@
     if (!current) return;
     await guarded(async () => {
       conversation = await api<Conversation>("PATCH", conversationPath(where, current.id), { pinned: !current.pinned });
-      await loadList();
+      await listing.loadList();
     });
   }
 
@@ -381,7 +337,7 @@
     await guarded(async () => {
       await api("DELETE", conversationPath(machine, entry.id));
       if (conversation?.id === entry.id && where === machine) (conversation = null), (where = "");
-      await loadList();
+      await listing.loadList();
     });
   }
 
@@ -429,18 +385,18 @@
         // What is stored is the truth: the conversation is read again, whether the stream ended well or was cut.
         const stored = await api<Conversation>("GET", conversationPath(at, id)).catch(() => null);
         if (stored && where === at && conversation?.id === id) conversation = stored;          // the person may be reading another conversation now
-        if (stored && !at) seen = markSeen(id, stored.updated_at);
+        if (stored && !at) listing.seen = markSeen(id, stored.updated_at);
         if (fresh && stored && !at && !failure) void nameConversation(id);
         cut = null;
         pending = null;
         live = null;
         liveAt = null;
-        if (document.hidden) doneUnseen = true; // ended while the person was in another tab
+        if (document.hidden) listing.doneUnseen = true; // ended while the person was in another tab
         if (failure && conversation?.id === id) problem = failure;
         passMood(failure ? "angry" : "happy"); // the logo is glad for a moment, or cross when the engine failed
         changesTick += 1;
         void readLoaded(); // a turn loads the model: the answer to « is it in memory » has changed
-        await loadList().catch(() => undefined);
+        await listing.loadList().catch(() => undefined);
         onchanged();
       }
     });
@@ -655,34 +611,34 @@
     addEventListener("lutin-new-conversation", onNew);
     api<{ commands: { name: string; description: string }[] }>("GET", "/project-commands").then((answer) => (projectCommands = answer.commands), () => undefined);
     void guarded(async () => {
-      await Promise.all([loadList(), loadModels()]);
+      await Promise.all([listing.loadList(), loadModels()]);
       options = await newConversationOptions();
     });
     const named = conversationOf(location.hash);
     if (named) void open(named);
-    void followTurns();
+    void listing.followTurns();
     const back = (): void => {
-      if (!document.hidden) doneUnseen = false;
+      if (!document.hidden) listing.doneUnseen = false;
     };
     document.addEventListener("visibilitychange", back);
     const marks = setInterval(() => {
-      void followTurns();
+      void listing.followTurns();
       void readLoaded();
     }, 5000);
     return () => {
       removeEventListener("lutin-new-conversation", onNew);
       document.removeEventListener("visibilitychange", back);
-      document.title = baseTitle;
+      document.title = listing.baseTitle;
       stopWatching();
       clearInterval(marks);
-      clearTimeout(searchTimer);
+      listing.dispose();
     };
   });
 </script>
 
 
 <div class="chat" class:list-open={listOpen}>
-  <ConversationList {conversations} {found} {hosts} bind:query conversationId={conversation?.id ?? null} {where} {activeNow} {waitingNow} {seen} {busy} onnew={startNew} onclose={() => (listOpen = false)} onsearch={onSearch} onopen={open} onremove={remove} />
+  <ConversationList conversations={listing.conversations} found={listing.found} {hosts} bind:query={listing.query} conversationId={conversation?.id ?? null} {where} activeNow={listing.activeNow} waitingNow={listing.waitingNow} seen={listing.seen} {busy} onnew={startNew} onclose={() => (listOpen = false)} onsearch={listing.onSearch} onopen={open} onremove={remove} />
 
   <section class="main">
     <ChatHeader {conversation} {where} {busy} {renaming} bind:titleDraft bind:titleBox bind:toolsOpen {hostName} {inMemory} {choices} {localByUse} onopenlist={() => (listOpen = true)} onstartrename={startRename} onsaverename={saveRename} ontitlekey={onTitleKey} ontogglepin={togglePin} onchoose={chooseModel} />
