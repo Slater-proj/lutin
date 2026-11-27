@@ -2,6 +2,8 @@
   // The Chat screen: the conversations, the one that is open, the answer as it is written, and what Lutin asks before it acts.
   import { onMount } from "svelte";
   import AttachmentBar from "../components/AttachmentBar.svelte";
+  import ChatWelcome from "../components/ChatWelcome.svelte";
+  import ToBottom from "../components/ToBottom.svelte";
   import Composer from "../components/Composer.svelte";
   import ComposerPanels from "../components/ComposerPanels.svelte";
   import DockCards from "../components/DockCards.svelte";
@@ -85,8 +87,6 @@
   let titleBox = $state<HTMLInputElement | null>(null);
   let editing = $state<number | null>(null); // the stored position of the message being rewritten
   let cut = $state<number | null>(null); // while the new answer is written, what followed that message is no longer shown
-
-  const SUGGESTIONS = ["chat.suggest_explain", "chat.suggest_write", "chat.suggest_fix", "chat.suggest_summarise"] as const;
 
   /** Reads the open conversation again from the machine that holds it: after an undo, or a produced file or image deleted from the thread. */
   async function reloadConversation(): Promise<void> {
@@ -836,16 +836,7 @@
           <a href="#/settings/health">{t("chat.engine_check")}</a></p>
       {/if}
       {#if items.length === 0 && !shownPending && !shownLive}
-        <div class="welcome">
-          <LutinFace mood="idle" size={64} />
-          <h2>{t("chat.welcome")}</h2>
-          <p>{t("chat.welcome_hint")}</p>
-          <ul class="suggestions" aria-label={t("chat.suggestions")}>
-            {#each SUGGESTIONS as key (key)}
-              <li><button type="button" class="chip" onclick={() => suggest(t(key))}>{t(key)}</button></li>
-            {/each}
-          </ul>
-        </div>
+        <ChatWelcome onpick={suggest} />
       {:else}
         <Thread {items} pending={shownPending} live={shownLive} onedit={busy ? undefined : startEdit} onregenerate={busy ? undefined : regenerate}
           onpin={busy || where ? undefined : pinMessage} onverify={status?.offline ? undefined : verifyAnswer} machine={where} conversation={conversation?.id ?? ""}
@@ -855,7 +846,7 @@
       {/if}
     </div>
     {#if !following && (items.length || shownLive)}
-      <button type="button" class="to-bottom" class:writing={busy} onclick={toBottom} aria-label={t("chat.to_bottom")} title={t("chat.to_bottom")}><Icon name="down" size={20} /></button>
+      <ToBottom writing={busy} onclick={toBottom} />
     {/if}
     </div>
 
@@ -887,6 +878,17 @@
     min-height: 0;
   }
 
+  .link {
+    min-height: 2rem;
+    padding: 0 var(--space-2);
+    border: 0;
+    background: transparent;
+    color: var(--color-accent-text);
+    font-weight: 650;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+
   .thread-area {
     position: relative;
     display: flex;
@@ -901,111 +903,6 @@
     position: relative; /* the texts hidden for the eyes inside are placed here and scroll with it, never by <main> (which would scroll too) */
     overflow-y: auto;
     scrollbar-width: thin;
-  }
-
-  /* On the side of the thread, not in the middle of the text it covers (maintainer, 2026-11-21); on a phone too, at thumb's reach above the field.
-     Not glued to the edge either (maintainer, 2026-11-22): on a wide screen it stands just right of the column of text, otherwise a comfortable margin in. */
-  .to-bottom {
-    position: absolute;
-    right: max(var(--space-5), calc((100% - var(--measure)) / 2 - 3.5rem));
-    bottom: var(--space-5);
-    display: grid;
-    place-items: center;
-    width: 2.75rem;
-    height: 2.75rem;
-    padding: 0;
-    border: 1px solid var(--color-accent); /* an older browser without color-mix keeps these */
-    border: 1px solid color-mix(in srgb, var(--color-accent) 60%, transparent);
-    border-radius: 50%;
-    background: var(--color-surface-raised);
-    background: color-mix(in srgb, var(--color-surface-raised) 88%, transparent);
-    backdrop-filter: blur(6px);
-    color: var(--color-accent-text);
-    box-shadow: 0 6px 18px rgb(0 0 0 / 0.25), 0 1px 3px rgb(0 0 0 / 0.2);
-    cursor: pointer;
-    transition: background 0.15s, color 0.15s, transform 0.15s, box-shadow 0.15s;
-  }
-
-  @media (max-width: 40rem) {
-    .to-bottom {
-      right: var(--space-4);
-      bottom: var(--space-4);
-    }
-  }
-
-  .to-bottom:hover {
-    background: var(--color-accent);
-    color: var(--color-on-accent);
-    transform: translateY(-1px);
-    box-shadow: 0 8px 22px rgb(0 0 0 / 0.3), 0 1px 3px rgb(0 0 0 / 0.2);
-  }
-
-  .to-bottom:focus-visible {
-    outline: 2px solid var(--color-accent);
-    outline-offset: 3px;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .to-bottom,
-    .to-bottom:hover {
-      transition: none;
-      transform: none;
-    }
-  }
-
-  .to-bottom.writing {
-    box-shadow: 0 0 0 3px var(--color-accent-soft), 0 0 0 4px var(--color-accent), 0 4px 14px rgb(0 0 0 / 0.35); /* a ring: the answer is still being written */
-  }
-
-  .welcome {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-3);
-    max-width: 38rem;
-    min-height: 100%;
-    margin: 0 auto;
-    padding: var(--space-6) var(--space-4);
-    text-align: center;
-    color: var(--color-text-muted);
-  }
-
-  .welcome h2 {
-    margin: 0;
-    font-size: var(--text-xl);
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    line-height: 1.2;
-    color: var(--color-text);
-  }
-
-  .suggestions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--space-2);
-    width: 100%;
-    margin: var(--space-4) 0 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  .chip {
-    width: 100%;
-    min-height: 3.5rem;
-    padding: var(--space-3) var(--space-4);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-lg);
-    background: var(--color-surface);
-    color: var(--color-text);
-    font-size: var(--text-sm);
-    text-align: left;
-    cursor: pointer;
-  }
-
-  .chip:hover {
-    border-color: var(--color-accent);
-    background: var(--color-accent-soft);
   }
 
   .banner {
@@ -1062,16 +959,6 @@
 
   }
 
-  @media (max-width: 520px) {
-    .suggestions {
-      grid-template-columns: minmax(0, 1fr);
-    }
-
-    .welcome h2 {
-      font-size: 1.4rem;
-    }
-  }
-
   .mission-banner {
     margin: 0;
     padding: var(--space-2) var(--space-4);
@@ -1079,5 +966,4 @@
     color: var(--color-accent-text);
     font-size: var(--text-sm);
   }
-
 </style>
