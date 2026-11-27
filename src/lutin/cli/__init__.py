@@ -33,22 +33,26 @@ from .update import KEPT_PRE_UPDATE_BACKUPS, backup_before_update, command_updat
 
 
 def utf8():
-    """Les consoles Windows ont souvent un jeu de caractères limité (cp1252/cp850) : sans ceci, un « ✔ » ferait planter la commande."""
-    for flux in (sys.stdout, sys.stderr):
+    """Make stdout and stderr UTF-8.
+
+    Windows consoles often use a limited character set (cp1252/cp850); without this, a "✔" would crash the command.
+    """
+    for stream in (sys.stdout, sys.stderr):
         try:
-            flux.reconfigure(encoding="utf-8", errors="replace")
+            stream.reconfigure(encoding="utf-8", errors="replace")
         except (AttributeError, ValueError, OSError):
             pass
 
 
 def main(argv=None):
+    """Run the `lutin` command described by `argv` and return its exit code."""
     utf8()
     args = parser().parse_args(argv)
-    os.environ["LUTIN_CONFIG"] = str(
-        Path(config.folders()["config"]) / "config.json"
-    )  # les gardes (mode hors ligne…) lisent la configuration de cette installation
-    offline.install_net()  # the single net of the strict offline mode: no socket of this process reaches a public address while it is on
-    commandes = {
+    # The guards (offline mode...) read the configuration of this installation.
+    os.environ["LUTIN_CONFIG"] = str(Path(config.folders()["config"]) / "config.json")
+    # The single net of the strict offline mode: no socket of this process reaches a public address while it is on.
+    offline.install_net()
+    commands = {
         "setup": command_setup,
         "serve": command_serve,
         "update": command_update,
@@ -78,14 +82,12 @@ def main(argv=None):
     try:
         if args.commande is None:
             return command_serve(argparse.Namespace(sans_navigateur=False))
-        return (
-            commandes[COMMAND_ALIASES.get(args.commande, args.commande)](args) or 0
-        )  # le nom anglais ou l'ancien nom français : la même commande
+        # The English name or the old French name: the same command.
+        return commands[COMMAND_ALIASES.get(args.commande, args.commande)](args) or 0
     except KeyboardInterrupt:
         print()
         return 130
 
 
-principal = (
-    main  # the `lutin` console script of a version installed before 1.0 imports this name, until pip writes the new one
-)
+# The `lutin` console script of a version installed before 1.0 imports this name, until pip writes the new one.
+principal = main

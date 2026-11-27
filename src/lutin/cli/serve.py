@@ -10,45 +10,46 @@ from .. import setup_wizard
 from ..i18n import t as _t
 from .installation import context
 
-
-# Codes de sortie d'un arrêt voulu (Ctrl+C, arrêt demandé) : pas de relance automatique.
+# Exit codes of an intended stop (Ctrl+C, requested stop): no automatic restart.
 NORMAL_EXITS = {0, 130, -2, -15, 3221225786, -1073741510}
-RESTART_CODE = (
-    75  # « relance-moi » demandé depuis la page (voir lutin.access) : relance immédiate, ce n'est pas une panne
-)
+# "Restart me" requested from the page (see lutin.access): restart at once, it is not a failure.
+RESTART_CODE = 75
 
 
 def supervise(lancer, attendre=time.sleep, horloge=time.time, maximum=5, fenetre=600, delai=3, ecrire=print):
-    """Relance le serveur s'il s'arrête sur une erreur (au plus `maximum` fois par `fenetre` secondes), jamais s'il a été arrêté volontairement.
-    `lancer(premiere_fois)` exécute le serveur et renvoie son code de sortie."""
-    pannes, premiere = [], True
+    """Restart the server when it stops on an error, never when it was stopped on purpose.
+
+    At most `maximum` restarts per `fenetre` seconds. `lancer(first_time)` runs the server and returns its exit code.
+    """
+    failures, first_time = [], True
     while True:
-        code = lancer(premiere)
-        premiere = False
+        code = lancer(first_time)
+        first_time = False
         if code in NORMAL_EXITS:
             return 0
         if code == RESTART_CODE:
             ecrire(_t("Redémarrage demandé : Lutin se relance."))
             continue
-        maintenant = horloge()
-        pannes = [t for t in pannes if maintenant - t < fenetre] + [maintenant]
-        if len(pannes) > maximum:
+        now = horloge()
+        failures = [t for t in failures if now - t < fenetre] + [now]
+        if len(failures) > maximum:
             ecrire(
                 _t(
                     "Lutin s'est arrêté {} fois en {} minutes (dernier code : {}) : je n'insiste pas. Voir le journal : lutin doctor."
-                ).format(len(pannes), fenetre // 60, code)
+                ).format(len(failures), fenetre // 60, code)
             )
             return 1
         ecrire(
             _t("Lutin s'est arrêté sur une erreur (code {}). Relance dans {} s ({}/{}).").format(
-                code, delai, len(pannes), maximum
+                code, delai, len(failures), maximum
             )
         )
         attendre(delai)
 
 
 def command_setup(args, es=None):
-    d, cfg = context()
+    """`lutin setup`: the guided installation, with the options given on the command line."""
+    folders, cfg = context()
     options = {
         "niveau": args.niveau,
         "port": args.port,
@@ -56,7 +57,7 @@ def command_setup(args, es=None):
         "proxy_ips": args.proxy_ips,
         "travail": args.travail,
         "dossier_modeles": args.dossier_modeles,
-        "roles": [r.strip() for r in args.roles.split(",") if r.strip()] if args.roles else None,
+        "roles": [role.strip() for role in args.roles.split(",") if role.strip()] if args.roles else None,
         "sans_modeles": args.sans_modeles,
         "sans_ollama": args.sans_ollama,
         "reconfigurer": getattr(args, "reconfigurer", False),
@@ -65,44 +66,49 @@ def command_setup(args, es=None):
     }
     es = es or setup_wizard.Es(oui=args.oui)
     try:
-        setup_wizard.run(cfg, d, es, options)
-    except ValueError as e:
-        print("✘ " + str(e), file=sys.stderr)
+        setup_wizard.run(cfg, folders, es, options)
+    except ValueError as error:
+        print("✘ " + str(error), file=sys.stderr)
         return 2
     return 0
 
 
 def start_child(sans_navigateur):
-    """Exécute `lutin serve --no-supervisor` dans un processus séparé et renvoie son code ; s'il faut s'arrêter, le processus enfant s'arrête avec nous."""
-    commande = [sys.executable, "-m", "lutin", "serve", "--no-supervisor"] + (
+    """Run `lutin serve --no-supervisor` in a separate process and return its exit code.
+
+    When we have to stop, the child process stops with us.
+    """
+    command = [sys.executable, "-m", "lutin", "serve", "--no-supervisor"] + (
         ["--no-browser"] if sans_navigateur else []
     )
-    enfant = subprocess.Popen(commande, env=dict(os.environ, LUTIN_SUPERVISE="1"))
+    child = subprocess.Popen(command, env=dict(os.environ, LUTIN_SUPERVISE="1"))
     try:
-        return enfant.wait()
+        return child.wait()
     except KeyboardInterrupt:
-        enfant.terminate()
+        child.terminate()
         try:
-            enfant.wait(10)
+            child.wait(10)
         except subprocess.TimeoutExpired:
-            enfant.kill()
+            child.kill()
         return 130
     finally:
-        if enfant.poll() is None:
-            enfant.kill()
+        if child.poll() is None:
+            child.kill()
 
 
 def command_tray(args):
+    """`lutin zone`: Lutin in the notification area, without a console window."""
     from .. import tray
 
-    d, cfg = context()
-    return tray.command(d, cfg, ouvrir=not getattr(args, "no_browser", False))
+    folders, cfg = context()
+    return tray.command(folders, cfg, ouvrir=not getattr(args, "no_browser", False))
 
 
 def command_serve(args):
+    """`lutin serve` (and bare `lutin`): the guided setup on first use, then the server under its supervisor."""
     from .. import startup
 
-    d, cfg = context()
+    folders, cfg = context()
     if not cfg["installe"]:
         print(_t("Première utilisation : installation guidée.\n"))
         if command_setup(
@@ -121,21 +127,21 @@ def command_serve(args):
             )
         ):
             return 2
-        d, cfg = context()
-    sans_navigateur = getattr(args, "sans_navigateur", False)
+        folders, cfg = context()
+    no_browser = getattr(args, "sans_navigateur", False)
     if getattr(args, "sans_superviseur", False):
-        startup.start_server(cfg, d, ouvrir_navigateur=not sans_navigateur)
+        startup.start_server(cfg, folders, ouvrir_navigateur=not no_browser)
         return 0
-    return supervise(
-        lambda premiere: start_child(sans_navigateur or not premiere)
-    )  # le navigateur ne s'ouvre qu'au premier démarrage, pas à chaque relance
+    # The browser opens at the first start only, not at every restart.
+    return supervise(lambda first_time: start_child(no_browser or not first_time))
 
 
 def command_autostart(args):
+    """`lutin autostart`: start Lutin when the session opens (install, remove or show the state)."""
     from .. import power
 
     try:
-        e = (
+        state = (
             power.install_startup()
             if args.action == "installer"
             else power.remove_startup()
@@ -145,6 +151,6 @@ def command_autostart(args):
     except ValueError as err:
         print("✘ " + str(err), file=sys.stderr)
         return 1
-    print(_t("Démarrage automatique : ") + (_t("activé") if e["installe"] else _t("désactivé")))
-    print(e["limites"])
+    print(_t("Démarrage automatique : ") + (_t("activé") if state["installe"] else _t("désactivé")))
+    print(state["limites"])
     return 0

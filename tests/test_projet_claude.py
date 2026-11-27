@@ -279,7 +279,7 @@ class LigneDeCommande(unittest.TestCase):
                 code = cli.main(list(argv))
             else:
                 args = cli.parser().parse_args(list(argv))
-                code = cli.command_import(args, entree=lambda invite: reponse)
+                code = cli.command_import(args, read_input=lambda invite: reponse)
         return code, sortie.getvalue()
 
     def travaux(self):

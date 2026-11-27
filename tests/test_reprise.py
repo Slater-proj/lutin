@@ -310,7 +310,7 @@ class DansLeMoteurEtLaLigneDeCommande(Base):
                 code = cli.main(list(argv))
             else:
                 args = cli.parser().parse_args(list(argv))
-                code = cli.command_takeover(args, entree=lambda invite: reponse)
+                code = cli.command_takeover(args, read_input=lambda invite: reponse)
         return code, sortie.getvalue()
 
     def test_ligne_de_commande(self):

@@ -8,45 +8,50 @@ from .installation import ready_client
 
 
 def command_chat(args):
-    c = ready_client()
-    if not c:
+    """`lutin chat`: talk to the running Lutin in the terminal."""
+    local_client = ready_client()
+    if not local_client:
         return 1
-    t = terminal_chat.Terminal(c)
+    terminal = terminal_chat.Terminal(local_client)
     if args.message:
-        t.repondre(" ".join(args.message))
+        terminal.repondre(" ".join(args.message))
         return 0
-    return t.boucle()
+    return terminal.boucle()
 
 
 def command_pin(args):
-    c = ready_client()
-    if not c:
+    """`lutin pin`: ask the running Lutin for a pairing PIN code and print it."""
+    local_client = ready_client()
+    if not local_client:
         return 1
     try:
-        r = c.envoyer("/devices/pairing-code", {})
-    except client.ClientError as e:
-        print("✘ " + str(e), file=sys.stderr)
+        reply = local_client.envoyer("/devices/pairing-code", {})
+    except client.ClientError as error:
+        print("✘ " + str(error), file=sys.stderr)
         return 1
-    print(_t("Code PIN : {}   (valable {} minutes, un seul appareil)").format(r["code"], r["valid_seconds"] // 60))
+    print(
+        _t("Code PIN : {}   (valable {} minutes, un seul appareil)").format(reply["code"], reply["valid_seconds"] // 60)
+    )
     return 0
 
 
 def command_devices(args):
-    c = ready_client()
-    if not c:
+    """`lutin devices`: list the connected devices, or revoke one (or all)."""
+    local_client = ready_client()
+    if not local_client:
         return 1
     try:
         if args.action == "revoquer":
-            before = len(c.obtenir("/devices")["devices"])
-            after = c.supprimer("/devices/" + args.id if args.id else "/devices")
+            before = len(local_client.obtenir("/devices")["devices"])
+            after = local_client.supprimer("/devices/" + args.id if args.id else "/devices")
             print(_t("{} appareil(s) déconnecté(s).").format(before - len(after["devices"])))
             return 0
-        r = c.obtenir("/devices")
-    except client.ClientError as e:
-        print("✘ " + str(e), file=sys.stderr)
+        reply = local_client.obtenir("/devices")
+    except client.ClientError as error:
+        print("✘ " + str(error), file=sys.stderr)
         return 1
-    if not r["devices"]:
-        print(_t("Aucun appareil connecté (niveau : {}).").format(r["level"]))
-    for a in r["devices"]:
-        print("{}  {}".format(a["id"], a["name"]))
+    if not reply["devices"]:
+        print(_t("Aucun appareil connecté (niveau : {}).").format(reply["level"]))
+    for device in reply["devices"]:
+        print("{}  {}".format(device["id"], device["name"]))
     return 0
