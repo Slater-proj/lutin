@@ -1,31 +1,40 @@
-"""L'assistant de première configuration (`lutin setup`) : machine, sécurité, emplacements, modèles, Ollama, téléchargements.
+"""The first-time setup wizard (`lutin setup`): machine, security, locations, models, Ollama, downloads.
 
-Le même parcours sert en interactif et en mode automatique (`--yes` : toutes les questions prennent leur valeur conseillée ou celle des options),
-ce qui permet de le tester sans clavier. Rien n'est installé ni téléchargé sans que l'utilisateur ait vu la taille et confirmé (sauf avec `--yes`).
+The same steps serve the interactive and the automatic mode (`--yes`: every question takes its advised value or the
+value of the options), which makes it testable without a keyboard. Nothing is installed or downloaded without the user
+having seen the size and confirmed it (except with `--yes`).
 """
 
 import os
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 from . import bench, model_catalog, config, offline, i18n, hardware, ollama_client, security, model_selection
 from .i18n import t as _t
 
 GB = 1024**3
-_launch = subprocess.run  # un seul point d'entrée pour les commandes système : les tests le remplacent (patcher subprocess.run lui-même gênerait les autres threads)
+# The one entry point for system commands. Tests replace it: patching subprocess.run itself would disturb the
+# other threads.
+_launch = subprocess.run
 
 
 class Es:
-    """Entrées / sorties de l'assistant. `oui` : ne rien demander, prendre les valeurs conseillées."""
+    """The inputs and outputs of the wizard. `oui` (yes): ask nothing, take the advised values."""
 
     def __init__(self, entree=input, sortie=print, oui=False):
         self.entree, self.sortie, self.oui = entree, sortie, oui
 
     def dire(self, texte=""):
+        """Writes one line."""
         self.sortie(texte)
 
     def demander(self, question, defaut=""):
+        """Asks a question.
+
+        Returns the answer, or `defaut` when the answer is empty, the input ends, or `oui` is set.
+        """
         if self.oui:
             return defaut
         try:
@@ -35,12 +44,14 @@ class Es:
         return reponse or defaut
 
     def confirmer(self, question, defaut=True):
+        """Asks a yes/no question. The default is taken when the answer is empty."""
         if self.oui:
             return defaut
         r = self.demander(question + (" [O/n]" if defaut else " [o/N]"), "").lower()
         return defaut if not r else r in ("o", "oui", "y", "yes")
 
 
+# The three security levels, with the text shown for each.
 LEVELS_TEXT = {
     security.LOCAL: ("1", "Cette machine seulement", "Personne d'autre ne peut y accéder. Recommandé."),
     security.RESEAU: (
@@ -65,9 +76,13 @@ WARNING_PROXY = (
 
 
 def choose_language(es, options, cfg):
-    """Première question de l'installation : la langue (français ou anglais). Posée seulement si rien ne l'a déjà fixée (option, variable LUTIN_LANGUE, réglage existant) et jamais avec --yes."""
-    voulue = options.get("langue")
-    if not voulue:
+    """The first question of the installation: the language (French or English).
+
+    It is asked only when nothing has set it yet (option, LUTIN_LANGUE variable, existing setting), and never with
+    --yes.
+    """
+    wanted = options.get("langue")
+    if not wanted:
         if (
             es.oui
             or cfg.get("langue") in i18n.LANGUAGES
@@ -76,139 +91,144 @@ def choose_language(es, options, cfg):
             return
         es.dire("\nLangue / Language :\n  1. Français\n  2. English")
         r = es.demander("1 / 2", "2" if i18n.system_language() == "en" else "1").lower()
-        voulue = "en" if r in ("2", "en", "english", "anglais") else "fr"
-    cfg["langue"] = None if voulue == "auto" else voulue
+        wanted = "en" if r in ("2", "en", "english", "anglais") else "fr"
+    cfg["langue"] = None if wanted == "auto" else wanted
     i18n.force(cfg["langue"])
 
 
 def choose_security(es, options):
+    """Asks who may use Lutin, and returns the security settings. Raises ValueError when they are not valid."""
     if options.get("niveau"):
-        niveau = options["niveau"]
+        level = options["niveau"]
     else:
         es.dire(_t("\nQui doit pouvoir utiliser Lutin ?"))
-        for n, (num, titre, detail) in LEVELS_TEXT.items():
-            es.dire(f"  {num}. {_t(titre)} : {_t(detail)}")
+        for number, title, detail in LEVELS_TEXT.values():
+            es.dire(f"  {number}. {_t(title)} : {_t(detail)}")
         r = es.demander(_t("Ton choix"), "1")
-        niveau = next((n for n, (num, _, _) in LEVELS_TEXT.items() if num == r or n == r), security.LOCAL)
-    sec = security.Security(
-        niveau=niveau, port=int(options.get("port") or 8777), ecoute=str(options.get("ecoute") or "")
+        level = next((key for key, (number, _, _) in LEVELS_TEXT.items() if number == r or key == r), security.LOCAL)
+    settings = security.Security(
+        niveau=level, port=int(options.get("port") or 8777), ecoute=str(options.get("ecoute") or "")
     )
-    if niveau == security.RESEAU:
+    if level == security.RESEAU:
         es.dire("\n" + _t(WARNING_NETWORK))
-    if niveau == security.PROXY:
+    if level == security.PROXY:
         es.dire("\n" + _t(WARNING_PROXY))
-        sec.url_publique = options.get("url") or es.demander(_t("Adresse publique (https://…)"), "")
-        ips = options.get("proxy_ips") or [
+        settings.url_publique = options.get("url") or es.demander(_t("Adresse publique (https://…)"), "")
+        proxies = options.get("proxy_ips") or [
             x
             for x in es.demander(_t("Adresse du proxy de confiance (celle qu'il a vue de Lutin, ex. 192.168.1.10)"), "")
             .replace(",", " ")
             .split()
             if x
         ]
-        sec.proxy_ips = list(ips)
+        settings.proxy_ips = list(proxies)
         if not es.oui and not es.confirmer(_t("J'ai compris les risques et je veux continuer"), False):
             es.dire(_t("Retour au niveau « cette machine seulement »."))
-            return security.Security(port=sec.port)
-    problemes = sec.valider()
-    if problemes:
-        raise ValueError(_t("Sécurité : ") + " ; ".join(problemes))
-    return sec
+            return security.Security(port=settings.port)
+    problems = settings.valider()
+    if problems:
+        raise ValueError(_t("Sécurité : ") + " ; ".join(problems))
+    return settings
 
 
 def choose_locations(es, options, profil, besoin_go):
-    em = {"modeles": "", "travail": ""}
-    maison = Path.home()
-    travail = options.get("travail") or es.demander(
+    """The working folder and the models folder. The models folder is asked only when several disks exist."""
+    places = {"modeles": "", "travail": ""}
+    home = Path.home()
+    work = options.get("travail") or es.demander(
         _t("\nDossier de travail (le seul endroit où Lutin pourra lire et modifier des fichiers)"),
-        str(maison / "Lutin"),
+        str(home / "Lutin"),
     )
-    em["travail"] = str(Path(travail).expanduser())
+    places["travail"] = str(Path(work).expanduser())
     if options.get("dossier_modeles") is not None:
-        em["modeles"] = options["dossier_modeles"]
+        places["modeles"] = options["dossier_modeles"]
     elif len(profil.disques) > 1 and not es.oui:
         es.dire(_t("\nOù ranger les modèles ? (compte {:g} Go pour ceux proposés)").format(besoin_go))
         for i, d in enumerate(profil.disques, 1):
             es.dire(_t("  {}. {}  ({:g} Go libres sur {:g})").format(i, d.racine, d.libre_go, d.total_go))
         r = es.demander(_t("Numéro du disque, ou Entrée pour l'emplacement habituel d'Ollama"), "")
         if r.isdigit() and 1 <= int(r) <= len(profil.disques):
-            em["modeles"] = str(Path(profil.disques[int(r) - 1].racine) / "Lutin" / "modeles")
-    return em
+            places["modeles"] = str(Path(profil.disques[int(r) - 1].racine) / "Lutin" / "modeles")
+    return places
 
 
 def show_choices(es, choix, coches, profil):
+    """Shows the models chosen for this machine, and returns the roles in the order they are numbered."""
     es.dire(_t("\nModèles adaptés à ta machine ({}) :").format(profil.resume()))
     es.dire(_t("(un modèle peut servir à plusieurs rôles ; la taille est celle du téléchargement)\n"))
-    ordre = [r for r in model_catalog.ROLES if choix.get(r)]
-    for i, role in enumerate(ordre, 1):
-        c = choix[role]
-        titre, detail = (_t(x) for x in model_catalog.LABELS[role])
+    order = [r for r in model_catalog.ROLES if choix.get(r)]
+    for i, role in enumerate(order, 1):
+        choice = choix[role]
+        title, _ = (_t(x) for x in model_catalog.LABELS[role])
         place = {
             "gpu": "",
             "partiel": _t("  · plus lent : déborde en mémoire vive"),
             "cpu": "  · sans carte graphique : lent",
-        }[c.tient]
-        es.dire("  {}. {}{}".format(i, titre, _t("   ← conseillé") if role in coches else ""))
-        es.dire("     {}  ({:g} Go){}".format(c.modele["nom"], c.modele["go"], place))
-        es.dire("     {}".format(c.modele["phrase"]))
-    return ordre
+        }[choice.tient]
+        es.dire("  {}. {}{}".format(i, title, _t("   ← conseillé") if role in coches else ""))
+        es.dire("     {}  ({:g} Go){}".format(choice.modele["nom"], choice.modele["go"], place))
+        es.dire("     {}".format(choice.modele["phrase"]))
+    return order
 
 
 def choose_roles(es, options, choix, profil):
-    coches = model_selection.default_choice(choix)
+    """The roles to install: the advised ones with --yes, else the numbers the person types (0 = none)."""
+    ticked = model_selection.default_choice(choix)
     if options.get("sans_modeles"):
         return []
     if options.get("roles") is not None:
         return [r for r in options["roles"] if choix.get(r)]
-    ordre = show_choices(es, choix, coches, profil)
+    order = show_choices(es, choix, ticked, profil)
     if es.oui:
-        return coches
-    defaut = " ".join(str(ordre.index(r) + 1) for r in coches)
-    r = es.demander(_t("\nLesquels installer ? (numéros séparés par des espaces, 0 = aucun)"), defaut)
+        return ticked
+    default = " ".join(str(order.index(r) + 1) for r in ticked)
+    r = es.demander(_t("\nLesquels installer ? (numéros séparés par des espaces, 0 = aucun)"), default)
     if r.strip() == "0":
         return []
-    return [ordre[int(x) - 1] for x in r.replace(",", " ").split() if x.isdigit() and 1 <= int(x) <= len(ordre)]
+    return [order[int(x) - 1] for x in r.replace(",", " ").split() if x.isdigit() and 1 <= int(x) <= len(order)]
 
 
 def bar(es):
-    """Progression d'un téléchargement : une ligne tous les 10 % (lisible dans un terminal comme dans un journal)."""
-    vu = {"palier": -1, "texte": ""}
+    """The progress of a download: one line every 10 % (readable in a terminal as in a log)."""
+    seen = {"palier": -1, "texte": ""}
 
-    def progression(texte, fait, total):
-        pct = int(100 * fait / total) if total else -1
-        palier = pct // 10 if pct >= 0 else -1
-        if palier != vu["palier"] or texte != vu["texte"]:
-            vu["palier"], vu["texte"] = palier, texte
-            es.dire("   {}{}".format(texte[:40], f"  {pct} %" if pct >= 0 else ""))
+    def progression(text, done, total):
+        pct = int(100 * done / total) if total else -1
+        step = pct // 10 if pct >= 0 else -1
+        if step != seen["palier"] or text != seen["texte"]:
+            seen["palier"], seen["texte"] = step, text
+            es.dire("   {}{}".format(text[:40], f"  {pct} %" if pct >= 0 else ""))
 
     return progression
 
 
 def install_ollama_if_needed(es, profil, cfg, options, cache):
+    """Installs Ollama when it is missing (after asking). Returns True when Ollama can be used."""
     if options.get("sans_ollama"):
         return True
-    o = ollama_client.Ollama()
-    systeme = profil.systeme
-    if o.actif() or ollama_client.find_executable(systeme):
+    client = ollama_client.Ollama()
+    system = profil.systeme
+    if client.actif() or ollama_client.find_executable(system):
         return True
     es.dire(_t("\nOllama (le moteur qui fait tourner les modèles) n'est pas installé."))
     if not es.confirmer("L'installer maintenant ?", True):
         es.dire(_t("D'accord : installe-le depuis https://ollama.com/download puis relance « lutin setup »."))
         return False
     try:
-        if systeme == "windows":
+        if system == "windows":
             ollama_client.install_windows(cache, lambda t, f, tot: None)
-        elif systeme == "linux":
+        elif system == "linux":
             es.dire(
                 _t("Commande exécutée (le script officiel d'Ollama, il peut demander ton mot de passe) :\n   ")
                 + ollama_client.COMMAND_LINUX
             )
             try:
-                reussi = _launch(["sh", "-c", ollama_client.COMMAND_LINUX]).returncode == 0
+                succeeded = _launch(["sh", "-c", ollama_client.COMMAND_LINUX]).returncode == 0
             except OSError as e:
                 raise ollama_client.OllamaError(
                     _t("impossible de lancer le script d'installation : {}").format(e)
                 ) from e
-            if not reussi:
+            if not succeeded:
                 raise ollama_client.OllamaError(_t("le script d'installation a échoué"))
         else:
             es.dire(_t("Télécharge Ollama sur https://ollama.com/download, installe-le, puis relance « lutin setup »."))
@@ -222,7 +242,10 @@ def install_ollama_if_needed(es, profil, cfg, options, cache):
 
 
 def set_variables_user(variables, systeme, lanceur=hardware.launch):
-    """Rend OLLAMA_MODELS permanent (Windows : variable utilisateur), pour qu'Ollama retrouve ses modèles à chaque démarrage."""
+    """Makes the variables permanent (Windows: user variables), so that Ollama finds its models at each start.
+
+    `variables` is {name: value} (here OLLAMA_MODELS). Nothing is done on the other systems.
+    """
     if systeme == "windows":
         for k, v in variables.items():
             lanceur(
@@ -240,23 +263,26 @@ RECONFIGURATION_KEYS = ("niveau", "port", "url", "proxy_ips", "travail", "dossie
 
 
 def installed_already(cfg, dossiers, es, ollama=None):
-    """Lutin est déjà en place : on regarde, on ne change rien. Seule exception, sur ta demande : retélécharger un modèle qui a disparu."""
+    """Lutin is already in place: it looks, and changes nothing.
+
+    The one exception, on request: download again a model that has disappeared.
+    """
     es.dire(_t("Lutin est déjà installé : rien à faire."))
-    s = cfg["securite"]
+    security_cfg = cfg["securite"]
     es.dire(
         _t("  Accès : {}   Dossier de travail : {}").format(
-            s["niveau"], cfg["emplacements"]["travail"] or _t("(par défaut)")
+            security_cfg["niveau"], cfg["emplacements"]["travail"] or _t("(par défaut)")
         )
     )
-    o = ollama or ollama_client.Ollama()
+    client = ollama or ollama_client.Ollama()
     try:
-        installes = set(o.installes())
+        installed = set(client.installes())
     except ollama_client.OllamaError:
         es.dire(_t("  Ollama ne répond pas pour le moment (« lutin » le démarre au lancement)."))
-        installes = None
-    manquants = []
+        installed = None
+    missing = []
     for role, ident in cfg["modeles"]["choisis"].items():
-        ok = installes is None or ident in installes
+        ok = installed is None or ident in installed
         es.dire(
             "  {} {} : {}{}".format(
                 "✔" if ok else "✘",
@@ -266,11 +292,11 @@ def installed_already(cfg, dossiers, es, ollama=None):
             )
         )
         if not ok:
-            manquants.append(ident)
-    if manquants and es.confirmer(_t("Retélécharger les modèles manquants ?"), False):
-        for ident in manquants:
+            missing.append(ident)
+    if missing and es.confirmer(_t("Retélécharger les modèles manquants ?"), False):
+        for ident in missing:
             try:
-                o.telecharger(ident, bar(es))
+                client.telecharger(ident, bar(es))
                 es.dire(_t("✔ {} installé.").format(ident))
             except (ollama_client.OllamaError, offline.OfflineError) as e:
                 es.dire("✘ " + str(e))
@@ -279,8 +305,11 @@ def installed_already(cfg, dossiers, es, ollama=None):
 
 
 def run(cfg, dossiers, es, options=None, profil=None, ollama=None):
-    """Le parcours complet. Renvoie la configuration finale (déjà enregistrée).
-    Si Lutin est déjà installé, il ne fait rien (sauf `reconfigurer`, ou une option qui demande un changement) ; ce qui est déjà téléchargé n'est jamais retéléchargé."""
+    """The full set of steps. Returns the final configuration (already saved).
+
+    If Lutin is already installed, it does nothing (unless `reconfigurer`, or an option asks for a change). What is
+    already downloaded is never downloaded again.
+    """
     options = options or {}
     if cfg.get("installe") and not (
         options.get("reconfigurer") or any(options.get(k) not in (None, False) for k in RECONFIGURATION_KEYS)
@@ -296,93 +325,96 @@ def run(cfg, dossiers, es, options=None, profil=None, ollama=None):
                 "(Pas de carte graphique utilisable détectée : les modèles tourneront sur le processeur, plus lentement. Les petits modèles restent agréables.)"
             )
         )
-    cat = model_catalog.load(Path(dossiers["cache"]) / "catalogue.json")
-    choix = model_selection.choose(profil, cat)
+    catalogue = model_catalog.load(Path(dossiers["cache"]) / "catalogue.json")
+    choix = model_selection.choose(profil, catalogue)
 
     cfg["securite"] = vars(choose_security(es, options)).copy()
     cfg["securite"]["proxy_ips"] = list(cfg["securite"]["proxy_ips"])
-    besoin = sum(
+    need_gb = sum(
         c.modele["go"] for c in {choix[r].id: choix[r] for r in model_selection.default_choice(choix)}.values()
     )
-    cfg["emplacements"].update(
-        choose_locations(es, options, profil, besoin)
-    )  # update : les autres dossiers de travail déjà ajoutés ne disparaissent pas
+    # update: the other working folders already added are kept.
+    cfg["emplacements"].update(choose_locations(es, options, profil, need_gb))
     roles = choose_roles(es, options, choix, profil)
-    o = ollama or ollama_client.Ollama()
+    client = ollama or ollama_client.Ollama()
     try:
-        deja = set(o.installes())
+        already = set(client.installes())
     except ollama_client.OllamaError:
-        deja = set()
-    liste, total = model_selection.to_download(choix, roles, deja)
+        already = set()
+    to_fetch, total = model_selection.to_download(choix, roles, already)
     for r in roles:
-        if choix[r] and choix[r].id in deja:
-            cfg["modeles"]["choisis"][r] = choix[r].id  # déjà installé : on le garde, sans retélécharger
+        if choix[r] and choix[r].id in already:
+            # Already installed: kept, and not downloaded again.
+            cfg["modeles"]["choisis"][r] = choix[r].id
 
     config.prepare(dossiers)
     Path(cfg["emplacements"]["travail"]).mkdir(parents=True, exist_ok=True)
-    cible = Path(cfg["emplacements"]["modeles"] or Path.home())
+    target = Path(cfg["emplacements"]["modeles"] or Path.home())
     try:
-        libre = shutil.disk_usage(cible if cible.exists() else Path(cible.anchor or ".")).free / GB
+        free_gb = shutil.disk_usage(target if target.exists() else Path(target.anchor or ".")).free / GB
     except OSError:
-        libre = 0
+        free_gb = 0
     if total:
         es.dire(
             _t("\nÀ télécharger : {:g} Go ({}). Espace libre : {:g} Go.").format(
-                total, ", ".join(c.id for c in liste), round(libre, 1)
+                total, ", ".join(c.id for c in to_fetch), round(free_gb, 1)
             )
         )
-        if libre and total * 1.1 > libre:
+        if free_gb and total * 1.1 > free_gb:
             es.dire(
                 _t(
                     "✘ Pas assez de place sur ce disque. Choisis un autre emplacement (lutin setup) ou moins de modèles."
                 )
             )
-            liste = []
+            to_fetch = []
         elif not es.confirmer(_t("Lancer le téléchargement ?"), True):
-            liste = []
+            to_fetch = []
 
-    if liste or not options.get("sans_ollama"):
-        if install_ollama_if_needed(es, profil, cfg, options, dossiers["cache"]) and liste:
-            variables = ollama_client.variables_server(profil, cfg["emplacements"]["modeles"])
-            if cfg["emplacements"]["modeles"]:
-                set_variables_user({"OLLAMA_MODELS": cfg["emplacements"]["modeles"]}, profil.systeme)
-            if not o.actif():
-                exe = ollama_client.find_executable(profil.systeme)
-                if exe:
-                    ollama_client.start_server(exe, variables, profil.systeme)
-                    import time
-
-                    for _ in range(40):
-                        if o.actif():
-                            break
-                        time.sleep(0.5)
-            if not o.actif():
-                es.dire(_t("✘ Ollama ne répond pas : relance « lutin setup » dans une nouvelle fenêtre."))
-            else:
-                for c in liste:
-                    es.dire(_t("\nTéléchargement de {} ({:g} Go)…").format(c.id, c.modele["go"]))
-                    try:
-                        o.telecharger(c.id, bar(es))
-                    except (ollama_client.OllamaError, offline.OfflineError) as e:
-                        es.dire("✘ " + str(e))
-                        continue
-                    for r in roles:
-                        if choix[r] and choix[r].id == c.id:
-                            cfg["modeles"]["choisis"][r] = c.id
-                    es.dire(_t("✔ {} installé.").format(c.id))
-
-    principal = cfg["modeles"]["choisis"].get("polyvalent") or next(iter(cfg["modeles"]["choisis"].values()), "")
     if (
-        principal
-        and any(c.id == principal for c in liste)
+        (to_fetch or not options.get("sans_ollama"))
+        and install_ollama_if_needed(es, profil, cfg, options, dossiers["cache"])
+        and to_fetch
+    ):
+        variables = ollama_client.variables_server(profil, cfg["emplacements"]["modeles"])
+        if cfg["emplacements"]["modeles"]:
+            set_variables_user({"OLLAMA_MODELS": cfg["emplacements"]["modeles"]}, profil.systeme)
+        if not client.actif():
+            exe = ollama_client.find_executable(profil.systeme)
+            if exe:
+                ollama_client.start_server(exe, variables, profil.systeme)
+                for _ in range(40):
+                    if client.actif():
+                        break
+                    time.sleep(0.5)
+        if not client.actif():
+            es.dire(_t("✘ Ollama ne répond pas : relance « lutin setup » dans une nouvelle fenêtre."))
+        else:
+            for c in to_fetch:
+                es.dire(_t("\nTéléchargement de {} ({:g} Go)…").format(c.id, c.modele["go"]))
+                try:
+                    client.telecharger(c.id, bar(es))
+                except (ollama_client.OllamaError, offline.OfflineError) as e:
+                    es.dire("✘ " + str(e))
+                    continue
+                for r in roles:
+                    if choix[r] and choix[r].id == c.id:
+                        cfg["modeles"]["choisis"][r] = c.id
+                es.dire(_t("✔ {} installé.").format(c.id))
+
+    main_model = cfg["modeles"]["choisis"].get("polyvalent") or next(iter(cfg["modeles"]["choisis"].values()), "")
+    if (
+        main_model
+        and any(c.id == main_model for c in to_fetch)
         and es.confirmer(
-            _t("Tester la vitesse de {} maintenant ? (une vingtaine de secondes)").format(principal), False
+            _t("Tester la vitesse de {} maintenant ? (une vingtaine de secondes)").format(main_model), False
         )
     ):
         try:
-            mesure = bench.run(ollama or ollama_client.Ollama(), principal, rapide=True, resume_machine=profil.resume())
-            bench.save(Path(dossiers["cache"]) / "bench.json", mesure)
-            es.dire(f"  {principal} : {bench.summary(mesure)}")
+            measure = bench.run(
+                ollama or ollama_client.Ollama(), main_model, rapide=True, resume_machine=profil.resume()
+            )
+            bench.save(Path(dossiers["cache"]) / "bench.json", measure)
+            es.dire(f"  {main_model} : {bench.summary(measure)}")
         except (ollama_client.OllamaError, OSError) as e:
             es.dire(_t("  (test de vitesse impossible : {})").format(e))
     cfg["installe"] = True
