@@ -14,7 +14,7 @@ from lutin import engine_trial, engines
 from lutin import llamacpp_engine as ml
 
 VRAI_POPEN = subprocess.Popen
-FAUX = str(Path(__file__).resolve().parent / "fixtures" / "faux_llama_server.py")
+FAUX = str(Path(__file__).resolve().parent / "fixtures" / "fake_llama_server.py")
 
 
 def port_libre():

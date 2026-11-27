@@ -55,7 +55,7 @@ def replace_file(source, target, attempts=40):
     """os.replace, retried for two seconds at most.
 
     On Windows, an antivirus, the indexer or a read in progress holds the file or the folder for a moment and the rename
-    raises PermissionError (WinError 5); it is not a lasting refusal (tests/test_skills_tiers.py).
+    raises PermissionError (WinError 5); it is not a lasting refusal (tests/test_third_party_skills.py).
     """
     for _ in range(attempts):
         try:

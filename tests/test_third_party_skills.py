@@ -24,7 +24,7 @@ from lutin import core as _m  # noqa: E402,F401  (avant les autres : import circ
 from lutin import github, updates  # noqa: E402
 from lutin import third_party_skills as S  # noqa: E402
 
-from faux_github import SKILL, FauxGithub, depot_type  # noqa: E402
+from fake_github import SKILL, FauxGithub, depot_type  # noqa: E402
 
 
 class Base(unittest.TestCase):

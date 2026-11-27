@@ -10,7 +10,7 @@ maintainer (end of this file).
 ## Context
 
 A paired machine is another computer running Lutin whose engine this one may use (glossary: *machine*, *node*). The mechanism exists and is well
-tested (about 125 tests: `test_machines`, `test_machines_distantes`, `test_partage_machines`, `test_partage_moteur`, `test_reveil`, `test_alimentation`,
+tested (about 125 tests: `test_machines`, `test_remote_machines`, `test_machine_sharing`, `test_engine_sharing`, `test_wake`, `test_power`,
 `test_machines_navigateur`): pairing by a one-time code, four states (`injoignable`, `reveil_envoye`, `joignable`, `operationnel`) and a five-step wake
 sequence, routing of a turn to the node with a silent local fallback (`machines.Routage`), rights a node grants (lead a conversation, update, shut down),
 sharing of skills and memory, Wake-on-LAN. Read on `96009ca`:

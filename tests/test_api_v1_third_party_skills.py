@@ -12,7 +12,7 @@ from pathlib import Path
 from unittest import mock
 
 import test_api_v1 as V  # its temporary folders, its server and its callers (imported as a module: its tests do not run here)
-from faux_github import SKILL, FauxGithub, depot_type
+from fake_github import SKILL, FauxGithub, depot_type
 
 from lutin import api_v1, github  # noqa: E402
 from lutin import third_party_skills as S  # noqa: E402

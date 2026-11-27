@@ -7,7 +7,7 @@ On affiche, pour la recherche par mots :
 - rappel@1 : la bonne réponse est classée première ;
 - rappel@3 : la bonne réponse est dans les trois premières ;
 - MRR : moyenne de 1/rang de la bonne réponse (1 = toujours première).
-Les tests exigent un minimum (tests/test_rappel_mesure.py) : une régression de la recherche se voit tout de suite."""
+Les tests exigent un minimum (tests/test_recall_measure.py) : une régression de la recherche se voit tout de suite."""
 
 import collections
 import sys

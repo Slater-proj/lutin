@@ -154,7 +154,7 @@ Docker ([DOCKER](docs/DOCKER.md)), several computers ([CLUSTER_ARCHITECTURE](doc
 ## Building and contributing
 
 ```bash
-python tests/lancer_tests.py                        # every test, one process per file (Chrome is used when it is installed)
+python tests/run_tests.py                        # every test, one process per file (Chrome is used when it is installed)
 python -m pip install ruff && python -m ruff check src tests tools
 cd frontend && npm ci --ignore-scripts && npm run check && npm test && npm run build   # the new interface, into src/lutin/web/app/
 python tools/captures.py                            # the screenshots of this page, from a demonstration server with no real data

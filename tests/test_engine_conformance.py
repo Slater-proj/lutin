@@ -40,9 +40,9 @@ HEURE = [
 ]
 # Ce qui n'est pas vérifiable avec un faux serveur seul : le test qui le vérifie à la place.
 VERIFIE_AILLEURS = {
-    "plusieurs_modeles": "test_moteur_llamacpp.py (mode routeur)",
-    "telechargement": "test_registre_ollama.py et test_ollama_partage.py",
-    "installation": "test_moteur_llamacpp.py (installation)",
+    "plusieurs_modeles": "test_llamacpp_engine.py (mode routeur)",
+    "telechargement": "test_ollama_registry.py et test_ollama_sharing.py",
+    "installation": "test_llamacpp_engine.py (installation)",
 }
 
 

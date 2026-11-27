@@ -2,7 +2,7 @@
 #   pwsh installateur/windows/construire.ps1 -Roue dist/lutin-0.2.0-py3-none-any.whl -Version 0.2.0
 # L'installateur contient : la roue de Lutin ET un Python embarque (python.org). A l'installation, s'il y a deja un Python 3.10+ sur l'ordinateur, c'est lui qui est utilise
 # (un environnement prive, comme install.ps1) et rien d'autre n'est installe ; sinon le Python embarque est copie dans le dossier de Lutin.
-# Ce fichier reste en ASCII pur (voir tests/test_installation_cli.py).
+# Ce fichier reste en ASCII pur (voir tests/test_install_cli.py).
 param(
     [Parameter(Mandatory = $true)][string]$Roue,
     [Parameter(Mandatory = $true)][string]$Version,

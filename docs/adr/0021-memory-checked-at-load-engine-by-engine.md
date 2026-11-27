@@ -67,5 +67,5 @@ that is already loaded.
 
 - A request may now start with less than 3 GB of commit left when its model is loaded: Windows can still refuse a large allocation to another
   program. The health list says so as a warning.
-- Lutin may stop a non-chosen managed server under memory pressure, with a message; before, the guard never touched one (`test_liberation`).
+- Lutin may stop a non-chosen managed server under memory pressure, with a message; before, the guard never touched one (`test_vram_release`).
 - Way back: revert the five commits; no data is written or migrated.

@@ -11,8 +11,8 @@ What was measured before any change, how to measure it again, and what the first
 ## How the suite was run
 
 ```
-python -B tests/lancer_tests.py            # every file, each in its own process
-python -B tests/lancer_tests.py net_guard  # only the files whose name contains the text
+python -B tests/run_tests.py            # every file, each in its own process
+python -B tests/run_tests.py net_guard  # only the files whose name contains the text
 python -m ruff check src tests tools
 ```
 
@@ -25,8 +25,8 @@ Machine of the run: Windows 11, Python 3.12.15, Chrome installed (the browser te
 
 | Test | What it found |
 |---|---|
-| `test_adequation.py` — 3 tests on the models folder | the folder of the real Ollama (asked through its API on port 11434) |
-| `test_correctifs_moteurs.py` — first launch with Colibri | « Ollama, already installed » (the real executable, found on the PATH) |
+| `test_model_fit.py` — 3 tests on the models folder | the folder of the real Ollama (asked through its API on port 11434) |
+| `test_engine_fixes.py` — first launch with Colibri | « Ollama, already installed » (the real executable, found on the PATH) |
 | `test_navigateur.py` — switching engine | the same, in a real browser |
 
 These were defects of the tests, not of the code under test.
@@ -55,7 +55,7 @@ Same machine, same command, on the tree of the commit that adds this file:
 
 - **122 of 122 files passed** (the 119 files of the start plus the three new ones), exit code 0.
 - `ruff check src tests tools`: clean (Ruff 0.17.4, the project's rules).
-- Two files report a skipped test: `test_outils_externes.py` (as before) and `test_safe_commands.py`, whose test that starts `ls` and `cat` for real only runs on POSIX.
+- Two files report a skipped test: `test_external_tools.py` (as before) and `test_safe_commands.py`, whose test that starts `ls` and `cat` for real only runs on POSIX.
   **That test has therefore never been executed**: its first run will be on the Linux jobs of the CI.
 
 Still true after these steps: everything listed under « Not run », and the limits written in the two ADRs (system proxy; add-ons not pinned; `git` obeying a hostile repository configuration).

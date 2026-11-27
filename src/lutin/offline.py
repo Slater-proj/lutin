@@ -7,7 +7,7 @@ Blocked: web search and reading, online catalogue, Ollama registry digests, mode
 The mode is read from config.json (key `hors_ligne`), or forced by the variable LUTIN_HORS_LIGNE=1 (container, isolated
 machine). Every point that goes out to the Internet calls `guard(url)` or `require_online(action)`. The single net
 (`install_net`, put in place by `lutin.cli.main`) also refuses a connection to a public address from a caller that
-forgot `guard`. The test `test_hors_ligne.py` watches the real connections.
+forgot `guard`. The test `test_offline.py` watches the real connections.
 """
 
 import ipaddress

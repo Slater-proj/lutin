@@ -1,11 +1,11 @@
-"""The changes of the last request in `/api/v1` (docs/modernization/PARITY.md, item 1), on a real server with the fake engine of tests/test_moteur.py.
+"""The changes of the last request in `/api/v1` (docs/modernization/PARITY.md, item 1), on a real server with the fake engine of tests/test_engine.py.
 
 A request makes the fake engine change a file (the tool « modifier », approved): the review shows it with its differences, undoing puts it back as
 it was, the model is told, and a refusal (an answer running, nothing left to undo, a wrong value) comes before any effect."""
 
 import unittest
 
-import test_api_v1_turns as U  # its callers and the fake engine of tests/test_moteur.py (imported as a module: its tests do not run here)
+import test_api_v1_turns as U  # its callers and the fake engine of tests/test_engine.py (imported as a module: its tests do not run here)
 
 T, A, api = U.T, U.A, U.api
 FILE = T.PROJET / "appli" / "moteur" / "code.py"

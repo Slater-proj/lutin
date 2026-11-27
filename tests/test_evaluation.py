@@ -9,7 +9,7 @@ measured here before it was retired: 9 summaries in 22 turns, 0 to 1 decision of
 - « faithful » does what its instructions ask: the scribe notes every decision and the current step;
 - « weak » loses the details, like a small model: a scribe that writes nothing.
 
-The fake engine of tests/test_moteur.py answers; no real model is needed. What is measured is what the request of the last turns puts in front of the
+The fake engine of tests/test_engine.py answers; no real model is needed. What is measured is what the request of the last turns puts in front of the
 model (and where: history, summary, sheet, recalled extracts), not whether a real model then answers well: that needs a real small model (see the
 report at the end of the run, and ADR 0018). Set LUTIN_EVAL_REPORT=<file> to keep the report.
 """
@@ -23,7 +23,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import test_moteur as M  # noqa: E402  (starts the fake engine and the assistant, as in test_moteur.py)
+import test_engine as M  # noqa: E402  (starts the fake engine and the assistant, as in test_engine.py)
 
 A = M.A
 from lutin import agent as AG  # noqa: E402

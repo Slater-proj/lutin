@@ -89,7 +89,7 @@ the same three parts. Every model offered either downloads or says why it cannot
   page for `exllamav3`, `lmstudio`, `colibri` and says « no catalogue » for `openai`. The routes did not change (`tests/fixtures/api_v1_routes.json` unchanged).
   The old page (`/ancienne/`) shows the same six cards: each managed server's settings are on its own card, its select of known servers no longer offers
   them, and its buttons act on the engine in use instead of `openai`.
-- **Two existing rules met the decision.** `tests/test_moteurs_experimentaux.py` said no experimental engine has an engine of its own: Colibri now has
+- **Two existing rules met the decision.** `tests/test_experimental_engines.py` said no experimental engine has an engine of its own: Colibri now has
   one (answer B of the maintainer, « finish the integration »), so the test checks instead that it is a `MoteurServeurGere` with no adapter of its own;
   Strata still has none. The bench keeps its rule: Colibri, experimental, is not compared (`engine_bench.ENGINES_BENCH`).
 - **The grid of the LM Studio card** said « Lutin does not install this server »: true of the old shared card, false on its own card; it now says what

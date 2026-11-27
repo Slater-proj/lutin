@@ -17,7 +17,7 @@ from lutin import llamacpp_engine as ml
 from lutin import engines
 
 VRAI_POPEN = subprocess.Popen
-FAUX = str(Path(__file__).resolve().parent / "fixtures" / "faux_llama_server.py")
+FAUX = str(Path(__file__).resolve().parent / "fixtures" / "fake_llama_server.py")
 
 
 def asset(nom, taille=1000):

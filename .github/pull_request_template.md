@@ -2,7 +2,7 @@
 
 ## How it is verified / Comment c'est vérifié
 
-- [ ] `python tests/lancer_tests.py` passes / passe
+- [ ] `python tests/run_tests.py` passes / passe
 - [ ] `python -m ruff check src tests tools` passes / passe
 - [ ] if the interface changes: `npm run check`, `npm test` and `npm run build` pass in `frontend/` / si l'interface change : ces trois commandes passent
 - [ ] a test covers the change (or: why there is none) / un test couvre le changement (ou : pourquoi il n'y en a pas)

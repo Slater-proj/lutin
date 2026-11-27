@@ -52,7 +52,7 @@ today) », and its acceptance says « test files can share a process ». Counted
 5. **A conformance test proves the list is complete**, as the access test does for the routes: it imports every module of `src/lutin`, finds every
    module-level dictionary, list, set, deque, lock and event, and fails for any that is neither in a registered part nor marked constant. Constant tables
    are made immutable where it costs nothing (tuple, `frozenset`, `types.MappingProxyType`); the others are listed in the test with the reason.
-6. **The tests**: `tests/context.py` installs a fresh context built from the environment it sets. `tests/lancer_tests.py` keeps one process per file
+6. **The tests**: `tests/context.py` installs a fresh context built from the environment it sets. `tests/run_tests.py` keeps one process per file
    by default and gains a mode that runs a group of files in one process, each in its own `scope`. A file joins the group when it does its setup in
    `setUpModule` instead of at import; files are moved when they are touched, not all at once.
 

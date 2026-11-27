@@ -28,7 +28,7 @@ from lutin import llamacpp_engine as ml  # noqa: E402
 from lutin import engines, engine_updates  # noqa: E402  (after the environment set-up above)
 
 VRAI_POPEN = subprocess.Popen
-FAUX = str(Path(__file__).resolve().parent / "fixtures" / "faux_llama_server.py")
+FAUX = str(Path(__file__).resolve().parent / "fixtures" / "fake_llama_server.py")
 AIDE_COMPLETE = "--models-preset --models-max --api-key --n-cpu-moe --threads --fit --mmproj"
 MESSAGE = [{"role": "user", "content": "Salut"}]
 

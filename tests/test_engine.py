@@ -5852,17 +5852,17 @@ class Assistant(unittest.TestCase):
                 "Retiens",
                 reponses=[
                     [appel_outil("memoriser", note="Le port du serveur est 8777")],
-                    [appel_outil("memoriser", note="Le test lent est test_moteur")],
+                    [appel_outil("memoriser", note="Le test lent est test_engine")],
                     [{"content": "Noté."}],
                 ],
             )
             notes = appel("GET", "/notes")["notes"]
             self.assertEqual(
-                [n["text"] for n in notes], ["Le port du serveur est 8777", "Le test lent est test_moteur"]
+                [n["text"] for n in notes], ["Le port du serveur est 8777", "Le test lent est test_engine"]
             )
             self.assertRegex(notes[0]["date"], r"^\d{4}-\d\d-\d\d$")
             supprimer = "/notes?line=" + urllib.parse.quote(notes[0]["line"])
-            self.assertEqual([n["text"] for n in appel("DELETE", supprimer)["notes"]], ["Le test lent est test_moteur"])
+            self.assertEqual([n["text"] for n in appel("DELETE", supprimer)["notes"]], ["Le test lent est test_engine"])
             contenu = f.read_text(encoding="utf-8")
             self.assertNotIn("8777", contenu)
             self.assertIn("- toujours en français", contenu, "les décisions de la personne ne sont jamais touchées")
@@ -5872,7 +5872,7 @@ class Assistant(unittest.TestCase):
             )  # pas une note de l'assistant
             self.assertEqual(
                 [n["text"] for n in appel("POST", "/notes", {"text": "Écrite à la main"}, attendu=201)["notes"]],
-                ["Le test lent est test_moteur", "Écrite à la main"],
+                ["Le test lent est test_engine", "Écrite à la main"],
             )
             appel("POST", "/notes", {"text": "   "}, attendu=400)
         finally:

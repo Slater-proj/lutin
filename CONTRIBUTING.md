@@ -5,9 +5,9 @@
 ## Running the tests
 
 ```bash
-python tests/lancer_tests.py            # one process per file (the engine keeps global settings)
+python tests/run_tests.py            # one process per file (the engine keeps global settings)
 python tools/captures.py                # regenerates the README screenshots (English and French) after an interface change
-python tests/lancer_tests.py securite   # only the files whose name contains « securite »
+python tests/run_tests.py security   # only the files whose name contains « security »
 python -m pip install ruff==0.17.6 && python -m ruff format src tests tools && python -m ruff check src tests tools
 cd frontend && npm ci --ignore-scripts && npm run check && npm test && npm run build   # the interface
 ```
@@ -31,7 +31,7 @@ Until 1.0 is released, work and pull requests target the `modernization` branch;
 - One change = one test (or a sentence explaining why there is none).
 - The **model catalogue** (`src/lutin/data/modeles.json`) is data: a short description sentence (140 characters), the « tools » capability checked with `ollama show`, the licence, ratings from 1 to 10 justified in the pull request description. `python tools/verifier_catalogue.py` must pass.
 - No network access during the tests: use the fake Ollamas of the existing files.
-- A test must never run a real system command nor modify the user's environment (see `Parcours.setUp` in `test_installation_cli.py`).
+- A test must never run a real system command nor modify the user's environment (see `Parcours.setUp` in `test_install_cli.py`).
 - No telemetry, ever.
 
 ## Languages (French and English)
@@ -41,7 +41,7 @@ The code, its comments and its tests are written in **English** ([ADR 0001](docs
 - In Python, every text shown to the user goes through `_t("texte français")` (`from .i18n import t as _t`); its English translation goes into `src/lutin/langues/messages.en.json`, keyed by the exact French text.
 - In the interface, texts live in `frontend/src/lib/messages.ts` (French and English, one key each) and are shown with `t("key")`; a Vitest test fails if a key is missing in one language.
 - A text built by concatenation cannot be translated well: write it as a template (`_t("{} libres sur {}").format(a, b)`).
-- `tests/test_langue.py` fails if a Python text has no translation, if a translation loses a `{}` variable, or if a translation is left over. Without a translation, the French text is shown: never an error, but never a silent gap either.
+- `tests/test_language.py` fails if a Python text has no translation, if a translation loses a `{}` variable, or if a translation is left over. Without a translation, the French text is shown: never an error, but never a silent gap either.
 - Documentation: `X.md` is English, `X.fr.md` is French; each starts with a link to the other. Update both in the same pull request.
 
 ## Personal data

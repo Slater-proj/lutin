@@ -1,4 +1,4 @@
-"""`/api/v1/models`: list, install, delete, on a real server with the fake engine of tests/test_moteur.py.
+"""`/api/v1/models`: list, install, delete, on a real server with the fake engine of tests/test_engine.py.
 
 What is fixed here: the fields of the list and of a download, the translated states, and the refusals with a code."""
 
@@ -6,7 +6,7 @@ import time
 import unittest
 from unittest import mock
 
-import test_api_v1_turns as U  # its callers and, through it, the fake engine of tests/test_moteur.py (imported as modules: their tests do not run here)
+import test_api_v1_turns as U  # its callers and, through it, the fake engine of tests/test_engine.py (imported as modules: their tests do not run here)
 
 from lutin import offline  # noqa: E402
 

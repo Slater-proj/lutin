@@ -1,4 +1,4 @@
-"""`POST /api/v1/conversations/{id}/turns`: the answer stream of the versioned API, on a real server with the fake engine of tests/test_moteur.py.
+"""`POST /api/v1/conversations/{id}/turns`: the answer stream of the versioned API, on a real server with the fake engine of tests/test_engine.py.
 
 What is fixed here: the English name of every event and of every field, the refusals that come before the stream, and the fact that nothing French
 leaks: the source is read, and an event or a field the agent emits without an entry in `api_v1.EVENTS` fails a test."""
@@ -13,7 +13,7 @@ import urllib.request
 from pathlib import Path
 from unittest import mock
 
-import test_moteur as T  # the fake engine, its temporary folders and a server at the « this machine » level (imported as a module: its tests do not run here)
+import test_engine as T  # the fake engine, its temporary folders and a server at the « this machine » level (imported as a module: its tests do not run here)
 
 from lutin import api_v1  # noqa: E402
 

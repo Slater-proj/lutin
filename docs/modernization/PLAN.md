@@ -8,7 +8,7 @@ Sizes are relative (S, M, L, XL), not durations.
 - Work happens on the `modernization` branch, in small commits with one intention each. Nothing is pushed or merged without the maintainer.
 - `modernization` carries `tools/release_channel.json` (alpha, target 1.0.0): if it reaches `main`, what is published is a pre-release `1.0.0aN`, never `:latest` (ADR 0004). Merging stays the maintainer's decision.
 - No user data is modified, no destructive migration is run, outside the versioned migration of step 3.
-- A step is done when: its acceptance criteria below are met; the full suite passes (`python tests/lancer_tests.py`) and `ruff check src tests tools` is clean;
+- A step is done when: its acceptance criteria below are met; the full suite passes (`python tests/run_tests.py`) and `ruff check src tests tools` is clean;
   the documentation is updated; the residual risks are written down; the way back is stated.
 - A test that fails is fixed or reported, never skipped or loosened to pass.
 
@@ -67,7 +67,7 @@ Acceptance: every v1 route has a contract test on its fields; a field renamed in
 Order matters, to touch each file once:
 
 1. ~~Glossary~~ — done: [GLOSSARY.md](GLOSSARY.md). It was not submitted for validation term by term: the maintainer asked for the plan to be carried out without stopping. Any term can still be changed by a mechanical commit.
-2. Catalogues inverted by script: the English sentence becomes the key, `messages.fr.json` and `interface.fr.json` are generated. `tests/test_langue.py` already guarantees every sentence is translated, so the inversion is total.
+2. Catalogues inverted by script: the English sentence becomes the key, `messages.fr.json` and `interface.fr.json` are generated. `tests/test_language.py` already guarantees every sentence is translated, so the inversion is total.
 3. Feature freeze starts (ADR 0003).
 4. ~~Modules renamed~~ — done: 76 modules, one mechanical commit, contents unchanged, package kept flat (moving into sub-packages is left to step 5, when responsibilities are actually separated: a deviation from the first version of this plan, which wanted both at once). Then identifiers, module by module, with a syntax-tree tool; then comments and docstrings; then the test file names.
 5. Environment variables: English names, old names read as aliases through one function.

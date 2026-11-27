@@ -1,4 +1,4 @@
-"""`/api/v1/machines` and the remote models (ADR 0016, stage 1), on a real server with the fake engine of tests/test_moteur.py.
+"""`/api/v1/machines` and the remote models (ADR 0016, stage 1), on a real server with the fake engine of tests/test_engine.py.
 
 The server pairs with itself (as tests/test_machines.py does): it is both this machine and the paired one. What is fixed here: the fields of a paired
 machine under their English names, that the list never waits for the network, that a token never leaves, the remote models of `GET /models`, and the
@@ -8,7 +8,7 @@ import json
 import time
 import unittest
 
-import test_api_v1_turns as U  # its callers and, through it, the fake engine of tests/test_moteur.py (imported as modules: their tests do not run here)
+import test_api_v1_turns as U  # its callers and, through it, the fake engine of tests/test_engine.py (imported as modules: their tests do not run here)
 
 from lutin import machines  # noqa: E402
 import quiet_node  # noqa: E402  (what a node reads of this computer, replaced)

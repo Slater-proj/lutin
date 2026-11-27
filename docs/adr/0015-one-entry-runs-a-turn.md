@@ -65,8 +65,8 @@ Step 5 promises no behaviour change outside items 4 and 5; this one changes beha
 
 - `tests/test_turn_runner.py` (new, 12 tests): six through the real launchers (the gaps above, seen failing first), six on the seat itself (refusals and
   their codes, the limit, a launcher's registry that refuses, waiting and giving up, freeing only its own seat, the thread mark).
-- The existing tests of the page, the missions, the scheduled tasks and the add-ons pass unchanged (`test_planifie`, `test_mission`, `test_telegram`,
-  `test_mail`, `test_x`, `test_moteur`, `test_acces`, `test_web_app_chat` among them), then the full suite.
+- The existing tests of the page, the missions, the scheduled tasks and the add-ons pass unchanged (`test_scheduled_tasks`, `test_mission`, `test_telegram`,
+  `test_mail`, `test_x`, `test_engine`, `test_access_page`, `test_web_app_chat` among them), then the full suite.
 
 ## Not done yet
 

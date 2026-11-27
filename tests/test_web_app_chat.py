@@ -1,4 +1,4 @@
-"""The Chat screen of the new interface, in a real Chrome, against a real server and the fake engine of tests/test_moteur.py.
+"""The Chat screen of the new interface, in a real Chrome, against a real server and the fake engine of tests/test_engine.py.
 
 End to end: the page loads under its content security policy without a single violation, a message is sent and the answer is written as it arrives,
 an action waits for an approval given on the page, the theme changes, and nothing overflows at 360 px. Skipped without a build of the interface
@@ -17,8 +17,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import test_moteur as T  # the fake engine and a server at the « this machine » level (imported as a module: its tests do not run here)
-from faux_github import FauxGithub, depot_type
+import test_engine as T  # the fake engine and a server at the « this machine » level (imported as a module: its tests do not run here)
+from fake_github import FauxGithub, depot_type
 
 import cdp  # noqa: E402
 from lutin import api_v1, hardware, machines, model_fit, power, web_app  # noqa: E402

@@ -64,7 +64,7 @@ by `ruff` where a tool can check them, and by review otherwise.
 ## Tests
 
 - `unittest`, one file per module or feature: `tests/test_<subject>.py`, English names. Each file runs in its own process
-  (`tests/lancer_tests.py`).
+  (`tests/run_tests.py`).
 - A test name is a sentence about behaviour: `test_a_refused_turn_never_deletes_an_existing_conversation`.
 - A docstring says what the test protects when the name is not enough (a requirement, an ADR, a past defect).
 - Tests are hermetic: a temporary `LUTIN_HOME`, the fake engine, no network, no path of the developer's machine, no installed Ollama.
@@ -76,7 +76,7 @@ by `ruff` where a tool can check them, and by review otherwise.
 ```
 ruff format src tests tools
 ruff check src tests tools
-python -B tests/lancer_tests.py        # the files concerned, then the whole suite before a hand-over
+python -B tests/run_tests.py        # the files concerned, then the whole suite before a hand-over
 ```
 
 Front-end: `npm run check` and `npm test` in `frontend/`.

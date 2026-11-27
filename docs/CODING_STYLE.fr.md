@@ -68,7 +68,7 @@ touche. `ruff` vérifie ce qu'un outil peut vérifier, la relecture fait le rest
 ## Tests
 
 - `unittest`, un fichier par module ou fonction : `tests/test_<sujet>.py`, noms en anglais. Chaque fichier tourne dans son propre
-  processus (`tests/lancer_tests.py`).
+  processus (`tests/run_tests.py`).
 - Le nom d'un test est une phrase sur un comportement : `test_a_refused_turn_never_deletes_an_existing_conversation`.
 - Une docstring dit ce que le test protège quand le nom ne suffit pas (exigence, ADR, défaut passé).
 - Les tests sont hermétiques : `LUTIN_HOME` temporaire, faux moteur, pas de réseau, aucun chemin de la machine du développeur, pas
@@ -82,7 +82,7 @@ touche. `ruff` vérifie ce qu'un outil peut vérifier, la relecture fait le rest
 ```
 ruff format src tests tools
 ruff check src tests tools
-python -B tests/lancer_tests.py        # les fichiers concernés, puis toute la suite avant un passage de relais
+python -B tests/run_tests.py        # les fichiers concernés, puis toute la suite avant un passage de relais
 ```
 
 Interface : `npm run check` et `npm test` dans `frontend/`.

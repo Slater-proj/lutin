@@ -154,7 +154,7 @@ les vérifications sur du vrai matériel ([VALIDATION](docs/VALIDATION.fr.md)).
 ## Construire et contribuer
 
 ```bash
-python tests/lancer_tests.py                        # tous les tests, un processus par fichier (Chrome sert s'il est installé)
+python tests/run_tests.py                        # tous les tests, un processus par fichier (Chrome sert s'il est installé)
 python -m pip install ruff && python -m ruff check src tests tools
 cd frontend && npm ci --ignore-scripts && npm run check && npm test && npm run build   # la nouvelle interface, dans src/lutin/web/app/
 python tools/captures.py                            # les captures de cette page, depuis un serveur de démonstration sans aucune donnée réelle

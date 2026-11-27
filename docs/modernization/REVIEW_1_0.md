@@ -16,41 +16,41 @@ whole step in 1.0 (2026-11-22, evening). This first part was written that evenin
 
 1. **Rephrased searches went past the loop guard.** The guard counted calls identical to the character; a small model that asks « couleur robots
    Marly » then « Marly : la COULEUR des robots » got the same results again and again. Searches (`chercher`, `trouver`, `rappeler`,
-   `web_chercher`) are now judged on their words. — f23bbf7, `tests/test_boucles.py`.
+   `web_chercher`) are now judged on their words. — f23bbf7, `tests/test_loops.py`.
 2. **A tool failing again and again with other arguments was not a loop.** One wrong path after another, or an edit whose old text is never quoted
    right, could fill the whole turn. From the third error in a row of the same tool, the error comes with advice (read it, check with another tool,
    change the approach, or say what blocks); at the sixth, the turn is brought to a conclusion with its own notice. — f23bbf7,
-   `tests/test_boucles.py`, `tests/test_moteur.py`.
+   `tests/test_loops.py`, `tests/test_engine.py`.
 3. **The strict offline mode relied on every caller.** One caller that forgot `offline.guard` had let the llama.cpp search reach Hugging Face. A
-   single net now refuses, below every caller, a connection to a public address. — e4a79f2, `tests/test_hors_ligne.py`.
+   single net now refuses, below every caller, a connection to a public address. — e4a79f2, `tests/test_offline.py`.
 4. **A refusal in Docker no longer said how to open the right** (`LUTIN_ADMIN_TOUS`) once the French routes were gone. — 230641a,
-   `tests/test_serveur_securite.py`.
-5. **The interface page no longer declared its manifest**: a phone could not add Lutin to its home screen any more. — 230641a, `tests/test_moteur.py`.
-6. **The verdict of a model wrote « 13.2 Go » next to « 22,6 Go »** on the same card. — 4cbaf70, `tests/test_adequation.py`.
+   `tests/test_server_security.py`.
+5. **The interface page no longer declared its manifest**: a phone could not add Lutin to its home screen any more. — 230641a, `tests/test_engine.py`.
+6. **The verdict of a model wrote « 13.2 Go » next to « 22,6 Go »** on the same card. — 4cbaf70, `tests/test_model_fit.py`.
 7. **The file and the image of a request were lost after three tool calls.** Their content went to the model only while their message was among
    the last six; inside one request, three tool calls pushed it out, and from the fourth step the model read « non rejoué ici » instead of the
    file it was working on (and the start of the request changed mid-turn, which also emptied the engine cache). The message of the request in
-   progress is now always replayed, with its images. — 58443f9, `tests/test_moteur.py`.
+   progress is now always replayed, with its images. — 58443f9, `tests/test_engine.py`.
 8. **A search result of ExLlamaV3 could have no precision and no button** (seen by the maintainer). Some GGUF repositories carry the « exl3 » tag
    of their base model and came back from `filter=exl3`; they are left out. Community EXL3 repositories that keep their only quantisation on
-   `main` had an empty list; `main` is offered when it holds a whole model. — 2af53f6, `tests/test_exllamav3_modeles.py`.
+   `main` had an empty list; `main` is offered when it holds a whole model. — 2af53f6, `tests/test_exllamav3_models.py`.
 9. **The importance matrix of « i1 » GGUF repositories (`.imatrix.gguf`) was listed as the lightest precision** by llama.cpp and LM Studio,
-   so it could be advised and downloaded. — 93ec052, `tests/test_moteur_llamacpp.py`, `tests/test_modeles_geres.py`.
+   so it could be advised and downloaded. — 93ec052, `tests/test_llamacpp_engine.py`, `tests/test_managed_models.py`.
 10. **CI**: the Docker job asked `/api/v1/setup` after a `PATCH /settings` that makes the installation look used (147cefc); a test compared a
     short 8.3 path with a long one on the Windows runner (c409a16).
 11. **At the forced last step, the question of the user could be removed.** The fitting of the history took the added « Tu as assez
     d'informations… » message for the question to keep; after an earlier request, on a small window, the real question went before the tool
-    results of the turn. The messages Lutin adds to a step are now marked and never taken for the question. — 684ca2d, `tests/test_moteur.py`
+    results of the turn. The messages Lutin adds to a step are now marked and never taken for the question. — 684ca2d, `tests/test_engine.py`
     (4,096 tokens, thirteen reads after a first request).
 12. **A model whose template refuses tools lost its images** in the flattened request, even when it sees. They follow their message now. —
-    0f20908, `tests/test_moteur.py`.
+    0f20908, `tests/test_engine.py`.
 13. **The files and folders of a conversation** (seen by the maintainer): the panel « Cette conversation » lists what it created and its folders
     again, as the old page did; the button that opened a folder carried the name of the panel and said nothing once clicked. — 3816519,
     `tests/test_api_v1_created_files.py`, `tests/test_web_app_chat.py` (3za).
 14. **A page opened again while an approval card waits shows it and answers it** (decided for 1.0 by the maintainer). The card went only to the
     stream of the page that sent the message; `GET /conversations/{id}/approvals` gives it again, and the Chat shows the same card. — ff5927d,
     `tests/test_api_v1_turns.py`, `tests/test_web_app_chat.py` (reload while a card waits, answer, the turn ends).
-15. **A model without tools can use them** (proposal 8a, measured). See « Proposal 8, measured » below. — 650746f, `tests/test_moteur.py`.
+15. **A model without tools can use them** (proposal 8a, measured). See « Proposal 8, measured » below. — 650746f, `tests/test_engine.py`.
 
 ## Proposal 8, measured
 

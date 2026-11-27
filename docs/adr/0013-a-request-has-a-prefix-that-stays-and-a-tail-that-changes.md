@@ -1,7 +1,7 @@
 # ADR 0013 — A request has a prefix that stays and a tail that changes
 
 Status: accepted, implemented (plan step 5, item 6). Code: `src/lutin/prompt_layout.py`, `src/lutin/agent.py`, `src/lutin/recall.py`, `src/lutin/web.py`;
-tests: `tests/test_prompt_layout.py`, `tests/test_moteur.py`.
+tests: `tests/test_prompt_layout.py`, `tests/test_engine.py`.
 
 ## Context
 
@@ -16,7 +16,7 @@ The system message, first in every request, held two things that change:
 Each change moved the first difference to message 0: the engine read the whole conversation again. The progress sheet and the extracts of the thread were
 already placed just before the last question, for that very reason.
 
-Measured on the fake engine of `tests/test_moteur.py` (characters of the serialized messages; Lutin counts three for a token), same replies before and after:
+Measured on the fake engine of `tests/test_engine.py` (characters of the serialized messages; Lutin counts three for a token), same replies before and after:
 
 | Conversation | Sent | Read again, before | Read again, after |
 |---|---|---|---|
@@ -63,7 +63,7 @@ the conversation, since it was all of it each time.
 - A request that follows a question with a sheet, extracts or recalls reads the previous turn once more (the pair that preceded the previous question is no
   longer there). This was already so for the sheet and the extracts.
 - The model reads its task list last, close to where it writes, instead of first.
-- `tests/test_moteur.py` checks the same texts at their new place, and that a request starts like the previous one when only the task list changed.
+- `tests/test_engine.py` checks the same texts at their new place, and that a request starts like the previous one when only the task list changed.
 
 ## Not done yet
 

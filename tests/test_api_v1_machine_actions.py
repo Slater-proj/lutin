@@ -1,4 +1,4 @@
-"""The actions on a paired machine in `/api/v1` (ADR 0016, stage 2), on a real server with the fake engine of tests/test_moteur.py.
+"""The actions on a paired machine in `/api/v1` (ADR 0016, stage 2), on a real server with the fake engine of tests/test_engine.py.
 
 The server pairs with itself (as tests/test_machines.py does): it is both this machine and the paired one, so the other side of each action is the
 real node code. What is fixed here: the English fields of each answer, a distinct status for each kind of refusal (404 unknown machine, 409 the other
@@ -8,7 +8,7 @@ packet, the shutdown and the update are replaced."""
 import unittest
 from unittest import mock
 
-import test_api_v1_machines as M  # its callers, the fake engine of tests/test_moteur.py and the fields of a machine (imported as a module: its tests do not run here)
+import test_api_v1_machines as M  # its callers, the fake engine of tests/test_engine.py and the fields of a machine (imported as a module: its tests do not run here)
 
 from lutin import access, machines, power  # noqa: E402
 import quiet_node  # noqa: E402  (what a node reads of this computer, replaced)

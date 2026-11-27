@@ -4,7 +4,7 @@ index of the store (ADR 0017), ignores accents, needs every word, and gives an e
 import unittest
 import urllib.parse
 
-import test_api_v1_turns as U  # its callers and the fake engine of tests/test_moteur.py (imported as a module: its tests do not run here)
+import test_api_v1_turns as U  # its callers and the fake engine of tests/test_engine.py (imported as a module: its tests do not run here)
 
 A, api = U.A, U.api
 

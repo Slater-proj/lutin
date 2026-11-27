@@ -1,5 +1,5 @@
 """The layout of a request (plan step 5, item 6, ADR 0013): a prefix that stays, what follows the request just before the last question, what changes
-inside a turn at the very end, and one budget shared by the recalled passages. The whole turn on a fake engine is in `tests/test_moteur.py`."""
+inside a turn at the very end, and one budget shared by the recalled passages. The whole turn on a fake engine is in `tests/test_engine.py`."""
 
 import os
 import tempfile

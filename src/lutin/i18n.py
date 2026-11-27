@@ -4,7 +4,7 @@ The language is chosen, in order of priority, by: the LUTIN_LANGUE variable, the
 (« lutin language en »), then the system language (French when it starts with « fr », English otherwise).
 **French is the source language of the code**: `t("texte français")` returns the text as it is when the language is
 French, and its English translation otherwise (dictionary `langues/messages.en.json`). A text without translation
-stays in French: never an error, but a test (`tests/test_langue.py`) guarantees that every `t("…")` of the code is
+stays in French: never an error, but a test (`tests/test_language.py`) guarantees that every `t("…")` of the code is
 translated.
 """
 

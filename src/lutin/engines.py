@@ -40,7 +40,7 @@ MANAGED_SERVERS = (EXLLAMAV3, LMSTUDIO, COLIBRI)
 LOCK = threading.Lock()
 # The capability grid: for each function, what the engine does "natif" (itself), "adapte" (Lutin translates or
 # completes), "non" (impossible) or "non_teste" (not verified). The conformance suite
-# (tests/test_conformite_moteurs.py) checks every "natif" or "adapte" cell against a fake server: the grid does not lie.
+# (tests/test_engine_conformance.py) checks every "natif" or "adapte" cell against a fake server: the grid does not lie.
 FUNCTIONS = (
     "discuter",
     "flux",

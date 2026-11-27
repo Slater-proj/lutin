@@ -5,9 +5,9 @@
 ## Lancer les tests
 
 ```bash
-python tests/lancer_tests.py            # un processus par fichier (le moteur garde des réglages globaux)
+python tests/run_tests.py            # un processus par fichier (le moteur garde des réglages globaux)
 python tools/captures.py                # régénère les captures du README (anglaises et françaises) après un changement d'interface
-python tests/lancer_tests.py securite   # seulement les fichiers dont le nom contient « securite »
+python tests/run_tests.py security   # seulement les fichiers dont le nom contient « security »
 python -m pip install ruff==0.17.6 && python -m ruff format src tests tools && python -m ruff check src tests tools
 cd frontend && npm ci --ignore-scripts && npm run check && npm test && npm run build   # l'interface
 ```
@@ -31,7 +31,7 @@ Jusqu'à la sortie de la 1.0, le travail et les pull requests visent la branche 
 - Un changement = un test (ou une phrase qui explique pourquoi il n'y en a pas).
 - Le **catalogue de modèles** (`src/lutin/data/modeles.json`) est une donnée : une phrase de description courte (140 caractères), la capacité « outils » vérifiée avec `ollama show`, la licence, des notes de 1 à 10 justifiées dans la description de la pull request. `python tools/verifier_catalogue.py` doit passer.
 - Aucun accès réseau pendant les tests : utilise les faux Ollama des fichiers existants.
-- Un test ne doit jamais exécuter de vraie commande système ni modifier l'environnement de l'utilisateur (voir `Parcours.setUp` dans `test_installation_cli.py`).
+- Un test ne doit jamais exécuter de vraie commande système ni modifier l'environnement de l'utilisateur (voir `Parcours.setUp` dans `test_install_cli.py`).
 - Pas de télémétrie, jamais.
 
 ## Langues (français et anglais)
@@ -41,7 +41,7 @@ Le code, ses commentaires et ses tests sont écrits en **anglais** ([ADR 0001](d
 - En Python, tout texte montré à l'utilisateur passe par `_t("texte français")` (`from .i18n import t as _t`) ; sa traduction anglaise va dans `src/lutin/langues/messages.en.json`, avec le texte français exact comme clé.
 - Dans l'interface, les textes sont dans `frontend/src/lib/messages.ts` (français et anglais, une clé chacun) et s'affichent avec `t("clé")` ; un test Vitest échoue si une clé manque dans une langue.
 - Un texte construit par concaténation se traduit mal : écris-le comme un gabarit (`_t("{} libres sur {}").format(a, b)`).
-- `tests/test_langue.py` échoue si un texte Python n'a pas de traduction, si une traduction perd une variable `{}`, ou si une traduction est restée sans objet. Sans traduction, le français s'affiche : jamais d'erreur, mais jamais de trou silencieux non plus.
+- `tests/test_language.py` échoue si un texte Python n'a pas de traduction, si une traduction perd une variable `{}`, ou si une traduction est restée sans objet. Sans traduction, le français s'affiche : jamais d'erreur, mais jamais de trou silencieux non plus.
 - Documentation : `X.md` est en anglais, `X.fr.md` en français ; chacun commence par un lien vers l'autre. Mets les deux à jour dans la même pull request.
 
 ## Données personnelles

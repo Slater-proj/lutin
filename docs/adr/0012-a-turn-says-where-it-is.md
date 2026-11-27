@@ -1,7 +1,7 @@
 # ADR 0012 — A turn says where it is; the loop is made of parts; an engine says what the loop may ask of it
 
 Status: accepted, implemented (plan step 5, items 2 and 7). Code: `src/lutin/turn_state.py`, `src/lutin/engine_capabilities.py`, `src/lutin/agent.py`;
-tests: `tests/test_turn_state.py`, `tests/test_engine_capabilities.py`, `tests/test_moteur.py`.
+tests: `tests/test_turn_state.py`, `tests/test_engine_capabilities.py`, `tests/test_engine.py`.
 
 ## Context
 

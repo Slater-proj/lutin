@@ -182,7 +182,7 @@ def _extract_when_readable(f, attempts=40):
     """Read the text of a file, retrying for a moment when it is locked.
 
     On Windows, reading a file that another upload of the same content has just replaced raises PermissionError for a
-    moment: we read again a little later (same rule as storage.lire_json; see tests/test_fichiers.py, duplicate upload).
+    moment: we read again a little later (same rule as storage.lire_json; see tests/test_produced_files.py, duplicate upload).
     """
     for _ in range(attempts):
         try:

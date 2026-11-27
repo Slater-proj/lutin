@@ -92,7 +92,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - name: Tests (un processus par fichier)
-        run: python tests/lancer_tests.py
+        run: python tests/run_tests.py
 
   distribution:
     if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}

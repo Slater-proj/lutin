@@ -23,7 +23,7 @@ for cle, valeur in {
 
 from lutin import core as _m  # noqa: E402,F401  (avant les autres : import circulaire sinon)
 from lutin import engine_bench, engine_catalog as cm, llamacpp_engine as ml, engines  # noqa: E402
-from test_conformite_moteurs import FauxOpenAI  # noqa: E402
+from test_engine_conformance import FauxOpenAI  # noqa: E402
 
 EXPERIMENTAUX = ("colibri", "strata")
 RACINE = Path(__file__).resolve().parent.parent

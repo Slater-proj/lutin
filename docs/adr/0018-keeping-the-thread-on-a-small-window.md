@@ -118,15 +118,15 @@ Read on `2d60093` (`agent.py`, `progress_sheet.py`, `recall.py`, `prompt_layout.
 
 - A long conversation keeps its objective in front of the model whatever the window, and passages of its start come back once the history overflows.
 - The sheet no longer loses its first decisions nor its current step on a small window; `docs/FEATURES.md` says what is really kept.
-- `tests/test_moteur.py` (first request kept, summary size, recall when the history overflows, the summary keeps the first request) and
-  `tests/test_suivi.py` (a long plan does not push the step out, the first decisions stay). The test of pinned messages now pins a message that is not
+- `tests/test_engine.py` (first request kept, summary size, recall when the history overflows, the summary keeps the first request) and
+  `tests/test_follow_up.py` (a long plan does not push the step out, the first decisions stay). The test of pinned messages now pins a message that is not
   the first request: the first request is kept without a pin.
-- Decisions 6 to 8: `tests/test_moteur.py` (the thresholds count the tools sent, the scribe is waited for only below the room, fewer tools on a small
-  window, the estimated gauge), `tests/test_suivi.py` (the recall skips what the request sends and looks first at what the trimming dropped),
+- Decisions 6 to 8: `tests/test_engine.py` (the thresholds count the tools sent, the scribe is waited for only below the room, fewer tools on a small
+  window, the estimated gauge), `tests/test_follow_up.py` (the recall skips what the request sends and looks first at what the trimming dropped),
   `tests/test_tool_table.py` (each spare tool has its cover).
-- Decision 9: `tests/test_moteur.py` (the core on 4,096 tokens in two modes, the full tools back on 8,192, the history above its floor, the plan of
+- Decision 9: `tests/test_engine.py` (the core on 4,096 tokens in two modes, the full tools back on 8,192, the history above its floor, the plan of
   the project without `lister`), `tests/test_tool_table.py` (each tool left out on a tiny window has a cover still sent or is a known loss; the
   window size picks the set).
 - Decision 10: `tests/test_evaluation.py` (the scenario, 8 cases; it prints what each case keeps, `LUTIN_EVAL_REPORT=<file>` keeps the report) and
-  `tests/test_moteur.py` (the first request at the head after the removal in sheet mode, the latest exchange before an old message after a
+  `tests/test_engine.py` (the first request at the head after the removal in sheet mode, the latest exchange before an old message after a
   summary, the floor of the history and the room of the answer).

@@ -36,7 +36,7 @@ threading.Thread(target=SERVEUR.serve_forever, daemon=True).start()
 PORT = SERVEUR.server_address[1]
 
 
-def faux_github(version, appels=None):
+def fake_github(version, appels=None):
     def http(url, entetes=None, delai=10):
         if appels is not None:
             appels.append(url)
@@ -77,19 +77,19 @@ class Verification(unittest.TestCase):
     def test_une_version_plus_recente_est_annoncee_une_fois_par_jour(self):
         appels = []
         t = [1_700_000_000.0]
-        d = updates.check_lutin(DOSSIERS, http=faux_github("0.5.0", appels), maintenant=lambda: t[0])
+        d = updates.check_lutin(DOSSIERS, http=fake_github("0.5.0", appels), maintenant=lambda: t[0])
         self.assertEqual(d["version"], "0.5.0")
         t[0] += 3600
-        updates.check_lutin(DOSSIERS, http=faux_github("0.6.0", appels), maintenant=lambda: t[0])
+        updates.check_lutin(DOSSIERS, http=fake_github("0.6.0", appels), maintenant=lambda: t[0])
         self.assertEqual(len(appels), 1, "une seule requête par 24 h")
         self.assertEqual(updates.read_version_file(updates.version_file(DOSSIERS))["version"], "0.5.0")
         t[0] += 24 * 3600
-        updates.check_lutin(DOSSIERS, http=faux_github("0.6.0", appels), maintenant=lambda: t[0])
+        updates.check_lutin(DOSSIERS, http=fake_github("0.6.0", appels), maintenant=lambda: t[0])
         self.assertEqual(len(appels), 2)
 
     def test_nouvelle_version_seulement_si_plus_recente_et_non_ignoree(self):
         chemin = updates.version_file(DOSSIERS)
-        updates.check_lutin(DOSSIERS, http=faux_github("1.2.3"))
+        updates.check_lutin(DOSSIERS, http=fake_github("1.2.3"))
         n = updates.new_version(chemin, "1.2.0")
         self.assertEqual(
             (n["version"], n["actuelle"], n["page"], n["commande"]),
@@ -102,7 +102,7 @@ class Verification(unittest.TestCase):
         )
         updates.ignore_version(chemin, "1.2.3")
         self.assertIsNone(updates.new_version(chemin, "1.2.0"))
-        updates.check_lutin(DOSSIERS, http=faux_github("1.3.0"), force=True)
+        updates.check_lutin(DOSSIERS, http=fake_github("1.3.0"), force=True)
         self.assertEqual(
             updates.new_version(chemin, "1.2.0")["version"], "1.3.0", "la version suivante est annoncée de nouveau"
         )
@@ -170,7 +170,7 @@ class Serveur(unittest.TestCase):
 
     def test_l_etat_annonce_la_version_et_on_peut_l_ignorer(self):
         self.assertIsNone(requete("GET", "/api/v1/status")[1]["new_version"])
-        updates.check_lutin(DOSSIERS, http=faux_github("99.0.0"))
+        updates.check_lutin(DOSSIERS, http=fake_github("99.0.0"))
         n = requete("GET", "/api/v1/status")[1]["new_version"]
         self.assertEqual(n["version"], "99.0.0")
         self.assertEqual(

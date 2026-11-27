@@ -1,4 +1,4 @@
-"""Conversations led on another machine in `/api/v1` (ADR 0016, stages 6 and 7), on a real server with the fake engine of tests/test_moteur.py.
+"""Conversations led on another machine in `/api/v1` (ADR 0016, stages 6 and 7), on a real server with the fake engine of tests/test_engine.py.
 
 The server pairs with itself (as tests/test_api_v1_machines.py does): it is this machine and the host of the conversation, so each request goes
 through the real relay (`/api/noeud/relais/…`, node token, the right « lead ») to the host's own legacy routes. What is fixed here: the answers in
@@ -11,7 +11,7 @@ import unittest
 import urllib.error
 import urllib.request
 
-import test_api_v1_machines as M  # its callers, the fake engine of tests/test_moteur.py and `until` (imported as a module: its tests do not run here)
+import test_api_v1_machines as M  # its callers, the fake engine of tests/test_engine.py and `until` (imported as a module: its tests do not run here)
 
 from lutin import api_v1, machines  # noqa: E402
 import quiet_node  # noqa: E402  (what a node reads of this computer, replaced)

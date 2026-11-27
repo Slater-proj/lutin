@@ -1,4 +1,4 @@
-"""Uploads of `/api/v1`: images and documents sent with a message, on the real server of tests/test_api_v1.py and the fake engine of tests/test_moteur.py.
+"""Uploads of `/api/v1`: images and documents sent with a message, on the real server of tests/test_api_v1.py and the fake engine of tests/test_engine.py.
 
 What is fixed here: a body that is a file (not JSON), the limits, the right that lets a browser tag read an image (the session cookie, no page token), and (in tests/test_api_v1_turns.py, which needs the fake engine) a turn that carries
 what was uploaded to the model (that part is in tests/test_api_v1_turns.py: it needs the fake engine)."""
