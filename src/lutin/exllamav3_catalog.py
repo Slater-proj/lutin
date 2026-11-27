@@ -1,12 +1,16 @@
-"""Les modèles d'ExLlamaV3 : où les trouver, comment les juger pour cette machine.
+"""The ExLlamaV3 models: where to find them, and how to judge them for this machine.
 
-ExLlamaV3 lit des modèles au format EXL3, publiés sur Hugging Face. Son auteur (turboderp) en publie pour la plupart des modèles du moment, un dépôt par modèle, et UNE BRANCHE PAR QUANTIFICATION
-(« 4.0bpw » = 4 bits par poids : petit et rapide ; « 6.0bpw » : plus fidèle, plus gros). D'autres personnes en publient aussi. Ce module :
-  - cherche ces dépôts (récents ou populaires, auteur officiel ou toute la communauté) avec l'API publique de Hugging Face, sans compte ;
-  - liste les quantifications d'un dépôt avec leur taille exacte (somme des fichiers de la branche) ;
-  - estime la taille d'après le nom du modèle (« 27B » à 4 bits ≈ 16 Go) pour juger un dépôt sans demander toutes ses branches ;
-  - dit si un modèle téléchargé a une version plus récente (l'empreinte de sa branche a changé).
-Tout passe par `http(url, entetes) -> (statut, entetes, corps)` : testable sans réseau. Rien n'est téléchargé ici."""
+ExLlamaV3 reads models in the EXL3 format, published on Hugging Face. Its author (turboderp) publishes most of the
+current models, one repository per model, with ONE BRANCH PER QUANTIZATION ("4.0bpw" = 4 bits per weight: small and
+fast; "6.0bpw": more faithful, bigger). Other people publish them too. This module:
+  - searches these repositories (recent or popular, official author or the whole community) with the public Hugging
+    Face API, without an account;
+  - lists the quantizations of a repository with their exact size (sum of the files of the branch);
+  - estimates the size from the model name ("27B" at 4 bits is about 16 GB), to judge a repository without asking for
+    all its branches;
+  - tells whether a downloaded model has a newer version (the fingerprint of its branch has changed).
+Everything goes through `http(url, headers) -> (status, headers, body)`: testable without a network. Nothing is
+downloaded here."""
 
 import concurrent.futures
 import json
@@ -16,7 +20,7 @@ import urllib.parse
 
 from . import kv_cache
 from . import updates
-from .i18n import t as _t
+from .i18n import t
 
 API = "https://huggingface.co/api/models"
 OFFICIAL_AUTHOR = "turboderp"
@@ -24,51 +28,57 @@ PER_PAGE = 24
 RE_REPO = re.compile(r"^[A-Za-z0-9][\w.-]{0,60}/[A-Za-z0-9][\w.-]{0,100}$")
 RE_BPW = re.compile(r"^(\d+(?:\.\d+)?)bpw")
 RE_PARAMS = re.compile(r"(?<![\w.])(\d{1,4}(?:\.\d+)?)\s?[bB](?![a-zA-Z])")
-CACHE = {}  # url -> (instant, valeur) : ni la liste ni les branches ne bougent en quelques minutes
+# url -> (instant, value): neither the list nor the branches change within a few minutes
+CACHE = {}
 CACHE_DURATION = 300
-KV = {}  # (dépôt, révision) -> mémoire de conversation lue dans son config.json
+# (repository, revision) -> conversation memory read from its config.json
+KV = {}
 
 
 def _json(url, http):
-    garde = CACHE.get(url)
-    if garde and time.time() - garde[0] < CACHE_DURATION:
-        return garde[1]
+    """Reads a JSON document from Hugging Face, kept in CACHE for CACHE_DURATION seconds."""
+    cached = CACHE.get(url)
+    if cached and time.time() - cached[0] < CACHE_DURATION:
+        return cached[1]
     try:
-        statut, _, corps = http(url, {"Accept": "application/json"})
+        status, _, body = http(url, {"Accept": "application/json"})
     except OSError as e:
-        raise ValueError(_t("Hugging Face ne répond pas ({}). Vérifie ta connexion.").format(str(e)[:80]))
-    if statut == 404:
-        raise ValueError(_t("Ce dépôt n'existe pas sur Hugging Face."))
-    if statut != 200:
+        raise ValueError(t("Hugging Face ne répond pas ({}). Vérifie ta connexion.").format(str(e)[:80])) from e
+    if status == 404:
+        raise ValueError(t("Ce dépôt n'existe pas sur Hugging Face."))
+    if status != 200:
         raise ValueError(
-            _t("Hugging Face a répondu une erreur (HTTP {}). Réessaie dans quelques minutes.").format(statut)
+            t("Hugging Face a répondu une erreur (HTTP {}). Réessaie dans quelques minutes.").format(status)
         )
     try:
-        valeur = json.loads(corps.decode("utf-8"))
+        value = json.loads(body.decode("utf-8"))
     except ValueError:
-        raise ValueError(_t("Réponse illisible de Hugging Face."))
-    CACHE[url] = (time.time(), valeur)
-    return valeur
+        raise ValueError(t("Réponse illisible de Hugging Face.")) from None
+    CACHE[url] = (time.time(), value)
+    return value
 
 
 def estimate_gb(nom, bpw):
-    """La taille probable (Go) d'un modèle d'après son nom (« Qwen3-8B-exl3 » à 4 bits ≈ 5,2 Go), ou None quand le nom ne donne pas le nombre de paramètres.
-    Un modèle « à experts » (Qwen3-30B-A3B) pèse selon ses 30 milliards, pas ses 3 actifs : on prend le plus grand nombre du nom."""
-    nombres = [float(x) for x in RE_PARAMS.findall(str(nom))]
-    if not nombres or not bpw:
+    """The likely size (GB) of a model from its name ("Qwen3-8B-exl3" at 4 bits is about 5.2 GB), or None when the
+    name gives no number of parameters.
+
+    A "mixture of experts" model (Qwen3-30B-A3B) weighs by its 30 billion, not its 3 active ones: the largest number
+    of the name is taken."""
+    numbers = [float(x) for x in RE_PARAMS.findall(str(nom))]
+    if not numbers or not bpw:
         return None
-    return round(
-        max(nombres) * float(bpw) / 8 * 1.1 + 0.8, 1
-    )  # + la couche d'entrée et de sortie, gardées plus précises (mesuré : 8B à 4 bits = 5,2 Go)
+    # plus the input and output layers, kept more precise (measured: 8B at 4 bits = 5.2 GB)
+    return round(max(numbers) * float(bpw) / 8 * 1.1 + 0.8, 1)
 
 
-def _capabilities(m):
-    tags = [str(t) for t in (m.get("tags") or [])]
-    pipeline = str(m.get("pipeline_tag") or "")
-    sortie = []
-    if "image" in pipeline or any(t in ("vision", "multimodal") for t in tags):
-        sortie.append("vision")
-    return sortie
+def _capabilities(info):
+    """The capabilities of a model read from its Hugging Face tags (only "vision" for now)."""
+    tags = [str(tag) for tag in (info.get("tags") or [])]
+    pipeline = str(info.get("pipeline_tag") or "")
+    out = []
+    if "image" in pipeline or any(tag in ("vision", "multimodal") for tag in tags):
+        out.append("vision")
+    return out
 
 
 def search(
@@ -81,40 +91,46 @@ def search(
     etiquette="exl3",
     bpw=4.0,
 ):
-    """Les dépôts EXL3 qui correspondent : [{id, nom, telechargements, aime, maj, capacites, licence, base, estimation_go}] et `suite` (il y en a d'autres).
-    tri : « recent » ou « populaire » ; communaute : tous les auteurs au lieu du seul auteur officiel. Une page de PAR_PAGE ; `page` agrandit la liste (l'API n'a pas de page suivante simple)."""
+    """The matching EXL3 repositories: [{id, nom, telechargements, aime, maj, capacites, licence, base, estimation_go}]
+    and `suite` (there are more).
+
+    tri: "recent" or "populaire"; communaute: all authors instead of the official author only. One page of PER_PAGE;
+    `page` widens the list (the API has no simple next page)."""
     page = max(1, min(int(page or 1), 10))
-    limite = PER_PAGE * page + 1  # un de plus que demandé : sert à savoir s'il y a une suite
+    # one more than asked: tells whether there is a next page
+    limit = PER_PAGE * page + 1
     q = str(q or "").strip()[:60]
-    parametres = [
+    params = [
         ("sort", "downloads" if tri == "populaire" else "lastModified"),
         ("direction", "-1"),
-        ("limit", str(limite)),
+        ("limit", str(limit)),
     ]
     if communaute:
-        parametres += [("filter", etiquette)] + ([("search", q)] if q else [])
+        params += [("filter", etiquette)] + ([("search", q)] if q else [])
     else:
-        parametres += [("author", auteur), ("search", (q + " " + etiquette).strip())]
-    parametres += [("expand[]", x) for x in ("downloads", "likes", "lastModified", "tags", "pipeline_tag")]
-    donnees = _json(API + "?" + urllib.parse.urlencode(parametres), http)
-    if not isinstance(donnees, list):
-        raise ValueError(_t("Réponse inattendue de Hugging Face."))
-    sortie = []
-    for m in donnees:
+        params += [("author", auteur), ("search", (q + " " + etiquette).strip())]
+    params += [("expand[]", x) for x in ("downloads", "likes", "lastModified", "tags", "pipeline_tag")]
+    data = _json(API + "?" + urllib.parse.urlencode(params), http)
+    if not isinstance(data, list):
+        raise ValueError(t("Réponse inattendue de Hugging Face."))
+    out = []
+    for m in data:
         ident = str(m.get("id", ""))
         if not RE_REPO.match(ident) or etiquette not in (
-            ident.lower() + " " + " ".join(str(t).lower() for t in (m.get("tags") or []))
+            ident.lower() + " " + " ".join(str(tag).lower() for tag in (m.get("tags") or []))
         ):
             continue
         if etiquette != "gguf" and (
-            "gguf" in ident.lower() or "gguf" in [str(t).lower() for t in (m.get("tags") or [])]
+            "gguf" in ident.lower() or "gguf" in [str(tag).lower() for tag in (m.get("tags") or [])]
         ):
-            continue  # un dépôt GGUF porte parfois l'étiquette « exl3 » de son modèle d'origine : ExLlamaV3 ne le lit pas, il n'aurait aucune précision à proposer
-        tags = [str(t) for t in (m.get("tags") or [])]
-        base = next((t.split(":", 2)[2] for t in tags if t.startswith("base_model:quantized:")), "") or next(
-            (t.split(":", 1)[1] for t in tags if t.startswith("base_model:") and t.count(":") == 1), ""
+            # a GGUF repository sometimes carries the "exl3" tag of its original model: ExLlamaV3 cannot read it,
+            # so it has no quantization to offer
+            continue
+        tags = [str(tag) for tag in (m.get("tags") or [])]
+        base = next((tag.split(":", 2)[2] for tag in tags if tag.startswith("base_model:quantized:")), "") or next(
+            (tag.split(":", 1)[1] for tag in tags if tag.startswith("base_model:") and tag.count(":") == 1), ""
         )
-        sortie.append(
+        out.append(
             {
                 "id": ident,
                 "nom": ident.split("/")[-1],
@@ -123,58 +139,63 @@ def search(
                 "aime": int(m.get("likes") or 0),
                 "maj": str(m.get("lastModified") or "")[:10],
                 "capacites": _capabilities(m),
-                "licence": next((t.split(":", 1)[1] for t in tags if t.startswith("license:")), ""),
+                "licence": next((tag.split(":", 1)[1] for tag in tags if tag.startswith("license:")), ""),
                 "base": base,
                 "estimation_go": estimate_gb(ident.split("/")[-1], bpw),
             }
         )
-    return {"modeles": sortie[: PER_PAGE * page], "suite": len(sortie) > PER_PAGE * page}
+    return {"modeles": out[: PER_PAGE * page], "suite": len(out) > PER_PAGE * page}
 
 
 def kv_of(depot, revision="main", http=updates.http_get):
-    """La mémoire de conversation du modèle (Mo pour 1 000 jetons, en 16 bits) d'après le config.json de cette révision du dépôt, ou None si Hugging Face ne le donne pas
-    (fichier absent, dépôt fermé, pas de réseau) : le verdict garde alors l'estimation prudente. Une architecture ne change pas : un chiffre lu est gardé pour la session."""
+    """The conversation memory of the model (MB per 1,000 tokens, at 16 bits) from the config.json of this revision
+    of the repository, or None if Hugging Face does not give it (file missing, repository closed, no network).
+
+    The verdict then keeps the cautious estimate. An architecture does not change: a figure read is kept for the
+    session."""
     if not RE_REPO.match(str(depot or "")):
         return None
-    cle = (str(depot), str(revision or "main"))
-    if cle in KV:
-        return KV[cle]
+    key = (str(depot), str(revision or "main"))
+    if key in KV:
+        return KV[key]
     try:
-        valeur = kv_cache.mb_per_1k(
+        value = kv_cache.mb_per_1k(
             _json(
                 "https://huggingface.co/"
-                + urllib.parse.quote(cle[0], safe="/")
+                + urllib.parse.quote(key[0], safe="/")
                 + "/resolve/"
-                + urllib.parse.quote(cle[1], safe="")
+                + urllib.parse.quote(key[1], safe="")
                 + "/config.json",
                 http,
             )
         )
     except ValueError:
         return None
-    if valeur:
-        KV[cle] = valeur
-    return valeur
+    if value:
+        KV[key] = value
+    return value
 
 
 def branches_of(depot, http=updates.http_get):
-    """{nom de branche: empreinte} d'un dépôt."""
+    """{branch name: fingerprint} of a repository."""
     if not RE_REPO.match(str(depot)):
-        raise ValueError(_t("Nom de dépôt invalide : écris « propriétaire/modèle » (Hugging Face)."))
-    d = _json(API + "/" + urllib.parse.quote(depot, safe="/") + "/refs", http)
-    return {str(b.get("name")): str(b.get("targetCommit", "")) for b in (d.get("branches") or []) if b.get("name")}
+        raise ValueError(t("Nom de dépôt invalide : écris « propriétaire/modèle » (Hugging Face)."))
+    data = _json(API + "/" + urllib.parse.quote(depot, safe="/") + "/refs", http)
+    return {str(b.get("name")): str(b.get("targetCommit", "")) for b in (data.get("branches") or []) if b.get("name")}
 
 
 def commit_of(depot, revision, http=updates.http_get):
-    """L'empreinte actuelle d'une révision (branche) d'un dépôt, ou '' si elle n'existe pas."""
+    """The current fingerprint of a revision (branch) of a repository, or '' if it does not exist."""
     return branches_of(depot, http).get(revision or "main", "")
 
 
 def revision_size(depot, revision, http=updates.http_get):
-    """Octets de tous les fichiers d'une révision (somme des fichiers de la branche) : le total d'un téléchargement. ValueError si illisible."""
+    """Bytes of all the files of a revision (sum of the files of the branch): the total of a download.
+
+    Raises ValueError if it cannot be read."""
     if not RE_REPO.match(str(depot)):
-        raise ValueError(_t("Nom de dépôt invalide : écris « propriétaire/modèle » (Hugging Face)."))
-    d = _json(
+        raise ValueError(t("Nom de dépôt invalide : écris « propriétaire/modèle » (Hugging Face)."))
+    data = _json(
         API
         + "/"
         + urllib.parse.quote(depot, safe="/")
@@ -182,78 +203,96 @@ def revision_size(depot, revision, http=updates.http_get):
         + urllib.parse.quote(str(revision or "main"), safe=""),
         http,
     )
-    return sum(int(f.get("size") or 0) for f in d if isinstance(f, dict) and f.get("type") == "file")
+    return sum(int(item.get("size") or 0) for item in data if isinstance(item, dict) and item.get("type") == "file")
 
 
 RE_BPW_IN_NAME = re.compile(r"(\d+(?:\.\d+)?)bpw", re.I)
 
 
 def quantizations(depot, http=updates.http_get):
-    """Les quantifications d'un dépôt : [{revision, bpw, go, commit}] triées du plus léger au plus lourd. `go` = somme exacte des fichiers de la branche (None si illisible).
-    Un dépôt sans branche « 4.0bpw »… qui range sa seule quantification sur « main » (des poids .safetensors) la propose sous « main », `bpw` lu dans son nom
-    s'il l'écrit : avant, la liste était vide et la page n'avait aucun bouton pour le télécharger."""
-    liste = []
+    """The quantizations of a repository: [{revision, bpw, go, commit}], sorted from the lightest to the heaviest.
+
+    `go` = exact sum of the files of the branch (None if it cannot be read).
+
+    A repository without a "4.0bpw"... branch that keeps its only quantization on "main" (.safetensors weights) offers
+    it under "main", with `bpw` read from its name if it writes it. Before, the list was empty and the page had no
+    button to download it."""
+    found = []
     branches = branches_of(depot, http)
-    for nom, empreinte in branches.items():
-        m = RE_BPW.match(nom)
-        if m:
-            liste.append({"revision": nom, "bpw": float(m.group(1)), "commit": empreinte})
-    if not liste and "main" in branches:
+    for name, commit in branches.items():
+        bpw_match = RE_BPW.match(name)
+        if bpw_match:
+            found.append({"revision": name, "bpw": float(bpw_match.group(1)), "commit": commit})
+    if not found and "main" in branches:
         try:
-            fichiers = [
-                str(f.get("path", "")).lower()
-                for f in _json(API + "/" + urllib.parse.quote(depot, safe="/") + "/tree/main", http)
-                if isinstance(f, dict) and f.get("type") == "file"
+            files = [
+                str(item.get("path", "")).lower()
+                for item in _json(API + "/" + urllib.parse.quote(depot, safe="/") + "/tree/main", http)
+                if isinstance(item, dict) and item.get("type") == "file"
             ]
         except (ValueError, TypeError):
-            fichiers = []
+            files = []
+        # a whole model, not a LoRA (adapter_config.json)
         if (
-            "config.json" in fichiers
-            and any(f.endswith(".safetensors") for f in fichiers)
-            and not any(f.endswith(".gguf") for f in fichiers)
-        ):  # un modèle entier, pas un LoRA (adapter_config.json)
-            dans_le_nom = RE_BPW_IN_NAME.search(str(depot).split("/")[-1])
-            liste.append(
+            "config.json" in files
+            and any(f.endswith(".safetensors") for f in files)
+            and not any(f.endswith(".gguf") for f in files)
+        ):
+            in_name = RE_BPW_IN_NAME.search(str(depot).split("/")[-1])
+            found.append(
                 {
                     "revision": "main",
-                    "bpw": float(dans_le_nom.group(1)) if dans_le_nom else 0.0,
+                    "bpw": float(in_name.group(1)) if in_name else 0.0,
                     "commit": branches["main"],
                 }
             )
 
-    def taille(q):
+    def size_of(entry):
         try:
-            d = _json(
-                API + "/" + urllib.parse.quote(depot, safe="/") + "/tree/" + urllib.parse.quote(q["revision"], safe=""),
+            data = _json(
+                API
+                + "/"
+                + urllib.parse.quote(depot, safe="/")
+                + "/tree/"
+                + urllib.parse.quote(entry["revision"], safe=""),
                 http,
             )
             return (
                 round(
-                    sum(int(f.get("size") or 0) for f in d if isinstance(f, dict) and f.get("type") == "file") / 1e9, 1
+                    sum(
+                        int(item.get("size") or 0)
+                        for item in data
+                        if isinstance(item, dict) and item.get("type") == "file"
+                    )
+                    / 1e9,
+                    1,
                 )
                 or None
             )
         except (ValueError, TypeError):
             return None
 
-    if liste:
+    if found:
         with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
-            for q, go in zip(liste, pool.map(taille, liste)):
-                q["go"] = go
-    return sorted(liste, key=lambda q: q["bpw"])
+            for entry, gb in zip(found, pool.map(size_of, found), strict=False):
+                entry["go"] = gb
+    return sorted(found, key=lambda entry: entry["bpw"])
 
 
 def newer_versions(modeles, http=updates.http_get):
-    """Parmi les modèles téléchargés par Lutin ({nom, depot, revision, commit}), ceux dont la branche a changé depuis : [{nom, depot, revision}]. Un modèle sans origine connue ne peut pas être vérifié."""
-    plus_recentes, erreurs = [], []
-    for m in modeles:
-        if not m.get("depot") or not m.get("commit"):
+    """Among the models downloaded by Lutin ({nom, depot, revision, commit}), those whose branch has changed since:
+    [{nom, depot, revision}].
+
+    A model with no known origin cannot be checked."""
+    newer, errors = [], []
+    for model in modeles:
+        if not model.get("depot") or not model.get("commit"):
             continue
         try:
-            actuel = commit_of(m["depot"], m.get("revision") or "main", http)
+            current = commit_of(model["depot"], model.get("revision") or "main", http)
         except ValueError as e:
-            erreurs.append(str(e))
+            errors.append(str(e))
             continue
-        if actuel and actuel != m["commit"]:
-            plus_recentes.append({"nom": m["nom"], "depot": m["depot"], "revision": m.get("revision", "")})
-    return {"plus_recentes": plus_recentes, "erreurs": sorted(set(erreurs))}
+        if current and current != model["commit"]:
+            newer.append({"nom": model["nom"], "depot": model["depot"], "revision": model.get("revision", "")})
+    return {"plus_recentes": newer, "erreurs": sorted(set(errors))}
