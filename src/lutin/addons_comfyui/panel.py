@@ -10,32 +10,36 @@ from .folder import folder_diagnosis, launch_command, normalize_folder
 from .models import engines, family_label, family_of, known_families, list_models, unusable_models
 
 
-# --------------------------------------------------------------------------- panneau de la page
+# --------------------------------------------------------------------------- the page panel
 def state():
-    r = detect(profond=False)
-    regle = addons.settings(IDENT).get("dossier") or ""
-    r["dossier"] = regle or r["dossier"]
-    r["valide"], r["raison"] = folder_diagnosis(r["dossier"])
-    r["lancement"] = bool(r["valide"] and launch_command(r["dossier"], addons.settings(IDENT).get("port") or "8188"))
-    r["modeles"] = list_models()
-    r["familles"] = {n: family_of(n) for n in r["modeles"].get("modeles", {}).get("diffusion_models", [])}
-    r["libelles_familles"] = {c: family_label(c) for c, _ in known_families()}
-    r["workflows"] = sorted((addons.stream(IDENT).get("workflows") or {}).keys())
-    r["moteurs"] = engines()
-    r["inutilisables"] = unusable_models()
-    r["telechargement"] = {k: v for k, v in DOWNLOAD.items() if k != "arret"}
-    r["genres"] = list(KINDS_DOWNLOAD)
-    return r
+    """Return the state of the panel: detection, folder check, models, workflows, download progress."""
+    panel = detect(profond=False)
+    configured = addons.settings(IDENT).get("dossier") or ""
+    panel["dossier"] = configured or panel["dossier"]
+    panel["valide"], panel["raison"] = folder_diagnosis(panel["dossier"])
+    panel["lancement"] = bool(
+        panel["valide"] and launch_command(panel["dossier"], addons.settings(IDENT).get("port") or "8188")
+    )
+    panel["modeles"] = list_models()
+    panel["familles"] = {n: family_of(n) for n in panel["modeles"].get("modeles", {}).get("diffusion_models", [])}
+    panel["libelles_familles"] = {c: family_label(c) for c, _ in known_families()}
+    panel["workflows"] = sorted((addons.stream(IDENT).get("workflows") or {}).keys())
+    panel["moteurs"] = engines()
+    panel["inutilisables"] = unusable_models()
+    panel["telechargement"] = {k: v for k, v in DOWNLOAD.items() if k != "arret"}
+    panel["genres"] = list(KINDS_DOWNLOAD)
+    return panel
 
 
 def action(nom, donnees):
+    """Run an action of the panel (detect, list models, download, cancel, use a folder) and return the new state."""
     if nom == "detecter":
-        dossier = folder.find_folder("", profond=True)
-        if dossier:
-            addons.save_settings(IDENT, {"dossier": dossier})
+        found = folder.find_folder("", profond=True)
+        if found:
+            addons.save_settings(IDENT, {"dossier": found})
             CACHE["modeles"] = (0, None)
-        DETECTION["dossier"] = dossier
-        return dict(state(), introuvable=not dossier)
+        DETECTION["dossier"] = found
+        return dict(state(), introuvable=not found)
     if nom == "modeles":
         return list_models(forcer=True)
     if nom == "telecharger":
@@ -45,11 +49,11 @@ def action(nom, donnees):
         DOWNLOAD["arret"].set()
         return state()
     if nom == "utiliser_dossier":
-        dossier = normalize_folder(donnees.get("dossier"))
-        valide, raison = folder_diagnosis(dossier)
-        if not valide:
-            raise addons.AddonError(raison)
-        addons.save_settings(IDENT, {"dossier": dossier})
+        chosen = normalize_folder(donnees.get("dossier"))
+        valid, reason = folder_diagnosis(chosen)
+        if not valid:
+            raise addons.AddonError(reason)
+        addons.save_settings(IDENT, {"dossier": chosen})
         CACHE["modeles"] = (0, None)
         return state()
     raise addons.AddonError(_t("Action inconnue."))

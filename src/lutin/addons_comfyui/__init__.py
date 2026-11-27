@@ -1,5 +1,7 @@
-"""Live part of the ComfyUI add-on: detect ComfyUI, list the installed models, and drive it (generate an image, a video
-or a sound) when the language model asks.
+"""Live part of the ComfyUI add-on.
+
+It detects ComfyUI, lists the installed models, and drives it (generates an image, a video or a sound) when the language
+model asks.
 
 The package re-exports every name importers and tests use, so `lutin.addons_comfyui.<name>` keeps working. A test that
 replaces a function or a constant used inside the package patches the submodule that reads it
@@ -89,11 +91,11 @@ from .panel import (
 
 
 def start():
-    pass  # nothing to run in the background: ComfyUI is driven on demand
+    """Start the add-on (nothing to run in the background: ComfyUI is driven on demand)."""
 
 
 def stop():
-    pass
+    """Stop the add-on (nothing to stop: ComfyUI is closed by `stop_comfyui` when Lutin started it)."""
 
 
 __all__ = [

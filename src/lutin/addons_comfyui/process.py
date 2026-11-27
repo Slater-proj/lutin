@@ -16,53 +16,56 @@ PROCESS = {"popen": None}  # the ComfyUI started by Lutin (the user's own is nev
 
 
 def running():
+    """Tell whether ComfyUI answers on its port."""
     return addons.call(IDENT, "etat", delai=2)["ok"]
 
 
 def ensure_comfyui(stop=None):
-    """Fait en sorte que ComfyUI tourne. S'il ne tourne pas, Lutin le lance : il rend d'abord la mémoire au modèle de langage (ils ne tiennent pas ensemble), démarre ComfyUI et attend qu'il réponde.
-    Renvoie True si c'est Lutin qui l'a lancé (il le refermera ensuite)."""
+    """Make sure ComfyUI runs.
+
+    If it does not, Lutin starts it: it first gives the memory back to the language model (they do not fit together),
+    starts ComfyUI and waits for it to answer. Returns True if Lutin started it (it will close it afterwards).
+    """
     if running():
         return False
-    dossier = folder_comfy()
-    if not dossier:
+    folder = folder_comfy()
+    if not folder:
         raise _m.ToolError(
             _t(
                 "Je ne trouve pas ComfyUI : l'utilisateur doit choisir son dossier (Automatisation > Extensions > ComfyUI)."
             )
         )
     port = addons.settings(IDENT).get("port") or "8188"
-    commande = launch_command(dossier, port)
-    if not commande:
+    command = launch_command(folder, port)
+    if not command:
         raise _m.ToolError(
             _t(
                 "ComfyUI ne tourne pas et je ne trouve pas son Python pour le lancer : l'utilisateur doit le lancer lui-même."
             )
         )
     try:
-        _m.free_vram()  # le modèle de langage cède la carte graphique et la mémoire
-    except Exception as erreur:  # noqa: BLE001
-        _m.log_event(f"ComfyUI : libération de la mémoire impossible ({erreur!r}).")
-    journal = open(_m.DATA / "comfyui.log", "ab")
-    options = {"creationflags": 0x08000000} if os.name == "nt" else {}  # pas de fenêtre de console
-    try:
-        processus = subprocess.Popen(
-            commande, cwd=dossier, stdout=journal, stderr=journal, stdin=subprocess.DEVNULL, **options
-        )
-    except OSError as erreur:
-        raise _m.ToolError(_t("Impossible de lancer ComfyUI : {}").format(erreur))
-    finally:
-        journal.close()
-    PROCESS["popen"] = processus
-    _m.log_event("ComfyUI lancé par Lutin ({}).".format(" ".join(commande[:3])))
-    fin = time.time() + TIMEOUT_STARTUP
-    while time.time() < fin:
-        if (
-            stop is not None and stop.is_set()
-        ):  # « Arrêter » pendant le démarrage de ComfyUI : on le referme et on rend la main
+        # The language model gives up the graphics card and the memory.
+        _m.free_vram()
+    except Exception as error:  # noqa: BLE001
+        _m.log_event(f"ComfyUI : libération de la mémoire impossible ({error!r}).")
+    # No console window.
+    options = {"creationflags": 0x08000000} if os.name == "nt" else {}
+    with open(_m.DATA / "comfyui.log", "ab") as log_file:
+        try:
+            process = subprocess.Popen(
+                command, cwd=folder, stdout=log_file, stderr=log_file, stdin=subprocess.DEVNULL, **options
+            )
+        except OSError as error:
+            raise _m.ToolError(_t("Impossible de lancer ComfyUI : {}").format(error)) from error
+    PROCESS["popen"] = process
+    _m.log_event("ComfyUI lancé par Lutin ({}).".format(" ".join(command[:3])))
+    deadline = time.time() + TIMEOUT_STARTUP
+    while time.time() < deadline:
+        # "Stop" during the start of ComfyUI: close it and give control back.
+        if stop is not None and stop.is_set():
             stop_comfyui()
             raise _m.TurnStopped()
-        if processus.poll() is not None:
+        if process.poll() is not None:
             PROCESS["popen"] = None
             raise _m.ToolError(_t("ComfyUI s'est arrêté au démarrage (voir donnees/comfyui.log)."))
         if running():
@@ -75,15 +78,15 @@ def ensure_comfyui(stop=None):
 
 
 def stop_comfyui():
-    """Ferme le ComfyUI lancé par Lutin (jamais celui de l'utilisateur)."""
-    processus, PROCESS["popen"] = PROCESS["popen"], None
-    if processus is None or processus.poll() is not None:
+    """Close the ComfyUI started by Lutin (never the user's own)."""
+    process, PROCESS["popen"] = PROCESS["popen"], None
+    if process is None or process.poll() is not None:
         return
-    processus.terminate()
+    process.terminate()
     try:
-        processus.wait(15)
+        process.wait(15)
     except subprocess.TimeoutExpired:
-        processus.kill()
+        process.kill()
     _m.log_event("ComfyUI refermé par Lutin.")
 
 

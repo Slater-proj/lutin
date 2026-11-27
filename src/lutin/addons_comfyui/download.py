@@ -8,58 +8,63 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from .. import addons
-from .. import net_guard as _net_guard
+from .. import addons, net_guard
 from ..i18n import t as _t
 from .common import CACHE, DOWNLOAD, EXTENSIONS, HOSTS_DOWNLOAD, IDENT, KINDS_DOWNLOAD, LOCK_DOWNLOAD, MAX_SIZE_MODEL
 from .folder import valid_folder
 
 
-# --------------------------------------------------------------------------- télécharger un modèle
+# --------------------------------------------------------------------------- download a model
 def download_host_allowed(hote):
+    """Tell whether a model may be downloaded from this host (Hugging Face and Civitai only, plus local test hosts)."""
     hote = (hote or "").lower()
-    if _net_guard.local_test_mode() and hote in ("127.0.0.1", "localhost"):  # pour les tests seulement
+    # For the tests only.
+    if net_guard.local_test_mode() and hote in ("127.0.0.1", "localhost"):
         return True
     return any(hote == h or hote.endswith("." + h) for h in HOSTS_DOWNLOAD)
 
 
 def name_of_file(url, entete=""):
-    """Le nom du fichier à créer : celui de l'en-tête de téléchargement ou de l'adresse, réduit à un simple nom (jamais un chemin), avec une extension de modèle."""
-    nom = ""
-    m = re.search(r'filename\*?=(?:UTF-8\'\')?"?([^";]+)"?', entete or "")
-    if m:
-        nom = urllib.parse.unquote(m.group(1))
-    if not nom:
-        nom = urllib.parse.unquote(urllib.parse.urlsplit(url).path.rsplit("/", 1)[-1])
-    nom = re.sub(r"[^A-Za-z0-9._ -]", "_", Path(nom.replace(chr(92), "/")).name).strip(" .")
-    if not nom.lower().endswith(EXTENSIONS):
+    """Return the name of the file to create.
+
+    It comes from the download header or the address, reduced to a plain name (never a path), with a model extension.
+    """
+    name = ""
+    match = re.search(r'filename\*?=(?:UTF-8\'\')?"?([^";]+)"?', entete or "")
+    if match:
+        name = urllib.parse.unquote(match.group(1))
+    if not name:
+        name = urllib.parse.unquote(urllib.parse.urlsplit(url).path.rsplit("/", 1)[-1])
+    name = re.sub(r"[^A-Za-z0-9._ -]", "_", Path(name.replace(chr(92), "/")).name).strip(" .")
+    if not name.lower().endswith(EXTENSIONS):
         raise addons.AddonError(_t("Ce n'est pas un fichier de modèle ({}).").format(", ".join(EXTENSIONS[:3]) + "…"))
-    return nom[:150]
+    return name[:150]
 
 
 class _CheckedRedirect(urllib.request.HTTPRedirectHandler):
-    """Une redirection n'est suivie que vers un site permis, en https : la vérification a lieu AVANT de contacter le nouveau site."""
+    """A redirect is followed only to an allowed site, over https: the check happens BEFORE the new site is contacted."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
-        p = urllib.parse.urlsplit(newurl)
-        local = _net_guard.local_test_mode() and p.hostname in ("127.0.0.1", "localhost")
-        if (p.scheme != "https" and not local) or not download_host_allowed(p.hostname):
+        parts = urllib.parse.urlsplit(newurl)
+        local = net_guard.local_test_mode() and parts.hostname in ("127.0.0.1", "localhost")
+        if (parts.scheme != "https" and not local) or not download_host_allowed(parts.hostname):
             raise addons.AddonError(
                 _t("Le site redirige vers {} : refusé (seuls Hugging Face et Civitai sont permis).").format(
-                    p.hostname or "?"
+                    parts.hostname or "?"
                 )
             )
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def _download(url, destination_dossier):
-    t = DOWNLOAD
+def _download(url, destination_folder):
+    """Download `url` into the folder, in a background thread, reporting progress in the `DOWNLOAD` state."""
+    state = DOWNLOAD
     try:
         req = urllib.request.Request(url, headers={"User-Agent": "Lutin"})
-        with urllib.request.build_opener(_CheckedRedirect).open(req, timeout=60) as r:
-            final = urllib.parse.urlsplit(r.geturl())
+        with urllib.request.build_opener(_CheckedRedirect).open(req, timeout=60) as response:
+            final = urllib.parse.urlsplit(response.geturl())
             if final.scheme != "https" and not (
-                _net_guard.local_test_mode() and final.hostname in ("127.0.0.1", "localhost")
+                net_guard.local_test_mode() and final.hostname in ("127.0.0.1", "localhost")
             ):
                 raise addons.AddonError(_t("Le site redirige vers une adresse non chiffrée : refusé."))
             if not download_host_allowed(final.hostname):
@@ -68,78 +73,87 @@ def _download(url, destination_dossier):
                         final.hostname
                     )
                 )
-            if not _net_guard.local_test_mode():
+            if not net_guard.local_test_mode():
                 from .. import web
 
-                web.check_host_web(r.geturl())
-            nom = name_of_file(r.geturl(), r.headers.get("Content-Disposition", "")) if not t["nom"] else t["nom"]
-            if r.headers.get_content_type() == "text/html":
+                web.check_host_web(response.geturl())
+            name = (
+                name_of_file(response.geturl(), response.headers.get("Content-Disposition", ""))
+                if not state["nom"]
+                else state["nom"]
+            )
+            if response.headers.get_content_type() == "text/html":
                 raise addons.AddonError(
                     _t(
                         "Le site a renvoyé une page web, pas un fichier (le modèle demande peut-être une connexion à ton compte)."
                     )
                 )
-            t["total"] = int(r.headers.get("Content-Length") or 0)
-            if t["total"] > MAX_SIZE_MODEL:
+            state["total"] = int(response.headers.get("Content-Length") or 0)
+            if state["total"] > MAX_SIZE_MODEL:
                 raise addons.AddonError(_t("Fichier trop gros ({} Go au plus).").format(MAX_SIZE_MODEL // 1024**3))
-            Path(destination_dossier).mkdir(parents=True, exist_ok=True)
-            if shutil.disk_usage(str(destination_dossier)).free < t["total"] + 2 * 1024**3:
+            Path(destination_folder).mkdir(parents=True, exist_ok=True)
+            if shutil.disk_usage(str(destination_folder)).free < state["total"] + 2 * 1024**3:
                 raise addons.AddonError(
-                    _t("Pas assez de place sur le disque pour ce fichier ({} Go).").format(round(t["total"] / 1e9, 1))
+                    _t("Pas assez de place sur le disque pour ce fichier ({} Go).").format(
+                        round(state["total"] / 1e9, 1)
+                    )
                 )
-            cible = Path(destination_dossier) / nom
-            if cible.exists():
-                raise addons.AddonError(_t("Un fichier « {} » existe déjà : rien n'est écrasé.").format(nom))
-            t["nom"] = nom
-            partiel = cible.with_name(nom + ".part")
+            target = Path(destination_folder) / name
+            if target.exists():
+                raise addons.AddonError(_t("Un fichier « {} » existe déjà : rien n'est écrasé.").format(name))
+            state["nom"] = name
+            partial = target.with_name(name + ".part")
             try:
-                with open(partiel, "wb") as sortie:
+                with open(partial, "wb") as out:
                     while True:
-                        bloc = r.read(1024 * 1024)
-                        if not bloc:
+                        block = response.read(1024 * 1024)
+                        if not block:
                             break
-                        if t["arret"].is_set():
+                        if state["arret"].is_set():
                             raise addons.AddonError(_t("Téléchargement annulé."))
-                        sortie.write(bloc)
-                        t["fait"] += len(bloc)
-                        if t["fait"] > MAX_SIZE_MODEL:
+                        out.write(block)
+                        state["fait"] += len(block)
+                        if state["fait"] > MAX_SIZE_MODEL:
                             raise addons.AddonError(
                                 _t("Fichier trop gros ({} Go au plus).").format(MAX_SIZE_MODEL // 1024**3)
                             )
-                if t["total"] and t["fait"] != t["total"]:
+                if state["total"] and state["fait"] != state["total"]:
                     raise addons.AddonError(
-                        _t("Téléchargement incomplet ({} sur {} octets).").format(t["fait"], t["total"])
+                        _t("Téléchargement incomplet ({} sur {} octets).").format(state["fait"], state["total"])
                     )
-                partiel.replace(cible)
+                partial.replace(target)
             finally:
-                partiel.unlink(missing_ok=True)
-        t["etat"] = "fini"
+                partial.unlink(missing_ok=True)
+        state["etat"] = "fini"
         CACHE["modeles"] = (0, None)
-    except addons.AddonError as erreur:
-        t.update(etat="erreur", erreur=str(erreur))
-    except (urllib.error.URLError, OSError, ValueError) as erreur:
-        t.update(etat="erreur", erreur=_t("Téléchargement impossible : {}").format(erreur))
+    except addons.AddonError as error:
+        state.update(etat="erreur", erreur=str(error))
+    except (urllib.error.URLError, OSError, ValueError) as error:
+        state.update(etat="erreur", erreur=_t("Téléchargement impossible : {}").format(error))
 
 
 def start_download(url, genre):
-    """Lance le téléchargement d'un modèle dans models/<genre> de ComfyUI, en arrière-plan. Seuls Hugging Face et Civitai sont permis, en https ; rien n'est écrasé."""
+    """Start downloading a model into the ComfyUI models/<genre> folder, in the background.
+
+    Only Hugging Face and Civitai are allowed, over https; nothing is overwritten.
+    """
     url = str(url or "").strip()
-    p = urllib.parse.urlsplit(url)
-    if p.scheme != "https" and not (_net_guard.local_test_mode() and p.scheme == "http"):
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme != "https" and not (net_guard.local_test_mode() and parts.scheme == "http"):
         raise addons.AddonError(_t("Colle l'adresse complète du fichier (https://…)."))
-    if not download_host_allowed(p.hostname):
+    if not download_host_allowed(parts.hostname):
         raise addons.AddonError(_t("Seuls les téléchargements depuis Hugging Face et Civitai sont permis."))
     if genre not in KINDS_DOWNLOAD:
         raise addons.AddonError(_t("Type de modèle inconnu."))
-    dossier = addons.settings(IDENT).get("dossier") or ""
-    if not dossier or not valid_folder(dossier):
+    folder = addons.settings(IDENT).get("dossier") or ""
+    if not folder or not valid_folder(folder):
         raise addons.AddonError(_t("Choisis d'abord le dossier d'installation de ComfyUI."))
-    nom = name_of_file(url)
+    name = name_of_file(url)
     with LOCK_DOWNLOAD:
         if DOWNLOAD["etat"] == "en cours":
             raise addons.AddonError(_t("Un téléchargement est déjà en cours."))
-        DOWNLOAD.update(etat="en cours", nom=nom, fait=0, total=0, erreur="")
+        DOWNLOAD.update(etat="en cours", nom=name, fait=0, total=0, erreur="")
         DOWNLOAD["arret"].clear()
     threading.Thread(
-        target=_download, args=(url, Path(dossier) / "models" / genre), daemon=True, name="comfy-telechargement"
+        target=_download, args=(url, Path(folder) / "models" / genre), daemon=True, name="comfy-telechargement"
     ).start()

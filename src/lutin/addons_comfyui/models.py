@@ -10,86 +10,102 @@ from .common import ALIAS, CACHE, EXTENSIONS, FAMILIES, FOLDERS_MODELS, IDENT, N
 from .folder import folder_comfy, valid_folder
 
 
-# --------------------------------------------------------------------------- modèles installés
-def _scan_folder(dossier):
-    sortie = {}
-    for genre in FOLDERS_MODELS:
-        d = Path(dossier) / "models" / genre
-        if d.is_dir():
-            noms = []
-            for racine, _, fichiers in os.walk(str(d)):
-                for nom in sorted(fichiers):
-                    if nom.lower().endswith(EXTENSIONS):
-                        noms.append(str((Path(racine) / nom).relative_to(d)).replace("\\", "/"))
-                if len(noms) > 2000:
+# --------------------------------------------------------------------------- installed models
+def _scan_folder(folder):
+    """Return {kind: [relative model file names]} read from the models folders of an installation."""
+    result = {}
+    for kind in FOLDERS_MODELS:
+        models_dir = Path(folder) / "models" / kind
+        if models_dir.is_dir():
+            names = []
+            for root, _, file_names in os.walk(str(models_dir)):
+                names.extend(
+                    str((Path(root) / name).relative_to(models_dir)).replace("\\", "/")
+                    for name in sorted(file_names)
+                    if name.lower().endswith(EXTENSIONS)
+                )
+                if len(names) > 2000:
                     break
-            if noms:
-                sortie[genre] = noms
-    return sortie
+            if names:
+                result[kind] = names
+    return result
 
 
-def _options(entree):
-    """Les choix d'une entrée de liste de ComfyUI : l'ancien format est [[choix…], {…}], le nouveau ["COMBO", {"options": [choix…], …}]."""
-    if isinstance(entree, list) and entree:
-        if isinstance(entree[0], list):
-            return entree[0]
-        if entree[0] == "COMBO" and len(entree) > 1 and isinstance(entree[1], dict):
-            return entree[1].get("options") or []
+def _options(entry):
+    """Return the choices of a ComfyUI list entry: the old format is [[choices...], {...}], the new one ["COMBO", {"options": [choices...], ...}]."""
+    if isinstance(entry, list) and entry:
+        if isinstance(entry[0], list):
+            return entry[0]
+        if entry[0] == "COMBO" and len(entry) > 1 and isinstance(entry[1], dict):
+            return entry[1].get("options") or []
     return []
 
 
 def list_models(forcer=False):
-    """Les modèles installés : par l'API de ComfyUI s'il tourne (ce qu'il voit vraiment), sinon en lisant le dossier d'installation. {source, modeles: {genre: [noms]}}."""
-    quand, valeur = CACHE["modeles"]
-    if not forcer and valeur is not None and time.time() - quand < 10:
-        return valeur
-    modeles, source = {}, "aucune"
-    for genre, appel in NODES.items():
-        r = addons.call(IDENT, appel, delai=6)
-        if r["ok"]:
+    """Return the installed models: from the ComfyUI API if it runs (what it really sees), else by reading the folder.
+
+    The result is {source, modeles: {kind: [names]}}.
+    """
+    cached_at, value = CACHE["modeles"]
+    if not forcer and value is not None and time.time() - cached_at < 10:
+        return value
+    models, source = {}, "aucune"
+    for kind, call_name in NODES.items():
+        reply = addons.call(IDENT, call_name, delai=6)
+        if reply["ok"]:
             source = "api"
-            noms = _options((r["extrait"] or {}).get("liste"))
-            if noms:
-                modeles[genre] = [str(n) for n in noms][:2000]
+            names = _options((reply["extrait"] or {}).get("liste"))
+            if names:
+                models[kind] = [str(n) for n in names][:2000]
     if source == "aucune":
-        dossier = folder_comfy()
-        if dossier and valid_folder(dossier):
-            modeles, source = _scan_folder(dossier), "dossier"
-    for ancien, nouveau in ALIAS.items():
-        if ancien in modeles:
-            modeles[nouveau] = sorted(set(modeles.get(nouveau, []) + modeles.pop(ancien)))
-    valeur = {"source": source, "modeles": modeles}
-    CACHE["modeles"] = (time.time(), valeur)
-    return valeur
+        folder = folder_comfy()
+        if folder and valid_folder(folder):
+            models, source = _scan_folder(folder), "dossier"
+    for old, new in ALIAS.items():
+        if old in models:
+            models[new] = sorted(set(models.get(new, []) + models.pop(old)))
+    value = {"source": source, "modeles": models}
+    CACHE["modeles"] = (time.time(), value)
+    return value
 
 
 def usable_models():
-    """[{nom, genre, famille}] : les checkpoints (workflow « image ») et les modèles de diffusion dont la famille est connue. Les autres ne sont pas proposés : Lutin ne saurait pas les faire tourner."""
-    r = list_models().get("modeles", {})
-    sortie = [{"nom": n, "genre": "checkpoint", "famille": _t("Checkpoint")} for n in r.get("checkpoints", [])]
-    for n in r.get("diffusion_models", []):
-        cle = family_of(n)
-        if cle:
-            sortie.append({"nom": n, "genre": "diffusion", "famille": family_label(cle)})
-    return sortie
+    """Return [{nom, genre, famille}]: the checkpoints ("image" workflow) and the diffusion models of a known family.
+
+    The others are not offered: Lutin would not know how to run them.
+    """
+    models = list_models().get("modeles", {})
+    usable = [{"nom": n, "genre": "checkpoint", "famille": _t("Checkpoint")} for n in models.get("checkpoints", [])]
+    for n in models.get("diffusion_models", []):
+        key = family_of(n)
+        if key:
+            usable.append({"nom": n, "genre": "diffusion", "famille": family_label(key)})
+    return usable
 
 
 def unusable_models():
-    """Les modèles de diffusion dont la famille est inconnue (aucun workflow pour eux)."""
+    """Return the diffusion models of an unknown family (no workflow for them)."""
     return [n for n in list_models().get("modeles", {}).get("diffusion_models", []) if not family_of(n)]
 
 
 def engines():
-    """Ce que Lutin peut produire : {type: [moteurs]}. L'image a toujours des moteurs livrés ; la vidéo et le son n'en ont que si l'utilisateur a collé un workflow (clés « video… » et « son… »)."""
-    ws = addons.stream(IDENT).get("workflows") or {}
-    sortie = {"image": sorted({"Checkpoint"} | {family_label(c) for c, _ in known_families() if c in ws})}
+    """Return what Lutin can produce: {type: [engines]}.
+
+    Image always has bundled engines; video and sound only have some if the user pasted a workflow (keys "video..." and
+    "son...").
+    """
+    workflows = addons.stream(IDENT).get("workflows") or {}
+    result = {"image": sorted({"Checkpoint"} | {family_label(c) for c, _ in known_families() if c in workflows})}
     for type_ in ("video", "son"):
-        sortie[type_] = sorted(k for k in ws if k == type_ or k.startswith(type_ + "_"))
-    return sortie
+        result[type_] = sorted(k for k in workflows if k == type_ or k.startswith(type_ + "_"))
+    return result
 
 
 def choices(cle):
-    """Les valeurs d'un réglage à liste déroulante dynamique (addons.decrire) : le modèle à utiliser = « automatique » ou l'un des modèles que Lutin sait faire tourner."""
+    """Return the values of a setting with a dynamic drop-down list (`addons.decrire`).
+
+    The model to use is "automatic" or one of the models Lutin can run.
+    """
     if cle != "modele":
         return None
     return [["", _t("Automatique (le premier installé, ou celui que Lutin choisit selon ta demande)")]] + [
@@ -98,85 +114,95 @@ def choices(cle):
 
 
 def adapt_tool(outil):
-    """Une copie de l'outil comfy_generer qui ne propose que ce qui marche : les types qui ont un workflow, et les modèles que Lutin sait faire tourner."""
+    """Return a copy of the comfy_generer tool that offers only what works: the types that have a workflow, and the models Lutin can run."""
     import copy
 
-    o = copy.deepcopy(outil)
-    props = o["function"]["parameters"]["properties"]
+    adapted = copy.deepcopy(outil)
+    props = adapted["function"]["parameters"]["properties"]
     types = [t for t, m in engines().items() if m]
     props["type"] = {
         "type": "string",
         "enum": types,
         "description": _t("Ce qu'il faut générer (défaut : image). Seuls les types disponibles sont proposés."),
     }
-    noms = [m["nom"] for m in usable_models()]
-    if noms:
-        reglage = str(addons.settings(IDENT).get("modele") or "").strip()
+    names = [m["nom"] for m in usable_models()]
+    if names:
+        setting = str(addons.settings(IDENT).get("modele") or "").strip()
         props["modele"] = {
             "type": "string",
             "description": _t("Nom exact d'un de ces modèles (les autres ne fonctionnent pas) : {}.").format(
-                ", ".join(noms[:30]) + (" …" if len(noms) > 30 else "")
+                ", ".join(names[:30]) + (" …" if len(names) > 30 else "")
             )
             + (
                 _t(
                     " L'utilisateur a choisi « {} » dans ses réglages : ne propose un autre modèle que s'il l'a demandé."
-                ).format(reglage)
-                if reglage
+                ).format(setting)
+                if setting
                 else ""
             ),
         }
-    return o
+    return adapted
 
 
 def text_models():
-    r = list_models()
-    if r["source"] == "aucune":
+    """Return the installed models as text for the language model."""
+    listing = list_models()
+    if listing["source"] == "aucune":
         return _t(
             "ComfyUI ne répond pas et aucun dossier d'installation n'est réglé : impossible de lister les modèles."
         )
-    lignes = [
+    lines = [
         _t("Modèles installés (lus {}) :").format(
-            _t("dans ComfyUI") if r["source"] == "api" else _t("dans le dossier d'installation")
+            _t("dans ComfyUI") if listing["source"] == "api" else _t("dans le dossier d'installation")
         )
     ]
-    for genre, noms in r["modeles"].items():
-        lignes.append(
-            "- {} ({}) : {}".format(genre, len(noms), ", ".join(noms[:40]) + (" …" if len(noms) > 40 else ""))
+    for kind, names in listing["modeles"].items():
+        lines.append(
+            "- {} ({}) : {}".format(kind, len(names), ", ".join(names[:40]) + (" …" if len(names) > 40 else ""))
         )
-        if genre == "diffusion_models":
-            lignes.append(
+        if kind == "diffusion_models":
+            lines.append(
                 "  "
                 + _t("Famille reconnue : ")
-                + ", ".join("{} → {}".format(n, family_of(n) or _t("inconnue")) for n in noms[:15])
+                + ", ".join("{} → {}".format(n, family_of(n) or _t("inconnue")) for n in names[:15])
             )
-    if len(lignes) == 1:
-        lignes.append(_t("(aucun modèle trouvé)"))
-    return "\n".join(lignes)
+    if len(lines) == 1:
+        lines.append(_t("(aucun modèle trouvé)"))
+    return "\n".join(lines)
 
 
 FAMILY_LABELS = {"image_flux": "Flux", "image_qwen": "Qwen-Image", "image_zimage": "Z-Image"}
 
 
 def known_families():
-    """Les familles de modèles que Lutin sait faire tourner : celles qui sont livrées (Flux, Qwen-Image, Z-Image) et celles que l'utilisateur ajoute dans le flux, SI le workflow du même nom existe :
-    {"familles": {"image_hidream": ["hidream"]}, "workflows": {"image_hidream": {…}}, "ressources": {"image_hidream": {…}}}."""
-    f = addons.stream(IDENT)
-    workflows = f.get("workflows") or {}
-    ajoutees = []
-    for cle, mots in (f.get("familles") or {}).items():
-        if isinstance(mots, list) and str(cle) in workflows:
-            ajoutees.append((str(cle), tuple(str(m).lower() for m in mots if str(m).strip())))
-    return tuple(ajoutees) + FAMILIES  # les siennes d'abord : il peut remplacer une famille livrée
+    """Return the model families Lutin can run.
+
+    They are the bundled ones (Flux, Qwen-Image, Z-Image) and those the user adds in the stream, IF the workflow of the
+    same name exists:
+    {"familles": {"image_hidream": ["hidream"]}, "workflows": {"image_hidream": {...}}, "ressources": {"image_hidream": {...}}}.
+    """
+    stream_config = addons.stream(IDENT)
+    workflows = stream_config.get("workflows") or {}
+    added = []
+    for key, words in (stream_config.get("familles") or {}).items():
+        if isinstance(words, list) and str(key) in workflows:
+            added.append((str(key), tuple(str(word).lower() for word in words if str(word).strip())))
+    # The user's own first: they can replace a bundled family.
+    return (*added, *FAMILIES)
 
 
 def family_label(cle):
+    """Return the display label of a family key."""
     return FAMILY_LABELS.get(cle) or str(cle).replace("image_", "").replace("_", " ").strip().title()
 
 
 def family_of(nom):
-    """La famille d'un modèle de diffusion d'après son nom de fichier (« image_flux », « image_qwen », « image_zimage », ou une famille ajoutée par l'utilisateur), ou ''."""
-    n = str(nom).lower()
-    for cle, mots in known_families():
-        if any(m in n for m in mots):
-            return cle
+    """Return the family of a diffusion model from its file name, or "".
+
+    That is "image_flux", "image_qwen", "image_zimage", or a family added by the user.
+    """
+    lowered = str(nom).lower()
+    for key, mots in known_families():
+        if any(m in lowered for m in mots):
+            return key
     return ""

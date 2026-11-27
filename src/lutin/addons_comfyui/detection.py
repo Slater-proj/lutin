@@ -10,41 +10,50 @@ from .process import running
 
 
 def check():
-    """La vérification de l'addon : trouve (ou valide) le dossier de ComfyUI et regarde si Lutin saura le lancer. ComfyUI n'a PAS besoin de tourner."""
-    etapes = []
-    regle = addons.settings(IDENT).get("dossier") or ""
-    dossier = regle or folder.find_folder("", profond=True)  # un dossier choisi est jugé tel quel ; sinon on le cherche
-    valide, raison = folder_diagnosis(dossier)
-    if not valide:
+    """Check the add-on: find (or validate) the ComfyUI folder and see whether Lutin can start it.
+
+    ComfyUI does NOT need to be running.
+    """
+    steps = []
+    configured = addons.settings(IDENT).get("dossier") or ""
+    # A chosen folder is judged as it is; otherwise look for one.
+    folder_path = configured or folder.find_folder("", profond=True)
+    valid, reason = folder_diagnosis(folder_path)
+    if not valid:
         return [
             {
                 "appel": "dossier",
                 "ok": False,
-                "message": raison
-                if regle
+                "message": reason
+                if configured
                 else _t("Je ne trouve pas ComfyUI tout seul : choisis son dossier (celui qui contient main.py)."),
             }
         ]
-    if dossier != regle:
-        addons.save_settings(IDENT, {"dossier": dossier})  # trouvé tout seul : retenu
-    n = sum(len(v) for v in _scan_folder(dossier).values())
-    etapes.append(
-        {"appel": "dossier", "ok": True, "message": _t("ComfyUI trouvé dans {} ({} modèle(s))").format(dossier, n)}
+    if folder_path != configured:
+        # Found by itself: remembered.
+        addons.save_settings(IDENT, {"dossier": folder_path})
+    count = sum(len(v) for v in _scan_folder(folder_path).values())
+    steps.append(
+        {
+            "appel": "dossier",
+            "ok": True,
+            "message": _t("ComfyUI trouvé dans {} ({} modèle(s))").format(folder_path, count),
+        }
     )
-    tourne = running()
-    lanceur = launch_command(dossier, addons.settings(IDENT).get("port") or "8188")
-    if lanceur or tourne:
-        etapes.append(
+    is_running = running()
+    launcher = launch_command(folder_path, addons.settings(IDENT).get("port") or "8188")
+    if launcher or is_running:
+        steps.append(
             {
                 "appel": "lancement",
                 "ok": True,
                 "message": _t("il tourne en ce moment")
-                if tourne
+                if is_running
                 else _t("Lutin saura le lancer quand tu demanderas une image"),
             }
         )
     else:
-        etapes.append(
+        steps.append(
             {
                 "appel": "lancement",
                 "ok": False,
@@ -53,21 +62,23 @@ def check():
                 ),
             }
         )
-    return etapes
+    return steps
 
 
 def detect(profond=True):
-    """Cherche ComfyUI : tourne-t-il (réponse sur son port), quelle version, sur quelle carte, et où est-il installé ? Ne modifie rien. profond=False : sonde légère (le panneau se rafraîchit toutes les 4 secondes)."""
-    r = addons.call(IDENT, "etat", delai=4 if profond else 1.5)
-    trouve = folder.find_folder(_absolute_argv(r), profond)
-    if profond or trouve:
-        DETECTION["dossier"] = trouve
-    resultat = {
-        "tourne": r["ok"],
-        "erreur": "" if r["ok"] else r["erreur"],
-        "version": (r["extrait"] or {}).get("version") or "",
-        "gpu": (r["extrait"] or {}).get("gpu") or "",
-        "dossier": trouve or DETECTION["dossier"],
+    """Look for ComfyUI: does it run (answer on its port), which version, on which card, and where is it installed?
+
+    Changes nothing. `profond=False` is a light probe (the panel refreshes every 4 seconds).
+    """
+    reply = addons.call(IDENT, "etat", delai=4 if profond else 1.5)
+    found = folder.find_folder(_absolute_argv(reply), profond)
+    if profond or found:
+        DETECTION["dossier"] = found
+    return {
+        "tourne": reply["ok"],
+        "erreur": "" if reply["ok"] else reply["erreur"],
+        "version": (reply["extrait"] or {}).get("version") or "",
+        "gpu": (reply["extrait"] or {}).get("gpu") or "",
+        "dossier": found or DETECTION["dossier"],
         "dossier_regle": addons.settings(IDENT).get("dossier", ""),
     }
-    return resultat

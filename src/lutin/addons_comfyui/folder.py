@@ -10,21 +10,21 @@ from ..i18n import t as _t
 from .common import IDENT
 
 
-# --------------------------------------------------------------------------- détection
-def _absolute_argv(r):
-    """Le chemin de main.py annoncé par ComfyUI lui-même (system_stats), s'il est absolu."""
-    argv = ((r.get("donnees") or {}).get("system") or {}).get("argv") or []
-    for a in argv:
-        if str(a).lower().endswith("main.py") and os.path.isabs(str(a)):
-            return str(a)
+# --------------------------------------------------------------------------- detection
+def _absolute_argv(info):
+    """Return the path of main.py announced by ComfyUI itself (system_stats), if it is absolute."""
+    argv = ((info.get("donnees") or {}).get("system") or {}).get("argv") or []
+    for arg in argv:
+        if str(arg).lower().endswith("main.py") and os.path.isabs(str(arg)):
+            return str(arg)
     return ""
 
 
 def _from_process():
-    """La ligne de commande des processus qui lancent ComfyUI (best effort : Windows via PowerShell, Linux/macOS via ps)."""
+    """Return the command line of the processes that run ComfyUI (best effort: PowerShell on Windows, ps on Linux/macOS)."""
     try:
         if os.name == "nt":
-            sortie = subprocess.run(
+            output = subprocess.run(
                 [
                     "powershell",
                     "-NoProfile",
@@ -36,19 +36,20 @@ def _from_process():
                 timeout=20,
             ).stdout
         else:
-            sortie = subprocess.run(["ps", "-eo", "args"], capture_output=True, text=True, timeout=10).stdout
+            output = subprocess.run(["ps", "-eo", "args"], capture_output=True, text=True, timeout=10).stdout
     except (OSError, subprocess.SubprocessError):
         return ""
-    for ligne in sortie.splitlines():
-        m = re.search(r'((?:[A-Za-z]:)?[\\/][^"\n]*?main\.py)', ligne)
-        if m and "comfy" in ligne.lower():
-            return m.group(1).strip()
+    for line in output.splitlines():
+        match = re.search(r'((?:[A-Za-z]:)?[\\/][^"\n]*?main\.py)', line)
+        if match and "comfy" in line.lower():
+            return match.group(1).strip()
     return ""
 
 
 def _usual():
+    """Yield the usual installation folders of ComfyUI."""
     base = Path.home()
-    for c in (
+    yield from (
         base / "ComfyUI",
         base / "Documents" / "ComfyUI",
         base / "Desktop" / "ComfyUI",
@@ -56,77 +57,84 @@ def _usual():
         Path("C:/ComfyUI"),
         Path("D:/ComfyUI"),
         Path("/opt/ComfyUI"),
-    ):
-        yield c
+    )
 
 
 def valid_folder(c):
+    """Tell whether this folder is a ComfyUI installation (main.py and a models folder)."""
     c = Path(c)
     return c.is_dir() and (c / "main.py").is_file() and (c / "models").is_dir()
 
 
 def find_folder(argv="", profond=True):
-    """Le dossier d'installation de ComfyUI, ou ''. Ordre : ce qu'annonce ComfyUI, la ligne de commande du processus (seulement si profond : lent), les emplacements usuels."""
+    """Return the installation folder of ComfyUI, or "".
+
+    Order: what ComfyUI announces, the command line of the process (only if `profond`: slow), the usual places.
+    """
     for source in (argv, _from_process() if profond else ""):
         if source:
-            c = Path(source).parent
-            if valid_folder(c):
-                return str(c)
-    for c in _usual():
-        if valid_folder(c):
-            return str(c)
+            candidate = Path(source).parent
+            if valid_folder(candidate):
+                return str(candidate)
+    for candidate in _usual():
+        if valid_folder(candidate):
+            return str(candidate)
     return ""
 
 
 def normalize_folder(chemin):
-    """Le dossier qui contient main.py : celui qu'on a donné, ou ComfyUI/ dedans (la version portable range ComfyUI dans un sous-dossier)."""
-    p = Path(str(chemin or "").strip())
-    for c in (p, p / "ComfyUI", p / "ComfyUI_windows_portable" / "ComfyUI"):
-        if valid_folder(c):
-            return str(c)
-    return str(p)
+    """Return the folder that holds main.py: the one given, or ComfyUI/ inside it (the portable version nests it)."""
+    path = Path(str(chemin or "").strip())
+    for candidate in (path, path / "ComfyUI", path / "ComfyUI_windows_portable" / "ComfyUI"):
+        if valid_folder(candidate):
+            return str(candidate)
+    return str(path)
 
 
 def folder_diagnosis(dossier):
-    """(valide, raison) : ce dossier est-il bien celui de ComfyUI, et sinon pourquoi."""
+    """Return (valid, reason): whether this folder is really ComfyUI's, and if not why."""
     if not dossier:
         return False, _t("Dossier de ComfyUI non défini.")
-    p = Path(dossier)
-    if not p.is_dir():
+    path = Path(dossier)
+    if not path.is_dir():
         return False, _t("Ce dossier n'existe pas.")
-    if not (p / "main.py").is_file():
+    if not (path / "main.py").is_file():
         return False, _t(
             "Il n'y a pas de main.py dans ce dossier : choisis celui de ComfyUI (il contient main.py et models)."
         )
-    if not (p / "models").is_dir():
+    if not (path / "models").is_dir():
         return False, _t("Il n'y a pas de dossier models ici : ce n'est pas une installation de ComfyUI.")
     return True, ""
 
 
 def folder_comfy():
-    """Le dossier de ComfyUI à utiliser : celui qui est réglé s'il est valide, sinon celui qu'on trouve tout seul."""
-    regle = addons.settings(IDENT).get("dossier") or ""
-    if regle and valid_folder(regle):
-        return regle
+    """Return the ComfyUI folder to use: the configured one if valid, else the one found by itself."""
+    configured = addons.settings(IDENT).get("dossier") or ""
+    if configured and valid_folder(configured):
+        return configured
     return find_folder("", profond=False) or ""
 
 
 def candidate_pythons(dossier):
-    d = Path(dossier)
-    racine = d.parent
-    candidats = [racine / "python_embeded" / "python.exe", d / "python_embeded" / "python.exe"]
-    for v in (".venv", "venv"):
-        for base in (d, racine):
-            candidats += [base / v / "Scripts" / "python.exe", base / v / "bin" / "python"]
-    return candidats
+    """Return the places where the Python of ComfyUI may be (portable build, virtual environments)."""
+    folder = Path(dossier)
+    root = folder.parent
+    candidates = [root / "python_embeded" / "python.exe", folder / "python_embeded" / "python.exe"]
+    for venv_name in (".venv", "venv"):
+        for base in (folder, root):
+            candidates += [base / venv_name / "Scripts" / "python.exe", base / venv_name / "bin" / "python"]
+    return candidates
 
 
 def launch_command(dossier, port):
-    """La commande qui démarre ComfyUI avec SON Python (celui de la version portable ou de son environnement virtuel), sans ouvrir de navigateur. [] si on ne trouve pas ce Python."""
+    """Return the command that starts ComfyUI with ITS Python (the portable build's or its virtual environment's).
+
+    No browser is opened. [] if that Python is not found.
+    """
     for py in candidate_pythons(dossier):
         if py.is_file():
-            commande = [str(py), "-s", "main.py", "--port", str(port), "--disable-auto-launch"]
+            command = [str(py), "-s", "main.py", "--port", str(port), "--disable-auto-launch"]
             if "python_embeded" in str(py):
-                commande.append("--windows-standalone-build")
-            return commande
+                command.append("--windows-standalone-build")
+            return command
     return []
