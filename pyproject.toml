@@ -55,38 +55,6 @@ ignore = [
     "PERF203", # try/except in a loop is the clearest form for best-effort steps
     "SIM105",  # an explicit try/except/pass with a comment says why the error is ignored
     "RUF100",  # a `noqa` on the first line of a multi-line import covers its names; never strip it automatically
-    # Debt of the 1.1 clean-up: each code leaves this list once its findings are fixed. Never add to it.
-    "B007",
-    "B017",
-    "B023",
-    "B904",
-    "B905",
-    "C401",
-    "C402",
-    "C405",
-    "C408",
-    "C416",
-    "E402",
-    "E731",
-    "E741",
-    "PERF102",
-    "PERF401",
-    "PERF403",
-    "PIE810",
-    "RET503",
-    "RET504",
-    "RUF005",
-    "RUF007",
-    "RUF012",
-    "RUF015",
-    "RUF059",
-    "SIM102",
-    "SIM108",
-    "SIM109",
-    "SIM112",
-    "SIM115",
-    "SIM117",
-    "UP028",
 ]
 # Never remove an import automatically: `core` re-exports names that other modules read as `_m.NAME`.
 unfixable = ["F401"]
