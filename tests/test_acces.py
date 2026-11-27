@@ -364,7 +364,7 @@ class Planification(Base):
         from lutin import notifications
 
         notifications.path_of().unlink(missing_ok=True)
-        statut, r = requete(
+        statut, _r = requete(
             "POST",
             "/api/v1/notification-channels",
             corps={"name": "Tel", "type": "gotify", "params": {"url": "http://h:8080", "jeton": "SECRET1"}},
@@ -394,7 +394,7 @@ class Planification(Base):
 
     def test_gestion_reservee_a_cette_machine(self):
         A.SECURITY = S.Security(niveau=S.RESEAU, port=8777)
-        statut, r = requete(
+        statut, _r = requete(
             "POST",
             "/api/v1/scheduled-tasks",
             en_tetes=dict(self.session(), **{"X-Forwarded-For": "192.168.1.20"}),
@@ -619,7 +619,7 @@ class Restauration(Base):
         with zipfile.ZipFile(mauvaise, "w") as z:
             z.writestr("manifeste.json", "{}")
             z.writestr("../evil.txt", "x")
-        statut, r = requete(
+        statut, _r = requete(
             "POST", "/api/v1/backup/restore", {"Content-Type": "application/zip"}, brut=mauvaise.getvalue()
         )
         self.assertEqual(statut, 400)
@@ -645,7 +645,7 @@ class Restauration(Base):
             requete("POST", "/api/v1/backup/restore", {"X-Token": A.TOKEN}, brut=b"x")[0], 401, "pas de session"
         )
         session = self.session()
-        statut, r = requete(
+        statut, _r = requete(
             "POST", "/api/v1/backup/restore", dict(session, **{"X-Forwarded-For": "192.168.1.50"}), brut=self.archive()
         )
         self.assertEqual(statut, 403, "un appareil appairé ne restaure pas")

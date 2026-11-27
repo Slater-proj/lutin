@@ -214,7 +214,7 @@ class CalibrationAndAdvice(unittest.TestCase):
             mock.patch.object(calibration, "apply", lambda: calls.append("apply")),
             mock.patch.object(calibration, "cancel", lambda: calls.append("cancel")),
         ):
-            status, answer = V.call("GET", "/api/v1/calibration", V.DEVICE)
+            _status, answer = V.call("GET", "/api/v1/calibration", V.DEVICE)
             self.assertEqual(
                 (answer["advised_threads"], answer["results"][1]), (8, {"threads": 8, "tokens_per_s": 12.0})
             )
@@ -234,11 +234,11 @@ class CalibrationAndAdvice(unittest.TestCase):
             mock.patch.object(low_end_mode, "advice", lambda profile, settings: advice),
             mock.patch.object(A, "save_settings", lambda changes: saved.append(changes)),
         ):
-            status, answer = V.call("GET", "/api/v1/machine/advice", V.DEVICE)
+            _status, answer = V.call("GET", "/api/v1/machine/advice", V.DEVICE)
             self.assertEqual(
                 [(a["setting"], a["advised"]) for a in answer["advice"]], [("num_ctx", 8192), ("thinking", False)]
             )
-            status, answer = V.call("POST", "/api/v1/machine/advice/apply", V.OWNER, {})
+            _status, answer = V.call("POST", "/api/v1/machine/advice/apply", V.OWNER, {})
             self.assertEqual(answer["applied"], {"num_ctx": 8192, "thinking": False})
             self.assertEqual(V.call("POST", "/api/v1/machine/advice/dismiss", V.OWNER, {})[1], {"dismissed": True})
         self.assertEqual(saved, [{"num_ctx": 8192, "reflexion": False}, {"conseil_machine": False}])

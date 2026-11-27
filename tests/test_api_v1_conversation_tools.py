@@ -89,7 +89,7 @@ class ConversationTools(unittest.TestCase):
             mock.patch.object(produced_files, "open_folder_conversation", lambda i, p: opened.append(p)),
         ):
             self.assertEqual(V.call("GET", self.base + "/folders", V.DEVICE)[0], 403)
-            status, answer = V.call("GET", self.base + "/folders", V.OWNER)
+            _status, answer = V.call("GET", self.base + "/folders", V.OWNER)
             self.assertEqual(answer, {"folders": [{"path": "C:/work", "role": "work"}], "can_open": True})
             self.assertEqual(V.call("POST", self.base + "/folders/open", V.OWNER, {"path": "C:/work"})[0], 200)
         self.assertEqual(opened, ["C:/work"])
@@ -156,7 +156,7 @@ class ConversationTools(unittest.TestCase):
             }
         ]
         with mock.patch.object(A, "read_log", lambda n: entries):
-            status, answer = V.call("GET", "/api/v1/actions-log?n=5", V.DEVICE)
+            _status, answer = V.call("GET", "/api/v1/actions-log?n=5", V.DEVICE)
         self.assertEqual(
             answer["entries"],
             [

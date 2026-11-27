@@ -142,7 +142,7 @@ def plan(module, mapping, sweep=False):
     own_path = PACKAGE / (module + ".py")
     if not own_path.is_file():
         sys.exit("no such module: " + module)
-    own_text, own_tree = parse(own_path)
+    _own_text, own_tree = parse(own_path)
     defined = set(top_level_names(own_tree))
     for old, new in mapping.items():
         if sweep:
@@ -170,7 +170,7 @@ def plan(module, mapping, sweep=False):
                 + ", ".join(f"{n} (line {l})" for n, l in clash)
             )
     changes, checks = {}, []
-    files = [(path,) + parse(path) for path in python_files()]
+    files = [(path, *parse(path)) for path in python_files()]
     targets = [(module, dict(mapping))]
     chains = {module: chain_names(module, files)}
     # A module that imports the name BY NAME and does not rename it re-exports it (`core` does for many modules): `core.old` is then a use of the name too.
@@ -375,7 +375,7 @@ def main(argv):
         for other in python_files():
             if other == path:
                 continue
-            body, other_tree = parse(other)
+            _body, other_tree = parse(other)
             aliases, imported = uses_of(module, other_tree, False)
             if aliases or imported:
                 users.append(other.relative_to(ROOT).as_posix())

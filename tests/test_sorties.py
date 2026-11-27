@@ -123,7 +123,7 @@ class RechercheEtJournal(unittest.TestCase):
             return [{"titre": "T", "url": "https://exemple.org/a", "extrait": "e", "date": ""}]
 
         with mock.patch.object(web, "engines_of_search", lambda: [("tavily", faux)]):
-            trouves, raisons = web.search_results("aide pour jean@example.com sur le kWh", 5)
+            trouves, _raisons = web.search_results("aide pour jean@example.com sur le kWh", 5)
         self.assertEqual(recues, ["aide pour sur le kWh"])
         self.assertTrue(trouves)
         e = outbound.read()[0]

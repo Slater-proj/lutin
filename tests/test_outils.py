@@ -110,8 +110,8 @@ class ProchaineVersion(unittest.TestCase):
                         "user.email=t@t",
                         "-c",
                         "commit.gpgsign=false",
-                    ]
-                    + list(a),
+                        *list(a),
+                    ],
                     cwd=d,
                     capture_output=True,
                     text=True,
@@ -120,8 +120,11 @@ class ProchaineVersion(unittest.TestCase):
 
             def version(*extra):
                 r = subprocess.run(
-                    [sys.executable, str(Path(__file__).resolve().parent.parent / "tools" / "prochaine_version.py")]
-                    + list(extra),
+                    [
+                        sys.executable,
+                        str(Path(__file__).resolve().parent.parent / "tools" / "prochaine_version.py"),
+                        *list(extra),
+                    ],
                     cwd=d,
                     capture_output=True,
                     text=True,

@@ -72,7 +72,7 @@ class Ed25519(unittest.TestCase):
             self.assertTrue(ed25519.check(publique, message, signature))
 
     def test_refus_de_tout_ce_qui_est_modifie_ou_mal_forme(self):
-        graine, publique, message, signature = (bytes.fromhex(x) for x in VECTEURS[1])
+        _graine, publique, message, signature = (bytes.fromhex(x) for x in VECTEURS[1])
         self.assertFalse(ed25519.check(publique, message + b"x", signature))
         self.assertFalse(ed25519.check(publique, message, signature[:-1] + bytes([signature[-1] ^ 1])))
         self.assertFalse(ed25519.check(bytes.fromhex(VECTEURS[0][1]), message, signature))  # mauvaise clé
@@ -83,7 +83,7 @@ class Ed25519(unittest.TestCase):
 
     def test_signature_non_canonique_refusee(self):
         """s >= L : une signature « malléable » est refusée."""
-        graine, publique, message, signature = (bytes.fromhex(x) for x in VECTEURS[0])
+        _graine, publique, message, signature = (bytes.fromhex(x) for x in VECTEURS[0])
         s = int.from_bytes(signature[32:], "little") + ed25519.L
         if s < 2**256:
             self.assertFalse(ed25519.check(publique, message, signature[:32] + s.to_bytes(32, "little")))

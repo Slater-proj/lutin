@@ -251,7 +251,7 @@ class Ollama(InUse):
             mock.patch.object(model_fit, "judge", lambda *a, **k: GOOD),
             mock.patch.object(model_compat, "roles_for", lambda *a: roles),
         ):
-            status, answer = get("/engines/ollama/models/recommended")
+            _status, answer = get("/engines/ollama/models/recommended")
         self.assertEqual([m["id"] for m in answer["models"]], ["qwen3:14b", "qwen3:4b"])
         self.assertEqual(answer["models"][0]["fit"], {"level": "good", "text": "Fits."})
 
@@ -441,7 +441,7 @@ class Managed(InUse):
     def test_a_download_goes_to_the_server_after_its_confirmation(self):
         started = []
         with mock.patch.object(managed_models, "download", lambda *args: started.append(args)):
-            status, answer = V.call(
+            status, _answer = V.call(
                 "POST",
                 "/api/v1/engines/exllamav3/models/downloads",
                 V.OWNER,

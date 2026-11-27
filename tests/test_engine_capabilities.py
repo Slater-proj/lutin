@@ -184,7 +184,7 @@ class Loop(unittest.TestCase):
             mock.patch.object(agent, "current_engine", lambda r=None: engine),
             mock.patch.object(_core, "AUTO_START", True),
         ):
-            done, fallback, text, thought, calls = agent._call_model(
+            done, fallback, text, _thought, calls = agent._call_model(
                 {"id": "c-loop", "messages": []},
                 r,
                 events.append,

@@ -146,7 +146,7 @@ class Catalogue(unittest.TestCase):
         original = mcp_catalog.build
 
         def construire(e, saisie, chercher=None):
-            commande, url, entetes = original(e, saisie, chercher)
+            _commande, url, entetes = original(e, saisie, chercher)
             return [sys.executable, "-m", "lutin.mcp_demo"], url, entetes
 
         mcp_catalog.build = construire

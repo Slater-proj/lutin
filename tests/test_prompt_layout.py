@@ -150,9 +150,11 @@ class Tail(unittest.TestCase):
 
     def test_the_private_keys_never_reach_the_engine(self):
         marked = prompt_layout.attach_tail(
-            [{"role": "system", "content": "s"}]
-            + prompt_layout.turn_block("", "", "# RAPPELS C")
-            + [{"role": "user", "content": "question"}],
+            [
+                {"role": "system", "content": "s"},
+                *prompt_layout.turn_block("", "", "# RAPPELS C"),
+                {"role": "user", "content": "question"},
+            ],
             TASKS,
         )
         for message in agent.adjust_context(marked, 24576, 1.0, []):
@@ -169,7 +171,7 @@ class Tail(unittest.TestCase):
         ]
         block = prompt_layout.turn_block("", "", "# RAPPELS C")
         sent = agent.adjust_context(
-            [{"role": "system", "content": "s"}] + old + block + [{"role": "user", "content": "la question"}],
+            [{"role": "system", "content": "s"}, *old, *block, {"role": "user", "content": "la question"}],
             4096,
             1.0,
             [],

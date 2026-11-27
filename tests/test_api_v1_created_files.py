@@ -45,7 +45,7 @@ class CreatedFiles(unittest.TestCase):
             mock.patch.object(produced_files, "open_folder", lambda identifier: opened.append(identifier)),
         ):
             self.assertEqual(V.call("GET", "/api/v1/created-files", V.DEVICE)[0], 403, "paths of this machine")
-            status, answer = V.call("GET", "/api/v1/created-files", V.OWNER)
+            _status, answer = V.call("GET", "/api/v1/created-files", V.OWNER)
             self.assertEqual(
                 (answer["total_bytes"], answer["files"][0]["kind"], answer["files"][0]["size_bytes"]),
                 (2048, "image", 2048),

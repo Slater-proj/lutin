@@ -145,7 +145,7 @@ class Cards(Files):
         return {card["id"]: card for card in answer["engines"]}
 
     def test_one_card_per_program_in_order(self):
-        status, answer = V.call("GET", "/api/v1/engines", V.OWNER)
+        _status, answer = V.call("GET", "/api/v1/engines", V.OWNER)
         self.assertEqual([card["id"] for card in answer["engines"]], CARDS)
         names = {card["id"]: card["name"] for card in answer["engines"]}
         self.assertEqual(

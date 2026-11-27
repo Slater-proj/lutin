@@ -67,7 +67,7 @@ class SauvegardeAvant(Base):
         with mock.patch.object(
             cli.update.updates, "latest_release", lambda depot: ("0.23.0", "https://exemple/lutin.whl")
         ):
-            (code, avant, apres), faux = self.lancer(faux=Faux(version_apres="0.23.0"))
+            (code, _avant, apres), _faux = self.lancer(faux=Faux(version_apres="0.23.0"))
         self.assertEqual((code, apres), (0, "0.23.0"))
         zips = list((self.dossiers["cache"] / "avant-mise-a-jour").glob("lutin-*.zip"))
         self.assertEqual(len(zips), 1)
@@ -92,7 +92,7 @@ class SauvegardeAvant(Base):
                 cli.update.updates, "latest_release", lambda depot: ("0.23.0", "https://exemple/lutin.whl")
             ),
         ):
-            (code, avant, apres), faux = self.lancer(faux=Faux(version_apres="0.23.0"))
+            (code, _avant, _apres), faux = self.lancer(faux=Faux(version_apres="0.23.0"))
         self.assertEqual(code, 0)
         self.assertTrue(any("disque plein" in s for s in self.sorties), "l'utilisateur est prévenu")
         self.assertTrue(any("pip" in c for c in faux.commandes[0]))
@@ -101,7 +101,7 @@ class SauvegardeAvant(Base):
         with mock.patch.object(
             cli.update.updates, "latest_release", lambda depot: ("0.22.0", "https://exemple/lutin.whl")
         ):
-            (code, avant, apres), faux = self.lancer()
+            (code, _avant, apres), faux = self.lancer()
         self.assertEqual((code, apres, faux.commandes), (0, None, []))
         self.assertFalse((self.dossiers["cache"] / "avant-mise-a-jour").exists())
 
@@ -109,7 +109,7 @@ class SauvegardeAvant(Base):
         with mock.patch.object(
             cli.update.updates, "latest_release", lambda depot: ("0.23.0", "https://exemple/lutin.whl")
         ):
-            (code, avant, apres), faux = self.lancer(faux=Faux(pip=1))
+            (code, _avant, apres), _faux = self.lancer(faux=Faux(pip=1))
         self.assertEqual((code, apres), (1, None))
         self.assertTrue(any("reste en place" in e for e in self.erreurs))
 

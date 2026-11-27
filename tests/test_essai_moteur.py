@@ -40,7 +40,7 @@ class Essai(unittest.TestCase):
         engines.CONTEXT.update(self.ancien)
 
     def lancer(self, commande, **kw):
-        return VRAI_POPEN([sys.executable, FAUX] + commande[1:], **kw)
+        return VRAI_POPEN([sys.executable, FAUX, *commande[1:]], **kw)
 
     def modele(self, nom="un"):
         d = self.m.dossier_modeles()

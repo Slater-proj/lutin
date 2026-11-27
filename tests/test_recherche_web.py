@@ -83,7 +83,7 @@ class Relais(unittest.TestCase):
     def test_duckduckgo_limite_bing_prend_le_relais_puis_duckduckgo_est_laisse_tranquille(self):
         res = [{"titre": "T", "url": "https://exemple.org/", "extrait": "E"}]
         self.moteurs(duckduckgo=lambda q: [], bing=lambda q: res)
-        r, raisons = web.search_results("une requête", 5, maintenant=lambda: 1000)
+        r, _raisons = web.search_results("une requête", 5, maintenant=lambda: 1000)
         self.assertEqual(
             ([{k: x[k] for k in ("titre", "url", "extrait")} for x in r], self.appels), (res, ["duckduckgo", "bing"])
         )

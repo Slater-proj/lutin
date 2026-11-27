@@ -104,7 +104,7 @@ class Connectors(unittest.TestCase):
                 "invalid_request",
                 body,
             )
-        status, answer = call(
+        status, _answer = call(
             "PATCH", "/api/v1/mcp-connectors/" + connector["id"], {"tool": "unknown", "allowed": True}
         )
         self.assertEqual(status, 400, "a tool that was never listed cannot be allowed: refresh first")
@@ -166,7 +166,7 @@ class Catalog(unittest.TestCase):
         mcp_catalog.load = lambda: [entry]
         mcp_catalog.program = lambda execution, chercher=None: sys.executable
         mcp_catalog.build = lambda e, saisie, chercher=None: (
-            ([sys.executable, "-m", "lutin.mcp_demo"],) + original_build(e, saisie, chercher)[1:]
+            ([sys.executable, "-m", "lutin.mcp_demo"], *original_build(e, saisie, chercher)[1:])
         )
         old_path = os.environ.get("PYTHONPATH")
         os.environ["PYTHONPATH"] = SRC + (os.pathsep + old_path if old_path else "")

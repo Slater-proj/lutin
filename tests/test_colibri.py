@@ -204,7 +204,7 @@ class Demarrage(Base):
             dormir=lambda s: None,
         )
         self.assertEqual(port, 8001)
-        cmd, kw = lances[0]
+        cmd, _kw = lances[0]
         self.assertIn("--port", cmd)
         self.assertEqual(cmd[cmd.index("--host") + 1], "127.0.0.1")
 

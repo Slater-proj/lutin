@@ -1169,7 +1169,7 @@ class Assistant(unittest.TestCase):
                     "commandes auto cochées pour cette conversation, niveau " + niveau,
                 )
                 self.assertTrue(cible.exists())
-            ev, ident = lancer(security.PROXY, None)
+            ev, _ident = lancer(security.PROXY, None)
             self.assertTrue(any(e["type"] == "approbation" for e in ev), "décoché par défaut : l'accord est demandé")
             # chaque conversation a les siennes
             a, b = A.conv_new(), A.conv_new()
@@ -1485,7 +1485,7 @@ class Assistant(unittest.TestCase):
         """Régression : en lisant beaucoup de fichiers, Ollama perdait la question (« no query found in message ») et tout était perdu."""
         A.save_settings({"num_ctx": 12288})
         lectures = [[appel_outil("lire", chemin="docs/gros.md", debut=1 + 150 * i)] for i in range(8)]
-        ev = chat("Analyse-moi le projet", reponses=lectures + [[{"content": "Voici l'analyse complète."}]])
+        ev = chat("Analyse-moi le projet", reponses=[*lectures, [{"content": "Voici l'analyse complète."}]])
         self.assertEqual(texte_de(ev), "Voici l'analyse complète.")
         self.assertFalse([e for e in ev if e["type"] == "erreur"])
         for corps in RECUES:
@@ -3278,7 +3278,7 @@ class Assistant(unittest.TestCase):
             ["config", "user.name", "Test"],
             ["config", "commit.gpgsign", "false"],
         ):
-            subprocess.run(["git", "-C", str(depot)] + args, check=True, capture_output=True)
+            subprocess.run(["git", "-C", str(depot), *args], check=True, capture_output=True)
         ancienne_racine = A.ROOT
         A.ROOT = depot.resolve()
         try:
@@ -4669,7 +4669,7 @@ class Assistant(unittest.TestCase):
         self.assertFalse(
             any(
                 "mot mot mot" in (m.get("content") or "") and m.get("content") == enorme["content"]
-                for m in A.adjust_context([msgs[0], enorme] + msgs[2:], 4096, 1.0, [])
+                for m in A.adjust_context([msgs[0], enorme, *msgs[2:]], 4096, 1.0, [])
             )
         )
         # le retrait du début garde les messages épinglés
@@ -4699,22 +4699,21 @@ class Assistant(unittest.TestCase):
         bavardage = [
             {"role": "assistant" if i % 2 else "user", "content": "bavardage %d " % i + "mot " * 400} for i in range(12)
         ]
-        msgs = (
-            [
-                {"role": "system", "content": "s"},
-                {"role": "user", "content": "Objectif : réécrire le module de facturation en gardant l'API."},
-            ]
-            + bavardage
-            + [{"role": "user", "content": "On continue ?"}]
-        )
+        msgs = [
+            {"role": "system", "content": "s"},
+            {"role": "user", "content": "Objectif : réécrire le module de facturation en gardant l'API."},
+            *bavardage,
+            {"role": "user", "content": "On continue ?"},
+        ]
         reduit = A.adjust_context(msgs, 4096, 1.0, [])
         self.assertLess(len(reduit), len(msgs), "d'anciens échanges sont retirés")
         self.assertEqual(reduit[1]["content"], msgs[1]["content"], "la demande de départ est restée, mot pour mot")
-        long = (
-            [{"role": "system", "content": "s"}, {"role": "user", "content": "Objectif : " + "détail " * 3000}]
-            + bavardage
-            + [{"role": "user", "content": "On continue ?"}]
-        )
+        long = [
+            {"role": "system", "content": "s"},
+            {"role": "user", "content": "Objectif : " + "détail " * 3000},
+            *bavardage,
+            {"role": "user", "content": "On continue ?"},
+        ]
         reduit = A.adjust_context(long, 4096, 1.0, [])
         self.assertTrue(
             reduit[1]["content"].startswith("Objectif : ")
@@ -4769,12 +4768,12 @@ class Assistant(unittest.TestCase):
         longs = [
             dict(m, content=m["content"] + "mot " * 600) for m in echanges
         ]  # 1 200 jetons chacun : deux tiennent dans la part de la requête, pas trois
-        msgs = (
-            [{"role": "system", "content": "s"}]
-            + AG.start_block({"resume": "R.", "depart": "Objectif : le guide."})
-            + longs
-            + [{"role": "user", "content": "Où en est-on ?"}]
-        )
+        msgs = [
+            {"role": "system", "content": "s"},
+            *AG.start_block({"resume": "R.", "depart": "Objectif : le guide."}),
+            *longs,
+            {"role": "user", "content": "Où en est-on ?"},
+        ]
         reduit = A.adjust_context(msgs, 4096, 1.0, [])
         self.assertIn("échange 3", " ".join(m["content"] for m in reduit), "le dernier échange reste")
         self.assertNotIn(
@@ -4788,14 +4787,14 @@ class Assistant(unittest.TestCase):
             "role": "system",
             "content": "s" * 4500,
         }  # 1 500 jetons : il ne reste rien de la part de la requête (2 785)
-        reduit = A.adjust_context([systeme] + echanges + [{"role": "user", "content": "Et alors ?"}], 4096, 1.0, outils)
+        reduit = A.adjust_context([systeme, *echanges, {"role": "user", "content": "Et alors ?"}], 4096, 1.0, outils)
         self.assertIn("échange 3", " ".join(m["content"] for m in reduit[1:]), "le plancher garde le dernier échange")
         self.assertLessEqual(
             A.estimate(reduit) + 1000, int(4096 * AG.MAX_SHARE), "la requête laisse de la place à la réponse"
         )
         self.assertLess(
             A.estimate(
-                A.adjust_context([systeme] + echanges + [{"role": "user", "content": "Et alors ?"}], 4096, 0.49, outils)
+                A.adjust_context([systeme, *echanges, {"role": "user", "content": "Et alors ?"}], 4096, 0.49, outils)
             ),
             A.estimate(reduit),
             "une nouvelle tentative raccourcit encore",
@@ -5762,7 +5761,7 @@ class Assistant(unittest.TestCase):
         shutil.rmtree(maison, ignore_errors=True)
 
     def test_chaque_conversation_garde_son_dossier_de_travail(self):
-        with self.deux_dossiers_de_travail() as (wa, wb, cfg):
+        with self.deux_dossiers_de_travail() as (wa, wb, _cfg):
             ev = chat(
                 "Écris dans A", reponses=[[appel_outil("ecrire", chemin="a.txt", contenu="A\n")], [{"content": "ok"}]]
             )
@@ -5788,7 +5787,7 @@ class Assistant(unittest.TestCase):
             self.assertEqual(str(A.ROOT), str(wa.resolve()))
 
     def test_une_seule_racine_a_la_fois(self):
-        with self.deux_dossiers_de_travail() as (wa, wb, cfg):
+        with self.deux_dossiers_de_travail() as (wa, _wb, _cfg):
             A.TURNS_ROOT["autre-conversation"] = str(wa.resolve())
             c = appel("POST", "/conversations", {}, attendu=201)["id"]
             refus = appel("POST", "/conversations/%s/turns" % c, {"message": "x", "workspace": "b"}, attendu=409)
@@ -5800,7 +5799,7 @@ class Assistant(unittest.TestCase):
             self.assertEqual(appel("POST", "/projects/b/select", {})["current"], "b")
 
     def test_api_des_dossiers_de_travail(self):
-        with self.deux_dossiers_de_travail() as (wa, wb, cfg):
+        with self.deux_dossiers_de_travail() as (_wa, _wb, cfg):
             d = appel("GET", "/projects")
             self.assertEqual([t["id"] for t in d["projects"]], ["principal", "b"])
             nouveau = TEMP / "wc"
@@ -6189,7 +6188,7 @@ class Assistant(unittest.TestCase):
                 "Lis la note et l'image, regarde docs, puis réponds",
                 pieces=[{"id": note, "nom": "note.txt"}],
                 images=[image],
-                reponses=outils + [[{"content": "4417."}]],
+                reponses=[*outils, [{"content": "4417."}]],
             )
             derniere = RECUES[-1]["messages"]
             self.assertGreater(

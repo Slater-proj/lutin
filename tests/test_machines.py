@@ -578,24 +578,24 @@ class Relais(Base):
         )
 
     def test_sans_le_droit_rien_ne_passe(self):
-        m, conv = self.preparer(piloter=False)
+        _m, conv = self.preparer(piloter=False)
         statut, _ = self.relais("GET", "/api/conversation?id=" + conv["id"])
         self.assertEqual(statut, 403)
         self.assertFalse(machines.node_view()["piloter"])
 
     def test_sans_jeton_ou_avec_un_mauvais_jeton_c_est_refuse(self):
-        m, conv = self.preparer()
+        _m, conv = self.preparer()
         self.assertEqual(self.relais("GET", "/api/conversation?id=" + conv["id"], jeton="")[0], 401)
         self.assertEqual(self.relais("GET", "/api/conversation?id=" + conv["id"], jeton="x" * 40)[0], 401)
 
     def test_la_conversation_se_lit_sans_cookie_ni_jeton_de_page(self):
-        m, conv = self.preparer()
+        _m, conv = self.preparer()
         statut, corps = self.relais("GET", "/api/conversation?id=" + conv["id"])
         self.assertEqual(statut, 200)
         self.assertEqual(json.loads(corps)["messages"][1]["content"], "salut")
 
     def test_seule_une_liste_blanche_est_joignable_et_rien_ne_configure_l_hote(self):
-        m, conv = self.preparer()
+        _m, _conv = self.preparer()
         for chemin in (
             "/api/reglages",
             "/api/acces",
@@ -610,7 +610,7 @@ class Relais(Base):
             self.assertEqual(self.relais("GET", chemin)[0], 404, chemin)
 
     def test_le_tour_relaye_garde_les_reglages_de_l_hote(self):
-        m, conv = self.preparer()
+        _m, conv = self.preparer()
         recus = {}
 
         def faux_tour(c, texte, emit, r, stop, depuis, **kw):
@@ -691,7 +691,7 @@ class Relais(Base):
         )
 
     def test_les_conversations_proposees_exigent_le_droit_de_l_hote(self):
-        m, conv = self.preparer(piloter=False)
+        _m, conv = self.preparer(piloter=False)
         with self.assertRaises(PermissionError):
             machines.node_share("conversations", {})
         machines.node_allow_control(True)

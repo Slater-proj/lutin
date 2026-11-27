@@ -233,10 +233,10 @@ class ChatTerminal(unittest.TestCase):
 
     def test_accord_accepte_et_refuse(self):
         evt = [{"type": "approval_request", "id": "a1", "title": "Écrire x", "detail": "d", "diff": "+x"}]
-        t, sortie = terminal(evt, ["o"])
+        t, _sortie = terminal(evt, ["o"])
         t.repondre("fais")
         self.assertIn(("/approvals/a1", {"approved": True}), t.client.envoyes)
-        t, sortie = terminal(evt, [""])
+        t, _sortie = terminal(evt, [""])
         t.repondre("fais")
         self.assertIn(("/approvals/a1", {"approved": False}), t.client.envoyes, "par défaut : refusé")
 
@@ -360,11 +360,11 @@ class Cli(unittest.TestCase):
 
     def test_modeles_installer_et_supprimer_demandent_un_nom(self):
         self.assertEqual(self.lancer("modeles", "installer")[0], 2)
-        code, sortie = self.lancer("modeles", "installer", "qwen3:4b")
+        code, _sortie = self.lancer("modeles", "installer", "qwen3:4b")
         self.assertEqual((code, PULLS), (0, ["qwen3:4b"]))
 
     def test_modele_avance_affiche_son_avertissement(self):
-        code, sortie = self.lancer("modeles", "installer", "huihui_ai/Qwen3.8-abliterated:27b")
+        _code, sortie = self.lancer("modeles", "installer", "huihui_ai/Qwen3.8-abliterated:27b")
         self.assertIn("⚠", sortie)
 
     def test_chat_sans_serveur_explique_quoi_faire(self):
@@ -453,7 +453,7 @@ class DejaInstalle(unittest.TestCase):
 
     def test_une_option_de_changement_reconfigure(self):
         INSTALLES["qwen3:8b"] = "d"
-        e, sortie = es(oui=True)
+        e, _sortie = es(oui=True)
         cfg = self.lancer(
             e, niveau="reseau", sans_modeles=True, sans_ollama=True, travail=str(Path(self.t.name) / "autre")
         )
@@ -466,7 +466,7 @@ class DejaInstalle(unittest.TestCase):
 
         choix = model_selection.choose(profil, model_catalog.load())
         INSTALLES[choix["polyvalent"].id] = "d"
-        e, sortie = es(oui=True)
+        e, _sortie = es(oui=True)
         cfg = self.lancer(e, reconfigurer=True, travail=str(Path(self.t.name) / "w"))
         self.assertEqual(PULLS, [], "le modèle conseillé est déjà installé")
         self.assertEqual(cfg["modeles"]["choisis"]["polyvalent"], choix["polyvalent"].id)

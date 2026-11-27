@@ -124,8 +124,9 @@ def check():
                 pass
         etapes.append({"appel": "reception", "ok": True, "message": _t("boîte « {} » lisible").format(v["dossier"])})
     except Exception as e:  # noqa: BLE001
-        return etapes + [
-            {"appel": "reception", "ok": False, "message": addons.mask(_t("Réception impossible : {}").format(e), v)}
+        return [
+            *etapes,
+            {"appel": "reception", "ok": False, "message": addons.mask(_t("Réception impossible : {}").format(e), v)},
         ]
     try:
         smtp = connection_smtp(v)
@@ -198,7 +199,7 @@ def handle(msg, v, regles_liste):
         "extrait": message["texte"][:500],
         "texte": reponse,
         "message_id": identifiant,
-        "references": " ".join(str(msg.get("References", "")).split() + [identifiant])[-900:],
+        "references": " ".join([*str(msg.get("References", "")).split(), identifiant])[-900:],
         "date": int(time.time()),
     }
     if regle["action"] == "auto":

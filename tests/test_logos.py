@@ -50,7 +50,7 @@ class LogoVectoriel(unittest.TestCase):
 
     def test_cadre_serre_autour_du_personnage(self):
         svg = (WEB / "logo.svg").read_text(encoding="utf-8")
-        x, y, largeur, hauteur = (float(n) for n in re.search(r'viewBox="([^"]+)"', svg).group(1).split())
+        x, _y, largeur, hauteur = (float(n) for n in re.search(r'viewBox="([^"]+)"', svg).group(1).split())
         self.assertLessEqual(largeur, 105, "le cadre est serré : le logo occupe toute la place de l'onglet")
         self.assertLessEqual(abs(largeur - hauteur), 5, "à peu près carré")
         self.assertGreater(x, 10)

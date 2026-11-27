@@ -12,7 +12,7 @@ def relire(m):
     """Lit le code : format, démasquage, zigzag, désentrelacement, contrôle de la correction d'erreur, puis le texte."""
     n = len(m)
     version = (n - 17) // 4
-    base, reserve = qr._functions(version)
+    _base, reserve = qr._functions(version)
     bits_format = sum(m[8][n - 1 - i] << i for i in range(8)) | sum(m[n - 15 + i][8] << i for i in range(8, 15))
     masque = None
     for k in range(8):

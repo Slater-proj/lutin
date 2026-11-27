@@ -362,14 +362,14 @@ class Searxng(Base):
         appels = []
         vrai = web.engines_of_search
         web.engines_of_search = lambda: (
-            web_search.configured_providers()
-            + [
+            [
+                *web_search.configured_providers(),
                 (
                     "secours",
                     lambda q: (
                         appels.append(q) or [{"titre": "S", "url": "https://secours.exemple.org/", "extrait": ""}]
                     ),
-                )
+                ),
             ]
         )
         try:
@@ -538,7 +538,7 @@ class Test(Base):
     def test_chaque_moteur_est_interroge_separement(self):
         web_search.save(URL_SX, "cle-brave-123456")
         vrai = web.engines_of_search
-        web.engines_of_search = lambda: web_search.configured_providers() + [("muet", lambda q: [])]
+        web.engines_of_search = lambda: [*web_search.configured_providers(), ("muet", lambda q: [])]
         try:
             res = web.check_engines("x")
             etat = web.state_engines()
@@ -623,7 +623,7 @@ class Api(Base):
             False
         )  # un appareil appairé ne configure pas Lutin
         try:
-            statut, v = self.appel(
+            statut, _v = self.appel(
                 "PATCH", "/api/v1/web-search", {"searxng": URL_SX, "keys": {"brave": "cle-brave-123456"}}
             )
             self.assertEqual(statut, 403)

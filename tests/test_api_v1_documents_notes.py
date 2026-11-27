@@ -56,9 +56,9 @@ class Documents(unittest.TestCase):
             mock.patch.object(recall, "documents_state", lambda: seen),
             mock.patch.object(recall, "search_documents", lambda words: found),
         ):
-            status, answer = V.call("GET", "/api/v1/documents", V.DEVICE)
+            _status, answer = V.call("GET", "/api/v1/documents", V.DEVICE)
             self.assertEqual((answer["files"], answer["max"]), ([{"name": "contrat.pdf", "passages": 12}], 200))
-            status, answer = V.call("GET", "/api/v1/documents/search?q=" + urllib.parse.quote("taux de TVA"), V.DEVICE)
+            _status, answer = V.call("GET", "/api/v1/documents/search?q=" + urllib.parse.quote("taux de TVA"), V.DEVICE)
             self.assertEqual(answer["passages"][0]["title"], "contrat.pdf")
             self.assertEqual(V.call("GET", "/api/v1/documents/search?q=a", V.DEVICE)[0], 400)
 
@@ -76,7 +76,7 @@ class SearchByMeaning(unittest.TestCase):
             mock.patch.object(embeddings, "state", lambda: state),
             mock.patch.object(embeddings, "start_installation", lambda: started.append(1)),
         ):
-            status, answer = V.call("GET", "/api/v1/search-by-meaning", V.DEVICE)
+            _status, answer = V.call("GET", "/api/v1/search-by-meaning", V.DEVICE)
             self.assertEqual(
                 (answer["model"], answer["installed"], answer["installation"]["state"]),
                 ("nomic-embed-text", False, "idle"),

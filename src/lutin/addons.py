@@ -286,8 +286,9 @@ def describe(ident):
             if dyn is not None:
                 actuel = valeurs.get(r["cle"], "")
                 if actuel and actuel not in [c[0] for c in dyn]:
-                    dyn = dyn + [
-                        [actuel, actuel + _t(" (introuvable)")]
+                    dyn = [
+                        *dyn,
+                        [actuel, actuel + _t(" (introuvable)")],
                     ]  # la valeur enregistrée reste visible plutôt que de disparaître
                 champ["choix"] = dyn
         if r.get("secret"):

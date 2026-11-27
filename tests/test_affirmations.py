@@ -24,7 +24,7 @@ DEMANDE = [{"role": "user", "content": "fais-le"}]
 
 
 def appel(nom):
-    return DEMANDE + [{"role": "tool", "tool_name": nom, "content": "ok"}]
+    return [*DEMANDE, {"role": "tool", "tool_name": nom, "content": "ok"}]
 
 
 class Affirmations(unittest.TestCase):
@@ -49,7 +49,7 @@ class Affirmations(unittest.TestCase):
         self.assertEqual(claims_without_acting("J'ai mémorisé cela.", appel("memoriser"), TOUS), "")
 
     def test_un_outil_d_une_demande_precedente_ne_compte_pas(self):
-        histoire = appel("ecrire") + [{"role": "assistant", "content": "ok"}, {"role": "user", "content": "refais"}]
+        histoire = [*appel("ecrire"), {"role": "assistant", "content": "ok"}, {"role": "user", "content": "refais"}]
         self.assertTrue(claims_without_acting("J'ai créé le fichier b.yml.", histoire, TOUS))
 
     def test_pas_de_fausse_alerte(self):

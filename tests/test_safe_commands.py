@@ -138,10 +138,10 @@ class Bypasses(unittest.TestCase):
         script = lambda name: "C:\\tools\\" + name + ".cmd"  # noqa: E731
         self.assertIsNone(plan("git log --format=%H", posix=False, which=script))
         self.assertIsNone(plan("git show HEAD^", posix=False, which=script))
-        self.assertEqual(plan("git status --short", posix=False, which=script).argv, GIT + ("status", "--short"))
+        self.assertEqual(plan("git status --short", posix=False, which=script).argv, (*GIT, "status", "--short"))
         self.assertEqual(
             plan("git log --format=%H", posix=False).argv,
-            GIT + ("log", "--no-ext-diff", "--no-textconv", "--format=%H"),
+            (*GIT, "log", "--no-ext-diff", "--no-textconv", "--format=%H"),
             "a real executable gets its arguments untouched",
         )
 
@@ -157,13 +157,13 @@ class Allowed(unittest.TestCase):
                 self.assertIn("--no-textconv", argv, command)
 
     def test_reads_keep_working_without_a_shell(self):
-        self.assertEqual(plan("git status --short", posix=True).argv, GIT + ("status", "--short"))
+        self.assertEqual(plan("git status --short", posix=True).argv, (*GIT, "status", "--short"))
         self.assertEqual(
             plan("git log -3 --oneline -- docs/notes.md", posix=False).argv,
-            GIT + ("log", "--no-ext-diff", "--no-textconv", "-3", "--oneline", "--", "docs/notes.md"),
+            (*GIT, "log", "--no-ext-diff", "--no-textconv", "-3", "--oneline", "--", "docs/notes.md"),
         )
         self.assertEqual(
-            plan("git diff HEAD~1", posix=True).argv, GIT + ("diff", "--no-ext-diff", "--no-textconv", "HEAD~1")
+            plan("git diff HEAD~1", posix=True).argv, (*GIT, "diff", "--no-ext-diff", "--no-textconv", "HEAD~1")
         )
         self.assertEqual(plan("python -V", posix=True).argv, ("python", "-V"))
         self.assertEqual(plan("ls -la docs", posix=True).argv, ("ls", "-la", "docs"))
@@ -263,7 +263,7 @@ class ThroughTheTool(unittest.TestCase):
         finally:
             tools.process.start_process = real
         self.assertEqual(
-            seen, [(list(GIT) + ["status", "--short"], False, str(A.ROOT))], "a list of arguments and shell=False"
+            seen, [([*list(GIT), "status", "--short"], False, str(A.ROOT))], "a list of arguments and shell=False"
         )
         self.assertEqual(self.asked, [])
 

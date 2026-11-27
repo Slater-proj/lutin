@@ -89,7 +89,7 @@ class ParcoursVierge(unittest.TestCase):
 
     def test_route_inconnue_est_un_404_propre(self):
         for chemin in ("/api/cette-route-n-existe-pas", "/api/v1/cette-route-n-existe-pas"):
-            statut, corps = lire(chemin)
+            statut, _corps = lire(chemin)
             self.assertEqual(statut, 404, chemin)
 
     def test_chemins_hors_dossier_refuses(self):

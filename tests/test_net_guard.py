@@ -172,7 +172,7 @@ class Pinning(unittest.TestCase):
     def test_the_host_the_user_configured_is_reached_and_resolved_once(self):
         patch, calls = fake_dns({"searx.test": ["127.0.0.1"]})
         with patch:
-            final, kind, text = web.web_download("http://searx.test:%d/page" % PORT, hote_autorise="searx.test")
+            _final, kind, text = web.web_download("http://searx.test:%d/page" % PORT, hote_autorise="searx.test")
         self.assertEqual((kind, text), ("text/plain", "INTERNAL-SECRET"))
         self.assertEqual(calls, ["searx.test"])
 

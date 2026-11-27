@@ -99,7 +99,7 @@ class Tasks(unittest.TestCase):
                     break
                 __import__("time").sleep(0.02)
         self.assertEqual(ran, [task["id"]])
-        status, answer = call("POST", "/api/v1/scheduled-tasks/%s/stop" % task["id"], {})
+        status, _answer = call("POST", "/api/v1/scheduled-tasks/%s/stop" % task["id"], {})
         self.assertEqual(status, 400, "it does not work now: refused with the reason")
         with mock.patch.dict(scheduled_tasks.RUNNING, {task["id"]: mock.Mock()}):
             self.assertEqual(

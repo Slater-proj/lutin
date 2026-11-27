@@ -149,7 +149,7 @@ class Fournisseurs(unittest.TestCase):
         self.assertEqual(
             (r[0]["titre"], r[0]["extrait"], r[0]["date"]), ("E1", "extrait exa sur deux lignes", "2026-04-30")
         )
-        chemin, tetes, corps = RECUES[0]
+        _chemin, tetes, corps = RECUES[0]
         self.assertEqual(tetes["x-api-key"], "exa-key-1234567890")
         self.assertIn("startPublishedDate", corps)
         self.assertEqual(corps["contents"]["text"]["maxCharacters"], 600)
@@ -176,7 +176,7 @@ class Fournisseurs(unittest.TestCase):
         web_search.save(tavily_cle="tvly-abcdefghij1234")
         web.SEARCH_CACHE.clear()
         web.BLOCKED.clear()
-        trouves, raisons = web.search_results("lutin assistant local", 5)
+        trouves, _raisons = web.search_results("lutin assistant local", 5)
         self.assertEqual(trouves[0]["source"], "tavily")
         self.assertEqual(trouves[0]["url"], "https://exemple.org/a", "l'adresse est nettoyée de son suivi")
 

@@ -175,8 +175,8 @@ class Fichiers(unittest.TestCase):
     def test_une_piece_jointe_se_retelecharge_sous_son_vrai_nom(self):
         from lutin import attachments
 
-        ident, nom, _ = attachments.save(b"# Notes\nbonjour", "mes notes.md")
-        octets, mime, vrai_nom = produced_files.part_read(ident, "mes notes.md")
+        ident, _nom, _ = attachments.save(b"# Notes\nbonjour", "mes notes.md")
+        octets, _mime, vrai_nom = produced_files.part_read(ident, "mes notes.md")
         self.assertEqual((octets, vrai_nom), (b"# Notes\nbonjour", "mes notes.md"))
         with self.assertRaises(ValueError):
             produced_files.part_read("../../etc/passwd", "x")
@@ -186,7 +186,7 @@ class Fichiers(unittest.TestCase):
         a.parent.mkdir(exist_ok=True)
         a.write_bytes(b"%PDF" + b"x" * 2000)
         b.write_bytes(b"PK" + b"y" * 500)
-        ident, (a_id, b_id) = self.conversation(a, b)
+        ident, (a_id, _b_id) = self.conversation(a, b)
         produced_files.save(
             [dict(produced_files.entry(a), genre="fichier"), dict(produced_files.entry(b), genre="fichier")], ident
         )

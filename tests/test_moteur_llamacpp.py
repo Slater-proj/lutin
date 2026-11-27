@@ -404,7 +404,7 @@ class Modeles(Base):
 
 class Serveur(Base):
     def lancer_faux(self, commande, **kw):
-        return VRAI_POPEN([sys.executable, FAUX] + commande[1:], **kw)
+        return VRAI_POPEN([sys.executable, FAUX, *commande[1:]], **kw)
 
     def test_le_serveur_demarre_a_la_demande_et_redemarre_si_le_modele_change(self):
         d = self.m.dossier_modeles()

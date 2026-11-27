@@ -117,7 +117,7 @@ class FauxOpenAI(BaseHTTPRequestHandler):
             morceaux = [{"choices": [{"delta": {"reasoning_content": "je réfléchis"}}]}] + [
                 {"choices": [{"delta": {"content": mot + " "}}]} for mot in ["réponse", "du", "flux"]
             ]
-        for m in morceaux + [{"choices": [], "usage": {"prompt_tokens": 5, "completion_tokens": 6}}]:
+        for m in [*morceaux, {"choices": [], "usage": {"prompt_tokens": 5, "completion_tokens": 6}}]:
             self.wfile.write(("data: " + json.dumps(m) + "\n\n").encode())
             self.wfile.flush()
         self.wfile.write(b"data: [DONE]\n\n")
@@ -187,7 +187,7 @@ class FauxOllama(BaseHTTPRequestHandler):
                     {"message": {"role": "assistant", "content": mot + " "}, "done": False}
                     for mot in ["réponse", "du", "flux"]
                 ]
-            for ligne in lignes + [{"done": True, "done_reason": "stop", "eval_count": 6, "prompt_eval_count": 5}]:
+            for ligne in [*lignes, {"done": True, "done_reason": "stop", "eval_count": 6, "prompt_eval_count": 5}]:
                 self.wfile.write((json.dumps(ligne) + "\n").encode())
                 self.wfile.flush()
         except OSError:

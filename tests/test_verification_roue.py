@@ -171,7 +171,7 @@ class DansLaMiseAJour(unittest.TestCase):
             ),
             mock.patch.object(cli.update.subprocess, "run", lambda c, **k: appels.append(c)),
         ):
-            code, avant, apres = cli.detailed_update(dire=sorties.append, erreur=erreurs.append)
+            code, _avant, apres = cli.detailed_update(dire=sorties.append, erreur=erreurs.append)
         self.assertEqual((code, apres, appels), (1, None, []), "pip n'est jamais lancé")
         self.assertTrue(any("somme fausse" in e for e in erreurs))
 

@@ -468,7 +468,7 @@ class RappelDuFil(unittest.TestCase):
             for i in range(14)
         ]
         c = self.conv(anciens)
-        c["messages"] = anciens + [{"role": "user", "content": "Rappelle-moi le code du coffre ZEBRE s'il te plaît ?"}]
+        c["messages"] = [*anciens, {"role": "user", "content": "Rappelle-moi le code du coffre ZEBRE s'il te plaît ?"}]
         texte, n = recall.thread_recall(c)
         self.assertEqual(n, 1)
         self.assertIn("4711-ZEBRE", texte)
@@ -479,7 +479,7 @@ class RappelDuFil(unittest.TestCase):
             {"role": "assistant", "content": "ok"},
         ]
         c2 = self.conv(recents)
-        c2["messages"] = recents + [{"role": "user", "content": "Rappelle-moi le code du coffre ZEBRE s'il te plaît ?"}]
+        c2["messages"] = [*recents, {"role": "user", "content": "Rappelle-moi le code du coffre ZEBRE s'il te plaît ?"}]
         self.assertEqual(recall.thread_recall(c2), ("", 0))
 
     def test_un_oui_est_complete_par_la_derniere_reponse_et_l_etape(self):
@@ -497,7 +497,8 @@ class RappelDuFil(unittest.TestCase):
             for i in range(10)
         ]
         c = self.conv(msgs)
-        c["messages"] = msgs + [
+        c["messages"] = [
+            *msgs,
             {"role": "assistant", "content": "On passe au traiteur ?"},
             {"role": "user", "content": "oui"},
         ]
@@ -524,7 +525,7 @@ class RappelDuFil(unittest.TestCase):
             for i in range(20)
         ]
         c = self.conv(msgs)
-        c["messages"] = msgs + [{"role": "user", "content": "Rappelle-moi le code du coffre ZEBRE s'il te plaît ?"}]
+        c["messages"] = [*msgs, {"role": "user", "content": "Rappelle-moi le code du coffre ZEBRE s'il te plaît ?"}]
         self.assertEqual(
             recall.thread_recall(c)[1],
             1,
@@ -569,7 +570,7 @@ class RappelDuFil(unittest.TestCase):
             for i in range(10)
         ]
         c = self.conv(msgs)
-        c["messages"] = msgs + [{"role": "user", "content": "Quel est le code du coffre ZEBRE déjà ?"}]
+        c["messages"] = [*msgs, {"role": "user", "content": "Quel est le code du coffre ZEBRE déjà ?"}]
         texte, n = recall.thread_recall(c, "", 1800, c["messages"][-2:])
         self.assertEqual(n, 2)
         self.assertIn(
@@ -661,7 +662,7 @@ class RappelDuFil(unittest.TestCase):
             {"role": "assistant", "content": "D'accord, quand tu veux."},
         ]
         c = self.conv(msgs)
-        c["messages"] = msgs + [{"role": "user", "content": "Comment s'appelle-t-il exactement déjà ?"}]
+        c["messages"] = [*msgs, {"role": "user", "content": "Comment s'appelle-t-il exactement déjà ?"}]
         texte, n = recall.thread_recall(c)
         self.assertEqual(n, 1)
         self.assertIn("reglages-prod-7.toml", texte)
@@ -686,7 +687,8 @@ class RappelDuFil(unittest.TestCase):
             for i in range(36)
         ]  # la taille d'un fil qui déborde
         c = self.conv(msgs)
-        c["messages"] = msgs + [
+        c["messages"] = [
+            *msgs,
             {"role": "user", "content": "Merci, c'est clair."},
             {"role": "assistant", "content": "Autre chose ?"},
             {"role": "user", "content": "et le jardin ?"},
@@ -699,7 +701,8 @@ class RappelDuFil(unittest.TestCase):
             "content": "Le jardin : tondre la pelouse du jardin chaque samedi, tailler la haie du jardin en mars, arroser le potager du jardin le soir.",
         }
         c = self.conv(msgs)
-        c["messages"] = msgs + [
+        c["messages"] = [
+            *msgs,
             {"role": "user", "content": "Merci, c'est clair."},
             {"role": "assistant", "content": "Autre chose ?"},
             {"role": "user", "content": "et le jardin ?"},
@@ -732,10 +735,10 @@ class RappelDuFil(unittest.TestCase):
             mock.patch.object(_m, "thread_recall", lambda *a, **k: rappels.append(a) or recall.thread_recall(*a, **k)),
             mock.patch.object(_m, "automatic_recalls", lambda *a, **k: rappels.append(a) or ("", [])),
         ):
-            c["messages"] = msgs + [{"role": "user", "content": "Où en est-on ?"}]
+            c["messages"] = [*msgs, {"role": "user", "content": "Où en est-on ?"}]
             p = agent._prepare_loop(c, r, lambda e: None, {})
             self.assertEqual((p.excerpts, rappels), ("", []), "la fiche répond : aucun rappel cherché")
-            c["messages"] = msgs + [{"role": "user", "content": "Rappelle-moi le code du coffre ZEBRE"}]
+            c["messages"] = [*msgs, {"role": "user", "content": "Rappelle-moi le code du coffre ZEBRE"}]
             p = agent._prepare_loop(c, r, lambda e: None, {})
             self.assertIn("4711", p.excerpts, "une autre question : le rappel cherche")
         self.assertTrue(

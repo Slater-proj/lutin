@@ -118,7 +118,7 @@ class NiveauLocal(Base):
         )
 
     def test_appairage_inutile_en_local(self):
-        statut, texte, _ = requete("POST", "/api/appairer", corps={"pin": "123456"})
+        statut, _texte, _ = requete("POST", "/api/appairer", corps={"pin": "123456"})
         self.assertEqual(statut, 400)
 
     def test_le_code_pin_ne_se_demande_pas_sans_jeton(self):
@@ -157,7 +157,7 @@ class NiveauReseau(Base):
         pin = A.DEVICES.nouveau_pin()
         mauvais = "000000" if pin != "000000" else "111111"
         self.assertEqual(requete("POST", "/api/appairer", corps={"pin": mauvais})[0], 403)
-        statut, texte, h = requete("POST", "/api/appairer", corps={"pin": pin, "nom": "Téléphone"})
+        statut, _texte, h = requete("POST", "/api/appairer", corps={"pin": pin, "nom": "Téléphone"})
         self.assertEqual(statut, 200)
         cookie = h["set-cookie"]
         self.assertIn("HttpOnly", cookie)
@@ -294,14 +294,14 @@ class NiveauProxy(Base):
     def test_identite_du_proxy_acceptee_depuis_le_proxy_declare(self):
         self.proxy(["127.0.0.1"])
         h = {"Host": "lutin.exemple.fr", "Remote-User": "alice"}
-        statut, page, _ = requete("GET", "/", h)
+        _statut, page, _ = requete("GET", "/", h)
         self.assertIn(A.TOKEN, page)
         self.assertEqual(requete("GET", "/api/v1/skills", dict(h, **{"X-Token": A.TOKEN}))[0], 200)
 
     def test_en_tete_falsifie_ignore_quand_la_connexion_ne_vient_pas_du_proxy(self):
         self.proxy(["10.9.9.9"])  # le proxy déclaré n'est pas celui qui se connecte (ici 127.0.0.1)
         h = {"Host": "lutin.exemple.fr", "Remote-User": "admin"}
-        statut, page, _ = requete("GET", "/", h)
+        _statut, page, _ = requete("GET", "/", h)
         self.assertNotIn(A.TOKEN, page)
         self.assertIn("connexion", page)
         self.assertEqual(requete("GET", "/api/v1/skills", dict(h, **{"X-Token": A.TOKEN}))[0], 401)

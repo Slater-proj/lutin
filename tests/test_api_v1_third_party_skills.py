@@ -413,7 +413,7 @@ class Install(Base):
         mine = self.skill_file()
         mine.mkdir(parents=True)
         (mine / "SKILL.md").write_text("# written by hand", encoding="utf-8")
-        status, answer = self.install()
+        status, _answer = self.install()
         self.assertEqual(status, 400, "a folder of the same name that Lutin did not make is refused")
         self.assertEqual((mine / "SKILL.md").read_text(encoding="utf-8"), "# written by hand")
         self.assertEqual(call("DELETE", BASE + "/installed/pdf?project=" + self.project)[0], 404)

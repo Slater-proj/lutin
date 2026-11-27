@@ -4207,7 +4207,7 @@ class Chat(unittest.TestCase):
         mcp_catalog.load = lambda: [entry]
         mcp_catalog.program = lambda execution, chercher=None: sys.executable
         mcp_catalog.build = lambda e, saisie, chercher=None: (
-            ([sys.executable, "-m", "lutin.mcp_demo"],) + original_build(e, saisie, chercher)[1:]
+            ([sys.executable, "-m", "lutin.mcp_demo"], *original_build(e, saisie, chercher)[1:])
         )
 
         def restore():

@@ -85,7 +85,7 @@ def lire_canal(chemin=FICHIER_CANAL):
         raise ValueError(f"{chemin} illisible : {e}")
     canal, cible = (d.get("channel"), d.get("target") or "") if isinstance(d, dict) else (None, "")
     if (
-        canal not in ("stable",) + tuple(PHASES)
+        canal not in ("stable", *tuple(PHASES))
         or not isinstance(cible, str)
         or (cible and not RE_CIBLE.match(cible))
         or (canal in PHASES and not cible)
@@ -146,7 +146,7 @@ def calcul(etiquettes, messages, mode, branche="", numero=0, etiquettes_de_head=
 
 def git(*args):
     return subprocess.run(
-        ["git", "-c", "safe.directory=*"] + list(args),
+        ["git", "-c", "safe.directory=*", *list(args)],
         capture_output=True,
         text=True,
         encoding="utf-8",

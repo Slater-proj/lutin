@@ -67,8 +67,8 @@ class Base(unittest.TestCase):
             self.addCleanup(p.stop)
 
     def lancer_faux(self, commande, **kw):
-        self.environnements = getattr(self, "environnements", []) + [kw.get("env")]
-        return VRAI_POPEN([sys.executable, FAUX] + commande[1:], **kw)
+        self.environnements = [*getattr(self, "environnements", []), kw.get("env")]
+        return VRAI_POPEN([sys.executable, FAUX, *commande[1:]], **kw)
 
     def lancements(self):
         return [json.loads(l) for l in self.args.read_text(encoding="utf-8").splitlines()] if self.args.exists() else []
