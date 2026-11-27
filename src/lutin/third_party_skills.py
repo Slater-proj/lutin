@@ -1,15 +1,21 @@
-"""Les skills tiers : trouver, examiner, installer et mettre à jour les skills publiés sur GitHub (format SKILL.md, standard ouvert agentskills.io).
+"""Third-party skills: find, examine, install and update the skills published on GitHub (SKILL.md format, the open
+standard agentskills.io).
 
-Un skill est un dossier avec un `SKILL.md` (en-tête `name` et `description`, puis des consignes) et, parfois, `scripts/`, `references/`, `assets/`. Lutin sait déjà lire `.claude/skills/<nom>/SKILL.md` d'un dossier de
-travail : il en liste le nom et la description, et le modèle ouvre le fichier quand le sujet arrive. Ce module ajoute ce qui manquait : une recherche, une fiche honnête, l'installation et les mises à jour.
+A skill is a folder with a `SKILL.md` (a `name` and `description` header, then the instructions) and, sometimes,
+`scripts/`, `references/`, `assets/`. Lutin already reads `.claude/skills/<name>/SKILL.md` of a working folder: it
+lists the name and the description, and the model opens the file when the subject comes up. This module adds what was
+missing: a search, an honest card, the installation and the updates.
 
-Principes de sécurité (un skill est un TEXTE que le modèle suit, pas seulement du code) :
-  - rien ne s'installe sans un clic, depuis un dépôt et un état précis affichés ; rien ne s'exécute jamais à l'installation ;
-  - la fiche analyse le texte et les scripts (installation par pipe vers un shell, instructions cachées, injection de consigne, lecture de secrets…) et le dit ; un skill « dangereux » ne s'installe qu'en confirmant ;
-  - une licence absente est dite et demande aussi une confirmation ; les scripts ne sont jamais lancés tout seuls (l'exécuteur de Lutin demande son accord à chaque commande) ;
-  - Lutin ne retire ou ne met à jour que ce qu'il a installé lui-même (fichier `.lutin-skill.json` dans le dossier du skill) ;
-  - les noms et chemins venus de GitHub sont validés (pas de `..`, pas de lien symbolique, tailles bornées).
-Tout passe par `http(url, entetes) -> (statut, entetes, corps)` : testable sans réseau. Les requêtes de l'API portent le compte GitHub de l'utilisateur s'il en a donné un (voir github.py)."""
+Security principles (a skill is a TEXT that the model follows, not only code): - nothing is installed without a
+click, from a repository and a precise state shown; nothing is ever run at installation; - the card analyses the text
+and the scripts (download piped to a shell, hidden instructions, instruction injection, reading secrets...) and says
+so; a « dangerous » skill is only installed when you confirm; - a missing licence is said and also needs a
+confirmation; the scripts are never started on their own (Lutin's executor asks for approval at each command); -
+Lutin only removes or updates what it installed itself (a `.lutin-skill.json` file in the skill folder); - the names
+and paths coming from GitHub are validated (no `..`, no symbolic link, bounded sizes). Everything goes through
+`http(url, headers) -> (status, headers, body)`: testable without the network. The API requests carry the GitHub
+account of the user if one was given (see github.py).
+"""
 
 import concurrent.futures
 import json
@@ -23,10 +29,11 @@ from datetime import datetime
 from pathlib import Path
 
 from . import github, updates, claude_project
-from . import storage as _donnees
-from .i18n import t as _t
+from . import storage
+from .i18n import t
 
-DEFAULT_SOURCES = (  # des dépôts publics de skills, proposés au départ ; l'utilisateur en ajoute d'autres
+# public repositories of skills, offered at the start; the user can add others
+DEFAULT_SOURCES = (
     ("anthropics/skills", "Anthropic (officiel)"),
     ("alirezarezvani/claude-skills", "Communauté : skills par métier"),
     ("vercel-labs/skills", "Vercel : recherche de skills"),
@@ -34,6 +41,7 @@ DEFAULT_SOURCES = (  # des dépôts publics de skills, proposés au départ ; l'
 RE_SEGMENT = re.compile(r"^[A-Za-z0-9_.-]{1,100}$")
 RE_SAFE_NAME = re.compile(r"[^a-z0-9._-]+")
 PATH_SKILLS = ".claude/skills"
+# where the agents keep their skills; the order is the preference when the same skill is copied into several
 FOLDERS_AGENTS = (
     ".claude",
     ".agents",
@@ -42,109 +50,119 @@ FOLDERS_AGENTS = (
     ".opencode",
     ".gemini",
     ".github",
-)  # là où les agents rangent leurs skills ; ordre = préférence quand le même skill est copié dans plusieurs
+)
 SIGNATURE = ".lutin-skill.json"
+# a skill is a folder of text: beyond these limits, it is not a skill
 MAX_FICHIERS, MAX_OCTET_FICHIER, MAX_OCTETS = (
     200,
     900_000,
     8_000_000,
-)  # un skill est un dossier de texte : au-delà, ce n'est pas un skill
+)
 CACHE_TTL_S = 600
-MAX_SIZE_TREE = 12_000_000  # l'arbre d'un dépôt de centaines de skills pèse plusieurs Mo de JSON
+MAX_SIZE_TREE = 12_000_000  # the tree of a repository with hundreds of skills weighs several MB of JSON
 
 
 def default_http(url, entetes=None):
+    """The HTTP function used when none is given: 30 s timeout, a larger size limit for the trees."""
     return updates.http_get(url, entetes, delai=30, taille_max=MAX_SIZE_TREE)
 
 
 PER_PAGE = 20
-HEAVY_TOKENS = 3500  # au-delà, un petit modèle perd le fil : la fiche le dit
+HEAVY_TOKENS = 3500  # beyond this, a small model loses the thread: the card says so
 CACHE = {}
 LOCK = threading.Lock()
-INDEXING = {}  # dépôt -> {fait, total, fini, erreur}
+INDEXING = {}  # repository -> {fait, total, fini, erreur}: the keys stay in French, the API reads them
 
 
 # ------------------------------------------------------------------ GitHub
 def read_repo(texte):
-    """(propriétaire, dépôt) d'après « propriétaire/dépôt » ou une adresse github.com. ValueError sinon."""
-    t = str(texte or "").strip().rstrip("/")
-    t = re.sub(r"^(https?://)?(www\.)?github\.com/", "", t)
-    t = re.sub(r"\.git$", "", t)
-    morceaux = t.split("/")
+    """(owner, repository) from « owner/repository » or a github.com address. Raises ValueError otherwise."""
+    text = str(texte or "").strip().rstrip("/")
+    text = re.sub(r"^(https?://)?(www\.)?github\.com/", "", text)
+    text = re.sub(r"\.git$", "", text)
+    parts = text.split("/")
     if (
-        len(morceaux) < 2
-        or not RE_SEGMENT.match(morceaux[0])
-        or not RE_SEGMENT.match(morceaux[1])
-        or morceaux[0].startswith(".")
-        or morceaux[1] in (".", "..")
+        len(parts) < 2
+        or not RE_SEGMENT.match(parts[0])
+        or not RE_SEGMENT.match(parts[1])
+        or parts[0].startswith(".")
+        or parts[1] in (".", "..")
     ):
-        raise ValueError(_t("Écris un dépôt GitHub sous la forme « propriétaire/dépôt » (ou colle son adresse)."))
-    return morceaux[0], morceaux[1]
+        raise ValueError(t("Écris un dépôt GitHub sous la forme « propriétaire/dépôt » (ou colle son adresse)."))
+    return parts[0], parts[1]
 
 
 def _read_json(url, http):
+    """GET a GitHub API address and return its JSON, cached for CACHE_TTL_S. Raises ValueError with a message for the
+    user.
+    """
     http = http or default_http
-    garde = CACHE.get(url)
-    if garde and time.time() - garde[0] < CACHE_TTL_S:
-        return garde[1]
+    guard = CACHE.get(url)
+    if guard and time.time() - guard[0] < CACHE_TTL_S:
+        return guard[1]
     try:
-        statut, entetes, corps = http(url, {"Accept": "application/vnd.github+json"})
+        status, headers, body = http(url, {"Accept": "application/vnd.github+json"})
     except OSError as e:
-        raise ValueError(_t("GitHub ne répond pas ({}). Vérifie ta connexion.").format(str(e)[:80]))
-    if github.limit_reached(statut, entetes):
-        raise github.limit_error(entetes)
-    if statut == 404:
-        raise ValueError(_t("Dépôt introuvable sur GitHub (ou privé)."))
-    if statut == 401:
+        raise ValueError(t("GitHub ne répond pas ({}). Vérifie ta connexion.").format(str(e)[:80])) from None
+    if github.limit_reached(status, headers):
+        raise github.limit_error(headers)
+    if status == 404:
+        raise ValueError(t("Dépôt introuvable sur GitHub (ou privé)."))
+    if status == 401:
         raise ValueError(
-            _t("GitHub refuse ton jeton (expiré ou mal copié) : corrige-le dans Réglages > Outils > Compte GitHub.")
+            t("GitHub refuse ton jeton (expiré ou mal copié) : corrige-le dans Réglages > Outils > Compte GitHub.")
         )
-    if statut != 200:
-        raise ValueError(_t("GitHub a répondu une erreur (HTTP {}). Réessaie dans quelques minutes.").format(statut))
+    if status != 200:
+        raise ValueError(t("GitHub a répondu une erreur (HTTP {}). Réessaie dans quelques minutes.").format(status))
     try:
-        valeur = json.loads(corps.decode("utf-8"))
+        value = json.loads(body.decode("utf-8"))
     except ValueError:
-        raise ValueError(_t("Réponse illisible de GitHub."))
-    CACHE[url] = (time.time(), valeur)
-    return valeur
+        raise ValueError(t("Réponse illisible de GitHub.")) from None
+    CACHE[url] = (time.time(), value)
+    return value
 
 
-def _text(depot, chemin, http, maxi=MAX_OCTET_FICHIER):
+def _text(depot, path, http, limit=MAX_OCTET_FICHIER):
+    """The content of a file of the repository (raw.githubusercontent.com, outside the API limit).
+
+    None when it is too big; ValueError when it cannot be read.
+    """
     http = http or default_http
-    """Le contenu d'un fichier du dépôt (raw.githubusercontent.com, hors de la limite de l'API). None s'il est trop gros ; ValueError si illisible."""
-    o, r = read_repo(depot)
+    owner, repo = read_repo(depot)
     url = "https://raw.githubusercontent.com/{}/{}/HEAD/{}".format(
-        o, r, "/".join(urllib.parse.quote(s) for s in chemin.split("/"))
+        owner, repo, "/".join(urllib.parse.quote(s) for s in path.split("/"))
     )
     try:
-        statut, entetes, corps = http(url, {})
+        status, headers, body = http(url, {})
     except OSError as e:
-        raise ValueError(_t("GitHub ne répond pas ({}). Vérifie ta connexion.").format(str(e)[:80]))
-    if github.limit_reached(statut, entetes) or statut == 429:
-        raise github.limit_error(entetes)
-    if statut != 200:
-        raise ValueError(_t("Fichier introuvable dans le dépôt : {}").format(chemin[:80]))
-    return None if len(corps) > maxi else corps
+        raise ValueError(t("GitHub ne répond pas ({}). Vérifie ta connexion.").format(str(e)[:80])) from None
+    if github.limit_reached(status, headers) or status == 429:
+        raise github.limit_error(headers)
+    if status != 200:
+        raise ValueError(t("Fichier introuvable dans le dépôt : {}").format(path[:80]))
+    return None if len(body) > limit else body
 
 
 def tree(depot, http=None):
-    """L'arbre complet du dépôt en UNE requête : {sha, tronque, entrees: [{path, type, sha, size, mode}]}."""
-    o, r = read_repo(depot)
-    d = _read_json(f"https://api.github.com/repos/{o}/{r}/git/trees/HEAD?recursive=1", http)
+    """The whole tree of the repository in ONE request: {sha, tronque, entrees: [{path, type, sha, size, mode}]}."""
+    owner, repo = read_repo(depot)
+    data = _read_json(f"https://api.github.com/repos/{owner}/{repo}/git/trees/HEAD?recursive=1", http)
     return {
-        "sha": str(d.get("sha", "")),
-        "tronque": bool(d.get("truncated")),
-        "entrees": [e for e in d.get("tree", []) if isinstance(e, dict)],
+        "sha": str(data.get("sha", "")),
+        "tronque": bool(data.get("truncated")),
+        "entrees": [e for e in data.get("tree", []) if isinstance(e, dict)],
     }
 
 
 def search_repos(q, http=None):
-    """Des dépôts de skills sur GitHub (recherche par sujet), les plus suivis d'abord : [{depot, etoiles, description, maj}]."""
+    """Repositories of skills on GitHub (search by topic), the most followed first: [{depot, etoiles, description,
+    maj}].
+    """
     q = " ".join(str(q or "").split())[:60]
-    requete = (q + " " if q else "") + "(topic:agent-skills OR topic:claude-skills OR topic:claude-code-skills)"
-    d = _read_json(
+    query = (q + " " if q else "") + "(topic:agent-skills OR topic:claude-skills OR topic:claude-code-skills)"
+    data = _read_json(
         "https://api.github.com/search/repositories?"
-        + urllib.parse.urlencode({"q": requete, "sort": "stars", "order": "desc", "per_page": "20"}),
+        + urllib.parse.urlencode({"q": query, "sort": "stars", "order": "desc", "per_page": "20"}),
         http,
     )
     return [
@@ -154,21 +172,23 @@ def search_repos(q, http=None):
             "description": str(e.get("description") or "")[:200],
             "maj": str(e.get("pushed_at") or "")[:10],
         }
-        for e in d.get("items", [])
+        for e in data.get("items", [])
         if RE_SEGMENT.match(str(e.get("full_name", "")).split("/")[0] or "")
     ]
 
 
+# lists of links to repositories of skills
 LISTS_COMMUNITY = (
     "VoltAgent/awesome-agent-skills",
     "travisvn/awesome-claude-skills",
-)  # des listes de liens vers des dépôts de skills
+)
 RE_LINK_REPO = re.compile(
     r"https?://(?:www\.)?github\.com/([A-Za-z0-9][A-Za-z0-9_.-]{0,38})/([A-Za-z0-9_][A-Za-z0-9_.-]{0,99})(?=[/)#\s\"'>\]]|$)"
 )
 RE_LINK_DIRECTORY = re.compile(
     r"https?://officialskills\.sh/([A-Za-z0-9][A-Za-z0-9_.-]{0,38})/([A-Za-z0-9_][A-Za-z0-9_.-]{0,99})/"
 )
+# GitHub pages that are not repositories (organisations, topics, settings...)
 NOT_REPOS = {
     "orgs",
     "topics",
@@ -188,98 +208,110 @@ NOT_REPOS = {
 
 
 def listed_repos(q="", http=None):
-    """Les dépôts GitHub cités par les listes communautaires de skills (liens trouvés dans leur README), les plus cités d'abord : [{depot, citations}]. Filtrés par le mot cherché ; les listes elles-mêmes sont écartées."""
-    comptes = {}
-    for liste in LISTS_COMMUNITY:
+    """The GitHub repositories quoted by the community lists of skills (links found in their README), the most quoted
+    first.
+
+    Returns [{depot, citations}], filtered by the word searched; the lists themselves are left out.
+    """
+    counts = {}
+    for source_list in LISTS_COMMUNITY:
         try:
-            texte = (_text(liste, "README.md", http, 4_000_000) or b"").decode("utf-8", "replace")
+            text = (_text(source_list, "README.md", http, 4_000_000) or b"").decode("utf-8", "replace")
         except ValueError:
-            continue  # une liste qui ne se lit pas n'empêche pas les autres
-        for o, r in RE_LINK_REPO.findall(texte) + RE_LINK_DIRECTORY.findall(texte):
-            r = re.sub(r"\.git$", "", r)
+            continue  # a list that cannot be read does not stop the others
+        for owner, name in RE_LINK_REPO.findall(text) + RE_LINK_DIRECTORY.findall(text):
+            name = re.sub(r"\.git$", "", name)
             if (
-                o.lower() in NOT_REPOS
-                or o.startswith(".")
-                or r in ("blob", "tree", "issues", "pull", "releases", "wiki", "actions")
-                or f"{o}/{r}" in LISTS_COMMUNITY
+                owner.lower() in NOT_REPOS
+                or owner.startswith(".")
+                or name in ("blob", "tree", "issues", "pull", "releases", "wiki", "actions")
+                or f"{owner}/{name}" in LISTS_COMMUNITY
             ):
                 continue
-            comptes[f"{o}/{r}"] = comptes.get(f"{o}/{r}", 0) + 1
-    mots = [m for m in str(q or "").lower().split() if m]
-    sortie = [{"depot": d, "citations": n} for d, n in comptes.items() if all(m in d.lower() for m in mots)]
-    if not sortie and not comptes:
+            counts[f"{owner}/{name}"] = counts.get(f"{owner}/{name}", 0) + 1
+    words = [m for m in str(q or "").lower().split() if m]
+    out = [{"depot": d, "citations": n} for d, n in counts.items() if all(m in d.lower() for m in words)]
+    if not out and not counts:
         raise ValueError(
-            _t("Les listes communautaires de skills ne se lisent pas pour l'instant. Réessaie dans quelques minutes.")
+            t("Les listes communautaires de skills ne se lisent pas pour l'instant. Réessaie dans quelques minutes.")
         )
-    return sorted(sortie, key=lambda x: (-x["citations"], x["depot"]))[:120]
+    return sorted(out, key=lambda x: (-x["citations"], x["depot"]))[:120]
 
 
-# ------------------------------------------------------------------ le contenu d'un dépôt
+# ------------------------------------------------------------------ the content of a repository
 def _cache_folder(dossiers=None):
+    """The folder of the per-repository skill indexes (in the data folder)."""
     from . import core as _m
 
     return (dossiers or {}).get("donnees", _m.DATA) / "cache" / "skills_tiers"
 
 
 def skills_of_repo(depot, http=None):
-    """Les skills d'un dépôt d'après son arbre : [{dir, nom, sha, fichiers, octets, scripts}]. Les dossiers cachés (.gemini, .github…) sont ignorés : ce sont des copies ou des outils, pas des skills."""
+    """The skills of a repository, from its tree: [{dir, nom, sha, fichiers, octets, scripts}], and whether the tree was
+    cut.
+
+    Hidden folders (.gemini, .github...) are ignored: they are copies or tools, not skills.
+    """
     a = tree(depot, http)
-    entrees = a["entrees"]
-    dossiers_sha = {e["path"]: e.get("sha", "") for e in entrees if e.get("type") == "tree"}
-    sortie, cache = [], {}
-    for e in entrees:
+    entries = a["entrees"]
+    dirs_sha = {e["path"]: e.get("sha", "") for e in entries if e.get("type") == "tree"}
+    out, cache = [], {}
+    for e in entries:
         if e.get("type") != "blob" or not (e["path"] == "SKILL.md" or e["path"].endswith("/SKILL.md")):
             continue
-        dossier = e["path"].rsplit("/", 1)[0] if "/" in e["path"] else ""
-        segments = [x for x in dossier.split("/") if x]
+        folder = e["path"].rsplit("/", 1)[0] if "/" in e["path"] else ""
+        segments = [x for x in folder.split("/") if x]
         if "node_modules" in segments:
             continue
-        if any(
-            x.startswith(".") for x in segments
-        ):  # dossier caché : seulement ceux des agents (« .claude/skills/x »), et jamais en double d'un skill déjà vu ailleurs
+        # a hidden folder: only the agents' own ones (« .claude/skills/x »), and never a second copy
+        # of a skill seen elsewhere
+        if any(x.startswith(".") for x in segments):
             if segments[0] not in FOLDERS_AGENTS or len(segments) < 3 or segments[1] != "skills":
                 continue
-            cache[dossier] = segments[-1]
+            cache[folder] = segments[-1]
             continue
-        prefixe = dossier + "/" if dossier else ""
-        fichiers = [
+        prefix = folder + "/" if folder else ""
+        files = [
             x
-            for x in entrees
+            for x in entries
             if x.get("type") == "blob"
-            and x["path"].startswith(prefixe)
-            and not any(seg.startswith(".") for seg in x["path"][len(prefixe) :].split("/"))
+            and x["path"].startswith(prefix)
+            and not any(seg.startswith(".") for seg in x["path"][len(prefix) :].split("/"))
         ]
-        sortie.append(
+        out.append(
             {
-                "dir": dossier,
-                "nom": dossier.rsplit("/", 1)[-1] if dossier else depot.split("/")[1],
-                "sha": dossiers_sha.get(dossier, a["sha"]),
-                "fichiers": len(fichiers),
-                "octets": sum(int(x.get("size") or 0) for x in fichiers),
-                "scripts": any(x["path"][len(prefixe) :].startswith("scripts/") for x in fichiers),
+                "dir": folder,
+                "nom": folder.rsplit("/", 1)[-1] if folder else depot.split("/")[1],
+                "sha": dirs_sha.get(folder, a["sha"]),
+                "fichiers": len(files),
+                "octets": sum(int(x.get("size") or 0) for x in files),
+                "scripts": any(x["path"][len(prefix) :].startswith("scripts/") for x in files),
             }
         )
-    deja = {s["nom"] for s in sortie}
-    for dossier in sorted(cache, key=lambda d: (FOLDERS_AGENTS.index(d.split("/")[0]), d)):
-        if cache[dossier] in deja:
-            continue  # la même fiche est déjà dans le dépôt (ou dans un dossier d'agent préféré) : une copie de plus n'est pas un autre skill
-        deja.add(cache[dossier])
-        prefixe = dossier + "/"
-        fichiers = [x for x in entrees if x.get("type") == "blob" and x["path"].startswith(prefixe)]
-        sortie.append(
+    seen = {s["nom"] for s in out}
+    for folder in sorted(cache, key=lambda d: (FOLDERS_AGENTS.index(d.split("/")[0]), d)):
+        # the same card is already in the repository (or in a preferred agent folder): one more copy is
+        # not another skill
+        if cache[folder] in seen:
+            continue
+        seen.add(cache[folder])
+        prefix = folder + "/"
+        files = [x for x in entries if x.get("type") == "blob" and x["path"].startswith(prefix)]
+        out.append(
             {
-                "dir": dossier,
-                "nom": cache[dossier],
-                "sha": dossiers_sha.get(dossier, a["sha"]),
-                "fichiers": len(fichiers),
-                "octets": sum(int(x.get("size") or 0) for x in fichiers),
-                "scripts": any(x["path"][len(prefixe) :].startswith("scripts/") for x in fichiers),
+                "dir": folder,
+                "nom": cache[folder],
+                "sha": dirs_sha.get(folder, a["sha"]),
+                "fichiers": len(files),
+                "octets": sum(int(x.get("size") or 0) for x in files),
+                "scripts": any(x["path"][len(prefix) :].startswith("scripts/") for x in files),
             }
         )
-    return sorted(sortie, key=lambda s: s["dir"]), a["tronque"]
+    return sorted(out, key=lambda s: s["dir"]), a["tronque"]
 
 
 def _skill_header(texte):
+    """The name, description and licence of a SKILL.md (its frontmatter), cut to short sizes."""
     f = claude_project.frontmatter(texte[:6000])
     return {
         "nom": str(f.get("name") or ""),
@@ -289,112 +321,127 @@ def _skill_header(texte):
 
 
 def _file_index(depot, dossiers=None):
-    o, r = read_repo(depot)
-    return _cache_folder(dossiers) / f"{o}__{r}.json"
+    """The file of the saved index of a repository."""
+    owner, repo = read_repo(depot)
+    return _cache_folder(dossiers) / f"{owner}__{repo}.json"
 
 
 def _read_index(depot, dossiers=None):
-    d = _donnees.read_json(_file_index(depot, dossiers), {})
-    return d if isinstance(d, dict) else {}
+    """The saved index of a repository, or {} when there is none."""
+    data = storage.read_json(_file_index(depot, dossiers), {})
+    return data if isinstance(data, dict) else {}
 
 
 def descriptions(depot, skills, http=None, dossiers=None, travailleurs=6):
-    """Complète `skills` avec leur description et licence (lues dans leur SKILL.md, gardées sur disque tant que le skill ne change pas). Rend les skills enrichis ; un fichier illisible n'arrête rien."""
-    index = _read_index(depot, dossiers)
-    deja = index.get("skills", {})
-    a_lire = [s for s in skills if deja.get(s["dir"], {}).get("sha") != s["sha"]]
+    """Complete `skills` with their description and licence (read from their SKILL.md, kept on disk while the skill does
+    not change).
 
-    def lire(s):
+    Returns the enriched skills; an unreadable file stops nothing.
+    """
+    index = _read_index(depot, dossiers)
+    known = index.get("skills", {})
+    to_read = [s for s in skills if known.get(s["dir"], {}).get("sha") != s["sha"]]
+
+    def read_one(s):
         try:
-            texte = _text(depot, (s["dir"] + "/" if s["dir"] else "") + "SKILL.md", http)
-            return s, _skill_header((texte or b"").decode("utf-8", "replace"))
+            text = _text(depot, (s["dir"] + "/" if s["dir"] else "") + "SKILL.md", http)
+            return s, _skill_header((text or b"").decode("utf-8", "replace"))
         except ValueError as e:
             return s, {"_erreur": str(e)}
 
-    if a_lire:
+    if to_read:
         with concurrent.futures.ThreadPoolExecutor(max_workers=travailleurs) as pool:
-            resultats = list(pool.map(lire, a_lire))
-        limite = next((r["_erreur"] for _, r in resultats if r.get("_erreur") and "GitHub limite" in r["_erreur"]), "")
-        for s, r in resultats:
+            results = list(pool.map(read_one, to_read))
+        limit = next((r["_erreur"] for _, r in results if r.get("_erreur") and "GitHub limite" in r["_erreur"]), "")
+        for s, r in results:
             if "_erreur" not in r:
-                deja[s["dir"]] = dict(r, sha=s["sha"])
+                known[s["dir"]] = dict(r, sha=s["sha"])
         try:
             _file_index(depot, dossiers).parent.mkdir(parents=True, exist_ok=True)
-            _donnees.write_atomic(_file_index(depot, dossiers), json.dumps({"skills": deja}, ensure_ascii=False))
+            storage.write_atomic(_file_index(depot, dossiers), json.dumps({"skills": known}, ensure_ascii=False))
         except OSError:
             pass
-        if limite:
-            raise ValueError(limite)
-    return [dict(s, **{k: v for k, v in deja.get(s["dir"], {}).items() if k != "sha"}) for s in skills]
+        if limit:
+            raise ValueError(limit)
+    return [dict(s, **{k: v for k, v in known.get(s["dir"], {}).items() if k != "sha"}) for s in skills]
 
 
-def _matches(s, mots):
-    texte = (s["dir"] + " " + s.get("nom", "") + " " + s.get("description", "")).lower()
-    return all(m in texte for m in mots)
+def _matches(s, words):
+    """True when every word appears in the folder, the name or the description of the skill."""
+    text = (s["dir"] + " " + s.get("nom", "") + " " + s.get("description", "")).lower()
+    return all(m in text for m in words)
 
 
 def search(q, depots, page=1, http=None, dossiers=None):
-    """Les skills qui correspondent, sur les dépôts choisis : {skills, total, page, suite, tronque, decrits}. La recherche porte sur le nom, le chemin et la description (celle des skills déjà lus ou indexés) ;
-    la page demandée est complétée avec ses descriptions. ValueError (limite de GitHub, dépôt introuvable…) si un dépôt ne se lit pas."""
-    mots = [m for m in re.split(r"\s+", str(q or "").lower().strip()) if m]
+    """The matching skills, on the chosen repositories: {skills, total, page, suite, tronque, decrits, nombre}.
+
+    The search covers the name, the path and the description (of the skills already read or indexed). The requested
+    page is completed with its descriptions. Raises ValueError (GitHub limit, repository not found...) when a repository
+    cannot be read.
+    """
+    words = [m for m in re.split(r"\s+", str(q or "").lower().strip()) if m]
     page = max(1, int(page or 1))
-    tous, tronque = [], False
+    everything, truncated = [], False
     for depot in depots:
-        liste, t = skills_of_repo(depot, http)
-        tronque = tronque or t
-        deja = _read_index(depot, dossiers).get("skills", {})
-        for s in liste:
+        listed, cut = skills_of_repo(depot, http)
+        truncated = truncated or cut
+        known = _read_index(depot, dossiers).get("skills", {})
+        for s in listed:
             info = (
-                {k: v for k, v in deja.get(s["dir"], {}).items() if k != "sha"}
-                if deja.get(s["dir"], {}).get("sha") == s["sha"]
+                {k: v for k, v in known.get(s["dir"], {}).items() if k != "sha"}
+                if known.get(s["dir"], {}).get("sha") == s["sha"]
                 else {}
             )
-            tous.append(dict(s, depot=depot, **info))
-    trouves = [s for s in tous if _matches(s, mots)] if mots else tous
-    trouves.sort(key=lambda s: (s["depot"], s["dir"]))
-    morceau = trouves[(page - 1) * PER_PAGE : page * PER_PAGE]
-    for depot in sorted({s["depot"] for s in morceau}):
-        groupe = [s for s in morceau if s["depot"] == depot and "description" not in s]
-        if groupe:
-            enrichis = {e["dir"]: e for e in descriptions(depot, groupe, http, dossiers)}
-            morceau = [dict(enrichis.get(s["dir"], s)) if s["depot"] == depot else s for s in morceau]
-    for s in morceau:
+            everything.append(dict(s, depot=depot, **info))
+    found = [s for s in everything if _matches(s, words)] if words else everything
+    found.sort(key=lambda s: (s["depot"], s["dir"]))
+    chunk = found[(page - 1) * PER_PAGE : page * PER_PAGE]
+    for depot in sorted({s["depot"] for s in chunk}):
+        group = [s for s in chunk if s["depot"] == depot and "description" not in s]
+        if group:
+            enriched = {e["dir"]: e for e in descriptions(depot, group, http, dossiers)}
+            chunk = [dict(enriched.get(s["dir"], s)) if s["depot"] == depot else s for s in chunk]
+    for s in chunk:
         s["jetons"] = _tokens_bytes(s["octets"])
     return {
-        "skills": morceau,
-        "total": len(trouves),
+        "skills": chunk,
+        "total": len(found),
         "page": page,
-        "suite": page * PER_PAGE < len(trouves),
-        "tronque": tronque,
-        "decrits": sum(1 for s in tous if "description" in s),
-        "nombre": len(tous),
+        "suite": page * PER_PAGE < len(found),
+        "tronque": truncated,
+        "decrits": sum(1 for s in everything if "description" in s),
+        "nombre": len(everything),
     }
 
 
 def build_index(depot, http=None, dossiers=None):
-    """Lit les descriptions de TOUS les skills d'un dépôt (pour que la recherche porte aussi sur elles). Long pour un gros dépôt (un fichier par skill) : à lancer dans un fil ; l'avancement est dans INDEXATION."""
-    etat = INDEXING[depot] = {"fait": 0, "total": 0, "fini": False, "erreur": ""}
+    """Read the descriptions of ALL the skills of a repository, so that the search covers them too.
+
+    Slow for a big repository (one file per skill): run it in a thread; the progress is in INDEXING.
+    """
+    state = INDEXING[depot] = {"fait": 0, "total": 0, "fini": False, "erreur": ""}
     try:
-        liste, _ = skills_of_repo(depot, http)
-        etat["total"] = len(liste)
-        for i in range(0, len(liste), 24):
-            descriptions(depot, liste[i : i + 24], http, dossiers)
-            etat["fait"] = min(len(liste), i + 24)
+        listed, _ = skills_of_repo(depot, http)
+        state["total"] = len(listed)
+        for i in range(0, len(listed), 24):
+            descriptions(depot, listed[i : i + 24], http, dossiers)
+            state["fait"] = min(len(listed), i + 24)
     except ValueError as e:
-        etat["erreur"] = str(e)
-    etat["fini"] = True
-    return etat
+        state["erreur"] = str(e)
+    state["fini"] = True
+    return state
 
 
 def _tokens_bytes(octets):
+    """A rough count of tokens for a number of bytes (about 3.6 bytes per token)."""
     return int(octets / 3.6)
 
 
-# ------------------------------------------------------------------ analyse de sécurité
-INVISIBLES = re.compile(
-    "[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]"
-)  # espaces de largeur nulle, marques de direction, séparateurs invisibles
-PATTERNS = (  # (gravité, identifiant, expression, explication)
+# ------------------------------------------------------------------ security analysis
+# zero-width spaces, direction marks, invisible separators
+INVISIBLES = re.compile("[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]")
+# (severity, identifier, expression, explanation); the explanations are keys of the translation
+PATTERNS = (
     (
         "danger",
         "pipe-shell",
@@ -488,108 +535,116 @@ SEVERITIES = {"danger": 2, "attention": 1, "info": 0}
 
 
 def parse(fichiers):
-    """Cherche dans les textes {chemin: texte} ce qui doit alerter. Rend [{gravite, motif, explication, fichier, ligne, extrait}] (trois par motif et par fichier au plus), les plus graves d'abord.
-    Les motifs « attention » sont normaux dans un script (il lance, télécharge, envoie) : ils informent ; les motifs « danger » ne le sont jamais."""
-    trouves = []
-    for chemin, texte in fichiers.items():
-        for gravite, motif, regle, explication in PATTERNS:
+    """Search the texts {path: text} for what should alert. Returns [{gravite, motif, explication, fichier, ligne,
+    extrait}].
+
+    At most three per pattern and per file, the most severe first. The « attention » patterns are normal in a script
+    (it starts, downloads, sends): they inform; « danger » patterns never are.
+    """
+    found = []
+    for path, text in fichiers.items():
+        for severity, motif, regle, explication in PATTERNS:
             n = 0
-            for m in regle.finditer(texte):
-                ligne = texte.count("\n", 0, m.start()) + 1
+            for m in regle.finditer(text):
+                line = text.count("\n", 0, m.start()) + 1
+                # a byte-order mark at the very start of a file is not hidden text
                 if motif == "invisible" and m.start() == 0:
-                    continue  # une marque d'ordre des octets au tout début d'un fichier n'est pas un texte caché
-                trouves.append(
+                    continue
+                found.append(
                     {
-                        "gravite": gravite,
+                        "gravite": severity,
                         "motif": motif,
-                        "explication": _t(explication),
-                        "fichier": chemin,
-                        "ligne": ligne,
-                        "extrait": texte[max(0, m.start() - 20) : m.end() + 40].replace("\n", " ")[:120],
+                        "explication": t(explication),
+                        "fichier": path,
+                        "ligne": line,
+                        "extrait": text[max(0, m.start() - 20) : m.end() + 40].replace("\n", " ")[:120],
                     }
                 )
                 n += 1
                 if n >= 3:
                     break
-    return sorted(trouves, key=lambda t: (-SEVERITIES[t["gravite"]], t["fichier"], t["ligne"]))
+    return sorted(found, key=lambda item: (-SEVERITIES[item["gravite"]], item["fichier"], item["ligne"]))
 
 
 def max_severity(constats):
+    """The most severe level among the findings ("aucune" when there is none)."""
     return max((c["gravite"] for c in constats), key=lambda g: SEVERITIES[g], default="aucune")
 
 
-# ------------------------------------------------------------------ fiche
+# ------------------------------------------------------------------ the card
 def _skill_folder(depot, dossier, http):
+    """The files of a skill folder (hidden files left out), its prefix, its tree sha and all the entries of the
+    repository.
+    """
     a = tree(depot, http)
-    prefixe = dossier + "/" if dossier else ""
-    fichiers = [
+    prefix = dossier + "/" if dossier else ""
+    files = [
         e
         for e in a["entrees"]
         if e.get("type") == "blob"
-        and e["path"].startswith(prefixe)
-        and not any(seg.startswith(".") for seg in e["path"][len(prefixe) :].split("/"))
+        and e["path"].startswith(prefix)
+        and not any(seg.startswith(".") for seg in e["path"][len(prefix) :].split("/"))
     ]
     sha = next((e.get("sha", "") for e in a["entrees"] if e.get("type") == "tree" and e["path"] == dossier), a["sha"])
-    return fichiers, prefixe, sha, a["entrees"]
+    return files, prefix, sha, a["entrees"]
 
 
 def card(depot, dossier, http=None):
-    """Tout ce qu'il faut pour décider : le texte de SKILL.md, les fichiers, la licence, le poids pour un petit modèle et l'analyse de sécurité (texte + scripts + références, bornés)."""
-    fichiers, prefixe, sha, entrees = _skill_folder(depot, dossier, http)
-    if not any(f["path"] == prefixe + "SKILL.md" for f in fichiers):
-        raise ValueError(_t("Ce dossier ne contient pas de SKILL.md."))
-    principal = (_text(depot, prefixe + "SKILL.md", http, 200_000) or b"").decode("utf-8", "replace")
-    en_tete = _skill_header(principal)
-    a_scanner = {prefixe + "SKILL.md": principal}
-    lisibles = [
+    """Everything needed to decide: the text of SKILL.md, the files, the licence, the weight for a small model, and the
+    security analysis (text + scripts + references, bounded)."""
+    files, prefix, sha, entries = _skill_folder(depot, dossier, http)
+    if not any(f["path"] == prefix + "SKILL.md" for f in files):
+        raise ValueError(t("Ce dossier ne contient pas de SKILL.md."))
+    main = (_text(depot, prefix + "SKILL.md", http, 200_000) or b"").decode("utf-8", "replace")
+    header = _skill_header(main)
+    to_scan = {prefix + "SKILL.md": main}
+    readable = [
         f
-        for f in fichiers
-        if f["path"] != prefixe + "SKILL.md"
+        for f in files
+        if f["path"] != prefix + "SKILL.md"
         and int(f.get("size") or 0) <= 200_000
         and re.search(r"\.(md|txt|py|sh|bash|ps1|js|mjs|ts|json|ya?ml|toml|bat|cmd|rb|pl|html)$", f["path"], re.I)
     ]
-    lisibles = sorted(lisibles, key=lambda f: ("/scripts/" not in "/" + f["path"], f["path"]))[:30]
+    readable = sorted(readable, key=lambda f: ("/scripts/" not in "/" + f["path"], f["path"]))[:30]
 
-    def lire(f):
+    def read_one(f):
         try:
             return f["path"], (_text(depot, f["path"], http, 200_000) or b"").decode("utf-8", "replace")
         except ValueError:
             return f["path"], ""
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
-        for chemin, texte in pool.map(lire, lisibles):
-            if texte:
-                a_scanner[chemin] = texte
-    constats = parse(a_scanner)
-    racine = [
+        to_scan.update({p: text for p, text in pool.map(read_one, readable) if text})
+    findings = parse(to_scan)
+    root = [
         e["path"]
-        for e in entrees
+        for e in entries
         if e.get("type") == "blob" and "/" not in e["path"] and re.match(r"(?i)^licen[cs]e", e["path"])
     ]
-    licence_fichier = any(re.match(r"(?i)^licen[cs]e", f["path"][len(prefixe) :]) for f in fichiers)
-    scripts = [f["path"][len(prefixe) :] for f in fichiers if f["path"][len(prefixe) :].startswith("scripts/")]
-    octets = sum(int(f.get("size") or 0) for f in fichiers)
-    trop_gros = [f["path"][len(prefixe) :] for f in fichiers if int(f.get("size") or 0) > MAX_OCTET_FICHIER]
+    licence_file = any(re.match(r"(?i)^licen[cs]e", f["path"][len(prefix) :]) for f in files)
+    scripts = [f["path"][len(prefix) :] for f in files if f["path"][len(prefix) :].startswith("scripts/")]
+    octets = sum(int(f.get("size") or 0) for f in files)
+    too_big = [f["path"][len(prefix) :] for f in files if int(f.get("size") or 0) > MAX_OCTET_FICHIER]
     return {
         "depot": depot,
         "dir": dossier,
         "sha": sha,
-        "nom": en_tete["nom"] or (dossier.rsplit("/", 1)[-1] if dossier else depot.split("/")[1]),
-        "description": en_tete["description"],
-        "licence": en_tete["licence"],
-        "licence_fichier": licence_fichier,
-        "licence_depot": bool(racine),
-        "texte": principal[:20_000],
-        "texte_coupe": len(principal) > 20_000,
-        "fichiers": [{"chemin": f["path"][len(prefixe) :], "octets": int(f.get("size") or 0)} for f in fichiers][:80],
-        "nombre_fichiers": len(fichiers),
+        "nom": header["nom"] or (dossier.rsplit("/", 1)[-1] if dossier else depot.split("/")[1]),
+        "description": header["description"],
+        "licence": header["licence"],
+        "licence_fichier": licence_file,
+        "licence_depot": bool(root),
+        "texte": main[:20_000],
+        "texte_coupe": len(main) > 20_000,
+        "fichiers": [{"chemin": f["path"][len(prefix) :], "octets": int(f.get("size") or 0)} for f in files][:80],
+        "nombre_fichiers": len(files),
         "octets": octets,
         "scripts": scripts,
-        "jetons_skill": _tokens_bytes(len(principal.encode("utf-8"))),
-        "lourd": _tokens_bytes(len(principal.encode("utf-8"))) > HEAVY_TOKENS,
+        "jetons_skill": _tokens_bytes(len(main.encode("utf-8"))),
+        "lourd": _tokens_bytes(len(main.encode("utf-8"))) > HEAVY_TOKENS,
         "champs_claude": sorted(
             c
-            for c in claude_project.frontmatter(principal[:6000])
+            for c in claude_project.frontmatter(main[:6000])
             if c
             in (
                 "allowed-tools",
@@ -602,90 +657,99 @@ def card(depot, dossier, http=None):
                 "argument-hint",
             )
         ),
-        "constats": constats,
-        "gravite": max_severity(constats),
-        "trop_gros": trop_gros,
-        "analyses": len(a_scanner),
-        "installable": len(fichiers) <= MAX_FICHIERS and octets <= MAX_OCTETS,
+        "constats": findings,
+        "gravite": max_severity(findings),
+        "trop_gros": too_big,
+        "analyses": len(to_scan),
+        "installable": len(files) <= MAX_FICHIERS and octets <= MAX_OCTETS,
     }
 
 
 # ------------------------------------------------------------------ installation
 def safe_name(nom):
-    n = RE_SAFE_NAME.sub("-", str(nom or "").lower()).strip("-.")[:64]
-    if not n or n in (".", ".."):
-        raise ValueError(_t("Nom de skill invalide."))
-    return n
+    """A folder name made safe from a skill name.
+
+    Lower case, no separators or dots at the ends, 64 characters at most.
+    """
+    name = RE_SAFE_NAME.sub("-", str(nom or "").lower()).strip("-.")[:64]
+    if not name or name in (".", ".."):
+        raise ValueError(t("Nom de skill invalide."))
+    return name
 
 
 def _destination(racine, nom):
+    """(the skills folder of a working folder, the folder of the skill named `nom`)."""
     base = Path(racine) / PATH_SKILLS
     return base, base / safe_name(nom)
 
 
 def install(depot, dossier, racine, http=None, danger_ok=False, licence_ok=False, remplacer=False, nom=""):
-    """Copie le skill dans `<racine>/.claude/skills/<nom>/` (jamais d'exécution), avec sa signature. Refusé : danger non confirmé, licence absente non confirmée, trop de fichiers, nom déjà pris par autre chose
-    qu'un skill installé par Lutin. `remplacer` : mise à jour d'un skill signé. Rend {nom, dossier, fichiers, ignores}."""
-    f = card(depot, dossier, http)
-    if not f["installable"]:
+    """Copy the skill into `<racine>/.claude/skills/<nom>/` (never executed), with its signature.
+
+    Refused: an unconfirmed danger, an unconfirmed missing licence, too many files, or a name already taken by something
+    that Lutin did not install. `remplacer`: update of a signed skill. Returns {nom, dossier, fichiers, ignores}.
+    """
+    card_of = card(depot, dossier, http)
+    if not card_of["installable"]:
         raise ValueError(
-            _t("Ce skill est trop gros ({} fichiers, {} Mo) : un skill fait au plus {} fichiers et {} Mo.").format(
-                f["nombre_fichiers"], round(f["octets"] / 1e6, 1), MAX_FICHIERS, MAX_OCTETS // 1_000_000
+            t("Ce skill est trop gros ({} fichiers, {} Mo) : un skill fait au plus {} fichiers et {} Mo.").format(
+                card_of["nombre_fichiers"], round(card_of["octets"] / 1e6, 1), MAX_FICHIERS, MAX_OCTETS // 1_000_000
             )
         )
-    if f["gravite"] == "danger" and not danger_ok:
+    if card_of["gravite"] == "danger" and not danger_ok:
         raise ValueError(
-            _t("Ce skill contient des éléments dangereux (voir la fiche) : confirme explicitement pour l'installer.")
+            t("Ce skill contient des éléments dangereux (voir la fiche) : confirme explicitement pour l'installer.")
         )
-    sans_licence = not (f["licence"] or f["licence_fichier"] or f["licence_depot"])
-    if sans_licence and not licence_ok:
+    no_licence = not (card_of["licence"] or card_of["licence_fichier"] or card_of["licence_depot"])
+    if no_licence and not licence_ok:
         raise ValueError(
-            _t(
+            t(
                 "Ce skill ne déclare aucune licence : sans elle tu n'as pas le droit de le réutiliser. Confirme que tu veux l'installer quand même."
             )
         )
-    base, cible = _destination(racine, nom or f["nom"])
-    signature = cible / SIGNATURE
-    if cible.exists() and not (remplacer and signature.is_file()):
+    base, target = _destination(racine, nom or card_of["nom"])
+    signature = target / SIGNATURE
+    if target.exists() and not (remplacer and signature.is_file()):
         raise ValueError(
-            _t(
+            t(
                 "Un dossier « {} » existe déjà dans .claude/skills : Lutin ne remplace que les skills qu'il a installés lui-même."
-            ).format(cible.name)
+            ).format(target.name)
         )
-    fichiers, prefixe, sha, _ = _skill_folder(depot, dossier, http)
-    a_copier, ignores = [], []
-    for e in fichiers:
-        relatif = e["path"][len(prefixe) :]
-        morceaux = relatif.split("/")
+    files, prefix, sha, _ = _skill_folder(depot, dossier, http)
+    to_copy, ignored = [], []
+    for e in files:
+        relative = e["path"][len(prefix) :]
+        pieces = relative.split("/")
         if (
             str(e.get("mode")) == "120000"
-            or any(s in ("", ".", "..") or s.startswith(".git") for s in morceaux)
-            or relatif.startswith("/")
-            or "\\" in relatif
-            or ":" in morceaux[0]
+            or any(s in ("", ".", "..") or s.startswith(".git") for s in pieces)
+            or relative.startswith("/")
+            or "\\" in relative
+            or ":" in pieces[0]
         ):
-            ignores.append(relatif)  # lien symbolique ou chemin douteux : jamais copié
+            # a symbolic link or a doubtful path: never copied
+            ignored.append(relative)
         elif int(e.get("size") or 0) > MAX_OCTET_FICHIER:
-            ignores.append(relatif)
+            ignored.append(relative)
         else:
-            a_copier.append((e["path"], relatif))
+            to_copy.append((e["path"], relative))
     base.mkdir(parents=True, exist_ok=True)
     tmp = Path(tempfile.mkdtemp(prefix=".lutin-skill-", dir=str(base)))
     try:
 
-        def lire(item):
+        def read_one(item):
             return item[1], _text(depot, item[0], http, MAX_OCTET_FICHIER)
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
-            for relatif, corps in pool.map(lire, a_copier):
-                if corps is None:
-                    ignores.append(relatif)
+            for relative, body in pool.map(read_one, to_copy):
+                if body is None:
+                    ignored.append(relative)
                     continue
-                destination = tmp / relatif
+                destination = tmp / relative
                 if tmp.resolve() not in destination.resolve().parents:
-                    raise ValueError(_t("Chemin refusé : {}").format(relatif[:60]))
+                    raise ValueError(t("Chemin refusé : {}").format(relative[:60]))
                 destination.parent.mkdir(parents=True, exist_ok=True)
-                destination.write_bytes(corps)
+                destination.write_bytes(body)
         (tmp / SIGNATURE).write_text(
             json.dumps(
                 {
@@ -693,129 +757,145 @@ def install(depot, dossier, racine, http=None, danger_ok=False, licence_ok=False
                     "dir": dossier,
                     "sha": sha,
                     "installe": datetime.now().isoformat(timespec="seconds"),
-                    "licence": f["licence"],
-                    "gravite": f["gravite"],
-                    "nom": f["nom"],
-                    "fichiers": len(a_copier),
+                    "licence": card_of["licence"],
+                    "gravite": card_of["gravite"],
+                    "nom": card_of["nom"],
+                    "fichiers": len(to_copy),
                 },
                 ensure_ascii=False,
             ),
             encoding="utf-8",
         )
-        if cible.exists():
-            shutil.rmtree(cible)
-        _donnees.replace_file(tmp, cible)  # Windows refuse parfois le renommage un instant : nouvel essai
+        if target.exists():
+            shutil.rmtree(target)
+        # Windows sometimes refuses the rename for a moment: try again
+        storage.replace_file(tmp, target)
     except BaseException:
         shutil.rmtree(tmp, ignore_errors=True)
         raise
-    return {"nom": cible.name, "dossier": str(cible), "fichiers": len(a_copier), "ignores": ignores[:20]}
+    return {"nom": target.name, "dossier": str(target), "fichiers": len(to_copy), "ignores": ignored[:20]}
 
 
-# ------------------------------------------------------------------ ce qui est installé
+# ------------------------------------------------------------------ what is installed
 def installed(racines):
-    """Les skills installés par Lutin dans ces dossiers de travail ({id: chemin}) : [{travail, nom, dossier, depot, dir, sha, installe, licence, gravite, jetons}]."""
-    sortie = []
+    """The skills installed by Lutin in these working folders ({id: path}).
+
+    Returns [{travail, nom, dossier, depot, dir, sha, installe, licence, gravite, jetons}].
+    """
+    out = []
     for ident, racine in racines.items():
         base = Path(racine) / PATH_SKILLS
         try:
-            dossiers = sorted(p for p in base.iterdir() if p.is_dir() and (p / SIGNATURE).is_file())
+            folders = sorted(p for p in base.iterdir() if p.is_dir() and (p / SIGNATURE).is_file())
         except OSError:
             continue
-        for d in dossiers:
+        for folder in folders:
             try:
-                s = json.loads((d / SIGNATURE).read_text(encoding="utf-8"))
-                texte = (
-                    (d / "SKILL.md").read_text(encoding="utf-8", errors="replace") if (d / "SKILL.md").is_file() else ""
+                sig = json.loads((folder / SIGNATURE).read_text(encoding="utf-8"))
+                text = (
+                    (folder / "SKILL.md").read_text(encoding="utf-8", errors="replace")
+                    if (folder / "SKILL.md").is_file()
+                    else ""
                 )
             except (OSError, ValueError):
                 continue
-            sortie.append(
+            out.append(
                 {
                     "travail": ident,
-                    "nom": d.name,
-                    "dossier": str(d),
-                    "depot": str(s.get("depot", "")),
-                    "dir": str(s.get("dir", "")),
-                    "sha": str(s.get("sha", "")),
-                    "installe": str(s.get("installe", "")),
-                    "licence": str(s.get("licence", "")),
-                    "gravite": str(s.get("gravite", "")),
-                    "jetons": _tokens_bytes(len(texte.encode("utf-8"))),
-                    "description": _skill_header(texte)["description"],
+                    "nom": folder.name,
+                    "dossier": str(folder),
+                    "depot": str(sig.get("depot", "")),
+                    "dir": str(sig.get("dir", "")),
+                    "sha": str(sig.get("sha", "")),
+                    "installe": str(sig.get("installe", "")),
+                    "licence": str(sig.get("licence", "")),
+                    "gravite": str(sig.get("gravite", "")),
+                    "jetons": _tokens_bytes(len(text.encode("utf-8"))),
+                    "description": _skill_header(text)["description"],
                 }
             )
-    return sortie
+    return out
 
 
 def remove(racine, nom):
-    """Supprime un skill installé par Lutin (signature présente). Rien d'autre n'est jamais supprimé."""
-    base, cible = _destination(racine, nom)
-    if cible.parent.resolve() != base.resolve() or not (cible / SIGNATURE).is_file():
-        raise ValueError(_t("Ce skill n'a pas été installé par Lutin : il ne le supprime pas."))
-    shutil.rmtree(cible)
+    """Delete a skill installed by Lutin (its signature is there). Nothing else is ever deleted."""
+    base, target = _destination(racine, nom)
+    if target.parent.resolve() != base.resolve() or not (target / SIGNATURE).is_file():
+        raise ValueError(t("Ce skill n'a pas été installé par Lutin : il ne le supprime pas."))
+    shutil.rmtree(target)
     return True
 
 
 def available_updates(liste, http=None):
-    """Ajoute `maj` (le skill a changé dans son dépôt) et `disparu` à chaque skill installé, en une requête par dépôt. Une erreur de lecture est mise dans `erreur` (sans casser le reste)."""
-    par_depot = {}
+    """Add `maj` (the skill changed in its repository) and `disparu` to each installed skill, with one request per
+    repository.
+
+    A read error goes into `erreur`, without breaking the rest.
+    """
+    by_repo = {}
     for s in liste:
-        par_depot.setdefault(s["depot"], []).append(s)
-    sortie = []
-    for depot, groupe in par_depot.items():
+        by_repo.setdefault(s["depot"], []).append(s)
+    out = []
+    for depot, group in by_repo.items():
         try:
             a = tree(depot, http)
             shas = {e["path"]: e.get("sha", "") for e in a["entrees"] if e.get("type") == "tree"}
-            for s in groupe:
-                actuel = shas.get(s["dir"]) if s["dir"] else a["sha"]
-                sortie.append(
-                    dict(s, maj=bool(actuel) and actuel != s["sha"], disparu=actuel is None or actuel == "", erreur="")
+            for s in group:
+                current = shas.get(s["dir"]) if s["dir"] else a["sha"]
+                out.append(
+                    dict(
+                        s,
+                        maj=bool(current) and current != s["sha"],
+                        disparu=current is None or current == "",
+                        erreur="",
+                    )
                 )
         except ValueError as e:
-            sortie += [dict(s, maj=False, disparu=False, erreur=str(e)) for s in groupe]
-    return sortie
+            out += [dict(s, maj=False, disparu=False, erreur=str(e)) for s in group]
+    return out
 
 
-# ------------------------------------------------------------------ les dépôts choisis
+# ------------------------------------------------------------------ the chosen repositories
 def _sources_file():
+    """The file of the repositories the user added."""
     from . import core as _m
 
     return _m.DATA / "skills_sources.json"
 
 
 def sources():
-    """Les dépôts parcourus : ceux proposés au départ (non modifiables) puis ceux que l'utilisateur a ajoutés."""
-    ajoutes = (
-        _donnees.read_json(_sources_file(), {}).get("depots", [])
-        if isinstance(_donnees.read_json(_sources_file(), {}), dict)
+    """The repositories browsed: the ones offered at the start (not editable), then those the user added."""
+    added = (
+        storage.read_json(_sources_file(), {}).get("depots", [])
+        if isinstance(storage.read_json(_sources_file(), {}), dict)
         else []
     )
-    sortie = [{"depot": d, "nom": _t(n), "defaut": True} for d, n in DEFAULT_SOURCES]
-    sortie += [
-        {"depot": d, "nom": d, "defaut": False}
-        for d in ajoutes
-        if isinstance(d, str) and d not in dict(DEFAULT_SOURCES)
+    out = [{"depot": d, "nom": t(n), "defaut": True} for d, n in DEFAULT_SOURCES]
+    out += [
+        {"depot": d, "nom": d, "defaut": False} for d in added if isinstance(d, str) and d not in dict(DEFAULT_SOURCES)
     ]
-    return sortie
+    return out
 
 
 def add_source(texte):
-    o, r = read_repo(texte)
-    depot = f"{o}/{r}"
+    """Add a repository to the browsed list (at most 30 added). Returns the sources."""
+    owner, repo = read_repo(texte)
+    depot = f"{owner}/{repo}"
     with LOCK:
-        courant = [s["depot"] for s in sources() if not s["defaut"]]
-        if depot in dict(DEFAULT_SOURCES) or depot in courant:
+        current = [s["depot"] for s in sources() if not s["defaut"]]
+        if depot in dict(DEFAULT_SOURCES) or depot in current:
             return sources()
-        if len(courant) >= 30:
-            raise ValueError(_t("Déjà 30 dépôts ajoutés : retire-en un d'abord."))
-        _donnees.write_atomic(_sources_file(), json.dumps({"depots": courant + [depot]}))
+        if len(current) >= 30:
+            raise ValueError(t("Déjà 30 dépôts ajoutés : retire-en un d'abord."))
+        storage.write_atomic(_sources_file(), json.dumps({"depots": [*current, depot]}))
     return sources()
 
 
 def remove_source(depot):
+    """Remove a repository the user added. The ones offered at the start cannot be removed."""
     with LOCK:
-        courant = [s["depot"] for s in sources() if not s["defaut"]]
-        if depot not in courant:
-            raise ValueError(_t("Ce dépôt n'est pas dans ta liste (ceux proposés au départ ne se retirent pas)."))
-        _donnees.write_atomic(_sources_file(), json.dumps({"depots": [d for d in courant if d != depot]}))
+        current = [s["depot"] for s in sources() if not s["defaut"]]
+        if depot not in current:
+            raise ValueError(t("Ce dépôt n'est pas dans ta liste (ceux proposés au départ ne se retirent pas)."))
+        storage.write_atomic(_sources_file(), json.dumps({"depots": [d for d in current if d != depot]}))
     return sources()
