@@ -1,4 +1,4 @@
-"""Démarrer le serveur de Lutin : dossiers, niveau de sécurité, Ollama, vérification des modèles en arrière-plan."""
+"""Start the Lutin server: folders, security level, Ollama, and the checks of models and engines in the background."""
 
 import os
 import threading
@@ -6,19 +6,22 @@ import time
 from pathlib import Path
 
 from . import config, hardware, updates, ollama_client, security, workspaces
-from .i18n import t as _t
+from .i18n import t
 
 
 def prepare_environment(cfg, dossiers):
-    """Fixe l'environnement lu par le moteur AVANT son import (il lit ces variables au chargement)."""
+    """Set the environment the engine reads when it is imported. Must run BEFORE that import.
+
+    Returns the working folder.
+    """
     config.prepare(dossiers)
-    actif = workspaces.active(cfg)
-    travail = Path(actif["chemin"] if actif else Path.home() / "Lutin")
-    travail.mkdir(parents=True, exist_ok=True)
+    active = workspaces.active(cfg)
+    workspace = Path(active["chemin"] if active else Path.home() / "Lutin")
+    workspace.mkdir(parents=True, exist_ok=True)
     cache_catalogue = Path(dossiers["cache"]) / "catalogue.json"
-    polyvalent = cfg["modeles"]["choisis"].get("polyvalent") or next(iter(cfg["modeles"]["choisis"].values()), "")
+    general_model = cfg["modeles"]["choisis"].get("polyvalent") or next(iter(cfg["modeles"]["choisis"].values()), "")
     env = {
-        "LUTIN_RACINE": str(travail),
+        "LUTIN_RACINE": str(workspace),
         "LUTIN_DONNEES": str(dossiers["donnees"]),
         "LUTIN_MEMOIRE": str(dossiers["memoire"]),
         "LUTIN_PORT": str(cfg["securite"]["port"]),
@@ -27,25 +30,24 @@ def prepare_environment(cfg, dossiers):
         "LUTIN_CONFIG": str(Path(dossiers["config"]) / "config.json"),
         "LUTIN_VERSION_CACHE": str(updates.version_file(dossiers)),
     }
-    if polyvalent:
-        env["LUTIN_MODELE"] = polyvalent
+    if general_model:
+        env["LUTIN_MODELE"] = general_model
     if cache_catalogue.is_file():
         env["LUTIN_CATALOGUE"] = str(cache_catalogue)
     os.environ.update(env)
-    return travail
+    return workspace
 
 
 def ensure_ollama_runs(cfg, profil, ecrire=print):
-    """Démarre Ollama s'il est installé mais arrêté. Renvoie True s'il répond."""
-    o = ollama_client.Ollama()
-    if o.actif():
+    """Start Ollama if it is installed but stopped. Returns True when it answers."""
+    ollama = ollama_client.Ollama()
+    if ollama.actif():
         return True
     exe = ollama_client.find_executable(config.system_info())
     if not exe:
-        if not os.environ.get(
-            "LUTIN_DOCKER"
-        ):  # Docker : normal au premier lancement, la page propose d'installer un moteur
-            ecrire(_t("Ollama n'est pas installé : lance « lutin setup »."))
+        # Docker: normal on the first launch, the page offers to install an engine
+        if not os.environ.get("LUTIN_DOCKER"):
+            ecrire(t("Ollama n'est pas installé : lance « lutin setup »."))
         return False
     from . import locations
 
@@ -59,54 +61,56 @@ def ensure_ollama_runs(cfg, profil, ecrire=print):
     import time
 
     for _ in range(30):
-        if o.actif():
+        if ollama.actif():
             return True
         time.sleep(0.5)
-    ecrire(_t("Ollama ne répond pas après son démarrage."))
+    ecrire(t("Ollama ne répond pas après son démarrage."))
     return False
 
 
 def start_server(cfg, dossiers, ouvrir_navigateur=True, ecrire=print):
-    profil = hardware.detect()
+    """Prepare everything, start Ollama and the background checks, then run the server (blocks until it stops)."""
+    profile = hardware.detect()
     prepare_environment(cfg, dossiers)
     if not ouvrir_navigateur:
         os.environ["LUTIN_SANS_NAVIGATEUR"] = "1"
-    ensure_ollama_runs(cfg, profil, ecrire)
+    ensure_ollama_runs(cfg, profile, ecrire)
     from . import core
 
     core.SECURITY = security.Security.depuis_dict(cfg["securite"])
     core.PORT = int(cfg["securite"]["port"])
     core.DEVICES = security.Devices(Path(dossiers["config"]) / "appareils.json")
 
-    def verifier_a_la_demande(portee):
-        """Boutons de l'onglet Modèles : la configuration est relue à chaque fois (les propositions refusées entre-temps comptent)."""
-        return updates.check(profil, config.load(dossiers), dossiers, ollama_client.Ollama(), force=True, portee=portee)
+    def check_on_demand(portee):
+        """Buttons of the Models tab: the configuration is read again each time (proposals refused meanwhile count)."""
+        return updates.check(
+            profile, config.load(dossiers), dossiers, ollama_client.Ollama(), force=True, portee=portee
+        )
 
-    core.MODEL_CHECKER = verifier_a_la_demande
+    core.MODEL_CHECKER = check_on_demand
     if cfg.get("verifier_maj", True):
 
-        def verification():
+        def check_models():
             try:
-                updates.check(profil, cfg, dossiers, ollama_client.Ollama())
-            except Exception as e:  # noqa: BLE001 — jamais bloquant
-                ecrire(_t("(vérification des modèles impossible : {})").format(e))
+                updates.check(profile, cfg, dossiers, ollama_client.Ollama())
+            except Exception as e:  # noqa: BLE001 — never blocking
+                ecrire(t("(vérification des modèles impossible : {})").format(e))
 
-        threading.Thread(target=verification, daemon=True, name="verification-modeles").start()
+        threading.Thread(target=check_models, daemon=True, name="verification-modeles").start()
 
-        def verification_lutin():
+        def check_lutin_loop():
             while True:
                 try:
                     updates.check_lutin(dossiers)
-                except Exception:  # noqa: BLE001 — jamais bloquant, jamais bruyant
+                except Exception:  # noqa: BLE001 — never blocking, never noisy
                     pass
-                time.sleep(
-                    6 * 3600
-                )  # le serveur peut tourner des semaines : on recontrôle (au plus une requête par 24 h grâce au cache)
+                # The server can run for weeks: check again. The cache allows at most one request per 24 h.
+                time.sleep(6 * 3600)
 
-        threading.Thread(target=verification_lutin, daemon=True, name="verification-lutin").start()
+        threading.Thread(target=check_lutin_loop, daemon=True, name="verification-lutin").start()
 
-        def verification_moteurs():
-            time.sleep(20)  # après le démarrage : ni la page ni Ollama n'attendent ce contrôle
+        def check_engines_loop():
+            time.sleep(20)  # after start-up: neither the page nor Ollama waits for this check
             while True:
                 try:
                     from . import engine_updates
@@ -115,9 +119,9 @@ def start_server(cfg, dossiers, ouvrir_navigateur=True, ecrire=print):
                     from . import engine_catalog
 
                     engine_catalog.in_background(config.load(dossiers).get("catalogue_moteurs_url"))
-                except Exception:  # noqa: BLE001 — jamais bloquant, jamais bruyant
+                except Exception:  # noqa: BLE001 — never blocking, never noisy
                     pass
                 time.sleep(6 * 3600)
 
-        threading.Thread(target=verification_moteurs, daemon=True, name="verification-moteurs-boucle").start()
+        threading.Thread(target=check_engines_loop, daemon=True, name="verification-moteurs-boucle").start()
     core.main()
