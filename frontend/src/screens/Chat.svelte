@@ -20,17 +20,18 @@
   import { conversationOf } from "../lib/address";
   import { latestOnly } from "../lib/latest";
   import { markSeen } from "../lib/marks";
+  import { createElsewhere } from "../lib/chat_elsewhere.svelte";
   import { createFollow } from "../lib/chat_follow.svelte";
   import { createListing } from "../lib/chat_listing.svelte";
   import { parseChoice, selector, type MachinesView } from "../lib/machines";
   import { approvalPath, byMachine, conversationPath, uploadPath } from "../lib/place";
   import { t } from "../lib/messages";
   import { byUse } from "../lib/model_card";
-  import { applyEvent, approvalOf, elsewhereNotice, newTurn, storedToItems, type Approval, type Item, type LiveTurn, type Sent } from "../lib/turn";
+  import { applyEvent, elsewhereNotice, newTurn, storedToItems, type Item, type LiveTurn, type Sent } from "../lib/turn";
   import ConversationTools from "../components/ConversationTools.svelte";
   import { parse, suggest as suggestCommands } from "../lib/slash";
   import { runSlashCommand, type SlashContext } from "../lib/slash_run";
-  import type { Conversation, ConversationOptions, InMemory, Models, Settings, SourceCheck, Status, TurnState } from "../lib/types";
+  import type { Conversation, ConversationOptions, InMemory, Models, Settings, SourceCheck, Status } from "../lib/types";
 
   let { status, onchanged }: { status: Status | null; onchanged: () => void } = $props();
 
@@ -85,51 +86,18 @@
   }
 
   const items = $derived(storedToItems((conversation?.messages ?? []).slice(0, liveHere ? (cut ?? undefined) : undefined)));
-  let elsewhere = $state(false); // an answer is being written in this conversation, but not by this page (it was reloaded, or another device sent it)
-  let elsewhereTurn = $state<TurnState | undefined>(undefined); // where that turn is, when the server says it: waiting for an approval this page cannot show, stalled, being stopped
-  let watcher: ReturnType<typeof setInterval> | undefined;
   const opening = latestOnly(); // two conversations clicked quickly: the slower answer of the first must not replace the second
-  let waitingCards = $state<Approval[]>([]); // the cards that answer waits for, read again: a page opened while one waits can answer it (review of plan step 7)
-  const busy = $derived(live !== null || elsewhere);
 
-  function stopWatching(): void {
-    if (watcher !== undefined) clearInterval(watcher);
-    watcher = undefined;
-    elsewhere = false;
-    elsewhereTurn = undefined;
-    waitingCards = [];
-  }
+  const watching = createElsewhere({
+    conversationId: () => conversation?.id,
+    where: () => where,
+    writingHere: () => live !== null,
+    show: (stored) => (conversation = stored),
+    loadList: () => listing.loadList(),
+    onchanged: () => onchanged(),
+  });
 
-  async function runningElsewhere(id: string): Promise<boolean> {
-    const current = await api<Status>("GET", "/status").catch(() => null);
-    elsewhereTurn = current?.turns?.find((turn) => turn.conversation === id);
-    const running = current?.active_turns.includes(id) ?? false;
-    if (running && !where && elsewhereTurn?.state === "waiting_approval") {
-      const read = await api<{ approvals: Parameters<typeof approvalOf>[0][] }>("GET", `/conversations/${encodeURIComponent(id)}/approvals`).catch(() => null);
-      if (read && conversation?.id === id) waitingCards = read.approvals.map(approvalOf);
-    } else {
-      waitingCards = [];
-    }
-    return running;
-  }
-
-  /** After opening a conversation whose answer is still being written: wait for its end, then read what was stored. */
-  async function watch(id: string): Promise<void> {
-    stopWatching();
-    if (live !== null || !(await runningElsewhere(id))) return;
-    if (conversation?.id !== id) return; // another conversation was opened during the question: its own watch decides
-    if (watcher !== undefined) clearInterval(watcher); // a watch started meanwhile for this same conversation is replaced, never left running
-    elsewhere = true;
-    watcher = setInterval(async () => {
-      if (conversation?.id !== id) return stopWatching();
-      if (await runningElsewhere(id)) return;
-      stopWatching();
-      const stored = await api<Conversation>("GET", `/conversations/${encodeURIComponent(id)}`).catch(() => null);
-      if (stored && conversation?.id === id) conversation = stored;
-      await listing.loadList().catch(() => undefined);
-      onchanged();
-    }, 2000);
-  }
+  const busy = $derived(live !== null || watching.elsewhere);
 
   function explain(cause: unknown): string {
     if (cause instanceof ApiError) return cause.message || (cause.code === "unreachable" ? t("error.unreachable") : t("error.generic", cause.code));
@@ -214,14 +182,14 @@
       toolsOpen = false;
       mission = null;
       if (!machine) void api<{ missions: { name: string; state: string; conversation: string }[] }>("GET", "/missions").then((answer) => (mission = answer.missions.find((entry) => entry.conversation === id) ?? null), () => undefined);
-      if (machine) stopWatching();
-      else await watch(id);
+      if (machine) watching.stopWatching();
+      else await watching.watch(id);
     });
   }
 
   function startNew(): void {
     opening.begin(); // a conversation still loading does not come back over the new one
-    stopWatching();
+    watching.stopWatching();
     conversation = null;
     where = "";
     problem = "";
@@ -406,12 +374,12 @@
   }
 
   async function answerApproval(approved: boolean, remember: "once" | "chat" | "always" = "once", restore = false): Promise<void> {
-    const approval = live?.approval ?? waitingCards[0];
+    const approval = live?.approval ?? watching.waitingCards[0];
     if (!approval) return;
     await guarded(async () => {
       await api("POST", approvalPath(where, approval.id), { approved, remember, ...(restore ? { restore_auto_approval: true } : {}) });
       if (live?.approval) live = { ...live, approval: null };
-      waitingCards = waitingCards.filter((card) => card.id !== approval.id);
+      watching.waitingCards = watching.waitingCards.filter((card) => card.id !== approval.id);
     });
   }
 
@@ -564,7 +532,7 @@
       removeEventListener("lutin-new-conversation", onNew);
       document.removeEventListener("visibilitychange", back);
       document.title = listing.baseTitle;
-      stopWatching();
+      watching.stopWatching();
       clearInterval(marks);
       listing.dispose();
     };
@@ -597,7 +565,7 @@
         <Thread {items} pending={shownPending} live={shownLive} onedit={busy ? undefined : startEdit} onregenerate={busy ? undefined : regenerate}
           onpin={busy || where ? undefined : pinMessage} onverify={status?.offline ? undefined : verifyAnswer} machine={where} conversation={conversation?.id ?? ""}
           canOpen={!where && !!status?.can_open_files} canDelete={!where && !!status?.access.can_configure} onproduced={reloadConversation} modelLoaded={inMemory?.known ? inMemory.loaded : null} />
-        {#if elsewhere && !waitingCards.length}<p class="elsewhere" role="status">{t(elsewhereNotice(elsewhereTurn))}</p>{/if}
+        {#if watching.elsewhere && !watching.waitingCards.length}<p class="elsewhere" role="status">{t(elsewhereNotice(watching.turn))}</p>{/if}
         {#if live !== null && !liveHere}<p class="elsewhere" role="status">{t("chat.answer_in_other")}</p>{/if}
       {/if}
     </div>
@@ -608,7 +576,7 @@
 
     <div class="dock">
       {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
-      <DockCards {verify} {shownLive} {elsewhere} {waitingCards} {where} onclose={() => (verify = null)} onanswer={answerApproval} />
+      <DockCards {verify} {shownLive} elsewhere={watching.elsewhere} waitingCards={watching.waitingCards} {where} onclose={() => (verify = null)} onanswer={answerApproval} />
       {#if conversation && !where}
         <Changes conversation={conversation.id} tick={changesTick} onundone={reloadConversation} />
       {/if}
