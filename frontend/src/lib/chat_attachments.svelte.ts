@@ -1,5 +1,6 @@
 // The files attached to the message being written: uploaded as soon as they are added, by a button, a drop or a paste.
 import { upload } from "./api";
+import { explain } from "./explain";
 import { kindOf, MAX_DOCUMENTS, MAX_IMAGES, refusal, type Attachment } from "./attachments";
 import { t } from "./messages";
 import { uploadPath } from "./place";
@@ -7,7 +8,6 @@ import { uploadPath } from "./place";
 export function createAttachments(source: {
   where: () => string; // the machine that holds the conversation: the files go to it
   fail: (problem: string) => void; // what is said above the field when a file is refused or cannot be sent
-  explain: (cause: unknown) => string;
 }) {
   let list = $state<Attachment[]>([]);
   let counter = 0;
@@ -27,7 +27,7 @@ export function createAttachments(source: {
         list = list.map((item) => (item.key === key ? { ...item, id: done.id, state: "ready" } : item));
       } catch (cause) {
         list = list.filter((item) => item.key !== key);
-        source.fail(source.explain(cause));
+        source.fail(explain(cause));
       }
     }
   }

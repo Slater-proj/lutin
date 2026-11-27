@@ -10,24 +10,26 @@
   import Changes from "../components/Changes.svelte";
   import { passMood } from "../lib/lutin_mood";
   import Options from "../components/Options.svelte";
-  import { api, ApiError, streamTurn } from "../lib/api";
+  import { api, streamTurn } from "../lib/api";
   import { fromStored, turnFields, uploading } from "../lib/attachments";
   import { conversationOf } from "../lib/address";
   import { latestOnly } from "../lib/latest";
   import { markSeen } from "../lib/marks";
+  import { explain } from "../lib/explain";
+  import { newConversationOptions } from "../lib/new_options";
   import { createAttachments } from "../lib/chat_attachments.svelte";
   import { createElsewhere } from "../lib/chat_elsewhere.svelte";
   import { createFollow } from "../lib/chat_follow.svelte";
+  import { createModels } from "../lib/chat_models.svelte";
   import { createListing } from "../lib/chat_listing.svelte";
-  import { parseChoice, selector, type MachinesView } from "../lib/machines";
+  import { parseChoice } from "../lib/machines";
   import { approvalPath, byMachine, conversationPath } from "../lib/place";
   import { t } from "../lib/messages";
-  import { byUse } from "../lib/model_card";
-  import { applyEvent, elsewhereNotice, newTurn, storedToItems, type Item, type LiveTurn, type Sent } from "../lib/turn";
+    import { applyEvent, elsewhereNotice, newTurn, storedToItems, type Item, type LiveTurn, type Sent } from "../lib/turn";
   import ConversationTools from "../components/ConversationTools.svelte";
   import { parse, suggest as suggestCommands } from "../lib/slash";
   import { runSlashCommand, type SlashContext } from "../lib/slash_run";
-  import type { Conversation, ConversationOptions, InMemory, Models, Settings, SourceCheck, Status } from "../lib/types";
+  import type { Conversation, ConversationOptions, SourceCheck, Status } from "../lib/types";
 
   let { status, onchanged }: { status: Status | null; onchanged: () => void } = $props();
 
@@ -43,10 +45,6 @@
   let sentBefore = $state<string[]>([]); // what was sent from this page, for ↑ in an empty box
   let recallAt = -1; // the tools of the open conversation (memory, handover, export, folders)
   let mission = $state<{ name: string; state: string } | null>(null); // the mission written in the open conversation, if any
-  let models = $state<Models | null>(null);
-  let paired = $state<MachinesView | null>(null); // who answers by default and the names of the paired machines (GET /machines never waits)
-  const choices = $derived(models ? selector(models.models.map((model) => model.name), models.current, models.remote ?? [], paired) : null);
-  const localByUse = $derived(choices ? byUse(choices.local) : []); // the models of this machine by use, then family and size
   let live = $state<LiveTurn | null>(null);
   let pending = $state<({ text: string } & Sent) | null>(null);
   // The conversation the answer being written belongs to. Another one may be opened meanwhile: the answer is shown only in its own, and its end
@@ -63,7 +61,6 @@
   let problem = $state("");
   let listOpen = $state(false);
   let box = $state<HTMLTextAreaElement | null>(null);
-  let inMemory = $state<InMemory | null>(null);
   let renaming = $state(false);
   let options = $state<ConversationOptions | null>(null);
   let optionsToSend = $state<Partial<ConversationOptions>>({}); // chosen before the conversation exists: sent when the first message creates it
@@ -93,12 +90,7 @@
 
   const busy = $derived(live !== null || watching.elsewhere);
 
-  const attached = createAttachments({ where: () => where, fail: (text) => (problem = text), explain });
-
-  function explain(cause: unknown): string {
-    if (cause instanceof ApiError) return cause.message || (cause.code === "unreachable" ? t("error.unreachable") : t("error.generic", cause.code));
-    return t("error.generic", String(cause));
-  }
+  const attached = createAttachments({ where: () => where, fail: (text) => (problem = text) });
 
   async function guarded(action: () => Promise<void>): Promise<void> {
     try {
@@ -109,16 +101,10 @@
     }
   }
 
+  const modelList = createModels();
   const listing = createListing(() => (live !== null && liveAt ? liveAt.id : null));
   const hosts = $derived(byMachine(listing.remote));
-  const hostName = $derived(listing.remote.find((entry) => entry.machine === where)?.machine_name ?? paired?.machines.find((entry) => entry.id === where)?.name ?? "");
-
-  async function loadModels(): Promise<void> {
-    const [found, view] = await Promise.all([api<Models>("GET", "/models"), api<MachinesView>("GET", "/machines").catch(() => null)]);
-    models = found;
-    paired = view;
-    void readLoaded();
-  }
+  const hostName = $derived(listing.remote.find((entry) => entry.machine === where)?.machine_name ?? modelList.paired?.machines.find((entry) => entry.id === where)?.name ?? "");
 
   /** The title the model gives a new conversation after its first answer (as the old page did); the first words of the message stay if it cannot. */
   async function nameConversation(id: string): Promise<void> {
@@ -126,17 +112,6 @@
     if (!named?.applied) return;
     if (conversation?.id === id && !where) conversation = { ...conversation, title: named.title };
     await listing.loadList().catch(() => undefined);
-  }
-
-  /** Is the model in use in memory? Asked again every few seconds with the marks of the list, and after a turn or a change of model. `known` false: the engine cannot say, nothing is shown. */
-  async function readLoaded(): Promise<void> {
-    inMemory = await api<InMemory>("GET", "/models/loaded").catch(() => inMemory);
-  }
-
-  /** What a new conversation starts with: the settings of the machine, and the two automatic approvals off. */
-  async function newConversationOptions(): Promise<ConversationOptions> {
-    const settings = await api<Settings>("GET", "/settings");
-    return { mode: settings.mode, thinking: settings.thinking, web: settings.web, dry_run: settings.dry_run, auto_approve_writes: false, auto_approve_commands: false, num_predict: settings.num_predict, mission_hours: 8 };
   }
 
   async function changeOptions(patch: Partial<ConversationOptions>): Promise<void> {
@@ -291,7 +266,7 @@
       liveAt = { id, at };
       pending = { text: message, images: sent.filter((item) => item.kind === "image").map((item) => item.id), files: sent.filter((item) => item.kind === "document").map((item) => ({ id: item.id, name: item.name })) };
       live = newTurn();
-      setTimeout(() => void readLoaded(), 1000); // the turn has started on the server: the pill says « loading » at once when the model is not there
+      setTimeout(() => void modelList.readLoaded(), 1000); // the turn has started on the server: the pill says « loading » at once when the model is not there
       try {
         await streamTurn(conversationPath(at, id), { message, ...(from === null ? {} : { replace_from: from }), ...turnFields(sent) }, (event) => {
           if (live) live = applyEvent(live, event);
@@ -320,7 +295,7 @@
         if (failure && conversation?.id === id) problem = failure;
         passMood(failure ? "angry" : "happy"); // the logo is glad for a moment, or cross when the engine failed
         changesTick += 1;
-        void readLoaded(); // a turn loads the model: the answer to « is it in memory » has changed
+        void modelList.readLoaded(); // a turn loads the model: the answer to « is it in memory » has changed
         await listing.loadList().catch(() => undefined);
         onchanged();
       }
@@ -346,7 +321,7 @@
     const { machine, model } = parseChoice((event.currentTarget as HTMLSelectElement).value); // a model of another machine: that machine answers (as on the old page)
     await guarded(async () => {
       await api("PATCH", "/settings", { model, machine });
-      await loadModels();
+      await modelList.loadModels();
       onchanged();
     });
   }
@@ -449,8 +424,8 @@
     set titleDraft(value) { titleDraft = value; },
     get renaming() { return renaming; },
     set renaming(value) { renaming = value; },
-    get models() { return models; },
-    set models(value) { models = value; },
+    get models() { return modelList.models; },
+    set models(value) { modelList.models = value; },
     get changesTick() { return changesTick; },
     set changesTick(value) { changesTick = value; },
     get conversation() { return conversation; },
@@ -473,7 +448,7 @@
     addEventListener("lutin-new-conversation", onNew);
     api<{ commands: { name: string; description: string }[] }>("GET", "/project-commands").then((answer) => (projectCommands = answer.commands), () => undefined);
     void guarded(async () => {
-      await Promise.all([listing.loadList(), loadModels()]);
+      await Promise.all([listing.loadList(), modelList.loadModels()]);
       options = await newConversationOptions();
     });
     const named = conversationOf(location.hash);
@@ -485,7 +460,7 @@
     document.addEventListener("visibilitychange", back);
     const marks = setInterval(() => {
       void listing.followTurns();
-      void readLoaded();
+      void modelList.readLoaded();
     }, 5000);
     return () => {
       removeEventListener("lutin-new-conversation", onNew);
@@ -503,7 +478,7 @@
   <ConversationList conversations={listing.conversations} found={listing.found} {hosts} bind:query={listing.query} conversationId={conversation?.id ?? null} {where} activeNow={listing.activeNow} waitingNow={listing.waitingNow} seen={listing.seen} {busy} onnew={startNew} onclose={() => (listOpen = false)} onsearch={listing.onSearch} onopen={open} onremove={remove} />
 
   <section class="main">
-    <ChatHeader {conversation} {where} {busy} {renaming} bind:titleDraft bind:titleBox bind:toolsOpen {hostName} {inMemory} {choices} {localByUse} onopenlist={() => (listOpen = true)} onstartrename={startRename} onsaverename={saveRename} ontitlekey={onTitleKey} ontogglepin={togglePin} onchoose={chooseModel} />
+    <ChatHeader {conversation} {where} {busy} {renaming} bind:titleDraft bind:titleBox bind:toolsOpen {hostName} inMemory={modelList.inMemory} choices={modelList.choices} localByUse={modelList.localByUse} onopenlist={() => (listOpen = true)} onstartrename={startRename} onsaverename={saveRename} ontitlekey={onTitleKey} ontogglepin={togglePin} onchoose={chooseModel} />
     {#if toolsOpen && conversation && !where}
       <ConversationTools conversation={conversation.id} title={conversation.title || t("chat.untitled")} messages={conversation.messages} canConfigure={!!status?.access.can_configure} onchanged={reloadConversation} />
     {/if}
@@ -511,7 +486,7 @@
       <p class="mission-banner" role="status">{t("tools.mission", mission.name, t(("missions.state." + mission.state) as "missions.state.running"))} <a href="#/agents">{t("tools.mission_open")}</a></p>
     {/if}
 
-    <ChatThread {status} {items} {shownPending} {shownLive} {busy} {where} conversationId={conversation?.id ?? ""} {inMemory} {follow} {starting} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn) : null} otherAnswer={live !== null && !liveHere} onstartengine={startEngine} onpick={suggest} onedit={startEdit} onregenerate={regenerate} onpin={pinMessage} onverify={verifyAnswer} onproduced={reloadConversation} />
+    <ChatThread {status} {items} {shownPending} {shownLive} {busy} {where} conversationId={conversation?.id ?? ""} inMemory={modelList.inMemory} {follow} {starting} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn) : null} otherAnswer={live !== null && !liveHere} onstartengine={startEngine} onpick={suggest} onedit={startEdit} onregenerate={regenerate} onpin={pinMessage} onverify={verifyAnswer} onproduced={reloadConversation} />
 
     <div class="dock">
       {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
