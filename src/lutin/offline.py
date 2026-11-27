@@ -1,11 +1,13 @@
-"""Mode hors ligne strict : plus aucune connexion vers Internet, seulement vers cette machine et les services que tu as toi-même configurés.
+"""Strict offline mode: no connection to the Internet at all, only to this machine and the services the user configured.
 
-Autorisés : l'adresse locale (127.0.0.1, localhost), l'adresse d'Ollama (OLLAMA_URL), et celles des extensions déclarées (LUTIN_OUTIL_URL, COMFY_URL).
-Bloqués : recherche et lecture web, catalogue en ligne, empreintes du registre d'Ollama, téléchargement de modèles, mise à jour de Lutin.
+Allowed: the local address (127.0.0.1, localhost), the Ollama address (OLLAMA_URL), and those of the declared
+extensions (LUTIN_OUTIL_URL, COMFY_URL).
+Blocked: web search and reading, online catalogue, Ollama registry digests, model downloads, Lutin update.
 
-Le mode est lu dans config.json (clé `hors_ligne`), ou forcé par la variable LUTIN_HORS_LIGNE=1 (conteneur, poste isolé). Chaque point qui sort sur Internet appelle
-`guard(url)` ou `require_online(action)`. The single net (`install_net`, put in place by `lutin.cli.main`) also refuses a connection to a public
-address from a caller that forgot `guard`. Le test `test_hors_ligne.py` surveille les connexions réelles.
+The mode is read from config.json (key `hors_ligne`), or forced by the variable LUTIN_HORS_LIGNE=1 (container, isolated
+machine). Every point that goes out to the Internet calls `guard(url)` or `require_online(action)`. The single net
+(`install_net`, put in place by `lutin.cli.main`) also refuses a connection to a public address from a caller that
+forgot `guard`. The test `test_hors_ligne.py` watches the real connections.
 """
 
 import ipaddress
@@ -24,82 +26,85 @@ _lock = threading.Lock()
 
 
 class OfflineError(OSError):
-    """Une action qui demande Internet a été refusée parce que le mode hors ligne strict est actif."""
+    """An action that needs the Internet was refused because strict offline mode is active."""
 
 
-def _truthy(valeur):
-    return str(valeur).strip().lower() in ("1", "true", "oui", "yes", "on")
+def _truthy(value):
+    return str(value).strip().lower() in ("1", "true", "oui", "yes", "on")
 
 
 def is_active(chemin_config=None):
-    """Vrai si le mode hors ligne strict est actif. Relit config.json seulement quand il a changé."""
+    """True if strict offline mode is active. Rereads config.json only when it has changed."""
     if _truthy(os.environ.get("LUTIN_HORS_LIGNE", "")):
         return True
-    chemin = str(chemin_config or os.environ.get("LUTIN_CONFIG") or "")
-    if not chemin:
+    config_path = str(chemin_config or os.environ.get("LUTIN_CONFIG") or "")
+    if not config_path:
         return False
     try:
-        mtime = Path(chemin).stat().st_mtime_ns
+        mtime = Path(config_path).stat().st_mtime_ns
     except OSError:
         return False
     with _lock:
-        if _cache["chemin"] == chemin and _cache["mtime"] == mtime:
+        if _cache["chemin"] == config_path and _cache["mtime"] == mtime:
             return _cache["valeur"]
         try:
-            valeur = bool(json.loads(Path(chemin).read_text(encoding="utf-8")).get("hors_ligne"))
+            active = bool(json.loads(Path(config_path).read_text(encoding="utf-8")).get("hors_ligne"))
         except (OSError, ValueError, AttributeError):
-            valeur = False
-        _cache.update(chemin=chemin, mtime=mtime, valeur=valeur)
-        return valeur
+            active = False
+        _cache.update(chemin=config_path, mtime=mtime, valeur=active)
+        return active
 
 
 def set_mode(valeur, chemin_config=None):
-    """Active ou coupe le mode (écrit dans config.json). Renvoie le nouvel état."""
-    chemin = Path(str(chemin_config or os.environ.get("LUTIN_CONFIG") or ""))
-    if not str(chemin) or str(chemin) == ".":
+    """Turn the mode on or off (written to config.json). Returns the new state."""
+    config_path = Path(str(chemin_config or os.environ.get("LUTIN_CONFIG") or ""))
+    if not str(config_path) or str(config_path) == ".":
         raise ValueError(_t("Pas de fichier de configuration."))
     try:
-        cfg = json.loads(chemin.read_text(encoding="utf-8"))
+        cfg = json.loads(config_path.read_text(encoding="utf-8"))
         if not isinstance(cfg, dict):
             cfg = {}
     except (OSError, ValueError):
         cfg = {}
     cfg["hors_ligne"] = bool(valeur)
-    chemin.parent.mkdir(parents=True, exist_ok=True)
-    tmp = chemin.with_suffix(".tmp")
+    config_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = config_path.with_suffix(".tmp")
     tmp.write_text(json.dumps(cfg, ensure_ascii=False, indent=1), encoding="utf-8")
-    tmp.replace(chemin)
+    tmp.replace(config_path)
     with _lock:
         _cache["mtime"] = None
     return bool(valeur)
 
 
 def allowed_hosts(env=None):
-    """Les machines avec lesquelles Lutin a le droit de parler même en mode strict."""
+    """The machines Lutin may talk to even in strict mode."""
     env = os.environ if env is None else env
-    hotes = set(LOCAL_HOSTS)
-    for cle in ("OLLAMA_URL", "LUTIN_OUTIL_URL", "COMFY_URL"):
-        h = urlparse(env.get(cle, "")).hostname
-        if h:
-            hotes.add(h.lower())
-    return hotes
+    hosts = set(LOCAL_HOSTS)
+    for key in ("OLLAMA_URL", "LUTIN_OUTIL_URL", "COMFY_URL"):
+        hostname = urlparse(env.get(key, "")).hostname
+        if hostname:
+            hosts.add(hostname.lower())
+    return hosts
 
 
 def guard(url, chemin_config=None):
-    """À appeler avant toute connexion sortante. Ne fait rien hors mode strict ; sinon refuse tout hôte non autorisé."""
+    """Call before any outgoing connection. Does nothing outside strict mode; otherwise refuses any host not allowed."""
     if not is_active(chemin_config):
         return
-    hote = (urlparse(url).hostname or "").lower()
-    if hote not in allowed_hosts():
+    host = (urlparse(url).hostname or "").lower()
+    if host not in allowed_hosts():
         raise OfflineError(
             _t(
                 "Mode hors ligne strict : la connexion vers {} est refusée. Désactive-le pour utiliser Internet (lutin offline off)."
-            ).format(hote or _t("cette adresse"))
+            ).format(host or _t("cette adresse"))
         )
 
 
 def require_online(action, chemin_config=None):
-    """Pour les actions qui passent par un autre programme (Ollama télécharge lui-même ses modèles) : on ne peut pas contrôler l'adresse, on refuse l'action."""
+    """For actions that go through another program (Ollama downloads its models itself).
+
+    The address cannot be checked, so the action is refused.
+    """
     if is_active(chemin_config):
         raise OfflineError(
             _t("Mode hors ligne strict : impossible de {}. Désactive-le pour continuer (lutin offline off).").format(
@@ -109,13 +114,14 @@ def require_online(action, chemin_config=None):
 
 
 # ------------------------------------------------------------------------------------------------ the single net
-# `guard(url)` above depends on every caller remembering it (a forgotten one let the llama.cpp search reach Hugging Face). The net below does not: once
-# installed (lutin.cli.main, so every command and the server), Python itself calls it before any socket of this process connects or sends, and in
-# strict mode it refuses an address that is neither this machine nor the local network. The callers keep `guard`: its message says what was refused
-# before anything is tried, the net is what holds when one forgets.
-_SHARED = ipaddress.ip_network(
-    "100.64.0.0/10"
-)  # shared address space: Tailscale and carrier NAT, a network the user set up, not the internet
+# `guard(url)` above depends on every caller remembering it (a forgotten one let the llama.cpp search reach Hugging
+# Face). The net below does not: once installed (lutin.cli.main, so every command and the server), Python itself calls
+# it before any socket of this process connects or sends, and in strict mode it refuses an address that is neither this
+# machine nor the local network. The callers keep `guard`: its message says what was refused before anything is tried,
+# the net is what holds when one forgets.
+#
+# Shared address space: Tailscale and carrier NAT, a network the user set up, not the internet.
+_SHARED = ipaddress.ip_network("100.64.0.0/10")
 _NET = {"installed": False}
 
 
@@ -130,8 +136,11 @@ def _ip_allowed(text):
 
 
 def address_allowed(host):
-    """True for this machine, the local network (private, link-local, shared addresses, IPv6 unique local) and the hosts allowed by name
-    (allowed_hosts). A name is resolved here and allowed only when every address it gives is."""
+    """True for this machine, the local network and the hosts allowed by name (`allowed_hosts`).
+
+    The local network means private, link-local and shared addresses, and IPv6 unique local.
+    A name is resolved here and allowed only when every address it gives is.
+    """
     host = str(host or "").strip("[]").lower()
     if not host or host in allowed_hosts() or _ip_allowed(host):
         return bool(host)
@@ -162,7 +171,10 @@ def _audit(event, args):
 
 
 def install_net():
-    """Puts the net in place for this process (once: an audit hook cannot be removed). It costs one comparison per audited event while the mode is off."""
+    """Put the net in place for this process (once: an audit hook cannot be removed).
+
+    It costs one comparison per audited event while the mode is off.
+    """
     if not _NET["installed"]:
         sys.addaudithook(_audit)
         _NET["installed"] = True

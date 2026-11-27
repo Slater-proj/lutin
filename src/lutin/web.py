@@ -1,7 +1,9 @@
-"""Accès au web (sans clé, sans compte) : recherche DuckDuckGo et lecture de pages, avec les garde-fous (adresses locales refusées, mode hors ligne)."""
+"""Web access (no key, no account): DuckDuckGo search and page reading, with the safeguards (local addresses refused,
+offline mode)."""
 
 from html.parser import HTMLParser
-from . import offline as _hl
+from typing import ClassVar
+from . import offline
 from .i18n import t as _t
 import base64
 import html
@@ -14,17 +16,19 @@ import urllib.error
 import urllib.parse
 from . import app_context as _context
 from . import core as _m
-from . import net_guard as _garde_reseau
-from . import web_search as _recherche
-from . import outbound as _sorties
+from . import net_guard
+from . import web_search
+from . import outbound
 
 
-# --------------------------------------------------------------------------- accès au web (sans clé, sans compte, sans installation)
-DDG_URL = _context.current().settings.search_ddg_url  # read once from the environment (ADR 0014)
+# ------------------------------------------------------------------- web access (no key, no account, no installation)
+# Read once from the environment (ADR 0014).
+DDG_URL = _context.current().settings.search_ddg_url
 _context.bind(__name__, {"DDG_URL": "search_ddg_url"})
 
 
-WEB_PAGE = 6000  # caractères rendus au modèle par appel de web_lire (il demande la suite avec « debut »)
+# Characters given to the model per web_lire call (it asks for the rest with "debut").
+WEB_PAGE = 6000
 
 
 WEB_MAX_BYTES = 1_500_000
@@ -39,109 +43,119 @@ AGENT_WEB = (
 
 
 def check_host_web(url, hote_autorise=None, resoudre=True):
-    """Refuse les adresses locales (ta machine, ton réseau, le NAS) : une page piégée ne doit pas pouvoir faire lire tes services internes.
-    `hote_autorise` : le seul hôte local permis, celui du SearXNG que l'utilisateur a configuré lui-même (voir lutin.web_search) ; jamais pour lire une page.
-    `resoudre=False` : seulement la forme de l'adresse ; le nom est alors résolu et contrôlé par la connexion elle-même (voir lutin.net_guard), ce qui est plus sûr
-    qu'un contrôle fait avant : entre les deux, la réponse du DNS peut changer."""
-    p = urllib.parse.urlparse(url)
-    if p.scheme not in ("http", "https") or not p.hostname:
+    """Refuse local addresses (this machine, the user's network, the NAS).
+
+    A booby-trapped page must not be able to make the model read internal services.
+    `hote_autorise`: the only local host allowed, the SearXNG the user configured themselves (see lutin.web_search);
+    never to read a page.
+    `resoudre=False`: only the shape of the address; the name is then resolved and checked by the connection itself
+    (see lutin.net_guard), which is safer than a check made beforehand: between the two, the DNS answer can change.
+    """
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme not in ("http", "https") or not parsed.hostname:
         raise _m.ToolError(_t("Adresse invalide : il faut une adresse http:// ou https://."))
-    if (
-        _garde_reseau.local_test_mode() or not resoudre
-    ):  # le mode local ne sert qu'aux tests (faux services sur 127.0.0.1)
+    # The local mode only serves the tests (fake services on 127.0.0.1).
+    if net_guard.local_test_mode() or not resoudre:
         return
     try:
-        _garde_reseau.resolve_checked(p.hostname, None, hote_autorise)
-    except _garde_reseau.UnknownHost:
-        raise _m.ToolError("Adresse introuvable : " + p.hostname)
-    except _garde_reseau.ForbiddenAddress:
-        raise _m.ToolError(_t("Adresse locale refusée ({}) : l'accès web est réservé à internet.").format(p.hostname))
+        net_guard.resolve_checked(parsed.hostname, None, hote_autorise)
+    except net_guard.UnknownHost:
+        raise _m.ToolError("Adresse introuvable : " + parsed.hostname) from None
+    except net_guard.ForbiddenAddress:
+        raise _m.ToolError(
+            _t("Adresse locale refusée ({}) : l'accès web est réservé à internet.").format(parsed.hostname)
+        ) from None
 
 
 PDF_MAX_BYTES = 15_000_000
-TRANSIENT_CODES = (502, 503, 504)  # un serveur qui bute un instant : une seconde tentative, pas plus
+# A server that stumbles for a moment: a second attempt, no more.
+TRANSIENT_CODES = (502, 503, 504)
 
 
 def guess_charset(brut, charset=None):
-    """Le jeu de caractères : celui de l'en-tête, sinon celui que la page annonce (<meta charset>), sinon utf-8."""
+    """The character set: the header's, else the one the page announces (<meta charset>), else utf-8."""
     if charset:
         return charset
-    m = re.search(rb"<meta[^>]+charset=[\"']?\s*([A-Za-z0-9_\-]+)", brut[:4096], re.I)
-    return m.group(1).decode("ascii", "ignore") if m else "utf-8"
+    found = re.search(rb"<meta[^>]+charset=[\"']?\s*([A-Za-z0-9_\-]+)", brut[:4096], re.I)
+    return found.group(1).decode("ascii", "ignore") if found else "utf-8"
 
 
 def web_download(url, donnees=None, *, hote_autorise=None, entetes=None, octets=False, max_octets=None):
-    """Télécharge une page (au plus 1,5 Mo, 15 Mo pour un PDF demandé en octets). Renvoie (adresse finale, type, texte), ou (adresse finale, type, octets) avec `octets=True`.
-    Une panne passagère (délai, 502/503/504) est retentée une fois."""
-    # Adresse épinglée : la connexion résout le nom une seule fois et se connecte à l'adresse qu'elle vient de contrôler. Impossible derrière un proxy
-    # système (c'est lui qui résout) ni dans le mode local des tests : le contrôle avant chaque requête reste alors le seul garde-fou.
-    epingle = not _garde_reseau.local_test_mode() and not _garde_reseau.uses_proxy(url)
+    """Download a page (at most 1.5 MB, 15 MB for a PDF requested as bytes).
 
-    def controler(adresse):
-        """Avant CHAQUE requête, la première comme la cible de chaque redirection : rien n'est envoyé à une adresse qui n'a pas été contrôlée."""
+    Returns (final address, type, text), or (final address, type, bytes) with `octets=True`.
+    A temporary failure (timeout, 502/503/504) is retried once.
+    """
+    # Pinned address: the connection resolves the name once and connects to the address it has just checked. Not
+    # possible behind a system proxy (it resolves) nor in the tests' local mode: the check before each request is then
+    # the only safeguard.
+    pinned = not net_guard.local_test_mode() and not net_guard.uses_proxy(url)
+
+    def check_request(address):
+        """Before EVERY request, the first and each redirection target: nothing is sent to an unchecked address."""
         try:
-            _hl.guard(adresse)
-        except _hl.OfflineError as e:
-            raise _m.ToolError(str(e))
-        check_host_web(adresse, hote_autorise, resoudre=not epingle)
+            offline.guard(address)
+        except offline.OfflineError as error:
+            raise _m.ToolError(str(error)) from None
+        check_host_web(address, hote_autorise, resoudre=not pinned)
 
-    tete = {
+    base_headers = {
         "User-Agent": AGENT_WEB,
         "Accept-Language": "fr-FR,fr;q=0.9,en;q=0.7",
         "Accept": "text/html,text/plain,application/json,application/xml,application/pdf;q=0.9,*/*;q=0.5",
     }
-    limite = max_octets or WEB_MAX_BYTES
-    for tentative in (1, 2):
+    limit = max_octets or WEB_MAX_BYTES
+    for attempt in (1, 2):
         try:
-            with _garde_reseau.open_following(
+            with net_guard.open_following(
                 url,
-                check=controler,
+                check=check_request,
                 data=donnees,
-                headers=tete,
+                headers=base_headers,
                 private_headers=entetes,
                 timeout=15,
                 allowed_host=hote_autorise,
-                pinned=epingle,
-            ) as r:
-                final = r.geturl()
-                type_ = r.headers.get_content_type()
-                charset = r.headers.get_content_charset()
-                brut = r.read(limite)
+                pinned=pinned,
+            ) as response:
+                final = response.geturl()
+                type_ = response.headers.get_content_type()
+                charset = response.headers.get_content_charset()
+                raw = response.read(limit)
             break
-        except _garde_reseau.ForbiddenAddress as e:
-            raise _m.ToolError(_t("Adresse locale refusée ({}) : l'accès web est réservé à internet.").format(e.host))
-        except _garde_reseau.UnknownHost as e:
-            raise _m.ToolError("Adresse introuvable : " + str(e.host))
-        except _garde_reseau.TooManyRedirections:
-            raise _m.ToolError(_t("Impossible de joindre le site : {}").format(_t("trop de redirections")))
-        except urllib.error.HTTPError as e:
-            if e.code in TRANSIENT_CODES and tentative == 1:
+        except net_guard.ForbiddenAddress as error:
+            raise _m.ToolError(
+                _t("Adresse locale refusée ({}) : l'accès web est réservé à internet.").format(error.host)
+            ) from None
+        except net_guard.UnknownHost as error:
+            raise _m.ToolError("Adresse introuvable : " + str(error.host)) from None
+        except net_guard.TooManyRedirections:
+            raise _m.ToolError(_t("Impossible de joindre le site : {}").format(_t("trop de redirections"))) from None
+        except urllib.error.HTTPError as error:
+            if error.code in TRANSIENT_CODES and attempt == 1:
                 time.sleep(1)
                 continue
-            raise _m.ToolError(_t("Le site a répondu HTTP {}.").format(e.code))
-        except (urllib.error.URLError, OSError) as e:
-            if tentative == 1 and ("timed out" in str(e) or isinstance(e, TimeoutError)):
+            raise _m.ToolError(_t("Le site a répondu HTTP {}.").format(error.code)) from None
+        except (urllib.error.URLError, OSError) as error:
+            if attempt == 1 and ("timed out" in str(error) or isinstance(error, TimeoutError)):
                 continue
-            raise _m.ToolError(_t("Impossible de joindre le site : {}").format(str(e)[:150]))
+            raise _m.ToolError(_t("Impossible de joindre le site : {}").format(str(error)[:150])) from None
     if octets:
-        return final, type_, brut
+        return final, type_, raw
     try:
-        texte = brut.decode(guess_charset(brut, charset), "replace")
+        text = raw.decode(guess_charset(raw, charset), "replace")
     except LookupError:
-        texte = brut.decode("utf-8", "replace")
-    return final, type_, texte
+        text = raw.decode("utf-8", "replace")
+    return final, type_, text
 
 
 class HtmlToText(HTMLParser):
-    """Transforme une page HTML en texte lisible (titres, listes, paragraphes), sans scripts ni styles."""
+    """Turn an HTML page into readable text (headings, lists, paragraphs), without scripts or styles."""
 
-    IGNORES = {"script", "style", "noscript", "svg", "template", "iframe", "canvas"}
-    NAVIGATION = {
-        "nav",
-        "footer",
-        "aside",
-    }  # menus, pieds de page, colonnes latérales : du bruit pour qui veut le contenu (on les relit si la page paraît vide sans eux)
-    BLOCS = {
+    IGNORES: ClassVar[set[str]] = {"script", "style", "noscript", "svg", "template", "iframe", "canvas"}
+    # Menus, footers, side columns: noise for whoever wants the content (read again if the page looks empty without
+    # them).
+    NAVIGATION: ClassVar[set[str]] = {"nav", "footer", "aside"}
+    BLOCS: ClassVar[set[str]] = {
         "p",
         "div",
         "br",
@@ -211,12 +225,15 @@ class HtmlToText(HTMLParser):
                 self._lien[1] += data
 
     def texte(self):
-        lignes = [re.sub(r"[ \t\r\f\v\xa0]+", " ", l).strip() for l in "".join(self.parts).split("\n")]
-        return re.sub(r"\n{3,}", "\n\n", "\n".join(lignes)).strip()
+        lines = [re.sub(r"[ \t\r\f\v\xa0]+", " ", line).strip() for line in "".join(self.parts).split("\n")]
+        return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
 
 
 class MetaPage(HTMLParser):
-    """Ce qu'une page annonce SANS JavaScript : description (balises meta), données structurées (JSON-LD). Sert quand le corps de la page est construit par JavaScript et paraît vide."""
+    """What a page announces WITHOUT JavaScript: description (meta tags), structured data (JSON-LD).
+
+    Used when the body of the page is built by JavaScript and looks empty.
+    """
 
     CLES = ("og:title", "og:description", "description", "twitter:title", "twitter:description")
 
@@ -225,12 +242,12 @@ class MetaPage(HTMLParser):
         self.meta, self.ld, self._dans_ld, self._tampon = {}, [], False, []
 
     def handle_starttag(self, tag, attrs):
-        a = dict(attrs)
+        attributes = dict(attrs)
         if tag == "meta":
-            cle = (a.get("property") or a.get("name") or "").lower()
-            if cle in self.CLES and a.get("content") and cle not in self.meta:
-                self.meta[cle] = " ".join(a["content"].split())
-        elif tag == "script" and (a.get("type") or "").lower() == "application/ld+json":
+            key = (attributes.get("property") or attributes.get("name") or "").lower()
+            if key in self.CLES and attributes.get("content") and key not in self.meta:
+                self.meta[key] = " ".join(attributes["content"].split())
+        elif tag == "script" and (attributes.get("type") or "").lower() == "application/ld+json":
             self._dans_ld, self._tampon = True, []
 
     def handle_endtag(self, tag):
@@ -244,46 +261,50 @@ class MetaPage(HTMLParser):
             self._tampon.append(data)
 
     def texte(self):
-        lignes = [f"{k} : {v[:600]}" for k, v in self.meta.items()] + [
-            "données structurées : " + t for t in self.ld if t
+        lines = [f"{k} : {v[:600]}" for k, v in self.meta.items()] + [
+            "données structurées : " + data for data in self.ld if data
         ]
-        return "\n".join(lignes)
+        return "\n".join(lines)
 
 
-EMPTY_PAGE_THRESHOLD = 200  # en dessous, une page « HTML » n'a presque pas de texte lisible : elle est probablement construite par JavaScript
+# Below this, an "HTML" page has almost no readable text: it is probably built by JavaScript.
+EMPTY_PAGE_THRESHOLD = 200
 
 
 def javascript_page_advice(adresse):
-    """Quoi dire (et quoi proposer à l'utilisateur) quand la page n'a pas de contenu sans JavaScript. Le modèle le répète tel quel : rien d'inventé, rien de contourné."""
-    hote = (urllib.parse.urlparse(adresse).hostname or "").lower()
-    texte = _t(
+    """What to say (and what to suggest to the user) when the page has no content without JavaScript.
+
+    The model repeats it as is: nothing invented, nothing worked around.
+    """
+    host = (urllib.parse.urlparse(adresse).hostname or "").lower()
+    advice = _t(
         "\nCette page est construite par JavaScript, que je ne peux pas exécuter : je n'ai que ce que le serveur envoie au départ."
     )
-    if hote == "reddit.com" or hote.endswith(".reddit.com") or hote == "redd.it":
-        texte += _t(
+    if host == "reddit.com" or host.endswith(".reddit.com") or host == "redd.it":
+        advice += _t(
             "\nReddit refuse en plus les lectures automatiques de ses pages, et je n'essaie pas de passer outre."
         )
-    texte += _t(
+    advice += _t(
         "\nPropose à l'utilisateur de copier-coller le texte du fil, ou d'enregistrer la page (Ctrl+S, ou imprimer en PDF) et de la joindre avec le trombone : une pièce jointe se lit en entier."
     )
-    return texte
+    return advice
 
 
 class DdgResults(HTMLParser):
-    """Lit la page de résultats de DuckDuckGo (version HTML simple)."""
+    """Read the DuckDuckGo results page (simple HTML version)."""
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.resultats, self.cours, self.mode, self.balise = [], None, None, ""
 
     def handle_starttag(self, tag, attrs):
-        a = dict(attrs)
-        classe = a.get("class") or ""
-        if tag == "a" and "result__a" in classe:
-            self.cours = {"titre": "", "url": a.get("href") or "", "extrait": ""}
+        attributes = dict(attrs)
+        css_class = attributes.get("class") or ""
+        if tag == "a" and "result__a" in css_class:
+            self.cours = {"titre": "", "url": attributes.get("href") or "", "extrait": ""}
             self.resultats.append(self.cours)
             self.mode, self.balise = "titre", "a"
-        elif "result__snippet" in classe and self.cours is not None:
+        elif "result__snippet" in css_class and self.cours is not None:
             self.mode, self.balise = "extrait", tag
 
     def handle_endtag(self, tag):
@@ -296,40 +317,46 @@ class DdgResults(HTMLParser):
 
 
 def address_result(href):
-    """DuckDuckGo passe par un lien de redirection (…/l/?uddg=<adresse>) : on retrouve l'adresse réelle."""
+    """DuckDuckGo goes through a redirection link (…/l/?uddg=<address>): recover the real address."""
     if "uddg=" in href:
-        q = urllib.parse.parse_qs(urllib.parse.urlparse(href).query).get("uddg")
-        if q:
-            return q[0]
+        target = urllib.parse.parse_qs(urllib.parse.urlparse(href).query).get("uddg")
+        if target:
+            return target[0]
     return "https:" + href if href.startswith("//") else href
 
 
-AUTO_READ = 3  # nombre de premiers résultats dont on lit un extrait tout de suite
+# Number of first results whose excerpt is read right away.
+AUTO_READ = 3
 EXCERPT_CHARACTERS = 700
-EXCERPT_BYTES = 500_000  # un aperçu n'a besoin que du début de la page : on ne télécharge ni ne décortique le reste (plus rapide, moins de mémoire)
-TIMEOUT_EXCERPTS = 12.0  # secondes pour l'ensemble des lectures
+# A preview only needs the start of the page: the rest is neither downloaded nor parsed (faster, less memory).
+EXCERPT_BYTES = 500_000
+# Seconds for all the reads together.
+TIMEOUT_EXCERPTS = 12.0
 
 
 def page_excerpt(url):
-    """Le début lisible d'une page (sans menus ni lignes courtes), ou '' si elle ne se lit pas. Sert à ce que le modèle puisse RÉPONDRE d'après le contenu, pas seulement lister des adresses."""
+    """The readable start of a page (without menus or short lines), or '' if it cannot be read.
+
+    It lets the model ANSWER from the content, not only list addresses.
+    """
     try:
-        _, type_, brut = web_download(url, max_octets=EXCERPT_BYTES)
+        _, type_, raw = web_download(url, max_octets=EXCERPT_BYTES)
     except _m.ToolError:
         return ""
-    if "html" in type_ or brut.lstrip()[:15].lower().startswith(("<!doctype", "<html")):
-        analyse = HtmlToText()
-        analyse.feed(brut)
-        texte = analyse.texte()
+    if "html" in type_ or raw.lstrip()[:15].lower().startswith(("<!doctype", "<html")):
+        parser = HtmlToText()
+        parser.feed(raw)
+        text = parser.texte()
     elif type_.startswith("text/"):
-        texte = brut
+        text = raw
     else:
         return ""
-    lignes = [ligne.strip() for ligne in texte.splitlines() if len(ligne.strip()) >= 40]
-    return " ".join(" ".join(lignes).split())[:EXCERPT_CHARACTERS]
+    lines = [line.strip() for line in text.splitlines() if len(line.strip()) >= 40]
+    return " ".join(" ".join(lines).split())[:EXCERPT_CHARACTERS]
 
 
 def parallel_excerpts(urls, lire=None, delai=None):
-    """{indice: extrait} pour les adresses données, lues en parallèle ; celles qui ne répondent pas à temps sont ignorées."""
+    """{index: excerpt} for the given addresses, read in parallel; those that do not answer in time are ignored."""
     from concurrent.futures import ThreadPoolExecutor, wait
 
     delai = TIMEOUT_EXCERPTS if delai is None else delai
@@ -338,29 +365,31 @@ def parallel_excerpts(urls, lire=None, delai=None):
         return {}
     pool = ThreadPoolExecutor(max_workers=min(4, len(urls)))
     try:
-        futurs = {pool.submit(lire, u): i for i, u in enumerate(urls)}
-        faits, _ = wait(list(futurs), timeout=delai)
-        sortie = {}
-        for f in faits:
+        futures = {pool.submit(lire, u): i for i, u in enumerate(urls)}
+        done, _ = wait(list(futures), timeout=delai)
+        excerpts = {}
+        for future in done:
             try:
-                texte = f.result()
-            except Exception:  # noqa: BLE001  (une page illisible ne doit jamais faire échouer la recherche)
-                texte = ""
-            if texte:
-                sortie[futurs[f]] = texte
-        return sortie
+                text = future.result()
+            except Exception:  # noqa: BLE001  (an unreadable page must never make the search fail)
+                text = ""
+            if text:
+                excerpts[futures[future]] = text
+        return excerpts
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
 
 
-# --------------------------------------------------------------------------- les moteurs de recherche : jamais un seul
+# --------------------------------------------------------------------------- search engines: never just one
 BING_URL = "https://www.bing.com/search?q={}&setlang=fr&cc=FR"
-BLOCKED_PAUSE_S = 600  # un moteur qui ne répond rien (limitation, vérification anti-robot) est laissé tranquille 10 minutes, les autres prennent le relais
-SEARCH_CACHE_TTL_S = (
-    600  # la même recherche, peu après : pas de nouvelle requête (on n'insiste pas auprès d'un moteur qui limite)
-)
-BLOCKED = {}  # moteur -> instant jusqu'auquel on l'évite
-SEARCH_CACHE = {}  # (requête, nombre) -> (instant, résultats)
+# An engine that answers nothing (rate limit, anti-robot check) is left alone for 10 minutes; the others take over.
+BLOCKED_PAUSE_S = 600
+# The same search, soon after: no new request (do not insist on an engine that limits).
+SEARCH_CACHE_TTL_S = 600
+# engine -> instant until which it is avoided
+BLOCKED = {}
+# (query, count) -> (instant, results)
+SEARCH_CACHE = {}
 LOCK_SEARCH = threading.Lock()
 RE_BING_BLOCK = re.compile(r'<li class="b_algo"[^>]*>(.*?)</li>', re.S)
 RE_BING_TITLE = re.compile(r'<h2[^>]*>\s*<a[^>]*href="([^"]+)"[^>]*>(.*?)</a>', re.S)
@@ -372,15 +401,15 @@ def without_tags(fragment):
 
 
 def address_bing(href):
-    """Bing passe par un lien de suivi (…/ck/a?…&u=a1<adresse en base 64>) : on retrouve l'adresse réelle."""
+    """Bing goes through a tracking link (…/ck/a?…&u=a1<base 64 address>): recover the real address."""
     href = html.unescape(href or "")
-    p = urllib.parse.urlsplit(href)
-    if (p.hostname or "").endswith("bing.com") and p.path.startswith("/ck/a"):
-        u = (urllib.parse.parse_qs(p.query).get("u") or [""])[0]
-        if u.startswith("a1"):
+    parts = urllib.parse.urlsplit(href)
+    if (parts.hostname or "").endswith("bing.com") and parts.path.startswith("/ck/a"):
+        encoded = (urllib.parse.parse_qs(parts.query).get("u") or [""])[0]
+        if encoded.startswith("a1"):
             try:
-                brut = u[2:] + "=" * (-len(u[2:]) % 4)
-                return base64.urlsafe_b64decode(brut).decode("utf-8", "replace")
+                padded = encoded[2:] + "=" * (-len(encoded[2:]) % 4)
+                return base64.urlsafe_b64decode(padded).decode("utf-8", "replace")
             except (ValueError, UnicodeError):
                 return ""
         return ""
@@ -388,159 +417,197 @@ def address_bing(href):
 
 
 def results_duckduckgo(requete):
-    o = _recherche.options()
-    champs = {"q": _recherche.request_with_site(requete, o), "kl": "us-en" if o.get("langue") == "en" else "fr-fr"}
-    if o.get("periode"):
-        champs["df"] = _recherche.PERIODS[o["periode"]][2]
-    _, _, page = web_download(DDG_URL, urllib.parse.urlencode(champs).encode("utf-8"))
-    analyse = DdgResults()
-    analyse.feed(page)
-    sortie = []
-    for x in analyse.resultats:
-        url = address_result(x["url"])
-        if url.startswith("http") and "duckduckgo.com/y.js" not in url:  # pas les publicités
-            sortie.append(
-                {"titre": " ".join(x["titre"].split()), "url": url, "extrait": " ".join(x["extrait"].split())[:300]}
+    search_options = web_search.options()
+    fields = {
+        "q": web_search.request_with_site(requete, search_options),
+        "kl": "us-en" if search_options.get("langue") == "en" else "fr-fr",
+    }
+    if search_options.get("periode"):
+        fields["df"] = web_search.PERIODS[search_options["periode"]][2]
+    _, _, page = web_download(DDG_URL, urllib.parse.urlencode(fields).encode("utf-8"))
+    parser = DdgResults()
+    parser.feed(page)
+    results = []
+    for item in parser.resultats:
+        url = address_result(item["url"])
+        # Not the ads.
+        if url.startswith("http") and "duckduckgo.com/y.js" not in url:
+            results.append(
+                {
+                    "titre": " ".join(item["titre"].split()),
+                    "url": url,
+                    "extrait": " ".join(item["extrait"].split())[:300],
+                }
             )
-    return sortie
+    return results
 
 
 def results_bing(requete):
-    o = _recherche.options()
-    adresse = BING_URL.format(urllib.parse.quote(_recherche.request_with_site(requete, o)))
-    if o.get("langue") == "en":
-        adresse = adresse.replace("setlang=fr&cc=FR", "setlang=en&cc=US")
-    _, _, page = web_download(adresse)
-    sortie = []
-    for bloc in RE_BING_BLOCK.findall(page):
-        t = RE_BING_TITLE.search(bloc)
-        if not t:
+    search_options = web_search.options()
+    address = BING_URL.format(urllib.parse.quote(web_search.request_with_site(requete, search_options)))
+    if search_options.get("langue") == "en":
+        address = address.replace("setlang=fr&cc=FR", "setlang=en&cc=US")
+    _, _, page = web_download(address)
+    results = []
+    for block in RE_BING_BLOCK.findall(page):
+        title = RE_BING_TITLE.search(block)
+        if not title:
             continue
-        url = address_bing(t.group(1))
+        url = address_bing(title.group(1))
         if not url.startswith("http"):
             continue
-        p = RE_PARAGRAPH.search(bloc)
-        sortie.append(
-            {"titre": without_tags(t.group(2)), "url": url, "extrait": without_tags(p.group(1))[:300] if p else ""}
+        paragraph = RE_PARAGRAPH.search(block)
+        results.append(
+            {
+                "titre": without_tags(title.group(2)),
+                "url": url,
+                "extrait": without_tags(paragraph.group(1))[:300] if paragraph else "",
+            }
         )
-    return sortie
+    return results
 
 
 def engines_of_search():
-    """Les moteurs essayés, dans l'ordre. Une adresse de recherche imposée (tests, installation particulière) remplace tout."""
+    """The engines tried, in order.
+
+    A search address that is imposed (tests, special installation) replaces everything.
+    """
     if os.environ.get("LUTIN_RECHERCHE_URL"):
         return [("duckduckgo", results_duckduckgo)]
-    return _recherche.configured_providers() + [
+    # First those the user configured (SearXNG, Brave).
+    return [
+        *web_search.configured_providers(),
         ("duckduckgo", results_duckduckgo),
         ("bing", results_bing),
-    ]  # d'abord ceux que l'utilisateur a réglés (SearXNG, Brave)
+    ]
 
 
 def search_results(requete, nombre, maintenant=time.time, options=None):
-    """([résultats], [raisons des échecs]) : le premier moteur qui répond. Un moteur qui n'a rien rendu est mis de côté (PAUSE_BLOQUE_S) et les autres sont essayés ; la même recherche, peu après, vient du cache.
-    Les résultats sont nettoyés (adresses sans suivi, doublons retirés, variété des sites) et portent le nom du moteur qui les a donnés (« source »)."""
-    o = _recherche.options() if options is None else options
-    cle = (requete.lower(), nombre, o.get("periode"), o.get("site"), bool(o.get("actualites")), o.get("langue"))
+    """([results], [failure reasons]): the first engine that answers.
+
+    An engine that returned nothing is set aside (BLOCKED_PAUSE_S) and the others are tried; the same search, soon
+    after, comes from the cache. Results are cleaned (addresses without tracking, duplicates removed, variety of sites)
+    and carry the name of the engine that gave them ("source").
+    """
+    search_options = web_search.options() if options is None else options
+    cache_key = (
+        requete.lower(),
+        nombre,
+        search_options.get("periode"),
+        search_options.get("site"),
+        bool(search_options.get("actualites")),
+        search_options.get("langue"),
+    )
     with LOCK_SEARCH:
-        en_cache = SEARCH_CACHE.get(cle)
-    if en_cache and maintenant() - en_cache[0] < SEARCH_CACHE_TTL_S:
-        return en_cache[1], []
-    moteurs = engines_of_search()
-    libres = [m for m in moteurs if BLOCKED.get(m[0], 0) <= maintenant()]
-    ordre = libres + sorted((m for m in moteurs if m not in libres), key=lambda m: BLOCKED.get(m[0], 0))
-    raisons = []
-    for nom, fonction in ordre:
-        envoyee, retire = requete, []
-        if not _recherche.is_at_home(nom):
-            envoyee, retire = _sorties.clean_query(requete)  # rien de personnel ne part chez un service extérieur
-            if not envoyee:
-                raisons.append("{} : {}".format(nom, _t("requête vide une fois les données personnelles retirées")))
+        cached = SEARCH_CACHE.get(cache_key)
+    if cached and maintenant() - cached[0] < SEARCH_CACHE_TTL_S:
+        return cached[1], []
+    engines = engines_of_search()
+    free = [engine for engine in engines if BLOCKED.get(engine[0], 0) <= maintenant()]
+    ordered = free + sorted((e for e in engines if e not in free), key=lambda e: BLOCKED.get(e[0], 0))
+    reasons = []
+    for name, function in ordered:
+        sent, removed = requete, []
+        if not web_search.is_at_home(name):
+            # Nothing personal goes to an outside service.
+            sent, removed = outbound.clean_query(requete)
+            if not sent:
+                reasons.append("{} : {}".format(name, _t("requête vide une fois les données personnelles retirées")))
                 continue
         try:
-            trouves = _recherche.clean(fonction(envoyee), nombre, 0 if o.get("site") else _recherche.PER_SITE_MAX)
-            for x in trouves:
-                x["source"] = nom
-        except _m.ToolError as e:
-            trouves, raison = [], str(e)
+            found = web_search.clean(
+                function(sent), nombre, 0 if search_options.get("site") else web_search.PER_SITE_MAX
+            )
+            for item in found:
+                item["source"] = name
+        except _m.ToolError as error:
+            found, reason = [], str(error)
         else:
-            raison = _t("aucun résultat")
-        if not _recherche.is_at_home(nom):
-            _sorties.record(nom, envoyee, retire, bool(trouves))
-        if trouves:
+            reason = _t("aucun résultat")
+        if not web_search.is_at_home(name):
+            outbound.record(name, sent, removed, bool(found))
+        if found:
             with LOCK_SEARCH:
-                BLOCKED.pop(nom, None)
-                SEARCH_CACHE[cle] = (maintenant(), trouves)
-            return trouves, raisons
-        BLOCKED[nom] = maintenant() + BLOCKED_PAUSE_S
-        raisons.append(f"{nom} : {raison}")
-    return [], raisons
+                BLOCKED.pop(name, None)
+                SEARCH_CACHE[cache_key] = (maintenant(), found)
+            return found, reasons
+        BLOCKED[name] = maintenant() + BLOCKED_PAUSE_S
+        reasons.append(f"{name} : {reason}")
+    return [], reasons
 
 
 def state_engines(maintenant=time.time):
-    """Les moteurs de recherche dans l'ordre où on les essaie : [{nom, configure, en_pause_s}] (en pause = vient de ne rien rendre, laissé tranquille quelques minutes)."""
-    c = _recherche.config()
-    sortie = []
-    for nom, _ in engines_of_search():
-        sortie.append(
+    """The search engines in the order they are tried: [{nom, configure, en_pause_s}].
+
+    Paused means it has just returned nothing and is left alone for a few minutes.
+    """
+    config = web_search.config()
+    states = []
+    for name, _ in engines_of_search():
+        states.append(
             {
-                "nom": nom,
-                "configure": bool(c["searxng"]) if nom == "searxng" else bool(c.get(nom + "_cle")),
-                "en_pause_s": max(0, int(BLOCKED.get(nom, 0) - maintenant())),
+                "nom": name,
+                "configure": bool(config["searxng"]) if name == "searxng" else bool(config.get(name + "_cle")),
+                "en_pause_s": max(0, int(BLOCKED.get(name, 0) - maintenant())),
             }
         )
-    return sortie
+    return states
 
 
 def check_engines(requete="assistant d'IA local", delai=40):
-    """Interroge CHAQUE moteur séparément (sans changer leur mise en pause) : [{nom, ok, nombre, ms, erreur, exemple}]. Sert au bouton « Tester » des réglages."""
+    """Query EACH engine separately (without changing their pause): [{nom, ok, nombre, ms, erreur, exemple}].
+
+    Serves the "Test" button of the settings.
+    """
     from concurrent.futures import ThreadPoolExecutor, wait
 
-    def essai(nom, fonction):
-        debut = time.monotonic()
+    def attempt(name, function):
+        started = time.monotonic()
         try:
-            _recherche.set_options()
-            res = _recherche.clean(fonction(requete), 10)
+            web_search.set_options()
+            found = web_search.clean(function(requete), 10)
             return {
-                "nom": nom,
-                "ok": bool(res),
-                "nombre": len(res),
-                "ms": int((time.monotonic() - debut) * 1000),
-                "erreur": "" if res else _t("aucun résultat"),
-                "exemple": (res[0]["titre"] if res else ""),
+                "nom": name,
+                "ok": bool(found),
+                "nombre": len(found),
+                "ms": int((time.monotonic() - started) * 1000),
+                "erreur": "" if found else _t("aucun résultat"),
+                "exemple": (found[0]["titre"] if found else ""),
             }
-        except Exception as e:  # noqa: BLE001  (chaque moteur dit sa propre panne)
+        except Exception as error:  # noqa: BLE001  (each engine reports its own failure)
             return {
-                "nom": nom,
+                "nom": name,
                 "ok": False,
                 "nombre": 0,
-                "ms": int((time.monotonic() - debut) * 1000),
-                "erreur": str(e)[:200],
+                "ms": int((time.monotonic() - started) * 1000),
+                "erreur": str(error)[:200],
                 "exemple": "",
             }
 
-    moteurs = engines_of_search()
-    pool = ThreadPoolExecutor(max_workers=max(1, len(moteurs)))
+    engines = engines_of_search()
+    pool = ThreadPoolExecutor(max_workers=max(1, len(engines)))
     try:
-        futurs = [pool.submit(essai, n, f) for n, f in moteurs]
-        wait(futurs, timeout=delai)
+        futures = [pool.submit(attempt, n, f) for n, f in engines]
+        wait(futures, timeout=delai)
         return [
-            f.result()
-            if f.done()
+            future.result()
+            if future.done()
             else {
-                "nom": moteurs[i][0],
+                "nom": engines[i][0],
                 "ok": False,
                 "nombre": 0,
                 "ms": delai * 1000,
                 "erreur": _t("pas de réponse à temps"),
                 "exemple": "",
             }
-            for i, f in enumerate(futurs)
+            for i, future in enumerate(futures)
         ]
     finally:
         pool.shutdown(wait=False, cancel_futures=True)
 
 
 def tool_web_search(requete, nombre, ctx, lire=None, periode=None, site=None, actualites=False):
+    """The `web_chercher` tool: search the web and return the results as text for the model."""
     if not ctx.get("web", True):
         raise _m.ToolError(_t("L'accès web est désactivé (case « Web » dans les options)."))
     requete = " ".join(str(requete or "").split())[:300]
@@ -551,50 +618,50 @@ def tool_web_search(requete, nombre, ctx, lire=None, periode=None, site=None, ac
     except (TypeError, ValueError):
         nombre = 6
     try:
-        options = _recherche.set_options(periode, site, actualites, _i18n_language())
-    except ValueError as e:
-        raise _m.ToolError(str(e))
+        options = web_search.set_options(periode, site, actualites, _i18n_language())
+    except ValueError as error:
+        raise _m.ToolError(str(error)) from None
     ctx["web_lu"] = True
-    trouves, raisons = search_results(requete, nombre, options=options)
-    lignes, urls = [], []
-    for x in trouves:
-        ligne = "{}. {}\n   {}\n   {}".format(len(lignes) + 1, x["titre"], x["url"], x["extrait"])
-        if x.get("date"):
-            ligne += "\n   " + _t("Date : ") + x["date"]
-        lignes.append(ligne)
-        urls.append(x["url"])
-    if not lignes:
+    found, reasons = search_results(requete, nombre, options=options)
+    lines, urls = [], []
+    for item in found:
+        line = "{}. {}\n   {}\n   {}".format(len(lines) + 1, item["titre"], item["url"], item["extrait"])
+        if item.get("date"):
+            line += "\n   " + _t("Date : ") + item["date"]
+        lines.append(line)
+        urls.append(item["url"])
+    if not lines:
         return _t(
             "La recherche web ne répond pas pour le moment ({}). Les moteurs de recherche limitent les requêtes automatiques. NE RÉESSAIE PAS tout de suite : dis simplement à l'utilisateur que la recherche est momentanément indisponible, "
             "réponds avec ce que tu sais en le précisant, ou lis directement une page dont tu connais l'adresse avec web_lire."
-        ).format(" ; ".join(raisons) or _t("aucun résultat"))
+        ).format(" ; ".join(reasons) or _t("aucun résultat"))
     try:
-        a_lire = AUTO_READ if lire is None else max(0, min(5, int(lire)))
+        to_read = AUTO_READ if lire is None else max(0, min(5, int(lire)))
     except (TypeError, ValueError):
-        a_lire = AUTO_READ
-    extraits = parallel_excerpts(urls[:a_lire])
-    for i, texte in extraits.items():
-        lignes[i] += "\n   " + _t("Début de la page : ") + texte
-    precisions = [
-        x
-        for x in (
+        to_read = AUTO_READ
+    excerpts = parallel_excerpts(urls[:to_read])
+    for i, excerpt in excerpts.items():
+        lines[i] += "\n   " + _t("Début de la page : ") + excerpt
+    details = [
+        detail
+        for detail in (
             ("période : " + options["periode"]) if options.get("periode") else "",
             ("site : " + options["site"]) if options.get("site") else "",
             "actualités" if options.get("actualites") else "",
         )
-        if x
+        if detail
     ]
-    consigne = (
+    instruction = (
         _t(
             "\nRésultats pour « {} » (extraits des premières pages inclus ; lis une page entière avec web_lire). Réponds par une synthèse de ces extraits, en citant tes sources, pas par une liste d'adresses :\n\n"
         )
-        if extraits
+        if excerpts
         else _t("\nRésultats pour « {} » (lis une page avec web_lire) :\n\n")
     )
-    pied = _t("\n\nMoteur : {}").format(trouves[0].get("source", "?")) + (
-        " (" + ", ".join(precisions) + ")" if precisions else ""
+    footer = _t("\n\nMoteur : {}").format(found[0].get("source", "?")) + (
+        " (" + ", ".join(details) + ")" if details else ""
     )
-    return WARNING_WEB + consigne.format(requete) + "\n\n".join(lignes) + pied
+    return WARNING_WEB + instruction.format(requete) + "\n\n".join(lines) + footer
 
 
 def _i18n_language():
@@ -603,81 +670,87 @@ def _i18n_language():
     return i18n.language()
 
 
-CACHE_PAGES = {}  # adresse -> (instant, (adresse finale, type, contenu)) : lire la suite d'une page longue ne la télécharge pas de nouveau
+# address -> (instant, (final address, type, content)): reading the rest of a long page does not download it again.
+CACHE_PAGES = {}
 PAGE_CACHE_TTL_S = 600
 CACHE_PAGES_MAX = 24
-CACHE_PAGES_BYTES = 32_000_000  # le cache entier reste sous ce poids (le plus ancien part d'abord) ; une page plus grosse que le tiers n'y entre pas
+# The whole cache stays under this weight (the oldest goes first); a page bigger than a third of it does not enter.
+CACHE_PAGES_BYTES = 32_000_000
 PAGES_LOCK = threading.Lock()
 
 
 def read_pdf(url):
-    """Le texte d'un PDF du web (jusqu'à 15 Mo) par la même extraction que les pièces jointes. ErreurOutil s'il est trop gros, protégé ou illisible."""
+    """The text of a PDF from the web (up to 15 MB), by the same extraction as attachments.
+
+    Raises ToolError if it is too big, protected or unreadable.
+    """
     import tempfile
     from . import text_extraction, attachments
 
-    final, _, octets = web_download(url, octets=True, max_octets=PDF_MAX_BYTES)
-    if len(octets) >= PDF_MAX_BYTES:
+    final, _, raw = web_download(url, octets=True, max_octets=PDF_MAX_BYTES)
+    if len(raw) >= PDF_MAX_BYTES:
         raise _m.ToolError(_t("Ce PDF est trop gros pour être lu ({} Mo au plus).").format(PDF_MAX_BYTES // 1_000_000))
     with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as f:
-        f.write(octets)
-        chemin = f.name
+        f.write(raw)
+        file_path = f.name
     try:
-        texte = attachments.file_text(chemin, ".pdf")
-    except (text_extraction.ExtractionError, OSError, ValueError) as e:
-        raise _m.ToolError(_t("Ce PDF n'a pas pu être lu : {}").format(str(e)[:150]))
+        text = attachments.file_text(file_path, ".pdf")
+    except (text_extraction.ExtractionError, OSError, ValueError) as error:
+        raise _m.ToolError(_t("Ce PDF n'a pas pu être lu : {}").format(str(error)[:150])) from None
     finally:
         try:
-            os.unlink(chemin)
+            os.unlink(file_path)
         except OSError:
             pass
-    return final, "application/pdf", texte
+    return final, "application/pdf", text
 
 
 def cached_page(url, maintenant=time.time):
-    """(adresse finale, type, contenu) de la page, gardée dix minutes. Un PDF donne son texte ; une page HTML son code."""
+    """(final address, type, content) of the page, kept ten minutes. A PDF gives its text; an HTML page its code."""
     try:
-        _hl.guard(url)  # le mode hors ligne l'emporte toujours, cache ou pas
-    except _hl.OfflineError as e:
-        raise _m.ToolError(str(e))
+        # Offline mode always wins, cache or not.
+        offline.guard(url)
+    except offline.OfflineError as error:
+        raise _m.ToolError(str(error)) from None
     with PAGES_LOCK:
-        trouve = CACHE_PAGES.get(url)
-    if trouve and maintenant() - trouve[0] < PAGE_CACHE_TTL_S:
-        return trouve[1]
+        entry = CACHE_PAGES.get(url)
+    if entry and maintenant() - entry[0] < PAGE_CACHE_TTL_S:
+        return entry[1]
     if urllib.parse.urlsplit(url).path.lower().endswith(".pdf"):
-        res = read_pdf(url)
+        result = read_pdf(url)
     else:
-        res = web_download(url)
-        if (
-            res[1] == "application/pdf"
-        ):  # un PDF sans « .pdf » dans l'adresse : on le sait à son type, on le relit en octets
-            res = read_pdf(url)
-    poids = len(res[2])
-    if poids <= CACHE_PAGES_BYTES // 3:
+        result = web_download(url)
+        # A PDF without ".pdf" in the address: known from its type, read again as bytes.
+        if result[1] == "application/pdf":
+            result = read_pdf(url)
+    weight = len(result[2])
+    if weight <= CACHE_PAGES_BYTES // 3:
         with PAGES_LOCK:
             CACHE_PAGES.pop(url, None)
             while CACHE_PAGES and (
                 len(CACHE_PAGES) >= CACHE_PAGES_MAX
-                or sum(len(v[1][2]) for v in CACHE_PAGES.values()) + poids > CACHE_PAGES_BYTES
+                or sum(len(v[1][2]) for v in CACHE_PAGES.values()) + weight > CACHE_PAGES_BYTES
             ):
                 CACHE_PAGES.pop(min(CACHE_PAGES, key=lambda k: CACHE_PAGES[k][0]))
-            CACHE_PAGES[url] = (maintenant(), res)
-    return res
+            CACHE_PAGES[url] = (maintenant(), result)
+    return result
 
 
 def html_page_text(brut, adresse):
-    """(texte, titre, liens) d'une page HTML : sans menus ni pieds de page d'abord ; s'il n'en reste presque rien, la page entière."""
-    analyse = HtmlToText(garder_navigation=False, base=adresse)
-    analyse.feed(brut)
-    texte = analyse.texte()
-    if len(texte.strip()) < EMPTY_PAGE_THRESHOLD:
-        complet = HtmlToText(garder_navigation=True, base=adresse)
-        complet.feed(brut)
-        if len(complet.texte()) > len(texte):
-            analyse, texte = complet, complet.texte()
-    return texte, " ".join(analyse.titre.split()), analyse.liens
+    """(text, title, links) of an HTML page: without menus or footers first; if almost nothing is left, the whole page."""
+    parser = HtmlToText(garder_navigation=False, base=adresse)
+    parser.feed(brut)
+    text = parser.texte()
+    if len(text.strip()) < EMPTY_PAGE_THRESHOLD:
+        full = HtmlToText(garder_navigation=True, base=adresse)
+        full.feed(brut)
+        if len(full.texte()) > len(text):
+            parser, text = full, full.texte()
+    return text, " ".join(parser.titre.split()), parser.liens
 
 
 def tool_web_read(url, debut, ctx, liens=False):
+    """The `web_lire` tool: read a page (or its links) and return it as text for the model."""
     if not ctx.get("web", True):
         raise _m.ToolError(_t("L'accès web est désactivé (case « Web » dans les options)."))
     url = str(url or "").strip()
@@ -686,14 +759,14 @@ def tool_web_read(url, debut, ctx, liens=False):
     except (TypeError, ValueError):
         debut = 0
     ctx["web_lu"] = True
-    final, type_, brut = cached_page(url)
-    titre = ""
-    adresses = []
-    est_html = "html" in type_ or brut.lstrip()[:15].lower().startswith(("<!doctype", "<html"))
-    if est_html:
-        texte, titre, adresses = html_page_text(brut, final)
+    final, type_, raw = cached_page(url)
+    title = ""
+    addresses = []
+    is_html = "html" in type_ or raw.lstrip()[:15].lower().startswith(("<!doctype", "<html"))
+    if is_html:
+        text, title, addresses = html_page_text(raw, final)
     elif type_ == "application/pdf" or type_.startswith("text/") or "json" in type_ or "xml" in type_:
-        texte = brut
+        text = raw
     else:
         raise _m.ToolError(
             _t("Ce type de contenu n'est pas lisible ({}). Seules les pages, les textes et les PDF le sont.").format(
@@ -701,56 +774,56 @@ def tool_web_read(url, debut, ctx, liens=False):
             )
         )
     if liens:
-        if not est_html:
+        if not is_html:
             raise _m.ToolError(_t("Seule une page web a des liens."))
-        vus, lignes = set(), []
-        for libelle, cible in adresses:
-            if cible not in vus:
-                vus.add(cible)
-                lignes.append(f"- {libelle} : {cible}")
-            if len(lignes) >= 60:
+        seen, lines = set(), []
+        for label, target in addresses:
+            if target not in seen:
+                seen.add(target)
+                lines.append(f"- {label} : {target}")
+            if len(lines) >= 60:
                 break
         return (
             WARNING_WEB
             + "\n"
             + final
             + _t("\nLiens de la page (lis-en un avec web_lire) :\n")
-            + ("\n".join(lignes) or _t("(aucun lien)"))
+            + ("\n".join(lines) or _t("(aucun lien)"))
         )
     note = ""
-    if est_html:
-        if len(texte.strip()) < EMPTY_PAGE_THRESHOLD:
+    if is_html:
+        if len(text.strip()) < EMPTY_PAGE_THRESHOLD:
             meta = MetaPage()
             try:
-                meta.feed(brut)
-            except Exception:  # noqa: BLE001  (un HTML cassé ne doit pas empêcher de répondre)
+                meta.feed(raw)
+            except Exception:  # noqa: BLE001  (broken HTML must not prevent answering)
                 pass
-            annonce = meta.texte()
+            announced = meta.texte()
             note = javascript_page_advice(final)
-            if not texte.strip() and not annonce:
+            if not text.strip() and not announced:
                 return WARNING_WEB + "\n" + final + note
-            if annonce:
-                texte = (
-                    (texte.strip() + "\n\n" if texte.strip() else "")
+            if announced:
+                text = (
+                    (text.strip() + "\n\n" if text.strip() else "")
                     + _t("Ce que la page annonce sans JavaScript :")
                     + "\n"
-                    + annonce
+                    + announced
                 )
-    elif not texte.strip():
+    elif not text.strip():
         return (
             WARNING_WEB
             + "\n"
             + final
             + _t("\nPage vide (elle est peut-être construite par JavaScript, que je ne peux pas exécuter).")
         )
-    page = texte[debut : debut + WEB_PAGE]
-    fin = debut + len(page)
-    entete = _t("{}\n{}{}\ncaractères {} à {} sur {}").format(
-        WARNING_WEB, final, ("\nTitre : " + titre) if titre else "", debut, fin, len(texte)
+    page = text[debut : debut + WEB_PAGE]
+    end = debut + len(page)
+    header = _t("{}\n{}{}\ncaractères {} à {} sur {}").format(
+        WARNING_WEB, final, ("\nTitre : " + title) if title else "", debut, end, len(text)
     )
-    if fin < len(texte):
-        entete += _t(" — suite : web_lire avec debut={}").format(fin)
-    return entete + note + "\n\n" + page
+    if end < len(text):
+        header += _t(" — suite : web_lire avec debut={}").format(end)
+    return header + note + "\n\n" + page
 
 
 STATES_TASK = ("a_faire", "en_cours", "fait")
@@ -760,26 +833,29 @@ TASK_SIGNS = {"a_faire": "[ ]", "en_cours": "[>]", "fait": "[x]"}
 
 
 def normalize_tasks(liste):
-    """Accepte une liste de textes ou de {texte, etat} (ou le même JSON en chaîne, comme certains modèles l'envoient) ; renvoie une liste propre de 12 tâches au plus."""
+    """Accept a list of texts or of {texte, etat} (or the same JSON as a string, as some models send it).
+
+    Returns a clean list of at most 12 tasks.
+    """
     if isinstance(liste, str):
         try:
             liste = json.loads(liste)
         except ValueError:
-            liste = [ligne.strip("-* \t") for ligne in liste.splitlines() if ligne.strip()]
+            liste = [line.strip("-* \t") for line in liste.splitlines() if line.strip()]
     if not isinstance(liste, list):
         raise _m.ToolError(
             '« liste » doit être une liste de tâches : [{"texte": "...", "etat": "a_faire|en_cours|fait"}].'
         )
-    propre = []
-    for t in liste[:12]:
-        if isinstance(t, dict):
-            texte, etat = (
-                str(t.get("texte") or t.get("tache") or "").strip(),
-                str(t.get("etat") or "a_faire").strip().lower().replace(" ", "_").replace("é", "e"),
+    clean = []
+    for task in liste[:12]:
+        if isinstance(task, dict):
+            text, state = (
+                str(task.get("texte") or task.get("tache") or "").strip(),
+                str(task.get("etat") or "a_faire").strip().lower().replace(" ", "_").replace("é", "e"),
             )
         else:
-            texte, etat = str(t).strip(), "a_faire"
-        etat = {
+            text, state = str(task).strip(), "a_faire"
+        state = {
             "termine": "fait",
             "terminee": "fait",
             "done": "fait",
@@ -787,35 +863,39 @@ def normalize_tasks(liste):
             "todo": "a_faire",
             "encours": "en_cours",
             "in_progress": "en_cours",
-        }.get(etat, etat)
-        if texte:
-            propre.append({"texte": texte[:140], "etat": etat if etat in STATES_TASK else "a_faire"})
-    return propre
+        }.get(state, state)
+        if text:
+            clean.append({"texte": text[:140], "etat": state if state in STATES_TASK else "a_faire"})
+    return clean
 
 
 def text_tasks(conv):
-    """Les tâches en cours, rappelées au modèle à chaque étape (elles survivent ainsi au résumé de la conversation). Écrites à la fin de la requête, jamais dans le message système :
-    la liste change en plein tour, et le début de la requête doit rester celui que le moteur a déjà lu (ADR 0013)."""
+    """The tasks in progress, recalled to the model at every step (so they survive the conversation summary).
+
+    Written at the end of the request, never in the system message: the list changes mid-turn, and the start of the
+    request must stay the one the engine has already read (ADR 0013).
+    """
     if not conv.get("taches"):
         return ""
-    ancienne = int(conv.get("taches_age") or 0)
-    rappel = (
+    stale_turns = int(conv.get("taches_age") or 0)
+    reminder = (
         _t(
             "(NON mise à jour depuis {} réponse(s) : renvoie-la à jour, ou renvoie une liste vide si ce n'est plus d'actualité)\n"
-        ).format(ancienne)
-        if ancienne
+        ).format(stale_turns)
+        if stale_turns
         else ""
     )
     return (
         _t(
             "\n\n[Tâches en cours : liste que tu as créée avec l'outil « taches » ; mets-la à jour en la renvoyant en entier]\n"
         )
-        + rappel
+        + reminder
         + "\n".join("{} {}".format(TASK_SIGNS[t["etat"]], t["texte"]) for t in conv["taches"])
     )
 
 
 def tool_tasks(liste, ctx):
+    """The `taches` tool: store the model's task list in the conversation."""
     conv = ctx.get("conv")
     if conv is None:
         raise _m.ToolError(_t("Pas de conversation active."))
@@ -824,5 +904,5 @@ def tool_tasks(liste, ctx):
     ctx["taches_maj"] = True
     if ctx.get("emit"):
         ctx["emit"]({"type": "taches", "liste": conv["taches"]})
-    faites = sum(1 for t in conv["taches"] if t["etat"] == "fait")
-    return _t("Liste de tâches enregistrée : {} sur {} faites.").format(faites, len(conv["taches"]))
+    done = sum(1 for t in conv["taches"] if t["etat"] == "fait")
+    return _t("Liste de tâches enregistrée : {} sur {} faites.").format(done, len(conv["taches"]))
