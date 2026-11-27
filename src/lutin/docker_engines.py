@@ -1,10 +1,14 @@
-"""Les moteurs dans Docker : l'image de Lutin est légère (Lutin seul), les moteurs s'installent depuis la page et vivent dans un volume.
+"""The engines in Docker: Lutin's image is light (Lutin alone), the engines are installed from the page and live in a
+volume.
 
-Avant, l'image contenait Ollama (plus d'1,5 Go) : chaque mise à jour de l'image le re-téléchargeait, et llama.cpp ou un serveur compatible OpenAI ne pouvaient rien installer. Maintenant :
-  - Lutin installe le moteur choisi (Ollama, llama.cpp) dans le dossier des moteurs, comme il le fait hors Docker ;
-  - ce dossier est `/engines` quand le compose le monte (volume ou dossier de l'hôte), sinon `engines/` dans le volume des données `/data` : dans les deux cas, une mise à jour de l'image ne l'efface pas ;
-  - les modèles restent dans `/models`.
-Ce module ne contient que ce qui est propre à Docker pour Ollama (llama.cpp se gère dans llamacpp_engine.py, avec le même dossier). Aucune dépendance."""
+The image used to hold Ollama (more than 1.5 GB): each image update downloaded it again, and llama.cpp or an
+OpenAI-compatible server could not be installed at all. Now:
+  - Lutin installs the chosen engine (Ollama, llama.cpp) in the engines folder, as it does outside Docker;
+  - this folder is `/engines` when the compose file mounts it (a volume or a host folder), otherwise `engines/` in the
+    data volume `/data`: in both cases an image update does not erase it;
+  - the models stay in `/models`.
+This module holds only what is specific to Docker for Ollama (llama.cpp is handled in llamacpp_engine.py, with the same
+folder). No dependency."""
 
 import hashlib
 import json
@@ -20,7 +24,7 @@ import urllib.request
 from pathlib import Path
 
 from . import engines
-from .i18n import t as _t
+from .i18n import t
 
 API_OLLAMA = "https://api.github.com/repos/ollama/ollama/releases/latest"
 MOUNT = "/engines"
@@ -28,15 +32,16 @@ PROCESS = {"proc": None}
 
 
 def in_docker(env=None):
+    """True when Lutin runs in its Docker image (LUTIN_DOCKER=1)."""
     return (os.environ if env is None else env).get("LUTIN_DOCKER") == "1"
 
 
 def is_mounted(dossier, mountinfo="/proc/self/mountinfo"):
-    """Le dossier est-il un point de montage (volume ou dossier de l'hôte) ? Sinon il disparaîtrait avec le conteneur."""
+    """Is the folder a mount point (a volume or a host folder)? Otherwise it would vanish with the container."""
     try:
-        for ligne in Path(mountinfo).read_text(errors="replace").splitlines():
-            champs = ligne.split()
-            if len(champs) > 4 and champs[4] == str(dossier):
+        for line in Path(mountinfo).read_text(errors="replace").splitlines():
+            fields = line.split()
+            if len(fields) > 4 and fields[4] == str(dossier):
                 return True
     except OSError:
         pass
@@ -44,41 +49,48 @@ def is_mounted(dossier, mountinfo="/proc/self/mountinfo"):
 
 
 def setting_folder_engines():
-    """Le dossier des moteurs choisi dans la page (Réglages > Moteurs), ou « »."""
-    donnees = engines.CONTEXT["donnees"]()
-    if not donnees:
+    """The engines folder chosen on the page (Settings > Engines), or ''."""
+    data = engines.CONTEXT["donnees"]()
+    if not data:
         return ""
     try:
-        valeur = json.loads((Path(donnees) / "moteurs.json").read_text(encoding="utf-8")).get("dossier_moteurs", "")
+        value = json.loads((Path(data) / "moteurs.json").read_text(encoding="utf-8")).get("dossier_moteurs", "")
     except (OSError, ValueError, AttributeError):
         return ""
-    return valeur.strip() if isinstance(valeur, str) else ""
+    return value.strip() if isinstance(value, str) else ""
 
 
 def default_folder(donnees):
-    """Le dossier des moteurs dans les données de Lutin : `engines/`. L'ancien nom français `moteurs/` est renommé au passage (rien n'est perdu) ; si le renommage échoue (programme en cours), il reste utilisé."""
-    neuf, ancien = Path(donnees) / "engines", Path(donnees) / "moteurs"
-    if neuf.exists() or not ancien.is_dir():
-        return neuf
+    """The engines folder in Lutin's data: `engines/`.
+
+    The old French name `moteurs/` is renamed on the way (nothing is lost). If the rename fails (a program is
+    running), the old name stays in use."""
+    new, old = Path(donnees) / "engines", Path(donnees) / "moteurs"
+    if new.exists() or not old.is_dir():
+        return new
     try:
-        ancien.rename(neuf)
-        return neuf
+        old.rename(new)
+        return new
     except OSError:
-        return ancien
+        return old
 
 
 def detail_folder_engines(env=None, monte=is_mounted, ecriture=None):
-    """{dossier, source, probleme} : où les moteurs s'installent et pourquoi là. Hors Docker : le dossier choisi dans la page, sinon `engines/` dans les données.
-    Dans Docker : `LUTIN_ENGINES` (ou l'ancien `LUTIN_MOTEURS`), sinon le dossier choisi dans la page, sinon `/engines` s'il est monté ET modifiable, sinon `engines/` dans le volume des données.
-    source : env, reglage, montage, donnees. probleme (Docker, source « donnees » seulement) : non_monte (aucun volume sur /engines) ou non_modifiable (monté, mais l'utilisateur 1000 ne peut pas y écrire)."""
+    """{dossier, source, probleme}: where the engines are installed, and why there.
+
+    Outside Docker: the folder chosen on the page, otherwise `engines/` in the data.
+    In Docker: `LUTIN_ENGINES` (or the old `LUTIN_MOTEURS`), otherwise the folder chosen on the page, otherwise
+    `/engines` if it is mounted AND writable, otherwise `engines/` in the data volume.
+    source: env, reglage, montage, donnees. probleme (Docker, source "donnees" only): non_monte (no volume on
+    /engines) or non_modifiable (mounted, but user 1000 cannot write there)."""
     env = os.environ if env is None else env
     ecriture = ecriture or (lambda d: os.access(d, os.W_OK))
-    choisi = (env.get("LUTIN_ENGINES") or env.get("LUTIN_MOTEURS") or "").strip() if in_docker(env) else ""
-    if choisi:
-        return {"dossier": Path(choisi), "source": "env", "probleme": ""}
-    reglage = setting_folder_engines()
-    if reglage:
-        return {"dossier": Path(reglage), "source": "reglage", "probleme": ""}
+    chosen = (env.get("LUTIN_ENGINES") or env.get("LUTIN_MOTEURS") or "").strip() if in_docker(env) else ""
+    if chosen:
+        return {"dossier": Path(chosen), "source": "env", "probleme": ""}
+    setting = setting_folder_engines()
+    if setting:
+        return {"dossier": Path(setting), "source": "reglage", "probleme": ""}
     docker = in_docker(env)
     probleme = ""
     if docker:
@@ -95,7 +107,7 @@ def detail_folder_engines(env=None, monte=is_mounted, ecriture=None):
 
 
 def folder_engines(env=None, monte=is_mounted):
-    """Où les moteurs s'installent dans Docker (voir detail_dossier_moteurs). None hors Docker."""
+    """Where the engines are installed in Docker (see detail_folder_engines). None outside Docker."""
     env = os.environ if env is None else env
     if not in_docker(env):
         return None
@@ -103,186 +115,203 @@ def folder_engines(env=None, monte=is_mounted):
 
 
 def base_engines(donnees=None):
-    """Le dossier qui contient un sous-dossier par moteur (`ollama`, `llamacpp`, `colibri`), partout : Docker ou non. `donnees` : pour un autre dossier de données que celui de Lutin (tests, colibri en ligne de commande)."""
+    """The folder that holds one sub-folder per engine (`ollama`, `llamacpp`, `colibri`), everywhere: Docker or not.
+
+    `donnees`: another data folder than Lutin's own (tests, Colibri from the command line)."""
     if donnees is not None and not in_docker():
-        reglage = setting_folder_engines()
-        return Path(reglage) if reglage else default_folder(donnees)
+        setting = setting_folder_engines()
+        return Path(setting) if setting else default_folder(donnees)
     return detail_folder_engines()["dossier"]
 
 
 def ollama_folder():
-    d = folder_engines()
-    return d / "ollama" if d else None
+    """The folder of Ollama inside the engines folder, or None."""
+    folder = folder_engines()
+    return folder / "ollama" if folder else None
 
 
 def ollama_installed_by_lutin():
-    """Le programme `ollama` installé par Lutin dans le dossier des moteurs, ou ''."""
-    d = ollama_folder()
-    exe = d / "bin" / "ollama" if d else None
+    """The `ollama` program installed by Lutin in the engines folder, or ''."""
+    folder = ollama_folder()
+    exe = folder / "bin" / "ollama" if folder else None
     return str(exe) if exe and exe.is_file() else ""
 
 
 def path_ollama():
-    """Le programme `ollama` à lancer dans Docker : celui du dossier des moteurs, sinon un `ollama` du PATH (ancienne image complète)."""
+    """The `ollama` program to run in Docker: the one of the engines folder, otherwise an `ollama` on the PATH
+    (old full image)."""
     return ollama_installed_by_lutin() or (shutil.which("ollama") or "")
 
 
 def external_ollama(env=None):
-    """OLLAMA_URL désigne-t-il un autre conteneur (profil Compose « ollama ») ? Alors Lutin n'installe ni ne lance rien."""
-    adresse = ((os.environ if env is None else env).get("OLLAMA_URL") or "").strip()
-    return bool(adresse) and not engines.is_local(adresse)
+    """Does OLLAMA_URL point to another container (Compose profile "ollama")? Then Lutin installs and starts nothing."""
+    address = ((os.environ if env is None else env).get("OLLAMA_URL") or "").strip()
+    return bool(address) and not engines.is_local(address)
 
 
-# --------------------------------------------------------------------------- installation d'Ollama
+# --------------------------------------------------------------------------- installing Ollama
 
 
-def _http_json(url, delai=20):
-    from .llamacpp_engine import (
-        _http_json as lire,
-    )  # même patience que pour llama.cpp : trois essais si GitHub a une panne passagère
+def _http_json(url, delay=20):
+    """Reads a JSON document from GitHub, with the same patience as for llama.cpp (three tries on a passing outage)."""
+    from .llamacpp_engine import _http_json as read_json
 
-    return lire(url, delai)
+    return read_json(url, delay)
 
 
 def files_ollama(release, arch, rocm=False):
-    """Les fichiers de cette version pour Linux : le programme (+ la bibliothèque ROCm pour les cartes AMD). [] si rien ne correspond."""
+    """The files of this release for Linux: the program (+ the ROCm library for AMD cards). [] if nothing matches."""
     arch = {"x86_64": "amd64", "amd64": "amd64", "aarch64": "arm64", "arm64": "arm64"}.get(arch.lower())
     if not arch:
         return []
-    voulus = [f"ollama-linux-{arch}.tar.zst"] + (
+    wanted = [f"ollama-linux-{arch}.tar.zst"] + (
         [f"ollama-linux-{arch}-rocm.tar.zst"] if rocm and arch == "amd64" else []
     )
-    par_nom = {a.get("name"): a for a in release.get("assets", [])}
-    return [par_nom[n] for n in voulus if n in par_nom] if all(n in par_nom for n in voulus) else []
+    by_name = {a.get("name"): a for a in release.get("assets", [])}
+    return [by_name[n] for n in wanted if n in by_name] if all(n in by_name for n in wanted) else []
 
 
-def _check_digest(fichier, asset):
-    attendu = str(asset.get("digest") or "")
-    if not attendu.startswith("sha256:"):
+def _check_digest(file_path, asset):
+    """Checks the SHA-256 of a downloaded file against the digest GitHub publishes; deletes the file if it differs."""
+    expected = str(asset.get("digest") or "")
+    if not expected.startswith("sha256:"):
         return
-    h = hashlib.sha256()
-    with open(fichier, "rb") as f:
-        for bloc in iter(lambda: f.read(1 << 20), b""):
-            h.update(bloc)
-    if h.hexdigest() != attendu[7:]:
-        Path(fichier).unlink(missing_ok=True)
-        raise ValueError(_t("Le fichier téléchargé est corrompu (empreinte différente de celle publiée) : réessaie."))
+    digest = hashlib.sha256()
+    with open(file_path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            digest.update(chunk)
+    if digest.hexdigest() != expected[7:]:
+        Path(file_path).unlink(missing_ok=True)
+        raise ValueError(t("Le fichier téléchargé est corrompu (empreinte différente de celle publiée) : réessaie."))
 
 
 class _Zstd:
-    """Lit un fichier .tar.zst avec le programme `zstd` (absent de Python avant la 3.14) : un flux, rien n'est décompressé sur le disque."""
+    """Reads a .tar.zst file with the `zstd` program (absent from Python before 3.14).
 
-    def __init__(self, chemin):
+    It is a stream: nothing is unpacked on disk."""
+
+    def __init__(self, path):
         exe = shutil.which("zstd")
         if not exe:
-            raise ValueError(_t("Le programme « zstd » manque dans l'image : mets l'image de Lutin à jour."))
-        self.p = subprocess.Popen([exe, "-dc", str(chemin)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
-        self.stdout = self.p.stdout
+            raise ValueError(t("Le programme « zstd » manque dans l'image : mets l'image de Lutin à jour."))
+        self.process = subprocess.Popen([exe, "-dc", str(path)], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        self.stdout = self.process.stdout
 
     def read(self, n=-1):
-        return self.p.stdout.read(n)
+        return self.process.stdout.read(n)
 
     def close(self):
-        self.p.stdout.close()
-        self.p.wait(30)
+        self.process.stdout.close()
+        self.process.wait(30)
 
 
 def extract_tar(flux, destination):
-    """Extrait un flux tar en refusant tout ce qui sortirait du dossier (chemins absolus ou avec « .. », liens vers l'extérieur, fichiers spéciaux)."""
+    """Extracts a tar stream, refusing anything that would leave the folder (absolute paths or ones with "..", links
+    pointing outside, special files)."""
     destination = Path(destination)
     destination.mkdir(parents=True, exist_ok=True)
-    racine = destination.resolve()
+    root = destination.resolve()
     with tarfile.open(fileobj=flux, mode="r|") as archive:
-        for m in archive:
-            cible = (racine / m.name).resolve()
-            if racine not in cible.parents and cible != racine:
-                raise ValueError(_t("Archive refusée : un fichier sortirait du dossier d'installation."))
-            if m.issym() or m.islnk():
-                lien = (cible.parent / m.linkname).resolve() if m.issym() else (racine / m.linkname).resolve()
-                if racine not in lien.parents and lien != racine:
-                    raise ValueError(_t("Archive refusée : un lien sortirait du dossier d'installation."))
-            elif not (m.isfile() or m.isdir()):
+        for member in archive:
+            target = (root / member.name).resolve()
+            if root not in target.parents and target != root:
+                raise ValueError(t("Archive refusée : un fichier sortirait du dossier d'installation."))
+            if member.issym() or member.islnk():
+                link = (
+                    (target.parent / member.linkname).resolve()
+                    if member.issym()
+                    else (root / member.linkname).resolve()
+                )
+                if root not in link.parents and link != root:
+                    raise ValueError(t("Archive refusée : un lien sortirait du dossier d'installation."))
+            elif not (member.isfile() or member.isdir()):
                 continue
-            archive.extract(m, str(racine), set_attrs=False) if not hasattr(
+            archive.extract(member, str(root), set_attrs=False) if not hasattr(
                 tarfile, "data_filter"
-            ) else archive.extract(m, str(racine), set_attrs=False, filter="data")
-            if m.isfile() and (m.mode & 0o111):
+            ) else archive.extract(member, str(root), set_attrs=False, filter="data")
+            if member.isfile() and (member.mode & 0o111):
                 try:
-                    cible.chmod(cible.stat().st_mode | 0o755)
+                    target.chmod(target.stat().st_mode | 0o755)
                 except OSError:
                     pass
 
 
 def install_ollama(progression, rocm=False, http_json=None, telecharger=None, ouvrir_archive=None):
-    """Télécharge la dernière version d'Ollama (vérifiée par son empreinte) et l'installe dans `<moteurs>/ollama/`. Les modèles ne sont pas touchés (ils sont dans /models)."""
+    """Downloads the latest Ollama release (checked against its digest) and installs it in `<engines>/ollama/`.
+
+    The models are not touched: they are in /models."""
     base = ollama_folder()
     if base is None:
-        raise ValueError(_t("Aucun dossier pour les moteurs."))
+        raise ValueError(t("Aucun dossier pour les moteurs."))
     from . import ollama_client
 
-    progression(_t("Recherche de la dernière version…"), 0, 0)
+    progression(t("Recherche de la dernière version…"), 0, 0)
     try:
         release = (http_json or _http_json)(API_OLLAMA)
     except (urllib.error.URLError, OSError, ValueError) as e:
-        raise ValueError(_t("GitHub ne répond pas : {}").format(e))
-    fichiers = files_ollama(release, platform.machine(), rocm)
-    if not fichiers:
-        raise ValueError(_t("Aucun programme Ollama publié pour cette machine ({}).").format(platform.machine()))
-    cache, neuf = base / "telechargement", base / "neuf"
-    for d in (neuf,):
-        shutil.rmtree(d, ignore_errors=True)
-    total = sum(int(a.get("size") or 0) for a in fichiers)
-    deja = 0
-    for a in fichiers:
-        nom = a["name"]
+        raise ValueError(t("GitHub ne répond pas : {}").format(e)) from e
+    files = files_ollama(release, platform.machine(), rocm)
+    if not files:
+        raise ValueError(t("Aucun programme Ollama publié pour cette machine ({}).").format(platform.machine()))
+    cache, fresh = base / "telechargement", base / "neuf"
+    shutil.rmtree(fresh, ignore_errors=True)
+    total = sum(int(a.get("size") or 0) for a in files)
+    already = 0
+    for asset in files:
+        name = asset["name"]
         try:
-            f = (telecharger or ollama_client.download_file)(
-                a["browser_download_url"],
-                cache / nom,
-                lambda t, fait, tot, d=deja, n=nom: progression(_t("Téléchargement de {}").format(n), d + fait, total),
+            file_path = (telecharger or ollama_client.download_file)(
+                asset["browser_download_url"],
+                cache / name,
+                lambda _label, done, _size, already=already, file_name=name: progression(
+                    t("Téléchargement de {}").format(file_name), already + done, total
+                ),
                 taille_min=100_000,
             )
         except (RuntimeError, OSError) as e:
-            raise ValueError(str(e))
-        _check_digest(f, a)
-        deja += int(a.get("size") or 0)
-        progression(_t("Installation…"), deja, total)
-        flux = (ouvrir_archive or _Zstd)(f)
+            raise ValueError(str(e)) from e
+        _check_digest(file_path, asset)
+        already += int(asset.get("size") or 0)
+        progression(t("Installation…"), already, total)
+        stream = (ouvrir_archive or _Zstd)(file_path)
         try:
-            extract_tar(flux, neuf)
+            extract_tar(stream, fresh)
         finally:
-            if hasattr(flux, "close"):
-                flux.close()
-        Path(f).unlink(missing_ok=True)  # l'archive n'est plus utile : le disque est précieux
-    exe = neuf / "bin" / "ollama"
+            if hasattr(stream, "close"):
+                stream.close()
+        # the archive is no longer useful: the disk is precious
+        Path(file_path).unlink(missing_ok=True)
+    exe = fresh / "bin" / "ollama"
     if not exe.is_file():
-        shutil.rmtree(neuf, ignore_errors=True)
-        raise ValueError(_t("Le programme « ollama » est introuvable dans l'archive téléchargée."))
+        shutil.rmtree(fresh, ignore_errors=True)
+        raise ValueError(t("Le programme « ollama » est introuvable dans l'archive téléchargée."))
     stop_ollama()
-    for sous in ("bin", "lib"):
-        shutil.rmtree(base / sous, ignore_errors=True)
-        if (neuf / sous).exists():
-            (neuf / sous).replace(base / sous)
-    shutil.rmtree(neuf, ignore_errors=True)
+    for sub in ("bin", "lib"):
+        shutil.rmtree(base / sub, ignore_errors=True)
+        if (fresh / sub).exists():
+            (fresh / sub).replace(base / sub)
+    shutil.rmtree(fresh, ignore_errors=True)
     shutil.rmtree(cache, ignore_errors=True)
     (base / "version.txt").write_text(str(release.get("tag_name") or ""), encoding="utf-8")
-    progression(_t("Installé : {}.").format(release.get("tag_name") or "Ollama"), 1, 1)
+    progression(t("Installé : {}.").format(release.get("tag_name") or "Ollama"), 1, 1)
 
 
 def uninstall_ollama():
+    """Removes the Ollama program installed by Lutin (the models stay in /models)."""
     base = ollama_folder()
     if base is None or not ollama_installed_by_lutin():
-        raise ValueError(_t("Ollama n'a pas été installé par Lutin : il n'y a rien à supprimer ici."))
+        raise ValueError(t("Ollama n'a pas été installé par Lutin : il n'y a rien à supprimer ici."))
     stop_ollama()
-    for sous in ("bin", "lib"):
-        shutil.rmtree(base / sous, ignore_errors=True)
+    for sub in ("bin", "lib"):
+        shutil.rmtree(base / sub, ignore_errors=True)
     (base / "version.txt").unlink(missing_ok=True)
 
 
-# --------------------------------------------------------------------------- démarrage et arrêt
+# --------------------------------------------------------------------------- starting and stopping
 
 
 def variables_ollama(env=None):
+    """The environment variables that Lutin gives to `ollama serve`."""
     env = os.environ if env is None else env
     return {
         "OLLAMA_HOST": env.get("OLLAMA_HOST") or "127.0.0.1:11434",
@@ -292,14 +321,17 @@ def variables_ollama(env=None):
 
 
 def start_ollama(attendre=lambda: False, delai=30, lanceur=subprocess.Popen):
-    """Lance `ollama serve` (journal : <données>/ollama.log) et attend qu'il réponde. `attendre()` rend vrai quand il répond."""
+    """Starts `ollama serve` (log: <data>/ollama.log) and waits for it to answer.
+
+    `attendre()` returns true once it answers."""
     exe = path_ollama()
     if not exe:
-        raise ValueError(_t("Ollama n'est pas installé."))
+        raise ValueError(t("Ollama n'est pas installé."))
     if attendre():
         return
-    donnees = engines.CONTEXT["donnees"]() or os.environ.get("LUTIN_HOME") or "/data"
-    journal = open(Path(donnees) / "ollama.log", "ab")
+    data = engines.CONTEXT["donnees"]() or os.environ.get("LUTIN_HOME") or "/data"
+    # the log stays open for as long as the server runs: it is its stdout
+    journal = open(Path(data) / "ollama.log", "ab")  # noqa: SIM115
     env = dict(os.environ, **variables_ollama())
     PROCESS["proc"] = lanceur(
         [exe, "serve"], env=env, stdout=journal, stderr=journal, stdin=subprocess.DEVNULL, start_new_session=True
@@ -309,29 +341,32 @@ def start_ollama(attendre=lambda: False, delai=30, lanceur=subprocess.Popen):
         if attendre():
             return
     raise ValueError(
-        _t("Ollama ne répond pas après son démarrage : regarde le journal ollama.log dans le dossier des données.")
+        t("Ollama ne répond pas après son démarrage : regarde le journal ollama.log dans le dossier des données.")
     )
 
 
 def _pids_ollama():
-    """Les processus nommés « ollama » (lecture de /proc : `pkill` n'existe pas dans l'image légère)."""
-    sortie = []
+    """The processes named "ollama" (read from /proc: `pkill` does not exist in the light image)."""
+    out = []
     try:
-        for p in Path("/proc").iterdir():
-            if p.name.isdigit() and (p / "comm").read_text(errors="replace").strip() == "ollama":
-                sortie.append(int(p.name))
+        out.extend(
+            int(path.name)
+            for path in Path("/proc").iterdir()
+            if path.name.isdigit() and (path / "comm").read_text(errors="replace").strip() == "ollama"
+        )
     except OSError:
         pass
-    return sortie
+    return out
 
 
 def stop_ollama():
-    p = PROCESS.get("proc")
+    """Stops the Ollama server Lutin started, then any process named "ollama"."""
+    proc = PROCESS.get("proc")
     PROCESS["proc"] = None
-    if p is not None and p.poll() is None:
+    if proc is not None and proc.poll() is None:
         try:
-            p.terminate()
-            p.wait(10)
+            proc.terminate()
+            proc.wait(10)
         except (OSError, subprocess.TimeoutExpired):
             pass
     for pid in _pids_ollama():
@@ -342,66 +377,72 @@ def stop_ollama():
     time.sleep(0.5)
 
 
-# --------------------------------------------------------------------------- ce que la page peut faire avec Ollama dans Docker
+# --------------------------------------------------------------------------- what the page can do with Ollama in Docker
 
 
 def actions_ollama(installe, actif, hors_ligne):
-    pas, deja = _t("Pas installé."), _t("Déjà installé.")
+    """For each Ollama action: {possible, raison}, what the page shows for it.
+
+    `installe`: installed; `actif`: running; `hors_ligne`: offline mode (no download)."""
+    not_installed, already = t("Pas installé."), t("Déjà installé.")
     if external_ollama():
-        raison = _t("Cet Ollama est un autre conteneur (OLLAMA_URL) : il se gère avec docker compose.")
-        return {a: {"possible": False, "raison": raison} for a in engines.ACTIONS}
-    par_lutin = bool(ollama_installed_by_lutin())
-    hl = _t("Mode hors ligne : aucun téléchargement.")
-    emplacement = ollama_folder()
+        reason = t("Cet Ollama est un autre conteneur (OLLAMA_URL) : il se gère avec docker compose.")
+        return {a: {"possible": False, "raison": reason} for a in engines.ACTIONS}
+    by_lutin = bool(ollama_installed_by_lutin())
+    offline = t("Mode hors ligne : aucun téléchargement.")
+    location = ollama_folder()
     return {
         "installer": {
             "possible": not installe and not hors_ligne,
-            "raison": deja
+            "raison": already
             if installe
             else (
-                hl
+                offline
                 if hors_ligne
-                else _t(
+                else t(
                     "Télécharge Ollama (environ 1,5 Go) dans {} : il reste là quand l'image de Lutin est mise à jour."
-                ).format(emplacement)
+                ).format(location)
             ),
         },
         "mettre_a_jour": {
-            "possible": par_lutin and not hors_ligne,
-            "raison": (hl if hors_ligne else _t("Télécharge la dernière version ; tes modèles sont gardés."))
-            if par_lutin
-            else (_t("Ollama fait partie de l'image : mets l'image à jour.") if installe else pas),
+            "possible": by_lutin and not hors_ligne,
+            "raison": (offline if hors_ligne else t("Télécharge la dernière version ; tes modèles sont gardés."))
+            if by_lutin
+            else (t("Ollama fait partie de l'image : mets l'image à jour.") if installe else not_installed),
         },
         "desinstaller": {
-            "possible": par_lutin,
-            "raison": _t("Supprime le programme (tes modèles restent dans /models).")
-            if par_lutin
-            else (_t("Ollama fait partie de l'image : il ne se supprime pas ici.") if installe else pas),
+            "possible": by_lutin,
+            "raison": t("Supprime le programme (tes modèles restent dans /models).")
+            if by_lutin
+            else (t("Ollama fait partie de l'image : il ne se supprime pas ici.") if installe else not_installed),
         },
         "reinstaller": {
-            "possible": par_lutin and not hors_ligne,
-            "raison": (hl if hors_ligne else _t("Télécharge de nouveau la dernière version, en gardant tes modèles."))
-            if par_lutin
-            else (_t("Ollama fait partie de l'image : mets l'image à jour.") if installe else pas),
+            "possible": by_lutin and not hors_ligne,
+            "raison": (
+                offline if hors_ligne else t("Télécharge de nouveau la dernière version, en gardant tes modèles.")
+            )
+            if by_lutin
+            else (t("Ollama fait partie de l'image : mets l'image à jour.") if installe else not_installed),
         },
-        "demarrer": {"possible": installe and not actif, "raison": _t("Démarre Ollama.") if installe else pas},
+        "demarrer": {"possible": installe and not actif, "raison": t("Démarre Ollama.") if installe else not_installed},
         "arreter": {
             "possible": actif,
-            "raison": _t("Arrête Ollama et libère la mémoire.") if actif else _t("Il n'est pas démarré."),
+            "raison": t("Arrête Ollama et libère la mémoire.") if actif else t("Il n'est pas démarré."),
         },
     }
 
 
 def do_ollama(action, progression, attendre, rocm=False):
-    """Fait une action d'Ollama dans Docker (appelée par MoteurOllama.faire, une fois l'action reconnue possible)."""
+    """Does one Ollama action in Docker (called by MoteurOllama.faire, once the action is known to be possible)."""
     if action == "demarrer":
-        progression(_t("Démarrage d'Ollama…"), 0, 0)
+        progression(t("Démarrage d'Ollama…"), 0, 0)
         return start_ollama(attendre)
     if action == "arreter":
         return stop_ollama()
     if action == "desinstaller":
-        progression(_t("Désinstallation…"), 0, 0)
+        progression(t("Désinstallation…"), 0, 0)
         return uninstall_ollama()
     install_ollama(progression, rocm=rocm)
-    progression(_t("Démarrage d'Ollama…"), 0, 0)
+    progression(t("Démarrage d'Ollama…"), 0, 0)
     start_ollama(attendre)
+    return None

@@ -1,12 +1,16 @@
-"""ExLlamaV3, piloté par Lutin à travers TabbyAPI, son serveur officiel compatible OpenAI (https://github.com/theroyallab/tabbyAPI).
+"""ExLlamaV3, driven by Lutin through TabbyAPI, its official OpenAI-compatible server (https://github.com/theroyallab/tabbyAPI).
 
-ExLlamaV3 est le successeur d'ExLlamaV2 (même auteur, formats de modèles « EXL3 » plus fins, meilleure qualité à taille égale) ; TabbyAPI ne charge plus que lui. Il demande une carte graphique NVIDIA
-(Windows ou Linux) et Python 3.10 à 3.14. Ce que ce module fait, sur clic explicite de l'utilisateur :
-  - installer : récupérer le code de TabbyAPI à un commit précis (archive GitHub en HTTPS), créer un environnement Python dédié et y installer ses dépendances (`pip install .[cu12]`, plusieurs Go : torch) ;
-  - démarrer et arrêter le serveur (127.0.0.1 seulement, sans clé : même niveau de confiance qu'Ollama sur cette machine, navigateurs distants refusés), le mettre à jour ;
-  - télécharger un modèle EXL3 depuis Hugging Face (`main.py download`) et lister ceux qui sont là.
-Rien n'est écrit hors du dossier du moteur. TabbyAPI n'a ni publications ni étiquettes : la version suivie est celle de la bibliothèque ExLlamaV3 (ses publications), le code de TabbyAPI est épinglé par son commit.
-**Cette intégration n'a pas été essayée par Lutin sur une vraie carte NVIDIA** : les commandes viennent de la documentation de TabbyAPI."""
+ExLlamaV3 is the successor of ExLlamaV2 (same author, finer "EXL3" model formats, better quality at equal size);
+TabbyAPI only loads that one now. It needs an NVIDIA graphics card (Windows or Linux) and Python 3.10 to 3.14.
+What this module does, on an explicit click from the user:
+  - install: fetch TabbyAPI's code at a given commit (GitHub archive over HTTPS), create a dedicated Python environment
+    and install its dependencies there (`pip install .[cu12]`, several GB: torch);
+  - start and stop the server (127.0.0.1 only, without a key: the same level of trust as Ollama on this machine, remote
+    browsers refused), update it;
+  - download an EXL3 model from Hugging Face (`main.py download`) and list the ones that are there.
+Nothing is written outside the engine's folder. TabbyAPI has no releases nor tags: the version followed is the one
+of the ExLlamaV3 library (its releases), and TabbyAPI's code is pinned by its commit.
+**This integration has not been tried by Lutin on a real NVIDIA card**: the commands come from TabbyAPI's documentation."""
 
 import json
 import os
@@ -25,152 +29,169 @@ import urllib.request
 from pathlib import Path
 
 from . import colibri, updates, external_programs
-from .i18n import t as _t
 from .engine_replace import replace_folder
+from .i18n import t
 
 REPO_TABBY = "theroyallab/tabbyAPI"
 REPO_LIB = "turboderp-org/exllamav3"
 API_COMMIT = f"https://api.github.com/repos/{REPO_TABBY}/commits/main"
 API_LIB = f"https://api.github.com/repos/{REPO_LIB}/releases/latest"
 URL_ZIP = f"https://codeload.github.com/{REPO_TABBY}/zip/{{}}"
-HOST = "127.0.0.1"  # jamais une autre adresse
+# never another address
+HOST = "127.0.0.1"
 DEFAULT_PORT = 5000
 RE_SHA = re.compile(r"^[0-9a-f]{40}$")
 RE_VERSION = re.compile(r"^\d{1,3}(\.\d{1,4}){1,3}$")
 RE_REPO_MODEL = re.compile(r"^[A-Za-z0-9][\w.-]{0,60}/[A-Za-z0-9][\w.-]{0,100}$")
 RE_REVISION = re.compile(r"^[A-Za-z0-9][\w./-]{0,40}$")
 ARCHIVE_MAX_SIZE = 80_000_000
-INTERVAL_PROGRESS_S = 1.5  # la progression d'un téléchargement est relue toutes les 1,5 s
-FILE_ORIGIN = ".lutin.json"  # dans le dossier d'un modèle : d'où il vient
+# the progress of a download is read every 1.5 s
+INTERVAL_PROGRESS_S = 1.5
+# in a model's folder: where it comes from
+FILE_ORIGIN = ".lutin.json"
 PYTHON_MIN, PYTHON_MAX = (3, 10), (3, 14)
 
 
 def folder(dossiers=None):
+    """The folder of ExLlamaV3 inside the engines folder."""
     from . import docker_engines
 
     return docker_engines.base_engines((dossiers or colibri.config.folders())["donnees"]) / "exllamav3"
 
 
 def folder_models(dossiers=None):
-    """Où TabbyAPI range les modèles : le dossier choisi par l'utilisateur (dossiers["modeles"]), sinon le sous-dossier « modeles » du dossier d'ExLlamaV3."""
-    choisi = (dossiers or {}).get("modeles")
-    return Path(choisi) if choisi else folder(dossiers) / "modeles"
+    """Where TabbyAPI keeps the models: the folder chosen by the user (dossiers["modeles"]), otherwise the "modeles"
+    sub-folder of ExLlamaV3's folder."""
+    chosen = (dossiers or {}).get("modeles")
+    return Path(chosen) if chosen else folder(dossiers) / "modeles"
 
 
 def folder_tabby(dossiers=None):
+    """The folder of TabbyAPI's code."""
     return folder(dossiers) / "tabby"
 
 
 def python_venv(dossiers=None):
+    """The Python program of the dedicated environment."""
     venv = folder(dossiers) / "venv"
     return venv / ("Scripts" if os.name == "nt" else "bin") / ("python.exe" if os.name == "nt" else "python")
 
 
 def read_version(dossiers=None):
+    """The content of version.json (what was installed), or {}."""
     try:
-        d = json.loads((folder(dossiers) / "version.json").read_text(encoding="utf-8"))
+        data = json.loads((folder(dossiers) / "version.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
-    return d if isinstance(d, dict) else {}
+    return data if isinstance(data, dict) else {}
 
 
 def installed(dossiers=None):
-    """{tabby (commit), lib (version d'ExLlamaV3)} si TabbyAPI et son environnement sont là, sinon None."""
-    v = read_version(dossiers)
-    if (folder_tabby(dossiers) / "main.py").is_file() and python_venv(dossiers).is_file() and v.get("tabby"):
-        return {"tabby": str(v.get("tabby", "")), "lib": str(v.get("lib", ""))}
+    """{tabby (commit), lib (ExLlamaV3 version)} if TabbyAPI and its environment are there, otherwise None."""
+    version = read_version(dossiers)
+    if (folder_tabby(dossiers) / "main.py").is_file() and python_venv(dossiers).is_file() and version.get("tabby"):
+        return {"tabby": str(version.get("tabby", "")), "lib": str(version.get("lib", ""))}
     return None
 
 
 def python_compatible(version=None):
+    """True if this Python version (default: the running one) is supported by TabbyAPI."""
     v = tuple(version or sys.version_info[:2])
     return PYTHON_MIN <= v <= PYTHON_MAX
 
 
 def latest_lib_version(http=updates.http_get):
-    """La dernière version publiée d'ExLlamaV3 (X.Y.Z). ValueError si illisible, OSError sans réseau."""
+    """The latest published ExLlamaV3 version (X.Y.Z). ValueError if it cannot be read, OSError without a network."""
     cause = ""
     try:
-        statut, _, corps = http(API_LIB, {"Accept": "application/vnd.github+json"})
-        if statut == 200:
-            version = str(json.loads(corps.decode("utf-8")).get("tag_name", "")).lstrip("v")
+        status, _, body = http(API_LIB, {"Accept": "application/vnd.github+json"})
+        if status == 200:
+            version = str(json.loads(body.decode("utf-8")).get("tag_name", "")).lstrip("v")
             if not RE_VERSION.match(version):
-                raise ValueError(_t("Numéro de version d'ExLlamaV3 illisible : {}").format(version[:30]))
+                raise ValueError(t("Numéro de version d'ExLlamaV3 illisible : {}").format(version[:30]))
             return version
-        cause = f"HTTP {statut}"
+        cause = f"HTTP {status}"
     except OSError as e:
         cause = str(e)
-    try:  # l'API de GitHub refuse (limite de requêtes) : la page publique des publications
+    # the GitHub API refuses (request limit): the public releases page
+    try:
         version = (updates.version_from_page(REPO_LIB, http) or "").lstrip("v")
         if RE_VERSION.match(version):
             return version
     except OSError:
         pass
     raise ValueError(
-        _t("Impossible de lire la dernière version d'ExLlamaV3 ({}). {}").format(cause, updates.followup_error(cause))
+        t("Impossible de lire la dernière version d'ExLlamaV3 ({}). {}").format(cause, updates.followup_error(cause))
     )
 
 
 def latest_commit(http=updates.http_get):
+    """The commit (SHA-1) of TabbyAPI's main branch. ValueError if it cannot be read."""
     cause = ""
     try:
-        statut, _, corps = http(API_COMMIT, {"Accept": "application/vnd.github+json"})
-        if statut == 200:
-            sha = str(json.loads(corps.decode("utf-8")).get("sha", ""))
+        status, _, body = http(API_COMMIT, {"Accept": "application/vnd.github+json"})
+        if status == 200:
+            sha = str(json.loads(body.decode("utf-8")).get("sha", ""))
             if not RE_SHA.match(sha):
-                raise ValueError(_t("Identifiant de version de TabbyAPI illisible."))
+                raise ValueError(t("Identifiant de version de TabbyAPI illisible."))
             return sha
-        cause = f"HTTP {statut}"
+        cause = f"HTTP {status}"
     except OSError as e:
         cause = str(e)
-    try:  # l'API refuse (limite de requêtes) : le flux public des modifications de la branche donne le même identifiant
-        statut, _, corps = http(
-            f"https://github.com/{REPO_TABBY}/commits/main.atom", {"Accept": "application/atom+xml"}
-        )
-        m = re.search(r"Commit/([0-9a-f]{40})", corps.decode("utf-8", "replace")) if statut == 200 else None
-        if m:
-            return m.group(1)
+    # the API refuses (request limit): the public feed of the branch's changes gives the same identifier
+    try:
+        status, _, body = http(f"https://github.com/{REPO_TABBY}/commits/main.atom", {"Accept": "application/atom+xml"})
+        found = re.search(r"Commit/([0-9a-f]{40})", body.decode("utf-8", "replace")) if status == 200 else None
+        if found:
+            return found.group(1)
     except OSError:
         pass
     raise ValueError(
-        _t("Impossible de lire le dernier code de TabbyAPI ({}). {}").format(cause, updates.followup_error(cause))
+        t("Impossible de lire le dernier code de TabbyAPI ({}). {}").format(cause, updates.followup_error(cause))
     )
 
 
-DEFAULT_CONTEXT = 16384  # jetons de conversation gardés en mémoire vidéo quand on ne sait pas mieux (le modèle en annonce parfois 128 000 ou plus : sa mémoire à elle seule dépasserait la carte)
+# tokens of conversation kept in video memory when we do not know better (the model sometimes announces 128,000
+# or more: its memory alone would exceed the card)
+DEFAULT_CONTEXT = 16384
 
 
 def config_yaml(port, models, contexte=0):
-    """Le config.yml de TabbyAPI : adresse locale, aucune clé (réservé à cette machine), pas de page web, aucune origine de navigateur admise, modèle chargé à la demande.
-    `contexte` : la longueur de conversation gardée en mémoire vidéo (celle des réglages de Lutin) et une mémoire de conversation compressée (Q8) : sans cela TabbyAPI réserve la longueur maximale du modèle
-    (262 144 jetons pour un Qwen récent) et refuse de le charger (« Insufficient VRAM in split for model and cache »).
-    Un modèle chargé à la demande n'hérite de ces trois réglages que s'ils sont nommés dans `use_as_default` (TabbyAPI les ignore sinon, et le dit dans son journal) ;
-    `cache_size` est la taille du cache, un multiple de 256 au moins égal à `max_seq_len`."""
+    """TabbyAPI's config.yml: local address, no key (reserved for this machine), no web page, no browser origin
+    admitted, the model loaded on request.
+
+    `contexte`: the conversation length kept in video memory (the one of Lutin's settings) and a compressed
+    conversation memory (Q8). Without this, TabbyAPI reserves the maximum length of the model (262,144 tokens for a
+    recent Qwen) and refuses to load it ("Insufficient VRAM in split for model and cache").
+    A model loaded on request only inherits these three settings if they are named in `use_as_default` (TabbyAPI
+    ignores them otherwise, and says so in its log).
+    `cache_size` is the size of the cache: a multiple of 256, at least `max_seq_len`."""
     contexte = int(contexte or 0)
     contexte = max(2048, min(262144, contexte)) if contexte else DEFAULT_CONTEXT
     cache = -(-contexte // 256) * 256
-    chemin = Path(models).as_posix()
-    if "#" in chemin or "\n" in chemin or chemin.startswith(("'", '"')):
+    path = Path(models).as_posix()
+    if "#" in path or "\n" in path or path.startswith(("'", '"')):
         raise ValueError(
-            _t(
+            t(
                 "Le chemin du dossier des modèles contient un caractère que TabbyAPI ne sait pas lire ('#', guillemet ou retour à la ligne)."
             )
         )
     return (
         f"network:\n  host: {HOST}\n  port: {int(port)}\n  disable_auth: true\n  allowed_origins: []\n  web_ui: false\n"
-        f"logging:\n  log_auth_keys: false\nmodel:\n  model_dir: {chemin}\n  inline_model_loading: true\n  use_as_default: [max_seq_len, cache_size, cache_mode]\n"
+        f"logging:\n  log_auth_keys: false\nmodel:\n  model_dir: {path}\n  inline_model_loading: true\n  use_as_default: [max_seq_len, cache_size, cache_mode]\n"
         f"  max_seq_len: {contexte}\n  cache_size: {cache}\n  cache_mode: Q8\n"
     )
 
 
 def _follow(proc, dire, annule=lambda: False):
-    fin = []
+    """Passes on each line written by the command; returns (code, last lines). A cancellation stops the command."""
+    last_lines = []
     try:
-        for ligne in proc.stdout:
-            ligne = ligne.strip()
-            if ligne:
-                fin = (fin + [ligne])[-12:]
-                dire(ligne[:200])
+        for line in proc.stdout:
+            line = line.strip()
+            if line:
+                last_lines = [*last_lines, line][-12:]
+                dire(line[:200])
             if annule():
                 proc.terminate()
                 break
@@ -178,24 +199,25 @@ def _follow(proc, dire, annule=lambda: False):
     finally:
         if proc.poll() is None:
             proc.kill()
-    return code, fin
+    return code, last_lines
 
 
 def _download_zip(sha, destination, ouvrir=urllib.request.urlopen):
+    """Downloads TabbyAPI's archive at this commit, refusing any redirect away from GitHub."""
     req = urllib.request.Request(URL_ZIP.format(sha), headers={"User-Agent": "Lutin"})
-    with ouvrir(req, timeout=60) as r:
-        if urllib.parse.urlparse(str(r.geturl())).hostname not in ("codeload.github.com", "github.com"):
-            raise ValueError(_t("Le code de TabbyAPI a été redirigé hors de GitHub : refusé."))
-        corps = r.read(ARCHIVE_MAX_SIZE + 1)
-    if len(corps) > ARCHIVE_MAX_SIZE or len(corps) < 100:
-        raise ValueError(_t("L'archive de TabbyAPI est vide ou trop grosse : refusée."))
-    Path(destination).write_bytes(corps)
+    with ouvrir(req, timeout=60) as response:
+        if urllib.parse.urlparse(str(response.geturl())).hostname not in ("codeload.github.com", "github.com"):
+            raise ValueError(t("Le code de TabbyAPI a été redirigé hors de GitHub : refusé."))
+        body = response.read(ARCHIVE_MAX_SIZE + 1)
+    if len(body) > ARCHIVE_MAX_SIZE or len(body) < 100:
+        raise ValueError(t("L'archive de TabbyAPI est vide ou trop grosse : refusée."))
+    Path(destination).write_bytes(body)
 
 
 def version_lib(dossiers=None, lancer=subprocess.run):
-    """La version d'ExLlamaV3 installée dans l'environnement dédié (`pip show`), ou ''."""
+    """The ExLlamaV3 version installed in the dedicated environment (`pip show`), or ''."""
     try:
-        r = lancer(
+        result = lancer(
             [str(python_venv(dossiers)), "-m", "pip", "show", "exllamav3"],
             capture_output=True,
             text=True,
@@ -205,8 +227,8 @@ def version_lib(dossiers=None, lancer=subprocess.run):
         )
     except (OSError, subprocess.SubprocessError):
         return ""
-    m = re.search(r"^Version:\s*(\S+)", r.stdout or "", re.M)
-    return m.group(1) if m and RE_VERSION.match(m.group(1)) else ""
+    match = re.search(r"^Version:\s*(\S+)", result.stdout or "", re.M)
+    return match.group(1) if match and RE_VERSION.match(match.group(1)) else ""
 
 
 INSTALL_STEPS = 5
@@ -225,65 +247,64 @@ def install(
     etape=None,
     contexte=0,
 ):
-    """Installe (ou met à jour) TabbyAPI + ExLlamaV3. Renvoie {tabby, lib}. Longue : torch pèse plusieurs Go. ValueError claire à chaque étape qui échoue.
-    `etape(n, total)` est appelée au début de chacune des ETAPES_INSTALLATION étapes : la page en fait une barre, et chaque texte annonce « Étape n/total »."""
+    """Installs (or updates) TabbyAPI + ExLlamaV3. Returns {tabby, lib}. Long: torch weighs several GB.
+
+    A clear ValueError is raised at each step that fails. `etape(n, total)` is called at the start of each of the
+    INSTALL_STEPS steps: the page turns it into a bar, and each text announces "Étape n/total"."""
     if not python_compatible():
         raise ValueError(
-            _t("Python {}.{} n'est pas pris en charge par TabbyAPI (3.10 à 3.14).").format(*sys.version_info[:2])
+            t("Python {}.{} n'est pas pris en charge par TabbyAPI (3.10 à 3.14).").format(*sys.version_info[:2])
         )
-    courante = [0]
 
-    def passer(n, texte):
-        courante[0] = n
+    def step(n, text):
         if etape:
             etape(n, INSTALL_STEPS)
-        dire(_t("Étape {}/{} : {}").format(n, INSTALL_STEPS, texte))
+        dire(t("Étape {}/{} : {}").format(n, INSTALL_STEPS, text))
 
     base = folder(dossiers)
     base.mkdir(parents=True, exist_ok=True)
-    passer(1, _t("recherche du dernier code de TabbyAPI…"))
+    step(1, t("recherche du dernier code de TabbyAPI…"))
     sha = latest_commit(http)
-    cible = folder_tabby(dossiers)
+    target = folder_tabby(dossiers)
     with tempfile.TemporaryDirectory(prefix="lutin-tabby-") as tmp:
         archive = Path(tmp) / "tabby.zip"
-        passer(2, _t("téléchargement de TabbyAPI ({})…").format(sha[:7]))
+        step(2, t("téléchargement de TabbyAPI ({})…").format(sha[:7]))
         _download_zip(sha, archive, ouvrir)
-        partiel = base / "tabby.partiel"
-        shutil.rmtree(partiel, ignore_errors=True)
+        partial = base / "tabby.partiel"
+        shutil.rmtree(partial, ignore_errors=True)
         try:
-            colibri.extract(archive, partiel)
-            racine = next(
+            colibri.extract(archive, partial)
+            root = next(
                 (
                     p
-                    for p in [partiel, *partiel.iterdir()]
+                    for p in [partial, *partial.iterdir()]
                     if p.is_dir() and (p / "main.py").is_file() and (p / "pyproject.toml").is_file()
                 ),
                 None,
             )
-            if racine is None:
-                raise ValueError(_t("TabbyAPI est introuvable dans l'archive."))
+            if root is None:
+                raise ValueError(t("TabbyAPI est introuvable dans l'archive."))
         except Exception:
-            shutil.rmtree(partiel, ignore_errors=True)
+            shutil.rmtree(partial, ignore_errors=True)
             raise
-        replace_folder(racine, cible)
-        shutil.rmtree(partiel, ignore_errors=True)
+        replace_folder(root, target)
+        shutil.rmtree(partial, ignore_errors=True)
     venv = base / "venv"
     if not python_venv(dossiers).is_file():
-        passer(3, _t("création de l'environnement Python dédié…"))
-        external_programs.create_venv(
-            venv, dossiers, dire, executer, installer_uv
-        )  # le Python de l'installateur Windows n'a pas « venv » : uv le remplace, installé au besoin
+        step(3, t("création de l'environnement Python dédié…"))
+        # the Windows installer's Python has no "venv": uv replaces it, installed when needed
+        external_programs.create_venv(venv, dossiers, dire, executer, installer_uv)
     else:
-        passer(3, _t("environnement Python dédié déjà là."))
-    passer(
+        step(3, t("environnement Python dédié déjà là."))
+    step(
         4,
-        _t(
+        t(
             "installation des dépendances (torch et ExLlamaV3 : plusieurs Go, plusieurs minutes — la ligne ci-dessous montre ce que pip fait)…"
         ),
     )
     proc = lancer(
         [str(python_venv(dossiers)), "-m", "pip", "install", "-U", ".[cu12]"],
-        cwd=str(cible),
+        cwd=str(target),
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         stdin=subprocess.DEVNULL,
@@ -291,21 +312,21 @@ def install(
         encoding="utf-8",
         errors="replace",
     )
-    code, fin = _follow(
+    code, last_lines = _follow(
         proc,
-        lambda ligne: dire(_t("Étape {}/{} : installation des dépendances — {}").format(4, INSTALL_STEPS, ligne)),
+        lambda line: dire(t("Étape {}/{} : installation des dépendances — {}").format(4, INSTALL_STEPS, line)),
         annule,
     )
     if code != 0 and not annule():
         raise ValueError(
-            _t("L'installation des dépendances a échoué (code {}). Fin du message :\n{}").format(
-                code, "\n".join(fin[-6:])
+            t("L'installation des dépendances a échoué (code {}). Fin du message :\n{}").format(
+                code, "\n".join(last_lines[-6:])
             )
         )
-    passer(5, _t("vérification et réglages…"))
+    step(5, t("vérification et réglages…"))
     lib = version_lib(dossiers, executer)
     folder_models(dossiers).mkdir(parents=True, exist_ok=True)
-    (cible / "config.yml").write_text(config_yaml(port, folder_models(dossiers), contexte), encoding="utf-8")
+    (target / "config.yml").write_text(config_yaml(port, folder_models(dossiers), contexte), encoding="utf-8")
     (base / "version.json").write_text(
         json.dumps({"tabby": sha, "lib": lib, "installe": time.strftime("%Y-%m-%d %H:%M")}), encoding="utf-8"
     )
@@ -313,9 +334,10 @@ def install(
 
 
 def responds(port):
+    """Does the TabbyAPI server answer on /v1/models? (plain HTTP, on the local loop only)"""
     try:
-        with urllib.request.urlopen(f"http://{HOST}:{int(port)}/v1/models", timeout=3) as r:
-            return r.status == 200
+        with urllib.request.urlopen(f"http://{HOST}:{int(port)}/v1/models", timeout=3) as response:
+            return response.status == 200
     except (urllib.error.URLError, OSError, ValueError):
         return False
 
@@ -329,11 +351,12 @@ def start(
     dormir=time.sleep,
     contexte=0,
 ):
-    """Écrit le config.yml (port demandé), lance `main.py` de TabbyAPI dans son environnement, attend que /v1/models réponde (le premier démarrage charge torch : long)."""
+    """Writes config.yml (with the requested port), runs TabbyAPI's `main.py` in its environment, then waits for
+    /v1/models to answer (the first start loads torch: it is long)."""
     if repond_(port):
         return port
     if not installed(dossiers):
-        raise ValueError(_t("ExLlamaV3 n'est pas installé : installe-le d'abord (Réglages > Moteur)."))
+        raise ValueError(t("ExLlamaV3 n'est pas installé : installe-le d'abord (Réglages > Moteur)."))
     tabby, base = folder_tabby(dossiers), folder(dossiers)
     (tabby / "config.yml").write_text(config_yaml(port, folder_models(dossiers), contexte), encoding="utf-8")
     journal = base / "tabby.log"
@@ -345,76 +368,82 @@ def start(
         if os.name == "nt"
         else {"start_new_session": True}
     )
-    with open(journal, "wb") as sortie:
-        # UTF-8 : sous Windows, un journal redirigé vers un fichier s'écrit sinon dans la page de code du système, et la barre de chargement de TabbyAPI
-        # (des caractères de dessin) y fait échouer le chargement du modèle (« 'charmap' codec can't encode character »).
+    with open(journal, "wb") as output:
+        # UTF-8: on Windows, a log redirected to a file is otherwise written in the system code page, and TabbyAPI's
+        # loading bar (drawing characters) then makes the model load fail ("'charmap' codec can't encode character").
         proc = lancer(
             [str(python_venv(dossiers)), "main.py"],
             cwd=str(tabby),
-            stdout=sortie,
+            stdout=output,
             stderr=subprocess.STDOUT,
             stdin=subprocess.DEVNULL,
             env=dict(os.environ, PYTHONUNBUFFERED="1", PYTHONIOENCODING="utf-8", PYTHONUTF8="1"),
             **extra,
         )
     (base / "tabby.pid").write_text(str(proc.pid), encoding="utf-8")
-    fin = time.time() + attente_s
-    while time.time() < fin:
+    deadline = time.time() + attente_s
+    while time.time() < deadline:
         if proc.poll() is not None:
-            queue = journal.read_text(encoding="utf-8", errors="replace")[-600:] if journal.exists() else ""
-            raise ValueError(_t("TabbyAPI s'est arrêté au démarrage. Fin de son journal :\n{}").format(queue))
+            journal_tail = journal.read_text(encoding="utf-8", errors="replace")[-600:] if journal.exists() else ""
+            raise ValueError(t("TabbyAPI s'est arrêté au démarrage. Fin de son journal :\n{}").format(journal_tail))
         if repond_(port):
             return port
         dormir(1)
-    raise ValueError(_t("TabbyAPI ne répond pas après {} s (son journal : {}).").format(attente_s, journal))
+    raise ValueError(t("TabbyAPI ne répond pas après {} s (son journal : {}).").format(attente_s, journal))
 
 
 def stop(dossiers=None, tuer=None):
-    """Arrête TabbyAPI (et ses sous-processus) d'après le numéro de processus noté au démarrage. True s'il y avait quelque chose à arrêter ou si rien ne tournait."""
+    """Stops TabbyAPI (and its sub-processes) from the process number noted at start-up.
+
+    Returns True if there was something to stop, or if nothing was running."""
     if tuer is None:
         from .tools import kill_tree as tuer
-    pid_fichier = folder(dossiers) / "tabby.pid"
+    pid_file = folder(dossiers) / "tabby.pid"
     try:
-        pid = int(pid_fichier.read_text(encoding="utf-8").strip())
+        pid = int(pid_file.read_text(encoding="utf-8").strip())
     except (OSError, ValueError):
         return True
     try:
         tuer(pid)
     finally:
         try:
-            pid_fichier.unlink()
+            pid_file.unlink()
         except OSError:
             pass
     return True
 
 
 def uninstall(dossiers=None):
-    """Supprime le programme (code et environnement) ; les modèles téléchargés restent dans leur dossier."""
+    """Removes the program (code and environment); the downloaded models stay in their folder."""
     stop(dossiers)
-    for nom in ("tabby", "venv", "tabby.partiel"):
-        shutil.rmtree(folder(dossiers) / nom, ignore_errors=True)
-    for nom in ("version.json", "tabby.pid", "tabby.log"):
+    for name in ("tabby", "venv", "tabby.partiel"):
+        shutil.rmtree(folder(dossiers) / name, ignore_errors=True)
+    for name in ("version.json", "tabby.pid", "tabby.log"):
         try:
-            (folder(dossiers) / nom).unlink()
+            (folder(dossiers) / name).unlink()
         except OSError:
             pass
 
 
 def name_folder_model(depot, revision=""):
-    """Le dossier où `main.py download` range un modèle : le nom du dépôt, suivi de « _révision » quand une révision est demandée."""
-    nom = str(depot).split("/")[-1]
-    return nom + ("_" + revision if revision else "")
+    """The folder where `main.py download` keeps a model: the repository name, followed by "_revision" when a
+    revision is asked for."""
+    name = str(depot).split("/")[-1]
+    return name + ("_" + revision if revision else "")
 
 
 def _folders_models(dossiers):
+    """The names of the sub-folders of the models folder (empty if it cannot be read)."""
     try:
-        return {p.name for p in folder_models(dossiers).iterdir() if p.is_dir()}
+        return {path.name for path in folder_models(dossiers).iterdir() if path.is_dir()}
     except OSError:
         return set()
 
 
 def note_model(dossiers, nom, depot, revision, commit):
-    """Garde d'où vient un modèle téléchargé (dépôt, révision, empreinte de la révision) : sans cela, impossible de dire plus tard qu'une version plus récente existe."""
+    """Keeps where a downloaded model comes from (repository, revision, fingerprint of the revision).
+
+    Without this, it would be impossible to say later that a newer version exists."""
     try:
         (folder_models(dossiers) / nom / FILE_ORIGIN).write_text(
             json.dumps({"depot": depot, "revision": revision, "commit": commit}), encoding="utf-8"
@@ -424,50 +453,51 @@ def note_model(dossiers, nom, depot, revision, commit):
 
 
 def origin_model(dossiers, nom):
-    """{depot, revision, commit} d'un modèle téléchargé par Lutin, {} sinon (modèle posé à la main dans le dossier)."""
+    """{depot, revision, commit} of a model downloaded by Lutin, {} otherwise (a model put there by hand)."""
     try:
-        d = json.loads((folder_models(dossiers) / nom / FILE_ORIGIN).read_text(encoding="utf-8"))
+        data = json.loads((folder_models(dossiers) / nom / FILE_ORIGIN).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
-    return {k: str(d.get(k, "")) for k in ("depot", "revision", "commit")} if isinstance(d, dict) else {}
+    return {k: str(data.get(k, "")) for k in ("depot", "revision", "commit")} if isinstance(data, dict) else {}
 
 
 def bytes_folder(chemin):
-    """Octets déjà posés dans un dossier, fichiers en cours de téléchargement compris (ceux de Hugging Face sont dans un sous-dossier caché)."""
+    """The bytes already in a folder, including the files being downloaded (Hugging Face's are in a hidden sub-folder)."""
     total = 0
-    for racine, _, fichiers in os.walk(chemin):
-        for f in fichiers:
+    for root, _, files in os.walk(chemin):
+        for name in files:
             try:
-                total += os.path.getsize(os.path.join(racine, f))
+                total += os.path.getsize(os.path.join(root, name))
             except OSError:
                 pass
     return total
 
 
-def _follow_size(cible, total, dire, progres, arret):
-    """Toutes les 1,5 s : « 3,2 / 14,8 Go (21 %) · 45 Mo/s ». Le téléchargeur de TabbyAPI écrit une barre sur UNE ligne qui se réécrit : sans cela, rien ne s'affichait jusqu'à la fin."""
-    dernier, t0, vitesse = bytes_folder(cible), time.monotonic(), 0.0
-    while not arret.wait(INTERVAL_PROGRESS_S):
-        maintenant = max(
-            bytes_folder(cible), dernier
-        )  # un fichier qui change de nom en fin de course peut faire passer la taille par un creux : la barre ne recule jamais
+def _follow_size(target, total, dire, progress, stop_event):
+    """Every 1.5 s: "3,2 / 14,8 Go (21 %) · 45 Mo/s".
+
+    TabbyAPI's downloader writes a bar on ONE line that rewrites itself. Without this, nothing was shown until the
+    end."""
+
+    def gb(value):
+        return str(round(value / 1e9, 1)).replace(".", ",")
+
+    last, t0, speed = bytes_folder(target), time.monotonic(), 0.0
+    while not stop_event.wait(INTERVAL_PROGRESS_S):
+        # a file that changes name at the very end can make the size dip: the bar never goes back
+        now = max(bytes_folder(target), last)
         t1 = time.monotonic()
-        vitesse = (
-            0.6 * vitesse + 0.4 * ((maintenant - dernier) / max(0.1, t1 - t0)) if maintenant >= dernier else vitesse
-        )
-        dernier, t0 = maintenant, t1
-        go = lambda o: str(round(o / 1e9, 1)).replace(".", ",")  # noqa: E731
-        texte = (
-            _t("Téléchargement : {} / {} Go ({} %)").format(
-                go(maintenant), go(total), min(100, round(100 * maintenant / total))
-            )
+        speed = 0.6 * speed + 0.4 * ((now - last) / max(0.1, t1 - t0)) if now >= last else speed
+        last, t0 = now, t1
+        text = (
+            t("Téléchargement : {} / {} Go ({} %)").format(gb(now), gb(total), min(100, round(100 * now / total)))
             if total
-            else _t("Téléchargement : {} Go reçus").format(go(maintenant))
+            else t("Téléchargement : {} Go reçus").format(gb(now))
         )
-        if vitesse > 0:
-            texte += " · {} {}".format(round(vitesse / 1e6), _t("Mo/s"))
-        progres(maintenant, total)
-        dire(texte)
+        if speed > 0:
+            text += " · {} {}".format(round(speed / 1e6), t("Mo/s"))
+        progress(now, total)
+        dire(text)
 
 
 def download_model(
@@ -482,21 +512,24 @@ def download_model(
     port=DEFAULT_PORT,
     contexte=0,
 ):
-    """`main.py download <propriétaire/modèle> [--revision X]` : le téléchargeur de TabbyAPI (Hugging Face) dans le dossier des modèles. `progres(octets, total)` : l'avancement réel.
-    Le téléchargeur lit le dossier des modèles dans config.yml : il est réécrit avec le port et la fenêtre de conversation du serveur (`port`, `contexte`), pas avec
-    les valeurs par défaut, sinon le prochain démarrage ne réserverait plus ce que les réglages demandent."""
+    """`main.py download <owner/model> [--revision X]`: TabbyAPI's downloader (Hugging Face) into the models folder.
+
+    `progres(bytes, total)` is the real progress. The downloader reads the models folder from config.yml: it is
+    rewritten with the server's port and conversation window (`port`, `contexte`), not with the defaults, otherwise
+    the next start would no longer reserve what the settings ask for."""
     depot, revision = str(depot or "").strip(), str(revision or "").strip()
     if not RE_REPO_MODEL.match(depot):
-        raise ValueError(_t("Nom de dépôt invalide : écris « propriétaire/modèle » (Hugging Face)."))
+        raise ValueError(t("Nom de dépôt invalide : écris « propriétaire/modèle » (Hugging Face)."))
     if revision and not RE_REVISION.match(revision):
-        raise ValueError(_t("Révision invalide : {}").format(revision[:40]))
+        raise ValueError(t("Révision invalide : {}").format(revision[:40]))
     if not installed(dossiers):
-        raise ValueError(_t("ExLlamaV3 n'est pas installé : installe-le d'abord (Réglages > Moteur)."))
+        raise ValueError(t("ExLlamaV3 n'est pas installé : installe-le d'abord (Réglages > Moteur)."))
     tabby = folder_tabby(dossiers)
     (tabby / "config.yml").write_text(config_yaml(port, folder_models(dossiers), contexte), encoding="utf-8")
-    avant = _folders_models(dossiers)
-    # The folder is named here, not left to TabbyAPI: without « --folder-name » it writes to the name of the repository, and Lutin, watching
-    # « name_revision » to show the progress, saw nothing until the end; two quantisations of one repository also refused each other.
+    before = _folders_models(dossiers)
+    # The folder is named here, not left to TabbyAPI: without "--folder-name" it writes to the name of the repository,
+    # and Lutin, watching "name_revision" to show the progress, saw nothing until the end. Two quantizations of one
+    # repository also refused each other.
     cmd = [
         str(python_venv(dossiers)),
         "main.py",
@@ -515,138 +548,149 @@ def download_model(
         encoding="utf-8",
         errors="replace",
     )
-    arret, suivi = threading.Event(), None
+    stop_event, follower = threading.Event(), None
     if progres is not None:
         try:
             from . import exllamav3_catalog
 
             total = int(exllamav3_catalog.revision_size(depot, revision or "main", http))
         except (ValueError, OSError):
-            total = 0  # taille inconnue : on montre ce qui est reçu, sans pourcentage
-        suivi = threading.Thread(
+            # unknown size: we show what is received, without a percentage
+            total = 0
+        follower = threading.Thread(
             target=_follow_size,
-            args=(folder_models(dossiers) / name_folder_model(depot, revision), total, dire, progres, arret),
+            args=(folder_models(dossiers) / name_folder_model(depot, revision), total, dire, progres, stop_event),
             daemon=True,
             name="exl3-progression",
         )
-        suivi.start()
+        follower.start()
     try:
-        code, fin = _follow(proc, dire, annule)
+        code, last_lines = _follow(proc, dire, annule)
     finally:
-        arret.set()
+        stop_event.set()
     if code != 0 and not annule():
         raise ValueError(
-            _t("Le téléchargement du modèle a échoué (code {}). Fin du message :\n{}").format(code, "\n".join(fin[-6:]))
+            t("Le téléchargement du modèle a échoué (code {}). Fin du message :\n{}").format(
+                code, "\n".join(last_lines[-6:])
+            )
         )
     if code == 0:
-        nouveaux = _folders_models(dossiers) - avant
-        nom = name_folder_model(depot, revision)
-        nom = nom if nom in nouveaux or not nouveaux else (sorted(nouveaux)[0] if len(nouveaux) == 1 else nom)
-        if (folder_models(dossiers) / nom).is_dir():
+        new = _folders_models(dossiers) - before
+        name = name_folder_model(depot, revision)
+        name = name if name in new or not new else (sorted(new)[0] if len(new) == 1 else name)
+        if (folder_models(dossiers) / name).is_dir():
             try:
                 from . import exllamav3_catalog
 
                 commit = exllamav3_catalog.commit_of(depot, revision or "main", http)
             except (ValueError, OSError):
                 commit = ""
-            note_model(dossiers, nom, depot, revision, commit)
+            note_model(dossiers, name, depot, revision, commit)
     return True
 
 
 def remove_model(nom, dossiers=None):
-    """Supprime un modèle téléchargé (son dossier, et rien d'autre). Le nom est celui d'un sous-dossier direct du dossier des modèles."""
+    """Deletes a downloaded model (its folder, and nothing else). The name is that of a direct sub-folder of the
+    models folder."""
     nom = str(nom or "")
     if not nom or nom in (".", "..") or "/" in nom or "\\" in nom:
-        raise ValueError(_t("Nom de modèle invalide."))
-    racine = folder_models(dossiers)
-    cible = racine / nom
-    if not cible.is_dir() or cible.parent.resolve() != racine.resolve():
-        raise ValueError(_t("Ce modèle n'est pas dans le dossier des modèles d'ExLlamaV3."))
-    a_effacer = racine / (".suppression-" + nom + "-" + secrets.token_hex(3))
-    os.replace(
-        cible, a_effacer
-    )  # PermissionError ici = un fichier est utilisé (serveur qui tourne) : RIEN n'a été touché, le modèle reste entier (effacer fichier par fichier le laissait sans config.json, donc « disparu » de la liste mais encore sur le disque)
-    shutil.rmtree(a_effacer, ignore_errors=True)
+        raise ValueError(t("Nom de modèle invalide."))
+    root = folder_models(dossiers)
+    target = root / nom
+    if not target.is_dir() or target.parent.resolve() != root.resolve():
+        raise ValueError(t("Ce modèle n'est pas dans le dossier des modèles d'ExLlamaV3."))
+    to_delete = root / (".suppression-" + nom + "-" + secrets.token_hex(3))
+    # PermissionError here = a file is in use (a running server): NOTHING was touched, the model stays whole.
+    # Deleting file by file used to leave it without config.json: "gone" from the list, but still on the disk.
+    os.replace(target, to_delete)
+    shutil.rmtree(to_delete, ignore_errors=True)
     return True
 
 
 def clean_removals(dossiers=None):
-    """Efface ce que des suppressions interrompues ont laissé (dossiers « .suppression-… »)."""
+    """Erases what interrupted removals left behind (folders named ".suppression-…")."""
     try:
-        for p in folder_models(dossiers).iterdir():
-            if p.is_dir() and p.name.startswith(".suppression-"):
-                shutil.rmtree(p, ignore_errors=True)
+        for path in folder_models(dossiers).iterdir():
+            if path.is_dir() and path.name.startswith(".suppression-"):
+                shutil.rmtree(path, ignore_errors=True)
     except OSError:
         pass
 
 
-_TRUNCATED = {}  # (chemin, taille, date) -> le fichier est-il plus court que ce que son en-tête annonce
+# (path, size, date) -> is the file shorter than what its header announces?
+_TRUNCATED = {}
 
 
 def truncated_safetensors(f):
-    """Vrai si ce fichier .safetensors annonce des données au-delà de sa fin : un téléchargement coupé. TabbyAPI échouait alors au chargement sur « Tensor … extends past
-    end of file: needs 6212421986 bytes » (mainteneur, 2026-11-22), avec un modèle listé comme complet. Faux si l'en-tête est illisible : inconnu n'est pas tronqué."""
+    """True if this .safetensors file announces data beyond its end: an interrupted download.
+
+    TabbyAPI then failed on loading ("Tensor ... extends past end of file: needs 6212421986 bytes"), on a model listed
+    as complete. False if the header cannot be read: unknown is not truncated."""
     try:
-        etat = f.stat()
+        state = f.stat()
     except OSError:
         return False
-    cle = (str(f), etat.st_size, etat.st_mtime)
-    if cle in _TRUNCATED:
-        return _TRUNCATED[cle]
-    tronque = False
+    key = (str(f), state.st_size, state.st_mtime)
+    if key in _TRUNCATED:
+        return _TRUNCATED[key]
+    truncated = False
     try:
-        with open(f, "rb") as h:
-            n = struct.unpack("<Q", h.read(8))[0]
-            if 0 < n <= 100 * 1024**2 and 8 + n <= etat.st_size:
-                entete = json.loads(h.read(n).decode("utf-8"))
-                fin = max(
+        with open(f, "rb") as handle:
+            size = struct.unpack("<Q", handle.read(8))[0]
+            if 0 < size <= 100 * 1024**2 and 8 + size <= state.st_size:
+                header = json.loads(handle.read(size).decode("utf-8"))
+                end = max(
                     (
-                        v["data_offsets"][1]
-                        for k, v in entete.items()
-                        if k != "__metadata__"
-                        and isinstance(v, dict)
-                        and isinstance(v.get("data_offsets"), list)
-                        and len(v["data_offsets"]) == 2
-                        and isinstance(v["data_offsets"][1], int)
+                        info["data_offsets"][1]
+                        for name, info in header.items()
+                        if name != "__metadata__"
+                        and isinstance(info, dict)
+                        and isinstance(info.get("data_offsets"), list)
+                        and len(info["data_offsets"]) == 2
+                        and isinstance(info["data_offsets"][1], int)
                     ),
                     default=0,
                 )
-                tronque = 8 + n + fin > etat.st_size
+                truncated = 8 + size + end > state.st_size
     except (OSError, ValueError, struct.error, AttributeError):
-        tronque = False
-    _TRUNCATED[cle] = tronque
-    return tronque
+        truncated = False
+    _TRUNCATED[key] = truncated
+    return truncated
 
 
 def list_models(dossiers=None):
-    """Les modèles téléchargés : [{nom, taille_go, depot, revision, commit}] (un dossier avec un config.json ; depot/revision/commit vides pour un modèle posé à la main)."""
-    sortie = []
-    racine = folder_models(dossiers)
+    """The downloaded models: [{nom, taille_go, depot, revision, commit}].
+
+    A folder with a config.json; depot/revision/commit are empty for a model put there by hand."""
+    out = []
+    root = folder_models(dossiers)
     clean_removals(dossiers)
     try:
-        sous = sorted(
+        candidates = sorted(
             p
-            for p in racine.iterdir()
+            for p in root.iterdir()
             if p.is_dir()
             and not p.name.startswith(".")
             and ((p / "config.json").is_file() or next(p.glob("*.safetensors"), None) is not None)
         )
     except OSError:
         return []
-    for p in sous:
-        taille = sum(f.stat().st_size for f in p.rglob("*") if f.is_file())
-        incomplet = not (p / "config.json").is_file() or any(truncated_safetensors(f) for f in p.glob("*.safetensors"))
-        sortie.append(
+    for path in candidates:
+        size = sum(f.stat().st_size for f in path.rglob("*") if f.is_file())
+        incomplete = not (path / "config.json").is_file() or any(
+            truncated_safetensors(f) for f in path.glob("*.safetensors")
+        )
+        out.append(
             dict(
                 {
-                    "nom": p.name,
-                    "taille_go": round(taille / 1e9, 1),
+                    "nom": path.name,
+                    "taille_go": round(size / 1e9, 1),
                     "depot": "",
                     "revision": "",
                     "commit": "",
-                    "incomplet": incomplet,
+                    "incomplet": incomplete,
                 },
-                **origin_model(dossiers, p.name),
+                **origin_model(dossiers, path.name),
             )
         )
-    return sortie
+    return out
