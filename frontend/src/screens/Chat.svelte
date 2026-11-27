@@ -2,6 +2,9 @@
   // The Chat screen: the conversations, the one that is open, the answer as it is written, and what Lutin asks before it acts.
   import { onMount } from "svelte";
   import AttachmentBar from "../components/AttachmentBar.svelte";
+  import Composer from "../components/Composer.svelte";
+  import ComposerPanels from "../components/ComposerPanels.svelte";
+  import DockCards from "../components/DockCards.svelte";
   import ChatHeader from "../components/ChatHeader.svelte";
   import ConversationList from "../components/ConversationList.svelte";
   import Changes from "../components/Changes.svelte";
@@ -22,7 +25,7 @@
   import { applyEvent, approvalOf, elsewhereNotice, newTurn, storedToItems, type Approval, type Item, type LiveTurn, type Sent } from "../lib/turn";
   import ConversationTools from "../components/ConversationTools.svelte";
   import { COMMANDS, MODE_NAMES, onOff, parse, suggest as suggestCommands, type Parsed } from "../lib/slash";
-  import type { Conversation, ConversationOptions, ConversationSummary, InMemory, Models, Settings, Status, TurnState } from "../lib/types";
+  import type { Conversation, ConversationOptions, ConversationSummary, InMemory, Models, Settings, SourceCheck, Status, TurnState } from "../lib/types";
 
   let { status, onchanged }: { status: Status | null; onchanged: () => void } = $props();
 
@@ -43,7 +46,7 @@
   let showHelp = $state(false);
   let toolsOpen = $state(false);
   let starting = $state(false); // the engine asked to start from the banner
-  let verify = $state<{ query: string; removed: string[]; reasons: string[]; results: { title: string; url: string; extract: string; domain: string }[] } | null>(null);
+  let verify = $state<SourceCheck | null>(null);
   let sentBefore = $state<string[]>([]); // what was sent from this page, for ↑ in an empty box
   let recallAt = -1; // the tools of the open conversation (memory, handover, export, folders)
   let mission = $state<{ name: string; state: string } | null>(null); // the mission written in the open conversation, if any
@@ -812,24 +815,6 @@
   });
 </script>
 
-{#snippet approvalCard(approval: Approval, suspended: boolean)}
-  <div class="card" role="group" aria-label={t("approval.heading")}>
-    <p class="card-head">{t("approval.heading")}</p>
-    <p class="card-title">{approval.title}</p>
-    {#if approval.detail}<p class="pre">{approval.detail}</p>{/if}
-    {#if approval.diff}<pre>{approval.diff}</pre>{/if}
-    {#if approval.reason}<p class="hint">{approval.reason}</p>{/if}
-    <div class="actions">
-      <button type="button" class="button primary" onclick={() => answerApproval(true)}>{approval.canRemember && !where ? t("approval.once") : t("approval.approve")}</button>
-      {#if approval.canRemember && !where}
-        <button type="button" class="button" onclick={() => answerApproval(true, "chat")}>{t("approval.chat")}</button>
-        <button type="button" class="button" onclick={() => answerApproval(true, "always")}>{t("approval.always")}</button>
-      {/if}
-      {#if suspended}<button type="button" class="button" onclick={() => answerApproval(true, "once", true)}>{t("approval.restore")}</button>{/if}
-      <button type="button" class="button danger" onclick={() => answerApproval(false)}>{t("approval.refuse")}</button>
-    </div>
-  </div>
-{/snippet}
 
 <div class="chat" class:list-open={listOpen}>
   <ConversationList {conversations} {found} {hosts} bind:query conversationId={conversation?.id ?? null} {where} {activeNow} {waitingNow} {seen} {busy} onnew={startNew} onclose={() => (listOpen = false)} onsearch={onSearch} onopen={open} onremove={remove} />
@@ -876,71 +861,13 @@
 
     <div class="dock">
       {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
-      {#if verify}
-        <section class="verify card" aria-labelledby="verify-title">
-          <p class="card-head" id="verify-title">{t("verify.title", verify.query)} <button type="button" class="link" onclick={() => (verify = null)}>{t("verify.close")}</button></p>
-          <p class="hint">{t("verify.help")}</p>
-          {#if verify.removed.length}<p class="hint">{t("verify.removed", verify.removed.join(", "))}</p>{/if}
-          {#if verify.results.length === 0}<p class="hint">{verify.reasons.join(" ; ") || t("olib.none")}</p>{/if}
-          <ul>{#each verify.results as result (result.url)}<li><a href={result.url} target="_blank" rel="noopener noreferrer">{result.title}</a> <span class="hint">{result.domain}</span><br />{result.extract}</li>{/each}</ul>
-        </section>
-      {/if}
-      {#if shownLive?.autoApprovalSuspended}<p class="hint">{t("approval.suspended", shownLive.autoApprovalSuspended)}</p>{/if}
-      {#if shownLive?.approval}
-        {@render approvalCard(shownLive.approval, !!shownLive.autoApprovalSuspended)}
-      {:else if elsewhere && waitingCards.length}
-        {@render approvalCard(waitingCards[0], !!waitingCards[0].suspended)}
-      {/if}
+      <DockCards {verify} {shownLive} {elsewhere} {waitingCards} {where} onclose={() => (verify = null)} onanswer={answerApproval} />
       {#if conversation && !where}
         <Changes conversation={conversation.id} tick={changesTick} onundone={reloadConversation} />
       {/if}
       {#if options}<Options {options} offline={!!status?.offline} onchange={changeOptions} />{/if}
-      {#if editing !== null}
-        <p class="editing"><span>{t("chat.editing")}</span><button type="button" class="link" onclick={cancelEdit}>{t("chat.cancel")}</button></p>
-      {/if}
-      {#if suggested.length}
-        <ul class="slash" aria-label={t("slash.title")}>
-          {#each suggested as entry (entry.name)}
-            <li><button type="button" class="link" onclick={() => ((draft = "/" + entry.name + (entry.arg || entry.project ? " " : "")), box?.focus())}>/{entry.name}{entry.arg ? " " + entry.arg : ""}</button>
-              <span class="muted">{entry.project ? projectCommands.find((command) => command.name === entry.name)?.description || t("slash.project") : t(("slash.d." + entry.name) as MessageKey)}</span></li>
-          {/each}
-        </ul>
-      {/if}
-      {#if showHelp}
-        <div class="slash help" role="region" aria-label={t("slash.title")}>
-          <p><strong>{t("slash.title")}</strong> <button type="button" class="link" onclick={() => (showHelp = false)}>{t("chat.cancel")}</button></p>
-          <ul>{#each COMMANDS as command (command.name)}<li><code>/{command.name}{command.arg ? " " + command.arg : ""}</code> {t(("slash.d." + command.name) as MessageKey)}</li>{/each}</ul>
-          {#if projectCommands.length}<p>{t("slash.project_list")}</p><ul>{#each projectCommands as command (command.name)}<li><code>/{command.name}</code> {command.description}</li>{/each}</ul>{/if}
-        </div>
-      {/if}
-      {#if commandNotice}<p class="command-notice" role="status">{commandNotice}</p>{/if}
-      {#if queue.length}
-        <ul class="queue" aria-label={t("queue.title")}>
-          {#each queue as waiting, index (index)}
-            <li><span>{t("queue.waiting")} {waiting}</span><button type="button" class="link" onclick={() => (queue = queue.filter((_, other) => other !== index))}>{t("queue.remove")}<span class="visually-hidden"> {waiting}</span></button></li>
-          {/each}
-        </ul>
-      {/if}
-      <form class="composer" onsubmit={onSubmit} ondragover={(event) => event.preventDefault()} ondrop={onDrop}>
-        <AttachmentBar {attachments} onadd={addFiles} onremove={removeAttachment} disabled={busy} machine={where} />
-        <label class="visually-hidden" for="message">{t("chat.message")}</label>
-        <textarea id="message" rows="1" placeholder={t("chat.placeholder")} aria-describedby="keys" bind:value={draft} bind:this={box} onkeydown={onKey} onpaste={onPaste}></textarea>
-        {#if busy}
-          <button type="button" class="round stop" onclick={stop}><Icon name="stop" /><span class="visually-hidden">{t("chat.stop")}</span></button>
-        {:else}
-          <button type="submit" class="round send" disabled={!draft.trim() || uploading(attachments)}><Icon name="send" /><span class="visually-hidden">{t("chat.send")}</span></button>
-        {/if}
-      </form>
-      <!-- As LM Studio does: the room taken in the context and the speed stay under the field once the answer is written (those of the last answer of this
-           conversation), not only while it is written. The keys are said while nothing is known yet. -->
-      <p class="meter" id="keys">
-        {#if meterContext}
-          {#if meterContext.total > 0}<progress class="context-gauge" max={meterContext.total} value={Math.min(meterContext.used, meterContext.total)} aria-hidden="true"></progress>{/if}
-          {t("chat.tokens", meterContext.used, meterContext.total)}{meterContext.total > 0 ? " (" + Math.round((100 * meterContext.used) / meterContext.total) + " %)" : ""}{meterSpeed
-            ? " · " + t("chat.speed", meterSpeed)
-            : ""}
-        {:else if meterSpeed}{t("chat.speed", meterSpeed)}{:else}{t("chat.keys")}{/if}
-      </p>
+      <ComposerPanels {editing} {suggested} {projectCommands} bind:showHelp {commandNotice} bind:queue oncancel={cancelEdit} onpick={suggest} />
+      <Composer {attachments} {busy} {where} bind:draft bind:box {meterContext} {meterSpeed} onsubmit={onSubmit} ondrop={onDrop} onkeydown={onKey} onpaste={onPaste} onadd={addFiles} onremove={removeAttachment} onstop={stop} />
     </div>
   </section>
 </div>
@@ -958,28 +885,6 @@
     flex-direction: column;
     min-width: 0;
     min-height: 0;
-  }
-
-  .editing {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: var(--space-3);
-    padding: var(--space-2) var(--space-3);
-    border-radius: var(--radius-md);
-    background: var(--color-accent-soft);
-    font-size: var(--text-sm);
-  }
-
-  .link {
-    min-height: 2rem;
-    padding: 0 var(--space-2);
-    border: 0;
-    background: transparent;
-    color: var(--color-accent-text);
-    font-weight: 650;
-    text-decoration: underline;
-    cursor: pointer;
   }
 
   .thread-area {
@@ -1103,8 +1008,7 @@
     background: var(--color-accent-soft);
   }
 
-  .banner,
-  .hint {
+  .banner {
     max-width: var(--measure);
     margin: var(--space-3) auto 0;
     padding: var(--space-2) var(--space-3);
@@ -1126,123 +1030,11 @@
     overflow-y: auto;
   }
 
-  .hint {
-    max-width: none;
-    margin: 0;
-  }
-
   .problem {
     padding: var(--space-2) var(--space-3);
     border: 1px solid var(--color-danger);
     border-radius: var(--radius-md);
     background: var(--color-danger-soft);
-  }
-
-  .card {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-    padding: var(--space-4);
-    border: 1px solid var(--color-accent);
-    border-radius: var(--radius-lg);
-    background: var(--color-surface);
-    box-shadow: var(--shadow-raised);
-  }
-
-  .card-head {
-    font-size: var(--text-xs);
-    font-weight: 650;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--color-accent-text);
-  }
-
-  .card-title {
-    font-weight: 650;
-  }
-
-  .pre {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-
-  .card pre {
-    max-height: 14rem;
-    margin: 0;
-    padding: var(--space-3);
-    position: relative; /* the positioned texts inside (hidden for the eyes) scroll with it, never lengthen an outer area */
-    overflow: auto;
-    border-radius: var(--radius-md);
-    background: var(--color-code-bg);
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-
-  .actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-    margin-top: var(--space-1);
-  }
-
-  /* The field and its button are one rounded box; the box shows the focus of the field. */
-  .composer {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    gap: var(--space-2);
-    padding: var(--space-2);
-    border: 1px solid var(--color-border-strong);
-    border-radius: var(--radius-xl);
-    background: var(--color-surface);
-    box-shadow: var(--shadow-raised);
-  }
-
-  .composer:focus-within {
-    border-color: var(--color-accent);
-    box-shadow:
-      0 0 0 3px color-mix(in srgb, var(--color-accent) 35%, transparent),
-      var(--shadow-raised);
-  }
-
-  textarea {
-    flex: 1;
-    min-width: 8rem;
-    min-height: var(--target);
-    max-height: 12rem;
-    padding: 0.6rem 0;
-    border: 0;
-    outline: none;
-    background: transparent;
-    resize: none;
-    field-sizing: content;
-  }
-
-  .round {
-    display: inline-flex;
-    flex: none;
-    align-items: center;
-    justify-content: center;
-    width: var(--target);
-    height: var(--target);
-    border: 0;
-    border-radius: var(--radius-pill);
-    cursor: pointer;
-  }
-
-  .send {
-    background: var(--color-accent);
-    color: var(--color-on-accent);
-  }
-
-  .send:hover:not(:disabled) {
-    background: var(--color-accent-hover);
-  }
-
-  .send:disabled {
-    background: var(--color-surface-raised);
-    color: var(--color-text-muted);
-    cursor: not-allowed;
   }
 
   .elsewhere {
@@ -1252,27 +1044,6 @@
     background: var(--color-accent-soft);
     color: var(--color-accent-text);
     font-size: var(--text-sm);
-  }
-
-  .stop {
-    background: var(--color-danger-soft);
-    color: var(--color-danger);
-  }
-
-  .meter {
-    min-height: 1.4em;
-    font-size: var(--text-xs);
-    text-align: center;
-    color: var(--color-text-muted);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .context-gauge {
-    width: 4rem;
-    height: 0.35rem;
-    margin-right: var(--space-2);
-    vertical-align: middle;
-    accent-color: var(--color-accent);
   }
 
   /* Narrow screens: the list of conversations covers the screen when asked, and is hidden otherwise. */
@@ -1309,51 +1080,4 @@
     font-size: var(--text-sm);
   }
 
-  .slash,
-  .queue {
-    margin: 0;
-    padding: var(--space-2) var(--space-3);
-    list-style: none;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    background: var(--color-surface);
-    font-size: var(--text-sm);
-    max-height: 14rem;
-    position: relative; /* the texts hidden for the eyes inside are placed here and scroll with it, never by <main> (which would scroll too) */
-    overflow-y: auto;
-  }
-
-  .slash li,
-  .queue li {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-2);
-    align-items: baseline;
-    overflow-wrap: anywhere;
-  }
-
-  .slash.help ul {
-    padding-left: var(--space-4);
-    list-style: disc;
-  }
-
-  .slash .muted {
-    color: var(--color-text-muted);
-  }
-
-  .command-notice {
-    white-space: pre-line; /* « /recall » lists one passage per line */
-    margin: 0;
-    color: var(--color-accent-text);
-    font-size: var(--text-sm);
-  }
-
-  .verify ul {
-    margin: 0;
-    padding-left: var(--space-4);
-    max-height: 16rem;
-    position: relative; /* the texts hidden for the eyes inside are placed here and scroll with it, never by <main> (which would scroll too) */
-    overflow-y: auto;
-    overflow-wrap: anywhere;
-  }
 </style>

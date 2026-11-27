@@ -140,3 +140,6 @@ export type TurnEvent =
 
 /** Is the model in use in memory? `known` false: the engine cannot say. */
 export type InMemory = { known: boolean; loaded: boolean; state?: "loaded" | "loading" | "not_loaded" | "unknown"; loading_bytes?: number };
+
+/** What a check of an answer against the web returns (POST /web-search/preview). */
+export type SourceCheck = { query: string; removed: string[]; reasons: string[]; results: { title: string; url: string; extract: string; domain: string }[] };
