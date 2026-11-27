@@ -1,4 +1,4 @@
-"""Langue française / anglaise : détection, réglage, traduction, et surtout COMPLÉTUDE (chaque texte du code a sa traduction)."""
+"""French / English language: detection, setting, translation, and above all COMPLETENESS (each text in the code has its translation)."""
 
 import ast
 import contextlib
@@ -35,7 +35,7 @@ class Detection(unittest.TestCase):
         env.update(variables)
         return mock.patch.dict(os.environ, env)
 
-    def test_langue_du_systeme(self):
+    def test_system_language(self):
         for valeur, attendu in (
             ("fr_FR.UTF-8", "fr"),
             ("fr", "fr"),
@@ -47,13 +47,13 @@ class Detection(unittest.TestCase):
             with self.avec_systeme(LANG=valeur):
                 self.assertEqual(i18n.system_language(), attendu, valeur)
 
-    def test_c_et_posix_ne_disent_rien_on_retombe_sur_le_systeme_reel_sans_planter(self):
+    def test_c_and_posix_say_nothing_falls_back_to_real_system(self):
         with self.avec_systeme(LANG="C"):
             self.assertIn(i18n.system_language(), ("fr", "en"))
         with self.avec_systeme(LC_ALL="fr_FR.UTF-8", LANG="en_US"):
             self.assertEqual(i18n.system_language(), "fr", "LC_ALL l'emporte sur LANG")
 
-    def test_priorite_variable_puis_configuration_puis_systeme(self):
+    def test_priority_variable_then_config_then_system(self):
         with self.avec_systeme(LANG="en_US"):
             self.assertEqual(i18n.language(), "en")
             self.config.write_text(json.dumps({"langue": "fr"}), encoding="utf-8")
@@ -63,13 +63,13 @@ class Detection(unittest.TestCase):
             with mock.patch.dict(os.environ, {"LUTIN_LANGUE": "klingon"}):
                 self.assertEqual(i18n.language(), "fr", "une valeur inconnue est ignorée")
 
-    def test_reglage_illisible_ou_invalide(self):
+    def test_unreadable_or_invalid_setting(self):
         with self.avec_systeme(LANG="fr_FR"):
             for contenu in ("{pas du json", '{"langue": "xx"}', '{"langue": 5}', "[]"):
                 self.config.write_text(contenu, encoding="utf-8")
                 self.assertEqual(i18n.language(), "fr", contenu)
 
-    def test_definir_et_auto(self):
+    def test_set_and_auto(self):
         with self.avec_systeme(LANG="fr_FR"):
             self.config.write_text(json.dumps({"installe": True}), encoding="utf-8")
             self.assertEqual(i18n.save_language("en"), "en")
@@ -83,20 +83,20 @@ class Detection(unittest.TestCase):
             with self.assertRaises(ValueError):
                 i18n.save_language("klingon")
 
-    def test_une_configuration_tenue_un_instant_n_est_jamais_remplacee_par_la_seule_langue(self):
-        """Sous Windows, config.json se lit mal un instant quand un autre programme le tient (antivirus, ou config.save qui le remplace : vu en CI,
-        6dfc47f). definir lisait alors {} et réécrivait config.json avec la seule langue : dossiers, port et le reste perdus. Il relit un peu plus tard,
-        et si le fichier reste illisible il échoue sans y toucher."""
+    def test_config_held_briefly_never_replaced_by_language_alone(self):
+        """On Windows, config.json is badly read for a moment when another program holds it (antivirus, or config.save replacing it: seen in CI,
+        6dfc47f). definir then read {} and rewrote config.json with the language alone: folders, port and the rest lost. It reads again a bit later,
+        and if the file stays unreadable it fails without touching it."""
         with self.avec_systeme(LANG="fr_FR"):
             self.config.write_text(json.dumps({"installe": True, "port": 8123}), encoding="utf-8")
             vrai, refus = Path.read_text, []
 
             def tenu(fois):
-                def lire(chemin, *a, **k):
-                    if chemin.name == "config.json" and len(refus) < fois:
-                        refus.append(chemin)
-                        raise PermissionError(13, "Access is denied", str(chemin))
-                    return vrai(chemin, *a, **k)
+                def lire(path, *a, **k):
+                    if path.name == "config.json" and len(refus) < fois:
+                        refus.append(path)
+                        raise PermissionError(13, "Access is denied", str(path))
+                    return vrai(path, *a, **k)
 
                 return lire
 
@@ -125,11 +125,11 @@ class Traduction(unittest.TestCase):
     def en(self):
         return mock.patch.dict(os.environ, {"LUTIN_LANGUE": "en"})
 
-    def test_le_francais_passe_tel_quel(self):
+    def test_french_passes_through_as_is(self):
         self.assertEqual(i18n.t("Rien n'a été changé."), "Rien n'a été changé.")
         self.assertEqual(i18n.translate("Lutin est déjà à jour (1.0)."), "Lutin est déjà à jour (1.0).")
 
-    def test_traduction_exacte_et_repli_francais(self):
+    def test_exact_translation_and_french_fallback(self):
         with self.en():
             self.assertEqual(i18n.t("Rien n'a été changé."), "Nothing was changed.")
             self.assertEqual(
@@ -138,7 +138,7 @@ class Traduction(unittest.TestCase):
                 "sans traduction : le français, jamais d'erreur",
             )
 
-    def test_gabarit_reconnu_dans_un_message_deja_formate(self):
+    def test_template_recognised_in_already_formatted_message(self):
         with self.en():
             self.assertEqual(i18n.translate("Lutin est déjà à jour (1.2.3)."), "Lutin is already up to date (1.2.3).")
             self.assertEqual(
@@ -153,14 +153,14 @@ class Traduction(unittest.TestCase):
                 "sans gabarit : inchangé",
             )
 
-    def test_formats_numeriques_du_gabarit_ne_cassent_pas(self):
+    def test_template_numeric_formats_do_not_break(self):
         with self.en():
             self.assertEqual(
                 i18n.translate("\nÀ télécharger : 18.5 Go (qwen3.8:27b). Espace libre : 400.0 Go."),
                 "\nTo download: 18.5 GB (qwen3.8:27b). Free space: 400.0 GB.",
             )
 
-    def test_un_texte_quelconque_n_est_jamais_confondu_avec_un_gabarit(self):
+    def test_any_text_never_mistaken_for_template(self):
         with self.en():
             for texte in (
                 "Bonjour, voici ma réponse de modèle.",
@@ -174,7 +174,7 @@ class Traduction(unittest.TestCase):
             self.assertEqual(i18n.translate(None), None)
             self.assertEqual(i18n.translate(5), 5)
 
-    def test_traduction_complete_des_messages_du_moteur(self):
+    def test_complete_translation_of_engine_messages(self):
         from lutin import core as A
 
         with self.en():
@@ -217,7 +217,7 @@ class Traduction(unittest.TestCase):
 
 
 class Completude(unittest.TestCase):
-    """La garantie la plus utile : on ne peut plus ajouter un texte en français sans sa traduction."""
+    """The most useful guarantee: we can no longer add a French text without its translation."""
 
     @classmethod
     def setUpClass(cls):
@@ -241,12 +241,12 @@ class Completude(unittest.TestCase):
             )
         return sortie
 
-    def test_chaque_texte_enveloppe_a_sa_traduction(self):
+    def test_each_wrapped_text_has_its_translation(self):
         manquants = [(f, ligne, t[:70]) for f, ligne, t in self.textes_enveloppes() if t not in self.dico]
         self.assertEqual(manquants, [], "textes passés à _t(...) sans traduction dans langues/messages.en.json")
         self.assertGreater(len(self.textes_enveloppes()), 200)
 
-    def test_les_traductions_gardent_les_variables_et_les_espaces(self):
+    def test_translations_keep_variables_and_spaces(self):
         for fr, en in self.dico.items():
             self.assertEqual(len(VARIABLE.findall(fr)), len(VARIABLE.findall(en)), fr)
             self.assertEqual(
@@ -256,7 +256,7 @@ class Completude(unittest.TestCase):
             )
             self.assertTrue(en.strip(), fr)
 
-    def test_le_catalogue_est_entierement_traduit(self):
+    def test_catalogue_is_fully_translated(self):
         for m in model_catalog.load()["modeles"]:
             for champ in ("nom", "phrase", "avertissement"):
                 if m.get(champ):
@@ -265,7 +265,7 @@ class Completude(unittest.TestCase):
             self.assertIn(titre, self.dico)
             self.assertIn(detail, self.dico)
 
-    def test_les_constantes_de_niveau_module_sont_traduites(self):
+    def test_module_level_constants_are_translated(self):
         from lutin import terminal_chat, setup_wizard, core
 
         for texte in (
@@ -280,7 +280,7 @@ class Completude(unittest.TestCase):
             self.assertIn(titre, self.dico)
             self.assertIn(detail, self.dico)
 
-    def test_pas_de_traduction_orpheline_ni_identique(self):
+    def test_no_orphan_or_identical_translation(self):
         identiques = [
             fr
             for fr, en in self.dico.items()
@@ -299,7 +299,7 @@ class Completude(unittest.TestCase):
                 "🎯 Mission",
                 "Mission",
             )
-        ]  # deux mots qui s'écrivent pareil dans les deux langues
+        ]  # two words spelled the same in both languages
         self.assertEqual(identiques, [], "une « traduction » identique au français est un oubli")
 
 
@@ -314,25 +314,25 @@ class QuestionALInstallation(unittest.TestCase):
         i18n.force(None)
         self.env.stop()
 
-    def poser(self, reponses, options=None, cfg=None, oui=False):
+    def poser(self, replies, options=None, cfg=None, oui=False):
         from lutin import setup_wizard
 
         cfg = {} if cfg is None else cfg
         sortie = []
-        reponses = list(reponses)
+        replies = list(replies)
         es = setup_wizard.Es(
-            entree=lambda invite: (sortie.append(invite), reponses.pop(0))[1], sortie=lambda *a: None, oui=oui
+            entree=lambda invite: (sortie.append(invite), replies.pop(0))[1], sortie=lambda *a: None, oui=oui
         )
         setup_wizard.choose_language(es, options or {}, cfg)
         return cfg, sortie
 
-    def test_le_choix_est_enregistre_et_applique_tout_de_suite(self):
+    def test_choice_is_saved_and_applied_at_once(self):
         cfg, invites = self.poser(["2"])
         self.assertEqual(cfg["langue"], "en")
         self.assertEqual(i18n.language(), "en", "les questions suivantes sont déjà en anglais")
         self.assertIn("[1]", invites[0], "français proposé par défaut sur un système français")
 
-    def test_defaut_selon_le_systeme_et_reponse_vide(self):
+    def test_default_by_system_and_empty_answer(self):
         os.environ["LANG"] = "en_GB.UTF-8"
         cfg, invites = self.poser([""])
         self.assertEqual(cfg["langue"], "en")
@@ -341,7 +341,7 @@ class QuestionALInstallation(unittest.TestCase):
         os.environ["LANG"] = "fr_FR.UTF-8"
         self.assertEqual(self.poser([""])[0]["langue"], "fr")
 
-    def test_rien_n_est_demande_quand_la_langue_est_deja_fixee(self):
+    def test_nothing_asked_when_language_already_set(self):
         self.assertEqual(self.poser([], cfg={"langue": "en"})[1], [])
         self.assertEqual(self.poser([], oui=True)[0], {}, "avec --oui : on ne demande rien et on suit le système")
         with mock.patch.dict(os.environ, {"LUTIN_LANGUE": "en"}):
@@ -382,7 +382,7 @@ class LigneDeCommandeEnAnglais(unittest.TestCase):
         self.assertIn("No workspace folder", self.lancer("travaux")[1])
         self.assertIn("No action recorded yet.", self.lancer("journal")[1])
 
-    def test_aucun_texte_francais_dans_les_commandes_courantes(self):
+    def test_no_french_text_in_current_commands(self):
         francais = re.compile(r"[àâçéèêëîïôûùüÿœ]|\b(le|la|les|des|une|pas|pour|dans|avec|sur|ton|tes|est)\b", re.I)
         for argv in (
             ("--help",),
@@ -399,7 +399,7 @@ class LigneDeCommandeEnAnglais(unittest.TestCase):
             reste = [ligne for ligne in sortie.splitlines() if francais.search(ligne) and "« " not in ligne]
             self.assertEqual(reste, [], "texte français dans la sortie de lutin {} en anglais".format(" ".join(argv)))
 
-    def test_la_langue_se_regle_par_la_commande(self):
+    def test_language_is_set_by_command(self):
         os.environ.pop("LUTIN_LANGUE")
         code, sortie = self.lancer("langue", "fr")
         self.assertEqual(code, 0, sortie)

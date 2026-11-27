@@ -1,4 +1,4 @@
-"""La fiche de suivi : bornée, mesurée, supprimée avec la conversation ; « oui » vaut ordre d'exécuter."""
+"""The tracking sheet: bounded, measured, deleted with the conversation; "yes" means order to run."""
 
 import os
 import tempfile
@@ -9,14 +9,14 @@ from unittest import mock
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-suivi-"))
-for cle, valeur in {
+for key, valeur in {
     "LUTIN_RACINE": str(_TEMP / "projet"),
     "LUTIN_DONNEES": str(_TEMP / "donnees"),
     "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
     "LUTIN_SANS_DEMARRAGE": "1",
     "LUTIN_SANS_GARDE": "1",
 }.items():
-    os.environ.setdefault(cle, valeur)
+    os.environ.setdefault(key, valeur)
 (_TEMP / "projet").mkdir(exist_ok=True)
 
 from lutin import core as _m  # noqa: E402,F401
@@ -30,7 +30,7 @@ class Fiche(unittest.TestCase):
         progress_sheet.delete(ID)
         self.addCleanup(progress_sheet.delete, ID)
 
-    def test_ecrire_lire_et_aller_retour_du_fichier(self):
+    def test_write_read_and_round_trip_of_file(self):
         progress_sheet.modify(ID, "objectif", "Finir la saison 1")
         progress_sheet.modify(ID, "Décisions", "Le héros reste en prison")
         progress_sheet.modify(ID, "decision", "Narration à la 3e personne")
@@ -45,7 +45,7 @@ class Fiche(unittest.TestCase):
             "le fichier relu donne la même fiche (l'utilisateur peut le modifier à la main)",
         )
 
-    def test_remplacer_ajouter_retirer(self):
+    def test_replace_add_remove(self):
         progress_sheet.modify(ID, "plan", "1. Écrire\n2. Relire")
         progress_sheet.modify(ID, "plan", "1. Écrire\n2. Relire\n3. Publier")
         self.assertEqual(len(progress_sheet.read(ID)["plan"]), 3, "le plan se remplace en entier")
@@ -61,12 +61,12 @@ class Fiche(unittest.TestCase):
         with self.assertRaises(_m.ToolError):
             progress_sheet.modify(ID, "fait", "x", "bizarre")
 
-    def test_la_fiche_ne_grossit_pas_sans_fin(self):
+    def test_sheet_does_not_grow_endlessly(self):
         for i in range(200):
             progress_sheet.modify(ID, "fait", f"étape numéro {i} " + "x" * 600)
         s = progress_sheet.read(ID)
         self.assertLessEqual(len(s["fait"]), progress_sheet.MAX_LINES["fait"])
-        self.assertTrue(all(len(ligne) <= progress_sheet.MAX_LINE for ligne in s["fait"]))
+        self.assertTrue(all(len(line) <= progress_sheet.MAX_LINE for line in s["fait"]))
         self.assertIn("199", s["fait"][-1], "on garde les plus récentes")
         for i in range(100):
             progress_sheet.after_turn(ID, f"demande {i} " + "y" * 500, "réponse " + "z" * 500, [f"src/f{i}.py"])
@@ -74,10 +74,10 @@ class Fiche(unittest.TestCase):
         self.assertLessEqual(len(s["demandes"]), progress_sheet.MAX_LINES["demandes"])
         self.assertLessEqual(len(s["fichiers"]), progress_sheet.MAX_LINES["fichiers"])
 
-    def test_le_texte_donne_au_modele_respecte_la_part_du_contexte(self):
-        for cle in ("decisions", "fait", "ouvert", "fichiers"):
+    def test_text_given_to_model_respects_context_share(self):
+        for key in ("decisions", "fait", "ouvert", "fichiers"):
             for i in range(30):
-                progress_sheet.modify(ID, cle, f"{cle} ligne {i} " + "mot " * 40)
+                progress_sheet.modify(ID, key, f"{key} ligne {i} " + "mot " * 40)
         progress_sheet.modify(ID, "objectif", "Mon objectif principal")
         progress_sheet.modify(ID, "etape", "Étape en cours importante")
         for num_ctx in (4096, 24576):
@@ -87,25 +87,25 @@ class Fiche(unittest.TestCase):
             self.assertIn("Étape en cours importante", texte)
             self.assertTrue(texte.startswith("[Fiche de suivi]"))
 
-    def test_mesure_et_avertissement(self):
+    def test_measure_and_warning(self):
         self.assertEqual(progress_sheet.measure(ID, 24576)["niveau"], "vide")
         progress_sheet.modify(ID, "objectif", "court")
         m = progress_sheet.measure(ID, 24576)
         self.assertEqual(m["niveau"], "ok")
         self.assertGreater(m["jetons"], 0)
-        for cle in ("decisions", "fait", "ouvert", "fichiers", "plan"):
+        for key in ("decisions", "fait", "ouvert", "fichiers", "plan"):
             for i in range(30):
-                progress_sheet.modify(ID, cle, f"{cle} {i} " + "mot " * 40)
+                progress_sheet.modify(ID, key, f"{key} {i} " + "mot " * 40)
         gros = progress_sheet.measure(ID, 4096)
         self.assertEqual(gros["niveau"], "attention")
         self.assertIn("ralentit", gros["avertissement"])
 
-    def test_identifiant_invalide_refuse(self):
-        for mauvais in ("../x", "a/b", "", "a", "x" * 80):
+    def test_invalid_identifier_refused(self):
+        for bad in ("../x", "a/b", "", "a", "x" * 80):
             with self.assertRaises(ValueError):
-                progress_sheet.path(mauvais)
+                progress_sheet.path(bad)
 
-    def test_orphelins_nettoyes_et_suppression(self):
+    def test_orphans_cleaned_and_deletion(self):
         progress_sheet.modify(ID, "objectif", "x")
         progress_sheet.modify("zzzz9999", "objectif", "y")
         self.assertEqual(progress_sheet.clean_orphans({ID}), 1)
@@ -116,7 +116,7 @@ class Fiche(unittest.TestCase):
 
 
 class Validation(unittest.TestCase):
-    def test_reconnait_les_validations(self):
+    def test_recognises_validations(self):
         for oui in (
             "oui",
             "Oui !",
@@ -138,7 +138,7 @@ class Validation(unittest.TestCase):
         ):
             self.assertFalse(progress_sheet.is_confirmation(non), non)
 
-    def test_directive_seulement_s_il_y_a_quelque_chose_a_faire(self):
+    def test_directive_only_if_something_to_do(self):
         conv = {
             "taches": [
                 {"texte": "Écrire le chapitre 1", "etat": "fait"},
@@ -164,13 +164,13 @@ class Validation(unittest.TestCase):
 
 
 class PartDuContexte(unittest.TestCase):
-    """La part de la fenêtre de contexte que la fiche peut prendre se règle (5 à 25 %, 10 par défaut)."""
+    """The share of the context window the sheet may take is set (5 to 25%, 10 by default)."""
 
     def tearDown(self):
         _m.save_settings({"fiche_part": 10})
         progress_sheet.delete(ID)
 
-    def test_le_plafond_suit_le_reglage_et_reste_borne(self):
+    def test_cap_follows_setting_and_stays_bounded(self):
         self.assertEqual(_m.settings()["fiche_part"], 10)
         self.assertEqual(progress_sheet.character_budget(16384), int(16384 * 0.10 * 3))
         _m.save_settings({"fiche_part": 25})
@@ -184,7 +184,7 @@ class PartDuContexte(unittest.TestCase):
         _m.save_settings({"fiche_part": "n'importe quoi"})
         self.assertEqual(_m.settings()["fiche_part"], 10, "valeur absurde : retour à 10 %")
 
-    def test_la_fiche_garde_plus_de_lignes_avec_un_plafond_plus_haut_et_l_avertissement_suit(self):
+    def test_sheet_keeps_more_lines_with_higher_cap_and_warning_follows(self):
         for i in range(25):
             progress_sheet.modify(ID, "decisions", "Décision numéro %d : " % i + "détail " * 25)
         petit = progress_sheet.text_for_model(ID, 4096)
@@ -198,7 +198,7 @@ class PartDuContexte(unittest.TestCase):
 
 
 class Scribe(unittest.TestCase):
-    """Le scribe met la fiche à jour par un appel séparé ; ses consignes sont contrôlées."""
+    """The scribe updates the sheet with a separate call; its instructions are checked."""
 
     def setUp(self):
         from lutin import agent
@@ -217,21 +217,21 @@ class Scribe(unittest.TestCase):
         }
 
     def avec(self, reponse):
-        appels = []
+        calls = []
 
         def faux(chemin, corps=None, delai=8):
-            appels.append(corps)
+            calls.append(corps)
             if isinstance(reponse, Exception):
                 raise reponse
             return {"message": {"content": reponse}}
 
         self.dialogue.ollama_json = faux
-        return appels
+        return calls
 
-    def test_remplit_remplace_ajoute_sans_doublon_et_retire_les_questions_resolues(self):
+    def test_fills_replaces_adds_without_duplicate_and_removes_resolved_questions(self):
         progress_sheet.modify(ID, "ouvert", "Quel budget pour la salle ?")
         progress_sheet.modify(ID, "decisions", "Budget plafonné à 500 euros")
-        appels = self.avec(
+        calls = self.avec(
             json_ops(
                 objectif=["Organiser la fête"],
                 etape=["Réserver la salle"],
@@ -254,21 +254,21 @@ class Scribe(unittest.TestCase):
         self.assertGreater(n, 0)
         self.assertEqual(self.conv["scribe_a"], 8)
         self.assertEqual(
-            appels[0]["format"],
+            calls[0]["format"],
             self.dialogue.SCHEMA_SCRIBE,
             "Ollama contraint la sortie : le scribe envoie son schéma (ADR 0019, décision 4)",
         )
-        self.assertIn("FICHE ACTUELLE", appels[0]["messages"][1]["content"])
+        self.assertIn("FICHE ACTUELLE", calls[0]["messages"][1]["content"])
         self.assertEqual(
             self.dialogue.scribe(self.conv, {"modele": "m", "num_ctx": 8192, "temperature": 0.2}),
             0,
             "rien de nouveau depuis : aucun appel",
         )
-        self.assertEqual(len(appels), 1)
+        self.assertEqual(len(calls), 1)
 
-    def test_le_schema_du_scribe_suit_le_moteur_et_retombe_sur_du_json_libre(self):
-        """ADR 0019, décision 4 : la réponse du scribe est contrainte par un schéma quand le moteur le sait (Ollama « format », llama.cpp par
-        response_format) ; un moteur qui refuse le schéma reçoit du JSON libre au second essai, et un moteur qui ne dit rien de lui le reçoit d'emblée."""
+    def test_scribe_schema_follows_engine_and_falls_back_to_free_json(self):
+        """ADR 0019, decision 4: the scribe's answer is constrained by a schema when the engine knows it (Ollama "format", llama.cpp by
+        response_format); an engine that refuses the schema gets free JSON on the second try, and an engine that says nothing gets it at once."""
         import urllib.error
         from unittest import mock
         from lutin import engines, openai_engine
@@ -326,9 +326,9 @@ class Scribe(unittest.TestCase):
             {"type": "json_object"},
         )
 
-    def test_un_long_plan_ne_chasse_pas_l_etape_ni_les_premieres_decisions(self):
-        """Une petite fenêtre (4 096 jetons) : le plan est raccourci par sa fin, l'étape en cours et les questions ouvertes restent ; au-delà du plafond de
-        décisions, les premières (celles qui fondent le projet) restent avec les plus récentes."""
+    def test_long_plan_does_not_chase_step_or_first_decisions(self):
+        """A small window (4,096 tokens): the plan is shortened from its end, the current step and open questions stay; beyond the cap of
+        decisions, the first ones (those that found the project) stay with the most recent."""
         for i in range(20):
             progress_sheet.modify(ID, "plan", f"étape de plan numéro {i} " + "mot " * 50, "ajouter")
         for i in range(40):
@@ -374,7 +374,7 @@ class Scribe(unittest.TestCase):
         )
         self.assertLessEqual(max(len(x) for x in s["ouvert"]), progress_sheet.MAX_LINE)
 
-    def test_reponse_absurde_ou_panne_ne_cassent_rien(self):
+    def test_absurd_answer_or_failure_breaks_nothing(self):
         for reponse in (
             "pas du json",
             "[1, 2]",
@@ -389,17 +389,19 @@ class Scribe(unittest.TestCase):
         self.assertEqual(progress_sheet.read(ID)["objectif"], [])
         self.conv["messages"] = self.conv["messages"][:3]
         self.conv.pop("scribe_a", None)
-        appels = self.avec("{}")
+        calls = self.avec("{}")
         self.assertEqual(self.dialogue.scribe(self.conv, {"modele": "m", "num_ctx": 8192, "temperature": 0.2}), 0)
-        self.assertEqual(appels, [], "pas assez de nouveaux messages : pas d'appel")
+        self.assertEqual(calls, [], "pas assez de nouveaux messages : pas d'appel")
 
-    def test_retrait_demande_lit_meme_peu_de_messages_et_les_garde_si_la_fiche_echoue(self):
-        """/compact en mode fiche : la fiche lit TOUT ce qui va sortir, même moins de six messages ; si elle n'y arrive pas, rien n'est retiré."""
+    def test_removal_requested_reads_few_messages_and_keeps_them_if_sheet_fails(self):
+        """/compact in sheet mode: the sheet reads EVERYTHING that is going out, even fewer than six messages; if it cannot, nothing is removed."""
         r = {"modele": "m", "num_ctx": 8192, "temperature": 0.2, "fiche_scribe": True}
-        self.conv["messages"] = self.conv["messages"][:5]  # cinq messages jamais lus : sous le seuil du passage normal
-        appels = self.avec(json_ops(decisions=["Budget fixé"]))
+        self.conv["messages"] = self.conv["messages"][
+            :5
+        ]  # five messages never read: under the normal passage threshold
+        calls = self.avec(json_ops(decisions=["Budget fixé"]))
         self.assertEqual(self.dialogue.scribe(self.conv, r), 0, "passage normal : trop peu de messages")
-        self.assertEqual(appels, [])
+        self.assertEqual(calls, [])
         self.conv["messages"] += [
             {"role": "user", "content": "dernière question"},
             {"role": "assistant", "content": "dernière réponse"},
@@ -409,19 +411,19 @@ class Scribe(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.dialogue.prune(self.conv, r, lambda e: None, force=True)
         self.assertEqual(self.conv["messages"], avant, "la fiche n'a rien lu : rien n'est retiré")
-        appels = self.avec(json_ops(decisions=["Budget fixé"]))
+        calls = self.avec(json_ops(decisions=["Budget fixé"]))
         self.assertTrue(self.dialogue.prune(self.conv, r, lambda e: None, force=True))
         self.assertIn("Budget fixé", progress_sheet.read(ID)["decisions"], "ce qui sort est passé dans la fiche")
         self.assertEqual(self.conv["messages"][-1]["content"], "dernière réponse")
 
-    def test_beaucoup_de_messages_sont_lus_par_lots_sans_rien_sauter(self):
+    def test_many_messages_read_in_batches_without_skipping(self):
         self.conv["messages"] = [
             {"role": "user" if i % 2 == 0 else "assistant", "content": ("mot%d " % i) * 150} for i in range(30)
         ]
-        appels = self.avec(json_ops(fait=["x"]))
+        calls = self.avec(json_ops(fait=["x"]))
         self.dialogue.scribe(self.conv, {"modele": "m", "num_ctx": 8192, "temperature": 0.2}, force=True)
-        lus = " ".join(a["messages"][1]["content"] for a in appels)
-        self.assertGreater(len(appels), 1, "plusieurs lots")
+        lus = " ".join(a["messages"][1]["content"] for a in calls)
+        self.assertGreater(len(calls), 1, "plusieurs lots")
         self.assertIn("mot0 ", lus)
         self.assertIn("mot29 ", lus, "le début ET la fin sont lus")
         reste = self.dialogue.unread_messages(self.conv)
@@ -435,7 +437,7 @@ def json_ops(**kw):
 
 
 class RappelDuFil(unittest.TestCase):
-    """Les passages anciens de la conversation en cours sont retrouvés sans que le modèle les demande."""
+    """Old passages of the current conversation are found without the model asking for them."""
 
     def setUp(self):
         self.ident = "f1e2d3c4"
@@ -456,7 +458,7 @@ class RappelDuFil(unittest.TestCase):
         )
         return c
 
-    def test_retrouve_un_detail_ancien_et_ignore_ce_qui_est_deja_sous_les_yeux(self):
+    def test_finds_old_detail_and_ignores_what_is_already_in_front(self):
         from lutin import recall
 
         anciens = [
@@ -473,7 +475,7 @@ class RappelDuFil(unittest.TestCase):
         self.assertEqual(n, 1)
         self.assertIn("4711-ZEBRE", texte)
         self.assertTrue(texte.startswith("[Extraits de la conversation]"))
-        # le même passage encore dans les six derniers messages : il est déjà sous les yeux du modèle
+        # the same passage still in the last six messages: it is already in front of the model
         recents = [
             {"role": "user", "content": "Le code du coffre est 4711-ZEBRE, noté."},
             {"role": "assistant", "content": "ok"},
@@ -482,7 +484,7 @@ class RappelDuFil(unittest.TestCase):
         c2["messages"] = [*recents, {"role": "user", "content": "Rappelle-moi le code du coffre ZEBRE s'il te plaît ?"}]
         self.assertEqual(recall.thread_recall(c2), ("", 0))
 
-    def test_un_oui_est_complete_par_la_derniere_reponse_et_l_etape(self):
+    def test_a_yes_is_completed_by_last_answer_and_step(self):
         from lutin import recall
 
         msgs = [
@@ -510,10 +512,10 @@ class RappelDuFil(unittest.TestCase):
             "« oui » seul ne dit rien : la question précédente et l'étape en cours guident la recherche",
         )
 
-    def test_le_rappel_sait_ce_que_la_requete_envoie_vraiment(self):
-        """ADR 0018 : le rappel supposait que les six derniers messages étaient sous les yeux du modèle, et eux seuls. Sur une grande fenêtre, toute la
-        conversation part au modèle : remettre un passage qu'il voit déjà prend de la place pour rien. Sur une petite, l'ajustement retire bien plus
-        que le début : ce qu'il retire est cherché en premier."""
+    def test_recall_knows_what_the_request_really_sends(self):
+        """ADR 0018: the recall assumed the last six messages were in front of the model, and only them. On a large window, the whole
+        conversation goes to the model: giving back a passage it already sees takes room for nothing. On a small one, the adjustment removes much more
+        than the start: what it removes is searched first."""
         from lutin import agent, recall
 
         msgs = [
@@ -533,21 +535,22 @@ class RappelDuFil(unittest.TestCase):
         )
         grand = dict(_m.settings(), num_ctx=131072)
         outils = agent.mode_tools(grand)
-        vus = agent.what_the_model_sees(c, grand, outils)
+        seen = agent.what_the_model_sees(c, grand, outils)
         self.assertTrue(
-            any("4711-ZEBRE" in (m.get("content") or "") for m in vus), "sur 131 072 jetons, toute la conversation part"
+            any("4711-ZEBRE" in (m.get("content") or "") for m in seen),
+            "sur 131 072 jetons, toute la conversation part",
         )
-        self.assertEqual(recall.thread_recall(c, "", 1800, vus), ("", 0), "le modèle le voit déjà : rien n'est remis")
+        self.assertEqual(recall.thread_recall(c, "", 1800, seen), ("", 0), "le modèle le voit déjà : rien n'est remis")
         petit = dict(_m.settings(), num_ctx=4096)
-        vus = agent.what_the_model_sees(c, petit, agent.mode_tools(petit))
+        seen = agent.what_the_model_sees(c, petit, agent.mode_tools(petit))
         self.assertFalse(
-            any("4711-ZEBRE" in (m.get("content") or "") for m in vus), "sur 4 096 jetons, l'ajustement le retire"
+            any("4711-ZEBRE" in (m.get("content") or "") for m in seen), "sur 4 096 jetons, l'ajustement le retire"
         )
-        texte, n = recall.thread_recall(c, "", 1800, vus)
+        texte, n = recall.thread_recall(c, "", 1800, seen)
         self.assertEqual(n, 1)
         self.assertIn("4711-ZEBRE", texte)
 
-    def test_le_rappel_cherche_d_abord_ce_que_l_ajustement_vient_de_retirer(self):
+    def test_recall_first_searches_what_the_adjustment_just_removed(self):
         from lutin import archive, recall
 
         self.addCleanup(lambda: archive.remove(self.ident))
@@ -582,7 +585,7 @@ class RappelDuFil(unittest.TestCase):
             texte.index("2222"), texte.index("1111"), "le message retiré de la requête passe avant le début archivé"
         )
 
-    def test_conversation_inconnue_ou_vide(self):
+    def test_unknown_or_empty_conversation(self):
         from lutin import recall
 
         self.assertEqual(
@@ -593,10 +596,10 @@ class RappelDuFil(unittest.TestCase):
         )
         self.assertEqual(recall.thread_recall({"id": "", "messages": []}), ("", 0))
 
-    def test_une_archive_illisible_un_instant_ne_laisse_pas_un_index_incomplet_en_cache(self):
-        """Sous Windows, un fichier tenu un instant par un autre programme (antivirus, indexeur) ne se lit pas. L'archive passait alors pour vide, et
-        les index du rappel (le fil, la recherche dans les conversations, les résultats d'outils) gardaient cet index incomplet en cache sous la
-        signature de la conversation : le début archivé restait introuvable jusqu'à la prochaine modification. Il est relu à l'appel suivant."""
+    def test_unreadable_archive_for_a_moment_leaves_no_incomplete_cached_index(self):
+        """On Windows, a file held for a moment by another program (antivirus, indexer) cannot be read. The archive then looked empty, and
+        the recall indexes (the thread, the search in conversations, tool results) kept that incomplete index in cache under the conversation's
+        signature: the archived start stayed unfindable until the next change. It is read again at the next call."""
         from lutin import archive, recall
 
         self.addCleanup(lambda: archive.remove(self.ident))
@@ -638,9 +641,9 @@ class RappelDuFil(unittest.TestCase):
             "et les résultats d'outils",
         )
 
-    def test_la_demande_precedente_garde_le_sujet_d_une_question_de_suite(self):
-        """ADR 0019, décision 6 : « comment s'appelle-t-il déjà ? » ne dit pas de quoi l'on parle ; la demande précédente de la personne, si. Sans elle,
-        un seul mot en commun (« appelle ») et rien ne revenait."""
+    def test_previous_request_keeps_topic_of_a_follow_up_question(self):
+        """ADR 0019, decision 6: "what's it called again?" does not say what it is about; the person's previous request does. Without it,
+        a single shared word ("appelle") and nothing came back."""
         from lutin import recall
 
         msgs = [
@@ -667,9 +670,9 @@ class RappelDuFil(unittest.TestCase):
         self.assertEqual(n, 1)
         self.assertIn("reglages-prod-7.toml", texte)
 
-    def test_un_passage_proche_mais_faible_n_est_pas_remis(self):
-        """ADR 0019, décision 6 : un passage n'est remis que s'il dépasse un seuil de score. Un mot en commun dans un long message sur autre chose
-        n'apporte rien au modèle (un passage proche mais faux nuit à la réponse) ; le passage qui répond, lui, revient."""
+    def test_close_but_weak_passage_is_not_given_back(self):
+        """ADR 0019, decision 6: a passage is given back only if it exceeds a score threshold. A shared word in a long message about something else
+        brings the model nothing (a close but wrong passage hurts the answer); the passage that answers comes back."""
         from lutin import recall
 
         msgs = [
@@ -685,7 +688,7 @@ class RappelDuFil(unittest.TestCase):
                 "content": "sujet numéro %d sur les factures, le budget et les devis des artisans " % i * 4,
             }
             for i in range(36)
-        ]  # la taille d'un fil qui déborde
+        ]  # the size of a thread that overflows
         c = self.conv(msgs)
         c["messages"] = [
             *msgs,
@@ -711,9 +714,9 @@ class RappelDuFil(unittest.TestCase):
         self.assertEqual(n, 1, "le passage qui parle du jardin revient")
         self.assertIn("haie", texte)
 
-    def test_une_question_sur_l_etat_du_travail_est_laissee_a_la_fiche(self):
-        """ADR 0019, décision 6 : « où en est-on ? » se répond par la fiche de suivi ; le rappel par mots-clés (fil et documents) ne cherche pas, il ne
-        ramènerait que des passages qui partagent « où » ou « reste ». Une autre question, dans la même conversation, déclenche le rappel."""
+    def test_question_about_work_state_is_left_to_the_sheet(self):
+        """ADR 0019, decision 6: "where are we?" is answered by the tracking sheet; keyword recall (thread and documents) does not search, it would
+        only bring back passages sharing "où" or "reste". Another question, in the same conversation, triggers the recall."""
         from lutin import agent, recall
 
         self.addCleanup(progress_sheet.delete, self.ident)
@@ -729,7 +732,7 @@ class RappelDuFil(unittest.TestCase):
         c = self.conv(msgs)
         r = dict(
             _m.settings(), num_ctx=4096, rappel_ici=True, web=False
-        )  # 4 096 : le début n'est plus sous les yeux du modèle
+        )  # 4,096: the start is no longer in front of the model
         rappels = []
         with (
             mock.patch.object(_m, "thread_recall", lambda *a, **k: rappels.append(a) or recall.thread_recall(*a, **k)),
