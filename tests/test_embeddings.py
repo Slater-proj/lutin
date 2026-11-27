@@ -1,4 +1,4 @@
-"""La recherche par le sens (facultative) : retrouve un passage sans mot commun, retombe sur les mots si le modèle manque, garde ses vecteurs, s'installe en arrière-plan."""
+"""Search by meaning (optional): finds a passage without a common word, falls back on words when the model is missing, keeps its vectors, installs in the background."""
 
 import json
 import os
@@ -12,41 +12,41 @@ from pathlib import Path
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-sens-"))
-for cle, valeur in {
+for key, value in {
     "LUTIN_RACINE": str(_TEMP / "projet"),
     "LUTIN_DONNEES": str(_TEMP / "donnees"),
     "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
     "LUTIN_SANS_DEMARRAGE": "1",
     "LUTIN_SANS_GARDE": "1",
 }.items():
-    os.environ.setdefault(cle, valeur)
+    os.environ.setdefault(key, value)
 (_TEMP / "projet").mkdir(exist_ok=True)
 
 from lutin import embeddings, recall  # noqa: E402
 from lutin import core as _m  # noqa: E402
 
-# des « familles de sens » : les mots d'une même famille donnent le même vecteur, sans aucun mot commun nécessaire
-FAMILLES = [
+# « families of meaning »: the words of one family give the same vector, no common word needed
+FAMILIES = [
     ("prison", "détention", "cellule", "incarcération"),
     ("musique", "guitare", "concert"),
     ("cuisine", "recette", "four"),
 ]
-MODE, APPELS, PULL = {"v": "ok"}, [], []
+MODE, CALLS, PULL = {"v": "ok"}, [], []
 
 
-def vecteur(texte):
-    t = texte.lower()
-    return [float(sum(mot in t for mot in famille)) + 0.01 for famille in FAMILLES]
+def vector(text):
+    t = text.lower()
+    return [float(sum(word in t for word in family)) + 0.01 for family in FAMILIES]
 
 
-class FauxOllama(BaseHTTPRequestHandler):
+class FakeOllama(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
     def do_POST(self):
-        corps = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode("utf-8"))
+        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode("utf-8"))
         if self.path == "/api/embed":
-            APPELS.append(corps["input"])
+            CALLS.append(body["input"])
             if MODE["v"] == "absent":
                 self.send_response(404)
                 self.end_headers()
@@ -54,118 +54,118 @@ class FauxOllama(BaseHTTPRequestHandler):
                 return
             self.send_response(200)
             self.end_headers()
-            self.wfile.write(json.dumps({"embeddings": [vecteur(t) for t in corps["input"]]}).encode("utf-8"))
+            self.wfile.write(json.dumps({"embeddings": [vector(t) for t in body["input"]]}).encode("utf-8"))
         elif self.path == "/api/pull":
-            PULL.append(corps)
+            PULL.append(body)
             self.send_response(200)
             self.end_headers()
-            for fait in (100, 400, 1000):
+            for done in (100, 400, 1000):
                 self.wfile.write(
-                    (json.dumps({"status": "pulling", "total": 1000, "completed": fait}) + "\n").encode("utf-8")
+                    (json.dumps({"status": "pulling", "total": 1000, "completed": done}) + "\n").encode("utf-8")
                 )
                 self.wfile.flush()
             self.wfile.write(b'{"status": "success"}\n')
 
 
-class Sens(unittest.TestCase):
+class Semantic(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.serveur = ThreadingHTTPServer(("127.0.0.1", 0), FauxOllama)
-        threading.Thread(target=cls.serveur.serve_forever, daemon=True).start()
-        cls.vrai_ollama, _m.OLLAMA = _m.OLLAMA, "http://127.0.0.1:%d" % cls.serveur.server_address[1]
-        cls.vrais_reglages = _m.settings
-        cls.sens = {"recherche_sens": True, "modele_embeddings": "nomic-embed-text"}
-        _m.settings = lambda: dict(cls.vrais_reglages(), **cls.sens)
+        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), FakeOllama)
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        cls.real_ollama, _m.OLLAMA = _m.OLLAMA, "http://127.0.0.1:%d" % cls.server.server_address[1]
+        cls.real_settings = _m.settings
+        cls.semantic = {"recherche_sens": True, "modele_embeddings": "nomic-embed-text"}
+        _m.settings = lambda: dict(cls.real_settings(), **cls.semantic)
 
     @classmethod
     def tearDownClass(cls):
-        _m.OLLAMA, _m.settings = cls.vrai_ollama, cls.vrais_reglages
-        cls.serveur.shutdown()
+        _m.OLLAMA, _m.settings = cls.real_ollama, cls.real_settings
+        cls.server.shutdown()
 
     def setUp(self):
         MODE["v"] = "ok"
-        APPELS.clear()
+        CALLS.clear()
         PULL.clear()
         embeddings.FAILURE.update(jusqua=0.0, vu=False)
-        self.sens["recherche_sens"] = True
+        self.semantic["recherche_sens"] = True
         c = _m.conv_new()
-        bourrage = (
+        padding = (
             " Voici un long développement quelconque, sans rapport avec le reste." * 12
-        )  # chaque sujet fait son propre morceau (environ 800 caractères)
+        )  # each topic makes its own chunk (about 800 characters)
         c["messages"] = [
             {
                 "role": "user",
                 "content": "Parle-moi de la grande prison et de ses cellules. La détention y dure des années, personne ne quitte les lieux avant la fin de sa peine."
-                + bourrage,
+                + padding,
             },
             {
                 "role": "user",
-                "content": "Et pour la guitare de Paul ? Il joue un concert ce soir, c'est sa seule sortie." + bourrage,
+                "content": "Et pour la guitare de Paul ? Il joue un concert ce soir, c'est sa seule sortie." + padding,
             },
-            {"role": "user", "content": "Quelle recette pour le dîner ? Un plat au four avec des légumes." + bourrage},
+            {"role": "user", "content": "Quelle recette pour le dîner ? Un plat au four avec des légumes." + padding},
         ]
         _m.conv_write(c)
-        self.ident = c["id"]
+        self.conv_id = c["id"]
         recall.THREAD.clear()
 
-    def test_un_passage_sans_mot_commun_est_retrouve_par_le_sens(self):
-        passages = recall.thread_passages(self.ident, "Durée d une incarcération ?", 1)
+    def test_passage_without_common_word_found_by_meaning(self):
+        passages = recall.thread_passages(self.conv_id, "Durée d une incarcération ?", 1)
         self.assertTrue(passages and "détention" in passages[0]["m"]["texte"], passages)
-        self.sens["recherche_sens"] = False  # sans le sens, aucun mot utile en commun avec « personne ne sort »
-        sans = recall.thread_passages(self.ident, "Durée d une incarcération ?", 1)
-        self.assertFalse(sans and "détention" in sans[0]["m"]["texte"])
+        self.semantic["recherche_sens"] = False  # without meaning, no useful word in common with « personne ne sort »
+        without = recall.thread_passages(self.conv_id, "Durée d une incarcération ?", 1)
+        self.assertFalse(without and "détention" in without[0]["m"]["texte"])
 
-    def test_les_vecteurs_sont_gardes_sur_le_disque_et_pas_recalcules(self):
-        recall.thread_passages(self.ident, "détention", 1)
-        premiers = sum(len(a) for a in APPELS)
+    def test_vectors_kept_on_disk_not_recomputed(self):
+        recall.thread_passages(self.conv_id, "détention", 1)
+        first_count = sum(len(a) for a in CALLS)
         self.assertEqual(
-            premiers, 1 + len(recall.thread_chunks(self.ident)[0])
-        )  # la question + chaque passage, une fois
-        self.assertTrue(embeddings._path(self.ident).exists())
-        APPELS.clear()
+            first_count, 1 + len(recall.thread_chunks(self.conv_id)[0])
+        )  # the question + each passage, once
+        self.assertTrue(embeddings._path(self.conv_id).exists())
+        CALLS.clear()
         recall.THREAD.clear()
-        recall.thread_passages(self.ident, "concert", 1)
-        self.assertEqual(sum(len(a) for a in APPELS), 1)  # seule la question est vectorisée
-        embeddings.remove(self.ident)
-        self.assertFalse(embeddings._path(self.ident).exists())
+        recall.thread_passages(self.conv_id, "concert", 1)
+        self.assertEqual(sum(len(a) for a in CALLS), 1)  # only the question is vectorised
+        embeddings.remove(self.conv_id)
+        self.assertFalse(embeddings._path(self.conv_id).exists())
 
-    def test_sans_le_modele_on_retombe_sur_les_mots_sans_erreur_et_sans_insister(self):
+    def test_without_model_falls_back_on_words(self):
         MODE["v"] = "absent"
-        passages = recall.thread_passages(self.ident, "guitare", 1)
+        passages = recall.thread_passages(self.conv_id, "guitare", 1)
         self.assertTrue(passages and "guitare" in passages[0]["m"]["texte"].lower())
-        n = len(APPELS)
-        recall.thread_passages(self.ident, "guitare", 1)
-        self.assertEqual(len(APPELS), n, "pas de nouvelle tentative pendant la pause")
+        n = len(CALLS)
+        recall.thread_passages(self.conv_id, "guitare", 1)
+        self.assertEqual(len(CALLS), n, "pas de nouvelle tentative pendant la pause")
 
-    def test_coupee_elle_ne_contacte_pas_ollama(self):
-        self.sens["recherche_sens"] = False
-        recall.thread_passages(self.ident, "prison", 1)
-        self.assertEqual(APPELS, [])
+    def test_cut_off_does_not_contact_ollama(self):
+        self.semantic["recherche_sens"] = False
+        recall.thread_passages(self.conv_id, "prison", 1)
+        self.assertEqual(CALLS, [])
 
-    def test_le_budget_de_temps_borne_la_vectorisation(self):
+    def test_time_budget_bounds_vectorisation(self):
         self.assertEqual(
-            embeddings.similarities(self.ident, recall.thread_chunks(self.ident)[0], "prison", budget=-1).__class__,
+            embeddings.similarities(self.conv_id, recall.thread_chunks(self.conv_id)[0], "prison", budget=-1).__class__,
             dict,
         )
-        self.assertFalse(embeddings._path(self.ident).exists(), "budget épuisé : rien n'a été vectorisé")
+        self.assertFalse(embeddings._path(self.conv_id).exists(), "budget épuisé : rien n'a été vectorisé")
 
-    def test_les_vecteurs_d_un_autre_modele_ne_sont_pas_utilises(self):
-        recall.thread_passages(self.ident, "prison", 1)
-        self.sens["modele_embeddings"] = "autre-modele"
+    def test_vectors_of_another_model_not_used(self):
+        recall.thread_passages(self.conv_id, "prison", 1)
+        self.semantic["modele_embeddings"] = "autre-modele"
         try:
-            self.assertEqual(embeddings._load(self.ident, "autre-modele"), {})
+            self.assertEqual(embeddings._load(self.conv_id, "autre-modele"), {})
         finally:
-            self.sens["modele_embeddings"] = "nomic-embed-text"
+            self.semantic["modele_embeddings"] = "nomic-embed-text"
 
-    def test_nettoyage_des_orphelins(self):
-        recall.thread_passages(self.ident, "prison", 1)
+    def test_orphan_cleanup(self):
+        recall.thread_passages(self.conv_id, "prison", 1)
         (embeddings._path("zzzzzzzz")).write_text("{}", encoding="utf-8")
-        embeddings.clean_orphans({self.ident})
-        self.assertTrue(embeddings._path(self.ident).exists())
+        embeddings.clean_orphans({self.conv_id})
+        self.assertTrue(embeddings._path(self.conv_id).exists())
         self.assertFalse(embeddings._path("zzzzzzzz").exists())
 
-    def test_l_installation_telecharge_en_arriere_plan_avec_sa_progression_comme_tous_les_modeles(self):
-        """Le téléchargement passe par le même suivi que les modèles de l'onglet Modèles : progression, entrée dans la liste, suppression possible."""
+    def test_install_downloads_in_background_with_progress(self):
+        """The download goes through the same tracking as the models of the Models tab: progress, entry in the list, removal possible."""
         embeddings._m.PULLS.pop("nomic-embed-text", None)
         self.assertEqual(embeddings.installation_state()["etat"], "")
         embeddings.start_installation()
@@ -184,7 +184,7 @@ class Sens(unittest.TestCase):
         )
         embeddings._m.PULLS.pop("nomic-embed-text", None)
 
-    def test_une_erreur_de_telechargement_est_montree_et_on_peut_reessayer(self):
+    def test_download_error_is_shown_and_can_retry(self):
         embeddings._m.PULLS["nomic-embed-text"] = {"statut": "erreur", "fait": 0, "total": 0, "texte": "pas de réseau"}
         try:
             i = embeddings.installation_state()

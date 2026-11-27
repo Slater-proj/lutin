@@ -1,4 +1,4 @@
-"""La documentation du dépôt : chaque lien et chaque image existent, et chaque page existe en anglais (X.md) et en français (X.fr.md), avec un lien vers l'autre langue."""
+"""The repo's docs: every link and image exists, and every page exists in English (X.md) and in French (X.fr.md), with a link to the other language."""
 
 import re
 import unittest
@@ -6,57 +6,55 @@ from pathlib import Path
 
 import context  # noqa: F401
 
-RACINE = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parent.parent
 PAGES = [
-    RACINE / "README.md",
-    RACINE / "CONTRIBUTING.md",
-    *[p for p in sorted((RACINE / "docs").glob("*.md")) if not p.name.endswith(".fr.md")],
+    ROOT / "README.md",
+    ROOT / "CONTRIBUTING.md",
+    *[p for p in sorted((ROOT / "docs").glob("*.md")) if not p.name.endswith(".fr.md")],
 ]
-LIEN = re.compile(
+LINK = re.compile(
     r"(?<!\!)\[[^\]]*\]\(([^)\s]+)\)|\!\[[^\]]*\]\(([^)\s]+)\)|<img[^>]+src=\"([^\"]+)\"|<a href=\"([^\"]+)\""
 )
 
 
-def liens(chemin):
-    texte = chemin.read_text(encoding="utf-8")
-    texte = re.sub(r"```.*?```", "", texte, flags=re.S)  # les exemples de code ne sont pas des liens
-    return [next(g for g in m.groups() if g) for m in LIEN.finditer(texte)]
+def links(path):
+    text = path.read_text(encoding="utf-8")
+    text = re.sub(r"```.*?```", "", text, flags=re.S)  # code examples are not links
+    return [next(g for g in m.groups() if g) for m in LINK.finditer(text)]
 
 
 class Documentation(unittest.TestCase):
-    def fichiers_md(self):
-        return sorted(RACINE.glob("*.md")) + sorted((RACINE / "docs").glob("*.md"))
+    def md_files(self):
+        return sorted(ROOT.glob("*.md")) + sorted((ROOT / "docs").glob("*.md"))
 
-    def test_chaque_lien_relatif_existe(self):
-        casses = []
-        for page in self.fichiers_md():
-            for lien in liens(page):
-                if lien.startswith(("http://", "https://", "mailto:", "#")):
+    def test_each_relative_link_exists(self):
+        broken = []
+        for page in self.md_files():
+            for link in links(page):
+                if link.startswith(("http://", "https://", "mailto:", "#")):
                     continue
-                cible = (page.parent / lien.split("#")[0]).resolve()
-                if not cible.exists():
-                    casses.append(f"{page.relative_to(RACINE)} -> {lien}")
-        self.assertEqual(casses, [])
+                target = (page.parent / link.split("#")[0]).resolve()
+                if not target.exists():
+                    broken.append(f"{page.relative_to(ROOT)} -> {link}")
+        self.assertEqual(broken, [])
 
-    def test_chaque_page_existe_dans_les_deux_langues_et_renvoie_a_l_autre(self):
+    def test_each_page_exists_in_both_languages_and_points_to_other(self):
         for en in PAGES:
             fr = en.with_name(en.stem + ".fr.md")
             self.assertTrue(fr.exists(), f"{en.name} n'a pas de version française")
             self.assertIn(fr.name, en.read_text(encoding="utf-8"), f"{en.name} ne renvoie pas vers {fr.name}")
             self.assertIn(en.name, fr.read_text(encoding="utf-8"), f"{fr.name} ne renvoie pas vers {en.name}")
 
-    def test_pas_de_page_francaise_orpheline(self):
-        for fr in list(RACINE.glob("*.fr.md")) + list((RACINE / "docs").glob("*.fr.md")):
+    def test_no_orphan_french_page(self):
+        for fr in list(ROOT.glob("*.fr.md")) + list((ROOT / "docs").glob("*.fr.md")):
             self.assertTrue(
                 fr.with_name(fr.name.replace(".fr.md", ".md")).exists(),
                 f"{fr.name} n'a pas de version anglaise",
             )
 
-    def test_le_readme_anglais_utilise_les_captures_anglaises(self):
-        anglais, francais = ((RACINE / nom).read_text(encoding="utf-8") for nom in ("README.md", "README.fr.md"))
-        captures_en, captures_fr = (
-            re.findall(r"assets/(capture-[\w.-]+\.png)", texte) for texte in (anglais, francais)
-        )
+    def test_english_readme_uses_english_captures(self):
+        english, french = ((ROOT / name).read_text(encoding="utf-8") for name in ("README.md", "README.fr.md"))
+        captures_en, captures_fr = (re.findall(r"assets/(capture-[\w.-]+\.png)", text) for text in (english, french))
         self.assertTrue(captures_en and captures_fr, "chaque README montre l'interface")
         self.assertEqual(
             [c for c in captures_en if c.endswith(".fr.png")], [], "le README anglais montre les captures anglaises"
@@ -67,12 +65,12 @@ class Documentation(unittest.TestCase):
             "le README français montre les captures françaises",
         )
         for capture in captures_en + captures_fr:
-            self.assertTrue((RACINE / "assets" / capture).is_file(), capture)
-        self.assertIn("banner.svg", (RACINE / "README.md").read_text(encoding="utf-8"))
-        self.assertIn("banner.fr.svg", (RACINE / "README.fr.md").read_text(encoding="utf-8"))
+            self.assertTrue((ROOT / "assets" / capture).is_file(), capture)
+        self.assertIn("banner.svg", (ROOT / "README.md").read_text(encoding="utf-8"))
+        self.assertIn("banner.fr.svg", (ROOT / "README.fr.md").read_text(encoding="utf-8"))
 
-    def test_le_fichier_compose_ne_depend_que_de_fichiers_qui_existent(self):
-        for nom in (
+    def test_compose_file_depends_only_on_existing_files(self):
+        for name in (
             "docker-compose.yml",
             "docker-compose.gpu.yml",
             "docker-compose.slim.yml",
@@ -80,7 +78,7 @@ class Documentation(unittest.TestCase):
             "Dockerfile",
             "docker/entrypoint.sh",
         ):
-            self.assertTrue((RACINE / nom).is_file(), nom)
+            self.assertTrue((ROOT / name).is_file(), name)
 
 
 if __name__ == "__main__":

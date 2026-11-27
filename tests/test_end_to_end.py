@@ -1,4 +1,4 @@
-"""Un vrai `lutin serve` (processus séparé) face à un faux Ollama, puis `lutin chat` et `lutin pin` par-dessus : le chemin complet d'un utilisateur."""
+"""A real `lutin serve` (separate process) facing a fake Ollama, then `lutin chat` and `lutin pin` on top: a user's full path."""
 
 import contextlib
 import io
@@ -19,10 +19,10 @@ import context  # noqa: F401
 from lutin import cli, client, config
 
 SRC = Path(__file__).resolve().parent.parent / "src"
-REPONSE = ["Bon", "jour ", "depuis le faux modèle."]
+REPLY = ["Bon", "jour ", "depuis le faux modèle."]
 
 
-class FauxOllama(BaseHTTPRequestHandler):
+class FakeOllama(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
@@ -44,18 +44,18 @@ class FauxOllama(BaseHTTPRequestHandler):
         return None
 
     def do_POST(self):
-        corps = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
         if self.path == "/api/show":
             return self._json(200, {"capabilities": ["completion", "tools"]})
         if self.path == "/api/chat":
             self.send_response(200)
             self.send_header("Content-Type", "application/x-ndjson")
             self.end_headers()
-            if corps.get("stream", True):
-                for morceau in REPONSE:
+            if body.get("stream", True):
+                for piece in REPLY:
                     self.wfile.write(
                         (
-                            json.dumps({"message": {"role": "assistant", "content": morceau}, "done": False}) + "\n"
+                            json.dumps({"message": {"role": "assistant", "content": piece}, "done": False}) + "\n"
                         ).encode()
                     )
                     self.wfile.flush()
@@ -69,17 +69,17 @@ class FauxOllama(BaseHTTPRequestHandler):
         return None
 
 
-def port_libre():
+def free_port():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
 
 
-class BoutEnBout(unittest.TestCase):
+class EndToEnd(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.t = tempfile.TemporaryDirectory()
-        cls.ollama = ThreadingHTTPServer(("127.0.0.1", 0), FauxOllama)
+        cls.ollama = ThreadingHTTPServer(("127.0.0.1", 0), FakeOllama)
         threading.Thread(target=cls.ollama.serve_forever, daemon=True).start()
         url = "http://127.0.0.1:%d" % cls.ollama.server_address[1]
         cls.env = dict(
@@ -94,11 +94,11 @@ class BoutEnBout(unittest.TestCase):
         d = config.folders({"LUTIN_HOME": cls.t.name})
         cfg = config.load(d)
         cfg.update(installe=True, verifier_maj=False)
-        cfg["securite"]["port"] = port_libre()
+        cfg["securite"]["port"] = free_port()
         cfg["emplacements"]["travail"] = str(Path(cls.t.name) / "travail")
         cfg["modeles"]["choisis"] = {"polyvalent": "qwen3:8b"}
         config.save(d, cfg)
-        cls.serveur = subprocess.Popen(
+        cls.server = subprocess.Popen(
             [sys.executable, "-B", "-m", "lutin", "serve", "--sans-navigateur", "--sans-superviseur"],
             cwd=tempfile.gettempdir(),
             env=cls.env,
@@ -109,41 +109,41 @@ class BoutEnBout(unittest.TestCase):
             errors="replace",
         )
         cls.client = client.LocalClient(d["donnees"])
-        debut = time.time()
-        while time.time() - debut < 60 and not cls.client.disponible():
-            if cls.serveur.poll() is not None:
+        start = time.time()
+        while time.time() - start < 60 and not cls.client.disponible():
+            if cls.server.poll() is not None:
                 break
             time.sleep(0.3)
         if not cls.client.disponible():
-            cls.serveur.kill()
-            raise unittest.SkipTest("le serveur n'a pas démarré : " + (cls.serveur.stdout.read() or "")[-1500:])
+            cls.server.kill()
+            raise unittest.SkipTest("le serveur n'a pas démarré : " + (cls.server.stdout.read() or "")[-1500:])
 
     @classmethod
     def tearDownClass(cls):
-        cls.serveur.terminate()
+        cls.server.terminate()
         try:
-            cls.serveur.wait(10)
+            cls.server.wait(10)
         except subprocess.TimeoutExpired:
-            cls.serveur.kill()
+            cls.server.kill()
         cls.ollama.shutdown()
         cls.t.cleanup()
 
-    def commande(self, *argv):
-        sortie = io.StringIO()
+    def command(self, *argv):
+        output = io.StringIO()
         with (
             mock.patch.dict(os.environ, {"LUTIN_HOME": self.t.name}),
-            contextlib.redirect_stdout(sortie),
-            contextlib.redirect_stderr(sortie),
+            contextlib.redirect_stdout(output),
+            contextlib.redirect_stderr(output),
         ):
             code = cli.main(list(argv))
-        return code, sortie.getvalue()
+        return code, output.getvalue()
 
-    def test_le_serveur_ecoute_seulement_en_local_et_le_fichier_console_existe(self):
-        adresse = self.client.adresse
-        self.assertTrue(adresse.startswith("http://127.0.0.1:"), adresse)
+    def test_server_listens_locally_and_console_file_exists(self):
+        address = self.client.adresse
+        self.assertTrue(address.startswith("http://127.0.0.1:"), address)
         self.assertRegex(self.client.jeton, r"^[0-9a-f]{32}$")
 
-    def test_une_requete_sans_jeton_est_refusee(self):
+    def test_request_without_token_refused(self):
         import urllib.error
         import urllib.request
 
@@ -151,13 +151,13 @@ class BoutEnBout(unittest.TestCase):
             urllib.request.urlopen(self.client.adresse + "/api/v1/status", timeout=10)
         self.assertEqual(e.exception.code, 403)
 
-    def test_chat_dans_le_terminal(self):
-        code, sortie = self.commande("chat", "Dis bonjour")
-        self.assertEqual(code, 0, sortie)
-        self.assertIn("Bonjour depuis le faux modèle.", sortie)
+    def test_chat_in_terminal(self):
+        code, output = self.command("chat", "Dis bonjour")
+        self.assertEqual(code, 0, output)
+        self.assertIn("Bonjour depuis le faux modèle.", output)
 
-    def test_la_conversation_est_enregistree_et_visible_depuis_l_api(self):
-        self.commande("chat", "Une question pour l'historique")
+    def test_conversation_saved_and_visible_from_api(self):
+        self.command("chat", "Une question pour l'historique")
         self.assertTrue(
             any("historique" in (c.get("title") or "") for c in self.client.obtenir("/conversations")["conversations"])
         )
@@ -170,11 +170,11 @@ class BoutEnBout(unittest.TestCase):
 
     def test_pin(self):
         """At the level « local » no other device can reach Lutin: `lutin pin` says so instead of giving a code nobody could use."""
-        code, sortie = self.commande("pin")
-        self.assertEqual(code, 1, sortie)
-        self.assertIn("n'écoute que sur cette machine", sortie)
+        code, output = self.command("pin")
+        self.assertEqual(code, 1, output)
+        self.assertIn("n'écoute que sur cette machine", output)
 
-    def test_la_page_est_servie_et_contient_le_nom(self):
+    def test_page_served_and_contains_name(self):
         import urllib.request
 
         with urllib.request.urlopen(self.client.adresse + "/", timeout=10) as r:
@@ -184,8 +184,8 @@ class BoutEnBout(unittest.TestCase):
         self.assertRegex(page, r'<meta name="lutin-token" content="[0-9a-f]{32}"')
         self.assertNotIn(self.client.jeton, page, "le jeton de la console n'est jamais dans la page")
 
-    def test_la_page_s_execute_dans_un_navigateur_sans_erreur_javascript(self):
-        """Chrome sans écran charge la vraie page servie par le vrai serveur : aucune erreur JavaScript, et la liste des modèles est remplie par l'API."""
+    def test_page_runs_in_browser_without_javascript_error(self):
+        """Headless Chrome loads the real page served by the real server: no JavaScript error, and the list of models is filled by the API."""
         import shutil
 
         chrome = next(
@@ -207,14 +207,14 @@ class BoutEnBout(unittest.TestCase):
         )
         if not chrome:
             self.skipTest("aucun navigateur trouvé (variable CHROME pour en indiquer un)")
-        with tempfile.TemporaryDirectory() as profil:
+        with tempfile.TemporaryDirectory() as profile:
             r = subprocess.run(
                 [
                     chrome,
                     "--headless=new",
                     "--disable-gpu",
                     "--no-sandbox",
-                    "--user-data-dir=" + profil,
+                    "--user-data-dir=" + profile,
                     "--enable-logging=stderr",
                     "--v=0",
                     "--virtual-time-budget=6000",
@@ -227,13 +227,13 @@ class BoutEnBout(unittest.TestCase):
                 errors="replace",
                 timeout=90,
             )
-        erreurs = [
-            ligne
-            for ligne in r.stderr.splitlines()
-            if "CONSOLE" in ligne
-            and ("Uncaught" in ligne or "SyntaxError" in ligne or "ReferenceError" in ligne or "TypeError" in ligne)
+        errors = [
+            line
+            for line in r.stderr.splitlines()
+            if "CONSOLE" in line
+            and ("Uncaught" in line or "SyntaxError" in line or "ReferenceError" in line or "TypeError" in line)
         ]
-        self.assertEqual(erreurs, [], "\n".join(erreurs)[:1500])
+        self.assertEqual(errors, [], "\n".join(errors)[:1500])
         self.assertIn("qwen3:8b", r.stdout, "la liste des modèles installés est affichée par la page")
 
 
