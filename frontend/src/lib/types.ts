@@ -137,3 +137,6 @@ export type TurnEvent =
   | { type: "tokens"; used: number; total: number; measured: boolean }
   | { type: "speed"; write_tokens_per_s: number; read_tokens_per_s: number | null; load_s: number; total_s: number; tokens: number }
   | { type: "end"; conversation: { id: string; title: string } };
+
+/** Is the model in use in memory? `known` false: the engine cannot say. */
+export type InMemory = { known: boolean; loaded: boolean; state?: "loaded" | "loading" | "not_loaded" | "unknown"; loading_bytes?: number };
