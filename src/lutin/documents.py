@@ -1,10 +1,12 @@
-"""Écrire des documents (PDF, Word) à partir d'un texte en Markdown simple, sans aucune dépendance.
+"""Writes documents (PDF, Word) from a text in plain Markdown, without any dependency.
 
-Ce que le Markdown peut contenir : titres (#, ##, ###), paragraphes, listes à puces (- ou *) et numérotées (1.), blocs de code (```), séparateurs (---), tableaux (écrits tels quels, en police fixe)
-et, dans Word, le gras (**x**), l'italique (*x*) et le code (`x`). Le PDF utilise les polices standard (Helvetica, Courier) : les lettres accentuées et la ponctuation courante passent ; un caractère
-hors de l'alphabet latin (emoji, idéogramme) est remplacé par « ? » plutôt que de casser le fichier.
+What the Markdown may contain: headings (#, ##, ###), paragraphs, bullet lists (- or *) and numbered lists (1.), code blocks
+(```), separators (---), tables (written as they are, in a fixed font), and, in Word, bold (**x**), italic (*x*) and code
+(`x`). The PDF uses the standard fonts (Helvetica, Courier): accented letters and common punctuation pass; a character
+outside the Latin alphabet (emoji, ideogram) is replaced by "?" rather than breaking the file.
 
-Les fichiers produits sont relus par `extraction` après l'écriture (outils.outil_document) : ce que Lutin annonce comme écrit est un document qu'il sait rouvrir."""
+The files produced are read again by `text_extraction` after writing (outils.outil_document): what Lutin announces as
+written is a document that it can open again."""
 
 import re
 import time
@@ -13,7 +15,8 @@ import zlib
 from io import BytesIO
 from xml.sax.saxutils import escape
 
-PAGE = (595, 842)  # A4, en points
+# A4, in points
+PAGE = (595, 842)
 MARGIN = 56
 RE_TITLE = re.compile(r"^(#{1,3})\s+(.*)$")
 RE_BULLET = re.compile(r"^(\s*)[-*•]\s+(.*)$")
@@ -22,7 +25,7 @@ RE_SEP = re.compile(r"^\s*([-*_])(\s*\1){2,}\s*$")
 RE_INLINE = re.compile(r"(\*\*[^*]+\*\*|\*[^*\s][^*]*\*|`[^`]+`)")
 MAX_SIZE = 400_000
 
-# Largeurs de la police Helvetica (millièmes d'em), caractères 32 à 126 ; les lettres accentuées ont la largeur de leur lettre de base.
+# Helvetica glyph widths (thousandths of an em) for characters 32 to 126; accented letters take the width of their base letter.
 _H = [
     278,
     278,
@@ -139,8 +142,8 @@ BASE = {
     "ÙÚÛÜ": "U",
     "Ý": "Y",
 }
-for lettres, base in BASE.items():
-    for c in lettres:
+for letters, base in BASE.items():
+    for c in letters:
         WIDTH[c] = WIDTH[base]
 WIDTH.update(
     {
@@ -168,232 +171,235 @@ SUBSTITUTIONS = str.maketrans(
 )
 
 
-def _width(texte, police, taille):
-    if police == "F3":
-        return len(texte) * 0.6 * taille
-    total = sum(WIDTH.get(c, 556) for c in texte) * taille / 1000
-    return total * (1.07 if police == "F2" else 1.0)
+def _width(text, font, size):
+    if font == "F3":
+        return len(text) * 0.6 * size
+    total = sum(WIDTH.get(c, 556) for c in text) * size / 1000
+    return total * (1.07 if font == "F2" else 1.0)
 
 
-# --------------------------------------------------------------------------- lecture du Markdown
+# --------------------------------------------------------------------------- reading the Markdown
 def blocks(markdown):
-    """Liste de blocs : ("titre", niveau, texte), ("para", texte), ("puce", niveau, texte), ("num", niveau, "n. texte"), ("code", [lignes]), ("sep",), ("vide",)."""
-    sortie, code, para = [], None, []
+    """List of blocks: ("titre", level, text), ("para", text), ("puce", level, text), ("num", level, "n. text"), ("code", [lines]),
+    ("sep",), ("vide",)."""
+    out, code, para = [], None, []
 
-    def clore():
+    def close_block():
         if para:
-            sortie.append(("para", " ".join(para)))
+            out.append(("para", " ".join(para)))
             para.clear()
 
-    for ligne in str(markdown).replace("\r\n", "\n").replace("\r", "\n").split("\n"):
-        if ligne.strip().startswith("```"):
-            clore()
+    for line in str(markdown).replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        if line.strip().startswith("```"):
+            close_block()
             if code is None:
                 code = []
             else:
-                sortie.append(("code", code))
+                out.append(("code", code))
                 code = None
             continue
         if code is not None:
-            code.append(ligne)
+            code.append(line)
             continue
-        m = RE_TITLE.match(ligne.strip())
+        m = RE_TITLE.match(line.strip())
         if m:
-            clore()
-            sortie.append(("titre", len(m.group(1)), m.group(2).strip()))
-        elif RE_SEP.match(ligne):
-            clore()
-            sortie.append(("sep",))
-        elif RE_BULLET.match(ligne):
-            clore()
-            m = RE_BULLET.match(ligne)
-            sortie.append(("puce", min(3, len(m.group(1).replace("\t", "  ")) // 2), m.group(2).strip()))
-        elif RE_NUM.match(ligne):
-            clore()
-            m = RE_NUM.match(ligne)
-            sortie.append(
+            close_block()
+            out.append(("titre", len(m.group(1)), m.group(2).strip()))
+        elif RE_SEP.match(line):
+            close_block()
+            out.append(("sep",))
+        elif RE_BULLET.match(line):
+            close_block()
+            m = RE_BULLET.match(line)
+            out.append(("puce", min(3, len(m.group(1).replace("\t", "  ")) // 2), m.group(2).strip()))
+        elif RE_NUM.match(line):
+            close_block()
+            m = RE_NUM.match(line)
+            out.append(
                 (
                     "num",
                     min(3, len(m.group(1).replace("\t", "  ")) // 2),
                     f"{m.group(2)}. {m.group(3).strip()}",
                 )
             )
-        elif ligne.lstrip().startswith("|"):
-            clore()
-            sortie.append(("code", [ligne.rstrip()]))  # tableau : gardé tel quel, en police fixe
-        elif not ligne.strip():
-            clore()
-            sortie.append(("vide",))
+        elif line.lstrip().startswith("|"):
+            close_block()
+            # a table row: kept as it is, in a fixed font
+            out.append(("code", [line.rstrip()]))
+        elif not line.strip():
+            close_block()
+            out.append(("vide",))
         else:
-            para.append(ligne.strip())
-    clore()
+            para.append(line.strip())
+    close_block()
     if code is not None:
-        sortie.append(("code", code))
-    fusion = []
-    for b in sortie:  # les lignes de tableau se suivent dans un même bloc de code
+        out.append(("code", code))
+    merged = []
+    # consecutive table rows are merged into one code block
+    for b in out:
         if (
             b[0] == "code"
-            and fusion
-            and fusion[-1][0] == "code"
+            and merged
+            and merged[-1][0] == "code"
             and len(b[1]) == 1
             and b[1][0].lstrip().startswith("|")
-            and fusion[-1][1][-1].lstrip().startswith("|")
+            and merged[-1][1][-1].lstrip().startswith("|")
         ):
-            fusion[-1][1].append(b[1][0])
+            merged[-1][1].append(b[1][0])
         else:
-            fusion.append(b)
-    return fusion
+            merged.append(b)
+    return merged
 
 
-def without_tags(texte):
-    return re.sub(r"`([^`]+)`", r"\1", re.sub(r"\*([^*\s][^*]*)\*", r"\1", re.sub(r"\*\*([^*]+)\*\*", r"\1", texte)))
+def without_tags(text):
+    """Removes the Markdown marks (bold, italic, code) and keeps their text."""
+    return re.sub(r"`([^`]+)`", r"\1", re.sub(r"\*([^*\s][^*]*)\*", r"\1", re.sub(r"\*\*([^*]+)\*\*", r"\1", text)))
 
 
 # --------------------------------------------------------------------------- PDF
-def _pdf_string(texte):
-    octets = texte.translate(SUBSTITUTIONS).encode("cp1252", "replace")
-    return b"(" + octets.replace(b"\\", b"\\\\").replace(b"(", b"\\(").replace(b")", b"\\)") + b")"
+def _pdf_string(text):
+    encoded = text.translate(SUBSTITUTIONS).encode("cp1252", "replace")
+    return b"(" + encoded.replace(b"\\", b"\\\\").replace(b"(", b"\\(").replace(b")", b"\\)") + b")"
 
 
-def _wrap(texte, police, taille, largeur):
-    """Coupe un texte en lignes qui tiennent dans `largeur` (aux espaces ; un mot trop long est coupé)."""
-    lignes, courante = [], ""
-    for mot in texte.split(" "):
-        essai = (courante + " " + mot) if courante else mot
-        if _width(essai, police, taille) <= largeur:
-            courante = essai
+def _wrap(text, font, size, width):
+    """Cuts a text into lines that fit in `width` (at the spaces; a word that is too long is cut)."""
+    lines, current = [], ""
+    for word in text.split(" "):
+        trial = (current + " " + word) if current else word
+        if _width(trial, font, size) <= width:
+            current = trial
             continue
-        if courante:
-            lignes.append(courante)
-        while _width(mot, police, taille) > largeur and len(mot) > 1:
-            n = len(mot)
-            while n > 1 and _width(mot[:n], police, taille) > largeur:
+        if current:
+            lines.append(current)
+        while _width(word, font, size) > width and len(word) > 1:
+            n = len(word)
+            while n > 1 and _width(word[:n], font, size) > width:
                 n -= 1
-            lignes.append(mot[:n])
-            mot = mot[n:]
-        courante = mot
-    lignes.append(courante)
-    return lignes
+            lines.append(word[:n])
+            word = word[n:]
+        current = word
+    lines.append(current)
+    return lines
 
 
-def pdf(markdown, titre=""):
-    """Octets d'un PDF (A4, pages numérotées) à partir du Markdown."""
-    texte_max = PAGE[0] - 2 * MARGIN
-    pages, courante, y = [], [], PAGE[1] - MARGIN
+def pdf(markdown, title=""):
+    """Bytes of a PDF (A4, numbered pages) made from the Markdown."""
+    max_width = PAGE[0] - 2 * MARGIN
+    pages, current, y = [], [], PAGE[1] - MARGIN
 
-    def saut():
-        nonlocal courante, y
-        pages.append(courante)
-        courante, y = [], PAGE[1] - MARGIN
+    def new_page():
+        nonlocal current, y
+        pages.append(current)
+        current, y = [], PAGE[1] - MARGIN
 
-    def ligne(police, taille, x, texte, avant=0, interligne=1.3):
+    def line(font, size, x, text, before=0, spacing=1.3):
         nonlocal y
-        hauteur = taille * interligne
-        if y - avant - hauteur < MARGIN + 14:
-            saut()
-            avant = 0
-        y -= avant + hauteur
-        courante.append((police, taille, x, y + taille * 0.28, texte))
+        height = size * spacing
+        if y - before - height < MARGIN + 14:
+            new_page()
+            before = 0
+        y -= before + height
+        current.append((font, size, x, y + size * 0.28, text))
 
-    corps = ([("titre", 0, titre)] if titre else []) + blocks(markdown)
-    for b in corps:
+    body = ([("titre", 0, title)] if title else []) + blocks(markdown)
+    for b in body:
         if b[0] == "titre":
-            taille = {0: 22, 1: 18, 2: 14, 3: 12}[b[1]]
-            for k, t in enumerate(_wrap(without_tags(b[2]), "F2", taille, texte_max)):
-                ligne("F2", taille, MARGIN, t, avant=(taille * 0.9 if k == 0 else 0), interligne=1.25)
+            size = {0: 22, 1: 18, 2: 14, 3: 12}[b[1]]
+            for k, t in enumerate(_wrap(without_tags(b[2]), "F2", size, max_width)):
+                line("F2", size, MARGIN, t, before=(size * 0.9 if k == 0 else 0), spacing=1.25)
             y -= 3
         elif b[0] == "para":
-            for k, t in enumerate(_wrap(without_tags(b[1]), "F1", 11, texte_max)):
-                ligne("F1", 11, MARGIN, t, avant=(4 if k == 0 else 0))
+            for k, t in enumerate(_wrap(without_tags(b[1]), "F1", 11, max_width)):
+                line("F1", 11, MARGIN, t, before=(4 if k == 0 else 0))
         elif b[0] in ("puce", "num"):
-            retrait = MARGIN + 14 * b[1]
-            marque = "•" if b[0] == "puce" else b[2].split(" ", 1)[0]
-            reste = b[2] if b[0] == "puce" else b[2].split(" ", 1)[1] if " " in b[2] else ""
-            x_texte = retrait + (14 if b[0] == "puce" else 22)
-            for k, t in enumerate(_wrap(without_tags(reste), "F1", 11, texte_max - (x_texte - MARGIN))):
+            indent = MARGIN + 14 * b[1]
+            mark = "•" if b[0] == "puce" else b[2].split(" ", 1)[0]
+            rest = b[2] if b[0] == "puce" else b[2].split(" ", 1)[1] if " " in b[2] else ""
+            x_text = indent + (14 if b[0] == "puce" else 22)
+            for k, t in enumerate(_wrap(without_tags(rest), "F1", 11, max_width - (x_text - MARGIN))):
                 if k == 0:
-                    ligne("F1", 11, x_texte, t, avant=2)
-                    courante.insert(
-                        len(courante) - 1, ("F1", 11, retrait, y + 11 * 0.28, marque)
-                    )  # la puce avant son texte (ordre de lecture)
+                    line("F1", 11, x_text, t, before=2)
+                    # the bullet before its text (reading order)
+                    current.insert(len(current) - 1, ("F1", 11, indent, y + 11 * 0.28, mark))
                 else:
-                    ligne("F1", 11, x_texte, t)
+                    line("F1", 11, x_text, t)
         elif b[0] == "code":
             for k, t in enumerate(b[1] or [""]):
-                for j, morceau in enumerate(_wrap(t.expandtabs(4), "F3", 9, texte_max) if t.strip() else [""]):
-                    ligne("F3", 9, MARGIN + 6, morceau, avant=(4 if k == 0 and j == 0 else 0), interligne=1.25)
+                for j, chunk in enumerate(_wrap(t.expandtabs(4), "F3", 9, max_width) if t.strip() else [""]):
+                    line("F3", 9, MARGIN + 6, chunk, before=(4 if k == 0 and j == 0 else 0), spacing=1.25)
         elif b[0] == "sep":
-            ligne("F1", 6, MARGIN, "", avant=4)
-            courante.append(("TRAIT", 0, MARGIN, y + 3, ""))
+            line("F1", 6, MARGIN, "", before=4)
+            current.append(("TRAIT", 0, MARGIN, y + 3, ""))
         elif b[0] == "vide":
             y -= 3
-    pages.append(courante)
+    pages.append(current)
 
-    objets = []  # contenu des objets 1..n (sans « n 0 obj »)
-    objets.append(b"<< /Type /Catalog /Pages 2 0 R >>")
-    nb_pages = len(pages)
-    objets.append(
+    # content of the objects 1..n (without "n 0 obj")
+    objects = []
+    objects.append(b"<< /Type /Catalog /Pages 2 0 R >>")
+    page_count = len(pages)
+    objects.append(
         (
             "<< /Type /Pages /Kids ["
-            + " ".join("%d 0 R" % (8 + 2 * i) for i in range(nb_pages))
-            + "] /Count %d >>" % nb_pages
+            + " ".join("%d 0 R" % (8 + 2 * i) for i in range(page_count))
+            + "] /Count %d >>" % page_count
         ).encode("ascii")
     )
-    for nom in ("Helvetica", "Helvetica-Bold", "Courier"):
-        objets.append(
-            ("<< /Type /Font /Subtype /Type1 /BaseFont /%s /Encoding /WinAnsiEncoding >>" % nom).encode("ascii")
-        )
+    objects.extend(
+        ("<< /Type /Font /Subtype /Type1 /BaseFont /%s /Encoding /WinAnsiEncoding >>" % name).encode("ascii")
+        for name in ("Helvetica", "Helvetica-Bold", "Courier")
+    )
     info = (
         b"<< /Producer (Lutin) /CreationDate (D:"
         + time.strftime("%Y%m%d%H%M%S").encode("ascii")
         + b") "
-        + (b"/Title " + _pdf_string(titre) + b" " if titre else b"")
+        + (b"/Title " + _pdf_string(title) + b" " if title else b"")
         + b">>"
     )
-    objets.append(info)  # objet 6
+    objects.append(info)  # object 6
     for i, page in enumerate(pages):
-        flux = [b"BT"]
-        traits = []
-        for police, taille, x, py, texte in page:
-            if police == "TRAIT":
-                traits.append(py)
+        stream = [b"BT"]
+        rules = []
+        for font, size, x, py, text in page:
+            if font == "TRAIT":
+                rules.append(py)
                 continue
-            if texte:
-                flux.append(
-                    b"/%s %s Tf 1 0 0 1 %.1f %.1f Tm " % (police.encode(), (b"%g" % taille), x, py)
-                    + _pdf_string(texte)
+            if text:
+                stream.append(
+                    b"/%s %s Tf 1 0 0 1 %.1f %.1f Tm " % (font.encode(), (b"%g" % size), x, py)
+                    + _pdf_string(text)
                     + b" Tj"
                 )
-        flux.append(b"ET")
-        for py in traits:
-            flux.append(b"0.6 G %d %.1f m %d %.1f l S" % (MARGIN, py, PAGE[0] - MARGIN, py))
-        flux.append(
+        stream.append(b"ET")
+        stream.extend(b"0.6 G %d %.1f m %d %.1f l S" % (MARGIN, py, PAGE[0] - MARGIN, py) for py in rules)
+        stream.append(
             b"BT /F1 9 Tf 1 0 0 1 %.1f 28 Tm " % (PAGE[0] / 2 - 10)
-            + _pdf_string("%d / %d" % (i + 1, nb_pages))
+            + _pdf_string("%d / %d" % (i + 1, page_count))
             + b" Tj ET"
         )
-        brut = zlib.compress(b"\n".join(flux))
-        objets.append(
-            b"<< /Length %d /Filter /FlateDecode >>\nstream\n" % len(brut) + brut + b"\nendstream"
-        )  # objet 7 + 2i
-        objets.append(
+        compressed = zlib.compress(b"\n".join(stream))
+        objects.append(
+            b"<< /Length %d /Filter /FlateDecode >>\nstream\n" % len(compressed) + compressed + b"\nendstream"
+        )  # object 7 + 2i
+        objects.append(
             (
                 "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %d %d] /Contents %d 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> >>"
                 % (PAGE[0], PAGE[1], 6 + 2 * i + 1)
             ).encode("ascii")
-        )  # objet 8 + 2i
-    sortie = BytesIO()
-    sortie.write(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+        )  # object 8 + 2i
+    out = BytesIO()
+    out.write(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
     positions = []
-    for n, contenu in enumerate(objets, 1):
-        positions.append(sortie.tell())
-        sortie.write(b"%d 0 obj\n" % n + contenu + b"\nendobj\n")
-    xref = sortie.tell()
-    sortie.write(b"xref\n0 %d\n0000000000 65535 f \n" % (len(objets) + 1))
+    for n, content in enumerate(objects, 1):
+        positions.append(out.tell())
+        out.write(b"%d 0 obj\n" % n + content + b"\nendobj\n")
+    xref = out.tell()
+    out.write(b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1))
     for p in positions:
-        sortie.write(b"%010d 00000 n \n" % p)
-    sortie.write(b"trailer\n<< /Size %d /Root 1 0 R /Info 6 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objets) + 1, xref))
-    return sortie.getvalue()
+        out.write(b"%010d 00000 n \n" % p)
+    out.write(b"trailer\n<< /Size %d /Root 1 0 R /Info 6 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, xref))
+    return out.getvalue()
 
 
 # --------------------------------------------------------------------------- Word
@@ -412,68 +418,68 @@ STYLES = (
 ) % W
 
 
-def _runs(texte):
-    """Les morceaux d'un paragraphe : texte simple, **gras**, *italique*, `code`."""
+def _runs(text):
+    """The pieces of a paragraph: plain text, **bold**, *italic*, `code`."""
     xml = []
-    for morceau in RE_INLINE.split(texte):
-        if not morceau:
+    for chunk in RE_INLINE.split(text):
+        if not chunk:
             continue
         props = ""
-        if morceau.startswith("**") and morceau.endswith("**") and len(morceau) > 4:
-            morceau, props = morceau[2:-2], "<w:b/>"
-        elif morceau.startswith("`") and morceau.endswith("`") and len(morceau) > 2:
-            morceau, props = morceau[1:-1], '<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/><w:sz w:val="20"/>'
-        elif morceau.startswith("*") and morceau.endswith("*") and len(morceau) > 2:
-            morceau, props = morceau[1:-1], "<w:i/>"
+        if chunk.startswith("**") and chunk.endswith("**") and len(chunk) > 4:
+            chunk, props = chunk[2:-2], "<w:b/>"
+        elif chunk.startswith("`") and chunk.endswith("`") and len(chunk) > 2:
+            chunk, props = chunk[1:-1], '<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/><w:sz w:val="20"/>'
+        elif chunk.startswith("*") and chunk.endswith("*") and len(chunk) > 2:
+            chunk, props = chunk[1:-1], "<w:i/>"
         xml.append(
             '<w:r>%s<w:t xml:space="preserve">%s</w:t></w:r>'
-            % ("<w:rPr>%s</w:rPr>" % props if props else "", escape(_clean(morceau)))
+            % ("<w:rPr>%s</w:rPr>" % props if props else "", escape(_clean(chunk)))
         )
     return "".join(xml) or "<w:r><w:t></w:t></w:r>"
 
 
-def _clean(texte):
-    """Retire les caractères interdits en XML."""
-    return re.sub("[\x00-\x08\x0b\x0c\x0e-\x1f￾￿]", "", texte)
+def _clean(text):
+    """Removes the characters that XML forbids."""
+    return re.sub("[\x00-\x08\x0b\x0c\x0e-\x1f￾￿]", "", text)
 
 
-def _paragraph(texte, style="", retrait=0, suspendu=0):
+def _paragraph(text, style="", indent=0, hanging=0):
     ppr = ""
     if style:
         ppr += '<w:pStyle w:val="%s"/>' % style
-    if retrait:
-        ppr += '<w:ind w:left="%d" w:hanging="%d"/>' % (retrait, suspendu)
-    return "<w:p>%s%s</w:p>" % ("<w:pPr>%s</w:pPr>" % ppr if ppr else "", _runs(texte))
+    if indent:
+        ppr += '<w:ind w:left="%d" w:hanging="%d"/>' % (indent, hanging)
+    return "<w:p>%s%s</w:p>" % ("<w:pPr>%s</w:pPr>" % ppr if ppr else "", _runs(text))
 
 
-def docx(markdown, titre=""):
-    """Octets d'un document Word (.docx) à partir du Markdown."""
-    corps = []
-    if titre:
-        corps.append(_paragraph(titre, "Titre"))
+def docx(markdown, title=""):
+    """Bytes of a Word document (.docx) made from the Markdown."""
+    body = []
+    if title:
+        body.append(_paragraph(title, "Titre"))
     for b in blocks(markdown):
         if b[0] == "titre":
-            corps.append(_paragraph(b[2], "Titre%d" % b[1]))
+            body.append(_paragraph(b[2], "Titre%d" % b[1]))
         elif b[0] == "para":
-            corps.append(_paragraph(b[1]))
+            body.append(_paragraph(b[1]))
         elif b[0] == "puce":
-            corps.append(_paragraph("•  " + b[2], "", 360 + 360 * b[1], 360))
+            body.append(_paragraph("•  " + b[2], "", 360 + 360 * b[1], 360))
         elif b[0] == "num":
-            corps.append(_paragraph(b[2], "", 360 + 360 * b[1], 360))
+            body.append(_paragraph(b[2], "", 360 + 360 * b[1], 360))
         elif b[0] == "code":
-            corps.extend(
+            body.extend(
                 '<w:p><w:pPr><w:pStyle w:val="Code"/></w:pPr><w:r><w:t xml:space="preserve">%s</w:t></w:r></w:p>'
                 % escape(_clean(t))
                 for t in (b[1] or [""])
             )
         elif b[0] == "sep":
-            corps.append(
+            body.append(
                 '<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="999999"/></w:pBdr></w:pPr></w:p>'
             )
     document = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="%s"><w:body>%s<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>'
         '<w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>'
-    ) % (W, "".join(corps))
+    ) % (W, "".join(body))
     types = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
         '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'
@@ -490,21 +496,21 @@ def docx(markdown, titre=""):
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
         '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'
     )
-    maintenant = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     core = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" '
         'xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>%s</dc:title><dc:creator>Lutin</dc:creator>'
         '<dcterms:created xsi:type="dcterms:W3CDTF">%s</dcterms:created></cp:coreProperties>'
-    ) % (escape(titre), maintenant)
-    sortie = BytesIO()
-    with zipfile.ZipFile(sortie, "w", zipfile.ZIP_DEFLATED) as z:
+    ) % (escape(title), now)
+    out = BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("[Content_Types].xml", types)
         z.writestr("_rels/.rels", rels)
         z.writestr("word/document.xml", document)
         z.writestr("word/styles.xml", STYLES)
         z.writestr("word/_rels/document.xml.rels", doc_rels)
         z.writestr("docProps/core.xml", core)
-    return sortie.getvalue()
+    return out.getvalue()
 
 
 FORMATS = {".pdf": pdf, ".docx": docx}

@@ -1,14 +1,17 @@
-"""Recherche par le sens (facultative) : retrouver un passage de la conversation même s'il n'emploie pas les mêmes mots que la question.
+"""Semantic search (optional): find a passage of the conversation even when it does not use the same words as the question.
 
-La recherche par mots (recall.py) trouve « prison » quand on écrit « prison », pas « détention ». Un petit modèle d'embeddings d'Ollama (nomic-embed-text, environ 270 Mo) transforme chaque passage en un
-vecteur de nombres : deux passages de même sens ont des vecteurs proches. Lutin combine les deux recherches (fusion des rangs) : les mots ET le sens.
+The word search (recall.py) finds "prison" when one writes "prison", not "détention". A small embedding model of Ollama
+(nomic-embed-text, about 270 MB) turns each passage into a vector of numbers: two passages with the same meaning have close
+vectors. Lutin combines both searches (rank merging): the words AND the meaning.
 
-Règles de solidité :
-- désactivée par défaut ; sans le modèle installé, ou si Ollama ne répond pas, Lutin retombe sur la recherche par mots, sans erreur (et n'insiste pas pendant une minute) ;
-- les vecteurs sont gardés sur le disque (donnees/embeddings/<conversation>.json), un par passage : un passage n'est vectorisé qu'une fois ;
-- la vectorisation des passages manquants est bornée en temps à chaque réponse (une longue conversation se vectorise sur quelques réponses, sans jamais faire attendre longtemps) ;
-- la similarité minimale évite de remettre au modèle des passages « vaguement proches » ;
-- l'installation du modèle est un téléchargement lancé par le bouton de la page, en arrière-plan, avec sa progression."""
+Safety rules:
+- switched off by default; without the installed model, or when Ollama does not answer, Lutin falls back to the word search,
+  without an error (and does not insist for a minute);
+- the vectors are kept on disk (donnees/embeddings/<conversation>.json), one per passage: a passage is vectorised only once;
+- the vectorising of the missing passages is time-limited at each answer (a long conversation is vectorised over a few
+  answers, without ever making the user wait long);
+- the minimal similarity avoids giving the model passages that are only "vaguely close";
+- installing the model is a download started by the button of the page, in the background, with its progress."""
 
 import array
 import base64
@@ -25,79 +28,86 @@ from . import core as _m
 
 DEFAULT_MODEL = "nomic-embed-text"
 RE_MODEL = re.compile(r"^[A-Za-z0-9_./:-]{1,100}$")
-BATCH = 16  # passages vectorisés par appel
-THRESHOLD = 0.55  # similarité (cosinus) minimale pour compter comme « du même sens »
-PAUSE_AFTER_FAILURE = 60  # secondes sans réessayer après un échec (modèle absent, Ollama éteint)
+# passages turned into vectors, per call
+BATCH = 16
+# minimal similarity (cosine) to count as "the same meaning"
+THRESHOLD = 0.55
+# seconds without retrying after a failure (model missing, Ollama switched off)
+PAUSE_AFTER_FAILURE = 60
 FAILURE = {"jusqua": 0.0, "vu": False}
 INSTALLED_CACHE = {"t": 0.0, "v": False, "modele": ""}
 LOCK = threading.Lock()
 
 
 def active():
+    """Is the search by meaning switched on in the settings?"""
     return bool(_m.settings().get("recherche_sens"))
 
 
 def model_name():
+    """The embedding model: the setting when it is a valid name, otherwise DEFAULT_MODEL."""
     m = str(_m.settings().get("modele_embeddings") or DEFAULT_MODEL).strip()
     return m if RE_MODEL.match(m) else DEFAULT_MODEL
 
 
-def installed(forcer=False):
-    """Le modèle est-il installé sur le moteur choisi ? (résultat gardé 20 secondes : la page interroge souvent)"""
-    modele = model_name()
-    if not forcer and INSTALLED_CACHE["modele"] == modele and time.time() - INSTALLED_CACHE["t"] < 20:
+def installed(force=False):
+    """Is the model installed on the chosen engine? (answer kept for 20 seconds: the page asks often)"""
+    model = model_name()
+    if not force and INSTALLED_CACHE["modele"] == model and time.time() - INSTALLED_CACHE["t"] < 20:
         return INSTALLED_CACHE["v"]
-    base = modele.split(":")[0]
+    base = model.split(":")[0]
     v = any(
         n.split(":")[0] == base
         for n in (_m.engine_state() if _m.current_engine().id != "ollama" else _m.ollama_state()).get("installes", [])
     )
-    INSTALLED_CACHE.update(t=time.time(), v=v, modele=modele)
+    INSTALLED_CACHE.update({"t": time.time(), "v": v, "modele": model})
     return v
 
 
-def is_search_model(nom):
-    """Vrai pour le modèle de recherche par le sens (il ne discute pas : jamais proposé comme modèle de conversation)."""
+def is_search_model(name):
+    """True for the search-by-meaning model (it does not chat: it is never offered as a conversation model)."""
     from . import model_info
 
-    base = str(nom).split(":")[0]
+    base = str(name).split(":")[0]
     if base == model_name().split(":")[0]:
         return True
-    return bool((model_info.already_known(str(nom), _m.DATA) or {}).get("embedding"))
+    return bool((model_info.already_known(str(name), _m.DATA) or {}).get("embedding"))
 
 
 def state():
+    """What the settings page shows about the search by meaning: on or off, model, installed or not, download."""
     return {"actif": active(), "modele": model_name(), "installe": installed(), "installation": installation_state()}
 
 
-# --------------------------------------------------------------------------- vecteurs
+# --------------------------------------------------------------------------- vectors
 def _normalize(v):
     n = math.sqrt(sum(x * x for x in v)) or 1.0
     return array.array("f", (x / n for x in v))
 
 
-def vectors(textes, modele=None, delai=60):
-    """Les vecteurs (normalisés) d'une liste de textes, par Ollama. Lève ValueError/URLError si Ollama ne répond pas ou si le modèle est absent."""
-    liste = _m.current_engine().vecteurs(
-        modele or model_name(), [str(t)[:1500] or " " for t in textes], delai
-    )  # Ollama, ou le moteur choisi (llama.cpp en mode routeur, serveur externe)
-    return [_normalize(v) for v in liste]
+def vectors(texts, model=None, delai=60):
+    """The (normalised) vectors of a list of texts, computed by Ollama. Raises ValueError/URLError when Ollama does not
+    answer or when the model is missing."""
+    # Ollama, or the chosen engine (llama.cpp in router mode, external server)
+    items = _m.current_engine().vecteurs(model or model_name(), [str(t)[:1500] or " " for t in texts], delai)
+    return [_normalize(v) for v in items]
 
 
-def _key(texte):
-    return hashlib.sha1(str(texte)[:1500].encode("utf-8")).hexdigest()[:16]
+def _key(text):
+    return hashlib.sha1(str(text)[:1500].encode("utf-8")).hexdigest()[:16]
 
 
 def _path(ident):
     return _m.DATA / "embeddings" / (str(ident) + ".json")
 
 
-def _load(ident, modele):
-    brut = _m.read_json(_path(ident), {})
-    if brut.get("modele") != modele:
-        return {}  # un autre modèle d'embeddings : ses vecteurs ne sont pas comparables
+def _load(ident, model):
+    raw = _m.read_json(_path(ident), {})
+    if raw.get("modele") != model:
+        # another embedding model: its vectors cannot be compared with these
+        return {}
     cache = {}
-    for h, b64 in (brut.get("v") or {}).items():
+    for h, b64 in (raw.get("v") or {}).items():
         try:
             v = array.array("f")
             v.frombytes(base64.b64decode(b64))
@@ -107,24 +117,26 @@ def _load(ident, modele):
     return cache
 
 
-def _save(ident, modele, cache, gardes):
-    """Écrit les vecteurs de ces passages seulement (ceux qui n'existent plus dans la conversation sont oubliés)."""
-    v = {h: base64.b64encode(cache[h].tobytes()).decode("ascii") for h in gardes if h in cache}
-    _m.write_atomic(_path(ident), json.dumps({"modele": modele, "v": v}))
+def _save(ident, model, cache, kept):
+    """Writes the vectors of these passages only (those that no longer exist in the conversation are forgotten)."""
+    v = {h: base64.b64encode(cache[h].tobytes()).decode("ascii") for h in kept if h in cache}
+    _m.write_atomic(_path(ident), json.dumps({"modele": model, "v": v}))
 
 
 def remove(ident):
+    """Deletes the vector file of a conversation, without an error when it is already gone."""
     try:
         _path(ident).unlink(missing_ok=True)
     except OSError:
         pass
 
 
-def clean_orphans(ids_existants):
+def clean_orphans(existing_ids):
+    """Deletes the vector files of the conversations that no longer exist; returns how many were deleted."""
     n = 0
     try:
         for f in (_m.DATA / "embeddings").glob("*.json"):
-            if f.stem not in ids_existants:
+            if f.stem not in existing_ids:
                 f.unlink(missing_ok=True)
                 n += 1
     except OSError:
@@ -132,58 +144,61 @@ def clean_orphans(ids_existants):
     return n
 
 
-def similarities(ident, morceaux, question, budget=8.0):
-    """{indice du morceau: similarité avec la question} pour les morceaux déjà vectorisés. Vectorise les morceaux manquants tant que `budget` secondes ne sont pas écoulées (le reste, aux réponses suivantes).
-    {} si la recherche par le sens est coupée, si le modèle est absent ou si Ollama ne répond pas."""
-    if not active() or time.time() < FAILURE["jusqua"] or not morceaux:
+def similarities(ident, pieces, question, budget=8.0):
+    """{index of the piece: similarity with the question} for the pieces already turned into vectors. The missing pieces are
+    turned into vectors while `budget` seconds have not passed (the rest at the following answers).
+    {} when the search by meaning is off, when the model is missing or when Ollama does not answer."""
+    if not active() or time.time() < FAILURE["jusqua"] or not pieces:
         return {}
-    modele = model_name()
-    debut = time.time()
+    model = model_name()
+    start = time.time()
     try:
-        q = vectors([question], modele)[0]
-        cache = _load(ident, modele)
-        manquants = [(i, _key(m["texte"])) for i, m in enumerate(morceaux) if _key(m["texte"]) not in cache]
-        nouveau = False
-        for a in range(0, len(manquants), BATCH):
-            if time.time() - debut > budget:
+        q = vectors([question], model)[0]
+        cache = _load(ident, model)
+        missing = [(i, _key(m["texte"])) for i, m in enumerate(pieces) if _key(m["texte"]) not in cache]
+        new = False
+        for a in range(0, len(missing), BATCH):
+            if time.time() - start > budget:
                 break
-            lot = manquants[a : a + BATCH]
-            for (i, h), v in zip(lot, vectors([morceaux[i]["texte"] for i, _ in lot], modele)):
+            batch = missing[a : a + BATCH]
+            for (_, h), v in zip(batch, vectors([pieces[i]["texte"] for i, _ in batch], model), strict=False):
                 cache[h] = v
-            nouveau = True
-        if nouveau:
-            _save(ident, modele, cache, {_key(m["texte"]) for m in morceaux})
+            new = True
+        if new:
+            _save(ident, model, cache, {_key(m["texte"]) for m in pieces})
         FAILURE["vu"] = False
-    except (urllib.error.URLError, OSError, ValueError) as erreur:
+    except (urllib.error.URLError, OSError, ValueError) as error:
         FAILURE["jusqua"] = time.time() + PAUSE_AFTER_FAILURE
         if not FAILURE["vu"]:
             FAILURE["vu"] = True
-            _m.log_event(f"Recherche par le sens indisponible ({erreur!r}) : recherche par mots seulement.")
+            _m.log_event(f"Recherche par le sens indisponible ({error!r}) : recherche par mots seulement.")
         return {}
     sims = {}
-    for i, m in enumerate(morceaux):
+    for i, m in enumerate(pieces):
         v = cache.get(_key(m["texte"]))
         if v is not None and len(v) == len(q):
-            sims[i] = sum(a * b for a, b in zip(q, v))
+            sims[i] = sum(a * b for a, b in zip(q, v, strict=False))
     return sims
 
 
-# --------------------------------------------------------------------------- installation du modèle
+# --------------------------------------------------------------------------- installing the model
 def installation_state():
-    """Où en est le téléchargement du modèle de recherche : {etat: '' | 'en cours' | 'fini' | 'erreur', fait, total, erreur}. C'est le même suivi que pour tous les modèles (onglet Modèles)."""
+    """Where the download of the search model stands: {etat: '' | 'en cours' | 'fini' | 'erreur', fait, total, erreur}. It is
+    the same tracking as for every model (Models tab)."""
     p = _m.PULLS.get(model_name()) or {}
-    etat_ = {"en cours": "en cours", "termine": "fini", "erreur": "erreur"}.get(p.get("statut"), "")
+    status = {"en cours": "en cours", "termine": "fini", "erreur": "erreur"}.get(p.get("statut"), "")
     return {
-        "etat": etat_,
+        "etat": status,
         "fait": int(p.get("fait") or 0),
         "total": int(p.get("total") or 0),
-        "erreur": str(p.get("texte") or "") if etat_ == "erreur" else "",
+        "erreur": str(p.get("texte") or "") if status == "erreur" else "",
         "texte": str(p.get("texte") or ""),
     }
 
 
 def start_installation():
-    """Télécharge le modèle de recherche dans Ollama, en arrière-plan : il entre dans la liste de l'onglet Modèles comme les autres (progression, suppression)."""
+    """Downloads the search model into Ollama, in the background: it appears in the Models tab like the others (progress,
+    removal)."""
     _m.install_model(model_name())
     INSTALLED_CACHE["t"] = 0.0
     FAILURE["jusqua"] = 0.0

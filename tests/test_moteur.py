@@ -5554,11 +5554,11 @@ class Assistant(unittest.TestCase):
             chat("Donne une recette de soupe de poireaux au cumin", reponses=[[{"content": "ok"}]], mode="scenario")
             self.assertNotIn("RAPPELS POSSIBLEMENT", partout(RECUES[-1]))
             # la conversation en cours n'est jamais rappelée à elle-même
-            self.assertTrue(any(p["m"].get("conv") == ident for p in A.recall_passages(question, 10, min_termes=2)))
+            self.assertTrue(any(p["m"].get("conv") == ident for p in A.recall_passages(question, 10, min_terms=2)))
             self.assertFalse(
                 any(
                     p["m"].get("conv") == ident
-                    for p in A.recall_passages(question, 10, exclure_conv=ident, min_termes=2)
+                    for p in A.recall_passages(question, 10, exclude_conv=ident, min_terms=2)
                 )
             )
         finally:

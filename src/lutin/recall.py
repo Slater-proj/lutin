@@ -10,119 +10,123 @@ import math
 import os
 import re
 import unicodedata
-from . import archive as _archive
-from . import embeddings as _embeddings
+from . import archive
+from . import embeddings
 from . import text_extraction
-from . import modes as _modes
+from . import modes
 from . import core as _m
 
 
-# --------------------------------------------------------------------------- rappel : recherche par mots dans les documents et les anciennes conversations
-STOP_WORDS = set(
-    [
-        "les",
-        "des",
-        "une",
-        "dans",
-        "pour",
-        "par",
-        "sur",
-        "avec",
-        "sans",
-        "est",
-        "sont",
-        "ete",
-        "etre",
-        "elle",
-        "ils",
-        "elles",
-        "nous",
-        "vous",
-        "leur",
-        "leurs",
-        "cette",
-        "ces",
-        "cet",
-        "que",
-        "qui",
-        "quoi",
-        "dont",
-        "mais",
-        "donc",
-        "car",
-        "aux",
-        "son",
-        "sa",
-        "ses",
-        "mon",
-        "ma",
-        "mes",
-        "ton",
-        "ta",
-        "tes",
-        "the",
-        "and",
-        "for",
-        "with",
-        "that",
-        "this",
-        "from",
-        "not",
-        "are",
-        "was",
-        "has",
-        "have",
-    ]
-)
+# --------------------------------------------------------------------------- recall: word search in the documents and the old conversations
+STOP_WORDS = {
+    "les",
+    "des",
+    "une",
+    "dans",
+    "pour",
+    "par",
+    "sur",
+    "avec",
+    "sans",
+    "est",
+    "sont",
+    "ete",
+    "etre",
+    "elle",
+    "ils",
+    "elles",
+    "nous",
+    "vous",
+    "leur",
+    "leurs",
+    "cette",
+    "ces",
+    "cet",
+    "que",
+    "qui",
+    "quoi",
+    "dont",
+    "mais",
+    "donc",
+    "car",
+    "aux",
+    "son",
+    "sa",
+    "ses",
+    "mon",
+    "ma",
+    "mes",
+    "ton",
+    "ta",
+    "tes",
+    "the",
+    "and",
+    "for",
+    "with",
+    "that",
+    "this",
+    "from",
+    "not",
+    "are",
+    "was",
+    "has",
+    "have",
+}
 
 
 RECALL = {"signature": None, "morceaux": [], "df": collections.Counter(), "moyenne": 1.0, "erreurs": []}
+# where to put PDFs, Word documents and notes: really read, with the page or slide in the quote
 DOCUMENT_FOLDERS = (
     "docs",
     "documents",
-)  # où poser ses PDF, documents Word, notes… : lus pour de vrai, avec page ou diapositive dans la citation
+)
 MAX_DOCUMENTS = 300
-FORMATS_READ_BY_EXTRACTION = (".pdf", ".docx", ".odt", ".ods", ".odp", ".pptx", ".xlsx")
 PARTS_CACHE = {}
-INDEX_CACHE = {}  # fichier -> (signature, morceaux, erreur, fréquences des mots) : seuls les fichiers modifiés sont relus
-REREAD = "relire"  # clé d'une erreur de file_chunks : le fichier n'a été lu qu'en partie (illisible un instant), ne pas garder l'index en cache
+# file -> (signature, pieces, error, word frequencies): only the changed files are read again
+INDEX_CACHE = {}
+# key of a file_chunks error: the file was only read in part (unreadable for a moment), so the index is not kept in cache
+REREAD = "relire"
 MAX_TEXT_SIZE = 600_000
 
 
-def words(texte):
-    t = unicodedata.normalize("NFD", str(texte).lower())
+def words(text):
+    """The search words of a text: lower case, without accents, at least 3 characters, stop words left out, plurals reduced."""
+    t = unicodedata.normalize("NFD", str(text).lower())
     t = "".join(c for c in t if unicodedata.category(c) != "Mn")
     return [singular(m) for m in re.findall(r"[a-z0-9_]{3,}", t) if m not in STOP_WORDS]
 
 
-def singular(mot):
-    """« chats » -> « chat », « fonctions » -> « fonction », « tests » -> « test » : le pluriel (français et anglais) ne doit pas empêcher de retrouver un passage. Les mots en -ss, -us, -is restent tels quels (« access », « bonus », « mois »)."""
-    if len(mot) > 4 and mot.endswith(("s", "x")) and not mot.endswith(("ss", "us", "is")):
-        return mot[:-1]
-    return mot
+def singular(word):
+    """ "chats" -> "chat", "fonctions" -> "fonction", "tests" -> "test": the plural (French and English) must not stop a passage
+    from being found. Words ending in -ss, -us, -is stay as they are ("access", "bonus", "mois")."""
+    if len(word) > 4 and word.endswith(("s", "x")) and not word.endswith(("ss", "us", "is")):
+        return word[:-1]
+    return word
 
 
 def recall_sources():
-    """Les documents interrogeables : docs/, skills/, mémoires de l'assistant, puis les conversations enregistrées."""
+    """The documents that can be searched: docs/, skills/, the assistant's memories, then the saved conversations."""
     if (_m.ROOT / "CLAUDE.md").is_file():
         yield _m.ROOT / "CLAUDE.md"
-    texte = ("*.md", "*.txt")
-    sources = [(_m.ROOT / d, texte + tuple("*" + e for e in text_extraction.FORMATS)) for d in DOCUMENT_FOLDERS] + [
+    text_globs = ("*.md", "*.txt")
+    sources = [
+        (_m.ROOT / d, text_globs + tuple("*" + e for e in text_extraction.FORMATS)) for d in DOCUMENT_FOLDERS
+    ] + [
         (_m.ROOT / "skills", ("*.md",)),
         (_m.ROOT / ".claude", ("*.md",)),
         (_m.MEMORY, ("*.md",)),
     ]
-    vus, documents = set(), 0
+    seen, documents = set(), 0
     for dossier, motifs in sources:
         if dossier.is_dir():
             for racine, sous, noms in os.walk(str(dossier)):
                 sous[:] = sorted(s for s in sous if s not in _m.IGNORED_FOLDERS)
-                for nom in sorted(noms):
-                    if any(fnmatch.fnmatch(nom.lower(), p) for p in motifs):
-                        f = Path(racine) / nom
-                        if f in vus:
+                for name in sorted(noms):
+                    if any(fnmatch.fnmatch(name.lower(), p) for p in motifs):
+                        f = Path(racine) / name
+                        if f in seen:
                             continue
-                        vus.add(f)
+                        seen.add(f)
                         if f.suffix.lower() in text_extraction.FORMATS:
                             documents += 1
                             if documents > MAX_DOCUMENTS:
@@ -160,57 +164,59 @@ class ConversationRef:
         return (entry["maj"], entry["messages"])
 
 
-def split_text(texte, source, titre_defaut=""):
-    """Morceaux d'environ 800 caractères, coupés aux titres Markdown et aux paragraphes."""
-    morceaux, courant, titre = [], [], titre_defaut
+def split_text(text, source, default_title=""):
+    """Pieces of about 800 characters, cut at the Markdown headings and at the paragraphs."""
+    pieces, current, title = [], [], default_title
 
-    def clore():
-        if courant:
-            corps = "\n".join(courant).strip()
-            if len(corps) > 40:
-                morceaux.append({"source": source, "titre": titre, "texte": corps})
-            courant.clear()
+    def close_chunk():
+        if current:
+            body = "\n".join(current).strip()
+            if len(body) > 40:
+                pieces.append({"source": source, "titre": title, "texte": body})
+            current.clear()
 
-    taille = 0
-    for ligne in texte.splitlines():
-        if ligne.startswith("#"):
-            clore()
-            taille = 0
-            titre = ligne.lstrip("# ").strip()[:80]
-        courant.append(ligne)
-        taille += len(ligne) + 1
-        if taille > 800 and not ligne.strip():
-            clore()
-            taille = 0
-    clore()
-    return morceaux
+    size = 0
+    for line in text.splitlines():
+        if line.startswith("#"):
+            close_chunk()
+            size = 0
+            title = line.lstrip("# ").strip()[:80]
+        current.append(line)
+        size += len(line) + 1
+        if size > 800 and not line.strip():
+            close_chunk()
+            size = 0
+    close_chunk()
+    return pieces
 
 
 def document_parts(f):
-    """[(titre de la partie, texte)] d'un document, lu une seule fois : en mémoire, puis dans donnees/cache-documents/ (clé : chemin, date, taille). ErreurExtraction si illisible."""
+    """[(part title, text)] of a document, read only once: in memory, then in donnees/cache-documents/ (key: path, date,
+    size). ExtractionError when unreadable."""
     st = Path(f).stat()
-    cle = (str(f), st.st_mtime_ns, st.st_size)
-    if cle in PARTS_CACHE:
-        return PARTS_CACHE[cle]
-    fichier = (
-        _m.DATA / "cache-documents" / (hashlib.sha1("|".join(map(str, cle)).encode("utf-8")).hexdigest() + ".json")
+    key = (str(f), st.st_mtime_ns, st.st_size)
+    if key in PARTS_CACHE:
+        return PARTS_CACHE[key]
+    cache_file = (
+        _m.DATA / "cache-documents" / (hashlib.sha1("|".join(map(str, key)).encode("utf-8")).hexdigest() + ".json")
     )
     try:
-        parties = [tuple(p) for p in json.loads(fichier.read_text(encoding="utf-8"))]
+        parts = [tuple(p) for p in json.loads(cache_file.read_text(encoding="utf-8"))]
     except (OSError, ValueError, TypeError):
-        parties = text_extraction.parts(f)
+        parts = text_extraction.parts(f)
         try:
-            fichier.parent.mkdir(parents=True, exist_ok=True)
-            _m.write_atomic(fichier, json.dumps(parties, ensure_ascii=False))
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            _m.write_atomic(cache_file, json.dumps(parts, ensure_ascii=False))
         except OSError:
             pass
     PARTS_CACHE.clear() if len(PARTS_CACHE) > 400 else None
-    PARTS_CACHE[cle] = parties
-    return parties
+    PARTS_CACHE[key] = parts
+    return parts
 
 
 def recall_label(f):
-    """Nom affiché d'un document : chemin dans le dossier de travail, ou « memoire/… » pour les mémoires (qui vivent dans le dossier de données, hors du projet)."""
+    """Name shown for a document: its path in the working folder, or "memoire/..." for the memories (which live in the data
+    folder, outside the project)."""
     try:
         return _m.rel(f)
     except ValueError:
@@ -221,48 +227,47 @@ def recall_label(f):
 
 
 def file_chunks(f):
-    """Les morceaux d'un fichier, avec leurs comptes de mots. Renvoie (morceaux, erreur ou None)."""
-    morceaux, erreur = [], None
+    """The pieces of a file, with their word counts. Returns (pieces, error or None)."""
+    pieces, error = [], None
     try:
         if f.suffix.lower() in text_extraction.FORMATS:
             try:
-                for titre, texte in document_parts(f):
-                    morceaux += split_text(texte, recall_label(f), titre)
+                for title, text in document_parts(f):
+                    pieces += split_text(text, recall_label(f), title)
             except text_extraction.ExtractionError as e:
-                erreur = {"nom": recall_label(f), "message": str(e)}
+                error = {"nom": recall_label(f), "message": str(e)}
         elif isinstance(f, ConversationRef):
             c = f.read()
             if c:
-                nom = "conversation « {} »".format(c.get("titre", "")[:60])
-                texte = "\n\n".join(
+                name = "conversation « {} »".format(c.get("titre", "")[:60])
+                text = "\n\n".join(
                     "[{}] {}".format("moi" if m.get("role") == "user" else "assistant", m.get("content", ""))
                     for m in c.get("messages", [])
                     if m.get("role") in ("user", "assistant") and m.get("content")
                 )
                 if c.get("resume"):
-                    texte = "# Résumé\n" + c["resume"] + "\n\n" + texte
-                archive = _archive.text_of(
-                    c.get("id"), strict=True
-                )  # ce que le résumé automatique a retiré de la conversation
-                if archive:
-                    texte = texte + "\n\n# Début de la conversation (avant le résumé)\n" + archive
-                for m_ in split_text(texte, nom):
-                    m_["conv"] = c.get("id")
-                    morceaux.append(m_)
+                    text = "# Résumé\n" + c["resume"] + "\n\n" + text
+                # what the automatic summary removed from the conversation
+                archived = archive.text_of(c.get("id"), strict=True)
+                if archived:
+                    text = text + "\n\n# Début de la conversation (avant le résumé)\n" + archived
+                for piece in split_text(text, name):
+                    piece["conv"] = c.get("id")
+                    pieces.append(piece)
         elif f.stat().st_size <= MAX_TEXT_SIZE:
-            morceaux += split_text(f.read_text(encoding="utf-8", errors="replace"), recall_label(f))
+            pieces += split_text(f.read_text(encoding="utf-8", errors="replace"), recall_label(f))
     except OSError as e:
-        # lu en partie seulement (un fichier ou une archive tenus un instant) : l'erreur le dit, et les index ne le gardent pas en cache sous la
-        # signature du fichier (avant, l'index incomplet restait jusqu'à la prochaine modification du fichier)
-        erreur = {"nom": str(f) if isinstance(f, ConversationRef) else recall_label(f), "message": str(e), REREAD: True}
-    for m in morceaux:
+        # read only in part (a file or an archive held for a moment): the error says so, and the indexes do not keep it in
+        # cache under the file's signature (before, the incomplete index stayed until the file changed again)
+        error = {"nom": str(f) if isinstance(f, ConversationRef) else recall_label(f), "message": str(e), REREAD: True}
+    for m in pieces:
         m["tf"] = collections.Counter(words(m["titre"] + " " + m["texte"]))
         m["longueur"] = sum(m["tf"].values()) or 1
-    return morceaux, erreur
+    return pieces, error
 
 
 def file_signature(f):
-    """Ce qui dit qu'un fichier a changé : sa date, sa taille, et pour une conversation, celles de son archive."""
+    """What tells that a file changed: its date and size, and for a conversation, those of its archive."""
     if isinstance(f, ConversationRef):
         sig = f.signature()
     else:
@@ -270,141 +275,146 @@ def file_signature(f):
         sig = (st.st_mtime_ns, st.st_size)
     if isinstance(f, ConversationRef):
         try:
-            sa = _archive.path_of(f.stem).stat()
-            sig += (sa.st_mtime_ns, sa.st_size)
+            archive_stat = archive.path_of(f.stem).stat()
+            sig += (archive_stat.st_mtime_ns, archive_stat.st_size)
         except (OSError, ValueError):
             pass
     return sig
 
 
 def index_recall():
-    """Met l'index à jour : seuls les fichiers qui ont changé sont relus et redécoupés (une longue conversation qui grandit ne force pas à tout reprendre)."""
-    fichiers = list(recall_sources())
-    signature, presents = [], {}
-    for f in fichiers:
+    """Brings the index up to date: only the files that changed are read and cut again (a long conversation that grows does
+    not force a full rebuild)."""
+    files = list(recall_sources())
+    signature, present = [], {}
+    for f in files:
         try:
             sig = file_signature(f)
         except OSError:
             continue
         signature.append((str(f), sig))
-        presents[str(f)] = (f, sig)
+        present[str(f)] = (f, sig)
     signature = tuple(signature)
     if RECALL["signature"] == signature:
         return
-    for cle in [k for k in INDEX_CACHE if k not in presents]:
-        del INDEX_CACHE[cle]
-    for cle, (f, sig) in presents.items():
-        if cle not in INDEX_CACHE or INDEX_CACHE[cle][0] != sig:
-            morceaux_f, erreur_f = file_chunks(f)
+    for key in [k for k in INDEX_CACHE if k not in present]:
+        del INDEX_CACHE[key]
+    for key, (f, sig) in present.items():
+        if key not in INDEX_CACHE or INDEX_CACHE[key][0] != sig:
+            pieces_f, error_f = file_chunks(f)
             df_f = collections.Counter()
-            for m in morceaux_f:
+            for m in pieces_f:
                 df_f.update(m["tf"].keys())
-            if (erreur_f or {}).get(REREAD):
+            if (error_f or {}).get(REREAD):
                 sig, signature = None, None  # relu au prochain appel
-            INDEX_CACHE[cle] = (sig, morceaux_f, erreur_f, df_f)
-    morceaux, erreurs, df = [], [], collections.Counter()
-    for cle in presents:
-        _, morceaux_f, erreur_f, df_f = INDEX_CACHE[cle]
-        morceaux += morceaux_f
+            INDEX_CACHE[key] = (sig, pieces_f, error_f, df_f)
+    pieces, errors, df = [], [], collections.Counter()
+    for key in present:
+        _, pieces_f, error_f, df_f = INDEX_CACHE[key]
+        pieces += pieces_f
         df.update(df_f)
-        if erreur_f:
-            erreurs.append(erreur_f)
+        if error_f:
+            errors.append(error_f)
     RECALL.update(
         {
-            "erreurs": erreurs,
+            "erreurs": errors,
             "signature": signature,
-            "morceaux": morceaux,
+            "morceaux": pieces,
             "df": df,
-            "moyenne": (sum(m["longueur"] for m in morceaux) / len(morceaux)) if morceaux else 1.0,
+            "moyenne": (sum(m["longueur"] for m in pieces) / len(pieces)) if pieces else 1.0,
         }
     )
 
 
-def recall_passages(requete, nombre=5, exclure_conv="", min_termes=1, seulement_conv=""):
-    """Les passages les plus pertinents (méthode BM25) : liste de {score, m, trouves}. exclure_conv : conversation à ignorer (celle en cours) ;
-    min_termes : nombre minimal de mots de la requête présents dans le passage (pour ne garder que des passages vraiment liés). seulement_conv : ne chercher que dans cette conversation (début archivé compris)."""
-    termes = set(words(requete))
-    if not termes:
+def recall_passages(query, count=5, exclude_conv="", min_terms=1, only_conv=""):
+    """The most relevant passages (BM25 method): list of {score, m, trouves}. exclude_conv: conversation to skip (the current
+    one); min_terms: minimal number of words of the query present in the passage (to keep only really linked passages).
+    only_conv: search only in this conversation (archived beginning included)."""
+    terms = set(words(query))
+    if not terms:
         return []
     index_recall()
-    morceaux = [
+    pieces = [
         m
         for m in RECALL["morceaux"]
-        if not (exclure_conv and m.get("conv") == exclure_conv)
-        and not (seulement_conv and m.get("conv") != seulement_conv)
+        if not (exclude_conv and m.get("conv") == exclude_conv) and not (only_conv and m.get("conv") != only_conv)
     ]
-    return rank_chunks(morceaux, RECALL["df"], RECALL["moyenne"], len(RECALL["morceaux"]), termes, nombre, min_termes)
+    return rank_chunks(pieces, RECALL["df"], RECALL["moyenne"], len(RECALL["morceaux"]), terms, count, min_terms)
 
 
-def rank_chunks(morceaux, df, moyenne, n, termes, nombre, min_termes):
-    """Classe des morceaux par pertinence (BM25) : les `nombre` meilleurs, qui contiennent au moins `min_termes` des mots cherchés."""
+def rank_chunks(pieces, df, mean, n, terms, count, min_terms):
+    """Ranks pieces by relevance (BM25): the best `count`, which contain at least `min_terms` of the words searched."""
     scores = []
-    for m in morceaux:
-        score, trouves = 0.0, 0
-        for t in termes:
+    for m in pieces:
+        score, found = 0.0, 0
+        for t in terms:
             tf = m["tf"].get(t, 0)
             if tf:
-                trouves += 1
+                found += 1
                 idf = math.log(1 + (n - df[t] + 0.5) / (df[t] + 0.5))
-                score += idf * tf * 2.5 / (tf + 1.5 * (0.25 + 0.75 * m["longueur"] / moyenne))
-        if score > 0 and trouves >= min(min_termes, len(termes)):
-            scores.append({"score": score, "m": m, "trouves": trouves, "termes": termes})
+                score += idf * tf * 2.5 / (tf + 1.5 * (0.25 + 0.75 * m["longueur"] / mean))
+        if score > 0 and found >= min(min_terms, len(terms)):
+            scores.append({"score": score, "m": m, "trouves": found, "termes": terms})
     scores.sort(key=lambda x: -x["score"])
-    return scores[:nombre]
+    return scores[:count]
 
 
 RE_ROLE = re.compile(r"\[(?:moi|assistant)\] ")
-THREAD = {}  # conversation -> (signature, morceaux, df, moyenne) : l'index d'UNE conversation, refait seulement quand elle change
+# conversation -> (signature, pieces, df, mean): the index of ONE conversation, rebuilt only when it changes
+THREAD = {}
 
 
 def thread_chunks(ident):
-    """Les morceaux de la conversation (messages gardés + début archivé par le résumé), sans parcourir les dossiers de documents : rapide à chaque réponse."""
+    """The pieces of the conversation (kept messages + beginning archived by the summary), without walking the document
+    folders: fast on every answer."""
     _m.conv_path(ident)  # checks the identifier
     f = ConversationRef(ident)
     try:
         sig = file_signature(f)
     except OSError:
         return [], collections.Counter(), 1.0
-    en_cache = THREAD.get(ident)
-    if en_cache and en_cache[0] == sig:
-        return en_cache[1], en_cache[2], en_cache[3]
-    morceaux, erreur = file_chunks(f)
+    cached = THREAD.get(ident)
+    if cached and cached[0] == sig:
+        return cached[1], cached[2], cached[3]
+    pieces, error = file_chunks(f)
     df = collections.Counter()
-    for m in morceaux:
+    for m in pieces:
         df.update(m["tf"].keys())
-    moyenne = (sum(m["longueur"] for m in morceaux) / len(morceaux)) if morceaux else 1.0
-    if (erreur or {}).get(REREAD):
-        return morceaux, df, moyenne  # lu en partie : pas en cache, relu à la prochaine réponse
+    mean = (sum(m["longueur"] for m in pieces) / len(pieces)) if pieces else 1.0
+    if (error or {}).get(REREAD):
+        # read only in part: not cached, read again at the next answer
+        return pieces, df, mean
     if len(THREAD) > 20:
         THREAD.clear()
-    THREAD[ident] = (sig, morceaux, df, moyenne)
-    return morceaux, df, moyenne
+    THREAD[ident] = (sig, pieces, df, mean)
+    return pieces, df, mean
 
 
-def thread_passages(ident, question, nombre=3, min_termes=1):
-    """Les passages de CETTE conversation (début archivé compris) qui répondent à la question : par les mots (BM25) et, si la recherche par le sens est activée, par le sens ; les deux classements sont
-    fusionnés (rangs réciproques) : un passage bien classé par l'un OU par l'autre remonte. Sans la recherche par le sens (ou si elle échoue), les mots seuls."""
+def thread_passages(ident, question, count=3, min_terms=1):
+    """The passages of THIS conversation (archived beginning included) that answer the question: by words (BM25) and, when
+    search by meaning is on, by meaning. The two rankings are merged (reciprocal ranks): a passage ranked well by one OR by
+    the other comes up. Without search by meaning (or if it fails), words only."""
     try:
-        morceaux, df, moyenne = thread_chunks(ident)
-    except ValueError:  # conversation inconnue
+        pieces, df, mean = thread_chunks(ident)
+    except ValueError:  # unknown conversation
         return []
-    if not morceaux:
+    if not pieces:
         return []
-    termes = set(words(question[:900]))
-    par_mots = rank_chunks(morceaux, df, moyenne, len(morceaux), termes, 8, min_termes) if termes else []
-    sims = _embeddings.similarities(ident, morceaux, question[:900])
+    terms = set(words(question[:900]))
+    by_words = rank_chunks(pieces, df, mean, len(pieces), terms, 8, min_terms) if terms else []
+    sims = embeddings.similarities(ident, pieces, question[:900])
     if not sims:
-        return par_mots[:nombre]
-    par_sens = sorted(((s, i) for i, s in sims.items() if s >= _embeddings.THRESHOLD), reverse=True)[:8]
-    rangs = {}
-    for r, p in enumerate(par_mots):
-        rangs.setdefault(id(p["m"]), [p["m"], p, 0.0])[2] += 1.0 / (60 + r)
-    for r, (s, i) in enumerate(par_sens):
-        m = morceaux[i]
-        entree = rangs.setdefault(id(m), [m, {"score": s, "m": m, "trouves": 0, "termes": termes}, 0.0])
-        entree[2] += 1.0 / (60 + r)
-    classes = sorted(rangs.values(), key=lambda e: -e[2])
-    return [e[1] for e in classes[:nombre]]
+        return by_words[:count]
+    by_meaning = sorted(((s, i) for i, s in sims.items() if s >= embeddings.THRESHOLD), reverse=True)[:8]
+    ranks = {}
+    for r, p in enumerate(by_words):
+        ranks.setdefault(id(p["m"]), [p["m"], p, 0.0])[2] += 1.0 / (60 + r)
+    for r, (s, i) in enumerate(by_meaning):
+        m = pieces[i]
+        entry = ranks.setdefault(id(m), [m, {"score": s, "m": m, "trouves": 0, "termes": terms}, 0.0])
+        entry[2] += 1.0 / (60 + r)
+    ranked = sorted(ranks.values(), key=lambda e: -e[2])
+    return [e[1] for e in ranked[:count]]
 
 
 RESULTS = {}  # conversation -> (signature, chunks, df, mean): the index of its tool results, rebuilt only when it changes
@@ -443,7 +453,7 @@ def result_chunks(ident):
         return cached[1], cached[2], cached[3]
     c = f.read() or {}
     try:
-        kept, complete = _archive.results_of(ident, strict=True), True
+        kept, complete = archive.results_of(ident, strict=True), True
     except OSError:
         kept, complete = [], False  # held an instant: searched without it, and not cached
     parts = kept + [
@@ -468,14 +478,14 @@ def result_chunks(ident):
     return chunks, df, mean
 
 
-def result_passages(ident, question, nombre=3):
+def result_passages(ident, question, count=3):
     """The chunks of the tool results of this conversation that contain the words of the question (BM25)."""
     try:
         chunks, df, mean = result_chunks(ident)
     except ValueError:
         return []
     terms = set(words(question[:900]))
-    return rank_chunks(chunks, df, mean, len(chunks), terms, nombre, 1) if chunks and terms else []
+    return rank_chunks(chunks, df, mean, len(chunks), terms, count, 1) if chunks and terms else []
 
 
 # Below this BM25 score a passage is not put back by itself (ADR 0019, decision 6: a close but wrong passage harms the answer). Measured on the
@@ -486,34 +496,37 @@ def result_passages(ident, question, nombre=3):
 THREAD_MIN_SCORE = 2.5
 
 
-def thread_recall(conv, fiche_etape="", budget=1800, vus=None):
-    """Ce qui a été dit plus tôt dans CETTE conversation et qui touche à la dernière demande, retrouvé tout seul (sans que le modèle ait à le demander) : une fiche ou un résumé perd des détails,
-    mais le texte complet reste sur le disque. Renvoie (texte pour le prompt, nombre de passages). Un « oui » ou un « continue » est complété par la dernière réponse et l'étape en cours.
-    budget : caractères de passages au plus (les rappels du fil et des documents se partagent une part de la fenêtre : prompt_layout).
-    vus : les messages que la requête ajustée à la fenêtre enverra vraiment (agent.ce_que_voit_le_modele) ; sans eux, les six derniers et les épinglés.
-    Un passage déjà sous les yeux du modèle n'est pas remis ; ceux des messages que l'ajustement vient de retirer passent avant ceux du début archivé (ADR 0018)."""
+def thread_recall(conv, step_sheet="", budget=1800, seen=None):
+    """What was said earlier in THIS conversation and touches the last request, found by itself (without the model having to
+    ask): a summary sheet or summary loses details, but the full text stays on disk. Returns (text for the prompt, number of
+    passages). A "yes" or a "continue" is completed by the last answer and the current step.
+    budget: characters of passages at most (the recalls of the thread and of the documents share part of the window:
+    prompt_layout).
+    seen: the messages that the request, fitted to the window, will really send (agent.ce_que_voit_le_modele); without
+    them, the last six and the pinned ones.
+    A passage already in front of the model is not put back; those of the messages that the fitting has just removed come
+    before those of the archived beginning (ADR 0018)."""
     ident = conv.get("id")
     msgs = conv.get("messages", [])
-    demandes = [
+    user_requests = [
         m["content"]
         for m in msgs
         if m.get("role") == "user" and m.get("content") and not str(m["content"]).startswith("[")
     ]
-    if not ident or not demandes:
+    if not ident or not user_requests:
         return "", 0
-    question = demandes[-1]
+    question = user_requests[-1]
     precise = len(words(question)) >= 4
-    if len(demandes) >= 2:
-        question = " ".join(
-            [question, demandes[-2][:600]]
-        )  # the previous request of the person: a follow-up (« et pour l'autre fichier ? ») keeps its subject (ADR 0019, decision 6)
+    if len(user_requests) >= 2:
+        # the previous request of the person: a follow-up ("and for the other file?") keeps its subject (ADR 0019, decision 6)
+        question = " ".join([question, user_requests[-2][:600]])
     if not precise:
-        precedente = next(
+        previous = next(
             (m["content"] for m in reversed(msgs[:-1]) if m.get("role") == "assistant" and m.get("content")), ""
         )
-        question = " ".join([question, precedente[:300], fiche_etape])
-    termes = set(words(question[:1200]))
-    if not termes:
+        question = " ".join([question, previous[:300], step_sheet])
+    terms = set(words(question[:1200]))
+    if not terms:
         return "", 0
     passages = [
         p
@@ -522,108 +535,113 @@ def thread_recall(conv, fiche_etape="", budget=1800, vus=None):
     ]
     if not passages:
         return "", 0
-    if vus is None:
-        vus = msgs[-6:] + [
-            m for m in msgs[:-6] if m.get("epingle")
-        ]  # sans mieux : les derniers échanges sont dans la fenêtre
-    sous_les_yeux = " ".join(" ".join(str(m.get("content") or "").split()) for m in vus)
-    retires = " ".join(
-        " ".join(str(m.get("content") or "").split()) for m in msgs
-    )  # encore dans la conversation : ce qui n'est pas vu, l'ajustement l'a retiré
+    if seen is None:
+        # without better: the last exchanges are in the window
+        seen = msgs[-6:] + [m for m in msgs[:-6] if m.get("epingle")]
+    in_view = " ".join(" ".join(str(m.get("content") or "").split()) for m in seen)
+    # still in the conversation: what is not seen, the fitting removed it
+    removed = " ".join(" ".join(str(m.get("content") or "").split()) for m in msgs)
 
-    def debut(p):
+    def start(p):
         return " ".join(RE_ROLE.sub("", p["m"]["texte"]).split())[:60]
 
-    gardes = [p for p in passages if debut(p) not in sous_les_yeux]
-    gardes.sort(key=lambda p: debut(p) not in retires)  # stable : le classement reste dans chaque groupe
-    gardes = gardes[:3]
-    if not gardes:
+    kept = [p for p in passages if start(p) not in in_view]
+    # stable sort: the ranking stays within each group
+    kept.sort(key=lambda p: start(p) not in removed)
+    kept = kept[:3]
+    if not kept:
         return "", 0
-    texte = (
+    text = (
         "[Extraits de la conversation] "
         + _t(
             "Passages retrouvés plus tôt dans cette même conversation, en rapport avec la demande. Ils peuvent être hors sujet : ignore-les alors. "
             "Si un détail compte, appelle « rappeler » avec ici=true pour en voir davantage."
         )
         + "\n"
-        + format_passages(gardes, 500)[: max(0, int(budget))]
+        + format_passages(kept, 500)[: max(0, int(budget))]
     )
-    return texte, len(gardes)
+    return text, len(kept)
 
 
-def format_passages(passages, taille=600):
-    lignes = []
+def format_passages(passages, size=600):
+    """Numbered excerpts, one per passage: source, title, and the text around the first searched word."""
+    lines = []
     for i, p in enumerate(passages, 1):
-        m, termes = p["m"], p["termes"]
-        extrait = " ".join(m["texte"].split())
-        pos = min((extrait.lower().find(t) for t in termes if extrait.lower().find(t) >= 0), default=0)
-        debut = max(0, pos - 150)
-        lignes.append(
+        m, terms = p["m"], p["termes"]
+        excerpt = " ".join(m["texte"].split())
+        pos = min((excerpt.lower().find(t) for t in terms if excerpt.lower().find(t) >= 0), default=0)
+        start = max(0, pos - 150)
+        lines.append(
             "{}. {}{}\n   {}{}{}".format(
                 i,
                 m["source"],
                 (" — " + m["titre"]) if m["titre"] else "",
-                "…" if debut else "",
-                extrait[debut : debut + taille],
-                "…" if debut + taille < len(extrait) else "",
+                "…" if start else "",
+                excerpt[start : start + size],
+                "…" if start + size < len(excerpt) else "",
             )
         )
-    return "\n\n".join(lignes)
+    return "\n\n".join(lines)
 
 
 def documents_state():
-    """Les documents lisibles posés dans docs/ ou documents/ (nom, nombre de parties), ceux qui n'ont pas pu être lus, et où les poser."""
+    """The readable documents put in docs/ or documents/ (name, number of parts), those that could not be read, and where
+    to put them."""
     index_recall()
-    fichiers, lus = [], collections.Counter(m["source"] for m in RECALL["morceaux"])
+    files, read_counts = [], collections.Counter(m["source"] for m in RECALL["morceaux"])
     for f in recall_sources():
         if f.suffix.lower() in text_extraction.FORMATS:
-            nom = recall_label(f)
-            fichiers.append({"nom": nom, "passages": lus.get(nom, 0)})
+            name = recall_label(f)
+            files.append({"nom": name, "passages": read_counts.get(name, 0)})
     return {
         "dossiers": [f"{d}/" for d in DOCUMENT_FOLDERS],
         "formats": list(text_extraction.FORMATS),
-        "fichiers": fichiers,
+        "fichiers": files,
         "erreurs": RECALL["erreurs"],
         "max": MAX_DOCUMENTS,
     }
 
 
-def search_documents(requete, nombre=8):
-    """La recherche de la page : passages {source, titre, extrait, conversation} les plus pertinents (documents, notes, skills et anciennes conversations)."""
-    sortie = []
-    for p in recall_passages(requete, max(1, min(20, int(nombre)))):
-        m, termes = p["m"], p["termes"]
-        extrait = " ".join(m["texte"].split())
-        pos = min((extrait.lower().find(t) for t in termes if extrait.lower().find(t) >= 0), default=0)
-        debut = max(0, pos - 120)
-        sortie.append(
+def search_documents(query, count=8):
+    """The search of the page: the most relevant passages {source, titre, extrait, conversation} (documents, notes, skills
+    and old conversations)."""
+    out = []
+    for p in recall_passages(query, max(1, min(20, int(count)))):
+        m, terms = p["m"], p["termes"]
+        excerpt = " ".join(m["texte"].split())
+        pos = min((excerpt.lower().find(t) for t in terms if excerpt.lower().find(t) >= 0), default=0)
+        start = max(0, pos - 120)
+        out.append(
             {
                 "source": m["source"],
                 "titre": m["titre"],
-                "extrait": ("…" if debut else "")
-                + extrait[debut : debut + 420]
-                + ("…" if debut + 420 < len(extrait) else ""),
+                "extrait": ("…" if start else "")
+                + excerpt[start : start + 420]
+                + ("…" if start + 420 < len(excerpt) else ""),
                 "conversation": bool(m.get("conv")),
             }
         )
-    return sortie
+    return out
 
 
-def recall_tool(requete, nombre=5, conv_id="", ici=False):
-    """Les passages les plus pertinents dans docs/, skills/, les mémoires et les anciennes conversations."""
-    if not words(requete):
+def recall_tool(query, count=5, conv_id="", ici=False):
+    """The most relevant passages in docs/, skills/, the memories and the old conversations."""
+    if not words(query):
         raise _m.ToolError(_t("Requête vide ou trop vague : donne quelques mots-clés."))
     try:
-        nombre = max(1, min(10, int(nombre or 5)))
+        count = max(1, min(10, int(count or 5)))
     except (TypeError, ValueError):
-        nombre = 5
+        count = 5
     if ici and conv_id:
-        # the messages of the thread and the tool results (a result cut to fit the window is kept in full: its header sends here), in turn
-        fil, sorties = thread_passages(conv_id, requete, nombre), result_passages(conv_id, requete, nombre)
-        passages = [p for paire in zip(fil, sorties) for p in paire] + fil[len(sorties) :] + sorties[len(fil) :]
-        passages = passages[:nombre]
+        # the messages of the thread and the tool results, in turn (a result cut to fit the window is kept in full: its
+        # header sends here)
+        thread, outs = thread_passages(conv_id, query, count), result_passages(conv_id, query, count)
+        passages = (
+            [p for pair in zip(thread, outs, strict=False) for p in pair] + thread[len(outs) :] + outs[len(thread) :]
+        )
+        passages = passages[:count]
     else:
-        passages = recall_passages(requete, nombre)
+        passages = recall_passages(query, count)
     if not passages:
         return (
             _t("Aucun passage pertinent dans cette conversation.")
@@ -634,10 +652,12 @@ def recall_tool(requete, nombre=5, conv_id="", ici=False):
 
 
 def automatic_recalls(conv, r, budget=2200):
-    """Passages des documents et des anciennes conversations liés à la dernière question, ajoutés au prompt sans que le modèle ait à les demander (mode scénariste par défaut).
-    Renvoie (texte pour le prompt, liste des sources) ; vide si le réglage est coupé ou si rien de vraiment lié n'existe. budget : caractères de passages au plus."""
+    """Passages from the documents and the old conversations linked to the last question, added to the prompt without the
+    model having to ask for them (default "scenario" mode).
+    Returns (text for the prompt, list of sources); empty when the setting is off or when nothing really linked exists.
+    budget: characters of passages at most."""
     mode = r.get("rappels_auto", "scenario")
-    if mode == "jamais" or (mode == "scenario" and not _modes.default_recalls(r.get("mode"))):
+    if mode == "jamais" or (mode == "scenario" and not modes.default_recalls(r.get("mode"))):
         return "", []
     question = next(
         (
@@ -649,14 +669,14 @@ def automatic_recalls(conv, r, budget=2200):
     )
     if len(question) < 15:
         return "", []
-    passages = recall_passages(question[:600], 4, exclure_conv=conv.get("id", ""), min_termes=2)
+    passages = recall_passages(question[:600], 4, exclude_conv=conv.get("id", ""), min_terms=2)
     if not passages:
         return "", []
     sources = []
     for p in passages:
         if p["m"]["source"] not in sources:
             sources.append(p["m"]["source"])
-    texte = (
+    text = (
         _t(
             "\n\n# RAPPELS POSSIBLEMENT PERTINENTS (extraits automatiques des documents et des anciennes conversations ; ils peuvent être hors sujet : ignore-les alors, "
             "et ouvre le document avec « lire » si un détail compte)\n"
@@ -664,4 +684,4 @@ def automatic_recalls(conv, r, budget=2200):
         + format_passages(passages, 450)[: max(0, int(budget))]
         + "\n"
     )
-    return texte, sources
+    return text, sources

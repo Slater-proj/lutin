@@ -621,14 +621,14 @@ class RappelDuFil(unittest.TestCase):
         question = "mot de passe du routeur ORCHIDEE"
         with mock.patch.object(Path, "read_text", tenue):
             self.assertEqual(recall.thread_passages(self.ident, question, 3), [], "l'archive tenue : rien ce coup-ci")
-            self.assertEqual(recall.recall_passages(question, 3, seulement_conv=self.ident), [])
+            self.assertEqual(recall.recall_passages(question, 3, only_conv=self.ident), [])
             self.assertEqual(recall.result_passages(self.ident, "clé serveur PIVOINE"), [])
         self.assertIn(
             "ORCHIDEE-42", recall.thread_passages(self.ident, question, 3)[0]["m"]["texte"], "relue à l'appel suivant"
         )
         self.assertIn(
             "ORCHIDEE-42",
-            recall.recall_passages(question, 3, seulement_conv=self.ident)[0]["m"]["texte"],
+            recall.recall_passages(question, 3, only_conv=self.ident)[0]["m"]["texte"],
             "la recherche dans les conversations aussi",
         )
         self.assertIn(

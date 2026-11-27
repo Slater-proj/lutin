@@ -637,7 +637,7 @@ def run_selftest(profond=False):
         f = _m.ROOT / ".autotest-assistant.tmp"
         try:
             f.write_text("a\nb\n", encoding="utf-8")
-            text, eol = _m.read_exact(f)
+            text, _eol = _m.read_exact(f)
             new, _ = _m.replace_once(text, "b", "c")
             if new != "a\nc\n":
                 raise RuntimeError("Le remplacement de texte ne fonctionne pas.")
