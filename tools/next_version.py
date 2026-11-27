@@ -1,21 +1,24 @@
-"""Calcule la version d'une publication à partir de l'historique git. Utilisé par .github/workflows/release.yml.
+"""Compute the version of a release from the git history. Used by .github/workflows/release.yml.
 
-    python tools/next_version.py --mode release   # fusion dans main : nouvelle version stable + étiquette vX.Y.Z
-    python tools/next_version.py --mode rc --branche ma-branche --numero 42      # branche : candidate X.Y.ZrcN+ma.branche, SANS étiquette
+    python tools/next_version.py --mode release   # merge into main: new stable version + tag vX.Y.Z
+    python tools/next_version.py --mode rc --branche ma-branche --numero 42      # branch: candidate X.Y.ZrcN+ma.branche, WITHOUT a tag
 
-Règles (commits « conventionnels », titre de la forme `type: description`) :
-  `feat!:` / `fix!:` ou « BREAKING CHANGE » dans le message  -> version majeure (tant que la majeure est 0 : mineure)
-  `feat:`                                                    -> version mineure
-  tout le reste (`fix:`, `docs:`, `chore:`, titre libre…)    -> correctif
-Chaque fusion dans main produit une publication (au moins un correctif). La première publication est 0.1.0. Si HEAD porte déjà une étiquette, il n'y a rien à publier.
-Sortie : lignes `clé=valeur` (version, base, niveau, publier, etiquette, prerelease), prêtes pour $GITHUB_OUTPUT.
+Rules (conventional commits, subject of the form `type: description`):
+  `feat!:` / `fix!:` or "BREAKING CHANGE" in the message  -> major version (while the major is 0: minor)
+  `feat:`                                                  -> minor version
+  everything else (`fix:`, `docs:`, `chore:`, free subject...) -> patch
+Every merge into main makes a release (at least a patch). The first release is 0.1.0.
+If HEAD already carries a tag, there is nothing to release.
+Output: `key=value` lines (version, base, niveau, publier, etiquette, prerelease), ready for $GITHUB_OUTPUT.
 
-Canal de publication (docs/adr/0004-release-cadence.md) : le fichier `tools/release_channel.json` du dépôt versionné, s'il existe, dit ce que `main` publie.
-  {"channel": "alpha", "target": "1.0.0"}   -> des PRÉ-versions 1.0.0a1, 1.0.0a2… (« beta » : b1… ; « rc » : rc1…), étiquette v1.0.0a1, `prerelease=true` :
-                                               jamais « dernière version » sur GitHub, jamais l'image Docker :latest, jamais proposée par l'annonce de mise à jour
-  {"channel": "stable", "target": "1.0.0"}  -> la version stable visée (1.0.0), puis le calcul habituel
-  pas de fichier                            -> le calcul habituel (c'est le cas de la ligne 0.x)
-Sur une branche, avec une cible, la candidate s'appelle `1.0.0.devN+ma.branche` (toujours plus petite que 1.0.0a1).
+Release channel (docs/adr/0004-release-cadence.md): the file `tools/release_channel.json` of the versioned
+repository, if it exists, says what `main` releases.
+  {"channel": "alpha", "target": "1.0.0"}   -> PRE-releases 1.0.0a1, 1.0.0a2... ("beta": b1...; "rc": rc1...),
+                                               tag v1.0.0a1, `prerelease=true`: never "latest release" on GitHub,
+                                               never the Docker image :latest, never offered by the update notice
+  {"channel": "stable", "target": "1.0.0"}  -> the aimed stable version (1.0.0), then the usual computation
+  no file                                   -> the usual computation (this is the case of the 0.x line)
+On a branch, with a target, the candidate is called `1.0.0.devN+ma.branche` (always smaller than 1.0.0a1).
 """
 
 import argparse
@@ -34,34 +37,37 @@ RE_TITRE = re.compile(r"^(?P<type>[a-z]+)(\([^)]*\))?(?P<rupture>!)?:\s")
 
 
 def derniere_etiquette(etiquettes):
-    """La plus haute étiquette stable vX.Y.Z (tuple), ou None."""
+    """The highest stable tag vX.Y.Z as a tuple, or None."""
     versions = [tuple(int(x) for x in m.groups()) for e in etiquettes if (m := RE_ETIQUETTE.match(e.strip()))]
     return max(versions) if versions else None
 
 
 def niveau_de_changement(messages):
-    """'majeur' | 'mineur' | 'correctif' d'après les messages de commit (titre et corps)."""
-    niveau = "correctif"
+    """'majeur' | 'mineur' | 'correctif' from the commit messages (subject and body)."""
+    level = "correctif"
     for message in messages:
-        titre = message.strip().splitlines()[0] if message.strip() else ""
-        m = RE_TITRE.match(titre)
+        title = message.strip().splitlines()[0] if message.strip() else ""
+        m = RE_TITRE.match(title)
         if "BREAKING CHANGE" in message or (m and m.group("rupture")):
             return "majeur"
         if m and m.group("type") == "feat":
-            niveau = "mineur"
-    return niveau
+            level = "mineur"
+    return level
 
 
 def suivante(base, niveau):
-    """Version suivante (tuple) ; None -> première publication 0.1.0. Tant que la majeure est 0, une rupture ne fait qu'une mineure."""
+    """The next version (tuple); None -> first release 0.1.0.
+
+    While the major is 0, a breaking change only makes a minor.
+    """
     if base is None:
         return (0, 1, 0)
-    majeure, mineure, correctif = base
-    if niveau == "majeur" and majeure > 0:
-        return (majeure + 1, 0, 0)
+    major, minor, patch = base
+    if niveau == "majeur" and major > 0:
+        return (major + 1, 0, 0)
     if niveau in ("majeur", "mineur"):
-        return (majeure, mineure + 1, 0)
-    return (majeure, mineure, correctif + 1)
+        return (major, minor + 1, 0)
+    return (major, minor, patch + 1)
 
 
 def texte(v):
@@ -69,79 +75,82 @@ def texte(v):
 
 
 def identifiant_local(branche):
-    """Partie locale PEP 440 (lettres, chiffres, points) à partir d'un nom de branche."""
+    """The PEP 440 local part (letters, digits, dots) built from a branch name."""
     return re.sub(r"[^a-z0-9]+", ".", branche.lower()).strip(".") or "branche"
 
 
 def lire_canal(chemin=FICHIER_CANAL):
-    """Le canal de publication du dépôt : {"channel", "target"}. Fichier absent : canal stable sans cible. Un fichier illisible ou incohérent est une erreur
-    (ValueError), jamais un retour silencieux au canal stable : il publierait une version « dernière » par accident."""
+    """The release channel of the repository: {"channel", "target"}. No file: stable channel without a target.
+
+    An unreadable or inconsistent file is an error (ValueError), never a silent fall back to the stable channel:
+    that would publish a "latest" version by accident.
+    """
     chemin = Path(chemin)
     if not chemin.is_file():
         return {"channel": "stable", "target": ""}
     try:
-        d = json.loads(chemin.read_text(encoding="utf-8"))
+        data = json.loads(chemin.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
         raise ValueError(f"{chemin} illisible : {e}") from e
-    canal, cible = (d.get("channel"), d.get("target") or "") if isinstance(d, dict) else (None, "")
+    channel, target = (data.get("channel"), data.get("target") or "") if isinstance(data, dict) else (None, "")
     if (
-        canal not in ("stable", *tuple(PHASES))
-        or not isinstance(cible, str)
-        or (cible and not RE_CIBLE.match(cible))
-        or (canal in PHASES and not cible)
+        channel not in ("stable", *tuple(PHASES))
+        or not isinstance(target, str)
+        or (target and not RE_CIBLE.match(target))
+        or (channel in PHASES and not target)
     ):
         raise ValueError(
             f'{chemin} : il faut "channel" (stable, alpha, beta ou rc) et, sauf pour stable, "target" de la forme X.Y.Z'
         )
-    return {"channel": canal, "target": cible}
+    return {"channel": channel, "target": target}
 
 
 def numero_de_pre_version(etiquettes, cible, phase):
-    """Le numéro de la prochaine pré-version de cette cible et de cette phase : 1, ou le plus haut déjà publié + 1."""
-    deja = [
+    """The number of the next pre-release of this target and this phase: 1, or the highest published + 1."""
+    already = [
         int(m.group(3))
         for e in etiquettes
         if (m := RE_PRE.match(e.strip())) and m.group(1) == cible and m.group(2) == phase
     ]
-    return max(deja, default=0) + 1
+    return max(already, default=0) + 1
 
 
 def calcul(etiquettes, messages, mode, branche="", numero=0, etiquettes_de_head=(), canal=None):
     canal = canal or {"channel": "stable", "target": ""}
     base = derniere_etiquette(etiquettes)
-    niveau = niveau_de_changement(messages)
-    prochaine = suivante(base, niveau)
-    cible = tuple(int(x) for x in canal["target"].split(".")) if canal["target"] else None
-    if cible and (base is None or cible > base):
-        prochaine = cible  # la version visée, tant qu'elle n'est pas publiée
-    elif cible and canal["channel"] in PHASES:
+    level = niveau_de_changement(messages)
+    following = suivante(base, level)
+    target = tuple(int(x) for x in canal["target"].split(".")) if canal["target"] else None
+    if target and (base is None or target > base):
+        following = target  # the aimed version, until it is published
+    elif target and canal["channel"] in PHASES:
         raise ValueError(
             "la cible {} est déjà publiée (dernière version stable : {}) : change tools/release_channel.json".format(
                 canal["target"], texte(base)
             )
         )
-    sortie = {"base": texte(base) if base else "", "niveau": niveau if base else "premiere", "prerelease": "false"}
+    output = {"base": texte(base) if base else "", "niveau": level if base else "premiere", "prerelease": "false"}
     if mode == "release":
-        deja = any(RE_ETIQUETTE.match(e.strip()) or RE_PRE.match(e.strip()) for e in etiquettes_de_head)
-        version = texte(prochaine)
+        already = any(RE_ETIQUETTE.match(e.strip()) or RE_PRE.match(e.strip()) for e in etiquettes_de_head)
+        version = texte(following)
         if canal["channel"] in PHASES:
             phase = PHASES[canal["channel"]]
             version = f"{version}{phase}{numero_de_pre_version(etiquettes, version, phase)}"
-            sortie["prerelease"] = "true"
-        sortie.update(version=version, etiquette="v" + version, publier="false" if deja else "true")
-    elif cible and prochaine == cible:
-        sortie.update(
-            version=f"{texte(prochaine)}.dev{int(numero)}+{identifiant_local(branche)}",
+            output["prerelease"] = "true"
+        output.update(version=version, etiquette="v" + version, publier="false" if already else "true")
+    elif target and following == target:
+        output.update(
+            version=f"{texte(following)}.dev{int(numero)}+{identifiant_local(branche)}",
             etiquette="",
             publier="true",
         )
     else:
-        sortie.update(
-            version=f"{texte(prochaine)}rc{int(numero)}+{identifiant_local(branche)}",
+        output.update(
+            version=f"{texte(following)}rc{int(numero)}+{identifiant_local(branche)}",
             etiquette="",
             publier="true",
         )
-    return sortie
+    return output
 
 
 def git(*args):
@@ -156,34 +165,34 @@ def git(*args):
 
 
 def principal(argv=None):
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--mode", choices=("release", "rc"), required=True)
-    p.add_argument("--branche", default="")
-    p.add_argument("--numero", type=int, default=0, help="numéro de la candidate (numéro d'exécution de la CI)")
-    p.add_argument(
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--mode", choices=("release", "rc"), required=True)
+    parser.add_argument("--branche", default="")
+    parser.add_argument("--numero", type=int, default=0, help="numéro de la candidate (numéro d'exécution de la CI)")
+    parser.add_argument(
         "--canal",
         default=str(FICHIER_CANAL),
         help="fichier du canal de publication (par défaut tools/release_channel.json du dépôt courant)",
     )
-    a = p.parse_args(argv)
+    args = parser.parse_args(argv)
     try:
-        canal = lire_canal(a.canal)
+        canal = lire_canal(args.canal)
     except ValueError as e:
         print(f"canal de publication : {e}", file=sys.stderr)
         return 2
     etiquettes = git("tag", "--list", "v*").split()
     base = derniere_etiquette(etiquettes)
-    plage = f"v{texte(base)}..HEAD" if base else "HEAD"
-    messages = [m for m in git("log", plage, "--format=%B%x00").split("\x00") if m.strip()]
+    span = f"v{texte(base)}..HEAD" if base else "HEAD"
+    messages = [m for m in git("log", span, "--format=%B%x00").split("\x00") if m.strip()]
     try:
-        sortie = calcul(
-            etiquettes, messages, a.mode, a.branche, a.numero, git("tag", "--points-at", "HEAD").split(), canal
+        output = calcul(
+            etiquettes, messages, args.mode, args.branche, args.numero, git("tag", "--points-at", "HEAD").split(), canal
         )
     except ValueError as e:
         print(f"canal de publication : {e}", file=sys.stderr)
         return 2
-    for cle, valeur in sortie.items():
-        print(f"{cle}={valeur}")
+    for key, value in output.items():
+        print(f"{key}={value}")
     return 0
 
 

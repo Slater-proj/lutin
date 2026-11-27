@@ -3,21 +3,28 @@
     python tools/api_inventory.py            prints the inventory (JSON)
     python tools/api_inventory.py --write    updates tests/fixtures/api_contract.json
 
-Why: the routes live in two long `if` chains (`do_GET`, `do_POST` in src/lutin/server.py), with no table to read. Before the page is rebuilt and the API
-gets a versioned English form (docs/adr/0001, 0002), the present contract has to be written down and kept from drifting silently:
-`tests/test_api_contract.py` fails when a route or a stream event appears or disappears without this inventory being updated on purpose.
+Why: the routes live in two long `if` chains (`do_GET`, `do_POST` in src/lutin/server.py), with no table to read. Before
+the page is rebuilt and the API gets a versioned English form (docs/adr/0001, 0002), the present contract has to be
+written down and kept from drifting silently: `tests/test_api_contract.py` fails when a route or a stream event appears
+or disappears without this inventory being updated on purpose.
 
-What it sees: every comparison of the request path with a text starting with « / » inside the request handler — `chemin == "/api/x"`,
-`self.path in ("/a", "/b")`, `chemin.startswith("/api/x-")` — filed under the method whose handler holds it, or under the helper it is delegated to.
+What it sees: every comparison of the request path with a text starting with "/" inside the request handler
+(`chemin == "/api/x"`, `self.path in ("/a", "/b")`, `chemin.startswith("/api/x-")`), filed under the method whose
+handler holds it, or under the helper it is delegated to.
 It also records the RIGHT each route asks beyond being signed in (`rights`), read from the same source:
-  configurator            the block of the route starts by refusing whoever cannot configure Lutin from this page (`self._configurateur()`)
-  configurator_strict     the same with the stricter rule (this machine, or a declared administrator): `self._configurateur_strict()`
-  ...:conditional         the check exists in the block but not as its first statement: it depends on what is asked (read the code)
-A route with no entry asks nothing more than a session. Removing a check therefore changes the inventory, and `tests/test_api_access.py` calls every
-route marked unconditional with a paired device's session to verify the refusal for real.
+  configurator            the block of the route starts by refusing whoever cannot configure Lutin from this page
+                          (`self._configurateur()`)
+  configurator_strict     the same with the stricter rule (this machine, or a declared administrator):
+                          `self._configurateur_strict()`
+  ...:conditional         the check exists in the block but not as its first statement: it depends on what is asked
+                          (read the code)
+A route with no entry asks nothing more than a session. Removing a check therefore changes the inventory, and
+`tests/test_api_access.py` calls every route marked unconditional with a paired device's session to verify the refusal
+for real.
 
-What it does not see (listed, not guessed): routes built at import time (`dynamic`), the fields of each request and answer, the sub-actions under a prefix,
-and the stream events that are not written as a literal `emit({"type": "..."})`. Those need the contract tests planned with the new API, not a reader of source code.
+What it does not see (listed, not guessed): routes built at import time (`dynamic`), the fields of each request and
+answer, the sub-actions under a prefix, and the stream events that are not written as a literal `emit({"type": "..."})`.
+Those need the contract tests planned with the new API, not a reader of source code.
 """
 
 import ast
@@ -38,7 +45,7 @@ GATES = {"_configurateur": "configurator", "_configurateur_strict": "configurato
 
 
 def _is_path(node):
-    """`chemin`, `self.path`, or either one cut at the query string (`chemin.split("?")[0]`)."""
+    """True for `chemin`, `self.path`, or either one cut at the query string (`chemin.split("?")[0]`)."""
     if isinstance(node, ast.Subscript):
         node = node.value
     if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "split":
@@ -52,7 +59,7 @@ def _is_path(node):
 
 
 def _texts(node):
-    """The route texts of a constant or of a tuple, list or set of constants."""
+    """The route texts (strings starting with "/") of a constant or of a tuple, list or set of constants."""
     nodes = node.elts if isinstance(node, (ast.Tuple, ast.List, ast.Set)) else [node]
     return [
         n.value for n in nodes if isinstance(n, ast.Constant) and isinstance(n.value, str) and n.value.startswith("/")
@@ -80,7 +87,7 @@ def _routes(function):
 
 
 def _gate_call(node):
-    """The right asked by `self._configurateur()` or `self._configurateur_strict()`, or None for any other expression."""
+    """The right asked by `self._configurateur()` or `self._configurateur_strict()`, None for any other expression."""
     if (
         isinstance(node, ast.Call)
         and isinstance(node.func, ast.Attribute)
@@ -93,12 +100,15 @@ def _gate_call(node):
 
 
 def _refusal(test):
-    """The right when `test` is exactly « not self.<check>() » (the route refuses first), else None."""
+    """The right when `test` is exactly `not self.<check>()` (the route refuses first), else None."""
     return _gate_call(test.operand) if isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not) else None
 
 
 def _rights(function):
-    """{route or prefix: right} for the `if` blocks of a request method. An unconditional check wins over a conditional one found elsewhere for the same route."""
+    """{route or prefix: right} for the `if` blocks of a request method.
+
+    An unconditional check wins over a conditional one found elsewhere for the same route.
+    """
     found = {}
     for node in ast.walk(function):
         if not isinstance(node, ast.If):

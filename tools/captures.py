@@ -1,8 +1,10 @@
-"""Régénère les captures d'écran du README (assets/capture-*.png) avec un environnement de démonstration : faux Ollama, conversation d'exemple, aucune donnée réelle.
+"""Regenerate the README screenshots (assets/capture-*.png) with a demonstration environment: fake Ollama, sample
+conversation, no real data.
 
     python tools/captures.py [navigateur]
 
-Il lance un vrai serveur Lutin dans un dossier temporaire, puis Chrome (ou Edge, Chromium) sans écran prend les captures. Rien n'est écrit en dehors de assets/ et du dossier temporaire.
+It starts a real Lutin server in a temporary folder, then Chrome (or Edge, Chromium) without a screen takes the
+screenshots. Nothing is written outside assets/ and the temporary folder.
 """
 
 import contextlib
@@ -25,18 +27,20 @@ MODELES = {"qwen3:8b": "d1", "qwen2.5-coder:7b": "d2", "gemma4:12b": "d3"}
 
 
 class FauxOllama(BaseHTTPRequestHandler):
+    """A fake Ollama server: the few routes Lutin calls, with canned answers."""
+
     def log_message(self, *a):
         pass
 
     def _json(self, o):
-        d = json.dumps(o).encode()
+        data = json.dumps(o).encode()
         self.send_response(200)
-        self.send_header("Content-Length", str(len(d)))
+        self.send_header("Content-Length", str(len(data)))
         self.end_headers()
-        self.wfile.write(d)
+        self.wfile.write(data)
 
     def do_GET(self):
-        if self.path == "/api/ps":  # un modèle chargé en mémoire vidéo (page Santé)
+        if self.path == "/api/ps":  # one model loaded in video memory (Health page)
             return self._json(
                 {
                     "models": [
@@ -55,12 +59,11 @@ class FauxOllama(BaseHTTPRequestHandler):
         return None
 
     def do_POST(self):
-        corps = self.rfile.read(int(self.headers.get("Content-Length") or 0))
-        if (
-            self.path == "/api/chat"
-        ):  # une vraie réponse (pour les parcours qui envoient un message) : en flux, ou d'un bloc pour les résumés
-            demande = json.loads(corps.decode("utf-8") or "{}")
-            if demande.get("format") == "json":
+        body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        # A real answer (for the journeys that send a message): streamed, or in one block for the summaries.
+        if self.path == "/api/chat":
+            request = json.loads(body.decode("utf-8") or "{}")
+            if request.get("format") == "json":
                 return self._json(
                     {
                         "message": {
@@ -72,19 +75,17 @@ class FauxOllama(BaseHTTPRequestHandler):
                         "done": True,
                     }
                 )
-            if demande.get("stream") is False:
+            if request.get("stream") is False:
                 return self._json(
                     {"message": {"role": "assistant", "content": "Résumé de démonstration."}, "done": True}
                 )
-            if b"[tres-lent]" in corps:
-                time.sleep(
-                    9
-                )  # une réponse très longue : le test a le temps de remonter dans le fil, même sur un exécuteur lent
-            elif b"[lent]" in corps:
-                time.sleep(
-                    2.5
-                )  # une réponse qui prend son temps : le test peut voir « travail en cours » et la file d'attente
-            lignes = [
+            # A very long answer: the test has time to scroll up the thread, even on a slow runner.
+            if b"[tres-lent]" in body:
+                time.sleep(9)
+            # An answer that takes its time: the test can see "work in progress" and the queue.
+            elif b"[lent]" in body:
+                time.sleep(2.5)
+            lines = [
                 {"message": {"role": "assistant", "content": "Réponse de démonstration."}, "done": False},
                 {
                     "message": {"role": "assistant", "content": ""},
@@ -93,19 +94,20 @@ class FauxOllama(BaseHTTPRequestHandler):
                     "eval_count": 5,
                 },
             ]
-            d = (chr(10).join(json.dumps(x) for x in lignes) + chr(10)).encode("utf-8")
+            payload = (chr(10).join(json.dumps(x) for x in lines) + chr(10)).encode("utf-8")
             self.send_response(200)
             self.send_header("Content-Type", "application/x-ndjson")
-            self.send_header("Content-Length", str(len(d)))
+            self.send_header("Content-Length", str(len(payload)))
             self.end_headers()
-            self.wfile.write(d)
+            self.wfile.write(payload)
             return None
         self._json({"capabilities": ["completion", "tools"]})
         return None
 
 
 def navigateur(choix=None):
-    for c in (
+    """The browser to take the screenshots with: the argument, then CHROME, then a usual install location."""
+    for candidate in (
         choix,
         os.environ.get("CHROME"),
         shutil.which("google-chrome"),
@@ -116,8 +118,8 @@ def navigateur(choix=None):
         r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
         r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
     ):
-        if c and Path(c).is_file():
-            return c
+        if candidate and Path(candidate).is_file():
+            return candidate
     raise SystemExit("Aucun navigateur trouvé : indique-le en argument ou avec la variable CHROME.")
 
 
@@ -152,29 +154,30 @@ DEMO = {
 
 
 def conversation_demo(ident, titre, minutes, langue="fr"):
-    d = DEMO[langue]
-    maintenant = time.strftime("%Y-%m-%dT%H:%M:%S.000", time.localtime(time.time() - minutes * 60))
+    """A demo conversation that is `minutes` old, in the language `langue`, in the format of stored conversations."""
+    texts = DEMO[langue]
+    now = time.strftime("%Y-%m-%dT%H:%M:%S.000", time.localtime(time.time() - minutes * 60))
     return {
         "id": ident,
         "titre": titre,
-        "date": maintenant,
-        "maj": maintenant,
+        "date": now,
+        "maj": now,
         "resume": "",
         "travail": "principal",
         "epingle": ident == "a1b2c3d4",
         "taches": [
-            {"texte": d["taches"][0], "etat": "fait"},
-            {"texte": d["taches"][1], "etat": "en_cours"},
-            {"texte": d["taches"][2], "etat": "a_faire"},
+            {"texte": texts["taches"][0], "etat": "fait"},
+            {"texte": texts["taches"][1], "etat": "en_cours"},
+            {"texte": texts["taches"][2], "etat": "a_faire"},
         ],
         "messages": [
-            {"role": "user", "content": d["demande"]},
+            {"role": "user", "content": texts["demande"]},
             {
                 "role": "assistant",
                 "content": "",
                 "tool_calls": [{"function": {"name": "lire", "arguments": {"chemin": "README.md"}}}],
             },
-            {"role": "tool", "tool_name": "lire", "content": d["lecture"]},
+            {"role": "tool", "tool_name": "lire", "content": texts["lecture"]},
             {
                 "role": "assistant",
                 "content": "",
@@ -182,25 +185,32 @@ def conversation_demo(ident, titre, minutes, langue="fr"):
                     {
                         "function": {
                             "name": "modifier",
-                            "arguments": {"chemin": "README.md", "ancien": d["faute"][0], "nouveau": d["faute"][1]},
+                            "arguments": {
+                                "chemin": "README.md",
+                                "ancien": texts["faute"][0],
+                                "nouveau": texts["faute"][1],
+                            },
                         }
                     }
                 ],
             },
-            {"role": "tool", "tool_name": "modifier", "content": d["ecriture"]},
-            {"role": "assistant", "content": d["reponse"]},
+            {"role": "tool", "tool_name": "modifier", "content": texts["ecriture"]},
+            {"role": "assistant", "content": texts["reponse"]},
         ],
     }
 
 
 @contextlib.contextmanager
 def serveur_demo(variables=None, niveau="local"):
-    """Un vrai serveur Lutin dans un dossier temporaire (faux Ollama, conversation d'exemple) ; rend (port, dossier temporaire). `variables` complète l'environnement (ex. LUTIN_LANGUE) ; `niveau` : « local » ou « reseau » (le serveur écoute alors sur toutes les adresses de la machine)."""
-    base = Path(
-        os.environ.get("PUBLIC") or tempfile.gettempdir()
-    )  # un chemin sans nom d'utilisateur : il apparaît en bas de la capture
+    """A real Lutin server in a temporary folder (fake Ollama, sample conversation); yields (port, temporary folder).
+
+    `variables` completes the environment (e.g. LUTIN_LANGUE); `niveau` is "local" or "reseau" (the server then
+    listens on every address of the machine).
+    """
+    # A path without a user name: it shows at the bottom of the screenshot.
+    base = Path(os.environ.get("PUBLIC") or tempfile.gettempdir())
     tmp = Path(tempfile.mkdtemp(prefix="demo-", dir=str(base)))
-    serveur = None
+    server = None
     try:
         ollama = ThreadingHTTPServer(("127.0.0.1", 0), FauxOllama)
         threading.Thread(target=ollama.serve_forever, daemon=True).start()
@@ -208,7 +218,7 @@ def serveur_demo(variables=None, niveau="local"):
             s.bind(("127.0.0.1", 0))
             port = s.getsockname()[1]
         home = tmp / "home"
-        langue = (variables or {}).get("LUTIN_LANGUE", "fr")
+        language = (variables or {}).get("LUTIN_LANGUE", "fr")
         env = dict(
             os.environ,
             LUTIN_HOME=str(home),
@@ -219,12 +229,13 @@ def serveur_demo(variables=None, niveau="local"):
             PYTHONIOENCODING="utf-8",
             **(variables or {}),
         )
-        for d in ("config", "donnees/conversations", "memoire", "cache"):
-            (home / d).mkdir(parents=True)
+        for folder in ("config", "donnees/conversations", "memoire", "cache"):
+            (home / folder).mkdir(parents=True)
+        # The machine taking the screenshots may be short of memory and disk: the thresholds are low on purpose.
         (home / "donnees" / "reglages.json").write_text(
             json.dumps({"seuil_ram_go": 0.5, "seuil_disque_go": 1.0, "plafond_donnees_go": 50.0}), encoding="utf-8"
-        )  # la machine qui prend les captures peut être à l'étroit
-        (tmp / ("Project" if langue == "en" else "Projet")).mkdir()
+        )
+        (tmp / ("Project" if language == "en" else "Projet")).mkdir()
         (tmp / "Documents").mkdir()
         (home / "config" / "config.json").write_text(
             json.dumps(
@@ -241,7 +252,7 @@ def serveur_demo(variables=None, niveau="local"):
                     },
                     "emplacements": {
                         "modeles": "",
-                        "travail": str(tmp / ("Project" if langue == "en" else "Projet")),
+                        "travail": str(tmp / ("Project" if language == "en" else "Projet")),
                         "travaux": [{"id": "documents", "nom": "Documents", "chemin": str(tmp / "Documents")}],
                         "travail_actif": "",
                     },
@@ -250,11 +261,11 @@ def serveur_demo(variables=None, niveau="local"):
             ),
             encoding="utf-8",
         )
-        for (ident, minutes), titre in zip(
-            (("a1b2c3d4", 2), ("b2c3d4e5", 95), ("c3d4e5f6", 1500)), DEMO[langue]["titres"], strict=False
+        for (ident, minutes), title in zip(
+            (("a1b2c3d4", 2), ("b2c3d4e5", 95), ("c3d4e5f6", 1500)), DEMO[language]["titres"], strict=False
         ):
             (home / "donnees" / "conversations" / (ident + ".json")).write_text(
-                json.dumps(conversation_demo(ident, titre, minutes, langue), ensure_ascii=False), encoding="utf-8"
+                json.dumps(conversation_demo(ident, title, minutes, language), ensure_ascii=False), encoding="utf-8"
             )
         (home / "cache" / "bench.json").write_text(
             json.dumps(
@@ -262,7 +273,7 @@ def serveur_demo(variables=None, niveau="local"):
                     "qwen3:8b": {
                         "modele": "qwen3:8b",
                         "date": time.strftime("%Y-%m-%dT%H:%M:%S"),
-                        "machine": DEMO[langue]["machine"],
+                        "machine": DEMO[language]["machine"],
                         "complet": True,
                         "notes": {},
                         "resultats": {
@@ -291,15 +302,15 @@ def serveur_demo(variables=None, niveau="local"):
                             "modele": "qwen2.5-coder:14b",
                             "ancien": "qwen2.5-coder:7b",
                             "go": 9,
-                            "phrase": DEMO[langue]["phrase"],
-                            "raison": DEMO[langue]["raison"],
+                            "phrase": DEMO[language]["phrase"],
+                            "raison": DEMO[language]["raison"],
                         }
                     ],
                 }
             ),
             encoding="utf-8",
         )
-        serveur = subprocess.Popen(
+        server = subprocess.Popen(
             [sys.executable, "-B", "-m", "lutin", "serve", "--sans-navigateur", "--sans-superviseur"],
             cwd=tempfile.gettempdir(),
             env=env,
@@ -307,25 +318,25 @@ def serveur_demo(variables=None, niveau="local"):
             stderr=subprocess.DEVNULL,
         )
         console = home / "donnees" / "console.json"
-        debut = time.time()
-        while time.time() - debut < 60 and not console.is_file():
+        start = time.time()
+        while time.time() - start < 60 and not console.is_file():
             time.sleep(0.3)
         if not console.is_file():
             raise SystemExit("Le serveur de démonstration n'a pas démarré.")
         time.sleep(1.5)
         yield port, tmp
     finally:
-        if serveur:
-            serveur.terminate()
+        if server:
+            server.terminate()
             try:
-                serveur.wait(10)
+                server.wait(10)
             except subprocess.TimeoutExpired:
-                serveur.kill()
+                server.kill()
         shutil.rmtree(tmp, ignore_errors=True)
 
 
 def principal(choix=None):
-    """Les captures anglaises s'appellent capture-*.png (README.md), les françaises capture-*.fr.png (README.fr.md)."""
+    """The English screenshots are called capture-*.png (README.md), the French ones capture-*.fr.png (README.fr.md)."""
     chrome = navigateur(choix)
     ASSETS.mkdir(exist_ok=True)
     # The new interface (/app/, frontend/: it must be built first, npm run build).
@@ -335,11 +346,11 @@ def principal(choix=None):
         ("capture-app-settings", "app/#/settings/general", "1440,900"),
         ("capture-app-agents", "app/#/agents/tasks", "1440,900"),
     )
-    for langue, suffixe in (("en", ""), ("fr", ".fr")):
-        with serveur_demo({"LUTIN_LANGUE": langue}) as (port, tmp):
-            for base, ancre, taille in pages:
-                nom = base + suffixe + ".png"
-                profil = tmp / ("profil-" + nom)
+    for language, suffix in (("en", ""), ("fr", ".fr")):
+        with serveur_demo({"LUTIN_LANGUE": language}) as (port, tmp):
+            for base, anchor, size in pages:
+                name = base + suffix + ".png"
+                profile = tmp / ("profil-" + name)
                 subprocess.run(
                     [
                         chrome,
@@ -348,16 +359,16 @@ def principal(choix=None):
                         "--no-sandbox",
                         "--hide-scrollbars",
                         "--force-device-scale-factor=1",
-                        "--user-data-dir=" + str(profil),
-                        "--window-size=" + taille,
+                        "--user-data-dir=" + str(profile),
+                        "--window-size=" + size,
                         "--virtual-time-budget=8000",
-                        "--screenshot=" + str(ASSETS / nom),
-                        "http://127.0.0.1:%d/%s" % (port, ancre),
+                        "--screenshot=" + str(ASSETS / name),
+                        "http://127.0.0.1:%d/%s" % (port, anchor),
                     ],
                     capture_output=True,
                     timeout=120,
                 )
-                print("✔ assets/" + nom if (ASSETS / nom).is_file() else "✘ " + nom)
+                print("✔ assets/" + name if (ASSETS / name).is_file() else "✘ " + name)
 
 
 if __name__ == "__main__":

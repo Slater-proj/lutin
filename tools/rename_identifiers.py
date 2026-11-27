@@ -4,16 +4,18 @@
     python tools/rename_identifiers.py MODULE old=new [old=new ...]       dry run: what would change, and what must be looked at
     python tools/rename_identifiers.py MODULE old=new ... --apply         writes the files
 
-Why a tool and not a search-and-replace: `ruff` does not see module attributes (`cli.miseajour`) nor names written in strings, and a French word is
-often also a local variable or an English word. The tool reads the syntax tree and changes only:
+Why a tool and not a search-and-replace: `ruff` does not see module attributes (`cli.miseajour`) nor names written in
+strings, and a French word is often also a local variable or an English word. The tool reads the syntax tree and changes
+only:
 
-- the definitions and every use of the name inside the module itself (refused if the name is also an argument or a local of another function: nothing is changed);
-- `from .module import old` and the uses of that name in the importing file;
-- `alias.old` where `alias` is the module, however it was imported (`from . import module as _m`, `from lutin import module`);
-- `mock.patch.object(alias, "old")` and `mock.patch("lutin.module.old")`.
+- the definitions and every use of the name inside the module itself (refused if the name is also an argument or a local
+  of another function: nothing is changed); - `from .module import old` and the uses of that name in the importing file;
+  - `alias.old` where `alias` is the module, however it was imported (`from . import module as _m`, `from lutin import
+  module`); - `mock.patch.object(alias, "old")` and `mock.patch("lutin.module.old")`.
 
-What it does NOT change, and lists instead (`CHECK`): the same word written in other strings, in documentation, in JSON or in a stored file. Those are read by a person.
-After `--apply`, run `ruff` and the full suite: a green suite is the proof, not this tool.
+What it does NOT change, and lists instead (`CHECK`): the same word written in other strings, in documentation, in JSON
+or in a stored file. Those are read by a person. After `--apply`, run `ruff` and the full suite: a green suite is the
+proof, not this tool.
 """
 
 from __future__ import annotations
@@ -103,7 +105,10 @@ def name_position(edits, node, old):
 
 
 def collisions(tree, old_names):
-    """A name that is also an argument or is assigned in a function: renaming it everywhere would change another variable."""
+    """A name that is also an argument or is assigned in a function.
+
+    Renaming it everywhere would change another variable.
+    """
     problems = []
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
@@ -130,7 +135,10 @@ def collisions(tree, old_names):
 
 
 def chain_names(module, files):
-    """Every name the module is imported under in some file, and its own name: `cli.backup.export` is a use when `backup` is one of them."""
+    """Every name the module is imported under in some file, and its own name.
+
+    `cli.backup.export` is a use when `backup` is one of them.
+    """
     names = {module}
     for _path, _text, tree in files:
         aliases, _ = uses_of(module, tree, False)
@@ -174,7 +182,8 @@ def plan(module, mapping, sweep=False):
     files = [(path, *parse(path)) for path in python_files()]
     targets = [(module, dict(mapping))]
     chains = {module: chain_names(module, files)}
-    # A module that imports the name BY NAME and does not rename it re-exports it (`core` does for many modules): `core.old` is then a use of the name too.
+    # A module that imports the name BY NAME and does not rename it re-exports it (`core` does for many modules):
+    # `core.old` is then a use of the name too.
     for path, _text, tree in files:
         if path != own_path and path.parent == PACKAGE:
             _, imported = uses_of(module, tree, False)
@@ -199,8 +208,11 @@ def plan(module, mapping, sweep=False):
 
 
 def outside_none(edits, tree, mapping):
-    """Inside the module itself: its definitions and every use of the names. A method of the same name (`Engine.capacites` next to the function
-    `capacites`) is not the top-level name: it keeps its name, like the methods of the same name in the other classes."""
+    """Inside the module itself: its definitions and every use of the names.
+
+    A method of the same name (`Engine.capacites` next to the function `capacites`) is not the top-level name: it
+    keeps its name, like the methods of the same name in the other classes.
+    """
     top = set(map(id, tree.body))
     for node in ast.walk(tree):
         if (
@@ -223,7 +235,10 @@ def outside_none(edits, tree, mapping):
 
 
 def dynamic_import_of(node, target):
-    """`__import__("lutin.target", ...)` or `importlib.import_module("lutin.target")`: the module reached by its name written in a string."""
+    """True for `__import__("lutin.target", ...)` or `importlib.import_module("lutin.target")`.
+
+    Both reach the module by its name written in a string.
+    """
     if not (
         isinstance(node, ast.Call)
         and node.args
@@ -239,7 +254,8 @@ def dynamic_import_of(node, target):
 
 
 def outside_uses(edits, tree, target, mapping, aliases, imported, chain):
-    """In another file: `from .target import old`, `alias.old`, and the uses of a name imported without a new local name."""
+    """In another file: `from .target import old`, `alias.old`, and the uses of a name imported without a new
+    local name."""
     wanted = {
         local: mapping[orig] for local, orig in imported.items() if orig in mapping and local == orig
     }  # `import old as _x`: the uses keep `_x`
@@ -331,8 +347,11 @@ def outside_uses(edits, tree, target, mapping, aliases, imported, chain):
 
 
 def string_checks(path, tree, names):
-    """The strings (real ones, read from the syntax tree) that may name one of the identifiers: `.name`, `name(`, or the name given to getattr/setattr/hasattr.
-    A French sentence that contains the word is not a reference, a key of a stored file is not one, and a tool name seen by the models is not one (ADR 0007)."""
+    """The strings (real ones, read from the syntax tree) that may name one of the identifiers.
+
+    Those are `.name`, `name(`, or the name given to getattr/setattr/hasattr. A French sentence that contains the word
+    is not a reference, a key of a stored file is not one, and a tool name seen by the models is not one (ADR 0007).
+    """
     found, by_name = [], {}
     for name in names:
         by_name[name] = re.compile(r"\." + re.escape(name) + r"\b|\b" + re.escape(name) + r"\(")
