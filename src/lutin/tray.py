@@ -175,7 +175,7 @@ def log(dossiers, texte):
 
 
 def python_console():
-    """python.exe à côté de pythonw.exe : l'installation guidée a besoin d'une console."""
+    """python.exe next to pythonw.exe: the guided installation needs a console."""
     exe = Path(sys.executable)
     candidate = exe.with_name("python.exe")
     return str(candidate) if candidate.is_file() else str(exe)
@@ -257,7 +257,7 @@ class Server:
         return code
 
     def tuer(self):
-        """Arrête le serveur (le lanceur de venv arrête aussi le vrai Python qu'il a démarré)."""
+        """Stop the server (the venv launcher also stops the real Python it started)."""
         if self.enfant and self.enfant.poll() is None:
             self.enfant.terminate()
 
