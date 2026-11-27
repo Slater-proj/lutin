@@ -1,5 +1,6 @@
-"""« Recommended for this machine » (managed_models.recommended): the models that run well here, each with the quantisation to take. Hermetic: the catalogue, the quantisations, the disk
-and the judgement of the machine are replaced; nothing is read from Hugging Face."""
+"""Recommended for this machine (managed_models.recommended): the models that run well here, each with the quantisation to take.
+Hermetic: the catalogue, the quantisations, the disk and the judgement of the machine are replaced; nothing is read from
+Hugging Face."""
 
 import unittest
 from unittest import mock
@@ -10,7 +11,7 @@ from lutin import managed_models as MM  # noqa: E402
 
 
 def judge(gb, kv=None):
-    """A card of 24 GB: up to 8 GB ideal, up to 18 good, up to 22 borderline, above too big."""
+    """A card of 24 GB: up to 8 GB ideal, up to 18 good, up to 22 borderline, above that too big."""
     level = "ideal" if gb <= 8 else "bien" if gb <= 18 else "limite" if gb <= 22 else "trop_gros"
     return {"niveau": level, "texte": "x"}
 
@@ -151,9 +152,10 @@ class Recommended(unittest.TestCase):
             )
 
 
-class CarteSeule(unittest.TestCase):
-    """ExLlamaV3 never spills into the computer's memory and reserves the cache of the conversation window at once (maintainer, 2026-11-21, RTX 4090 24 GB:
-    a 40B at 22,8 GB judged « Juste » failed with « Insufficient VRAM in split for model and cache »)."""
+class SingleCard(unittest.TestCase):
+    """ExLlamaV3 never spills into the computer's memory and reserves the cache of the conversation window at once
+    (maintainer, 2026-11-21, RTX 4090 24 GB: a 40B at 22.8 GB, judged "Juste" (borderline), failed with
+    "Insufficient VRAM in split for model and cache")."""
 
     def profile(self, vram=24.0):
         from lutin import hardware
@@ -191,8 +193,9 @@ class CarteSeule(unittest.TestCase):
             )
 
     def test_the_cache_of_the_model_itself_is_counted_when_its_config_says_it(self):
-        """Maintainer (2026-11-21): « Juste » was too kind to a 27-32B on ExLlamaV3. Every model was counted 120 MB per 1,000 tokens; a 32B with 64 layers,
-        8 KV heads of 128 asks 262 (lutin.kv_cache): with 36,864 tokens of window, 4.7 GB of cache instead of 2.2."""
+        """Maintainer (2026-11-21): "Juste" (borderline) was too kind to a 27-32B on ExLlamaV3. Every model was counted 120 MB
+        per 1,000 tokens; a 32B with 64 layers and 8 KV heads of 128 asks 262 (lutin.kv_cache): with 36,864 tokens of window,
+        4.7 GB of cache instead of 2.2."""
         from lutin import model_fit
 
         guessed = model_fit.judge_card_only(17.0, self.profile(), 36864)
