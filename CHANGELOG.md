@@ -2,6 +2,24 @@
 
 The following versions are published automatically (generated notes on the Releases page); this file keeps the first versions and the main changes. / Les versions suivantes sont publiées automatiquement (notes générées sur la page des Releases) ; ce fichier garde les premières versions et les changements principaux.
 
+## 1.1.0: a cleaner code base, no change of behaviour
+
+Nothing the user sees, stores or calls changes in this version: the same routes (the inventory and the contract test are unchanged), the same
+stored data, the same texts. The work is on the code, so that it is easier to read, review and extend. Details and opinions:
+[docs/modernization/REVIEW_1_1.md](docs/modernization/REVIEW_1_1.md).
+
+- **Code in English**: comments, docstrings and private names of every module, package and test are in English; the few French names that remain
+  are public parameters and engine-protocol methods that other modules or the model call by keyword (listed in the review, to be renamed together
+  in a later version). The texts shown to the user stay French, translated through `i18n`.
+- **Large modules cut by responsibility**: `agent`, `api_v1`, `tools`, `cli`, `machines`, `llamacpp_engine` and `addons_comfyui` are packages whose
+  files hold one job each; `core` is lighter (start-up and helper code moved to their own modules, same names re-exported); the chat screen of the
+  interface (1,800 lines) is a thin screen plus components and modules under `frontend/src/`.
+- **A coding style** ([docs/CODING_STYLE.md](docs/CODING_STYLE.md)) and a stricter CI lint: the debt list of the linter is empty; `ruff format` lays
+  the code out.
+- **Tests and tools in English**: the test files and the developer scripts have English names; the runner is `tests/run_tests.py`.
+- **Small fixes found on the way**: dead code removed; `raise ... from` on re-raised errors; a few documented gaps are listed in the review rather
+  than fixed here (they would change behaviour).
+
 ## Toward 1.0: the new interface, a versioned API, several computers as one assistant
 
 Not released yet: this is the work of the `modernization` branch since the entry below. Plan and state: [docs/modernization/PLAN.md](docs/modernization/PLAN.md).
