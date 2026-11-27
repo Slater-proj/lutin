@@ -1,14 +1,20 @@
-"""La fiche de suivi : la mémoire d'une conversation très longue, tenue dans un fichier plutôt que résumée par le modèle.
+"""The progress sheet: the memory of a very long conversation, kept in a file rather than summarised by the model.
 
-Le problème d'un modèle local sur une longue conversation : la fenêtre de contexte est petite, le début est oublié (ou résumé, avec des pertes), et au « oui, on passe à l'action » le modèle ne sait plus
-où il en est et replanifie. Ici, l'essentiel tient dans une fiche courte, tenue à jour, relue à chaque réponse :
-objectif, décisions, plan, étape en cours, ce qui est fait, questions ouvertes, fichiers touchés, dernières demandes.
+The problem with a local model on a long conversation: the context window is small, the beginning is forgotten (or
+summarised, with losses), and when the user says "yes, let's act" the model no longer knows where it is and plans again.
+Here the essentials fit in a short sheet, kept up to date and read again at every answer: objective, decisions, plan,
+current step, what is done, open questions, files touched, latest requests.
 
-Règles de solidité :
-- une fiche par conversation, dans donnees/suivis/<identifiant>.md ; elle disparaît avec la conversation, et les fiches orphelines sont nettoyées ;
-- elle est BORNÉE (nombre de lignes par section, longueur des lignes, part de la fenêtre de contexte) : elle ne peut pas grossir sans fin ni ralentir chaque réponse ; la part prise est mesurée et affichée ;
-- le modèle peut la mettre à jour (outil « suivi »), mais elle se remplit aussi toute seule (dernières demandes, fichiers touchés) : un petit modèle qui oublie l'outil ne la laisse pas vide ;
-- elle est ajoutée AVANT la dernière question et non dans le message système : le début de la conversation reste identique d'une réponse à l'autre, donc Ollama le garde en cache et la relit plus vite."""
+Rules that keep it solid:
+- one sheet per conversation, in donnees/suivis/<identifier>.md. It disappears with the conversation, and orphan sheets
+  are cleaned up;
+- it is BOUNDED (number of lines per section, length of lines, share of the context window): it cannot grow without end
+  nor slow down every answer. The share it takes is measured and shown;
+- the model can update it (the "suivi" tool), but it also fills itself (latest requests, files touched): a small model
+  that forgets the tool does not leave it empty;
+- it is added BEFORE the last question and not in the system message: the beginning of the conversation stays identical
+  from one answer to the next, so Ollama keeps it in cache and reads it faster.
+"""
 
 import re
 import unicodedata
@@ -39,7 +45,9 @@ MAX_LINES = {
     "demandes": 6,
 }
 MAX_LINE = 240
-KEPT_FIRST_DECISIONS = 5  # au-delà du plafond, les 5 premières décisions restent, avec les plus récentes
+# past the ceiling, the first 5 decisions are kept, with the most recent ones
+KEPT_FIRST_DECISIONS = 5
+# order in which the sections are given to the model: the essentials first, so that a cut only removes the end
 RENDER_ORDER = (
     "objectif",
     "etape",
@@ -49,9 +57,9 @@ RENDER_ORDER = (
     "fait",
     "fichiers",
     "demandes",
-)  # pour le modèle : l'essentiel d'abord, une coupe n'enlève que la fin
-MAX_SHARE = 0.10  # part de la fenêtre de contexte que la fiche peut prendre (au-delà, elle est raccourcie)
-SHARE_WARNING = 0.07  # au-delà, la page avertit
+)
+MAX_SHARE = 0.10  # share of the context window the sheet may take (beyond it, the sheet is shortened)
+SHARE_WARNING = 0.07  # beyond this share, the page warns
 CHARS_PER_TOKEN = 3
 RE_ID = re.compile(r"^[A-Za-z0-9_-]{4,64}$")
 CONFIRMATION_WORDS = {
@@ -109,26 +117,36 @@ CONFIRMATION_WORDS = {
     "sur",
     "carrement",
 }
+# read cache: sheet file path -> (modification time, sections), so that an unchanged sheet is not parsed again
 _cache = {}
 
 
 def folder():
+    """The folder holding the sheets, one <identifier>.md file per conversation."""
     return _m.DATA / "suivis"
 
 
 def path(ident):
+    """The sheet file of a conversation. Raises ValueError for an identifier that is not well formed."""
     if not RE_ID.match(str(ident or "")):
         raise ValueError(_t("Conversation inconnue."))
     return folder() / (str(ident) + ".md")
 
 
-def clean_line(texte):
-    return " ".join(str(texte or "").replace("#", "").split())[:MAX_LINE]
+def clean_line(text):
+    """Return one line of the sheet: no "#", single spaces, at most MAX_LINE characters."""
+    return " ".join(str(text or "").replace("#", "").split())[:MAX_LINE]
 
 
-def normalize_section(nom):
-    base = unicodedata.normalize("NFKD", str(nom or "").lower()).encode("ascii", "ignore").decode()
+def normalize_section(name):
+    """Return the key of a section from the name the user or the model gave (accents, case and common synonyms
+    accepted).
+
+    Raises ToolError for an unknown section.
+    """
+    base = unicodedata.normalize("NFKD", str(name or "").lower()).encode("ascii", "ignore").decode()
     base = re.sub(r"[^a-z]", "", base)
+    # the aliases are matched without accents, spaces or punctuation
     alias = {
         "objectif": "objectif",
         "but": "objectif",
@@ -154,64 +172,69 @@ def normalize_section(nom):
         "demandes": "demandes",
         "dernieresdemandes": "demandes",
     }
-    cle = alias.get(base)
-    if not cle:
-        raise _m.ToolError(_t("Section inconnue : « {} ». Sections : {}.").format(nom, ", ".join(KEYS)))
-    return cle
+    key = alias.get(base)
+    if not key:
+        raise _m.ToolError(_t("Section inconnue : « {} ». Sections : {}.").format(name, ", ".join(KEYS)))
+    return key
 
 
 def empty():
+    """Return a sheet with every section empty."""
     return {c: [] for c in KEYS}
 
 
 def clamp(sections):
-    """La fiche remise dans ses limites : lignes courtes, pas de doublon, nombre de lignes par section (on garde les plus récentes)."""
-    sortie = empty()
-    for cle in KEYS:
-        vues, lignes = set(), []
-        for brut in sections.get(cle, []):
-            ligne = clean_line(brut)
-            if ligne and ligne.lower() not in vues:
-                vues.add(ligne.lower())
-                lignes.append(ligne)
-        if cle == "decisions" and len(lignes) > MAX_LINES[cle]:
-            lignes = (
-                lignes[:KEPT_FIRST_DECISIONS] + lignes[len(lignes) - (MAX_LINES[cle] - KEPT_FIRST_DECISIONS) :]
-            )  # les premières décisions fondent le projet : gardées
-        sortie[cle] = lignes[-MAX_LINES[cle] :]
-    return sortie
+    """Put the sheet within its limits: short lines, no duplicate, a maximum number of lines per section (the most
+    recent are kept).
+    """
+    out = empty()
+    for key in KEYS:
+        seen, lines = set(), []
+        for raw in sections.get(key, []):
+            line = clean_line(raw)
+            if line and line.lower() not in seen:
+                seen.add(line.lower())
+                lines.append(line)
+        if key == "decisions" and len(lines) > MAX_LINES[key]:
+            # the first decisions found the project: they are kept
+            lines = lines[:KEPT_FIRST_DECISIONS] + lines[len(lines) - (MAX_LINES[key] - KEPT_FIRST_DECISIONS) :]
+        out[key] = lines[-MAX_LINES[key] :]
+    return out
 
 
 def serialize(ident, sections):
-    morceaux = ["# " + _t("Fiche de suivi"), f"<!-- lutin-suivi conversation={ident} -->", ""]
-    for cle, titre in SECTIONS:
-        if sections.get(cle):
-            morceaux.append("## " + titre)
-            morceaux += ["- " + ligne for ligne in sections[cle]]
-            morceaux.append("")
-    return "\n".join(morceaux)
+    """Return the Markdown text of a sheet, with a comment that names the conversation."""
+    parts = ["# " + _t("Fiche de suivi"), f"<!-- lutin-suivi conversation={ident} -->", ""]
+    for key, title in SECTIONS:
+        if sections.get(key):
+            parts.append("## " + title)
+            parts += ["- " + line for line in sections[key]]
+            parts.append("")
+    return "\n".join(parts)
 
 
-def parse(texte):
-    sections, courante = empty(), None
-    par_titre = {t.lower(): c for c, t in SECTIONS}
-    for brut in (texte or "").splitlines():
-        if brut.startswith("## "):
-            courante = par_titre.get(brut[3:].strip().lower())
-        elif courante and brut.startswith("- "):
-            sections[courante].append(brut[2:])
+def parse(text):
+    """Read the Markdown text of a sheet back into sections (unknown headings are ignored)."""
+    sections, current = empty(), None
+    by_title = {t.lower(): c for c, t in SECTIONS}
+    for raw in (text or "").splitlines():
+        if raw.startswith("## "):
+            current = by_title.get(raw[3:].strip().lower())
+        elif current and raw.startswith("- "):
+            sections[current].append(raw[2:])
     return clamp(sections)
 
 
 def read(ident):
+    """Return the sections of a conversation's sheet, read from the file, or empty ones when there is no file."""
     f = path(ident)
     try:
         mtime = f.stat().st_mtime_ns
     except OSError:
         return empty()
-    en_cache = _cache.get(str(f))
-    if en_cache and en_cache[0] == mtime:
-        return en_cache[1]
+    cached = _cache.get(str(f))
+    if cached and cached[0] == mtime:
+        return cached[1]
     try:
         sections = parse(f.read_text(encoding="utf-8"))
     except OSError:
@@ -221,6 +244,7 @@ def read(ident):
 
 
 def write(ident, sections):
+    """Store a conversation's sheet. An empty sheet deletes the file. Return the sections as stored."""
     f = path(ident)
     sections = clamp(sections)
     if not any(sections.values()):
@@ -233,80 +257,91 @@ def write(ident, sections):
 
 
 def delete(ident):
-    """Supprime la fiche (appelé quand la conversation est supprimée). Renvoie True si elle existait."""
+    """Delete the sheet (called when the conversation is deleted). Return True if it existed."""
     try:
         f = path(ident)
     except ValueError:
         return False
     _cache.pop(str(f), None)
-    existait = f.is_file()
+    existed = f.is_file()
     f.unlink(missing_ok=True)
-    return existait
+    return existed
 
 
-def clean_orphans(ids_existants):
-    """Supprime les fiches dont la conversation n'existe plus. Renvoie le nombre supprimé."""
-    n = 0
+def clean_orphans(existing_ids):
+    """Delete the sheets whose conversation no longer exists. Return the number deleted."""
+    count = 0
     try:
         for f in folder().glob("*.md"):
-            if f.stem not in ids_existants:
+            if f.stem not in existing_ids:
                 f.unlink(missing_ok=True)
                 _cache.pop(str(f), None)
-                n += 1
+                count += 1
     except OSError:
         pass
-    return n
+    return count
 
 
-def modify(ident, section, texte, mode=""):
-    """Met la fiche à jour. mode : « remplacer » (objectif, plan, étape par défaut), « ajouter » (les autres), « retirer » (enlève les lignes qui contiennent le texte). Renvoie un compte rendu court."""
-    cle = normalize_section(section)
+def modify(ident, section, text, mode=""):
+    """Update the sheet. Return a short report.
+
+    mode: "remplacer" (replace: the default for objective, plan and current step), "ajouter" (add: the default for the
+    others), "retirer" (remove the lines that contain the text).
+    """
+    key = normalize_section(section)
     sections = read(ident)
-    nouvelles = [clean_line(x) for x in re.split(r"\n+", str(texte or "")) if clean_line(x)]
-    mode = (mode or ("remplacer" if cle in ("objectif", "plan", "etape") else "ajouter")).lower()
+    new = [clean_line(x) for x in re.split(r"\n+", str(text or "")) if clean_line(x)]
+    mode = (mode or ("remplacer" if key in ("objectif", "plan", "etape") else "ajouter")).lower()
     if mode not in ("remplacer", "ajouter", "retirer"):
         raise _m.ToolError(_t("Mode inconnu : « {} » (remplacer, ajouter ou retirer).").format(mode))
     if mode == "retirer":
-        cherche = clean_line(texte).lower()
-        if not cherche:
+        search = clean_line(text).lower()
+        if not search:
             raise _m.ToolError(_t("Dis quelle ligne retirer."))
-        avant = len(sections[cle])
-        sections[cle] = [ligne for ligne in sections[cle] if cherche not in ligne.lower()]
-        retirees = avant - len(sections[cle])
+        before = len(sections[key])
+        sections[key] = [line for line in sections[key] if search not in line.lower()]
+        removed = before - len(sections[key])
         write(ident, sections)
-        return _t("{} ligne(s) retirée(s) de « {} ».").format(retirees, TITLES[cle])
-    if not nouvelles:
+        return _t("{} ligne(s) retirée(s) de « {} ».").format(removed, TITLES[key])
+    if not new:
         raise _m.ToolError(_t("Texte vide."))
-    sections[cle] = nouvelles if mode == "remplacer" else sections[cle] + nouvelles
+    sections[key] = new if mode == "remplacer" else sections[key] + new
     write(ident, sections)
-    return _t("Fiche de suivi mise à jour : « {} ».").format(TITLES[cle])
+    return _t("Fiche de suivi mise à jour : « {} ».").format(TITLES[key])
 
 
-def after_turn(ident, demande, reponse, fichiers=()):
-    """Mise à jour automatique à la fin d'une réponse, sans appel au modèle : la demande (et un début de réponse) rejoint « Dernières demandes », les fichiers touchés rejoignent « Fichiers touchés »."""
+def after_turn(ident, request, answer, files=()):
+    """Update the sheet automatically at the end of an answer, without calling the model.
+
+    The request (and the start of the answer) joins "Dernières demandes", the files touched join "Fichiers touchés".
+    """
     sections = read(ident)
-    d, r = clean_line(demande)[:110], clean_line(reponse)[:110]
-    if d:
-        sections["demandes"].append(d + (" → " + r if r else ""))
-    sections["fichiers"] += [str(f) for f in fichiers]
+    demand, reply = clean_line(request)[:110], clean_line(answer)[:110]
+    if demand:
+        sections["demandes"].append(demand + (" → " + reply if reply else ""))
+    sections["fichiers"] += [str(f) for f in files]
     write(ident, sections)
 
 
 def render(sections, budget):
-    """Le texte de la fiche pour le modèle, dans la limite demandée. L'objectif et l'étape en cours viennent d'abord ; si c'est trop long, on retire les
-    plus anciennes demandes, puis les fichiers, les plus anciennes lignes de « fait », la fin du plan (les étapes lointaines), les décisions du milieu
-    (la première et les plus récentes restent), le reste de « fait », enfin les questions ouvertes. Une coupe nette, en dernier recours, n'enlève que la
-    fin."""
+    """Return the sheet text for the model, within the budget given.
+
+    The objective and the current step come first. When it is too long, the oldest requests go first, then the files,
+    the oldest "fait" lines, the end of the plan (the distant steps), the middle decisions (the first and the most
+    recent stay), the rest of "fait", and finally the open questions. A plain cut, as a last resort, removes only the
+    end.
+    """
     sections = {c: list(v) for c, v in sections.items()}
 
-    def texte():
-        morceaux = []
-        for cle in RENDER_ORDER:
-            if sections.get(cle):
-                morceaux.append(f"{TITLES[cle]} :\n" + "\n".join("- " + ligne for ligne in sections[cle]))
-        return "\n".join(morceaux)
+    def text():
+        parts = [
+            f"{TITLES[key]} :\n" + "\n".join("- " + line for line in sections[key])
+            for key in RENDER_ORDER
+            if sections.get(key)
+        ]
+        return "\n".join(parts)
 
-    for cle, garder in (
+    for key, keep in (
         ("demandes", 0),
         ("fichiers", 0),
         ("fait", 2),
@@ -315,18 +350,21 @@ def render(sections, budget):
         ("fait", 0),
         ("ouvert", 1),
     ):
-        while len(texte()) > budget and len(sections.get(cle) or []) > garder:
-            if cle == "plan":
-                sections[cle].pop()  # la fin du plan : les étapes les plus lointaines
-            elif cle == "decisions":
-                sections[cle].pop(1)  # celles du milieu : la première et les plus récentes restent
+        while len(text()) > budget and len(sections.get(key) or []) > keep:
+            if key == "plan":
+                sections[key].pop()  # the end of the plan: the most distant steps
+            elif key == "decisions":
+                sections[key].pop(1)  # a middle decision: the first and the most recent stay
             else:
-                sections[cle].pop(0)
-    return texte()[:budget]
+                sections[key].pop(0)
+    return text()[:budget]
 
 
 def max_share():
-    """La part de la fenêtre de contexte que la fiche peut prendre : le réglage « fiche_part » (5 à 25 %, 10 par défaut)."""
+    """Return the share of the context window the sheet may take.
+
+    It is the "fiche_part" setting: 5 to 25 %, 10 by default.
+    """
     try:
         return max(5, min(25, int(_m.settings().get("fiche_part", 10)))) / 100
     except (TypeError, ValueError):
@@ -334,13 +372,14 @@ def max_share():
 
 
 def character_budget(num_ctx):
+    """How many characters of sheet fit in a request, from the context window size."""
     return int(num_ctx * max_share() * CHARS_PER_TOKEN)
 
 
 def text_for_model(ident, num_ctx):
-    """Le bloc à donner au modèle ('' si la fiche est vide)."""
-    t = render(read(ident), character_budget(num_ctx))
-    if not t:
+    """Return the block to give the model ('' when the sheet is empty)."""
+    text = render(read(ident), character_budget(num_ctx))
+    if not text:
         return ""
     return (
         "[Fiche de suivi] "
@@ -348,41 +387,49 @@ def text_for_model(ident, num_ctx):
             "Tenue à jour pour cette conversation : fie-toi à elle pour savoir où on en est. Elle fait foi sur l'objectif, les décisions et l'étape en cours."
         )
         + "\n"
-        + t
+        + text
     )
 
 
 def measure(ident, num_ctx):
-    """{lignes, jetons, part, niveau, avertissement} : ce que la fiche coûte à chaque réponse. niveau : ok, attention (elle prend beaucoup de place), vide."""
+    """Return {lignes, jetons, part, niveau, avertissement}: what the sheet costs at each answer.
+
+    niveau is "ok", "attention" (the sheet takes much room) or "vide" (empty).
+    """
     sections = read(ident)
-    lignes = sum(len(v) for v in sections.values())
-    if not lignes:
+    count = sum(len(v) for v in sections.values())
+    if not count:
         return {"lignes": 0, "jetons": 0, "part": 0.0, "niveau": "vide", "avertissement": ""}
-    jetons = len(render(sections, 10**9)) // CHARS_PER_TOKEN
-    part = round(jetons / max(1, num_ctx), 3)
-    plafond = max_share()
-    niveau = (
-        "attention" if part >= plafond * SHARE_WARNING / MAX_SHARE else "ok"
-    )  # l'avertissement vient aux sept dixièmes du plafond
-    avert = (
+    tokens = len(render(sections, 10**9)) // CHARS_PER_TOKEN
+    part = round(tokens / max(1, num_ctx), 3)
+    ceiling = max_share()
+    # the warning comes at seven tenths of the ceiling
+    level = "attention" if part >= ceiling * SHARE_WARNING / MAX_SHARE else "ok"
+    warning = (
         _t(
             "La fiche prend {} % de la fenêtre de contexte : elle ralentit chaque réponse et laisse moins de place à la conversation. Elle est raccourcie automatiquement au-delà de {} %."
-        ).format(round(part * 100), round(plafond * 100))
-        if niveau == "attention"
+        ).format(round(part * 100), round(ceiling * 100))
+        if level == "attention"
         else ""
     )
-    return {"lignes": lignes, "jetons": jetons, "part": part, "niveau": niveau, "avertissement": avert}
+    return {"lignes": count, "jetons": tokens, "part": part, "niveau": level, "avertissement": warning}
 
 
-def is_confirmation(texte):
-    """Vrai si le message est une simple validation (« oui », « ok vas-y », « on passe à l'action »…) : au plus 8 mots, tous des mots de validation."""
-    base = unicodedata.normalize("NFKD", str(texte or "").lower()).encode("ascii", "ignore").decode()
-    mots = re.findall(r"[a-z]+", base.replace("'", "").replace("’", ""))
-    return 0 < len(mots) <= 8 and all(m in CONFIRMATION_WORDS for m in mots)
+def is_confirmation(text):
+    """True when the message is a plain confirmation ("oui", "ok vas-y", "on passe à l'action"...).
+
+    That means at most 8 words, all of them confirmation words.
+    """
+    base = unicodedata.normalize("NFKD", str(text or "").lower()).encode("ascii", "ignore").decode()
+    words = re.findall(r"[a-z]+", base.replace("'", "").replace("’", ""))
+    return 0 < len(words) <= 8 and all(m in CONFIRMATION_WORDS for m in words)
 
 
-# A question about the state of the work (ADR 0019, decision 6): the sheet answers it, the keyword recall would only bring back passages that
-# share a word with « où » or « reste ». Short messages only: « corrige l'état du bouton » is a request, not a question about the work.
+# A question about the state of the work (ADR 0019, decision 6): the sheet answers it. The keyword recall would only
+# bring back
+# passages that share a word with « où » or « reste ». Short messages only: « corrige l'état du bouton » is a request,
+# not a question
+# about the work.
 RE_STATE_QUESTION = re.compile(
     r"\bou en (est|sont|sommes|etait|etions)\b|\bon en est ou\b|\bou on en est\b|\bfai(s|re|t) (le|un) point\b|\bpoint (sur|d etape)\b"
     r"|\b(etat|point) (d avancement|du travail|du projet|des travaux)\b|\brecap\w*|\bresume (moi )?(ce qu|ou)\b|\b(que|qu est ce qui) reste\b"
@@ -391,28 +438,33 @@ RE_STATE_QUESTION = re.compile(
 STATE_QUESTION_MAX_WORDS = 14
 
 
-def is_state_question(texte):
-    """True for a short question about where the work stands (« où en est-on ? », « fais le point », « qu'est-ce qui reste ? »)."""
-    base = unicodedata.normalize("NFKD", str(texte or "").lower()).encode("ascii", "ignore").decode()
+def is_state_question(text):
+    """True for a short question about where the work stands ("où en est-on ?", "fais le point", "qu'est-ce qui reste
+    ?")."""
+    base = unicodedata.normalize("NFKD", str(text or "").lower()).encode("ascii", "ignore").decode()
     base = " ".join(re.findall(r"[a-z]+", base.replace("'", " ").replace("’", " ")))
     return 0 < len(base.split()) <= STATE_QUESTION_MAX_WORDS and bool(RE_STATE_QUESTION.search(base))
 
 
-def execution_directive(conv, texte, ident):
-    """Quand l'utilisateur valide (« oui ») et qu'il y a une étape ou une tâche à faire : une consigne qui ordonne d'EXÉCUTER, pas de replanifier ni de redemander. '' sinon."""
-    if not is_confirmation(texte):
+def execution_directive(conv, text, ident):
+    """Return the instruction to EXECUTE when the user confirms ("oui") and there is a step or a task to do, or ''
+    otherwise.
+
+    The instruction orders the model to act: it must neither plan again nor ask again.
+    """
+    if not is_confirmation(text):
         return ""
-    a_faire = [t for t in (conv.get("taches") or []) if t.get("etat") != "fait"]
-    cible = ""
-    if a_faire:
-        cible = next((t["texte"] for t in a_faire if t.get("etat") == "en_cours"), a_faire[0]["texte"])
+    todo = [t for t in (conv.get("taches") or []) if t.get("etat") != "fait"]
+    target = ""
+    if todo:
+        target = next((t["texte"] for t in todo if t.get("etat") == "en_cours"), todo[0]["texte"])
     else:
         try:
-            etape = read(ident)["etape"]
+            step = read(ident)["etape"]
         except ValueError:
-            etape = []
-        cible = etape[0] if etape else ""
-    derniere = next(
+            step = []
+        target = step[0] if step else ""
+    last = next(
         (
             str(m.get("content") or "")
             for m in reversed(conv.get("messages") or [])
@@ -420,15 +472,14 @@ def execution_directive(conv, texte, ident):
         ),
         "",
     )
-    propose = (
-        "?" in derniere[-300:]
-    )  # ton dernier message se terminait par une proposition ou une question : c'est elle que « oui » valide
-    if not cible and not propose:
+    # the last message ended with a proposal or a question: that is what "oui" confirms
+    proposal = "?" in last[-300:]
+    if not target and not proposal:
         return ""
-    if not cible:
+    if not target:
         return _t(
             "L'utilisateur vient de VALIDER. Exécute maintenant, avec tes outils, ce que tu viens de lui proposer dans ton dernier message. Ne refais pas le plan, ne redemande pas de confirmation ; fais l'action, dis ce qui est fait."
         )
     return _t(
         "L'utilisateur vient de VALIDER. Exécute maintenant, avec tes outils, ce que tu viens de lui proposer dans ton dernier message. Étape en cours de la fiche, pour mémoire (elle peut être déjà faite : dans ce cas ne le répète pas, vérifie en une action puis passe à la suite) : « {} ». Ne refais pas le plan, ne redemande pas de confirmation ; fais l'action, dis ce qui est fait."
-    ).format(cible)
+    ).format(target)

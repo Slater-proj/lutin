@@ -1,35 +1,42 @@
-"""Le catalogue des connecteurs MCP : des serveurs connus, à brancher en un clic.
+"""The catalogue of MCP connectors: known servers, to connect in one click.
 
-Le catalogue (data/mcp_catalogue.json) est livré avec Lutin ; il ne change pas tout seul. Chaque entrée dit quel programme lancer, À QUELLE VERSION EXACTE (npx et uvx ne lancent jamais « la dernière »
-au hasard : une version publiée qui se corrompt ne se retrouve pas chez toi), et ce qu'il faut saisir (un dossier, un fichier, une adresse, un jeton).
+The catalogue (data/mcp_catalogue.json) ships with Lutin; it does not change by itself. Each entry says which program to
+run, at which EXACT VERSION (npx and uvx never run "the latest" at random: a published version that gets corrupted is
+not found again on your machine), and what must be entered (a folder, a file, an address, a token).
 
-Règles de solidité :
-- on vérifie d'abord que le programme qui lance le serveur existe (Node.js pour npx, uv pour uvx) et on dit sinon comment l'installer ;
-- chaque valeur saisie est contrôlée (un dossier ou un fichier qui existe, une adresse http, jamais une valeur qui commence par « - » : elle serait prise pour une option) ;
-- le connecteur est ESSAYÉ tout de suite : s'il ne répond pas, il est retiré et la raison est donnée, au lieu de laisser un connecteur cassé ;
-- seuls les outils que le serveur déclare en lecture seule sont autorisés d'emblée ; les autres restent à cocher par l'utilisateur, et le connecteur reste en lecture seule tant qu'il ne le décide pas."""
+Rules that keep it solid:
+- first check that the program that runs the server exists (Node.js for npx, uv for uvx), and otherwise say how to
+  install it;
+- every entered value is checked (a folder or a file that exists, an http address, never a value starting with "-": it
+  would be taken for an option);
+- the connector is TRIED at once: if it does not answer, it is removed and the reason is given, instead of leaving a
+  broken connector behind;
+- only the tools that the server declares as read-only are allowed from the start; the others stay to be ticked by the
+  user, and the connector stays read-only until the user decides otherwise.
+"""
 
 import json
 import re
 import shutil
 from pathlib import Path
 
-from . import i18n as _i18n
-from . import mcp as _mcp
+from . import i18n
+from . import mcp
 from . import external_programs
 from .i18n import t as _t
 
 FILE = Path(__file__).parent / "data" / "mcp_catalogue.json"
+# program that runs the server -> (tool to install, displayed name); see external_programs
 PREREQUISITES = {
     "npx": ("node", "Node.js"),
     "uvx": ("uv", "uv"),
-}  # programme qui lance le serveur -> (outil à installer, nom affiché) ; voir outils_externes
+}
 RE_ADDRESS = re.compile(r"^https?://[^\s]{3,500}$", re.I)
 MAX_FOLDERS = 10
 
 
 def load():
-    """Les entrées du catalogue (liste de dictionnaires), ou [] si le fichier est illisible."""
+    """Return the entries of the catalogue (a list of dicts), or [] when the file cannot be read."""
     try:
         return json.loads(FILE.read_text(encoding="utf-8")).get("serveurs", [])
     except (OSError, ValueError):
@@ -37,40 +44,46 @@ def load():
 
 
 def entry(ident):
+    """Return the catalogue entry with this identifier. Raise ValueError when there is none."""
     for e in load():
         if e["id"] == ident:
             return e
     raise ValueError(_t("Connecteur du catalogue introuvable."))
 
 
-def _text(valeur):
-    """Un texte {fr, en} dans la langue affichée."""
-    if isinstance(valeur, dict):
-        return valeur.get(_i18n.language()) or valeur.get("fr") or ""
-    return str(valeur or "")
+def _text(value):
+    """Return a {fr, en} text in the language being displayed."""
+    if isinstance(value, dict):
+        return value.get(i18n.language()) or value.get("fr") or ""
+    return str(value or "")
 
 
-def program(execution, chercher=shutil.which):
-    """Le chemin complet du programme qui lance le serveur (npx, ou uv pour « uv tool run »), ou '' s'il est absent : celui que Lutin a installé d'abord, sinon celui de la machine.
-    Le chemin complet évite que Windows ne trouve pas « npx.cmd »."""
+def program(execution, lookup=shutil.which):
+    """Return the full path of the program that runs the server (npx, or uv for "uv tool run"), or '' when it is
+    missing.
+
+    The program Lutin installed first is preferred, then the one of the machine. The full path avoids Windows failing to
+    find "npx.cmd".
+    """
     if execution == "npx":
-        return external_programs.path_of("npx", chercher=chercher)
+        return external_programs.path_of("npx", chercher=lookup)
     if execution == "uvx":
-        return external_programs.path_of("uv", chercher=chercher)
+        return external_programs.path_of("uv", chercher=lookup)
     return ""
 
 
-def entries(chercher=shutil.which):
-    """Ce que la page affiche : le catalogue dans la langue courante, avec ce qui manque (programme absent) et ce qui est déjà branché."""
-    installes = {s.get("catalogue") for s in _mcp.read()["serveurs"].values() if s.get("catalogue")}
-    sortie = []
+def entries(lookup=shutil.which):
+    """What the page shows: the catalogue in the current language, with what is missing (program absent) and what is
+    connected."""
+    installed = {s.get("catalogue") for s in mcp.read()["serveurs"].values() if s.get("catalogue")}
+    out = []
     for e in load():
-        manque = ""
-        if e["execution"] in PREREQUISITES and not program(e["execution"], chercher):
-            manque = _t("Lutin installera d'abord {} (un téléchargement d'environ 30 Mo, retirable ensuite).").format(
+        missing = ""
+        if e["execution"] in PREREQUISITES and not program(e["execution"], lookup):
+            missing = _t("Lutin installera d'abord {} (un téléchargement d'environ 30 Mo, retirable ensuite).").format(
                 PREREQUISITES[e["execution"]][1]
             )
-        sortie.append(
+        out.append(
             {
                 "id": e["id"],
                 "nom": _text(e["nom"]),
@@ -78,9 +91,9 @@ def entries(chercher=shutil.which):
                 "categorie": e.get("categorie", ""),
                 "execution": e["execution"],
                 "version": e.get("version", ""),
-                "installe": e["id"] in installes,
-                "manque": manque,
-                "outil": PREREQUISITES.get(e["execution"], ("", ""))[0] if manque else "",
+                "installe": e["id"] in installed,
+                "manque": missing,
+                "outil": PREREQUISITES.get(e["execution"], ("", ""))[0] if missing else "",
                 "champs": [
                     {
                         "cle": c["cle"],
@@ -94,98 +107,101 @@ def entries(chercher=shutil.which):
                 ],
             }
         )
-    return sortie
+    return out
 
 
-def _validate(champ, brut):
-    """La valeur contrôlée d'un champ (liste de textes pour un champ « multiple »)."""
-    valeurs = brut if isinstance(brut, list) else str(brut or "").splitlines()
-    valeurs = [str(v).strip() for v in valeurs if str(v).strip()]
-    if not valeurs:
-        if champ.get("obligatoire"):
-            raise ValueError(_t("« {} » est obligatoire.").format(_text(champ["libelle"])))
+def _validate(field, raw):
+    """Return the checked value of a field (a list of texts for a "multiple" field)."""
+    values = raw if isinstance(raw, list) else str(raw or "").splitlines()
+    values = [str(v).strip() for v in values if str(v).strip()]
+    if not values:
+        if field.get("obligatoire"):
+            raise ValueError(_t("« {} » est obligatoire.").format(_text(field["libelle"])))
         return []
-    if not champ.get("multiple") and len(valeurs) > 1:
-        raise ValueError(_t("« {} » n'accepte qu'une seule valeur.").format(_text(champ["libelle"])))
-    if len(valeurs) > MAX_FOLDERS:
+    if not field.get("multiple") and len(values) > 1:
+        raise ValueError(_t("« {} » n'accepte qu'une seule valeur.").format(_text(field["libelle"])))
+    if len(values) > MAX_FOLDERS:
         raise ValueError(_t("{} valeurs au plus.").format(MAX_FOLDERS))
-    for v in valeurs:
+    for v in values:
         if "\0" in v or "\r" in v or len(v) > 2000:
-            raise ValueError(_t("Valeur invalide pour « {} ».").format(_text(champ["libelle"])))
-        genre = champ["type"]
-        if genre in ("dossier", "fichier"):
+            raise ValueError(_t("Valeur invalide pour « {} ».").format(_text(field["libelle"])))
+        kind = field["type"]
+        if kind in ("dossier", "fichier"):
             if v.startswith("-"):
                 raise ValueError(_t("Un chemin ne peut pas commencer par « - »."))
-            chemin = Path(v).expanduser()
-            if genre == "dossier" and not chemin.is_dir():
+            path = Path(v).expanduser()
+            if kind == "dossier" and not path.is_dir():
                 raise ValueError(_t("Ce dossier n'existe pas : {}").format(v[:200]))
-            if genre == "fichier" and not chemin.is_file():
+            if kind == "fichier" and not path.is_file():
                 raise ValueError(_t("Ce fichier n'existe pas : {}").format(v[:200]))
-        elif genre == "url" and not RE_ADDRESS.match(v):
+        elif kind == "url" and not RE_ADDRESS.match(v):
             raise ValueError(_t("L'adresse doit commencer par http:// ou https://."))
-    return [str(Path(v).expanduser()) if champ["type"] in ("dossier", "fichier") else v for v in valeurs]
+    return [str(Path(v).expanduser()) if field["type"] in ("dossier", "fichier") else v for v in values]
 
 
-def build(e, saisie, chercher=shutil.which):
-    """(commande, url, entetes) du connecteur pour une entrée et les valeurs saisies. Lève ValueError avec la raison."""
-    valeurs = {}
+def build(e, entered, lookup=shutil.which):
+    """Return (command, url, headers) of the connector for an entry and the entered values. Raise ValueError with the
+    reason."""
+    values = {}
     for c in e.get("champs", []):
-        valeurs[c["cle"]] = _validate(c, (saisie or {}).get(c["cle"]))
+        values[c["cle"]] = _validate(c, (entered or {}).get(c["cle"]))
     if e["execution"] == "http":
-        adresse = valeurs.get("adresse", [""])[0] if valeurs.get("adresse") else ""
-        entetes = {}
-        for nom, modele in (e.get("entetes") or {}).items():
-            jeton = (valeurs.get("jeton") or [""])[0]
-            if jeton:
-                entetes[nom] = modele.replace("{jeton}", jeton)
-        return [], adresse, entetes
-    chemin = program(e["execution"], chercher)
-    if not chemin:
+        address = values.get("adresse", [""])[0] if values.get("adresse") else ""
+        headers = {}
+        for name, template in (e.get("entetes") or {}).items():
+            token = (values.get("jeton") or [""])[0]
+            if token:
+                headers[name] = template.replace("{jeton}", token)
+        return [], address, headers
+    path = program(e["execution"], lookup)
+    if not path:
         raise ValueError(_t("Il faut d'abord installer {}.").format(PREREQUISITES[e["execution"]][1]))
-    # npx : paquet@version ; uv : « uv tool run paquet@version » (la version exacte dans les deux cas)
-    commande = (
-        [chemin]
-        + (["-y"] if e["execution"] == "npx" else ["tool", "run"])
-        + ["{}@{}".format(e["paquet"], e["version"])]
+    # npx: package@version; uv: "uv tool run package@version" (the exact version in both cases)
+    command = (
+        [path] + (["-y"] if e["execution"] == "npx" else ["tool", "run"]) + ["{}@{}".format(e["paquet"], e["version"])]
     )
     for a in e.get("arguments", []):
         m = re.fullmatch(r"\{([a-z]+)\}", a)
         if m:
-            commande += valeurs.get(m.group(1), [])
+            command += values.get(m.group(1), [])
         else:
-            commande.append(a)
-    return commande, "", {}
+            command.append(a)
+    return command, "", {}
 
 
-def install(ident, saisie, chercher=shutil.which, installer_outil=None):
-    """Branche un connecteur du catalogue, l'essaie, autorise ses outils en lecture seule. Rend {id, outils, autorises}. En cas d'échec, rien ne reste branché.
-    Le programme qui lance le serveur (uv, Node.js) s'il manque est installé d'abord par Lutin : un seul clic pour l'utilisateur."""
+def install(ident, entered, lookup=shutil.which, install_tool=None):
+    """Connect a catalogue connector, try it, and allow its read-only tools. Return {id, outils, autorises}.
+
+    On failure nothing stays connected. The program that runs the server (uv, Node.js), when it is missing, is installed
+    first by Lutin: one click for the user.
+    """
     e = entry(ident)
-    if any(s.get("catalogue") == ident for s in _mcp.read()["serveurs"].values()):
+    if any(s.get("catalogue") == ident for s in mcp.read()["serveurs"].values()):
         raise ValueError(_t("Ce connecteur est déjà branché."))
-    for c in e.get("champs", []):  # les valeurs d'abord : on n'installe rien pour une saisie fausse
-        _validate(c, (saisie or {}).get(c["cle"]))
-    if e["execution"] in PREREQUISITES and not program(e["execution"], chercher):
-        (installer_outil or external_programs.install)(PREREQUISITES[e["execution"]][0])
-    commande, url, entetes = build(e, saisie, chercher)
-    ident_mcp = _mcp.add(_text(e["nom"]), commande or None, url, None, entetes)
-    cfg = _mcp.read()
-    cfg["serveurs"][ident_mcp]["catalogue"] = ident
-    if commande and e["execution"] == "npx":
-        propre = external_programs.folder("node")
-        if Path(commande[0]).is_relative_to(propre):
-            cfg["serveurs"][ident_mcp]["path_ajoute"] = external_programs.folders_for_path("node")
-    _mcp.write(cfg)
+    # the values first: nothing is installed for a wrong entry
+    for c in e.get("champs", []):
+        _validate(c, (entered or {}).get(c["cle"]))
+    if e["execution"] in PREREQUISITES and not program(e["execution"], lookup):
+        (install_tool or external_programs.install)(PREREQUISITES[e["execution"]][0])
+    command, url, headers = build(e, entered, lookup)
+    mcp_ident = mcp.add(_text(e["nom"]), command or None, url, None, headers)
+    cfg = mcp.read()
+    cfg["serveurs"][mcp_ident]["catalogue"] = ident
+    if command and e["execution"] == "npx":
+        own = external_programs.folder("node")
+        if Path(command[0]).is_relative_to(own):
+            cfg["serveurs"][mcp_ident]["path_ajoute"] = external_programs.folders_for_path("node")
+    mcp.write(cfg)
     try:
-        total = _mcp.refresh(ident_mcp)
-    except ValueError as erreur:
-        _mcp.remove(ident_mcp)
+        total = mcp.refresh(mcp_ident)
+    except ValueError as error:
+        mcp.remove(mcp_ident)
         raise ValueError(
-            _t("Le connecteur « {} » n'a pas répondu, il n'a pas été branché : {}").format(_text(e["nom"]), erreur)
-        ) from erreur
-    autorises = 0
-    for nom, o in _mcp.read()["serveurs"][ident_mcp]["outils"].items():
+            _t("Le connecteur « {} » n'a pas répondu, il n'a pas été branché : {}").format(_text(e["nom"]), error)
+        ) from error
+    allowed = 0
+    for name, o in mcp.read()["serveurs"][mcp_ident]["outils"].items():
         if o.get("lecture"):
-            _mcp.set_value(ident_mcp, outil=nom, autorise=True)
-            autorises += 1
-    return {"id": ident_mcp, "outils": total, "autorises": autorises}
+            mcp.set_value(mcp_ident, outil=name, autorise=True)
+            allowed += 1
+    return {"id": mcp_ident, "outils": total, "autorises": allowed}
