@@ -36,7 +36,7 @@ DANS_LA_ROUE = (
     "lutin/mission.py",
     "lutin/background_jobs.py",
     "lutin/addons_telegram.py",
-    "lutin/addons_comfyui.py",
+    "lutin/addons_comfyui/__init__.py",
     "lutin/addons_mail.py",
     "lutin/addons_x.py",
     "lutin/addons_livres/x/addon.json",

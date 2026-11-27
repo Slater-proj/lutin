@@ -672,22 +672,22 @@ class ComfyUI(unittest.TestCase):
         self.assertEqual(Path(addons.settings(cu.IDENT)["dossier"]), COMFY, "retenu")
         # détecter : trouvé tout seul → retenu ; introuvable → dit
         addons.save_settings(cu.IDENT, {"dossier": ""})
-        vrai = cu.find_folder
-        cu.find_folder = lambda *a, **k: str(COMFY)
+        vrai = cu.folder.find_folder
+        cu.folder.find_folder = lambda *a, **k: str(COMFY)
         try:
             r = cu.action("detecter", {})
             self.assertEqual(
                 (Path(addons.settings(cu.IDENT)["dossier"]), r["introuvable"], r["valide"]), (COMFY, False, True)
             )
             addons.save_settings(cu.IDENT, {"dossier": ""})
-            cu.find_folder = lambda *a, **k: ""
+            cu.folder.find_folder = lambda *a, **k: ""
             DETECTION_AVANT = dict(cu.DETECTION)
             r = cu.action("detecter", {})
             self.assertTrue(r["introuvable"])
             self.assertFalse(r["valide"])
             cu.DETECTION.update(DETECTION_AVANT)
         finally:
-            cu.find_folder = vrai
+            cu.folder.find_folder = vrai
 
     def test_lutin_lance_comfyui_lui_meme_le_ferme_et_ne_touche_pas_a_celui_de_l_utilisateur(self):
         addons.save_settings(cu.IDENT, {"dossier": str(COMFY)})
@@ -749,7 +749,7 @@ class ComfyUI(unittest.TestCase):
 
     def test_lancement_impossible_ou_trop_long_donne_un_message_clair(self):
         addons.save_settings(cu.IDENT, {"dossier": str(COMFY)})
-        vrai_popen, vrai_delai = cu.subprocess.Popen, cu.TIMEOUT_STARTUP
+        vrai_popen, vrai_delai = cu.subprocess.Popen, cu.process.TIMEOUT_STARTUP
         self.addCleanup(setattr, cu.subprocess, "Popen", vrai_popen)
         self.addCleanup(setattr, cu, "DELAI_DEMARRAGE", vrai_delai)
         SERVICE["panne"] = True
@@ -790,16 +790,16 @@ class ComfyUI(unittest.TestCase):
                 return 0
 
         cu.subprocess.Popen = Muet
-        cu.TIMEOUT_STARTUP = 0.3
+        cu.process.TIMEOUT_STARTUP = 0.3
         with self.assertRaises(_m.ToolError) as e:
             cu.generate_tool({"prompt": "x"}, self.ctx())
         self.assertIn("n'a pas répondu", str(e.exception))
         self.assertEqual(arrets, [1], "un ComfyUI qui ne répond pas est refermé")
         # pas de dossier, pas de Python : on le dit
         addons.save_settings(cu.IDENT, {"dossier": ""})
-        vrai_trouver = cu.find_folder
-        cu.find_folder = lambda *a, **k: ""
-        self.addCleanup(setattr, cu, "find_folder", vrai_trouver)
+        vrai_trouver = cu.folder.find_folder
+        cu.folder.find_folder = lambda *a, **k: ""
+        self.addCleanup(setattr, cu.folder, "find_folder", vrai_trouver)
         with self.assertRaises(_m.ToolError) as e:
             cu.generate_tool({"prompt": "x"}, self.ctx())
         self.assertIn("ne trouve pas ComfyUI", str(e.exception))

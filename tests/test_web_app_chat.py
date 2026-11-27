@@ -4333,7 +4333,7 @@ class Chat(unittest.TestCase):
         self.addCleanup(lambda: (addons.secrets_write({}), addons.write_state({})))
         # The check of ComfyUI looks for it on the machine (the command lines of every process, through PowerShell on Windows: up to 20 s, the very delay
         # of this test). A test never searches the machine that runs it: here ComfyUI is nowhere.
-        nowhere = mock.patch.object(addons_comfyui, "find_folder", return_value="")
+        nowhere = mock.patch.object(addons_comfyui.folder, "find_folder", return_value="")
         nowhere.start()
         self.addCleanup(nowhere.stop)
         secret_of = next(
