@@ -199,6 +199,7 @@ class Routing:
             return None
 
     def chat(self, corps, delai=60):
+        """Answer a chat request in one piece: by the node when it is operational, else by the local engine."""
         reply = self._open_node(dict(corps, stream=False), delai)
         if reply is None:
             return self.local.chat(corps, delai)
@@ -210,6 +211,7 @@ class Routing:
             return self.local.chat(corps, delai)
 
     def chat_flux(self, corps, delai=900):
+        """Answer a chat request as a stream: from the node when it is operational, else from the local engine."""
         reply = self._open_node(dict(corps, stream=True), delai)
         if reply is None:
             return self.local.chat_flux(corps, delai)

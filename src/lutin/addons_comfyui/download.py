@@ -45,6 +45,7 @@ class _CheckedRedirect(urllib.request.HTTPRedirectHandler):
     """A redirect is followed only to an allowed site, over https: the check happens BEFORE the new site is contacted."""
 
     def redirect_request(self, req, fp, code, msg, headers, newurl):
+        """Return the redirected request, or raise AddonError when the target is not allowed."""
         parts = urllib.parse.urlsplit(newurl)
         local = net_guard.local_test_mode() and parts.hostname in ("127.0.0.1", "localhost")
         if (parts.scheme != "https" and not local) or not download_host_allowed(parts.hostname):

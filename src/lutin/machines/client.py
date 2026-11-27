@@ -16,8 +16,9 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
     """Refuse every redirect."""
 
     def redirect_request(self, *args, **kwargs):
+        """Return no new request: the redirect is not followed."""
         # A redirect would send the token elsewhere.
-        return None
+        return
 
 
 def request(m_ou_adresse, chemin, corps=None, jeton="", delai=PROBE_TIMEOUT_S, ouvrir=None):

@@ -476,7 +476,7 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
                 machine_args, fitted = command_line.machine_settings(
                     help_text, variant, size_gb, (engines.CONTEXT.get("profil_attendu") or engines.CONTEXT["profil"])()
                 )
-            except Exception:  # noqa: BLE001  (les réglages adaptés ne doivent jamais empêcher de démarrer)
+            except Exception:  # noqa: BLE001  (the adapted settings must never prevent a start)
                 machine_args, fitted = [], False
             moe = int(self.config().get("n_cpu_moe") or 0)
             if router:
