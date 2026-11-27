@@ -80,7 +80,7 @@ Some models are modified by the community so that they no longer refuse requests
 
 `src/lutin/data/modeles.json`: data, not code. Each model has a one-sentence description (140 characters at most), its size, its capabilities, its licence, and 1 to 10 ratings per role.
 
-**The current ratings are editorial: they have not been measured.** They are used to rank models against each other for the same role, not to compare roles. To correct them, open a « Suggest or correct a model » proposal explaining what justifies it. The `verifie` field will become a date once the weekly CI (`tools/verifier_catalogue.py`) has confirmed that the model exists in Ollama's registry.
+**The current ratings are editorial: they have not been measured.** They are used to rank models against each other for the same role, not to compare roles. To correct them, open a « Suggest or correct a model » proposal explaining what justifies it. The `verifie` field will become a date once the weekly CI (`tools/check_catalog.py`) has confirmed that the model exists in Ollama's registry.
 
 ## The benchmark: measure instead of believing
 

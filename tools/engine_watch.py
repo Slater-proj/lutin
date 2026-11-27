@@ -1,7 +1,7 @@
 """Veille des moteurs : y a-t-il une nouvelle version d'un moteur du catalogue (llama.cpp, Ollama, vLLM, SGLang, LocalAI, llama-swap…) depuis la dernière fois ?
 
-    python tools/veille_moteurs.py                # compare, met à jour tools/veille_moteurs.json, écrit le rapport
-    python tools/veille_moteurs.py --sans-ecrire  # compare seulement
+    python tools/engine_watch.py                # compare, met à jour tools/veille_moteurs.json, écrit le rapport
+    python tools/engine_watch.py --sans-ecrire  # compare seulement
 
 Les moteurs surveillés sont ceux de tools/moteurs.source.json qui ont un champ « depot » (propriétaire/nom sur GitHub). L'état (dernière version vue) est tools/veille_moteurs.json.
 Le workflow hebdomadaire (.github/workflows/veille.yml) ouvre une DEMANDE DE FUSION avec ce changement : une personne la relit, teste le moteur si besoin, met à jour le catalogue
@@ -92,7 +92,7 @@ def rapport(changements):
         "# Nouvelles versions de moteurs",
         "",
         "Cette demande de fusion a été ouverte automatiquement. **Rien n'a été testé, signé ni publié.** Pour chaque moteur : lire les notes de publication, essayer si besoin,",
-        "puis mettre à jour `tools/moteurs.source.json` (`version_testee`, notes, version du catalogue), relancer `python tools/signer_catalogue_moteurs.py` et fusionner.",
+        "puis mettre à jour `tools/moteurs.source.json` (`version_testee`, notes, version du catalogue), relancer `python tools/sign_engine_catalog.py` et fusionner.",
         "",
     ]
     for c in changements:

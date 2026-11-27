@@ -4,7 +4,7 @@ Two cases, from simplest to most involved. (Version française : [ENGINE_DEVELOP
 
 ## 1. The server already speaks the OpenAI interface (`/v1/chat/completions`)
 
-No code. Add one entry to `tools/moteurs.source.json` (id, name, `"genre": "openai"`, default address, French and English description, optional strengths/limits, website), raise `version` and `date`, then run `python tools/signer_catalogue_moteurs.py` (see [ENGINE_CATALOG.md](ENGINE_CATALOG.md)). The engine then shows up in the "Pick a known server…" list of the external server card. Lutin does not install or start it: you give its address, it manages its models itself.
+No code. Add one entry to `tools/moteurs.source.json` (id, name, `"genre": "openai"`, default address, French and English description, optional strengths/limits, website), raise `version` and `date`, then run `python tools/sign_engine_catalog.py` (see [ENGINE_CATALOG.md](ENGINE_CATALOG.md)). The engine then shows up in the "Pick a known server…" list of the external server card. Lutin does not install or start it: you give its address, it manages its models itself.
 
 ## 2. Lutin must install, start or update the engine itself
 

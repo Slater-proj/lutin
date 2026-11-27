@@ -40,8 +40,8 @@ Les clés privées (graines de 32 octets en hexadécimal) restent **hors du dép
 
 ```
 # 1. modifier tools/moteurs.source.json (et augmenter "version" et "date")
-python tools/signer_catalogue_moteurs.py            # signe -> src/lutin/data/moteurs.json
-python tools/signer_catalogue_moteurs.py --verifier # vérifie le fichier livré
+python tools/sign_engine_catalog.py            # signe -> src/lutin/data/moteurs.json
+python tools/sign_engine_catalog.py --verifier # vérifie le fichier livré
 ```
 
 Un test échoue si la source et le fichier livré ne correspondent pas : on ne peut pas oublier de re-signer.
@@ -56,4 +56,4 @@ Les cartes d'**Ollama** et de **llama.cpp** (que Lutin installe et pilote) vienn
 
 Champs en plus pour les moteurs : `depot` (propriétaire/nom sur GitHub, pour la veille), `etiquette` (expression régulière des étiquettes de version, par exemple `^b[0-9]+$` pour llama.cpp), `version_testee`.
 
-**Veille hebdomadaire** : `.github/workflows/veille.yml` lance `tools/veille_moteurs.py`, qui compare la dernière version publiée de chaque moteur à `tools/veille_moteurs.json`. S'il y a du neuf, le workflow ouvre une **demande de fusion** à relire. Il ne teste rien, ne signe rien (la clé n'est pas sur GitHub), ne fusionne rien et ne publie rien : une personne lit les notes de publication, met à jour `tools/moteurs.source.json` (`version_testee`, notes), relance `tools/signer_catalogue_moteurs.py`, puis fusionne. Une panne réseau n'est jamais prise pour une nouvelle version.
+**Veille hebdomadaire** : `.github/workflows/veille.yml` lance `tools/engine_watch.py`, qui compare la dernière version publiée de chaque moteur à `tools/veille_moteurs.json`. S'il y a du neuf, le workflow ouvre une **demande de fusion** à relire. Il ne teste rien, ne signe rien (la clé n'est pas sur GitHub), ne fusionne rien et ne publie rien : une personne lit les notes de publication, met à jour `tools/moteurs.source.json` (`version_testee`, notes), relance `tools/sign_engine_catalog.py`, puis fusionne. Une panne réseau n'est jamais prise pour une nouvelle version.

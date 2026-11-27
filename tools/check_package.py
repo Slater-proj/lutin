@@ -1,6 +1,6 @@
 """Vérifie le contenu des fichiers construits (roue et archive source) : ce qui doit y être y est, ce qui ne doit pas y être n'y est pas.
 
-python tools/verifier_paquet.py dist/
+python tools/check_package.py dist/
 """
 
 import sys

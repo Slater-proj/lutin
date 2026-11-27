@@ -8,7 +8,7 @@ from pathlib import Path
 import context  # noqa: F401
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
-import nettoyer_images as N  # noqa: E402
+import clean_images as N  # noqa: E402
 
 MAINTENANT = datetime(2026, 11, 1, tzinfo=timezone.utc).timestamp()
 
@@ -58,7 +58,7 @@ class Selection(unittest.TestCase):
             self.assertFalse(N.est_candidate(e), e)
         self.assertTrue(
             N.est_candidate(["1.0.0.dev12-feature.x", "1.0.0.dev12-feature.x-slim"]),
-            "the form tools/prochaine_version.py gives a branch during a pre-release channel",
+            "the form tools/next_version.py gives a branch during a pre-release channel",
         )
         versions = [version(1, ["1.0.0rc1", "1.0.0rc1-slim"], 400), version(2, ["0.9.0rc3-feature"], 400)]
         self.assertEqual([v["id"] for v in N.selectionner(versions, garder=0, jours=1, maintenant=MAINTENANT)], [2])

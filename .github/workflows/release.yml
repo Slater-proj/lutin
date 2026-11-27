@@ -8,7 +8,7 @@ name: release
 #   - lancement MANUEL (le bouton : Actions > release > Run workflow, choisir la branche) -> une PRÉ-version publiée depuis cette branche
 #                        (alpha/beta/rc selon tools/release_channel.json) : étiquette, Release « pre-release », image :next. Jamais une version stable hors de main :
 #                        si le canal disait « stable », le travail s'arrête.
-# Les règles de version sont dans tools/prochaine_version.py (docs/PUBLISHING.md).
+# Les règles de version sont dans tools/next_version.py (docs/PUBLISHING.md).
 #
 # Built once, tested, then published as it is: the version is computed first and given to ci.yml, which builds the wheel, the source archive and the Windows installer
 # with it and tests them. What is published are those very files (artifacts of the run): nothing is built again after the tests, and nothing is published if one fails.
@@ -54,12 +54,12 @@ jobs:
         run: |
           set -o pipefail          # un canal de publication illisible arrête tout ici, au lieu de laisser des sorties vides
           if [ "${GITHUB_REF}" = "refs/heads/main" ] || [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
-            python tools/prochaine_version.py --mode release | tee -a "$GITHUB_OUTPUT"
+            python tools/next_version.py --mode release | tee -a "$GITHUB_OUTPUT"
             if [ "${GITHUB_REF}" != "refs/heads/main" ] && ! grep -q '^prerelease=true$' "$GITHUB_OUTPUT"; then
               echo "refus : hors de main, seule une PRÉ-version se publie (vérifie tools/release_channel.json)"; exit 1
             fi
           else
-            python tools/prochaine_version.py --mode rc --branche "${GITHUB_REF_NAME}" --numero "${GITHUB_RUN_NUMBER}" | tee -a "$GITHUB_OUTPUT"
+            python tools/next_version.py --mode rc --branche "${GITHUB_REF_NAME}" --numero "${GITHUB_RUN_NUMBER}" | tee -a "$GITHUB_OUTPUT"
           fi
       - name: Nom de l'image et balises Docker
         id: nom

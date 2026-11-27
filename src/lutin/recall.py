@@ -489,7 +489,7 @@ def result_passages(ident, question, count=3):
 
 
 # Below this BM25 score a passage is not put back by itself (ADR 0019, decision 6: a close but wrong passage harms the answer). Measured on the
-# corpus of tools/mesurer_rappel.py: wrong passages reach 2.32 (one word in common), right ones go from 2.12 to 10.4; 2.5 drops every wrong one
+# corpus of tools/measure_recall.py: wrong passages reach 2.32 (one word in common), right ones go from 2.12 to 10.4; 2.5 drops every wrong one
 # and 3 right ones out of 23. A passage found by meaning alone (« trouves » 0) has already passed the threshold of the embeddings.
 # The thread recall only runs once the history overflows its room (`rappel_ici`): its index then has several chunks (eight or more on 4,096
 # tokens), close to that corpus. On a conversation of three chunks every word is rare and a right passage can score below the threshold.

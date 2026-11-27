@@ -40,8 +40,8 @@ Private keys (32-byte seeds in hexadecimal) stay **out of the repository**, by d
 
 ```
 # 1. edit tools/moteurs.source.json (and raise "version" and "date")
-python tools/signer_catalogue_moteurs.py            # signs -> src/lutin/data/moteurs.json
-python tools/signer_catalogue_moteurs.py --verifier # checks the shipped file
+python tools/sign_engine_catalog.py            # signs -> src/lutin/data/moteurs.json
+python tools/sign_engine_catalog.py --verifier # checks the shipped file
 ```
 
 A test fails if the source and the shipped file differ: re-signing cannot be forgotten.
@@ -56,4 +56,4 @@ The **Ollama** and **llama.cpp** cards (which Lutin installs and drives) also co
 
 Extra engine fields: `depot` (owner/name on GitHub, for the watch), `etiquette` (regular expression for version tags, for example `^b[0-9]+$` for llama.cpp), `version_testee`.
 
-**Weekly watch**: `.github/workflows/veille.yml` runs `tools/veille_moteurs.py`, which compares each engine's latest published version with `tools/veille_moteurs.json`. If something is new, the workflow opens a **pull request** to review. It tests nothing, signs nothing (the key is not on GitHub), merges nothing and publishes nothing: a person reads the release notes, updates `tools/moteurs.source.json` (`version_testee`, notes), reruns `tools/signer_catalogue_moteurs.py`, then merges. A network failure is never taken for a new version.
+**Weekly watch**: `.github/workflows/veille.yml` runs `tools/engine_watch.py`, which compares each engine's latest published version with `tools/veille_moteurs.json`. If something is new, the workflow opens a **pull request** to review. It tests nothing, signs nothing (the key is not on GitHub), merges nothing and publishes nothing: a person reads the release notes, updates `tools/moteurs.source.json` (`version_testee`, notes), reruns `tools/sign_engine_catalog.py`, then merges. A network failure is never taken for a new version.

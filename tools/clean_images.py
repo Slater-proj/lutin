@@ -1,6 +1,6 @@
 """Supprime du registre ghcr.io les anciennes images de candidates (« rc ») : chaque branche en publie une, elles s'accumulent.
 
-    python tools/nettoyer_images.py [--garder 5] [--jours 14] [--oui]        # sans --oui : montre ce qui serait supprimé, ne supprime rien
+    python tools/clean_images.py [--garder 5] [--jours 14] [--oui]        # sans --oui : montre ce qui serait supprimé, ne supprime rien
 
 Règles : seules les versions dont TOUTES les étiquettes sont des candidates (`rc-<branche>`, `0.2.0rc12-branche`, `1.0.0.dev12-branche`, avec ou sans `-slim`) sont concernées ; les `latest`, `next`, `X.Y.Z`, les pré-versions publiées (`1.0.0rc1`, `1.0.0a3-slim`) et `slim` ne sont jamais touchées.
 On garde les `--garder` plus récentes et tout ce qui a moins de `--jours` jours. Les versions sans étiquette sont laissées (ce sont des morceaux d'images multi-plateformes ou des attestations).

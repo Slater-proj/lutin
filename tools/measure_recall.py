@@ -1,6 +1,6 @@
 """Mesure la qualité de la recherche par mots (recall.py) sur un petit corpus bilingue de référence.
 
-    python tools/mesurer_rappel.py
+    python tools/measure_recall.py
 
 Chaque question est une REFORMULATION du passage attendu (pluriels, accents, conjugaisons, synonymes proches, anglais) : c'est ce qui fait échouer une recherche trop littérale.
 On affiche, pour la recherche par mots :

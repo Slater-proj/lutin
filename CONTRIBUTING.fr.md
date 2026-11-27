@@ -18,7 +18,7 @@ Pas de dépendance à installer pour faire tourner Lutin ou ses tests : biblioth
 
 ## Organisation du code
 
-`src/lutin/core.py` porte l'état partagé (réglages, chemins, constantes) et ré-exporte le reste. Le travail est dans des modules qui lisent cet état au dernier moment (`from . import core as _m`) : `server` et `api_v1` (HTTP ; chaque route v1 déclare son droit dans une seule table), `agent` et `turn_runner` (un tour, la boucle de l'agent, une seule entrée pour tous les lanceurs : ADR 0015), `tools`, `storage` et `store` (conversations dans SQLite, ADR 0017), `recall` (rappel et recherche dans les documents), `scheduled_tasks`, `mission`, `images`, `access`, `health`, `change_review`, `machines` (ordinateurs appairés). Une constante qu'un test remplace doit vivre dans `core`. L'interface est dans `frontend/` (Svelte 5, TypeScript, Vite ; voir [frontend/README.md](frontend/README.md)) ; `tools/construire_icones.py` refait les icônes à la main.
+`src/lutin/core.py` porte l'état partagé (réglages, chemins, constantes) et ré-exporte le reste. Le travail est dans des modules qui lisent cet état au dernier moment (`from . import core as _m`) : `server` et `api_v1` (HTTP ; chaque route v1 déclare son droit dans une seule table), `agent` et `turn_runner` (un tour, la boucle de l'agent, une seule entrée pour tous les lanceurs : ADR 0015), `tools`, `storage` et `store` (conversations dans SQLite, ADR 0017), `recall` (rappel et recherche dans les documents), `scheduled_tasks`, `mission`, `images`, `access`, `health`, `change_review`, `machines` (ordinateurs appairés). Une constante qu'un test remplace doit vivre dans `core`. L'interface est dans `frontend/` (Svelte 5, TypeScript, Vite ; voir [frontend/README.md](frontend/README.md)) ; `tools/build_icons.py` refait les icônes à la main.
 
 ## Commits et publications
 
@@ -29,7 +29,7 @@ Jusqu'à la sortie de la 1.0, le travail et les pull requests visent la branche 
 ## Règles
 
 - Un changement = un test (ou une phrase qui explique pourquoi il n'y en a pas).
-- Le **catalogue de modèles** (`src/lutin/data/modeles.json`) est une donnée : une phrase de description courte (140 caractères), la capacité « outils » vérifiée avec `ollama show`, la licence, des notes de 1 à 10 justifiées dans la description de la pull request. `python tools/verifier_catalogue.py` doit passer.
+- Le **catalogue de modèles** (`src/lutin/data/modeles.json`) est une donnée : une phrase de description courte (140 caractères), la capacité « outils » vérifiée avec `ollama show`, la licence, des notes de 1 à 10 justifiées dans la description de la pull request. `python tools/check_catalog.py` doit passer.
 - Aucun accès réseau pendant les tests : utilise les faux Ollama des fichiers existants.
 - Un test ne doit jamais exécuter de vraie commande système ni modifier l'environnement de l'utilisateur (voir `Parcours.setUp` dans `test_install_cli.py`).
 - Pas de télémétrie, jamais.

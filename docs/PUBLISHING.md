@@ -19,7 +19,7 @@ The tests (Windows and Linux, Python 3.10 to 3.13), the package check, the build
 
 ## How the number is chosen
 
-`tools/prochaine_version.py` reads the history since the last `vX.Y.Z` tag and looks at the commit titles (form `type: description`):
+`tools/next_version.py` reads the history since the last `vX.Y.Z` tag and looks at the commit titles (form `type: description`):
 
 | In the commits | Effect | Example |
 |---|---|---|
@@ -92,5 +92,5 @@ Signing was considered (SignPath Foundation, free for open source) and dropped f
 | Problem | What to do |
 |---|---|
 | A release is bad | Delete it (Release + tag), fix, merge: a new version comes out. Never reuse a number. |
-| The computation gives an unexpected version | `python tools/prochaine_version.py --mode release` locally (it creates nothing); adjust the commit title. |
+| The computation gives an unexpected version | `python tools/next_version.py --mode release` locally (it creates nothing); adjust the commit title. |
 | The Docker image was not published | Actions > the run > the « image Docker » job; check the *packages: write* permission and the package visibility. |

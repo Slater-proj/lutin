@@ -1,6 +1,6 @@
 """Vérifie que chaque modèle du catalogue existe dans le registre d'Ollama.
 
-    python tools/verifier_catalogue.py
+    python tools/check_catalog.py
 
 Code de sortie 1 si au moins un modèle a disparu (la CI hebdomadaire ouvre alors une alerte). Les erreurs réseau ne comptent pas comme des disparitions :
 un modèle n'est déclaré absent que si le registre répond explicitement « introuvable ».

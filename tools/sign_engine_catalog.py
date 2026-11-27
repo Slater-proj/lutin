@@ -1,8 +1,8 @@
 """Signe le catalogue des moteurs, ou vérifie un catalogue déjà signé.
 
-    python tools/signer_catalogue_moteurs.py                 # signe tools/moteurs.source.json -> src/lutin/data/moteurs.json
-    python tools/signer_catalogue_moteurs.py --verifier      # vérifie src/lutin/data/moteurs.json (code de sortie 1 s'il est refusé)
-    python tools/signer_catalogue_moteurs.py --cle 2026b     # signe avec l'autre clé (rotation)
+    python tools/sign_engine_catalog.py                 # signe tools/moteurs.source.json -> src/lutin/data/moteurs.json
+    python tools/sign_engine_catalog.py --verifier      # vérifie src/lutin/data/moteurs.json (code de sortie 1 s'il est refusé)
+    python tools/sign_engine_catalog.py --cle 2026b     # signe avec l'autre clé (rotation)
 
 La clé privée (une graine de 32 octets en hexadécimal) reste HORS du dépôt : par défaut ~/.lutin-signature/cle-a.seed pour la clé « 2026a », cle-b.seed pour « 2026b »
 (`--graine` indique un autre fichier). Voir docs/ENGINE_CATALOG.md."""

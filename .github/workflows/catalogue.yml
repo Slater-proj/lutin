@@ -5,7 +5,7 @@ on:
   schedule:
     - cron: "0 6 * * 1"
   pull_request:
-    paths: ["src/lutin/data/modeles.json", "src/lutin/model_catalog.py", "tools/verifier_catalogue.py", ".github/workflows/catalogue.yml"]
+    paths: ["src/lutin/data/modeles.json", "src/lutin/model_catalog.py", "tools/check_catalog.py", ".github/workflows/catalogue.yml"]
   workflow_dispatch:
 
 permissions:
@@ -23,4 +23,4 @@ jobs:
       - name: Schéma du catalogue
         run: python -c "import sys; sys.path.insert(0, 'src'); from lutin import model_catalog; model_catalog.load(); print('catalogue valide')"
       - name: Existence dans le registre
-        run: python tools/verifier_catalogue.py
+        run: python tools/check_catalog.py

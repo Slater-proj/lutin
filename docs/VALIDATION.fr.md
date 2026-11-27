@@ -67,7 +67,7 @@ Réussi le 6 novembre 2026 (0.16.5, Windows, NVIDIA, version CUDA) : environ 247
 |---|---|---|
 | Rappel | Dire un fait précis, bavarder longtemps, le redemander avec d'autres mots | Le fait est retrouvé (pluriel, accents, reformulation) |
 | Par le sens | Activer la recherche par le sens (modèle d'embeddings), redemander avec un synonyme | Le fait est retrouvé ; sans le modèle, la recherche par mots continue sans erreur |
-| Mesure | `python tools/mesurer_rappel.py` | Rappel@1 d'au moins 92 % sur le corpus de référence |
+| Mesure | `python tools/measure_recall.py` | Rappel@1 d'au moins 92 % sur le corpus de référence |
 
 ## 6. Sécurité
 

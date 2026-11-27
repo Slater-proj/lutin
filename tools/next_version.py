@@ -1,7 +1,7 @@
 """Calcule la version d'une publication à partir de l'historique git. Utilisé par .github/workflows/release.yml.
 
-    python tools/prochaine_version.py --mode release   # fusion dans main : nouvelle version stable + étiquette vX.Y.Z
-    python tools/prochaine_version.py --mode rc --branche ma-branche --numero 42      # branche : candidate X.Y.ZrcN+ma.branche, SANS étiquette
+    python tools/next_version.py --mode release   # fusion dans main : nouvelle version stable + étiquette vX.Y.Z
+    python tools/next_version.py --mode rc --branche ma-branche --numero 42      # branche : candidate X.Y.ZrcN+ma.branche, SANS étiquette
 
 Règles (commits « conventionnels », titre de la forme `type: description`) :
   `feat!:` / `fix!:` ou « BREAKING CHANGE » dans le message  -> version majeure (tant que la majeure est 0 : mineure)

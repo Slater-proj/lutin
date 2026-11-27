@@ -8,8 +8,8 @@ from typing import ClassVar
 import context  # noqa: F401
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
-import prochaine_version  # noqa: E402
-import verifier_catalogue  # noqa: E402
+import next_version  # noqa: E402
+import check_catalog  # noqa: E402
 from lutin import model_catalog  # noqa: E402
 
 CAT = model_catalog.load()
@@ -17,7 +17,7 @@ CAT = model_catalog.load()
 
 class VerifierCatalogue(unittest.TestCase):
     def test_tout_existe(self):
-        manquants, incertains = verifier_catalogue.disparus(CAT, lambda url, h=None: (200, {}, b""))
+        manquants, incertains = check_catalog.disparus(CAT, lambda url, h=None: (200, {}, b""))
         self.assertEqual((manquants, incertains), ([], []))
 
     def test_un_modele_disparu_est_signale_mais_pas_une_panne_reseau(self):
@@ -30,7 +30,7 @@ class VerifierCatalogue(unittest.TestCase):
                 return 503, {}, b""
             return 200, {}, b""
 
-        manquants, incertains = verifier_catalogue.disparus(CAT, http)
+        manquants, incertains = check_catalog.disparus(CAT, http)
         self.assertEqual([m[0] for m in manquants], ["qwen3:8b"])
         self.assertTrue({"gpt-oss:20b", "llama3.2:3b"} <= {i[0] for i in incertains})
 
@@ -38,14 +38,14 @@ class VerifierCatalogue(unittest.TestCase):
 class ProchaineVersion(unittest.TestCase):
     def test_derniere_etiquette_stable_la_plus_haute(self):
         self.assertEqual(
-            prochaine_version.derniere_etiquette(["v0.1.0", "v0.10.2", "v0.9.9", "v1.0.0-rc1", "foo", "release-3"]),
+            next_version.derniere_etiquette(["v0.1.0", "v0.10.2", "v0.9.9", "v1.0.0-rc1", "foo", "release-3"]),
             (0, 10, 2),
         )
-        self.assertIsNone(prochaine_version.derniere_etiquette([]))
-        self.assertIsNone(prochaine_version.derniere_etiquette(["v1.0", "latest"]))
+        self.assertIsNone(next_version.derniere_etiquette([]))
+        self.assertIsNone(next_version.derniere_etiquette(["v1.0", "latest"]))
 
     def test_niveau_selon_les_commits(self):
-        n = prochaine_version.niveau_de_changement
+        n = next_version.niveau_de_changement
         self.assertEqual(n(["fix: une faute"]), "correctif")
         self.assertEqual(n(["docs: readme", "chore: nettoyage"]), "correctif")
         self.assertEqual(n(["Merge pull request #4 from x/y"]), "correctif")
@@ -58,7 +58,7 @@ class ProchaineVersion(unittest.TestCase):
         self.assertEqual(n([]), "correctif")
 
     def test_version_suivante(self):
-        s = prochaine_version.suivante
+        s = next_version.suivante
         self.assertEqual(s(None, "majeur"), (0, 1, 0), "première publication")
         self.assertEqual(
             s((0, 3, 1), "majeur"), (0, 4, 0), "tant que la majeure est 0, une rupture ne fait qu'une mineure"
@@ -68,7 +68,7 @@ class ProchaineVersion(unittest.TestCase):
         self.assertEqual(s((1, 2, 3), "correctif"), (1, 2, 4))
 
     def test_calcul_release_et_rc(self):
-        c = prochaine_version.calcul
+        c = next_version.calcul
         r = c(["v0.2.0"], ["feat: a"], "release")
         self.assertEqual((r["version"], r["etiquette"], r["publier"], r["base"]), ("0.3.0", "v0.3.0", "true", "0.2.0"))
         self.assertEqual(
@@ -90,9 +90,9 @@ class ProchaineVersion(unittest.TestCase):
 
         pep440 = re.compile(r"^\d+\.\d+\.\d+(rc\d+)?(\+[a-z0-9]+(\.[a-z0-9]+)*)?$")
         for v in (
-            prochaine_version.calcul(["v1.0.0"], ["fix: a"], "release")["version"],
-            prochaine_version.calcul([], [], "rc", "é/ç--x", 3)["version"],
-            prochaine_version.calcul(["v0.1.0"], ["feat: a"], "rc", "///", 1)["version"],
+            next_version.calcul(["v1.0.0"], ["fix: a"], "release")["version"],
+            next_version.calcul([], [], "rc", "é/ç--x", 3)["version"],
+            next_version.calcul(["v0.1.0"], ["feat: a"], "rc", "///", 1)["version"],
         ):
             self.assertRegex(v, pep440)
 
@@ -123,7 +123,7 @@ class ProchaineVersion(unittest.TestCase):
                 r = subprocess.run(
                     [
                         sys.executable,
-                        str(Path(__file__).resolve().parent.parent / "tools" / "prochaine_version.py"),
+                        str(Path(__file__).resolve().parent.parent / "tools" / "next_version.py"),
                         *list(extra),
                     ],
                     cwd=d,
@@ -169,7 +169,7 @@ class ProchaineVersion(unittest.TestCase):
             broken = subprocess.run(
                 [
                     sys.executable,
-                    str(Path(__file__).resolve().parent.parent / "tools" / "prochaine_version.py"),
+                    str(Path(__file__).resolve().parent.parent / "tools" / "next_version.py"),
                     "--mode",
                     "release",
                 ],
@@ -191,12 +191,12 @@ class ReleaseChannel(unittest.TestCase):
 
     def test_without_a_file_nothing_changes(self):
         with tempfile.TemporaryDirectory() as d:
-            self.assertEqual(prochaine_version.lire_canal(Path(d) / "absent.json"), {"channel": "stable", "target": ""})
-        r = prochaine_version.calcul(["v0.50.3"], ["fix: a"], "release")
+            self.assertEqual(next_version.lire_canal(Path(d) / "absent.json"), {"channel": "stable", "target": ""})
+        r = next_version.calcul(["v0.50.3"], ["fix: a"], "release")
         self.assertEqual((r["version"], r["prerelease"]), ("0.50.4", "false"))
 
     def test_pre_releases_are_numbered_per_phase_and_never_stable(self):
-        c = prochaine_version.calcul
+        c = next_version.calcul
         self.assertEqual(
             c(["v0.50.3"], ["feat: a"], "release", canal=self.ALPHA)["version"],
             "1.0.0a1",
@@ -221,20 +221,18 @@ class ReleaseChannel(unittest.TestCase):
 
     def test_the_stable_channel_reaches_the_target_then_counts_as_usual(self):
         stable = {"channel": "stable", "target": "1.0.0"}
-        r = prochaine_version.calcul(["v0.50.3", "v1.0.0rc2"], ["fix: a"], "release", canal=stable)
+        r = next_version.calcul(["v0.50.3", "v1.0.0rc2"], ["fix: a"], "release", canal=stable)
         self.assertEqual((r["version"], r["prerelease"]), ("1.0.0", "false"))
         self.assertEqual(
-            prochaine_version.calcul(["v0.50.3", "v1.0.0"], ["fix: a"], "release", canal=stable)["version"], "1.0.1"
+            next_version.calcul(["v0.50.3", "v1.0.0"], ["fix: a"], "release", canal=stable)["version"], "1.0.1"
         )
 
     def test_a_target_already_published_is_an_error_not_a_guess(self):
         with self.assertRaises(ValueError):
-            prochaine_version.calcul(["v1.0.0"], ["fix: a"], "release", canal=self.ALPHA)
+            next_version.calcul(["v1.0.0"], ["fix: a"], "release", canal=self.ALPHA)
 
     def test_branch_candidates_sort_below_every_pre_release(self):
-        rc = prochaine_version.calcul(
-            ["v0.50.3"], ["fix: a"], "rc", branche="modernization", numero=12, canal=self.ALPHA
-        )
+        rc = next_version.calcul(["v0.50.3"], ["fix: a"], "rc", branche="modernization", numero=12, canal=self.ALPHA)
         self.assertEqual((rc["version"], rc["etiquette"], rc["prerelease"]), ("1.0.0.dev12+modernization", "", "false"))
         self.assertRegex(rc["version"], r"^\d+\.\d+\.\d+\.dev\d+\+[a-z0-9.]+$")
 
@@ -250,14 +248,14 @@ class ReleaseChannel(unittest.TestCase):
             ):
                 f.write_text(wrong, encoding="utf-8")
                 with self.assertRaises(ValueError, msg=wrong):
-                    prochaine_version.lire_canal(f)
+                    next_version.lire_canal(f)
             f.write_text('{"channel": "rc", "target": "2.1.0"}', encoding="utf-8")
-            self.assertEqual(prochaine_version.lire_canal(f), {"channel": "rc", "target": "2.1.0"})
+            self.assertEqual(next_version.lire_canal(f), {"channel": "rc", "target": "2.1.0"})
 
     def test_this_branch_publishes_pre_releases_only(self):
         """The guard of the migration: if this branch reaches main, what comes out is 1.0.0aN, never a version offered as the latest."""
-        canal = prochaine_version.lire_canal(Path(__file__).resolve().parent.parent / "tools" / "release_channel.json")
-        self.assertIn(canal["channel"], prochaine_version.PHASES)
+        canal = next_version.lire_canal(Path(__file__).resolve().parent.parent / "tools" / "release_channel.json")
+        self.assertIn(canal["channel"], next_version.PHASES)
         workflow = (Path(__file__).resolve().parent.parent / ".github" / "workflows" / "release.yml").read_text(
             encoding="utf-8"
         )

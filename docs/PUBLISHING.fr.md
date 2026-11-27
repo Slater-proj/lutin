@@ -19,7 +19,7 @@ Les tests (Windows et Linux, Python 3.10 à 3.13), le contrôle du paquet, la co
 
 ## Comment le numéro est choisi
 
-`tools/prochaine_version.py` lit l'historique depuis la dernière étiquette `vX.Y.Z` et regarde le titre des commits (forme `type: description`) :
+`tools/next_version.py` lit l'historique depuis la dernière étiquette `vX.Y.Z` et regarde le titre des commits (forme `type: description`) :
 
 | Dans les commits | Effet | Exemple |
 |---|---|---|
@@ -92,5 +92,5 @@ La signature a été étudiée (SignPath Foundation, gratuite pour l'open source
 | Problème | Que faire |
 |---|---|
 | Une publication est mauvaise | La supprimer (Release + étiquette), corriger, fusionner : une nouvelle version sort. Ne réutilise jamais un numéro. |
-| Le calcul donne une version inattendue | `python tools/prochaine_version.py --mode release` en local (il ne crée rien) ; ajuste le titre du commit. |
+| Le calcul donne une version inattendue | `python tools/next_version.py --mode release` en local (il ne crée rien) ; ajuste le titre du commit. |
 | L'image Docker n'a pas été publiée | Actions > l'exécution > le job « image Docker » ; vérifier la permission *packages: write* et la visibilité du paquet. |

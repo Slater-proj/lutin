@@ -8,7 +8,7 @@
 Le transparent vient de Chrome, déjà installé : le SVG est rendu sur fond noir puis sur fond blanc ; la différence donne la transparence.
 Usage (après un changement du logo ; les fichiers générés sont commités) :
     pip install pillow
-    python tools/construire_icones.py
+    python tools/build_icons.py
 Pillow n'est nécessaire que pour cet outil, pas pour Lutin lui-même. Chrome est cherché à son emplacement habituel, ou dans la variable LUTIN_CHROME."""
 
 import os

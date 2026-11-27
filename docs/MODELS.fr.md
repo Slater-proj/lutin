@@ -80,7 +80,7 @@ Certains modèles sont modifiés par la communauté pour ne plus refuser de dema
 
 `src/lutin/data/modeles.json` : une donnée, pas du code. Chaque modèle a une description d'une phrase (140 caractères au plus), sa taille, ses capacités, sa licence, et des notes de 1 à 10 par rôle.
 
-**Les notes actuelles sont éditoriales : elles n'ont pas été mesurées.** Elles servent à classer les modèles entre eux pour un même rôle, pas à comparer les rôles. Pour les corriger, ouvre une proposition « Proposer ou corriger un modèle » en expliquant ce qui la justifie. Le champ `verifie` passera à une date quand la CI hebdomadaire (`tools/verifier_catalogue.py`) aura confirmé que le modèle existe dans le registre d'Ollama.
+**Les notes actuelles sont éditoriales : elles n'ont pas été mesurées.** Elles servent à classer les modèles entre eux pour un même rôle, pas à comparer les rôles. Pour les corriger, ouvre une proposition « Proposer ou corriger un modèle » en expliquant ce qui la justifie. Le champ `verifie` passera à une date quand la CI hebdomadaire (`tools/check_catalog.py`) aura confirmé que le modèle existe dans le registre d'Ollama.
 
 ## Le banc d'essai : mesurer au lieu de croire
 

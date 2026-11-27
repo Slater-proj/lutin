@@ -21,7 +21,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Comparer avec les dernières versions vues
-        run: python tools/veille_moteurs.py
+        run: python tools/engine_watch.py
       - name: Ouvrir une demande de fusion s'il y a du neuf
         env:
           GH_TOKEN: ${{ github.token }}

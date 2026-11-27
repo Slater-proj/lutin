@@ -18,7 +18,7 @@ Nothing to install to run Lutin or its tests: standard library only. Keep it tha
 
 ## Code layout
 
-`src/lutin/core.py` holds the shared state (settings, paths, constants) and re-exports the rest. The work lives in modules that read that state late (`from . import core as _m`): `server` and `api_v1` (HTTP; every v1 route declares its right in one table), `agent` and `turn_runner` (a turn, the agent loop, one entry for every launcher: ADR 0015), `tools`, `storage` and `store` (conversations in SQLite, ADR 0017), `recall` (recall and document search), `scheduled_tasks`, `mission`, `images`, `access`, `health`, `change_review`, `machines` (paired computers). A constant that a test patches must live in `core`. The interface is in `frontend/` (Svelte 5, TypeScript, Vite; see [frontend/README.md](frontend/README.md)); `tools/construire_icones.py` regenerates the icons by hand.
+`src/lutin/core.py` holds the shared state (settings, paths, constants) and re-exports the rest. The work lives in modules that read that state late (`from . import core as _m`): `server` and `api_v1` (HTTP; every v1 route declares its right in one table), `agent` and `turn_runner` (a turn, the agent loop, one entry for every launcher: ADR 0015), `tools`, `storage` and `store` (conversations in SQLite, ADR 0017), `recall` (recall and document search), `scheduled_tasks`, `mission`, `images`, `access`, `health`, `change_review`, `machines` (paired computers). A constant that a test patches must live in `core`. The interface is in `frontend/` (Svelte 5, TypeScript, Vite; see [frontend/README.md](frontend/README.md)); `tools/build_icons.py` regenerates the icons by hand.
 
 ## Commits and releases
 
@@ -29,7 +29,7 @@ Until 1.0 is released, work and pull requests target the `modernization` branch;
 ## Rules
 
 - One change = one test (or a sentence explaining why there is none).
-- The **model catalogue** (`src/lutin/data/modeles.json`) is data: a short description sentence (140 characters), the « tools » capability checked with `ollama show`, the licence, ratings from 1 to 10 justified in the pull request description. `python tools/verifier_catalogue.py` must pass.
+- The **model catalogue** (`src/lutin/data/modeles.json`) is data: a short description sentence (140 characters), the « tools » capability checked with `ollama show`, the licence, ratings from 1 to 10 justified in the pull request description. `python tools/check_catalog.py` must pass.
 - No network access during the tests: use the fake Ollamas of the existing files.
 - A test must never run a real system command nor modify the user's environment (see `Parcours.setUp` in `test_install_cli.py`).
 - No telemetry, ever.

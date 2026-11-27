@@ -28,4 +28,4 @@ jobs:
       - name: Anciennes images de candidates
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python tools/nettoyer_images.py ${{ (github.event_name == 'schedule' || inputs.pour_de_bon) && '--oui' || '' }}
+        run: python tools/clean_images.py ${{ (github.event_name == 'schedule' || inputs.pour_de_bon) && '--oui' || '' }}

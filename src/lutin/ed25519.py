@@ -1,7 +1,7 @@
 """Ed25519 signatures (RFC 8032) in pure Python: verify a catalogue signature without any dependency.
 
 `check` is what Lutin uses (about 10 ms); `public_key` and `sign` serve the signing tool
-(tools/signer_catalogue_moteurs.py) and the tests. This is not a general-purpose cryptography module: it is not written
+(tools/sign_engine_catalog.py) and the tests. This is not a general-purpose cryptography module: it is not written
 in constant time, which does not matter to VERIFY a signature (no secret involved) and is acceptable to sign a catalogue
 on one's own machine."""
 

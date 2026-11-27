@@ -166,7 +166,7 @@ class Livre(unittest.TestCase):
             self.assertIn("en", m["description"], m["id"] + " : description anglaise manquante")
 
     def test_la_copie_livree_est_celle_de_la_source(self):
-        """Une source modifiée sans re-signature ferait mentir le fichier livré : tools/signer_catalogue_moteurs.py à relancer."""
+        """Une source modifiée sans re-signature ferait mentir le fichier livré : tools/sign_engine_catalog.py à relancer."""
         source = json.loads(
             (Path(__file__).resolve().parent.parent / "tools" / "moteurs.source.json").read_text(encoding="utf-8")
         )

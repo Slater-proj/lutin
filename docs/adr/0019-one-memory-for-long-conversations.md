@@ -97,7 +97,7 @@ Measured on `tests/test_evaluation.py` (fake engine, 22 turns; no real model).
   « où en est-on ? », « fais le point », « qu'est-ce qui reste ? », « where are we? », 14 words at most) is left to the sheet when the sheet has
   something: neither the thread nor the documents are searched. Otherwise the query of the thread adds the previous request of the person
   (a follow-up such as « comment s'appelle-t-il déjà ? » keeps its subject), and a passage found by words comes back only from a BM25 score
-  of 2.5 (`recall.THREAD_MIN_SCORE`, measured on the corpus of `tools/mesurer_rappel.py`: wrong passages reach 2.32, right ones go from 2.12
+  of 2.5 (`recall.THREAD_MIN_SCORE`, measured on the corpus of `tools/measure_recall.py`: wrong passages reach 2.32, right ones go from 2.12
   to 10.4; a passage found by meaning has passed the threshold of the embeddings), three at most as before. The threshold is absolute, so
   it depends on the size of the index: on a conversation of three chunks a right passage can stay below it; the thread recall only runs
   once the history overflows, when the index has eight chunks or more on 4,096 tokens. Before → after: request at « where are we? »

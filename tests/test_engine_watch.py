@@ -27,7 +27,7 @@ from lutin import engine_catalog as cm  # noqa: E402
 from lutin import ed25519, engines  # noqa: E402
 
 RACINE = Path(__file__).resolve().parent.parent
-_spec = importlib.util.spec_from_file_location("veille_moteurs", RACINE / "tools" / "veille_moteurs.py")
+_spec = importlib.util.spec_from_file_location("engine_watch", RACINE / "tools" / "engine_watch.py")
 veille = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(veille)
 GRAINE = bytes(range(32))
@@ -200,7 +200,7 @@ class Veille(unittest.TestCase):
     def test_le_workflow_ne_signe_ni_ne_fusionne_ni_ne_publie(self):
         w = (RACINE / ".github" / "workflows" / "veille.yml").read_text(encoding="utf-8")
         self.assertIn("gh pr create", w)
-        for interdit in ("gh pr merge", "signer_catalogue_moteurs", "gh release", "git push origin main", "--auto"):
+        for interdit in ("gh pr merge", "sign_engine_catalog", "gh release", "git push origin main", "--auto"):
             self.assertNotIn(interdit, w)
 
 
