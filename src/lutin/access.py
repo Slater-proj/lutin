@@ -1,7 +1,8 @@
-"""Page « Accès » : qui peut se connecter (niveau de sécurité), appareils appairés, code PIN et QR code, redémarrage, restauration d'une sauvegarde.
+"""Access page: who may connect (security level), paired devices, PIN code and QR code, restart, backup restore.
 
-Le niveau se change seulement depuis cette machine et pour le prochain démarrage (l'adresse d'écoute est choisie au lancement) ; dans Docker il vient de la variable LUTIN_NIVEAU, réappliquée à chaque démarrage.
-L'état de Lutin (SECURITE, APPAREILS…) reste dans moteur : ce module le lit par « _m.NOM ».
+The level can only be changed from this machine, and applies at the next start (the listening address is chosen at
+launch). In Docker it comes from the LUTIN_NIVEAU variable, applied again at every start.
+Lutin's state (SECURITY, DEVICES…) stays in `core`: this module reads it as `_m.NAME`.
 """
 
 import os
@@ -14,7 +15,8 @@ from . import core as _m
 from . import security as _sec
 from .i18n import t as _t
 
-RESTART_CODE = 75  # code de sortie « relance-moi » : le superviseur (lutin / lutin serve) relance tout de suite, sans compter une panne
+# Exit code meaning "restart me": the supervisor (lutin / lutin serve) restarts at once, without counting a crash.
+RESTART_CODE = 75
 MAX_RESTORE = 1024**3
 
 
@@ -23,7 +25,7 @@ def in_docker():
 
 
 def can_restart():
-    """Vrai si quelque chose relancera Lutin après sa sortie : le superviseur de `lutin`, ou la politique de redémarrage du conteneur."""
+    """True if something will restart Lutin after it exits: the `lutin` supervisor, or the container restart policy."""
     return bool(os.environ.get("LUTIN_SUPERVISE")) or in_docker()
 
 
@@ -31,33 +33,35 @@ def saved_security():
     return _sec.Security.depuis_dict(_m.read_config().get("securite"))
 
 
-RESTORED = {
-    "fait": False
-}  # une sauvegarde remise pendant cette exécution : elle n'est entièrement prise en compte qu'au prochain démarrage
+# A backup restored during this run: it is only fully taken into account at the next start.
+RESTORED = {"fait": False}
 
 
 def restart_needed():
-    """Vrai quand un changement attend le prochain démarrage : niveau d'accès enregistré différent de celui en cours, sauvegarde remise, ou mise à
-    jour installée sans superviseur pour relancer Lutin (état « fini »)."""
+    """True when a change waits for the next start.
+
+    That is: the saved access level differs from the running one, a backup was restored, or an update was installed
+    with no supervisor to restart Lutin (state "fini").
+    """
     return saved_security() != _m.SECURITY or RESTORED["fait"] or UPDATE["etat"] == "fini"
 
 
 def state(configurateur, strict=None, admin_distance=False):
-    """Tout ce que la page Accès affiche."""
-    s = _m.SECURITY
-    sur_disque = saved_security()
+    """Everything the Access page shows."""
+    running = _m.SECURITY
+    on_disk = saved_security()
     return {
-        "niveau": s.niveau,
-        "port": s.port,
-        "url_publique": s.url_publique,
-        "proxy_ips": list(s.proxy_ips),
-        "ecoute": s.ecoute,
+        "niveau": running.niveau,
+        "port": running.port,
+        "url_publique": running.url_publique,
+        "proxy_ips": list(running.proxy_ips),
+        "ecoute": running.ecoute,
         "enregistre": {
-            "niveau": sur_disque.niveau,
-            "url_publique": sur_disque.url_publique,
-            "proxy_ips": list(sur_disque.proxy_ips),
+            "niveau": on_disk.niveau,
+            "url_publique": on_disk.url_publique,
+            "proxy_ips": list(on_disk.proxy_ips),
         },
-        "redemarrage_necessaire": sur_disque != s,
+        "redemarrage_necessaire": on_disk != running,
         "modifiable": bool(configurateur) and not in_docker(),
         "docker": in_docker(),
         "admin_distance": {
@@ -66,15 +70,21 @@ def state(configurateur, strict=None, admin_distance=False):
             "modifiable": bool(configurateur if strict is None else strict) and not in_docker(),
         },
         "peut_redemarrer": can_restart(),
-        "adresse": f"http://{_m.IP_LAN or _m.local_ip()}:{s.port}/",
+        "adresse": f"http://{_m.IP_LAN or _m.local_ip()}:{running.port}/",
         "appareils": _m.DEVICES.liste(),
         "avertissements": {"reseau": _t(setup_wizard.WARNING_NETWORK), "proxy": _t(setup_wizard.WARNING_PROXY)},
-        "niveaux": {n: {"titre": _t(t), "detail": _t(d)} for n, (_, t, d) in setup_wizard.LEVELS_TEXT.items()},
+        "niveaux": {
+            level: {"titre": _t(title), "detail": _t(detail)}
+            for level, (_, title, detail) in setup_wizard.LEVELS_TEXT.items()
+        },
     }
 
 
 def apply(donnees, configurateur):
-    """Enregistre le nouveau niveau d'accès dans la configuration (pour le prochain démarrage). Les accords automatiques ne dépendent pas du niveau : ils se règlent par conversation (décision du 2026-10-31)."""
+    """Save the new access level in the configuration (for the next start).
+
+    Automatic approvals do not depend on the level: they are set per conversation (decision of 2026-10-31).
+    """
     if in_docker():
         raise ValueError(
             _t(
@@ -83,33 +93,33 @@ def apply(donnees, configurateur):
         )
     if not configurateur:
         raise ValueError(_t("Le niveau d'accès ne se change que depuis cette machine."))
-    niveau = str(donnees.get("niveau", ""))
-    if niveau not in _sec.LEVELS:
-        raise ValueError(_t("Niveau inconnu : {}").format(niveau))
-    actuel = _m.SECURITY
-    nouveau = _sec.Security(
-        niveau=niveau,
-        port=actuel.port,
-        ecoute=actuel.ecoute if niveau != _sec.LOCAL else "",
-        url_publique=str(donnees.get("url_publique", "")).strip() if niveau == _sec.PROXY else "",
+    level = str(donnees.get("niveau", ""))
+    if level not in _sec.LEVELS:
+        raise ValueError(_t("Niveau inconnu : {}").format(level))
+    current = _m.SECURITY
+    new_security = _sec.Security(
+        niveau=level,
+        port=current.port,
+        ecoute=current.ecoute if level != _sec.LOCAL else "",
+        url_publique=str(donnees.get("url_publique", "")).strip() if level == _sec.PROXY else "",
         proxy_ips=[x for x in str(" ".join(donnees.get("proxy_ips") or [])).replace(",", " ").split() if x]
-        if niveau == _sec.PROXY
+        if level == _sec.PROXY
         else [],
     )
-    if niveau != _sec.LOCAL and not donnees.get("comprend"):
+    if level != _sec.LOCAL and not donnees.get("comprend"):
         raise ValueError(_t("Coche « J'ai compris les risques » pour ouvrir l'accès."))
-    problemes = nouveau.valider()
-    if problemes:
-        raise ValueError(_t("Sécurité : ") + " ; ".join(problemes))
+    problems = new_security.valider()
+    if problems:
+        raise ValueError(_t("Sécurité : ") + " ; ".join(problems))
     cfg = _m.read_config()
-    cfg["securite"] = dict(vars(nouveau), proxy_ips=list(nouveau.proxy_ips))
+    cfg["securite"] = dict(vars(new_security), proxy_ips=list(new_security.proxy_ips))
     _m.write_config(cfg)
-    _m.log_event(f"Niveau d'accès enregistré : {niveau} (actif au prochain démarrage)")
-    return {"redemarrage_necessaire": nouveau != actuel}
+    _m.log_event(f"Niveau d'accès enregistré : {level} (actif au prochain démarrage)")
+    return {"redemarrage_necessaire": new_security != current}
 
 
 def restart():
-    """Quitte avec le code « relance-moi » après avoir répondu. Refuse pendant une réponse du modèle."""
+    """Exit with the "restart me" code after answering. Refused while the model is answering."""
     if not can_restart():
         raise ValueError(_t("Lutin n'a pas été lancé par la commande « lutin » : relance-le toi-même."))
     if _m.ACTIVE_TURNS:
@@ -124,7 +134,11 @@ _update_lock = threading.Lock()
 
 
 def update():
-    """Met Lutin à jour depuis la page (même chose que la commande `lutin update --app`), puis le redémarre tout seul s'il tourne sous la supervision de `lutin` ou de l'icône. Le suivi se lit avec etat_maj()."""
+    """Update Lutin from the page (same as `lutin update --app`).
+
+    It then restarts by itself when it runs under the supervision of `lutin` or of the tray icon.
+    Progress is read with `update_state()`.
+    """
     from . import offline
 
     if in_docker():
@@ -142,29 +156,30 @@ def update():
             raise ValueError(_t("Une mise à jour est déjà en cours."))
         UPDATE.update(etat="en cours", lignes=[_t("Recherche de la dernière version…")], avant="", apres="")
 
-    def travail():
+    def work():
         from . import cli
 
         try:
-            code, avant, apres = cli.detailed_update(UPDATE["lignes"].append, UPDATE["lignes"].append, capturer=True)
-        except Exception as erreur:  # noqa: BLE001 — la page doit toujours apprendre comment ça s'est fini
+            code, before, after = cli.detailed_update(UPDATE["lignes"].append, UPDATE["lignes"].append, capturer=True)
+        except Exception as error:  # noqa: BLE001 — the page must always learn how it ended
             UPDATE.update(etat="erreur")
-            UPDATE["lignes"].append(str(erreur)[:300])
+            UPDATE["lignes"].append(str(error)[:300])
             return
-        UPDATE.update(avant=avant, apres=apres or "")
+        UPDATE.update(avant=before, apres=after or "")
         if code != 0:
             UPDATE["etat"] = "erreur"
-        elif not apres:
+        elif not after:
             UPDATE["etat"] = "a_jour"
         elif can_restart():
             UPDATE["etat"] = "redemarrage"
             UPDATE["lignes"].append(_t("Redémarrage de Lutin pour appliquer la mise à jour…"))
-            threading.Timer(1.5, restart).start()  # le temps que la page lise l'état
+            # Leave the page time to read the state.
+            threading.Timer(1.5, restart).start()
         else:
             UPDATE["etat"] = "fini"
             UPDATE["lignes"].append(_t("Relance Lutin toi-même pour appliquer la mise à jour (fermer puis rouvrir)."))
 
-    threading.Thread(target=travail, daemon=True, name="mise-a-jour").start()
+    threading.Thread(target=work, daemon=True, name="mise-a-jour").start()
     return dict(UPDATE)
 
 
@@ -173,24 +188,27 @@ def update_state():
 
 
 def restore_stream(flux, taille):
-    """Restaure une sauvegarde (.zip) reçue en flux : vérifiée en entier avant d'écrire, état actuel gardé dans un zip avant."""
+    """Restore a backup (.zip) received as a stream.
+
+    The archive is checked entirely before anything is written; the current state is kept in a zip first.
+    """
     if taille <= 0 or taille > MAX_RESTORE:
         raise ValueError(_t("Archive vide ou trop grande."))
-    c = _m.config_path()
-    dossiers = {"config": c.parent if c else None, "donnees": _m.DATA, "memoire": _m.MEMORY}
+    config_file = _m.config_path()
+    folders = {"config": config_file.parent if config_file else None, "donnees": _m.DATA, "memoire": _m.MEMORY}
     with tempfile.TemporaryDirectory(prefix="lutin-restauration-") as tmp:
-        fichier = Path(tmp) / "sauvegarde.zip"
-        with open(fichier, "wb") as sortie:
-            restant = taille
-            while restant > 0:
-                morceau = flux.read(min(1024 * 1024, restant))
-                if not morceau:
+        archive = Path(tmp) / "sauvegarde.zip"
+        with open(archive, "wb") as output:
+            remaining = taille
+            while remaining > 0:
+                chunk = flux.read(min(1024 * 1024, remaining))
+                if not chunk:
                     break
-                sortie.write(morceau)
-                restant -= len(morceau)
-        if restant:
+                output.write(chunk)
+                remaining -= len(chunk)
+        if remaining:
             raise ValueError(_t("Envoi interrompu."))
-        r = backup.restore(dossiers, fichier, dossier_secours=_m.DATA / "import")
-    _m.log_event("Sauvegarde restaurée : {} fichiers".format(r["fichiers"]))
+        result = backup.restore(folders, archive, dossier_secours=_m.DATA / "import")
+    _m.log_event("Sauvegarde restaurée : {} fichiers".format(result["fichiers"]))
     RESTORED["fait"] = True
-    return dict(r, redemarrage_necessaire=True)
+    return dict(result, redemarrage_necessaire=True)

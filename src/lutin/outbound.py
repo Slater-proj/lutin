@@ -1,17 +1,20 @@
-"""Ce qui sort de la machine : le nettoyage des requêtes et le journal des recherches envoyées à un service extérieur.
+"""What leaves the machine: query cleaning and the log of searches sent to an outside service.
 
-Une recherche chez Tavily, Exa, Perplexity, Brave, DuckDuckGo ou Bing quitte la machine avec le texte de la requête. Deux protections, sans aucun appel à un modèle (donc sans latence) :
-  - `nettoyer_requete` retire d'une requête ce qui ne devrait jamais partir : adresses e-mail, numéros de téléphone, numéros de carte bancaire (validés par la clé de Luhn), IBAN, clés et jetons,
-    adresses IP du réseau local, chemins qui contiennent un nom d'utilisateur. Ce qui a été retiré est dit (la catégorie, jamais la valeur) ;
-  - `noter` écrit chaque envoi dans `sorties.jsonl` (heure, service, requête telle qu'elle est partie, catégories retirées, réussite) ; la page Santé le montre et permet de le vider.
-Une instance SearXNG chez soi n'est pas « extérieure » : rien n'y est nettoyé ni noté. Le fichier garde au plus 300 envois."""
+A search on Tavily, Exa, Perplexity, Brave, DuckDuckGo or Bing leaves the machine with the text of the query.
+Two protections, with no call to a model (so no latency):
+  - `clean_query` removes from a query what should never leave: e-mail addresses, phone numbers, bank card numbers
+    (validated with the Luhn check), IBANs, keys and tokens, local network IP addresses, paths that contain a user name.
+    What was removed is reported (the category, never the value);
+  - `record` writes each send to `sorties.jsonl` (time, service, query as it left, removed categories, success); the
+    Health page shows it and lets the user empty it.
+A SearXNG instance at home is not "outside": nothing is cleaned or logged for it. The file keeps at most 300 sends."""
 
 import json
 import re
 import threading
 import time
 
-from . import storage as _donnees
+from . import storage as _storage
 from .i18n import t as _t
 
 MAX_ENTRIES = 300
@@ -29,47 +32,51 @@ _PRIVATE_IP = re.compile(r"\b(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01]))\
 _PATH = re.compile(r"(?i)\b[A-Z]:\\Users\\[^\\\s]+(?:\\[^\s]*)?|(?<![\w.])/(?:home|Users)/[^/\s]+(?:/[^\s]*)?")
 
 
-def _luhn(chiffres):
-    somme, double = 0, False
-    for c in reversed(chiffres):
+def _luhn(digits):
+    total, double = 0, False
+    for c in reversed(digits):
         n = int(c)
         if double:
             n = n * 2 - 9 if n * 2 > 9 else n * 2
-        somme += n
+        total += n
         double = not double
-    return somme % 10 == 0
+    return total % 10 == 0
 
 
 def clean_query(requete):
-    """(requête propre, catégories retirées). Prudent : une date, un numéro de version ou une année ne sont pas touchés ; un numéro de carte n'est retiré que s'il passe la clé de Luhn."""
-    texte = str(requete or "")
-    retire = []
+    """Return (clean query, removed categories).
 
-    def sans(motif, nom, garde=None):
-        nonlocal texte
+    Careful: a date, a version number or a year is left alone; a card number is only removed if it passes the Luhn
+    check.
+    """
+    text = str(requete or "")
+    removed = []
 
-        def remplace(m):
-            if garde is not None and not garde(m.group(0)):
-                return m.group(0)
-            if nom not in retire:
-                retire.append(nom)
+    def strip(pattern, name, guard=None):
+        nonlocal text
+
+        def replace(match):
+            if guard is not None and not guard(match.group(0)):
+                return match.group(0)
+            if name not in removed:
+                removed.append(name)
             return " "
 
-        texte = motif.sub(remplace, texte)
+        text = pattern.sub(replace, text)
 
-    sans(_EMAIL, _t("adresse e-mail"))
-    sans(_KEYS, _t("clé ou jeton secret"))
-    sans(_PATH, _t("chemin contenant un nom d'utilisateur"))
-    sans(
+    strip(_EMAIL, _t("adresse e-mail"))
+    strip(_KEYS, _t("clé ou jeton secret"))
+    strip(_PATH, _t("chemin contenant un nom d'utilisateur"))
+    strip(
         _CARD,
         _t("numéro de carte bancaire"),
         lambda s: _luhn(re.sub(r"\D", "", s)) and 13 <= len(re.sub(r"\D", "", s)) <= 19,
     )
-    sans(_IBAN, "IBAN", lambda s: len(s.replace(" ", "")) >= 15)
-    sans(_PHONE, _t("numéro de téléphone"))
-    sans(_PRIVATE_IP, _t("adresse du réseau local"))
-    sans(_TOKEN, _t("clé ou jeton secret"))
-    return re.sub(r"\s+", " ", texte).strip(), retire
+    strip(_IBAN, "IBAN", lambda s: len(s.replace(" ", "")) >= 15)
+    strip(_PHONE, _t("numéro de téléphone"))
+    strip(_PRIVATE_IP, _t("adresse du réseau local"))
+    strip(_TOKEN, _t("clé ou jeton secret"))
+    return re.sub(r"\s+", " ", text).strip(), removed
 
 
 def _path():
@@ -79,9 +86,9 @@ def _path():
 
 
 def record(service, requete, retire=(), ok=True):
-    """Une ligne dans le journal. Ne lève jamais : un journal qui échoue ne doit pas empêcher une recherche."""
+    """Append one line to the log. Never raises: a failing log must not prevent a search."""
     try:
-        ligne = json.dumps(
+        line = json.dumps(
             {
                 "quand": time.strftime("%Y-%m-%d %H:%M:%S"),
                 "service": str(service),
@@ -92,37 +99,37 @@ def record(service, requete, retire=(), ok=True):
             ensure_ascii=False,
         )
         with LOCK:
-            chemin = _path()
-            chemin.parent.mkdir(parents=True, exist_ok=True)
-            with open(chemin, "a", encoding="utf-8") as f:
-                f.write(ligne + "\n")
-            if (
-                chemin.stat().st_size > MAX_ENTRIES * 700
-            ):  # rogner de temps en temps, sans relire le fichier à chaque envoi
-                lignes = chemin.read_text(encoding="utf-8", errors="replace").splitlines()[-MAX_ENTRIES:]
-                _donnees.write_atomic(chemin, "\n".join(lignes) + "\n")
+            log_file = _path()
+            log_file.parent.mkdir(parents=True, exist_ok=True)
+            with open(log_file, "a", encoding="utf-8") as f:
+                f.write(line + "\n")
+            # Trim from time to time, without rereading the file at every send.
+            if log_file.stat().st_size > MAX_ENTRIES * 700:
+                lines = log_file.read_text(encoding="utf-8", errors="replace").splitlines()[-MAX_ENTRIES:]
+                _storage.write_atomic(log_file, "\n".join(lines) + "\n")
     except (OSError, ValueError):
         pass
 
 
 def read(n=60):
-    """Les derniers envois, du plus récent au plus ancien."""
+    """The latest sends, most recent first."""
     try:
-        lignes = _path().read_text(encoding="utf-8", errors="replace").splitlines()[-max(1, min(int(n), MAX_ENTRIES)) :]
+        lines = _path().read_text(encoding="utf-8", errors="replace").splitlines()[-max(1, min(int(n), MAX_ENTRIES)) :]
     except OSError:
         return []
-    sortie = []
-    for ligne in reversed(lignes):
+    entries = []
+    for line in reversed(lines):
         try:
-            x = json.loads(ligne)
+            entry = json.loads(line)
         except ValueError:
             continue
-        if isinstance(x, dict):
-            sortie.append(x)
-    return sortie
+        if isinstance(entry, dict):
+            entries.append(entry)
+    return entries
 
 
 def clear():
+    """Delete the log."""
     try:
         _path().unlink(missing_ok=True)
     except OSError:
