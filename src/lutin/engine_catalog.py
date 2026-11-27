@@ -1,13 +1,16 @@
-"""Le catalogue des moteurs : de la donnée signée, jamais du code.
+"""The engine catalogue: signed data, never code.
 
-Un fichier JSON décrit les moteurs que Lutin connaît (serveurs compatibles OpenAI : LM Studio, vLLM, SGLang…) : leur adresse habituelle, leurs forces et faiblesses, un lien vers leur site. Ajouter un
-moteur qui parle déjà l'interface OpenAI, c'est ajouter UNE entrée à ce fichier, sans nouvelle version de Lutin. Aucun code distant n'est jamais exécuté : ce sont des textes et des adresses.
+A JSON file describes the engines Lutin knows (OpenAI-compatible servers: LM Studio, vLLM, SGLang...): their usual
+address, their strengths and weaknesses, a link to their site. Adding an engine that already speaks the OpenAI API is
+adding ONE entry to this file, without a new Lutin release. No remote code is ever run: these are texts and addresses.
 
-Confiance : le fichier est signé en Ed25519 (voir ed25519.py). Lutin embarque DEUX clés publiques (une seule sert ; la seconde permet de changer de clé sans casser les installations existantes).
-Un catalogue dont la signature ne correspond à aucune clé connue, ou qui a été modifié d'une virgule, est refusé.
+Trust: the file is signed with Ed25519 (see ed25519.py). Lutin ships TWO public keys (only one is used; the second lets
+the key change without breaking existing installs). A catalogue whose signature matches no known key, or that has been
+changed by a single comma, is refused.
 
-Ordre de lecture : copie récupérée en ligne (cache) si elle est valide, signée et plus récente ; sinon copie livrée avec Lutin, qui suffit hors ligne.
-Format du fichier : {"catalogue": {...}, "cle": "<identifiant de clé>", "signature": "<base 64>"} ; la signature porte sur `canonique(catalogue)`."""
+Reading order: the copy fetched online (cache) if it is valid, signed and newer; otherwise the copy shipped with Lutin,
+which is enough offline.
+File format: {"catalogue": {...}, "cle": "<key id>", "signature": "<base 64>"}; the signature covers `canonical(catalogue)`."""
 
 import base64
 import json
@@ -19,42 +22,46 @@ from pathlib import Path
 from . import ed25519, engines
 from .i18n import language
 
-# Les clés publiques (hexadécimal). Les clés privées ne sont JAMAIS dans le dépôt (voir docs/ENGINE_CATALOG.md pour la rotation).
+# The public keys (hexadecimal). The private keys are NEVER in the repository (see docs/ENGINE_CATALOG.md for rotation).
 PUBLIC_KEYS = {
     "2026a": "495c4a818f70bc686b909854d2efc93cdb61c081ff7061423a7a309e3ef3e915",
     "2026b": "f40eb2f7e4241babeb07a7b0db7163cf2f9f7599fc40f84b7185c5559e418434",
 }
 SHIPPED_FILE = Path(__file__).resolve().parent / "data" / "moteurs.json"
-DEFAULT_URL = "https://raw.githubusercontent.com/Slater-proj/lutin/main/src/lutin/data/moteurs.json"  # `catalogue_moteurs_url` dans la configuration le remplace ("" = pas de lecture en ligne)
+# `catalogue_moteurs_url` in the configuration replaces it ("" = no online reading)
+DEFAULT_URL = "https://raw.githubusercontent.com/Slater-proj/lutin/main/src/lutin/data/moteurs.json"
 MAX_SIZE = 256 * 1024
-KINDS = ("openai", "ollama")  # « ollama » : seulement pour le moteur Ollama géré par Lutin
+# « ollama »: only for the Ollama engine managed by Lutin
+KINDS = ("openai", "ollama")
 SYSTEMS = ("windows", "linux", "macos")
+# « materiel »: at least one card of one of these makers is required (absent: no requirement)
 HARDWARE = (
     "nvidia",
     "amd",
     "intel",
     "apple",
-)  # « materiel » : au moins une carte de ce fabricant est nécessaire (absent : aucune exigence)
+)
+# « gere »: an engine that Lutin installs and drives itself (its card comes from the catalogue, its code stays in Lutin)
 TYPES = (
     "externe",
     "gere",
-)  # « gere » : un moteur que Lutin installe et pilote lui-même (sa fiche vient du catalogue, son code reste dans Lutin)
+)
 MANAGED = ("ollama", "llamacpp")
 RE_REPO = re.compile(r"^[A-Za-z0-9][\w.-]{0,38}/[A-Za-z0-9][\w.-]{0,99}$")
 REQUIRED = ("id", "nom", "genre", "description")
 
 
 class CatalogueError(ValueError):
-    pass
+    """Raised when a catalogue is malformed, badly signed, or contains a text or an address that is not allowed."""
 
 
 def canonical(catalogue):
-    """Les octets qui sont signés : le catalogue en JSON trié, compact, en ASCII (donc identique partout)."""
+    """The bytes that are signed: the catalogue as sorted, compact JSON in ASCII (so identical everywhere)."""
     return json.dumps(catalogue, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("ascii")
 
 
 def sign(catalogue, graine, cle):
-    """L'enveloppe signée d'un catalogue (pour l'outil de signature et les tests)."""
+    """The signed envelope of a catalogue (for the signing tool and the tests)."""
     return {
         "catalogue": catalogue,
         "cle": cle,
@@ -62,32 +69,33 @@ def sign(catalogue, graine, cle):
     }
 
 
-def _text(valeur, contexte, maxi=400):
-    """Un texte, ou un dictionnaire {fr, en} de textes courts."""
-    textes = valeur.values() if isinstance(valeur, dict) else [valeur]
-    if isinstance(valeur, dict) and not (valeur and set(valeur) <= {"fr", "en"} and "fr" in valeur):
-        raise CatalogueError(f"{contexte} : texte à fournir en français (« fr »), éventuellement en anglais (« en »)")
-    for t in textes:
-        if not isinstance(t, str) or not t.strip() or len(t) > maxi:
-            raise CatalogueError(f"{contexte} : texte vide ou trop long")
+def _text(value, context, maximum=400):
+    """A text, or a {fr, en} dictionary of short texts."""
+    texts = value.values() if isinstance(value, dict) else [value]
+    if isinstance(value, dict) and not (value and set(value) <= {"fr", "en"} and "fr" in value):
+        raise CatalogueError(f"{context} : texte à fournir en français (« fr »), éventuellement en anglais (« en »)")
+    for item in texts:
+        if not isinstance(item, str) or not item.strip() or len(item) > maximum:
+            raise CatalogueError(f"{context} : texte vide ou trop long")
 
 
-def _valid_address(adresse):
-    return isinstance(adresse, str) and (
-        adresse == "" or (adresse.startswith(("http://", "https://")) and " " not in adresse)
+def _valid_address(address):
+    return isinstance(address, str) and (
+        address == "" or (address.startswith(("http://", "https://")) and " " not in address)
     )
 
 
 def validate(catalogue):
-    """Lève ErreurCatalogue au premier défaut ; renvoie le catalogue sinon. Schéma strict : un champ inconnu est refusé."""
+    """Raises CatalogueError at the first defect; returns the catalogue otherwise. The schema is strict:
+    an unknown field is refused."""
     if not isinstance(catalogue, dict) or not isinstance(catalogue.get("moteurs"), list) or not catalogue["moteurs"]:
         raise CatalogueError("catalogue vide ou mal formé")
     if not isinstance(catalogue.get("version"), int) or isinstance(catalogue.get("version"), bool):
         raise CatalogueError("numéro de version manquant")
-    inconnus = set(catalogue) - {"version", "date", "moteurs"}
-    if inconnus:
-        raise CatalogueError(f"champ inconnu : {sorted(inconnus)[0]}")
-    autorises = set(REQUIRED) | {
+    unknown = set(catalogue) - {"version", "date", "moteurs"}
+    if unknown:
+        raise CatalogueError(f"champ inconnu : {sorted(unknown)[0]}")
+    allowed = set(REQUIRED) | {
         "adresse_defaut",
         "cle_requise",
         "points_forts",
@@ -103,160 +111,170 @@ def validate(catalogue):
         "materiel",
         "docker",
     }
-    vus = set()
-    for m in catalogue["moteurs"]:
-        if not isinstance(m, dict):
+    seen = set()
+    for item in catalogue["moteurs"]:
+        if not isinstance(item, dict):
             raise CatalogueError("entrée de moteur invalide")
-        for cle in REQUIRED:
-            if cle not in m:
-                raise CatalogueError("{} : champ « {} » manquant".format(m.get("id", "?"), cle))
-        ident = m["id"]
-        if m.get("type", "externe") not in TYPES:
+        for field in REQUIRED:
+            if field not in item:
+                raise CatalogueError("{} : champ « {} » manquant".format(item.get("id", "?"), field))
+        ident = item["id"]
+        if item.get("type", "externe") not in TYPES:
             raise CatalogueError(f"{ident} : type inconnu")
-        gere = m.get("type") == "gere"
+        managed = item.get("type") == "gere"
         if (
             not isinstance(ident, str)
             or not ident.replace("-", "").replace("_", "").isalnum()
             or not ident.islower()
-            or ident in vus
+            or ident in seen
             or ident == "openai"
-            or (ident in MANAGED) != gere
+            or (ident in MANAGED) != managed
         ):
             raise CatalogueError(f"identifiant invalide, réservé ou en double : {ident!r}")
-        vus.add(ident)
-        if set(m) - autorises:
-            raise CatalogueError(f"{ident} : champ inconnu « {sorted(set(m) - autorises)[0]} »")
-        if "depot" in m and not (isinstance(m["depot"], str) and RE_REPO.match(m["depot"])):
+        seen.add(ident)
+        if set(item) - allowed:
+            raise CatalogueError(f"{ident} : champ inconnu « {sorted(set(item) - allowed)[0]} »")
+        if "depot" in item and not (isinstance(item["depot"], str) and RE_REPO.match(item["depot"])):
             raise CatalogueError(f"{ident} : dépôt invalide (« propriétaire/nom »)")
-        if "etiquette" in m:
+        if "etiquette" in item:
             try:
-                if not isinstance(m["etiquette"], str) or len(m["etiquette"]) > 60:
+                if not isinstance(item["etiquette"], str) or len(item["etiquette"]) > 60:
                     raise ValueError
-                re.compile(m["etiquette"])
+                re.compile(item["etiquette"])
             except (ValueError, re.error):
-                raise CatalogueError(f"{ident} : motif d'étiquette invalide")
-        if "experimental" in m and not isinstance(m["experimental"], bool):
+                raise CatalogueError(f"{ident} : motif d'étiquette invalide") from None
+        if "experimental" in item and not isinstance(item["experimental"], bool):
             raise CatalogueError(f"{ident} : « experimental » doit être vrai ou faux")
-        if "version_testee" in m and not (isinstance(m["version_testee"], str) and 0 < len(m["version_testee"]) <= 40):
+        if "version_testee" in item and not (
+            isinstance(item["version_testee"], str) and 0 < len(item["version_testee"]) <= 40
+        ):
             raise CatalogueError(f"{ident} : version testée invalide")
-        if m["genre"] not in KINDS or (m["genre"] == "ollama" and ident != "ollama"):
+        if item["genre"] not in KINDS or (item["genre"] == "ollama" and ident != "ollama"):
             raise CatalogueError(f"{ident} : genre inconnu")
-        if not isinstance(m["nom"], str) or not m["nom"].strip() or len(m["nom"]) > 60:
+        if not isinstance(item["nom"], str) or not item["nom"].strip() or len(item["nom"]) > 60:
             raise CatalogueError(f"{ident} : nom invalide")
-        _text(m["description"], ident + " (description)")
-        for liste in ("points_forts", "points_faibles"):
-            if liste in m:
-                if not isinstance(m[liste], list) or len(m[liste]) > 6:
-                    raise CatalogueError(f"{ident} : « {liste} » doit être une courte liste")
-                for t in m[liste]:
-                    _text(t, f"{ident} ({liste})")
-        if "remarque" in m:
-            _text(m["remarque"], ident + " (remarque)")
-        if not _valid_address(m.get("adresse_defaut", "")):
+        _text(item["description"], ident + " (description)")
+        for field_name in ("points_forts", "points_faibles"):
+            if field_name in item:
+                if not isinstance(item[field_name], list) or len(item[field_name]) > 6:
+                    raise CatalogueError(f"{ident} : « {field_name} » doit être une courte liste")
+                for text_item in item[field_name]:
+                    _text(text_item, f"{ident} ({field_name})")
+        if "remarque" in item:
+            _text(item["remarque"], ident + " (remarque)")
+        if not _valid_address(item.get("adresse_defaut", "")):
             raise CatalogueError(f"{ident} : adresse invalide")
-        if not _valid_address(m.get("site", "")) or (m.get("site") and not m["site"].startswith("https://")):
+        if not _valid_address(item.get("site", "")) or (item.get("site") and not item["site"].startswith("https://")):
             raise CatalogueError(f"{ident} : site invalide (https seulement)")
-        if "cle_requise" in m and not isinstance(m["cle_requise"], bool):
+        if "cle_requise" in item and not isinstance(item["cle_requise"], bool):
             raise CatalogueError(f"{ident} : « cle_requise » doit être vrai ou faux")
-        if "plateformes" in m and (not isinstance(m["plateformes"], list) or not set(m["plateformes"]) <= set(SYSTEMS)):
+        if "plateformes" in item and (
+            not isinstance(item["plateformes"], list) or not set(item["plateformes"]) <= set(SYSTEMS)
+        ):
             raise CatalogueError(f"{ident} : plateformes inconnues")
-        if "materiel" in m and (
-            not isinstance(m["materiel"], list) or not m["materiel"] or not set(m["materiel"]) <= set(HARDWARE)
+        if "materiel" in item and (
+            not isinstance(item["materiel"], list) or not item["materiel"] or not set(item["materiel"]) <= set(HARDWARE)
         ):
             raise CatalogueError(f"{ident} : matériel inconnu")
-        if "docker" in m and not isinstance(m["docker"], bool):
+        if "docker" in item and not isinstance(item["docker"], bool):
             raise CatalogueError(f"{ident} : « docker » doit être vrai ou faux")
     return catalogue
 
 
 def check(enveloppe):
-    """Le catalogue contenu dans une enveloppe signée, après vérification de la signature puis du schéma. Lève ErreurCatalogue."""
+    """The catalogue held in a signed envelope, after checking the signature, then the schema. Raises CatalogueError."""
     if not isinstance(enveloppe, dict) or set(enveloppe) != {"catalogue", "cle", "signature"}:
         raise CatalogueError("enveloppe mal formée")
-    cle = PUBLIC_KEYS.get(enveloppe["cle"])
-    if cle is None:
+    key = PUBLIC_KEYS.get(enveloppe["cle"])
+    if key is None:
         raise CatalogueError("clé de signature inconnue")
     try:
         signature = base64.b64decode(enveloppe["signature"], validate=True)
     except (ValueError, TypeError):
-        raise CatalogueError("signature illisible")
-    if not ed25519.check(bytes.fromhex(cle), canonical(enveloppe["catalogue"]), signature):
+        raise CatalogueError("signature illisible") from None
+    if not ed25519.check(bytes.fromhex(key), canonical(enveloppe["catalogue"]), signature):
         raise CatalogueError("signature invalide : catalogue modifié ou non signé par une clé de confiance")
     return validate(enveloppe["catalogue"])
 
 
 def read_file(chemin):
+    """The checked catalogue of a signed file on disk."""
     return check(json.loads(Path(chemin).read_text(encoding="utf-8")))
 
 
 def load(cache=None, fichier=SHIPPED_FILE):
-    """Le catalogue à utiliser. La copie livrée doit être valide (sinon c'est un défaut de la distribution : l'erreur remonte). `cache` : copie récupérée en ligne, prise seulement
-    si elle est signée, valide et plus récente."""
-    livre = read_file(fichier)
+    """The catalogue to use. The shipped copy must be valid (otherwise it is a defect of the distribution: the error
+    is raised). `cache`: the copy fetched online, taken only if it is signed, valid and newer."""
+    shipped = read_file(fichier)
     if cache and Path(cache).is_file():
         try:
-            distant = read_file(cache)
-            if (distant["version"], distant.get("date", "")) > (livre["version"], livre.get("date", "")):
-                return distant
-        except (OSError, ValueError):  # ErreurCatalogue en est une : un cache abîmé, falsifié ou mal signé est ignoré
+            remote = read_file(cache)
+            if (remote["version"], remote.get("date", "")) > (shipped["version"], shipped.get("date", "")):
+                return remote
+        except (OSError, ValueError):  # CatalogueError is one: a damaged, forged or badly signed cache is ignored
             pass
-    return livre
+    return shipped
 
 
 def download(url, cache, http):
-    """Catalogue en ligne -> cache/moteurs.json, seulement s'il est signé et valide. `http(url, entetes)` -> (statut, entetes, corps). Renvoie 'maj' | 'echec' | 'absent'."""
+    """Online catalogue -> cache/moteurs.json, only if it is signed and valid.
+
+    `http(url, headers)` returns (status, headers, body). Returns 'maj' (updated), 'echec' (failed) or 'absent'."""
     if not url:
         return "absent"
     try:
-        statut, _, corps = http(url, {})
+        status, _, body = http(url, {})
     except OSError:
         return "echec"
-    if statut != 200 or len(corps) > MAX_SIZE:
+    if status != 200 or len(body) > MAX_SIZE:
         return "echec"
     try:
-        check(json.loads(corps.decode("utf-8")))
+        check(json.loads(body.decode("utf-8")))
     except (ValueError, UnicodeDecodeError):
-        return "echec"  # un catalogue modifié, mal signé ou invalide n'est jamais gardé
+        # a catalogue that is changed, badly signed or invalid is never kept
+        return "echec"
     cache = Path(cache)
     cache.parent.mkdir(parents=True, exist_ok=True)
-    cache.write_bytes(corps)
+    cache.write_bytes(body)
     return "maj"
 
 
-def text(valeur):
-    """Un texte du catalogue dans la langue de l'interface (le français si l'anglais manque)."""
-    if isinstance(valeur, dict):
-        return valeur.get(language()) or valeur["fr"]
-    return valeur
+def text(value):
+    """A catalogue text in the interface language (French when the English one is missing)."""
+    if isinstance(value, dict):
+        return value.get(language()) or value["fr"]
+    return value
 
 
 def engine_card(ident, catalogue=None):
-    """La fiche d'un moteur que Lutin gère lui-même (« ollama », « llamacpp ») telle que le catalogue la décrit : {description, points_forts, points_faibles, site, remarque, version_testee} dans la langue
-    courante, ou None si le catalogue ne la contient pas (la page garde alors les textes écrits dans le code)."""
+    """The card of an engine that Lutin manages itself ("ollama", "llamacpp"), as the catalogue describes it:
+    {description, points_forts, points_faibles, site, remarque, version_testee} in the current language, or None if
+    the catalogue does not hold it (the page then keeps the texts written in the code)."""
     try:
-        for m in (catalogue or running())["moteurs"]:
-            if m["id"] == ident and m.get("type") == "gere":
-                v = view(m)
-                v["version_testee"] = m.get("version_testee", "")
-                return v
+        for item in (catalogue or running())["moteurs"]:
+            if item["id"] == ident and item.get("type") == "gere":
+                card = view(item)
+                card["version_testee"] = item.get("version_testee", "")
+                return card
     except (OSError, ValueError):
         pass
     return None
 
 
 def entry(ident, catalogue=None):
-    """The entry of the catalogue with this id, whatever its type (`vue`), or None: what the card of that engine says about where it runs."""
+    """The catalogue entry with this id, whatever its type, or None: what the card of that engine says about where
+    it runs (`view` form)."""
     try:
-        for m in (catalogue or running())["moteurs"]:
-            if m["id"] == ident:
-                return view(m)
+        for item in (catalogue or running())["moteurs"]:
+            if item["id"] == ident:
+                return view(item)
     except (OSError, ValueError, KeyError):
         pass
     return None
 
 
 def view(moteur):
-    """Une entrée du catalogue prête pour la page : textes dans la langue courante."""
+    """A catalogue entry, ready for the page: texts in the current language."""
     return {
         "id": moteur["id"],
         "nom": moteur["nom"],
@@ -264,8 +282,8 @@ def view(moteur):
         "cle_requise": bool(moteur.get("cle_requise")),
         "site": moteur.get("site", ""),
         "description": text(moteur["description"]),
-        "points_forts": [text(t) for t in moteur.get("points_forts", [])],
-        "points_faibles": [text(t) for t in moteur.get("points_faibles", [])],
+        "points_forts": [text(item) for item in moteur.get("points_forts", [])],
+        "points_faibles": [text(item) for item in moteur.get("points_faibles", [])],
         "remarque": text(moteur["remarque"]) if moteur.get("remarque") else "",
         "plateformes": list(moteur.get("plateformes", SYSTEMS)),
         "experimental": bool(moteur.get("experimental")),
@@ -275,71 +293,78 @@ def view(moteur):
 
 
 def compatibility(card, systeme, en_docker, fabricants):
-    """(compatible, raison) : ce serveur peut-il tourner sur CETTE machine ? `systeme` : windows | linux | macos ; `fabricants` : les fabricants de cartes graphiques détectées.
-    Une machine dont on ne connaît pas les cartes n'est pas écartée à tort : seul un fabricant CONNU et différent exclut."""
-    from .i18n import t as _t
+    """(compatible, reason): can this server run on THIS machine? `systeme`: windows | linux | macos;
+    `fabricants`: the makers of the graphics cards detected.
+
+    A machine whose cards are unknown is not excluded by mistake: only a KNOWN and different maker excludes it."""
+    from .i18n import t
 
     if systeme not in card.get("plateformes", SYSTEMS):
-        return False, _t("pas disponible sous {}").format(
+        return False, t("pas disponible sous {}").format(
             {"windows": "Windows", "linux": "Linux", "macos": "macOS"}.get(systeme, systeme)
         )
     if en_docker and not card.get("docker", True):
-        return False, _t(
+        return False, t(
             "ne s'installe pas dans Docker (pas de carte graphique ni d'environnement Python dédié dans le conteneur)"
         )
-    voulus = card.get("materiel") or []
-    connus = {f for f in (fabricants or []) if f and f != "inconnu"}
-    if voulus and connus and not (connus & set(voulus)):
-        return False, _t("demande une carte graphique {}").format(
-            " ou ".join(v.upper() if v != "apple" else "Apple" for v in voulus)
+    wanted = card.get("materiel") or []
+    known = {f for f in (fabricants or []) if f and f != "inconnu"}
+    if wanted and known and not (known & set(wanted)):
+        return False, t("demande une carte graphique {}").format(
+            " ou ".join(v.upper() if v != "apple" else "Apple" for v in wanted)
         )
-    if voulus and not connus:
-        return False, _t("demande une carte graphique {} (aucune carte détectée)").format(
-            " ou ".join(v.upper() if v != "apple" else "Apple" for v in voulus)
+    if wanted and not known:
+        return False, t("demande une carte graphique {} (aucune carte détectée)").format(
+            " ou ".join(v.upper() if v != "apple" else "Apple" for v in wanted)
         )
     return True, ""
 
 
 def presets(cache=None):
-    """Les serveurs externes proposés d'un clic (pas les moteurs que Lutin gère lui-même)."""
-    return [view(m) for m in load(cache)["moteurs"] if m.get("type", "externe") == "externe"]
+    """The external servers offered with one click (not the engines Lutin manages itself)."""
+    return [view(item) for item in load(cache)["moteurs"] if item.get("type", "externe") == "externe"]
 
 
-# --------------------------------------------------------------------------- lecture en ligne (au plus une par semaine, en arrière-plan)
+# --------------------------------------------------------------------------- reading online (at most once a week, in the background)
 
 INTERVAL_S = 7 * 24 * 3600
 TRIAL = {"quand": 0.0, "actif": False}
 
 
 def cache_file():
-    donnees = engines.CONTEXT["donnees"]()
-    return Path(donnees) / "moteurs_catalogue.json" if donnees else None
+    """Where the copy fetched online is kept, or None when the data folder is not set."""
+    data = engines.CONTEXT["donnees"]()
+    return Path(data) / "moteurs_catalogue.json" if data else None
 
 
 MEMORY = {"cle": None, "catalogue": None}
 
 
 def running():
-    """Le catalogue à utiliser maintenant (copie livrée, ou copie en ligne plus récente et bien signée). Gardé en mémoire tant que les fichiers ne changent pas (la page le demande souvent)."""
+    """The catalogue to use now (the shipped copy, or a newer and well signed copy fetched online).
+
+    Kept in memory while the files do not change (the page asks for it often)."""
     cache = cache_file()
     try:
-        cle = (
+        stamp = (
             str(cache),
             cache.stat().st_mtime_ns if cache and cache.is_file() else 0,
             SHIPPED_FILE.stat().st_mtime_ns,
             tuple(sorted(PUBLIC_KEYS.items())),
         )
     except OSError:
-        cle = None
-    if cle is not None and MEMORY["cle"] == cle:
+        stamp = None
+    if stamp is not None and MEMORY["cle"] == stamp:
         return MEMORY["catalogue"]
-    c = load(cache)
-    MEMORY.update(cle=cle, catalogue=c)
-    return c
+    catalogue = load(cache)
+    MEMORY.update(cle=stamp, catalogue=catalogue)
+    return catalogue
 
 
 def in_background(url=None, http=None):
-    """Va chercher le catalogue en ligne si la copie gardée a plus d'une semaine (et au plus un essai toutes les 6 h). Jamais bloquant, jamais bruyant. `url` : None = adresse par défaut, « » = désactivé."""
+    """Fetches the catalogue online if the kept copy is more than a week old (at most one try every 6 h).
+
+    Never blocking, never noisy. `url`: None = the default address, "" = disabled."""
     cache = cache_file()
     if cache is None or TRIAL["actif"]:
         return
@@ -352,14 +377,14 @@ def in_background(url=None, http=None):
         return
     TRIAL.update(actif=True, quand=time.time())
 
-    def travail():
+    def work():
         try:
             from . import updates
 
             download(DEFAULT_URL if url is None else url, cache, http or updates.http_get)
-        except Exception:  # noqa: BLE001  (jamais bloquant : la copie livrée suffit)
+        except Exception:  # noqa: BLE001 (never blocking: the shipped copy is enough)
             pass
         finally:
             TRIAL["actif"] = False
 
-    threading.Thread(target=travail, daemon=True, name="catalogue-moteurs").start()
+    threading.Thread(target=work, daemon=True, name="catalogue-moteurs").start()
