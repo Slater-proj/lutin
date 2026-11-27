@@ -1,16 +1,17 @@
-"""Engine watch: is there a new version of an engine of the catalog (llama.cpp, Ollama, vLLM, SGLang, LocalAI, llama-swap...) since last time?
+"""Engine watch: is there a new version of an engine of the catalog (llama.cpp, Ollama, vLLM, SGLang, LocalAI,
+llama-swap...) since last time?
 
     python tools/engine_watch.py                # compares, updates tools/veille_moteurs.json, writes the report
     python tools/engine_watch.py --sans-ecrire  # compares only
 
-The watched engines are those of tools/moteurs.source.json that have a "depot" field (owner/name on GitHub). The state (last version seen)
-is tools/veille_moteurs.json.
-The weekly workflow (.github/workflows/veille.yml) opens a PULL REQUEST with this change: a person reviews it, tests the engine if needed,
-updates the catalog (version_testee, notes), signs it with their key, then merges. Nothing is ever published or signed by itself.
-A network error is not a new version: the engine is simply skipped this time.
+The watched engines are those of tools/moteurs.source.json that have a "depot" field (owner/name on GitHub). The state
+(last version seen) is tools/veille_moteurs.json. The weekly workflow (.github/workflows/veille.yml) opens a PULL
+REQUEST with this change: a person reviews it, tests the engine if needed, updates the catalog (version_testee, notes),
+signs it with their key, then merges. Nothing is ever published or signed by itself. A network error is not a new
+version: the engine is simply skipped this time.
 
-Exit code 0 (even when there is news: it is the pull request that announces it). The report is written to veille-rapport.md
-(body of the pull request)."""
+Exit code 0 (even when there is news: it is the pull request that announces it). The report is written to
+veille-rapport.md (body of the pull request)."""
 
 import argparse
 import json
@@ -44,8 +45,9 @@ def derniere_version(depot, read=http_json, pattern=None):
     """(tag, URL of the publication) of the latest stable release of the repository, or None if there is none.
 
     We read the list of releases, not "latest": some repositories point "latest" to something other than their versions
-    (llama.cpp numbers its versions bNNNN). `pattern`: a regex the tag must match. Drafts are ignored; without a pattern,
-    pre-releases and rc are ignored too (llama.cpp marks all its versions "pre-release": its pattern is enough).
+    (llama.cpp numbers its versions bNNNN). `pattern`: a regex the tag must match. Drafts are ignored; without a
+    pattern, pre-releases and rc are ignored too (llama.cpp marks all its versions "pre-release": its pattern is
+    enough).
     """
     releases = read(f"https://api.github.com/repos/{depot}/releases?per_page=15")
     for r in releases if isinstance(releases, list) else []:
@@ -64,8 +66,8 @@ def derniere_version(depot, read=http_json, pattern=None):
 def surveiller(engines, state, read=http_json):
     """(new state, changes): `engines` = [{id, nom, depot, version_testee?}], `state` = {id: {depot, vue}}.
 
-    A change is {id, nom, depot, ancienne, nouvelle, adresse, testee}. The first pass for an engine (no version seen yet)
-    records its version without announcing it. A network error keeps the old state.
+    A change is {id, nom, depot, ancienne, nouvelle, adresse, testee}. The first pass for an engine (no version seen
+    yet) records its version without announcing it. A network error keeps the old state.
     """
     new_state, changes = dict(state), []
     for m in engines:

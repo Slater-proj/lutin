@@ -2,13 +2,10 @@
 
     python tools/measure_recall.py
 
-Each question is a REWORDING of the expected passage (plurals, accents, conjugations, close synonyms, English): this is what makes
-a too literal search fail.
-For the word search, it prints:
-- recall@1: the right answer is ranked first;
-- recall@3: the right answer is among the first three;
-- MRR: mean of 1/rank of the right answer (1 = always first).
-The tests require a minimum (tests/test_recall_measure.py): a regression of the search shows up at once."""
+Each question is a REWORDING of the expected passage (plurals, accents, conjugations, close synonyms, English): this is
+what makes a too literal search fail. For the word search, it prints: - recall@1: the right answer is ranked first; -
+recall@3: the right answer is among the first three; - MRR: mean of 1/rank of the right answer (1 = always first). The
+tests require a minimum (tests/test_recall_measure.py): a regression of the search shows up at once."""
 
 import collections
 import sys

@@ -1,16 +1,22 @@
-"""Measure proposal 8 of docs/modernization/CONTEXT_RESEARCH.md on real models of this machine's Ollama (ADR 0007: measure before changing).
+"""Measure proposal 8 of docs/modernization/CONTEXT_RESEARCH.md on real models of this machine's Ollama.
 
-Ways to give the model its tools, on the tool questions of the bench (`lutin.bench.CASES_TOOLS`) and the tools Lutin really sends on a
-4,096-token window (`agent.mode_tools`):
+ADR 0007: measure before changing.
+
+Ways to give the model its tools, on the tool questions of the bench (`lutin.bench.CASES_TOOLS`) and the tools Lutin
+really sends on a 4,096-token window (`agent.mode_tools`):
 
 - native: the tools in the request (`tools`), what Lutin does today for a model whose /api/show announces them;
-- text-full: no `tools`; their full schemas in the system prompt, the call written as <tool_call>{...}</tool_call> and read by
-  `agent.extract_text_calls` (AnythingLLM "UnTooled");
-- text-line: the same, with a one-line catalog (name, arguments, first sentence) instead of the schemas (Cline `xs`, Goose tiny prompt);
+- text-full: no `tools`; their full schemas in the system prompt, the call written as <tool_call>{...}</tool_call>
+  and read by `agent.extract_text_calls` (AnythingLLM "UnTooled");
+- text-line: the same, with a one-line catalog (name, arguments, first sentence) instead of the schemas
+  (Cline `xs`, Goose tiny prompt);
 - json-full, json-line: the same two, the call written as a JSON object alone (no tag: see FORMAT_JSON).
 
-A model without tools gets nothing from Lutin today (its answers are text only): every tool question fails for it, the two others pass.
-Usage: LUTIN_HOME=<temporary folder> [VARIANTS=native,json-line] python tools/measure_tool_prompt.py <model> [<model>...]
+A model without tools gets nothing from Lutin today (its answers are text only): every tool question fails for it,
+the two others pass.
+
+Usage: LUTIN_HOME=<temporary folder> [VARIANTS=native,json-line]
+    python tools/measure_tool_prompt.py <model> [<model>...]
 (temperature 0, one run per question, 4,096 tokens).
 """
 
@@ -39,7 +45,8 @@ FORMAT = (
     + json.dumps(EXAMPLE, ensure_ascii=False)
     + "</tool_call>"
 )
-# The same without the tag: on a model whose template has a tool parser (Qwen through Ollama), an answer that writes <tool_call> itself in a request
+# The same without the tag: on a model whose template has a tool parser (Qwen through Ollama), an answer that writes
+# <tool_call> itself in a request
 # without `tools` ends in « EOF » (measured on 2026-11-22). A JSON object alone is read by `extract_text_calls` too.
 FORMAT_JSON = (
     "Pour appeler un outil, réponds UNIQUEMENT par un objet JSON de cette forme, sans autre texte :\n"

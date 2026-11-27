@@ -1,18 +1,24 @@
-"""Build the images of the Lutin logo, at the size where it is seen. The character has a transparent background wherever a background would show:
+"""Build the images of the Lutin logo, at the size where it is seen.
+
+The character has a transparent background wherever a background would show:
 - src/lutin/web/logo.svg: browser tab and page logo (hand-made source, nothing to generate);
 - src/lutin/web/lutin.ico: notification-area icon (Lutin zone);
-- installateur/windows/lutin.ico: icon of lutin-setup-<version>.exe, of the shortcuts and of the uninstaller (16, 32, 48, 256 px);
-- installateur/windows/assistant-grand.bmp (164 × 314) and assistant-petit.bmp (55 × 58): images of the setup wizard (the character on the
-  page background);
-- src/lutin/web/icones/icone-180.png, icone-192.png, icone-512.png: application icons (phone home screen). They keep their dark tile:
-  iOS fills transparency with black.
+- installateur/windows/lutin.ico: icon of lutin-setup-<version>.exe, of the shortcuts and of the uninstaller
+  (16, 32, 48, 256 px);
+- installateur/windows/assistant-grand.bmp (164 × 314) and assistant-petit.bmp (55 × 58): images of the setup
+  wizard (the character on the page background);
+- src/lutin/web/icones/icone-180.png, icone-192.png, icone-512.png: application icons (phone home screen).
+  They keep their dark tile: iOS fills transparency with black.
 
-The transparency comes from Chrome, already installed: the SVG is rendered on a black background, then on a white one; the difference
-gives the transparency.
+The transparency comes from Chrome, already installed: the SVG is rendered on a black background, then on a white
+one; the difference gives the transparency.
+
 Usage (after a change of the logo; the generated files are committed):
     pip install pillow
     python tools/build_icons.py
-Pillow is needed only for this tool, not for Lutin itself. Chrome is looked up at its usual location, or in the LUTIN_CHROME variable.
+
+Pillow is needed only for this tool, not for Lutin itself. Chrome is looked up at its usual location, or in the
+LUTIN_CHROME variable.
 """
 
 import os

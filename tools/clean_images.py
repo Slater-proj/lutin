@@ -2,11 +2,11 @@
 
     python tools/clean_images.py [--garder 5] [--jours 14] [--oui]        # without --oui: shows what would be deleted, deletes nothing
 
-Rules: only the versions whose tags are ALL candidates (`rc-<branch>`, `0.2.0rc12-branch`, `1.0.0.dev12-branch`, with or without `-slim`)
-are concerned. `latest`, `next`, `X.Y.Z`, published pre-releases (`1.0.0rc1`, `1.0.0a3-slim`) and `slim` are never touched.
-The `--garder` most recent ones are kept, and everything younger than `--jours` days. Versions without a tag are left alone (they are
-pieces of multi-platform images, or attestations).
-Uses GITHUB_TOKEN (package scope: write); owner and package come from GITHUB_REPOSITORY.
+Rules: only the versions whose tags are ALL candidates (`rc-<branch>`, `0.2.0rc12-branch`, `1.0.0.dev12-branch`, with or
+without `-slim`) are concerned. `latest`, `next`, `X.Y.Z`, published pre-releases (`1.0.0rc1`, `1.0.0a3-slim`) and
+`slim` are never touched. The `--garder` most recent ones are kept, and everything younger than `--jours` days. Versions
+without a tag are left alone (they are pieces of multi-platform images, or attestations). Uses GITHUB_TOKEN (package
+scope: write); owner and package come from GITHUB_REPOSITORY.
 """
 
 import argparse

@@ -1,4 +1,6 @@
-"""Check the content of the built files (wheel and source archive): what must be in them is there, what must not be is not.
+"""Check the content of the built files (wheel and source archive).
+
+What must be in them is there, and what must not be is not.
 
 python tools/check_package.py dist/
 """

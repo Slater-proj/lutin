@@ -4,8 +4,8 @@
     python tools/sign_engine_catalog.py --verifier      # checks src/lutin/data/moteurs.json (exit code 1 if it is refused)
     python tools/sign_engine_catalog.py --cle 2026b     # signs with the other key (rotation)
 
-The private key (a 32-byte seed in hexadecimal) stays OUT of the repository: by default ~/.lutin-signature/cle-a.seed for the
-key "2026a", cle-b.seed for "2026b" (`--graine` names another file). See docs/ENGINE_CATALOG.md."""
+The private key (a 32-byte seed in hexadecimal) stays OUT of the repository: by default ~/.lutin-signature/cle-a.seed
+for the key "2026a", cle-b.seed for "2026b" (`--graine` names another file). See docs/ENGINE_CATALOG.md."""
 
 import argparse
 import json
@@ -21,7 +21,7 @@ SOURCE = RACINE / "tools" / "moteurs.source.json"
 
 
 def signer_fichier(source, destination, cle, graine):
-    """Sign the catalog read from `source` with the key in `graine`, write it to `destination`, and return the envelope."""
+    """Sign the catalog read from `source` with the key in `graine`; write it to `destination`, return the envelope."""
     catalogue = cm.validate(json.loads(Path(source).read_text(encoding="utf-8")))
     enveloppe = cm.sign(catalogue, bytes.fromhex(Path(graine).read_text(encoding="utf-8").strip()), cle)
     cm.check(enveloppe)  # never publish a file that Lutin would refuse
