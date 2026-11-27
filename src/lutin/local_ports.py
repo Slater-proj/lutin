@@ -1,9 +1,11 @@
 """Knowing at once that a local server (Ollama, ComfyUI, an engine on this machine) is not running.
 
-On Windows, connecting to a port of this machine where nothing listens is refused only after about two seconds (the system tries again before giving
-up), and the Health page asked up to six times: about fifteen seconds before it showed anything. A server that runs accepts the connection at once,
-even when it is busy (the system answers for it), so a quarter of a second is enough to tell; a refusal is remembered a few seconds so the next
-question gets its answer without waiting. Only the addresses of this machine are probed: a server on another machine keeps its own timeouts.
+On Windows, connecting to a port of this machine where nothing listens is refused only after about two seconds
+(the system tries again before giving up), and the Health page asked up to six times: about fifteen seconds before
+it showed anything. A server that runs accepts the connection at once, even when it is busy (the system answers for
+it), so a quarter of a second is enough to tell; a refusal is remembered a few seconds so the next question gets its
+answer without waiting. Only the addresses of this machine are probed: a server on another machine keeps its own
+timeouts.
 """
 
 import socket
@@ -32,8 +34,10 @@ def _target(url):
 
 
 def down(url, now=time.monotonic, connect=socket.create_connection):
-    """True when `url` is on this machine and nothing listens on its port (seen now, or in the last few seconds). False otherwise, also for an address of
-    another machine: the caller then makes its request as before."""
+    """True when `url` is on this machine and nothing listens on its port (seen now, or in the last few seconds).
+
+    False otherwise, also for an address of another machine: the caller then makes its request as before.
+    """
     target = _target(url)
     if target is None:
         return False
@@ -53,12 +57,15 @@ def down(url, now=time.monotonic, connect=socket.create_connection):
 
 
 def check(url):
-    """Raises the error a refused connection raises (urllib.error.URLError, an OSError) when `url` is a local server that does not run."""
+    """Raise the error a refused connection raises when `url` is a local server that is down.
+
+    The error is a urllib.error.URLError, which is an OSError.
+    """
     if down(url):
         raise urllib.error.URLError(ConnectionRefusedError(f"nothing listens on {urllib.parse.urlsplit(url).netloc}"))
 
 
 def forget():
-    """Forgets every refusal (a server was just started)."""
+    """Forget every refusal (a server was just started)."""
     with _lock:
         _down.clear()
