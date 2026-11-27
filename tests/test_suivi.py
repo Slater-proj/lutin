@@ -407,10 +407,10 @@ class Scribe(unittest.TestCase):
         self.avec(OSError("modèle absent"))
         avant = list(self.conv["messages"])
         with self.assertRaises(ValueError):
-            self.dialogue.prune(self.conv, r, lambda e: None, forcer=True)
+            self.dialogue.prune(self.conv, r, lambda e: None, force=True)
         self.assertEqual(self.conv["messages"], avant, "la fiche n'a rien lu : rien n'est retiré")
         appels = self.avec(json_ops(decisions=["Budget fixé"]))
-        self.assertTrue(self.dialogue.prune(self.conv, r, lambda e: None, forcer=True))
+        self.assertTrue(self.dialogue.prune(self.conv, r, lambda e: None, force=True))
         self.assertIn("Budget fixé", progress_sheet.read(ID)["decisions"], "ce qui sort est passé dans la fiche")
         self.assertEqual(self.conv["messages"][-1]["content"], "dernière réponse")
 
@@ -419,7 +419,7 @@ class Scribe(unittest.TestCase):
             {"role": "user" if i % 2 == 0 else "assistant", "content": ("mot%d " % i) * 150} for i in range(30)
         ]
         appels = self.avec(json_ops(fait=["x"]))
-        self.dialogue.scribe(self.conv, {"modele": "m", "num_ctx": 8192, "temperature": 0.2}, forcer=True)
+        self.dialogue.scribe(self.conv, {"modele": "m", "num_ctx": 8192, "temperature": 0.2}, force=True)
         lus = " ".join(a["messages"][1]["content"] for a in appels)
         self.assertGreater(len(appels), 1, "plusieurs lots")
         self.assertIn("mot0 ", lus)

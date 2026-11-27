@@ -1,8 +1,8 @@
-"""The scribe: the side request that fills the progress sheet of a long conversation (ADR 0019), run during a turn or in the
-background between turns."""
+"""The scribe: the side request that fills the progress sheet of a long conversation (ADR 0019), run during a turn or
+in the background between turns."""
 
-from .. import engine_capabilities as _aptitudes
-from .. import progress_sheet as _suivi
+from .. import engine_capabilities
+from .. import progress_sheet
 from ..i18n import t as _t
 import json
 import threading
@@ -13,33 +13,40 @@ from .engine import side_model
 
 
 def long_memory(conv, r):
-    """Comment cette conversation garde son fil : toujours « fichier », la fiche de suivi (ADR 0019, décision 1). Le résumé par le modèle et la
-    question « fiche ou résumé ? » sont retirés ; les anciennes valeurs (« resume », « demander ») d'un réglage ou d'une conversation restent
-    acceptées et valent la fiche. Une conversation qui a déjà un résumé le garde en tête de la requête (bloc_du_debut)."""
+    """How this conversation keeps its thread: always "fichier", the progress sheet (ADR 0019, decision 1).
+
+    The summary by the model and the "sheet or summary?" question are gone; the old values ("resume", "demander") of
+    a setting or a conversation are still accepted and mean the sheet. A conversation that already has a summary keeps
+    it at the head of the request (start_block).
+    """
     return "fichier"
 
 
-def answer_memory_choice(ident, choix, garder):
-    """L'ancienne réponse de la page à la question « fiche ou résumé ? ». La question n'est plus posée (ADR 0019) : un choix connu reçoit « pas de
-    question en attente » (False), un choix inconnu une erreur, comme avant."""
-    if choix not in ("resume", "fichier"):
+def answer_memory_choice(ident, choice, keep):
+    """The page's old answer to the "sheet or summary?" question.
+
+    The question is no longer asked (ADR 0019): a known choice gets "no question pending" (False), an unknown one an
+    error, as before.
+    """
+    if choice not in ("resume", "fichier"):
         raise ValueError(_t("Mémoire des longues conversations inconnue (resume ou fichier)."))
     return False
 
 
-SCRIBE_MESSAGES = 6  # le scribe passe toutes les trois réponses environ (six messages)
-SCRIBE_MAX_ADDITIONS = (
-    4  # lignes ajoutées au plus par section et par passage : un modèle bavard ne peut pas inonder la fiche
-)
-# La forme de la réponse du scribe (ADR 0019, décision 4), envoyée comme « format » aux moteurs qui contraignent la sortie : chaque clé, une liste de
-# phrases, pas plus que ce que _scribe_appliquer garde. Une réponse vide ou illisible ne change rien, comme avant.
+# The scribe runs about every third answer (six messages).
+SCRIBE_MESSAGES = 6
+# Lines added at most per section and per pass: a talkative model cannot flood the sheet.
+SCRIBE_MAX_ADDITIONS = 4
+# The shape of the scribe's answer (ADR 0019, decision 4), sent as "format" to the engines that constrain the output:
+# each key, a list of sentences, no more than what _scribe_apply keeps. An empty or unreadable answer changes nothing,
+# as before.
 SCHEMA_SCRIBE = {
     "type": "object",
     "additionalProperties": False,
     "required": ["objectif", "plan", "etape", "decisions", "fait", "ouvert", "resolu"],
     "properties": {
-        cle: {"type": "array", "items": {"type": "string"}, "maxItems": maximum}
-        for cle, maximum in (
+        key: {"type": "array", "items": {"type": "string"}, "maxItems": maximum}
+        for key, maximum in (
             ("objectif", 3),
             ("plan", 12),
             ("etape", 3),
@@ -52,235 +59,262 @@ SCHEMA_SCRIBE = {
 }
 
 
-SCRIBE_BATCH = 7000  # caractères d'échanges donnés au scribe en un appel
-SCRIBE_MAX_BATCHES = 3  # appels au plus par passage (tour normal) ; un retrait demandé (/compact) en fait davantage : rien ne doit disparaître sans être passé dans la fiche
+# Characters of exchanges given to the scribe in one call.
+SCRIBE_BATCH = 7000
+# Calls at most per pass (normal turn); a requested pruning (/compact) makes more: nothing must disappear without
+# having gone through the sheet.
+SCRIBE_MAX_BATCHES = 3
 SCRIBE_MAX_BATCHES_FORCED = 8
 
 
-def unread_messages(conv, fin=None):
-    """Les messages (rang, message) que le scribe n'a pas encore lus, avant le rang « fin » : du texte seulement (ni outils, ni blocs système comme « [Résumé »)."""
+def unread_messages(conv, end=None):
+    """The messages (rank, message) the scribe has not read yet, before rank `end`.
+
+    Text only (no tools, no system blocks such as "[Résumé").
+    """
     msgs = conv["messages"]
-    deja = int(conv.get("scribe_a") or 0)
-    if deja > len(msgs):
-        deja = 0
-    fin = len(msgs) if fin is None else min(fin, len(msgs))
+    already = int(conv.get("scribe_a") or 0)
+    if already > len(msgs):
+        already = 0
+    end = len(msgs) if end is None else min(end, len(msgs))
     return [
         (i, m)
-        for i, m in enumerate(msgs[:fin])
-        if i >= deja
+        for i, m in enumerate(msgs[:end])
+        if i >= already
         and m.get("role") in ("user", "assistant")
         and (m.get("content") or "").strip()
         and not str(m["content"]).startswith("[")
     ]
 
 
-def scribe(conv, r, emit=None, jusqua=None, forcer=False, travail=None):
-    """Met la fiche à jour d'après les derniers échanges, par des appels courts et SÉPARÉS au modèle : la fiche ne dépend plus de la bonne volonté du modèle qui répond (il oublie souvent l'outil « suivi »).
-    Les consignes sont contrôlées (clés connues, lignes courtes, pas de doublon, aucune décision retirée). Renvoie le nombre de lignes écrites ; 0 si rien à faire ou si l'appel a échoué.
-    Les échanges sont lus par lots : rien n'est sauté quand il y en a beaucoup (le rang lu n'avance que de ce qui l'a vraiment été).
-    jusqua : ne lit pas au-delà de ce rang ; forcer : même un seul message est lu (avant un retrait demandé, où tout ce qui sort doit être passé dans la fiche).
-    travail : le scribe tourne hors du tour (lancer_scribe) ; chaque lot n'est gardé que s'il n'est pas annulé et que la conversation n'a pas changé
-    entre-temps, et le rang lu est écrit dans la conversation enregistrée (_garder_lot)."""
+def scribe(conv, r, emit=None, up_to=None, force=False, job=None):
+    """Update the sheet from the latest exchanges, through short and SEPARATE calls to the model.
+
+    The sheet no longer depends on the goodwill of the answering model (it often forgets the "suivi" tool).
+    The instructions are checked (known keys, short lines, no duplicate, no decision removed). Returns the number of
+    lines written; 0 if nothing to do or if the call failed.
+    The exchanges are read in batches: nothing is skipped when there are many (the rank read only advances by what
+    was really read).
+    up_to: do not read beyond this rank; force: even a single message is read (before a requested pruning, where
+    everything that goes out must have gone through the sheet).
+    job: the scribe runs outside the turn (start_scribe); each batch is kept only if it is not cancelled and the
+    conversation did not change meanwhile, and the rank read is written into the saved conversation (_keep_batch).
+    """
     ident = conv.get("id")
-    nouveaux = unread_messages(conv, jusqua)
-    if len(nouveaux) < (1 if forcer else SCRIBE_MESSAGES):
+    new_messages = unread_messages(conv, up_to)
+    if len(new_messages) < (1 if force else SCRIBE_MESSAGES):
         return 0
     if emit:
         emit({"type": "etat", "texte": _t("Mise à jour de la fiche de suivi…")})
-    lots, courant, taille = [], [], 0
-    for i, m in nouveaux:
-        ligne = "[{}] {}".format("moi" if m["role"] == "user" else "assistant", " ".join(m["content"].split())[:900])
-        if courant and taille + len(ligne) > SCRIBE_BATCH:
-            lots.append(courant)
-            courant, taille = [], 0
-        courant.append((i, ligne))
-        taille += len(ligne) + 1
-    lots.append(courant)
-    total, tous = 0, True
-    for lot in lots[: SCRIBE_MAX_BATCHES_FORCED if forcer else SCRIBE_MAX_BATCHES]:
-        ops = _scribe_call(r, ident, "\n".join(ligne for _, ligne in lot))
+    batches, current, size = [], [], 0
+    for i, m in new_messages:
+        line = "[{}] {}".format("moi" if m["role"] == "user" else "assistant", " ".join(m["content"].split())[:900])
+        if current and size + len(line) > SCRIBE_BATCH:
+            batches.append(current)
+            current, size = [], 0
+        current.append((i, line))
+        size += len(line) + 1
+    batches.append(current)
+    total, all_read = 0, True
+    for batch in batches[: SCRIBE_MAX_BATCHES_FORCED if force else SCRIBE_MAX_BATCHES]:
+        ops = _scribe_call(r, ident, "\n".join(line for _, line in batch))
         if ops is None:
-            tous = False
+            all_read = False
             break
-        if travail is None:
+        if job is None:
             total += _scribe_apply(ident, ops)
-            conv["scribe_a"] = lot[-1][0] + 1
+            conv["scribe_a"] = batch[-1][0] + 1
         else:
-            n = _keep_batch(conv, travail, ops, lot[-1][0] + 1)
+            n = _keep_batch(conv, job, ops, batch[-1][0] + 1)
             if n is None:
-                return total  # annulé : ce qui n'est pas lu le sera au prochain passage
+                # Cancelled: what is not read will be at the next pass.
+                return total
             total += n
     else:
-        tous = len(lots) <= (SCRIBE_MAX_BATCHES_FORCED if forcer else SCRIBE_MAX_BATCHES)
-    if tous:  # tout ce qui était à lire l'a été : les messages sans texte qui suivent (outils) n'ont rien à apporter
-        rang = (
+        all_read = len(batches) <= (SCRIBE_MAX_BATCHES_FORCED if force else SCRIBE_MAX_BATCHES)
+    # Everything to read was read: the messages without text that follow (tools) have nothing to contribute.
+    if all_read:
+        rank = (
             len(conv["messages"])
-            if jusqua is None
-            else max(int(conv.get("scribe_a") or 0), min(jusqua, len(conv["messages"])))
+            if up_to is None
+            else max(int(conv.get("scribe_a") or 0), min(up_to, len(conv["messages"])))
         )
-        if travail is None:
-            conv["scribe_a"] = rang
+        if job is None:
+            conv["scribe_a"] = rank
         else:
-            _keep_batch(conv, travail, None, rang)
+            _keep_batch(conv, job, None, rank)
     return total
 
 
-SCRIBES = {}  # conversation -> {"annule": Event, "fil": Thread} : le scribe qui travaille hors du tour (ADR 0019, décision 3)
-SCRIBE_LOCK = (
-    threading.Lock()
-)  # tenu pour garder un lot et pour annuler : une fois annuler_scribe revenu, ce scribe n'écrit plus rien
+# Conversation -> {"annule": Event, "fil": Thread}: the scribe working outside the turn (ADR 0019, decision 3).
+SCRIBES = {}
+# Held to keep a batch and to cancel: once cancel_scribe has returned, that scribe writes nothing more.
+SCRIBE_LOCK = threading.Lock()
 
 
-def _signature(conv, rang):
-    return [(m.get("role"), m.get("content")) for m in (conv.get("messages") or [])[:rang]]
+def _signature(conv, rank):
+    return [(m.get("role"), m.get("content")) for m in (conv.get("messages") or [])[:rank]]
 
 
-def _keep_batch(conv, travail, ops, rang):
-    """Scribe hors du tour : sous VERROU_SCRIBE, garde ce qu'il a lu (les consignes `ops`, None pour avancer seulement) et écrit le rang lu dans la
-    conversation ENREGISTRÉE, relue à ce moment, sans toucher au reste. Rien n'est gardé si une demande l'a annulé, si la conversation a disparu, ou si
-    les messages lus ne sont plus les mêmes (un retrait, une modification) : renvoie alors None. Sinon le nombre de lignes écrites."""
+def _keep_batch(conv, job, ops, rank):
+    """Scribe outside the turn: under SCRIBE_LOCK, keep what it read and write the rank read into the SAVED conversation.
+
+    `ops` are the instructions (None to only advance). The saved conversation is re-read at that moment and the rest
+    is left untouched. Nothing is kept if a request cancelled it, if the conversation is gone, or if the messages read
+    are no longer the same (a pruning, an edit): None is returned then. Otherwise the number of lines written.
+    """
     with SCRIBE_LOCK:
-        if travail["annule"].is_set():
+        if job["annule"].is_set():
             return None
         try:
-            enregistree = _m.conv_read(conv["id"])
+            saved = _m.conv_read(conv["id"])
         except ValueError:
-            travail["annule"].set()
+            job["annule"].set()
             return None
-        if _signature(enregistree, rang) != _signature(conv, rang):
-            travail["annule"].set()
+        if _signature(saved, rank) != _signature(conv, rank):
+            job["annule"].set()
             return None
         n = _scribe_apply(conv["id"], ops) if ops else 0
-        enregistree["scribe_a"] = conv["scribe_a"] = rang
-        _m.conv_write_as_is(enregistree)  # la liste des conversations ne bouge pas pour une fiche mise à jour
+        saved["scribe_a"] = conv["scribe_a"] = rank
+        # The conversation list does not move for an updated sheet.
+        _m.conv_write_as_is(saved)
         return n
 
 
 def cancel_scribe(ident):
-    """Une nouvelle demande arrive (ou /compact, ou la conversation est supprimée) : le scribe de cette conversation n'écrira plus rien. Son appel au
-    modèle finit dans son fil sans que personne l'attende, son résultat est jeté, et ce qu'il n'a pas lu le sera à son prochain passage."""
+    """A new request arrives (or /compact, or the conversation is deleted): this conversation's scribe writes nothing
+    more.
+
+    Its model call ends in its thread with nobody waiting for it, its result is thrown away, and what it did not read
+    will be at its next pass.
+    """
     with SCRIBE_LOCK:
-        travail = SCRIBES.get(str(ident))
-        if travail:
-            travail["annule"].set()
+        job = SCRIBES.get(str(ident))
+        if job:
+            job["annule"].set()
 
 
-def wait_scribe(ident, delai=30):
-    """Attend la fin du scribe de cette conversation (les tests, qui lisent la fiche juste après une réponse). Vrai s'il ne tourne plus."""
-    travail = SCRIBES.get(str(ident))
-    if travail:
-        travail["fil"].join(delai)
-        return not travail["fil"].is_alive()
+def wait_scribe(ident, timeout=30):
+    """Wait for this conversation's scribe to finish (tests, which read the sheet right after an answer).
+
+    True if it is no longer running.
+    """
+    job = SCRIBES.get(str(ident))
+    if job:
+        job["fil"].join(timeout)
+        return not job["fil"].is_alive()
     return True
 
 
 def start_scribe(ident, r):
-    """Le scribe hors du tour (ADR 0019, décision 3) : la réponse est finie, la fiche se met à jour pendant que la personne la lit. Un seul par
-    conversation : si le précédent (annulé) finit encore son appel, celui-ci attend le prochain passage. Renvoie le fil lancé, ou None."""
+    """The scribe outside the turn (ADR 0019, decision 3): the answer is over, the sheet updates while the person reads.
+
+    Only one per conversation: if the previous one (cancelled) is still finishing its call, this one waits for the
+    next pass. Returns the thread started, or None.
+    """
     ident = str(ident)
     with SCRIBE_LOCK:
-        ancien = SCRIBES.get(ident)
-        if ancien and ancien["fil"].is_alive():
+        previous = SCRIBES.get(ident)
+        if previous and previous["fil"].is_alive():
             return None
-        travail = {"annule": threading.Event()}
-        travail["fil"] = threading.Thread(
-            target=_background_scribe, args=(ident, dict(r), travail), name="scribe-" + ident, daemon=True
+        job = {"annule": threading.Event()}
+        job["fil"] = threading.Thread(
+            target=_background_scribe, args=(ident, dict(r), job), name="scribe-" + ident, daemon=True
         )
-        SCRIBES[ident] = travail
-    travail["fil"].start()
-    return travail["fil"]
+        SCRIBES[ident] = job
+    job["fil"].start()
+    return job["fil"]
 
 
-def _background_scribe(ident, r, travail):
+def _background_scribe(ident, r, job):
     try:
-        if not travail["annule"].is_set():
-            scribe(_m.conv_read(ident), r, travail=travail)
-    except (OSError, ValueError) as erreur:
-        _m.log_event(f"Scribe : fiche non mise à jour (conversation {ident}) : {erreur!r}")
+        if not job["annule"].is_set():
+            scribe(_m.conv_read(ident), r, job=job)
+    except (OSError, ValueError) as error:
+        _m.log_event(f"Scribe : fiche non mise à jour (conversation {ident}) : {error!r}")
     finally:
         with SCRIBE_LOCK:
-            if SCRIBES.get(ident) is travail:
+            if SCRIBES.get(ident) is job:
                 SCRIBES.pop(ident, None)
 
 
-def _scribe_call(r, ident, echange):
-    """Un appel au modèle pour un lot d'échanges : ses consignes (un dictionnaire), ou None si l'appel a échoué (le lot sera relu au prochain passage)."""
-    sections = _suivi.read(ident)
-    consigne = (
+def _scribe_call(r, ident, exchange):
+    """One call to the model for a batch of exchanges: its instructions (a dictionary), or None if the call failed
+    (the batch will be re-read at the next pass)."""
+    sections = progress_sheet.read(ident)
+    instruction = (
         "Tu tiens la fiche de suivi d'une conversation. On te donne la fiche actuelle et les derniers échanges. Réponds en JSON avec ces clés (listes de phrases courtes, 150 caractères au plus) : "
         "objectif (seulement si le but a changé ou vient d'être dit), plan (seulement si un plan vient d'être décidé ou modifié), etape (l'étape en cours maintenant), decisions (NOUVELLES décisions prises), "
         "fait (ce qui vient d'être terminé), ouvert (NOUVELLES questions restées sans réponse), resolu (questions de la fiche qui ont maintenant une réponse, recopiées telles quelles). "
         "N'invente rien : ne note que ce qui est dit dans les échanges. Liste vide si rien à ajouter."
     )
     try:
-        moteur = agent.current_engine(r)
-        schema = (
-            _aptitudes.of(moteur).grammar == _aptitudes.YES
-        )  # Ollama et llama.cpp contraignent la sortie par un schéma (ADR 0019, décision 4)
-        corps_scribe = {
+        engine = agent.current_engine(r)
+        # Ollama and llama.cpp constrain the output with a schema (ADR 0019, decision 4).
+        schema = engine_capabilities.of(engine).grammar == engine_capabilities.YES
+        scribe_body = {
             "model": side_model(r),
             "stream": False,
             "think": False,
             "format": SCHEMA_SCRIBE if schema else "json",
             "options": _m.model_options(r, 0.1),
             "messages": [
-                {"role": "system", "content": consigne},
+                {"role": "system", "content": instruction},
                 {
                     "role": "user",
                     "content": "FICHE ACTUELLE :\n"
-                    + _suivi.serialize(ident, sections)
+                    + progress_sheet.serialize(ident, sections)
                     + "\n\nDERNIERS ÉCHANGES :\n"
-                    + echange,
+                    + exchange,
                 },
             ],
         }
-        with _m.background_task(
-            "fiche:" + str(ident), _t("Mise à jour de la fiche de suivi")
-        ):  # montré dans la barre d'état de la page
+        # Shown in the page's status bar.
+        with _m.background_task("fiche:" + str(ident), _t("Mise à jour de la fiche de suivi")):
             try:
-                rep = moteur.chat(corps_scribe, 300)
+                reply = engine.chat(scribe_body, 300)
             except urllib.error.HTTPError:
                 if not schema:
                     raise
-                rep = moteur.chat(
-                    dict(corps_scribe, format="json"), 300
-                )  # un moteur qui refuse le schéma (Ollama ancien, serveur compatible) : du JSON libre, comme avant
-        ops = json.loads((rep.get("message", {}).get("content") or "{}").strip() or "{}")
-    except (urllib.error.URLError, OSError, ValueError) as erreur:
-        _m.log_event(f"Scribe : fiche non mise à jour (conversation {ident}) : {erreur!r}")
+                # An engine that refuses the schema (old Ollama, compatible server): free JSON, as before.
+                reply = engine.chat(dict(scribe_body, format="json"), 300)
+        ops = json.loads((reply.get("message", {}).get("content") or "{}").strip() or "{}")
+    except (urllib.error.URLError, OSError, ValueError) as error:
+        _m.log_event(f"Scribe : fiche non mise à jour (conversation {ident}) : {error!r}")
         return None
     return ops if isinstance(ops, dict) else {}
 
 
 def _scribe_apply(ident, ops):
-    """Les consignes du scribe appliquées à la fiche, contrôlées ; renvoie le nombre de lignes écrites."""
-    sections = _suivi.read(ident)
+    """The scribe's instructions applied to the sheet, checked; returns the number of lines written."""
+    sections = progress_sheet.read(ident)
 
-    def lignes(cle):
-        v = ops.get(cle)
+    def lines(key):
+        v = ops.get(key)
         v = v if isinstance(v, list) else ([v] if v else [])
-        return [x for x in (_suivi.clean_line(str(i)) for i in v if i) if x]
+        return [x for x in (progress_sheet.clean_line(str(i)) for i in v if i) if x]
 
     n = 0
     try:
-        for cle in ("objectif", "plan", "etape"):  # remplacés seulement si le modèle a quelque chose à dire
-            nouveau = lignes(cle)[: REPLACED_LINES.get(cle, 3)]
-            if nouveau and nouveau != sections[cle]:
-                _suivi.modify(ident, cle, "\n".join(nouveau), "remplacer")
-                n += len(nouveau)
-        for cle in ("decisions", "fait", "ouvert"):  # ajoutés sans doublon
-            existantes = {x.lower() for x in sections[cle]}
-            neuves = [x for x in lignes(cle) if x.lower() not in existantes][:SCRIBE_MAX_ADDITIONS]
-            if neuves:
-                _suivi.modify(ident, cle, "\n".join(neuves), "ajouter")
-                n += len(neuves)
-        for question in lignes("resolu")[
-            :SCRIBE_MAX_ADDITIONS
-        ]:  # une question ouverte n'est retirée que si le modèle la recopie vraiment (jamais une décision)
+        # Replaced only if the model has something to say.
+        for key in ("objectif", "plan", "etape"):
+            new = lines(key)[: REPLACED_LINES.get(key, 3)]
+            if new and new != sections[key]:
+                progress_sheet.modify(ident, key, "\n".join(new), "remplacer")
+                n += len(new)
+        # Added without duplicates.
+        for key in ("decisions", "fait", "ouvert"):
+            existing = {x.lower() for x in sections[key]}
+            fresh = [x for x in lines(key) if x.lower() not in existing][:SCRIBE_MAX_ADDITIONS]
+            if fresh:
+                progress_sheet.modify(ident, key, "\n".join(fresh), "ajouter")
+                n += len(fresh)
+        # An open question is removed only if the model really copies it (never a decision).
+        for question in lines("resolu")[:SCRIBE_MAX_ADDITIONS]:
             if len(question) >= 12 and any(question.lower() in x.lower() for x in sections["ouvert"]):
-                _suivi.modify(ident, "ouvert", question, "retirer")
-    except (ValueError, _m.ToolError) as erreur:
-        _m.log_event(f"Scribe : consigne refusée (conversation {ident}) : {erreur!r}")
+                progress_sheet.modify(ident, "ouvert", question, "retirer")
+    except (ValueError, _m.ToolError) as error:
+        _m.log_event(f"Scribe : consigne refusée (conversation {ident}) : {error!r}")
     return n
 
 

@@ -4744,7 +4744,7 @@ class Assistant(unittest.TestCase):
                     conv,
                     dict(A.settings(), num_ctx=4096, memoire_longue="fichier", fiche_scribe=False),
                     lambda e: None,
-                    forcer=True,
+                    force=True,
                 )
             )
         self.assertTrue(

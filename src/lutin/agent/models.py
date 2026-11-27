@@ -1,8 +1,9 @@
-"""The models of the engine: the registry of the models Lutin installed, their download (with progress) and their removal."""
+"""The models of the engine: the registry of the models Lutin installed, their download (with progress) and their
+removal."""
 
-from .. import model_info as _infos
-from .. import engines as _moteurs
-from .. import offline as _hl
+from .. import model_info
+from .. import engines
+from .. import offline
 from ..i18n import t as _t
 import json
 import re
@@ -20,184 +21,193 @@ RE_MODEL_NAME = re.compile(r"^[A-Za-z0-9_./:-]{1,100}$")
 
 
 def read_model_registry():
-    """donnees/modeles.json : les modèles ajoutés par l'utilisateur (« perso ») et ceux du catalogue qu'il a retirés de la liste (« masques »)."""
-    d = _m.read_json(_m.DATA / "modeles.json", {})
-    d = d if isinstance(d, dict) else {}
+    """donnees/modeles.json: the models the user added ("perso") and the catalogue ones they removed from the list
+    ("masques")."""
+    data = _m.read_json(_m.DATA / "modeles.json", {})
+    data = data if isinstance(data, dict) else {}
 
-    def propre(liste):
-        return [x for x in (liste if isinstance(liste, list) else []) if isinstance(x, str) and RE_MODEL_NAME.match(x)]
+    def clean(names):
+        return [x for x in (names if isinstance(names, list) else []) if isinstance(x, str) and RE_MODEL_NAME.match(x)]
 
-    return {"perso": propre(d.get("perso")), "masques": propre(d.get("masques"))}
-
-
-def write_model_registry(registre):
-    _m.write_atomic(_m.DATA / "modeles.json", json.dumps(registre, ensure_ascii=False, indent=1))
+    return {"perso": clean(data.get("perso")), "masques": clean(data.get("masques"))}
 
 
-def known_models(installes, tailles=None):
-    """La liste affichée dans l'onglet Modèles : le catalogue (sauf ce que l'utilisateur a retiré), les modèles qu'il a ajoutés, et ceux qui sont installés dans Ollama
-    sans figurer ici (installés à la main) : tous ont les mêmes boutons (utiliser, supprimer...). Un modèle retiré mais installé reste affiché : on ne perd jamais l'option de le désinstaller."""
-    tailles = tailles or {}
-    reg = read_model_registry()
-    catalogue = {m["id"] for m in _m.MODELS}
-    avance = bool(_m.settings().get("avance"))
-    liste = [
+def write_model_registry(registry):
+    """Write the model registry (see read_model_registry) to donnees/modeles.json."""
+    _m.write_atomic(_m.DATA / "modeles.json", json.dumps(registry, ensure_ascii=False, indent=1))
+
+
+def known_models(installed, sizes=None):
+    """The list shown in the Models tab.
+
+    The catalogue (except what the user removed), the models they added, and those installed in Ollama without being
+    listed here (installed by hand): all have the same buttons (use, delete...). A removed but installed model stays
+    shown: the option to uninstall it is never lost.
+    """
+    sizes = sizes or {}
+    registry = read_model_registry()
+    catalog_ids = {m["id"] for m in _m.MODELS}
+    advanced = bool(_m.settings().get("avance"))
+    entries = [
         dict(m, origine="catalogue")
         for m in _m.MODELS
-        if (m["id"] not in reg["masques"] and (avance or not m["avance"])) or m["id"] in installes
+        if (m["id"] not in registry["masques"] and (advanced or not m["avance"])) or m["id"] in installed
     ]
-    vus = set(catalogue)
-    a_lire = []
-    for entree in liste:  # la précision installée (4 bits, 8 bits…) de chaque modèle du catalogue qui est installé
-        if entree["id"] in installes:
-            infos = _infos.already_known(entree["id"], _m.DATA)
-            if infos is None:
-                a_lire.append(entree["id"])
-            elif infos.get("quantification"):
-                entree["quantification"] = infos["quantification"]
-    for nom in reg["perso"] + [n for n in installes if n not in reg["perso"]]:
-        if nom in vus:
+    seen = set(catalog_ids)
+    to_read = []
+    # The installed precision (4 bits, 8 bits...) of each installed catalogue model.
+    for entry in entries:
+        if entry["id"] in installed:
+            info = model_info.already_known(entry["id"], _m.DATA)
+            if info is None:
+                to_read.append(entry["id"])
+            elif info.get("quantification"):
+                entry["quantification"] = info["quantification"]
+    for name in registry["perso"] + [n for n in installed if n not in registry["perso"]]:
+        if name in seen:
             continue
-        vus.add(nom)
-        entree = {
-            "id": nom,
-            "nom": nom,
-            "go": round(tailles.get(nom, 0) / 1e9, 1),
+        seen.add(name)
+        entry = {
+            "id": name,
+            "nom": name,
+            "go": round(sizes.get(name, 0) / 1e9, 1),
             "role": "perso",
-            "origine": "perso" if nom in reg["perso"] else "installe",
+            "origine": "perso" if name in registry["perso"] else "installe",
         }
-        if nom in installes:
-            infos = _infos.already_known(nom, _m.DATA)
-            if infos is None:
-                a_lire.append(nom)
-            elif infos:
-                entree.update(
-                    {
-                        k: infos[k]
-                        for k in ("params_b", "actifs_b", "ctx_max", "kv_mo_1k", "quantification")
-                        if k in infos
-                    }
-                )  # les vrais chiffres d'Ollama au lieu d'une estimation
-                if "capacites" in infos:
-                    entree["capacites"] = infos["capacites"]
-                if infos.get("embedding"):
-                    entree["embedding"] = (
-                        True  # la page ne propose ni « Utiliser » ni banc d'essai pour un modèle de recherche
-                    )
-                entree["phrase"] = _infos.sentence(infos)
-        liste.append(entree)
-    if a_lire:
-        _infos.ask(
-            a_lire, _m.DATA, lambda n: agent.ollama_json("/api/show", {"model": n}, 8)
-        )  # en arrière-plan : la liste s'améliore au rafraîchissement suivant
-    return liste
+        if name in installed:
+            info = model_info.already_known(name, _m.DATA)
+            if info is None:
+                to_read.append(name)
+            elif info:
+                # Ollama's real figures instead of an estimate.
+                entry.update(
+                    {k: info[k] for k in ("params_b", "actifs_b", "ctx_max", "kv_mo_1k", "quantification") if k in info}
+                )
+                if "capacites" in info:
+                    entry["capacites"] = info["capacites"]
+                if info.get("embedding"):
+                    # The page offers neither "Use" nor the benchmark for a search model.
+                    entry["embedding"] = True
+                entry["phrase"] = model_info.sentence(info)
+        entries.append(entry)
+    if to_read:
+        # In the background: the list improves at the next refresh.
+        model_info.ask(to_read, _m.DATA, lambda n: agent.ollama_json("/api/show", {"model": n}, 8))
+    return entries
 
 
-def forget_model(modele):
-    """Retire un modèle de la liste (le fichier n'est pas touché). Seulement s'il n'est PAS installé : sinon on perdrait le bouton de désinstallation."""
-    modele = str(modele)
-    if not RE_MODEL_NAME.match(modele):
+def forget_model(model):
+    """Remove a model from the list (the file is not touched).
+
+    Only if it is NOT installed: otherwise the uninstall button would be lost.
+    """
+    model = str(model)
+    if not RE_MODEL_NAME.match(model):
         raise ValueError("Nom de modèle invalide.")
-    o = ollama_state()
-    if not o["actif"]:
+    state = ollama_state()
+    if not state["actif"]:
         raise ValueError(
             "Ollama ne répond pas : je ne peux pas vérifier que ce modèle n'est pas installé. Démarre Ollama d'abord."
         )
-    if modele in o["installes"]:
+    if model in state["installes"]:
         raise ValueError(
             "Ce modèle est installé : désinstalle-le d'abord (sinon tu perdrais le bouton de nettoyage). Tu pourras ensuite le retirer de la liste."
         )
-    if _m.settings()["modele"] == modele:
+    if _m.settings()["modele"] == model:
         raise ValueError("C'est le modèle actif : choisis-en un autre avant de le retirer.")
-    if PULLS.get(modele, {}).get("statut") == "en cours":
+    if PULLS.get(model, {}).get("statut") == "en cours":
         raise ValueError("Un téléchargement de ce modèle est en cours.")
-    reg = read_model_registry()
-    if modele in [m["id"] for m in _m.MODELS]:
-        if modele not in reg["masques"]:
-            reg["masques"].append(modele)
-    elif modele in reg["perso"]:
-        reg["perso"].remove(modele)
+    registry = read_model_registry()
+    if model in [m["id"] for m in _m.MODELS]:
+        if model not in registry["masques"]:
+            registry["masques"].append(model)
+    elif model in registry["perso"]:
+        registry["perso"].remove(model)
     else:
         raise ValueError("Ce modèle n'est pas dans la liste.")
-    write_model_registry(reg)
-    PULLS.pop(modele, None)
-    CAPABILITIES.pop(modele, None)
-    _m.log_event("Modèle retiré de la liste : " + modele)
-    return {"ok": True, "modele": modele}
+    write_model_registry(registry)
+    PULLS.pop(model, None)
+    CAPABILITIES.pop(model, None)
+    _m.log_event("Modèle retiré de la liste : " + model)
+    return {"ok": True, "modele": model}
 
 
 def restore_models():
-    """Remet dans la liste les modèles du catalogue qui avaient été retirés."""
-    reg = read_model_registry()
-    reg["masques"] = []
-    write_model_registry(reg)
+    """Put back in the list the catalogue models that had been removed."""
+    registry = read_model_registry()
+    registry["masques"] = []
+    write_model_registry(registry)
     return {"ok": True}
 
 
-def install_model(modele):
-    _hl.require_online("télécharger un modèle")
-    if agent.current_engine().id != _moteurs.OLLAMA and not hasattr(agent.current_engine(), "telecharger_ollama"):
+def install_model(model):
+    """Start downloading a model in the background and return its progress entry (PULLS[model])."""
+    offline.require_online("télécharger un modèle")
+    if agent.current_engine().id != engines.OLLAMA and not hasattr(agent.current_engine(), "telecharger_ollama"):
         raise ValueError(_t("Ce moteur gère ses modèles lui-même : installe-les depuis le moteur."))
-    if modele not in [m["id"] for m in _m.MODELS] and not RE_MODEL_NAME.match(modele):
+    if model not in [m["id"] for m in _m.MODELS] and not RE_MODEL_NAME.match(model):
         raise ValueError("Nom de modèle invalide.")
-    catalogue_m = next((m for m in _m._CATALOGUE["modeles"] if m["id"] == modele), None)
-    if catalogue_m is not None:  # un modèle du catalogue que ce moteur ne sait pas faire tourner n'est jamais installé
+    catalog_model = next((m for m in _m._CATALOGUE["modeles"] if m["id"] == model), None)
+    # A catalogue model this engine cannot run is never installed.
+    if catalog_model is not None:
         from .. import model_compat
 
-        verdict = model_compat.evaluate(catalogue_m, agent.current_engine(), agent.engine_state()["installes"])
+        verdict = model_compat.evaluate(catalog_model, agent.current_engine(), agent.engine_state()["installes"])
         if not verdict["compatible"]:
             raise ValueError(" ".join(verdict["raisons"]))
-    if PULLS.get(modele, {}).get("statut") == "en cours":
-        return PULLS[modele]
-    reg = read_model_registry()  # le modèle entre dans la liste dès le début du téléchargement (et y reste, pour pouvoir le suivre, le supprimer ou le retirer)
-    if modele in [m["id"] for m in _m.MODELS]:
-        if modele in reg["masques"]:
-            reg["masques"].remove(modele)
-            write_model_registry(reg)
-    elif modele not in reg["perso"]:
-        reg["perso"].append(modele)
-        write_model_registry(reg)
-    PULLS[modele] = {"statut": "en cours", "fait": 0, "total": 0, "texte": "démarrage..."}
+    if PULLS.get(model, {}).get("statut") == "en cours":
+        return PULLS[model]
+    # The model enters the list as soon as the download starts (and stays there, so it can be followed, deleted or
+    # removed).
+    registry = read_model_registry()
+    if model in [m["id"] for m in _m.MODELS]:
+        if model in registry["masques"]:
+            registry["masques"].remove(model)
+            write_model_registry(registry)
+    elif model not in registry["perso"]:
+        registry["perso"].append(model)
+        write_model_registry(registry)
+    PULLS[model] = {"statut": "en cours", "fait": 0, "total": 0, "texte": "démarrage..."}
 
-    def travail():
+    def work():
         try:
-            if (
-                agent.current_engine().id != _moteurs.OLLAMA
-            ):  # un autre moteur : le même modèle, téléchargé depuis la bibliothèque d'Ollama sans Ollama
+            # Another engine: the same model, downloaded from Ollama's library without Ollama.
+            if agent.current_engine().id != engines.OLLAMA:
 
-                def progression(texte="", fait=0, total=0):
-                    PULLS[modele].update({"texte": _t("téléchargement"), "fait": fait, "total": total})
+                def progress(text="", done=0, total=0):
+                    PULLS[model].update({"texte": _t("téléchargement"), "fait": done, "total": total})
 
-                agent.current_engine().telecharger_ollama(modele, progression)
-                PULLS[modele]["statut"] = "termine"
+                agent.current_engine().telecharger_ollama(model, progress)
+                PULLS[model]["statut"] = "termine"
                 return
             req = urllib.request.Request(
                 _m.OLLAMA + "/api/pull",
-                data=json.dumps({"model": modele, "stream": True}).encode("utf-8"),
+                data=json.dumps({"model": model, "stream": True}).encode("utf-8"),
                 headers={"Content-Type": "application/json"},
             )
             with urllib.request.urlopen(req, timeout=3600) as r:
-                for brut in r:
+                for raw in r:
                     try:
-                        e = json.loads(brut.decode("utf-8"))
+                        event = json.loads(raw.decode("utf-8"))
                     except ValueError:
                         continue
-                    if e.get("error"):
-                        raise RuntimeError(e["error"])
-                    PULLS[modele].update(
+                    if event.get("error"):
+                        raise RuntimeError(event["error"])
+                    PULLS[model].update(
                         {
-                            "texte": e.get("status", ""),
-                            "fait": e.get("completed", PULLS[modele]["fait"]),
-                            "total": e.get("total", PULLS[modele]["total"]),
+                            "texte": event.get("status", ""),
+                            "fait": event.get("completed", PULLS[model]["fait"]),
+                            "total": event.get("total", PULLS[model]["total"]),
                         }
                     )
-            PULLS[modele]["statut"] = "termine"
-        except Exception as erreur:  # noqa: BLE001
-            texte = str(erreur)[:300]
-            if "id_ed25519" in texte:
-                # Ollama signe ses demandes au registre avec une clé gardée dans son dossier « .ollama » (à côté de son historique, PAS dans le dossier des modèles). Si ce dossier a été supprimé ou
-                # déplacé pendant qu'Ollama tournait, il ne la retrouve plus : il la recrée à son démarrage.
-                PULLS[modele].update(
+            PULLS[model]["statut"] = "termine"
+        except Exception as error:  # noqa: BLE001
+            text = str(error)[:300]
+            if "id_ed25519" in text:
+                # Ollama signs its requests to the registry with a key kept in its ".ollama" folder (next to its
+                # history, NOT in the models folder). If that folder was deleted or moved while Ollama was running,
+                # it no longer finds it: it recreates it at its start.
+                PULLS[model].update(
                     {
                         "statut": "erreur",
                         "aide": "redemarrer",
@@ -206,71 +216,77 @@ def install_model(modele):
                         ),
                     }
                 )
-            elif "does not exist" in texte.lower() or "requires mlx" in texte.lower() or "mlx runtime" in texte.lower():
-                if "mlx" in texte.lower():
+            elif "does not exist" in text.lower() or "requires mlx" in text.lower() or "mlx runtime" in text.lower():
+                if "mlx" in text.lower():
                     message = _t(
                         "« {} » est fait pour les Mac (MLX, la puce Apple) : il ne tourne pas sur cette machine. Choisis un autre modèle, ou une autre taille sans « mlx » dans son nom. Il est retiré de ta liste."
-                    ).format(modele)
+                    ).format(model)
                 else:
                     message = _t(
                         "Ce modèle (ou cette taille) n'existe pas dans la bibliothèque d'Ollama : « {} ». Vérifie son nom exact sur sa page ollama.com. Il est retiré de ta liste."
-                    ).format(modele)
-                try:  # retiré de la liste AVANT d'annoncer l'échec : la page (et les tests) qui voient « erreur » trouvent déjà la liste à jour
-                    reg2 = read_model_registry()
-                    if modele in reg2["perso"]:
-                        reg2["perso"].remove(modele)
-                        write_model_registry(reg2)
+                    ).format(model)
+                # Removed from the list BEFORE announcing the failure: the page (and the tests) that see "erreur"
+                # already find the list up to date.
+                try:
+                    registry_after = read_model_registry()
+                    if model in registry_after["perso"]:
+                        registry_after["perso"].remove(model)
+                        write_model_registry(registry_after)
                 except (OSError, KeyError, ValueError):
                     pass
-                PULLS[modele].update({"statut": "erreur", "texte": message})
+                PULLS[model].update({"statut": "erreur", "texte": message})
             else:
-                PULLS[modele].update({"statut": "erreur", "texte": texte})
+                PULLS[model].update({"statut": "erreur", "texte": text})
 
-    threading.Thread(target=travail, daemon=True).start()
-    return PULLS[modele]
+    threading.Thread(target=work, daemon=True).start()
+    return PULLS[model]
 
 
-def delete_model(modele):
-    if modele not in [m["id"] for m in _m.MODELS] and not re.match(r"^[A-Za-z0-9_./:-]{1,100}$", modele):
+def delete_model(model):
+    """Delete an installed model through the chosen engine and return {ok, modele, nouveau_actif}.
+
+    When the deleted model was the active one, another installed model becomes active.
+    """
+    if model not in [m["id"] for m in _m.MODELS] and not re.match(r"^[A-Za-z0-9_./:-]{1,100}$", model):
         raise ValueError("Nom de modèle invalide.")
-    if agent.current_engine().id != _moteurs.OLLAMA:
-        mo = agent.current_engine()
-        actif = _m.settings()["modele"] == modele
+    if agent.current_engine().id != engines.OLLAMA:
+        engine = agent.current_engine()
+        was_active = _m.settings()["modele"] == model
         try:
-            mo.supprimer_modele(modele)
-        except Exception as erreur:  # noqa: BLE001  (le message du moteur est montré tel quel)
-            raise ValueError(str(erreur))
-        nouveau = ""
-        if actif:
-            restants = [n for n in mo.modeles().get("installes", []) if n != modele]
-            if restants:
-                nouveau = restants[0]
-                _m.save_settings({"modele": nouveau})
-        return {"ok": True, "modele": modele, "nouveau_actif": nouveau}
-    suppression_active = (
-        _m.settings()["modele"] == modele
-    )  # permis : sinon impossible de supprimer son seul modèle (pour déplacer le dossier, par exemple) ; on bascule sur un autre s'il y en a un
+            engine.supprimer_modele(model)
+        except Exception as error:  # noqa: BLE001  (the engine's message is shown as is)
+            raise ValueError(str(error)) from error
+        new_active = ""
+        if was_active:
+            remaining = [n for n in engine.modeles().get("installes", []) if n != model]
+            if remaining:
+                new_active = remaining[0]
+                _m.save_settings({"modele": new_active})
+        return {"ok": True, "modele": model, "nouveau_actif": new_active}
+    # Allowed: otherwise one could not delete their only model (to move the folder, for example); we switch to another
+    # one if there is one.
+    deleting_active = _m.settings()["modele"] == model
     req = urllib.request.Request(
         _m.OLLAMA + "/api/delete",
-        data=json.dumps({"model": modele}).encode("utf-8"),
+        data=json.dumps({"model": model}).encode("utf-8"),
         headers={"Content-Type": "application/json"},
         method="DELETE",
     )
     try:
         with urllib.request.urlopen(req, timeout=300) as r:
             r.read()
-    except urllib.error.HTTPError as e:
-        corps = e.read().decode("utf-8", "ignore")
-        if "not found" in corps.lower() or "n'existe pas" in corps.lower():
-            raise ValueError("Ce modèle n'est pas installé.")
-        raise ValueError(_t("Ollama a refusé la suppression : {}").format(corps[:200]))
-    CAPABILITIES.pop(modele, None)
-    nouveau = ""
-    if suppression_active:
+    except urllib.error.HTTPError as error:
+        body = error.read().decode("utf-8", "ignore")
+        if "not found" in body.lower() or "n'existe pas" in body.lower():
+            raise ValueError("Ce modèle n'est pas installé.") from error
+        raise ValueError(_t("Ollama a refusé la suppression : {}").format(body[:200])) from error
+    CAPABILITIES.pop(model, None)
+    new_active = ""
+    if deleting_active:
         from .. import embeddings
 
-        restants = [n for n in ollama_state().get("installes", []) if n != modele and not embeddings.is_search_model(n)]
-        if restants:
-            nouveau = restants[0]
-            _m.save_settings({"modele": nouveau})
-    return {"ok": True, "modele": modele, "nouveau_actif": nouveau}
+        remaining = [n for n in ollama_state().get("installes", []) if n != model and not embeddings.is_search_model(n)]
+        if remaining:
+            new_active = remaining[0]
+            _m.save_settings({"modele": new_active})
+    return {"ok": True, "modele": model, "nouveau_actif": new_active}

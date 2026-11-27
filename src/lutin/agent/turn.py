@@ -1,8 +1,9 @@
-"""One conversation turn: the user's message, the agent loop, then the saving of the conversation and the background scribe."""
+"""One conversation turn: the user's message, the agent loop, then the saving of the conversation and the background
+scribe."""
 
-from .. import loop_detection as _boucles
-from .. import progress_sheet as _suivi
-from .. import turn_state as _etat_tour
+from .. import loop_detection
+from .. import progress_sheet
+from .. import turn_state
 from ..i18n import t as _t
 from datetime import datetime
 import secrets
@@ -17,94 +18,107 @@ from .summaries import prune
 
 
 def timestamp():
-    """La date et l'heure (locales, à la seconde) d'un message : la page les montre sous chaque bulle."""
+    """The date and time (local, to the second) of a message: the page shows them under each bubble."""
     return datetime.now().isoformat(timespec="seconds")
 
 
 def turn(
     conv, texte, emit, r=None, stop=None, remplacer_depuis=None, identite="", lecture_seule=False, images=(), pieces=()
 ):
-    """Un tour de conversation : message de l'utilisateur, puis la boucle de l'agent (réponse, outils, réponse...). emit(evenement) envoie à la page.
-    stop (threading.Event) : déclenché par le bouton Arrêter ; le tour s'arrête alors pour de bon (modèle, outils, accords). Fermer la page ne l'arrête pas.
-    remplacer_depuis : indice d'un message de l'utilisateur à remplacer (modifier un message / régénérer) ; ce message et tout ce qui le suit sont retirés d'abord.
-    images : identifiants d'images jointes à ce message (voir images.py). pieces : documents et fichiers texte joints, [{id, nom}] (voir attachments.py).
-    lecture_seule : tâches planifiées, où personne ne peut accepter : lecture et recherche seulement, tout le reste est simulé comme dans l'essai à blanc."""
+    """One conversation turn: the user's message, then the agent loop (answer, tools, answer...).
+
+    emit(event) sends to the page.
+    stop (threading.Event): set by the Stop button; the turn then really stops (model, tools, approvals). Closing the
+    page does not stop it.
+    remplacer_depuis: index of a user message to replace (edit a message / regenerate); that message and everything
+    after it are removed first.
+    images: identifiers of images attached to this message (see images.py). pieces: attached documents and text
+    files, [{id, nom}] (see attachments.py).
+    lecture_seule: scheduled tasks, where nobody can accept: reading and searching only, everything else is simulated
+    as in the dry run.
+    """
     r = dict(r or _m.settings())
     if lecture_seule:
         r["essai_a_blanc"] = True
     stop = stop if stop is not None else threading.Event()
-    etat = _etat_tour.begin(
-        conv["id"], stop
-    )  # le tour dit lui-même où il en est (turn_state.py), quel que soit celui qui le lance : page, tâche planifiée, mission, addon
-    cancel_scribe(conv.get("id"))  # une nouvelle demande : le scribe de fond n'écrit plus rien
+    # The turn says by itself where it stands (turn_state.py), whoever starts it: page, scheduled task, mission, add-on.
+    state = turn_state.begin(conv["id"], stop)
+    # A new request: the background scribe writes nothing more.
+    cancel_scribe(conv.get("id"))
     _scribe_rank(conv)
     try:
         _run_turn(conv, texte, emit, r, stop, remplacer_depuis, identite, lecture_seule, images, pieces)
     finally:
-        _etat_tour.end(etat)
+        turn_state.end(state)
 
 
 def _scribe_rank(conv):
-    """Le rang lu par le scribe de fond est dans la conversation enregistrée ; celle qu'a lue l'appelant peut dater d'avant. Repris s'il s'agit des
-    mêmes messages (sinon on garde le sien : au pire, le scribe relit un lot, et la fiche n'accepte pas de doublon)."""
+    """The rank read by the background scribe is in the saved conversation; the one the caller read may predate it.
+
+    Taken over if the messages are the same (otherwise we keep our own: at worst, the scribe re-reads a batch, and
+    the sheet accepts no duplicate).
+    """
     try:
-        enregistree = _m.conv_read(conv["id"])
+        saved = _m.conv_read(conv["id"])
     except (KeyError, ValueError):
         return
-    if enregistree.get("scribe_a") and _signature(enregistree, len(enregistree.get("messages") or [])) == _signature(
+    if saved.get("scribe_a") and _signature(saved, len(saved.get("messages") or [])) == _signature(
         conv, len(conv.get("messages") or [])
     ):
-        conv["scribe_a"] = enregistree["scribe_a"]
+        conv["scribe_a"] = saved["scribe_a"]
 
 
-def _run_turn(conv, texte, emit, r, stop, remplacer_depuis, identite, lecture_seule, images, pieces):
-    """Le corps de `tour` : `r` est déjà une copie des réglages et `stop` existe."""
-    sortie_page, parle = emit, {"texte": False}
+def _run_turn(conv, text, emit, r, stop, replace_from, identity, read_only, images, pieces):
+    """The body of `turn`: `r` is already a copy of the settings and `stop` exists."""
+    page_emit, spoke = emit, {"texte": False}
 
-    def emit(evenement):  # noqa: F811  (même nom : tout le tour passe par ici, pour savoir si la page a reçu une réponse)
-        if evenement.get("type") in ("texte", "erreur"):
-            parle["texte"] = True
-        _etat_tour.touch(
-            conv["id"]
-        )  # un signe de vie : un tour qui n'en donne plus est dit « sans signe de vie », pas « en cours »
-        sortie_page(evenement)
+    # Same name on purpose: the whole turn goes through here, to know whether the page received an answer.
+    def emit(event):  # noqa: F811
+        if event.get("type") in ("texte", "erreur"):
+            spoke["texte"] = True
+        # A sign of life: a turn that gives no more is called "no sign of life", not "running".
+        turn_state.touch(conv["id"])
+        page_emit(event)
 
     _m.refresh_plan()
-    if remplacer_depuis is not None:
-        i = int(remplacer_depuis)
+    if replace_from is not None:
+        i = int(replace_from)
         if not (0 <= i < len(conv["messages"]) and conv["messages"][i].get("role") == "user"):
             raise ValueError("Ce message n'existe plus dans la conversation (recharge-la).")
         del conv["messages"][i:]
-        conv["taches"] = []  # la liste de tâches venait de la suite supprimée
-        conv.pop("jetons", None)  # le chiffre de contexte de l'ancienne suite n'est plus vrai
+        # The task list came from the removed rest.
+        conv["taches"] = []
+        # The context figure of the old rest is no longer true.
+        conv.pop("jetons", None)
     if conv.get("taches") and all(t.get("etat") == "fait" for t in conv["taches"]):
-        conv["taches"] = []  # la liste de la demande précédente est entièrement faite : on repart d'une page blanche
+        # The previous request's list is entirely done: start from a blank page.
+        conv["taches"] = []
         emit({"type": "taches", "liste": []})
 
-    def accord(titre, detail, diff, auto=False):
+    def ask_approval(title, detail, diff, auto=False):
         if stop.is_set():
             raise _m.TurnStopped()
         if ctx.get("essai"):
-            # Essai à blanc : on montre ce qui aurait été fait, rien n'est écrit ni lancé, personne n'a à répondre.
-            emit({"type": "essai", "titre": titre, "detail": detail, "diff": diff})
+            # Dry run: we show what would have been done, nothing is written or run, nobody has to answer.
+            emit({"type": "essai", "titre": title, "detail": detail, "diff": diff})
             ctx["dernier_accord"] = "essai"
-            ctx["essai_titre"] = str(titre)[
-                :120
-            ]  # le modèle le relit dans le résultat : de QUOI il s'agit, et que cela n'existe pas
+            # The model re-reads it in the result: WHAT it is about, and that it does not exist.
+            ctx["essai_titre"] = str(title)[:120]
             return False
-        sujet = (
-            ctx.get("sujet_accord") or {}
-        )  # posé par l'outil qui demande (une commande) : ce qui peut être retenu, et pourquoi on demande
-        raison = (
+        # Set by the tool that asks (a command): what can be remembered, and why we ask.
+        subject = ctx.get("sujet_accord") or {}
+        # Why we ask you: never a mystery.
+        reason = (
             ""
             if auto
             else (
-                sujet.get("raison")
+                subject.get("raison")
                 or _t("La case d'accord automatique correspondante n'est pas cochée pour cette conversation.")
             )
-        )  # pourquoi on te demande : jamais un mystère
+        )
         if auto and ctx.get("web_lu") and not ctx.get("web_confiance"):
-            # Garde-fou : du texte venu d'internet a été lu pendant ce tour, il pourrait contenir une consigne piégée. Plus d'accord automatique jusqu'à la fin du tour.
+            # Safeguard: text from the internet was read during this turn, it could contain a booby-trapped
+            # instruction. No more automatic approval until the end of the turn.
             emit(
                 {
                     "type": "info",
@@ -114,74 +128,72 @@ def _run_turn(conv, texte, emit, r, stop, remplacer_depuis, identite, lecture_se
                 }
             )
             auto = False
-            raison = _t(
+            reason = _t(
                 "Accord automatique suspendu : du contenu web a été lu pendant cette demande, il pourrait contenir une consigne piégée."
             )
             if not ctx.get("suspension_signalee"):
                 ctx["suspension_signalee"] = True
-                emit(
-                    {"type": "accord_suspendu", "raison": raison}
-                )  # la page marque les cases : cochées, mais suspendues jusqu'à la fin de CETTE demande seulement
+                # The page marks the boxes: checked, but suspended until the end of THIS request only.
+                emit({"type": "accord_suspendu", "raison": reason})
         if auto:
-            emit({"type": "info", "texte": "Accord automatique : " + titre})
+            emit({"type": "info", "texte": "Accord automatique : " + title})
             ctx["dernier_accord"] = "auto"
             return True
         if ctx.get("mission"):
-            # Mission longue : personne ne peut accepter. Ce qui n'est pas accordé d'office (contenu web lu pendant le tour, accord non coché) est refusé, et le modèle le sait.
-            emit({"type": "info", "texte": _t("Refusé (mission sans surveillance) : {}").format(titre)})
+            # Long mission: nobody can accept. What is not granted outright (web content read during the turn,
+            # approval box not checked) is refused, and the model knows it.
+            emit({"type": "info", "texte": _t("Refusé (mission sans surveillance) : {}").format(title)})
             ctx["dernier_accord"] = "refuse"
             return False
-        a = _m.PendingApproval(titre, detail, diff, conv["id"])
-        suspendu = bool(ctx.get("suspension_signalee"))
-        a.carte = {
+        approval = _m.PendingApproval(title, detail, diff, conv["id"])
+        suspended = bool(ctx.get("suspension_signalee"))
+        approval.carte = {
             "type": "approbation",
-            "id": a.id,
-            "titre": titre,
+            "id": approval.id,
+            "titre": title,
             "detail": detail,
             "diff": diff,
-            "raison": raison,
-            "suspendu": suspendu,
-            "retenir": bool(sujet.get("retenir")),
+            "raison": reason,
+            "suspendu": suspended,
+            "retenir": bool(subject.get("retenir")),
         }
-        with _etat_tour.waiting(
-            conv["id"], titre
-        ):  # dit AVANT la carte : quand la page la reçoit, le tour est déjà « en attente d'un accord »
-            emit(
-                {"type": "approbation", **a.carte}
-            )  # le type écrit ici aussi : les lectures de la source (inventaire du contrat, tests/test_api_v1_turns.py) le voient
-            ok = a.attendre(stop=stop)
+        # Said BEFORE the card: when the page receives it, the turn is already "waiting for an approval".
+        with turn_state.waiting(conv["id"], title):
+            # The type is written here too: the readings of the source (contract inventory,
+            # tests/test_api_v1_turns.py) see it.
+            emit({"type": "approbation", **approval.carte})
+            ok = approval.attendre(stop=stop)
         if stop.is_set():
             raise _m.TurnStopped()
-        if ok and a.retenir != "once" and sujet.get("retenir") and sujet.get("commande"):
+        if ok and approval.retenir != "once" and subject.get("retenir") and subject.get("commande"):
             from .. import approval_rules
 
             try:
-                if approval_rules.remember(sujet["commande"], a.retenir, conv["id"]):
+                if approval_rules.remember(subject["commande"], approval.retenir, conv["id"]):
                     emit(
                         {
                             "type": "info",
                             "texte": _t("Retenu : cette commande ne sera plus demandée ({}).").format(
                                 _t("dans cette conversation")
-                                if a.retenir == "chat"
+                                if approval.retenir == "chat"
                                 else _t("règle enregistrée, à retirer dans Réglages")
                             ),
                         }
                     )
-            except ValueError as refus_regle:
-                emit({"type": "info", "texte": str(refus_regle)})
-        if ok and a.reactiver and suspendu:
-            ctx["web_confiance"] = (
-                True  # choisi sur la carte : l'accord automatique reprend pour la suite de CETTE demande
-            )
+            except ValueError as rule_refusal:
+                emit({"type": "info", "texte": str(rule_refusal)})
+        if ok and approval.reactiver and suspended:
+            # Chosen on the card: automatic approval resumes for the rest of THIS request.
+            ctx["web_confiance"] = True
             emit({"type": "accord_retabli"})
-        emit({"type": "info", "texte": (_t("Accepté : {}") if ok else _t("Refusé : {}")).format(titre)})
+        emit({"type": "info", "texte": (_t("Accepté : {}") if ok else _t("Refusé : {}")).format(title)})
         ctx["dernier_accord"] = "manuel"
         return ok
 
     ctx = {
         "essai": bool(r.get("essai_a_blanc")),
-        "identite": identite,
-        "accord": accord,
+        "identite": identity,
+        "accord": ask_approval,
         "auto_ecriture": bool(r.get("auto_ecriture")),
         "auto_commandes": bool(r.get("auto_commandes")),
         "mission": r.get("_mission", ""),
@@ -196,8 +208,8 @@ def _run_turn(conv, texte, emit, r, stop, remplacer_depuis, identite, lecture_se
             "fichiers": {},
         },
     }
-    dernier = conv["messages"][-1] if conv["messages"] else None
-    if dernier and dernier.get("role") == "user" and dernier.get("content") == texte:
+    last = conv["messages"][-1] if conv["messages"] else None
+    if last and last.get("role") == "user" and last.get("content") == text:
         emit(
             {
                 "type": "info",
@@ -207,37 +219,41 @@ def _run_turn(conv, texte, emit, r, stop, remplacer_depuis, identite, lecture_se
     else:
         conv["messages"].append(
             dict(
-                {"role": "user", "content": texte, "ts": timestamp()},
+                {"role": "user", "content": text, "ts": timestamp()},
                 **({"images": list(images)} if images else {}),
                 **({"pieces": list(pieces)} if pieces else {}),
             )
         )
     if images and not any(m.get("images") for m in conv["messages"][-1:]):
-        conv["messages"][-1]["images"] = list(images)  # demande reprise sans doublon : on lui rend ses images
+        # Request resumed without duplicate: give it its images back.
+        conv["messages"][-1]["images"] = list(images)
     if pieces and not conv["messages"][-1].get("pieces"):
         conv["messages"][-1]["pieces"] = list(pieces)
     if conv["titre"] == "Nouvelle conversation":
-        conv["titre"] = " ".join(texte.split())[:60]
+        conv["titre"] = " ".join(text.split())[:60]
     _m.repair_conversation(conv)
     if not _m.check_before_request(r, emit, conv["id"], stop):
-        _m.conv_write(conv)  # la demande est gardée : « continue » la relancera quand le problème sera réglé
+        # The request is kept: "continue" will restart it once the problem is solved.
+        _m.conv_write(conv)
         emit({"type": "fin", "conversation": {"id": conv["id"], "titre": conv["titre"]}})
         return
     _estimate_before_load(r, emit)
-    r["memoire_longue"] = long_memory(conv, r)  # la fiche de suivi, pour toute conversation (ADR 0019)
+    # The progress sheet, for every conversation (ADR 0019).
+    r["memoire_longue"] = long_memory(conv, r)
     try:
-        place = history_room(
-            conv, r
-        )  # une fois pour le tour : les outils et le système ne changent pas d'ici la réponse
-        r["fiche_active"] = agent.active_sheet(conv, r, place)
+        # Once per turn: the tools and the system message do not change before the answer.
+        room = history_room(conv, r)
+        r["fiche_active"] = agent.active_sheet(conv, r, room)
         if r["fiche_active"]:
-            place = history_room(conv, r)  # avec l'outil de la fiche
-        prune(
-            conv, r, emit, place=place
-        )  # tâches planifiées et réponses automatiques comprises : elles prenaient le résumé, leur conversation ne doit pas grossir sans fin
-        # le rappel du fil (et sa consigne dans le système) seulement quand le modèle ne voit plus tout : un début retiré (la demande de départ est
-        # alors retenue), un ancien résumé, ou un historique qui déborde. Avant ADR 0019, le mode fiche l'allumait dès le premier message.
-        r["rappel_ici"] = bool(conv.get("depart") or conv.get("resume")) or overflows(conv, r, place)
+            # With the sheet's tool.
+            room = history_room(conv, r)
+        # Scheduled tasks and automatic replies included: they used to take the summary, their conversation must not
+        # grow endlessly.
+        prune(conv, r, emit, room=room)
+        # The thread reminder (and its instruction in the system message) only when the model no longer sees
+        # everything: a removed start (the starting request is then kept), an old summary, or an overflowing history.
+        # Before ADR 0019, the sheet mode lit it from the first message.
+        r["rappel_ici"] = bool(conv.get("depart") or conv.get("resume")) or overflows(conv, r, room)
         agent.agent_loop(conv, r, emit, ctx, stop)
     except _m.TurnStopped:
         _m.log_event("Tour arrêté par l'utilisateur (conversation {}).".format(conv["id"]))
@@ -247,22 +263,21 @@ def _run_turn(conv, texte, emit, r, stop, remplacer_depuis, identite, lecture_se
                 "texte": "Arrêté. Ce qui était déjà fait est gardé dans la conversation ; écris « continue » pour reprendre.",
             }
         )
-    except Exception as erreur:  # noqa: BLE001
-        _m.log_event("Erreur inattendue dans le tour (conversation {}) : {!r}".format(conv["id"], erreur))
+    except Exception as error:  # noqa: BLE001
+        _m.log_event("Erreur inattendue dans le tour (conversation {}) : {!r}".format(conv["id"], error))
         emit(
             {
                 "type": "erreur",
                 "texte": _t("Erreur inattendue : {} (détail dans donnees/lutin.log). Ta demande est gardée.").format(
-                    str(erreur)[:300]
+                    str(error)[:300]
                 ),
             }
         )
-    scribe_ensuite = False
+    scribe_after = False
     try:
-        if r.get("fiche_active") or agent.active_sheet(
-            conv, r
-        ):  # la réponse a pu faire passer la conversation à mi-chemin du retrait
-            reponse = next(
+        # The answer may have taken the conversation halfway to the pruning.
+        if r.get("fiche_active") or agent.active_sheet(conv, r):
+            answer = next(
                 (
                     m.get("content") or ""
                     for m in reversed(conv["messages"])
@@ -270,18 +285,18 @@ def _run_turn(conv, texte, emit, r, stop, remplacer_depuis, identite, lecture_se
                 ),
                 "",
             )
-            _suivi.after_turn(conv["id"], texte, reponse, sorted(ctx["tour"]["fichiers"]))
+            progress_sheet.after_turn(conv["id"], text, answer, sorted(ctx["tour"]["fichiers"]))
             if r.get("fiche_scribe", True) and not stop.is_set():
                 if r.get("_mission"):
-                    scribe(
-                        conv, r, emit
-                    )  # une mission enchaîne ses tours sans attendre personne : un scribe de fond serait annulé à chaque fois
+                    # A mission chains its turns without waiting for anyone: a background scribe would be cancelled
+                    # every time.
+                    scribe(conv, r, emit)
                 else:
-                    scribe_ensuite = len(unread_messages(conv)) >= SCRIBE_MESSAGES
-    except (OSError, ValueError) as erreur:
-        _m.log_event("Fiche de suivi non mise à jour (conversation {}) : {!r}".format(conv.get("id"), erreur))
+                    scribe_after = len(unread_messages(conv)) >= SCRIBE_MESSAGES
+    except (OSError, ValueError) as error:
+        _m.log_event("Fiche de suivi non mise à jour (conversation {}) : {!r}".format(conv.get("id"), error))
     try:
-        if _boucles.repeats_last_answer(conv):
+        if loop_detection.repeats_last_answer(conv):
             conv["boucle"] = int(conv.get("boucle") or 0) + 1
             emit(
                 {
@@ -293,13 +308,12 @@ def _run_turn(conv, texte, emit, r, stop, remplacer_depuis, identite, lecture_se
             )
         else:
             conv.pop("boucle", None)
-    except Exception as erreur:  # noqa: BLE001
-        _m.log_event(f"Détection de boucle impossible : {erreur!r}")
-    if conv.get("taches") and not ctx.get("taches_maj") and not lecture_seule:
+    except Exception as error:  # noqa: BLE001
+        _m.log_event(f"Détection de boucle impossible : {error!r}")
+    if conv.get("taches") and not ctx.get("taches_maj") and not read_only:
         conv["taches_age"] = int(conv.get("taches_age") or 0) + 1
-        if (
-            conv["taches_age"] >= _m.MAX_TASK_AGE
-        ):  # le modèle est parti sur autre chose : la liste n'est plus vraie, elle ne doit pas rester là pour toujours
+        # The model went off on something else: the list is no longer true, it must not stay there forever.
+        if conv["taches_age"] >= _m.MAX_TASK_AGE:
             conv["taches"], conv["taches_age"] = [], 0
             emit({"type": "taches", "liste": []})
             emit(
@@ -310,7 +324,7 @@ def _run_turn(conv, texte, emit, r, stop, remplacer_depuis, identite, lecture_se
                     ),
                 }
             )
-    if not parle["texte"] and not stop.is_set() and not lecture_seule and not r.get("_mission"):
+    if not spoke["texte"] and not stop.is_set() and not read_only and not r.get("_mission"):
         _m.log_event(
             "Demande terminée sans aucune réponse écrite (conversation {}, modèle {}).".format(conv["id"], r["modele"])
         )
@@ -322,16 +336,17 @@ def _run_turn(conv, texte, emit, r, stop, remplacer_depuis, identite, lecture_se
                 ),
             }
         )
-    if ctx["tour"]["fichiers"]:  # cette demande a touché des fichiers : le bouton « Annuler » les rétablira
+    # This request touched files: the "Annuler" button will restore them.
+    if ctx["tour"]["fichiers"]:
         conv["annulable"] = {"id": ctx["tour"]["id"], "fichiers": sorted(ctx["tour"]["fichiers"])}
     _m.conv_write(conv)
-    if scribe_ensuite:
-        start_scribe(
-            conv["id"], r
-        )  # hors du tour (ADR 0019, décision 3) : la fin de la réponse n'attend plus le modèle
-    if time.time() - _m.PURGE["derniere"] > 1800:  # au plus une fois toutes les 30 minutes
+    if scribe_after:
+        # Outside the turn (ADR 0019, decision 3): the end of the answer no longer waits for the model.
+        start_scribe(conv["id"], r)
+    # At most once every 30 minutes.
+    if time.time() - _m.PURGE["derniere"] > 1800:
         try:
             _m.purge_data()
-        except OSError as erreur:
-            _m.log_event(f"Purge impossible : {erreur!r}")
+        except OSError as error:
+            _m.log_event(f"Purge impossible : {error!r}")
     emit({"type": "fin", "conversation": {"id": conv["id"], "titre": conv["titre"]}})
