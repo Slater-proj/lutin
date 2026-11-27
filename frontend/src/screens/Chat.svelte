@@ -20,6 +20,7 @@
   import { conversationOf } from "../lib/address";
   import { latestOnly } from "../lib/latest";
   import { markSeen } from "../lib/marks";
+  import { createFollow } from "../lib/chat_follow.svelte";
   import { createListing } from "../lib/chat_listing.svelte";
   import { parseChoice, selector, type MachinesView } from "../lib/machines";
   import { approvalPath, byMachine, conversationPath, uploadPath } from "../lib/place";
@@ -66,9 +67,6 @@
   const suggested = $derived(suggestCommands(draft, projectCommands.map((command) => command.name)));
   let problem = $state("");
   let listOpen = $state(false);
-  let scroller = $state<HTMLElement | null>(null);
-  const FOLLOW_MARGIN = 80; // pixels: closer than this to the end counts as « at the end »
-  let following = $state(true);
   let box = $state<HTMLTextAreaElement | null>(null);
   let inMemory = $state<InMemory | null>(null);
   let renaming = $state(false);
@@ -541,70 +539,7 @@
     if (renaming) titleBox?.focus();
   });
 
-  $effect(() => {
-    // Follow the answer while it is written, but only when the person is at the end: someone who scrolled up to read is left where they are, and the
-    // « ↓ » button brings them back (as the old page did).
-    void items;
-    void shownLive;
-    void shownPending;
-    pinToEnd();
-  });
-
-  let pinnedTop = 0; // where the thread was last left, by the person or by pinToEnd: a scroll that does not go above it is not the person leaving the end
-
-  function pinToEnd(): void {
-    if (!scroller || !following) return;
-    scroller.scrollTop = scroller.scrollHeight;
-    pinnedTop = scroller.scrollTop;
-  }
-
-  $effect(() => {
-    // The thread also changes size without a new message: a banner shown above it once the status is read, the dock below it growing, a block
-    // drawn later. Someone at the end stays there; the size of the thread and of each piece inside it is watched for that.
-    const area = scroller;
-    if (!area) return;
-    const sizes = new ResizeObserver(() => pinToEnd());
-    const watchPieces = (): void => {
-      sizes.disconnect();
-      sizes.observe(area);
-      for (const piece of area.children) sizes.observe(piece);
-    };
-    const pieces = new MutationObserver(watchPieces);
-    watchPieces();
-    pieces.observe(area, { childList: true });
-    return () => {
-      pieces.disconnect();
-      sizes.disconnect();
-    };
-  });
-
-  let followedId = ""; // the conversation the person is reading: a reload of the same one (every few seconds) does not bring them back to the end
-  $effect(() => {
-    const id = conversation?.id ?? "";
-    if (id !== followedId) {
-      followedId = id;
-      following = true;
-    }
-  });
-
-  $effect(() => {
-    if (shownPending) following = true; // a message just sent: its answer is followed
-  });
-
-  function onThreadScroll(): void {
-    if (!scroller) return;
-    const top = scroller.scrollTop;
-    // The scroll event comes a frame after pinToEnd: content that grew in between leaves the end far below without the person having moved.
-    // Only going up leaves the end; coming back near it follows it again.
-    if (scroller.scrollHeight - top - scroller.clientHeight < FOLLOW_MARGIN) following = true;
-    else if (top < pinnedTop) following = false;
-    pinnedTop = top;
-  }
-
-  function toBottom(): void {
-    following = true;
-    pinToEnd();
-  }
+  const follow = createFollow({ pieces: () => [items, shownLive, shownPending], conversationId: () => conversation?.id ?? "", pending: () => shownPending });
 
   onMount(() => {
     const onNew = (): void => startNew(); // « New conversation » of the Ctrl+K palette while the Chat is open
@@ -650,7 +585,7 @@
     {/if}
 
     <div class="thread-area">
-    <div class="scroll" bind:this={scroller} onscroll={onThreadScroll}>
+    <div class="scroll" bind:this={follow.scroller} onscroll={follow.onThreadScroll}>
       {#if status && !status.engine.running}
         <p class="banner">{t("chat.engine_stopped", status.engine.name)}
           {#if status.access.can_configure}<button type="button" class="link" disabled={starting} onclick={startEngine}>{starting ? t("chat.engine_starting") : t("chat.engine_start", status.engine.name)}</button>{/if}
@@ -666,8 +601,8 @@
         {#if live !== null && !liveHere}<p class="elsewhere" role="status">{t("chat.answer_in_other")}</p>{/if}
       {/if}
     </div>
-    {#if !following && (items.length || shownLive)}
-      <ToBottom writing={busy} onclick={toBottom} />
+    {#if !follow.following && (items.length || shownLive)}
+      <ToBottom writing={busy} onclick={follow.toBottom} />
     {/if}
     </div>
 
