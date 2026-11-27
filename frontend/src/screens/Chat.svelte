@@ -10,16 +10,17 @@
   import Changes from "../components/Changes.svelte";
   import { passMood } from "../lib/lutin_mood";
   import Options from "../components/Options.svelte";
-  import { api, ApiError, streamTurn, upload } from "../lib/api";
-  import { fromStored, MAX_DOCUMENTS, MAX_IMAGES, kindOf, refusal, turnFields, uploading, type Attachment } from "../lib/attachments";
+  import { api, ApiError, streamTurn } from "../lib/api";
+  import { fromStored, turnFields, uploading } from "../lib/attachments";
   import { conversationOf } from "../lib/address";
   import { latestOnly } from "../lib/latest";
   import { markSeen } from "../lib/marks";
+  import { createAttachments } from "../lib/chat_attachments.svelte";
   import { createElsewhere } from "../lib/chat_elsewhere.svelte";
   import { createFollow } from "../lib/chat_follow.svelte";
   import { createListing } from "../lib/chat_listing.svelte";
   import { parseChoice, selector, type MachinesView } from "../lib/machines";
-  import { approvalPath, byMachine, conversationPath, uploadPath } from "../lib/place";
+  import { approvalPath, byMachine, conversationPath } from "../lib/place";
   import { t } from "../lib/messages";
   import { byUse } from "../lib/model_card";
   import { applyEvent, elsewhereNotice, newTurn, storedToItems, type Item, type LiveTurn, type Sent } from "../lib/turn";
@@ -57,8 +58,6 @@
   const meterContext = $derived(shownLive ? shownLive.tokens : (conversation?.context ?? null));
   const meterSpeed = $derived(shownLive ? shownLive.tokensPerSecond : (conversation?.speed?.write_tokens_per_s ?? null));
   const shownPending = $derived(liveHere ? pending : null);
-  let attachments = $state<Attachment[]>([]);
-  let counter = 0;
   let draft = $state("");
   const suggested = $derived(suggestCommands(draft, projectCommands.map((command) => command.name)));
   let problem = $state("");
@@ -93,6 +92,8 @@
   });
 
   const busy = $derived(live !== null || watching.elsewhere);
+
+  const attached = createAttachments({ where: () => where, fail: (text) => (problem = text), explain });
 
   function explain(cause: unknown): string {
     if (cause instanceof ApiError) return cause.message || (cause.code === "unreachable" ? t("error.unreachable") : t("error.generic", cause.code));
@@ -168,7 +169,7 @@
       if (!opening.current(ticket)) return;
       options = readOptions;
       optionsToSend = {};
-      attachments = [];
+      attached.list = [];
       listOpen = false;
       renaming = false;
       cancelEdit();
@@ -194,7 +195,7 @@
     listOpen = false;
     renaming = false;
     optionsToSend = {};
-    attachments = [];
+    attached.list = [];
     cancelEdit();
     void guarded(async () => {
       options = await newConversationOptions();
@@ -236,7 +237,7 @@
     const stored = conversation?.messages[item.index];
     editing = item.index;
     draft = item.text;
-    attachments = stored ? fromStored(stored) : []; // answering again from this message needs what was sent with it
+    attached.list = stored ? fromStored(stored) : []; // answering again from this message needs what was sent with it
     box?.focus();
   }
 
@@ -251,46 +252,9 @@
   function cancelEdit(): void {
     if (editing !== null) {
       draft = "";
-      attachments = [];
+      attached.list = [];
     }
     editing = null;
-  }
-
-  async function addFiles(files: File[]): Promise<void> {
-    for (const file of files) {
-      const why = refusal(attachments, file);
-      if (why !== null) {
-        problem = why === "too_many" ? t("chat.attach_too_many", MAX_IMAGES, MAX_DOCUMENTS) : why === "too_big" ? t("chat.attach_too_big", file.name) : t("chat.attach_empty", file.name);
-        continue;
-      }
-      const kind = kindOf(file);
-      const key = "upload-" + ++counter;
-      attachments = [...attachments, { key, kind, name: file.name, id: "", state: "uploading" }];
-      try {
-        const done = kind === "image" ? await upload<{ id: string }>(uploadPath(where, "images"), file) : await upload<{ id: string; name: string }>(uploadPath(where, "attachments"), file, file.name);
-        attachments = attachments.map((item) => (item.key === key ? { ...item, id: done.id, state: "ready" } : item));
-      } catch (cause) {
-        attachments = attachments.filter((item) => item.key !== key);
-        problem = explain(cause);
-      }
-    }
-  }
-
-  function removeAttachment(key: string): void {
-    attachments = attachments.filter((item) => item.key !== key);
-  }
-
-  function onPaste(event: ClipboardEvent): void {
-    const files = Array.from(event.clipboardData?.files ?? []);
-    if (files.length) {
-      event.preventDefault(); // a picture or a file pasted is attached; pasted text stays text
-      void addFiles(files);
-    }
-  }
-
-  function onDrop(event: DragEvent): void {
-    event.preventDefault();
-    void addFiles(Array.from(event.dataTransfer?.files ?? []));
   }
 
   async function remove(entry: { id: string; title: string }, machine = ""): Promise<void> {
@@ -304,7 +268,7 @@
 
   async function send(): Promise<void> {
     const message = draft.trim();
-    if (!message || busy || uploading(attachments)) return;
+    if (!message || busy || uploading(attached.list)) return;
     await guarded(async () => {
       let fresh = false; // this message makes the conversation: once answered, it is named from what it says
       if (conversation === null) {
@@ -319,10 +283,10 @@
       const id = conversation.id;
       const at = where; // a new conversation is always one of this machine
       const from = editing;
-      const sent = attachments;
+      const sent = attached.list;
       draft = "";
       editing = null;
-      attachments = [];
+      attached.list = [];
       cut = from;
       liveAt = { id, at };
       pending = { text: message, images: sent.filter((item) => item.kind === "image").map((item) => item.id), files: sent.filter((item) => item.kind === "document").map((item) => ({ id: item.id, name: item.name })) };
@@ -336,7 +300,7 @@
         if (live !== null && live.blocks.length === 0) {
           draft = message; // refused before anything was written: the message is given back, with its files, still as an edit if it was one
           editing = from;
-          attachments = sent;
+          attached.list = sent;
         }
         throw cause;
       } finally {
@@ -452,7 +416,7 @@
       return;
     }
     if (busy) {
-      if (!attachments.length && !editing) {
+      if (!attached.list.length && !editing) {
         queue = [...queue, typed];
         draft = "";
       }
@@ -557,7 +521,7 @@
       {/if}
       {#if options}<Options {options} offline={!!status?.offline} onchange={changeOptions} />{/if}
       <ComposerPanels {editing} {suggested} {projectCommands} bind:showHelp {commandNotice} bind:queue oncancel={cancelEdit} onpick={suggest} />
-      <Composer {attachments} {busy} {where} bind:draft bind:box {meterContext} {meterSpeed} onsubmit={onSubmit} ondrop={onDrop} onkeydown={onKey} onpaste={onPaste} onadd={addFiles} onremove={removeAttachment} onstop={stop} />
+      <Composer attachments={attached.list} {busy} {where} bind:draft bind:box {meterContext} {meterSpeed} onsubmit={onSubmit} ondrop={attached.onDrop} onkeydown={onKey} onpaste={attached.onPaste} onadd={attached.addFiles} onremove={attached.remove} onstop={stop} />
     </div>
   </section>
 </div>
