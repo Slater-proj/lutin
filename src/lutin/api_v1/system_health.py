@@ -1,4 +1,5 @@
-"""The health of this machine and of Lutin: the checks, the loaded resources, the self-test, the activity and the outbound log."""
+"""The health of this machine and of Lutin: the checks, the loaded resources, the self-test, the activity and the
+outbound log."""
 
 from __future__ import annotations
 
@@ -9,10 +10,10 @@ from ..i18n import t as _t
 from .routing import ApiError, CONFIGURATOR, SESSION, route
 
 
-# ----------------------------------------------------------------------------------------------------------------- health
-# What the old Health page showed (docs/modernization/PARITY.md, item 2): the state of memory, graphics card and disk, what is loaded and what
-# occupies the machine, the self-test, what the models and tools did, and what left this machine. Reading and unloading are `session`, as the old
-# routes; clearing a log is `configurator`, as there.
+# --------------------------------------------------------------------------------------------------------------- health
+# What the old Health page showed (docs/modernization/PARITY.md, item 2): the state of memory, graphics card and disk,
+# what is loaded and what occupies the machine, the self-test, what the models and tools did, and what left this
+# machine. Reading and unloading are `session`, as the old routes; clearing a log is `configurator`, as there.
 HEALTH_LEVELS = {"ok": "ok", "attention": "warning", "alerte": "warning", "critique": "critical"}
 
 
@@ -42,9 +43,9 @@ def _loaded(entry):
 
 
 def _resources():
-    from .. import loaded_resources as _loaded_resources
+    from .. import loaded_resources
 
-    state = _loaded_resources.state()
+    state = loaded_resources.state()
     ram, vram = state.get("ram") or {}, state.get("vram")
     return {
         "ram": {"total": ram.get("total"), "free": ram.get("libre"), "commit_free": ram.get("engagement_libre")},
@@ -72,8 +73,8 @@ def _resources():
 
 @route("GET", "/health", SESSION)
 def health(request):
-    """The state of this machine for the models (memory, graphics card, disk, each with a level and advice), what is loaded, and the programs that
-    occupy the most memory."""
+    """The state of this machine for the models (memory, graphics card, disk, each with a level and advice), what is
+    loaded, and the programs that occupy the most memory."""
     with concurrent.futures.ThreadPoolExecutor(
         max_workers=2
     ) as pool:  # each waits on programs (nvidia-smi, the list of processes): side by side
@@ -88,18 +89,20 @@ def health(request):
 
 @route("POST", "/health/unload", SESSION)
 def health_unload(request):
-    """{"id": "..."} (an entry of `loaded`): unloads it (a model of Ollama, the llama.cpp server, ComfyUI). Answers the resources."""
-    from .. import loaded_resources as _loaded_resources
+    """{"id": "..."} (an entry of `loaded`): unloads it (a model of Ollama, the llama.cpp server, ComfyUI). Answers the
+    resources."""
+    from .. import loaded_resources
 
     if set(request.body) != {"id"} or not isinstance(request.body["id"], str) or not request.body["id"]:
         raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("id"))
-    done = _loaded_resources.unload(request.body["id"])
+    done = loaded_resources.unload(request.body["id"])
     return {"message": done.get("message", ""), "resources": _resources()}
 
 
 @route("POST", "/health/free-graphics-memory", SESSION)
 def health_free_graphics_memory(request):
-    """Unloads every model Lutin keeps in memory (Ollama's, the llama.cpp server, and the ExLlamaV3, Colibri or LM Studio server it manages)."""
+    """Unloads every model Lutin keeps in memory (Ollama's, the llama.cpp server, and the ExLlamaV3, Colibri or LM
+    Studio server it manages)."""
     if request.body:
         raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("-"))
     done = _m.free_vram(tout=True)
@@ -108,7 +111,8 @@ def health_free_graphics_memory(request):
 
 @route("POST", "/health/self-test", SESSION)
 def health_self_test(request):
-    """Checks end to end that everything works: {"deep": true} also makes the real model answer (it loads it: up to a minute)."""
+    """Checks end to end that everything works: {"deep": true} also makes the real model answer (it loads it: up to a
+    minute)."""
     if set(request.body) - {"deep"} or not isinstance(request.body.get("deep", False), bool):
         raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("deep"))
     done = _m.run_selftest(request.body.get("deep", False))
@@ -131,10 +135,10 @@ def health_self_test(request):
 @route("GET", "/health/activity", SESSION)
 def health_activity(request):
     """What the models and the tools did here (names, durations, counts; never the text of a message)."""
-    from .. import observatory as _observatory
+    from .. import observatory
 
-    events = _observatory.read(400)
-    summary = _observatory.summary(events)
+    events = observatory.read(400)
+    summary = observatory.summary(events)
     return {
         "models": [
             {
@@ -162,16 +166,17 @@ def health_activity(request):
 
 @route("DELETE", "/health/activity", CONFIGURATOR)
 def clear_health_activity(request):
-    from .. import observatory as _observatory
+    from .. import observatory
 
-    _observatory.clear()
+    observatory.clear()
     return {"cleared": True}
 
 
 @route("GET", "/health/outbound", SESSION)
 def health_outbound(request):
-    """What left this machine: the searches sent to an outside service (when, which service, the request with what was removed from it, whether it worked)."""
-    from .. import outbound as _outbound
+    """What left this machine: the searches sent to an outside service (when, which service, the request with what was
+    removed from it, whether it worked)."""
+    from .. import outbound
 
     return {
         "entries": [
@@ -182,14 +187,14 @@ def health_outbound(request):
                 "removed": list(e.get("retire") or []),
                 "ok": bool(e.get("ok")),
             }
-            for e in _outbound.read(60)
+            for e in outbound.read(60)
         ]
     }
 
 
 @route("DELETE", "/health/outbound", CONFIGURATOR)
 def clear_health_outbound(request):
-    from .. import outbound as _outbound
+    from .. import outbound
 
-    _outbound.clear()
+    outbound.clear()
     return {"cleared": True}
