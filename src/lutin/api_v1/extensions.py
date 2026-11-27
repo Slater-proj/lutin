@@ -394,33 +394,32 @@ def propose_addon_correction(request):
 # `allowed`. Starting a program is for the machine itself, hence the right `configurator` for all writes. The values of
 # the environment variables and headers are secrets: they are never given back, only their names.
 def _connectors_view():
-    connectors = []
-    for entry in _mcp.view():
-        connectors.append(
-            {
-                "id": entry["id"],
-                "name": entry["nom"],
-                "kind": "http" if entry["type"] == "http" else "command",
-                "command": entry["commande"] or [],
-                "url": entry["url"],
-                "active": bool(entry["actif"]),
-                "read_only": bool(entry["lecture_seule"]),
-                "connected": bool(entry["connecte"]),
-                "refreshed_at": entry["vu"],
-                "error": entry["erreur"],
-                "env_names": entry["cles_env"],
-                "header_names": entry["cles_entetes"],
-                "tools": [
-                    {
-                        "name": tool["nom"],
-                        "description": tool["description"],
-                        "read_only": bool(tool["lecture"]),
-                        "allowed": bool(tool["autorise"]),
-                    }
-                    for tool in entry["outils"]
-                ],
-            }
-        )
+    connectors = [
+        {
+            "id": entry["id"],
+            "name": entry["nom"],
+            "kind": "http" if entry["type"] == "http" else "command",
+            "command": entry["commande"] or [],
+            "url": entry["url"],
+            "active": bool(entry["actif"]),
+            "read_only": bool(entry["lecture_seule"]),
+            "connected": bool(entry["connecte"]),
+            "refreshed_at": entry["vu"],
+            "error": entry["erreur"],
+            "env_names": entry["cles_env"],
+            "header_names": entry["cles_entetes"],
+            "tools": [
+                {
+                    "name": tool["nom"],
+                    "description": tool["description"],
+                    "read_only": bool(tool["lecture"]),
+                    "allowed": bool(tool["autorise"]),
+                }
+                for tool in entry["outils"]
+            ],
+        }
+        for entry in _mcp.view()
+    ]
     return {"connectors": connectors, "tool_limit": _mcp.limit_tools()}
 
 
@@ -528,31 +527,30 @@ CATALOG_FIELD_TYPES = {"dossier": "folder", "fichier": "file", "url": "url", "se
 
 
 def _catalog_view():
-    entries = []
-    for entry in _mcp_catalog.entries():
-        entries.append(
-            {
-                "id": entry["id"],
-                "name": entry["nom"],
-                "description": entry["description"],
-                "category": entry["categorie"],
-                "runner": entry["execution"],
-                "version": entry["version"],
-                "installed": bool(entry["installe"]),
-                "prerequisite": entry["manque"],
-                "fields": [
-                    {
-                        "key": field["cle"],
-                        "type": CATALOG_FIELD_TYPES.get(field["type"], field["type"]),
-                        "required": field["obligatoire"],
-                        "multiple": field["multiple"],
-                        "label": field["libelle"],
-                        "example": field["exemple"],
-                    }
-                    for field in entry["champs"]
-                ],
-            }
-        )
+    entries = [
+        {
+            "id": entry["id"],
+            "name": entry["nom"],
+            "description": entry["description"],
+            "category": entry["categorie"],
+            "runner": entry["execution"],
+            "version": entry["version"],
+            "installed": bool(entry["installe"]),
+            "prerequisite": entry["manque"],
+            "fields": [
+                {
+                    "key": field["cle"],
+                    "type": CATALOG_FIELD_TYPES.get(field["type"], field["type"]),
+                    "required": field["obligatoire"],
+                    "multiple": field["multiple"],
+                    "label": field["libelle"],
+                    "example": field["exemple"],
+                }
+                for field in entry["champs"]
+            ],
+        }
+        for entry in _mcp_catalog.entries()
+    ]
     return {"entries": entries}
 
 
