@@ -1,4 +1,4 @@
-"""Réglages des outils (Réglages > Outils) : bornes sûres, commandes « sans accord » strictement validées, outils coupés, limites appliquées sans redémarrer."""
+"""Tool settings (Settings > Tools): safe bounds, "no agreement" commands strictly validated, cut tools, limits applied without a restart."""
 
 import os
 import tempfile
@@ -8,21 +8,21 @@ from pathlib import Path
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-outils-"))
-for cle, valeur in {
+for key, value in {
     "LUTIN_RACINE": str(_TEMP / "projet"),
     "LUTIN_DONNEES": str(_TEMP / "donnees"),
     "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
     "LUTIN_SANS_DEMARRAGE": "1",
     "LUTIN_SANS_GARDE": "1",
 }.items():
-    os.environ.setdefault(cle, valeur)
+    os.environ.setdefault(key, value)
 for d in ("projet", "donnees", "memoire"):
     (_TEMP / d).mkdir(exist_ok=True)
 
 from lutin import core as A  # noqa: E402
-from lutin import tool_settings as RO  # noqa: E402
+from lutin import tool_settings as tool_settings  # noqa: E402
 
-PAR_DEFAUT = {
+DEFAULTS = {
     "outils_desactives": [],
     "outil_delai_commande_s": 240,
     "outil_sortie_max": 9000,
@@ -33,17 +33,17 @@ PAR_DEFAUT = {
 }
 
 
-class Outils(unittest.TestCase):
+class Tools(unittest.TestCase):
     def tearDown(self):
-        A.save_settings(PAR_DEFAUT)
+        A.save_settings(DEFAULTS)
 
-    def test_les_valeurs_par_defaut_sont_celles_d_avant(self):
+    def test_defaults_are_those_of_before(self):
         r = A.settings()
-        self.assertEqual({k: r[k] for k in PAR_DEFAUT}, PAR_DEFAUT)
+        self.assertEqual({k: r[k] for k in DEFAULTS}, DEFAULTS)
         self.assertEqual((A.COMMAND_TIMEOUT_S, A.OUTPUT_MAX, A.READ_MAX, A.SEARCH_TIMEOUT), (240, 9000, 7000, 25))
 
-    def test_les_valeurs_absurdes_reviennent_dans_les_bornes(self):
-        r = RO.clean(
+    def test_absurd_values_come_back_within_bounds(self):
+        r = tool_settings.clean(
             {
                 "outil_delai_commande_s": 99999,
                 "outil_sortie_max": -5,
@@ -62,8 +62,8 @@ class Outils(unittest.TestCase):
         self.assertEqual(r["commandes_sans_accord"], ["pytest -q"])
         self.assertEqual(r["dossiers_ignores_en_plus"], ["data"])
 
-    def test_une_commande_dangereuse_est_refusee_avec_une_explication(self):
-        for mauvaise in (
+    def test_a_dangerous_command_is_refused_with_an_explanation(self):
+        for bad in (
             "rm -rf x",
             "del *.txt",
             "curl http://exemple.org",
@@ -77,14 +77,14 @@ class Outils(unittest.TestCase):
             "echo $(id)",
             "pytest ../x",
         ):
-            with self.assertRaises(ValueError, msg=mauvaise):
-                A.save_settings({"commandes_sans_accord": [mauvaise]})
+            with self.assertRaises(ValueError, msg=bad):
+                A.save_settings({"commandes_sans_accord": [bad]})
         with self.assertRaises(ValueError):
             A.save_settings({"outils_desactives": ["suivi"]})
         with self.assertRaises(ValueError):
             A.save_settings({"dossiers_ignores_en_plus": ["a/b"]})
 
-    def test_une_commande_sure_passe_sans_accord_seulement_nue_ou_avec_des_arguments_simples(self):
+    def test_a_safe_command_passes_without_agreement_only_bare_or_with_simple_arguments(self):
         A.save_settings({"commandes_sans_accord": ["pytest -q", "git fetch"]})
         A.settings()
         self.assertTrue(A.safe_read_command("git fetch"))
@@ -95,7 +95,7 @@ class Outils(unittest.TestCase):
         self.assertFalse(A.safe_read_command("pytestx"))
         self.assertTrue(A.safe_read_command("git status"), "les lectures d'origine restent")
 
-    def test_les_limites_sont_appliquees_et_les_dossiers_ignores_ajoutes(self):
+    def test_limits_are_applied_and_ignored_folders_added(self):
         A.save_settings(
             {
                 "outil_delai_commande_s": 600,
@@ -113,17 +113,17 @@ class Outils(unittest.TestCase):
         A.settings()
         self.assertNotIn("archives", A.IGNORED_FOLDERS)
 
-    def test_un_outil_coupe_n_est_plus_propose_au_modele(self):
+    def test_a_cut_tool_is_no_longer_offered_to_the_model(self):
         from lutin import agent
 
-        noms = lambda r: {t["function"]["name"] for t in agent.mode_tools(r)}  # noqa: E731
+        names = lambda r: {t["function"]["name"] for t in agent.mode_tools(r)}  # noqa: E731
         base = dict(A.settings(), mode="polyvalent")
-        self.assertIn("executer", noms(base))
+        self.assertIn("executer", names(base))
         A.save_settings({"outils_desactives": ["executer", "web_lire"]})
-        coupe = dict(A.settings(), mode="polyvalent")
-        self.assertNotIn("executer", noms(coupe))
-        self.assertNotIn("web_lire", noms(coupe))
-        self.assertIn("lire", noms(coupe))
+        cut = dict(A.settings(), mode="polyvalent")
+        self.assertNotIn("executer", names(cut))
+        self.assertNotIn("web_lire", names(cut))
+        self.assertIn("lire", names(cut))
 
 
 if __name__ == "__main__":

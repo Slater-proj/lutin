@@ -2,7 +2,7 @@
 
 On Windows, opening a file at the moment `os.replace` swaps it raises PermissionError. `lire_json` took that for a missing file and gave the default:
 a list of missions, a registry or a settings file read as empty for an instant (measured: about five reads in a hundred during a burst of writes).
-The CI saw it as a mission that « no longer exists » (tests/test_web_app_chat.py, test 5q). What is fixed here: a reader never sees the default
+The CI saw it as a mission that "no longer exists" (tests/test_web_app_chat.py, test 5q). What is fixed here: a reader never sees the default
 because of a concurrent replace, and a file that is missing, damaged or of the wrong type still gives the default."""
 
 import json

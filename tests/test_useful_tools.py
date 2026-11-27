@@ -1,4 +1,4 @@
-"""Les outils `trouver` (fichiers par nom) et `calculer` (calcul exact, sans exécuter de code)."""
+"""The `trouver` (find files by name) and `calculer` (exact calculation, without running code) tools."""
 
 import tempfile
 import unittest
@@ -6,12 +6,12 @@ from pathlib import Path
 
 import context  # noqa: F401
 from lutin import core as _m
-from lutin import find_tools as u
+from lutin import find_tools
 
 
-class Calculer(unittest.TestCase):
-    def test_calculs_exacts(self):
-        for expr, attendu in [
+class Calculate(unittest.TestCase):
+    def test_exact_calculations(self):
+        for expr, expected in [
             ("17 * 23 + 4", "395"),
             ("(1250 * 1.2) / 3", "500"),
             ("2 ** 10", "1024"),
@@ -30,14 +30,17 @@ class Calculer(unittest.TestCase):
             ("5 × 6", "30"),
             ("9 ÷ 3", "3"),
         ]:
-            self.assertTrue(u.tool_calculate(expr).endswith("= " + attendu), expr + " -> " + u.tool_calculate(expr))
+            self.assertTrue(
+                find_tools.tool_calculate(expr).endswith("= " + expected),
+                expr + " -> " + find_tools.tool_calculate(expr),
+            )
 
-    def test_grands_nombres_resumes(self):
-        self.assertIn("chiffres", u.tool_calculate("factorial(200)"))
-        self.assertTrue(u.tool_calculate("2 ** 100").endswith("= 1267650600228229401496703205376"))
+    def test_large_numbers_are_summarised(self):
+        self.assertIn("chiffres", find_tools.tool_calculate("factorial(200)"))
+        self.assertTrue(find_tools.tool_calculate("2 ** 100").endswith("= 1267650600228229401496703205376"))
 
-    def test_rien_d_autre_que_des_calculs(self):
-        for mauvais in [
+    def test_nothing_but_calculations(self):
+        for bad in [
             "__import__('os').system('dir')",
             "open('x')",
             "[1,2][0]",
@@ -52,24 +55,24 @@ class Calculer(unittest.TestCase):
             "abs.__call__(1)",
             "9" * 400,
         ]:
-            with self.assertRaises(_m.ToolError, msg=mauvais[:30]):
-                u.tool_calculate(mauvais)
+            with self.assertRaises(_m.ToolError, msg=bad[:30]):
+                find_tools.tool_calculate(bad)
 
-    def test_garde_fous(self):
-        for abus in ["9 ** 9 ** 9", "10 ** 100000", "factorial(100000)", "2 ** 100000", "-" * 60 + "1"]:
-            with self.assertRaises(_m.ToolError, msg=abus[:30]):
-                u.tool_calculate(abus)
+    def test_guard_rails(self):
+        for abuse in ["9 ** 9 ** 9", "10 ** 100000", "factorial(100000)", "2 ** 100000", "-" * 60 + "1"]:
+            with self.assertRaises(_m.ToolError, msg=abuse[:30]):
+                find_tools.tool_calculate(abuse)
         with self.assertRaises(_m.ToolError):
-            u.tool_calculate("1 / 0")
-        self.assertTrue(u.tool_calculate("1e300 * 10").endswith("= 1e+301"))
+            find_tools.tool_calculate("1 / 0")
+        self.assertTrue(find_tools.tool_calculate("1e300 * 10").endswith("= 1e+301"))
 
 
-class Trouver(unittest.TestCase):
+class Find(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(dir=str(_m.ROOT))
-        self.dossier = Path(self.tmp.name)
-        (self.dossier / "sous" / "profond").mkdir(parents=True)
-        (self.dossier / "node_modules").mkdir()
+        self.folder = Path(self.tmp.name)
+        (self.folder / "sous" / "profond").mkdir(parents=True)
+        (self.folder / "node_modules").mkdir()
         for f in (
             "a.py",
             "test_un.py",
@@ -78,32 +81,34 @@ class Trouver(unittest.TestCase):
             "sous/univers.md",
             "node_modules/test_cache.py",
         ):
-            (self.dossier / f).write_text("x", encoding="utf-8")
-        self.rel = self.dossier.relative_to(_m.ROOT).as_posix()
+            (self.folder / f).write_text("x", encoding="utf-8")
+        self.rel = self.folder.relative_to(_m.ROOT).as_posix()
 
     def tearDown(self):
         self.tmp.cleanup()
 
-    def test_motifs(self):
-        r = u.tool_find("test_*.py", self.rel)
+    def test_patterns(self):
+        r = find_tools.tool_find("test_*.py", self.rel)
         self.assertIn("test_un.py", r)
         self.assertIn("sous/test_deux.py", r)
         self.assertNotIn("test_cache.py", r, "les dossiers techniques sont ignorés")
-        self.assertIn("univers.md", u.tool_find("univers", self.rel), "un mot sans joker est un morceau de nom")
-        self.assertIn("Notes.MD", u.tool_find("*.md", self.rel), "la casse ne compte pas")
-        self.assertEqual(len(u.tool_find("*.py", self.rel).splitlines()), 3)
+        self.assertIn(
+            "univers.md", find_tools.tool_find("univers", self.rel), "un mot sans joker est un morceau de nom"
+        )
+        self.assertIn("Notes.MD", find_tools.tool_find("*.md", self.rel), "la casse ne compte pas")
+        self.assertEqual(len(find_tools.tool_find("*.py", self.rel).splitlines()), 3)
 
-    def test_sans_resultat_et_erreurs(self):
-        self.assertIn("Aucun fichier", u.tool_find("*.zzz", self.rel))
-        for mauvais in [("", "."), ("*.py", "../.."), ("*.py", self.rel + "/a.py")]:
-            with self.assertRaises(_m.ToolError, msg=str(mauvais)):
-                u.tool_find(*mauvais)
+    def test_no_result_and_errors(self):
+        self.assertIn("Aucun fichier", find_tools.tool_find("*.zzz", self.rel))
+        for bad in [("", "."), ("*.py", "../.."), ("*.py", self.rel + "/a.py")]:
+            with self.assertRaises(_m.ToolError, msg=str(bad)):
+                find_tools.tool_find(*bad)
 
-    def test_liste_coupee(self):
-        for i in range(u.MAX_FOUND + 20):
-            (self.dossier / "sous" / f"f{i}.txt").write_text("x", encoding="utf-8")
-        r = u.tool_find("*.txt", self.rel)
-        self.assertEqual(len(r.splitlines()), u.MAX_FOUND + 1)
+    def test_list_is_cut(self):
+        for i in range(find_tools.MAX_FOUND + 20):
+            (self.folder / "sous" / f"f{i}.txt").write_text("x", encoding="utf-8")
+        r = find_tools.tool_find("*.txt", self.rel)
+        self.assertEqual(len(r.splitlines()), find_tools.MAX_FOUND + 1)
         self.assertIn("liste coupée", r)
 
 
