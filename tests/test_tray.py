@@ -93,7 +93,7 @@ class FirstUse(unittest.TestCase):
             self.assertIs(zone.prepare({"donnees": "x"}, cfg), cfg)
             run.assert_not_called()
 
-    def test_pas_installe_la_configuration_de_base_se_fait_sans_fenetre_et_les_questions_dans_le_navigateur(self):
+    def test_not_installed_base_setup_runs_without_window_and_questions_in_the_browser(self):
         """Maintainer's remark (2026-11-19): a console asked the questions, then the page asked them again. Under Windows, only the page asks them."""
         from lutin import config
 
@@ -153,7 +153,7 @@ class Command(unittest.TestCase):
         cfg = {"securite": {"niveau": "local", "port": 8790}}
         self.assertEqual(zone.address_opening({"donnees": "x"}, cfg), "http://127.0.0.1:8790/")
 
-    def test_au_niveau_reseau_le_navigateur_de_cette_machine_s_appaire_avec_un_pin(self):
+    def test_at_network_level_this_machines_browser_pairs_with_a_pin(self):
         """At network level, the page asks for a PIN code even here: the icon asks the server for one and slips it into the address
         (#pin=), and the sign-in page validates it alone."""
         from lutin import client
@@ -301,7 +301,7 @@ class MenuAndWindow(unittest.TestCase):
         self.assertTrue(z.hwnd)
         self.assertTrue(z.icone, "web/lutin.ico se charge")
         threading.Timer(0.5, lambda: zone.user32.PostMessageW(z.hwnd, zone.WM_CLOSE, 0, 0)).start()
-        z.boucle()  # rend la main quand la fenêtre est fermée
+        z.boucle()  # gives control back when the window is closed
 
 
 if __name__ == "__main__":

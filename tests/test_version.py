@@ -1,4 +1,4 @@
-"""La version affichée est celle du code installé, même quand une mise à jour a laissé les métadonnées d'une ancienne version à côté des nouvelles."""
+"""The version shown is that of the installed code, even when an update left the metadata of an old version next to the new ones."""
 
 import sys
 import tempfile

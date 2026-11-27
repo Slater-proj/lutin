@@ -59,7 +59,7 @@ class ServerLanguage(unittest.TestCase):
         i18n.force(None)
         i18n._config["mtime"] = None
 
-    def test_reglage_par_l_api_puis_page_et_messages_dans_la_langue(self):
+    def test_setting_through_the_api_then_page_and_messages_in_the_language(self):
         status, state = request("GET", "/api/v1/language")
         self.assertEqual(status, 200)
         self.assertEqual(state["choice"], "auto")
@@ -83,7 +83,7 @@ class ServerLanguage(unittest.TestCase):
             "Nom de skill invalide (lettres, chiffres, tirets, espaces, et .md).",
         )
 
-    def test_valeur_inconnue_refusee_et_jeton_exige(self):
+    def test_unknown_value_refused_and_token_required(self):
         status, body = request("PATCH", "/api/v1/language", {"language": "klingon"})
         self.assertEqual(status, 400)
         self.assertIn("fr, en", body["error"]["message"])
@@ -94,7 +94,7 @@ class ServerLanguage(unittest.TestCase):
             else None
         )
 
-    def test_la_variable_d_environnement_l_emporte_sur_le_reglage(self):
+    def test_the_environment_variable_wins_over_the_setting(self):
         request("PATCH", "/api/v1/language", {"language": "fr"})
         os.environ["LUTIN_LANGUE"] = "en"
         try:
@@ -102,7 +102,7 @@ class ServerLanguage(unittest.TestCase):
         finally:
             os.environ.pop("LUTIN_LANGUE")
 
-    def test_la_memoire_de_depart_est_dans_la_langue(self):
+    def test_the_starting_memory_is_in_the_language(self):
         os.environ["LUTIN_LANGUE"] = "en"
         try:
             folders = {
@@ -131,7 +131,7 @@ class ServerLanguage(unittest.TestCase):
         finally:
             os.environ.pop("LUTIN_LANGUE", None)
 
-    def test_les_resultats_d_outils_sont_dans_la_langue(self):
+    def test_tool_results_are_in_the_language(self):
         """What the tools return (shown in the conversation and read by the model) follows the language: no model answers in
         English to results in French."""
         (_TEMP / "projet" / "a.txt").write_text("un\ndeux\n", encoding="utf-8")

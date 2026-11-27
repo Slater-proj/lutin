@@ -129,7 +129,7 @@ def machine(ident=IDENT, mac=MAC):
 def unreachable(*a, **k):
     raise urllib.error.URLError(
         TimeoutError("timed out")
-    )  # ce que renvoie un pare-feu Windows qui jette les connexions
+    )  # what a Windows firewall returns when it drops the connections
 
 
 def answers(actif=True):
@@ -163,7 +163,7 @@ class Sequence(unittest.TestCase):
             d.clear()
         self.m = machine()
         machines._write_registry([self.m])
-        machines._WAKES_RESUMED["fait"] = True  # pas de reprise depuis le disque, sauf dans le test qui la vérifie
+        machines._WAKES_RESUMED["fait"] = True  # no resumption from disk, except in the test that checks it
         self.addCleanup(lambda: setattr(machines.waking, "HOST_ON", None))
 
     def probe_now(self, ouvrir=unreachable):
@@ -174,7 +174,7 @@ class Sequence(unittest.TestCase):
         machines.WAKING[self.m["id"]] = time.monotonic() - secondes
 
     def test_firewall_dropping_everything_and_system_on_reaches_step_2(self):
-        """Le défaut d'origine : seule une connexion « refusée » prouvait que la machine était allumée ; un pare-feu Windows ne refuse pas, il se tait, donc on restait bloqué sur l'étape 1."""
+        """The original defect: only a "refused" connection proved that the machine was on; a Windows firewall does not refuse, it goes silent, so we stayed stuck on step 1."""
         self.wake_ago(40)
         machines.waking.HOST_ON = lambda hote, mac, port: False
         r = self.probe_now()
@@ -213,7 +213,7 @@ class Sequence(unittest.TestCase):
         self.assertIn("adresse IP", r["detail"], "une machine allumée sous une autre adresse est une cause fréquente")
         self.assertIn("Wake-on-LAN", r["detail"])
         self.assertNotIn(self.m["id"], machines.WAKING, "plus de réveil en cours")
-        r = self.probe_now()  # la raison reste affichée, ce n'est pas un message qui disparaît
+        r = self.probe_now()  # the reason stays shown, it is not a message that disappears
         self.assertEqual((r["etape"], r.get("reveil_echec")), ("eteinte", True))
         self.assertIn("réveil de PC du salon non abouti", " ".join(machines.read_log()))
 
@@ -267,7 +267,7 @@ class Sequence(unittest.TestCase):
         r = self.probe_now(answers())
         self.assertIn(r["etat"], ("operationnel", "joignable"))
         self.assertIn(self.m["id"], machines.WAKING, "elle a répondu une fois : le réveil continue")
-        r = self.probe_now()  # Lutin redémarre : plus de réponse
+        r = self.probe_now()  # Lutin restarts: no more answer
         self.assertEqual((r["etat"], r["etape"], r.get("reveil_echec")), ("reveil_envoye", "allumee", None))
         self.assertIn("Lutin y avait répondu", r["detail"])
         self.assertIn("il redémarre", r["detail"])
@@ -288,13 +288,13 @@ class Sequence(unittest.TestCase):
         machines.waking.HOST_ON = lambda hote, mac, port: False
         machines.wake(self.m["id"], envoyer=lambda mac, hote: [(hote, 9)])
         self.assertTrue((machines.folder() / "reveils.json").is_file())
-        machines.WAKING.clear()  # CE Lutin redémarre : la mémoire est vide
+        machines.WAKING.clear()  # THIS Lutin restarts: the memory is empty
         machines._WAKES_RESUMED["fait"] = False
         r = self.probe_now()
         self.assertEqual(
             (r["etat"], r["etape"]), ("reveil_envoye", "reveil"), "la séquence reprend là où elle en était"
         )
-        # un réveil périmé n'est pas repris
+        # a stale wake is not resumed
         machines.WAKING.clear()
         machines.POWERED_ON.clear()
         (machines.folder() / "reveils.json").write_text(

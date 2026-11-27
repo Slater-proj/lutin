@@ -64,7 +64,7 @@ class Base(unittest.TestCase):
 
 
 class BackupBefore(Base):
-    def test_une_sauvegarde_est_faite_avant_pip(self):
+    def test_a_backup_is_made_before_pip(self):
         with mock.patch.object(
             cli.update.updates, "latest_release", lambda depot: ("0.23.0", "https://exemple/lutin.whl")
         ):
@@ -74,7 +74,7 @@ class BackupBefore(Base):
         self.assertEqual(len(zips), 1)
         self.assertTrue(zips[0].name.startswith("lutin-0.22.0-"), "le nom dit de quelle version on part")
 
-    def test_seules_les_trois_dernieres_sont_gardees(self):
+    def test_only_the_last_three_are_kept(self):
         d = self.folders["cache"] / "avant-mise-a-jour"
         d.mkdir()
         for i in range(5):
@@ -86,7 +86,7 @@ class BackupBefore(Base):
         self.assertEqual(len(leftovers), 3)
         self.assertNotIn("lutin-0.1.0-20200101-000000.zip", leftovers, "les plus anciennes partent")
 
-    def test_une_sauvegarde_impossible_ne_bloque_pas_la_mise_a_jour(self):
+    def test_an_impossible_backup_does_not_block_the_update(self):
         with (
             mock.patch.object(cli.update.backup, "export", side_effect=OSError("disque plein")),
             mock.patch.object(
@@ -98,7 +98,7 @@ class BackupBefore(Base):
         self.assertTrue(any("disque plein" in s for s in self.outputs), "l'utilisateur est prévenu")
         self.assertTrue(any("pip" in c for c in fake.commands[0]))
 
-    def test_rien_n_est_sauvegarde_quand_deja_a_jour(self):
+    def test_nothing_is_saved_when_already_up_to_date(self):
         with mock.patch.object(
             cli.update.updates, "latest_release", lambda depot: ("0.22.0", "https://exemple/lutin.whl")
         ):
@@ -106,7 +106,7 @@ class BackupBefore(Base):
         self.assertEqual((code, after, fake.commands), (0, None, []))
         self.assertFalse((self.folders["cache"] / "avant-mise-a-jour").exists())
 
-    def test_echec_de_pip_garde_la_version_actuelle(self):
+    def test_pip_failure_keeps_the_current_version(self):
         with mock.patch.object(
             cli.update.updates, "latest_release", lambda depot: ("0.23.0", "https://exemple/lutin.whl")
         ):
@@ -116,7 +116,7 @@ class BackupBefore(Base):
 
 
 class Rollback(Base):
-    def test_reinstalle_la_version_demandee_depuis_la_roue_publiee(self):
+    def test_reinstalls_the_requested_version_from_the_published_wheel(self):
         (code, before, after), fake = self.run_update(revenir_a="0.21.0", fake=FakeRun(version_after="0.21.0"))
         self.assertEqual((code, before, after), (0, "0.22.0", "0.21.0"))
         pip = fake.commands[0]
@@ -133,7 +133,7 @@ class Rollback(Base):
             "les données sont sauvegardées avant le retour arrière",
         )
 
-    def test_numero_invalide_refuse_sans_toucher_a_rien(self):
+    def test_invalid_number_refused_without_touching_anything(self):
         for bad in ("0.21", "abc", "0.21.0; rm -rf /", "../../0.1.0", "0.21.0 --index-url http://x", ""):
             if not bad:
                 continue
@@ -141,7 +141,7 @@ class Rollback(Base):
                 (code, _, after), fake = self.run_update(revenir_a=bad)
                 self.assertEqual((code, after, fake.commands), (1, None, []))
 
-    def test_deja_dans_cette_version(self):
+    def test_already_in_this_version(self):
         (code, _, after), fake = self.run_update(revenir_a="0.22.0")
         self.assertEqual((code, after, fake.commands), (0, None, []))
 
@@ -150,7 +150,7 @@ class Rollback(Base):
         self.assertEqual((code, after, fake.commands), (1, None, []))
         self.assertTrue(self.errors)
 
-    def test_la_mise_a_jour_normale_ne_revient_jamais_en_arriere(self):
+    def test_a_normal_update_never_goes_back(self):
         self.assertFalse(updates.newer("0.21.0", "0.22.0"))
 
 

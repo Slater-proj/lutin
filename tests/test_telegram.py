@@ -247,7 +247,7 @@ class Telegram(unittest.TestCase):
                 time.sleep(0.05)
             self.assertEqual(SERVICE["envoyes"][-1]["text"], "Réponse à : Salut Lutin")
             self.assertTrue(tg.state()["ecoute"])
-            SERVICE["panne"] = True  # une panne : la boucle attend et ne plante pas
+            SERVICE["panne"] = True  # an outage: the loop waits and does not crash
             time.sleep(0.4)
             self.assertTrue(tg.ALIVE["fil"].is_alive())
         finally:

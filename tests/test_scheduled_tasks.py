@@ -30,7 +30,7 @@ from lutin import notifications, scheduled_tasks as tasks  # noqa: E402
 LUNDI_8H = datetime(2026, 11, 9, 8, 30)  # un lundi
 
 
-def tour_qui_repond(text="Voici le résumé."):
+def turn_that_answers(text="Voici le résumé."):
     def fake(conv, demande, emit, r=None, stop=None, remplacer=None, identite="", lecture_seule=False, **k):
         assert lecture_seule and identite == "planifié", "une tâche planifiée tourne toujours en lecture seule"
         conv["messages"] += [{"role": "user", "content": demande}, {"role": "assistant", "content": text}]
@@ -198,8 +198,8 @@ class Changes(Base):
 class Execution(Base):
     def test_a_successful_run_is_noted_and_notified_in_the_same_conversation(self):
         t = self.make_task(notifier="c1")
-        c1 = self.run_task(t["id"], tour_qui_repond("Premier résumé."))
-        c2 = self.run_task(t["id"], tour_qui_repond("Deuxième résumé."))
+        c1 = self.run_task(t["id"], turn_that_answers("Premier résumé."))
+        c2 = self.run_task(t["id"], turn_that_answers("Deuxième résumé."))
         self.assertEqual(c1, c2, "une seule conversation « ⏰ nom » par tâche")
         n = tasks.read()[0]
         self.assertEqual((n["derniere_etat"], n["derniere_erreur"], n["derniere_conv"]), ("ok", "", c1))
@@ -212,7 +212,7 @@ class Execution(Base):
     def test_the_history_keeps_the_last_ten(self):
         t = self.make_task()
         for _ in range(tasks.MAX_HISTORY + 3):
-            self.run_task(t["id"], tour_qui_repond())
+            self.run_task(t["id"], turn_that_answers())
         self.assertEqual(len(tasks.read()[0]["historique"]), tasks.MAX_HISTORY)
 
     def test_a_silent_or_failing_model_is_said_in_the_conversation_and_the_notification(self):
@@ -247,7 +247,7 @@ class Execution(Base):
     def test_a_fixed_date_task_pauses_after_its_run(self):
         tomorrow = (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%d")
         t = self.make_task(date=tomorrow, jours=[])
-        self.run_task(t["id"], tour_qui_repond())
+        self.run_task(t["id"], turn_that_answers())
         n = tasks.read()[0]
         self.assertFalse(n["actif"])
         self.assertEqual(n["derniere_etat"], "ok")
@@ -286,7 +286,7 @@ class Execution(Base):
             with self.assertRaises(ValueError):
                 tasks.execute(t["id"])
         self.assertEqual((tasks.read()[0]["derniere_exec"], tasks.read()[0]["historique"]), ("", []))
-        with mock.patch.object(_m, "turn", tour_qui_repond()):
+        with mock.patch.object(_m, "turn", turn_that_answers()):
             self.assertEqual(tasks.run_first_due(LUNDI_8H), t["id"], "la machine est libre : elle part")
 
     def test_a_task_does_not_start_twice_at_the_same_time(self):
@@ -303,7 +303,7 @@ class Execution(Base):
         fil.start()
         self.assertTrue(demarree.wait(10))
         self.assertTrue(tasks.state()["taches"][0]["en_cours"])
-        with mock.patch.object(_m, "turn", tour_qui_repond()), self.assertRaises(ValueError) as e:
+        with mock.patch.object(_m, "turn", turn_that_answers()), self.assertRaises(ValueError) as e:
             tasks.execute(t["id"])
         self.assertIn("déjà", str(e.exception))
         libre.set()
@@ -352,11 +352,11 @@ class StopAndDelete(Base):
 
     def test_the_conversation_is_kept_by_default_and_erased_on_request(self):
         t = self.make_task()
-        conv = self.run_task(t["id"], tour_qui_repond())
+        conv = self.run_task(t["id"], turn_that_answers())
         tasks.remove(t["id"])
         self.assertTrue(storage.conv_exists(conv), "la conversation reste : elle contient les résultats")
         t2 = self.make_task(nom="Autre")
-        conv2 = self.run_task(t2["id"], tour_qui_repond())
+        conv2 = self.run_task(t2["id"], turn_that_answers())
         tasks.remove(t2["id"], conversation=True)
         self.assertFalse(storage.conv_exists(conv2))
 
@@ -392,7 +392,7 @@ class Notification(Base):
             raise ValueError("Ce canal n'existe plus.")
 
         with mock.patch.object(notifications, "send", broken_send):
-            self.run_task(t["id"], tour_qui_repond())
+            self.run_task(t["id"], turn_that_answers())
         n = tasks.read()[0]
         self.assertEqual(n["derniere_etat"], "ok")
         self.assertIn("n'existe plus", n["derniere_notif"])

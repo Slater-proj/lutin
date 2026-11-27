@@ -261,7 +261,7 @@ class Filet(Base):
         for host in ("93.184.216.34", "8.8.8.8", "2606:4700::1111", "::ffff:8.8.8.8", "", "100.128.0.1"):
             self.assertFalse(offline.address_allowed(host), host)
 
-    def test_un_nom_est_jugé_sur_ses_adresses(self):
+    def test_a_name_is_judged_on_its_addresses(self):
         with mock.patch.object(offline.socket, "getaddrinfo", return_value=[(2, 1, 6, "", ("192.168.1.9", 0))]):
             self.assertTrue(offline.address_allowed("nas.maison"))
         with mock.patch.object(

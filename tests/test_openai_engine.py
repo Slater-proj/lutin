@@ -189,7 +189,7 @@ class WithAServer(unittest.TestCase):
         free = socket.socket()
         free.bind(("127.0.0.1", 0))
         port = free.getsockname()[1]
-        free.close()  # un port qui vient d'être libéré : personne n'y écoute
+        free.close()  # a port just released: nobody listens on it
 
         class Stopped(Trial):
             def adresse(self):

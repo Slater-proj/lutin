@@ -46,7 +46,7 @@ class Release(unittest.TestCase):
     def without_ollama(self):
         return mock.patch.object(_m, "ollama_json", side_effect=urllib.error.URLError("refusé"))
 
-    def test_un_modele_llamacpp_charge_est_libere_meme_sans_ollama(self):
+    def test_a_loaded_llamacpp_model_is_freed_even_without_ollama(self):
         llamacpp.SERVER["proc"] = FakeProcess(True)
         with self.without_ollama():
             r = _m.free_vram()
@@ -54,18 +54,18 @@ class Release(unittest.TestCase):
         self.assertIn("llama.cpp", r["message"])
         self.assertNotIn("Aucun modèle", r["message"])
 
-    def test_rien_de_charge_le_dit_sans_mentir(self):
+    def test_nothing_loaded_says_so_without_lying(self):
         llamacpp.SERVER["proc"] = None
         with self.without_ollama():
             r = _m.free_vram()
         self.assertEqual(self.stops, [])
         self.assertIn("déjà libre", r["message"])
-        llamacpp.SERVER["proc"] = FakeProcess(False)  # un serveur déjà arrêté
+        llamacpp.SERVER["proc"] = FakeProcess(False)  # a server already stopped
         with self.without_ollama():
             _m.free_vram()
         self.assertEqual(self.stops, [])
 
-    def test_le_serveur_gere_n_est_arrete_que_sur_demande_du_bouton(self):
+    def test_the_managed_server_is_stopped_only_on_the_button_request(self):
         llamacpp.SERVER["proc"] = None
         # ExLlamaV3, LM Studio, Colibri: each an engine of its own (ADR 0020); the button asks each one, only the one that runs stops (here, ExLlamaV3)
         with (
@@ -81,7 +81,7 @@ class Release(unittest.TestCase):
         self.assertIn("ExLlamaV3", r["message"])
         self.assertIn("Déchargé", r["message"])
 
-    def test_le_moteur_choisi_garde_son_serveur_quand_les_autres_cedent_la_place(self):
+    def test_the_chosen_engine_keeps_its_server_when_the_others_make_way(self):
         """Before loading a model of ExLlamaV3, the guard frees what the other engines hold; ExLlamaV3's own server is the one the
         request needs, it is never stopped."""
         llamacpp.SERVER["proc"] = FakeProcess(True)
@@ -93,7 +93,7 @@ class Release(unittest.TestCase):
         self.assertEqual(self.stops, ["llama.cpp", "lmstudio", "colibri"])
         self.assertNotIn("ExLlamaV3", r["message"])
 
-    def test_ce_que_les_moteurs_gardent_en_memoire(self):
+    def test_what_the_engines_keep_in_memory(self):
         llamacpp.SERVER["proc"] = FakeProcess(True)
         active = {"exllamav3", "colibri"}
         with (
@@ -110,7 +110,7 @@ class Release(unittest.TestCase):
         ):
             self.assertEqual(_m.kept_models(), [])
 
-    def test_ollama_et_llamacpp_ensemble(self):
+    def test_ollama_and_llamacpp_together(self):
         llamacpp.SERVER["proc"] = FakeProcess(True)
         sent = []
         with (
@@ -125,7 +125,7 @@ class Release(unittest.TestCase):
 
 
 class AlreadyLoaded(unittest.TestCase):
-    def test_un_modele_deja_charge_ne_reclame_pas_sa_place_une_seconde_fois(self):
+    def test_an_already_loaded_model_does_not_claim_its_place_a_second_time(self):
         """With llama.cpp (which does not say the loaded size), the guard asked for the model's size ON TOP of the one already in
         memory: "Not enough memory" for a model that was running."""
         from lutin import health
