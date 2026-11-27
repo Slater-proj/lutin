@@ -1,6 +1,6 @@
-"""Règles de tri des messages reçus (courriel, X…) : « si le message est comme ça, fais ça ».
+"""Sorting rules for incoming messages (email, X...): "if the message is like this, do that".
 
-Une règle par ligne, la première qui correspond gagne :
+One rule per line; the first rule that matches wins:
 
     de:*@banque.fr -> ignorer
     sujet:*facture* -> brouillon: Réponds que je regarde et que je reviens sous 48 h.
@@ -8,12 +8,16 @@ Une règle par ligne, la première qui correspond gagne :
     texte:*rendez-vous* -> brouillon: Propose de me rappeler cette semaine.
     * -> brouillon
 
-- critères : `de:motif`, `sujet:motif`, `texte:motif` (jokers * et ?, majuscules ignorées), `ton:agressif|passif|neutre|amical` (le ton est jugé par le modèle, seulement si une règle le demande),
-  `*` (tout) ; plusieurs critères sur une ligne se combinent par « et » avec « + » : `de:*@mairie.fr + sujet:*urgent* -> brouillon` ;
-- actions : `ignorer` (rien), `brouillon` (le modèle prépare une réponse que l'utilisateur valide), `auto` (le modèle répond seul) ; après « : », la consigne donnée au modèle pour cette règle ;
-- sans règle qui correspond, le message est ignoré : rien n'est jamais fait par défaut.
+- criteria: `de:pattern`, `sujet:pattern`, `texte:pattern` (wildcards * and ?, case ignored),
+  `ton:agressif|passif|neutre|amical` (the tone is judged by the model, and only when a rule asks for it), `*`
+  (anything). Several criteria on one line are combined with "and", written "+": `de:*@mairie.fr + sujet:*urgent* ->
+  brouillon`.
+- actions: `ignorer` (nothing), `brouillon` (the model drafts a reply that the user approves), `auto` (the model replies
+  alone). After ":", the instruction given to the model for this rule.
+- when no rule matches, the message is ignored: nothing is ever done by default.
 
-Le texte du message n'est jamais exécuté ni interprété : il ne sert qu'à être comparé aux motifs et à être répondu."""
+The text of a message is never executed or interpreted: it is only compared with the patterns and replied to.
+"""
 
 import re
 
@@ -26,72 +30,89 @@ RE_LINE = re.compile(r"^(?P<criteres>.+?)\s*->\s*(?P<action>[a-zé]+)\s*(?::\s*(
 
 
 class RuleError(ValueError):
-    pass
+    """A rule line that is badly written or names an unknown criterion or action."""
 
 
 def parse(texte):
-    """Transforme le texte des règles en liste de {criteres: [(nom, motif)], action, consigne, ligne}. Lève ErreurRegle (avec le numéro de ligne) si une ligne est mal écrite."""
-    regles = []
-    for numero, brut in enumerate(str(texte or "").splitlines(), 1):
-        ligne = brut.strip()
-        if not ligne or ligne.startswith("#"):
+    """Turn the text of the rules into a list of {criteres: [(name, pattern)], action, consigne, ligne}.
+
+    Raises RuleError, with the line number, when a line is badly written. Blank lines and lines starting with "#" are
+    skipped.
+    """
+    rules = []
+    for number, raw in enumerate(str(texte or "").splitlines(), 1):
+        line = raw.strip()
+        if not line or line.startswith("#"):
             continue
-        m = RE_LINE.match(ligne)
-        if not m:
-            raise RuleError(_t("ligne {} : « {} » (attendu : critère -> action)").format(numero, ligne[:60]))
-        action = m.group("action")
+        match = RE_LINE.match(line)
+        if not match:
+            raise RuleError(_t("ligne {} : « {} » (attendu : critère -> action)").format(number, line[:60]))
+        action = match.group("action")
         if action not in ACTIONS:
-            raise RuleError(_t("ligne {} : action « {} » inconnue (ignorer, brouillon ou auto)").format(numero, action))
-        criteres = []
-        for morceau in m.group("criteres").split("+"):
-            morceau = morceau.strip()
-            if morceau == "*":
+            raise RuleError(_t("ligne {} : action « {} » inconnue (ignorer, brouillon ou auto)").format(number, action))
+        criteria = []
+        for piece in match.group("criteres").split("+"):
+            piece = piece.strip()
+            if piece == "*":
                 continue
-            nom, _, motif = morceau.partition(":")
-            nom, motif = nom.strip().lower(), motif.strip()
-            if nom not in CRITERIA or not motif:
+            name, _, pattern = piece.partition(":")
+            name, pattern = name.strip().lower(), pattern.strip()
+            if name not in CRITERIA or not pattern:
                 raise RuleError(
-                    _t("ligne {} : critère « {} » inconnu (de, sujet, texte, ton ou *)").format(numero, morceau[:40])
+                    _t("ligne {} : critère « {} » inconnu (de, sujet, texte, ton ou *)").format(number, piece[:40])
                 )
-            if nom == "ton" and motif.lower() not in TONES:
-                raise RuleError(_t("ligne {} : ton « {} » inconnu ({})").format(numero, motif, ", ".join(TONES)))
-            criteres.append((nom, motif.lower()))
-        regles.append(
-            {"criteres": criteres, "action": action, "consigne": (m.group("consigne") or "").strip(), "ligne": numero}
+            if name == "ton" and pattern.lower() not in TONES:
+                raise RuleError(_t("ligne {} : ton « {} » inconnu ({})").format(number, pattern, ", ".join(TONES)))
+            criteria.append((name, pattern.lower()))
+        rules.append(
+            {
+                "criteres": criteria,
+                "action": action,
+                "consigne": (match.group("consigne") or "").strip(),
+                "ligne": number,
+            }
         )
-    return regles
+    return rules
 
 
-def pattern_to_regex(motif):
-    """Un motif avec jokers (* = n'importe quoi, ? = un caractère) cherché n'importe où dans le champ : « *@banque.fr » reconnaît « Banque <contact@banque.fr> »."""
-    return "".join(".*" if c == "*" else "." if c == "?" else re.escape(c) for c in motif)
+def pattern_to_regex(pattern):
+    """Turn a pattern with wildcards (* = anything, ? = one character) into a regex that matches anywhere in the field.
+
+    So "*@banque.fr" matches "Banque <contact@banque.fr>". Everything else is escaped.
+    """
+    return "".join(".*" if c == "*" else "." if c == "?" else re.escape(c) for c in pattern)
 
 
-def needs_tone(regles):
-    return any(nom == "ton" for r in regles for nom, _ in r["criteres"])
+def needs_tone(rules):
+    """True when at least one rule asks for the tone, so the model has to judge it."""
+    return any(name == "ton" for rule in rules for name, _ in rule["criteres"])
 
 
-def choose(regles, message, juger_ton=None):
-    """La première règle qui correspond au message {de, sujet, texte}, ou None. judge_tone(texte) -> un des TONS, appelé une seule fois et seulement si une règle le demande."""
-    ton = []
+def choose(rules, message, juger_ton=None):
+    """Return the first rule that matches the message {de, sujet, texte}, or None.
 
-    def le_ton():
-        if not ton:
+    juger_ton(text) returns one of TONES. It is called at most once, and only when a rule asks for the tone. A failing
+    judgement must not block the sorting: the tone is then "neutre".
+    """
+    tone = []
+
+    def read_tone():
+        if not tone:
             try:
-                ton.append(juger_ton(message.get("texte", "")) if juger_ton else "neutre")
-            except Exception:  # noqa: BLE001  (un jugement raté ne doit pas bloquer le tri : le ton reste « neutre »)
-                ton.append("neutre")
-        return ton[0]
+                tone.append(juger_ton(message.get("texte", "")) if juger_ton else "neutre")
+            except Exception:  # noqa: BLE001  (a failed judgement must not block the sorting: the tone stays "neutre")
+                tone.append("neutre")
+        return tone[0]
 
-    for r in regles:
+    for rule in rules:
         ok = True
-        for nom, motif in r["criteres"]:
-            if nom == "ton":
-                ok = le_ton() == motif
+        for name, pattern in rule["criteres"]:
+            if name == "ton":
+                ok = read_tone() == pattern
             else:
-                ok = bool(re.search(pattern_to_regex(motif), str(message.get(nom, "")).lower()))
+                ok = bool(re.search(pattern_to_regex(pattern), str(message.get(name, "")).lower()))
             if not ok:
                 break
         if ok:
-            return r
+            return rule
     return None
