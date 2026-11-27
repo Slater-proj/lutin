@@ -1,10 +1,10 @@
-"""Santé du PC : mémoire, carte graphique, disques ; garde-fous avant chaque demande ; autotest."""
+"""PC health: memory, graphics card, disks; guards before each request; self-test."""
 
 from pathlib import Path
-from . import offline as _hl
-from . import i18n as _i18n
+from . import offline
+from . import i18n
 from .i18n import t as _t
-from .i18n import translate as _tr
+from .i18n import translate
 import ctypes
 import os
 import secrets
@@ -16,51 +16,60 @@ import urllib.request
 from . import core as _m
 
 
-# --------------------------------------------------------------------------- santé du PC : mémoire, carte graphique, disques ; garde-fous ; autotest
+# --------------------------------------------------------------------------- PC health: memory, graphics card, disks; guards; self-test
 
 
-VRAM_MARGIN = int(1.5 * 1024**3)  # place à garder en plus du modèle (cache de contexte, affichage)
+# room to keep on top of the model (context cache, display)
+VRAM_MARGIN = int(1.5 * 1024**3)
 
 
 GB = 1024**3
 
 
-SIZE_CACHE = {}  # dossier -> (date, octets) : mesurer un gros dossier coûte, on le fait au plus une fois par minute
-MEMO = {}  # mesure -> (date, valeur, fonction) : voir memo()
-REFRESHED = set()  # dossiers en cours de remesure en arrière-plan
+# folder -> (time, bytes): measuring a big folder is costly, so it is done at most once a minute
+SIZE_CACHE = {}
+# measure -> (time, value, function): see memo()
+MEMO = {}
+# folders being measured again in the background
+REFRESHED = set()
+# seconds: short enough to stay right, long enough that a burst of requests does not measure again each time
 MEMO_TTL_S = {
     "vram": 4,
     "comfy": 4,
     "disques": 30,
     "jauge": 10,
-}  # secondes : assez court pour rester juste, assez long pour qu'une rafale de demandes ne remesure pas à chaque fois
+}
 
 
-def memo(cle, fonction):
-    """Résultat de fonction() gardé quelques secondes (DUREE_MEMO). Une mesure coûte cher (nvidia-smi lance un programme, ComfyUI et les disques réseau peuvent mettre du temps à répondre) et le
-    garde-fou en demande plusieurs avant CHAQUE message. Si la fonction a été remplacée (tests), la mesure gardée est ignorée."""
-    maintenant = time.monotonic()
-    gardee = MEMO.get(cle)
-    if gardee and gardee[2] is fonction and maintenant - gardee[0] < MEMO_TTL_S[cle]:
-        return gardee[1]
-    valeur = fonction()
-    MEMO[cle] = (maintenant, valeur, fonction)
-    return valeur
+def memo(key, func):
+    """The result of func() kept for a few seconds (MEMO_TTL_S). A measure is costly (nvidia-smi starts a program,
+    ComfyUI and network disks can take time to answer) and the guard asks for several before EACH message.
+    When the function has been replaced (tests), the kept measure is ignored."""
+    now = time.monotonic()
+    kept = MEMO.get(key)
+    if kept and kept[2] is func and now - kept[0] < MEMO_TTL_S[key]:
+        return kept[1]
+    value = func()
+    MEMO[key] = (now, value, func)
+    return value
 
 
-def forget_measures(*cles):
-    for c in cles or list(MEMO):
+def forget_measures(*keys):
+    """Forgets the kept measures of these keys (all of them when none is given)."""
+    for c in keys or list(MEMO):
         MEMO.pop(c, None)
 
 
 def system_memory():
-    """Mémoire du PC : RAM totale et libre, et « engagement » libre (RAM + fichier d'échange : quand il est épuisé, Windows ferme des programmes). None si inconnu."""
-    if os.environ.get("LUTIN_DEMO"):  # captures de la documentation : une machine fictive
+    """Memory of the PC: total and free RAM, and free "commit" (RAM + swap file: when it is used up, Windows closes
+    programs). None when unknown."""
+    # documentation screenshots: a fictitious machine
+    if os.environ.get("LUTIN_DEMO"):
         return {"total": 32 * 1024**3, "libre": 17 * 1024**3, "engagement_libre": 40 * 1024**3}
     try:
         if os.name == "nt":
 
-            class EtatMemoire(ctypes.Structure):
+            class MemoryState(ctypes.Structure):
                 _fields_ = [
                     ("longueur", ctypes.c_ulong),
                     ("charge", ctypes.c_ulong),
@@ -73,26 +82,26 @@ def system_memory():
                     ("etendu_libre", ctypes.c_ulonglong),
                 ]
 
-            e = EtatMemoire()
+            e = MemoryState()
             e.longueur = ctypes.sizeof(e)
             if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(e)):
                 return {"total": e.total, "libre": e.libre, "engagement_libre": e.echange_libre}
             return None
-        valeurs = {}
-        for ligne in Path("/proc/meminfo").read_text().splitlines():
-            cle, _, reste = ligne.partition(":")
-            valeurs[cle] = int(reste.split()[0]) * 1024
+        values = {}
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            key, _, rest = line.partition(":")
+            values[key] = int(rest.split()[0]) * 1024
         return {
-            "total": valeurs["MemTotal"],
-            "libre": valeurs.get("MemAvailable", valeurs["MemFree"]),
-            "engagement_libre": valeurs.get("MemAvailable", valeurs["MemFree"]) + valeurs.get("SwapFree", 0),
+            "total": values["MemTotal"],
+            "libre": values.get("MemAvailable", values["MemFree"]),
+            "engagement_libre": values.get("MemAvailable", values["MemFree"]) + values.get("SwapFree", 0),
         }
     except (OSError, KeyError, ValueError, AttributeError):
         return None
 
 
 def video_memory():
-    """Mémoire de la carte graphique NVIDIA (via nvidia-smi). None si absente ou muette."""
+    """Memory of the NVIDIA graphics card (through nvidia-smi). None when absent or silent."""
     if os.environ.get("LUTIN_DEMO"):
         return {
             "nom": "NVIDIA GeForce RTX 4070",
@@ -109,22 +118,23 @@ def video_memory():
             capture_output=True,
             timeout=6,
         )
-        nom, total, utilise, libre = [
+        name, total, used, free = [
             p.strip() for p in r.stdout.decode("utf-8", "replace").strip().splitlines()[0].split(",")
         ][:4]
         return {
-            "nom": nom,
+            "nom": name,
             "total": int(float(total)) * 1024**2,
-            "utilise": int(float(utilise)) * 1024**2,
-            "libre": int(float(libre)) * 1024**2,
+            "utilise": int(float(used)) * 1024**2,
+            "libre": int(float(free)) * 1024**2,
         }
     except (OSError, subprocess.SubprocessError, ValueError, IndexError):
         return None
 
 
-def disk_space(chemin):
-    """Espace libre du disque qui contient ce chemin (ou du plus proche dossier existant). None si injoignable (NAS éteint...)."""
-    p = Path(chemin)
+def disk_space(path):
+    """Free space of the disk holding this path (or of the nearest existing folder). None when unreachable (NAS switched
+    off...)."""
+    p = Path(path)
     for _ in range(6):
         try:
             if p.exists():
@@ -136,109 +146,117 @@ def disk_space(chemin):
     return None
 
 
-def measure_folder(cle, delai):
-    total, limite = 0, time.time() + delai
-    for racine, _, noms in os.walk(cle):
-        for n in noms:
+def measure_folder(key, delai):
+    """Total size in bytes of a folder, walked for at most `delai` seconds; the size is cached."""
+    total, limit = 0, time.time() + delai
+    for root, _, names in os.walk(key):
+        for n in names:
             try:
-                total += os.path.getsize(os.path.join(racine, n))
+                total += os.path.getsize(os.path.join(root, n))
             except OSError:
                 pass
-        if time.time() > limite:
+        if time.time() > limit:
             break
-    SIZE_CACHE[cle] = (time.time(), total)
+    SIZE_CACHE[key] = (time.time(), total)
     return total
 
 
 def folder_size(d, delai=4.0):
-    """Taille d'un dossier en octets (au plus quelques secondes de parcours). Une mesure de plus d'une minute est renvoyée telle quelle et refaite en arrière-plan : parcourir un gros dossier de
-    données (ou un partage réseau) ne retarde donc jamais une réponse. Seule la toute première mesure se fait sur place."""
-    cle = str(d)
-    en_cache = SIZE_CACHE.get(cle)
-    if en_cache is None:
-        return measure_folder(cle, delai)
-    if time.time() - en_cache[0] >= 60 and cle not in REFRESHED:
-        REFRESHED.add(cle)
+    """Size of a folder in bytes (a walk of a few seconds at most). A measure older than a minute is returned as it is and
+    measured again in the background: walking a big data folder (or a network share) never delays an answer. Only the very
+    first measure is done on the spot."""
+    key = str(d)
+    cached = SIZE_CACHE.get(key)
+    if cached is None:
+        return measure_folder(key, delai)
+    if time.time() - cached[0] >= 60 and key not in REFRESHED:
+        REFRESHED.add(key)
 
-        def refaire():
+        def redo():
             try:
-                measure_folder(cle, delai)
+                measure_folder(key, delai)
             finally:
-                REFRESHED.discard(cle)
+                REFRESHED.discard(key)
 
-        threading.Thread(target=refaire, daemon=True).start()
-    return en_cache[1]
+        threading.Thread(target=redo, daemon=True).start()
+    return cached[1]
 
 
 def ollama_models_folder():
+    """The folder where Ollama keeps its models."""
     from . import locations
 
     return locations.models_folder()
 
 
-def model_size(nom, charge=None):
-    """Octets de mémoire vidéo qu'il faut au modèle : sa taille d'après Ollama (celle du modèle déjà chargé si on l'a, sinon la liste des modèles installés), sinon celle annoncée dans le catalogue."""
+def model_size(name, charge=None):
+    """Bytes of video memory the model needs: its size from Ollama (that of the model already loaded if we have it,
+    otherwise from the list of installed models), else the size announced in the catalogue."""
     if charge and charge.get("taille"):
         return int(charge["taille"])
     if charge is not None:
-        return 0  # déjà chargé par un moteur qui ne dit pas sa taille (llama.cpp) : il n'y a rien de plus à lui trouver — avant, la demande réclamait une 2e fois la place du modèle déjà là et attendait 15 minutes
-    t = (_m.engine_state().get("tailles") or {}).get(nom)
+        # already loaded by an engine that does not say its size (llama.cpp): nothing more to find. Before, the request
+        # asked a second time for the room of the model already there and waited 15 minutes
+        return 0
+    t = (_m.engine_state().get("tailles") or {}).get(name)
     if t:
         return int(t)
-    return int(next((m["go"] for m in _m.MODELS if m["id"] == nom), 0) * GB)
+    return int(next((m["go"] for m in _m.MODELS if m["id"] == name), 0) * GB)
 
 
-def gb(octets):
-    return "{:.1f} {}".format(octets / GB, "GB" if _i18n.language() == "en" else "Go")
+def gb(nbytes):
+    """Human-readable size, such as "12.3 GB" (or "12.3 Go" in French)."""
+    return "{:.1f} {}".format(nbytes / GB, "GB" if i18n.language() == "en" else "Go")
 
 
-def threshold_level(libre, seuil_attention, seuil_critique):
-    return "critique" if libre < seuil_critique else "attention" if libre < seuil_attention else "ok"
+def threshold_level(free, warn_threshold, critical_threshold):
+    """The level of a free amount: "critique" below the critical threshold, "attention" below the warning one, else "ok"."""
+    return "critique" if free < critical_threshold else "attention" if free < warn_threshold else "ok"
 
 
-def assess_health(m, r, besoin_modele=0, charge=None, partiel_possible=False):
-    """Interprète les mesures. Chaque ligne : id, nom, niveau (ok / attention / critique), valeur, conseil. charge : l'état du modèle dans Ollama (ps_modele) ou None. partiel_possible : le moteur répartit tout seul les couches entre la carte et le processeur (llama.cpp), donc un modèle un peu trop gros n'est pas un blocage."""
+def assess_health(m, r, model_need=0, charge=None, partial_possible=False):
+    """Reads the measures. Each line: id, name, level (ok / attention / critique), value, advice. charge: the state of the
+    model in Ollama (ps_modele) or None. partial_possible: the engine splits the layers between the card and the processor
+    by itself (llama.cpp), so a model a bit too big is not a blockage."""
     items = []
 
-    def ajouter(id_, nom, niveau, valeur, conseil=""):
-        items.append({"id": id_, "nom": nom, "niveau": niveau, "valeur": valeur, "conseil": conseil})
+    def add(item_id, name, level, value, advice=""):
+        items.append({"id": item_id, "nom": name, "niveau": level, "valeur": value, "conseil": advice})
 
-    seuil_ram, seuil_disque = r["seuil_ram_go"] * GB, r["seuil_disque_go"] * GB
+    ram_threshold, disk_threshold = r["seuil_ram_go"] * GB, r["seuil_disque_go"] * GB
     if m.get("ram"):
-        libre = m["ram"]["libre"]
-        n = threshold_level(libre, seuil_ram, seuil_ram / 2)
-        ajouter(
+        free = m["ram"]["libre"]
+        n = threshold_level(free, ram_threshold, ram_threshold / 2)
+        add(
             "ram",
             "Mémoire vive (RAM)",
             n,
-            "{} libres sur {}".format(gb(libre), gb(m["ram"]["total"])),
+            "{} libres sur {}".format(gb(free), gb(m["ram"]["total"])),
             ""
             if n == "ok"
             else "Ferme des programmes (navigateur, ComfyUI...) avant de continuer : Windows ferme des applications quand la mémoire est épuisée.",
         )
-        eng = m["ram"]["engagement_libre"]
-        n = threshold_level(eng, seuil_ram * 2, seuil_ram)
-        conseil = (
+        commit = m["ram"]["engagement_libre"]
+        n = threshold_level(commit, ram_threshold * 2, ram_threshold)
+        advice = (
             ""
             if n == "ok"
             else "Risque de plantage de Windows : libère de la mémoire, ou agrandis le fichier d'échange (Paramètres système avancés)."
         )
         if charge is not None and n == "critique":
             # Windows counts the card's memory in the commit (llama-server: 20.8 GB on an RTX 4090, 21.9 GB of commit): the loaded model is most of it
-            n, conseil = (
+            n, advice = (
                 "attention",
                 "Le modèle chargé en occupe la plus grande partie (sous Windows, sa place sur la carte graphique y est comptée) : une demande n'en prend pas plus. Pour charger un autre modèle, Lutin déchargera d'abord celui-ci ; agrandir le fichier d'échange laisse plus de marge.",
             )
-        ajouter("engagement", "Mémoire + fichier d'échange", n, f"{gb(eng)} disponibles", conseil)
+        add("engagement", "Mémoire + fichier d'échange", n, f"{gb(commit)} disponibles", advice)
     else:
-        ajouter(
-            "ram", "Mémoire vive (RAM)", "attention", "mesure impossible", "Je ne peux pas lire la mémoire de ce PC."
-        )
+        add("ram", "Mémoire vive (RAM)", "attention", "mesure impossible", "Je ne peux pas lire la mémoire de ce PC.")
     v = m.get("vram")
     if v:
-        besoin = besoin_modele
+        need = model_need
         if charge and not charge.get("taille"):
-            ajouter(
+            add(
                 "vram",
                 "Mémoire vidéo ({})".format(v["nom"]),
                 "ok",
@@ -247,101 +265,105 @@ def assess_health(m, r, besoin_modele=0, charge=None, partiel_possible=False):
                 ),
             )
         elif charge:
-            partiel = charge["taille"] and charge["vram"] < 0.9 * charge["taille"]
-            ajouter(
+            partial = charge["taille"] and charge["vram"] < 0.9 * charge["taille"]
+            add(
                 "vram",
                 "Mémoire vidéo ({})".format(v["nom"]),
-                "attention" if partiel else "ok",
+                "attention" if partial else "ok",
                 "{} libres sur {} ; modèle chargé à {} % sur la carte".format(
                     gb(v["libre"]),
                     gb(v["total"]),
                     round(100 * charge["vram"] / charge["taille"]) if charge["taille"] else 0,
                 ),
                 "Une partie du modèle tourne sur le processeur (lent) : ferme ComfyUI ou baisse la fenêtre de contexte."
-                if partiel
+                if partial
                 else "",
             )
         else:
             n = (
                 "critique"
-                if besoin and v["libre"] < 0.9 * besoin
+                if need and v["libre"] < 0.9 * need
                 else "attention"
-                if besoin and v["libre"] < besoin + VRAM_MARGIN
+                if need and v["libre"] < need + VRAM_MARGIN
                 else "ok"
             )
-            if n == "critique" and partiel_possible:
-                n = "attention"  # llama.cpp met le reste sur le processeur : plus lent, pas bloqué
-            # Le niveau ne vient PAS de l'occupation de la carte : il compare la place libre à ce que demande le modèle CHOISI (pas encore chargé).
-            manque = max(0, besoin - v["libre"])
-            texte = "{} libres sur {} ({} déjà pris) ; le modèle choisi demande environ {}".format(
-                gb(v["libre"]), gb(v["total"]), gb(v["utilise"]), gb(besoin)
+            if n == "critique" and partial_possible:
+                # llama.cpp puts the rest on the processor: slower, not blocked
+                n = "attention"
+            # The level does NOT come from how full the card is: it compares the free room with what the CHOSEN model
+            # (not loaded yet) needs.
+            missing = max(0, need - v["libre"])
+            text = "{} libres sur {} ({} déjà pris) ; le modèle choisi demande environ {}".format(
+                gb(v["libre"]), gb(v["total"]), gb(v["utilise"]), gb(need)
             )
             if n == "ok":
-                conseil = ""
-            elif partiel_possible:
-                conseil = f"Il manque environ {gb(manque)} pour tout mettre sur la carte : llama.cpp en laissera une partie sur le processeur (plus lent). Libère de la place (liste ci-dessous : « Autres programmes ») ou choisis un modèle plus petit."
+                advice = ""
+            elif partial_possible:
+                advice = f"Il manque environ {gb(missing)} pour tout mettre sur la carte : llama.cpp en laissera une partie sur le processeur (plus lent). Libère de la place (liste ci-dessous : « Autres programmes ») ou choisis un modèle plus petit."
             else:
-                conseil = f"Le modèle ne tiendra pas (ou juste) sur la carte, il manque environ {gb(manque)} : ferme les programmes qui l'utilisent (liste ci-dessous), ou clique sur « 🧹 VRAM »."
-            ajouter("vram", "Mémoire vidéo ({})".format(v["nom"]), n, texte, conseil)
+                advice = f"Le modèle ne tiendra pas (ou juste) sur la carte, il manque environ {gb(missing)} : ferme les programmes qui l'utilisent (liste ci-dessous), ou clique sur « 🧹 VRAM »."
+            add("vram", "Mémoire vidéo ({})".format(v["nom"]), n, text, advice)
     c = m.get("comfy") or {}
     if c.get("actif"):
-        occupe = c.get("en_cours", 0) > 0
-        ajouter(
+        busy = c.get("en_cours", 0) > 0
+        add(
             "comfy",
             "ComfyUI",
-            "attention" if occupe else "ok",
-            "génère {} image(s), {} en attente".format(c["en_cours"], c["attente"]) if occupe else "ouvert, au repos",
+            "attention" if busy else "ok",
+            "génère {} image(s), {} en attente".format(c["en_cours"], c["attente"]) if busy else "ouvert, au repos",
             "Il occupe la carte graphique : attends la fin de la génération avant de poser une question lourde."
-            if occupe
+            if busy
             else "Il garde des modèles en mémoire vidéo : ferme-le si le modèle de langage déborde.",
         )
-    for nom, d in (m.get("disques") or {}).items():
-        id_ = {
+    for name, d in (m.get("disques") or {}).items():
+        item_id = {
             "Ollama (modèles)": "disque-ollama",
             "Projet": "disque-projet",
             "Données de l'assistant": "disque-donnees",
-        }.get(nom, "disque")
+        }.get(name, "disque")
         if d:
-            n = threshold_level(d["libre"], seuil_disque, seuil_disque / 2)
-            ajouter(
-                id_,
-                _t("Disque : {}").format(_t(nom)),
+            n = threshold_level(d["libre"], disk_threshold, disk_threshold / 2)
+            add(
+                item_id,
+                _t("Disque : {}").format(_t(name)),
                 n,
                 "{} libres sur {} ({})".format(gb(d["libre"]), gb(d["total"]), d["racine"]),
                 "" if n == "ok" else "Fais de la place sur ce disque.",
             )
         else:
-            ajouter(
-                id_,
-                _t("Disque : {}").format(_t(nom)),
+            add(
+                item_id,
+                _t("Disque : {}").format(_t(name)),
                 "attention",
                 _t("injoignable"),
                 "Le disque ou le partage réseau ne répond pas.",
             )
-    plafond = r["plafond_donnees_go"] * GB
-    taille = m.get("donnees_octets", 0)
-    n = "critique" if taille > plafond * 1.5 else "attention" if taille > plafond else "ok"
-    ajouter(
+    ceiling = r["plafond_donnees_go"] * GB
+    size = m.get("donnees_octets", 0)
+    n = "critique" if size > ceiling * 1.5 else "attention" if size > ceiling else "ok"
+    add(
         "donnees",
         "Dossier de données de l'assistant",
         n,
-        f"{gb(taille)} (plafond {gb(plafond)})",
+        f"{gb(size)} (plafond {gb(ceiling)})",
         ""
         if n == "ok"
         else "Les plus anciennes sauvegardes de fichiers sont supprimées automatiquement ; vérifie aussi les conversations.",
     )
-    ordre = {"ok": 0, "attention": 1, "critique": 2}
-    return {"niveau": max((i["niveau"] for i in items), key=lambda x: ordre[x], default="ok"), "items": items}
+    order = {"ok": 0, "attention": 1, "critique": 2}
+    return {"niveau": max((i["niveau"] for i in items), key=lambda x: order[x], default="ok"), "items": items}
 
 
 def _engine_splits_itself(r):
-    """Le moteur choisi répartit-il tout seul le modèle entre la carte et le processeur ? Oui pour Ollama et llama.cpp (`--fit`) : un modèle un peu trop gros tourne alors plus lentement mais tourne.
-    Un serveur « compatible OpenAI » est un inconnu : on ne promet rien."""
+    """Does the chosen engine split the model between the card and the processor by itself? Yes for Ollama and llama.cpp
+    (`--fit`): a model a bit too big then runs more slowly, but it runs.
+    An "OpenAI-compatible" server is unknown: nothing is promised."""
     return ((r or {}).get("moteur") or "ollama") in ("ollama", "llamacpp")
 
 
 def _model_on_another_machine(r):
-    """Le modèle choisi n'existe que sur une autre machine (liste de choix) : ni la carte ni la mémoire d'ici n'ont à le contenir."""
+    """The chosen model exists only on another machine (in the list of choices): neither the card nor the memory of this
+    machine has to hold it."""
     try:
         from . import machines
 
@@ -351,7 +373,8 @@ def _model_on_another_machine(r):
 
 
 def _unload_before_loading(r):
-    """Le déchargement automatique des modèles restés en mémoire (et l'attente) se déclenche sur l'état « critique », donc seulement pour un moteur qui sait décharger : Ollama. Avec llama.cpp, le serveur gère lui-même la place."""
+    """Automatic unloading of the models left in memory (and the wait) starts on the "critique" state, so only for an
+    engine that can unload: Ollama. With llama.cpp, the server manages the room itself."""
     return ((r or {}).get("moteur") or "ollama") == "ollama"
 
 
@@ -366,110 +389,118 @@ def _cache_reserve(r, charge):
 
 
 def health_state(r=None):
+    """The health items for the page: memory, card, disks, and the notices of the conversation database."""
     r = r or _m.settings()
     charge = _m.model_ps(r["modele"])
-    besoin = 0 if _model_on_another_machine(r) else model_size(r["modele"], charge) + _cache_reserve(r, charge)
-    etat = assess_health(_m.system_measures(), r, besoin, charge, _engine_splits_itself(r))
+    need = 0 if _model_on_another_machine(r) else model_size(r["modele"], charge) + _cache_reserve(r, charge)
+    state = assess_health(_m.system_measures(), r, need, charge, _engine_splits_itself(r))
     try:
         from . import store
 
-        avis = store.notices()  # partage réseau, base illisible mise de côté (ADR 0017)
-    except Exception as erreur:  # noqa: BLE001  (une ligne de santé de plus : jamais l'écran entier perdu)
-        _m.log_event(f"Santé : avis de la base impossibles ({erreur!r}).")
-        avis = []
-    for niveau, texte in avis:
-        etat["items"].append(
+        # network share, unreadable database set aside (ADR 0017)
+        notices = store.notices()
+    except Exception as error:  # noqa: BLE001  (one health line more: never lose the whole screen)
+        _m.log_event(f"Santé : avis de la base impossibles ({error!r}).")
+        notices = []
+    for level, text in notices:
+        state["items"].append(
             {
                 "id": "base",
                 "nom": _t("Base des conversations"),
-                "niveau": "critique" if niveau == "erreur" else "attention",
-                "valeur": texte,
+                "niveau": "critique" if level == "erreur" else "attention",
+                "valeur": text,
                 "conseil": "",
             }
         )
-    if avis:
-        ordre = {"ok": 0, "attention": 1, "critique": 2}
-        etat["niveau"] = max((i["niveau"] for i in etat["items"]), key=lambda x: ordre[x])
-    return etat
+    if notices:
+        order = {"ok": 0, "attention": 1, "critique": 2}
+        state["niveau"] = max((i["niveau"] for i in state["items"]), key=lambda x: order[x])
+    return state
 
 
-ALERTS_SEEN = {}  # (conversation, ligne de santé) -> dernier niveau annoncé : un avertissement n'est répété que s'il change
+# (conversation, health line) -> last level announced: a warning is repeated only when it changes
+ALERTS_SEEN = {}
 
 
-RESOURCE_WAIT_S = 900  # une demande bloquée faute de mémoire est gardée et reprise toute seule quand la place revient, au plus pendant ce temps
-WAIT_STEP_S = 5  # secondes entre deux vérifications pendant l'attente
+# a request blocked for lack of memory is kept and resumed by itself when the room comes back, for at most this long
+RESOURCE_WAIT_S = 900
+# seconds between two checks while waiting
+WAIT_STEP_S = 5
 
 
 def _blockers(r, emit, conv_id=""):
-    """Ce qui empêche de lancer le modèle en ce moment (liste d'éléments de santé « critiques »), après avoir tenté de décharger les modèles d'Ollama qui occupent la carte. Vide : on peut y aller."""
+    """What prevents starting the model right now (list of "critique" health items), after trying to unload the Ollama
+    models that occupy the card. Empty: go ahead."""
     if _model_on_another_machine(r):
-        return []  # le modèle tourne sur une autre machine : rien ne manque ici
-    moteur = (r or {}).get("moteur") or "ollama"
+        # the model runs on another machine: nothing is missing here
+        return []
+    engine = (r or {}).get("moteur") or "ollama"
     charge = _m.model_ps(r["modele"])
-    besoin = model_size(r["modele"], charge) + _cache_reserve(r, charge)
-    sante = assess_health(
-        _m.system_measures(), r, besoin, charge, _engine_splits_itself(r) and not _unload_before_loading(r)
+    need = model_size(r["modele"], charge) + _cache_reserve(r, charge)
+    assessment = assess_health(
+        _m.system_measures(), r, need, charge, _engine_splits_itself(r) and not _unload_before_loading(r)
     )
     if charge is None and any(
-        i["niveau"] == "critique" and i["id"] in ("ram", "engagement", "vram") for i in sante["items"]
+        i["niveau"] == "critique" and i["id"] in ("ram", "engagement", "vram") for i in assessment["items"]
     ):
         # only Ollama's models were unloaded before: a llama.cpp model of 20 GB kept the card while ExLlamaV3 waited for room nothing would give back
-        retenus = _m.kept_models(sauf=moteur)
-        if retenus:
+        kept_engines = _m.kept_models(sauf=engine)
+        if kept_engines:
             emit(
                 {
                     "type": "info",
                     "texte": _t(
                         "La mémoire est trop pleine pour charger ce modèle : je décharge ce que les moteurs gardent en mémoire ({})."
-                    ).format(", ".join(retenus)),
+                    ).format(", ".join(kept_engines)),
                 }
             )
-            _m.free_vram(tout=True, sauf=moteur)
+            _m.free_vram(tout=True, sauf=engine)
             time.sleep(1.5)
             forget_measures("vram")
-            sante = assess_health(
-                _m.system_measures(), r, besoin, charge, _engine_splits_itself(r) and not _unload_before_loading(r)
+            assessment = assess_health(
+                _m.system_measures(), r, need, charge, _engine_splits_itself(r) and not _unload_before_loading(r)
             )
-    surveilles = (
+    watched = (
         ("ram", "vram", "comfy", "disque-donnees")
         if charge is not None
         else ("ram", "engagement", "vram", "comfy", "disque-donnees")
     )
-    for i in sante["items"]:
-        if i["id"] in surveilles and ALERTS_SEEN.get((conv_id, i["id"]), "ok") != i["niveau"]:
+    for i in assessment["items"]:
+        if i["id"] in watched and ALERTS_SEEN.get((conv_id, i["id"]), "ok") != i["niveau"]:
             ALERTS_SEEN[(conv_id, i["id"])] = i["niveau"]
             if i["niveau"] == "attention":
                 emit({"type": "info", "texte": "⚠ {} : {}. {}".format(i["nom"], i["valeur"], i["conseil"]).strip()})
     # a model already loaded by its engine asks for no more memory
-    bloquants = ("ram", "engagement", "vram", "disque-donnees") if charge is None else ("disque-donnees",)
-    return [i for i in sante["items"] if i["niveau"] == "critique" and i["id"] in bloquants]
+    blocking = ("ram", "engagement", "vram", "disque-donnees") if charge is None else ("disque-donnees",)
+    return [i for i in assessment["items"] if i["niveau"] == "critique" and i["id"] in blocking]
 
 
 def check_before_request(r, emit, conv_id="", stop=None):
-    """Garde-fou : avant de lancer le modèle, vérifie qu'il y a assez de mémoire et de place. Si non : ta demande est GARDÉE et Lutin attend (au plus 15 minutes, `stop` l'interrompt) que la place
-    revienne, puis répond tout seul. Renvoie False (et explique pourquoi) si la place n'est pas revenue : la demande risquerait de faire planter le PC."""
+    """Guard: before starting the model, checks that there is enough memory and room. If not, your request is KEPT and
+    Lutin waits (15 minutes at most; `stop` interrupts it) for the room to come back, then answers by itself.
+    Returns False (and explains why) if the room did not come back: the request could crash the PC."""
     if not _m.RESOURCE_GUARD or not r.get("garde_ressources"):
         return True
-    bloquants = _blockers(r, emit, conv_id)
-    if bloquants and stop is not None and not r.get("_mission") and RESOURCE_WAIT_S > 0:
+    blocking = _blockers(r, emit, conv_id)
+    if blocking and stop is not None and not r.get("_mission") and RESOURCE_WAIT_S > 0:
         emit(
             {
                 "type": "info",
                 "texte": _t(
                     "⏳ Pas assez de mémoire pour l'instant ({}). Ta demande est gardée : je réponds dès que la place revient (jusqu'à {} minutes). Clique sur Arrêter pour annuler."
                 ).format(
-                    " ; ".join("{} : {}".format(_tr(i["nom"]), _tr(i["valeur"])) for i in bloquants),
+                    " ; ".join("{} : {}".format(translate(i["nom"]), translate(i["valeur"])) for i in blocking),
                     max(1, round(RESOURCE_WAIT_S / 60)),
                 ),
             }
         )
-        fin = time.time() + RESOURCE_WAIT_S
-        while bloquants and not stop.is_set() and time.time() < fin:
+        deadline = time.time() + RESOURCE_WAIT_S
+        while blocking and not stop.is_set() and time.time() < deadline:
             stop.wait(WAIT_STEP_S)
             if stop.is_set():
                 break
-            bloquants = _blockers(r, lambda e: None, conv_id)
-        if not bloquants:
+            blocking = _blockers(r, lambda e: None, conv_id)
+        if not blocking:
             emit({"type": "info", "texte": _t("✔ La mémoire est revenue : je réponds.")})
             return True
         if stop.is_set():
@@ -482,7 +513,7 @@ def check_before_request(r, emit, conv_id="", stop=None):
                 }
             )
             return False
-    if bloquants:
+    if blocking:
         emit(
             {
                 "type": "erreur",
@@ -490,21 +521,23 @@ def check_before_request(r, emit, conv_id="", stop=None):
                     "Demande suspendue pour protéger le PC :\n{}\nRègle le problème puis écris « continue » (ou décoche « Garde-fous ressources » dans Réglages pour passer outre)."
                 ).format(
                     "\n".join(
-                        "• {} : {}. {}".format(_tr(i["nom"]), _tr(i["valeur"]), _tr(i["conseil"])) for i in bloquants
+                        "• {} : {}. {}".format(translate(i["nom"]), translate(i["valeur"]), translate(i["conseil"]))
+                        for i in blocking
                     )
                 ),
             }
         )
         _m.log_event(
-            "Demande suspendue (ressources) : " + "; ".join("{} {}".format(i["id"], i["valeur"]) for i in bloquants)
+            "Demande suspendue (ressources) : " + "; ".join("{} {}".format(i["id"], i["valeur"]) for i in blocking)
         )
         return False
     return True
 
 
 def watch_comfy_once():
-    """ComfyUI génère (ou a des images en attente) alors qu'un modèle d'Ollama occupe la carte : on décharge le modèle pour lui laisser la place, sauf si l'assistant est
-    en train de répondre. Renvoie True si un déchargement a eu lieu. (Le modèle se recharge tout seul à la question suivante.)"""
+    """ComfyUI is generating (or has images waiting) while an Ollama model occupies the card: the model is unloaded to
+    leave it the room, unless the assistant is answering right now. Returns True when an unload happened. (The model
+    reloads by itself at the next question.)"""
     if not _m.settings().get("liberer_si_comfy", True) or _m.ACTIVE_TURNS:
         return False
     c = _m.comfy_state()
@@ -525,43 +558,46 @@ def watch_comfy_once():
 
 
 def watch_loop():
+    """Background loop: measures the data folder once, then watches ComfyUI every 3 seconds."""
     try:
-        folder_size(_m.DATA)  # première mesure du dossier de données faite ici, pas pendant la première demande
-    except Exception as erreur:  # noqa: BLE001
-        _m.log_event(f"Mesure du dossier de données : {erreur!r}")
+        # first measure of the data folder, made here and not during the first request
+        folder_size(_m.DATA)
+    except Exception as error:  # noqa: BLE001
+        _m.log_event(f"Mesure du dossier de données : {error!r}")
     while True:
         try:
             watch_comfy_once()
-        except Exception as erreur:  # noqa: BLE001
-            _m.log_event(f"Surveillance de ComfyUI : {erreur!r}")
+        except Exception as error:  # noqa: BLE001
+            _m.log_event(f"Surveillance de ComfyUI : {error!r}")
         time.sleep(3)
 
 
 def run_selftest(profond=False):
-    """Une série de vérifications de bout en bout. profond=True fait aussi répondre le vrai modèle (le charge en mémoire, peut durer une minute)."""
+    """A series of end-to-end checks. profond=True also gets the real model to answer (it loads it into memory, which can
+    take a minute)."""
     r = _m.settings()
-    resultats = []
+    results = []
 
-    def essai(nom, fonction, important=True):
-        debut = time.time()
+    def attempt(name, func, important=True):
+        start = time.time()
         try:
-            detail = fonction()
+            detail = func()
             ok = True
         except Exception as e:  # noqa: BLE001
             ok, detail = False, str(e)[:300] or type(e).__name__
-        resultats.append(
+        results.append(
             {
-                "nom": nom,
+                "nom": name,
                 "ok": ok,
                 "important": important,
                 "detail": detail if isinstance(detail, str) else "",
-                "duree": round(time.time() - debut, 1),
+                "duree": round(time.time() - start, 1),
             }
         )
 
     o = _m.engine_state()
 
-    def ollama_repond():
+    def ollama_answers():
         if not o["actif"]:
             if _m.current_engine(r).id != "ollama":
                 raise RuntimeError(
@@ -570,13 +606,13 @@ def run_selftest(profond=False):
             raise RuntimeError(_t("Ollama ne répond pas sur {} (bouton « Démarrer Ollama »).").format(_m.OLLAMA))
         return "{} modèle(s) installé(s)".format(len(o["installes"]))
 
-    def modele_present():
+    def model_present():
         if r["modele"] not in o["installes"]:
             raise RuntimeError("Le modèle actif « {} » n'est pas installé (onglet Modèles).".format(r["modele"]))
         caps = _m.capabilities(r["modele"])
         return "{} installé{}".format(r["modele"], "" if caps is None else " ; capacités : " + ", ".join(sorted(caps)))
 
-    def ecriture_donnees():
+    def write_data():
         f = _m.DATA / ("autotest-" + secrets.token_hex(3) + ".tmp")
         try:
             _m.write_atomic(f, "essai éàü ✓")
@@ -597,19 +633,19 @@ def run_selftest(profond=False):
             _m.conv_delete(c["id"])
         return "création, enregistrement, lecture"
 
-    def outils_fichiers():
+    def file_tools():
         f = _m.ROOT / ".autotest-assistant.tmp"
         try:
             f.write_text("a\nb\n", encoding="utf-8")
-            texte, eol = _m.read_exact(f)
-            nouveau, _ = _m.replace_once(texte, "b", "c")
-            if nouveau != "a\nc\n":
+            text, eol = _m.read_exact(f)
+            new, _ = _m.replace_once(text, "b", "c")
+            if new != "a\nc\n":
                 raise RuntimeError("Le remplacement de texte ne fonctionne pas.")
         finally:
             f.unlink(missing_ok=True)
         return "lecture et remplacement de texte dans le projet"
 
-    def plan_et_rappel():
+    def plan_and_recall():
         _m.PLAN["sections"] = _m.build_plan()
         _m.recall_tool("assistant", 1)
         return "plan du projet : {} dossier(s) ; recherche dans les documents prête".format(len(_m.PLAN["sections"]))
@@ -621,65 +657,65 @@ def run_selftest(profond=False):
         return "branche {}, {} changement(s) en attente".format(g["branche"], g["total"])
 
     def web_ok():
-        if _hl.is_active():
+        if offline.is_active():
             return "désactivé (mode hors ligne strict)"
         if not r.get("web", True):
             return "désactivé dans les options"
-        texte = _m.tool_web_search("assistant local test", 1, {"web": True})
-        if "Aucun résultat" in texte:
+        text = _m.tool_web_search("assistant local test", 1, {"web": True})
+        if "Aucun résultat" in text:
             raise RuntimeError("DuckDuckGo n'a rien renvoyé (limitation temporaire, ou pas d'internet).")
         return "recherche web fonctionnelle"
 
-    def autres_outils():
+    def other_tools():
         t = []
-        for nom, url in (
+        for name, url in (
             ("outil d'images", _m.TOOL_URL + "/api/sante"),
             ("ComfyUI", os.environ.get("COMFY_URL", "http://127.0.0.1:8188")),
         ):
             try:
                 urllib.request.urlopen(url, timeout=1.5).close()
-                t.append(nom + " : répond")
+                t.append(name + " : répond")
             except (urllib.error.URLError, OSError, ValueError):
-                t.append(nom + " : éteint (normal s'il n'est pas lancé)")
+                t.append(name + " : éteint (normal s'il n'est pas lancé)")
         return " ; ".join(t)
 
-    def ressources():
+    def resources():
         s = health_state(r)
-        mauvais = [i for i in s["items"] if i["niveau"] != "ok"]
+        bad = [i for i in s["items"] if i["niveau"] != "ok"]
         if s["niveau"] == "critique":
             raise RuntimeError(
-                "; ".join("{} : {}".format(i["nom"], i["valeur"]) for i in mauvais if i["niveau"] == "critique")
+                "; ".join("{} : {}".format(i["nom"], i["valeur"]) for i in bad if i["niveau"] == "critique")
             )
         return (
             "tout est en ordre"
-            if not mauvais
-            else "à surveiller : " + "; ".join("{} ({})".format(i["nom"], i["valeur"]) for i in mauvais)
+            if not bad
+            else "à surveiller : " + "; ".join("{} ({})".format(i["nom"], i["valeur"]) for i in bad)
         )
 
     def generation():
-        corps = {
+        body = {
             "model": r["modele"],
             "messages": [{"role": "user", "content": "Réponds uniquement par le mot OK."}],
             "stream": False,
             "think": False,
             "options": _m.model_options(r, 0, num_predict=12),
         }
-        rep = _m.ollama_json("/api/chat", corps, 240)
-        if not (rep.get("message", {}).get("content") or "").strip():
+        reply = _m.ollama_json("/api/chat", body, 240)
+        if not (reply.get("message", {}).get("content") or "").strip():
             raise RuntimeError("Le modèle n'a rien répondu.")
-        v = _m.compute_speed(dict(rep, eval_count=max(int(rep.get("eval_count") or 0), 5)))
+        v = _m.compute_speed(dict(reply, eval_count=max(int(reply.get("eval_count") or 0), 5)))
         return "réponse reçue" + (" ({} jetons/s, chargement {} s)".format(v["ecriture"], v["chargement"]) if v else "")
 
-    essai("Ollama répond", ollama_repond)
-    essai("Modèle actif installé", modele_present)
-    essai("Écriture dans les données", ecriture_donnees)
-    essai("Conversations", conversations_ok)
-    essai("Lecture et modification de fichiers", outils_fichiers)
-    essai("Plan du projet et recherche", plan_et_rappel)
-    essai("Mémoire, carte graphique, disques", ressources)
-    essai("Git", git_ok, important=False)
-    essai("Recherche web", web_ok, important=False)
-    essai("Outil d'images et ComfyUI", autres_outils, important=False)
+    attempt("Ollama répond", ollama_answers)
+    attempt("Modèle actif installé", model_present)
+    attempt("Écriture dans les données", write_data)
+    attempt("Conversations", conversations_ok)
+    attempt("Lecture et modification de fichiers", file_tools)
+    attempt("Plan du projet et recherche", plan_and_recall)
+    attempt("Mémoire, carte graphique, disques", resources)
+    attempt("Git", git_ok, important=False)
+    attempt("Recherche web", web_ok, important=False)
+    attempt("Outil d'images et ComfyUI", other_tools, important=False)
     if profond:
-        essai("Le modèle répond vraiment", generation)
-    return {"ok": all(x["ok"] for x in resultats if x["important"]), "resultats": resultats, "profond": bool(profond)}
+        attempt("Le modèle répond vraiment", generation)
+    return {"ok": all(x["ok"] for x in results if x["important"]), "resultats": results, "profond": bool(profond)}

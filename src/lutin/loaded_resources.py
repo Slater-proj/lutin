@@ -1,11 +1,13 @@
-"""Ce qui est chargé en mémoire en ce moment, et de quoi le décharger : les modèles d'Ollama, le serveur llama.cpp, ComfyUI, et les programmes qui prennent le plus de mémoire.
+"""What is loaded in memory right now, and how to unload it: Ollama models, the llama.cpp server, ComfyUI, and the
+programs that use the most memory.
 
-La page Santé montre « RAM utilisée / mémoire vidéo utilisée » ; ce module dit CE QUI les occupe et propose, pour chaque chose que Lutin sait décharger, un bouton. Rien n'est jamais déchargé sans clic.
-- Ollama : chaque modèle chargé (taille, part sur la carte graphique, heure d'expiration) ; décharger = `keep_alive: 0`.
-- llama.cpp géré par Lutin : le serveur et le modèle (ou le routeur) ; décharger = arrêter le serveur (il redémarre à la demande).
-- ComfyUI : la mémoire vidéo que son cache garde ; décharger = POST /free (modèles et cache libérés).
-- Programmes les plus gourmands : à titre d'information (Lutin ne ferme pas les programmes des autres).
-Aucune dépendance : mesures par ctypes (Windows), /proc (Linux) ou ps (macOS)."""
+The Health page shows the "RAM used / video memory used" figures. This module says WHAT occupies them and offers a
+button for each thing Lutin knows how to unload. Nothing is ever unloaded without a click.
+- Ollama: each loaded model (size, share on the graphics card, expiry time); unload = `keep_alive: 0`.
+- llama.cpp run by Lutin: the server and the model (or the router); unload = stop the server (it restarts on demand).
+- ComfyUI: the video memory its cache keeps; unload = POST /free (models and cache released).
+- Heaviest programs: for information only (Lutin does not close other programs).
+No dependency: measures through ctypes (Windows), /proc (Linux) or ps (macOS)."""
 
 import ctypes
 import json
@@ -40,40 +42,43 @@ MEMO = {"t": 0.0, "v": [], "gpu_t": 0.0, "gpu": {}}
 GB = 1024**3
 
 
-def _json(url, corps=None, delai=3):
+def _request_json(url, body=None, delay=3):
     from . import local_ports
 
-    local_ports.check(url)  # un serveur local arrêté se sait tout de suite (sous Windows, un refus coûte 2 s)
+    # A stopped local server is known at once (on Windows a refused connection costs 2 s).
+    local_ports.check(url)
     req = urllib.request.Request(
         url,
-        data=None if corps is None else json.dumps(corps).encode("utf-8"),
+        data=None if body is None else json.dumps(body).encode("utf-8"),
         headers={"Content-Type": "application/json"},
-        method="GET" if corps is None else "POST",
+        method="GET" if body is None else "POST",
     )
-    with urllib.request.urlopen(req, timeout=delai) as r:
-        texte = r.read().decode("utf-8", "replace")
-    return json.loads(texte) if texte.strip() else {}
+    with urllib.request.urlopen(req, timeout=delay) as r:
+        text = r.read().decode("utf-8", "replace")
+    return json.loads(text) if text.strip() else {}
 
 
 def address_ollama():
+    """The address of the Ollama server (core.OLLAMA)."""
     from . import core as _m
 
     return _m.OLLAMA
 
 
 def address_comfy():
+    """The address of ComfyUI: COMFY_URL, or the local default port."""
     return os.environ.get("COMFY_URL", "http://127.0.0.1:8188").rstrip("/")
 
 
-# --------------------------------------------------------------------------- mémoire d'un programme, liste des programmes
+# --------------------------------------------------------------------------- memory of one program, list of programs
 
 
 def memory_process(pid):
-    """Octets de mémoire vive occupés par ce processus (ensemble de travail), ou None."""
+    """Bytes of RAM (working set) used by this process, or None."""
     try:
         if os.name == "nt":
 
-            class Compteurs(ctypes.Structure):
+            class Counters(ctypes.Structure):
                 _fields_ = [
                     ("cb", ctypes.c_ulong),
                     ("PageFaultCount", ctypes.c_ulong),
@@ -87,77 +92,81 @@ def memory_process(pid):
                     ("PeakPagefileUsage", ctypes.c_size_t),
                 ]
 
-            noyau = ctypes.windll.kernel32
-            noyau.OpenProcess.restype = ctypes.c_void_p
-            h = noyau.OpenProcess(0x1000 | 0x0010, False, int(pid))
-            if not h:
+            kernel = ctypes.windll.kernel32
+            kernel.OpenProcess.restype = ctypes.c_void_p
+            handle = kernel.OpenProcess(0x1000 | 0x0010, False, int(pid))
+            if not handle:
                 return None
             try:
-                c = Compteurs()
-                c.cb = ctypes.sizeof(c)
-                ok = ctypes.windll.psapi.GetProcessMemoryInfo(ctypes.c_void_p(h), ctypes.byref(c), c.cb)
-                return int(c.WorkingSetSize) if ok else None
+                counters = Counters()
+                counters.cb = ctypes.sizeof(counters)
+                ok = ctypes.windll.psapi.GetProcessMemoryInfo(
+                    ctypes.c_void_p(handle), ctypes.byref(counters), counters.cb
+                )
+                return int(counters.WorkingSetSize) if ok else None
             finally:
-                noyau.CloseHandle(ctypes.c_void_p(h))
-        for ligne in Path(f"/proc/{int(pid)}/status").read_text(errors="replace").splitlines():
-            if ligne.startswith("VmRSS:"):
-                return int(ligne.split()[1]) * 1024
+                kernel.CloseHandle(ctypes.c_void_p(handle))
+        for line in Path(f"/proc/{int(pid)}/status").read_text(errors="replace").splitlines():
+            if line.startswith("VmRSS:"):
+                return int(line.split()[1]) * 1024
     except (OSError, ValueError, AttributeError):
         pass
     return None
 
 
-def parse_tasklist(texte):
-    """Sortie de `tasklist /FO CSV /NH` -> [(nom sans .exe, octets)]. Le dernier champ est la mémoire (« 123 456 Ko » ou « 123,456 K » selon la langue) : seuls ses chiffres comptent."""
-    sortie = []
-    for ligne in texte.splitlines():
-        champs = [c.strip('"') for c in re.findall(r'"([^"]*)"', ligne)]
-        if len(champs) < 5:
+def parse_tasklist(text):
+    """Output of `tasklist /FO CSV /NH` -> [(name without .exe, bytes)]. The last field is the memory ("123 456 Ko" or
+    "123,456 K" depending on the language): only its digits count."""
+    out = []
+    for line in text.splitlines():
+        fields = [c.strip('"') for c in re.findall(r'"([^"]*)"', line)]
+        if len(fields) < 5:
             continue
-        chiffres = re.sub(r"\D", "", champs[-1])
-        if chiffres:
-            sortie.append((re.sub(r"\.exe$", "", champs[0], flags=re.I), int(chiffres) * 1024))
-    return sortie
+        digits = re.sub(r"\D", "", fields[-1])
+        if digits:
+            out.append((re.sub(r"\.exe$", "", fields[0], flags=re.I), int(digits) * 1024))
+    return out
 
 
-def parse_ps(texte):
-    """Sortie de `ps -axo rss=,comm=` -> [(nom, octets)] (RSS en Ko)."""
-    sortie = []
-    for ligne in texte.splitlines():
-        m = re.match(r"^\s*(\d+)\s+(.+?)\s*$", ligne)
+def parse_ps(text):
+    """Output of `ps -axo rss=,comm=` -> [(name, bytes)] (RSS in KB)."""
+    out = []
+    for line in text.splitlines():
+        m = re.match(r"^\s*(\d+)\s+(.+?)\s*$", line)
         if m:
-            sortie.append((Path(m.group(2)).name, int(m.group(1)) * 1024))
-    return sortie
+            out.append((Path(m.group(2)).name, int(m.group(1)) * 1024))
+    return out
 
 
-def read_proc(racine="/proc"):
-    """[(nom, octets)] de tous les processus lisibles de /proc (Linux)."""
-    sortie = []
+def read_proc(root="/proc"):
+    """[(name, bytes)] of all readable processes in /proc (Linux)."""
+    out = []
     try:
-        dossiers = [d for d in Path(racine).iterdir() if d.name.isdigit()]
+        dirs = [d for d in Path(root).iterdir() if d.name.isdigit()]
     except OSError:
-        return sortie
-    for d in dossiers:
+        return out
+    for d in dirs:
         try:
-            nom, rss = "", 0
-            for ligne in (d / "status").read_text(errors="replace").splitlines():
-                if ligne.startswith("Name:"):
-                    nom = ligne.split(None, 1)[1].strip()
-                elif ligne.startswith("VmRSS:"):
-                    rss = int(ligne.split()[1]) * 1024
-            if nom and rss:
-                sortie.append((nom, rss))
+            name, rss = "", 0
+            for line in (d / "status").read_text(errors="replace").splitlines():
+                if line.startswith("Name:"):
+                    name = line.split(None, 1)[1].strip()
+                elif line.startswith("VmRSS:"):
+                    rss = int(line.split()[1]) * 1024
+            if name and rss:
+                out.append((name, rss))
         except (OSError, ValueError, IndexError):
             continue
-    return sortie
+    return out
 
 
 PROCESS_MEMO = {"t": -99.0, "v": None}
 
 
 def list_process(lanceur=subprocess.run):
-    """[(nom, octets)] des processus de la machine (un par processus ; regroupés ensuite). [] si on ne sait pas. Gardé 2 secondes quand c'est le vrai
-    lanceur : sous Windows, la liste coûte 1,5 s et une même lecture de la page Santé la demandait deux fois."""
+    """[(name, bytes)] of the processes on the machine (one per process; grouped later). [] when unknown. Cached for 2
+    seconds when the real runner is used: on Windows the list costs 1.5 s, and one reading of the Health page asked for
+    it twice."""
     if lanceur is subprocess.run and PROCESS_MEMO["v"] is not None and time.monotonic() - PROCESS_MEMO["t"] < 2:
         return PROCESS_MEMO["v"]
     found = _list_process(lanceur)
@@ -170,7 +179,8 @@ def _list_process(lanceur):
     try:
         if os.name == "nt":
             r = lanceur(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, timeout=10)
-            return parse_tasklist(r.stdout.decode("oem", "replace"))  # la console Windows écrit dans sa page de code
+            # the Windows console writes in its own code page
+            return parse_tasklist(r.stdout.decode("oem", "replace"))
         if sys.platform == "darwin":
             r = lanceur(["ps", "-axo", "rss=,comm="], capture_output=True, timeout=10)
             return parse_ps(r.stdout.decode("utf-8", "replace"))
@@ -179,29 +189,31 @@ def _list_process(lanceur):
         return []
 
 
-def group(processus, nombre=8):
-    """Les programmes les plus gourmands : [{nom, libelle, nombre, octets, ia}] (les processus du même nom sont additionnés), du plus gros au plus petit."""
-    groupes = {}
-    for nom, octets in processus:
-        g = groupes.setdefault(nom.lower(), {"nom": nom, "nombre": 0, "octets": 0})
-        g["nombre"] += 1
-        g["octets"] += octets
-    liste = sorted(groupes.values(), key=lambda g: -g["octets"])[:nombre]
+def group(processes, count=8):
+    """The heaviest programs: [{nom, libelle, nombre, octets, ia}] (processes with the same name are added up), from the
+    biggest to the smallest."""
+    groups = {}
+    for name, nbytes in processes:
+        entry = groups.setdefault(name.lower(), {"nom": name, "nombre": 0, "octets": 0})
+        entry["nombre"] += 1
+        entry["octets"] += nbytes
+    items = sorted(groups.values(), key=lambda entry: -entry["octets"])[:count]
     return [
         {
-            "nom": g["nom"],
-            "libelle": _t(KNOWN[g["nom"].lower()]) if g["nom"].lower() in KNOWN else g["nom"],
-            "nombre": g["nombre"],
-            "octets": g["octets"],
-            "ia": g["nom"].lower() in KNOWN,
+            "nom": entry["nom"],
+            "libelle": _t(KNOWN[entry["nom"].lower()]) if entry["nom"].lower() in KNOWN else entry["nom"],
+            "nombre": entry["nombre"],
+            "octets": entry["octets"],
+            "ia": entry["nom"].lower() in KNOWN,
         }
-        for g in liste
+        for entry in items
     ]
 
 
-def heavy_programs(nombre=8):
-    """Gardé 5 secondes : lister les processus lance un programme sous Windows."""
-    if os.environ.get("LUTIN_DEMO"):  # captures de la documentation : des programmes fictifs
+def heavy_programs(count=8):
+    """Cached for 5 seconds: listing the processes starts a program on Windows."""
+    # documentation screenshots: fictitious programs
+    if os.environ.get("LUTIN_DEMO"):
         return [
             {"nom": n, "libelle": n, "nombre": k, "octets": int(go * 1024**3), "ia": False}
             for n, k, go in (
@@ -212,36 +224,37 @@ def heavy_programs(nombre=8):
             )
         ]
     if time.monotonic() - MEMO["t"] > 5:
-        MEMO.update(t=time.monotonic(), v=group(list_process(), nombre))
+        MEMO.update(t=time.monotonic(), v=group(list_process(), count))
     return MEMO["v"]
 
 
-# --------------------------------------------------------------------------- où est le modèle : carte graphique ou mémoire vive
+# --------------------------------------------------------------------------- where the model is: graphics card or RAM
 
 
-def parse_gpu_process(texte):
-    """Sortie de `nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv,noheader,nounits` -> {pid: (nom, octets ou None)}. Sous Windows le pilote répond souvent « [N/A] » : octets = None."""
-    sortie = {}
-    for ligne in texte.splitlines():
-        champs = [c.strip() for c in ligne.split(",")]
-        if len(champs) < 3 or not champs[0].isdigit():
+def parse_gpu_process(text):
+    """Output of `nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv,noheader,nounits` ->
+    {pid: (name, bytes or None)}. On Windows the driver often answers "[N/A]": bytes = None."""
+    out = {}
+    for line in text.splitlines():
+        fields = [c.strip() for c in line.split(",")]
+        if len(fields) < 3 or not fields[0].isdigit():
             continue
         try:
-            octets = int(float(champs[-1])) * 1024**2
+            nbytes = int(float(fields[-1])) * 1024**2
         except ValueError:
-            octets = None
-        sortie[int(champs[0])] = (Path(",".join(champs[1:-1])).name, octets)
-    return sortie
+            nbytes = None
+        out[int(fields[0])] = (Path(",".join(fields[1:-1])).name, nbytes)
+    return out
 
 
 def gpu_per_process(lanceur=subprocess.run):
-    """{pid: (nom, octets de mémoire vidéo ou None)} d'après nvidia-smi (gardé 4 s). {} sans carte NVIDIA."""
+    """{pid: (name, video bytes or None)} from nvidia-smi (cached for 4 s). {} without an NVIDIA card."""
     if time.monotonic() - MEMO["gpu_t"] < 4:
         return MEMO["gpu"]
     import shutil
 
     exe = shutil.which("nvidia-smi")
-    valeur = {}
+    value = {}
     if exe:
         try:
             r = lanceur(
@@ -249,36 +262,36 @@ def gpu_per_process(lanceur=subprocess.run):
                 capture_output=True,
                 timeout=6,
             )
-            valeur = parse_gpu_process(r.stdout.decode("utf-8", "replace"))
+            value = parse_gpu_process(r.stdout.decode("utf-8", "replace"))
         except (OSError, subprocess.SubprocessError):
-            valeur = {}
-    MEMO.update(gpu_t=time.monotonic(), gpu=valeur)
-    return valeur
+            value = {}
+    MEMO.update(gpu_t=time.monotonic(), gpu=value)
+    return value
 
 
 def vram_windows_process(pid, lanceur=subprocess.run):
-    """Mémoire vidéo dédiée d'UN processus sous Windows, d'après les compteurs de performance (« GPU Process Memory ») : le pilote NVIDIA répond « [N/A] » par processus avec WDDM, ces compteurs, eux, répondent.
-    Octets, ou None si Windows ne le dit pas (compteur absent, ancienne version)."""
+    """Dedicated video memory of ONE process on Windows, from the performance counters ("GPU Process Memory"): with WDDM
+    the NVIDIA driver answers "[N/A]" per process, these counters do answer.
+    Bytes, or None when Windows does not say so (counter missing, older version)."""
     if os.name != "nt":
         return None
-    commande = rf"$s=(Get-Counter '\GPU Process Memory(pid_{int(pid)}_*)\Dedicated Usage' -ErrorAction Stop).CounterSamples; ($s | Measure-Object CookedValue -Sum).Sum"
+    command = rf"$s=(Get-Counter '\GPU Process Memory(pid_{int(pid)}_*)\Dedicated Usage' -ErrorAction Stop).CounterSamples; ($s | Measure-Object CookedValue -Sum).Sum"
     try:
         r = lanceur(
-            ["powershell", "-NoProfile", "-NonInteractive", "-Command", commande],
+            ["powershell", "-NoProfile", "-NonInteractive", "-Command", command],
             capture_output=True,
             timeout=8,
             creationflags=0x08000000,
         )
-        valeur = r.stdout.decode("utf-8", "replace").strip().replace(",", ".")
-        return int(float(valeur)) if r.returncode == 0 and valeur else None
+        value = r.stdout.decode("utf-8", "replace").strip().replace(",", ".")
+        return int(float(value)) if r.returncode == 0 and value else None
     except (OSError, subprocess.SubprocessError, ValueError):
         return None
 
 
 PATTERN_ENGINE = re.compile(r"^(llama|ollama|lm[ _-]?studio|vllm|coli)", re.I)
-PATTERN_ORPHAN = re.compile(
-    r"^(llama|lm[ _-]?studio|vllm|coli)", re.I
-)  # Ollama est vu par son interface : seuls les autres serveurs peuvent rester « invisibles »
+# Ollama is seen through its own interface: only the other servers can stay "invisible"
+PATTERN_ORPHAN = re.compile(r"^(llama|lm[ _-]?studio|vllm|coli)", re.I)
 
 PROCESS_SCRIPT = (
     "[Console]::OutputEncoding=[Text.Encoding]::UTF8; $v=@{}; "
@@ -289,18 +302,18 @@ PROCESS_SCRIPT = (
 )
 
 
-def parse_snapshot(texte):
-    """Sortie JSON du script Windows -> [{pid, ppid, nom, exe, ram, vram}] (vram None : Windows ne la donne pas)."""
+def parse_snapshot(text):
+    """JSON output of the Windows script -> [{pid, ppid, nom, exe, ram, vram}] (vram None: Windows does not give it)."""
     try:
-        brut = json.loads(texte) if texte.strip() else []
+        raw = json.loads(text) if text.strip() else []
     except ValueError:
         return []
-    if isinstance(brut, dict):
-        brut = [brut]
-    sortie = []
-    for x in brut if isinstance(brut, list) else []:
+    if isinstance(raw, dict):
+        raw = [raw]
+    out = []
+    for x in raw if isinstance(raw, list) else []:
         try:
-            sortie.append(
+            out.append(
                 {
                     "pid": int(x["pid"]),
                     "ppid": int(x.get("ppid") or 0),
@@ -313,28 +326,28 @@ def parse_snapshot(texte):
             )
         except (KeyError, TypeError, ValueError):
             continue
-    return sortie
+    return out
 
 
-def _snapshot_proc(racine="/proc", gpu=None):
-    """Linux : les processus-moteurs lus dans /proc, avec la mémoire vidéo de nvidia-smi quand il la donne."""
+def _snapshot_proc(root="/proc", gpu=None):
+    """Linux: the engine processes read from /proc, with the video memory from nvidia-smi when it gives it."""
     gpu = gpu if gpu is not None else gpu_per_process()
-    sortie = []
+    out = []
     try:
-        dossiers = [d for d in Path(racine).iterdir() if d.name.isdigit()]
+        dirs = [d for d in Path(root).iterdir() if d.name.isdigit()]
     except OSError:
-        return sortie
-    for d in dossiers:
+        return out
+    for d in dirs:
         try:
-            nom, ppid, rss = "", 0, 0
-            for ligne in (d / "status").read_text(errors="replace").splitlines():
-                if ligne.startswith("Name:"):
-                    nom = ligne.split(None, 1)[1].strip()
-                elif ligne.startswith("PPid:"):
-                    ppid = int(ligne.split()[1])
-                elif ligne.startswith("VmRSS:"):
-                    rss = int(ligne.split()[1]) * 1024
-            if not nom or not PATTERN_ENGINE.match(nom):
+            name, ppid, rss = "", 0, 0
+            for line in (d / "status").read_text(errors="replace").splitlines():
+                if line.startswith("Name:"):
+                    name = line.split(None, 1)[1].strip()
+                elif line.startswith("PPid:"):
+                    ppid = int(line.split()[1])
+                elif line.startswith("VmRSS:"):
+                    rss = int(line.split()[1]) * 1024
+            if not name or not PATTERN_ENGINE.match(name):
                 continue
             try:
                 exe = os.readlink(str(d / "exe"))
@@ -345,11 +358,11 @@ def _snapshot_proc(racine="/proc", gpu=None):
                 cmd = (d / "cmdline").read_bytes().replace(b"\0", b" ").decode("utf-8", "replace").strip()[:1500]
             except OSError:
                 cmd = ""
-            sortie.append(
+            out.append(
                 {
                     "pid": pid,
                     "ppid": ppid,
-                    "nom": nom,
+                    "nom": name,
                     "exe": exe,
                     "cmd": cmd,
                     "ram": rss,
@@ -358,20 +371,20 @@ def _snapshot_proc(racine="/proc", gpu=None):
             )
         except (OSError, ValueError, IndexError):
             continue
-    return sortie
+    return out
 
 
 def snapshot_process(lanceur=subprocess.run, force=False):
-    """Les processus-moteurs de la machine (llama-server, Ollama, LM Studio, vLLM…) avec leur parent et ce qu'ils occupent : [{pid, ppid, nom, exe, ram, vram}]. Gardé 6 s : l'obtenir lance un programme sous Windows."""
+    """The engine processes of the machine (llama-server, Ollama, LM Studio, vLLM...) with their parent and what they
+    use: [{pid, ppid, nom, exe, ram, vram}]. Cached for 6 s: getting it starts a program on Windows."""
     if not force and time.monotonic() - MEMO.get("inst_t", -99) < 6:
         return MEMO.get("inst", [])
-    valeur = []
+    value = []
     try:
         if os.name == "nt":
-            if not any(
-                PATTERN_ENGINE.match(nom) for nom, _ in list_process()
-            ):  # `tasklist` est rapide : PowerShell (1 à 3 s) ne se lance que s'il y a un moteur à regarder
-                valeur = []
+            # tasklist is fast: PowerShell (1 to 3 s) only starts when there is an engine to look at
+            if not any(PATTERN_ENGINE.match(name) for name, _ in list_process()):
+                value = []
             else:
                 r = lanceur(
                     ["powershell", "-NoProfile", "-NonInteractive", "-Command", PROCESS_SCRIPT],
@@ -379,13 +392,13 @@ def snapshot_process(lanceur=subprocess.run, force=False):
                     timeout=15,
                     creationflags=0x08000000,
                 )
-                valeur = parse_snapshot(r.stdout.decode("utf-8", "replace"))
+                value = parse_snapshot(r.stdout.decode("utf-8", "replace"))
         elif sys.platform == "darwin":
             r = lanceur(["ps", "-axo", "pid=,ppid=,rss=,comm="], capture_output=True, timeout=10)
-            for ligne in r.stdout.decode("utf-8", "replace").splitlines():
-                m = re.match(r"^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.+?)\s*$", ligne)
+            for line in r.stdout.decode("utf-8", "replace").splitlines():
+                m = re.match(r"^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.+?)\s*$", line)
                 if m and PATTERN_ENGINE.match(Path(m.group(4)).name):
-                    valeur.append(
+                    value.append(
                         {
                             "pid": int(m.group(1)),
                             "ppid": int(m.group(2)),
@@ -396,54 +409,54 @@ def snapshot_process(lanceur=subprocess.run, force=False):
                         }
                     )
         else:
-            valeur = _snapshot_proc()
+            value = _snapshot_proc()
     except (OSError, subprocess.SubprocessError):
-        valeur = []
-    MEMO.update(inst_t=time.monotonic(), inst=valeur)
-    return valeur
+        value = []
+    MEMO.update(inst_t=time.monotonic(), inst=value)
+    return value
 
 
-def descendants(processus, racine):
-    """Les identifiants de `racine` et de tous ses descendants (le routeur de llama.cpp lance un processus par modèle : c'est lui qui tient la mémoire vidéo)."""
-    fils = {}
-    for x in processus:
-        fils.setdefault(x["ppid"], []).append(x["pid"])
-    vus, pile = {int(racine)}, [int(racine)]
-    while pile:
-        for f in fils.get(pile.pop(), []):
-            if f not in vus:
-                vus.add(f)
-                pile.append(f)
-    return vus
+def descendants(processes, root):
+    """The ids of `root` and of all its descendants (the llama.cpp router starts one process per model, and it is the
+    one holding the video memory)."""
+    children = {}
+    for x in processes:
+        children.setdefault(x["ppid"], []).append(x["pid"])
+    seen, stack = {int(root)}, [int(root)]
+    while stack:
+        for f in children.get(stack.pop(), []):
+            if f not in seen:
+                seen.add(f)
+                stack.append(f)
+    return seen
 
 
-def parse_log_llamacpp(texte):
-    """Ce que llama-server a écrit au chargement -> {couches_gpu, couches, gpu, cpu} (octets) ; None si le journal ne dit rien. Exemple : « offloaded 33/33 layers to GPU », « CUDA0 model buffer size = 4403.49 MiB »."""
-    debut = texte.rfind(
-        "load_tensors: offloading"
-    )  # plusieurs chargements dans le même journal (routeur) : on ne garde que le dernier
-    if debut > 0:
-        texte = texte[debut:]
-    couches = re.findall(r"offloaded (\d+)/(\d+) layers to GPU", texte)
-    tampons = re.findall(r"([A-Za-z_]+\d*) model buffer size\s*=\s*([\d.]+) MiB", texte)
-    if not couches and not tampons:
+def parse_log_llamacpp(text):
+    """What llama-server wrote while loading -> {couches_gpu, couches, gpu, cpu} (bytes); None if the log says nothing.
+    Examples: "offloaded 33/33 layers to GPU", "CUDA0 model buffer size = 4403.49 MiB"."""
+    # several loads in the same log (router): keep only the last one
+    start = text.rfind("load_tensors: offloading")
+    if start > 0:
+        text = text[start:]
+    layers = re.findall(r"offloaded (\d+)/(\d+) layers to GPU", text)
+    buffers = re.findall(r"([A-Za-z_]+\d*) model buffer size\s*=\s*([\d.]+) MiB", text)
+    if not layers and not buffers:
         return None
 
-    def sur_processeur(nom):
-        n = nom.upper()
-        return (
-            n.startswith("CPU") or "HOST" in n
-        )  # « CUDA_Host » : mémoire de l'ordinateur réservée pour la carte, donc de la RAM
+    def on_cpu(name):
+        n = name.upper()
+        # "CUDA_Host": computer memory reserved for the card, so it counts as RAM
+        return n.startswith("CPU") or "HOST" in n
 
-    gpu = sum(float(v) for n, v in tampons if not sur_processeur(n))
-    cpu = sum(float(v) for n, v in tampons if sur_processeur(n))
-    # avec le cache de contexte (KV) et les tampons de calcul : tout ce que le serveur a réellement réservé de chaque côté
-    autres = re.findall(r"([A-Za-z_]+\d*) (?:KV|RS|compute) buffer size\s*=\s*([\d.]+) MiB", texte)
-    gpu_total = gpu + sum(float(v) for n, v in autres if not sur_processeur(n))
-    cpu_total = cpu + sum(float(v) for n, v in autres if sur_processeur(n))
+    gpu = sum(float(v) for n, v in buffers if not on_cpu(n))
+    cpu = sum(float(v) for n, v in buffers if on_cpu(n))
+    # with the context cache (KV) and the compute buffers: everything the server really reserved on each side
+    others = re.findall(r"([A-Za-z_]+\d*) (?:KV|RS|compute) buffer size\s*=\s*([\d.]+) MiB", text)
+    gpu_total = gpu + sum(float(v) for n, v in others if not on_cpu(n))
+    cpu_total = cpu + sum(float(v) for n, v in others if on_cpu(n))
     return {
-        "couches_gpu": int(couches[-1][0]) if couches else None,
-        "couches": int(couches[-1][1]) if couches else None,
+        "couches_gpu": int(layers[-1][0]) if layers else None,
+        "couches": int(layers[-1][1]) if layers else None,
         "gpu": int(gpu * 1024**2),
         "cpu": int(cpu * 1024**2),
         "gpu_total": int(gpu_total * 1024**2),
@@ -451,53 +464,56 @@ def parse_log_llamacpp(texte):
     }
 
 
-def placement_llamacpp(mo):
-    """Où le modèle de llama.cpp est réellement : sur la carte ou sur le processeur, d'après le journal du serveur. Et la variante du programme installé (cuda, vulkan, cpu)."""
+def placement_llamacpp(engine):
+    """Where the llama.cpp model really is: on the card or on the processor, from the server log. And the variant of the
+    installed program (cuda, vulkan, cpu)."""
     try:
-        journal = (mo.dossier() / "serveur.log").read_text(encoding="utf-8", errors="replace")
+        log = (engine.dossier() / "serveur.log").read_text(encoding="utf-8", errors="replace")
     except OSError:
-        journal = ""
-    return parse_log_llamacpp(journal), (mo.config().get("variante_installee") or "")
+        log = ""
+    return parse_log_llamacpp(log), (engine.config().get("variante_installee") or "")
 
 
-def variant_advice(mo, variante):
-    """Si le programme installé n'utilise pas une carte graphique alors que la machine en a une : le dire (la cause la plus fréquente d'un modèle « en RAM »)."""
+def variant_advice(engine, variant):
+    """If the installed program does not use a graphics card although the machine has one: say so (the most frequent
+    cause of a model "in RAM")."""
     try:
         from . import config
         from . import llamacpp_engine as ml
 
-        profil = (engines.CONTEXT.get("profil_attendu") or engines.CONTEXT["profil"])()
-        voulue = ml.auto_variant(profil, config.system_info())
+        profile = (engines.CONTEXT.get("profil_attendu") or engines.CONTEXT["profil"])()
+        wanted = ml.auto_variant(profile, config.system_info())
     except Exception:  # noqa: BLE001
         return ""
-    if variante in ("", "cpu") and voulue in ("cuda", "vulkan"):
+    if variant in ("", "cpu") and wanted in ("cuda", "vulkan"):
         return _t(
             "Ce llama.cpp est la version processeur : le modèle tourne sur la mémoire vive, plus lentement. Réglages > Moteurs > llama.cpp > Réinstaller prend la version pour ta carte graphique."
         )
     return ""
 
 
-# --------------------------------------------------------------------------- ce qui est chargé
+# --------------------------------------------------------------------------- what is loaded
 
 
 def loaded_ollama():
+    """The models Ollama has loaded right now (see /api/ps)."""
     try:
-        modeles = _json(address_ollama() + "/api/ps", None, 3).get("models", [])
+        models = _request_json(address_ollama() + "/api/ps", None, 3).get("models", [])
     except (urllib.error.URLError, OSError, ValueError):
         return []
-    sortie = []
-    for m in modeles:
-        nom = m.get("name") or m.get("model") or "?"
-        taille, vram = int(m.get("size") or 0), int(m.get("size_vram") or 0)
-        sortie.append(
+    out = []
+    for m in models:
+        name = m.get("name") or m.get("model") or "?"
+        size, vram = int(m.get("size") or 0), int(m.get("size_vram") or 0)
+        out.append(
             {
-                "id": "ollama:" + nom,
+                "id": "ollama:" + name,
                 "genre": "ollama",
                 "moteur": "Ollama",
-                "nom": nom,
+                "nom": name,
                 "vram": vram,
-                "ram": max(0, taille - vram),
-                "taille": taille,
+                "ram": max(0, size - vram),
+                "taille": size,
                 "detail": _t("garde en mémoire jusqu'à {}").format(str(m["expires_at"])[11:16])
                 if m.get("expires_at")
                 and str(m["expires_at"])[:4].isdigit()
@@ -506,44 +522,50 @@ def loaded_ollama():
                 "dechargeable": True,
             }
         )
-    return sortie
+    return out
 
 
 def loaded_llamacpp():
-    mo = engines.ENGINES.get("llamacpp")
-    if mo is None or not hasattr(mo, "routeur_actif") or mo.externe():
+    """The llama.cpp server run by Lutin, if it is running (one card for the router and its models)."""
+    engine = engines.ENGINES.get("llamacpp")
+    if engine is None or not hasattr(engine, "routeur_actif") or engine.externe():
         return []
     from . import llamacpp_engine as ml
 
     with ml.SERVER["verrou"]:
         p = ml.SERVER["proc"]
-        tourne = p is not None and p.poll() is None
-        nom, noms = ml.SERVER["modele"], ml.SERVER["noms"]
-    if not tourne:
+        running = p is not None and p.poll() is None
+        name, names = ml.SERVER["modele"], ml.SERVER["noms"]
+    if not running:
         return []
-    routeur = nom == ml.ROUTER
-    place, variante = placement_llamacpp(mo)
-    instantane = snapshot_process()
-    arbre = descendants(instantane, p.pid)  # le serveur et ses processus fils (routeur : un par modèle)
-    suivis = [x for x in instantane if x["pid"] in arbre]
-    mesures = [x["vram"] for x in suivis if x["vram"] is not None]
-    vram = sum(mesures) if mesures else None  # compteurs de Windows, par processus
+    router = name == ml.ROUTER
+    place, variant = placement_llamacpp(engine)
+    snapshot = snapshot_process()
+    # the server and its child processes (router: one per model)
+    tree = descendants(snapshot, p.pid)
+    tracked = [x for x in snapshot if x["pid"] in tree]
+    measures = [x["vram"] for x in tracked if x["vram"] is not None]
+    # Windows performance counters, per process
+    vram = sum(measures) if measures else None
     if vram is None:
-        g = gpu_per_process()
-        valeurs = [g[pid][1] for pid in arbre if pid in g and g[pid][1] is not None]
-        vram = sum(valeurs) if valeurs else None  # nvidia-smi quand il la donne
+        gpu_map = gpu_per_process()
+        values = [gpu_map[pid][1] for pid in tree if pid in gpu_map and gpu_map[pid][1] is not None]
+        # nvidia-smi when it gives it
+        vram = sum(values) if values else None
     if vram is None and place and place["gpu"]:
-        vram = place.get("gpu_total") or place["gpu"]  # sinon ce que le serveur a annoncé en chargeant
-    ram_processus = sum(x["ram"] for x in suivis) if suivis else memory_process(p.pid)
-    ram, cache = ram_processus, 0
-    if place and place["gpu"] and ram_processus:
-        # Le fichier du modèle est « mappé » en mémoire pour être copié sur la carte : Windows le compte dans la mémoire du programme tant qu'il n'a pas besoin de la place, alors que le modèle est sur la carte.
-        reel = place.get("cpu_total") or place["cpu"]
-        if ram_processus > reel:
-            ram, cache = reel, ram_processus - reel
+        # otherwise what the server announced while loading
+        vram = place.get("gpu_total") or place["gpu"]
+    process_ram = sum(x["ram"] for x in tracked) if tracked else memory_process(p.pid)
+    ram, cache = process_ram, 0
+    if place and place["gpu"] and process_ram:
+        # The model file is memory-mapped so it can be copied to the card: Windows counts it in the program's memory
+        # until it needs the room, although the model is on the card.
+        real = place.get("cpu_total") or place["cpu"]
+        if process_ram > real:
+            ram, cache = real, process_ram - real
     detail = (
         _t("le serveur garde les modèles demandés ; arrêté, il redémarre tout seul au prochain message")
-        if routeur
+        if router
         else _t("redémarre tout seul au prochain message")
     )
     if place and place["couches"]:
@@ -561,107 +583,110 @@ def loaded_llamacpp():
             "id": "llamacpp",
             "genre": "llamacpp",
             "moteur": "llama.cpp",
-            "nom": _t("routeur ({} modèles disponibles)").format(len(noms)) if routeur else nom,
+            "nom": _t("routeur ({} modèles disponibles)").format(len(names)) if router else name,
             "vram": vram,
             "ram": ram,
             "taille": (ram or 0) + (vram or 0),
             "detail": detail,
-            "avertissement": variant_advice(mo, variante),
+            "avertissement": variant_advice(engine, variant),
             "dechargeable": True,
-            "pids": sorted(arbre),
+            "pids": sorted(tree),
         }
     ]
 
 
 def folders_lutin():
-    """Les dossiers où Lutin a installé des programmes : Lutin peut en arrêter les processus restés en vie ; il ne ferme jamais ceux des autres."""
-    sortie = []
+    """The folders where Lutin installed programs: Lutin may stop their processes still alive; it never closes the
+    others' programs."""
+    out = []
     for ident in ("llamacpp",):
-        mo = engines.ENGINES.get(ident)
+        engine = engines.ENGINES.get(ident)
         try:
-            d = mo.dossier() if mo is not None and hasattr(mo, "dossier") else None
+            d = engine.dossier() if engine is not None and hasattr(engine, "dossier") else None
         except Exception:  # noqa: BLE001
             d = None
         if d:
-            sortie.append(Path(d))
-    return sortie
+            out.append(Path(d))
+    return out
 
 
 def _at_lutin(exe, cmd=""):
-    """Ce programme vient-il du dossier d'installation de Lutin ? D'après son fichier, ou à défaut (Windows ne donne pas toujours le chemin d'un programme lancé par un autre compte) d'après sa ligne de commande."""
-    dossiers = [d.resolve() for d in folders_lutin() if d]
+    """Does this program come from Lutin's install folder? From its file, or else (Windows does not always give the path
+    of a program started by another account) from its command line."""
+    dirs = [d.resolve() for d in folders_lutin() if d]
     if exe:
         try:
-            chemin = Path(exe).resolve()
-            if any(d in chemin.parents for d in dossiers):
+            path = Path(exe).resolve()
+            if any(d in path.parents for d in dirs):
                 return True
         except OSError:
             pass
-    texte = str(cmd or "").replace("\\", "/").lower()
-    return bool(texte) and any(str(d).replace("\\", "/").lower() in texte for d in dossiers)
+    text = str(cmd or "").replace("\\", "/").lower()
+    return bool(text) and any(str(d).replace("\\", "/").lower() in text for d in dirs)
 
 
 def describe_command(cmd):
-    """« port 8081, modèle qwen3.gguf » d'après la ligne de commande d'un llama-server : de quoi reconnaître d'où il vient. « » si on ne sait pas."""
-    texte = str(cmd or "")
-    port = re.search(r"--port[ =](\d{2,5})", texte)
-    modele = re.search(r"(?:-m|--model)[ =]\"?([^\s\"]+)", texte) or re.search(
-        r"--models-preset[ =]\"?([^\s\"]+)", texte
-    )
-    morceaux = []
+    """A short description such as "sur le port 8081, modèle qwen3.gguf" (translated text), built from the command line
+    of a llama-server: enough to recognise where it comes from. Empty when unknown."""
+    text = str(cmd or "")
+    port = re.search(r"--port[ =](\d{2,5})", text)
+    model = re.search(r"(?:-m|--model)[ =]\"?([^\s\"]+)", text) or re.search(r"--models-preset[ =]\"?([^\s\"]+)", text)
+    parts = []
     if port:
-        morceaux.append(_t("sur le port {}").format(port.group(1)))
-    if modele:
-        morceaux.append(_t("modèle {}").format(re.split(r"[\\/]", modele.group(1))[-1]))
-    return ", ".join(morceaux)
+        parts.append(_t("sur le port {}").format(port.group(1)))
+    if model:
+        parts.append(_t("modèle {}").format(re.split(r"[\\/]", model.group(1))[-1]))
+    return ", ".join(parts)
 
 
-def loaded_orphans(suivis):
-    """Les serveurs de modèles qui occupent la machine SANS être pilotés par Lutin en ce moment : un llama-server resté en vie après un arrêt brutal, un LM Studio, un vLLM… Sans cette liste, leur mémoire vidéo
-    apparaissait comme « autres programmes » et il n'y avait rien à décharger. Lutin n'arrête que ceux qui sortent de son propre dossier d'installation."""
-    candidats = {x["pid"]: x for x in snapshot_process() if PATTERN_ORPHAN.match(x["nom"]) and x["pid"] not in suivis}
-    racines = {}
-    for pid, x in candidats.items():
+def loaded_orphans(tracked):
+    """Model servers that occupy the machine WITHOUT being driven by Lutin right now: a llama-server left alive after a
+    hard stop, an LM Studio, a vLLM... Without this list their video memory showed as "other programs" and there was
+    nothing to unload. Lutin only stops those that come from its own install folder."""
+    candidates = {x["pid"]: x for x in snapshot_process() if PATTERN_ORPHAN.match(x["nom"]) and x["pid"] not in tracked}
+    roots = {}
+    for x in candidates.values():
         r = x
-        while r["ppid"] in candidats and r["ppid"] != r["pid"]:
-            r = candidats[r["ppid"]]
-        racines.setdefault(r["pid"], []).append(x)
-    sortie = []
-    for pid, groupe in racines.items():
-        racine = candidats[pid]
-        vrams = [x["vram"] for x in groupe if x["vram"] is not None]
-        vram = sum(vrams) if vrams else None
-        ram = sum(x["ram"] for x in groupe)
-        chez_nous = _at_lutin(racine["exe"], racine.get("cmd"))
+        while r["ppid"] in candidates and r["ppid"] != r["pid"]:
+            r = candidates[r["ppid"]]
+        roots.setdefault(r["pid"], []).append(x)
+    out = []
+    for pid, members in roots.items():
+        root = candidates[pid]
+        vram_list = [x["vram"] for x in members if x["vram"] is not None]
+        vram = sum(vram_list) if vram_list else None
+        ram = sum(x["ram"] for x in members)
+        ours = _at_lutin(root["exe"], root.get("cmd"))
         detail = (
             _t("resté en vie après un ancien lancement de Lutin : tu peux l'arrêter ici")
-            if chez_nous
+            if ours
             else _t(
                 "pas piloté par ce Lutin (lancé à la main, par un autre programme, ou par un autre Lutin déjà lancé sur cette machine) : ferme-le toi-même"
             )
         )
-        quoi = describe_command(racine.get("cmd"))
-        if quoi:
-            detail = quoi + " · " + detail
-        sortie.append(
+        what = describe_command(root.get("cmd"))
+        if what:
+            detail = what + " · " + detail
+        out.append(
             {
                 "id": f"processus:{pid}",
                 "genre": "processus",
-                "moteur": racine["nom"],
+                "moteur": root["nom"],
                 "nom": f"pid {pid}",
                 "vram": vram,
                 "ram": ram,
                 "taille": ram + (vram or 0),
                 "detail": detail,
-                "dechargeable": chez_nous,
+                "dechargeable": ours,
                 "libelle_bouton": _t("Arrêter"),
-                "pids": sorted(x["pid"] for x in groupe),
+                "pids": sorted(x["pid"] for x in members),
             }
         )
-    return sorted(sortie, key=lambda c: -c["taille"])
+    return sorted(out, key=lambda c: -c["taille"])
 
 
 def _comfy_started_by_lutin():
+    """True when the ComfyUI process was started by Lutin and is still running."""
     try:
         from . import addons_comfyui
 
@@ -672,57 +697,58 @@ def _comfy_started_by_lutin():
 
 
 def loaded_comfy():
+    """ComfyUI's video cache (what it keeps reserved on the card), and whether it is busy generating."""
     try:
-        stats = _json(address_comfy() + "/system_stats", None, 1.5)
+        stats = _request_json(address_comfy() + "/system_stats", None, 1.5)
     except (urllib.error.URLError, OSError, ValueError):
         return []
-    appareil = (stats.get("devices") or [{}])[0]
-    reserve = None
-    if appareil.get("torch_vram_total") is not None and appareil.get("torch_vram_free") is not None:
-        reserve = max(
-            0, int(appareil["torch_vram_total"]) - int(appareil["torch_vram_free"])
-        )  # ce que le cache de ComfyUI garde réservé sur la carte
+    device = (stats.get("devices") or [{}])[0]
+    reserved = None
+    if device.get("torch_vram_total") is not None and device.get("torch_vram_free") is not None:
+        # what the ComfyUI cache keeps reserved on the card
+        reserved = max(0, int(device["torch_vram_total"]) - int(device["torch_vram_free"]))
     try:
-        q = _json(address_comfy() + "/queue", None, 1.5)
-        travail = len(q.get("queue_running") or [])
+        queue = _request_json(address_comfy() + "/queue", None, 1.5)
+        jobs = len(queue.get("queue_running") or [])
     except (urllib.error.URLError, OSError, ValueError):
-        travail = 0
+        jobs = 0
     return [
         {
             "id": "comfyui",
             "genre": "comfyui",
             "moteur": "ComfyUI",
             "nom": "ComfyUI",
-            "vram": reserve,
+            "vram": reserved,
             "ram": None,
-            "taille": reserve or 0,
-            "detail": _t("génère {} image(s) : attends la fin avant de décharger").format(travail)
-            if travail
+            "taille": reserved or 0,
+            "detail": _t("génère {} image(s) : attends la fin avant de décharger").format(jobs)
+            if jobs
             else _t("modèles d'images gardés en mémoire vidéo (cache)"),
-            "dechargeable": not travail,
-            "fermable": _comfy_started_by_lutin() and not travail,
+            "dechargeable": not jobs,
+            "fermable": _comfy_started_by_lutin() and not jobs,
         }
     ]
 
 
 def state():
-    """Tout ce qu'il faut à la page : mémoire de la machine, ce qui est chargé (avec de quoi le décharger), programmes les plus gourmands."""
+    """Everything the page needs: the machine's memory, what is loaded (with what is needed to unload it), and the
+    heaviest programs."""
     from . import core as _m
 
     ram, vram = _m.system_memory(), _m.video_memory()
-    suivies = loaded_llamacpp()
-    suivis = set()
-    for c in suivies:
-        suivis.update(c.get("pids") or [])
-    charges = loaded_ollama() + suivies + loaded_orphans(suivis) + loaded_comfy()
+    tracked_cards = loaded_llamacpp()
+    tracked = set()
+    for card in tracked_cards:
+        tracked.update(card.get("pids") or [])
+    charges = loaded_ollama() + tracked_cards + loaded_orphans(tracked) + loaded_comfy()
     return {"ram": ram, "vram": vram, "charges": charges, "programmes": heavy_programs(), "quand": time.time()}
 
 
-# --------------------------------------------------------------------------- décharger
+# --------------------------------------------------------------------------- unloading
 
 
-def stop_process(pid, tous, lanceur=subprocess.run):
-    """Arrête un programme et ses fils. Windows : taskkill /T ; ailleurs : SIGTERM aux fils puis au père."""
+def stop_process(pid, all_pids, lanceur=subprocess.run):
+    """Stops a program and its children. Windows: taskkill /T; elsewhere: SIGTERM to the children, then to the parent."""
     if os.name == "nt":
         r = lanceur(
             ["taskkill", "/PID", str(int(pid)), "/T", "/F"], capture_output=True, timeout=20, creationflags=0x08000000
@@ -736,45 +762,46 @@ def stop_process(pid, tous, lanceur=subprocess.run):
         return
     import signal
 
-    for p in sorted(tous, key=lambda x: x == pid):  # le père en dernier
+    # the parent last
+    for p in sorted(all_pids, key=lambda x: x == pid):
         try:
             os.kill(int(p), signal.SIGTERM)
         except OSError as e:
             if p == pid:
-                raise ValueError(_t("Impossible d'arrêter le programme (pid {}) : {}").format(pid, e))
+                raise ValueError(_t("Impossible d'arrêter le programme (pid {}) : {}").format(pid, e)) from e
 
 
 def unload(ident):
-    """Décharge une chose de la liste (par son identifiant) : {ok, message}. Lève ValueError pour une demande invalide."""
+    """Unloads one item of the list (by its id): {ok, message}. Raises ValueError for an invalid request."""
     ident = str(ident or "")
     if ident.startswith("ollama:"):
-        nom = ident[7:]
-        if not RE_MODEL.match(nom) or ".." in nom:
+        name = ident[7:]
+        if not RE_MODEL.match(name) or ".." in name:
             raise ValueError(_t("Nom de modèle invalide."))
         try:
-            _json(address_ollama() + "/api/generate", {"model": nom, "prompt": "", "keep_alive": 0}, 60)
+            _request_json(address_ollama() + "/api/generate", {"model": name, "prompt": "", "keep_alive": 0}, 60)
         except (urllib.error.URLError, OSError, ValueError) as e:
-            raise ValueError(_t("Ollama n'a pas déchargé « {} » : {}").format(nom, e))
-        return {"ok": True, "message": _t("« {} » est déchargé : la mémoire est libre.").format(nom)}
+            raise ValueError(_t("Ollama n'a pas déchargé « {} » : {}").format(name, e)) from e
+        return {"ok": True, "message": _t("« {} » est déchargé : la mémoire est libre.").format(name)}
     if ident.startswith("processus:"):
         try:
             pid = int(ident[10:])
         except ValueError:
-            raise ValueError(_t("Programme inconnu."))
-        instantane = snapshot_process(force=True)
-        cible = next((x for x in instantane if x["pid"] == pid and PATTERN_ORPHAN.match(x["nom"])), None)
-        if cible is None:
+            raise ValueError(_t("Programme inconnu.")) from None
+        snapshot = snapshot_process(force=True)
+        target = next((x for x in snapshot if x["pid"] == pid and PATTERN_ORPHAN.match(x["nom"])), None)
+        if target is None:
             raise ValueError(_t("Ce programme n'est plus là."))
-        if not _at_lutin(cible["exe"], cible.get("cmd")):
+        if not _at_lutin(target["exe"], target.get("cmd")):
             raise ValueError(_t("Ce programme n'a pas été installé par Lutin : ferme-le toi-même."))
-        stop_process(pid, descendants(instantane, pid))
+        stop_process(pid, descendants(snapshot, pid))
         MEMO["inst_t"] = -99
         return {"ok": True, "message": _t("Le programme (pid {}) est arrêté : sa mémoire est libre.").format(pid)}
     if ident == "llamacpp":
-        mo = engines.ENGINES.get("llamacpp")
-        if mo is None or not hasattr(mo, "arreter"):
+        engine = engines.ENGINES.get("llamacpp")
+        if engine is None or not hasattr(engine, "arreter"):
             raise ValueError(_t("llama.cpp n'est pas disponible."))
-        mo.arreter()
+        engine.arreter()
         return {
             "ok": True,
             "message": _t(
@@ -793,8 +820,8 @@ def unload(ident):
         }
     if ident == "comfyui":
         try:
-            _json(address_comfy() + "/free", {"unload_models": True, "free_memory": True}, 10)
+            _request_json(address_comfy() + "/free", {"unload_models": True, "free_memory": True}, 10)
         except (urllib.error.URLError, OSError, ValueError) as e:
-            raise ValueError(_t("ComfyUI n'a pas libéré sa mémoire : {}").format(e))
+            raise ValueError(_t("ComfyUI n'a pas libéré sa mémoire : {}").format(e)) from e
         return {"ok": True, "message": _t("ComfyUI libère ses modèles : la mémoire vidéo sera libre dans un instant.")}
     raise ValueError(_t("On ne sait pas décharger cette ressource."))

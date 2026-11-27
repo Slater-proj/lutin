@@ -245,7 +245,7 @@ class Programmes(unittest.TestCase):
         self.assertEqual(sorted(rc.read_proc(str(proc))), [("bash", 100 * 1024), ("llama-server", 4096 * 1024)])
 
     def test_regroupement_et_marquage_des_outils_d_ia(self):
-        g = rc.group([("llama-server", 5000), ("python", 100), ("python", 200), ("firefox", 9000)], nombre=3)
+        g = rc.group([("llama-server", 5000), ("python", 100), ("python", 200), ("firefox", 9000)], count=3)
         self.assertEqual([x["nom"] for x in g], ["firefox", "llama-server", "python"])
         self.assertEqual([x["ia"] for x in g], [False, True, True])
         self.assertEqual(g[2]["nombre"], 2)

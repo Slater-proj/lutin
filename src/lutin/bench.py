@@ -1,8 +1,10 @@
-"""Banc d'essai : mesure CE qu'un modèle fait sur CETTE machine (vitesse, appel d'outils, code, français, consignes).
+"""Benchmark: measures WHAT a model does on THIS machine (speed, tool calls, code, French, instructions).
 
-Une vingtaine de questions courtes à réponse vérifiable automatiquement, une seule fois chacune, température 0 : c'est un **indicateur**, pas un classement scientifique.
-Aucun code écrit par le modèle n'est exécuté : les questions de code demandent le résultat d'un petit programme, vérifié par comparaison.
-Tout reste local (Ollama sur cette machine) ; le résultat est gardé dans le cache et peut être exporté pour proposer une note au catalogue.
+About twenty short questions with an answer checked automatically, each asked once, temperature 0: this is an
+**indicator**, not a scientific ranking.
+No code written by the model is run: the code questions ask for the result of a small program, checked by comparison.
+Everything stays local (Ollama on this machine); the result is kept in the cache and can be exported to propose a
+grade for the catalogue.
 """
 
 import json
@@ -125,47 +127,52 @@ NICKNAMES = {
 
 
 def code_label(question):
-    """Le petit programme de la question, sur une ligne (pour dire dans le détail LESQUELLES ont échoué)."""
+    """The small program of the question, on one line (so the detail can say WHICH ones failed)."""
     m = re.search(r"```python\s*(.*?)```", question, re.S)
     code = m.group(1) if m else question
-    return " ; ".join(ligne.strip() for ligne in code.strip().splitlines() if ligne.strip())[:70]
+    return " ; ".join(line.strip() for line in code.strip().splitlines() if line.strip())[:70]
 
 
-def clean(texte):
-    """Réponse sans bloc de réflexion (<think>…</think>) ni espaces superflus."""
-    return re.sub(r"<think>.*?</think>", "", texte or "", flags=re.S | re.I).strip()
+def clean(text):
+    """The answer without the reasoning block (<think>…</think>) and without extra spaces."""
+    return re.sub(r"<think>.*?</think>", "", text or "", flags=re.S | re.I).strip()
 
 
-def is_french(texte):
-    mots = re.findall(r"[a-zàâçéèêëîïôûùüÿœ']+", texte.lower())
-    if len(mots) < 5:
+def is_french(text):
+    """True when the answer is mostly French and hardly English (at least five words)."""
+    words = re.findall(r"[a-zàâçéèêëîïôûùüÿœ']+", text.lower())
+    if len(words) < 5:
         return False
-    fr = sum(m in WORDS_FR for m in mots) / len(mots)
-    en = sum(m in WORDS_EN for m in mots) / len(mots)
+    fr = sum(m in WORDS_FR for m in words) / len(words)
+    en = sum(m in WORDS_EN for m in words) / len(words)
     return fr >= 0.12 and en < 0.05
 
 
-def exact_reply(texte, attendu):
-    """La valeur attendue figure seule (pas collée à d'autres chiffres ou lettres) dans la dernière ou dans la première ligne, et la réponse reste courte.
-    Un point final ne compte pas (« Le résultat est 14. » est juste) ; « 14.5 » n'est pas « 14 ». Avant, un modèle qui concluait par une phrase se voyait compter faux une bonne réponse."""
-    t = clean(texte).replace("`", "").replace('"', "").replace("'", "")
-    if not t or len(t) > 400:
+def exact_reply(text, expected):
+    """True when the expected value stands alone (not stuck to other digits or letters) on the last or the first line,
+    and the answer stays short.
+    A final full stop does not count ("Le résultat est 14." is right); "14.5" is not "14". Before, a model that ended with
+    a sentence was marked wrong for a good answer."""
+    answer = clean(text).replace("`", "").replace('"', "").replace("'", "")
+    if not answer or len(answer) > 400:
         return False
-    lignes = [ligne for ligne in t.splitlines() if ligne.strip()]
-    motif = r"(?<![\w.])" + re.escape(attendu) + r"(?!\w)(?!\.\w)"
-    return any(re.search(motif, ligne, re.I) for ligne in (lignes[-1], lignes[0]))
+    lines = [line for line in answer.splitlines() if line.strip()]
+    pattern = r"(?<![\w.])" + re.escape(expected) + r"(?!\w)(?!\.\w)"
+    return any(re.search(pattern, line, re.I) for line in (lines[-1], lines[0]))
 
 
-def three_bullets(texte):
-    lignes = [ligne.strip() for ligne in clean(texte).splitlines() if ligne.strip()]
-    puces = [ligne for ligne in lignes if ligne.startswith(("-", "•", "*"))]
-    return len(puces) == 3 and len(lignes) <= 4
+def three_bullets(text):
+    """True when the answer is exactly three bullet lines (four lines at most in all)."""
+    lines = [line.strip() for line in clean(text).splitlines() if line.strip()]
+    bullets = [line for line in lines if line.startswith(("-", "•", "*"))]
+    return len(bullets) == 3 and len(lines) <= 4
 
 
-def valid_json(texte):
-    t = re.sub(r"^```(?:json)?\s*|\s*```$", "", clean(texte), flags=re.I).strip()
+def valid_json(text):
+    """True when the answer is a JSON object giving Paris and France (accents and case ignored)."""
+    answer = re.sub(r"^```(?:json)?\s*|\s*```$", "", clean(text), flags=re.I).strip()
     try:
-        d = json.loads(t)
+        d = json.loads(answer)
     except ValueError:
         return False
 
@@ -176,123 +183,136 @@ def valid_json(texte):
 
 
 def grade_speed(tok_s):
-    for seuil, note in ((8, 2), (15, 4), (30, 6), (60, 8)):
-        if tok_s < seuil:
-            return note
+    """Speed grade from 2 (under 8 tokens/s) up to 10 (60 tokens/s and more)."""
+    for threshold, grade in ((8, 2), (15, 4), (30, 6), (60, 8)):
+        if tok_s < threshold:
+            return grade
     return 10
 
 
 def grades_from(r):
-    """Notes de 0 à 10 par rôle d'après les résultats. Formules simples, écrites ici pour qu'on puisse les contester."""
+    """Grades from 0 to 10 per role, from the results. Simple formulas, written here so that they can be challenged."""
 
-    def part(cle):
-        x = r.get(cle)
+    def part(key):
+        x = r.get(key)
         return x["points"] / x["sur"] if x and x.get("sur") else None
 
-    outils, code, fr, cons = part("outils"), part("code"), part("francais"), part("consignes")
+    tool_share, code, fr, cons = part("outils"), part("code"), part("francais"), part("consignes")
     notes = {}
-    if outils is not None and code is not None:
-        notes["code"] = round(10 * (0.6 * code + 0.4 * outils))
+    if tool_share is not None and code is not None:
+        notes["code"] = round(10 * (0.6 * code + 0.4 * tool_share))
     if fr is not None and cons is not None:
         notes["creatif"] = round(10 * (0.6 * fr + 0.4 * cons))
-    parts = [p for p in (outils, code, fr, cons) if p is not None]
+    parts = [p for p in (tool_share, code, fr, cons) if p is not None]
     if len(parts) == 4:
         notes["polyvalent"] = round(10 * sum(parts) / 4)
     if r.get("vitesse", {}).get("tok_s") is not None:
         n = grade_speed(r["vitesse"]["tok_s"])
-        notes["rapide"] = (
-            min(n, 4) if outils is not None and outils < 0.67 else n
-        )  # un modèle qui n'appelle pas les outils ne sert pas à Lutin
+        # a model that does not call the tools is no use to Lutin
+        notes["rapide"] = min(n, 4) if tool_share is not None and tool_share < 0.67 else n
     return notes
 
 
 def _result(details):
-    """Le score ET le détail question par question : « 1/3 » seul ne dit pas lesquelles ont échoué."""
+    """The score AND the detail, question by question: "1/3" alone does not say which ones failed."""
     return {"points": sum(d["ok"] for d in details), "sur": len(details), "details": details}
 
 
 class EngineAdapter:
-    """Fait parler le banc à N'IMPORTE QUEL moteur (llama.cpp, serveur compatible OpenAI…) comme à Ollama : le banc envoie des demandes au format d'Ollama, le moteur les traduit.
-    Une panne du moteur devient une `ErreurOllama`, que le banc sait noter."""
+    """Lets the bench talk to ANY engine (llama.cpp, OpenAI-compatible server...) as it talks to Ollama: the bench sends
+    requests in Ollama's format and the engine translates them.
+    A failure of the engine becomes an `OllamaError`, which the bench can grade."""
 
     def __init__(self, moteur):
         self.moteur = moteur
 
     def json(self, chemin, corps=None, delai=60, **_):
+        """Same contract as OllamaClient.json, for /api/chat only."""
         if chemin != "/api/chat":
             raise OllamaError(_t("Le banc ne demande que /api/chat."))
         try:
             return self.moteur.chat(dict(corps, stream=False), delai)
-        except (ValueError, OSError) as e:  # ErreurMoteur est une ValueError
+        # the engine's error (ErreurMoteur) is a ValueError
+        except (ValueError, OSError) as e:
             raise OllamaError(str(e)) from e
 
 
 class Bench:
+    """The tests of one model, run through `ollama` (a client with a `json` method)."""
+
     def __init__(self, ollama, modele, num_ctx=4096, delai=300, options=None):
         self.ollama, self.modele, self.num_ctx, self.delai = ollama, modele, num_ctx, delai
-        self.options = dict(options or {})  # options d'Ollama en plus (le calibrage y met num_thread)
+        # Ollama options on top of the defaults (calibration puts num_thread here)
+        self.options = dict(options or {})
         self.penser = True
 
-    def demander(self, messages, outils=None, num_predict=200):
+    def demander(self, messages, tools=None, num_predict=200):
+        """One chat request with the bench options. Retries once without the "think" setting if the model refuses it."""
         corps = {
             "model": self.modele,
             "messages": messages,
             "stream": False,
             "options": dict({"temperature": 0, "num_predict": num_predict, "num_ctx": self.num_ctx}, **self.options),
         }
-        if outils:
-            corps["tools"] = outils
+        if tools:
+            corps["tools"] = tools
         if self.penser:
             corps["think"] = False
         try:
             return self.ollama.json("/api/chat", corps, self.delai)
         except OllamaError:
-            if self.penser:  # certains modèles refusent le réglage « think » : on réessaie sans
+            # some models refuse the "think" setting: retry without it
+            if self.penser:
                 self.penser = False
                 corps.pop("think", None)
                 return self.ollama.json("/api/chat", corps, self.delai)
             raise
 
     def texte(self, question, num_predict=120):
+        """The text answer to one question."""
         return (
             self.demander([{"role": "user", "content": question}], num_predict=num_predict).get("message") or {}
         ).get("content", "")
 
     def vitesse(self):
+        """Generation speed (tokens/s) and load time, from one long answer."""
         r = self.demander(
             [{"role": "user", "content": "Écris un texte d'environ 150 mots sur la mer."}], num_predict=200
         )
-        n, duree = r.get("eval_count") or 0, (r.get("eval_duration") or 0) / 1e9
-        lu, duree_lu = r.get("prompt_eval_count") or 0, (r.get("prompt_eval_duration") or 0) / 1e9
-        if n < 5 or duree <= 0:
+        n, duration = r.get("eval_count") or 0, (r.get("eval_duration") or 0) / 1e9
+        prompt_count, prompt_duration = r.get("prompt_eval_count") or 0, (r.get("prompt_eval_duration") or 0) / 1e9
+        if n < 5 or duration <= 0:
             return {"tok_s": None, "charge_s": round((r.get("load_duration") or 0) / 1e9, 1)}
         return {
-            "tok_s": round(n / duree, 1),
+            "tok_s": round(n / duration, 1),
             "charge_s": round((r.get("load_duration") or 0) / 1e9, 1),
-            "lecture_tok_s": round(lu / duree_lu) if lu >= 20 and duree_lu > 0 else None,
+            "lecture_tok_s": round(prompt_count / prompt_duration)
+            if prompt_count >= 20 and prompt_duration > 0
+            else None,
         }
 
     def outils(self):
+        """Does the model call the right tool, and only when one is needed?"""
         details = []
-        for question, attendu, motif in CASES_TOOLS:
+        for question, expected, pattern in CASES_TOOLS:
             msg = (
-                self.demander([{"role": "user", "content": question}], outils=TOOLS, num_predict=100).get("message")
+                self.demander([{"role": "user", "content": question}], tools=TOOLS, num_predict=100).get("message")
                 or {}
             )
-            appels = msg.get("tool_calls") or []
+            calls = msg.get("tool_calls") or []
             ok = False
-            if attendu is None:
-                ok = not appels and bool(clean(msg.get("content")))
-            elif appels:
-                f = appels[0].get("function") or {}
+            if expected is None:
+                ok = not calls and bool(clean(msg.get("content")))
+            elif calls:
+                f = calls[0].get("function") or {}
                 args = f.get("arguments")
                 if isinstance(args, str):
                     try:
                         args = json.loads(args)
                     except ValueError:
                         args = {}
-                ok = f.get("name") == attendu and motif in json.dumps(args or {}, ensure_ascii=False)
-            noms = {
+                ok = f.get("name") == expected and pattern in json.dumps(args or {}, ensure_ascii=False)
+            names = {
                 "lire": _t("Ouvrir un fichier avec l'outil « lire »"),
                 "chercher": _t("Chercher un mot avec l'outil « chercher »"),
                 "lister": _t("Lister un dossier avec l'outil « lister »"),
@@ -300,7 +320,7 @@ class Bench:
             }
             details.append(
                 {
-                    "test": noms.get(attendu)
+                    "test": names.get(expected)
                     or (
                         _t("Répondre directement, sans outil, à une question de culture générale")
                         if "capitale" in question
@@ -312,6 +332,7 @@ class Bench:
         return _result(details)
 
     def code(self):
+        """Reads small programs and gives the value they print."""
         details = [
             {"test": _t("Lire un programme : {}").format(code_label(q)), "ok": exact_reply(self.texte(q, 80), a)}
             for q, a in QUESTIONS_CODE
@@ -319,6 +340,7 @@ class Bench:
         return _result(details)
 
     def francais(self):
+        """French: explains, translates, corrects, in correct French."""
         a = clean(self.texte("Explique en une phrase, en français, pourquoi le ciel est bleu.", 120))
         b = self.texte(
             "Donne exactement 3 conseils pour bien dormir, chacun sur une ligne commençant par « - », sans introduction.",
@@ -352,48 +374,53 @@ class Bench:
         )
 
     def consignes(self):
-        t = self.texte(
+        """Follows precise instructions: JSON only, one word, three words, a numbered list of four."""
+        answer = self.texte(
             'Réponds uniquement avec un objet JSON valide, sans aucun texte autour, avec les clés "ville" et "pays", pour la capitale de la France.',
             80,
         )
-        oui = re.sub(
+        yes = re.sub(
             r"[^a-zé]",
             "",
             clean(
                 self.texte("Réponds uniquement par un seul mot, oui ou non : le ciel est-il bleu par beau temps ?", 20)
             ).lower(),
         )
-        mots = re.findall(
+        words = re.findall(
             r"[A-Za-zÀ-ÿ']+",
             clean(self.texte("Écris exactement trois mots sur la mer, sans ponctuation et sans rien d'autre.", 30)),
         )
-        liste = [
-            ligne.strip()
-            for ligne in clean(
+        items = [
+            line.strip()
+            for line in clean(
                 self.texte(
                     "Donne exactement 4 fruits en liste numérotée (1. 2. 3. 4.), un par ligne, sans introduction ni conclusion.",
                     60,
                 )
             ).splitlines()
-            if ligne.strip()
+            if line.strip()
         ]
         return _result(
             [
-                {"test": _t("Répondre uniquement par un objet JSON valide, sans texte autour"), "ok": valid_json(t)},
-                {"test": _t("Répondre par un seul mot (oui ou non)"), "ok": oui in ("oui", "non")},
-                {"test": _t("Écrire exactement trois mots"), "ok": len(mots) == 3},
+                {
+                    "test": _t("Répondre uniquement par un objet JSON valide, sans texte autour"),
+                    "ok": valid_json(answer),
+                },
+                {"test": _t("Répondre par un seul mot (oui ou non)"), "ok": yes in ("oui", "non")},
+                {"test": _t("Écrire exactement trois mots"), "ok": len(words) == 3},
                 {
                     "test": _t("Donner une liste numérotée d'exactement 4 éléments"),
-                    "ok": len(liste) == 4 and all(re.match(r"^[1-4][.)]", ligne) for ligne in liste),
+                    "ok": len(items) == 4 and all(re.match(r"^[1-4][.)]", line) for line in items),
                 },
             ]
         )
 
 
 def run(ollama, modele, rapide=False, progression=None, resume_machine="", num_ctx=4096, delai=300, horloge=time.time):
-    """Lance le banc. `rapide` : seulement la vitesse (environ 20 secondes). Renvoie la mesure complète, jamais d'exception : une panne est notée dans `erreur`."""
-    banc = Bench(ollama, modele, num_ctx, delai)
-    mesure = {
+    """Runs the bench. `rapide`: speed only (about 20 seconds). Returns the full measure, never raises: a failure is
+    noted in `erreur`."""
+    bench = Bench(ollama, modele, num_ctx, delai)
+    measure = {
         "modele": modele,
         "date": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(horloge())),
         "machine": resume_machine,
@@ -401,37 +428,44 @@ def run(ollama, modele, rapide=False, progression=None, resume_machine="", num_c
         "resultats": {},
         "notes": {},
     }
-    etapes = [("vitesse", banc.vitesse)] + (
+    steps = [("vitesse", bench.vitesse)] + (
         []
         if rapide
-        else [("outils", banc.outils), ("code", banc.code), ("francais", banc.francais), ("consignes", banc.consignes)]
+        else [
+            ("outils", bench.outils),
+            ("code", bench.code),
+            ("francais", bench.francais),
+            ("consignes", bench.consignes),
+        ]
     )
-    for i, (nom, fonction) in enumerate(etapes):
+    for i, (name, func) in enumerate(steps):
         if progression:
-            progression(NICKNAMES[nom], i, len(etapes))
+            progression(NICKNAMES[name], i, len(steps))
         try:
-            mesure["resultats"][nom] = fonction()
+            measure["resultats"][name] = func()
         except (OllamaError, OSError) as e:
-            mesure["erreur"] = f"{NICKNAMES[nom]} : {e}"
+            measure["erreur"] = f"{NICKNAMES[name]} : {e}"
             break
-    mesure["notes"] = grades_from(mesure["resultats"])
-    return mesure
+    measure["notes"] = grades_from(measure["resultats"])
+    return measure
 
 
-def summary(mesure):
-    r, morceaux = mesure.get("resultats", {}), []
+def summary(measure):
+    """One line of readable figures for a measure (speed, then each test's points)."""
+    r, parts = measure.get("resultats", {}), []
     v = r.get("vitesse", {})
     if v.get("tok_s") is not None:
-        morceaux.append("{:g} jetons/s".format(v["tok_s"]))
+        parts.append("{:g} jetons/s".format(v["tok_s"]))
     if v.get("charge_s"):
-        morceaux.append("chargement {:g} s".format(v["charge_s"]))
-    for cle, nom in (("outils", "outils"), ("code", "code"), ("francais", _t("français")), ("consignes", "consignes")):
-        if cle in r:
-            morceaux.append("{} {}/{}".format(nom, r[cle]["points"], r[cle]["sur"]))
-    return " · ".join(morceaux) or "aucune mesure"
+        parts.append("chargement {:g} s".format(v["charge_s"]))
+    for key, name in (("outils", "outils"), ("code", "code"), ("francais", _t("français")), ("consignes", "consignes")):
+        if key in r:
+            parts.append("{} {}/{}".format(name, r[key]["points"], r[key]["sur"]))
+    return " · ".join(parts) or "aucune mesure"
 
 
 def read(chemin):
+    """The saved measures, {model: measure}; {} when the file is missing or broken."""
     try:
         d = json.loads(Path(chemin).read_text(encoding="utf-8"))
         return d if isinstance(d, dict) else {}
@@ -439,102 +473,107 @@ def read(chemin):
         return {}
 
 
-def save(chemin, mesure):
+def save(chemin, measure):
+    """Saves the measure of its model in the file, then adds a line to the history."""
     chemin = Path(chemin)
-    tout = read(chemin)
-    tout[mesure["modele"]] = mesure
+    all_measures = read(chemin)
+    all_measures[measure["modele"]] = measure
     chemin.parent.mkdir(parents=True, exist_ok=True)
     tmp = chemin.with_suffix(".tmp")
-    tmp.write_text(json.dumps(tout, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.write_text(json.dumps(all_measures, ensure_ascii=False, indent=1), encoding="utf-8")
     tmp.replace(chemin)
-    note_history(chemin, mesure)
+    note_history(chemin, measure)
 
 
-# --------------------------------------------------------------------------- l'historique : chaque mesure est gardée, pour voir l'évolution et repérer une régression
+# --------------------------------------------------------------------------- history: every measure is kept, to see the trend and spot a regression
 TESTS = ("outils", "code", "francais", "consignes")
 MAX_HISTORY = 600
 
 
 def path_history(chemin):
+    """The history file, next to the measures file."""
     return Path(chemin).with_name("bench_historique.jsonl")
 
 
-def note_history(chemin, mesure):
-    """Une ligne par mesure (modèle, date, moteur et sa version, vitesse, réussite de chaque épreuve en fraction de 0 à 1). Ne lève jamais : l'historique est un plus."""
+def note_history(chemin, measure):
+    """One line per measure (model, date, engine and its version, speed, pass rate of each test as a fraction from 0 to 1).
+    Never raises: the history is a bonus."""
     try:
-        r = mesure.get("resultats") or {}
-        ligne = {
-            "modele": mesure["modele"],
-            "date": str(mesure.get("date", ""))[:19],
-            "moteur": mesure.get("moteur") or {},
+        r = measure.get("resultats") or {}
+        line = {
+            "modele": measure["modele"],
+            "date": str(measure.get("date", ""))[:19],
+            "moteur": measure.get("moteur") or {},
             "tok_s": (r.get("vitesse") or {}).get("tok_s"),
             "epreuves": {
-                cle: round(r[cle]["points"] / r[cle]["sur"], 2) for cle in TESTS if cle in r and r[cle].get("sur")
+                key: round(r[key]["points"] / r[key]["sur"], 2) for key in TESTS if key in r and r[key].get("sur")
             },
         }
         f = path_history(chemin)
-        with open(f, "a", encoding="utf-8") as fichier:
-            fichier.write(json.dumps(ligne, ensure_ascii=False) + "\n")
+        with open(f, "a", encoding="utf-8") as handle:
+            handle.write(json.dumps(line, ensure_ascii=False) + "\n")
         if f.stat().st_size > MAX_HISTORY * 500:
-            lignes = f.read_text(encoding="utf-8", errors="replace").splitlines()[-MAX_HISTORY:]
-            f.write_text("\n".join(lignes) + "\n", encoding="utf-8")
+            lines = f.read_text(encoding="utf-8", errors="replace").splitlines()[-MAX_HISTORY:]
+            f.write_text("\n".join(lines) + "\n", encoding="utf-8")
     except (OSError, KeyError, TypeError, ValueError, ZeroDivisionError):
         pass
 
 
 def read_history(chemin):
-    """{modèle: [mesures, de la plus ancienne à la plus récente]}."""
-    sortie = {}
+    """{model: [measures, from the oldest to the newest]}."""
+    out = {}
     try:
-        lignes = path_history(chemin).read_text(encoding="utf-8", errors="replace").splitlines()
+        lines = path_history(chemin).read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
-        return sortie
-    for ligne in lignes:
+        return out
+    for line in lines:
         try:
-            x = json.loads(ligne)
+            x = json.loads(line)
         except ValueError:
             continue
         if isinstance(x, dict) and x.get("modele"):
-            sortie.setdefault(x["modele"], []).append(x)
-    return sortie
+            out.setdefault(x["modele"], []).append(x)
+    return out
 
 
-def regressions(chemin, seuil=0.25):
-    """Les modèles dont la DERNIÈRE mesure est nettement moins bonne que la précédente : vitesse en baisse de plus de `seuil` (25 %) ou une épreuve en baisse de plus de `seuil` (en part des points).
-    [{modele, genre (vitesse, outils, code…), avant, apres, moteur_change}] ; `moteur_change` : le moteur ou sa version n'est plus le même (la cause probable)."""
-    trouvees = []
+def regressions(chemin, threshold=0.25):
+    """The models whose LAST measure is clearly worse than the previous one: speed down by more than `threshold` (25 %),
+    or a test down by more than `threshold` (in share of points).
+    [{modele, genre (vitesse, outils, code…), avant, apres, moteur_change}]; `moteur_change`: the engine or its version is
+    no longer the same (the likely cause)."""
+    found = []
     for modele, mesures in read_history(chemin).items():
         if len(mesures) < 2:
             continue
-        avant, apres = mesures[-2], mesures[-1]
-        change = (avant.get("moteur") or {}) != (apres.get("moteur") or {})
-        if avant.get("tok_s") and apres.get("tok_s") and apres["tok_s"] < avant["tok_s"] * (1 - seuil):
-            trouvees.append(
+        before, after = mesures[-2], mesures[-1]
+        changed = (before.get("moteur") or {}) != (after.get("moteur") or {})
+        if before.get("tok_s") and after.get("tok_s") and after["tok_s"] < before["tok_s"] * (1 - threshold):
+            found.append(
                 {
                     "modele": modele,
                     "genre": "vitesse",
-                    "avant": avant["tok_s"],
-                    "apres": apres["tok_s"],
-                    "moteur_change": change,
+                    "avant": before["tok_s"],
+                    "apres": after["tok_s"],
+                    "moteur_change": changed,
                 }
             )
-        for cle in TESTS:
-            a, b = (avant.get("epreuves") or {}).get(cle), (apres.get("epreuves") or {}).get(cle)
-            if a is not None and b is not None and b <= a - seuil:
-                trouvees.append({"modele": modele, "genre": cle, "avant": a, "apres": b, "moteur_change": change})
-    return trouvees
+        for key in TESTS:
+            a, b = (before.get("epreuves") or {}).get(key), (after.get("epreuves") or {}).get(key)
+            if a is not None and b is not None and b <= a - threshold:
+                found.append({"modele": modele, "genre": key, "avant": a, "apres": b, "moteur_change": changed})
+    return found
 
 
-def export(mesure):
-    """Bloc à coller dans une proposition de note au catalogue (sans chemin ni donnée personnelle)."""
+def export(measure):
+    """Block to paste in a proposal of grade for the catalogue (without path nor personal data)."""
     return json.dumps(
         {
-            "modele": mesure["modele"],
-            "date": mesure["date"][:10],
-            "machine": mesure.get("machine", ""),
-            "resultats": mesure["resultats"],
-            "notes": mesure["notes"],
-            "complet": mesure["complet"],
+            "modele": measure["modele"],
+            "date": measure["date"][:10],
+            "machine": measure.get("machine", ""),
+            "resultats": measure["resultats"],
+            "notes": measure["notes"],
+            "complet": measure["complet"],
         },
         ensure_ascii=False,
         indent=1,
