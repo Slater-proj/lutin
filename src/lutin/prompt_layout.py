@@ -36,7 +36,6 @@ RESULT_MIN = 600
 TAIL = "tail"
 # Private key of a message: part of the block of the turn, never removed to make room.
 KEPT = "kept"
-PRIVATE = (TAIL, KEPT)
 
 
 def recall_budget(num_ctx):
