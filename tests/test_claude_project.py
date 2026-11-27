@@ -1,4 +1,4 @@
-"""Un projet Claude (CLAUDE.md, .claude/) comme contexte : détection, imports, copie, consignes du modèle, rappel, API et ligne de commande."""
+"""A Claude project (CLAUDE.md, .claude/) as context: detection, imports, copy, model instructions, reminder, API and command line."""
 
 import contextlib
 import io
@@ -12,7 +12,7 @@ from unittest import mock
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-claude-"))
-for cle, valeur in {
+for key, value in {
     "LUTIN_RACINE": str(_TEMP / "projet"),
     "LUTIN_DONNEES": str(_TEMP / "donnees"),
     "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
@@ -20,7 +20,7 @@ for cle, valeur in {
     "LUTIN_SANS_GARDE": "1",
     "OLLAMA_URL": "http://127.0.0.1:9",
 }.items():
-    os.environ.setdefault(cle, valeur)
+    os.environ.setdefault(key, value)
 os.environ["LUTIN_CONFIG"] = str(_TEMP / "config" / "config.json")
 for d in ("projet", "donnees", "memoire", "config"):
     (_TEMP / d).mkdir(exist_ok=True)
@@ -39,47 +39,47 @@ from lutin import cli, config, claude_project  # noqa: E402
 from lutin import core as A  # noqa: E402
 
 
-def fabriquer(racine):
-    """Un dépôt « homelab » : CLAUDE.md avec un import, un skill, des commandes (dont une dans un sous-dossier), un agent, une règle, un dossier lourd et un .git."""
-    racine = Path(racine)
-    (racine / ".claude" / "skills" / "deploy").mkdir(parents=True)
-    (racine / ".claude" / "commands" / "infra").mkdir(parents=True)
-    (racine / ".claude" / "agents").mkdir(parents=True)
-    (racine / ".claude" / "rules").mkdir(parents=True)
-    (racine / "docs").mkdir()
-    (racine / "node_modules" / "x").mkdir(parents=True)
-    (racine / ".git").mkdir()
-    (racine / ".git" / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
-    (racine / "CLAUDE.md").write_text(
+def make_repo(root):
+    """A « homelab » repo: CLAUDE.md with an import, a skill, commands (one in a subfolder), an agent, a rule, a heavy folder and a .git."""
+    root = Path(root)
+    (root / ".claude" / "skills" / "deploy").mkdir(parents=True)
+    (root / ".claude" / "commands" / "infra").mkdir(parents=True)
+    (root / ".claude" / "agents").mkdir(parents=True)
+    (root / ".claude" / "rules").mkdir(parents=True)
+    (root / "docs").mkdir()
+    (root / "node_modules" / "x").mkdir(parents=True)
+    (root / ".git").mkdir()
+    (root / ".git" / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
+    (root / "CLAUDE.md").write_text(
         "# Homelab\nTout tourne sous Proxmox.\n@docs/reseau.md\n@../secret.md\n", encoding="utf-8"
     )
-    (racine / "docs" / "reseau.md").write_text("Le LAN est en 192.168.1.0/24.", encoding="utf-8")
+    (root / "docs" / "reseau.md").write_text("Le LAN est en 192.168.1.0/24.", encoding="utf-8")
     (_TEMP / "secret.md").write_text("MOT DE PASSE", encoding="utf-8")
-    (racine / ".claude" / "skills" / "deploy" / "SKILL.md").write_text(
+    (root / ".claude" / "skills" / "deploy" / "SKILL.md").write_text(
         "---\nname: deploiement\ndescription: >\n  Déployer un service\n  sur le cluster\n---\nÉtapes...\n",
         encoding="utf-8",
     )
-    (racine / ".claude" / "commands" / "sauvegarde.md").write_text(
+    (root / ".claude" / "commands" / "sauvegarde.md").write_text(
         "---\ndescription: Lancer la sauvegarde\n---\nFais la sauvegarde de $ARGUMENTS", encoding="utf-8"
     )
-    (racine / ".claude" / "commands" / "infra" / "dns.md").write_text("# Mettre à jour le DNS\n", encoding="utf-8")
-    (racine / ".claude" / "agents" / "revue.md").write_text(
+    (root / ".claude" / "commands" / "infra" / "dns.md").write_text("# Mettre à jour le DNS\n", encoding="utf-8")
+    (root / ".claude" / "agents" / "revue.md").write_text(
         "---\nname: revue\ndescription: Relit les changements\n---\n", encoding="utf-8"
     )
-    (racine / ".claude" / "rules" / "style.md").write_text("Pas de tabulations.", encoding="utf-8")
-    (racine / "node_modules" / "x" / "gros.js").write_text("x" * 1000, encoding="utf-8")
-    return racine
+    (root / ".claude" / "rules" / "style.md").write_text("Pas de tabulations.", encoding="utf-8")
+    (root / "node_modules" / "x" / "gros.js").write_text("x" * 1000, encoding="utf-8")
+    return root
 
 
 class Detection(unittest.TestCase):
     def setUp(self):
         self.t = tempfile.TemporaryDirectory()
-        self.depot = fabriquer(Path(self.t.name) / "homelab")
+        self.depot = make_repo(Path(self.t.name) / "homelab")
 
     def tearDown(self):
         self.t.cleanup()
 
-    def test_en_tete_markdown(self):
+    def test_markdown_front_matter(self):
         self.assertEqual(
             claude_project.frontmatter('---\nname: a\ndescription: "Un texte"\n---\ncorps'),
             {"name": "a", "description": "Un texte"},
@@ -90,7 +90,7 @@ class Detection(unittest.TestCase):
         self.assertEqual(claude_project.frontmatter("pas d'en-tête"), {})
         self.assertEqual(claude_project.frontmatter("---\nnon refermé"), {"non refermé": ""} if False else {})
 
-    def test_detecte_tout_ce_qui_est_utile(self):
+    def test_detects_everything_useful(self):
         d = claude_project.detect(self.depot)
         self.assertEqual(d["contexte"], ["CLAUDE.md"])
         self.assertEqual(
@@ -105,21 +105,21 @@ class Detection(unittest.TestCase):
         self.assertEqual(d["regles"], [".claude/rules/style.md"])
         self.assertEqual(claude_project.summary(d), "CLAUDE.md, 1 skill(s), 2 commande(s), 1 agent(s), 1 règle(s)")
 
-    def test_un_dossier_ordinaire_n_est_pas_un_projet_claude(self):
-        vide = Path(self.t.name) / "vide"
-        vide.mkdir()
-        self.assertTrue(claude_project.is_empty(claude_project.detect(vide)))
+    def test_ordinary_folder_is_not_a_claude_project(self):
+        empty = Path(self.t.name) / "vide"
+        empty.mkdir()
+        self.assertTrue(claude_project.is_empty(claude_project.detect(empty)))
         self.assertTrue(claude_project.is_empty(claude_project.detect(Path(self.t.name) / "absent")))
-        self.assertEqual(claude_project.prompt_block(vide), "")
+        self.assertEqual(claude_project.prompt_block(empty), "")
 
-    def test_les_imports_restent_dans_le_projet(self):
-        texte = claude_project.context_text(self.depot)
-        self.assertIn("Tout tourne sous Proxmox.", texte)
-        self.assertIn("[docs/reseau.md]\nLe LAN est en 192.168.1.0/24.", texte)
-        self.assertNotIn("MOT DE PASSE", texte, "un import qui sort du projet est ignoré")
+    def test_imports_stay_in_project(self):
+        text = claude_project.context_text(self.depot)
+        self.assertIn("Tout tourne sous Proxmox.", text)
+        self.assertIn("[docs/reseau.md]\nLe LAN est en 192.168.1.0/24.", text)
+        self.assertNotIn("MOT DE PASSE", text, "un import qui sort du projet est ignoré")
         self.assertLessEqual(len(claude_project.context_text(self.depot, 40)), 40)
 
-    def test_le_morceau_de_consignes_dans_les_deux_langues(self):
+    def test_instruction_block_in_both_languages(self):
         fr = claude_project.prompt_block(self.depot)
         self.assertIn("# PROJET CLAUDE", fr)
         self.assertIn(".claude/skills/deploy/SKILL.md (deploiement) : Déployer un service sur le cluster", fr)
@@ -131,10 +131,10 @@ class Detection(unittest.TestCase):
         self.assertNotIn("PROJET CLAUDE", en)
 
 
-class Commandes(unittest.TestCase):
+class Commands(unittest.TestCase):
     def setUp(self):
         self.t = tempfile.TemporaryDirectory()
-        self.depot = fabriquer(Path(self.t.name) / "homelab")
+        self.depot = make_repo(Path(self.t.name) / "homelab")
         c = self.depot / ".claude" / "commands"
         (c / "dire.md").write_text(
             "---\ndescription: Dire bonjour\n---\nDis bonjour à $1 puis à $2. Tout : $ARGUMENTS. Troisième : [$3]\n",
@@ -145,7 +145,7 @@ class Commandes(unittest.TestCase):
     def tearDown(self):
         self.t.cleanup()
 
-    def test_les_arguments_remplacent_arguments_et_les_numeros(self):
+    def test_arguments_replace_ARGUMENTS_and_numbers(self):
         self.assertEqual(
             claude_project.command(self.depot, "dire", "Alice Bob"),
             "Dis bonjour à Alice puis à Bob. Tout : Alice Bob. Troisième : []",
@@ -157,39 +157,39 @@ class Commandes(unittest.TestCase):
             "l'en-tête n'est jamais envoyé",
         )
 
-    def test_commande_dans_un_sous_dossier_et_inconnue(self):
+    def test_command_in_subfolder_and_unknown(self):
         self.assertEqual(claude_project.command(self.depot, "infra:dns"), "# Mettre à jour le DNS")
-        for mauvais in ("inconnue", "../../CLAUDE", "", "infra/dns"):
+        for bad in ("inconnue", "../../CLAUDE", "", "infra/dns"):
             with self.assertRaisesRegex(ValueError, "inconnue"):
-                claude_project.command(self.depot, mauvais)
+                claude_project.command(self.depot, bad)
 
-    def test_les_lignes_de_commande_ne_sont_pas_executees_et_on_le_dit(self):
-        texte = claude_project.command(self.depot, "etat")
-        self.assertIn("!git status", texte)
-        self.assertIn("ne sont pas exécutées toutes seules", texte)
+    def test_command_lines_are_not_run_and_it_says_so(self):
+        text = claude_project.command(self.depot, "etat")
+        self.assertIn("!git status", text)
+        self.assertIn("ne sont pas exécutées toutes seules", text)
         with mock.patch.dict(os.environ, {"LUTIN_LANGUE": "en"}):
             self.assertIn("are not run on their own", claude_project.command(self.depot, "etat"))
         self.assertNotIn("ne sont pas exécutées", claude_project.command(self.depot, "dire", "a b"))
 
 
-class Copie(unittest.TestCase):
+class Copy(unittest.TestCase):
     def setUp(self):
         self.t = tempfile.TemporaryDirectory()
-        self.depot = fabriquer(Path(self.t.name) / "homelab")
+        self.depot = make_repo(Path(self.t.name) / "homelab")
 
     def tearDown(self):
         self.t.cleanup()
 
-    def test_la_copie_garde_l_historique_et_saute_les_dossiers_lourds(self):
-        vers = Path(self.t.name) / "copie"
-        claude_project.copy(self.depot, vers)
-        self.assertTrue((vers / "CLAUDE.md").is_file())
-        self.assertTrue((vers / ".claude" / "skills" / "deploy" / "SKILL.md").is_file())
-        self.assertTrue((vers / ".git" / "HEAD").is_file())
-        self.assertFalse((vers / "node_modules").exists())
+    def test_copy_keeps_history_and_skips_heavy_folders(self):
+        dest = Path(self.t.name) / "copie"
+        claude_project.copy(self.depot, dest)
+        self.assertTrue((dest / "CLAUDE.md").is_file())
+        self.assertTrue((dest / ".claude" / "skills" / "deploy" / "SKILL.md").is_file())
+        self.assertTrue((dest / ".git" / "HEAD").is_file())
+        self.assertFalse((dest / "node_modules").exists())
         self.assertTrue((self.depot / "node_modules" / "x" / "gros.js").is_file(), "l'original n'est pas touché")
 
-    def test_refus_clairs(self):
+    def test_clear_refusals(self):
         base = Path(self.t.name)
         (base / "plein").mkdir()
         (base / "plein" / "a.txt").write_text("a", encoding="utf-8")
@@ -209,121 +209,123 @@ class Copie(unittest.TestCase):
         self.assertFalse((base / "gros").exists())
 
 
-class DansLeMoteur(unittest.TestCase):
+class InEngine(unittest.TestCase):
     def setUp(self):
         self.t = tempfile.TemporaryDirectory()
-        self.depot = fabriquer(Path(self.t.name) / "homelab")
-        self.avant = A.ROOT
+        self.depot = make_repo(Path(self.t.name) / "homelab")
+        self.before = A.ROOT
         A.set_root(str(self.depot))
 
     def tearDown(self):
-        A.set_root(str(self.avant))
+        A.set_root(str(self.before))
         self.t.cleanup()
 
-    def test_les_consignes_du_modele_contiennent_le_projet(self):
-        consignes = A.system_instructions(A.settings())
-        self.assertIn("# PROJET CLAUDE", consignes)
-        self.assertIn("Tout tourne sous Proxmox.", consignes)
-        self.assertIn("Déployer un service sur le cluster", consignes)
+    def test_model_instructions_contain_project(self):
+        instructions = A.system_instructions(A.settings())
+        self.assertIn("# PROJET CLAUDE", instructions)
+        self.assertIn("Tout tourne sous Proxmox.", instructions)
+        self.assertIn("Déployer un service sur le cluster", instructions)
 
-    def test_le_rappel_cherche_dans_claude_md_et_dans_le_dossier_claude(self):
-        base = self.depot.resolve()  # Windows : le dossier temporaire peut s'écrire en nom court (RUNNER~1) ou long
-        noms = {p.resolve().relative_to(base).as_posix() for p in A.recall_sources() if base in p.resolve().parents}
+    def test_recall_searches_claude_md_and_claude_folder(self):
+        base = (
+            self.depot.resolve()
+        )  # Windows: the temporary folder can be written with a short (RUNNER~1) or a long name
+        names = {p.resolve().relative_to(base).as_posix() for p in A.recall_sources() if base in p.resolve().parents}
         self.assertTrue(
             {"CLAUDE.md", ".claude/skills/deploy/SKILL.md", ".claude/commands/sauvegarde.md", ".claude/rules/style.md"}
-            <= noms,
-            noms,
+            <= names,
+            names,
         )
 
-    def test_le_modele_peut_lire_un_skill_du_projet(self):
+    def test_model_can_read_project_skill(self):
         self.assertIn("Étapes...", A.read_tool(".claude/skills/deploy/SKILL.md"))
 
-    def test_import_sur_place_puis_copie_par_l_api(self):
-        autre = fabriquer(Path(self.t.name) / "autre")
-        r = A.import_claude_project(str(autre), "ici")
-        self.assertEqual((r["mode"], r["actif"], Path(r["chemin"]).resolve()), ("ici", True, autre.resolve()))
-        self.assertEqual(Path(A.ROOT).resolve(), autre.resolve())
+    def test_import_in_place_then_copy_by_api(self):
+        other = make_repo(Path(self.t.name) / "autre")
+        r = A.import_claude_project(str(other), "ici")
+        self.assertEqual((r["mode"], r["actif"], Path(r["chemin"]).resolve()), ("ici", True, other.resolve()))
+        self.assertEqual(Path(A.ROOT).resolve(), other.resolve())
         self.assertIn("1 skill(s)", r["resume"])
-        copie = Path(self.t.name) / "ma-copie"
-        r = A.import_claude_project(str(self.depot), "copie", str(copie), "Copie du homelab")
-        self.assertEqual(Path(r["chemin"]).resolve(), copie.resolve())
-        self.assertTrue((copie / "CLAUDE.md").is_file())
+        copied = Path(self.t.name) / "ma-copie"
+        r = A.import_claude_project(str(self.depot), "copie", str(copied), "Copie du homelab")
+        self.assertEqual(Path(r["chemin"]).resolve(), copied.resolve())
+        self.assertTrue((copied / "CLAUDE.md").is_file())
         self.assertIn("Copie du homelab", [t["nom"] for t in r["travaux"]["liste"]])
-        self.assertEqual(Path(A.ROOT).resolve(), copie.resolve(), "le dossier copié devient le dossier actif")
+        self.assertEqual(Path(A.ROOT).resolve(), copied.resolve(), "le dossier copié devient le dossier actif")
 
-    def test_refus_de_l_api(self):
+    def test_api_refusals(self):
         with self.assertRaisesRegex(ValueError, "n'existe pas"):
             A.import_claude_project(str(Path(self.t.name) / "absent"), "ici")
-        ordinaire = Path(self.t.name) / "ordinaire"
-        ordinaire.mkdir()
+        ordinary = Path(self.t.name) / "ordinaire"
+        ordinary.mkdir()
         with self.assertRaisesRegex(ValueError, "pas un projet Claude"):
-            A.import_claude_project(str(ordinaire), "ici")
+            A.import_claude_project(str(ordinary), "ici")
         with self.assertRaisesRegex(ValueError, "Mode inconnu"):
             A.import_claude_project(str(self.depot), "fusion")
 
 
-class LigneDeCommande(unittest.TestCase):
+class CommandLine(unittest.TestCase):
     def setUp(self):
         self.t = tempfile.TemporaryDirectory()
         self.env = mock.patch.dict(os.environ, {"LUTIN_HOME": str(Path(self.t.name) / "home"), "LUTIN_LANGUE": "fr"})
         self.env.start()
         os.environ.pop("LUTIN_CONFIG", None)
-        self.depot = fabriquer(Path(self.t.name) / "homelab")
+        self.depot = make_repo(Path(self.t.name) / "homelab")
 
     def tearDown(self):
         self.env.stop()
         self.t.cleanup()
 
-    def lancer(self, *argv, reponse=None):
-        sortie = io.StringIO()
-        with contextlib.redirect_stdout(sortie), contextlib.redirect_stderr(sortie):
-            if reponse is None:
+    def run_cli(self, *argv, reply=None):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
+            if reply is None:
                 code = cli.main(list(argv))
             else:
                 args = cli.parser().parse_args(list(argv))
-                code = cli.command_import(args, read_input=lambda invite: reponse)
-        return code, sortie.getvalue()
+                code = cli.command_import(args, read_input=lambda prompt: reply)
+        return code, output.getvalue()
 
-    def travaux(self):
+    def works(self):
         return config.load(config.folders())["emplacements"]["travaux"]
 
-    def test_copie_demandee(self):
-        vers = Path(self.t.name) / "copie"
-        code, sortie = self.lancer("importer", str(self.depot), "--copie", "--vers", str(vers))
-        self.assertEqual(code, 0, sortie)
-        self.assertIn("Trouvé dans", sortie)
-        self.assertIn("1 skill(s)", sortie)
-        self.assertTrue((vers / "CLAUDE.md").is_file())
-        self.assertEqual([Path(t["chemin"]).resolve() for t in self.travaux()], [vers.resolve()])
+    def test_copy_requested(self):
+        dest = Path(self.t.name) / "copie"
+        code, output = self.run_cli("importer", str(self.depot), "--copie", "--vers", str(dest))
+        self.assertEqual(code, 0, output)
+        self.assertIn("Trouvé dans", output)
+        self.assertIn("1 skill(s)", output)
+        self.assertTrue((dest / "CLAUDE.md").is_file())
+        self.assertEqual([Path(t["chemin"]).resolve() for t in self.works()], [dest.resolve()])
 
-    def test_sur_place_demande(self):
-        code, sortie = self.lancer("importer", str(self.depot), "--ici", "--nom", "Homelab")
-        self.assertEqual(code, 0, sortie)
+    def test_in_place_requested(self):
+        code, output = self.run_cli("importer", str(self.depot), "--ici", "--nom", "Homelab")
+        self.assertEqual(code, 0, output)
         self.assertEqual(
-            [(t["nom"], Path(t["chemin"]).resolve()) for t in self.travaux()], [("Homelab", self.depot.resolve())]
+            [(t["nom"], Path(t["chemin"]).resolve()) for t in self.works()], [("Homelab", self.depot.resolve())]
         )
 
-    def test_question_posee_et_copie_par_defaut(self):
-        vers = Path(self.t.name) / "copie2"
-        code, sortie = self.lancer("importer", str(self.depot), "--vers", str(vers), reponse="")
-        self.assertEqual(code, 0, sortie)
-        self.assertIn("[conseillé]", sortie)
-        self.assertTrue((vers / "CLAUDE.md").is_file(), "sans réponse : la copie, qui ne touche pas à l'original")
-        code, sortie = self.lancer("importer", str(self.depot), reponse="2")
-        self.assertEqual(code, 0, sortie)
-        self.assertIn(self.depot.resolve(), [Path(t["chemin"]).resolve() for t in self.travaux()])
+    def test_question_asked_and_copy_by_default(self):
+        dest = Path(self.t.name) / "copie2"
+        code, output = self.run_cli("importer", str(self.depot), "--vers", str(dest), reply="")
+        self.assertEqual(code, 0, output)
+        self.assertIn("[conseillé]", output)
+        self.assertTrue((dest / "CLAUDE.md").is_file(), "sans réponse : la copie, qui ne touche pas à l'original")
+        code, output = self.run_cli("importer", str(self.depot), reply="2")
+        self.assertEqual(code, 0, output)
+        self.assertIn(self.depot.resolve(), [Path(t["chemin"]).resolve() for t in self.works()])
 
-    def test_erreurs(self):
-        self.assertEqual(self.lancer("importer", str(Path(self.t.name) / "absent"), "--ici")[0], 2)
-        ordinaire = Path(self.t.name) / "ordinaire"
-        ordinaire.mkdir()
-        code, sortie = self.lancer("importer", str(ordinaire), "--ici")
+    def test_errors(self):
+        self.assertEqual(self.run_cli("importer", str(Path(self.t.name) / "absent"), "--ici")[0], 2)
+        ordinary = Path(self.t.name) / "ordinaire"
+        ordinary.mkdir()
+        code, output = self.run_cli("importer", str(ordinary), "--ici")
         self.assertEqual(code, 2)
-        self.assertIn("pas un projet Claude", sortie)
-        self.assertEqual(self.travaux(), [])
+        self.assertIn("pas un projet Claude", output)
+        self.assertEqual(self.works(), [])
         with mock.patch.dict(os.environ, {"LUTIN_LANGUE": "en"}):
-            code, sortie = self.lancer("importer", str(ordinaire), "--ici")
-        self.assertIn("is not a Claude project", sortie)
+            code, output = self.run_cli("importer", str(ordinary), "--ici")
+        self.assertIn("is not a Claude project", output)
 
 
 if __name__ == "__main__":

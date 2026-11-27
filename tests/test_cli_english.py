@@ -1,4 +1,4 @@
-"""Les commandes de Lutin ont un nom ANGLAIS officiel (lutin workspaces add, --no-models, lutin offline on…) ; les anciens noms français restent acceptés et mènent à la même commande."""
+"""Lutin's commands have an official ENGLISH name (lutin workspaces add, --no-models, lutin offline on…); the old French names are still accepted and lead to the same command."""
 
 import argparse
 import io
@@ -9,35 +9,35 @@ import context  # noqa: F401
 from lutin import cli
 
 
-def lire(*argv):
+def parse(*argv):
     return cli.parser().parse_args(list(argv))
 
 
-def valeurs(args):
-    """Les valeurs lues, sans le nom tapé de la commande (« restore » ou « restaurer ») : c'est le reste qui doit être identique."""
+def values_of(args):
+    """The values read, without the command name typed (« restore » or « restaurer »): the rest must be identical."""
     return {k: v for k, v in vars(args).items() if k != "commande"}
 
 
-class NomsOfficiels(unittest.TestCase):
-    def test_chaque_commande_anglaise_a_son_ancien_nom_en_alias(self):
-        for anglais, francais in cli.COMMAND_ALIASES.items():
-            requis = {"restore": ["f.zip"], "migrate": ["/x"], "import-project": ["/p"]}.get(
-                anglais, []
-            )  # ces commandes demandent un argument
-            a, f = lire(anglais, *requis), lire(francais, *requis)
-            self.assertEqual(cli.COMMAND_ALIASES.get(a.commande, a.commande), francais, anglais)
-            self.assertEqual(cli.COMMAND_ALIASES.get(f.commande, f.commande), francais, francais)
+class OfficialNames(unittest.TestCase):
+    def test_each_english_command_has_old_name_as_alias(self):
+        for english, french in cli.COMMAND_ALIASES.items():
+            required = {"restore": ["f.zip"], "migrate": ["/x"], "import-project": ["/p"]}.get(
+                english, []
+            )  # these commands take an argument
+            a, f = parse(english, *required), parse(french, *required)
+            self.assertEqual(cli.COMMAND_ALIASES.get(a.commande, a.commande), french, english)
+            self.assertEqual(cli.COMMAND_ALIASES.get(f.commande, f.commande), french, french)
 
-    def test_les_commandes_qui_ne_changent_pas(self):
-        for nom in ("setup", "serve", "update", "chat", "pin", "doctor", "bench", "colibri", "mcp", "zone"):
-            self.assertEqual(lire(nom).commande, nom)
+    def test_commands_that_do_not_change(self):
+        for name in ("setup", "serve", "update", "chat", "pin", "doctor", "bench", "colibri", "mcp", "zone"):
+            self.assertEqual(parse(name).commande, name)
 
-    def test_l_aide_montre_les_noms_anglais_d_abord(self):
-        sortie = io.StringIO()
-        with redirect_stdout(sortie), self.assertRaises(SystemExit):
+    def test_help_shows_english_names_first(self):
+        output = io.StringIO()
+        with redirect_stdout(output), self.assertRaises(SystemExit):
             cli.parser().parse_args(["--help"])
-        texte = sortie.getvalue()
-        for anglais in (
+        text = output.getvalue()
+        for english in (
             "workspaces",
             "offline",
             "models",
@@ -47,14 +47,14 @@ class NomsOfficiels(unittest.TestCase):
             "import-project",
             "migrate",
         ):
-            self.assertIn(anglais, texte)
-        i = texte.index("models (modeles)")
+            self.assertIn(english, text)
+        i = text.index("models (modeles)")
         self.assertGreater(i, 0, "l'ancien nom reste visible entre parenthèses")
 
 
 class Actions(unittest.TestCase):
-    def test_actions_anglaises_et_francaises_donnent_la_meme_valeur_interne(self):
-        paires = [
+    def test_english_and_french_actions_give_same_internal_value(self):
+        pairs = [
             (("workspaces", "add"), ("travaux", "ajouter")),
             (("workspaces", "list"), ("travaux", "lister")),
             (("workspaces", "remove"), ("travaux", "retirer")),
@@ -72,28 +72,28 @@ class Actions(unittest.TestCase):
             (("mcp", "allow"), ("mcp", "autoriser")),
             (("mcp", "refresh"), ("mcp", "actualiser")),
         ]
-        for en, fr in paires:
+        for en, fr in pairs:
             self.assertEqual(
-                lire(*en).action if en[0] != "offline" else lire(*en).etat,
-                lire(*fr).action if fr[0] != "hors-ligne" else lire(*fr).etat,
+                parse(*en).action if en[0] != "offline" else parse(*en).etat,
+                parse(*fr).action if fr[0] != "hors-ligne" else parse(*fr).etat,
                 str(en),
             )
 
-    def test_valeur_inconnue_dit_les_choix_anglais(self):
-        erreur = io.StringIO()
-        with redirect_stderr(erreur), self.assertRaises(SystemExit):
-            lire("workspaces", "supprimer-tout")
-        self.assertIn("list,add,remove,active", erreur.getvalue())
+    def test_unknown_value_lists_english_choices(self):
+        error = io.StringIO()
+        with redirect_stderr(error), self.assertRaises(SystemExit):
+            parse("workspaces", "supprimer-tout")
+        self.assertIn("list,add,remove,active", error.getvalue())
 
-    def test_le_niveau_network_est_le_niveau_reseau(self):
-        self.assertEqual(lire("setup", "--level", "network").niveau, "reseau")
-        self.assertEqual(lire("setup", "--niveau", "reseau").niveau, "reseau")
-        self.assertIsNone(lire("setup").niveau)
+    def test_level_network_is_the_reseau_level(self):
+        self.assertEqual(parse("setup", "--level", "network").niveau, "reseau")
+        self.assertEqual(parse("setup", "--niveau", "reseau").niveau, "reseau")
+        self.assertIsNone(parse("setup").niveau)
 
 
 class Options(unittest.TestCase):
-    def test_options_anglaises_et_francaises(self):
-        en = lire(
+    def test_english_and_french_options(self):
+        en = parse(
             "setup",
             "--yes",
             "--level",
@@ -110,7 +110,7 @@ class Options(unittest.TestCase):
             "en",
             "--reconfigure",
         )
-        fr = lire(
+        fr = parse(
             "setup",
             "--oui",
             "--niveau",
@@ -131,39 +131,41 @@ class Options(unittest.TestCase):
         self.assertTrue(en.oui and en.sans_modeles and en.sans_ollama and en.reconfigurer)
         self.assertEqual((en.travail, en.dossier_modeles, en.ecoute, en.langue), ("/w", "/m", "0.0.0.0", "en"))
 
-    def test_serve_update_restore_et_les_autres(self):
+    def test_serve_update_restore_and_the_others(self):
         self.assertEqual(
-            valeurs(lire("serve", "--no-browser", "--no-supervisor")),
-            valeurs(lire("serve", "--sans-navigateur", "--sans-superviseur")),
+            values_of(parse("serve", "--no-browser", "--no-supervisor")),
+            values_of(parse("serve", "--sans-navigateur", "--sans-superviseur")),
         )
-        self.assertEqual(lire("update", "--models").modeles, lire("update", "--modeles").modeles)
-        self.assertEqual(lire("update", "--rollback-to", "0.30.0").revenir_a, "0.30.0")
+        self.assertEqual(parse("update", "--models").modeles, parse("update", "--modeles").modeles)
+        self.assertEqual(parse("update", "--rollback-to", "0.30.0").revenir_a, "0.30.0")
         self.assertEqual(
-            valeurs(lire("restore", "f.zip", "--yes", "--force")),
-            valeurs(lire("restaurer", "f.zip", "--oui", "--forcer")),
-        )
-        self.assertEqual(
-            valeurs(lire("migrate", "/x", "--all", "--overwrite", "--skills-dir", "/s", "--target", "t")),
-            valeurs(lire("reprendre", "/x", "--tout", "--ecraser", "--dossier-skills", "/s", "--cible", "t")),
+            values_of(parse("restore", "f.zip", "--yes", "--force")),
+            values_of(parse("restaurer", "f.zip", "--oui", "--forcer")),
         )
         self.assertEqual(
-            valeurs(lire("import-project", "/p", "--copy", "--to", "/c", "--name", "n")),
-            valeurs(lire("importer", "/p", "--copie", "--vers", "/c", "--nom", "n")),
+            values_of(parse("migrate", "/x", "--all", "--overwrite", "--skills-dir", "/s", "--target", "t")),
+            values_of(parse("reprendre", "/x", "--tout", "--ecraser", "--dossier-skills", "/s", "--cible", "t")),
         )
         self.assertEqual(
-            valeurs(lire("engine-trial", "--test-model", "--yes", "--no-tools", "--variant", "cpu", "--folder", "/d")),
-            valeurs(
-                lire("essai-moteur", "--modele-test", "--oui", "--sans-outils", "--variante", "cpu", "--dossier", "/d")
+            values_of(parse("import-project", "/p", "--copy", "--to", "/c", "--name", "n")),
+            values_of(parse("importer", "/p", "--copie", "--vers", "/c", "--nom", "n")),
+        )
+        self.assertEqual(
+            values_of(
+                parse("engine-trial", "--test-model", "--yes", "--no-tools", "--variant", "cpu", "--folder", "/d")
+            ),
+            values_of(
+                parse("essai-moteur", "--modele-test", "--oui", "--sans-outils", "--variante", "cpu", "--dossier", "/d")
             ),
         )
-        self.assertEqual(lire("bench-engines", "--mode", "deep", "--output", "o.json").mode, "approfondi")
-        self.assertEqual(lire("models", "--advanced", "--engine", "llamacpp").moteur, "llamacpp")
-        self.assertEqual(lire("colibri", "start", "--model", "/m").modele, "/m")
-        self.assertEqual(lire("security", "--remote-admin", "on").admin_distance, "on")
-        self.assertEqual(lire("bench", "--fast", "--engine", "llamacpp", "--export").exporter, True)
+        self.assertEqual(parse("bench-engines", "--mode", "deep", "--output", "o.json").mode, "approfondi")
+        self.assertEqual(parse("models", "--advanced", "--engine", "llamacpp").moteur, "llamacpp")
+        self.assertEqual(parse("colibri", "start", "--model", "/m").modele, "/m")
+        self.assertEqual(parse("security", "--remote-admin", "on").admin_distance, "on")
+        self.assertEqual(parse("bench", "--fast", "--engine", "llamacpp", "--export").exporter, True)
 
-    def test_aucun_nom_francais_n_est_perdu(self):
-        """Les anciennes options existent toujours : un script d'avant la 0.35 continue de marcher."""
+    def test_no_french_name_is_lost(self):
+        """The old options still exist: a script from before 0.35 keeps working."""
         for argv in (
             ["setup", "--sans-modeles"],
             ["serve", "--sans-navigateur"],
@@ -172,28 +174,28 @@ class Options(unittest.TestCase):
             ["modeles", "installer", "qwen3:8b"],
             ["mcp", "ajouter", "n", "cmd"],
         ):
-            lire(*argv)
+            parse(*argv)
 
 
 class Dispatch(unittest.TestCase):
-    def test_le_nom_anglais_lance_la_meme_commande(self):
-        appels = []
+    def test_english_name_runs_same_command(self):
+        calls = []
         for argv in (["workspaces", "list"], ["travaux", "lister"]):
             args = cli.parser().parse_args(argv)
-            nom = cli.COMMAND_ALIASES.get(args.commande, args.commande)
-            appels.append((nom, args.action))
-        self.assertEqual(appels[0], appels[1])
-        self.assertEqual(appels[0][0], "travaux")
+            name = cli.COMMAND_ALIASES.get(args.commande, args.commande)
+            calls.append((name, args.action))
+        self.assertEqual(calls[0], calls[1])
+        self.assertEqual(calls[0][0], "travaux")
 
-    def test_aucune_option_en_double(self):
-        """argparse refuse deux options identiques : construire le parseur suffit à le vérifier ; on vérifie aussi que l'aide de chaque commande s'affiche."""
-        parseur = cli.parser()
-        sous = next(a for a in parseur._actions if isinstance(a, argparse._SubParsersAction))
-        for nom, p in sous.choices.items():
-            sortie = io.StringIO()
-            with redirect_stdout(sortie), self.assertRaises(SystemExit):
+    def test_no_duplicate_option(self):
+        """argparse refuses two identical options: building the parser is enough to check it; we also check that each command's help is shown."""
+        parser = cli.parser()
+        subparsers = next(a for a in parser._actions if isinstance(a, argparse._SubParsersAction))
+        for name, p in subparsers.choices.items():
+            output = io.StringIO()
+            with redirect_stdout(output), self.assertRaises(SystemExit):
                 p.parse_args(["--help"])
-            self.assertIn("usage:", sortie.getvalue(), nom)
+            self.assertIn("usage:", output.getvalue(), name)
 
 
 if __name__ == "__main__":

@@ -1,4 +1,4 @@
-"""`lutin colibri` : installation vérifiée (somme SHA-256 obligatoire), décompression sans sortie du dossier, démarrage et arrêt par les commandes de Colibri, adresse locale seulement. Aucun réseau, aucun vrai Colibri : archive fabriquée et faux processus."""
+"""`lutin colibri`: verified install (SHA-256 sum mandatory), extraction that never leaves the folder, start and stop through the Colibri commands, local address only. No network, no real Colibri: a made-up archive and a fake process."""
 
 import hashlib
 import io
@@ -15,18 +15,18 @@ from lutin import colibri as C  # noqa: E402
 
 
 def zip_colibri(extra=None):
-    tampon = io.BytesIO()
-    with zipfile.ZipFile(tampon, "w") as z:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as z:
         z.writestr("coli", "# script\n")
         z.writestr("openai_server.py", "# serveur\n")
-        for nom, contenu in (extra or {}).items():
-            z.writestr(nom, contenu)
-    return tampon.getvalue()
+        for name, content in (extra or {}).items():
+            z.writestr(name, content)
+    return buffer.getvalue()
 
 
-class Flux:
-    def __init__(self, donnees):
-        self.donnees, self.pos = donnees, 0
+class Stream:
+    def __init__(self, data):
+        self.donnees, self.pos = data, 0
 
     def __enter__(self):
         return self
@@ -35,17 +35,17 @@ class Flux:
         return False
 
     def read(self, n=-1):
-        bloc = self.donnees[self.pos : self.pos + n]
-        self.pos += len(bloc)
-        return bloc
+        chunk = self.donnees[self.pos : self.pos + n]
+        self.pos += len(chunk)
+        return chunk
 
 
-class Reseau:
-    """Un faux GitHub : l'API de la dernière version, le SHA256SUMS.txt et l'archive."""
+class FakeGitHub:
+    """A fake GitHub: the API of the latest release, the SHA256SUMS.txt and the archive."""
 
-    def __init__(self, archive, somme=None, nom="colibri-v2.1.0-windows-x86_64.zip", avec_sommes=True):
-        self.archive, self.nom, self.avec_sommes = archive, nom, avec_sommes
-        self.somme = somme or hashlib.sha256(archive).hexdigest()
+    def __init__(self, archive, checksum=None, name="colibri-v2.1.0-windows-x86_64.zip", with_sums=True):
+        self.archive, self.nom, self.avec_sommes = archive, name, with_sums
+        self.somme = checksum or hashlib.sha256(archive).hexdigest()
         self.demandes = []
 
     def http(self, url, entetes=None, delai=10):
@@ -56,9 +56,9 @@ class Reseau:
             return (200, {}, f"{self.somme}  {self.nom}\n".encode()) if self.avec_sommes else (404, {}, b"")
         raise AssertionError(url)
 
-    def ouvrir(self, requete, timeout=0):
-        self.demandes.append(requete.full_url)
-        return Flux(self.archive)
+    def ouvrir(self, request, timeout=0):
+        self.demandes.append(request.full_url)
+        return Stream(self.archive)
 
 
 class Base(unittest.TestCase):
@@ -67,27 +67,27 @@ class Base(unittest.TestCase):
         self.dossiers = {"donnees": self.tmp / "donnees"}
 
 
-class Installation(Base):
-    def installer(self, reseau, **kw):
+class Install(Base):
+    def install_from(self, github, **kw):
         return C.install(
             None,
             self.dossiers,
-            http=reseau.http,
-            ouvrir=reseau.ouvrir,
+            http=github.http,
+            ouvrir=github.ouvrir,
             systeme="win32",
             architecture="AMD64",
             dire=lambda t: None,
             **kw,
         )
 
-    def test_installation_verifiee(self):
-        reseau = Reseau(zip_colibri())
-        version, racine = self.installer(reseau)
+    def test_verified_install(self):
+        github = FakeGitHub(zip_colibri())
+        version, root = self.install_from(github)
         self.assertEqual(version, "2.1.0")
-        self.assertTrue((racine / "coli").is_file())
+        self.assertTrue((root / "coli").is_file())
         self.assertIn(
             "https://github.com/JustVugg/colibri/releases/download/v2.1.0/colibri-v2.1.0-windows-x86_64.zip",
-            reseau.demandes,
+            github.demandes,
         )
         self.assertEqual(C.installed(self.dossiers)[0], "2.1.0")
         self.assertEqual(
@@ -96,45 +96,45 @@ class Installation(Base):
             "pas de dossier provisoire oublié",
         )
 
-    def test_somme_fausse_n_installe_rien(self):
+    def test_wrong_checksum_installs_nothing(self):
         with self.assertRaises(ValueError):
-            self.installer(Reseau(zip_colibri(), somme="0" * 64))
+            self.install_from(FakeGitHub(zip_colibri(), checksum="0" * 64))
         self.assertIsNone(C.installed(self.dossiers))
 
-    def test_pas_de_sommes_publiees_refuse_pour_un_programme_tiers(self):
+    def test_no_published_sums_refused_for_third_party(self):
         with self.assertRaises(ValueError):
-            self.installer(Reseau(zip_colibri(), avec_sommes=False))
+            self.install_from(FakeGitHub(zip_colibri(), with_sums=False))
         self.assertIsNone(C.installed(self.dossiers))
 
-    def test_archive_qui_sort_du_dossier_refusee(self):
+    def test_archive_escaping_folder_refused(self):
         archive = zip_colibri({"../evade.txt": "x"})
         with self.assertRaises(ValueError) as e:
-            self.installer(Reseau(archive))
+            self.install_from(FakeGitHub(archive))
         self.assertIn("sortirait", str(e.exception))
         self.assertFalse((self.dossiers["donnees"] / "engines" / "evade.txt").exists())
         self.assertFalse((self.tmp / "evade.txt").exists())
         self.assertIsNone(C.installed(self.dossiers))
 
-    def test_archive_sans_script_coli_refusee(self):
-        tampon = io.BytesIO()
-        with zipfile.ZipFile(tampon, "w") as z:
+    def test_archive_without_coli_script_refused(self):
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as z:
             z.writestr("autre.txt", "x")
         with self.assertRaises(ValueError):
-            self.installer(Reseau(tampon.getvalue()))
+            self.install_from(FakeGitHub(buffer.getvalue()))
         self.assertIsNone(C.installed(self.dossiers))
 
-    def test_deuxieme_installation_ne_retelecharge_pas(self):
-        reseau = Reseau(zip_colibri())
-        self.installer(reseau)
-        avant = len(reseau.demandes)
-        self.installer(reseau)
+    def test_second_install_does_not_download_again(self):
+        github = FakeGitHub(zip_colibri())
+        self.install_from(github)
+        before = len(github.demandes)
+        self.install_from(github)
         self.assertEqual(
-            [u for u in reseau.demandes[avant:] if u.endswith(".zip")],
+            [u for u in github.demandes[before:] if u.endswith(".zip")],
             [],
             "déjà installé : l'archive n'est pas retéléchargée",
         )
 
-    def test_version_et_systeme_valides(self):
+    def test_valid_version_and_system(self):
         with self.assertRaises(ValueError):
             C.install("2.1.0; rm", self.dossiers, systeme="win32", architecture="AMD64", dire=lambda t: None)
         with self.assertRaises(ValueError):
@@ -142,74 +142,74 @@ class Installation(Base):
         self.assertEqual(C.archive_name("2.1.0", "linux", "x86_64"), "colibri-v2.1.0-linux-x86_64.tar.gz")
         self.assertEqual(C.archive_name("2.1.0", "darwin", "arm64"), "colibri-v2.1.0-macos-arm64.tar.gz")
         with self.assertRaises(ValueError):
-            C.archive_name("2.1.0", "darwin", "x86_64")  # pas d'archive Intel pour macOS
+            C.archive_name("2.1.0", "darwin", "x86_64")  # no Intel archive for macOS
 
-    def test_tar_avec_lien_refuse(self):
+    def test_tar_with_link_refused(self):
         archive = self.tmp / "a.tar.gz"
         with tarfile.open(archive, "w:gz") as tf:
             info = tarfile.TarInfo("coli")
             info.size = 0
             tf.addfile(info, io.BytesIO(b""))
-            lien = tarfile.TarInfo("lien")
-            lien.type = tarfile.SYMTYPE
-            lien.linkname = "/etc/passwd"
-            tf.addfile(lien)
+            link = tarfile.TarInfo("lien")
+            link.type = tarfile.SYMTYPE
+            link.linkname = "/etc/passwd"
+            tf.addfile(link)
         with self.assertRaises(ValueError):
             C.extract(archive, self.tmp / "sortie")
 
 
-class Demarrage(Base):
-    def preparer(self):
-        reseau = Reseau(zip_colibri())
+class Startup(Base):
+    def prepare(self):
+        github = FakeGitHub(zip_colibri())
         C.install(
             "2.1.0",
             self.dossiers,
-            http=reseau.http,
-            ouvrir=reseau.ouvrir,
+            http=github.http,
+            ouvrir=github.ouvrir,
             systeme="win32",
             architecture="AMD64",
             dire=lambda t: None,
         )
-        modele = self.tmp / "modele"
-        modele.mkdir()
-        return modele
+        model = self.tmp / "modele"
+        model.mkdir()
+        return model
 
-    def test_la_commande_est_locale_et_porte_le_modele(self):
+    def test_command_is_local_and_carries_model(self):
         cmd = C.command_server("/x", "/m", 8123, python="py")
         self.assertEqual(
             cmd, ["py", str(Path("/x") / "coli"), "serve", "--host", "127.0.0.1", "--port", "8123", "--model", "/m"]
         )
         self.assertNotIn("0.0.0.0", cmd)
 
-    def test_demarrer_sans_installation_ou_sans_modele(self):
+    def test_start_without_install_or_model(self):
         with self.assertRaises(ValueError):
             C.start(str(self.tmp), dossiers=self.dossiers)
-        modele = self.preparer()
+        model = self.prepare()
         with self.assertRaises(ValueError):
             C.start(str(self.tmp / "absent"), dossiers=self.dossiers)
-        self.assertTrue(modele.is_dir())
+        self.assertTrue(model.is_dir())
 
-    def test_demarrage_reussi_attend_la_reponse(self):
-        modele = self.preparer()
-        lances = []
+    def test_successful_start_waits_for_answer(self):
+        model = self.prepare()
+        launched = []
         proc = mock.Mock()
         proc.poll.return_value = None
-        reponses = iter([False, False, True])
+        replies = iter([False, False, True])
         port = C.start(
-            str(modele),
+            str(model),
             8001,
             self.dossiers,
-            lancer=lambda cmd, **kw: (lances.append((cmd, kw)), proc)[1],
-            repond_=lambda p: next(reponses),
+            lancer=lambda cmd, **kw: (launched.append((cmd, kw)), proc)[1],
+            repond_=lambda p: next(replies),
             dormir=lambda s: None,
         )
         self.assertEqual(port, 8001)
-        cmd, _kw = lances[0]
+        cmd, _kw = launched[0]
         self.assertIn("--port", cmd)
         self.assertEqual(cmd[cmd.index("--host") + 1], "127.0.0.1")
 
-    def test_arret_au_demarrage_montre_la_fin_du_journal(self):
-        modele = self.preparer()
+    def test_failed_start_shows_end_of_log(self):
+        model = self.prepare()
         proc = mock.Mock()
 
         def lancer(cmd, **kw):
@@ -219,18 +219,18 @@ class Demarrage(Base):
             return proc
 
         with self.assertRaises(ValueError) as e:
-            C.start(str(modele), 8001, self.dossiers, lancer=lancer, repond_=lambda p: False, dormir=lambda s: None)
+            C.start(str(model), 8001, self.dossiers, lancer=lancer, repond_=lambda p: False, dormir=lambda s: None)
         self.assertIn("modele illisible", str(e.exception))
 
-    def test_arreter_appelle_coli_stop(self):
-        self.preparer()
+    def test_stop_calls_coli_stop(self):
+        self.prepare()
         appels = []
         ok = C.stop(8000, self.dossiers, lancer=lambda cmd, **kw: (appels.append(cmd), mock.Mock(returncode=0))[1])
         self.assertTrue(ok)
         self.assertEqual(appels[0][2:], ["stop", "--port", "8000"])
 
 
-SORTIE_LISTE = """colibri setup
+LIST_OUTPUT = """colibri setup
 
    qwen3-coder-30b               19 GB  needs-disk needs 22 GB free for the download; 4 GB free there
    qwen36-35b                    23 GB  ready      fits this machine
@@ -239,33 +239,33 @@ SORTIE_LISTE = """colibri setup
 """
 
 
-class Modeles(unittest.TestCase):
+class ModelsCatalog(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="lutin-coli-modeles-"))
         self.dossiers = {"donnees": self.tmp}
-        racine = self.tmp / "racine"
-        racine.mkdir()
-        self.p = mock.patch.object(C, "installed", lambda dossiers=None: ("2.1.0", racine))
+        root = self.tmp / "racine"
+        root.mkdir()
+        self.p = mock.patch.object(C, "installed", lambda dossiers=None: ("2.1.0", root))
         self.p.start()
         self.addCleanup(self.p.stop)
 
-    def liste(self, sortie=SORTIE_LISTE):
-        return lambda cmd, **kw: mock.Mock(stdout=sortie, stderr="", returncode=0)
+    def listing(self, output=LIST_OUTPUT):
+        return lambda cmd, **kw: mock.Mock(stdout=output, stderr="", returncode=0)
 
-    def test_le_catalogue_est_lu_tel_que_colibri_le_juge(self):
-        modeles = {m["id"]: m for m in C.catalogue(self.dossiers, lancer=self.liste())}
-        self.assertEqual(sorted(modeles), ["glm-5.2", "kimi-k3", "qwen3-coder-30b", "qwen36-35b"])
-        self.assertTrue(modeles["qwen36-35b"]["ok"])
-        self.assertFalse(modeles["glm-5.2"]["ok"])
-        self.assertEqual(modeles["kimi-k3"]["go"], 1561.0)
-        self.assertIn("16 GB of RAM", modeles["glm-5.2"]["raison"])
+    def test_catalogue_read_as_colibri_judges_it(self):
+        models = {m["id"]: m for m in C.catalogue(self.dossiers, lancer=self.listing())}
+        self.assertEqual(sorted(models), ["glm-5.2", "kimi-k3", "qwen3-coder-30b", "qwen36-35b"])
+        self.assertTrue(models["qwen36-35b"]["ok"])
+        self.assertFalse(models["glm-5.2"]["ok"])
+        self.assertEqual(models["kimi-k3"]["go"], 1561.0)
+        self.assertIn("16 GB of RAM", models["glm-5.2"]["raison"])
 
-    def test_une_sortie_illisible_est_une_erreur_claire(self):
+    def test_unreadable_output_is_a_clear_error(self):
         with self.assertRaises(ValueError):
-            C.catalogue(self.dossiers, lancer=self.liste("rien d'utile ici"))
+            C.catalogue(self.dossiers, lancer=self.listing("rien d'utile ici"))
 
-    def test_preparer_ne_lance_que_un_modele_du_catalogue_qui_tient(self):
-        lances = []
+    def test_prepare_launches_only_a_model_that_fits(self):
+        launched = []
         with mock.patch.object(
             C,
             "catalogue",
@@ -275,15 +275,15 @@ class Modeles(unittest.TestCase):
             ],
         ):
             with self.assertRaises(ValueError):
-                C.prepare("--model-dir=/etc", dossiers=self.dossiers, lancer=lambda *a, **k: lances.append(a))
+                C.prepare("--model-dir=/etc", dossiers=self.dossiers, lancer=lambda *a, **k: launched.append(a))
             with self.assertRaises(ValueError):
-                C.prepare("glm-5.2", dossiers=self.dossiers, lancer=lambda *a, **k: lances.append(a))
-        self.assertEqual(lances, [], "rien n'est lancé pour un modèle inconnu ou qui ne tient pas")
+                C.prepare("glm-5.2", dossiers=self.dossiers, lancer=lambda *a, **k: launched.append(a))
+        self.assertEqual(launched, [], "rien n'est lancé pour un modèle inconnu ou qui ne tient pas")
 
-    def test_preparer_transmet_les_lignes_de_colibri_et_signale_son_echec(self):
-        class Faux:
-            def __init__(self, lignes, code):
-                self.stdout, self.code = iter(lignes), code
+    def test_prepare_passes_colibri_lines_and_reports_failure(self):
+        class FakeProcess:
+            def __init__(self, lines, code):
+                self.stdout, self.code = iter(lines), code
 
             def wait(self):
                 return self.code
@@ -297,23 +297,25 @@ class Modeles(unittest.TestCase):
             def kill(self):
                 pass
 
-        vus, cmds = [], []
+        seen, cmds = [], []
         catalogue = [{"id": "qwen36-35b", "go": 23.0, "ok": True, "statut": "ready", "raison": ""}]
         with mock.patch.object(C, "catalogue", lambda dossiers=None, lancer=None: catalogue):
             C.prepare(
                 "qwen36-35b",
                 8123,
                 self.dossiers,
-                dire=vus.append,
-                lancer=lambda cmd, **kw: (cmds.append(cmd), Faux(["download 10%\n", "\n", "download 20%\n"], 0))[1],
+                dire=seen.append,
+                lancer=lambda cmd, **kw: (cmds.append(cmd), FakeProcess(["download 10%\n", "\n", "download 20%\n"], 0))[
+                    1
+                ],
             )
-            self.assertEqual(vus, ["download 10%", "download 20%"])
+            self.assertEqual(seen, ["download 10%", "download 20%"])
             self.assertEqual(
                 cmds[0][2:9], ["setup", "--model", "qwen36-35b", "--yes", "--no-browser", "--background", "--host"]
             )
             self.assertIn("127.0.0.1", cmds[0])
             with self.assertRaises(ValueError) as e:
-                C.prepare("qwen36-35b", 8123, self.dossiers, lancer=lambda cmd, **kw: Faux(["boom\n"], 3))
+                C.prepare("qwen36-35b", 8123, self.dossiers, lancer=lambda cmd, **kw: FakeProcess(["boom\n"], 3))
             self.assertIn("boom", str(e.exception))
 
 

@@ -1,5 +1,5 @@
-"""Parcours d'une installation vierge (aucune donnée, aucun moteur qui répond) : aucune page ne plante, aucune route de lecture ne renvoie d'erreur 5xx,
-et la page principale se charge. C'est le filet de la stabilisation : une régression qui casse un écran au premier lancement se voit ici."""
+"""Walk through a blank install (no data, no engine answering): no page crashes, no read route answers with a 5xx error,
+and the main page loads. It is the safety net of the stabilisation: a regression that breaks a screen at first launch shows up here."""
 
 import gzip
 import http.client
@@ -15,7 +15,7 @@ from typing import ClassVar
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-vierge-"))
-for cle, valeur in {
+for key, value in {
     "LUTIN_RACINE": str(_TEMP / "projet"),
     "LUTIN_DONNEES": str(_TEMP / "donnees"),
     "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
@@ -23,23 +23,23 @@ for cle, valeur in {
     "LUTIN_SANS_GARDE": "1",
     "OLLAMA_URL": "http://127.0.0.1:9",
 }.items():
-    os.environ.setdefault(cle, valeur)
+    os.environ.setdefault(key, value)
 for d in ("projet", "donnees", "memoire"):
     (_TEMP / d).mkdir(exist_ok=True)
 
 from lutin import core as A  # noqa: E402
 
-SERVEUR = ThreadingHTTPServer(("127.0.0.1", 0), A.Handler)
-threading.Thread(target=SERVEUR.serve_forever, daemon=True).start()
-PORT = SERVEUR.server_address[1]
+SERVER = ThreadingHTTPServer(("127.0.0.1", 0), A.Handler)
+threading.Thread(target=SERVER.serve_forever, daemon=True).start()
+PORT = SERVER.server_address[1]
 
 
-# Routes de lecture sans effet de bord ni accès au réseau extérieur (on exclut la découverte du réseau, la recherche web, la mise à jour en ligne).
-def lectures():
+# Read routes with no side effect and no access to the external network (network discovery, web search and online update are left out).
+def read_routes():
     """Every GET route of /api/v1 without a parameter in its path, but those that ask the internet (GitHub, ollama.com) and the backup (a .zip, not JSON)."""
     from lutin import api_v1
 
-    loin = (
+    remote = (
         "/third-party-skills",
         "/models/library",
         "/models/variants",
@@ -53,115 +53,115 @@ def lectures():
         if r["method"] == "GET"
         and "{" not in r["path"]
         and r["path"] != "/api/v1/backup"
-        and not any(x in r["path"] for x in loin)
+        and not any(x in r["path"] for x in remote)
     )
 
 
-def lire(chemin):
+def fetch(path):
     c = http.client.HTTPConnection("127.0.0.1", PORT, timeout=30)
-    c.request("GET", chemin, headers={"Host": "127.0.0.1:%d" % PORT, "X-Token": A.TOKEN})
+    c.request("GET", path, headers={"Host": "127.0.0.1:%d" % PORT, "X-Token": A.TOKEN})
     r = c.getresponse()
-    corps = r.read().decode("utf-8", "replace")
+    body = r.read().decode("utf-8", "replace")
     c.close()
-    return r.status, corps
+    return r.status, body
 
 
-class ParcoursVierge(unittest.TestCase):
-    def test_page_principale_se_charge(self):
-        statut, corps = lire("/")
-        self.assertEqual(statut, 200)
-        self.assertIn("<html", corps.lower())
+class BlankInstall(unittest.TestCase):
+    def test_main_page_loads(self):
+        status, body = fetch("/")
+        self.assertEqual(status, 200)
+        self.assertIn("<html", body.lower())
 
-    def test_aucune_route_de_lecture_ne_plante(self):
-        self.assertGreater(len(lectures()), 50)
-        for chemin in lectures():
-            with self.subTest(chemin=chemin):
-                statut, corps = lire(chemin)
-                self.assertLess(statut, 500, (chemin, corps[:300]))
-                self.assertNotEqual(statut, 403, chemin)  # le jeton est envoyé : un refus ici cacherait un plantage
-                json.loads(corps)  # toujours du JSON lisible, même en cas de refus
+    def test_no_read_route_crashes(self):
+        self.assertGreater(len(read_routes()), 50)
+        for path in read_routes():
+            with self.subTest(path=path):
+                status, body = fetch(path)
+                self.assertLess(status, 500, (path, body[:300]))
+                self.assertNotEqual(status, 403, path)  # the token is sent: a refusal here would hide a crash
+                json.loads(body)  # still readable JSON, even when refused
 
-    def test_etat_vierge_explique_le_premier_lancement(self):
-        statut, corps = lire("/api/v1/setup")
-        self.assertEqual(statut, 200)
+    def test_blank_state_explains_first_launch(self):
+        status, body = fetch("/api/v1/setup")
+        self.assertEqual(status, 200)
         self.assertTrue(
-            json.loads(corps)["needed"], "sans moteur ni modèle, la page montre le guide du premier lancement"
+            json.loads(body)["needed"], "sans moteur ni modèle, la page montre le guide du premier lancement"
         )
 
-    def test_route_inconnue_est_un_404_propre(self):
-        for chemin in ("/api/cette-route-n-existe-pas", "/api/v1/cette-route-n-existe-pas"):
-            statut, _corps = lire(chemin)
-            self.assertEqual(statut, 404, chemin)
+    def test_unknown_route_is_a_clean_404(self):
+        for path in ("/api/cette-route-n-existe-pas", "/api/v1/cette-route-n-existe-pas"):
+            status, _corps = fetch(path)
+            self.assertEqual(status, 404, path)
 
-    def test_chemins_hors_dossier_refuses(self):
-        for chemin in (
+    def test_paths_outside_folder_refused(self):
+        for path in (
             "/fichier/../../../etc/passwd",
             "/lib/../server.py",
             "/image/..%2f..%2fsecret",
             "/piece/%2e%2e/%2e%2e/x",
         ):
-            with self.subTest(chemin=chemin):
-                statut, corps = lire(chemin)
-                self.assertIn(statut, (400, 403, 404), chemin)
-                self.assertNotIn("root:", corps)
+            with self.subTest(path=path):
+                status, body = fetch(path)
+                self.assertIn(status, (400, 403, 404), path)
+                self.assertNotIn("root:", body)
 
 
-class DonneesAbimees(unittest.TestCase):
-    """Un fichier de données coupé en deux (coupure de courant), vide, d'un autre type (ancienne version, édition à la main) ne doit jamais empêcher l'application de répondre."""
+class DamagedData(unittest.TestCase):
+    """A data file cut in two (power cut), empty, or of another type (old version, edited by hand) must never stop the app from answering."""
 
-    FICHIERS: ClassVar = {
+    FILES: ClassVar = {
         "reglages.json": ("/api/v1/settings", "/api/v1/status"),
         "noeud.json": ("/api/v1/node", "/api/v1/machines", "/api/noeud/etat"),
         "machines.json": ("/api/v1/machines",),
-    }  # fichier -> routes qui le lisent
-    CONTENUS: ClassVar = ["{", "[]", "null", '"texte"', '{"moteur": 3, "machine": [], "jetons": "x", "extinction": {}}']
+    }  # file -> routes that read it
+    CONTENTS: ClassVar = ["{", "[]", "null", '"texte"', '{"moteur": 3, "machine": [], "jetons": "x", "extinction": {}}']
 
     def tearDown(self):
-        for f in self.FICHIERS:
+        for f in self.FILES:
             (A.DATA / f).unlink(missing_ok=True)
 
-    def test_fichiers_abimes(self):
-        for fichier in self.FICHIERS:
-            for contenu in self.CONTENUS:
-                (A.DATA / fichier).write_text(contenu, encoding="utf-8")
-                for chemin in self.FICHIERS[fichier]:
-                    with self.subTest(fichier=fichier, contenu=contenu, chemin=chemin):
-                        statut, corps = lire(chemin)
-                        self.assertLess(statut, 500, corps[:300])
+    def test_damaged_files(self):
+        for file in self.FILES:
+            for content in self.CONTENTS:
+                (A.DATA / file).write_text(content, encoding="utf-8")
+                for path in self.FILES[file]:
+                    with self.subTest(file=file, content=content, path=path):
+                        status, body = fetch(path)
+                        self.assertLess(status, 500, body[:300])
 
 
 class Compression(unittest.TestCase):
-    def demander(self, chemin, encodage=None):
+    def request(self, path, encoding=None):
         c = http.client.HTTPConnection("127.0.0.1", PORT, timeout=30)
-        en_tetes = {"Host": "127.0.0.1:%d" % PORT, "X-Token": A.TOKEN}
-        if encodage:
-            en_tetes["Accept-Encoding"] = encodage
-        c.request("GET", chemin, headers=en_tetes)
+        headers = {"Host": "127.0.0.1:%d" % PORT, "X-Token": A.TOKEN}
+        if encoding:
+            headers["Accept-Encoding"] = encoding
+        c.request("GET", path, headers=headers)
         r = c.getresponse()
-        corps = r.read()
+        body = r.read()
         c.close()
-        return r, corps
+        return r, body
 
-    def test_la_page_est_compressee_seulement_si_le_navigateur_le_demande(self):
-        r_brut, brut = self.demander("/api/v1/models/catalog?advanced=1")  # one of the largest answers
-        self.assertIsNone(r_brut.getheader("Content-Encoding"))
-        r_gz, comprime = self.demander("/api/v1/models/catalog?advanced=1", "gzip, deflate, br")
+    def test_page_is_compressed_only_if_browser_asks(self):
+        r_raw, raw = self.request("/api/v1/models/catalog?advanced=1")  # one of the largest answers
+        self.assertIsNone(r_raw.getheader("Content-Encoding"))
+        r_gz, compressed = self.request("/api/v1/models/catalog?advanced=1", "gzip, deflate, br")
         self.assertEqual(r_gz.getheader("Content-Encoding"), "gzip")
         self.assertEqual(r_gz.getheader("Vary"), "Accept-Encoding")
-        self.assertEqual(int(r_gz.getheader("Content-Length")), len(comprime))
-        self.assertEqual(gzip.decompress(comprime), brut, "le contenu est identique")
-        self.assertLess(len(comprime), len(brut) / 2)
+        self.assertEqual(int(r_gz.getheader("Content-Length")), len(compressed))
+        self.assertEqual(gzip.decompress(compressed), raw, "le contenu est identique")
+        self.assertLess(len(compressed), len(raw) / 2)
 
-    def test_une_petite_reponse_n_est_pas_compressee(self):
-        r, corps = self.demander("/api/v1/actions-log", "gzip")  # vide sur une installation vierge : quelques octets
-        self.assertLess(len(corps), 1400)
+    def test_small_answer_is_not_compressed(self):
+        r, body = self.request("/api/v1/actions-log", "gzip")  # empty on a blank install: a few bytes
+        self.assertLess(len(body), 1400)
         self.assertIsNone(r.getheader("Content-Encoding"), "trop petite : la compression ne gagnerait rien")
-        json.loads(corps)
+        json.loads(body)
 
-    def test_l_etat_compresse_reste_du_json_valide(self):
-        r, corps = self.demander("/api/v1/status", "gzip")
-        donnees = gzip.decompress(corps) if r.getheader("Content-Encoding") == "gzip" else corps
-        self.assertIn("version", json.loads(donnees))
+    def test_compressed_status_stays_valid_json(self):
+        r, body = self.request("/api/v1/status", "gzip")
+        data = gzip.decompress(body) if r.getheader("Content-Encoding") == "gzip" else body
+        self.assertIn("version", json.loads(data))
 
 
 if __name__ == "__main__":
