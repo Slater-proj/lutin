@@ -1,4 +1,4 @@
-"""Mémoire, compétences (skills) et conversations : lecture, écriture atomique, réparation, sauvegardes de secours."""
+"""Memory, skills and conversations: reading, atomic writing, repair, safety backups."""
 
 from pathlib import Path
 from .i18n import t as _t
@@ -10,117 +10,123 @@ import secrets
 import threading
 import time
 import unicodedata
-from . import modes as _modes
+from . import modes
 from . import core as _m
 
 
-# --------------------------------------------------------------------------- réglages, mémoire, conversations
+# --------------------------------------------------------------------------- settings, memory, conversations
 SETTINGS_LOCK = threading.Lock()
-READ_ATTEMPTS = (
-    50  # lire_json : un fichier en train d'être remplacé (Windows) est relu toutes les 10 ms, une demi-seconde au plus
-)
+# read_json: a file being replaced (Windows) is read again every 10 ms, half a second at most
+READ_ATTEMPTS = 50
 
 
-def read_json(chemin, defaut):
-    """Le JSON du fichier, ou `defaut` s'il manque, est abîmé (coupure de courant) ou n'a pas le type attendu (objet, liste) : un fichier de données douteux ne doit jamais faire planter l'application.
-    Sous Windows, ouvrir le fichier à l'instant où ecrire_atomique le remplace lève PermissionError : ce n'est pas un fichier absent, on relit un peu plus tard
-    (sinon une liste de missions ou un registre se lit vide un instant : tests/test_storage_reads.py)."""
-    for essai in range(READ_ATTEMPTS):
+def read_json(path, default):
+    """The JSON of the file, or `default` when it is missing, damaged (power cut) or not of the expected type (object,
+    list): a doubtful data file must never crash the application.
+
+    On Windows, opening the file at the instant write_atomic replaces it raises PermissionError: that is not a missing
+    file, so it is read again a little later (otherwise a list of missions or a registry reads empty for a moment:
+    tests/test_storage_reads.py).
+    """
+    for attempt in range(READ_ATTEMPTS):
         try:
-            valeur = json.loads(Path(chemin).read_text(encoding="utf-8-sig"))
+            value = json.loads(Path(path).read_text(encoding="utf-8-sig"))
             break
         except PermissionError:
-            if essai == READ_ATTEMPTS - 1:
-                return defaut
+            if attempt == READ_ATTEMPTS - 1:
+                return default
             time.sleep(0.01)
         except (OSError, ValueError):
-            return defaut
-    if isinstance(defaut, (dict, list)) and not isinstance(valeur, type(defaut)):
-        return defaut
-    return valeur
+            return default
+    if isinstance(default, (dict, list)) and not isinstance(value, type(default)):
+        return default
+    return value
 
 
-def write_atomic(chemin, texte):
-    chemin = Path(chemin)
-    chemin.parent.mkdir(parents=True, exist_ok=True)
-    tmp = chemin.with_name(chemin.name + "." + secrets.token_hex(3) + ".tmp")
-    tmp.write_text(texte, encoding="utf-8")
-    replace_file(tmp, chemin)
+def write_atomic(path, text):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + "." + secrets.token_hex(3) + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    replace_file(tmp, path)
 
 
-def replace_file(source, cible, essais=40):
-    """os.replace, réessayé pendant deux secondes au plus : sous Windows, un antivirus, l'indexeur ou une lecture en cours tient le fichier ou le dossier un instant
-    et le renommage lève PermissionError (WinError 5) ; ce n'est pas un refus durable (tests/test_skills_tiers.py)."""
-    for essai in range(essais):
+def replace_file(source, target, attempts=40):
+    """os.replace, retried for two seconds at most.
+
+    On Windows, an antivirus, the indexer or a read in progress holds the file or the folder for a moment and the rename
+    raises PermissionError (WinError 5); it is not a lasting refusal (tests/test_skills_tiers.py).
+    """
+    for _ in range(attempts):
         try:
-            os.replace(str(source), str(cible))
+            os.replace(str(source), str(target))
             return
         except PermissionError:
             time.sleep(0.05)
-    os.replace(str(source), str(cible))
+    os.replace(str(source), str(target))
 
 
-def save_settings(nouveau):
-    with SETTINGS_LOCK:  # deux enregistrements qui se croisent ne s'écrasent pas
-        return _save_settings(nouveau)
+def save_settings(new_settings):
+    with SETTINGS_LOCK:  # two saves that cross do not overwrite each other
+        return _save_settings(new_settings)
 
 
-def _save_settings(nouveau):
+def _save_settings(new_settings):
     from . import tool_settings
 
-    tool_settings.check(
-        nouveau
-    )  # une commande dangereuse ou un outil inconnu est refusé avec une explication (le nettoyage ne l'ignorerait qu'en silence)
+    # a dangerous command or an unknown tool is refused with an explanation (the cleaning would only drop it in silence)
+    tool_settings.check(new_settings)
     r = _m.settings()
-    mode_avant = r["mode"]
-    moteur_avant, modele_avant = r.get("moteur") or "ollama", r["modele"]
+    mode_before = r["mode"]
+    engine_before, model_before = r.get("moteur") or "ollama", r["modele"]
     for k in _m.DEFAULT_SETTINGS:
-        if k in nouveau:
-            r[k] = nouveau[k]
+        if k in new_settings:
+            r[k] = new_settings[k]
     from . import engines
 
     r["moteur"] = str(r.get("moteur") or engines.OLLAMA)
     if not engines.valid(r["moteur"]):
         raise ValueError(_t("Moteur inconnu."))
-    moteur_ecrit = r["moteur"]
-    if (
-        r["moteur"] == moteur_avant
-    ):  # an old « openai » + « serveur » setting, read as that server (ADR 0020), is written back as it was until the person changes the engine
-        stocke = str(read_json(_m.DATA / "reglages.json", {}).get("moteur") or "")
-        if stocke and engines.chosen_id(stocke, _llamacpp().old_server()) == moteur_avant:
-            moteur_ecrit = stocke
+    engine_written = r["moteur"]
+    # an old « openai » + « serveur » setting, read as that server (ADR 0020), is written back as it was until the
+    # person changes the engine
+    if r["moteur"] == engine_before:
+        stored = str(read_json(_m.DATA / "reglages.json", {}).get("moteur") or "")
+        if stored and engines.chosen_id(stored, _llamacpp().old_server()) == engine_before:
+            engine_written = stored
     else:
         if r["moteur"] == engines.OPENAI:
-            _llamacpp().forget_old_server()  # chosen for itself: an address, no longer the server named in its old settings
-        avant = engines.ENGINES.get(moteur_avant)
+            # chosen for itself: an address, no longer the server named in its old settings
+            _llamacpp().forget_old_server()
+        previous_engine = engines.ENGINES.get(engine_before)
         if (
-            moteur_avant in engines.MANAGED_SERVERS
+            engine_before in engines.MANAGED_SERVERS
             and (r["moteur"] in engines.MANAGED_SERVERS or r["moteur"] == engines.OPENAI)
-            and hasattr(avant, "arreter_gere")
+            and hasattr(previous_engine, "arreter_gere")
         ):
             try:
-                avant.arreter_gere()  # one OpenAI-compatible server at a time, as the old select did: the one Lutin started gives its memory back
+                # one OpenAI-compatible server at a time, as the old select did: the one Lutin started gives its memory
+                # back
+                previous_engine.arreter_gere()
             except ValueError as e:
-                _m.log_event(f"Arrêt de {avant.nom} impossible : {e}")
-    par = dict(r.get("modeles_par_moteur") or {})
-    if (
-        r["moteur"] != moteur_avant
-    ):  # un autre moteur a d'autres modèles : on retrouve celui qu'on y utilisait, ou le premier qu'il propose
-        par[moteur_avant] = modele_avant
+                _m.log_event(f"Arrêt de {previous_engine.nom} impossible : {e}")
+    per_engine = dict(r.get("modeles_par_moteur") or {})
+    # another engine has other models: find the one used there, or the first one it offers
+    if r["moteur"] != engine_before:
+        per_engine[engine_before] = model_before
         r["modele_annexe"] = ""
-        if "modele" not in nouveau:
+        if "modele" not in new_settings:
             try:
-                installes = engines.by_id(r["moteur"]).modeles()["installes"]
-            except Exception:  # noqa: BLE001  (un moteur qui ne répond pas ne doit pas empêcher de le choisir)
-                installes = []
-            voulu = par.get(r["moteur"])
-            r["modele"] = voulu if voulu in installes else (installes[0] if installes else (voulu or r["modele"]))
-    r["modeles_par_moteur"] = {k: v for k, v in par.items() if isinstance(k, str) and isinstance(v, str)}
+                installed = engines.by_id(r["moteur"]).modeles()["installes"]
+            except Exception:  # noqa: BLE001  (an engine that does not answer must not prevent choosing it)
+                installed = []
+            wanted = per_engine.get(r["moteur"])
+            r["modele"] = wanted if wanted in installed else (installed[0] if installed else (wanted or r["modele"]))
+    r["modeles_par_moteur"] = {k: v for k, v in per_engine.items() if isinstance(k, str) and isinstance(v, str)}
     if r.get("mode") == "mission":
-        r["mode"] = (
-            mode_avant  # « mission longue » se choisit conversation par conversation, jamais comme mode des nouvelles conversations
-        )
-    if not _modes.is_valid(r["mode"]):
+        # « mission longue » is chosen conversation by conversation, never as the mode of new conversations
+        r["mode"] = mode_before
+    if not modes.is_valid(r["mode"]):
         raise ValueError("Mode inconnu.")
     if not re.match(r"^[A-Za-z0-9_./:-]{1,100}$", str(r["modele"])):
         raise ValueError("Nom de modèle invalide.")
@@ -138,9 +144,8 @@ def _save_settings(nouveau):
     r["copie_conversations"] = bool(r.get("copie_conversations"))
     r["conseil_machine"] = bool(r.get("conseil_machine", True))
     r["routage"] = bool(r.get("routage"))
-    r["cluster"] = (
-        None if r.get("cluster") is None else bool(r["cluster"])
-    )  # None : automatique (onglet visible s'il y a des machines)
+    # None: automatic (tab visible when there are machines)
+    r["cluster"] = None if r.get("cluster") is None else bool(r["cluster"])
     r["machine"] = str(r.get("machine") or "")
     if r["machine"]:
         from . import machines
@@ -154,12 +159,13 @@ def _save_settings(nouveau):
         r["reflexion_tours"] = "toujours"
     if r.get("memoire_longue") not in ("resume", "fichier", "demander"):
         raise ValueError(_t("Mémoire des longues conversations inconnue (resume, fichier ou demander)."))
-    r["memoire_longue"] = "fichier"  # les anciennes valeurs restent acceptées et valent la fiche de suivi (ADR 0019)
+    # the old values are still accepted and mean the progress sheet (ADR 0019)
+    r["memoire_longue"] = "fichier"
     _m.clean_sampling(r)
     _m.clean_resources(r)
     tool_settings.clean(r)
     write_atomic(
-        _m.DATA / "reglages.json", json.dumps(dict(r, memoire_v=2, moteur=moteur_ecrit), ensure_ascii=False, indent=1)
+        _m.DATA / "reglages.json", json.dumps(dict(r, memoire_v=2, moteur=engine_written), ensure_ascii=False, indent=1)
     )
     return _m.settings()
 
@@ -170,204 +176,219 @@ def _llamacpp():
     return llamacpp_engine
 
 
-def read_memory(nom):
-    f = _m.MEMORY / nom
+def read_memory(name):
+    f = _m.MEMORY / name
     try:
         return f.read_text(encoding="utf-8-sig")
     except OSError:
         return ""
 
 
-def write_memory(nom, texte):
-    if nom not in ("CONTEXTE.md", "MEMOIRE.md"):
+def write_memory(name, text):
+    if name not in ("CONTEXTE.md", "MEMOIRE.md"):
         raise ValueError("Fichier de mémoire inconnu.")
-    if len(texte) > 60000:
+    if len(text) > 60000:
         raise ValueError("Texte trop long (60 000 caractères au maximum).")
-    write_atomic(_m.MEMORY / nom, texte)
+    write_atomic(_m.MEMORY / name, text)
 
 
 def add_note(note):
     note = " ".join(str(note).split())[:600]
     if not note:
         raise _m.ToolError("Note vide.")
-    ligne = "- {} : {}\n".format(datetime.now().strftime("%Y-%m-%d"), note)
+    line = "- {} : {}\n".format(datetime.now().strftime("%Y-%m-%d"), note)
     f = _m.MEMORY / "MEMOIRE.md"
-    existant = read_memory("MEMOIRE.md") or _t(
+    existing = read_memory("MEMOIRE.md") or _t(
         "# Mémoire de l'assistant\n\nNotes durables (ajoutées par l'assistant ou à la main).\n\n"
     )
-    if (
-        notes_position(existant) < 0
-    ):  # sans la section des notes, une note n'était ni listée ni relue : la section est créée
+    # without the notes section, a note was neither listed nor read back: the section is created
+    if notes_position(existing) < 0:
         from . import i18n
 
-        existant = existant.rstrip("\n") + "\n" + (NOTES_MARKERS[1] if i18n.language() == "en" else NOTES_MARKER) + "\n"
-    texte = existant.rstrip("\n") + "\n" + ligne
-    i = notes_position(texte)
-    if i >= 0:  # la section des notes ne grossit pas sans fin : on garde les 40 dernières lignes
-        tete, notes = texte[:i], texte[i:].split("\n")
+        existing = existing.rstrip("\n") + "\n" + (NOTES_MARKERS[1] if i18n.language() == "en" else NOTES_MARKER) + "\n"
+    text = existing.rstrip("\n") + "\n" + line
+    i = notes_position(text)
+    if i >= 0:  # the notes section does not grow forever: keep the last 40 lines
+        head, notes = text[:i], text[i:].split("\n")
         if len(notes) > 43:
             notes = notes[:2] + notes[-40:]
-        texte = tete + "\n".join(notes) + "\n"
-    write_atomic(f, texte)
+        text = head + "\n".join(notes) + "\n"
+    write_atomic(f, text)
     return _t("Noté dans memoire/MEMOIRE.md.")
 
 
 def list_notes():
-    """Les notes durables de l'assistant (les lignes « - date : texte » de la section des notes de MEMOIRE.md), dans l'ordre du fichier : la plus récente en dernier."""
-    memoire = read_memory("MEMOIRE.md")
-    i = notes_position(memoire)
+    """The assistant's durable notes (the « - date : texte » lines of the notes section of MEMOIRE.md), in file order:
+    the most recent last."""
+    memory = read_memory("MEMOIRE.md")
+    i = notes_position(memory)
     notes = []
-    for ligne in (memoire[i:] if i >= 0 else "").split("\n"):
-        if ligne.startswith("- "):
-            date, sep, texte = ligne[2:].partition(" : ")
+    for line in (memory[i:] if i >= 0 else "").split("\n"):
+        if line.startswith("- "):
+            date, sep, text = line[2:].partition(" : ")
             notes.append(
                 {
-                    "ligne": ligne,
+                    "ligne": line,
                     "date": date if sep and re.match(r"^\d{4}-\d\d-\d\d$", date) else "",
-                    "texte": texte if sep and re.match(r"^\d{4}-\d\d-\d\d$", date) else ligne[2:],
+                    "texte": text if sep and re.match(r"^\d{4}-\d\d-\d\d$", date) else line[2:],
                 }
             )
     return notes
 
 
-def delete_note(ligne):
-    """Retire la première ligne de notes identique à `ligne` (le texte exact reçu de lister_notes : pas d'indice qui pourrait viser une autre note si le fichier a changé entre-temps)."""
-    memoire = read_memory("MEMOIRE.md")
-    i = notes_position(memoire)
-    if i < 0 or not ligne.startswith("- "):
+def delete_note(line):
+    """Remove the first notes line identical to `line` (the exact text received from list_notes: no index, which could
+    point at another note if the file changed in the meantime)."""
+    memory = read_memory("MEMOIRE.md")
+    i = notes_position(memory)
+    if i < 0 or not line.startswith("- "):
         raise ValueError(_t("Note introuvable."))
-    lignes = memoire[i:].split("\n")
-    if ligne not in lignes:
+    lines = memory[i:].split("\n")
+    if line not in lines:
         raise ValueError(_t("Note introuvable."))
-    lignes.remove(ligne)
-    write_atomic(_m.MEMORY / "MEMOIRE.md", memoire[:i] + "\n".join(lignes))
+    lines.remove(line)
+    write_atomic(_m.MEMORY / "MEMOIRE.md", memory[:i] + "\n".join(lines))
     return {"ok": True}
 
 
 def list_skills():
-    """Les fiches de skills (skills/*.md) : le contenu du projet, construit par l'utilisateur.
-    On ne lit que les titres ici (le contenu se lit à la demande avec l'outil « lire »)."""
-    dossier = _m.ROOT / "skills"
+    """The skill sheets (skills/*.md): project content, built by the user.
+
+    Only the titles are read here (the content is read on demand with the « lire » tool).
+    """
+    folder = _m.ROOT / "skills"
     try:
-        fichiers = sorted(dossier.glob("*.md"), key=lambda p: p.name)
+        files = sorted(folder.glob("*.md"), key=lambda p: p.name)
     except OSError:
         return []
-    fiches = []
-    for f in fichiers:
-        titre = f.stem
+    cards = []
+    for f in files:
+        title = f.stem
         try:
-            for ligne_txt in f.read_text(encoding="utf-8-sig", errors="ignore").splitlines():
-                if ligne_txt.startswith("# "):
-                    titre = ligne_txt[2:].strip()
+            for text_line in f.read_text(encoding="utf-8-sig", errors="ignore").splitlines():
+                if text_line.startswith("# "):
+                    title = text_line[2:].strip()
                     break
         except OSError:
             pass
-        fiches.append((f.name, titre))
-    return fiches
+        cards.append((f.name, title))
+    return cards
 
 
 RE_SKILL_DESC = re.compile(r"^[ÀA] lire quand\s+(.+)$", re.M)
 
 
-def skill_description(nom):
-    """« À lire quand… » : la phrase que la fiche donne sur elle-même, pour que le modèle sache quand l'ouvrir. Vide si la fiche n'en a pas (le contenu n'est jamais copié dans le prompt)."""
+def skill_description(name):
+    """« À lire quand… »: the sentence the sheet gives about itself, so that the model knows when to open it.
+
+    Empty when the sheet has none (the content is never copied into the prompt).
+    """
     try:
-        tete = (_m.ROOT / "skills" / nom).read_text(encoding="utf-8-sig", errors="ignore")[:1500]
+        head = (_m.ROOT / "skills" / name).read_text(encoding="utf-8-sig", errors="ignore")[:1500]
     except OSError:
         return ""
-    m = RE_SKILL_DESC.search(tete)
+    m = RE_SKILL_DESC.search(head)
     return " ".join(m.group(1).split())[:170].rstrip(".") if m else ""
 
 
 NOTES_MARKER = "\n## Notes de l'assistant"
 
 
+# the English memory template (data/en/MEMOIRE.md) has its own heading
 NOTES_MARKERS = (
     NOTES_MARKER,
     "\n## Assistant notes",
-)  # le modèle de mémoire anglais (data/en/MEMOIRE.md) a son propre titre
+)
 
 
-def notes_position(texte):
-    """Où commence la section des notes de l'assistant (dans l'une ou l'autre langue), ou -1."""
-    trouvees = [i for i in (texte.find(m) for m in NOTES_MARKERS) if i >= 0]
-    return min(trouvees) if trouvees else -1
+def notes_position(text):
+    """Where the assistant's notes section starts (in either language), or -1."""
+    found = [i for i in (text.find(m) for m in NOTES_MARKERS) if i >= 0]
+    return min(found) if found else -1
 
 
-CONTEXT_LIMIT = 14000  # caractères de CONTEXTE.md relus à chaque conversation
-CUTS = {}  # ce que le modèle ne lit PAS en entier : nom -> (taille réelle, ce qui est relu) ; la page et la conversation le disent, rien n'est coupé en silence
+CONTEXT_LIMIT = 14000  # characters of CONTEXTE.md read back in each conversation
+# what the model does NOT read in full: name -> (real size, what is read back); the page and the conversation say so,
+# nothing is cut in silence
+CUTS = {}
 
 
-def _report_cut(nom, taille, relu):
-    """Garde (et journalise une fois) ce qui est coupé ; efface la mention quand le texte tient de nouveau."""
-    if taille <= relu:
-        CUTS.pop(nom, None)
+def _report_cut(name, size, reread):
+    """Keep (and log once) what is cut; clear the mention when the text fits again."""
+    if size <= reread:
+        CUTS.pop(name, None)
         return
-    if CUTS.get(nom) != (taille, relu):
-        CUTS[nom] = (taille, relu)
+    if CUTS.get(name) != (size, reread):
+        CUTS[name] = (size, reread)
         _m.log_event(
-            f"{nom} : {taille} caractères, {relu} relus par le modèle à chaque conversation (le reste est coupé)"
+            f"{name} : {size} caractères, {reread} relus par le modèle à chaque conversation (le reste est coupé)"
         )
 
 
-def bound_context(texte, limite=CONTEXT_LIMIT):
-    """CONTEXTE.md tel que le modèle le lit : les `limite` premiers caractères, et un marqueur qui dit ce qui manque (le modèle sait alors qu'il lui manque quelque chose, et le dit)."""
-    _report_cut("CONTEXTE.md", len(texte), limite)
-    if len(texte) <= limite:
-        return texte
-    return texte[:limite] + _t(
+def bound_context(text, limit=CONTEXT_LIMIT):
+    """CONTEXTE.md as the model reads it: the first `limite` characters, and a marker saying what is missing (the model
+    then knows something is missing, and says so)."""
+    _report_cut("CONTEXTE.md", len(text), limit)
+    if len(text) <= limit:
+        return text
+    return text[:limit] + _t(
         "\n[... CONTEXTE.md coupé : {} caractères non relus (limite : {}). Si une information du projet te manque, dis-le à l'utilisateur.]"
-    ).format(len(texte) - limite, limite)
+    ).format(len(text) - limit, limit)
 
 
-def _keep_the_end(texte, place):
-    """Les derniers caractères qui tiennent dans `place` (marqueur compris), précédés d'un marqueur qui dit combien de caractères plus anciens ne sont pas relus."""
-    if len(texte) <= place:
-        return texte
-    marque = _t("[... {} caractères plus anciens non relus]\n")
-    utile = max(0, place - len(marque.format(len(texte))))
-    return marque.format(len(texte) - utile) + (texte[-utile:] if utile else "")
+def _keep_the_end(text, room):
+    """The last characters that fit in `place` (marker included), preceded by a marker saying how many older characters
+    are not read back."""
+    if len(text) <= room:
+        return text
+    marker = _t("[... {} caractères plus anciens non relus]\n")
+    useful = max(0, room - len(marker.format(len(text))))
+    return marker.format(len(text) - useful) + (text[-useful:] if useful else "")
 
 
-def memory_text(memoire, budget=6000):
-    """Ce qui est relu de MEMOIRE.md à chaque conversation : les parties fixes (décisions de l'utilisateur, limites) toujours, et seulement la fin de la section « Notes de l'assistant »
-    (qui grossit). Sans cette section, les derniers caractères du fichier. Ce qui n'est pas relu est dit par un marqueur (jamais coupé en silence)."""
-    i = notes_position(memoire)
+def memory_text(memory, budget=6000):
+    """What is read back of MEMOIRE.md in each conversation: the fixed parts (user decisions, limits) always, and only
+    the end of the « Notes de l'assistant » section (which grows).
+
+    Without that section, the last characters of the file. What is not read back is said by a marker (never cut in
+    silence).
+    """
+    i = notes_position(memory)
     if i < 0:
-        _report_cut("MEMOIRE.md", len(memoire), budget)
-        return _keep_the_end(memoire, budget)
-    fixe = memoire[:i][: budget - 1500]
-    reste = memoire[i:]
-    _report_cut("MEMOIRE.md", len(memoire), len(fixe) + min(len(reste), budget - len(fixe)))
-    return fixe + _keep_the_end(reste, budget - len(fixe))
+        _report_cut("MEMOIRE.md", len(memory), budget)
+        return _keep_the_end(memory, budget)
+    fixed = memory[:i][: budget - 1500]
+    rest = memory[i:]
+    _report_cut("MEMOIRE.md", len(memory), len(fixed) + min(len(rest), budget - len(fixed)))
+    return fixed + _keep_the_end(rest, budget - len(fixed))
 
 
 RE_SKILL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_\- ]{0,98}\.md$")
 
 
-def _skill_file(nom):
-    if not RE_SKILL.match(str(nom)):
+def _skill_file(name):
+    if not RE_SKILL.match(str(name)):
         raise ValueError("Nom de skill invalide (lettres, chiffres, tirets, espaces, et .md).")
-    dossier = _m.ROOT / "skills"
-    dossier.mkdir(exist_ok=True)
-    return dossier / nom
+    folder = _m.ROOT / "skills"
+    folder.mkdir(exist_ok=True)
+    return folder / name
 
 
-def read_skill(nom):
-    return _skill_file(nom).read_text(encoding="utf-8-sig")
+def read_skill(name):
+    return _skill_file(name).read_text(encoding="utf-8-sig")
 
 
-def write_skill(nom, texte):
-    if len(texte) > 60000:
+def write_skill(name, text):
+    if len(text) > 60000:
         raise ValueError("Texte trop long (60 000 caractères au maximum).")
-    write_atomic(_skill_file(nom), texte)
+    write_atomic(_skill_file(name), text)
     return {"ok": True}
 
 
-def delete_skill(nom):
-    f = _skill_file(nom)
+def delete_skill(name):
+    f = _skill_file(name)
     if not f.is_file():
-        raise ValueError("Skill introuvable : " + str(nom))
+        raise ValueError("Skill introuvable : " + str(name))
     f.unlink()
     return {"ok": True}
 
@@ -382,7 +403,10 @@ def conv_path(ident):
 
 
 def conv_read(ident):
-    """The stored conversation (lutin.store, ADR 0017). ValueError when the identifier is malformed or no conversation has it."""
+    """The stored conversation (lutin.store, ADR 0017).
+
+    ValueError when the identifier is malformed or no conversation has it.
+    """
     conv_path(ident)  # checks the identifier
     from . import store
 
@@ -399,7 +423,8 @@ def conv_exists(ident):
 
 
 def conv_write_as_is(c):
-    """Stores the conversation without touching its date « maj » (a review of changes, a cleanup: the list order must not move)."""
+    """Stores the conversation without touching its date « maj » (a review of changes, a cleanup: the list order must
+    not move)."""
     from . import store
 
     conv_path(c["id"])
@@ -407,33 +432,34 @@ def conv_write_as_is(c):
 
 
 def repair_conversation(conv):
-    """Après un arrêt brutal, un appel d'outil peut être resté sans réponse : on en inscrit une, pour que la conversation reste cohérente pour le modèle."""
-    msgs, i, repares = conv["messages"], 0, 0
+    """After a hard stop, a tool call may have been left without an answer: write one, so that the conversation stays
+    coherent for the model."""
+    msgs, i, repaired = conv["messages"], 0, 0
     while i < len(msgs):
         m = msgs[i]
         if m.get("role") == "assistant" and m.get("tool_calls"):
             j = i + 1
             while j < len(msgs) and msgs[j].get("role") == "tool":
                 j += 1
-            presents = j - i - 1
-            if presents < len(m["tool_calls"]):
-                manquants = [
+            present = j - i - 1
+            if present < len(m["tool_calls"]):
+                missing = [
                     {
                         "role": "tool",
                         "tool_name": (c.get("function") or {}).get("name", ""),
                         "content": "Interrompu (arrêt ou plantage avant la fin de cet outil).",
                     }
-                    for c in m["tool_calls"][presents:]
+                    for c in m["tool_calls"][present:]
                 ]
-                msgs[j:j] = manquants
-                repares += len(manquants)
-                j += len(manquants)
+                msgs[j:j] = missing
+                repaired += len(missing)
+                j += len(missing)
             i = j
         else:
             i += 1
-    if repares:
-        _m.log_event("Conversation {} réparée : {} réponse(s) d'outil manquante(s).".format(conv.get("id"), repares))
-    return repares
+    if repaired:
+        _m.log_event("Conversation {} réparée : {} réponse(s) d'outil manquante(s).".format(conv.get("id"), repaired))
+    return repaired
 
 
 def conv_new():
@@ -451,19 +477,21 @@ def conv_new():
 
 def conv_write(c):
     if getattr(getattr(_m.TURN_LOCAL, "stop", None), "abandonne", False):
-        return  # ce fil exécute un tour abandonné après « Arrêter » : la conversation a continué sans lui, il ne doit rien écraser
-    c["maj"] = datetime.now().isoformat(
-        timespec="milliseconds"
-    )  # à la milliseconde : deux conversations écrites dans la même seconde restent dans l'ordre
+        # this thread runs a turn abandoned after « Arrêter »: the conversation went on without it, it must overwrite
+        # nothing
+        return
+    # to the millisecond: two conversations written in the same second stay in order
+    c["maj"] = datetime.now().isoformat(timespec="milliseconds")
     conv_path(c["id"])
     from . import store
 
     store.write(c)  # one transaction: a reader never sees half of it (ADR 0017)
     try:
         copy_to_work_folder(c)
-    except OSError as erreur:  # une copie impossible (dossier en lecture seule, disque réseau absent) ne doit jamais empêcher d'enregistrer la conversation
+    except OSError as error:
+        # a copy that cannot be made (read-only folder, missing network disk) must never prevent saving the conversation
         _m.log_event(
-            "Copie de la conversation {} dans le dossier de travail impossible : {!r}".format(c.get("id"), erreur)
+            "Copie de la conversation {} dans le dossier de travail impossible : {!r}".format(c.get("id"), error)
         )
 
 
@@ -471,28 +499,29 @@ COPIES_FOLDER = "conversations-lutin"
 
 
 def conv_markdown(c):
-    """La conversation en Markdown lisible : tes messages, les réponses ; les outils en une ligne ; les images et fichiers joints cités par leur nom."""
-    lignes = [
+    """The conversation as readable Markdown: your messages, the answers; tools on one line; images and attached files
+    cited by name."""
+    lines = [
         "# " + (c.get("titre") or _t("Conversation sans titre")),
         "",
         "*" + str(c.get("date", ""))[:16].replace("T", " ") + "*",
         "",
     ]
     if c.get("resume"):
-        lignes += ["> " + _t("Résumé du début de la conversation : ") + " ".join(str(c["resume"]).split())[:600], ""]
+        lines += ["> " + _t("Résumé du début de la conversation : ") + " ".join(str(c["resume"]).split())[:600], ""]
     for m in c.get("messages", []):
-        role, texte = m.get("role"), (m.get("content") or "").strip()
+        role, text = m.get("role"), (m.get("content") or "").strip()
         if role == "user":
-            lignes += ["## " + _t("Moi"), "", texte]
+            lines += ["## " + _t("Moi"), "", text]
             if m.get("images"):
-                lignes += ["", "*" + _t("{} image(s) jointe(s)").format(len(m["images"])) + "*"]
-            for piece in m.get("pieces") or []:
-                lignes += ["", "*" + _t("Fichier joint : {}").format(piece.get("nom", "")) + "*"]
-            lignes.append("")
+                lines += ["", "*" + _t("{} image(s) jointe(s)").format(len(m["images"])) + "*"]
+            for attachment in m.get("pieces") or []:
+                lines += ["", "*" + _t("Fichier joint : {}").format(attachment.get("nom", "")) + "*"]
+            lines.append("")
         elif role == "assistant":
-            for appel in m.get("tool_calls") or []:
-                f = appel.get("function") or {}
-                lignes += [
+            for call in m.get("tool_calls") or []:
+                f = call.get("function") or {}
+                lines += [
                     "> "
                     + _t("outil")
                     + " `"
@@ -501,46 +530,47 @@ def conv_markdown(c):
                     + json.dumps(f.get("arguments", {}), ensure_ascii=False)[:160],
                     "",
                 ]
-            if texte:
-                lignes += ["## Lutin", "", texte, ""]
+            if text:
+                lines += ["## Lutin", "", text, ""]
         elif role == "tool":
-            lignes += ["> ↳ " + (m.get("tool_name") or _t("résultat")) + " : " + " ".join(texte.split())[:200], ""]
-    return "\n".join(lignes).rstrip() + "\n"
+            lines += ["> ↳ " + (m.get("tool_name") or _t("résultat")) + " : " + " ".join(text.split())[:200], ""]
+    return "\n".join(lines).rstrip() + "\n"
 
 
 def copy_name(c):
-    titre = unicodedata.normalize("NFKD", c.get("titre") or "conversation").encode("ascii", "ignore").decode().lower()
-    titre = re.sub(r"[^a-z0-9]+", "-", titre).strip("-")[:50] or "conversation"
-    return "{}-{}-{}.md".format(str(c.get("date", ""))[:10] or "sans-date", titre, c["id"])
+    title = unicodedata.normalize("NFKD", c.get("titre") or "conversation").encode("ascii", "ignore").decode().lower()
+    title = re.sub(r"[^a-z0-9]+", "-", title).strip("-")[:50] or "conversation"
+    return "{}-{}-{}.md".format(str(c.get("date", ""))[:10] or "sans-date", title, c["id"])
 
 
 def work_folder_of(c):
-    """Le dossier de travail de cette conversation (le sien, sinon le dossier courant)."""
-    from . import workspaces as _trav
+    """The working folder of this conversation (its own, otherwise the current folder)."""
+    from . import workspaces
 
-    t = _trav.by_id(_m.read_config(), c["travail"]) if c.get("travail") else None
+    t = workspaces.by_id(_m.read_config(), c["travail"]) if c.get("travail") else None
     return Path(t["chemin"]) if t else _m.ROOT
 
 
 def copy_to_work_folder(c):
-    """Si le réglage est coché : une copie lisible (Markdown) de la conversation dans `conversations-lutin/` du dossier de travail. Écrite seulement si elle change. Renvoie le chemin ou None."""
+    """If the setting is ticked: a readable (Markdown) copy of the conversation in `conversations-lutin/` of the working
+    folder. Written only if it changes. Returns the path or None."""
     if not _m.settings().get("copie_conversations") or not c.get("messages"):
         return None
-    dossier = work_folder_of(c) / COPIES_FOLDER
-    if not dossier.parent.is_dir():
+    folder = work_folder_of(c) / COPIES_FOLDER
+    if not folder.parent.is_dir():
         return None
-    texte = conv_markdown(c)
-    f = dossier / copy_name(c)
-    for ancien in dossier.glob("*-" + c["id"] + ".md") if dossier.is_dir() else []:
-        if ancien != f:  # le titre a changé : l'ancien nom disparaît, la conversation n'a qu'une copie
-            ancien.unlink(missing_ok=True)
+    text = conv_markdown(c)
+    f = folder / copy_name(c)
+    for old_copy in folder.glob("*-" + c["id"] + ".md") if folder.is_dir() else []:
+        if old_copy != f:  # the title changed: the old name goes away, the conversation has only one copy
+            old_copy.unlink(missing_ok=True)
     try:
-        if f.is_file() and f.read_text(encoding="utf-8") == texte:
+        if f.is_file() and f.read_text(encoding="utf-8") == text:
             return f
     except OSError:
         pass
-    dossier.mkdir(exist_ok=True)
-    write_atomic(f, texte)
+    folder.mkdir(exist_ok=True)
+    write_atomic(f, text)
     return f
 
 
@@ -554,9 +584,10 @@ def conv_list():
     return store.listing()
 
 
-# --------------------------------------------------------------------------- les options de chaque conversation
-# Mode, réflexion, écritures et commandes automatiques, essai à blanc, web, longueur : chaque conversation a les siennes, dans un petit fichier à part (donnees/options/<id>.json) pour que le changement d'une option
-# ne se croise jamais avec l'écriture de la conversation par une réponse en cours. Les accords automatiques sont FAUX par défaut ; le modèle, lui, reste un réglage commun.
+# --------------------------------------------------------------------------- the options of each conversation
+# Mode, reflection, automatic writes and commands, dry run, web, length: each conversation has its own, in a small
+# separate file (donnees/options/<id>.json) so that changing an option never crosses the writing of the conversation by
+# an answer in progress. The automatic approvals are FALSE by default; the model stays a common setting.
 OPTIONS_CONV = (
     "mode",
     "reflexion",
@@ -579,27 +610,27 @@ def options_path(ident):
     return _m.DATA / "options" / (ident + ".json")
 
 
-def clean_options(brut):
-    """Ne garde que les options connues, avec des valeurs valides."""
-    sortie = {}
-    if not isinstance(brut, dict):
-        return sortie
+def clean_options(raw):
+    """Keep only the known options, with valid values."""
+    output = {}
+    if not isinstance(raw, dict):
+        return output
     for k in OPTIONS_CONV:
-        if k not in brut:
+        if k not in raw:
             continue
-        v = brut[k]
+        v = raw[k]
         if k == "mode":
-            if _modes.is_valid(v):
-                sortie[k] = v
+            if modes.is_valid(v):
+                output[k] = v
         elif k in ("num_predict", "mission_duree_h"):
             try:
                 if int(v) in (LENGTHS if k == "num_predict" else MISSION_DURATIONS):
-                    sortie[k] = int(v)
+                    output[k] = int(v)
             except (TypeError, ValueError):
                 pass
         else:
-            sortie[k] = bool(v)
-    return sortie
+            output[k] = bool(v)
+    return output
 
 
 def options_read(ident):
@@ -612,20 +643,24 @@ def options_read(ident):
     return clean_options(store.options_read(ident))
 
 
-def options_write(ident, nouvelles):
-    """Fusionne ces options dans celles de la conversation (celles qu'on ne cite pas ne changent pas). Rend les options en vigueur."""
+def options_write(ident, new_options):
+    """Merge these options into those of the conversation (the ones not mentioned do not change). Returns the options in
+    force."""
     options_path(ident)
     from . import store
 
     with OPTIONS_LOCK:
-        actuelles = clean_options(store.options_read(ident))
-        actuelles.update(clean_options(nouvelles))
-        store.options_write(ident, actuelles)
-    return actuelles
+        current = clean_options(store.options_read(ident))
+        current.update(clean_options(new_options))
+        store.options_write(ident, current)
+    return current
 
 
 def apply_options(r, ident):
-    """Les réglages d'une réponse : ceux de la machine, puis les options de cette conversation. Les accords automatiques ne viennent QUE de la conversation (faux sans choix de sa part)."""
+    """The settings of an answer: the machine's, then the options of this conversation.
+
+    The automatic approvals come ONLY from the conversation (false without a choice on its part).
+    """
     r = dict(r)
     o = options_read(ident)
     r["auto_ecriture"] = bool(o.get("auto_ecriture", False))
@@ -637,7 +672,8 @@ def apply_options(r, ident):
 
 
 def refresh_approvals(ctx):
-    """Une case cochée ou décochée PENDANT une réponse compte dès l'outil suivant : on relit les options de la conversation (seulement si elle en a)."""
+    """A box ticked or unticked DURING an answer counts from the next tool: read the conversation options again (only if
+    it has any)."""
     if ctx.get("mission") or ctx.get("identite") == "planifié":
         return
     try:
@@ -665,21 +701,21 @@ def options_clean_orphans(ids):
 
 def conv_delete(ident):
     conv_path(ident)
-    _m.cancel_scribe(ident)  # le scribe de fond ne doit pas refaire la fiche d'une conversation supprimée
+    _m.cancel_scribe(ident)  # the background scribe must not rebuild the sheet of a deleted conversation
     from . import store
 
     store.delete(ident)  # its options with it
     from . import progress_sheet
 
-    progress_sheet.delete(ident)  # la fiche de suivi disparaît avec la conversation
+    progress_sheet.delete(ident)  # the progress sheet goes with the conversation
     from . import archive, embeddings
 
-    archive.remove(ident)  # et le début archivé par le résumé
-    embeddings.remove(ident)  # et ses vecteurs de recherche par le sens
+    archive.remove(ident)  # and the beginning archived by the summary
+    embeddings.remove(ident)  # and its meaning-search vectors
 
 
-def conv_rename(ident, titre):
+def conv_rename(ident, title):
     c = conv_read(ident)
-    c["titre"] = titre.strip()[:120]
+    c["titre"] = title.strip()[:120]
     conv_write(c)
     return c

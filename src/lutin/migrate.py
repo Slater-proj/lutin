@@ -1,10 +1,14 @@
-"""Reprendre les données d'un autre assistant dans Lutin : conversations, mémoire, skills, réglages — au choix, sans rien écraser sans le dire.
+"""Take the data of another assistant into Lutin: conversations, memory, skills, settings, as chosen, overwriting
+nothing without saying so.
 
-La source est le **dossier de l'ancien assistant** (celui qui contient `donnees/` et `memoire/` ; les skills sont lus dans `skills/` à côté ou dans le dossier donné) ou une **archive .zip**
-(une sauvegarde de Lutin, ou un zip de ces dossiers). Avant toute écriture, l'état actuel de Lutin est gardé dans un zip `donnees/import/avant-import-<date>.zip`.
+The source is the **folder of the old assistant** (the one holding `donnees/` and `memoire/`; the skills are read from
+`skills/` next to it or from the folder given) or a **.zip archive** (a Lutin backup, or a zip of those folders). Before
+any write, the current state of Lutin is kept in a zip `donnees/import/avant-import-<date>.zip`.
 
-Règles : une conversation déjà présente n'est pas touchée (sauf `ecraser`) ; une mémoire différente de celle de Lutin est posée à côté (`CONTEXTE.importe-<date>.md`), jamais par-dessus ;
-côté réglages, jamais le modèle (il peut ne pas être installé) ni les accords automatiques (c'est à toi de les redonner) ; une archive qui sortirait de ses dossiers est refusée.
+Rules: a conversation already present is not touched (unless `ecraser`); a memory that differs from Lutin's is put
+beside it (`CONTEXTE.importe-<date>.md`), never over it; for the settings, never the model (it may not be installed) nor
+the automatic approvals (it is up to you to give them again); an archive that would leave its folders is refused.
+
 """
 
 import contextlib
@@ -18,7 +22,7 @@ import zipfile
 from pathlib import Path
 
 from . import backup
-from . import workspaces as travaux
+from . import workspaces as workspaces_module
 from .i18n import t as _t
 
 CATEGORIES = ("conversations", "memoire", "skills", "reglages")
@@ -58,15 +62,16 @@ class MigrationError(ValueError):
     pass
 
 
-def _first_folder(*candidats):
-    return next((Path(c) for c in candidats if c and Path(c).is_dir()), None)
+def _first_folder(*candidates):
+    return next((Path(c) for c in candidates if c and Path(c).is_dir()), None)
 
 
+# where the old assistant keeps its donnees/ and memoire/ folders inside a project
 PROJECT_NAMES = (
     "assistant",
     "lutin",
     "Lutin",
-)  # où l'ancien assistant range ses dossiers donnees/ et memoire/ dans un projet
+)
 
 
 def _contains_data(d):
@@ -75,52 +80,58 @@ def _contains_data(d):
 
 
 def _child_with_data(base):
-    """Le sous-dossier de `base` qui contient donnees/ ou memoire/ (les noms habituels d'abord), ou None."""
+    """The subfolder of `base` that holds donnees/ or memoire/ (the usual names first), or None."""
     try:
-        enfants = [e for e in Path(base).iterdir() if e.is_dir()]
+        children = [e for e in Path(base).iterdir() if e.is_dir()]
     except OSError:
         return None
-    for nom in PROJECT_NAMES:
-        for e in enfants:
-            if e.name == nom and _contains_data(e):
+    for name in PROJECT_NAMES:
+        for e in children:
+            if e.name == name and _contains_data(e):
                 return e
-    return next((e for e in sorted(enfants) if _contains_data(e)), None)
+    return next((e for e in sorted(children) if _contains_data(e)), None)
 
 
-def locate(source, dossier_skills=None):
-    """Où sont les données, d'après ce que la personne a indiqué. Elle peut avoir donné le dossier de l'assistant (donnees/ et memoire/ dedans ; skills/ dedans ou à côté), le dossier du PROJET qui le
-    contient (assistant/ dedans), ou directement donnees/, memoire/ ou skills/. Renvoie (donnees, memoire, skills, dossier de l'assistant retenu) ; les dossiers absents valent None."""
+def locate(source, skills_folder=None):
+    """Where the data is, from what the person indicated.
+
+    They may have given the assistant folder (donnees/ and memoire/ inside; skills/ inside or beside), the PROJECT
+    folder that contains it (assistant/ inside), or directly donnees/, memoire/ or skills/. Returns (donnees, memoire,
+    skills, the assistant folder retained); absent folders are None.
+
+    """
     base = Path(source)
-    if (base / "conversations").is_dir() and not (base / "donnees").is_dir():  # donnees/ lui-même
+    if (base / "conversations").is_dir() and not (base / "donnees").is_dir():  # donnees/ itself
         b = base.parent
-        return base, _first_folder(b / "memoire"), _first_folder(dossier_skills, b / "skills", b.parent / "skills"), b
+        return base, _first_folder(b / "memoire"), _first_folder(skills_folder, b / "skills", b.parent / "skills"), b
     if base.name.lower() == "memoire" or (
         any((base / n).is_file() for n in MEMORY_TEMPLATE) and not _contains_data(base)
-    ):  # memoire/ lui-même
+    ):  # memoire/ itself
         b = base.parent
-        return _first_folder(b / "donnees"), base, _first_folder(dossier_skills, b / "skills", b.parent / "skills"), b
-    if base.name.lower() == "skills" and not _contains_data(base):  # skills/ lui-même : l'assistant est un voisin
-        voisin = _child_with_data(base.parent)
-        b = voisin or base.parent
+        return _first_folder(b / "donnees"), base, _first_folder(skills_folder, b / "skills", b.parent / "skills"), b
+    if base.name.lower() == "skills" and not _contains_data(base):  # skills/ itself: the assistant is a neighbour
+        neighbour = _child_with_data(base.parent)
+        b = neighbour or base.parent
         return (
-            (_first_folder(b / "donnees") if voisin else None),
-            (_first_folder(b / "memoire") if voisin else None),
-            _first_folder(dossier_skills, base),
+            (_first_folder(b / "donnees") if neighbour else None),
+            (_first_folder(b / "memoire") if neighbour else None),
+            _first_folder(skills_folder, base),
             b,
         )
     b = base
-    if not _contains_data(base):  # le projet qui contient l'assistant
+    if not _contains_data(base):  # the project that contains the assistant
         b = _child_with_data(base) or base
     return (
         _first_folder(b / "donnees"),
         _first_folder(b / "memoire"),
-        _first_folder(dossier_skills, b / "skills", b.parent / "skills"),
+        _first_folder(skills_folder, b / "skills", b.parent / "skills"),
         b,
     )
 
 
 def _extract(archive, destination):
-    """Extrait seulement ce qu'on sait reprendre (donnees/conversations/*.json, donnees/reglages.json, memoire/*.md, skills/*.md), après avoir tout vérifié."""
+    """Extract only what can be taken over (donnees/conversations/*.json, donnees/reglages.json, memoire/*.md,
+    skills/*.md), after checking everything."""
     try:
         z = zipfile.ZipFile(archive)
     except (zipfile.BadZipFile, OSError) as e:
@@ -141,49 +152,49 @@ def _extract(archive, destination):
                 or re.match(r"^(memoire|skills)/[^/]+\.md$", n)
             ):
                 continue
-            cible = Path(destination) / n
-            cible.parent.mkdir(parents=True, exist_ok=True)
-            with z.open(i) as src, open(cible, "wb") as dst:
+            target = Path(destination) / n
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with z.open(i) as src, open(target, "wb") as dst:
                 shutil.copyfileobj(src, dst)
 
 
 @contextlib.contextmanager
-def open_source(source, dossier_skills=None):
-    """Rend la détection de ce que la source contient : {conversations, memoire, skills, reglages} (listes de chemins sur le disque, valables pendant le `with`)."""
+def open_source(source, skills_folder=None):
+    """Yield the detection of what the source contains: {conversations, memoire, skills, reglages} (lists of paths on
+    disk, valid during the `with`)."""
     source = Path(str(source).strip().strip('"')).expanduser()
-    fini, valeur = travaux.with_timeout(lambda: source.is_file())
-    if fini is None:
+    finished, value = workspaces_module.with_timeout(lambda: source.is_file())
+    if finished is None:
         raise MigrationError(
             _t(
                 "Le dossier « {} » ne répond pas (plus de {} s) : un partage réseau éteint, un disque déconnecté ?"
-            ).format(source, travaux.DISK_TIMEOUT_S)
+            ).format(source, workspaces_module.DISK_TIMEOUT_S)
         )
-    if not (
-        fini and valeur
-    ):  # ce n'est pas une archive : un dossier, qui doit exister et se lire (message précis pour un partage réseau)
-        raison = travaux.diagnostic(source)
-        if raison:
-            raise MigrationError(raison)
-    nettoyage = None
+    # not an archive: a folder, which must exist and be readable (precise message for a network share)
+    if not (finished and value):
+        reason = workspaces_module.diagnostic(source)
+        if reason:
+            raise MigrationError(reason)
+    cleanup = None
     try:
         if source.is_file():
             if source.suffix.lower() != ".zip":
                 raise MigrationError(_t("Donne le dossier de l'ancien assistant, ou une archive .zip."))
-            nettoyage = tempfile.TemporaryDirectory(prefix="lutin-reprise-")
-            _extract(source, nettoyage.name)
-            base = Path(nettoyage.name)
-            donnees, memoire = base / "donnees", base / "memoire"
-            skills = _first_folder(dossier_skills, base / "skills")
+            cleanup = tempfile.TemporaryDirectory(prefix="lutin-reprise-")
+            _extract(source, cleanup.name)
+            base = Path(cleanup.name)
+            data, memory = base / "donnees", base / "memoire"
+            skills = _first_folder(skills_folder, base / "skills")
         else:
-            donnees, memoire, skills, base = locate(source, dossier_skills)
+            data, memory, skills, base = locate(source, skills_folder)
         conv = (
-            sorted(p for p in (donnees / "conversations").glob("*.json") if p.is_file())
-            if donnees and (donnees / "conversations").is_dir()
+            sorted(p for p in (data / "conversations").glob("*.json") if p.is_file())
+            if data and (data / "conversations").is_dir()
             else []
         )
-        mem = sorted(p for p in memoire.glob("*.md") if p.is_file()) if memoire and Path(memoire).is_dir() else []
+        mem = sorted(p for p in memory.glob("*.md") if p.is_file()) if memory and Path(memory).is_dir() else []
         sk = sorted(p for p in skills.glob("*.md") if p.is_file()) if skills else []
-        reg = donnees / "reglages.json" if donnees and (donnees / "reglages.json").is_file() else None
+        reg = data / "reglages.json" if data and (data / "reglages.json").is_file() else None
         d = {
             "conversations": conv,
             "memoire": mem,
@@ -201,12 +212,12 @@ def open_source(source, dossier_skills=None):
             )
         yield d
     finally:
-        if nettoyage:
-            nettoyage.cleanup()
+        if cleanup:
+            cleanup.cleanup()
 
 
 def describe(d):
-    """Ce que la détection a trouvé, pour l'affichage : {conversations: n, memoire: [noms], skills: n, reglages: bool}."""
+    """What the detection found, for display: {conversations: n, memoire: [names], skills: n, reglages: bool}."""
     return {
         "conversations": len(d["conversations"]),
         "memoire": [p.name for p in d["memoire"]],
@@ -215,214 +226,218 @@ def describe(d):
     }
 
 
-def _write(chemin, texte):
-    chemin = Path(chemin)
-    chemin.parent.mkdir(parents=True, exist_ok=True)
-    tmp = chemin.with_name(chemin.name + ".tmp")
-    tmp.write_text(texte, encoding="utf-8")
-    tmp.replace(chemin)
+def _write(path, text):
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    tmp.replace(path)
 
 
-def _read_json(chemin):
+def _read_json(path):
     try:
-        return json.loads(Path(chemin).read_text(encoding="utf-8"))
+        return json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
 
 
 def _memory_templates():
-    """Les textes de départ de Lutin (français et anglais) : une mémoire qui leur est identique n'a jamais été touchée, on peut la remplacer sans rien perdre."""
+    """The starting texts of Lutin (French and English): a memory identical to them was never touched, so it can be
+    replaced without losing anything."""
     base = Path(__file__).resolve().parent / "data"
-    sortie = {}
-    for nom in MEMORY_TEMPLATE:
-        sortie[nom] = [p.read_text(encoding="utf-8").strip() for p in (base / nom, base / "en" / nom) if p.is_file()]
-    return sortie
+    output = {}
+    for name in MEMORY_TEMPLATE:
+        output[name] = [p.read_text(encoding="utf-8").strip() for p in (base / name, base / "en" / name) if p.is_file()]
+    return output
 
 
-def _import_conversations(d, dossiers, ecraser, workspaces, rapport):
-    dest = Path(dossiers["donnees"]) / "conversations"
-    ok = ignorees = invalides = 0
+def _import_conversations(d, folders, ecraser, workspaces, report):
+    dest = Path(folders["donnees"]) / "conversations"
+    ok = skipped = invalid = 0
     for src in d["conversations"]:
         if src.stat().st_size > CONVERSATION_MAX:
-            invalides += 1
+            invalid += 1
             continue
         c = _read_json(src)
         if not isinstance(c, dict) or not isinstance(c.get("messages"), list) or not RE_ID.match(str(c.get("id", ""))):
-            invalides += 1
+            invalid += 1
             continue
-        cible = dest / (str(c["id"]) + ".json")
-        if cible.exists() and not ecraser:
-            ignorees += 1
+        target = dest / (str(c["id"]) + ".json")
+        if target.exists() and not ecraser:
+            skipped += 1
             continue
-        c.pop("annulable", None)  # renvoie à des sauvegardes de fichiers de l'ancien assistant, absentes ici
+        # refers to file backups of the old assistant, absent here
+        c.pop("annulable", None)
         if c.get("travail") and c["travail"] not in workspaces:
-            c.pop(
-                "travail"
-            )  # un dossier de travail qui n'existe pas ici : la conversation prendra le dossier actif à sa première utilisation
-        _write(cible, json.dumps(c, ensure_ascii=False))
+            # a working folder that does not exist here: the conversation will take the active folder on first use
+            c.pop("travail")
+        _write(target, json.dumps(c, ensure_ascii=False))
         ok += 1
-    rapport["conversations"] = {"importees": ok, "deja_presentes": ignorees, "illisibles": invalides}
+    report["conversations"] = {"importees": ok, "deja_presentes": skipped, "illisibles": invalid}
 
 
-def _import_memory(d, dossiers, ecraser, rapport):
-    dest = Path(dossiers["memoire"])
-    modeles = _memory_templates()
+def _import_memory(d, folders, ecraser, report):
+    dest = Path(folders["memoire"])
+    templates = _memory_templates()
     stamp = time.strftime("%Y%m%d")
-    posees, a_cote, identiques = [], [], []
+    placed, aside, identical = [], [], []
     for src in d["memoire"]:
         if src.stat().st_size > MEMORY_MAX:
             continue
-        texte = src.read_text(encoding="utf-8-sig", errors="replace")
-        cible = dest / src.name
-        if not cible.exists():
-            _write(cible, texte)
-            posees.append(src.name)
+        text = src.read_text(encoding="utf-8-sig", errors="replace")
+        target = dest / src.name
+        if not target.exists():
+            _write(target, text)
+            placed.append(src.name)
             continue
-        actuel = cible.read_text(encoding="utf-8-sig", errors="replace")
-        if actuel.strip() == texte.strip():
-            identiques.append(src.name)
-        elif ecraser or actuel.strip() in modeles.get(src.name, []):
-            _write(cible, texte)
-            posees.append(src.name)
+        current = target.read_text(encoding="utf-8-sig", errors="replace")
+        if current.strip() == text.strip():
+            identical.append(src.name)
+        elif ecraser or current.strip() in templates.get(src.name, []):
+            _write(target, text)
+            placed.append(src.name)
         else:
-            _write(dest / f"{src.stem}.importe-{stamp}.md", texte)
-            a_cote.append(f"{src.stem}.importe-{stamp}.md")
-    rapport["memoire"] = {"posees": posees, "a_cote": a_cote, "identiques": identiques}
+            _write(dest / f"{src.stem}.importe-{stamp}.md", text)
+            aside.append(f"{src.stem}.importe-{stamp}.md")
+    report["memoire"] = {"posees": placed, "a_cote": aside, "identiques": identical}
 
 
-def is_claude_project(dossier):
-    return (Path(dossier) / "CLAUDE.md").is_file() or (Path(dossier) / ".claude").is_dir()
+def is_claude_project(folder):
+    return (Path(folder) / "CLAUDE.md").is_file() or (Path(folder) / ".claude").is_dir()
 
 
-def _import_skills(d, racine_travail, ecraser, rapport):
+def _import_skills(d, racine_travail, ecraser, report):
     dest = Path(racine_travail) / "skills"
-    ok, ignores, refuses = [], [], []
+    ok, skipped, refused = [], [], []
     for src in d["skills"]:
         if not RE_MD_NAME.match(src.name) or src.stat().st_size > MEMORY_MAX:
-            refuses.append(src.name)
+            refused.append(src.name)
             continue
         if (dest / src.name).exists() and not ecraser:
-            ignores.append(src.name)
+            skipped.append(src.name)
             continue
         dest.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, dest / src.name)
         ok.append(src.name)
-    rapport["skills"] = {
+    report["skills"] = {
         "importes": ok,
-        "deja_presents": ignores,
-        "refuses": refuses,
+        "deja_presents": skipped,
+        "refuses": refused,
         "dossier": str(dest),
         "projet_claude": bool(ok) and is_claude_project(racine_travail),
     }
 
 
-def _import_settings(d, dossiers, rapport):
-    ancien = _read_json(d["reglages"])
-    if not isinstance(ancien, dict):
-        rapport["reglages"] = {"repris": [], "laisses": []}
+def _import_settings(d, folders, report):
+    previous = _read_json(d["reglages"])
+    if not isinstance(previous, dict):
+        report["reglages"] = {"repris": [], "laisses": []}
         return
-    chemin = Path(dossiers["donnees"]) / "reglages.json"
-    actuel = _read_json(chemin) if chemin.is_file() else {}
-    actuel = actuel if isinstance(actuel, dict) else {}
-    repris = [k for k in SETTINGS_TAKEN if k in ancien]
-    for k in repris:
-        actuel[k] = ancien[k]
-    if repris:
-        _write(chemin, json.dumps(actuel, ensure_ascii=False, indent=1))
-    rapport["reglages"] = {"repris": repris, "laisses": [k for k in SETTINGS_NEVER if k in ancien]}
+    path = Path(folders["donnees"]) / "reglages.json"
+    current = _read_json(path) if path.is_file() else {}
+    current = current if isinstance(current, dict) else {}
+    taken = [k for k in SETTINGS_TAKEN if k in previous]
+    for k in taken:
+        current[k] = previous[k]
+    if taken:
+        _write(path, json.dumps(current, ensure_ascii=False, indent=1))
+    report["reglages"] = {"repris": taken, "laisses": [k for k in SETTINGS_NEVER if k in previous]}
 
 
-def import_all(d, dossiers, choix, racine_travail=None, ecraser=False, workspaces=()):
-    """Reprend les catégories de `choix` (sous-ensemble de CATEGORIES). `dossiers` : {config, donnees, memoire} de Lutin ; `racine_travail` : où poser les skills ; `workspaces` : identifiants de
-    dossiers de travail connus. Renvoie un rapport. Un zip de l'état actuel est gardé d'abord."""
-    choix = [c for c in CATEGORIES if c in set(choix)]
-    if not choix:
+def import_all(d, folders, choices, racine_travail=None, ecraser=False, workspaces=()):
+    """Take over the categories of `choices` (a subset of CATEGORIES).
+
+    `folders`: Lutin's {config, donnees, memoire}; `racine_travail`: where to put the skills; `workspaces`: identifiers
+    of known working folders. Returns a report. A zip of the current state is kept first.
+    """
+    choices = [c for c in CATEGORIES if c in set(choices)]
+    if not choices:
         raise MigrationError(_t("Rien n'est choisi."))
-    if "skills" in choix and not racine_travail:
-        raise MigrationError(
-            _t("Pas de dossier de travail actif pour y poser les skills.")
-        )  # avant d'écrire quoi que ce soit : pas d'import à moitié
-    rapport = {"choix": choix}
-    avant = Path(dossiers["donnees"]) / "import" / "avant-import-{}.zip".format(time.strftime("%Y%m%d-%H%M%S"))
-    avant.parent.mkdir(parents=True, exist_ok=True)
-    tampon = io.BytesIO()
-    backup.export({k: dossiers.get(k) for k in ("config", "donnees", "memoire")}, tampon)
-    avant.write_bytes(tampon.getvalue())
-    rapport["sauvegarde"] = str(avant)
-    if "conversations" in choix:
-        _import_conversations(d, dossiers, ecraser, set(workspaces), rapport)
-    if "memoire" in choix:
-        _import_memory(d, dossiers, ecraser, rapport)
-    if "skills" in choix:
-        _import_skills(d, racine_travail, ecraser, rapport)
-    if "reglages" in choix and d["reglages"]:
-        _import_settings(d, dossiers, rapport)
-    return rapport
+    if "skills" in choices and not racine_travail:
+        # before writing anything: no half import
+        raise MigrationError(_t("Pas de dossier de travail actif pour y poser les skills."))
+    report = {"choix": choices}
+    backup_path = Path(folders["donnees"]) / "import" / "avant-import-{}.zip".format(time.strftime("%Y%m%d-%H%M%S"))
+    backup_path.parent.mkdir(parents=True, exist_ok=True)
+    buffer = io.BytesIO()
+    backup.export({k: folders.get(k) for k in ("config", "donnees", "memoire")}, buffer)
+    backup_path.write_bytes(buffer.getvalue())
+    report["sauvegarde"] = str(backup_path)
+    if "conversations" in choices:
+        _import_conversations(d, folders, ecraser, set(workspaces), report)
+    if "memoire" in choices:
+        _import_memory(d, folders, ecraser, report)
+    if "skills" in choices:
+        _import_skills(d, racine_travail, ecraser, report)
+    if "reglages" in choices and d["reglages"]:
+        _import_settings(d, folders, report)
+    return report
 
 
-def to_migrate(d, donnees, memoire, dossiers_skills=()):
-    """Ce que la source contient et que Lutin n'a pas encore : {conversations, memoire, skills} (nombres). Sert à ne plus proposer la reprise quand elle est faite : une conversation déjà présente,
-    une mémoire identique à la sienne (ou déjà posée à côté sous un nom « .importe- »), un skill déjà dans un des dossiers donnés, ne comptent pas."""
+def to_migrate(d, data, memory, skills_folders=()):
+    """What the source contains and Lutin does not have yet: {conversations, memoire, skills} (counts).
+
+    Used to stop offering the import once it is done: a conversation already present, a memory identical to its own (or
+    already put beside it under an « .importe- » name), a skill already in one of the given folders, do not count.
+    """
     from . import store
 
-    presentes = {p.stem for p in (Path(donnees) / "conversations").glob("*.json")} | set(
-        store.ids()
-    )  # 0.x files not imported yet, and the store (ADR 0017)
-    conv = sum(1 for p in d["conversations"] if p.stem not in presentes)
+    # 0.x files not imported yet, and the store (ADR 0017)
+    present = {p.stem for p in (Path(data) / "conversations").glob("*.json")} | set(store.ids())
+    conv = sum(1 for p in d["conversations"] if p.stem not in present)
     mem = 0
     for src in d["memoire"]:
         try:
-            texte = src.read_text(encoding="utf-8-sig", errors="replace").strip()
-            cible = Path(memoire) / src.name
-            if not cible.exists() or (
-                cible.read_text(encoding="utf-8-sig", errors="replace").strip() != texte
+            text = src.read_text(encoding="utf-8-sig", errors="replace").strip()
+            target = Path(memory) / src.name
+            if not target.exists() or (
+                target.read_text(encoding="utf-8-sig", errors="replace").strip() != text
                 and not any(
-                    a.read_text(encoding="utf-8-sig", errors="replace").strip() == texte
-                    for a in Path(memoire).glob(src.stem + ".importe-*.md")
+                    a.read_text(encoding="utf-8-sig", errors="replace").strip() == text
+                    for a in Path(memory).glob(src.stem + ".importe-*.md")
                 )
             ):
                 mem += 1
         except OSError:
             continue
-    sk = sum(1 for s in d["skills"] if not any((Path(dossier) / s.name).exists() for dossier in dossiers_skills))
+    sk = sum(1 for s in d["skills"] if not any((Path(folder) / s.name).exists() for folder in skills_folders))
     return {"conversations": conv, "memoire": mem, "skills": sk}
 
 
-def summary(rapport):
-    """Le rapport en lignes lisibles."""
-    lignes = []
-    c = rapport.get("conversations")
+def summary(report):
+    """The report as readable lines."""
+    lines = []
+    c = report.get("conversations")
     if c:
-        lignes.append(
+        lines.append(
             _t("Conversations : {} reprises, {} déjà présentes, {} illisibles.").format(
                 c["importees"], c["deja_presentes"], c["illisibles"]
             )
         )
-    m = rapport.get("memoire")
+    m = report.get("memoire")
     if m:
-        lignes.append(
+        lines.append(
             _t("Mémoire : {} posés, {} mis à côté (ton fichier actuel est différent), {} identiques.").format(
                 len(m["posees"]), len(m["a_cote"]), len(m["identiques"])
             )
         )
-        for n in m["a_cote"]:
-            lignes.append("  → " + n)
-    s = rapport.get("skills")
+        lines.extend("  → " + n for n in m["a_cote"])
+    s = report.get("skills")
     if s:
-        lignes.append(
+        lines.append(
             _t("Skills : {} repris dans {}, {} déjà présents, {} refusés.").format(
                 len(s["importes"]), s["dossier"], len(s["deja_presents"]), len(s["refuses"])
             )
         )
         if s.get("projet_claude"):
-            lignes.append(
+            lines.append(
                 _t(
                     "Attention : ce dossier est un projet Claude, les skills y ont été ajoutés (dossier skills/). Pour les en retirer, supprime-les de ce dossier."
                 )
             )
-    r = rapport.get("reglages")
+    r = report.get("reglages")
     if r:
-        lignes.append(
+        lines.append(
             _t("Réglages : {} repris.").format(len(r["repris"]))
             + (
                 (" " + _t("Non repris, à redonner toi-même : {}.").format(", ".join(r["laisses"])))
@@ -430,5 +445,5 @@ def summary(rapport):
                 else ""
             )
         )
-    lignes.append(_t("Avant l'import, l'état de Lutin a été gardé dans : {}").format(rapport["sauvegarde"]))
-    return lignes
+    lines.append(_t("Avant l'import, l'état de Lutin a été gardé dans : {}").format(report["sauvegarde"]))
+    return lines

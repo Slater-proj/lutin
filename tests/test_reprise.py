@@ -394,7 +394,7 @@ class OuEstLaDonnee(Base):
         reseau = Path(chr(92) * 2 + "nas" + chr(92) + "partage")
         with (
             mock.patch.object(
-                migrate.travaux, "with_timeout", side_effect=[(True, False), (True, (False, False, False))]
+                migrate.workspaces_module, "with_timeout", side_effect=[(True, False), (True, (False, False, False))]
             ),
             self.assertRaisesRegex(migrate.MigrationError, "réseau.*compte Windows"),
         ):
