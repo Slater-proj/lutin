@@ -1,10 +1,14 @@
-"""Le compte GitHub (facultatif) : lever la limite de requêtes de l'API de GitHub pour TOUT ce que Lutin lit sur GitHub.
+"""The GitHub account (optional): lift the request limit of GitHub's API for EVERYTHING Lutin reads from GitHub.
 
-Sans compte, GitHub ne laisse que 60 requêtes par heure et par adresse à un programme anonyme ; avec un jeton personnel, 5 000. Lutin lit GitHub pour : les versions de ses moteurs (Ollama, llama.cpp,
-Colibri, ExLlamaV3), sa propre mise à jour, et la recherche de skills tiers. Le jeton :
-  - ne donne AUCUN droit particulier à Lutin : un jeton sans permission suffit (il ne sert qu'à s'identifier), et il n'est envoyé qu'à api.github.com, jamais ailleurs ;
-  - est rangé dans un fichier réservé à l'utilisateur (comme la clé Brave), jamais renvoyé à la page (seuls ses 4 derniers caractères le sont) et interdit à l'assistant (dossier de données de Lutin) ;
-  - peut aussi venir de la variable d'environnement GITHUB_TOKEN (CI, Docker) : elle l'emporte alors."""
+Without an account, GitHub only allows an anonymous program 60 requests per hour and per address; with a personal token,
+5,000. Lutin reads GitHub for: the versions of its engines (Ollama, llama.cpp, Colibri, ExLlamaV3), its own update, and
+the search of third-party skills. The token:
+- gives Lutin NO special right: a token without any permission is enough (it only identifies), and it is only sent to
+  api.github.com, never anywhere else;
+- is kept in a file reserved to the user (like the Brave key), never sent back to the page (only its last 4 characters
+  are), and forbidden to the assistant (Lutin's data folder);
+- can also come from the GITHUB_TOKEN environment variable (CI, Docker): it then takes precedence.
+"""
 
 import json
 import os
@@ -16,88 +20,96 @@ from .i18n import t as _t
 
 API_HOST = "api.github.com"
 RE_TOKEN = re.compile(r"^(?:ghp_|github_pat_|gho_|ghu_|ghs_|ghr_)?[A-Za-z0-9_]{20,255}$")
-LIMIT_URL = "https://api.github.com/rate_limit"  # ne compte pas dans la limite
+# this request does not count against the limit
+LIMIT_URL = "https://api.github.com/rate_limit"
 
 
 def _path():
+    """The file holding the token in the settings."""
     from . import core as _m
 
     return _m.DATA / "github.json"
 
 
 def _read():
+    """Return the token stored in the settings file, or '' when there is none."""
     try:
-        d = json.loads(_path().read_text(encoding="utf-8"))
+        data = json.loads(_path().read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        d = {}
-    return str(d.get("jeton") or "") if isinstance(d, dict) else ""
+        data = {}
+    return str(data.get("jeton") or "") if isinstance(data, dict) else ""
 
 
 def github_token():
-    """Le jeton à utiliser (variable d'environnement d'abord, sinon celui des réglages), ou ''."""
+    """Return the token to use: the environment variable first, otherwise the one in the settings, or ''."""
     return (os.environ.get("GITHUB_TOKEN") or "").strip() or _read()
 
 
-def save(valeur):
-    """Enregistre (ou retire, valeur vide) le jeton des réglages. Renvoie la vue, sans le jeton."""
-    valeur = str(valeur or "").strip()
-    if valeur and not RE_TOKEN.match(valeur):
+def save(value):
+    """Store the token in the settings (an empty value removes it). Return the view, without the token."""
+    value = str(value or "").strip()
+    if value and not RE_TOKEN.match(value):
         raise ValueError(
             _t(
                 "Ce jeton GitHub n'a pas la bonne forme (des lettres, des chiffres et _ ; il commence souvent par ghp_ ou github_pat_)."
             )
         )
-    from . import core as _m  # importé ici : github.py est lu très tôt (miseajour), avant que moteur soit prêt
+    # imported here: github.py is read very early (update), before the engine is ready
+    from . import core as _m
 
-    chemin = _path()
-    if valeur:
-        _m.write_atomic(chemin, json.dumps({"jeton": valeur}))
+    path = _path()
+    if value:
+        _m.write_atomic(path, json.dumps({"jeton": value}))
         try:
-            os.chmod(chemin, 0o600)  # lisible par son seul propriétaire, là où le système le permet
+            # readable by its owner only, where the system allows it
+            os.chmod(path, 0o600)
         except OSError:
             pass
     else:
         try:
-            chemin.unlink()
+            path.unlink()
         except OSError:
             pass
     return view()
 
 
 def view():
-    j = github_token()
+    """Return what the page may show of the token: whether one is set, its last 4 characters, and its source."""
+    token = github_token()
     return {
-        "configure": bool(j),
-        "fin": j[-4:] if j else "",
-        "source": "environnement" if (os.environ.get("GITHUB_TOKEN") or "").strip() else ("reglages" if j else ""),
+        "configure": bool(token),
+        "fin": token[-4:] if token else "",
+        "source": "environnement" if (os.environ.get("GITHUB_TOKEN") or "").strip() else ("reglages" if token else ""),
     }
 
 
 def headers_for(url):
-    """L'en-tête d'identification, seulement pour l'API de GitHub (le jeton ne part jamais vers un autre site)."""
-    j = github_token()
+    """Return the identification header, only for GitHub's API: the token never goes to another site."""
+    token = github_token()
     try:
-        hote = urllib.parse.urlparse(url).hostname
+        host = urllib.parse.urlparse(url).hostname
     except ValueError:
         return {}
-    return {"Authorization": "Bearer " + j} if j and hote == API_HOST else {}
+    return {"Authorization": "Bearer " + token} if token and host == API_HOST else {}
 
 
-def limit_reached(statut, entetes):
-    """La réponse dit-elle « trop de requêtes » (et non « introuvable » ou « interdit ») ?"""
-    entetes = entetes or {}
-    return statut in (403, 429) and (str(entetes.get("x-ratelimit-remaining", "")) == "0" or "retry-after" in entetes)
+def limit_reached(status, headers):
+    """Does the answer say "too many requests" (and not "not found" or "forbidden")?"""
+    headers = headers or {}
+    return status in (403, 429) and (str(headers.get("x-ratelimit-remaining", "")) == "0" or "retry-after" in headers)
 
 
-def _time_of(entetes):
+def _time_of(headers):
+    """Return the hour (HH:MM) when the limit lifts, or '' when GitHub did not say."""
     try:
-        return datetime.fromtimestamp(int((entetes or {}).get("x-ratelimit-reset", ""))).strftime("%H:%M")
+        return datetime.fromtimestamp(int((headers or {}).get("x-ratelimit-reset", ""))).strftime("%H:%M")
     except (TypeError, ValueError, OSError):
         return ""
 
 
 def advice():
-    """La phrase qui dit quoi faire quand la limite est atteinte : ajouter son compte, ou patienter si c'est déjà fait."""
+    """Return the sentence that says what to do when the limit is reached: add an account, or wait if one is already
+    set."""
     if github_token():
         return _t("Même avec ton compte GitHub la limite est atteinte : patiente un peu.")
     return _t(
@@ -106,49 +118,55 @@ def advice():
 
 
 def error_followup(cause):
-    """La fin d'un message d'erreur de lecture sur GitHub : si la cause est « trop de requêtes » (HTTP 403 ou 429), le conseil du compte ; sinon, patienter."""
+    """Return the end of a GitHub read error message.
+
+    If the cause is "too many requests" (HTTP 403 or 429), this is the advice about the account. Otherwise, wait.
+    """
     if "403" in str(cause) or "429" in str(cause):
         return _t("GitHub limite les requêtes (60 par heure sans compte). {}").format(advice())
     return _t("Réessaie dans quelques minutes.")
 
 
-def limit_error(entetes=None):
-    """L'erreur à montrer quand GitHub répond « trop de requêtes » : ce qui se passe, quand ça repart, et quoi faire."""
-    heure = _time_of(entetes)
+def limit_error(headers=None):
+    """Return the error to show when GitHub says "too many requests": what happens, when it resumes, what to do."""
+    hour = _time_of(headers)
     base = _t("GitHub limite le nombre de requêtes (60 par heure sans compte, 5 000 avec).")
-    if heure:
-        base += " " + _t("Il en accepte de nouveau vers {}.").format(heure)
+    if hour:
+        base += " " + _t("Il en accepte de nouveau vers {}.").format(hour)
     return ValueError(base + " " + advice())
 
 
 def test_token(http):
-    """Ce que GitHub répond à ce jeton : {limite, restantes, retour, identifie, compte}. `http(url, entetes) -> (statut, entetes, corps)`."""
-    statut, _, corps = http(LIMIT_URL, {"Accept": "application/vnd.github+json"})
-    if statut == 401:
+    """Return what GitHub answers to this token: {limite, restantes, retour, identifie, compte}.
+
+    `http(url, headers) -> (status, headers, body)` is the function that makes the request.
+    """
+    status, _, body = http(LIMIT_URL, {"Accept": "application/vnd.github+json"})
+    if status == 401:
         raise ValueError(_t("GitHub refuse ce jeton (expiré ou mal copié). Crée-en un autre ou retire celui-ci."))
-    if statut != 200:
-        raise ValueError(_t("GitHub a répondu une erreur (HTTP {}). Réessaie dans quelques minutes.").format(statut))
+    if status != 200:
+        raise ValueError(_t("GitHub a répondu une erreur (HTTP {}). Réessaie dans quelques minutes.").format(status))
     try:
-        c = json.loads(corps.decode("utf-8")).get("resources", {}).get("core", {})
-    except ValueError:
-        raise ValueError(_t("Réponse illisible de GitHub."))
-    compte = ""
+        limits = json.loads(body.decode("utf-8")).get("resources", {}).get("core", {})
+    except ValueError as error:
+        raise ValueError(_t("Réponse illisible de GitHub.")) from error
+    account = ""
     if github_token():
         try:
-            s2, _, c2 = http("https://api.github.com/user", {"Accept": "application/vnd.github+json"})
-            if s2 == 200:
-                compte = str(json.loads(c2.decode("utf-8")).get("login") or "")
+            status2, _, body2 = http("https://api.github.com/user", {"Accept": "application/vnd.github+json"})
+            if status2 == 200:
+                account = str(json.loads(body2.decode("utf-8")).get("login") or "")
         except (ValueError, OSError):
-            compte = ""
-    retour = ""
+            account = ""
+    back = ""
     try:
-        retour = datetime.fromtimestamp(int(c.get("reset"))).strftime("%H:%M")
+        back = datetime.fromtimestamp(int(limits.get("reset"))).strftime("%H:%M")
     except (TypeError, ValueError, OSError):
         pass
     return {
-        "limite": int(c.get("limit") or 0),
-        "restantes": int(c.get("remaining") or 0),
-        "retour": retour,
+        "limite": int(limits.get("limit") or 0),
+        "restantes": int(limits.get("remaining") or 0),
+        "retour": back,
         "identifie": bool(github_token()),
-        "compte": compte,
+        "compte": account,
     }

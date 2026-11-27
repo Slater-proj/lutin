@@ -1,6 +1,8 @@
-"""Serveur MCP de démonstration (stdio), pour essayer les connecteurs sans rien installer : `python -m lutin.mcp_demo`.
+"""Demonstration MCP server (stdio), to try the connectors without installing anything: `python -m lutin.mcp_demo`.
 
-Trois outils : « heure » (lecture seule), « additionner » (lecture seule) et « noter » (écrit une ligne dans un fichier : il modifie quelque chose, donc il demande ton accord)."""
+Three tools: "heure" (read-only), "additionner" (read-only) and "noter" (writes a line into a file: it changes
+something, so it asks for your agreement).
+"""
 
 import json
 import os
@@ -34,56 +36,59 @@ TOOLS = [
 ]
 
 
-def call(nom, args):
-    if nom == "heure":
+def call(name, args):
+    """Run the tool called `name` with its arguments and return its text. Raise KeyError for an unknown tool."""
+    if name == "heure":
         return time.strftime("%Y-%m-%d %H:%M:%S")
-    if nom == "additionner":
+    if name == "additionner":
         return str(float(args["a"]) + float(args["b"]))
-    if nom == "noter":
+    if name == "noter":
         f = Path(os.environ.get("LUTIN_DEMO_FICHIER") or Path.home() / "lutin-mcp-demo.txt")
-        with open(f, "a", encoding="utf-8") as h:
-            h.write(str(args.get("texte", "")) + "\n")
+        with open(f, "a", encoding="utf-8") as handle:
+            handle.write(str(args.get("texte", "")) + "\n")
         return "Noté dans " + str(f)
-    raise KeyError(nom)
+    raise KeyError(name)
 
 
 def answer(message):
-    methode, ident = message.get("method"), message.get("id")
+    """Return the result of one JSON-RPC message, or None for a notification (a message without id)."""
+    method, ident = message.get("method"), message.get("id")
     if ident is None:
-        return None  # notification
-    if methode == "initialize":
+        return None
+    if method == "initialize":
         return {
             "protocolVersion": "2025-03-26",
             "capabilities": {"tools": {}},
             "serverInfo": {"name": "lutin-demo", "version": "1"},
         }
-    if methode == "ping":
+    if method == "ping":
         return {}
-    if methode == "tools/list":
+    if method == "tools/list":
         return {"tools": TOOLS}
-    if methode == "tools/call":
+    if method == "tools/call":
         p = message.get("params") or {}
         try:
             return {"content": [{"type": "text", "text": call(p.get("name"), p.get("arguments") or {})}]}
         except (KeyError, ValueError, TypeError) as e:
             return {"content": [{"type": "text", "text": "Erreur : " + str(e)}], "isError": True}
-    return {"__erreur__": "méthode inconnue : " + str(methode)}
+    return {"__erreur__": "méthode inconnue : " + str(method)}
 
 
 def main():
-    for ligne in sys.stdin:
+    """Read the JSON-RPC messages on stdin, one per line, and write the answers on stdout."""
+    for line in sys.stdin:
         try:
-            message = json.loads(ligne)
+            message = json.loads(line)
         except ValueError:
             continue
-        r = answer(message)
-        if r is None:
+        result = answer(message)
+        if result is None:
             continue
-        if "__erreur__" in r:
-            sortie = {"jsonrpc": "2.0", "id": message["id"], "error": {"code": -32601, "message": r["__erreur__"]}}
+        if "__erreur__" in result:
+            out = {"jsonrpc": "2.0", "id": message["id"], "error": {"code": -32601, "message": result["__erreur__"]}}
         else:
-            sortie = {"jsonrpc": "2.0", "id": message["id"], "result": r}
-        sys.stdout.write(json.dumps(sortie) + "\n")
+            out = {"jsonrpc": "2.0", "id": message["id"], "result": result}
+        sys.stdout.write(json.dumps(out) + "\n")
         sys.stdout.flush()
 
 
