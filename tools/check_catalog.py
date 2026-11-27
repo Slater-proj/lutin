@@ -1,9 +1,9 @@
-"""Vérifie que chaque modèle du catalogue existe dans le registre d'Ollama.
+"""Check that every model of the catalog still exists in the Ollama registry.
 
     python tools/check_catalog.py
 
-Code de sortie 1 si au moins un modèle a disparu (la CI hebdomadaire ouvre alors une alerte). Les erreurs réseau ne comptent pas comme des disparitions :
-un modèle n'est déclaré absent que si le registre répond explicitement « introuvable ».
+Exit code 1 if at least one model has disappeared (the weekly CI then opens an alert). Network errors do not count as
+disappearances: a model is declared missing only when the registry explicitly answers "not found".
 """
 
 import sys
@@ -15,37 +15,37 @@ from lutin import model_catalog, updates  # noqa: E402
 
 
 def disparus(cat, http=updates.http_get):
-    """[(identifiant, raison)] pour les modèles que le registre ne connaît plus."""
-    manquants, incertains = [], []
+    """[(model id, reason)] for the models the registry no longer knows."""
+    missing, uncertain = [], []
     for m in cat["modeles"]:
-        espace, nom, tag = updates.split_model_name(m["id"])
+        namespace, name, tag = updates.split_model_name(m["id"])
         try:
-            statut, _, _ = http(
-                f"{updates.REGISTRY}/{espace}/{nom}/manifests/{tag}", {"Accept": updates.ACCEPT_MANIFEST}
+            status, _, _ = http(
+                f"{updates.REGISTRY}/{namespace}/{name}/manifests/{tag}", {"Accept": updates.ACCEPT_MANIFEST}
             )
         except OSError as e:
-            incertains.append((m["id"], f"réseau : {e}"))
+            uncertain.append((m["id"], f"réseau : {e}"))
             continue
-        if statut in (404, 400):
-            manquants.append((m["id"], "introuvable dans le registre"))
-        elif statut != 200:
-            incertains.append((m["id"], f"réponse {statut}"))
-    return manquants, incertains
+        if status in (404, 400):
+            missing.append((m["id"], "introuvable dans le registre"))
+        elif status != 200:
+            uncertain.append((m["id"], f"réponse {status}"))
+    return missing, uncertain
 
 
 def principal():
-    manquants, incertains = disparus(model_catalog.load())
-    for ident, raison in incertains:
-        print(f"? {ident} : {raison} (ignoré)")
-    for ident, raison in manquants:
-        print(f"✘ {ident} : {raison}")
-    if not manquants:
+    missing, uncertain = disparus(model_catalog.load())
+    for model_id, reason in uncertain:
+        print(f"? {model_id} : {reason} (ignoré)")
+    for model_id, reason in missing:
+        print(f"✘ {model_id} : {reason}")
+    if not missing:
         print(
             "✔ tous les modèles du catalogue existent ({} vérifiés, {} incertains)".format(
-                len(model_catalog.load()["modeles"]), len(incertains)
+                len(model_catalog.load()["modeles"]), len(uncertain)
             )
         )
-    return 1 if manquants else 0
+    return 1 if missing else 0
 
 
 if __name__ == "__main__":

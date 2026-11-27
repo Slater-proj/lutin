@@ -1,11 +1,11 @@
-"""Signe le catalogue des moteurs, ou vérifie un catalogue déjà signé.
+"""Sign the engine catalog, or check an already signed one.
 
-    python tools/sign_engine_catalog.py                 # signe tools/moteurs.source.json -> src/lutin/data/moteurs.json
-    python tools/sign_engine_catalog.py --verifier      # vérifie src/lutin/data/moteurs.json (code de sortie 1 s'il est refusé)
-    python tools/sign_engine_catalog.py --cle 2026b     # signe avec l'autre clé (rotation)
+    python tools/sign_engine_catalog.py                 # signs tools/moteurs.source.json -> src/lutin/data/moteurs.json
+    python tools/sign_engine_catalog.py --verifier      # checks src/lutin/data/moteurs.json (exit code 1 if it is refused)
+    python tools/sign_engine_catalog.py --cle 2026b     # signs with the other key (rotation)
 
-La clé privée (une graine de 32 octets en hexadécimal) reste HORS du dépôt : par défaut ~/.lutin-signature/cle-a.seed pour la clé « 2026a », cle-b.seed pour « 2026b »
-(`--graine` indique un autre fichier). Voir docs/ENGINE_CATALOG.md."""
+The private key (a 32-byte seed in hexadecimal) stays OUT of the repository: by default ~/.lutin-signature/cle-a.seed for the
+key "2026a", cle-b.seed for "2026b" (`--graine` names another file). See docs/ENGINE_CATALOG.md."""
 
 import argparse
 import json
@@ -21,9 +21,10 @@ SOURCE = RACINE / "tools" / "moteurs.source.json"
 
 
 def signer_fichier(source, destination, cle, graine):
+    """Sign the catalog read from `source` with the key in `graine`, write it to `destination`, and return the envelope."""
     catalogue = cm.validate(json.loads(Path(source).read_text(encoding="utf-8")))
     enveloppe = cm.sign(catalogue, bytes.fromhex(Path(graine).read_text(encoding="utf-8").strip()), cle)
-    cm.check(enveloppe)  # on ne publie jamais un fichier que Lutin refuserait
+    cm.check(enveloppe)  # never publish a file that Lutin would refuse
     Path(destination).write_text(
         json.dumps(enveloppe, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n"
     )
@@ -32,28 +33,38 @@ def signer_fichier(source, destination, cle, graine):
 
 def principal(argv=None):
     if hasattr(sys.stdout, "reconfigure"):
-        sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # console Windows en cp1252
-    p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--verifier", action="store_true", help="vérifier le catalogue livré au lieu de le signer")
-    p.add_argument("--cle", default="2026a", help="identifiant de la clé (2026a ou 2026b)")
-    p.add_argument("--graine", help="fichier de la clé privée (par défaut ~/.lutin-signature/cle-a.seed ou cle-b.seed)")
-    p.add_argument("--source", default=str(SOURCE))
-    p.add_argument("--destination", default=str(cm.SHIPPED_FILE))
-    a = p.parse_args(argv)
-    if a.verifier:
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # Windows console in cp1252
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--verifier", action="store_true", help="vérifier le catalogue livré au lieu de le signer")
+    parser.add_argument("--cle", default="2026a", help="identifiant de la clé (2026a ou 2026b)")
+    parser.add_argument(
+        "--graine", help="fichier de la clé privée (par défaut ~/.lutin-signature/cle-a.seed ou cle-b.seed)"
+    )
+    parser.add_argument("--source", default=str(SOURCE))
+    parser.add_argument("--destination", default=str(cm.SHIPPED_FILE))
+    args = parser.parse_args(argv)
+    if args.verifier:
         try:
-            c = cm.read_file(a.destination)
+            catalog = cm.read_file(args.destination)
         except (OSError, ValueError) as e:
             print(f"✘ catalogue refusé : {e}")
             return 1
-        print("✔ catalogue valide et bien signé (version {}, {} moteurs)".format(c["version"], len(c["moteurs"])))
+        print(
+            "✔ catalogue valide et bien signé (version {}, {} moteurs)".format(
+                catalog["version"], len(catalog["moteurs"])
+            )
+        )
         return 0
-    graine = a.graine or str(Path.home() / ".lutin-signature" / ("cle-%s.seed" % a.cle[-1]))
-    if not Path(graine).is_file():
-        print(f"✘ clé privée introuvable : {graine}")
+    seed_path = args.graine or str(Path.home() / ".lutin-signature" / ("cle-%s.seed" % args.cle[-1]))
+    if not Path(seed_path).is_file():
+        print(f"✘ clé privée introuvable : {seed_path}")
         return 1
-    e = signer_fichier(a.source, a.destination, a.cle, graine)
-    print("✔ signé avec la clé {} : {} ({} moteurs)".format(a.cle, a.destination, len(e["catalogue"]["moteurs"])))
+    envelope = signer_fichier(args.source, args.destination, args.cle, seed_path)
+    print(
+        "✔ signé avec la clé {} : {} ({} moteurs)".format(
+            args.cle, args.destination, len(envelope["catalogue"]["moteurs"])
+        )
+    )
     return 0
 
 
