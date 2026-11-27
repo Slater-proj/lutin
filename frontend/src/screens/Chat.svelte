@@ -15,6 +15,7 @@
   import { conversationOf } from "../lib/address";
   import { latestOnly } from "../lib/latest";
   import { markSeen } from "../lib/marks";
+  import { startEngineAndWait } from "../lib/engine_start";
   import { explain } from "../lib/explain";
   import { newConversationOptions } from "../lib/new_options";
   import { createAttachments } from "../lib/chat_attachments.svelte";
@@ -335,12 +336,7 @@
     if (!status) return;
     starting = true;
     await guarded(async () => {
-      await api("POST", `/engines/${encodeURIComponent(status!.engine.id)}/actions/start`, {});
-      for (let tries = 0; tries < 30; tries += 1) {
-        await new Promise((done) => setTimeout(done, 1000));
-        const now = await api<Status>("GET", "/status").catch(() => null);
-        if (now?.engine.running) break;
-      }
+      await startEngineAndWait(status!.engine.id);
       onchanged();
     });
     starting = false;
@@ -412,27 +408,16 @@
 
   // What the « / » commands read and change of this screen (lib/slash_run.ts).
   const slashContext: SlashContext = {
-    get commandNotice() { return commandNotice; },
-    set commandNotice(value) { commandNotice = value; },
-    get showHelp() { return showHelp; },
-    set showHelp(value) { showHelp = value; },
-    get draft() { return draft; },
-    set draft(value) { draft = value; },
-    get toolsOpen() { return toolsOpen; },
-    set toolsOpen(value) { toolsOpen = value; },
-    get titleDraft() { return titleDraft; },
-    set titleDraft(value) { titleDraft = value; },
-    get renaming() { return renaming; },
-    set renaming(value) { renaming = value; },
-    get models() { return modelList.models; },
-    set models(value) { modelList.models = value; },
-    get changesTick() { return changesTick; },
-    set changesTick(value) { changesTick = value; },
-    get conversation() { return conversation; },
-    get where() { return where; },
-    get busy() { return busy; },
-    get meterContext() { return meterContext; },
-    get meterSpeed() { return meterSpeed; },
+    get commandNotice() { return commandNotice; }, set commandNotice(value) { commandNotice = value; },
+    get showHelp() { return showHelp; }, set showHelp(value) { showHelp = value; },
+    get draft() { return draft; }, set draft(value) { draft = value; },
+    get toolsOpen() { return toolsOpen; }, set toolsOpen(value) { toolsOpen = value; },
+    get titleDraft() { return titleDraft; }, set titleDraft(value) { titleDraft = value; },
+    get renaming() { return renaming; }, set renaming(value) { renaming = value; },
+    get models() { return modelList.models; }, set models(value) { modelList.models = value; },
+    get changesTick() { return changesTick; }, set changesTick(value) { changesTick = value; },
+    get conversation() { return conversation; }, get where() { return where; }, get busy() { return busy; },
+    get meterContext() { return meterContext; }, get meterSpeed() { return meterSpeed; },
     guarded, send, startNew, stop, regenerate, startRename, saveRename, togglePin, remove, reloadConversation, changeOptions,
     onchanged: () => onchanged(),
   };
