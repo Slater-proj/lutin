@@ -1,8 +1,10 @@
-"""Operations that run inside one request (removing a model, deleting a conversation), told to the activity bar of every screen.
+"""Operations that run inside one request (removing a model, deleting a conversation), shown in the activity bar of every screen.
 
-The downloads and installations are tasks that run in the background and say where they are; these end with their request, so only the screen that asked
-saw them. Asked by the maintainer (2026-11-21): a removal of a model or of a conversation is seen wherever the person is. `track` registers the operation
-while it runs (removing a 20 GB model from a network disk takes a while) and keeps how it ended a moment after, as the engine tasks do."""
+Downloads and installations are background tasks that report their own progress. These operations end with their request,
+so only the screen that made the request would see them. The maintainer asked (2026-11-21) that a removal of a model or of
+a conversation be seen wherever the person is. `track` registers the operation while it runs (removing a 20 GB model from a
+network disk takes a while) and keeps how it ended for a moment afterwards, as the engine tasks do.
+"""
 
 import itertools
 import threading
@@ -19,7 +21,10 @@ _ITEMS = {}  # id -> {id, kind, name, action, state, text, done, total, finished
 
 @contextmanager
 def track(kind, name, action):
-    """`with track("model", "qwen3:8b", "remove"):` the operation is listed while the block runs, then « done », or « failed » with the error if it raises (the error goes on)."""
+    """Lists the operation while the `with` block runs, as "done" or "failed" (with the error text if it raises).
+
+    Usage: `with track("model", "qwen3:8b", "remove"):`. The exception still propagates after it is recorded.
+    """
     ident = f"{kind}:{name}#{next(_NEXT)}"
     with _LOCK:
         _ITEMS[ident] = {
@@ -51,7 +56,10 @@ def _end(ident, state, text, keep):
 
 
 def items(now=None):
-    """The operations running, and those that ended a moment ago, oldest first, in the shape of GET /activity."""
+    """The operations running, and those that ended a moment ago, oldest first, in the shape of GET /activity.
+
+    Entries whose keep-delay has passed are dropped here (`now` defaults to the current time).
+    """
     now = time.time() if now is None else now
     with _LOCK:
         for ident in [ident for ident, item in _ITEMS.items() if item["ends"] and item["ends"] < now]:
@@ -60,6 +68,6 @@ def items(now=None):
 
 
 def forget():
-    """Tests: nothing listed."""
+    """For tests: forgets every operation."""
     with _LOCK:
         _ITEMS.clear()

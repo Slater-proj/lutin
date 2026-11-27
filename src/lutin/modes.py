@@ -1,8 +1,10 @@
-"""Les modes de Lutin : ce que le réglage « Mode » change, au même endroit.
+"""Lutin's modes: what the "Mode" setting changes, in one place.
 
-Un mode décide trois choses : les outils que le modèle reçoit (lire, chercher, modifier, lancer une commande…), la consigne qui lui dit comment se comporter, et si les rappels automatiques
-(passages de tes documents et de tes anciennes conversations ajoutés au prompt) sont proposés par défaut. Les accords restent les mêmes dans tous les modes : toute modification de fichier ou toute
-commande demande ton accord, sauf si tu as coché l'accord automatique."""
+A mode decides three things: the tools the model receives (read, search, edit, run a command...), the instruction that tells
+it how to behave, and whether automatic recalls (passages of your documents and of your older conversations added to the
+prompt) are offered by default. Consent stays the same in every mode: any file change or command asks for your approval,
+unless you ticked automatic approval.
+"""
 
 from .i18n import t as _t
 
@@ -10,60 +12,64 @@ from . import tool_table
 
 DEFAULT = "polyvalent"
 
-READ_TOOLS = (
-    tool_table.research_tools()
-)  # what the research mode keeps: derived from the tool table, where each tool says what it changes
-IMAGE_TOOLS = {"etat_outil", "installer_module"}  # l'extension facultative d'images
+# What the research mode keeps: derived from the tool table, where each tool says what it changes.
+READ_TOOLS = tool_table.research_tools()
+IMAGE_TOOLS = {"etat_outil", "installer_module"}  # the optional image extension
 
-# identifiant -> ce qui change : `exclus` (outils retirés), `seulement` (seuls ces outils restent), `aucun` (aucun outil), `rappels` (rappels automatiques proposés par défaut)
+# Mode id -> what it changes: `exclus` (tools removed), `seulement` (only these tools stay), `aucun` (no tool),
+# `rappels` (automatic recalls offered by default). The keys are internal, not stored.
 MODES = {
     "polyvalent": {"exclus": {"symboles"} | IMAGE_TOOLS, "rappels": False},
     "technique": {"exclus": set(), "rappels": False},
     "scenario": {"exclus": {"executer", "symboles"} | IMAGE_TOOLS, "rappels": True},
     "recherche": {"seulement": READ_TOOLS, "rappels": True},
     "discussion": {"aucun": True, "rappels": False},
+    # The message sent becomes the brief of a mission run in this conversation (see mission.py). The mission's turns
+    # use every tool.
     "mission": {
         "exclus": set(),
         "rappels": False,
-    },  # le message envoyé devient le cahier des charges d'une mission menée dans cette conversation (voir mission.py) ; les tours de la mission utilisent tous les outils
+    },
 }
 
 
 def mode_ids():
+    """The ids of all the modes, in their order."""
     return tuple(MODES)
 
 
 def is_valid(mode):
+    """True if `mode` is one of the modes."""
     return mode in MODES
 
 
 def without_tools(mode):
-    """Ce mode ne donne aucun outil (discussion) : pas de connecteur non plus."""
+    """True for a mode that gives no tool (discussion): no connector either."""
     return bool((MODES.get(mode) or MODES[DEFAULT]).get("aucun"))
 
 
 def read_only(mode):
-    """Ce mode ne garde que les outils de lecture (recherche) : les outils de connecteur qui modifient quelque chose sont retirés."""
+    """True for a mode that keeps only the read tools (research): connector tools that change something are removed."""
     return "seulement" in (MODES.get(mode) or MODES[DEFAULT])
 
 
-def excluded_tools(mode, tous):
-    """Les noms d'outils à retirer pour ce mode, parmi `tous` (les noms de tous les outils)."""
-    m = MODES.get(mode) or MODES[DEFAULT]
-    if m.get("aucun"):
-        return set(tous)
-    if "seulement" in m:
-        return set(tous) - m["seulement"]
-    return set(m["exclus"])
+def excluded_tools(mode, all_tools):
+    """The tool names to remove for this mode, among `all_tools` (the names of all the tools)."""
+    entry = MODES.get(mode) or MODES[DEFAULT]
+    if entry.get("aucun"):
+        return set(all_tools)
+    if "seulement" in entry:
+        return set(all_tools) - entry["seulement"]
+    return set(entry["exclus"])
 
 
 def default_recalls(mode):
-    """Vrai si les rappels automatiques sont proposés dans ce mode quand le réglage dit « modes d'écriture et de recherche »."""
+    """True if automatic recalls are offered in this mode when the setting says "writing and research modes"."""
     return bool((MODES.get(mode) or {}).get("rappels"))
 
 
 def instruction(mode):
-    """Le paragraphe du prompt qui dit au modèle dans quel mode il travaille."""
+    """The prompt paragraph that tells the model in which mode it works."""
     if mode == "technique":
         return _t(
             "Mode TRAVAIL : tu aides à comprendre, modifier et tester les fichiers du dossier de travail. Lis avant de modifier, fais de petits changements, lance les tests après s'il y en a, et dis clairement ce qui est vérifié ou non."

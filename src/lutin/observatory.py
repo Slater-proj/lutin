@@ -1,119 +1,132 @@
-"""L'observatoire : ce que Lutin et ses modèles ont fait, pour comprendre et déboguer.
+"""The observatory: what Lutin and its models did, kept to understand and debug.
 
-Chaque tour de modèle (quel modèle, sur quelle machine, combien de jetons, à quelle vitesse), chaque appel d'outil (lequel, combien de temps, réussi ou non), chaque relance ou changement de modèle
-est noté dans `observatoire.jsonl`. Jamais le texte des messages ni les arguments des outils : seulement des noms, des durées et des compteurs. Le fichier garde 2000 évènements au plus ;
-la page Santé en montre un résumé par modèle et les derniers évènements. Écrire dans l'observatoire ne lève jamais d'erreur : il ne doit rien ralentir ni rien casser."""
+Each model turn (which model, on which machine, how many tokens, at what speed), each tool call (which one, how long,
+succeeded or not), and each retry or model change is noted in `observatoire.jsonl`. Never the text of the messages nor the
+tool arguments: only names, durations and counters. The file keeps 2000 events at most; the Health page shows a summary per
+model and the latest events. Writing to the observatory never raises: it must not slow anything down or break anything.
+"""
 
 import json
 import threading
 import time
 
-from . import storage as _donnees
+from . import storage
 
 MAX_EVENTS = 2000
+# The event types; `record` ignores any other.
 TYPES = ("tour", "outil", "relance", "routage", "erreur")
 LOCK = threading.Lock()
 
 
 def _path():
+    """The events file, in the data folder."""
+    # Late import: `core` imports this module, so importing it at the top would make a cycle.
     from . import core as _m
 
     return _m.DATA / "observatoire.jsonl"
 
 
-def record(genre, conversation="", **champs):
-    """Un évènement de plus. `champs` : valeurs simples seulement (texte court, nombre, booléen)."""
-    if genre not in TYPES:
+def record(kind, conversation="", **fields):
+    """Adds one event of type `kind` (one of `TYPES`, otherwise nothing is recorded).
+
+    `fields`: plain values only (short text, number, boolean). Text is cut to 160 characters.
+    """
+    if kind not in TYPES:
         return
     try:
-        propres = {}
-        for cle, valeur in champs.items():
-            if isinstance(valeur, bool) or valeur is None or isinstance(valeur, (int, float)):
-                propres[cle] = valeur
+        clean = {}
+        for key, value in fields.items():
+            if isinstance(value, bool) or value is None or isinstance(value, (int, float)):
+                clean[key] = value
             else:
-                propres[cle] = str(valeur)[:160]
-        ligne = json.dumps(
-            dict(propres, quand=time.strftime("%Y-%m-%d %H:%M:%S"), type=genre, conv=str(conversation)[:16]),
+                clean[key] = str(value)[:160]
+        line = json.dumps(
+            dict(clean, quand=time.strftime("%Y-%m-%d %H:%M:%S"), type=kind, conv=str(conversation)[:16]),
             ensure_ascii=False,
         )
         with LOCK:
-            chemin = _path()
-            chemin.parent.mkdir(parents=True, exist_ok=True)
-            with open(chemin, "a", encoding="utf-8") as f:
-                f.write(ligne + "\n")
-            if (
-                chemin.stat().st_size > MAX_EVENTS * 400
-            ):  # rogner de temps en temps, sans relire le fichier à chaque évènement
-                lignes = chemin.read_text(encoding="utf-8", errors="replace").splitlines()[-MAX_EVENTS:]
-                _donnees.write_atomic(chemin, "\n".join(lignes) + "\n")
+            path = _path()
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with open(path, "a", encoding="utf-8") as f:
+                f.write(line + "\n")
+            # Trim from time to time, without rereading the file for each event.
+            if path.stat().st_size > MAX_EVENTS * 400:
+                lines = path.read_text(encoding="utf-8", errors="replace").splitlines()[-MAX_EVENTS:]
+                storage.write_atomic(path, "\n".join(lines) + "\n")
     except (OSError, ValueError, TypeError):
+        # Recording is best effort, by design (see the module docstring).
         pass
 
 
 def read(n=400):
-    """Les derniers évènements, du plus récent au plus ancien."""
+    """The last events, most recent first. Unreadable lines are skipped."""
     try:
-        lignes = _path().read_text(encoding="utf-8", errors="replace").splitlines()[-max(1, min(int(n), MAX_EVENTS)) :]
+        lines = _path().read_text(encoding="utf-8", errors="replace").splitlines()[-max(1, min(int(n), MAX_EVENTS)) :]
     except OSError:
         return []
-    sortie = []
-    for ligne in reversed(lignes):
+    out = []
+    for line in reversed(lines):
         try:
-            x = json.loads(ligne)
+            event = json.loads(line)
         except ValueError:
             continue
-        if isinstance(x, dict) and x.get("type") in TYPES:
-            sortie.append(x)
-    return sortie
+        if isinstance(event, dict) and event.get("type") in TYPES:
+            out.append(event)
+    return out
 
 
-def summary(evenements=None):
-    """Par modèle : nombre de tours, vitesse moyenne d'écriture (pondérée par les jetons), jetons écrits ; et globalement les outils (appels, échecs, durée moyenne) et les relances.
-    {modeles: [{modele, machine, tours, jetons, tok_s}], outils: [{outil, appels, echecs, duree_ms}], relances: {motif: nombre}, routages: nombre}."""
-    evenements = read() if evenements is None else evenements
-    modeles, outils, relances, routages = {}, {}, {}, 0
-    for e in evenements:
-        if e["type"] == "tour":
-            cle = (str(e.get("modele", "?")), str(e.get("machine", "")))
-            m = modeles.setdefault(
-                cle, {"modele": cle[0], "machine": cle[1], "tours": 0, "jetons": 0, "_secondes": 0.0}
+def summary(events=None):
+    """Summarises the events (by default the latest ones, see `read`).
+
+    Per model: number of turns, average writing speed (weighted by tokens), and tokens written. Overall: the tools (calls,
+    failures, average duration) and the retries. Returns
+    {modeles: [{modele, machine, tours, jetons, tok_s}], outils: [{outil, appels, echecs, duree_ms}],
+    relances: {motif: count}, routages: count}; these keys are the HTTP contract, so they stay in French.
+    """
+    events = read() if events is None else events
+    models, tools, retries, routings = {}, {}, {}, 0
+    for event in events:
+        if event["type"] == "tour":
+            key = (str(event.get("modele", "?")), str(event.get("machine", "")))
+            model = models.setdefault(
+                key, {"modele": key[0], "machine": key[1], "tours": 0, "jetons": 0, "_secondes": 0.0}
             )
-            m["tours"] += 1
-            jetons, vitesse = int(e.get("jetons") or 0), float(e.get("tok_s") or 0)
-            m["jetons"] += jetons
-            if vitesse > 0 and jetons > 0:
-                m["_secondes"] += jetons / vitesse
-        elif e["type"] == "outil":
-            o = outils.setdefault(
-                str(e.get("outil", "?")), {"outil": str(e.get("outil", "?")), "appels": 0, "echecs": 0, "_ms": 0}
-            )
-            o["appels"] += 1
-            o["echecs"] += 0 if e.get("ok", True) else 1
-            o["_ms"] += int(e.get("duree_ms") or 0)
-        elif e["type"] == "relance":
-            motif = str(e.get("motif", "?"))
-            relances[motif] = relances.get(motif, 0) + 1
-        elif e["type"] == "routage":
-            routages += 1
-    sortie_modeles = []
-    for m in modeles.values():
-        secondes = m.pop("_secondes")
-        m["tok_s"] = round(m["jetons"] / secondes, 1) if secondes > 0 else None
-        sortie_modeles.append(m)
-    sortie_outils = []
-    for o in outils.values():
-        ms = o.pop("_ms")
-        o["duree_ms"] = round(ms / o["appels"]) if o["appels"] else 0
-        sortie_outils.append(o)
+            model["tours"] += 1
+            tokens, speed = int(event.get("jetons") or 0), float(event.get("tok_s") or 0)
+            model["jetons"] += tokens
+            if speed > 0 and tokens > 0:
+                model["_secondes"] += tokens / speed
+        elif event["type"] == "outil":
+            name = str(event.get("outil", "?"))
+            tool = tools.setdefault(name, {"outil": name, "appels": 0, "echecs": 0, "_ms": 0})
+            tool["appels"] += 1
+            tool["echecs"] += 0 if event.get("ok", True) else 1
+            tool["_ms"] += int(event.get("duree_ms") or 0)
+        elif event["type"] == "relance":
+            reason = str(event.get("motif", "?"))
+            retries[reason] = retries.get(reason, 0) + 1
+        elif event["type"] == "routage":
+            routings += 1
+    out_models = []
+    for model in models.values():
+        seconds = model.pop("_secondes")
+        model["tok_s"] = round(model["jetons"] / seconds, 1) if seconds > 0 else None
+        out_models.append(model)
+    out_tools = []
+    for tool in tools.values():
+        ms = tool.pop("_ms")
+        tool["duree_ms"] = round(ms / tool["appels"]) if tool["appels"] else 0
+        out_tools.append(tool)
     return {
-        "modeles": sorted(sortie_modeles, key=lambda m: -m["tours"]),
-        "outils": sorted(sortie_outils, key=lambda o: -o["appels"]),
-        "relances": relances,
-        "routages": routages,
+        "modeles": sorted(out_models, key=lambda model: -model["tours"]),
+        "outils": sorted(out_tools, key=lambda tool: -tool["appels"]),
+        "relances": retries,
+        "routages": routings,
     }
 
 
 def clear():
+    """Deletes the events file. A missing or locked file is not an error."""
     try:
         _path().unlink(missing_ok=True)
     except OSError:
