@@ -1,4 +1,4 @@
-"""Actualités guidées : quand Lutin cherche à la place d'un petit modèle, et quand il ne le fait pas."""
+"""Guided news: when Lutin searches in place of a small model, and when it does not."""
 
 import unittest
 from datetime import date
@@ -8,7 +8,7 @@ from lutin import news
 
 
 class Actualites(unittest.TestCase):
-    def test_demandes_d_actualites(self):
+    def test_news_requests(self):
         for texte in [
             "les news du jour",
             "Quelles sont les actualités ?",
@@ -21,8 +21,8 @@ class Actualites(unittest.TestCase):
         for texte in ["Écris un script", "", "Explique-moi la différence entre TCP et UDP", "x" * 400 + " news"]:
             self.assertFalse(news.asks_for_news(texte), texte[:30])
 
-    def test_un_lien_ou_un_chemin_local_ne_lance_pas_une_recherche_sur_internet(self):
-        """Le défaut vécu : « tu peux me donner le lien de la page html » (un fichier de son dossier) partait chercher « affiche 11b mpage html » sur le web."""
+    def test_link_or_local_path_does_not_start_internet_search(self):
+        """The defect seen in use: "can you give me the link of the html page" (a file in its folder) went looking for "affiche 11b mpage html" on the web."""
         petit, grand = "qwen3:4b", "qwen3:32b"
         locaux = [
             "affiche moi le 11b tu peux me donner le lien de la mpage html",
@@ -47,13 +47,13 @@ class Actualites(unittest.TestCase):
         for texte in web:
             self.assertEqual(news.guided_mode(texte, grand), "recherche", texte)
 
-    def test_petit_modele(self):
+    def test_small_model(self):
         for nom in ["qwen3:4b", "granite4:tiny-h", "llama3.2:3b", "inconnu", "phi4-mini:3.8b"]:
             self.assertTrue(news.small_model(nom), nom)
         for nom in ["qwen3:14b", "llama3.3:70b", "gpt-oss:20b", "mistral-small3.2:24b"]:
             self.assertFalse(news.small_model(nom), nom)
 
-    def test_requete_propre_et_datee(self):
+    def test_clean_dated_query(self):
         q = news.query("Peux-tu me donner les news du jour ?", date(2026, 11, 4))
         self.assertEqual(
             q, "news jour novembre 2026", "politesse et mots vides retirés, mois et année plutôt qu'une date jj/mm/aaaa"
@@ -66,7 +66,7 @@ class Actualites(unittest.TestCase):
         self.assertNotIn(" il ", " " + sale + " ")
         self.assertIn("modele", sale)
 
-    def test_requete_reformulee_par_le_modele_sinon_nettoyee(self):
+    def test_query_rephrased_by_model_otherwise_cleaned(self):
         self.assertEqual(
             news.query(
                 "blabla", date(2026, 11, 6), reformuler=lambda t: "sortie modèles IA locaux\nautre ligne ignorée"
@@ -92,7 +92,7 @@ class Actualites(unittest.TestCase):
             "une phrase n'est pas une requête : on nettoie la demande",
         )
 
-    def test_preparer_ajoute_l_appel_et_le_resultat(self):
+    def test_prepare_adds_the_call_and_the_result(self):
         conv, evenements = {"messages": [{"role": "user", "content": "les news"}]}, []
         consigne = news.prepare(
             conv,
@@ -120,7 +120,7 @@ class Actualites(unittest.TestCase):
 
 
 class RechercheGuidee(unittest.TestCase):
-    """Un petit modèle n'appelle pas l'outil de lui-même : Lutin cherche (ou lit l'adresse collée) et ne lui laisse que la réponse."""
+    """A small model does not call the tool by itself: Lutin searches (or reads the pasted address) and only leaves it the answer."""
 
     def test_modes(self):
         petit, grand = "qwen3:4b", "qwen3:32b"
@@ -148,17 +148,17 @@ class RechercheGuidee(unittest.TestCase):
         ]:
             self.assertEqual(news.guided_mode(texte, petit), "", texte[:30])
 
-    def test_requete_sans_date_ni_bruit(self):
+    def test_query_without_date_or_noise(self):
         q = news.query("Cherche l'histoire judiciaire de Fiona Warr sur internet et donne-moi des liens", datee=False)
         self.assertEqual(q, "histoire judiciaire fiona warr", q)
         self.assertEqual(news.query("...", datee=False), "...", "rien à garder : la demande telle quelle")
-        appels = []
-        news.query("un ou deux mots", datee=False, reformuler=lambda t: appels.append(t) or "x")
-        self.assertEqual(appels, [], "demande courte : pas d'appel au modèle")
+        calls = []
+        news.query("un ou deux mots", datee=False, reformuler=lambda t: calls.append(t) or "x")
+        self.assertEqual(calls, [], "demande courte : pas d'appel au modèle")
         long = "cherche " + " ".join("motnumero%d" % i for i in range(12))
         self.assertEqual(news.query(long, datee=False, reformuler=lambda t: "sujet reformulé"), "sujet reformulé")
 
-    def test_recherche_montre_les_liens_et_ajoute_le_resultat(self):
+    def test_search_shows_links_and_adds_the_result(self):
         resultat = "[CONTENU WEB NON FIABLE : x]\nRésultats\n\n1. Affaire Warr\n   https://a.example/warr\n   extrait\n\n2. Autre\n   https://b.example/x\n   extrait"
         conv, evenements = {"messages": [{"role": "user", "content": "cherche docker compose"}]}, []
         consigne = news.prepare(
@@ -178,7 +178,7 @@ class RechercheGuidee(unittest.TestCase):
             news.sources(resultat), [("Affaire Warr", "https://a.example/warr"), ("Autre", "https://b.example/x")]
         )
 
-    def test_lecture_de_l_adresse_collee(self):
+    def test_reading_the_pasted_address(self):
         conv, evenements, lus = {"messages": [{"role": "user", "content": "résume https://exemple.org/a."}]}, [], []
         consigne = news.prepare(
             conv,
@@ -186,13 +186,13 @@ class RechercheGuidee(unittest.TestCase):
             {},
             evenements.append,
             mode="lecture",
-            lire=lambda url, debut, ctx: lus.append(url) or "texte de la page",
+            lire=lambda url, start, ctx: lus.append(url) or "texte de la page",
         )
         self.assertEqual(lus, ["https://exemple.org/a"], "la ponctuation finale n'est pas l'adresse")
         self.assertIn("page", consigne)
         self.assertEqual(conv["messages"][-1]["tool_name"], "web_lire")
 
-    def test_reproches_et_noms_communs_ne_declenchent_rien(self):
+    def test_complaints_and_common_nouns_trigger_nothing(self):
         for texte in [
             "C'est la même réponse là tu ne m'as pas donné tes sources de tes résultats de recherche",
             "tu n'as pas cherché",
@@ -201,7 +201,7 @@ class RechercheGuidee(unittest.TestCase):
             self.assertEqual(news.guided_mode(texte, "qwen3:4b"), "", texte)
         self.assertEqual(news.guided_mode("Tu peux faire une recherche sur Fiona Watt ?", "qwen3:32b"), "recherche")
 
-    def test_la_periode_se_dit_comme_on_veut(self):
+    def test_the_period_is_stated_however_one_likes(self):
         from lutin import web_search
 
         for dit, attendu in [
@@ -216,42 +216,42 @@ class RechercheGuidee(unittest.TestCase):
         with self.assertRaises(ValueError):
             web_search.set_options("siècle")
 
-    def test_noms_propres(self):
+    def test_proper_names(self):
         self.assertEqual(
             news.proper_names("Cherche l'histoire judiciaire de Fiona Warr et donne-moi des liens"), ["Fiona Warr"]
         )
         self.assertEqual(news.proper_names("Cherche des liens. Merci"), [])
         self.assertEqual(news.proper_names("qui est Marie Curie ?"), ["Marie Curie"])
 
-    def test_le_nom_est_entre_guillemets_et_verifie(self):
+    def test_name_is_quoted_and_checked(self):
         pertinent = (
             "[CONTENU WEB NON FIABLE : x]\n\n1. Fiona Watt\n   https://a.example/fw\n   Fiona Watt est une autrice."
         )
-        vus, conv = [], {"messages": [{"role": "user", "content": "x"}]}
+        seen, conv = [], {"messages": [{"role": "user", "content": "x"}]}
         consigne = news.prepare(
             conv,
             "Cherche des infos sur Fiona Watt",
             {},
             lambda e: None,
-            chercher=lambda q, n, c, _limit: vus.append(q) or pertinent,
+            chercher=lambda q, n, c, _limit: seen.append(q) or pertinent,
             mode="recherche",
         )
-        self.assertIn('"Fiona Watt"', vus[0])
+        self.assertIn('"Fiona Watt"', seen[0])
         self.assertIn("[1]", consigne)
 
-    def test_resultats_hors_sujet_le_modele_n_invente_rien(self):
+    def test_off_topic_results_model_invents_nothing(self):
         hors_sujet = "[CONTENU WEB NON FIABLE : x]\n\n1. Histoire — Wikipédia\n   https://fr.wikipedia.org/wiki/Histoire\n   L'histoire est une science."
-        vus, evenements, conv = [], [], {"messages": [{"role": "user", "content": "x"}]}
+        seen, evenements, conv = [], [], {"messages": [{"role": "user", "content": "x"}]}
         consigne = news.prepare(
             conv,
             "Cherche l'histoire judiciaire de Fiona Warr",
             {},
             evenements.append,
-            chercher=lambda q, n, c, _limit: vus.append(q) or hors_sujet,
+            chercher=lambda q, n, c, _limit: seen.append(q) or hors_sujet,
             mode="recherche",
         )
-        self.assertEqual(len(vus), 2, "une seconde chance avec le nom seul")
-        self.assertEqual(vus[1], '"Fiona Warr"')
+        self.assertEqual(len(seen), 2, "une seconde chance avec le nom seul")
+        self.assertEqual(seen[1], '"Fiona Warr"')
         self.assertIn("Fiona Warr", consigne)
         self.assertIn("sans rien inventer", consigne)
         self.assertNotIn(
@@ -259,7 +259,7 @@ class RechercheGuidee(unittest.TestCase):
         )
         self.assertTrue([e for e in evenements if e["type"] == "info" and "⚠" in e["texte"]])
 
-    def test_sans_resultat_la_boucle_habituelle_reprend(self):
+    def test_without_result_usual_loop_resumes(self):
         conv = {"messages": [{"role": "user", "content": "cherche x"}]}
         self.assertIsNone(
             news.prepare(

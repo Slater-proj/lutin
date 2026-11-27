@@ -1,4 +1,4 @@
-"""llama.cpp géré par Lutin : choix du programme, installation sûre, serveur démarré à la demande, modèles GGUF ; et le serveur externe."""
+"""llama.cpp managed by Lutin: choice of program, safe install, server started on demand, GGUF models; and the external server."""
 
 import io
 import os
@@ -28,7 +28,7 @@ RELEASES = [
     {
         "tag_name": "b200",
         "assets": [asset("llama-b200-bin-win-cpu-x64.zip")],
-    },  # une version récente sans la variante CUDA : on prend la précédente qui l'a
+    },  # a recent version without the CUDA variant: we take the previous one that has it
     {
         "tag_name": "b199",
         "assets": [
@@ -72,7 +72,7 @@ class Base(unittest.TestCase):
 
 
 class Choix(Base):
-    def test_variante_selon_la_machine(self):
+    def test_variant_by_machine(self):
         class G:
             def __init__(self, f, v):
                 self.fabricant, self.vram_go = f, v
@@ -89,7 +89,7 @@ class Choix(Base):
         self.assertEqual(ml.auto_variant(P(), "linux"), "cpu")
         self.assertEqual(ml.auto_variant(P(), "macos"), "metal")
 
-    def test_fichiers_a_telecharger(self):
+    def test_files_to_download(self):
         etiquette, fichiers = ml.choose_files(RELEASES, "windows", "amd64", "cuda")
         self.assertEqual(
             (etiquette, [f["name"] for f in fichiers]),
@@ -109,7 +109,7 @@ class Choix(Base):
 
 
 class Archives(Base):
-    def test_une_archive_qui_sort_du_dossier_est_refusee(self):
+    def test_archive_leaving_folder_is_refused(self):
         z = self.tmp / "mauvaise.zip"
         with zipfile.ZipFile(z, "w") as f:
             f.writestr("../dehors.txt", "x")
@@ -149,7 +149,7 @@ class Archives(Base):
                 extract(t, self.tmp / ("dest-" + name.replace(" ", "-")))
             self.assertEqual(seen, ["data"] if hasattr(tarfile, "data_filter") else [None], name)
 
-    def test_zip_et_tar_sont_extraits(self):
+    def test_zip_and_tar_extracted(self):
         z = self.tmp / "a.zip"
         with zipfile.ZipFile(z, "w") as f:
             f.writestr("sous/llama-server.exe" if os.name == "nt" else "sous/llama-server", "binaire")
@@ -158,8 +158,8 @@ class Archives(Base):
 
 
 class Bibliotheques(unittest.TestCase):
-    def test_une_bibliotheque_manquante_nomme_le_paquet(self):
-        """Constat réel (essai S2 en CI) : llama-server ne démarre pas dans python:3.12-slim faute de libgomp.so.1."""
+    def test_missing_library_names_the_package(self):
+        """Real finding (S2 trial in CI): llama-server does not start in python:3.12-slim for lack of libgomp.so.1."""
         log = "/tmp/x/llama-server: error while loading shared libraries: libgomp.so.1: cannot open shared object file: No such file or directory"
         aide = ml.library_help(log)
         self.assertIn("libgomp.so.1", aide)
@@ -172,9 +172,9 @@ class Bibliotheques(unittest.TestCase):
 
 
 class Dossier(Base):
-    """Où llama.cpp s'installe : à côté d'Ollama (même disque) si celui-ci a été déplacé, sinon dans le dossier de Lutin ; l'utilisateur peut choisir ailleurs."""
+    """Where llama.cpp is installed: next to Ollama (same disk) if the latter was moved, otherwise in Lutin's folder; the user can choose elsewhere."""
 
-    def test_dossier_equivalent_a_celui_d_ollama(self):
+    def test_folder_equivalent_to_ollamas(self):
         engines.CONTEXT["dossier_ollama"] = lambda: self.tmp / "IA" / "ollama" / "models"
         self.assertEqual(self.m.dossier_propose(), self.tmp / "IA" / "ollama" / "llama.cpp")
         engines.CONTEXT["dossier_ollama"] = lambda: Path.home() / ".ollama" / "models"
@@ -184,7 +184,7 @@ class Dossier(Base):
         engines.CONTEXT["dossier_ollama"] = lambda: None
         self.assertIsNone(self.m.dossier_propose(), "dossier d'Ollama inconnu (Docker, Ollama absent)")
 
-    def test_le_dossier_choisi_remplace_celui_de_lutin_et_se_retire(self):
+    def test_chosen_folder_replaces_lutins_and_can_be_removed(self):
         engines.CONTEXT["dossier_ollama"] = lambda: self.tmp / "IA" / "ollama" / "models"
         engines.ENGINES[self.m.id] = self.m
         self.addCleanup(engines.ENGINES.pop, self.m.id, None)
@@ -203,7 +203,7 @@ class Dossier(Base):
         ml.set_folder(self.m.id, "")
         self.assertEqual(self.m.dossier(), self.tmp / "engines" / "llamacpp", "vide : retour au dossier de Lutin")
 
-    def test_dossier_invalide_ou_deja_installe(self):
+    def test_invalid_or_already_installed_folder(self):
         engines.ENGINES[self.m.id] = self.m
         self.addCleanup(engines.ENGINES.pop, self.m.id, None)
         with self.assertRaises(ml.EngineError):
@@ -218,18 +218,18 @@ class Dossier(Base):
             ml.set_folder(self.m.id, str(self.tmp / "ailleurs"))
         self.assertIn("désinstalle-le d'abord", str(e.exception), "rien n'est déplacé en douce")
 
-    def test_la_page_recoit_les_infos_du_dossier_modifiables_aussi_sous_docker(self):
+    def test_page_gets_editable_folder_info_also_under_docker(self):
         engines.ENGINES[self.m.id] = self.m
         self.addCleanup(engines.ENGINES.pop, self.m.id, None)
         self.assertTrue(ml.settings_view(self.m.id)["dossier"]["modifiable"])
         engines.CONTEXT["en_docker"] = lambda: True
         v = ml.settings_view(self.m.id)["dossier"]
-        self.assertIn("actuel", v)  # le dossier est montré (le volume des moteurs)...
-        self.assertTrue(v["modifiable"])  # ...et se choisit aussi dans la page (un chemin du conteneur)
+        self.assertIn("actuel", v)  # the folder is shown (the engines volume)...
+        self.assertTrue(v["modifiable"])  # ...and is also chosen in the page (a container path)
 
 
 class Reglages(Base):
-    def test_adresse_normalisee_et_cle_non_exposee(self):
+    def test_address_normalised_and_key_not_exposed(self):
         self.assertEqual(ml.normalize_address("http://h:8080"), "http://h:8080/v1")
         self.assertEqual(ml.normalize_address("http://h:8080/v1/"), "http://h:8080/v1")
         self.assertEqual(ml.normalize_address(""), "")
@@ -247,16 +247,16 @@ class Reglages(Base):
         ml.configure("llamacpp", adresse="")
         self.assertFalse(self.m.externe())
 
-    def test_sous_docker_llamacpp_s_installe_comme_ailleurs(self):
+    def test_under_docker_llamacpp_installs_as_elsewhere(self):
         engines.CONTEXT["en_docker"] = lambda: True
         a = self.m.actions()
         self.assertTrue(
             a["installer"]["possible"]
-        )  # plus de « indique son adresse » : l'image est légère, le moteur s'installe dans le volume
+        )  # no more "gives its address": the image is light, the engine installs into the volume
         self.assertNotIn("Docker", a["installer"]["raison"])
         engines.CONTEXT["hors_ligne"] = lambda: True
         with self.assertRaises(ml.EngineError):
-            self.m.installer(lambda *x: None)  # hors ligne : aucun téléchargement
+            self.m.installer(lambda *x: None)  # offline: no download
 
 
 class Installation(Base):
@@ -267,7 +267,7 @@ class Installation(Base):
             z.writestr("llama-server.exe" if os.name == "nt" else "llama-server", "binaire")
         return destination
 
-    def test_installer_puis_desinstaller_en_gardant_les_modeles(self):
+    def test_install_then_uninstall_keeping_models(self):
         etapes = []
         with (
             mock.patch.object(ml.common, "_system", lambda: "windows"),
@@ -282,17 +282,17 @@ class Installation(Base):
         self.assertFalse(
             (self.tmp / "engines" / "llamacpp" / "telechargement").exists(), "les archives téléchargées sont nettoyées"
         )
-        modele = self.m.dossier_modeles() / "perso.gguf"
-        modele.parent.mkdir(parents=True, exist_ok=True)
-        modele.write_bytes(b"GGUF")
+        model = self.m.dossier_modeles() / "perso.gguf"
+        model.parent.mkdir(parents=True, exist_ok=True)
+        model.write_bytes(b"GGUF")
         self.m.desinstaller()
         self.assertIsNone(self.m.serveur_installe())
-        self.assertTrue(modele.is_file(), "les modèles sont gardés")
+        self.assertTrue(model.is_file(), "les modèles sont gardés")
         with self.assertRaises(ml.EngineError):
             self.m.desinstaller()
 
-    def test_les_bibliotheques_cuda_rejoignent_le_programme_dans_son_sous_dossier(self):
-        """L'archive CUDA donne llama-server dans un sous-dossier, l'archive des bibliothèques les met à la racine : elles doivent se retrouver côte à côte."""
+    def test_cuda_libraries_join_program_in_its_subfolder(self):
+        """The CUDA archive puts llama-server in a subfolder, the libraries archive puts them at the root: they must end up side by side."""
 
         def telecharge(url, destination, progression=None, taille_min=0):
             destination = Path(destination)
@@ -321,14 +321,14 @@ class Installation(Base):
         exe = self.m.serveur_installe()
         self.assertTrue((exe.parent / "cudart64_12.dll").is_file(), "la bibliothèque CUDA est à côté du programme")
 
-    def test_empreinte_incorrecte_refusee(self):
+    def test_wrong_fingerprint_refused(self):
         f = self.tmp / "x.zip"
         f.write_bytes(b"contenu")
         with self.assertRaises(ml.EngineError):
             ml.LlamaCppEngine._verify_digest(f, {"digest": "sha256:" + "0" * 64})
         self.assertFalse(f.exists(), "un fichier corrompu est supprimé")
 
-    def test_hors_ligne_et_github_muet(self):
+    def test_offline_and_silent_github(self):
         engines.CONTEXT["hors_ligne"] = lambda: True
         with self.assertRaises(ml.EngineError):
             self.m.installer(lambda *x: None)
@@ -343,7 +343,7 @@ class Installation(Base):
 
 
 class Modeles(Base):
-    def test_lister_supprimer_et_chemins_surs(self):
+    def test_list_delete_and_safe_paths(self):
         d = self.m.dossier_modeles()
         d.mkdir(parents=True)
         (d / "a.gguf").write_bytes(b"x" * 10)
@@ -357,7 +357,7 @@ class Modeles(Base):
         self.m.supprimer_modele("a")
         self.assertEqual(self.m.modeles()["installes"], [])
 
-    def test_recherche_et_fichiers_hugging_face(self):
+    def test_hugging_face_search_and_files(self):
         trouves = self.m.chercher_modeles(
             "qwen3",
             http_json=lambda url: [
@@ -384,29 +384,29 @@ class Modeles(Base):
         with self.assertRaises(ml.EngineError):
             self.m.fichiers_du_depot("../x")
 
-    def test_telechargement_d_un_modele(self):
-        recu = []
+    def test_model_download(self):
+        received = []
 
-        def faux(url, destination, progression=None, taille_min=0):
-            recu.append(url)
+        def fake(url, destination, progression=None, taille_min=0):
+            received.append(url)
             Path(destination).parent.mkdir(parents=True, exist_ok=True)
             Path(destination).write_bytes(b"GGUF")
             return destination
 
-        nom = self.m.telecharger_modele("unsloth/Qwen3-4B-GGUF", "Q4_K_M.gguf", lambda *a: None, telecharger=faux)
+        nom = self.m.telecharger_modele("unsloth/Qwen3-4B-GGUF", "Q4_K_M.gguf", lambda *a: None, telecharger=fake)
         self.assertEqual(nom, "Q4_K_M")
-        self.assertEqual(recu, ["https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/main/Q4_K_M.gguf"])
+        self.assertEqual(received, ["https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/main/Q4_K_M.gguf"])
         self.assertEqual(self.m.modeles()["installes"], ["Q4_K_M"])
         for repo, fichier in (("../x/y", "a.gguf"), ("a/b", "../a.gguf"), ("a/b", "a.exe")):
             with self.assertRaises(ml.EngineError):
-                self.m.telecharger_modele(repo, fichier, lambda *a: None, telecharger=faux)
+                self.m.telecharger_modele(repo, fichier, lambda *a: None, telecharger=fake)
 
 
 class Serveur(Base):
     def lancer_faux(self, commande, **kw):
         return VRAI_POPEN([sys.executable, FAUX, *commande[1:]], **kw)
 
-    def test_le_serveur_demarre_a_la_demande_et_redemarre_si_le_modele_change(self):
+    def test_server_starts_on_demand_and_restarts_if_model_changes(self):
         d = self.m.dossier_modeles()
         d.mkdir(parents=True)
         (d / "un.gguf").write_bytes(b"GGUF")
@@ -437,14 +437,14 @@ class Serveur(Base):
             with self.assertRaises(ml.EngineError):
                 self.m.demarrer("absent", 4096, attente=1)
 
-    def test_sans_programme_la_demande_est_claire(self):
+    def test_without_program_request_is_clear(self):
         with mock.patch.object(self.m, "serveur_pret", lambda: None), self.assertRaises(ml.EngineError) as e:
             self.m.demarrer("x")
         self.assertIn("Installer", str(e.exception))
 
 
 class Externe(Base):
-    def test_serveur_externe_sans_adresse_ou_hors_ligne(self):
+    def test_external_server_without_address_or_offline(self):
         m = ml.ExternalEngine()
         self.assertFalse(m.statut()["actif"])
         self.assertIn("adresse", m.statut()["detail"])

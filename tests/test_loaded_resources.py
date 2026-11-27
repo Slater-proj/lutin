@@ -1,4 +1,4 @@
-"""Ce qui est chargé en mémoire (page Santé) : modèles d'Ollama, serveur llama.cpp, ComfyUI, programmes gourmands ; décharger chaque chose sur clic, rien d'autre."""
+"""What is loaded in memory (Health page): Ollama models, llama.cpp server, ComfyUI, greedy programs; unload each thing on click, nothing else."""
 
 import json
 import os
@@ -12,17 +12,17 @@ from unittest import mock
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-ressources-"))
-for cle, valeur in {
+for key, value in {
     "LUTIN_RACINE": str(_TEMP / "projet"),
     "LUTIN_DONNEES": str(_TEMP / "donnees"),
     "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
     "LUTIN_SANS_DEMARRAGE": "1",
     "LUTIN_SANS_GARDE": "1",
 }.items():
-    os.environ.setdefault(cle, valeur)
+    os.environ.setdefault(key, value)
 (_TEMP / "projet").mkdir(exist_ok=True)
 
-from lutin import core as _m  # noqa: E402,F401  (avant les autres : import circulaire sinon)
+from lutin import core as _m  # noqa: E402,F401  (imported first: otherwise import cycle)
 from lutin import llamacpp_engine as ml  # noqa: E402
 from lutin import engines, loaded_resources as rc  # noqa: E402
 
@@ -30,7 +30,7 @@ APPELS = []
 
 
 class FauxOutils(BaseHTTPRequestHandler):
-    """Fait à la fois Ollama (/api/ps, /api/generate) et ComfyUI (/system_stats, /queue, /free)."""
+    """Handles both Ollama (/api/ps, /api/generate) and ComfyUI (/system_stats, /queue, /free)."""
 
     en_cours = 0
 
@@ -84,8 +84,8 @@ class FauxOutils(BaseHTTPRequestHandler):
         return None
 
     def do_POST(self):
-        corps = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
-        APPELS.append((self.path, corps))
+        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+        APPELS.append((self.path, body))
         self._json({})
 
 
@@ -111,7 +111,7 @@ class Base(unittest.TestCase):
 
 
 class Charges(Base):
-    def test_les_modeles_d_ollama_avec_leur_part_sur_la_carte(self):
+    def test_ollama_models_with_their_share_on_card(self):
         c = rc.loaded_ollama()
         self.assertEqual([x["id"] for x in c], ["ollama:qwen3:8b", "ollama:nomic-embed-text:latest"])
         q = c[0]
@@ -120,7 +120,7 @@ class Charges(Base):
         self.assertEqual(c[1]["detail"], "", "une expiration « zéro » n'est pas affichée")
         self.assertTrue(all(x["dechargeable"] for x in c))
 
-    def test_comfyui_montre_son_cache_et_ne_se_decharge_pas_en_plein_travail(self):
+    def test_comfyui_shows_its_cache_and_does_not_unload_mid_work(self):
         c = rc.loaded_comfy()
         self.assertEqual(c[0]["vram"], 6 * 1024**3)
         self.assertTrue(c[0]["dechargeable"])
@@ -129,7 +129,7 @@ class Charges(Base):
         self.assertFalse(c[0]["dechargeable"])
         self.assertIn("génère 1", c[0]["detail"])
 
-    def test_outils_absents_rien_a_afficher(self):
+    def test_missing_tools_nothing_to_show(self):
         ancien = _m.OLLAMA
         _m.OLLAMA = "http://127.0.0.1:9"
         os.environ["COMFY_URL"] = "http://127.0.0.1:9"
@@ -140,7 +140,7 @@ class Charges(Base):
             _m.OLLAMA = ancien
             os.environ["COMFY_URL"] = "http://127.0.0.1:%d" % self.s.server_address[1]
 
-    def test_le_serveur_llamacpp_gere_est_liste_avec_sa_memoire(self):
+    def test_managed_llamacpp_server_listed_with_its_memory(self):
         class Proc:
             pid = os.getpid()
 
@@ -160,7 +160,7 @@ class Charges(Base):
             ml.SERVER.update(ancien)
         self.assertEqual(rc.loaded_llamacpp(), [], "arrêté : rien à décharger")
 
-    def test_etat_complet(self):
+    def test_full_state(self):
         with (
             mock.patch.object(
                 _m, "system_memory", lambda: {"total": 32 * 1024**3, "libre": 10 * 1024**3, "engagement_libre": 0}
@@ -184,22 +184,22 @@ class Charges(Base):
 
 
 class Decharger(Base):
-    def test_un_modele_d_ollama_est_decharge_avec_keep_alive_zero(self):
+    def test_ollama_model_unloaded_with_keep_alive_zero(self):
         r = rc.unload("ollama:qwen3:8b")
         self.assertTrue(r["ok"])
         self.assertEqual(APPELS, [("/api/generate", {"model": "qwen3:8b", "prompt": "", "keep_alive": 0})])
 
-    def test_comfyui_libere_ses_modeles(self):
+    def test_comfyui_frees_its_models(self):
         rc.unload("comfyui")
         self.assertEqual(APPELS, [("/free", {"unload_models": True, "free_memory": True})])
 
-    def test_llamacpp_s_arrete(self):
+    def test_llamacpp_stops(self):
         arrete = []
         with mock.patch.object(engines.ENGINES["llamacpp"], "arreter", lambda: arrete.append(1)):
             rc.unload("llamacpp")
         self.assertEqual(arrete, [1])
 
-    def test_les_demandes_invalides_sont_refusees_sans_rien_envoyer(self):
+    def test_invalid_requests_refused_without_sending_anything(self):
         for ident in (
             "",
             None,
@@ -215,7 +215,7 @@ class Decharger(Base):
                 rc.unload(ident)
         self.assertEqual(APPELS, [])
 
-    def test_un_outil_qui_ne_repond_pas_donne_une_erreur_claire(self):
+    def test_tool_not_answering_gives_clear_error(self):
         ancien = _m.OLLAMA
         _m.OLLAMA = "http://127.0.0.1:9"
         try:
@@ -227,13 +227,13 @@ class Decharger(Base):
 
 
 class Programmes(unittest.TestCase):
-    def test_tasklist_francais_et_anglais(self):
+    def test_tasklist_french_and_english(self):
         fr = '"chrome.exe","1234","Console","1","412 356 Ko"\n"ollama.exe","77","Console","1","85 000 Ko"\nligne illisible\n'
         en = '"Code.exe","9","Console","1","1,024,000 K"\n'
         self.assertEqual(rc.parse_tasklist(fr), [("chrome", 412356 * 1024), ("ollama", 85000 * 1024)])
         self.assertEqual(rc.parse_tasklist(en), [("Code", 1024000 * 1024)])
 
-    def test_ps_et_proc(self):
+    def test_ps_and_proc(self):
         self.assertEqual(
             rc.parse_ps("  2048 /usr/bin/python3\n  100 ollama\nbof\n"),
             [("python3", 2048 * 1024), ("ollama", 100 * 1024)],
@@ -245,19 +245,19 @@ class Programmes(unittest.TestCase):
         (proc / "self").mkdir()
         self.assertEqual(sorted(rc.read_proc(str(proc))), [("bash", 100 * 1024), ("llama-server", 4096 * 1024)])
 
-    def test_regroupement_et_marquage_des_outils_d_ia(self):
+    def test_grouping_and_marking_of_ai_tools(self):
         g = rc.group([("llama-server", 5000), ("python", 100), ("python", 200), ("firefox", 9000)], count=3)
         self.assertEqual([x["nom"] for x in g], ["firefox", "llama-server", "python"])
         self.assertEqual([x["ia"] for x in g], [False, True, True])
         self.assertEqual(g[2]["nombre"], 2)
 
-    def test_la_memoire_de_ce_processus_se_lit(self):
+    def test_this_process_memory_is_read(self):
         self.assertGreater(rc.memory_process(os.getpid()) or 0, 1_000_000)
         self.assertIsNone(rc.memory_process(2**30))
 
 
 class Page(Base):
-    def test_les_routes_repondent(self):
+    def test_routes_answer(self):
         from lutin import api_v1
 
         routes = {(r["method"], r["path"]) for r in api_v1.table()}
@@ -272,37 +272,37 @@ if __name__ == "__main__":
 
 
 class TestOuEstLeModele(unittest.TestCase):
-    """Carte graphique ou mémoire vive ? Le journal de llama-server et nvidia-smi le disent."""
+    """Graphics card or RAM? The llama-server log and nvidia-smi say so."""
 
-    def test_journal_llamacpp_sur_la_carte(self):
+    def test_llamacpp_log_on_card(self):
         j = "load_tensors: offloaded 33/33 layers to GPU\nload_tensors:        CUDA0 model buffer size =  4403.49 MiB\nload_tensors:   CPU_Mapped model buffer size =   281.81 MiB\n"
         r = rc.parse_log_llamacpp(j)
         self.assertEqual((r["couches_gpu"], r["couches"]), (33, 33))
         self.assertEqual(r["gpu"], int(4403.49 * 1024**2))
         self.assertEqual(r["cpu"], int(281.81 * 1024**2))
 
-    def test_journal_llamacpp_sur_le_processeur(self):
+    def test_llamacpp_log_on_processor(self):
         r = rc.parse_log_llamacpp(
             "load_tensors: offloaded 0/33 layers to GPU\nload_tensors:   CPU_Mapped model buffer size =  4685.30 MiB\n"
         )
         self.assertEqual(r["couches_gpu"], 0)
         self.assertEqual(r["gpu"], 0)
 
-    def test_journal_vide(self):
+    def test_empty_log(self):
         self.assertIsNone(rc.parse_log_llamacpp("rien d'utile"))
 
-    def test_memoire_video_par_processus_sous_windows_via_les_compteurs(self):
+    def test_video_memory_per_process_under_windows_via_counters(self):
         class Sortie:
             returncode, stdout = 0, b"19327352832"
 
-        appels = []
+        calls = []
         with mock.patch.object(rc.os, "name", "nt"):
-            octets = rc.vram_windows_process(4242, lanceur=lambda cmd, **kw: appels.append(cmd) or Sortie())
+            octets = rc.vram_windows_process(4242, lanceur=lambda cmd, **kw: calls.append(cmd) or Sortie())
         self.assertEqual(octets, 19327352832)
-        self.assertIn("pid_4242_", appels[0][-1])
-        self.assertIn("Dedicated Usage", appels[0][-1])
+        self.assertIn("pid_4242_", calls[0][-1])
+        self.assertIn("Dedicated Usage", calls[0][-1])
 
-    def test_compteur_absent_ou_hors_windows_c_est_inconnu_pas_zero(self):
+    def test_missing_counter_or_not_windows_is_unknown_not_zero(self):
         class Echec:
             returncode, stdout = 1, b""
 
@@ -311,7 +311,7 @@ class TestOuEstLeModele(unittest.TestCase):
         with mock.patch.object(rc.os, "name", "posix"):
             self.assertIsNone(rc.vram_windows_process(1, lanceur=lambda cmd, **kw: self.fail("ne doit rien lancer")))
 
-    def test_nvidia_smi_par_processus(self):
+    def test_nvidia_smi_per_process(self):
         r = rc.parse_gpu_process("1234, C:\\llama\\llama-server.exe, 4500\n99, python.exe, [N/A]\n")
         self.assertEqual(r[1234], ("llama-server.exe", 4500 * 1024**2))
         self.assertEqual(r[99], ("python.exe", None))

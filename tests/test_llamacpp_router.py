@@ -1,4 +1,4 @@
-"""llama.cpp en mode routeur (plusieurs modèles sans redémarrer le serveur), clé d'accès générée, couches d'experts, version épinglée, embeddings par le moteur."""
+"""llama.cpp in router mode (several models without restarting the server), generated access key, expert layers, pinned version, embeddings by the engine."""
 
 import json
 import os
@@ -13,17 +13,17 @@ from typing import ClassVar
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-routeur-env-"))
-for cle, valeur in {
+for cle, value in {
     "LUTIN_RACINE": str(_TEMP / "projet"),
     "LUTIN_DONNEES": str(_TEMP / "donnees"),
     "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
     "LUTIN_SANS_DEMARRAGE": "1",
     "LUTIN_SANS_GARDE": "1",
 }.items():
-    os.environ.setdefault(cle, valeur)
+    os.environ.setdefault(cle, value)
 (_TEMP / "projet").mkdir(exist_ok=True)
 
-from lutin import core as _m  # noqa: E402,F401  (avant les autres : import circulaire sinon ; enregistre les moteurs)
+from lutin import core as _m  # noqa: E402,F401  (imported first: otherwise import cycle; it registers the engines)
 from lutin import llamacpp_engine as ml  # noqa: E402
 from lutin import engines, engine_updates  # noqa: E402  (after the environment set-up above)
 
@@ -48,7 +48,7 @@ class Base(unittest.TestCase):
         engines.CONTEXT.update(
             donnees=lambda: self.tmp, en_docker=lambda: False, hors_ligne=lambda: False, profil=lambda: None
         )
-        self.m = engines.ENGINES["llamacpp"]  # l'instance enregistrée : c'est elle que regler_avance retrouve
+        self.m = engines.ENGINES["llamacpp"]  # the registered instance: it is the one regler_avance finds
         self.args = self.tmp / "args.jsonl"
         os.environ["LUTIN_FAUX_ARGS"] = str(self.args)
         self.addCleanup(self.fin)
@@ -85,7 +85,7 @@ class Base(unittest.TestCase):
 
 
 class Routeur(Base):
-    def test_le_preset_decrit_chaque_modele_et_refuse_les_noms_dangereux(self):
+    def test_preset_describes_each_model_and_refuses_dangerous_names(self):
         t = ml.preset_text(
             [
                 ("un", Path("C:/m/un.gguf"), None),
@@ -105,8 +105,8 @@ class Routeur(Base):
         self.assertNotIn("passwd", t, "un nom qui tente d'ajouter une ligne est écarté")
         self.assertEqual(t.count("[*]"), 1)
 
-    def test_le_fichier_n_est_pas_garde_en_ram_en_plus_de_la_carte(self):
-        """Un modèle de 22 Go en VRAM était AUSSI gardé en entier en mémoire vive (mmap) : le PC saturait. `no-mmap` dès qu'une carte graphique sert, y compris avec `--fit`."""
+    def test_file_not_kept_in_ram_on_top_of_card(self):
+        """A 22 GB model in VRAM was ALSO kept whole in RAM (mmap): the PC saturated. `no-mmap` as soon as a graphics card serves, including with `--fit`."""
         for ajuste in (False, True):
             self.assertIn(
                 "no-mmap = true",
@@ -116,8 +116,8 @@ class Routeur(Base):
             )
         self.assertNotIn("no-mmap", ml.preset_text([("un", "/m/un.gguf", None)], 8192, {"fils": 8, "sans_mmap": False}))
 
-    def test_deux_modeles_se_suivent_sans_redemarrer_le_serveur(self):
-        """Critère : deux modèles (deux rôles) servis l'un après l'autre par le même serveur."""
+    def test_two_models_follow_each_other_without_restarting_server(self):
+        """Criterion: two models (two roles) served one after the other by the same server."""
         ml.configure_advanced("llamacpp", {"routeur": True})
         self.assertTrue(self.m.routeur_actif())
         r1 = self.m.chat({"model": "un", "messages": MESSAGE, "options": {"num_ctx": 4096}}, 30)
@@ -150,7 +150,7 @@ class Routeur(Base):
         for nom in ("un", "deux", "nomic-embed-text"):
             self.assertIn(f"[{nom}]", preset)
 
-    def test_un_modele_telecharge_apres_coup_relance_le_routeur_une_fois(self):
+    def test_model_downloaded_later_restarts_router_once(self):
         ml.configure_advanced("llamacpp", {"routeur": True})
         self.m.chat({"model": "un", "messages": MESSAGE}, 30)
         (self.m.dossier_modeles() / "trois.gguf").write_bytes(b"GGUF")
@@ -158,19 +158,19 @@ class Routeur(Base):
         self.m.chat({"model": "un", "messages": MESSAGE}, 30)
         self.assertEqual(len(self.lancements()), 2)
 
-    def test_sans_le_mode_routeur_le_serveur_redemarre_comme_avant(self):
+    def test_without_router_mode_server_restarts_as_before(self):
         self.m.chat({"model": "un", "messages": MESSAGE}, 30)
         self.m.chat({"model": "deux", "messages": MESSAGE}, 30)
         self.assertEqual(len(self.lancements()), 2)
         self.assertIn("-m", self.lancements()[0])
 
-    def test_le_routeur_est_refuse_si_le_programme_ne_le_sait_pas(self):
+    def test_router_refused_if_program_does_not_know_it(self):
         self.aide = "--api-key --threads"
         with self.assertRaises(ml.EngineError):
             ml.configure_advanced("llamacpp", {"routeur": True})
         self.assertFalse(self.m.routeur_actif())
 
-    def test_embeddings_par_le_routeur_et_refus_sans_routeur(self):
+    def test_embeddings_through_router_and_refusal_without_router(self):
         with self.assertRaises(ml.EngineError) as e:
             self.m.vecteurs("nomic-embed-text", ["a"])
         self.assertIn("routeur", str(e.exception))
@@ -185,10 +185,10 @@ class Routeur(Base):
 
 
 class ClesEtReglages(Base):
-    def test_des_reglages_tenus_un_instant_ne_sont_ni_lus_vides_ni_ecrases(self):
-        """Sous Windows, moteurs.json se lit mal un instant quand un autre programme le tient (antivirus, une autre écriture qui le remplace).
-        lire_config rendait alors {}, et l'appelant réécrivait le fichier avec son seul changement : moteurs externes et clés perdus. Il est
-        relu un peu plus tard ; et une écriture qui tombe sur un fichier tenu réessaie au lieu d'échouer."""
+    def test_settings_held_briefly_neither_read_empty_nor_overwritten(self):
+        """On Windows, moteurs.json is badly read for a moment when another program holds it (antivirus, another write replacing it).
+        lire_config then returned {}, and the caller rewrote the file with its single change: external engines and keys lost. It is
+        read again a bit later; and a write that hits a held file retries instead of failing."""
         ml.write_config(
             {
                 "externes": [{"id": "lmstudio", "url": "http://127.0.0.1:1234/v1"}],
@@ -197,11 +197,11 @@ class ClesEtReglages(Base):
         )
         vrai_lire, vrai_remplacer, refus = Path.read_text, os.replace, []
 
-        def tenu(chemin, *a, **k):
-            if chemin.name == "moteurs.json" and len(refus) < 2:
-                refus.append(chemin)
-                raise PermissionError(13, "Access is denied", str(chemin))
-            return vrai_lire(chemin, *a, **k)
+        def tenu(path, *a, **k):
+            if path.name == "moteurs.json" and len(refus) < 2:
+                refus.append(path)
+                raise PermissionError(13, "Access is denied", str(path))
+            return vrai_lire(path, *a, **k)
 
         with mock.patch.object(Path, "read_text", tenu):
             config = ml.read_config()
@@ -223,7 +223,7 @@ class ClesEtReglages(Base):
             "pas de fichier temporaire laissé",
         )
 
-    def test_le_serveur_gere_a_une_cle_generee_et_stable(self):
+    def test_managed_server_has_generated_stable_key(self):
         k = self.m.cle()
         self.assertGreaterEqual(len(k), 24)
         self.assertEqual(self.m.cle(), k)
@@ -232,8 +232,8 @@ class ClesEtReglages(Base):
         self.assertEqual(commande[commande.index("--api-key") + 1], k)
         self.assertEqual(ml.read_config()["llamacpp"]["cle_serveur"], k)
 
-    def test_la_cle_ne_passe_plus_par_la_ligne_de_commande_quand_le_serveur_lit_la_variable(self):
-        """Sur la ligne de commande, la clé se lisait dans la liste des processus de la machine."""
+    def test_key_no_longer_on_command_line_when_server_reads_variable(self):
+        """On the command line, the key could be read in the machine's process list."""
         self.aide = AIDE_COMPLETE + " (env: llama_api_key)"
         k = self.m.cle()
         self.m.chat({"model": "un", "messages": MESSAGE}, 30)
@@ -241,11 +241,11 @@ class ClesEtReglages(Base):
         self.assertNotIn(k, self.lancements()[0])
         self.assertEqual(self.environnements[-1]["LLAMA_API_KEY"], k)
 
-    def test_un_serveur_externe_garde_sa_propre_cle(self):
+    def test_external_server_keeps_its_own_key(self):
         ml.configure("llamacpp", adresse="http://192.168.1.50:8080", cle="secret")
         self.assertEqual(self.m.cle(), "secret")
 
-    def test_couches_d_experts_passees_seulement_si_le_programme_les_connait(self):
+    def test_expert_layers_passed_only_if_program_knows_them(self):
         ml.configure_advanced("llamacpp", {"n_cpu_moe": 12})
         self.m.chat({"model": "un", "messages": MESSAGE}, 30)
         c = self.lancements()[0]
@@ -255,8 +255,8 @@ class ClesEtReglages(Base):
         self.m.chat({"model": "un", "messages": MESSAGE}, 30)
         self.assertNotIn("--n-cpu-moe", self.lancements()[1])
 
-    def test_llama_cpp_1_0_charge_aussi_sans_projeter_le_fichier_en_memoire(self):
-        """llama.cpp 1.0 a retiré `--no-mmap` (remplacé par `--load-mode none`) : sans lui, un modèle sur la carte restait AUSSI en entier en mémoire vive."""
+    def test_llama_cpp_1_0_loads_without_mapping_file_in_memory(self):
+        """llama.cpp 1.0 removed `--no-mmap` (replaced by `--load-mode none`): without it, a model on the card stayed ALSO whole in RAM."""
         ml.configure("llamacpp", variante_installee="cuda")
         self.aide = AIDE_COMPLETE + " -lm, --load-mode MODE"
         self.m.chat({"model": "un", "messages": MESSAGE}, 30)
@@ -273,7 +273,7 @@ class ClesEtReglages(Base):
             ml.preset_text([("un", "/m/un.gguf", None)], 8192, {"fils": 8, "ngl": 99, "chargement_direct": True}),
         )
 
-    def test_le_cache_de_conversation_est_en_8_bits_comme_avec_ollama(self):
+    def test_conversation_cache_is_8_bit_as_with_ollama(self):
         """Maintainer (2026-11-22): « the same model as Ollama, and ExLlamaV3 or llama.cpp says not enough memory ». Ollama and TabbyAPI got a cache in 8 bits from Lutin,
         llama.cpp kept 16: twice the memory for the same window (9.4 GB instead of 4.7 for a 32B at 36,864 tokens)."""
         ml.configure("llamacpp", variante_installee="cuda")
@@ -311,7 +311,7 @@ class ClesEtReglages(Base):
         self.assertIn("flash-attn = on", preset)
         self.assertNotIn("cache-type", ml.preset_text([("un", "/m/un.gguf", None)], 8192, {"fils": 8, "ngl": 99}))
 
-    def test_un_serveur_qui_refuse_le_cache_en_8_bits_repart_comme_avant(self):
+    def test_server_refusing_8_bit_cache_restarts_as_before(self):
         """Some models or cards refuse flash attention: llama-server stops at once. A model that does not start at all would be worse than the memory it saves."""
         ml.configure("llamacpp", variante_installee="cuda")
         self.aide = (
@@ -328,9 +328,9 @@ class ClesEtReglages(Base):
         self.m.chat({"model": "un", "messages": MESSAGE}, 30)
         self.assertNotIn("-ctk", self.lancements()[2], "not tried again in the same session")
 
-    def test_des_experts_imposes_ne_laissent_pas_fit_renoncer(self):
-        """`--fit` renonce quand des placements de tenseurs sont déjà donnés (c'est ce que fait --n-cpu-moe) : avec les experts imposés, toutes les couches vont
-        sur la carte (-ngl 99) et --fit n'est pas demandé."""
+    def test_forced_experts_do_not_let_fit_give_up(self):
+        """`--fit` gives up when tensor placements are already given (that is what --n-cpu-moe does): with the experts forced, all layers go
+        on the card (-ngl 99) and --fit is not requested."""
         ml.configure("llamacpp", variante_installee="cuda")
         ml.configure_advanced("llamacpp", {"n_cpu_moe": 20})
         with mock.patch.object(
@@ -354,7 +354,7 @@ class ClesEtReglages(Base):
         )
         self.assertNotIn("-ngl", c)
 
-    def test_les_valeurs_sont_controlees(self):
+    def test_values_are_checked(self):
         for donnees in (
             {"modeles_max": -1},
             {"modeles_max": 99},
@@ -392,20 +392,20 @@ class VersionEpinglee(Base):
         },
     ]
 
-    def test_la_version_epinglee_est_la_seule_choisie(self):
+    def test_pinned_version_is_the_only_one_chosen(self):
         self.assertEqual(ml.choose_files(self.RELEASES, "windows", "amd64", "cpu")[0], "b200")
         self.assertEqual(ml.choose_files(self.RELEASES, "windows", "amd64", "cpu", "b199")[0], "b199")
         self.assertIsNone(ml.choose_files(self.RELEASES, "windows", "amd64", "cpu", "b1"))
 
-    def test_l_installation_demande_la_version_epinglee_et_jamais_de_mise_a_jour(self):
+    def test_install_asks_pinned_version_and_never_an_update(self):
         ml.configure_advanced("llamacpp", {"version_epinglee": "b199"})
-        vus = []
+        seen = []
 
         def faux_json(url):
-            vus.append(url)
+            seen.append(url)
             return self.RELEASES[1]
 
-        # le téléchargement lui-même n'est pas simulé ici : seule la recherche de la version compte
+        # the download itself is not simulated here: only the search for the version counts
         with (
             mock.patch.object(ml.common, "_system", lambda: "windows"),
             mock.patch("platform.machine", lambda: "AMD64"),
@@ -416,7 +416,7 @@ class VersionEpinglee(Base):
                 http_json=faux_json,
                 telecharger=lambda *a, **k: (_ for _ in ()).throw(RuntimeError("stop")),
             )
-        self.assertEqual(vus, [ml.API_VERSION + "b199"])
+        self.assertEqual(seen, [ml.API_VERSION + "b199"])
         self.assertIsNone(
             engine_updates._latest_llamacpp(self.m, lambda url: self.RELEASES),
             "version épinglée : aucune mise à jour proposée",
@@ -428,12 +428,12 @@ if __name__ == "__main__":
 
 
 class SansCouperUneReponse(Base):
-    """Le serveur n'est JAMAIS redémarré sous une réponse en cours (la mise à jour de la fiche de suivi, avec un autre contexte, coupait la conversation)."""
+    """The server is NEVER restarted under a running answer (the update of the tracking sheet, with another context, cut the conversation)."""
 
     def corps(self, ctx):
         return {"model": "un", "messages": MESSAGE, "options": {"num_ctx": ctx}}
 
-    def test_un_contexte_plus_petit_ne_redemarre_pas(self):
+    def test_smaller_context_does_not_restart(self):
         self.m._ensure_server(self.corps(8192))
         self.m._answer_finished()
         self.m._ensure_server(self.corps(2048))
@@ -442,11 +442,11 @@ class SansCouperUneReponse(Base):
             len(self.lancements()), 1, "un contexte plus petit que celui du serveur convient : pas de redémarrage"
         )
 
-    def test_un_contexte_plus_grand_attend_la_fin_de_la_reponse_en_cours(self):
+    def test_larger_context_waits_for_end_of_current_answer(self):
         import threading
         import time
 
-        self.m._ensure_server(self.corps(4096))  # une réponse est en cours (jamais finie ici)
+        self.m._ensure_server(self.corps(4096))  # an answer is in progress (never finished here)
         fini = []
 
         def autre():
@@ -459,6 +459,6 @@ class SansCouperUneReponse(Base):
         time.sleep(1.5)
         self.assertEqual(len(self.lancements()), 1, "le serveur n'est pas redémarré sous la réponse en cours")
         self.assertFalse(fini)
-        self.m._answer_finished()  # la première réponse se termine
+        self.m._answer_finished()  # the first answer ends
         t.join(30)
         self.assertEqual(len(self.lancements()), 2, "puis il redémarre avec le grand contexte")

@@ -1,4 +1,4 @@
-"""LM Studio piloté par Lutin sans son interface : installeur officiel (https://lmstudio.ai seulement), démon et serveur local sur 127.0.0.1, téléchargement de modèles ; tout avec de faux processus."""
+"""LM Studio driven by Lutin without its interface: official installer (https://lmstudio.ai only), daemon and local server on 127.0.0.1, model downloads; all with fake processes."""
 
 import json
 import os
@@ -10,16 +10,16 @@ from unittest import mock
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-lms-"))
-for cle, valeur in {
+for key, value in {
     "LUTIN_RACINE": str(_TEMP / "projet"),
     "LUTIN_DONNEES": str(_TEMP / "donnees"),
     "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
     "LUTIN_SANS_DEMARRAGE": "1",
 }.items():
-    os.environ.setdefault(cle, valeur)
+    os.environ.setdefault(key, value)
 (_TEMP / "projet").mkdir(exist_ok=True)
 
-from lutin import core as _m  # noqa: E402,F401  (avant les autres : import circulaire sinon)
+from lutin import core as _m  # noqa: E402,F401  (imported first: otherwise import cycle)
 from lutin import lmstudio as L  # noqa: E402
 from lutin import llamacpp_engine as ml  # noqa: E402
 from lutin import engines  # noqa: E402
@@ -42,7 +42,7 @@ class Reponse:
         return self.corps[:n] if n and n > 0 else self.corps
 
 
-class Faux:
+class Fake:
     def __init__(self, lignes=(), code=0):
         self.stdout, self.code = iter(lignes), code
 
@@ -72,7 +72,7 @@ class Module(unittest.TestCase):
         p.start()
         self.addCleanup(p.stop)
 
-    def test_libatomic_manquante_est_installee_en_root_puis_l_installeur_continue(self):
+    def test_missing_libatomic_installed_as_root_then_installer_goes_on(self):
         lances, vus = [], []
         faux = lambda cmd, **kw: (lances.append(cmd), mock.Mock(returncode=0, stdout="", stderr=""))[1]  # noqa: E731
         REEL_DEPENDANCES(
@@ -85,10 +85,10 @@ class Module(unittest.TestCase):
         self.assertEqual(lances, [["apt-get", "update"], ["apt-get", "install", "-y", "libatomic1"]])
         self.assertTrue(any("libatomic" in t for t in vus))
 
-    def test_deja_presente_rien_n_est_lance(self):
+    def test_already_present_nothing_is_launched(self):
         REEL_DEPENDANCES(lambda t: None, lancer=rien, present=lambda: True)
 
-    def test_sans_droits_la_commande_exacte_est_donnee(self):
+    def test_without_rights_exact_command_is_given(self):
         with self.assertRaises(ValueError) as e:
             REEL_DEPENDANCES(
                 lambda t: None,
@@ -99,69 +99,69 @@ class Module(unittest.TestCase):
             )
         self.assertIn("dnf install -y libatomic", str(e.exception))
 
-    def test_l_installeur_qui_se_plaint_de_libatomic_est_explique(self):
+    def test_installer_complaining_about_libatomic_is_explained(self):
         with mock.patch.object(L, "lms_path", lambda: None), self.assertRaises(ValueError) as e:
             L.install(
                 lambda t: None,
                 ouvrir=lambda req, timeout: Reponse(b"x"),
-                lancer=lambda cmd, **kw: Faux(
+                lancer=lambda cmd, **kw: Fake(
                     ['ERROR: Missing required dependency: "libatomic" is not installed\n'], 1
                 ),
             )
         self.assertIn("apt-get install -y libatomic1", str(e.exception))
         self.assertNotIn("code 1", str(e.exception))
 
-    def test_l_installeur_vient_de_lmstudio_ai_seulement_et_est_lance_sans_shell(self):
+    def test_installer_comes_from_lmstudio_ai_only_and_runs_without_shell(self):
         lances, vus = [], []
         with mock.patch.object(L, "lms_path", lambda: "/x/lms"):
             L.install(
                 vus.append,
                 ouvrir=lambda req, timeout: Reponse(b"echo ok\n"),
-                lancer=lambda cmd, **kw: (lances.append(cmd), Faux(["etape 1\n", "fini\n"]))[1],
+                lancer=lambda cmd, **kw: (lances.append(cmd), Fake(["etape 1\n", "fini\n"]))[1],
             )
         self.assertIn("etape 1", vus)
         self.assertEqual(len(lances), 1)
         self.assertIn(lances[0][0], ("bash", "powershell"))
-        with self.assertRaises(ValueError):  # redirigé hors de lmstudio.ai
+        with self.assertRaises(ValueError):  # redirected outside lmstudio.ai
             L.install(
                 lambda t: None, ouvrir=lambda req, timeout: Reponse(b"x", "https://exemple.org/pirate.sh"), lancer=rien
             )
         with self.assertRaises(ValueError):  # vide
             L.install(lambda t: None, ouvrir=lambda req, timeout: Reponse(b"  "), lancer=rien)
-        with self.assertRaises(ValueError):  # énorme
+        with self.assertRaises(ValueError):  # huge
             L.install(lambda t: None, ouvrir=lambda req, timeout: Reponse(b"x" * (L.MAX_SCRIPT_SIZE + 5)), lancer=rien)
 
-    def test_un_installeur_qui_echoue_ou_ne_laisse_pas_lms_est_une_erreur_claire(self):
+    def test_installer_failing_or_not_leaving_lms_is_clear_error(self):
         with mock.patch.object(L, "lms_path", lambda: "/x/lms"):
             with self.assertRaises(ValueError) as e:
                 L.install(
                     lambda t: None,
                     ouvrir=lambda req, timeout: Reponse(b"exit 3"),
-                    lancer=lambda cmd, **kw: Faux(["boom\n"], 3),
+                    lancer=lambda cmd, **kw: Fake(["boom\n"], 3),
                 )
             self.assertIn("boom", str(e.exception))
         with mock.patch.object(L, "lms_path", lambda: None):
             with self.assertRaises(ValueError) as e:
                 L.install(
-                    lambda t: None, ouvrir=lambda req, timeout: Reponse(b"echo"), lancer=lambda cmd, **kw: Faux([], 0)
+                    lambda t: None, ouvrir=lambda req, timeout: Reponse(b"echo"), lancer=lambda cmd, **kw: Fake([], 0)
                 )
             self.assertIn("lms", str(e.exception))
 
-    def test_demarrer_lance_le_demon_puis_le_serveur_sur_le_port_demande(self):
-        appels, etat = [], {"ok": False}
+    def test_start_launches_daemon_then_server_on_requested_port(self):
+        calls, etat = [], {"ok": False}
 
         def lancer(cmd, **kw):
-            appels.append(cmd[1:])
+            calls.append(cmd[1:])
             if cmd[1:3] == ["server", "start"]:
                 etat["ok"] = True
             return mock.Mock(returncode=0, stdout="", stderr="")
 
         with mock.patch.object(L, "lms_path", lambda: "/x/lms"):
             self.assertEqual(L.start(4321, lancer=lancer, repond_=lambda p: etat["ok"], dormir=lambda s: None), 4321)
-            self.assertEqual(appels, [["daemon", "up"], ["server", "start", "--port", "4321"]])
+            self.assertEqual(calls, [["daemon", "up"], ["server", "start", "--port", "4321"]])
             self.assertEqual(L.start(4321, lancer=rien, repond_=lambda p: True), 4321, "déjà en marche : rien à lancer")
 
-    def test_demarrer_sans_lms_ou_avec_un_demon_qui_refuse(self):
+    def test_start_without_lms_or_with_daemon_refusing(self):
         with mock.patch.object(L, "lms_path", lambda: None), self.assertRaises(ValueError):
             L.start(1234, repond_=lambda p: False)
         with mock.patch.object(L, "lms_path", lambda: "/x/lms"):
@@ -173,18 +173,18 @@ class Module(unittest.TestCase):
                 )
             self.assertIn("pas de GPU", str(e.exception))
 
-    def test_telecharger_n_accepte_que_des_noms_simples(self):
+    def test_download_accepts_only_simple_names(self):
         lances = []
         with mock.patch.object(L, "lms_path", lambda: "/x/lms"):
-            for mauvais in ("--help", "a b", "../x", "x;y", "", "-y", "$(id)"):
-                with self.assertRaises(ValueError, msg=mauvais):
-                    L.download(mauvais, lancer=rien)
-            L.download("openai/gpt-oss-20b", lancer=lambda cmd, **kw: (lances.append(cmd), Faux(["50 %\n"]))[1])
-            L.download("llama-3.1-8b@q4_k_m", lancer=lambda cmd, **kw: (lances.append(cmd), Faux([]))[1])
+            for bad in ("--help", "a b", "../x", "x;y", "", "-y", "$(id)"):
+                with self.assertRaises(ValueError, msg=bad):
+                    L.download(bad, lancer=rien)
+            L.download("openai/gpt-oss-20b", lancer=lambda cmd, **kw: (lances.append(cmd), Fake(["50 %\n"]))[1])
+            L.download("llama-3.1-8b@q4_k_m", lancer=lambda cmd, **kw: (lances.append(cmd), Fake([]))[1])
         self.assertEqual([c[1:] for c in lances], [["get", "openai/gpt-oss-20b"], ["get", "llama-3.1-8b@q4_k_m"]])
 
-    def test_la_liste_des_modeles_se_lit_et_une_sortie_illisible_donne_une_liste_vide(self):
-        sortie = json.dumps(
+    def test_model_list_is_read_and_unreadable_output_gives_empty_list(self):
+        output = json.dumps(
             [
                 {"type": "llm", "modelKey": "qwen/qwen3-4b", "sizeBytes": 2_500_000_000},
                 {"type": "embedding", "modelKey": "nomic"},
@@ -192,7 +192,7 @@ class Module(unittest.TestCase):
             ]
         )
         with mock.patch.object(L, "lms_path", lambda: "/x/lms"):
-            m = L.models(lancer=lambda cmd, **kw: mock.Mock(returncode=0, stdout=sortie, stderr=""))
+            m = L.models(lancer=lambda cmd, **kw: mock.Mock(returncode=0, stdout=output, stderr=""))
             self.assertEqual([(x["nom"], x["taille_go"]) for x in m], [("qwen/qwen3-4b", 2.5), ("x/y", 1.0)])
             self.assertEqual(
                 L.models(lancer=lambda cmd, **kw: mock.Mock(returncode=0, stdout="pas du json", stderr="")), []
@@ -215,15 +215,15 @@ class Carte(unittest.TestCase):
         engines.CONTEXT.clear()
         engines.CONTEXT.update(self.ancien)
 
-    def test_adresse_imposee_locale_et_port_regle(self):
+    def test_address_forced_local_and_port_set(self):
         self.assertEqual(self.mo.adresse(), "http://127.0.0.1:1234/v1")
         ml.configure_server("lmstudio", {"port_lmstudio": 4321})
         self.assertEqual(self.mo.adresse(), "http://127.0.0.1:4321/v1")
-        for mauvais in (80, "abc", 70000):
+        for bad in (80, "abc", 70000):
             with self.assertRaises(ml.EngineError):
-                ml.configure_server("lmstudio", {"port_lmstudio": mauvais})
+                ml.configure_server("lmstudio", {"port_lmstudio": bad})
 
-    def test_les_actions_suivent_l_etat_et_lutin_ne_desinstalle_jamais(self):
+    def test_actions_follow_state_and_lutin_never_uninstalls(self):
         with mock.patch.object(L, "lms_path", lambda: None):
             a = self.mo.actions()
             self.assertTrue(a["installer"]["possible"])
@@ -241,7 +241,7 @@ class Carte(unittest.TestCase):
                 "les modèles sont dans le dossier de LM Studio : Lutin ne le supprime pas",
             )
 
-    def test_les_taches_appellent_les_bonnes_commandes_et_refusent_hors_ligne(self):
+    def test_tasks_call_right_commands_and_refuse_offline(self):
         suivi = []
         with (
             mock.patch.object(L, "install", lambda dire, annule=None, **kw: suivi.append("installer")),
@@ -264,7 +264,7 @@ class Carte(unittest.TestCase):
 
 
 class Catalogue(unittest.TestCase):
-    def test_le_catalogue_ne_garde_que_ce_que_lutin_sait_gerer_ou_relier(self):
+    def test_catalogue_keeps_only_what_lutin_can_manage_or_link(self):
         import json as _json
         from lutin import engine_catalog
 
