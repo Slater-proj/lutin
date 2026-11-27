@@ -11,14 +11,13 @@ from .windows_job import limit_process_memory
 
 
 def kill_tree(pid):
-    """Arrête un processus et tous ses sous-processus (cmd laisse sinon les tests tourner en arrière-plan)."""
+    """Stop a process and all its child processes (otherwise cmd leaves the tests running in the background)."""
     if os.name == "nt":
         subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True)
     else:
         try:
-            os.killpg(
-                os.getpgid(pid), 9
-            )  # la commande a son propre groupe (voir lancer_processus) : ses sous-processus s'arrêtent avec elle
+            # the command has its own group (see start_process): its child processes stop with it
+            os.killpg(os.getpgid(pid), 9)
         except OSError:
             try:
                 os.kill(pid, 9)
@@ -26,46 +25,56 @@ def kill_tree(pid):
                 pass
 
 
-BOUNDED_OUTPUT = 200_000  # octets gardés au début ET à la fin de ce qu'une commande écrit : le reste est jeté (une commande qui affiche des gigaoctets ne remplit pas la RAM)
+# bytes kept at the start AND at the end of what a command writes: the rest is dropped (a command that prints gigabytes
+# does not fill the RAM)
+BOUNDED_OUTPUT = 200_000
 
 
 class Buffer:
-    """Garde le début et la fin d'un flux (jamais plus de 2 × borne en mémoire) ; le milieu est compté puis jeté."""
+    """Keep the start and the end of a stream (never more than 2 x bound in memory).
+
+    The middle is counted then dropped.
+    """
 
     def __init__(self, borne):
         self.borne, self.tete, self.queue, self.omis = borne, bytearray(), bytearray(), 0
 
     def ajouter(self, morceau):
+        """Add a morceau: fill the head first, then keep only the last `borne` bytes in the tail."""
         if len(self.tete) < self.borne:
-            pris = morceau[: self.borne - len(self.tete)]
-            self.tete += pris
-            morceau = morceau[len(pris) :]
+            taken = morceau[: self.borne - len(self.tete)]
+            self.tete += taken
+            morceau = morceau[len(taken) :]
         if morceau:
             self.queue += morceau
             if len(self.queue) > self.borne:
-                exces = len(self.queue) - self.borne
-                self.omis += exces
-                del self.queue[:exces]
+                excess = len(self.queue) - self.borne
+                self.omis += excess
+                del self.queue[:excess]
 
     def octets(self):
-        milieu = (f"\n... ({self.omis} octets omis) ...\n").encode() if self.omis else b""
-        return bytes(self.tete) + milieu + bytes(self.queue)
+        """The kept bytes: head, a marker counting the omitted bytes, then tail."""
+        middle = (f"\n... ({self.omis} octets omis) ...\n").encode() if self.omis else b""
+        return bytes(self.tete) + middle + bytes(self.queue)
 
 
 def read_stream(flux, tampon):
+    """Read a stream to its end into a Buffer (run in a thread); a closed or broken stream just ends the loop."""
     try:
         while True:
-            morceau = flux.read1(65536)
-            if not morceau:
+            chunk = flux.read1(65536)
+            if not chunk:
                 break
-            tampon.ajouter(morceau)
+            tampon.ajouter(chunk)
     except (OSError, ValueError):
         pass
 
 
 def start_process(cmd, shell, cwd, stop=None, delai=240, limite_ram=0):
-    """Lance une commande ; renvoie (code, sortie, raison) avec raison = None, « delai » ou « stop » (arrêt demandé par l'utilisateur).
-    La sortie est bornée (début + fin) et la mémoire de la commande peut être limitée (limite_ram, en octets, Windows)."""
+    """Start a command; return (code, output, reason), with reason None, "delai" or "stop" (stop asked by the user).
+
+    The output is bounded (start + end) and the command's memory can be limited (limite_ram, in bytes, Windows).
+    """
     p = subprocess.Popen(
         cmd,
         shell=shell,
@@ -75,36 +84,37 @@ def start_process(cmd, shell, cwd, stop=None, delai=240, limite_ram=0):
         **({} if os.name == "nt" else {"start_new_session": True}),
     )
     job = limit_process_memory(p, limite_ram)
-    sortie, erreur = Buffer(BOUNDED_OUTPUT), Buffer(BOUNDED_OUTPUT)
-    lecteurs = [
-        threading.Thread(target=read_stream, args=(p.stdout, sortie), daemon=True),
-        threading.Thread(target=read_stream, args=(p.stderr, erreur), daemon=True),
+    stdout_buffer, stderr_buffer = Buffer(BOUNDED_OUTPUT), Buffer(BOUNDED_OUTPUT)
+    readers = [
+        threading.Thread(target=read_stream, args=(p.stdout, stdout_buffer), daemon=True),
+        threading.Thread(target=read_stream, args=(p.stderr, stderr_buffer), daemon=True),
     ]
-    for t in lecteurs:
-        t.start()
-    fin, raison = time.time() + delai, None
+    for reader in readers:
+        reader.start()
+    deadline, reason = time.time() + delai, None
     try:
         while p.poll() is None:
             if stop is not None and stop.is_set():
-                raison = "stop"
+                reason = "stop"
                 break
-            if time.time() > fin:
-                raison = "delai"
+            if time.time() > deadline:
+                reason = "delai"
                 break
             time.sleep(0.2)
-        if raison:
+        if reason:
             kill_tree(p.pid)
             try:
                 p.wait(5)
             except subprocess.TimeoutExpired:
                 pass
-        for t, flux in zip(lecteurs, (p.stdout, p.stderr)):
-            t.join(
-                1.5
-            )  # un sous-processus resté en arrière-plan peut garder le tube ouvert : on n'attend pas indéfiniment
-            if not t.is_alive():
-                flux.close()  # lu jusqu'au bout : le tube est rendu tout de suite, sans attendre le ramasse-miettes (un tube encore lu reste à son lecteur)
+        for reader, flux in zip(readers, (p.stdout, p.stderr), strict=False):
+            # a child process left in the background can keep the pipe open: do not wait forever
+            reader.join(1.5)
+            if not reader.is_alive():
+                # read to the end: give the pipe back at once, without waiting for the garbage collector (a pipe that
+                # is still being read stays with its reader)
+                flux.close()
     finally:
         if job and os.name == "nt":
             ctypes.windll.kernel32.CloseHandle(job)
-    return (p.returncode if raison is None else None), sortie.octets() + erreur.octets(), raison
+    return (p.returncode if reason is None else None), stdout_buffer.octets() + stderr_buffer.octets(), reason

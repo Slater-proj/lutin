@@ -1,11 +1,13 @@
-"""The agent's tools: list, read, search, write, edit, run a command, the images add-on, and the approvals asked of the user.
+"""The agent's tools: list, read, search, write, edit, run a command, the images add-on, and the approvals asked of
+the user.
 
-One submodule per family of tools; this package re-exports their names so `lutin.tools.<name>` (and `core`, which re-exports
-them for `_m.<name>`) keep working. A function reads the names it calls from its own submodule: patch a name in the
-submodule that uses it (for example `tools.process.start_process`, which `commands.run_tool` calls through `process`).
+One submodule per family of tools; this package re-exports their names so `lutin.tools.<name>` (and `core`, which
+re-exports them for `_m.<name>`) keep working. A function reads the names it calls from its own submodule: patch a name
+in the submodule that uses it (for example `tools.process.start_process`, which `commands.run_tool` calls through
+`process`).
 
-Import order: `core` imports this package part-way through its own loading, and every submodule reads `core` as `_m` at call
-time. Import `lutin.core` before `lutin.tools`.
+Import order: `core` imports this package part-way through its own loading, and every submodule reads `core` as `_m`
+at call time. Import `lutin.core` before `lutin.tools`.
 """
 
 from .approvals import DIFF_LIMIT, PendingApproval, answer_pending, difference, pending_for, refusal

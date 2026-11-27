@@ -114,7 +114,10 @@ def edit_tool(chemin, ancien, nouveau, ctx):
 
 
 def edit_many_tool(chemin, remplacements, ctx):
-    """Apply several replacements to a file under a single approval. All or nothing: if one fails, nothing is written."""
+    """Apply several replacements to a file under a single approval.
+
+    All or nothing: if one fails, nothing is written.
+    """
     f = safe_path(chemin, ecriture=True)
     if not f.is_file():
         raise _m.ToolError(_t("Fichier introuvable : ") + rel(f))
