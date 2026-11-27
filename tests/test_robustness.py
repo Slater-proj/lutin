@@ -1,7 +1,9 @@
-"""Robustesse du serveur : des requêtes absurdes sur chaque route (JSON invalide, types inattendus, textes énormes, chemins piégés) ne doivent jamais donner d'erreur interne (500) ni faire tomber le serveur.
+"""Server robustness: absurd requests on every route (invalid JSON, unexpected types, huge texts, trap paths) must never give an
+internal error (500) nor bring the server down.
 
-C'est un vrai serveur Lutin dans un dossier temporaire (voir tools/captures.py). Les routes qui agissent sur la machine (arrêt, redémarrage, mise à jour, installation de modèles, niveau d'accès, dossier des modèles…)
-sont exclues : on teste la solidité de l'analyse des requêtes, pas ces actions."""
+It is a real Lutin server in a temporary folder (see tools/captures.py). The routes that act on the machine (shutdown, restart,
+update, model installation, access level, models folder...) are excluded: the test is about the robustness of the request
+parsing, not about those actions."""
 
 import http.client
 import json
@@ -14,10 +16,10 @@ from pathlib import Path
 
 import context  # noqa: F401
 
-RACINE = Path(__file__).resolve().parent.parent
-SRC = RACINE / "src"
-# Routes exclues : elles agissent vraiment sur la machine, sur Internet ou sur d'autres données que celles du serveur de test.
-EXCLUES = (
+ROOT = Path(__file__).resolve().parent.parent
+SRC = ROOT / "src"
+# Excluded routes: they really act on the machine, on the Internet or on other data than the test server's.
+EXCLUDED = (
     "/access",
     "/lutin/update",
     "/lutin/restart",
@@ -113,23 +115,23 @@ CLES = (
 
 
 def routes():
-    """Every route of /api/v1 (its table, lutin.api_v1.ROUTES), its parameters filled with « x », but those of EXCLUES; and the models, deleted, kept out
-    (DELETE /models/x would ask the engine)."""
+    """Every route of /api/v1 (its table, lutin.api_v1.ROUTES), its parameters filled with "x", but those of EXCLUDED; and the
+    models, deleted, kept out (DELETE /models/x would ask the engine)."""
     sys.path.insert(0, str(SRC))
     from lutin import api_v1
 
-    trouvees = sorted({(r["method"], re.sub(r"\{[a-z_]+\}", "x", r["path"])) for r in api_v1.table()})
+    found = sorted({(r["method"], re.sub(r"\{[a-z_]+\}", "x", r["path"])) for r in api_v1.table()})
     return [
         (m, r)
-        for m, r in trouvees
-        if not any(x in r for x in EXCLUES)
+        for m, r in found
+        if not any(x in r for x in EXCLUDED)
         and not (m in ("POST", "DELETE") and r in ("/api/v1/models", "/api/v1/models/x"))
     ]
 
 
-def variantes():
-    """Les corps de requête absurdes : chaque clé connue reçoit une valeur d'un type inattendu."""
-    for valeur in (
+def variants():
+    """The absurd request bodies: every known key gets a value of an unexpected type."""
+    for value in (
         None,
         123,
         -1,
@@ -143,7 +145,7 @@ def variantes():
         {"a": {"b": []}},
         "é" * 300,
     ):
-        yield json.dumps(dict.fromkeys(CLES, valeur)).encode("utf-8")
+        yield json.dumps(dict.fromkeys(CLES, value)).encode("utf-8")
     yield b"{}"
     yield b"[1, 2, 3]"
     yield b"null"
@@ -157,22 +159,22 @@ def variantes():
 class Robustesse(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        sys.path.insert(0, str(RACINE / "tools"))
+        sys.path.insert(0, str(ROOT / "tools"))
         import captures
 
-        cls.contexte = captures.serveur_demo()
-        cls.port, cls.tmp = cls.contexte.__enter__()
+        cls.server_context = captures.serveur_demo()
+        cls.port, cls.tmp = cls.server_context.__enter__()
         cls.jeton = json.loads((cls.tmp / "home" / "donnees" / "console.json").read_text(encoding="utf-8"))["jeton"]
 
     @classmethod
     def tearDownClass(cls):
-        cls.contexte.__exit__(None, None, None)
+        cls.server_context.__exit__(None, None, None)
 
-    def appeler(self, chemin, corps=None, methode=None):
+    def call(self, path, body=None, method=None):
         req = urllib.request.Request(
-            "http://127.0.0.1:%d%s" % (self.port, chemin),
-            data=corps,
-            method=methode or ("POST" if corps is not None else "GET"),
+            "http://127.0.0.1:%d%s" % (self.port, path),
+            data=body,
+            method=method or ("POST" if body is not None else "GET"),
             headers={"Content-Type": "application/json", "X-Token": self.jeton},
         )
         try:
@@ -183,25 +185,25 @@ class Robustesse(unittest.TestCase):
             e.read()
             return e.code
         except (http.client.HTTPException, OSError):
-            return 0  # connexion coupée sans réponse
+            return 0  # connection cut without an answer
 
-    def test_aucune_route_ne_donne_d_erreur_interne(self):
-        liste = routes()
-        self.assertGreater(len(liste), 120, "les routes du serveur sont bien trouvées")
-        fautes = []
-        for methode, chemin in liste:
-            for corps in [None] if methode == "GET" else list(variantes()):
-                code = self.appeler(chemin, corps, methode)
+    def test_no_route_gives_an_internal_error(self):
+        listing = routes()
+        self.assertGreater(len(listing), 120, "les routes du serveur sont bien trouvées")
+        faults = []
+        for method, path in listing:
+            for body in [None] if method == "GET" else list(variants()):
+                code = self.call(path, body, method)
                 if code == 0 or (code >= 500 and code != 503):
-                    fautes.append((methode, chemin, code, (corps or b"")[:60]))
-        resume = sorted({(m, c, code) for m, c, code, _ in fautes})
+                    faults.append((method, path, code, (body or b"")[:60]))
+        summary = sorted({(m, c, code) for m, c, code, _ in faults})
         self.assertEqual(
-            resume, [], "%d requête(s) absurde(s) ont donné une erreur interne ou coupé la connexion" % len(fautes)
+            summary, [], "%d requête(s) absurde(s) ont donné une erreur interne ou coupé la connexion" % len(faults)
         )
-        self.assertEqual(self.appeler("/api/v1/status"), 200, "le serveur répond toujours après toutes ces requêtes")
+        self.assertEqual(self.call("/api/v1/status"), 200, "le serveur répond toujours après toutes ces requêtes")
 
-    def test_chemins_et_requetes_hors_norme(self):
-        for chemin in (
+    def test_paths_and_oversized_requests(self):
+        for path in (
             "/",
             "/api",
             "/api/",
@@ -220,9 +222,9 @@ class Robustesse(unittest.TestCase):
             "/image/..%2f..%2fx",
             "/fichier/x/..%2f..%2fx",
         ):
-            code = self.appeler(chemin)
-            self.assertLess(code, 500, chemin[:60])
-        self.assertEqual(self.appeler("/api/v1/status"), 200)
+            code = self.call(path)
+            self.assertLess(code, 500, path[:60])
+        self.assertEqual(self.call("/api/v1/status"), 200)
 
 
 if __name__ == "__main__":

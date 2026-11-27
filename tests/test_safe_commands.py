@@ -30,7 +30,7 @@ from lutin import tools, safe_commands  # noqa: E402
 
 
 def inside(path):
-    """A stand-in for the workspace confinement: relative paths without « .. » stay inside."""
+    """A stand-in for the workspace confinement: relative paths without ".." stay inside."""
     text = str(path).replace("\\", "/")
     return None if text.startswith("/") or ".." in text.split("/") or ":" in text else PROJECT / text
 

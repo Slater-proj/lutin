@@ -7,7 +7,7 @@ from lutin import security as s
 from lutin.security import Devices, RateLimiter, Security
 
 
-class Horloge:
+class Clock:
     def __init__(self):
         self.t = 1000.0
 
@@ -19,15 +19,15 @@ LAN = Security(niveau=s.RESEAU)
 PROXY = Security(niveau=s.PROXY, url_publique="https://lutin.exemple.fr", proxy_ips=["192.168.1.10", "10.0.0.0/24"])
 
 
-class Ecoute(unittest.TestCase):
-    def test_local_n_ecoute_jamais_ailleurs_que_sur_127(self):
+class Listening(unittest.TestCase):
+    def test_local_never_listens_anywhere_but_on_127(self):
         self.assertEqual(s.address_listening(Security(), "192.168.1.5"), "127.0.0.1")
         self.assertEqual(s.address_listening(Security(), ""), "127.0.0.1")
 
-    def test_reseau_ecoute_sur_l_adresse_du_reseau(self):
+    def test_network_listens_on_the_network_address(self):
         self.assertEqual(s.address_listening(LAN, "192.168.1.5"), "192.168.1.5")
 
-    def test_proxy_local_reste_sur_127_proxy_distant_sur_le_reseau(self):
+    def test_local_proxy_stays_on_127_remote_proxy_on_the_network(self):
         self.assertEqual(
             s.address_listening(Security(niveau=s.PROXY, proxy_ips=["127.0.0.1"]), "192.168.1.5"), "127.0.0.1"
         )
@@ -35,12 +35,12 @@ class Ecoute(unittest.TestCase):
 
 
 class Validation(unittest.TestCase):
-    def test_configurations_correctes(self):
+    def test_correct_configurations(self):
         self.assertEqual(Security().valider(), [])
         self.assertEqual(LAN.valider(), [])
         self.assertEqual(PROXY.valider(), [])
 
-    def test_proxy_exige_url_https_et_adresse_du_proxy(self):
+    def test_proxy_requires_https_url_and_proxy_address(self):
         self.assertTrue(Security(niveau=s.PROXY).valider())
         self.assertTrue(
             any(
@@ -55,31 +55,31 @@ class Validation(unittest.TestCase):
             )
         )
 
-    def test_niveau_ou_port_inconnu(self):
+    def test_unknown_level_or_port(self):
         self.assertTrue(Security(niveau="ouvert").valider())
         self.assertTrue(Security(port=70000).valider())
 
 
-class HoteEtOrigine(unittest.TestCase):
-    def test_local_refuse_un_nom_etranger_dns_rebinding(self):
+class HostAndOrigin(unittest.TestCase):
+    def test_local_refuses_a_foreign_name_dns_rebinding(self):
         sec = Security()
         for ok in ("127.0.0.1:8777", "localhost:8777", "LOCALHOST", "[::1]:8777"):
             self.assertTrue(s.allowed_host(sec, ok), ok)
-        for non in ("evil.com", "evil.com:8777", "192.168.1.5:8777", "", None):
-            self.assertFalse(s.allowed_host(sec, non), non)
+        for bad in ("evil.com", "evil.com:8777", "192.168.1.5:8777", "", None):
+            self.assertFalse(s.allowed_host(sec, bad), bad)
 
-    def test_reseau_accepte_les_adresses_privees_pas_les_publiques(self):
+    def test_network_accepts_private_addresses_not_public_ones(self):
         self.assertTrue(s.allowed_host(LAN, "192.168.1.5:8777", "192.168.1.5"))
         self.assertTrue(s.allowed_host(LAN, "10.0.0.7"))
         self.assertTrue(s.allowed_host(LAN, "monpc.local:8777"))
         self.assertFalse(s.allowed_host(LAN, "8.8.8.8:8777"))
         self.assertFalse(s.allowed_host(LAN, "evil.com"))
 
-    def test_proxy_accepte_l_adresse_publique_declaree(self):
+    def test_proxy_accepts_the_declared_public_address(self):
         self.assertTrue(s.allowed_host(PROXY, "lutin.exemple.fr"))
         self.assertFalse(s.allowed_host(PROXY, "autre.exemple.fr"))
 
-    def test_origine(self):
+    def test_origin(self):
         sec = Security()
         self.assertTrue(s.allowed_origin(sec, "", "127.0.0.1:8777"), "outil en ligne de commande : pas d'Origin")
         self.assertTrue(s.allowed_origin(sec, "http://127.0.0.1:8777", "127.0.0.1:8777"))
@@ -91,29 +91,29 @@ class HoteEtOrigine(unittest.TestCase):
 
 
 class Proxy(unittest.TestCase):
-    def test_identite_acceptee_seulement_depuis_le_proxy(self):
-        en_tetes = {"Remote-User": "alice"}
-        self.assertEqual(s.identity_proxy(PROXY, "192.168.1.10", en_tetes), "alice")
-        self.assertEqual(s.identity_proxy(PROXY, "10.0.0.42", en_tetes), "alice", "réseau déclaré")
-        self.assertIsNone(s.identity_proxy(PROXY, "192.168.1.99", en_tetes), "en-tête falsifié par un autre appareil")
-        self.assertIsNone(s.identity_proxy(PROXY, "8.8.8.8", en_tetes))
-        self.assertIsNone(s.identity_proxy(PROXY, "pas-une-ip", en_tetes))
+    def test_identity_accepted_only_from_the_proxy(self):
+        headers = {"Remote-User": "alice"}
+        self.assertEqual(s.identity_proxy(PROXY, "192.168.1.10", headers), "alice")
+        self.assertEqual(s.identity_proxy(PROXY, "10.0.0.42", headers), "alice", "réseau déclaré")
+        self.assertIsNone(s.identity_proxy(PROXY, "192.168.1.99", headers), "en-tête falsifié par un autre appareil")
+        self.assertIsNone(s.identity_proxy(PROXY, "8.8.8.8", headers))
+        self.assertIsNone(s.identity_proxy(PROXY, "pas-une-ip", headers))
         self.assertIsNone(
-            s.identity_proxy(LAN, "192.168.1.10", en_tetes), "hors niveau proxy l'en-tête n'a aucune valeur"
+            s.identity_proxy(LAN, "192.168.1.10", headers), "hors niveau proxy l'en-tête n'a aucune valeur"
         )
         self.assertIsNone(s.identity_proxy(PROXY, "192.168.1.10", {}))
 
-    def test_acces_proxy_sans_identite_demande_une_authentification(self):
+    def test_proxy_access_without_identity_asks_for_authentication(self):
         ok, raison = s.access_decision(PROXY, Devices(), "192.168.1.99", {"Remote-User": "admin"})
         self.assertFalse(ok)
         self.assertIn("authentification", raison)
 
 
-class AdministrateursProxy(unittest.TestCase):
-    def test_seul_un_administrateur_declare_identifie_par_le_proxy_de_confiance_configure(self):
+class ProxyAdmins(unittest.TestCase):
+    def test_only_a_declared_admin_identified_by_the_configured_trusted_proxy(self):
         import os
 
-        vrai = os.environ.get("LUTIN_ADMINS")
+        real = os.environ.get("LUTIN_ADMINS")
         try:
             os.environ.pop("LUTIN_ADMINS", None)
             self.assertFalse(
@@ -133,14 +133,14 @@ class AdministrateursProxy(unittest.TestCase):
                 s.is_admin_proxy(LAN, "192.168.1.10", {"Remote-User": "alice"}), "seulement au niveau proxy"
             )
         finally:
-            if vrai is None:
+            if real is None:
                 os.environ.pop("LUTIN_ADMINS", None)
             else:
-                os.environ["LUTIN_ADMINS"] = vrai
+                os.environ["LUTIN_ADMINS"] = real
 
 
 class Secrets(unittest.TestCase):
-    def test_un_caractere_non_ascii_ne_fait_pas_planter_les_comparaisons(self):
+    def test_a_non_ascii_character_does_not_crash_the_comparisons(self):
         self.assertTrue(s.equal("abc", "abc"))
         self.assertFalse(s.equal("abc", "abd"))
         self.assertFalse(s.equal("é", "e"))
@@ -151,27 +151,27 @@ class Secrets(unittest.TestCase):
         self.assertIsNone(a.appairer("é\u202e12", "Test"), "un code non ASCII est simplement un mauvais code")
 
 
-class Appairage(unittest.TestCase):
+class Pairing(unittest.TestCase):
     def setUp(self):
-        self.h = Horloge()
+        self.h = Clock()
 
-    def test_pin_bon_donne_une_session_et_ne_sert_qu_une_fois(self):
+    def test_a_good_pin_gives_a_session_and_is_used_once(self):
         a = Devices(horloge=self.h)
         pin = a.nouveau_pin()
         self.assertRegex(pin, r"^\d{6}$")
-        jeton = a.appairer(pin, "Téléphone")
-        self.assertTrue(jeton and a.valide(jeton))
+        token = a.appairer(pin, "Téléphone")
+        self.assertTrue(token and a.valide(token))
         self.assertIsNone(a.appairer(pin), "PIN déjà utilisé")
         self.assertFalse(a.valide("n-importe-quoi"))
         self.assertFalse(a.valide(""))
 
-    def test_pin_expire(self):
+    def test_pin_expires(self):
         a = Devices(horloge=self.h)
         pin = a.nouveau_pin()
         self.h.t += s.DURATION_PIN_S + 1
         self.assertIsNone(a.appairer(pin))
 
-    def test_cinq_echecs_bloquent_meme_le_bon_pin(self):
+    def test_five_failures_block_even_the_good_pin(self):
         a = Devices(horloge=self.h)
         pin = a.nouveau_pin()
         for _ in range(s.ATTEMPTS_PIN):
@@ -183,7 +183,7 @@ class Appairage(unittest.TestCase):
         pin2 = a.nouveau_pin()
         self.assertIsNotNone(a.appairer(pin2))
 
-    def test_session_expire_et_revocation(self):
+    def test_session_expires_and_revocation(self):
         a = Devices(horloge=self.h)
         j1 = a.appairer(a.nouveau_pin(), "A")
         j2 = a.appairer(a.nouveau_pin(), "B")
@@ -196,42 +196,42 @@ class Appairage(unittest.TestCase):
         self.h.t += s.DURATION_SESSION_S + 1
         self.assertFalse(a.valide(j3))
 
-    def test_le_fichier_ne_contient_pas_les_jetons(self):
+    def test_the_file_does_not_contain_the_tokens(self):
         with tempfile.TemporaryDirectory() as t:
             f = Path(t) / "appareils.json"
             a = Devices(f, horloge=self.h)
-            jeton = a.appairer(a.nouveau_pin(), "Tablette")
-            self.assertNotIn(jeton, f.read_text(encoding="utf-8"))
-            self.assertTrue(Devices(f, horloge=self.h).valide(jeton), "la session survit à un redémarrage")
+            token = a.appairer(a.nouveau_pin(), "Tablette")
+            self.assertNotIn(token, f.read_text(encoding="utf-8"))
+            self.assertTrue(Devices(f, horloge=self.h).valide(token), "la session survit à un redémarrage")
             f.write_text("{pas du json", encoding="utf-8")
             self.assertEqual(Devices(f).sessions, {}, "fichier abîmé : on repart de zéro, sans planter")
 
-    def test_acces_reseau_par_cookie(self):
+    def test_network_access_by_cookie(self):
         a = Devices(horloge=self.h)
-        jeton = a.appairer(a.nouveau_pin())
+        token = a.appairer(a.nouveau_pin())
         self.assertEqual(
-            s.access_decision(LAN, a, "192.168.1.7", {"Cookie": f"{s.NAME_COOKIE}={jeton}; autre=1"}),
+            s.access_decision(LAN, a, "192.168.1.7", {"Cookie": f"{s.NAME_COOKIE}={token}; autre=1"}),
             (True, "appareil"),
         )
         self.assertFalse(s.access_decision(LAN, a, "192.168.1.7", {"Cookie": s.NAME_COOKIE + "=faux"})[0])
         self.assertFalse(s.access_decision(LAN, a, "192.168.1.7", {})[0])
         self.assertTrue(s.access_decision(Security(), a, "127.0.0.1", {})[0])
 
-    def test_cookie_secure_seulement_en_https(self):
+    def test_cookie_secure_only_on_https(self):
         self.assertIn("Secure", s.set_cookie_header("x", True))
         self.assertNotIn("Secure", s.set_cookie_header("x", False))
-        for attendu in ("HttpOnly", "SameSite=Strict"):
-            self.assertIn(attendu, s.set_cookie_header("x", False))
+        for expected in ("HttpOnly", "SameSite=Strict"):
+            self.assertIn(expected, s.set_cookie_header("x", False))
 
 
-class Debit(unittest.TestCase):
-    def test_fenetre_glissante(self):
-        h = Horloge()
-        lim = RateLimiter(3, 60, h)
-        self.assertEqual([lim.autoriser("ip") for _ in range(4)], [True, True, True, False])
-        self.assertTrue(lim.autoriser("autre"), "par adresse")
+class Rate(unittest.TestCase):
+    def test_sliding_window(self):
+        h = Clock()
+        limiter = RateLimiter(3, 60, h)
+        self.assertEqual([limiter.autoriser("ip") for _ in range(4)], [True, True, True, False])
+        self.assertTrue(limiter.autoriser("autre"), "par adresse")
         h.t += 61
-        self.assertTrue(lim.autoriser("ip"))
+        self.assertTrue(limiter.autoriser("ip"))
 
 
 if __name__ == "__main__":
