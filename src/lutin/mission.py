@@ -1,18 +1,27 @@
-"""Missions longues : un grand travail confié à Lutin pour des heures (« crée-moi un jeu vidéo complet à partir de ce cahier des charges : code, tests, dépôt »), sans qu'il revienne vers toi.
+"""Long missions: a big piece of work given to Lutin for hours ("build me a complete video game from this brief: code,
+tests, repository"), without it coming back to you.
 
-Ce n'est ni une tâche planifiée (une demande à heure fixe, en lecture seule) ni le traitement de documents en série : c'est une vraie conversation de travail que Lutin poursuit tout seul, tour après tour, avec TOUS ses
-outils (lire, écrire, lancer des commandes, tests, git), jusqu'à ce que le modèle déclare la mission terminée ou qu'une limite l'arrête. Le cahier des charges est ta demande, rien de plus : la mission dépend de ce que tu écris.
+It is neither a scheduled task (a request at a fixed time, read-only) nor the batch processing of documents. It is a
+real working conversation that Lutin carries on by itself, turn after turn, with ALL its tools (read, write, run
+commands, tests, git), until the model declares the mission finished or a limit stops it. The brief is your request,
+nothing more: the mission depends on what you write.
 
-Pour tenir des heures sans perdre le fil : la fiche de suivi est forcée (objectif, plan, étape en cours, fait), le scribe la tient à jour, le début de la conversation est archivé et retrouvable, le détecteur de boucle veille.
+To last for hours without losing the thread: the tracking sheet is forced (goal, plan, current step, done), the scribe
+keeps it up to date, the start of the conversation is archived and can be found again, and the loop detector watches.
 
-Règles de solidité :
-- tu choisis l'autonomie à la création : « autonome » (écritures et commandes acceptées sans te demander, dans le dossier de travail choisi et avec les garde-fous habituels : sauvegarde des fichiers modifiés, commandes
-  bornées) ou « à blanc » (rien n'est écrit ni lancé, le modèle montre ce qu'il ferait) ;
-- limites : durée maximale (8 h par défaut), nombre de tours, arrêt après des erreurs de suite ou trois réponses de suite sans aucune action ;
-- le modèle peut s'arrêter lui-même : `mission_terminer` (bilan) ou `mission_bloquee` (une question pour toi : la mission attend ta réponse) ;
-- reprise : l'état est écrit après chaque tour ; si Lutin ou le PC s'arrête, la mission reprend là où elle en était ;
-- tu gardes la main : pause, reprise, arrêt, consigne ajoutée en cours de route ; la conversation « 🎯 nom » se lit et se continue comme les autres ;
-- une mission ne démarre un tour que si une place de réponse est libre (tu peux continuer à discuter) et dans SON dossier de travail."""
+Rules that keep it solid:
+- you choose the autonomy at creation: "autonome" (writes and commands accepted without asking, in the chosen working
+  folder and with the usual safeguards: backup of the files changed, bounded commands) or "à blanc" (dry run: nothing is
+  written or run, the model shows what it would do);
+- limits: maximum duration (8 h by default), number of turns, stop after errors in a row or three replies in a row with
+  no action at all;
+- the model can stop itself: `mission_terminer` (wrap-up) or `mission_bloquee` (a question for you: the mission waits
+  for your answer);
+- resumption: the state is written after each turn; if Lutin or the PC stops, the mission resumes where it was;
+- you keep control: pause, resume, stop, an instruction added along the way; the conversation "🎯 name" is read and
+  continued like the others;
+- a mission starts a turn only if a reply seat is free (you can keep chatting) and in ITS working folder.
+"""
 
 import json
 import re
@@ -20,60 +29,69 @@ import secrets
 import threading
 import time
 
-from . import storage as _d
+from . import storage
 from . import core as _m
-from . import turn_runner as _turns
-from . import workspaces as _trav
+from . import turn_runner
+from . import workspaces
 from .i18n import t as _t
 
 MAX_MISSIONS = 5
 DURATION_DEFAULT_H = 8
 DURATION_MAX_H = 72
-MAX_TURNS = 400  # tours automatiques au plus par mission
+MAX_TURNS = 400  # automatic turns at most per mission
 MAX_CONSECUTIVE_ERRORS = 3
-MAX_IDLE_TURNS = 3  # réponses de suite sans aucun appel d'outil avant de demander de l'aide
+MAX_IDLE_TURNS = 3  # replies in a row with no tool call at all, before asking for help
 PERIOD = 5
 MAX_NOTEBOOK = 12000
 RE_ID = re.compile(r"^[a-f0-9]{8}$")
-ACTIVE_STATES = ("en_cours",)
 LOCK = threading.Lock()
+# "fil": the thread; "stop": the event of the loop; "arrets": the stop event of each running turn.
 ALIVE = {"fil": None, "stop": threading.Event(), "arrets": {}}
 
 
-# --------------------------------------------------------------------------- stockage
+# --- Storage
 def path():
+    """The file of the missions, in the data folder."""
     return _m.DATA / "missions.json"
 
 
 def read():
-    liste = _d.read_json(path(), [])
+    """The missions, as stored. Entries that are not dictionaries or have a bad id are dropped."""
+    missions = storage.read_json(path(), [])
     return (
-        [m for m in liste if isinstance(m, dict) and RE_ID.match(str(m.get("id", "")))]
-        if isinstance(liste, list)
+        [m for m in missions if isinstance(m, dict) and RE_ID.match(str(m.get("id", "")))]
+        if isinstance(missions, list)
         else []
     )
 
 
-def _write(liste):
-    _d.write_atomic(path(), json.dumps(liste, ensure_ascii=False, indent=1))
+def _write(missions):
+    """Writes the whole list of missions."""
+    storage.write_atomic(path(), json.dumps(missions, ensure_ascii=False, indent=1))
 
 
 def find(ident):
+    """The mission with this id, or None."""
     return next((m for m in read() if m["id"] == ident), None)
 
 
-def modify(ident, **champs):
+def modify(ident, **fields):
+    """Sets some stored fields of a mission (keyword arguments are the stored keys). Returns the mission."""
     with LOCK:
-        liste = read()
-        for m in liste:
+        missions = read()
+        for m in missions:
             if m["id"] == ident:
-                m.update(champs)
-                _write(liste)
+                m.update(fields)
+                _write(missions)
                 return m
     raise ValueError(_t("Cette mission n'existe plus."))
 
 
 def create(nom, cahier, travail, duree_h=DURATION_DEFAULT_H, autonome=True, conv_id=""):
+    """Creates a mission, in the working folder `travail` (an id), and returns it.
+
+    `conv_id`: the conversation the mission is run in, if any (the mission then follows its options).
+    """
     nom, cahier = " ".join(str(nom or "").split())[:60], str(cahier or "").strip()
     if not nom or not cahier:
         raise ValueError(_t("Donne un nom et le cahier des charges."))
@@ -87,12 +105,12 @@ def create(nom, cahier, travail, duree_h=DURATION_DEFAULT_H, autonome=True, conv
         duree_h = max(1, min(DURATION_MAX_H, int(duree_h)))
     except (TypeError, ValueError):
         duree_h = DURATION_DEFAULT_H
-    t = _trav.by_id(_m.read_config(), str(travail or ""))
+    t = workspaces.by_id(_m.read_config(), str(travail or ""))
     if t is None:
         raise ValueError(_t("Choisis un de tes dossiers de travail (onglet Dossiers de travail)."))
     with LOCK:
-        liste = read()
-        if sum(1 for m in liste if m["etat"] in ("en_cours", "pause", "bloquee")) >= MAX_MISSIONS:
+        missions = read()
+        if sum(1 for m in missions if m["etat"] in ("en_cours", "pause", "bloquee")) >= MAX_MISSIONS:
             raise ValueError(_t("{} missions non terminées au plus : termine ou supprime-en une.").format(MAX_MISSIONS))
         m = {
             "id": secrets.token_hex(4),
@@ -116,19 +134,19 @@ def create(nom, cahier, travail, duree_h=DURATION_DEFAULT_H, autonome=True, conv
             "sans_action": 0,
             "actions": 0,
         }
-        liste.append(m)
-        _write(liste)
+        missions.append(m)
+        _write(missions)
     return m
 
 
 def find_for_conversation(conv_id):
-    """La dernière mission menée dans cette conversation, ou None."""
-    liste = [m for m in read() if m.get("lie") and m.get("conv") == conv_id]
-    return liste[-1] if liste else None
+    """The last mission run in this conversation, or None."""
+    missions = [m for m in read() if m.get("lie") and m.get("conv") == conv_id]
+    return missions[-1] if missions else None
 
 
 def forget_conversation(conv_id):
-    """La conversation est supprimée : sa mission aussi."""
+    """The conversation is deleted: its mission too."""
     for m in read():
         if m.get("lie") and m.get("conv") == conv_id:
             if m["id"] in ALIVE["arrets"]:
@@ -137,21 +155,22 @@ def forget_conversation(conv_id):
                 _write([x for x in read() if x["id"] != m["id"]])
 
 
-def notify(m, texte):
-    """Le propriétaire est prévenu par Telegram (si l'addon est activé) : une mission de nuit se finit ou se bloque sans personne devant l'écran."""
+def notify(m, text):
+    """The owner is told through Telegram (if the add-on is on): a night mission ends or blocks with nobody at the
+    screen."""
     try:
         from . import addons
 
         if addons.actif("telegram"):
             from . import addons_telegram
 
-            addons_telegram.notify_owners("🎯 " + m["nom"] + " — " + texte)
-    except Exception as erreur:  # noqa: BLE001  (une notification ratée ne doit jamais gêner la mission)
-        _m.log_event("Mission « {} » : notification impossible ({!r}).".format(m.get("nom", "?"), erreur))
+            addons_telegram.notify_owners("🎯 " + m["nom"] + " — " + text)
+    except Exception as error:  # noqa: BLE001 (a failed notification must never disturb the mission)
+        _m.log_event("Mission « {} » : notification impossible ({!r}).".format(m.get("nom", "?"), error))
 
 
 def summary(m):
-    """Ce que la page voit (sans le cahier complet)."""
+    """What the page sees (without the full brief)."""
     return {
         k: m.get(k)
         for k in (
@@ -179,17 +198,17 @@ def state():
     return {"liste": [summary(m) for m in read()]}
 
 
-# --------------------------------------------------------------------------- les outils du modèle
-def report(ident, nouvel_etat, texte):
-    """Appelé par les outils mission_terminer / mission_bloquee."""
-    if nouvel_etat == "terminee":
-        m = modify(ident, etat="terminee", bilan=str(texte)[:4000], fin=int(time.time()), message="")
-        notify(m, _t("terminée. {}").format(str(texte)[:300]))
+# --- The model's tools
+def report(ident, new_state, text):
+    """Called by the tools mission_terminer and mission_bloquee."""
+    if new_state == "terminee":
+        m = modify(ident, etat="terminee", bilan=str(text)[:4000], fin=int(time.time()), message="")
+        notify(m, _t("terminée. {}").format(str(text)[:300]))
     else:
-        m = modify(ident, etat="bloquee", question=str(texte)[:2000], message="")
-        notify(m, _t("a besoin de toi : {}").format(str(texte)[:300]))
+        m = modify(ident, etat="bloquee", question=str(text)[:2000], message="")
+        notify(m, _t("a besoin de toi : {}").format(str(text)[:300]))
     return _t("Noté. La mission est « {} ».").format(
-        _t("terminée") if nouvel_etat == "terminee" else _t("en attente de ta réponse")
+        _t("terminée") if new_state == "terminee" else _t("en attente de ta réponse")
     )
 
 
@@ -204,10 +223,13 @@ INSTRUCTION = (
 
 
 def instruction_system():
+    """The system paragraph of a mission turn."""
     return "\n\n" + _t(INSTRUCTION)
 
 
 def turn_prompt(m):
+    """The request of one turn: the brief at the first turn, "continue" after it, with the note of the user if there is
+    one."""
     point = "\n\n" + _t(
         "Termine ce tour par un court point d'avancement dans ta réponse (1 à 3 phrases : ce qui est fait, ce qui reste) : l'utilisateur te suit dans cette conversation."
     )
@@ -232,92 +254,103 @@ def turn_prompt(m):
     )
 
 
-MAX_LOG = 8  # dernières actions gardées pour la page
-MESSAGE_TIMEOUT = 3.0  # secondes entre deux mises à jour du « le modèle réfléchit… » (le fichier des missions n'est pas réécrit à chaque jeton)
+MAX_LOG = 8  # last actions kept for the page
+# Seconds between two updates of the "the model is thinking..." message: the missions file is not
+# rewritten at each token.
+MESSAGE_TIMEOUT = 3.0
 
 
 def follow_turn(ident, maintenant=time.time):
-    """La fonction d'émission d'un tour de mission : elle ne montre rien dans la page (personne n'y est connecté), mais tient à jour l'avancement de la mission — ce que fait le modèle EN CE MOMENT
-    (il réfléchit, il écrit, il lance tel outil) et les dernières actions — pour que la bannière ne reste pas sur « tour 1 en cours… » pendant des minutes, sans qu'on sache si quelque chose se passe."""
-    compte = {"pensee": 0, "texte": 0, "dernier": 0.0}
+    """The event function of a mission turn.
 
-    def noter(ligne):
+    It shows nothing on the page (nobody is logged in to it), but keeps the progress of the mission up to date: what
+    the model does RIGHT NOW (thinking, writing, running such tool) and the last actions. The banner does not stay
+    on "turn 1 in progress..." for minutes without anyone knowing whether something happens.
+    """
+    counts = {"pensee": 0, "texte": 0, "dernier": 0.0}
+
+    def note(line):
         try:
-            actuel = find(ident)
-            if actuel is None:
+            current = find(ident)
+            if current is None:
                 return
-            journal = (list(actuel.get("journal") or []) + [ligne])[-MAX_LOG:]
-            modify(ident, message=ligne, journal=journal)
+            journal = [*list(current.get("journal") or []), line][-MAX_LOG:]
+            modify(ident, message=line, journal=journal)
         except ValueError:
             pass
 
-    def emettre(e):
-        genre = e.get("type")
-        if genre == "pensee":
-            compte["pensee"] += len(e.get("texte") or "")
-        elif genre == "texte":
-            compte["texte"] += len(e.get("texte") or "")
-        elif genre == "outil":
+    def emit(e):
+        kind = e.get("type")
+        if kind == "pensee":
+            counts["pensee"] += len(e.get("texte") or "")
+        elif kind == "texte":
+            counts["texte"] += len(e.get("texte") or "")
+        elif kind == "outil":
             args = ", ".join(f"{k}={str(v)[:60]}" for k, v in list((e.get("args") or {}).items())[:2])
-            noter("⚙ {} {}".format(e.get("nom", ""), args).strip())
-            compte["pensee"] = compte["texte"] = 0
+            note("⚙ {} {}".format(e.get("nom", ""), args).strip())
+            counts["pensee"] = counts["texte"] = 0
             return
-        elif genre == "resultat":
-            noter("↳ {} : {}".format(e.get("nom", ""), " ".join(str(e.get("texte") or "").split())[:90]))
+        elif kind == "resultat":
+            note("↳ {} : {}".format(e.get("nom", ""), " ".join(str(e.get("texte") or "").split())[:90]))
             return
-        elif genre in ("info", "erreur", "etat"):
-            noter(" ".join(str(e.get("texte") or "").split())[:160])
+        elif kind in ("info", "erreur", "etat"):
+            note(" ".join(str(e.get("texte") or "").split())[:160])
             return
         else:
             return
         t = maintenant()
-        if t - compte["dernier"] >= MESSAGE_TIMEOUT:
-            compte["dernier"] = t
+        if t - counts["dernier"] >= MESSAGE_TIMEOUT:
+            counts["dernier"] = t
             try:
                 modify(
                     ident,
                     message=(
-                        _t("le modèle réfléchit… ({} caractères)").format(compte["pensee"])
-                        if compte["pensee"] and not compte["texte"]
-                        else _t("le modèle écrit sa réponse… ({} caractères)").format(compte["texte"])
+                        _t("le modèle réfléchit… ({} caractères)").format(counts["pensee"])
+                        if counts["pensee"] and not counts["texte"]
+                        else _t("le modèle écrit sa réponse… ({} caractères)").format(counts["texte"])
                     ),
                 )
             except ValueError:
                 pass
 
-    return emettre
+    return emit
 
 
-# --------------------------------------------------------------------------- le fil
+# --- The thread
 def _turn(m):
-    """Un tour de la mission. Renvoie False sans rien faire si aucune place n'est libre ou si le dossier de travail est occupé par un autre, True si un tour a eu lieu."""
-    if _turns.full():
+    """One turn of the mission.
+
+    Returns False without doing anything if no seat is free or if the working folder is busy with another reply, True
+    if a turn took place.
+    """
+    if turn_runner.full():
         return False
-    conv = _m.conv_read(m["conv"]) if m.get("conv") and _d.conv_exists(m["conv"]) else None
-    nouvelle = conv is None
-    if nouvelle:
+    conv = _m.conv_read(m["conv"]) if m.get("conv") and storage.conv_exists(m["conv"]) else None
+    new = conv is None
+    if new:
         conv = _m.conv_new()
         conv["titre"] = "🎯 " + m["nom"]
         conv["travail"] = m["travail"]
     try:
-        siege = _turns.reserve(
+        # A conversation where someone is typing waits (ADR 0015).
+        seat = turn_runner.reserve(
             conv, work=m["travail"], also=lambda stop: ALIVE["arrets"].__setitem__(m["id"], stop)
-        )  # une conversation où quelqu'un écrit attend (ADR 0015)
-    except _turns.TurnRefused as refus:
-        if nouvelle:
-            _d.conv_delete(conv["id"])
-        if refus.code == _turns.WORKSPACE_CONFLICT:
-            modify(m["id"], message=refus.message[:200])
+        )
+    except turn_runner.TurnRefused as refusal:
+        if new:
+            storage.conv_delete(conv["id"])
+        if refusal.code == turn_runner.WORKSPACE_CONFLICT:
+            modify(m["id"], message=refusal.message[:200])
         return False
-    stop = siege.stop
+    stop = seat.stop
     autonome = bool(m["autonome"])
     base = _m.settings()
-    if m.get(
-        "lie"
-    ):  # mission menée dans une conversation : ses options font foi (autonome = Fichiers auto ET Commandes auto cochés, relu à chaque tour)
-        o = _d.options_read(m["conv"])
+    if m.get("lie"):
+        # A mission run in a conversation follows its options (autonome means "Fichiers auto" AND "Commandes auto"
+        # ticked), read again at each turn.
+        o = storage.options_read(m["conv"])
         autonome = bool(o.get("auto_ecriture") and o.get("auto_commandes"))
-        base = _d.apply_options(base, m["conv"])
+        base = storage.apply_options(base, m["conv"])
         if autonome != bool(m["autonome"]):
             modify(m["id"], autonome=autonome)
     r = dict(
@@ -329,69 +362,68 @@ def _turn(m):
         auto_commandes=autonome,
         _mission=m["id"],
     )
-    avant = sum(1 for x in conv["messages"] if x.get("role") == "tool")
+    before = sum(1 for x in conv["messages"] if x.get("role") == "tool")
     modify(m["id"], conv=conv["id"], message=_t("tour {} en cours…").format(m["tours"] + 1))
-    echec = None
+    failure = None
     try:
-        siege.run(turn_prompt(m), follow_turn(m["id"]), r, identite="mission", lecture_seule=not autonome)
-    except Exception as erreur:  # noqa: BLE001
-        echec = erreur
-        _m.log_event("Mission « {} » : tour en erreur : {!r}".format(m["nom"], erreur))
+        seat.run(turn_prompt(m), follow_turn(m["id"]), r, identite="mission", lecture_seule=not autonome)
+    except Exception as error:  # noqa: BLE001
+        failure = error
+        _m.log_event("Mission « {} » : tour en erreur : {!r}".format(m["nom"], error))
     finally:
-        siege.release()
+        seat.release()
         ALIVE["arrets"].pop(m["id"], None)
-    actuel = find(m["id"])
-    if actuel is None:
+    current = find(m["id"])
+    if current is None:
         return True
     try:
-        apres = _m.conv_read(conv["id"])
-        faits = sum(1 for x in apres["messages"] if x.get("role") == "tool") - avant
+        after = _m.conv_read(conv["id"])
+        done = sum(1 for x in after["messages"] if x.get("role") == "tool") - before
     except (ValueError, OSError):
-        faits = 0
-    champs = {"tours": actuel["tours"] + 1, "actions": actuel.get("actions", 0) + max(0, faits), "message": ""}
-    if actuel.get("note") == m.get("note"):
-        champs["note"] = (
-            ""  # la consigne a été donnée à ce tour ; une consigne arrivée pendant le tour attend le suivant
-        )
-    if (
-        actuel["etat"] == "en_cours" and stop.is_set()
-    ):  # l'utilisateur a cliqué sur Arrêter pendant ce tour : la mission se met en pause (écrire « continue » ou cliquer sur Reprendre la relance)
-        champs.update(etat="pause", message=_t("Arrêtée par toi. Écris « continue » ou clique sur Reprendre."))
-    elif actuel["etat"] == "en_cours":  # le modèle n'a pas conclu, l'utilisateur n'a pas mis en pause
-        if echec is not None:
-            champs["erreurs"] = actuel.get("erreurs", 0) + 1
-            champs["message"] = str(echec)[:200]
-            if champs["erreurs"] >= MAX_CONSECUTIVE_ERRORS:
-                champs.update(
+        done = 0
+    fields = {"tours": current["tours"] + 1, "actions": current.get("actions", 0) + max(0, done), "message": ""}
+    if current.get("note") == m.get("note"):
+        # The instruction was given at this turn; one that arrived during the turn waits for the next.
+        fields["note"] = ""
+    if current["etat"] == "en_cours" and stop.is_set():
+        # The user clicked Stop during this turn: the mission is paused (write "continue" or click Resume).
+        fields.update(etat="pause", message=_t("Arrêtée par toi. Écris « continue » ou clique sur Reprendre."))
+    elif current["etat"] == "en_cours":
+        # The model did not conclude, and the user did not pause.
+        if failure is not None:
+            fields["erreurs"] = current.get("erreurs", 0) + 1
+            fields["message"] = str(failure)[:200]
+            if fields["erreurs"] >= MAX_CONSECUTIVE_ERRORS:
+                fields.update(
                     etat="pause",
                     message=_t("En pause après {} erreurs de suite : {}").format(
-                        MAX_CONSECUTIVE_ERRORS, str(echec)[:160]
+                        MAX_CONSECUTIVE_ERRORS, str(failure)[:160]
                     ),
                 )
-                notify(actuel, _t("en pause après des erreurs : {}").format(str(echec)[:200]))
+                notify(current, _t("en pause après des erreurs : {}").format(str(failure)[:200]))
         else:
-            champs["erreurs"] = 0
-            champs["sans_action"] = 0 if faits > 0 else actuel.get("sans_action", 0) + 1
-            if champs["sans_action"] >= MAX_IDLE_TURNS:
-                champs.update(
+            fields["erreurs"] = 0
+            fields["sans_action"] = 0 if done > 0 else current.get("sans_action", 0) + 1
+            if fields["sans_action"] >= MAX_IDLE_TURNS:
+                fields.update(
                     etat="bloquee",
                     question=_t(
                         "Je n'avance plus : {} réponses de suite sans aucune action. Que dois-je faire ?"
                     ).format(MAX_IDLE_TURNS),
                     sans_action=0,
                 )
-                notify(actuel, _t("n'avance plus et a besoin de toi."))
-    modify(m["id"], **champs)
+                notify(current, _t("n'avance plus et a besoin de toi."))
+    modify(m["id"], **fields)
     return True
 
 
 def one_step():
-    """Fait avancer la première mission en cours d'un tour. Renvoie True si un tour a eu lieu."""
+    """Moves the first running mission forward by one turn. Returns True if a turn took place."""
     for m in read():
         if m["etat"] != "en_cours":
             continue
         if time.time() - m["debut"] > m["duree_h"] * 3600 or m["tours"] >= MAX_TURNS:
-            fini = modify(
+            finished = modify(
                 m["id"],
                 etat="terminee",
                 fin=int(time.time()),
@@ -400,26 +432,28 @@ def one_step():
                     "Arrêtée : la durée ou le nombre de tours maximal est atteint. Le travail déjà fait est dans le dossier ; relis la conversation « 🎯 » pour l'état exact."
                 ),
             )
-            notify(fini, _t("arrêtée : la durée ou le nombre de tours maximal est atteint."))
+            notify(finished, _t("arrêtée : la durée ou le nombre de tours maximal est atteint."))
             continue
         if _turn(m):
             return True
         if len(_m.ACTIVE_TURNS) >= _m.CONCURRENT_TURNS:
-            return False  # plus de place pour personne : la boucle attend au lieu de tourner à vide
-    return False  # (un dossier occupé n'empêche pas d'essayer la mission suivante)
+            return False  # nobody has a seat: the loop waits instead of spinning
+    return False  # (a busy folder does not stop it from trying the next mission)
 
 
 def loop():
+    """The mission loop. A failure is logged and the loop goes on."""
     while not ALIVE["stop"].is_set():
         try:
             if not one_step():
                 ALIVE["stop"].wait(PERIOD)
-        except Exception as erreur:  # noqa: BLE001
-            _m.log_event(f"Missions : {erreur!r}")
+        except Exception as error:  # noqa: BLE001
+            _m.log_event(f"Missions : {error!r}")
             ALIVE["stop"].wait(PERIOD)
 
 
 def start():
+    """Starts the mission thread, unless it runs already."""
     if ALIVE["fil"] and ALIVE["fil"].is_alive():
         return
     ALIVE["stop"].clear()
@@ -428,13 +462,15 @@ def start():
 
 
 def stop_mission():
+    """Stops the loop and every running turn."""
     ALIVE["stop"].set()
-    for e in list(ALIVE["arrets"].values()):
-        e.set()
+    for event in list(ALIVE["arrets"].values()):
+        event.set()
 
 
-# --------------------------------------------------------------------------- les actions du panneau
+# --- The panel's actions
 def action(nom, donnees):
+    """Applies an action of the panel: creer, pause, reprendre, repondre, arreter, supprimer. Returns the state."""
     ident = str(donnees.get("id", ""))
     if nom == "creer":
         return summary(
@@ -452,14 +488,15 @@ def action(nom, donnees):
     if nom == "pause":
         modify(ident, etat="pause", message="")
         if ident in ALIVE["arrets"]:
-            ALIVE["arrets"][ident].set()  # le tour en cours s'arrête ; la mission reprendra à la reprise
+            ALIVE["arrets"][ident].set()  # the turn in progress stops; the mission resumes when resumed
     elif nom == "reprendre":
         modify(ident, etat="en_cours", erreurs=0, sans_action=0, message="")
-    elif nom == "repondre":  # répondre à une question, ou ajouter une consigne en cours de route
-        texte = " ".join(str(donnees.get("texte", "")).split())[:2000]
-        if not texte:
+    elif nom == "repondre":
+        # An answer to a question, or an instruction added along the way.
+        text = " ".join(str(donnees.get("texte", "")).split())[:2000]
+        if not text:
             raise ValueError(_t("Écris ta réponse ou ta consigne."))
-        modify(ident, note=texte, question="", **({"etat": "en_cours"} if m["etat"] in ("bloquee", "pause") else {}))
+        modify(ident, note=text, question="", **({"etat": "en_cours"} if m["etat"] in ("bloquee", "pause") else {}))
     elif nom == "arreter":
         modify(ident, etat="terminee", fin=int(time.time()), bilan=m.get("bilan") or _t("Arrêtée par toi."))
         if ident in ALIVE["arrets"]:
@@ -468,9 +505,8 @@ def action(nom, donnees):
         if ident in ALIVE["arrets"]:
             ALIVE["arrets"][ident].set()
         with LOCK:
-            _write(
-                [x for x in read() if x["id"] != ident]
-            )  # la conversation « 🎯 » reste dans la liste : elle est à toi
+            # The "🎯" conversation stays in the list: it is yours.
+            _write([x for x in read() if x["id"] != ident])
     else:
         raise ValueError(_t("Action inconnue."))
     return state()
