@@ -123,6 +123,7 @@ def rapport(changes):
 
 
 def principal(argv=None):
+    """Compare the engines with their last seen version, write the state and the report; returns the exit code."""
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])

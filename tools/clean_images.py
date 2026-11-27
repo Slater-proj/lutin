@@ -76,6 +76,7 @@ def lister(base, token):
 
 
 def principal(argv=None):
+    """List the candidate images to delete, or delete them with `--oui`; returns the exit code."""
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--garder", type=int, default=5)
     parser.add_argument("--jours", type=int, default=14)

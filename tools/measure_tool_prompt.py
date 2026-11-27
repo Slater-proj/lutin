@@ -59,6 +59,7 @@ VARIANTS = [v for v in os.environ.get("VARIANTS", "native,text-full,text-line,js
 
 
 def tools_of_small_window():
+    """The tools Lutin sends to a model on the small context window of the measurement."""
     return agent.mode_tools({"mode": "polyvalent", "num_ctx": NUM_CTX, "web": True})
 
 
@@ -83,6 +84,7 @@ def line_catalogue(tools):
 
 
 def system_prompt(variant, tools):
+    """The system prompt of a variant (empty for native: the tools go in the request instead)."""
     if variant == "native":
         return ""
     catalog = full_catalogue(tools) if variant.endswith("full") else line_catalogue(tools)
@@ -90,6 +92,7 @@ def system_prompt(variant, tools):
 
 
 def ask(model, messages, tools=None):
+    """One non-streamed /api/chat call to Ollama: the decoded answer, or {"error": ...} when Ollama refuses."""
     body = {
         "model": model,
         "messages": messages,
@@ -110,6 +113,7 @@ def ask(model, messages, tools=None):
 
 
 def graded(answer, expected, pattern, names):
+    """True when the answer is right: the expected tool and argument, or no tool at all for a plain question."""
     message = answer.get("message") or {}
     calls = message.get("tool_calls") or []
     content = message.get("content") or ""
@@ -130,6 +134,7 @@ def graded(answer, expected, pattern, names):
 
 
 def measure(model, variant, tools):
+    """Run every tool question of the bench for one model and one variant; returns the score and the failures."""
     names = {t["function"]["name"] for t in tools}
     system = system_prompt(variant, tools)
     passed, prompt_tokens, failures = 0, [], []
@@ -154,6 +159,7 @@ def measure(model, variant, tools):
 
 
 def main(models):
+    """Measure every model and variant given, one JSON line per result."""
     tools = tools_of_small_window()
     print(
         "tools sent on {} tokens: {} ({})".format(NUM_CTX, len(tools), ", ".join(t["function"]["name"] for t in tools))

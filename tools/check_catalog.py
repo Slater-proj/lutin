@@ -34,6 +34,7 @@ def disparus(cat, http=updates.http_get):
 
 
 def principal():
+    """Print the models that disappeared and those that could not be checked; returns the exit code."""
     missing, uncertain = disparus(model_catalog.load())
     for model_id, reason in uncertain:
         print(f"? {model_id} : {reason} (ignoré)")

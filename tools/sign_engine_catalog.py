@@ -32,6 +32,7 @@ def signer_fichier(source, destination, cle, graine):
 
 
 def principal(argv=None):
+    """Command-line entry point: sign the catalog, or check the shipped one with `--verifier`; returns the exit code."""
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")  # Windows console in cp1252
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])

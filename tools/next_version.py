@@ -71,6 +71,7 @@ def suivante(base, niveau):
 
 
 def texte(v):
+    """The version tuple as text, for example (1, 2, 0) -> '1.2.0'."""
     return "{}.{}.{}".format(*v)
 
 
@@ -116,6 +117,7 @@ def numero_de_pre_version(etiquettes, cible, phase):
 
 
 def calcul(etiquettes, messages, mode, branche="", numero=0, etiquettes_de_head=(), canal=None):
+    """The output lines (`key=value` in the CLI) for a mode, the known tags and the commit messages since the last tag."""
     canal = canal or {"channel": "stable", "target": ""}
     base = derniere_etiquette(etiquettes)
     level = niveau_de_changement(messages)
@@ -154,6 +156,7 @@ def calcul(etiquettes, messages, mode, branche="", numero=0, etiquettes_de_head=
 
 
 def git(*args):
+    """Run a git command in the current folder and return its standard output."""
     return subprocess.run(
         ["git", "-c", "safe.directory=*", *list(args)],
         capture_output=True,
@@ -165,6 +168,7 @@ def git(*args):
 
 
 def principal(argv=None):
+    """Command-line entry point: print the release computation as `key=value` lines; returns the exit code."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--mode", choices=("release", "rc"), required=True)
     parser.add_argument("--branche", default="")

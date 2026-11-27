@@ -138,6 +138,7 @@ def _rights(function):
 
 
 def inventory(server=SERVER, sources=SOURCES):
+    """The contract read from the source: routes per method, helpers, rights, dynamic routes and stream events."""
     tree = ast.parse(Path(server).read_text(encoding="utf-8"))
     handler = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == HANDLER)
     result, dynamic = {"GET": {}, "POST": {}, "helpers": {}, "rights": {}}, set()
@@ -164,10 +165,12 @@ def inventory(server=SERVER, sources=SOURCES):
 
 
 def render(data):
+    """The inventory as the JSON text written to the fixture (sorted keys, one entry per line)."""
     return json.dumps(data, ensure_ascii=False, indent=1, sort_keys=True) + "\n"
 
 
 def main(args):
+    """Print the inventory, or write the fixture when `--write` is given; returns the exit code."""
     text = render(inventory())
     if "--write" in args:
         FIXTURE.write_text(text, encoding="utf-8", newline="\n")

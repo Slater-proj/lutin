@@ -33,10 +33,12 @@ FOLDERS = (PACKAGE, ROOT / "tests", ROOT / "tools")
 
 
 def python_files():
+    """Every Python file of the package, the tests and the tools (no __pycache__)."""
     return sorted(path for folder in FOLDERS for path in folder.rglob("*.py") if "__pycache__" not in path.parts)
 
 
 def parse(path):
+    """The text and the syntax tree of a Python file (its SyntaxWarnings are not this tool's business)."""
     text = path.read_text(encoding="utf-8")
     with warnings.catch_warnings():
         warnings.simplefilter(
@@ -46,6 +48,7 @@ def parse(path):
 
 
 def top_level_names(tree):
+    """The names defined at the top level of a syntax tree, in order."""
     names = []
     for node in tree.body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
@@ -147,6 +150,7 @@ def chain_names(module, files):
 
 
 def plan(module, mapping, sweep=False):
+    """What renaming `mapping` in `module` would change: the changed files and the strings to look at."""
     own_path = PACKAGE / (module + ".py")
     if not own_path.is_file():
         sys.exit("no such module: " + module)
@@ -373,6 +377,7 @@ def string_checks(path, tree, names):
 
 
 def main(argv):
+    """Command-line entry point: `--list`, a dry run, or `--apply`; returns the exit code."""
     sys.stdout.reconfigure(
         encoding="utf-8", errors="replace"
     )  # a Windows console would refuse the accents of the lines it shows

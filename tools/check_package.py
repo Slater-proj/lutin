@@ -140,6 +140,7 @@ def problemes(dossier):
 
 
 def principal(argv):
+    """Check the built files given as argument; returns the exit code (1 if a problem is found)."""
     if not argv:
         print(__doc__)
         return 2

@@ -93,6 +93,7 @@ def sur_fond(personnage, taille, marge):
 
 
 def main():
+    """Build every image of the logo: the icons, the setup wizard bitmaps and the application icons."""
     character = logo_transparent()
     character.save(WEB / "lutin.ico", sizes=TAILLES_ICO)
     character.save(WINDOWS / "lutin.ico", sizes=TAILLES_ICO)
