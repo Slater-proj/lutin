@@ -1,12 +1,12 @@
-"""The Ollama engine: its HTTP API (JSON requests, streamed answers, keep-alive), the capabilities it announces, its state and
-the path of its program."""
+"""The Ollama engine: its HTTP API (JSON requests, streamed answers, keep-alive), the capabilities it announces, its
+state and the path of its program."""
 
 from pathlib import Path
-from .. import llamacpp_engine as _llamacpp
-from .. import engines as _moteurs
-from .. import engine_capabilities as _aptitudes
+from .. import llamacpp_engine
+from .. import engines
+from .. import engine_capabilities
 from .. import ollama_client
-from .. import offline as _hl
+from .. import offline
 from ..i18n import t as _t
 import json
 import os
@@ -17,59 +17,68 @@ import urllib.request
 from .. import core as _m
 from .. import agent  # names that tests replace on lutin.agent are read through it at call time
 
+# Model -> capabilities announced by Ollama ("tools", "thinking"...), kept in memory.
+CAPABILITIES = {}
 
-CAPABILITIES = {}  # modèle -> capacités annoncées par Ollama (« tools », « thinking »...), gardées en mémoire
 
+def ollama_capabilities(model):
+    """What the model can do according to Ollama (/api/show).
 
-def ollama_capabilities(modele):
-    """Ce que le modèle sait faire d'après Ollama (/api/show). None si Ollama ne le dit pas (ancienne version) ou ne répond pas."""
-    if modele in CAPABILITIES:
-        return CAPABILITIES[modele]
+    None if Ollama does not say (old version) or does not answer.
+    """
+    if model in CAPABILITIES:
+        return CAPABILITIES[model]
     try:
-        caps = agent.ollama_json("/api/show", {"model": modele}, 5).get("capabilities")
+        caps = agent.ollama_json("/api/show", {"model": model}, 5).get("capabilities")
     except (urllib.error.URLError, OSError, ValueError):
         return None
     if isinstance(caps, list):
-        CAPABILITIES[modele] = set(caps)
-        return CAPABILITIES[modele]
+        CAPABILITIES[model] = set(caps)
+        return CAPABILITIES[model]
     return None
 
 
 def keep_alive_duration():
-    """Combien de temps Ollama garde le modèle en mémoire après une réponse. Avec « Décharger le modèle quand ComfyUI génère », on peut le garder longtemps (pas de rechargement
-    de 30 s à 2 min entre deux questions) : la surveillance le décharge d'elle-même dès que ComfyUI a besoin de la carte. Sinon, le réglage d'Ollama (5 minutes)."""
+    """How long Ollama keeps the model in memory after an answer.
+
+    With "Unload the model when ComfyUI generates", it can be kept for a long time (no 30 s to 2 min reload between two
+    questions): the monitoring unloads it by itself as soon as ComfyUI needs the card. Otherwise, Ollama's own setting
+    (5 minutes).
+    """
     r = _m.settings()
     if r.get("garde_min") is not None:
-        return "{}m".format(r["garde_min"])  # réglé à la main : 0 = déchargé dès la fin de la réponse
+        # Set by hand: 0 = unloaded as soon as the answer ends.
+        return "{}m".format(r["garde_min"])
     return "30m" if r.get("liberer_si_comfy", True) else None
 
 
-def with_keep_alive(corps):
-    """Ajoute la durée de garde du modèle à une requête /api/chat (sinon Ollama remet son délai par défaut de 5 minutes à chaque requête)."""
-    ka = keep_alive_duration() if isinstance(corps, dict) and "keep_alive" not in corps else None
-    return dict(corps, keep_alive=ka) if ka else corps
+def with_keep_alive(body):
+    """Add the model keep-alive duration to a /api/chat request (otherwise Ollama resets its default 5-minute delay
+    with every request)."""
+    keep_alive = keep_alive_duration() if isinstance(body, dict) and "keep_alive" not in body else None
+    return dict(body, keep_alive=keep_alive) if keep_alive else body
 
 
-def ollama_json(chemin, corps=None, delai=8):
-    if chemin in ("/api/chat", "/api/generate"):
-        corps = with_keep_alive(corps)
+def ollama_json(path, body=None, timeout=8):
+    """Send a JSON request to the Ollama API and return the decoded JSON answer."""
+    if path in ("/api/chat", "/api/generate"):
+        body = with_keep_alive(body)
     else:
         from .. import local_ports
 
-        local_ports.check(
-            _m.OLLAMA
-        )  # une lecture (liste, état) : un Ollama local arrêté se sait en 0,25 s, pas en 2 s sous Windows
-    donnees = None if corps is None else json.dumps(corps).encode("utf-8")
-    req = urllib.request.Request(_m.OLLAMA + chemin, data=donnees, headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=delai) as r:
+        # A read (list, state): a stopped local Ollama is known in 0.25 s, not 2 s on Windows.
+        local_ports.check(_m.OLLAMA)
+    data = None if body is None else json.dumps(body).encode("utf-8")
+    req = urllib.request.Request(_m.OLLAMA + path, data=data, headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode("utf-8"))
 
 
-def ps_ollama(nom):
-    """Le modèle est-il en mémoire, et quelle part est sur la carte graphique ? (None = pas chargé ou Ollama muet)"""
+def ps_ollama(name):
+    """Is the model in memory, and how much of it is on the graphics card? (None = not loaded or Ollama silent)"""
     try:
         for m in agent.ollama_json("/api/ps", None, 3).get("models", []):
-            if m.get("name") == nom or m.get("model") == nom:
+            if m.get("name") == name or m.get("model") == name:
                 return {"taille": m.get("size") or 0, "vram": m.get("size_vram") or 0}
     except (urllib.error.URLError, OSError, ValueError):
         pass
@@ -77,10 +86,14 @@ def ps_ollama(nom):
 
 
 class _OllamaStream:
-    """Les évènements d'une réponse en flux d'Ollama (une ligne JSON par évènement). Fermer le gestionnaire ferme la connexion : Ollama arrête de générer."""
+    """The events of a streamed Ollama answer (one JSON line per event).
 
-    def __init__(self, reponse):
-        self.reponse = reponse
+    Closing the context manager closes the connection: Ollama stops generating.
+    """
+
+    def __init__(self, response):
+        # `reponse` is read by name in engines.InterruptibleStream.
+        self.reponse = response
 
     def __enter__(self):
         return self
@@ -90,17 +103,21 @@ class _OllamaStream:
         return False
 
     def __iter__(self):
-        for brut in self.reponse:
+        for raw in self.reponse:
             try:
-                yield json.loads(brut.decode("utf-8"))
+                yield json.loads(raw.decode("utf-8"))
             except ValueError:
                 continue
 
 
-class OllamaEngine(_moteurs.Engine):
-    """Ollama : le moteur d'origine de Lutin. Il enveloppe les fonctions de ce module (ollama_json, etat_ollama, capacites, ps_modele) : rien de ce qui marchait ne change."""
+class OllamaEngine(engines.Engine):
+    """Ollama: Lutin's original engine.
 
-    id = _moteurs.OLLAMA
+    It wraps the functions of this module (ollama_json, ollama_state, ollama_capabilities, ps_ollama): nothing that
+    worked changes.
+    """
+
+    id = engines.OLLAMA
     nom = "Ollama"
     genre = "ollama"
     gere_modeles = True
@@ -130,7 +147,7 @@ class OllamaEngine(_moteurs.Engine):
         )
 
     def config(self):
-        return _llamacpp.read_config().get(self.id, {})
+        return llamacpp_engine.read_config().get(self.id, {})
 
     def serveur_installe(self):
         return ollama_path()
@@ -139,188 +156,199 @@ class OllamaEngine(_moteurs.Engine):
         if os.name == "nt":
             from .. import docker_engines
 
-            choisi = (
-                docker_engines.setting_folder_engines()
-            )  # tu as choisi un dossier pour tous les moteurs : Ollama s'y installe aussi (sous-dossier ollama)
-            if choisi:
-                return Path(choisi) / "ollama"
+            # A folder was chosen for all engines: Ollama installs there too (ollama subfolder).
+            chosen = docker_engines.setting_folder_engines()
+            if chosen:
+                return Path(chosen) / "ollama"
         base = os.environ.get("LOCALAPPDATA")
         return Path(base) / "Programs" / "Ollama" if base and os.name == "nt" else None
 
     def dossier_installation(self):
-        """Le dossier passé à l'installateur d'Ollama (Windows) : celui choisi pour Ollama seul, sinon le dossier des moteurs si tu en as choisi un, sinon l'emplacement habituel d'Ollama (None)."""
-        propre = self.config().get("dossier")
-        if propre:
-            return propre
+        """The folder passed to the Ollama installer (Windows).
+
+        The one chosen for Ollama alone, else the engines folder if one was chosen, else Ollama's usual location
+        (None).
+        """
+        own = self.config().get("dossier")
+        if own:
+            return own
         from .. import docker_engines
 
         return str(self.dossier_defaut()) if os.name == "nt" and docker_engines.setting_folder_engines() else None
 
     def info_dossier(self):
-        """Comme pour llama.cpp : où il s'installe (choisi avant l'installation, sous Windows seulement : l'installateur d'Ollama accepte un dossier) et où sont ses modèles (réglés dans l'onglet Modèles)."""
+        """As for llama.cpp: where it installs and where its models are.
+
+        Where it installs is chosen before the installation, on Windows only (the Ollama installer accepts a folder);
+        its models are set in the Models tab.
+        """
         exe = ollama_path()
-        defaut = self.dossier_defaut()
-        choisi = self.config().get("dossier")
-        actuel = Path(exe).parent if exe else (Path(choisi) if choisi else defaut)
+        default = self.dossier_defaut()
+        chosen = self.config().get("dossier")
+        current = Path(exe).parent if exe else (Path(chosen) if chosen else default)
         if os.environ.get("LUTIN_DOCKER"):
             from .. import docker_engines
 
-            defaut = docker_engines.ollama_folder()
-            actuel = Path(exe).parent.parent if exe and defaut and str(defaut) in exe else (defaut or actuel)
-        modeles = __import__("lutin.locations", fromlist=["x"]).models_folder()
+            default = docker_engines.ollama_folder()
+            current = Path(exe).parent.parent if exe and default and str(default) in exe else (default or current)
+        models = __import__("lutin.locations", fromlist=["x"]).models_folder()
         return {
-            "actuel": str(actuel or ""),
+            "actuel": str(current or ""),
             "propose": "",
-            "defaut": str(defaut or ""),
-            "personnalise": bool(choisi),
+            "defaut": str(default or ""),
+            "personnalise": bool(chosen),
             "libre_go": {
-                "actuel": _llamacpp.free_space(actuel),
+                "actuel": llamacpp_engine.free_space(current),
                 "propose": None,
-                "defaut": _llamacpp.free_space(defaut),
+                "defaut": llamacpp_engine.free_space(default),
             },
             "installe": exe is not None,
             "modifiable": os.name == "nt" and not os.environ.get("LUTIN_DOCKER"),
-            "modeles": {"actuel": str(modeles), "libre_go": _llamacpp.free_space(modeles), "modifiable": False},
+            "modeles": {"actuel": str(models), "libre_go": llamacpp_engine.free_space(models), "modifiable": False},
         }
 
-    def _retenir_dossier_modeles(self):
-        """Le dossier où Ollama range ses modèles AVANT une installation, s'il contient des modèles : une installation (ou une réinstallation) peut le faire retomber sur le dossier par défaut, vide."""
+    def _remember_models_folder(self):
+        """The folder where Ollama keeps its models BEFORE an installation, if it holds models.
+
+        An installation (or a reinstallation) can make it fall back to the empty default folder.
+        """
         try:
             from .. import locations
 
-            dossier = locations.models_folder()
-            if (Path(dossier) / "manifests").is_dir():
-                locations.remember_seen_folder(dossier)
-                return str(dossier)
+            folder = locations.models_folder()
+            if (Path(folder) / "manifests").is_dir():
+                locations.remember_seen_folder(folder)
+                return str(folder)
         except (OSError, ValueError):
             pass
         return ""
 
-    def _rendre_dossier_modeles(self, dossier):
-        """Après l'installation : le même dossier de modèles est remis (configuration de Lutin + variable de l'utilisateur), si ce n'était pas le dossier par défaut d'Ollama."""
-        if not dossier or Path(dossier) == Path.home() / ".ollama" / "models":
+    def _restore_models_folder(self, folder):
+        """After the installation: the same models folder is put back (Lutin's configuration + the user variable), if
+        it was not Ollama's default folder."""
+        if not folder or Path(folder) == Path.home() / ".ollama" / "models":
             return
         try:
             from .. import locations
 
-            locations.set_models_folder(dossier)
-        except (OSError, ValueError) as erreur:
-            _m.log_event(f"Dossier des modèles d'Ollama non rétabli après l'installation ({erreur!r}).")
+            locations.set_models_folder(folder)
+        except (OSError, ValueError) as error:
+            _m.log_event(f"Dossier des modèles d'Ollama non rétabli après l'installation ({error!r}).")
 
     def statut(self):
-        actif = ollama_state()["actif"]
-        installe = bool(ollama_path()) or actif
+        active = ollama_state()["actif"]
+        installed = bool(ollama_path()) or active
         return {
-            "installe": installe,
-            "actif": actif,
+            "installe": installed,
+            "actif": active,
             "version": "",
             "mode": "gere",
             "detail": _t("Ollama répond.")
-            if actif
-            else (_t("Installé, mais arrêté.") if installe else _t("Pas installé.")),
+            if active
+            else (_t("Installé, mais arrêté.") if installed else _t("Pas installé.")),
         }
 
     def actions(self):
         if os.environ.get("LUTIN_DOCKER"):
             from .. import docker_engines
 
-            st = self.statut()
-            return docker_engines.actions_ollama(st["installe"], st["actif"], _hl.is_active())
-        st = self.statut()
-        hors = _hl.is_active()
-        pas_installe, deja = _t("Pas installé."), _t("Déjà installé.")
-        demarrer = {
-            "possible": st["installe"] and not st["actif"],
-            "raison": _t("Démarre Ollama.") if st["installe"] else pas_installe,
+            status = self.statut()
+            return docker_engines.actions_ollama(status["installe"], status["actif"], offline.is_active())
+        status = self.statut()
+        offline_mode = offline.is_active()
+        not_installed, already = _t("Pas installé."), _t("Déjà installé.")
+        start = {
+            "possible": status["installe"] and not status["actif"],
+            "raison": _t("Démarre Ollama.") if status["installe"] else not_installed,
         }
-        arreter = {
-            "possible": st["actif"],
-            "raison": _t("Arrête Ollama et libère la mémoire.") if st["actif"] else _t("Il n'est pas démarré."),
+        stop = {
+            "possible": status["actif"],
+            "raison": _t("Arrête Ollama et libère la mémoire.") if status["actif"] else _t("Il n'est pas démarré."),
         }
         if os.name == "nt":
-            unins = ollama_client.windows_uninstaller()
-            gardes = _t("Tes modèles téléchargés sont gardés.")
-            maj = {
-                "possible": st["installe"] and not hors,
+            uninstaller = ollama_client.windows_uninstaller()
+            kept = _t("Tes modèles téléchargés sont gardés.")
+            update = {
+                "possible": status["installe"] and not offline_mode,
                 "raison": _t(
                     "Installe la dernière version par-dessus l'actuelle (sans désinstaller) ; tes modèles, leur dossier et tes réglages sont gardés."
                 )
-                if st["installe"]
-                else pas_installe,
+                if status["installe"]
+                else not_installed,
             }
-            if hors:
-                maj["raison"] = _t("Hors ligne : aucun téléchargement.")
+            if offline_mode:
+                update["raison"] = _t("Hors ligne : aucun téléchargement.")
             return {
-                "mettre_a_jour": maj,
+                "mettre_a_jour": update,
                 "installer": {
-                    "possible": not st["installe"] and not hors,
+                    "possible": not status["installe"] and not offline_mode,
                     "raison": (
                         _t("Hors ligne : aucun téléchargement.")
-                        if hors
+                        if offline_mode
                         else _t(
                             "Télécharge l'installateur officiel, vérifie sa signature et l'installe pour toi (sans droits administrateur)."
                         )
                     )
-                    if not st["installe"]
-                    else deja,
+                    if not status["installe"]
+                    else already,
                 },
                 "desinstaller": {
-                    "possible": st["installe"] and unins is not None,
-                    "raison": _t("Désinstalle Ollama. ") + gardes
-                    if unins
+                    "possible": status["installe"] and uninstaller is not None,
+                    "raison": _t("Désinstalle Ollama. ") + kept
+                    if uninstaller
                     else (
-                        pas_installe
-                        if not st["installe"]
+                        not_installed
+                        if not status["installe"]
                         else _t("Désinstalleur introuvable : utilise « Applications installées » de Windows.")
                     ),
                 },
                 "reinstaller": {
-                    "possible": st["installe"] and unins is not None and not hors,
-                    "raison": _t("Désinstalle puis réinstalle la dernière version. ") + gardes
-                    if st["installe"]
-                    else pas_installe,
+                    "possible": status["installe"] and uninstaller is not None and not offline_mode,
+                    "raison": _t("Désinstalle puis réinstalle la dernière version. ") + kept
+                    if status["installe"]
+                    else not_installed,
                 },
-                "demarrer": demarrer,
-                "arreter": arreter,
+                "demarrer": start,
+                "arreter": stop,
             }
         if sys.platform == "darwin":
-            installer = _t("Télécharge Ollama sur https://ollama.com/download, puis ouvre-le.")
-            retirer = _t("Glisse l'application Ollama dans la corbeille.")
+            install_hint = _t("Télécharge Ollama sur https://ollama.com/download, puis ouvre-le.")
+            remove_hint = _t("Glisse l'application Ollama dans la corbeille.")
         else:
-            installer = _t(
+            install_hint = _t(
                 "Sous Linux, l'installation demande les droits administrateur : lance dans un terminal « {} »."
             ).format(ollama_client.COMMAND_LINUX)
-            retirer = _t(
+            remove_hint = _t(
                 "Sous Linux, la désinstallation demande les droits administrateur : suis la procédure de https://docs.ollama.com/linux#uninstall."
             )
         return {
             "mettre_a_jour": {
                 "possible": False,
                 "raison": _t("Relance la commande d'installation dans un terminal.")
-                if st["installe"]
-                else pas_installe,
+                if status["installe"]
+                else not_installed,
             },
-            "installer": {"possible": False, "raison": deja if st["installe"] else installer},
-            "desinstaller": {"possible": False, "raison": retirer if st["installe"] else pas_installe},
+            "installer": {"possible": False, "raison": already if status["installe"] else install_hint},
+            "desinstaller": {"possible": False, "raison": remove_hint if status["installe"] else not_installed},
             "reinstaller": {
                 "possible": False,
                 "raison": _t("Relance la commande d'installation dans un terminal.")
-                if st["installe"]
-                else pas_installe,
+                if status["installe"]
+                else not_installed,
             },
-            "demarrer": demarrer,
-            "arreter": arreter,
+            "demarrer": start,
+            "arreter": stop,
         }
 
     def faire(self, action, progression):
-        a = self.actions().get(action) or {}
-        if not a.get("possible"):
-            raise ValueError(a.get("raison") or _t("Action impossible avec ce moteur."))
+        info = self.actions().get(action) or {}
+        if not info.get("possible"):
+            raise ValueError(info.get("raison") or _t("Action impossible avec ce moteur."))
         if os.environ.get("LUTIN_DOCKER"):
             from .. import docker_engines
 
             try:
-                gpus = getattr(_moteurs.CONTEXT["profil"](), "gpus", None) or []
+                gpus = getattr(engines.CONTEXT["profil"](), "gpus", None) or []
                 docker_engines.do_ollama(
                     action,
                     progression,
@@ -331,8 +359,8 @@ class OllamaEngine(_moteurs.Engine):
                 CAPABILITIES.clear()
             return
         cache = Path(tempfile.gettempdir()) / "lutin-ollama"
-        dossier_modeles = (
-            self._retenir_dossier_modeles() if action in ("mettre_a_jour", "reinstaller", "installer") else ""
+        models_folder = (
+            self._remember_models_folder() if action in ("mettre_a_jour", "reinstaller", "installer") else ""
         )
         try:
             if action == "demarrer":
@@ -343,10 +371,9 @@ class OllamaEngine(_moteurs.Engine):
             elif action == "mettre_a_jour":
                 progression(_t("Arrêt d'Ollama…"), 0, 0)
                 _m.stop_ollama()
-                ollama_client.install_windows(
-                    cache, progression
-                )  # par-dessus l'existant : le même dossier, rien n'est désinstallé
-                self._rendre_dossier_modeles(dossier_modeles)
+                # On top of the existing install: the same folder, nothing is uninstalled.
+                ollama_client.install_windows(cache, progression)
+                self._restore_models_folder(models_folder)
                 _m.start_ollama()
             elif action in ("desinstaller", "reinstaller"):
                 progression(_t("Arrêt d'Ollama…"), 0, 0)
@@ -355,18 +382,18 @@ class OllamaEngine(_moteurs.Engine):
                 ollama_client.uninstall_windows()
                 if action == "reinstaller":
                     ollama_client.install_windows(cache, progression, dossier=self.dossier_installation())
-                    self._rendre_dossier_modeles(dossier_modeles)
+                    self._restore_models_folder(models_folder)
                     _m.start_ollama()
             elif action == "installer":
                 ollama_client.install_windows(cache, progression, dossier=self.dossier_installation())
-                self._rendre_dossier_modeles(dossier_modeles)
+                self._restore_models_folder(models_folder)
                 _m.start_ollama()
-        except ollama_client.OllamaError as e:
-            raise ValueError(str(e))
+        except ollama_client.OllamaError as error:
+            raise ValueError(str(error)) from error
         CAPABILITIES.clear()
 
     def telechargeable(self):
-        if _hl.is_active():
+        if offline.is_active():
             return {"possible": False, "raison": _t("Hors ligne : aucun téléchargement."), "genre": "bibliotheque"}
         return {
             "possible": True,
@@ -393,54 +420,56 @@ class OllamaEngine(_moteurs.Engine):
         return True
 
     def aptitudes(self):
-        # Ollama lit et écrit lui-même les appels d'outils, garde tout seul le début d'une requête, accepte un schéma JSON (« format »), n'a pas de place réservée par conversation ;
-        # un modèle trop gros pour la carte déborde sur le processeur au lieu d'échouer ; et Lutin sait le démarrer.
-        return _aptitudes.EngineCapabilities(
-            tools=_aptitudes.NATIVE,
-            grammar=_aptitudes.YES,
-            slots=_aptitudes.NO,
-            prompt_cache=_aptitudes.AUTOMATIC,
-            embeddings=_aptitudes.YES,
-            token_counts=_aptitudes.YES,
+        # Ollama reads and writes tool calls itself, keeps the start of a request by itself, accepts a JSON schema
+        # ("format"), has no room reserved per conversation; a model too big for the card spills onto the processor
+        # instead of failing; and Lutin knows how to start it.
+        # Ollama >= 0.30 launches llama-server, whose `--fit` places the experts; before that, it splits by layers.
+        return engine_capabilities.EngineCapabilities(
+            tools=engine_capabilities.NATIVE,
+            grammar=engine_capabilities.YES,
+            slots=engine_capabilities.NO,
+            prompt_cache=engine_capabilities.AUTOMATIC,
+            embeddings=engine_capabilities.YES,
+            token_counts=engine_capabilities.YES,
             starts_on_demand=True,
             spills_to_cpu=True,
             experts_in_ram=True,
-        )  # Ollama ≥ 0.30 lance llama-server, dont `--fit` place les experts ; avant, il répartit par couches
+        )
 
     def demarrer_sur_demande(self):
         return _m.start_ollama()
 
     def grille(self):
-        natif = ("natif", "")
+        native = ("natif", "")
         return {
-            "discuter": natif,
-            "flux": natif,
-            "arret": natif,
-            "outils": natif,
-            "reflexion": natif,
-            "vision": natif,
-            "embeddings": natif,
+            "discuter": native,
+            "flux": native,
+            "arret": native,
+            "outils": native,
+            "reflexion": native,
+            "vision": native,
+            "embeddings": native,
             "plusieurs_modeles": (
                 "natif",
                 _t("Ollama garde plusieurs modèles en mémoire et décharge les plus anciens."),
             ),
-            "telechargement": natif,
-            "installation": natif,
+            "telechargement": native,
+            "installation": native,
         }
 
     def vecteurs(self, modele, textes, delai=60):
-        corps = json.dumps({"model": modele, "input": [str(t) for t in textes]}).encode("utf-8")
-        req = urllib.request.Request(_m.OLLAMA + "/api/embed", data=corps, headers={"Content-Type": "application/json"})
+        body = json.dumps({"model": modele, "input": [str(t) for t in textes]}).encode("utf-8")
+        req = urllib.request.Request(_m.OLLAMA + "/api/embed", data=body, headers={"Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=delai) as r:
-            donnees = json.loads(r.read().decode("utf-8"))
-        liste = donnees.get("embeddings")
+            data = json.loads(r.read().decode("utf-8"))
+        vectors = data.get("embeddings")
         if (
-            not isinstance(liste, list)
-            or len(liste) != len(textes)
-            or not all(isinstance(v, list) and v for v in liste)
+            not isinstance(vectors, list)
+            or len(vectors) != len(textes)
+            or not all(isinstance(v, list) and v for v in vectors)
         ):
             raise ValueError(_t("Réponse d'embeddings inattendue."))
-        return liste
+        return vectors
 
     def chat(self, corps, delai=60):
         return agent.ollama_json("/api/chat", corps, delai)
@@ -451,13 +480,12 @@ class OllamaEngine(_moteurs.Engine):
             data=json.dumps(with_keep_alive(corps)).encode("utf-8"),
             headers={"Content-Type": "application/json"},
         )
-        return _OllamaStream(
-            urllib.request.urlopen(req, timeout=delai)
-        )  # l'erreur de connexion ou HTTP est levée ici, chez l'appelant
+        # The connection or HTTP error is raised here, in the caller.
+        return _OllamaStream(urllib.request.urlopen(req, timeout=delai))
 
 
 def ollama_state():
-    """Ollama lui-même : ses modèles installés et s'il répond (voir etat_moteur pour le moteur choisi)."""
+    """Ollama itself: its installed models and whether it answers (see engine_state for the chosen engine)."""
     try:
         tags = agent.ollama_json("/api/tags", None, 3)
         return {
@@ -470,19 +498,22 @@ def ollama_state():
 
 
 def ollama_path():
+    """Path of the Ollama program, or "" when it is not installed."""
     if os.environ.get("LUTIN_DOCKER"):
         from .. import docker_engines
 
-        return docker_engines.path_ollama()  # celui que Lutin a installé dans le dossier des moteurs (volume)
+        # The one Lutin installed in the engines folder (volume).
+        return docker_engines.path_ollama()
     exe = shutil.which("ollama")
     if exe:
         return exe
-    if (
-        os.environ.get("LUTIN_TESTS") == "1"
-    ):  # tests never look at the real machine's standard install folders (tests/context.py also removes Ollama from the PATH)
+    # Tests never look at the real machine's standard install folders (tests/context.py also removes Ollama from the
+    # PATH).
+    if os.environ.get("LUTIN_TESTS") == "1":
         return ""
-    for base in (os.environ.get("LOCALAPPDATA", ""), os.environ.get("ProgramFiles", "")):
-        c = Path(base) / "Programs" / "Ollama" / "ollama.exe" if base else None
-        if c and c.is_file():
-            return str(c)
+    # "ProgramFiles" keeps Windows' own spelling of the variable.
+    for base in (os.environ.get("LOCALAPPDATA", ""), os.environ.get("ProgramFiles", "")):  # noqa: SIM112
+        candidate = Path(base) / "Programs" / "Ollama" / "ollama.exe" if base else None
+        if candidate and candidate.is_file():
+            return str(candidate)
     return ""

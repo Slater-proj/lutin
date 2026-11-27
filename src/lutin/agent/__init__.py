@@ -1,10 +1,10 @@
-"""Talking to the model: the engines (Ollama and the others), requests to the model, the agent loop (tool rounds), the progress
-sheet and conversation summaries, titles. The state stays in core (`_m.NAME`).
+"""Talking to the model: the engines (Ollama and the others), requests to the model, the agent loop (tool rounds), the
+progress sheet and conversation summaries, titles. The state stays in core (`_m.NAME`).
 
-The package re-exports every public name of its submodules, and the private ones that other modules and tests use, so `lutin.agent.X`
-keeps working. Names that tests replace on `lutin.agent` (`current_engine`, `engine_state`, `local_engine`, `routing_context`,
-`active_sheet`, `_sheet_size`, `agent_loop`, `ollama_json`, `delete_model`) are read through the package at call time by the
-submodules, so such a replacement still reaches every caller.
+The package re-exports every public name of its submodules, and the private ones that other modules and tests use, so
+`lutin.agent.X` keeps working. Names that tests replace on `lutin.agent` (`current_engine`, `engine_state`,
+`local_engine`, `routing_context`, `active_sheet`, `_sheet_size`, `agent_loop`, `ollama_json`, `delete_model`) are read
+through the package at call time by the submodules, so such a replacement still reaches every caller.
 
 Submodules:
 - `prompts`: reminders, chat templates without tools, system instructions;

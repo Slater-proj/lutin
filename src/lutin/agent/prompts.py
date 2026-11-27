@@ -1,12 +1,12 @@
-"""Texts and templates sent to the model: the reminders added after a failed answer, the chat templates that refuse tools
-(and the text form of the tools for them), and the system instructions of a conversation."""
+"""Texts and templates sent to the model: the reminders added after a failed answer, the chat templates that refuse
+tools (and the text form of the tools for them), and the system instructions of a conversation."""
 
-from .. import mission as _mission
-from .. import images as _images
-from .. import modes as _modes
-from .. import tool_table as _tool_table
-from .. import prompt_layout as _disposition
-from .. import claude_project as _pc
+from .. import mission
+from .. import images
+from .. import modes
+from .. import tool_table
+from .. import prompt_layout
+from .. import claude_project
 from ..i18n import t as _t
 from datetime import datetime
 import json
@@ -20,12 +20,15 @@ REPETITION_REMINDER = "Ta réflexion tournait en rond (les mêmes phrases revena
 CALL_REMINDER = "Ton dernier appel d'outil était mal formé et a été rejeté. Recommence en appelant l'outil avec des arguments simples ; pour un long contenu, fais plusieurs petits appels."
 
 
-# Le gabarit de conversation du modèle (jinja, dans le modèle lui-même) refuse les outils ou le rôle « tool » : Ollama répond 400 « Unable to generate parser for this template »
-# (certains Mistral : « Only user, system and assistant roles are supported », ou « roles must alternate »). Ce n'est ni un plantage ni un appel mal écrit : ce modèle ne peut pas servir avec des outils.
+# The model's chat template (jinja, inside the model itself) refuses the tools or the "tool" role: Ollama answers 400
+# "Unable to generate parser for this template" (some Mistral: "Only user, system and assistant roles are
+# supported", or "roles must alternate"). It is neither a crash nor a badly written call: this model cannot be used
+# with tools.
 RE_TEMPLATE = re.compile(
     r"Unable to generate parser|raise_exception|roles? (are|must)|chat template|jinja|template", re.I
 )
-TEMPLATE_WITHOUT_TOOLS = set()  # modèles dont le gabarit refuse les outils (gardé aussi dans gabarits.json, pour ne pas refaire l'essai à chaque démarrage)
+# Models whose template refuses the tools (also kept in gabarits.json, so the test is not redone at every start).
+TEMPLATE_WITHOUT_TOOLS = set()
 
 
 def _templates_file():
@@ -33,12 +36,14 @@ def _templates_file():
 
 
 def known_templates():
+    """The models whose template refuses tools (read from gabarits.json and kept in memory)."""
     TEMPLATE_WITHOUT_TOOLS.update(str(x) for x in (_m.read_json(_templates_file(), []) or []) if isinstance(x, str))
     return TEMPLATE_WITHOUT_TOOLS
 
 
-def record_template(modele):
-    TEMPLATE_WITHOUT_TOOLS.add(modele)
+def record_template(model):
+    """Remember that the model's template refuses tools, in memory and in gabarits.json."""
+    TEMPLATE_WITHOUT_TOOLS.add(model)
     try:
         _m.write_atomic(_templates_file(), json.dumps(sorted(TEMPLATE_WITHOUT_TOOLS)))
     except OSError:
@@ -53,80 +58,94 @@ TEXT_TOOLS_FORMAT = (
 )
 
 
-def text_tools_block(outils):
-    """Les outils décrits dans la consigne d'un modèle dont /api/show n'annonce pas les outils (proposition 8 de CONTEXT_RESEARCH.md, « UnTooled ») : une
-    ligne par outil (nom, arguments, première phrase) et la forme d'un appel, lu ensuite par `extract_text_calls`. Mesuré au banc le 22/11/2026
-    (tools/measure_tool_prompt.py, gemma3:4b sur 4 096 jetons) : les appels possibles passent tous (0 avant, aucun outil envoyé), et la ligne prend
-    387 jetons de prompt contre 955 pour les schémas entiers, à réussite égale. La balise ne sert qu'à ces modèles : sur un modèle dont le gabarit
-    lit lui-même les appels (Qwen par Ollama), écrire <tool_call> sans `tools` dans la requête coupe la réponse (« EOF »)."""
-    lignes = []
-    for t in outils:
+def text_tools_block(tools):
+    """The tools described in the instruction of a model whose /api/show does not announce tools.
+
+    (Proposal 8 of CONTEXT_RESEARCH.md, "UnTooled".) One line per tool (name, arguments, first sentence) and the form
+    of a call, read afterwards by `extract_text_calls`. Measured on the bench (tools/measure_tool_prompt.py, gemma3:4b
+    on 4,096 tokens): every possible call passes (0 before, no tool sent), and the line takes 387 prompt tokens
+    against 955 for the whole schemas, with equal success. The tag is only for these models: on a model whose
+    template reads the calls itself (Qwen through Ollama), writing <tool_call> without `tools` in the request cuts
+    the answer short ("EOF").
+    """
+    lines = []
+    for t in tools:
         f = t.get("function") or {}
-        parametres = f.get("parameters") or {}
-        requis = set(parametres.get("required") or [])
-        arguments = ", ".join(nom + ("" if nom in requis else "?") for nom in (parametres.get("properties") or {}))
-        premiere = (f.get("description") or "").split(". ")[0].split("\n")[0][:110]
-        lignes.append("- {}({}) : {}".format(f.get("name", ""), arguments, premiere))
-    return "Tu as ces outils :\n" + "\n".join(lignes) + "\n\n" + TEXT_TOOLS_FORMAT
+        parameters = f.get("parameters") or {}
+        required = set(parameters.get("required") or [])
+        arguments = ", ".join(name + ("" if name in required else "?") for name in (parameters.get("properties") or {}))
+        first = (f.get("description") or "").split(". ")[0].split("\n")[0][:110]
+        lines.append("- {}({}) : {}".format(f.get("name", ""), arguments, first))
+    return "Tu as ces outils :\n" + "\n".join(lines) + "\n\n" + TEXT_TOOLS_FORMAT
 
 
-def flatten_without_tools(corps):
-    """Le même échange sans outils ni rôle « tool » : un résultat d'outil devient un message de l'utilisateur, un appel d'outil une phrase, et deux messages de même rôle à la suite sont fusionnés
-    (les gabarits les plus stricts exigent l'alternance utilisateur / assistant). Ce que le modèle a lu reste donc sous ses yeux, en texte.
-    Les images d'un message (et la marque de la demande en cours) le suivent : avant, un modèle sans outils qui voit ne les recevait jamais."""
-    sortie = []
-    for m in corps.get("messages", []):
-        role, texte = m.get("role"), str(m.get("content") or "")
+def flatten_without_tools(body):
+    """The same exchange without tools or "tool" role.
+
+    A tool result becomes a user message, a tool call a sentence, and two messages of the same role in a row are
+    merged (the strictest templates require user / assistant alternation). What the model read thus stays in front of
+    it, as text. The images of a message (and the mark of the current request) follow it: before, a model without
+    tools that sees never received them.
+    """
+    output = []
+    for m in body.get("messages", []):
+        role, text = m.get("role"), str(m.get("content") or "")
         if role == "tool":
-            role, texte = "user", "[" + _t("Résultat de l'outil") + " " + str(m.get("tool_name") or "") + "]\n" + texte
+            role, text = "user", "[" + _t("Résultat de l'outil") + " " + str(m.get("tool_name") or "") + "]\n" + text
         elif role == "assistant" and m.get("tool_calls"):
-            appels = ", ".join(str((c.get("function") or {}).get("name") or "") for c in m["tool_calls"])
-            texte = (texte + "\n" if texte else "") + "[" + _t("Appel de l'outil") + " " + appels + "]"
+            calls = ", ".join(str((c.get("function") or {}).get("name") or "") for c in m["tool_calls"])
+            text = (text + "\n" if text else "") + "[" + _t("Appel de l'outil") + " " + calls + "]"
         elif role not in ("system", "user", "assistant"):
             role = "user"
-        garde = {k: m[k] for k in ("images", _images.CURRENT) if m.get(k)}
-        if sortie and sortie[-1]["role"] == role and role != "system":
-            sortie[-1]["content"] += "\n\n" + texte
-            if garde.get("images"):
-                sortie[-1]["images"] = list(sortie[-1].get("images") or []) + list(garde["images"])
-            if garde.get(_images.CURRENT):
-                sortie[-1][_images.CURRENT] = True
+        kept = {k: m[k] for k in ("images", images.CURRENT) if m.get(k)}
+        if output and output[-1]["role"] == role and role != "system":
+            output[-1]["content"] += "\n\n" + text
+            if kept.get("images"):
+                output[-1]["images"] = list(output[-1].get("images") or []) + list(kept["images"])
+            if kept.get(images.CURRENT):
+                output[-1][images.CURRENT] = True
         else:
-            sortie.append(dict({"role": role, "content": texte}, **garde))
-    return {k: v for k, v in dict(corps, messages=sortie).items() if k != "tools"}
+            output.append(dict({"role": role, "content": text}, **kept))
+    return {k: v for k, v in dict(body, messages=output).items() if k != "tools"}
 
 
-CONTEXT_SHARE = 0.05  # part de la fenêtre que CONTEXTE.md peut prendre (décision du mainteneur, 2026-11-19 : le borner selon la fenêtre)
-MIN_CONTEXT = 600  # caractères relus au moins, même sur une toute petite fenêtre
+# Share of the window CONTEXTE.md may take (the maintainer's decision: bound it by the window).
+CONTEXT_SHARE = 0.05
+# Characters re-read at least, even on a very small window.
+MIN_CONTEXT = 600
 
 
 def context_limit(num_ctx):
-    """Les caractères de CONTEXTE.md relus à chaque requête : 5 % de la fenêtre, jamais moins de CONTEXTE_MIN ni plus de LIMITE_CONTEXTE. Sur 4 096
-    jetons, le texte livré (763 jetons) prenait 19 % de la fenêtre ; il est entier dès 16 384 jetons. Le fichier n'est pas modifié : seul ce que le
-    modèle en relit change, et la coupure est dite (COUPURES)."""
+    """The characters of CONTEXTE.md re-read with every request: 5% of the window, never less than MIN_CONTEXT nor
+    more than CONTEXT_LIMIT.
+
+    On 4,096 tokens, the shipped text (763 tokens) took 19% of the window; it is whole from 16,384 tokens. The file is
+    not modified: only what the model re-reads changes, and the cut is announced (CUTS_TOLD).
+    """
     if not num_ctx:
         return _m.CONTEXT_LIMIT
-    return max(MIN_CONTEXT, min(_m.CONTEXT_LIMIT, int(num_ctx * CONTEXT_SHARE * _disposition.CHARS_PER_TOKEN)))
+    return max(MIN_CONTEXT, min(_m.CONTEXT_LIMIT, int(num_ctx * CONTEXT_SHARE * prompt_layout.CHARS_PER_TOKEN)))
 
 
 def system_instructions(r):
-    contexte, memoire = _m.read_memory("CONTEXTE.md"), _m.read_memory("MEMOIRE.md")
-    mode = _modes.instruction(r["mode"])
+    """The system message: persona, mode, project context, durable notes, skills and the engine line."""
+    context, notes = _m.read_memory("CONTEXTE.md"), _m.read_memory("MEMOIRE.md")
+    mode = modes.instruction(r["mode"])
     skills = _m.list_skills()
-    bloc_skills = ""
+    skills_block = ""
     if skills:
-        lignes = "\n".join(
+        lines = "\n".join(
             "- skills/{} : {}{}".format(
-                nom, titre, (_t(" — à lire quand ") + d) if (d := _m.skill_description(nom)) else ""
+                name, title, (_t(" — à lire quand ") + d) if (d := _m.skill_description(name)) else ""
             )
-            for nom, titre in skills
+            for name, title in skills
         )
-        bloc_skills = (
+        skills_block = (
             _t(
                 "\n\n# SKILLS (fiches du projet, à lire avec l'outil « lire » quand le sujet t'est demandé)\n"
                 "Ces fiches décrivent le projet de l'utilisateur (univers, règles, outil). Lis-les au moment où tu en as besoin, pas avant.\n"
             )
-            + lignes
+            + lines
             + "\n"
         )
     return (
@@ -136,11 +155,11 @@ def system_instructions(r):
         )
         + mode
         + _t("\n\n# CONTEXTE DU PROJET (memoire/CONTEXTE.md)\n")
-        + _m.bound_context(contexte, context_limit(r.get("num_ctx") or 0))
+        + _m.bound_context(context, context_limit(r.get("num_ctx") or 0))
         + _t("\n\n# NOTES DURABLES (memoire/MEMOIRE.md)\n")
-        + (_m.memory_text(memoire) or _t("(aucune pour l'instant)"))
-        + bloc_skills
-        + (_mission.instruction_system() if r.get("_mission") else "")
+        + (_m.memory_text(notes) or _t("(aucune pour l'instant)"))
+        + skills_block
+        + (mission.instruction_system() if r.get("_mission") else "")
         + (
             ""
             if r.get("mode") in ("discussion", "recherche")
@@ -162,7 +181,7 @@ def system_instructions(r):
             if r.get("rappel_ici")
             else ""
         )
-        + _pc.prompt_block(_m.ROOT)
+        + claude_project.prompt_block(_m.ROOT)
         + plan_block(r)
         + _t("\n\nDate : ")
         + datetime.now().strftime("%Y-%m-%d")
@@ -173,26 +192,31 @@ def system_instructions(r):
 
 
 def engine_line(r):
-    """Le moteur et le modèle qui répondent, dits au modèle : sans cela, interrogé, il le déduisait de ce qu'il voyait (le code de Lutin, une liste de
-    processus où TabbyAPI s'appelle python.exe) et affirmait tourner sur Ollama alors qu'ExLlamaV3 répondait (mainteneur, 2026-11-21)."""
+    """The engine and model that answer, told to the model.
+
+    Without it, when asked, the model deduced it from what it saw (Lutin's code, a process list where TabbyAPI is
+    called python.exe) and claimed to run on Ollama while ExLlamaV3 was answering.
+    """
     try:
-        nom = agent.local_engine(r).nom
-    except Exception:  # noqa: BLE001  (une phrase de plus ne doit jamais empêcher de répondre)
+        name = agent.local_engine(r).nom
+    except Exception:  # noqa: BLE001  (one more sentence must never prevent answering)
         return ""
-    ailleurs = _t(", par une autre machine appairée") if r.get("machine") else ""
+    elsewhere = _t(", par une autre machine appairée") if r.get("machine") else ""
     return _t(
         "\nTu tournes sur le moteur {}{}, modèle {}. Si on te le demande, c'est la réponse : ne le déduis pas du code ni des processus de la machine."
-    ).format(_t(nom), ailleurs, r.get("modele") or "?")
+    ).format(_t(name), elsewhere, r.get("modele") or "?")
 
 
 def plan_block(r):
-    """Le plan du projet dans le prompt (un quart de la fenêtre au plus, 6 500 caractères au plus) : le modèle sait où chercher sans dix recherches."""
-    sans_lister = "lister" in _tool_table.spare_tools(
-        r.get("num_ctx")
-    )  # fenêtre minuscule : « lister » n'est pas envoyé (ADR 0018)
+    """The project plan in the prompt (a quarter of the window at most, 6,500 characters at most).
+
+    The model knows where to look without ten searches.
+    """
+    # Tiny window: "lister" is not sent (ADR 0018).
+    without_listing = "lister" in tool_table.spare_tools(r.get("num_ctx"))
     plan = _m.plan_text(
         min(_m.PLAN_MAX, int(r["num_ctx"] * 0.25)),
-        "  ... (suite : « executer » avec dir ou ls)" if sans_lister else None,
+        "  ... (suite : « executer » avec dir ou ls)" if without_listing else None,
     )
     if not plan:
         return ""
