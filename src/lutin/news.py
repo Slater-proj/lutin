@@ -1,8 +1,11 @@
-"""Les actualités avec un petit modèle : Lutin enchaîne lui-même les étapes.
+"""News with a small model: Lutin chains the steps itself.
 
-« Les news du jour » demande de chercher, de lire quelques pages puis de résumer. Un petit modèle (7 milliards de paramètres ou moins) se perd dans cet enchaînement : il répond à côté, recopie
-des liens ou n'appelle aucun outil. Ici, quand la demande est une demande d'actualités et que le modèle est petit, Lutin fait la recherche et la lecture des pages (les outils web habituels,
-résultat jamais affiché brut), puis ne laisse au modèle que le travail qu'il sait faire : résumer ce qu'on lui met sous les yeux, sans outil. Un modèle plus grand garde la main."""
+"Les news du jour" asks to search, to read a few pages, then to summarise. A small model (7 billion parameters or fewer)
+gets lost in this chain: it answers beside the point, copies links, or calls no tool at all. Here, when the request is a
+request for news and the model is small, Lutin does the search and the reading of the pages (the usual web tools, whose
+result is never shown raw), then leaves the model only the work it can do: summarising what is put under its eyes,
+without tools. A larger model keeps control.
+"""
 
 import re
 from datetime import date
@@ -10,7 +13,7 @@ from datetime import date
 from . import core as _m
 from .i18n import t as _t
 
-SMALL_B = 10  # au plus 10 milliards de paramètres : le modèle est « petit » pour cette tâche
+SMALL_B = 10  # at most 10 billion parameters: the model counts as "small" for this task
 REQUEST = re.compile(
     r"\b(actualit[ée]s?|news|nouvelles?\s+du\s+jour|derni[eè]res?\s+nouvelles?|quoi\s+de\s+neuf|infos?\s+du\s+jour|à\s+la\s+une|headlines|what'?s\s+new\s+today)\b",
     re.I,
@@ -21,10 +24,14 @@ CLEANUP = re.compile(
 )
 
 
-def asks_for_news(texte):
-    """Le message demande-t-il des nouvelles récentes (et pas, par exemple, de corriger une phrase qui contient le mot « news ») ? Message court, d'une ou deux phrases."""
-    texte = str(texte or "").strip()
-    return bool(texte) and len(texte) <= 300 and bool(REQUEST.search(texte))
+def asks_for_news(text):
+    """True when the message asks for recent news, and not, for example, to correct a sentence that contains the word
+    "news".
+
+    It must be short: one or two sentences.
+    """
+    text = str(text or "").strip()
+    return bool(text) and len(text) <= 300 and bool(REQUEST.search(text))
 
 
 URL = re.compile(r"https?://[^\s<>\"')\]]+", re.I)
@@ -32,9 +39,9 @@ EXPLICIT = re.compile(
     r"\b(cherch\w*|recherch\w*|sur\s+(?:internet|le\s+(?:web|net))|en\s+ligne|google|search(?:\s+for)?|look\s*up)\b",
     re.I,
 )
-LINK = re.compile(
-    r"\b(liens?|links?)\b", re.I
-)  # « donne-moi le lien de la page html » peut être un fichier de TON dossier : un lien ne suffit pas à partir sur internet
+# « donne-moi le lien de la page html » can be a file of YOUR folder: a link alone is not enough to go and search the
+# internet
+LINK = re.compile(r"\b(liens?|links?)\b", re.I)
 WEB_TOPIC = re.compile(
     r"\b(site|sites|article|articles|vid[ée]o|youtube|wikip[ée]dia|actualit\w*|tuto\w*|documentation|officiel\w*|internet|web|blog|forum|github|reddit)\b",
     re.I,
@@ -76,66 +83,78 @@ EMPTY_TOPIC = frozenset(
 )
 
 
-SEARCH_NAME = re.compile(
-    r"\b(?:de|des|la|une|ta|tes|ma|mes|cette|ces|ton|mon|en|ou|et)\s+recherches?\b", re.I
-)  # « tes résultats de recherche » : un nom, pas un ordre
-COMPLAINT = re.compile(
-    r"\btu\s+(?:ne|n')|\b(?:m')?as\s+pas\b|\bm[êe]me\s+r[ée]ponse\b|\bd[ée]j[àa]\b", re.I
-)  # « tu ne m'as pas donné… », « c'est la même réponse » : un reproche, pas une demande
+# « tes résultats de recherche » : a noun, not an order
+SEARCH_NAME = re.compile(r"\b(?:de|des|la|une|ta|tes|ma|mes|cette|ces|ton|mon|en|ou|et)\s+recherches?\b", re.I)
+# « tu ne m'as pas donné… », « c'est la même réponse »: a complaint, not a request
+COMPLAINT = re.compile(r"\btu\s+(?:ne|n')|\b(?:m')?as\s+pas\b|\bm[êe]me\s+r[ée]ponse\b|\bd[ée]j[àa]\b", re.I)
+# « fais une recherche sur… »: here it really is an order
 SEARCH_ORDER = re.compile(
     r"\b(?:fai[ts]|fais|faire|lance[rz]?|effectue[rz]?|fait)\s+(?:moi\s+)?(?:une\s+)?recherches?\b", re.I
-)  # « fais une recherche sur… » : là, c'est bien un ordre
+)
 PROPER_NAME = re.compile(r"[A-ZÀ-ÖØ-Þ][\wà-öø-ÿ'’-]+(?:\s+[A-ZÀ-ÖØ-Þ][\wà-öø-ÿ'’-]+)*")
 
 
-def proper_names(texte):
-    """Les noms propres de la demande (« Fiona Warr »), hors début de phrase : ils servent à entourer la recherche de guillemets et à vérifier que les résultats parlent bien de la personne."""
-    texte = URL.sub(" ", str(texte or ""))
-    sortie = []
-    for m in PROPER_NAME.finditer(texte):
-        debut = texte[: m.start()].rstrip()
-        if not debut or debut[-1] in ".!?:":
+def proper_names(text):
+    """Return the proper names of the request ("Fiona Warr"), outside the start of a sentence.
+
+    They are used to put quotes around the search and to check that the results speak of that person.
+    """
+    text = URL.sub(" ", str(text or ""))
+    out = []
+    for m in PROPER_NAME.finditer(text):
+        before = text[: m.start()].rstrip()
+        if not before or before[-1] in ".!?:":
             continue
-        nom = m.group(0).strip(" '’-")
-        if len(nom) > 2 and nom not in sortie:
-            sortie.append(nom)
-    return sortie[:2]
+        name = m.group(0).strip(" '’-")
+        if len(name) > 2 and name not in out:
+            out.append(name)
+    return out[:2]
 
 
-def guided_mode(texte, modele):
-    """Comment Lutin aide ce message : « lecture » (une adresse collée : il lit la page), « actualites », « recherche » (le message demande de chercher), ou '' (le modèle décide seul).
-    Une demande claire de chercher est guidée pour tous les modèles (la recherche est demandée de toute façon) ; une question qui suppose le web sans le dire (« qui est… », « le dernier… »)
-    seulement pour un petit modèle, qui n'appelle pas l'outil de lui-même."""
-    texte = str(texte or "").strip()
-    if not texte or len(texte) > 400 or "```" in texte:
+def guided_mode(text, model):
+    """Say how Lutin helps this message: "lecture", "actualites", "recherche", or '' (the model decides alone).
+
+    "lecture": a pasted address, Lutin reads the page. "actualites": the message asks for news. "recherche": the message
+    asks to search. A clear request to search is guided for every model; a question that assumes the web without saying
+    so ("qui est...", "le dernier...") only for a small model, which does not call the tool by itself.
+    """
+    text = str(text or "").strip()
+    if not text or len(text) > 400 or "```" in text:
         return ""
-    if URL.search(texte) and len(URL.sub("", texte).split()) <= 25:
+    if URL.search(text) and len(URL.sub("", text).split()) <= 25:
         return "lecture"
-    if REQUEST.search(texte):
-        return "actualites" if small_model(modele) else ""
-    if (
-        NOT_THE_WEB.search(texte) or COMPLAINT.search(texte) or not _words(texte)
-    ):  # code, fichiers... ; un reproche ; ou rien à chercher (« Cherche » tout seul)
+    if REQUEST.search(text):
+        return "actualites" if small_model(model) else ""
+    # code, files...; a complaint; or nothing to search ("Cherche" alone)
+    if NOT_THE_WEB.search(text) or COMPLAINT.search(text) or not _words(text):
         return ""
-    sans_nom = SEARCH_NAME.sub(" ", texte)
-    if EXPLICIT.search(sans_nom) or SEARCH_ORDER.search(texte) or (LINK.search(sans_nom) and WEB_TOPIC.search(texte)):
+    without_name = SEARCH_NAME.sub(" ", text)
+    if (
+        EXPLICIT.search(without_name)
+        or SEARCH_ORDER.search(text)
+        or (LINK.search(without_name) and WEB_TOPIC.search(text))
+    ):
         return "recherche"
-    return "recherche" if IMPLICIT.search(texte) and small_model(modele) else ""
+    return "recherche" if IMPLICIT.search(text) and small_model(model) else ""
 
 
-def model_billions(nom):
-    """Taille d'un modèle en milliards de paramètres d'après le catalogue ou son nom (« qwen3:8b ») ; 0 si on ne sait pas."""
-    nom = str(nom or "")
+def model_billions(name):
+    """Return the size of a model in billions of parameters, from the catalogue or from its name ("qwen3:8b"); 0 when
+    unknown."""
+    name = str(name or "")
     for m in _m._CATALOGUE.get("modeles") or []:
-        if m.get("id") == nom and m.get("params_b"):
+        if m.get("id") == name and m.get("params_b"):
             return float(m["params_b"])
-    trouve = re.search(r"(?<![\w.])(\d+(?:\.\d+)?)b\b", nom.lower())
-    return float(trouve.group(1)) if trouve else 0
+    found = re.search(r"(?<![\w.])(\d+(?:\.\d+)?)b\b", name.lower())
+    return float(found.group(1)) if found else 0
 
 
-def small_model(nom):
-    """Petit, ou de taille inconnue : dans le doute on guide (guider un grand modèle ne coûte presque rien, ne pas guider un petit le fait échouer)."""
-    b = model_billions(nom)
+def small_model(name):
+    """True for a small model, or one of unknown size.
+
+    When in doubt, guide it: guiding a large model costs almost nothing, while not guiding a small one makes it fail.
+    """
+    b = model_billions(name)
     return b == 0 or b <= SMALL_B
 
 
@@ -257,92 +276,104 @@ STOP_WORDS = frozenset(
 )
 
 
-def _words(texte):
-    brut = CLEANUP.sub("", " ".join(URL.sub(" ", str(texte or "")).split()))
-    brut = re.sub(
-        r"\b\w+-(?:moi|toi|nous|vous|lui|leur|le|la|les|y|en)\b", " ", brut, flags=re.I
-    )  # « donne-moi », « dis-le » : des formules, pas le sujet
-    brut = re.sub(r"\b(?:l|d|j|m|t|s|n|c|qu)['’]", " ", brut, flags=re.I)  # « l'histoire » -> « histoire »
+def _words(text):
+    """Return the meaningful words of a request: no link, no politeness formula, no stop word, no empty topic word."""
+    raw = CLEANUP.sub("", " ".join(URL.sub(" ", str(text or "")).split()))
+    # "donne-moi", "dis-le": formulas, not the topic
+    raw = re.sub(r"\b\w+-(?:moi|toi|nous|vous|lui|leur|le|la|les|y|en)\b", " ", raw, flags=re.I)
+    # "l'histoire" -> "histoire"
+    raw = re.sub(r"\b(?:l|d|j|m|t|s|n|c|qu)['’]", " ", raw, flags=re.I)
     return [
-        m for m in re.findall(r"[\w'’-]+", brut.lower()) if m not in STOP_WORDS and m not in EMPTY_TOPIC and len(m) > 1
+        m for m in re.findall(r"[\w'’-]+", raw.lower()) if m not in STOP_WORDS and m not in EMPTY_TOPIC and len(m) > 1
     ]
 
 
-def query(texte, aujourdhui=None, reformuler=None, datee=True):
-    """La requête de recherche. Si `reformuler` est donné (un appel court au modèle : il corrige les fautes et ne garde que le sujet), on l'essaie d'abord ; sinon, ou s'il échoue, la demande est nettoyée
-    (formules de politesse, mots vides, ponctuation). Le mois et l'année attirent des résultats récents (une date jj/mm/aaaa, elle, fait chuter la pertinence d'un moteur de recherche)."""
-    aujourdhui = aujourdhui or date.today()
-    sujet = ""
-    if (
-        not datee and len(_words(texte)) <= 8
-    ):  # une demande courte se nettoie sans appeler le modèle (plus rapide, aucun autre modèle à charger)
+def query(text, today=None, reformuler=None, datee=True):
+    """Return the search query.
+
+    If `reformuler` is given (a short call to the model, which fixes the spelling and keeps only the topic), it is tried
+    first. Otherwise, or when it fails, the request is cleaned (politeness formulas, stop words, punctuation). The month
+    and the year attract recent results; a date in dd/mm/yyyy form would instead lower the relevance of a search engine.
+    """
+    today = today or date.today()
+    topic = ""
+    # a short request is cleaned without calling the model: faster, and no other model to load
+    if not datee and len(_words(text)) <= 8:
         reformuler = None
     if reformuler is not None:
         try:
-            propose = str(reformuler(texte) or "").strip().splitlines()
-            sujet = " ".join(re.sub(r"[^\w' -]", " ", propose[0] if propose else "").split())[:120]
+            proposal = str(reformuler(text) or "").strip().splitlines()
+            topic = " ".join(re.sub(r"[^\w' -]", " ", proposal[0] if proposal else "").split())[:120]
         except (OSError, ValueError, IndexError):
-            sujet = ""
-    if not sujet or len(sujet.split()) > 14:
-        sujet = " ".join(_words(texte)[:12])
+            topic = ""
+    if not topic or len(topic.split()) > 14:
+        topic = " ".join(_words(text)[:12])
     if not datee:
-        return (sujet or " ".join(str(texte or "").split()))[:200]
-    return "{} {} {}".format(sujet or "actualités", MONTHS[aujourdhui.month - 1], aujourdhui.year)[:200]
+        return (topic or " ".join(str(text or "").split()))[:200]
+    return "{} {} {}".format(topic or "actualités", MONTHS[today.month - 1], today.year)[:200]
 
 
-def instruction(aujourdhui=None):
-    aujourdhui = aujourdhui or date.today()
+def instruction(today=None):
+    """The instruction given to the model after a news search: summarise the news found, in 5 to 8 sourced points."""
+    today = today or date.today()
     return _t(
         "Nous sommes le {}. Les résultats de recherche et les pages lues sont au-dessus. Fais maintenant une synthèse courte de l'actualité qu'ils contiennent : 5 à 8 points, une phrase par point, "
         "en citant le média ou le site de chaque information. N'invente rien : si les sources ne couvrent pas la question, dis-le simplement. Réponds dans la langue de la demande."
-    ).format(aujourdhui.strftime("%d/%m/%Y"))
+    ).format(today.strftime("%d/%m/%Y"))
 
 
-def search_instruction(aujourdhui=None):
-    aujourdhui = aujourdhui or date.today()
+def search_instruction(today=None):
+    """The instruction given to the model after a search (not a news request): answer from the sources, by number."""
+    today = today or date.today()
     return _t(
         "Nous sommes le {}. Les résultats de recherche et le début des pages lues sont au-dessus. Réponds à la demande d'après ces sources : cite-les par leur numéro [1], [2]… N'invente rien : "
         "si elles ne contiennent pas la réponse, dis-le et propose une autre recherche. Les adresses des sources sont déjà affichées à l'utilisateur ; ne les recopie que s'il demande les liens. Réponds dans la langue de la demande."
-    ).format(aujourdhui.strftime("%d/%m/%Y"))
+    ).format(today.strftime("%d/%m/%Y"))
 
 
-def no_match_instruction(noms):
+def no_match_instruction(names):
+    """The instruction given to the model when no source speaks of the names asked for: say so, invent nothing."""
     return _t(
         "Aucune des sources trouvées ne parle de « {} ». Dis-le simplement à l'utilisateur, sans rien inventer sur ce sujet (aucune biographie, aucune affaire, aucune œuvre), "
         "et propose de vérifier l'orthographe du nom ou de préciser (métier, pays, titre d'un livre)."
-    ).format(" », « ".join(noms))
+    ).format(" », « ".join(names))
 
 
 def reading_instruction():
+    """The instruction given to the model after a page was read: answer from that page."""
     return _t(
         "Le contenu de la page demandée est au-dessus. Réponds à la demande d'après cette page, sans rien inventer ; si la page n'a pas pu être lue ou ne contient pas la réponse, dis-le simplement."
     )
 
 
-def sources(resultat, maximum=6):
-    """[(titre, adresse)] d'un résultat de web_chercher, pour les montrer à l'utilisateur."""
-    return re.findall(r"^\d+\. (.+)\n\s+(https?://\S+)", str(resultat), re.M)[:maximum]
+def sources(result, maximum=6):
+    """Return the [(title, address)] of a web_chercher result, to show them to the user."""
+    return re.findall(r"^\d+\. (.+)\n\s+(https?://\S+)", str(result), re.M)[:maximum]
 
 
-def _add(conv, nom, args, resultat):
+def _add(conv, name, args, result):
+    """Add a tool call and its result to the conversation, as if the model had asked for them."""
     conv["messages"].append(
-        {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": nom, "arguments": args}}]}
+        {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": name, "arguments": args}}]}
     )
-    conv["messages"].append({"role": "tool", "tool_name": nom, "content": str(resultat)})
+    conv["messages"].append({"role": "tool", "tool_name": name, "content": str(result)})
 
 
 def prepare(conv, texte, ctx, emit, chercher=None, reformuler=None, mode="actualites", lire=None):
-    """Fait la recherche (ou la lecture de la page collée) à la place du modèle ; ajoute l'appel et son résultat à la conversation (comme s'il les avait demandés). Renvoie la consigne
-    de réponse, ou None si rien n'a été trouvé (la boucle habituelle prend alors le relais). Lève ErreurOutil si le web est coupé."""
+    """Do the search (or read the pasted page) in place of the model, and return the instruction for the answer.
+
+    The call and its result are added to the conversation, as if the model had asked for them. Return None when nothing
+    was found: the usual loop then takes over. Raise ErreurOutil when the web is cut off.
+    """
     from . import web
 
     if mode == "lecture":
         lire = lire or web.tool_web_read
-        adresse = URL.search(texte).group(0).rstrip(".,;:!?")
-        args = {"url": adresse}
+        address = URL.search(texte).group(0).rstrip(".,;:!?")
+        args = {"url": address}
         emit({"type": "info", "texte": _t("📄 Je lis la page, puis je réponds.")})
         emit({"type": "outil", "nom": "web_lire", "args": args})
-        page = lire(adresse, 0, ctx)
+        page = lire(address, 0, ctx)
         emit({"type": "resultat", "nom": "web_lire", "texte": _t("(résultat transmis à l'assistant, non affiché)")})
         _add(conv, "web_lire", args, page)
         return reading_instruction()
@@ -350,11 +381,10 @@ def prepare(conv, texte, ctx, emit, chercher=None, reformuler=None, mode="actual
     news = mode == "actualites"
     q = query(texte, reformuler=reformuler, datee=news)
     args = {"requete": q, "nombre": 6, "lire": 3}
-    noms = [] if news else proper_names(texte)
-    for nom in noms:
-        q = re.sub(
-            re.escape(nom), '"' + nom + '"', q, count=1, flags=re.I
-        )  # un nom entre guillemets : le moteur cherche la personne, pas chaque mot
+    names = [] if news else proper_names(texte)
+    for name in names:
+        # a name in quotes: the engine looks for the person, not for each word
+        q = re.sub(re.escape(name), '"' + name + '"', q, count=1, flags=re.I)
     args["requete"] = q
     emit(
         {
@@ -365,44 +395,47 @@ def prepare(conv, texte, ctx, emit, chercher=None, reformuler=None, mode="actual
         }
     )
     emit({"type": "outil", "nom": "web_chercher", "args": args})
-    resultat = chercher(q, 6, ctx, 3)
-    absents = lambda r: [n for n in noms if n.lower() not in str(r).lower()]  # noqa: E731
-    if (
-        noms and "CONTENU WEB NON FIABLE" in str(resultat)[:80] and absents(resultat)
-    ):  # les résultats ne parlent pas de la personne : une seconde chance avec le nom seul
-        q2 = " ".join('"' + n + '"' for n in noms)
+    result = chercher(q, 6, ctx, 3)
+
+    def absent(r):
+        return [n for n in names if n.lower() not in str(r).lower()]
+
+    # the results do not speak of the person: a second chance with the name alone
+    if names and "CONTENU WEB NON FIABLE" in str(result)[:80] and absent(result):
+        q2 = " ".join('"' + n + '"' for n in names)
         if q2 != q:
-            autre = chercher(q2, 6, ctx, 3)
-            if "CONTENU WEB NON FIABLE" in str(autre)[:80] and not absents(autre):
-                q, resultat, args["requete"] = q2, autre, q2
-    if (
-        not resultat or "CONTENU WEB NON FIABLE" not in str(resultat)[:80]
-    ):  # pas de résultat (ou une réponse sans l'avertissement des pages web)
-        emit({"type": "resultat", "nom": "web_chercher", "texte": str(resultat)[:300]})
-        _add(conv, "web_chercher", args, resultat)
+            other = chercher(q2, 6, ctx, 3)
+            if "CONTENU WEB NON FIABLE" in str(other)[:80] and not absent(other):
+                q, result, args["requete"] = q2, other, q2
+    # no result, or an answer without the warning of web pages
+    if not result or "CONTENU WEB NON FIABLE" not in str(result)[:80]:
+        emit({"type": "resultat", "nom": "web_chercher", "texte": str(result)[:300]})
+        _add(conv, "web_chercher", args, result)
         return None
     emit({"type": "resultat", "nom": "web_chercher", "texte": _t("(résultat transmis à l'assistant, non affiché)")})
-    liens = sources(resultat)
-    manquants = absents(resultat) if noms else []
-    if liens and not news:
+    links = sources(result)
+    missing = absent(result) if names else []
+    if links and not news:
         emit(
             {
                 "type": "info",
                 "texte": _t("🔗 Sources trouvées :")
                 + "\n"
-                + "\n".join(f"{i + 1}. {t} — {u}" for i, (t, u) in enumerate(liens)),
+                + "\n".join(f"{i + 1}. {t} — {u}" for i, (t, u) in enumerate(links)),
             }
         )
-    if manquants:  # aucune page ne mentionne le nom demandé : le modèle ne reçoit pas ces pages hors sujet (il en tirerait une histoire inventée)
+    # no page mentions the name asked for: the model does not get these off-topic pages (it would invent a story from
+    # them)
+    if missing:
         emit(
             {
                 "type": "info",
                 "texte": _t(
                     "⚠ Aucun résultat ne mentionne « {} » : vérifie l'orthographe du nom ou précise le sujet."
-                ).format(" », « ".join(manquants)),
+                ).format(" », « ".join(missing)),
             }
         )
-        _add(conv, "web_chercher", args, _t("Aucun résultat ne mentionne « {} ».").format(" », « ".join(manquants)))
-        return no_match_instruction(manquants)
-    _add(conv, "web_chercher", args, resultat)
+        _add(conv, "web_chercher", args, _t("Aucun résultat ne mentionne « {} ».").format(" », « ".join(missing)))
+        return no_match_instruction(missing)
+    _add(conv, "web_chercher", args, result)
     return instruction() if news else search_instruction()
