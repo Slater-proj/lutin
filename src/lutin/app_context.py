@@ -1,12 +1,14 @@
-"""The application context (ADR 0014): what a running Lutin read from its environment, read once, in one place.
+"""The application context (ADR 0014): what a running Lutin reads from its environment, read once, in one place.
 
-Stage 1 holds the settings only. The modules keep their names (`core.ROOT`, `core.OLLAMA`, `web.DDG_URL`…): `bind` gives each of
-those modules a class whose properties read and write the current context, and keeps a copy of each value in the module's own
-dictionary (the mirror). The bare names inside the module read the mirror; `mock.patch.object` reads it to know what to put back.
-A write through the module (`core.OLLAMA = …`, a patch, `install`, `change`) updates the context and the mirror together; a write
-that bypasses them (`global ROOT` in the module) would leave them apart, which is why `Settings` is frozen.
+Stage 1 holds the settings only. The modules keep their names (`core.ROOT`, `core.OLLAMA`, `web.DDG_URL`...): `bind` gives
+each of those modules a class whose properties read and write the current context, and keeps a copy of each value in the
+module's own dictionary (the mirror). The bare names inside the module read the mirror; `mock.patch.object` reads it to know
+what to put back. A write through the module (`core.OLLAMA = ...`, a patch, `install`, `change`) updates the context and the
+mirror together. A write that bypasses them (`global ROOT` in the module) would leave them apart, which is why `Settings`
+is frozen.
 
-One context per process at a time, not a `ContextVar`: the server answers each request in a new thread, which would not inherit it.
+There is one context per process at a time, not a `ContextVar`: the server answers each request in a new thread, which
+would not inherit it.
 """
 
 import dataclasses
@@ -20,6 +22,8 @@ from pathlib import Path
 
 @dataclasses.dataclass(frozen=True)
 class Settings:
+    """The settings read from the environment, frozen: a change goes through `change` or `install`."""
+
     root: Path  # LUTIN_RACINE: the working folder, the only part of the disk the assistant reads and changes
     data: Path  # LUTIN_DONNEES
     memory: Path  # LUTIN_MEMOIRE
@@ -38,6 +42,7 @@ class Settings:
 
     @classmethod
     def from_env(cls, environ=None, cwd=None, home=None):
+        """Reads the settings from `environ` (default: the process environment), with the defaults of each setting."""
         env = os.environ if environ is None else environ
         data = Path(env.get("LUTIN_DONNEES") or Path(home or Path.home()) / ".lutin" / "donnees")
         return cls(
@@ -60,11 +65,14 @@ class Settings:
 
 
 class AppContext:
+    """The context of a running process: its settings."""
+
     def __init__(self, settings):
         self.settings = settings
 
     @classmethod
     def from_env(cls, environ=None, cwd=None, home=None):
+        """A context whose settings come from the environment (see `Settings.from_env`)."""
         return cls(Settings.from_env(environ, cwd, home))
 
 
@@ -74,6 +82,7 @@ _BOUND = {}  # module name -> {module attribute: field of Settings}
 
 
 def current():
+    """The context of the process; it is built from the environment on first use."""
     global _current
     with _LOCK:
         if _current is None:
@@ -100,7 +109,10 @@ def install(ctx):
 
 
 def change(**fields):
-    """The one way to change a setting while Lutin runs (the working folder, the port the launcher chose, a test's fake server)."""
+    """The one way to change a setting while Lutin runs.
+
+    Examples: the working folder, the port the launcher chose, a test's fake server.
+    """
     with _LOCK:
         ctx = current()
         ctx.settings = dataclasses.replace(ctx.settings, **fields)
