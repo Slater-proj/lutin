@@ -1,4 +1,4 @@
-"""L'addon ComfyUI : détection, modèles installés (API ou dossier), génération avec accord, workflow modifiable, arrêt propre, garde-fous."""
+"""The ComfyUI addon: detection, installed models (API or folder), generation with agreement, editable workflow, clean stop, guards."""
 
 import json
 import os
@@ -64,8 +64,8 @@ class FauxComfy(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
-    def _rep(self, code, corps):
-        d = json.dumps(corps).encode("utf-8")
+    def _rep(self, code, body):
+        d = json.dumps(body).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(d)))
@@ -85,29 +85,29 @@ class FauxComfy(BaseHTTPRequestHandler):
             )
         if (
             SERVICE["mode"] == "diffusion"
-        ):  # une installation sans checkpoint : seulement des modèles de diffusion (Flux, Qwen-Image, Z-Image)
-            for noeud, (champ, noms) in DIFFUSION.items():
+        ):  # an install without checkpoint: only diffusion models (Flux, Qwen-Image, Z-Image)
+            for noeud, (champ, names) in DIFFUSION.items():
                 if self.path.startswith("/object_info/" + noeud):
                     if SERVICE["sans_clip"] and noeud == "CLIPLoader":
                         return self._rep(200, {noeud: {"input": {"required": {champ: [[], {}]}}}})
-                    if SERVICE.get("combo"):  # le nouveau format de ComfyUI : ["COMBO", {"options": [...]}]
+                    if SERVICE.get("combo"):  # ComfyUI's new format: ["COMBO", {"options": [...]}]
                         return self._rep(
                             200,
                             {
                                 noeud: {
-                                    "input": {"required": {champ: ["COMBO", {"multiselect": False, "options": noms}]}}
+                                    "input": {"required": {champ: ["COMBO", {"multiselect": False, "options": names}]}}
                                 }
                             },
                         )
-                    return self._rep(200, {noeud: {"input": {"required": {champ: [noms, {}]}}}})
+                    return self._rep(200, {noeud: {"input": {"required": {champ: [names, {}]}}}})
             if self.path.startswith("/object_info/CheckpointLoaderSimple"):
                 return self._rep(200, {"CheckpointLoaderSimple": {"input": {"required": {"ckpt_name": [[], {}]}}}})
-        for noeud, champ, noms in (
+        for noeud, champ, names in (
             ("CheckpointLoaderSimple", "ckpt_name", ["sdxl.safetensors", "sd15.safetensors"]),
             ("LoraLoader", "lora_name", ["style.safetensors"]),
         ):
             if self.path.startswith("/object_info/" + noeud):
-                return self._rep(200, {noeud: {"input": {"required": {champ: [noms, {}]}}}})
+                return self._rep(200, {noeud: {"input": {"required": {champ: [names, {}]}}}})
         if self.path.startswith("/object_info/"):
             return self._rep(200, {})
         if self.path.startswith("/history/abc"):
@@ -151,7 +151,7 @@ class FauxComfy(BaseHTTPRequestHandler):
         return self._rep(404, {})
 
     def do_POST(self):
-        corps = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode("utf-8") or "{}")
+        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode("utf-8") or "{}")
         if self.path.startswith("/interrupt"):
             SERVICE["interrompu"] += 1
             return self._rep(200, {})
@@ -179,13 +179,13 @@ class FauxComfy(BaseHTTPRequestHandler):
                         },
                     },
                 )
-            SERVICE["soumis"].append(corps)
+            SERVICE["soumis"].append(body)
             return self._rep(200, {"prompt_id": "abc", "number": 1, "node_errors": {}})
         return self._rep(404, {})
 
 
 class FauxSiteDeModeles(BaseHTTPRequestHandler):
-    """Un site qui sert des fichiers de modèles (et des pièges : page web, redirection vers un autre site, fichier tronqué, envoi lent)."""
+    """A site serving model files (and traps: web page, redirect to another site, truncated file, slow sending)."""
 
     def log_message(self, *a):
         pass
@@ -193,19 +193,19 @@ class FauxSiteDeModeles(BaseHTTPRequestHandler):
     def do_GET(self):
         chemin = self.path.split("?")[0]
         if chemin == "/modele.safetensors":
-            corps = b"x" * 3_000_000
+            body = b"x" * 3_000_000
             self.send_response(200)
             self.send_header("Content-Type", "application/octet-stream")
-            self.send_header("Content-Length", str(len(corps)))
+            self.send_header("Content-Length", str(len(body)))
             self.end_headers()
-            self.wfile.write(corps)
+            self.wfile.write(body)
         elif chemin == "/page.safetensors":
-            corps = b"<html>connecte-toi</html>"
+            body = b"<html>connecte-toi</html>"
             self.send_response(200)
             self.send_header("Content-Type", "text/html")
-            self.send_header("Content-Length", str(len(corps)))
+            self.send_header("Content-Length", str(len(body)))
             self.end_headers()
-            self.wfile.write(corps)
+            self.wfile.write(body)
         elif chemin == "/ailleurs.safetensors":
             self.send_response(302)
             self.send_header("Location", "http://evil.example.com/modele.safetensors")
@@ -248,7 +248,7 @@ class ComfyUI(unittest.TestCase):
         (_TEMP / "python_embeded").mkdir()
         (_TEMP / "python_embeded" / "python.exe").write_bytes(
             b"x"
-        )  # la disposition de la version portable : ComfyUI/ et python_embeded/ côte à côte
+        )  # the layout of the portable version: ComfyUI/ and python_embeded/ side by side
 
     @classmethod
     def tearDownClass(cls):
@@ -274,7 +274,7 @@ class ComfyUI(unittest.TestCase):
         self.vrai_vram = _m.free_vram
         _m.free_vram = lambda *a, **k: self.vram.append(1)
         self.vrai_pause = time.sleep
-        cu.time.sleep = lambda s: self.vrai_pause(0.01)  # le test n'attend pas les 2 s entre deux regards
+        cu.time.sleep = lambda s: self.vrai_pause(0.01)  # the test does not wait the 2 s between two looks
 
     def tearDown(self):
         _m.free_vram = self.vrai_vram
@@ -290,7 +290,7 @@ class ComfyUI(unittest.TestCase):
             **plus,
         )
 
-    def test_verification_detection_et_dossier_trouve_par_comfyui_lui_meme(self):
+    def test_check_detection_and_folder_found_by_comfyui_itself(self):
         addons.save_settings(cu.IDENT, {"dossier": str(COMFY)})
         v = addons.check(cu.IDENT)
         self.assertTrue(v["ok"], v)
@@ -310,7 +310,7 @@ class ComfyUI(unittest.TestCase):
         self.assertFalse(v["ok"], "un mauvais dossier est refusé avec une raison claire")
         self.assertIn("main.py", v["etapes"][0]["message"])
 
-    def test_modeles_par_l_api_puis_par_le_dossier(self):
+    def test_models_by_api_then_by_folder(self):
         r = cu.list_models()
         self.assertEqual(r["source"], "api")
         self.assertEqual(r["modeles"]["checkpoints"], ["sdxl.safetensors", "sd15.safetensors"])
@@ -331,7 +331,7 @@ class ComfyUI(unittest.TestCase):
         self.assertEqual(r["modeles"]["loras"], ["sous/visage.safetensors"])
         self.assertIn("dans le dossier d'installation", cu.text_models())
 
-    def test_generer_une_image_avec_accord_et_valeurs_typees(self):
+    def test_generate_image_with_agreement_and_typed_values(self):
         ctx = self.ctx()
         res = cu.generate_tool({"prompt": "un chat astronaute", "largeur": 1000, "hauteur": 99999, "graine": 7}, ctx)
         self.assertIn("lutin_00001_.png", res)
@@ -378,16 +378,16 @@ class ComfyUI(unittest.TestCase):
             )
         self.assertIn("n'est pas installé", str(e.exception))
         self.assertIn("sdxl.safetensors", str(e.exception), "le message dit quels modèles existent")
-        for faux in (
+        for fake in (
             {"prompt": ""},
             {"prompt": "x", "type": "hologramme"},
             {"prompt": "x", "largeur": "beaucoup"},
             {"prompt": "x", "type": "video"},
         ):
             with self.assertRaises(_m.ToolError):
-                cu.generate_tool(faux, self.ctx())
+                cu.generate_tool(fake, self.ctx())
 
-    def test_l_image_creee_est_attachee_au_resultat_pour_etre_affichee_dans_la_conversation(self):
+    def test_created_image_attached_to_result_to_be_shown_in_conversation(self):
         from lutin import images
 
         sortie = COMFY / "output"
@@ -400,10 +400,10 @@ class ComfyUI(unittest.TestCase):
         octets, mime = images.read_image(ctx["medias"][0])
         self.assertEqual((mime, octets[8:]), ("image/png", b"pixels"))
         self.assertIn("affichée", res)
-        # un chemin qui sort du dossier de sortie n'est jamais copié
+        # a path leaving the output folder is never copied
         self.assertEqual(cu._show(["../main.py", "../../secret.png"], self.ctx()), [])
 
-    def test_supprimer_une_image_creee_efface_le_fichier_et_la_copie_mais_jamais_hors_de_la_sortie(self):
+    def test_deleting_created_image_erases_file_and_copy_never_outside_output(self):
         from lutin import images, change_review
 
         sortie = COMFY / "output"
@@ -444,7 +444,7 @@ class ComfyUI(unittest.TestCase):
         with self.assertRaises(ValueError):
             change_review.delete_media(c["id"], autre)
 
-    def test_les_cases_d_accord_automatique_valent_aussi_pour_generer(self):
+    def test_automatic_agreement_boxes_also_apply_to_generate(self):
         cu.generate_tool({"prompt": "x"}, self.ctx())
         self.assertFalse(self.accords[0][2], "sans case cochée : l'accord est demandé")
         SERVICE["histoire"] = 0
@@ -457,11 +457,11 @@ class ComfyUI(unittest.TestCase):
             "l'accord automatique des écritures ne vaut pas pour lancer ComfyUI : c'est la case des commandes",
         )
 
-    def test_un_modele_nomme_a_peu_pres_par_l_utilisateur_est_respecte(self):
+    def test_a_model_roughly_named_by_user_is_respected(self):
         addons.save_settings(cu.IDENT, {"modele": "sd15.safetensors"})
         casse = {
             "messages": [{"role": "user", "content": "génère-le en SDXL"}]
-        }  # le modèle de langage propose le nom complet du fichier
+        }  # the language model proposes the full name of the file
         self.assertEqual(cu.choose_model("sdxl.safetensors", "génère-le en SDXL"), ("image", "sdxl.safetensors"))
         self.assertEqual(
             cu.choose_model("sdxl.safetensors", "dessine un phare", detail=True),
@@ -485,7 +485,7 @@ class ComfyUI(unittest.TestCase):
         self.assertIn("réglage de l'utilisateur", str(e.exception))
         self.assertTrue(casse)
 
-    def test_dans_une_mission_la_demande_est_le_cahier_des_charges(self):
+    def test_in_a_mission_the_request_is_the_specification(self):
         from lutin import mission
 
         addons.save_settings(cu.IDENT, {"modele": "sd15.safetensors"})
@@ -506,7 +506,7 @@ class ComfyUI(unittest.TestCase):
             mission.action("supprimer", {"id": m["id"]})
             _m.read_config = vrai_config
 
-    def test_refus_essai_a_blanc_erreurs_et_arret(self):
+    def test_refusal_dry_run_errors_and_stop(self):
         res = cu.generate_tool({"prompt": "x"}, self.ctx(accord=False))
         self.assertIn("Refusé", res)
         self.assertEqual(SERVICE["soumis"], [], "refusé : rien n'est envoyé")
@@ -531,7 +531,7 @@ class ComfyUI(unittest.TestCase):
         fil.join()
         self.assertEqual(SERVICE["interrompu"], 1, "le bouton Arrêter interrompt aussi le travail dans ComfyUI")
 
-    def test_workflow_personnalise_et_marques_inconnues(self):
+    def test_custom_workflow_and_unknown_brands(self):
         wf = {"1": {"class_type": "X", "inputs": {"texte": "{prompt} en {largeur}px", "n": "{pas}", "fixe": "{rien}"}}}
         v = {"prompt": "chat", "largeur": 512, "pas": 20}
         r = cu.fill_workflow(wf, v)
@@ -562,15 +562,15 @@ class ComfyUI(unittest.TestCase):
         self.fail("téléchargement jamais terminé")
         return None
 
-    def test_telecharger_un_modele_dans_le_bon_dossier_et_refuser_le_reste(self):
+    def test_download_a_model_into_the_right_folder_and_refuse_the_rest(self):
         site = ThreadingHTTPServer(("127.0.0.1", 0), FauxSiteDeModeles)
         threading.Thread(target=site.serve_forever, daemon=True).start()
         self.addCleanup(site.shutdown)
         base = "http://127.0.0.1:%d" % site.server_address[1]
         vrai_sleep = cu.time.sleep
-        cu.time.sleep = self.vrai_pause  # le site lent a besoin du vrai temps
+        cu.time.sleep = self.vrai_pause  # the slow site needs real time
         self.addCleanup(setattr, cu.time, "sleep", vrai_sleep)
-        # les noms et les sites
+        # the names and the sites
         self.assertEqual(cu.name_of_file("https://x.org/a/b/mon%20modele.safetensors"), "mon modele.safetensors")
         self.assertEqual(
             cu.name_of_file("https://x.org/dl", 'attachment; filename="../../evil.safetensors"'),
@@ -588,7 +588,7 @@ class ComfyUI(unittest.TestCase):
             ("example.com", False),
         ):
             self.assertEqual(cu.download_host_allowed(hote), permis, hote)
-        # rien sans dossier d'installation
+        # nothing without an install folder
         with self.assertRaises(addons.AddonError):
             cu.start_download(base + "/modele.safetensors", "checkpoints")
         cu.action("utiliser_dossier", {"dossier": str(COMFY)})
@@ -600,7 +600,7 @@ class ComfyUI(unittest.TestCase):
         ):
             with self.assertRaises(addons.AddonError):
                 cu.start_download(url, genre)
-        # un vrai téléchargement, sur un disque fictif assez grand : le test ne dépend pas de la place libre de la machine qui le lance
+        # a real download, on a fake disk big enough: the test does not depend on the free space of the machine running it
         from collections import namedtuple
         from unittest import mock
 
@@ -618,11 +618,11 @@ class ComfyUI(unittest.TestCase):
             "modele.safetensors",
             cu.list_models(forcer=True)["modeles"].get("loras", []) + list(cu._scan_folder(COMFY).get("loras", [])),
         )
-        # rien n'est écrasé
+        # nothing is overwritten
         cu.start_download(base + "/modele.safetensors", "loras")
         self.assertEqual(self.attendre_fin_telechargement(), "erreur")
         self.assertIn("existe déjà", cu.DOWNLOAD["erreur"])
-        # les pièges
+        # the traps
         for chemin, attendu in (
             ("/page.safetensors", "page web"),
             ("/ailleurs.safetensors", "refusé"),
@@ -655,7 +655,7 @@ class ComfyUI(unittest.TestCase):
         fichier.unlink()
         addons.save_settings(cu.IDENT, {"dossier": ""})
 
-    def test_diagnostic_du_dossier_et_choix_du_dossier_parent(self):
+    def test_folder_diagnosis_and_choice_of_parent_folder(self):
         self.assertEqual(cu.folder_diagnosis(str(COMFY)), (True, ""))
         self.assertIn("non défini", cu.folder_diagnosis("")[1])
         self.assertIn("n'existe pas", cu.folder_diagnosis(str(_TEMP / "absent"))[1])
@@ -670,7 +670,7 @@ class ComfyUI(unittest.TestCase):
         r = cu.action("utiliser_dossier", {"dossier": str(_TEMP)})
         self.assertEqual((r["valide"], Path(r["dossier"]), r["lancement"]), (True, COMFY, True))
         self.assertEqual(Path(addons.settings(cu.IDENT)["dossier"]), COMFY, "retenu")
-        # détecter : trouvé tout seul → retenu ; introuvable → dit
+        # detect: found by itself → kept; not found → said
         addons.save_settings(cu.IDENT, {"dossier": ""})
         vrai = cu.folder.find_folder
         cu.folder.find_folder = lambda *a, **k: str(COMFY)
@@ -689,15 +689,15 @@ class ComfyUI(unittest.TestCase):
         finally:
             cu.folder.find_folder = vrai
 
-    def test_lutin_lance_comfyui_lui_meme_le_ferme_et_ne_touche_pas_a_celui_de_l_utilisateur(self):
+    def test_lutin_starts_comfyui_itself_closes_it_and_leaves_the_users_alone(self):
         addons.save_settings(cu.IDENT, {"dossier": str(COMFY)})
         lancements, arrets, ordre = [], [], []
 
-        class Faux:
+        class Fake:
             def __init__(self, commande, **kw):
                 lancements.append((commande, kw.get("cwd")))
                 ordre.append("lancement")
-                SERVICE["panne"] = False  # « ComfyUI démarre » : il répond maintenant
+                SERVICE["panne"] = False  # « ComfyUI starts »: it answers now
                 self.fini = False
 
             def poll(self):
@@ -714,10 +714,10 @@ class ComfyUI(unittest.TestCase):
                 self.terminate()
 
         vrai_popen = cu.subprocess.Popen
-        cu.subprocess.Popen = Faux
+        cu.subprocess.Popen = Fake
         _m.free_vram = lambda *a, **k: ordre.append("memoire")
         self.addCleanup(setattr, cu.subprocess, "Popen", vrai_popen)
-        # éteint : Lutin le lance (après avoir rendu la mémoire au modèle de langage), génère, puis le referme
+        # off: Lutin starts it (after giving the memory back to the language model), generates, then closes it
         SERVICE["panne"] = True
         res = cu.generate_tool({"prompt": "un phare"}, self.ctx())
         self.assertIn("lutin_00001_.png", res)
@@ -733,21 +733,21 @@ class ComfyUI(unittest.TestCase):
         self.assertEqual(ordre[:2], ["memoire", "lancement"], "la mémoire est rendue AVANT de lancer ComfyUI")
         self.assertEqual(len(arrets), 1, "ComfyUI lancé par Lutin est refermé après l'image")
         self.assertIsNone(cu.PROCESS["popen"])
-        # réglage « ne pas refermer »
+        # setting "do not close again"
         addons.save_settings(cu.IDENT, {"fermer_apres": "non"})
         SERVICE.update(panne=True, histoire=0)
         cu.generate_tool({"prompt": "x"}, self.ctx())
         self.assertEqual((len(lancements), len(arrets)), (2, 1), "lancé, mais laissé ouvert")
         cu.stop_comfyui()
         addons.save_settings(cu.IDENT, {"fermer_apres": "oui"})
-        # déjà ouvert par l'utilisateur : ni lancé, ni refermé
+        # already opened by the user: neither started nor closed
         SERVICE.update(panne=False, histoire=0)
         cu.generate_tool({"prompt": "x"}, self.ctx())
         self.assertEqual(
             (len(lancements), len(arrets)), (2, 2), "le ComfyUI de l'utilisateur n'est jamais fermé par Lutin"
         )
 
-    def test_lancement_impossible_ou_trop_long_donne_un_message_clair(self):
+    def test_impossible_or_too_long_start_gives_clear_message(self):
         addons.save_settings(cu.IDENT, {"dossier": str(COMFY)})
         vrai_popen, vrai_delai = cu.subprocess.Popen, cu.process.TIMEOUT_STARTUP
         self.addCleanup(setattr, cu.subprocess, "Popen", vrai_popen)
@@ -795,7 +795,7 @@ class ComfyUI(unittest.TestCase):
             cu.generate_tool({"prompt": "x"}, self.ctx())
         self.assertIn("n'a pas répondu", str(e.exception))
         self.assertEqual(arrets, [1], "un ComfyUI qui ne répond pas est refermé")
-        # pas de dossier, pas de Python : on le dit
+        # no folder, no Python: we say so
         addons.save_settings(cu.IDENT, {"dossier": ""})
         vrai_trouver = cu.folder.find_folder
         cu.folder.find_folder = lambda *a, **k: ""
@@ -804,8 +804,8 @@ class ComfyUI(unittest.TestCase):
             cu.generate_tool({"prompt": "x"}, self.ctx())
         self.assertIn("ne trouve pas ComfyUI", str(e.exception))
 
-    def test_modeles_de_diffusion_sans_checkpoint_flux_qwen_et_zimage(self):
-        """Une installation sans checkpoint (ses modèles sont dans diffusion_models) : le nom du modèle décide du workflow, et l'encodeur de texte et le VAE sont choisis parmi ceux qui sont installés."""
+    def test_diffusion_models_without_checkpoint_flux_qwen_and_zimage(self):
+        """An install without checkpoint (its models are in diffusion_models): the model name decides the workflow, and the text encoder and VAE are chosen among those installed."""
         SERVICE["mode"] = "diffusion"
         cu.CACHE["modeles"] = (0, None)
         self.assertIn(
@@ -813,7 +813,7 @@ class ComfyUI(unittest.TestCase):
             cu.text_models(),
             "le modèle voit à quelle famille appartient chaque fichier",
         )
-        # Flux : UNETLoader + deux encodeurs de texte + VAE, pas de CheckpointLoader
+        # Flux: UNETLoader + two text encoders + VAE, no CheckpointLoader
         cu.generate_tool({"prompt": "un phare", "modele": "flux1-dev"}, self.ctx())
         wf = SERVICE["soumis"][-1]["prompt"]
         types = {n["class_type"] for n in wf.values()}
@@ -855,51 +855,51 @@ class ComfyUI(unittest.TestCase):
             (wf["11"]["inputs"]["type"], wf["11"]["inputs"]["clip_name"], wf["3"]["inputs"]["steps"]),
             ("lumina2", "qwen_3_4b.safetensors", 9),
         )
-        # sans modèle demandé : le premier modèle de diffusion reconnu
+        # no model asked: the first recognised diffusion model
         SERVICE["histoire"] = 0
         cu.generate_tool({"prompt": "x"}, self.ctx())
         self.assertEqual(SERVICE["soumis"][-1]["prompt"]["10"]["inputs"]["unet_name"], "flux1-dev-fp8.safetensors")
-        # famille inconnue : message clair, rien n'est envoyé
-        avant = len(SERVICE["soumis"])
+        # unknown family: clear message, nothing is sent
+        before = len(SERVICE["soumis"])
         with self.assertRaises(_m.ToolError) as e:
             cu.generate_tool({"prompt": "x", "modele": "mystere_xl"}, self.ctx())
         self.assertIn("famille", str(e.exception))
-        # un fichier manque (aucun encodeur de texte installé) : on dit lequel et où
+        # a file is missing (no text encoder installed): we say which and where
         SERVICE["sans_clip"] = True
         cu.CACHE["modeles"] = (0, None)
         with self.assertRaises(_m.ToolError) as e:
             cu.generate_tool({"prompt": "x", "modele": "flux1-dev"}, self.ctx())
         self.assertIn("encodeur de texte", str(e.exception))
         self.assertIn("text_encoders", str(e.exception))
-        self.assertEqual(len(SERVICE["soumis"]), avant, "rien n'est envoyé à ComfyUI quand il manque un fichier")
+        self.assertEqual(len(SERVICE["soumis"]), before, "rien n'est envoyé à ComfyUI quand il manque un fichier")
 
-    def test_liste_deroulante_des_modeles_utilisables_et_outil_qui_ne_propose_que_ce_qui_marche(self):
-        """Le réglage « Modèle à utiliser » est une liste (jamais un champ libre) qui ne contient que ce que Lutin sait faire tourner ; le modèle de langage ne voit que ces modèles et les types qui ont un moteur."""
+    def test_dropdown_of_usable_models_and_tool_offering_only_what_works(self):
+        """The « Model to use » setting is a list (never a free field) that only holds what Lutin knows how to run; the language model only sees these models and the types that have an engine."""
         import copy
 
         SERVICE["mode"] = "diffusion"
         cu.CACHE["modeles"] = (0, None)
-        noms = [m["nom"] for m in cu.usable_models()]
-        self.assertTrue({"flux1-dev-fp8.safetensors"} <= set(noms))
-        self.assertTrue(any("qwen_image" in n for n in noms) and any("z_image" in n for n in noms))
+        names = [m["nom"] for m in cu.usable_models()]
+        self.assertTrue({"flux1-dev-fp8.safetensors"} <= set(names))
+        self.assertTrue(any("qwen_image" in n for n in names) and any("z_image" in n for n in names))
         self.assertTrue(any("mystere_xl" in n for n in cu.unusable_models()), "une famille inconnue n'est pas proposée")
-        self.assertFalse(any("mystere_xl" in n for n in noms))
+        self.assertFalse(any("mystere_xl" in n for n in names))
         choix = cu.choices("modele")
         self.assertEqual(choix[0][0], "", "la première entrée est « Automatique »")
         self.assertTrue(any("Z-Image" in libelle for _, libelle in choix))
         self.assertIsNone(cu.choices("port"), "les autres réglages gardent leur forme")
-        # la fiche de l'addon porte cette liste, et garde visible un modèle enregistré qui a disparu
+        # the addon card holds this list, and keeps visible a saved model that has disappeared
         addons.save_settings(cu.IDENT, {"modele": "ancien_modele.safetensors"})
         champ = next(c for c in addons.describe(cu.IDENT)["reglages"] if c["cle"] == "modele")
         valeurs = [v for v, _ in champ["choix"]]
         self.assertIn("flux1-dev-fp8.safetensors", valeurs)
         self.assertIn("ancien_modele.safetensors", valeurs, "un modèle enregistré mais introuvable reste affiché")
         self.assertIn("introuvable", dict(champ["choix"])["ancien_modele.safetensors"])
-        # l'outil montré au modèle de langage : types disponibles et modèles utilisables
+        # the tool shown to the language model: available types and usable models
         from lutin import tools
 
-        outil = next(o for o in tools.TOOLS if o["function"]["name"] == "comfy_generer")
-        adapte = cu.adapt_tool(outil)
+        tool = next(o for o in tools.TOOLS if o["function"]["name"] == "comfy_generer")
+        adapte = cu.adapt_tool(tool)
         props = adapte["function"]["parameters"]["properties"]
         self.assertEqual(props["type"]["enum"], ["image"], "pas de moteur vidéo ni son : ils ne sont pas proposés")
         self.assertIn("flux1-dev-fp8.safetensors", props["modele"]["description"])
@@ -909,7 +909,7 @@ class ComfyUI(unittest.TestCase):
             props["modele"]["description"],
             "le choix de l'utilisateur est rappelé au modèle",
         )
-        # l'utilisateur ajoute un moteur vidéo et une famille avec son workflow : ils apparaissent
+        # the user adds a video engine and a family with its workflow: they appear
         flux = copy.deepcopy(addons.stream(cu.IDENT))
         flux["workflows"]["video"] = flux["workflows"]["image"]
         flux["workflows"]["image_hidream"] = flux["workflows"]["image_zimage"]
@@ -925,14 +925,14 @@ class ComfyUI(unittest.TestCase):
             )
             self.assertEqual(cu.family_label("image_hidream"), "Hidream")
             self.assertEqual(
-                cu.adapt_tool(outil)["function"]["parameters"]["properties"]["type"]["enum"], ["image", "video"]
+                cu.adapt_tool(tool)["function"]["parameters"]["properties"]["type"]["enum"], ["image", "video"]
             )
             self.assertIn("Hidream", cu.engines()["image"])
             self.assertEqual(cu.engines()["video"], ["video"])
         finally:
             addons.restore_stream(cu.IDENT)
 
-    def test_nouveau_format_des_listes_de_comfyui(self):
+    def test_comfyui_new_list_format(self):
         SERVICE["mode"], SERVICE["combo"] = "diffusion", True
         cu.CACHE["modeles"] = (0, None)
         try:
@@ -942,7 +942,7 @@ class ComfyUI(unittest.TestCase):
         finally:
             SERVICE["combo"] = False
 
-    def test_aucun_modele_d_image_installe(self):
+    def test_no_image_model_installed(self):
         SERVICE["mode"] = "diffusion"
         for cle in DIFFUSION:
             DIFFUSION[cle] = (DIFFUSION[cle][0], [])
@@ -972,28 +972,28 @@ class ComfyUI(unittest.TestCase):
             )
             DIFFUSION["VAELoader"] = ("vae_name", ["ae.safetensors", "qwen_image_vae.safetensors"])
 
-    def test_les_outils_n_existent_que_si_l_addon_est_actif(self):
+    def test_tools_exist_only_if_addon_is_active(self):
         from lutin import agent, change_review
 
         base = dict(_m.settings(), web=True)
 
-        def noms(mode):
+        def names(mode):
             return {t["function"]["name"] for t in agent.mode_tools(dict(base, mode=mode))}
 
         comfy = {"comfy_generer", "comfy_modeles"}
-        self.assertFalse(comfy & noms("polyvalent"), "addon désactivé : le modèle ne voit pas ces outils")
+        self.assertFalse(comfy & names("polyvalent"), "addon désactivé : le modèle ne voit pas ces outils")
         with self.assertRaises(_m.ToolError):
             change_review.call_tool("comfy_generer", {"prompt": "x"}, self.ctx())
         vrai = addons.actif
         addons.actif = lambda ident: True
         try:
-            self.assertTrue(comfy <= noms("polyvalent"))
+            self.assertTrue(comfy <= names("polyvalent"))
             self.assertEqual(
-                comfy & noms("recherche"),
+                comfy & names("recherche"),
                 {"comfy_modeles"},
                 "en lecture seule, le modèle peut voir les modèles mais pas générer",
             )
-            self.assertFalse(comfy & noms("discussion"))
+            self.assertFalse(comfy & names("discussion"))
             self.assertIn("Modèles installés", change_review.call_tool("comfy_modeles", {}, self.ctx()))
             self.assertIn(
                 "lutin_00001_.png", change_review.call_tool("comfy_generer", {"prompt": "un phare"}, self.ctx())

@@ -16,7 +16,7 @@ from lutin.hardware import Disk, Gpu, Profile
 PULLS, INSTALLES = [], {}
 
 
-class Faux(BaseHTTPRequestHandler):
+class Fake(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
@@ -49,13 +49,13 @@ class Faux(BaseHTTPRequestHandler):
         self._json(404, {})
 
 
-SERVEUR = ThreadingHTTPServer(("127.0.0.1", 0), Faux)
+SERVEUR = ThreadingHTTPServer(("127.0.0.1", 0), Fake)
 threading.Thread(target=SERVEUR.serve_forever, daemon=True).start()
 os.environ["OLLAMA_URL"] = "http://127.0.0.1:%d" % SERVEUR.server_address[1]
 
 DISQUE_LARGE = mock.Mock(
     free=800 * 1024**3, total=1000 * 1024**3, used=200 * 1024**3
-)  # les tests ne dépendent pas de la place libre du PC qui les lance
+)  # the tests do not depend on the free space of the PC running them
 GROS = Profile(
     systeme="linux", ram_go=32, ram_libre_go=20, gpus=[Gpu("RTX", "nvidia", 24)], disques=[Disk("/", 500, 1000)]
 )
@@ -74,7 +74,7 @@ class Parcours(unittest.TestCase):
         self.d = config.folders({"LUTIN_HOME": self.t.name})
         self.cfg = config.load(self.d)
         self.travail = str(Path(self.t.name) / "travail")
-        # Filet de sécurité : aucun test ne doit jamais lancer un vrai script d'installation.
+        # Safety net: no test must ever run a real install script.
         self.garde = mock.patch.object(
             setup_wizard, "_launch", side_effect=AssertionError("un test a tenté d'exécuter une commande système")
         )
@@ -92,7 +92,7 @@ class Parcours(unittest.TestCase):
         ):
             return setup_wizard.run(self.cfg, self.d, e, options, profil=GROS)
 
-    def test_mode_automatique_installe_le_polyvalent_seulement(self):
+    def test_automatic_mode_installs_only_the_general_model(self):
         e, sortie = es(oui=True)
         cfg = self.lancer(e)
         self.assertEqual(len(PULLS), 1)
@@ -105,33 +105,33 @@ class Parcours(unittest.TestCase):
         self.assertIn("Ta machine", texte)
         self.assertIn("lutin chat", texte)
 
-    def test_roles_choisis_partagent_un_meme_modele_sans_doublon(self):
+    def test_chosen_roles_share_one_model_without_duplicate(self):
         e, _ = es(oui=True)
         cfg = self.lancer(e, roles=["polyvalent", "code"])
         self.assertEqual(len(PULLS), len(set(PULLS)))
         self.assertEqual(set(cfg["modeles"]["choisis"]), {"polyvalent", "code"})
 
-    def test_sans_modeles_ne_telecharge_rien(self):
+    def test_without_models_downloads_nothing(self):
         e, _ = es(oui=True)
         cfg = self.lancer(e, sans_modeles=True, sans_ollama=True)
         self.assertEqual(PULLS, [])
         self.assertTrue(cfg["installe"])
 
-    def test_parcours_interactif_niveau_reseau_avec_avertissement(self):
+    def test_interactive_path_network_level_with_warning(self):
         e, sortie = es(
             ["2", "", "", ""]
-        )  # niveau 2 ; modèles conseillés (Entrée) ; télécharger (Entrée = oui) ; test de vitesse (Entrée = non)
+        )  # level 2; recommended models (Enter); download (Enter = yes); speed test (Enter = no)
         cfg = self.lancer(e)
         self.assertEqual(cfg["securite"]["niveau"], "reseau")
         self.assertIn("code PIN", "\n".join(map(str, sortie)))
         self.assertEqual(len(PULLS), 1)
 
-    def test_aucun_modele_si_0(self):
+    def test_no_model_if_0(self):
         e, _ = es(["1", "0"])
         self.lancer(e)
         self.assertEqual(PULLS, [])
 
-    def test_proxy_exige_url_et_adresse_et_confirmation(self):
+    def test_proxy_requires_url_address_and_confirmation(self):
         with self.assertRaises(ValueError):
             self.lancer(es(oui=True)[0], niveau="proxy")
         cfg = self.lancer(
@@ -147,20 +147,20 @@ class Parcours(unittest.TestCase):
             ("proxy", "https://lutin.exemple.fr", ["192.168.1.10"]),
         )
 
-    def test_refuser_les_risques_ramene_au_niveau_local(self):
+    def test_refusing_risks_returns_to_local_level(self):
         e, sortie = es(["3", "https://lutin.exemple.fr", "192.168.1.10", "n", "0"])
         cfg = self.lancer(e)
         self.assertEqual(cfg["securite"]["niveau"], "local")
         self.assertIn("risqué", "\n".join(map(str, sortie)))
 
-    def test_disque_trop_petit_ne_telecharge_rien(self):
+    def test_disk_too_small_downloads_nothing(self):
         e, sortie = es(oui=True)
         self.lancer(e, disque=mock.Mock(free=1 * 1024**3, total=10 * 1024**3, used=0))
         self.assertEqual(PULLS, [])
         self.assertIn("Pas assez de place", "\n".join(map(str, sortie)))
 
-    def test_ollama_absent_et_refus_d_installer(self):
-        e, sortie = es(["1", "", "n"])  # niveau 1 ; télécharger : oui (Entrée) ; installer Ollama : non
+    def test_ollama_missing_and_refusal_to_install(self):
+        e, sortie = es(["1", "", "n"])  # level 1; download: yes (Enter); install Ollama: no
         with (
             mock.patch.object(ollama_client.Ollama, "actif", return_value=False),
             mock.patch.object(ollama_client, "find_executable", return_value=""),
@@ -199,7 +199,7 @@ def terminal(evenements, saisies=()):
 
 
 class ChatTerminal(unittest.TestCase):
-    def test_reponse_outil_et_fin(self):
+    def test_tool_answer_and_end(self):
         t, sortie = terminal(
             [
                 {"type": "start", "conversation_id": "c9"},
@@ -232,7 +232,7 @@ class ChatTerminal(unittest.TestCase):
             [c for c, _ in t.client.envoyes].count("/conversations"), 1, "one conversation for both messages"
         )
 
-    def test_accord_accepte_et_refuse(self):
+    def test_agreement_accepted_and_refused(self):
         evt = [{"type": "approval_request", "id": "a1", "title": "Écrire x", "detail": "d", "diff": "+x"}]
         t, _sortie = terminal(evt, ["o"])
         t.repondre("fais")
@@ -241,13 +241,13 @@ class ChatTerminal(unittest.TestCase):
         t.repondre("fais")
         self.assertIn(("/approvals/a1", {"approved": False}), t.client.envoyes, "par défaut : refusé")
 
-    def test_ctrl_c_arrete_la_reponse(self):
+    def test_ctrl_c_stops_the_answer(self):
         t, sortie = terminal([{"type": "start", "conversation_id": "c9"}, "INTERRUPTION"])
         t.repondre("long")
         self.assertIn(("/conversations/c9/stop", {}), t.client.envoyes)
         self.assertIn("arrêté", "".join(sortie))
 
-    def test_erreur_du_serveur_est_affichee_sans_planter(self):
+    def test_server_error_shown_without_crashing(self):
         class Casse(FauxClient):
             def flux(self, chemin, corps):
                 raise client.ClientError("Lutin ne répond pas")
@@ -258,7 +258,7 @@ class ChatTerminal(unittest.TestCase):
         t.repondre("a")
         self.assertIn("ne répond pas", "".join(sortie))
 
-    def test_commandes(self):
+    def test_commands(self):
         t, sortie = terminal(
             [], ["/liste", "/reprendre 2", "/mode ecriture", "/reflexion", "/nouvelle", "/inconnue", "/quitter"]
         )
@@ -270,7 +270,7 @@ class ChatTerminal(unittest.TestCase):
         self.assertIn("Commande inconnue", texte)
         self.assertEqual(t.conversation, "", "/nouvelle remet à zéro")
 
-    def test_ctrl_d_quitte(self):
+    def test_ctrl_d_quits(self):
         sortie = []
         t = terminal_chat.Terminal(FauxClient([]), entree=mock.Mock(side_effect=EOFError), sortie=sortie.append)
         self.assertEqual(t.boucle(), 0)
@@ -294,7 +294,7 @@ class Cli(unittest.TestCase):
             code = cli.main(list(argv))
         return code, sortie.getvalue()
 
-    def test_aide_et_version(self):
+    def test_help_and_version(self):
         with self.assertRaises(SystemExit) as e, contextlib.redirect_stdout(io.StringIO()):
             cli.parser().parse_args(["--version"])
         self.assertEqual(e.exception.code, 0)
@@ -316,7 +316,7 @@ class Cli(unittest.TestCase):
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
             cli.parser().parse_args(["setup", "--niveau", "ouvert"])
 
-    def test_setup_automatique_de_bout_en_bout(self):
+    def test_automatic_setup_end_to_end(self):
         with (
             mock.patch.object(hardware, "detect", return_value=GROS),
             mock.patch.object(setup_wizard, "set_variables_user"),
@@ -328,7 +328,7 @@ class Cli(unittest.TestCase):
         self.assertTrue(config.load(d)["installe"])
         self.assertEqual(len(PULLS), 1)
 
-    def test_setup_proxy_invalide_est_refuse_proprement(self):
+    def test_invalid_setup_proxy_refused_cleanly(self):
         with mock.patch.object(hardware, "detect", return_value=GROS):
             code, sortie = self.lancer(
                 "setup",
@@ -344,12 +344,12 @@ class Cli(unittest.TestCase):
         self.assertIn("adresse publique", sortie)
         self.assertFalse(config.load(config.folders())["installe"], "rien n'est enregistré")
 
-    def test_securite_affiche_le_niveau(self):
+    def test_security_shows_the_level(self):
         code, sortie = self.lancer("securite")
         self.assertEqual(code, 0)
         self.assertIn("cette machine seulement", sortie)
 
-    def test_modeles_recommander_et_lister(self):
+    def test_models_recommend_and_list(self):
         with mock.patch.object(hardware, "detect", return_value=GROS):
             code, sortie = self.lancer("modeles")
             self.assertEqual(code, 0)
@@ -359,24 +359,24 @@ class Cli(unittest.TestCase):
         self.assertIn("installé", sortie)
         self.assertIn("qwen3:8b", sortie)
 
-    def test_modeles_installer_et_supprimer_demandent_un_nom(self):
+    def test_models_install_and_delete_ask_for_a_name(self):
         self.assertEqual(self.lancer("modeles", "installer")[0], 2)
         code, _sortie = self.lancer("modeles", "installer", "qwen3:4b")
         self.assertEqual((code, PULLS), (0, ["qwen3:4b"]))
 
-    def test_modele_avance_affiche_son_avertissement(self):
+    def test_advanced_model_shows_its_warning(self):
         _code, sortie = self.lancer("modeles", "installer", "huihui_ai/Qwen3.8-abliterated:27b")
         self.assertIn("⚠", sortie)
 
-    def test_chat_sans_serveur_explique_quoi_faire(self):
+    def test_chat_without_server_explains_what_to_do(self):
         code, sortie = self.lancer("chat", "bonjour")
         self.assertEqual(code, 1)
         self.assertIn("lutin serve", sortie)
 
     def test_diagnostic(self):
         cfg = config.load(config.folders())
-        lignes = cli.diagnostic(cfg, {}, GROS, ollama_client.Ollama())
-        textes = " | ".join(t for _, t in lignes)
+        lines = cli.diagnostic(cfg, {}, GROS, ollama_client.Ollama())
+        textes = " | ".join(t for _, t in lines)
         self.assertIn("Ollama 0.12.0 répond", textes)
         self.assertIn("Installation guidée : à faire", textes)
         hors = cli.diagnostic(cfg, {}, GROS, ollama_client.Ollama("http://127.0.0.1:9"))
@@ -385,7 +385,7 @@ class Cli(unittest.TestCase):
 
 
 class Console(unittest.TestCase):
-    def test_fichier_console_absent_ou_abime(self):
+    def test_console_file_missing_or_damaged(self):
         with tempfile.TemporaryDirectory() as t:
             c = client.LocalClient(t)
             self.assertFalse(c.disponible())
@@ -396,7 +396,7 @@ class Console(unittest.TestCase):
 
 
 class DejaInstalle(unittest.TestCase):
-    """Lutin déjà installé : on ne change rien. Seule une demande explicite reconfigure, et ce qui est déjà téléchargé n'est jamais retéléchargé."""
+    """Lutin already installed: nothing is changed. Only an explicit request reconfigures, and what is already downloaded is never downloaded again."""
 
     def setUp(self):
         PULLS.clear()
@@ -424,7 +424,7 @@ class DejaInstalle(unittest.TestCase):
         ):
             return setup_wizard.run(config.load(self.d), self.d, e, options, profil=GROS)
 
-    def test_ne_change_rien(self):
+    def test_changes_nothing(self):
         INSTALLES["qwen3:8b"] = "d"
         avant = (self.d["config"] / "config.json").read_bytes()
         e, sortie = es(oui=True)
@@ -437,8 +437,8 @@ class DejaInstalle(unittest.TestCase):
         )
         self.assertNotIn("Ta machine", texte, "aucun parcours guidé")
 
-    def test_modele_disparu_signale_et_retelecharge_seulement_sur_demande(self):
-        e, sortie = es(oui=True)  # mode automatique : ne retélécharge pas sans qu'on le demande
+    def test_missing_model_reported_and_downloaded_only_on_request(self):
+        e, sortie = es(oui=True)  # automatic mode: does not download again without being asked
         self.lancer(e)
         self.assertEqual(PULLS, [])
         self.assertIn("n'est plus installé", "\n".join(map(str, sortie)))
@@ -446,13 +446,13 @@ class DejaInstalle(unittest.TestCase):
         self.lancer(e)
         self.assertEqual(PULLS, ["qwen3:8b"])
 
-    def test_ollama_arrete_ne_casse_rien(self):
+    def test_stopped_ollama_breaks_nothing(self):
         e, sortie = es(oui=True)
         with mock.patch.object(ollama_client.Ollama, "installes", side_effect=ollama_client.OllamaError("arrêté")):
             self.lancer(e)
         self.assertIn("rien à faire", "\n".join(map(str, sortie)))
 
-    def test_une_option_de_changement_reconfigure(self):
+    def test_one_change_option_reconfigures(self):
         INSTALLES["qwen3:8b"] = "d"
         e, _sortie = es(oui=True)
         cfg = self.lancer(
@@ -461,7 +461,7 @@ class DejaInstalle(unittest.TestCase):
         self.assertEqual(cfg["securite"]["niveau"], "reseau")
         self.assertEqual(config.load(self.d)["securite"]["niveau"], "reseau")
 
-    def test_reconfigurer_ne_retelecharge_pas_ce_qui_est_deja_la(self):
+    def test_reconfigure_does_not_redownload_what_is_already_there(self):
         profil = GROS
         from lutin import model_selection
 
@@ -478,8 +478,8 @@ class Superviseur(unittest.TestCase):
         journal, horloge = [], [0.0]
         suite = iter(codes)
 
-        def lancer(premiere):
-            journal.append(premiere)
+        def lancer(first):
+            journal.append(first)
             horloge[0] += 10
             return next(suite)
 
@@ -489,29 +489,29 @@ class Superviseur(unittest.TestCase):
         )
         return code, journal, sortie
 
-    def test_arret_volontaire_pas_de_relance(self):
+    def test_voluntary_stop_no_restart(self):
         for voulu in (0, 130, 3221225786):
             code, journal, _ = self.lancer([voulu])
             self.assertEqual((code, journal), (0, [True]), voulu)
 
-    def test_panne_puis_arret_propre(self):
+    def test_failure_then_clean_stop(self):
         code, journal, sortie = self.lancer([1, 1, 0])
         self.assertEqual(code, 0)
         self.assertEqual(journal, [True, False, False], "le navigateur ne s'ouvre qu'au premier démarrage")
         self.assertTrue(any("Relance" in s for s in sortie))
 
-    def test_boucle_de_pannes_est_stoppee(self):
+    def test_failure_loop_is_stopped(self):
         code, journal, sortie = self.lancer([1] * 20, maximum=3)
         self.assertEqual(code, 1)
         self.assertEqual(len(journal), 4)
         self.assertIn("je n'insiste pas", sortie[-1])
 
-    def test_pannes_espacees_ne_comptent_pas_ensemble(self):
+    def test_spaced_failures_do_not_count_together(self):
         journal, horloge, suite = [], [0.0], iter([1, 1, 1, 1, 0])
 
-        def lancer(premiere):
+        def lancer(first):
             journal.append(1)
-            horloge[0] += 700  # plus de 10 minutes entre deux pannes
+            horloge[0] += 700  # more than 10 minutes between two failures
             return next(suite)
 
         self.assertEqual(
@@ -545,8 +545,8 @@ class Update(unittest.TestCase):
             code = cli.main(list(argv))
         return code, sortie.getvalue()
 
-    def test_sans_source_connue_explique_quoi_faire_sans_rien_changer(self):
-        faux = mock.MagicMock()  # le module « subprocess » vu par cli est remplacé : le vrai (partagé avec les autres threads) n'est jamais touché
+    def test_without_known_source_explains_what_to_do_changing_nothing(self):
+        faux = mock.MagicMock()  # the « subprocess » module seen by cli is replaced: the real one (shared with the other threads) is never touched
         faux.run.side_effect = AssertionError("pas de pip sans source")
         with (
             mock.patch.object(config, "read_source", return_value=""),
@@ -556,7 +556,7 @@ class Update(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("ne sait pas d'où", sortie)
 
-    def test_deja_a_jour(self):
+    def test_already_up_to_date(self):
         faux = mock.MagicMock()
         faux.run.return_value = mock.Mock(returncode=0, stdout="Lutin " + cli.__version__ + "\n")
         with (
@@ -568,7 +568,7 @@ class Update(unittest.TestCase):
         self.assertIn("déjà à jour", sortie)
         self.assertEqual(faux.run.call_args_list[0].args[0][-1], "git+https://exemple/lutin")
 
-    def test_mise_a_jour_et_echec_de_pip(self):
+    def test_update_and_pip_failure(self):
         faux = mock.MagicMock()
         faux.run.return_value = mock.Mock(returncode=0, stdout="Lutin 9.9.9\n")
         with (
@@ -585,7 +585,7 @@ class Update(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("a échoué", sortie)
 
-    def test_source_github_met_a_jour_seulement_si_une_version_plus_recente_existe(self):
+    def test_github_source_updates_only_if_newer_version_exists(self):
         faux = mock.MagicMock()
         faux.run.return_value = mock.Mock(returncode=0, stdout="Lutin 9.9.9\n")
         with (
@@ -604,18 +604,18 @@ class Update(unittest.TestCase):
                 "download_verified_wheel",
                 lambda url, dossier, **k: (Path(dossier) / url.rsplit("/", 1)[-1], True),
             ),
-        ):  # jamais de vrai téléchargement dans un test
+        ):  # never a real download in a test
             code, sortie = self.lancer("update", "--app")
         self.assertEqual(code, 0, sortie)
         self.assertIn("→ 9.9.9", sortie)
         self.assertIn("SHA-256", sortie)
-        recu = faux.run.call_args_list[0].args[0][-1]
+        received = faux.run.call_args_list[0].args[0][-1]
         self.assertEqual(
-            Path(recu).name, "lutin-9.9.9-py3-none-any.whl", "pip reçoit la roue de la dernière publication"
+            Path(received).name, "lutin-9.9.9-py3-none-any.whl", "pip reçoit la roue de la dernière publication"
         )
-        self.assertFalse(recu.startswith("https://"), "pip installe le fichier vérifié, pas l'adresse")
+        self.assertFalse(received.startswith("https://"), "pip installe le fichier vérifié, pas l'adresse")
 
-    def test_source_github_deja_a_jour_ou_sans_publication(self):
+    def test_github_source_up_to_date_or_unpublished(self):
         faux = mock.MagicMock()
         faux.run.side_effect = AssertionError("pas de pip")
         with (
@@ -631,7 +631,7 @@ class Update(unittest.TestCase):
                 self.assertEqual(code, 1)
                 self.assertIn("Impossible de lire", sortie)
 
-    def test_source_lue_dans_l_environnement_ou_le_fichier(self):
+    def test_source_read_from_environment_or_file(self):
         self.assertEqual(config.read_source({"LUTIN_SOURCE": " abc "}), "abc")
         with tempfile.TemporaryDirectory() as t:
             venv = Path(t) / "venv"
@@ -645,7 +645,7 @@ class Update(unittest.TestCase):
 
 
 class CommandesDuQuotidien(unittest.TestCase):
-    """travaux, journal, sauvegarde, restaurer, bench, hors-ligne, écoute imposée : les commandes de tous les jours."""
+    """workspaces, log, backup, restore, bench, offline, forced listen: the everyday commands."""
 
     def setUp(self):
         PULLS.clear()
@@ -676,7 +676,7 @@ class CommandesDuQuotidien(unittest.TestCase):
         p.mkdir(exist_ok=True)
         return str(p)
 
-    def test_travaux_ajouter_choisir_retirer(self):
+    def test_workspaces_add_choose_remove(self):
         code, sortie = self.lancer("travaux")
         self.assertIn("Aucun dossier de travail", sortie)
         code, sortie = self.lancer("travaux", "ajouter", self.dossier("projet-a"), "--nom", "Projet A")
@@ -692,7 +692,7 @@ class CommandesDuQuotidien(unittest.TestCase):
         self.assertEqual([t["id"] for t in travaux_liste()], ["projet-b"])
         self.assertTrue(Path(self.t.name, "projet-a").is_dir(), "les fichiers ne sont pas touchés")
 
-    def test_travaux_refus(self):
+    def test_workspaces_refusals(self):
         for argv in (
             ("ajouter", str(Path(self.t.name) / "absent")),
             ("ajouter", str(self.d["donnees"])),
@@ -705,7 +705,7 @@ class CommandesDuQuotidien(unittest.TestCase):
             self.assertEqual(code, 1, argv)
             self.assertIn("✘", sortie)
 
-    def test_reconfigurer_garde_les_autres_dossiers_de_travail(self):
+    def test_reconfigure_keeps_other_workspaces(self):
         self.lancer("travaux", "ajouter", self.dossier("deux"))
         with (
             mock.patch.object(hardware, "detect", return_value=GROS),
@@ -720,7 +720,7 @@ class CommandesDuQuotidien(unittest.TestCase):
         self.assertEqual([t["id"] for t in travaux_liste()], ["principal", "deux"])
         self.assertTrue(cfg["installe"])
 
-    def test_journal(self):
+    def test_log(self):
         code, sortie = self.lancer("journal")
         self.assertIn("Aucune action", sortie)
         (self.d["donnees"] / "journal-actions.jsonl").write_text(
@@ -736,7 +736,7 @@ class CommandesDuQuotidien(unittest.TestCase):
             len([ligne for ligne in sortie.splitlines() if ligne.strip()]), 2, "la ligne abîmée est ignorée"
         )
 
-    def test_sauvegarde_et_restauration(self):
+    def test_backup_and_restore(self):
         (self.d["memoire"] / "MEMOIRE.md").write_text("version sauvegardée", encoding="utf-8")
         archive = str(Path(self.t.name) / "s.zip")
         code, sortie = self.lancer("sauvegarde", archive)
@@ -751,21 +751,21 @@ class CommandesDuQuotidien(unittest.TestCase):
         self.assertEqual((self.d["memoire"] / "MEMOIRE.md").read_text(encoding="utf-8"), "version sauvegardée")
         self.assertTrue(list(self.d["cache"].glob("avant-restauration-*.zip")))
 
-    def test_restaurer_un_fichier_qui_n_est_pas_une_sauvegarde(self):
+    def test_restore_a_file_that_is_not_a_backup(self):
         faux = Path(self.t.name) / "faux.zip"
         faux.write_text("rien", encoding="utf-8")
         code, sortie = self.lancer("restaurer", str(faux), "--oui")
         self.assertEqual(code, 1)
         self.assertIn("✘", sortie)
 
-    def test_bench_modele_absent_ou_ollama_arrete(self):
+    def test_bench_model_missing_or_ollama_stopped(self):
         code, sortie = self.lancer("bench", "inconnu:1b")
         self.assertEqual(code, 1)
         self.assertIn("n'est pas installé", sortie)
         with mock.patch.object(ollama_client.Ollama, "installes", side_effect=ollama_client.OllamaError("arrêté")):
             self.assertEqual(self.lancer("bench")[0], 1)
 
-    def test_bench_enregistre_et_exporte(self):
+    def test_bench_saved_and_exported(self):
         INSTALLES["qwen3:8b"] = "d"
         faux = {
             "message": {"role": "assistant", "content": "x"},
@@ -774,11 +774,11 @@ class CommandesDuQuotidien(unittest.TestCase):
             "load_duration": 1_000_000_000,
         }
 
-        def reponse(chemin, corps=None, delai=5, methode=None):
+        def reply(chemin, corps=None, delai=5, methode=None):
             return {"models": [{"name": "qwen3:8b", "digest": "d"}]} if chemin == "/api/tags" else faux
 
         with (
-            mock.patch.object(ollama_client.Ollama, "json", side_effect=reponse),
+            mock.patch.object(ollama_client.Ollama, "json", side_effect=reply),
             mock.patch.object(hardware, "detect", return_value=GROS),
         ):
             code, sortie = self.lancer("bench", "qwen3:8b", "--rapide", "--exporter")
@@ -789,7 +789,7 @@ class CommandesDuQuotidien(unittest.TestCase):
 
         self.assertIn("qwen3:8b", _bench.read(self.d["cache"] / "bench.json"))
 
-    def test_hors_ligne_par_la_commande(self):
+    def test_offline_by_command(self):
         self.lancer("setup", "--oui", "--sans-modeles", "--sans-ollama", "--travail", self.dossier("w"))
         self.assertIn("coupé", self.lancer("hors-ligne")[1])
         self.assertIn("ACTIF", self.lancer("hors-ligne", "oui")[1])
@@ -802,7 +802,7 @@ class CommandesDuQuotidien(unittest.TestCase):
         self.assertIn("hors ligne", sortie)
         self.assertIn("coupé", self.lancer("hors-ligne", "non")[1])
 
-    def test_ecoute_imposee_seulement_hors_niveau_local(self):
+    def test_listen_forced_only_outside_local_level(self):
         with (
             mock.patch.object(hardware, "detect", return_value=GROS),
             mock.patch.object(setup_wizard, "set_variables_user"),
@@ -836,8 +836,8 @@ class CommandesDuQuotidien(unittest.TestCase):
 
 
 class ScriptsDInstallation(unittest.TestCase):
-    def test_les_scripts_powershell_se_lancent_par_irm_iex_et_en_ascii(self):
-        """`irm … | iex` passe le texte par une chaîne : un BOM au début (ou un accent mal décodé) casse le bloc param(). Les scripts PowerShell restent donc en ASCII pur, sans BOM."""
+    def test_powershell_scripts_run_via_irm_iex_and_in_ascii(self):
+        """`irm … | iex` passes the text through a string: a BOM at the start (or a badly decoded accent) breaks the param() block. The PowerShell scripts therefore stay in pure ASCII, without BOM."""
         dossier = Path(__file__).resolve().parent.parent / "installateur"
         scripts = sorted(dossier.rglob("*.ps1"))
         self.assertGreaterEqual(len(scripts), 3)
@@ -847,7 +847,7 @@ class ScriptsDInstallation(unittest.TestCase):
             self.assertEqual([b for b in brut if b > 127], [], "caractère non ASCII dans " + script.name)
         self.assertIn(b"param(", (dossier / "install.ps1").read_bytes())
 
-    def test_le_script_de_l_installateur_est_complet(self):
+    def test_installer_script_is_complete(self):
         iss = (Path(__file__).resolve().parent.parent / "installateur" / "windows" / "lutin.iss").read_text(
             encoding="utf-8-sig"
         )
@@ -871,9 +871,9 @@ def travaux_liste():
 
 
 class ImagesDeLInstallateur(unittest.TestCase):
-    """Le logo de Lutin est sur l'installateur : icône de lutin-setup-*.exe, raccourcis, désinstallation, images de l'assistant."""
+    """Lutin's logo is on the installer: icon of lutin-setup-*.exe, shortcuts, uninstall, assistant images."""
 
-    def test_les_images_existent_et_sont_citees(self):
+    def test_images_exist_and_are_cited(self):
         dossier = Path(__file__).resolve().parent.parent / "installateur" / "windows"
         iss = (dossier / "lutin.iss").read_text(encoding="utf-8-sig")
         for nom in ("lutin.ico", "assistant-grand.bmp", "assistant-petit.bmp"):
@@ -888,7 +888,7 @@ class ImagesDeLInstallateur(unittest.TestCase):
 
 
 class ScriptDeLInstallateur(unittest.TestCase):
-    """Ce que l'installateur Windows promet, lu dans lutin.iss (la CI l'installe pour de vrai avec verifier.ps1)."""
+    """What the Windows installer promises, read from lutin.iss (CI installs it for real with verifier.ps1)."""
 
     @classmethod
     def setUpClass(cls):
@@ -896,7 +896,7 @@ class ScriptDeLInstallateur(unittest.TestCase):
             encoding="utf-8-sig"
         )
 
-    def test_le_raccourci_et_la_case_finale_lancent_lutin_sans_console(self):
+    def test_shortcut_and_final_box_run_lutin_without_console(self):
         for chemin in ("{app}@@python@@pythonw.exe", "{app}@@venv@@Scripts@@pythonw.exe"):
             chemin = chemin.replace("@@", chr(92))
             self.assertEqual(
@@ -913,15 +913,15 @@ class ScriptDeLInstallateur(unittest.TestCase):
             "l'ancienne case « Configurer maintenant » (lutin.cmd setup) ne fait rien de visible sur une machine déjà configurée",
         )
 
-    def test_le_raccourci_terminal_reste(self):
+    def test_terminal_shortcut_stays(self):
         self.assertIn('Parameters: "chat"', self.iss)
 
-    def test_une_mise_a_jour_purge_les_anciennes_metadonnees_de_version(self):
+    def test_an_update_purges_old_version_metadata(self):
         base = 'Name: "{app}@@python@@Lib@@site-packages@@'.replace("@@", chr(92))
         self.assertIn(base + 'lutin-*"', self.iss)
         self.assertIn(base + 'lutin"', self.iss)
 
-    def test_le_script_de_verification_couvre_la_mise_a_jour_par_dessus(self):
+    def test_verification_script_covers_update_over_install(self):
         verifier = (Path(__file__).resolve().parent.parent / "installateur" / "windows" / "verifier.ps1").read_text(
             encoding="ascii"
         )
