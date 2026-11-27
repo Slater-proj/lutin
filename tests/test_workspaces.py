@@ -21,7 +21,7 @@ for cle, valeur in {
 }.items():
     os.environ.setdefault(cle, valeur)
 
-from lutin import core  # noqa: E402,F401  (toujours avant espaces : ses modules lisent l'état de moteur)
+from lutin import core  # noqa: E402,F401  (always before espaces: its modules read the engine state)
 from lutin import workspace_manager, workspaces  # noqa: E402
 
 
