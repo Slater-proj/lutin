@@ -1,4 +1,5 @@
-"""La roue de mise à jour est vérifiée contre le SHA256SUMS.txt de la publication AVANT toute installation : somme fausse, fichier absent de la liste, roue énorme ou adresse inattendue = refus, sans réseau réel."""
+"""The update wheel is checked against the SHA256SUMS.txt of the release BEFORE any installation: wrong digest, file missing from
+the list, huge wheel or unexpected address = refusal, without a real network."""
 
 import hashlib
 import tempfile
@@ -8,16 +9,16 @@ from unittest import mock
 
 import context  # noqa: F401
 
-from lutin import cli, updates as m  # noqa: E402
+from lutin import cli, updates  # noqa: E402
 
 URL = "https://github.com/Slater-proj/lutin/releases/download/v1.2.3/lutin-1.2.3-py3-none-any.whl"
-CONTENU = b"contenu de la roue" * 100
-SOMME = hashlib.sha256(CONTENU).hexdigest()
+CONTENT = b"contenu de la roue" * 100
+DIGEST = hashlib.sha256(CONTENT).hexdigest()
 
 
-class Flux:
-    def __init__(self, donnees):
-        self.donnees, self.pos = donnees, 0
+class FakeStream:
+    def __init__(self, data):
+        self.data, self.position = data, 0
 
     def __enter__(self):
         return self
@@ -26,90 +27,92 @@ class Flux:
         return False
 
     def read(self, n=-1):
-        bloc = self.donnees[self.pos : self.pos + n]
-        self.pos += len(bloc)
-        return bloc
+        block = self.data[self.position : self.position + n]
+        self.position += len(block)
+        return block
 
 
-def http(statut, texte=""):
-    return lambda url, entetes=None, delai=10: (statut, {}, texte.encode("utf-8"))
+def http(status, text=""):
+    return lambda url, entetes=None, delai=10: (status, {}, text.encode("utf-8"))
 
 
-class SommesAttendues(unittest.TestCase):
-    def test_lecture_du_format_sha256sum(self):
-        texte = "{}  lutin-1.2.3-py3-none-any.whl\n{} *lutin-1.2.3.tar.gz\nbidule\n".format(SOMME, "a" * 64)
-        self.assertEqual(m.expected_digest(texte, "lutin-1.2.3-py3-none-any.whl"), SOMME)
-        self.assertEqual(m.expected_digest(texte, "lutin-1.2.3.tar.gz"), "a" * 64, "le mode binaire « * » est accepté")
-        self.assertIsNone(m.expected_digest(texte, "autre.whl"))
-        self.assertIsNone(m.expected_digest(texte.upper().replace(SOMME.upper(), "ZZ"), "x"))
+class ExpectedDigests(unittest.TestCase):
+    def test_reading_the_sha256sum_format(self):
+        text = "{}  lutin-1.2.3-py3-none-any.whl\n{} *lutin-1.2.3.tar.gz\nbidule\n".format(DIGEST, "a" * 64)
+        self.assertEqual(updates.expected_digest(text, "lutin-1.2.3-py3-none-any.whl"), DIGEST)
+        self.assertEqual(
+            updates.expected_digest(text, "lutin-1.2.3.tar.gz"), "a" * 64, "le mode binaire « * » est accepté"
+        )
+        self.assertIsNone(updates.expected_digest(text, "autre.whl"))
+        self.assertIsNone(updates.expected_digest(text.upper().replace(DIGEST.upper(), "ZZ"), "x"))
 
 
-class Telechargement(unittest.TestCase):
-    def appeler(self, statut, texte, donnees=CONTENU, url=URL):
+class Download(unittest.TestCase):
+    def call_download(self, status, text, data=CONTENT, url=URL):
         with tempfile.TemporaryDirectory() as d:
-            res = m.download_verified_wheel(
-                url, d, http=http(statut, texte), ouvrir=lambda req, timeout=0: Flux(donnees), pauses=()
+            res = updates.download_verified_wheel(
+                url, d, http=http(status, text), ouvrir=lambda req, timeout=0: FakeStream(data), pauses=()
             )
             return res[1], res[0].read_bytes() if res[0].exists() else None
 
-    def test_somme_correcte(self):
-        verifie, octets = self.appeler(200, f"{SOMME}  lutin-1.2.3-py3-none-any.whl\n")
-        self.assertTrue(verifie)
-        self.assertEqual(octets, CONTENU)
+    def test_correct_digest(self):
+        verified, raw = self.call_download(200, f"{DIGEST}  lutin-1.2.3-py3-none-any.whl\n")
+        self.assertTrue(verified)
+        self.assertEqual(raw, CONTENT)
 
-    def test_somme_fausse_refusee_et_fichier_supprime(self):
+    def test_wrong_digest_refused_and_file_removed(self):
         with tempfile.TemporaryDirectory() as d:
-            with self.assertRaises(m.VerificationError) as e:
-                m.download_verified_wheel(
+            with self.assertRaises(updates.VerificationError) as e:
+                updates.download_verified_wheel(
                     URL,
                     d,
                     http=http(200, "{}  lutin-1.2.3-py3-none-any.whl".format("0" * 64)),
-                    ouvrir=lambda req, timeout=0: Flux(CONTENU),
+                    ouvrir=lambda req, timeout=0: FakeStream(CONTENT),
                 )
             self.assertIn("SHA-256", str(e.exception))
             self.assertEqual(list(Path(d).iterdir()), [], "la roue douteuse ne reste pas sur le disque")
 
-    def test_fichier_absent_de_la_liste_refuse(self):
-        with self.assertRaises(m.VerificationError):
-            self.appeler(200, f"{SOMME}  autre-chose.whl\n")
+    def test_file_missing_from_the_list_refused(self):
+        with self.assertRaises(updates.VerificationError):
+            self.call_download(200, f"{DIGEST}  autre-chose.whl\n")
 
-    def test_publication_sans_sommes_signalee_mais_acceptee(self):
-        verifie, octets = self.appeler(404, "")
-        self.assertFalse(verifie, "ancienne publication : on le dit, on n'invente pas de vérification")
-        self.assertEqual(octets, CONTENU)
+    def test_release_without_digests_flagged_but_accepted(self):
+        verified, raw = self.call_download(404, "")
+        self.assertFalse(verified, "ancienne publication : on le dit, on n'invente pas de vérification")
+        self.assertEqual(raw, CONTENT)
 
-    def test_autre_erreur_http_refusee(self):
-        with self.assertRaises(m.VerificationError):
-            self.appeler(403, "")
+    def test_other_http_error_refused(self):
+        with self.assertRaises(updates.VerificationError):
+            self.call_download(403, "")
 
-    def test_une_panne_passagere_de_github_est_patientee_puis_la_mise_a_jour_continue(self):
-        reponses = [
+    def test_a_passing_github_outage_is_waited_out_then_the_update_continues(self):
+        responses = [
             (504, {}, b""),
             (502, {}, b""),
-            (200, {}, f"{SOMME}  lutin-1.2.3-py3-none-any.whl\n".encode()),
+            (200, {}, f"{DIGEST}  lutin-1.2.3-py3-none-any.whl\n".encode()),
         ]
-        appels = []
+        calls = []
 
-        def http_instable(url, entetes=None, delai=10):
-            appels.append(url)
-            return reponses.pop(0)
+        def unstable_http(url, entetes=None, delai=10):
+            calls.append(url)
+            return responses.pop(0)
 
-        with tempfile.TemporaryDirectory() as d, mock.patch.object(m.time, "sleep") as dormir:
-            chemin, verifie = m.download_verified_wheel(
-                URL, d, http=http_instable, ouvrir=lambda req, timeout=0: Flux(CONTENU)
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(updates.time, "sleep") as sleep_mock:
+            path, verified = updates.download_verified_wheel(
+                URL, d, http=unstable_http, ouvrir=lambda req, timeout=0: FakeStream(CONTENT)
             )
-            self.assertTrue(verifie, "la somme est bien lue puis vérifiée : patienter ne dispense jamais de vérifier")
-            self.assertEqual(chemin.read_bytes(), CONTENU)
-        self.assertEqual(len(appels), 3)
-        self.assertEqual([c.args[0] for c in dormir.call_args_list], [2, 5])
+            self.assertTrue(verified, "la somme est bien lue puis vérifiée : patienter ne dispense jamais de vérifier")
+            self.assertEqual(path.read_bytes(), CONTENT)
+        self.assertEqual(len(calls), 3)
+        self.assertEqual([c.args[0] for c in sleep_mock.call_args_list], [2, 5])
 
-    def test_github_toujours_en_panne_refuse_avec_un_message_clair_et_rien_n_est_installe(self):
+    def test_github_still_down_refused_with_a_clear_message_and_nothing_installed(self):
         with (
             tempfile.TemporaryDirectory() as d,
-            mock.patch.object(m.time, "sleep"),
-            self.assertRaises(m.VerificationError) as e,
+            mock.patch.object(updates.time, "sleep"),
+            self.assertRaises(updates.VerificationError) as e,
         ):
-            m.download_verified_wheel(
+            updates.download_verified_wheel(
                 URL,
                 d,
                 http=http(504, ""),
@@ -118,48 +121,48 @@ class Telechargement(unittest.TestCase):
         self.assertIn("momentanément indisponible", str(e.exception))
         self.assertIn("504", str(e.exception))
 
-    def test_une_coupure_en_cours_de_telechargement_recommence(self):
-        essais = []
+    def test_a_cut_during_the_download_starts_again(self):
+        attempts = []
 
         def ouvrir(req, timeout=0):
-            essais.append(1)
-            if len(essais) == 1:
+            attempts.append(1)
+            if len(attempts) == 1:
                 raise OSError("connexion coupée")
-            return Flux(CONTENU)
+            return FakeStream(CONTENT)
 
-        with tempfile.TemporaryDirectory() as d, mock.patch.object(m.time, "sleep"):
-            chemin, verifie = m.download_verified_wheel(
-                URL, d, http=http(200, f"{SOMME}  lutin-1.2.3-py3-none-any.whl\n"), ouvrir=ouvrir
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(updates.time, "sleep"):
+            path, verified = updates.download_verified_wheel(
+                URL, d, http=http(200, f"{DIGEST}  lutin-1.2.3-py3-none-any.whl\n"), ouvrir=ouvrir
             )
-            self.assertTrue(verifie)
-            self.assertEqual(chemin.read_bytes(), CONTENU)
-        self.assertEqual(len(essais), 2)
+            self.assertTrue(verified)
+            self.assertEqual(path.read_bytes(), CONTENT)
+        self.assertEqual(len(attempts), 2)
 
-    def test_adresses_et_noms_inattendus_refuses(self):
+    def test_unexpected_addresses_and_names_refused(self):
         for url in (
             "http://github.com/x/lutin-1.2.3-py3-none-any.whl",
             "https://github.com/x/pas-lutin.whl",
             "https://github.com/x/lutin-1.2.3-py3-none-any.whl;rm",
             "https://github.com/x/../lutin-1.0.0.tar.gz",
         ):
-            with self.subTest(url=url), self.assertRaises(m.VerificationError):
-                self.appeler(200, "", url=url)
+            with self.subTest(url=url), self.assertRaises(updates.VerificationError):
+                self.call_download(200, "", url=url)
 
-    def test_roue_anormalement_grosse_refusee(self):
-        with mock.patch.object(m, "MAX_SIZE_WHEEL", 1000), self.assertRaises(m.VerificationError):
-            self.appeler(200, f"{SOMME}  lutin-1.2.3-py3-none-any.whl")
+    def test_abnormally_large_wheel_refused(self):
+        with mock.patch.object(updates, "MAX_SIZE_WHEEL", 1000), self.assertRaises(updates.VerificationError):
+            self.call_download(200, f"{DIGEST}  lutin-1.2.3-py3-none-any.whl")
 
-    def test_reseau_absent_est_une_oserror(self):
-        def coupe(*a, **k):
+    def test_no_network_is_an_oserror(self):
+        def cut(*a, **k):
             raise OSError("pas de réseau")
 
         with tempfile.TemporaryDirectory() as d, self.assertRaises(OSError):
-            m.download_verified_wheel(URL, d, http=coupe, pauses=())
+            updates.download_verified_wheel(URL, d, http=cut, pauses=())
 
 
-class DansLaMiseAJour(unittest.TestCase):
-    def test_une_somme_fausse_n_installe_rien(self):
-        appels = []
+class DuringUpdate(unittest.TestCase):
+    def test_a_wrong_digest_installs_nothing(self):
+        calls = []
         sorties, erreurs = [], []
         with (
             mock.patch.object(cli.update.config, "read_source", lambda: "github:Slater-proj/lutin"),
@@ -167,12 +170,12 @@ class DansLaMiseAJour(unittest.TestCase):
             mock.patch.object(cli.update.updates, "latest_release", lambda depot: ("1.2.3", URL)),
             mock.patch.object(cli.update, "backup_before_update", lambda dire=None: None),
             mock.patch.object(
-                cli.update.updates, "download_verified_wheel", side_effect=m.VerificationError("somme fausse")
+                cli.update.updates, "download_verified_wheel", side_effect=updates.VerificationError("somme fausse")
             ),
-            mock.patch.object(cli.update.subprocess, "run", lambda c, **k: appels.append(c)),
+            mock.patch.object(cli.update.subprocess, "run", lambda c, **k: calls.append(c)),
         ):
             code, _avant, apres = cli.detailed_update(dire=sorties.append, erreur=erreurs.append)
-        self.assertEqual((code, apres, appels), (1, None, []), "pip n'est jamais lancé")
+        self.assertEqual((code, apres, calls), (1, None, []), "pip n'est jamais lancé")
         self.assertTrue(any("somme fausse" in e for e in erreurs))
 
 

@@ -1,4 +1,5 @@
-"""L'aperçu d'une page : capture montrée à l'utilisateur, texte affiché et erreurs de console rendus au modèle ; seulement les fichiers du projet et les adresses de cette machine."""
+"""Page preview: the capture shown to the user, the text displayed and the console errors given back to the model; only the
+project's files and the addresses of this machine."""
 
 import os
 import sys
@@ -9,22 +10,22 @@ from pathlib import Path
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-apercu-test-"))
-for cle, valeur in {
+for key, value in {
     "LUTIN_RACINE": str(_TEMP / "projet"),
     "LUTIN_DONNEES": str(_TEMP / "donnees"),
     "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
     "LUTIN_SANS_DEMARRAGE": "1",
     "LUTIN_SANS_GARDE": "1",
 }.items():
-    os.environ.setdefault(cle, valeur)
+    os.environ.setdefault(key, value)
 (_TEMP / "projet").mkdir(exist_ok=True)
 
 from lutin import core as _m  # noqa: E402
 from lutin import page_preview, images, change_review  # noqa: E402
 
-# Un « navigateur » de théâtre : écrit une capture PNG là où on le lui demande, affiche un DOM, et se plaint dans la console.
-FAUX = _TEMP / "faux_navigateur.py"
-FAUX.write_text(
+# A stand-in browser: writes a PNG capture where it is asked to, displays a DOM, and complains in the console.
+FAKE_BROWSER = _TEMP / "faux_navigateur.py"
+FAKE_BROWSER.write_text(
     """import sys
 args = sys.argv[1:]
 for a in args:
@@ -39,73 +40,73 @@ for a in args:
 )
 
 
-class Apercu(unittest.TestCase):
-    def ctx(self, accord=True):
-        self.accords = []
+class Preview(unittest.TestCase):
+    def make_ctx(self, granted=True):
+        self.agreements = []
         return {
-            "accord": lambda t, d, df, auto=False: (self.accords.append(t), accord)[1],
+            "accord": lambda t, d, df, auto=False: (self.agreements.append(t), granted)[1],
             "auto_commandes": False,
             "essai": False,
         }
 
     def setUp(self):
         (_m.ROOT / "page.html").write_text("<html></html>", encoding="utf-8")
-        self.vrai = page_preview.browser
-        page_preview.browser = lambda: [sys.executable, str(FAUX)]
+        self.real_browser = page_preview.browser
+        page_preview.browser = lambda: [sys.executable, str(FAKE_BROWSER)]
 
     def tearDown(self):
-        page_preview.browser = self.vrai
+        page_preview.browser = self.real_browser
 
-    def test_la_capture_est_montree_et_le_texte_rendu_au_modele(self):
-        ctx = self.ctx()
+    def test_the_capture_is_shown_and_the_text_given_to_the_model(self):
+        ctx = self.make_ctx()
         res = change_review.call_tool("apercu_page", {"chemin": "page.html", "largeur": 900, "hauteur": 600}, ctx)
-        self.assertEqual(len(self.accords), 1)
+        self.assertEqual(len(self.agreements), 1)
         self.assertIn("Titre de la page : Ma page", res)
         self.assertIn("Titre visible Un élément", res, "le texte affiché, sans script ni style")
         self.assertNotIn("var x", res)
         self.assertIn("demarrer is not defined", res)
         self.assertIn("1 erreur(s)", res)
         self.assertIn("bonjour de la page", res)
-        octets, mime = images.read_image(ctx["medias"][0])
+        raw, mime = images.read_image(ctx["medias"][0])
         self.assertEqual(mime, "image/png")
-        self.assertTrue(octets.startswith(b"\x89PNG"))
+        self.assertTrue(raw.startswith(b"\x89PNG"))
 
-    def test_le_profil_temporaire_est_supprime(self):
+    def test_the_temporary_profile_is_removed(self):
         import glob
 
-        avant = set(glob.glob(os.path.join(tempfile.gettempdir(), "lutin-apercu-*")))
-        change_review.call_tool("apercu_page", {"chemin": "page.html"}, self.ctx())
-        self.assertEqual(set(glob.glob(os.path.join(tempfile.gettempdir(), "lutin-apercu-*"))) - avant, set())
+        before = set(glob.glob(os.path.join(tempfile.gettempdir(), "lutin-apercu-*")))
+        change_review.call_tool("apercu_page", {"chemin": "page.html"}, self.make_ctx())
+        self.assertEqual(set(glob.glob(os.path.join(tempfile.gettempdir(), "lutin-apercu-*"))) - before, set())
 
-    def test_refus_et_essai_a_blanc_n_ouvrent_rien(self):
-        ctx = self.ctx(accord=False)
+    def test_refusal_and_dry_run_open_nothing(self):
+        ctx = self.make_ctx(granted=False)
         res = change_review.call_tool("apercu_page", {"chemin": "page.html"}, ctx)
         self.assertIn("Refusé", res)
         self.assertNotIn("medias", ctx)
 
-    def test_seuls_les_fichiers_du_projet_et_les_adresses_locales(self):
-        for cible in (
+    def test_only_project_files_and_local_addresses(self):
+        for target in (
             "https://example.com/",
             "http://192.168.1.5/x",
             "../dehors.html",
             "inexistant.html",
             "file:///C:/Windows/win.ini",
         ):
-            with self.assertRaises(_m.ToolError, msg=cible):
-                page_preview.address(cible)
+            with self.assertRaises(_m.ToolError, msg=target):
+                page_preview.address(target)
         self.assertTrue(page_preview.address("page.html").startswith("file:///"))
         self.assertEqual(page_preview.address("http://127.0.0.1:8000/a"), "http://127.0.0.1:8000/a")
         self.assertEqual(page_preview.address("http://localhost/"), "http://localhost/")
 
-    def test_sans_navigateur_le_message_est_clair(self):
+    def test_without_browser_the_message_is_clear(self):
         page_preview.browser = lambda: None
         with self.assertRaises(_m.ToolError) as e:
-            change_review.call_tool("apercu_page", {"chemin": "page.html"}, self.ctx())
+            change_review.call_tool("apercu_page", {"chemin": "page.html"}, self.make_ctx())
         self.assertIn("Aucun navigateur", str(e.exception))
 
-    def test_dimensions_invalides(self):
+    def test_invalid_sizes(self):
         with self.assertRaises(_m.ToolError):
-            change_review.call_tool("apercu_page", {"chemin": "page.html", "largeur": "large"}, self.ctx())
+            change_review.call_tool("apercu_page", {"chemin": "page.html", "largeur": "large"}, self.make_ctx())
 
 
 if __name__ == "__main__":
