@@ -61,7 +61,7 @@ class Base(unittest.TestCase):
             depots["anthropics/skills"] = depot_type()
         self.github = FauxGithub(depots)
         for patch in (
-            mock.patch.object(api_v1._offline, "is_active", return_value=False),
+            mock.patch.object(api_v1.offline, "is_active", return_value=False),
             mock.patch.object(S, "default_http", self.github),
         ):
             patch.start()
@@ -276,7 +276,7 @@ class Reading(Base):
 class Offline(Base):
     def test_strict_offline_mode_refuses_what_needs_the_network_and_only_that(self):
         with (
-            mock.patch.object(api_v1._offline, "is_active", return_value=True),
+            mock.patch.object(api_v1.offline, "is_active", return_value=True),
             mock.patch.object(S, "default_http", side_effect=AssertionError("the network was used")),
         ):
             for method, path, body in (

@@ -163,7 +163,7 @@ class Engines(unittest.TestCase):
         )
         self.assertEqual(self.fake.done, [], "nothing ran without the confirmation")
         with mock.patch.object(
-            api_v1._offline, "is_active", return_value=False
+            api_v1.offline, "is_active", return_value=False
         ):  # the server of these tests is in strict offline mode, which refuses an install (next test)
             status, task = call("POST", "/api/v1/engines/fake/actions/install", {"confirm": True})
         self.assertEqual((status, task["action"]), (202, "install"))
@@ -171,7 +171,7 @@ class Engines(unittest.TestCase):
         self.assertEqual(self.fake.done, ["installer"])
 
     def test_strict_offline_mode_refuses_what_needs_the_network_and_only_that(self):
-        with mock.patch.object(api_v1._offline, "is_active", return_value=True):
+        with mock.patch.object(api_v1.offline, "is_active", return_value=True):
             for action in ("install", "reinstall", "update"):
                 status, answer = call("POST", "/api/v1/engines/fake/actions/" + action, {"confirm": True})
                 self.assertEqual((status, answer["error"]["code"]), (409, "offline"), action)

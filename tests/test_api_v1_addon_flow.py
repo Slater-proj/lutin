@@ -78,7 +78,7 @@ class Correction(unittest.TestCase):
         self.addCleanup(addons.write_state, addons.read_state())
         self.addCleanup(addons.restore_stream, "telegram")
         patch = mock.patch.object(
-            api_v1._offline, "is_active", return_value=False
+            api_v1.offline, "is_active", return_value=False
         )  # the server of these tests is in strict offline mode
         patch.start()
         self.addCleanup(patch.stop)
@@ -139,7 +139,7 @@ class Correction(unittest.TestCase):
         status, answer = call("POST", BASE + "/correction", {})
         self.assertEqual((status, answer["error"]["code"]), (400, "invalid_request"))
         with (
-            mock.patch.object(api_v1._offline, "is_active", return_value=True),
+            mock.patch.object(api_v1.offline, "is_active", return_value=True),
             mock.patch.object(addons, "_ask_json", side_effect=AssertionError("the model was asked")),
         ):
             status, answer = call("POST", BASE + "/correction", {})

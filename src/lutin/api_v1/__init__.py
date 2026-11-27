@@ -1,19 +1,23 @@
 """`/api/v1`: the versioned English API (docs/modernization/API_V1.md).
 
-A second door to the same state: a route translates names at the boundary and calls the functions the French routes call. Three rules are applied here,
-once, for every route:
+A second door to the same state: a route translates names at the boundary and calls the functions the French routes
+call. Three rules are applied here, once, for every route:
 
-- the right a route asks is DECLARED in the table and checked by the dispatcher before the handler runs (never inside the handler);
+- the right a route asks is DECLARED in the table and checked by the dispatcher before the handler runs (never inside
+  the handler);
 - an error always carries a code for programs and a message for people: {"error": {"code": "...", "message": "..."}};
-- a status code means one thing (401 no session, 403 a session without the right, 404 unknown, 405 wrong method, 409 conflict with a running turn).
+- a status code means one thing (401 no session, 403 a session without the right, 404 unknown, 405 wrong method, 409
+  conflict with a running turn).
 
-The request handler of `lutin.server` owns the connection and the security checks (Host, Origin, session, page token): this module asks it, it never
-re-implements them. A machine leading a conversation through the relay cannot reach these routes: the relay only lets a closed list of French routes through.
+The request handler of `lutin.server` owns the connection and the security checks (Host, Origin, session, page token):
+this module asks it, it never re-implements them. A machine leading a conversation through the relay cannot reach these
+routes: the relay only lets a closed list of French routes through.
 
-The package: `routing` holds what every route shares (the table, the rights, the errors, the body, the dispatcher), `events` the answer stream under
-its v1 names, and one submodule per domain declares its routes with `@route`. Importing the package imports every submodule, which fills the route
-table. Every public name of the submodules is re-exported here, so `lutin.api_v1.<name>` keeps working; a test that replaces a name aims at the
-submodule that reads it (`api_v1.first_run.SPEED`), since a function reads the names of its own module.
+The package: `routing` holds what every route shares (the table, the rights, the errors, the body, the dispatcher),
+`events` the answer stream under its v1 names, and one submodule per domain declares its routes with `@route`. Importing
+the package imports every submodule, which fills the route table. Every public name of the submodules is re-exported
+here, so `lutin.api_v1.<name>` keeps working; a test that replaces a name aims at the submodule that reads it
+(`api_v1.first_run.SPEED`), since a function reads the names of its own module.
 """
 
 from .routing import *  # noqa: F403
@@ -38,8 +42,6 @@ from .turns import *  # noqa: F403
 
 # The private names other modules and tests read through the package (a star import leaves them out).
 from .engine_control import _engine_updates as _engine_updates
-from .files import _images as _images
-from .files import _pieces as _pieces
 from .first_run import _has_history as _has_history
 from .first_run import _setup_path as _setup_path
 from .first_run import _speed_level as _speed_level
@@ -47,5 +49,4 @@ from .local_models import _health as _health
 from .local_models import _LOADING as _LOADING
 from .local_models import _SEEN_LOADED as _SEEN_LOADED
 from .routing import _m as _m
-from .routing import _offline as _offline
 from .routing import _read_body as _read_body

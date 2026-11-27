@@ -322,7 +322,7 @@ class LlamaCpp(InUse):
             mock.patch.object(engines.ENGINES["llamacpp"], "chercher_modeles", lambda words: asked.append(words) or []),
             mock.patch.object(model_sources.offline, "is_active", lambda *a, **k: True),
             mock.patch.dict(engines.CONTEXT, hors_ligne=lambda: True),
-            mock.patch.object(api_v1._offline, "is_active", return_value=True),
+            mock.patch.object(api_v1.offline, "is_active", return_value=True),
         ):
             status, answer = get("/engines/llamacpp/models/search?q=model")
             self.assertEqual((status, asked), (200, []), answer)

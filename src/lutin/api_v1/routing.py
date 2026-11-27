@@ -1,8 +1,10 @@
-"""What every `/api/v1` route shares: the route table, the rights, the errors, the reading of the body and the dispatcher.
+"""What every `/api/v1` route shares: the route table, the rights, the errors, the reading of the body and the
+dispatcher.
 
-Three rules are applied here, once, for every route: the right a route asks is declared with `route(...)` and checked by `dispatch` before the
-handler runs; an error always carries a code and a message ({"error": {"code", "message"}}); a status code means one thing. A body is always read
-(or thrown away, bounded) before answering, even a refusal: answering with it unread resets the caller's connection.
+Three rules are applied here, once, for every route: the right a route asks is declared with `route(...)` and checked by
+`dispatch` before the handler runs; an error always carries a code and a message ({"error": {"code", "message"}}); a
+status code means one thing. A body is always read (or thrown away, bounded) before answering, even a refusal: answering
+with it unread resets the caller's connection.
 """
 
 from __future__ import annotations
@@ -15,20 +17,21 @@ import urllib.parse
 from dataclasses import dataclass, field
 
 from .. import core as _m
-from .. import offline as _offline
-from .. import security as _sec
+from .. import offline
+from .. import security
 from ..i18n import t as _t
 
 PREFIX = "/api/v1"
 PUBLIC, SESSION, CONFIGURATOR, LOCAL, READ = "public", "session", "configurator", "local", "read"
-# READ: a session is enough, the page token is not asked. Only for a GET that gives back what a browser tag fetches (an <img> sends the cookie, never a header).
+# READ: a session is enough, the page token is not asked. Only for a GET that gives back what a browser tag fetches (an
+# <img> sends the cookie, never a header).
 RIGHTS = (PUBLIC, SESSION, CONFIGURATOR, LOCAL, READ)
 WITH_BODY = ("POST", "PATCH", "PUT")
 BODY_MAX = 2_000_000
 DISCARD_MAX = (
     64 * 1024 * 1024
 )  # what is read and thrown away before a refusal (the bound of lutin.server for the same purpose)
-ACCESS_LEVELS = {_sec.LOCAL: "local", _sec.RESEAU: "network", _sec.PROXY: "proxy"}
+ACCESS_LEVELS = {security.LOCAL: "local", security.RESEAU: "network", security.PROXY: "proxy"}
 ROUTES = []
 
 
@@ -51,7 +54,8 @@ class Route:
 
 @dataclass(frozen=True)
 class Streamed:
-    """What a route returns when the answer is written line by line (the turn stream): `write` is called once the checks of the route have passed."""
+    """What a route returns when the answer is written line by line (the turn stream): `write` is called once the checks
+    of the route have passed."""
 
     write: object
 
@@ -90,7 +94,8 @@ def route(method, template, right, raw=False, limit=0):
 
 
 def table():
-    """The contract in one list: [{method, path, right}], sorted. Compared with tests/fixtures/api_v1_routes.json by the tests."""
+    """The contract in one list: [{method, path, right}], sorted. Compared with tests/fixtures/api_v1_routes.json by the
+    tests."""
     return sorted(
         ({"method": r.method, "path": PREFIX + r.template, "right": r.right} for r in ROUTES),
         key=lambda r: (r["path"], r["method"]),
@@ -102,7 +107,8 @@ def error(code, message):
 
 
 def refuse(handler, status, code, message):
-    """A refusal decided before the dispatcher (host name, origin: lutin.server), in the shape of this API and with the body read."""
+    """A refusal decided before the dispatcher (host name, origin: lutin.server), in the shape of this API and with the
+    body read."""
     discard_body(handler)
     return handler._envoyer(status, error(code, message))
 
@@ -117,13 +123,13 @@ def _check_right(handler, right):
     if not handler._jeton_valide():
         raise ApiError(403, "page_token", _t("Jeton de page invalide : recharge la page."))
     if right == CONFIGURATOR and not handler._configurateur():
-        from .. import access as _access
+        from .. import access
 
         how = (
             _t(
                 " Dans Docker : ajoute LUTIN_ADMIN_TOUS=1 aux variables du conteneur (ou, derrière un proxy, ton identifiant dans LUTIN_ADMINS), puis redémarre-le."
             )
-            if _access.in_docker()
+            if access.in_docker()
             else ""
         )
         raise ApiError(
@@ -139,9 +145,9 @@ def _check_right(handler, right):
 
 
 def discard_body(handler):
-    """Reads and throws away a body that will not be used: answering with it unread makes the caller's connection reset, and the answer is lost.
-    Bounded: beyond DISCARD_MAX (or with a length that is not a number) nothing is read, since no one may make this server read without end; the
-    connection is then closed after the answer."""
+    """Reads and throws away a body that will not be used: answering with it unread makes the caller's connection reset,
+    and the answer is lost. Bounded: beyond DISCARD_MAX (or with a length that is not a number) nothing is read, since
+    no one may make this server read without end; the connection is then closed after the answer."""
     left = handler._taille_corps()
     if left > DISCARD_MAX:
         handler.close_connection = True
@@ -154,7 +160,8 @@ def discard_body(handler):
 
 
 def _read_body(handler):
-    """The JSON object of the request. Read before any refusal: a request refused with its body unread makes the caller's connection reset."""
+    """The JSON object of the request. Read before any refusal: a request refused with its body unread makes the
+    caller's connection reset."""
     size = handler._taille_corps()
     if size > BODY_MAX:
         discard_body(handler)
@@ -170,7 +177,8 @@ def _read_body(handler):
 
 
 def _read_raw(handler, limit):
-    """The bytes of an upload, read before any refusal like a JSON body: over the limit, the body is thrown away (bounded) and the answer is 413."""
+    """The bytes of an upload, read before any refusal like a JSON body: over the limit, the body is thrown away
+    (bounded) and the answer is 413."""
     size = handler._taille_corps()
     if size > limit:
         discard_body(handler)
@@ -221,8 +229,8 @@ def dispatch(handler, method):
             status, payload = result if isinstance(result, tuple) else (200, result)
     except ApiError as refused:
         status, payload = refused.status, error(refused.code, refused.message)
-    except _offline.OfflineError as offline:  # strict offline mode: the action needs the network
-        status, payload = 409, error("offline", str(offline))
+    except offline.OfflineError as offline_error:  # strict offline mode: the action needs the network
+        status, payload = 409, error("offline", str(offline_error))
     except ValueError as invalid:  # the functions underneath say what is wrong with a ValueError written for the user
         status, payload = 400, error("invalid_request", str(invalid))
     except (
@@ -240,7 +248,8 @@ def dispatch(handler, method):
                 ).format(str(gone)[:200]),
             ),
         )
-    except Exception as bug:  # noqa: BLE001  (any other failure gets an answer that says it: a dropped connection made the page say « Lutin does not answer »)
+    # Any other failure gets an answer that says it: a dropped connection made the page say « Lutin does not answer ».
+    except Exception as bug:  # noqa: BLE001
         _m.log_event(
             "{} {} : erreur interne : {}".format(method, path, "".join(traceback.format_exception(bug))[-2000:])
         )

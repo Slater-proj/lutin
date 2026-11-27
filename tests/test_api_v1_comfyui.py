@@ -119,7 +119,7 @@ class Panel(unittest.TestCase):
 
     def test_a_download_needs_the_confirmation_and_the_network_and_only_known_fields(self):
         body = {"url": "https://huggingface.co/a/b/resolve/main/m.safetensors", "kind": "loras"}
-        with mock.patch.object(api_v1._offline, "is_active", return_value=False):
+        with mock.patch.object(api_v1.offline, "is_active", return_value=False):
             for refused in (dict(body), dict(body, confirm=False)):
                 status, answer = call("POST", PANEL + "/download", refused)
                 self.assertEqual((status, answer["error"]["code"]), (400, "confirmation_required"), refused)
@@ -135,7 +135,7 @@ class Panel(unittest.TestCase):
                 [("telecharger", {"url": body["url"], "genre": "loras"})],
                 "`confirm` is not passed on to the add-on",
             )
-        with mock.patch.object(api_v1._offline, "is_active", return_value=True):
+        with mock.patch.object(api_v1.offline, "is_active", return_value=True):
             self.assertEqual(call("POST", PANEL + "/download", dict(body, confirm=True))[1]["error"]["code"], "offline")
             self.assertEqual(
                 call("POST", PANEL + "/download", body)[1]["error"]["code"],

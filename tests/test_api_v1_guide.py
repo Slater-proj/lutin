@@ -260,7 +260,7 @@ class Recommendation(unittest.TestCase):
         )
 
     def test_strict_offline_mode_is_reported_before_any_download_is_offered(self):
-        with known_machine(), mock.patch.object(api_v1._offline, "is_active", return_value=True):
+        with known_machine(), mock.patch.object(api_v1.offline, "is_active", return_value=True):
             self.assertTrue(get("/api/v1/models/recommendation?use=chat")[1]["offline"])
 
     def test_refusals_and_the_machine_not_ready(self):

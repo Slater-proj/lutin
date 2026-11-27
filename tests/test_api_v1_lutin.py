@@ -137,7 +137,7 @@ class LutinVersion(unittest.TestCase):
         timers = []
         with (
             mock.patch.object(cli, "detailed_update", steps),
-            mock.patch.object(V.api_v1._offline, "is_active", lambda: False),
+            mock.patch.object(V.api_v1.offline, "is_active", lambda: False),
             mock.patch.object(access, "can_restart", lambda: can_restart),
             mock.patch.object(access.threading, "Timer", lambda *args: timers.append(args) or mock.Mock()),
         ):
@@ -168,7 +168,7 @@ class LutinVersion(unittest.TestCase):
         self.assertFalse(self.status()["restart"]["needed"])
 
     def test_an_update_while_another_runs_or_during_an_answer(self):
-        with mock.patch.object(V.api_v1._offline, "is_active", lambda: False):
+        with mock.patch.object(V.api_v1.offline, "is_active", lambda: False):
             with mock.patch.dict(A.ACTIVE_TURNS, {"conversation": object()}):
                 status, answer = V.call("POST", "/api/v1/lutin/update", V.OWNER, {})
             self.assertEqual((status, answer["error"]["code"]), (409, "turn_running"))
