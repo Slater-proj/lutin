@@ -1,0 +1,197 @@
+// What each « / » command does in the Chat: the commands that change the screen go through `ctx`, the others call the server and say what happened.
+import { api } from "./api";
+import { t, type MessageKey } from "./messages";
+import { MODE_NAMES, onOff, type Parsed } from "./slash";
+import type { Conversation, ConversationOptions, Models } from "./types";
+
+/** What a command reads and changes of the Chat screen: its state (accessors) and its actions. */
+export interface SlashContext {
+  commandNotice: string;
+  showHelp: boolean;
+  draft: string;
+  toolsOpen: boolean;
+  titleDraft: string;
+  renaming: boolean;
+  models: Models | null;
+  changesTick: number;
+  readonly conversation: Conversation | null;
+  readonly where: string; // the machine that holds the open conversation: "" for this one
+  readonly busy: boolean;
+  readonly meterContext: { used: number; total: number } | null;
+  readonly meterSpeed: number | null;
+  guarded(action: () => Promise<void>): Promise<void>;
+  send(): Promise<void>;
+  startNew(): void;
+  stop(): Promise<void>;
+  regenerate(): void;
+  startRename(): void;
+  saveRename(): Promise<void>;
+  togglePin(): Promise<void>;
+  remove(entry: { id: string; title: string }, machine?: string): Promise<void>;
+  reloadConversation(): Promise<void>;
+  changeOptions(patch: Partial<ConversationOptions>): Promise<void>;
+  onchanged(): void;
+}
+
+export async function runSlashCommand(parsed: Parsed, ctx: SlashContext): Promise<void> {
+  ctx.commandNotice = "";
+  ctx.showHelp = false;
+  const id = ctx.conversation?.id ?? "";
+  const done = (text = ""): void => {
+    ctx.draft = "";
+    ctx.commandNotice = text;
+  };
+  if (parsed.kind === "unknown") {
+    ctx.commandNotice = t("slash.unknown", parsed.name);
+    return;
+  }
+  if (parsed.kind === "project") {
+    await ctx.guarded(async () => {
+      ctx.draft = (await api<{ text: string }>("GET", `/project-commands/${encodeURIComponent(parsed.name)}?args=${encodeURIComponent(parsed.arg)}`)).text;
+      if (!ctx.busy) await ctx.send();
+    });
+    return;
+  }
+  const arg = parsed.arg;
+  const flag = onOff(arg);
+  const option = { think: "thinking", web: "web", files: "auto_approve_writes", commands: "auto_approve_commands", dryrun: "dry_run" } as const;
+  const here = id && !ctx.where; // a conversation of this machine is open
+  switch (parsed.command) {
+    case "help":
+      ctx.draft = "";
+      ctx.showHelp = true;
+      return;
+    case "new":
+      done();
+      ctx.startNew();
+      return;
+    case "stop":
+      done();
+      await ctx.stop();
+      return;
+    case "retry":
+      done();
+      ctx.regenerate();
+      return;
+    case "git":
+      done();
+      location.hash = "#/projects";
+      return;
+    case "health":
+      done();
+      location.hash = "#/settings/health";
+      return;
+    case "compact":
+      if (!id || ctx.where) return done(t("slash.no_conversation"));
+      await ctx.guarded(async () => {
+        const answer = await api<{ before: number; after: number }>("POST", `/conversations/${encodeURIComponent(id)}/compact`, {});
+        done(t("slash.compacted", answer.before, answer.after));
+        await ctx.reloadConversation();
+      });
+      return;
+    case "model":
+      if (!arg) return done(t("slash.model_now", ctx.models?.current ?? ""));
+      await ctx.guarded(async () => {
+        await api("PATCH", "/settings", { model: arg });
+        ctx.models = await api<Models>("GET", "/models");
+        done(t("slash.model_set", arg));
+        ctx.onchanged();
+      });
+      return;
+    case "mode": {
+      const mode = MODE_NAMES[arg.toLowerCase()];
+      if (!mode) return done(t("slash.expected", "general, technical, scenario, research, chat"));
+      await ctx.changeOptions({ mode: mode as ConversationOptions["mode"] });
+      return done(t("slash.set", t(("opt.mode." + mode) as MessageKey)));
+    }
+    case "rename":
+      if (!ctx.conversation) return done(t("slash.no_conversation"));
+      if (!arg) return done(), ctx.startRename();
+      ctx.titleDraft = arg;
+      ctx.renaming = true;
+      done();
+      await ctx.saveRename();
+      return;
+    case "pin":
+      if (!ctx.conversation) return done(t("slash.no_conversation"));
+      done();
+      await ctx.togglePin();
+      return;
+    case "delete":
+      if (!ctx.conversation) return done(t("slash.no_conversation"));
+      done();
+      await ctx.remove(ctx.conversation, ctx.where);
+      return;
+    case "undo":
+      if (!here) return done(t("slash.no_conversation"));
+      await ctx.guarded(async () => {
+        const changes = await api<{ files: unknown[] }>("GET", `/conversations/${encodeURIComponent(id)}/changes`);
+        if (!changes.files?.length) return done(t("slash.no_changes"));
+        if (!confirm(t("slash.undo_confirm"))) return done();
+        const undone = await api<{ restored: string[] }>("POST", `/conversations/${encodeURIComponent(id)}/changes/undo`, {});
+        done(t("slash.undone", undone.restored.join(", ")));
+        ctx.changesTick += 1;
+        await ctx.reloadConversation();
+      });
+      return;
+    case "changes":
+      if (!here) return done(t("slash.no_conversation"));
+      done(t("slash.review_here"));
+      document.querySelector(".changes")?.scrollIntoView({ block: "center" });
+      return;
+    case "export":
+    case "handover":
+      if (!here) return done(t("slash.no_conversation"));
+      ctx.toolsOpen = true;
+      return done(t("slash.tools_opened"));
+    case "recall":
+      if (!arg) return done(t("slash.expected", t("slash.d.recall")));
+      await ctx.guarded(async () => {
+        const found = await api<{ passages: { title: string; extract: string }[] }>("GET", "/documents/search?q=" + encodeURIComponent(arg));
+        done(found.passages.length ? found.passages.slice(0, 5).map((passage) => "• " + passage.title + " — " + passage.extract).join("\n") : t("slash.recall_none", arg));
+      });
+      return;
+    case "plan":
+      await ctx.guarded(async () => {
+        await api("POST", "/projects/map/refresh", {});
+        done(t("slash.plan_started"));
+      });
+      return;
+    case "context":
+      return done(ctx.meterContext ? t("chat.tokens", ctx.meterContext.used, ctx.meterContext.total) + (ctx.meterSpeed ? " · " + t("chat.speed", ctx.meterSpeed) : "") : t("slash.context_unknown"));
+    case "test":
+      await ctx.guarded(async () => {
+        const checked = await api<{ ok: boolean; checks: { name: string; ok: boolean }[] }>("POST", "/health/self-test", {});
+        const failed = checked.checks.filter((check) => !check.ok).map((check) => check.name);
+        done(failed.length ? t("slash.test_failed", failed.join(", ")) : t("slash.test_ok", checked.checks.length));
+      });
+      return;
+    case "vram":
+      await ctx.guarded(async () => done((await api<{ message: string }>("POST", "/health/free-graphics-memory", {})).message));
+      return;
+    case "speed":
+      done(t("slash.speed_here"));
+      location.hash = "#/models";
+      return;
+    case "access":
+      done();
+      location.hash = "#/settings/devices";
+      return;
+    case "memory":
+      done();
+      location.hash = "#/settings/knowledge";
+      return;
+    case "settings":
+      done();
+      location.hash = "#/settings";
+      return;
+    case "models":
+      done();
+      location.hash = "#/models";
+      return;
+    default:
+      if (flag === null) return done(t("slash.expected", "on, off"));
+      await ctx.changeOptions({ [option[parsed.command]]: flag });
+      return done(t("slash.set", parsed.command + " " + (flag ? "on" : "off")));
+  }
+}

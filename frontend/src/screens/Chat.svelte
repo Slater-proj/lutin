@@ -22,11 +22,12 @@
   import { markSeen, readSeen, tabTitle } from "../lib/marks";
   import { parseChoice, selector, type MachinesView } from "../lib/machines";
   import { approvalPath, byMachine, conversationPath, uploadPath, type Listed } from "../lib/place";
-  import { t, type MessageKey } from "../lib/messages";
+  import { t } from "../lib/messages";
   import { byUse } from "../lib/model_card";
   import { applyEvent, approvalOf, elsewhereNotice, newTurn, storedToItems, type Approval, type Item, type LiveTurn, type Sent } from "../lib/turn";
   import ConversationTools from "../components/ConversationTools.svelte";
-  import { COMMANDS, MODE_NAMES, onOff, parse, suggest as suggestCommands, type Parsed } from "../lib/slash";
+  import { parse, suggest as suggestCommands } from "../lib/slash";
+  import { runSlashCommand, type SlashContext } from "../lib/slash_run";
   import type { Conversation, ConversationOptions, ConversationSummary, InMemory, Models, Settings, SourceCheck, Status, TurnState } from "../lib/types";
 
   let { status, onchanged }: { status: Status | null; onchanged: () => void } = $props();
@@ -530,7 +531,7 @@
     recallAt = -1;
     const parsed = parse(typed, projectCommands.map((command) => command.name));
     if (parsed) {
-      void runCommand(parsed);
+      void runSlashCommand(parsed, slashContext);
       return;
     }
     if (busy) {
@@ -553,168 +554,32 @@
     }
   });
 
-  async function runCommand(parsed: Parsed): Promise<void> {
-    commandNotice = "";
-    showHelp = false;
-    const id = conversation?.id ?? "";
-    const done = (text = ""): void => {
-      draft = "";
-      commandNotice = text;
-    };
-    if (parsed.kind === "unknown") {
-      commandNotice = t("slash.unknown", parsed.name);
-      return;
-    }
-    if (parsed.kind === "project") {
-      await guarded(async () => {
-        draft = (await api<{ text: string }>("GET", `/project-commands/${encodeURIComponent(parsed.name)}?args=${encodeURIComponent(parsed.arg)}`)).text;
-        if (!busy) await send();
-      });
-      return;
-    }
-    const arg = parsed.arg;
-    const flag = onOff(arg);
-    const option = { think: "thinking", web: "web", files: "auto_approve_writes", commands: "auto_approve_commands", dryrun: "dry_run" } as const;
-    const here = id && !where; // a conversation of this machine is open
-    switch (parsed.command) {
-      case "help":
-        draft = "";
-        showHelp = true;
-        return;
-      case "new":
-        done();
-        startNew();
-        return;
-      case "stop":
-        done();
-        await stop();
-        return;
-      case "retry":
-        done();
-        regenerate();
-        return;
-      case "git":
-        done();
-        location.hash = "#/projects";
-        return;
-      case "health":
-        done();
-        location.hash = "#/settings/health";
-        return;
-      case "compact":
-        if (!id || where) return done(t("slash.no_conversation"));
-        await guarded(async () => {
-          const answer = await api<{ before: number; after: number }>("POST", `/conversations/${encodeURIComponent(id)}/compact`, {});
-          done(t("slash.compacted", answer.before, answer.after));
-          await reloadConversation();
-        });
-        return;
-      case "model":
-        if (!arg) return done(t("slash.model_now", models?.current ?? ""));
-        await guarded(async () => {
-          await api("PATCH", "/settings", { model: arg });
-          models = await api<Models>("GET", "/models");
-          done(t("slash.model_set", arg));
-          onchanged();
-        });
-        return;
-      case "mode": {
-        const mode = MODE_NAMES[arg.toLowerCase()];
-        if (!mode) return done(t("slash.expected", "general, technical, scenario, research, chat"));
-        await changeOptions({ mode: mode as ConversationOptions["mode"] });
-        return done(t("slash.set", t(("opt.mode." + mode) as MessageKey)));
-      }
-      case "rename":
-        if (!conversation) return done(t("slash.no_conversation"));
-        if (!arg) return done(), startRename();
-        titleDraft = arg;
-        renaming = true;
-        done();
-        await saveRename();
-        return;
-      case "pin":
-        if (!conversation) return done(t("slash.no_conversation"));
-        done();
-        await togglePin();
-        return;
-      case "delete":
-        if (!conversation) return done(t("slash.no_conversation"));
-        done();
-        await remove(conversation, where);
-        return;
-      case "undo":
-        if (!here) return done(t("slash.no_conversation"));
-        await guarded(async () => {
-          const changes = await api<{ files: unknown[] }>("GET", `/conversations/${encodeURIComponent(id)}/changes`);
-          if (!changes.files?.length) return done(t("slash.no_changes"));
-          if (!confirm(t("slash.undo_confirm"))) return done();
-          const undone = await api<{ restored: string[] }>("POST", `/conversations/${encodeURIComponent(id)}/changes/undo`, {});
-          done(t("slash.undone", undone.restored.join(", ")));
-          changesTick += 1;
-          await reloadConversation();
-        });
-        return;
-      case "changes":
-        if (!here) return done(t("slash.no_conversation"));
-        done(t("slash.review_here"));
-        document.querySelector(".changes")?.scrollIntoView({ block: "center" });
-        return;
-      case "export":
-      case "handover":
-        if (!here) return done(t("slash.no_conversation"));
-        toolsOpen = true;
-        return done(t("slash.tools_opened"));
-      case "recall":
-        if (!arg) return done(t("slash.expected", t("slash.d.recall")));
-        await guarded(async () => {
-          const found = await api<{ passages: { title: string; extract: string }[] }>("GET", "/documents/search?q=" + encodeURIComponent(arg));
-          done(found.passages.length ? found.passages.slice(0, 5).map((passage) => "• " + passage.title + " — " + passage.extract).join("\n") : t("slash.recall_none", arg));
-        });
-        return;
-      case "plan":
-        await guarded(async () => {
-          await api("POST", "/projects/map/refresh", {});
-          done(t("slash.plan_started"));
-        });
-        return;
-      case "context":
-        return done(meterContext ? t("chat.tokens", meterContext.used, meterContext.total) + (meterSpeed ? " · " + t("chat.speed", meterSpeed) : "") : t("slash.context_unknown"));
-      case "test":
-        await guarded(async () => {
-          const checked = await api<{ ok: boolean; checks: { name: string; ok: boolean }[] }>("POST", "/health/self-test", {});
-          const failed = checked.checks.filter((check) => !check.ok).map((check) => check.name);
-          done(failed.length ? t("slash.test_failed", failed.join(", ")) : t("slash.test_ok", checked.checks.length));
-        });
-        return;
-      case "vram":
-        await guarded(async () => done((await api<{ message: string }>("POST", "/health/free-graphics-memory", {})).message));
-        return;
-      case "speed":
-        done(t("slash.speed_here"));
-        location.hash = "#/models";
-        return;
-      case "access":
-        done();
-        location.hash = "#/settings/devices";
-        return;
-      case "memory":
-        done();
-        location.hash = "#/settings/knowledge";
-        return;
-      case "settings":
-        done();
-        location.hash = "#/settings";
-        return;
-      case "models":
-        done();
-        location.hash = "#/models";
-        return;
-      default:
-        if (flag === null) return done(t("slash.expected", "on, off"));
-        await changeOptions({ [option[parsed.command]]: flag });
-        return done(t("slash.set", parsed.command + " " + (flag ? "on" : "off")));
-    }
-  }
+  // What the « / » commands read and change of this screen (lib/slash_run.ts).
+  const slashContext: SlashContext = {
+    get commandNotice() { return commandNotice; },
+    set commandNotice(value) { commandNotice = value; },
+    get showHelp() { return showHelp; },
+    set showHelp(value) { showHelp = value; },
+    get draft() { return draft; },
+    set draft(value) { draft = value; },
+    get toolsOpen() { return toolsOpen; },
+    set toolsOpen(value) { toolsOpen = value; },
+    get titleDraft() { return titleDraft; },
+    set titleDraft(value) { titleDraft = value; },
+    get renaming() { return renaming; },
+    set renaming(value) { renaming = value; },
+    get models() { return models; },
+    set models(value) { models = value; },
+    get changesTick() { return changesTick; },
+    set changesTick(value) { changesTick = value; },
+    get conversation() { return conversation; },
+    get where() { return where; },
+    get busy() { return busy; },
+    get meterContext() { return meterContext; },
+    get meterSpeed() { return meterSpeed; },
+    guarded, send, startNew, stop, regenerate, startRename, saveRename, togglePin, remove, reloadConversation, changeOptions,
+    onchanged: () => onchanged(),
+  };
 
   $effect(() => {
     if (renaming) titleBox?.focus();
