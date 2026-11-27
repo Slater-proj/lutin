@@ -69,7 +69,7 @@ class Diagnostic(Base):
 
     def test_un_dossier_qui_ne_repond_pas_rend_la_main(self):
         debut = time.time()
-        fini, _ = workspaces.with_timeout(lambda: time.sleep(3), delai=0.2)
+        fini, _ = workspaces.with_timeout(lambda: time.sleep(3), timeout=0.2)
         self.assertIsNone(fini)
         self.assertLess(time.time() - debut, 1.5, "on n'attend pas la minute que Windows donnerait à un partage éteint")
 
