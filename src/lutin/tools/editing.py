@@ -13,43 +13,50 @@ from .writing import read_exact, write_and_check
 
 
 def line_positions(texte, motif):
+    """The 1-based line numbers where `motif` starts in `texte`."""
     return [texte.count("\n", 0, m.start()) + 1 for m in re.finditer(re.escape(motif), texte)]
 
 
 def nearby_passage(lignes, cible):
-    """Le passage du fichier qui ressemble le plus au texte demandé (pour aider le modèle à recopier exactement) : (début, fin, ressemblance) ou None."""
-    k = len(cible)
-    premiere = cible[0].strip()
-    meilleur = (0.0, None)
-    essais = 0
-    for i in range(max(0, len(lignes) - k + 1)):
-        s = difflib.SequenceMatcher(None, lignes[i].strip(), premiere)
-        if s.real_quick_ratio() < 0.5 or s.quick_ratio() < 0.5 or s.ratio() < 0.5:
+    """The passage of the file that looks most like the requested text (to help the model copy it exactly).
+
+    Return (start, end, similarity) or None.
+    """
+    length = len(cible)
+    first_line = cible[0].strip()
+    best = (0.0, None)
+    attempts = 0
+    for i in range(max(0, len(lignes) - length + 1)):
+        matcher = difflib.SequenceMatcher(None, lignes[i].strip(), first_line)
+        if matcher.real_quick_ratio() < 0.5 or matcher.quick_ratio() < 0.5 or matcher.ratio() < 0.5:
             continue
-        essais += 1
-        if essais > 300:
+        attempts += 1
+        if attempts > 300:
             break
-        r = difflib.SequenceMatcher(
-            None, "\n".join(l.strip() for l in lignes[i : i + k]), "\n".join(l.strip() for l in cible)
+        ratio = difflib.SequenceMatcher(
+            None, "\n".join(line.strip() for line in lignes[i : i + length]), "\n".join(line.strip() for line in cible)
         ).ratio()
-        if r > meilleur[0]:
-            meilleur = (r, i)
-    if meilleur[1] is None or meilleur[0] < 0.55:
+        if ratio > best[0]:
+            best = (ratio, i)
+    if best[1] is None or best[0] < 0.55:
         return None
-    return meilleur[1], meilleur[1] + k, meilleur[0]
+    return best[1], best[1] + length, best[0]
 
 
 def replace_once(texte, ancien, nouveau):
-    """Remplace « ancien » par « nouveau », qui doit exister une seule fois. Si les espaces ou l'indentation diffèrent de quelques caractères,
-    le passage est retrouvé quand même (une seule correspondance possible) et l'indentation de « nouveau » est ajustée. Renvoie (nouveau texte, remarque)."""
-    n = texte.count(ancien) if ancien else 0
-    if n == 1:
+    """Replace `ancien` by `nouveau`; `ancien` must exist exactly once.
+
+    When spaces or indentation differ by a few characters the passage is still found (if only one match is possible)
+    and the indentation of `nouveau` is adjusted. Return (new text, note).
+    """
+    count = texte.count(ancien) if ancien else 0
+    if count == 1:
         return texte.replace(ancien, nouveau, 1), ""
-    if n > 1:
+    if count > 1:
         raise _m.ToolError(
             _t(
                 "Le texte à remplacer doit apparaître exactement une fois dans le fichier (trouvé {} fois, aux lignes {}). Ajoute des lignes autour pour le rendre unique."
-            ).format(n, ", ".join(map(str, line_positions(texte, ancien)[:8])))
+            ).format(count, ", ".join(map(str, line_positions(texte, ancien)[:8])))
         )
     if not ancien.strip():
         raise _m.ToolError(
@@ -58,41 +65,41 @@ def replace_once(texte, ancien, nouveau):
             )
         )
     lignes = texte.split("\n")
-    al = ancien.strip("\n").split("\n")
-    cible = [l.strip() for l in al]
-    k = len(al)
-    ls = [l.strip() for l in lignes]
-    fenetres = [i for i in range(len(lignes) - k + 1) if ls[i : i + k] == cible]
-    if len(fenetres) == 1:
-        i = fenetres[0]
-        indent_f, indent_a = (
+    old_lines = ancien.strip("\n").split("\n")
+    target = [line.strip() for line in old_lines]
+    length = len(old_lines)
+    stripped_lines = [line.strip() for line in lignes]
+    windows = [i for i in range(len(lignes) - length + 1) if stripped_lines[i : i + length] == target]
+    if len(windows) == 1:
+        i = windows[0]
+        file_indent, old_indent = (
             lignes[i][: len(lignes[i]) - len(lignes[i].lstrip())],
-            al[0][: len(al[0]) - len(al[0].lstrip())],
+            old_lines[0][: len(old_lines[0]) - len(old_lines[0].lstrip())],
         )
-        prefixe = (
-            indent_f[: len(indent_f) - len(indent_a)]
-            if len(indent_f) > len(indent_a) and indent_f.endswith(indent_a)
+        prefix = (
+            file_indent[: len(file_indent) - len(old_indent)]
+            if len(file_indent) > len(old_indent) and file_indent.endswith(old_indent)
             else ""
         )
-        nl = nouveau.strip("\n").split("\n")
-        if prefixe:
-            nl = [(prefixe + l) if l.strip() else l for l in nl]
-        return "\n".join(lignes[:i] + nl + lignes[i + k :]), _t(
+        new_lines = nouveau.strip("\n").split("\n")
+        if prefix:
+            new_lines = [(prefix + line) if line.strip() else line for line in new_lines]
+        return "\n".join(lignes[:i] + new_lines + lignes[i + length :]), _t(
             "Correspondance tolérante : espaces ou indentation différents, lignes {} à {}{}."
-        ).format(i + 1, i + k, _t(" (indentation ajustée)") if prefixe else "")
-    if len(fenetres) > 1:
+        ).format(i + 1, i + length, _t(" (indentation ajustée)") if prefix else "")
+    if len(windows) > 1:
         raise _m.ToolError(
             _t(
                 "Le texte à remplacer doit apparaître exactement une fois dans le fichier (trouvé {} fois en ignorant l'indentation, aux lignes {}). Ajoute des lignes autour."
-            ).format(len(fenetres), ", ".join(str(i + 1) for i in fenetres[:8]))
+            ).format(len(windows), ", ".join(str(i + 1) for i in windows[:8]))
         )
-    proche = nearby_passage(lignes, al)
-    if proche:
-        debut, fin, r = proche
+    closest = nearby_passage(lignes, old_lines)
+    if closest:
+        debut, fin, similarity = closest
         raise _m.ToolError(
             _t(
                 "Le texte à remplacer doit apparaître exactement une fois dans le fichier (trouvé 0 fois). Le passage le plus proche (lignes {} à {}, ressemblance {} %) est :\n{}\nRecopie-le exactement comme « ancien »."
-            ).format(debut + 1, fin, round(100 * r), "\n".join(lignes[debut:fin])[:1500])
+            ).format(debut + 1, fin, round(100 * similarity), "\n".join(lignes[debut:fin])[:1500])
         )
     raise _m.ToolError(
         _t(
@@ -102,11 +109,12 @@ def replace_once(texte, ancien, nouveau):
 
 
 def edit_tool(chemin, ancien, nouveau, ctx):
+    """Replace one passage of a file (the single-replacement form of `edit_many_tool`)."""
     return edit_many_tool(chemin, [{"ancien": ancien, "nouveau": nouveau}], ctx)
 
 
 def edit_many_tool(chemin, remplacements, ctx):
-    """Applique plusieurs remplacements à un fichier, en une seule demande d'accord. Tout ou rien : si un seul échoue, rien n'est écrit."""
+    """Apply several replacements to a file under a single approval. All or nothing: if one fails, nothing is written."""
     f = safe_path(chemin, ecriture=True)
     if not f.is_file():
         raise _m.ToolError(_t("Fichier introuvable : ") + rel(f))
@@ -114,29 +122,33 @@ def edit_many_tool(chemin, remplacements, ctx):
         try:
             remplacements = json.loads(remplacements)
         except ValueError:
-            raise _m.ToolError(_t('« remplacements » doit être une liste de {"ancien": ..., "nouveau": ...}.'))
+            raise _m.ToolError(
+                _t('« remplacements » doit être une liste de {"ancien": ..., "nouveau": ...}.')
+            ) from None
     if not isinstance(remplacements, list) or not remplacements or not all(isinstance(x, dict) for x in remplacements):
         raise _m.ToolError(_t('« remplacements » doit être une liste non vide de {"ancien": ..., "nouveau": ...}.'))
     if len(remplacements) > 20:
         raise _m.ToolError(_t("20 remplacements au plus par appel."))
     avant, eol = read_exact(f)
-    texte, remarques = avant, []
-    for numero, x in enumerate(remplacements, 1):
+    texte, notes = avant, []
+    for number, item in enumerate(remplacements, 1):
         try:
-            texte, remarque = replace_once(
-                texte, str(x.get("ancien", "")).replace("\r\n", "\n"), str(x.get("nouveau", "")).replace("\r\n", "\n")
+            texte, note = replace_once(
+                texte,
+                str(item.get("ancien", "")).replace("\r\n", "\n"),
+                str(item.get("nouveau", "")).replace("\r\n", "\n"),
             )
-        except _m.ToolError as e:
+        except _m.ToolError as error:
             if len(remplacements) == 1:
                 raise
             raise _m.ToolError(
-                _t("Remplacement {} sur {} : {} Rien n'a été écrit.").format(numero, len(remplacements), e)
-            )
-        if remarque:
-            remarques.append((f"Remplacement {numero} : " if len(remplacements) > 1 else "") + remarque)
+                _t("Remplacement {} sur {} : {} Rien n'a été écrit.").format(number, len(remplacements), error)
+            ) from error
+        if note:
+            notes.append((f"Remplacement {number} : " if len(remplacements) > 1 else "") + note)
     if not ctx["accord"](
         "Modifier " + rel(f),
-        f"Remplace {len(remplacements)} passage(s)." + ((" " + " ".join(remarques)) if remarques else ""),
+        f"Remplace {len(remplacements)} passage(s)." + ((" " + " ".join(notes)) if notes else ""),
         difference(avant, texte, rel(f)),
         auto=ctx["auto_ecriture"],
     ):
@@ -149,5 +161,5 @@ def edit_many_tool(chemin, remplacements, ctx):
         _t("Modifié : {}{}.").format(
             rel(f), (" (" + str(len(remplacements)) + " passages)") if len(remplacements) > 1 else ""
         )
-        + ((" " + " ".join(remarques)) if remarques else ""),
+        + ((" " + " ".join(notes)) if notes else ""),
     )

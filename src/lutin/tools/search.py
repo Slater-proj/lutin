@@ -33,115 +33,121 @@ BINARY_EXTENSIONS = (
 
 
 def walk_files(d, filtre=""):
-    """Les fichiers texte sous d (sans les dossiers techniques ni les binaires), dans l'ordre. filtre : motifs de noms séparés par des virgules (« *.py,*.js »)."""
-    motifs = [p.strip().lower() for p in str(filtre or "").split(",") if p.strip()]
+    """The text files under `d` (no technical folders, no binaries), in order.
+
+    `filtre`: file-name patterns separated by commas ("*.py,*.js").
+    """
+    patterns = [p.strip().lower() for p in str(filtre or "").split(",") if p.strip()]
     if not d.is_dir():
         yield d
         return
-    for racine, sous, noms in os.walk(str(d)):
-        sous[:] = sorted(
-            s for s in sous if s not in _m.IGNORED_FOLDERS and not _m.path_ignored(Path(racine) / s)
-        )  # on ne descend pas dans les dossiers techniques
-        for nom in sorted(noms):
-            if motifs and not any(fnmatch.fnmatch(nom.lower(), p) for p in motifs):
+    for root, subfolders, names in os.walk(str(d)):
+        # do not descend into technical folders
+        subfolders[:] = sorted(
+            s for s in subfolders if s not in _m.IGNORED_FOLDERS and not _m.path_ignored(Path(root) / s)
+        )
+        for name in sorted(names):
+            if patterns and not any(fnmatch.fnmatch(name.lower(), p) for p in patterns):
                 continue
-            f = Path(racine) / nom
+            f = Path(root) / name
             if f.suffix.lower() in BINARY_EXTENSIONS or _m.path_ignored(f):
                 continue
             yield f
 
 
 def search_tool(motif, dossier=".", contexte=0, fichiers=""):
+    """Search a regular expression in the project's text files; `contexte` lines (0 to 5) are shown around each hit."""
     d = safe_path(dossier)
     try:
-        re_ = re.compile(str(motif), re.I)
-    except re.error as e:
-        raise _m.ToolError(_t("Expression régulière invalide : ") + str(e))
+        regex = re.compile(str(motif), re.I)
+    except re.error as error:
+        raise _m.ToolError(_t("Expression régulière invalide : ") + str(error)) from None
     try:
         contexte = max(0, min(5, int(contexte or 0)))
     except (TypeError, ValueError):
         contexte = 0
-    sortie, nb_resultats = [], 0
-    limite = time.time() + _m.SEARCH_TIMEOUT
+    output, match_count = [], 0
+    deadline = time.time() + _m.SEARCH_TIMEOUT
     for f in walk_files(d, fichiers):
-        if time.time() > limite:
-            sortie.append(_t("... (recherche arrêtée après {} s : précise le dossier)").format(_m.SEARCH_TIMEOUT))
+        if time.time() > deadline:
+            output.append(_t("... (recherche arrêtée après {} s : précise le dossier)").format(_m.SEARCH_TIMEOUT))
             break
         try:
             if not f.is_file() or f.stat().st_size > 2_000_000:
                 continue
-            lignes = f.read_text(encoding="utf-8", errors="replace").splitlines()
+            lines = f.read_text(encoding="utf-8", errors="replace").splitlines()
         except OSError:
             continue
-        affiche = -1  # dernière ligne déjà écrite pour ce fichier
-        for i, l in enumerate(lignes):
-            if not re_.search(l):
+        # last line already written for this file
+        last_shown = -1
+        for i, line in enumerate(lines):
+            if not regex.search(line):
                 continue
-            nb_resultats += 1
-            debut = max(i - contexte, affiche + 1)
-            if contexte and affiche >= 0 and debut > affiche + 1:
-                sortie.append("--")
-            for j in range(debut, min(len(lignes), i + contexte + 1)):
-                sortie.append(
-                    "{}{}{}{} {}".format(
-                        rel(f),
-                        ":" if re_.search(lignes[j]) else "-",
-                        j + 1,
-                        ":" if re_.search(lignes[j]) else "-",
-                        lignes[j].strip()[:200],
-                    )
+            match_count += 1
+            start = max(i - contexte, last_shown + 1)
+            if contexte and last_shown >= 0 and start > last_shown + 1:
+                output.append("--")
+            output.extend(
+                "{}{}{}{} {}".format(
+                    rel(f),
+                    ":" if regex.search(lines[j]) else "-",
+                    j + 1,
+                    ":" if regex.search(lines[j]) else "-",
+                    lines[j].strip()[:200],
                 )
-            affiche = min(len(lignes) - 1, i + contexte)
-            if nb_resultats >= 80 or len(sortie) >= 200:
-                return "\n".join(sortie) + _t("\n... (résultats coupés : précise le motif, le dossier ou « fichiers »)")
-    return "\n".join(sortie) or _t("Aucun résultat.")
+                for j in range(start, min(len(lines), i + contexte + 1))
+            )
+            last_shown = min(len(lines) - 1, i + contexte)
+            if match_count >= 80 or len(output) >= 200:
+                return "\n".join(output) + _t("\n... (résultats coupés : précise le motif, le dossier ou « fichiers »)")
+    return "\n".join(output) or _t("Aucun résultat.")
 
 
 def symbols_tool(nom, dossier="."):
-    """Où un nom (fonction, classe, variable, identifiant HTML) est défini, et où il est utilisé."""
+    """Where a name (function, class, variable, HTML id) is defined, and where it is used."""
     nom = str(nom or "").strip()
     if not re.match(r"^[\w$.\-]{1,80}$", nom):
         raise _m.ToolError("Nom invalide (lettres, chiffres, _ $ . - seulement).")
     d = safe_path(dossier)
-    n = re.escape(nom)
+    escaped_name = re.escape(nom)
     definition = re.compile(
         r"^\s*(?:async\s+)?(?:def|class|function)\s+"
-        + n
+        + escaped_name
         + r"\b|^\s*(?:const|let|var)\s+"
-        + n
+        + escaped_name
         + r"\s*=|\bid\s*=\s*[\"']"
-        + n
+        + escaped_name
         + r"[\"']|^\s*"
-        + n
+        + escaped_name
         + r"\s*=(?!=)"
     )
-    usage = re.compile(r"(?<![\w$])" + n + r"(?![\w$])")
-    defs, usages, fichiers_utilisant = [], [], set()
-    limite = time.time() + _m.SEARCH_TIMEOUT
+    usage = re.compile(r"(?<![\w$])" + escaped_name + r"(?![\w$])")
+    defs, usages, files_using = [], [], set()
+    deadline = time.time() + _m.SEARCH_TIMEOUT
     for f in walk_files(d):
-        if time.time() > limite:
+        if time.time() > deadline:
             break
         try:
             if not f.is_file() or f.stat().st_size > 2_000_000:
                 continue
-            lignes = f.read_text(encoding="utf-8", errors="replace").splitlines()
+            lines = f.read_text(encoding="utf-8", errors="replace").splitlines()
         except OSError:
             continue
-        for i, l in enumerate(lignes, 1):
-            if not usage.search(l):
+        for i, line in enumerate(lines, 1):
+            if not usage.search(line):
                 continue
-            ligne = f"{rel(f)}:{i}: {l.strip()[:160]}"
-            if definition.search(l):
-                defs.append(ligne)
+            entry = f"{rel(f)}:{i}: {line.strip()[:160]}"
+            if definition.search(line):
+                defs.append(entry)
             else:
-                usages.append(ligne)
-            fichiers_utilisant.add(rel(f))
+                usages.append(entry)
+            files_using.add(rel(f))
     if not defs and not usages:
         return _t("« {} » n'apparaît nulle part.").format(nom)
-    res = _t("Définitions ({}) :\n").format(len(defs)) + ("\n".join(defs[:15]) or _t("(aucune trouvée)"))
-    res += _t("\n\nUtilisations ({} lignes dans {} fichier(s)) :\n").format(len(usages), len(fichiers_utilisant)) + (
+    result = _t("Définitions ({}) :\n").format(len(defs)) + ("\n".join(defs[:15]) or _t("(aucune trouvée)"))
+    result += _t("\n\nUtilisations ({} lignes dans {} fichier(s)) :\n").format(len(usages), len(files_using)) + (
         "\n".join(usages[:40]) or "(aucune)"
     )
     if len(usages) > 40:
-        res += _t("\n... ({} autres : précise le dossier)").format(len(usages) - 40)
-    return res
+        result += _t("\n... ({} autres : précise le dossier)").format(len(usages) - 40)
+    return result

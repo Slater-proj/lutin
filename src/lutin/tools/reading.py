@@ -10,30 +10,34 @@ from .paths import path_hint, rel, safe_path
 
 
 def list_tool(dossier="."):
+    """List a project folder: sub-folders first, files with their size, technical folders flagged as ignored."""
     d = safe_path(dossier)
     if not d.is_dir():
         raise _m.ToolError(_t("Ce n'est pas un dossier : ") + rel(d) + path_hint())
-    lignes = []
+    entries = []
     for f in sorted(d.iterdir(), key=lambda x: (x.is_file(), x.name.lower())):
         if f.name in _m.IGNORED_FOLDERS or (f.is_dir() and _m.path_ignored(f)):
-            lignes.append(f.name + _t("/  (volumineux ou technique : ignoré)"))
+            entries.append(f.name + _t("/  (volumineux ou technique : ignoré)"))
         elif f.is_dir():
-            lignes.append(f.name + "/")
+            entries.append(f.name + "/")
         else:
-            lignes.append(f"{f.name}  ({f.stat().st_size} octets)")
-        if len(lignes) >= 300:
-            lignes.append(_t("... (liste coupée)"))
+            entries.append(f"{f.name}  ({f.stat().st_size} octets)")
+        if len(entries) >= 300:
+            entries.append(_t("... (liste coupée)"))
             break
-    return "\n".join(lignes) or _t("(dossier vide)")
+    return "\n".join(entries) or _t("(dossier vide)")
 
 
 def formats_reminder():
-    """Les extensions que `lire` passe par l'extraction de texte (PDF, Word, LibreOffice, PowerPoint, Excel)."""
+    """The extensions that `lire` reads through text extraction (PDF, Word, LibreOffice, PowerPoint, Excel)."""
     return (".pdf", ".docx", ".odt", ".ods", ".odp", ".pptx", ".xlsx")
 
 
 def read_tool(chemin, debut=1, fin=None, limite=None):
-    """Lit un fichier texte avec ses numéros de ligne. limite : caractères au plus (la part de la fenêtre laissée à un résultat d'outil), sinon LECTURE_MAX."""
+    """Read a text file with its line numbers.
+
+    `limite` is the most characters to return (the share of the window left to a tool result), else READ_MAX.
+    """
     f = safe_path(chemin)
     if not f.is_file():
         raise _m.ToolError(_t("Fichier introuvable : ") + rel(f) + path_hint())
@@ -41,38 +45,50 @@ def read_tool(chemin, debut=1, fin=None, limite=None):
         from .. import text_extraction, recall
 
         try:
-            texte = "\n\n".join((f"## {t}\n\n" if t else "") + c for t, c in recall.document_parts(f)).splitlines()
+            lines = "\n\n".join(
+                (f"## {title}\n\n" if title else "") + content for title, content in recall.document_parts(f)
+            ).splitlines()
         except text_extraction.ExtractionError as e:
             raise _m.ToolError(str(e)) from e
     elif f.stat().st_size > 6_000_000:
         raise _m.ToolError(_t("Fichier trop gros pour être lu (plus de 6 Mo)."))
     else:
-        texte = f.read_text(encoding="utf-8", errors="replace").splitlines()
+        lines = f.read_text(encoding="utf-8", errors="replace").splitlines()
     debut = max(1, int(debut or 1))
-    fin = int(fin) if fin else len(texte)
-    extrait = texte[debut - 1 : fin]
-    # limite : la part de la fenêtre laissée à un résultat (ADR 0019), comptée comme dans la requête (échappements JSON compris) ; sans elle, LECTURE_MAX
-    plafond = min(_m.READ_MAX, int(limite)) if limite else _m.READ_MAX
-    cout = (lambda x: len(json.dumps(x, ensure_ascii=False))) if limite else (lambda x: len(x) + 1)
-    sortie, n, coupe = [], 0, None
-    for i, l in enumerate(extrait, debut):
-        ligne = f"{i}\t{l}"
-        n += cout(ligne)
-        if n > plafond:
-            if not sortie:  # une seule ligne plus longue que la limite : son début, sinon la suite renverrait à cette même ligne sans fin
-                sortie.append(ligne[: max(80, plafond - 120)] + _t(" … (ligne coupée : {} caractères)").format(len(l)))
+    fin = int(fin) if fin else len(lines)
+    excerpt = lines[debut - 1 : fin]
+    # limite: the share of the window left to a result (ADR 0019), counted as in the request (JSON escapes included);
+    # without it, READ_MAX
+    cap = min(_m.READ_MAX, int(limite)) if limite else _m.READ_MAX
+    cost = (lambda x: len(json.dumps(x, ensure_ascii=False))) if limite else (lambda x: len(x) + 1)
+    output, total, cut_at = [], 0, None
+    for i, line in enumerate(excerpt, debut):
+        numbered_line = f"{i}\t{line}"
+        total += cost(numbered_line)
+        if total > cap:
+            # a single line longer than the limit: keep its start, otherwise the continuation would point to this same
+            # line forever
+            if not output:
+                output.append(
+                    numbered_line[: max(80, cap - 120)] + _t(" … (ligne coupée : {} caractères)").format(len(line))
+                )
                 i += 1
-            coupe = i
+            cut_at = i
             break
-        sortie.append(ligne)
-    lues = len(sortie)
-    if coupe is not None and coupe <= len(texte):
-        sortie.append(_t("... (coupé : demande la suite avec debut={})").format(coupe))
-    return _t("{} : lignes {} à {} sur {}\n").format(rel(f), debut, debut + lues - 1, len(texte)) + "\n".join(sortie)
+        output.append(numbered_line)
+    read_count = len(output)
+    if cut_at is not None and cut_at <= len(lines):
+        output.append(_t("... (coupé : demande la suite avec debut={})").format(cut_at))
+    return _t("{} : lignes {} à {} sur {}\n").format(rel(f), debut, debut + read_count - 1, len(lines)) + "\n".join(
+        output
+    )
 
 
 def read_many_tool(fichiers, limite=None):
-    """Lit jusqu'à 6 fichiers (ou morceaux de fichiers) en un seul appel. limite : caractères au plus pour l'ensemble (partagés entre les fichiers)."""
+    """Read up to 6 files (or pieces of files) in one call.
+
+    `limite` is the most characters for the whole call (shared between the files).
+    """
     if isinstance(fichiers, str):
         try:
             fichiers = json.loads(fichiers)
@@ -82,20 +98,22 @@ def read_many_tool(fichiers, limite=None):
         raise _m.ToolError(
             _t('« fichiers » doit être une liste de chemins ou de {"chemin": ..., "debut": ..., "fin": ...}.')
         )
-    sorties = []
+    outputs = []
     part = max(300, int(limite) // min(6, len(fichiers)) - 40) if limite else None
-    for x in fichiers[:6]:
-        if isinstance(x, str):
-            x = {"chemin": x}
-        if not isinstance(x, dict):
+    for item in fichiers[:6]:
+        if isinstance(item, str):
+            item = {"chemin": item}
+        if not isinstance(item, dict):
             continue
         try:
-            s = read_tool(x.get("chemin"), x.get("debut"), x.get("fin"), part)
-        except _m.ToolError as e:
-            s = "Erreur : " + str(e)
-        sorties.append(
-            s if len(s) <= 3500 else s[:3500] + _t("\n[... coupé : relis ce fichier seul avec debut/fin pour la suite]")
+            result = read_tool(item.get("chemin"), item.get("debut"), item.get("fin"), part)
+        except _m.ToolError as error:
+            result = "Erreur : " + str(error)
+        outputs.append(
+            result
+            if len(result) <= 3500
+            else result[:3500] + _t("\n[... coupé : relis ce fichier seul avec debut/fin pour la suite]")
         )
-    return "\n\n=====\n\n".join(sorties) + (
+    return "\n\n=====\n\n".join(outputs) + (
         _t("\n\n(6 fichiers au plus par appel : les suivants ne sont pas lus)") if len(fichiers) > 6 else ""
     )
