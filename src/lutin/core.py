@@ -1,11 +1,16 @@
-"""Le moteur de Lutin : un agent de conversation (comme Claude Code) branché sur un modèle local (Ollama).
+"""The Lutin engine: a conversation agent (like Claude Code) plugged into a local model (Ollama).
 
-Il sait lister / lire / chercher dans un dossier de travail choisi par l'utilisateur, écrire ou modifier un fichier (sauvegarde automatique + accord demandé,
-avec les différences), lancer une commande (accord demandé, sauf lectures simples), garder des notes durables, chercher sur le web si la case est cochée.
-Contexte durable, comme un CLAUDE.md : memoire/CONTEXTE.md (consignes, modifiables à la main) + memoire/MEMOIRE.md (notes de l'assistant).
-Les conversations sont gardées dans le dossier de données ; quand elles deviennent trop longues, le début est résumé par le modèle.
+It can list, read and search a work folder chosen by the user, write or edit a file (automatic backup + approval
+asked, with the differences), run a command (approval asked, except plain reads), keep durable notes, and search the
+web when the box is ticked. Durable context, like a CLAUDE.md: memoire/CONTEXTE.md (instructions, editable by hand) +
+memoire/MEMOIRE.md (the assistant's notes). Conversations are kept in the data folder; when they get too long, the
+model summarises the beginning.
 
-Tout est local. Bibliothèque standard seulement. Le lanceur (lutin.startup) fixe les dossiers et le niveau de sécurité avant de démarrer le serveur.
+Everything is local. Standard library only. The launcher (lutin.startup) sets the folders and the security level before
+starting the server.
+
+This module is also the hub: it re-exports the names of the modules extracted from it (tests reach them through `_m`),
+and imports `server` at its end on purpose (cycle).
 """
 
 import json
@@ -24,43 +29,46 @@ from datetime import datetime
 import socket
 from pathlib import Path
 
-from . import __version__ as _VERSION_LUTIN
+from . import __version__ as _LUTIN_VERSION
 from . import app_context as _context
 from . import bench as _bench
-from . import model_catalog as _catalogue
+from . import model_catalog
 from . import config as _config
-from . import tool_settings as _reglages_outils
+from . import tool_settings
 from . import security as _sec
 from .i18n import t as _t
-from .ollama_client import Ollama as _Ollama  # noqa: F401  (client_banc et les tests s’en servent par ce module)
+from .ollama_client import Ollama as _Ollama  # noqa: F401  (the bench client and the tests use it through this module)
 
 HERE = Path(__file__).resolve().parent
 WEB = HERE / "web"
-# Read once from the environment by the application context (ADR 0014); these names read and write it (see _context.bind below).
+# Read once from the environment by the application context (ADR 0014); these names read and write it (see
+# _context.bind below).
 _SETTINGS = _context.current().settings
-ROOT = _SETTINGS.root  # le dossier de travail : la seule partie du disque que l'assistant peut lire et modifier
+# The work folder: the only part of the disk the assistant may read and modify.
+ROOT = _SETTINGS.root
 DATA = _SETTINGS.data
 MEMORY = _SETTINGS.memory
 OLLAMA = _SETTINGS.ollama_url
-TOOL_URL = (
-    _SETTINGS.tool_url
-)  # extension facultative (outil d'images) : sans adresse, ses outils ne sont pas proposés au modèle
+# Optional extension (image tool): without an address, its tools are not offered to the model.
+TOOL_URL = _SETTINGS.tool_url
 PORT = _SETTINGS.port
-VERSION = _VERSION_LUTIN
-TOKEN = secrets.token_hex(16)  # écrit dans la page : protège contre les requêtes venant d'autres sites
-CONSOLE_TOKEN = secrets.token_hex(
-    16
-)  # écrit dans un fichier réservé à l'utilisateur : sert à la ligne de commande (lutin chat), n'est jamais dans la page
+VERSION = _LUTIN_VERSION
+# Written in the page: protects against requests coming from other sites.
+TOKEN = secrets.token_hex(16)
+# Written in a file reserved to the user: used by the command line (lutin chat), never in the page.
+CONSOLE_TOKEN = secrets.token_hex(16)
 
-# Sécurité : le lanceur remplace ces valeurs avant de démarrer le serveur (voir lutin.security).
+# Security: the launcher replaces these values before starting the server (see lutin.security).
 SECURITY = _sec.Security()
 DEVICES = _sec.Devices()
 PIN_LIMITER = _sec.RateLimiter(10, 60)
 IP_LAN = ""
-MODEL_CHECKER = None  # fonction(portee) -> propositions de modèles ; fournie par le lanceur (boutons « chercher » de l'onglet Modèles)
+# function(scope) -> model proposals; provided by the launcher ("search" buttons of the Models tab).
+MODEL_CHECKER = None
 
-# Modèles proposés : le catalogue livré avec Lutin (lutin/data/modeles.json), pas du code. Le lanceur peut y ajouter une copie plus récente.
-_CATALOGUE = _catalogue.load(_SETTINGS.catalogue)
+# Proposed models: the catalog shipped with Lutin (lutin/data/modeles.json), not code. The launcher may add a more
+# recent copy.
+_CATALOGUE = model_catalog.load(_SETTINGS.catalogue)
 MODELS = [
     {
         "id": m["id"],
@@ -75,6 +83,8 @@ MODELS = [
     }
     for m in _CATALOGUE["modeles"]
 ]
+# num_thread / garde_min: machine load, i.e. processor cores used and minutes the model is kept in memory
+# (None = automatic). rappels_auto: "scenario" (scriptwriter mode only), "toujours" or "jamais".
 DEFAULT_SETTINGS = {
     "modele": _SETTINGS.default_model,
     "avance": False,
@@ -90,13 +100,15 @@ DEFAULT_SETTINGS = {
     "top_p": None,
     "top_k": None,
     "min_p": None,
-    "repeat_penalty": None,  # None = valeur conseillée pour la famille du modèle (voir profil_echantillonnage)
+    # None = value recommended for the model family (see sampling_profile).
+    "repeat_penalty": None,
     "garde_ressources": True,
     "seuil_ram_go": 3.0,
     "seuil_disque_go": 10.0,
     "plafond_donnees_go": 2.0,
     "limite_ram_commande_go": 0.0,
-    "budget_go": 0.0,  # budget_go : la mémoire que le mainteneur de la machine accepte de remplir avec un modèle (0 = calculée d'après la machine)
+    # budget_go: the memory the machine's maintainer accepts to fill with a model (0 = computed from the machine).
+    "budget_go": 0.0,
     "liberer_si_comfy": True,
     "rappels_auto": "scenario",
     "num_thread": None,
@@ -116,8 +128,9 @@ DEFAULT_SETTINGS = {
     "fiche_scribe": True,
     "recherche_sens": False,
     "modele_embeddings": "nomic-embed-text",
-}  # charge de la machine : cœurs du processeur utilisés et minutes de garde du modèle en mémoire (None = automatique)          # rappels_auto : « scenario » (mode scénariste seulement), « toujours » ou « jamais »
-from .settings_bounds import (  # noqa: F401  (moved to settings_bounds.py: core re-exports its names)
+}
+# The re-exporting imports below are not at the top on purpose (E402): see the note before `_hardware` further down.
+from .settings_bounds import (  # noqa: F401, E402  (moved to settings_bounds.py: core re-exports its names)
     REMINDER_CHOICES,
     LOAD_BOUNDS,
     RESOURCE_BOUNDS,
@@ -130,18 +143,17 @@ from .settings_bounds import (  # noqa: F401  (moved to settings_bounds.py: core
 )
 
 
-DEFAULT_SETTINGS.update(_reglages_outils.DEFAULTS)
+DEFAULT_SETTINGS.update(tool_settings.DEFAULTS)
 
 
 ENV_OLLAMA = {"OLLAMA_FLASH_ATTENTION": "1", "OLLAMA_KV_CACHE_TYPE": "q8_0", "OLLAMA_KEEP_ALIVE": "5m"}
 MAX_TURNS = 14
-MAX_TASK_AGE = 3  # réponses de suite sans mise à jour avant que la liste de tâches soit fermée (le modèle est parti sur autre chose)
-RESOURCE_GUARD = (
-    _SETTINGS.resource_guard
-)  # désactivé dans les tests (qui ne doivent pas dépendre de l'état réel de la machine)
-AUTO_START = (
-    _SETTINGS.auto_start
-)  # démarre Ollama tout seul s'il est arrêté au moment d'une demande (désactivé dans les tests)
+# Answers in a row without an update before the task list is closed (the model moved on to something else).
+MAX_TASK_AGE = 3
+# Off in the tests (they must not depend on the real state of the machine).
+RESOURCE_GUARD = _SETTINGS.resource_guard
+# Starts Ollama by itself when it is stopped at the time of a request (off in the tests).
+AUTO_START = _SETTINGS.auto_start
 _context.bind(
     __name__,
     {
@@ -160,24 +172,29 @@ OUTPUT_MAX = 9000
 
 
 def build_read_commands(posix, en_plus=()):
-    """Les lectures simples lancées sans accord : git en lecture, echo, et les commandes de lecture du système (dir / type / where sous Windows ; ls / cat / pwd / which ailleurs).
-    `en_plus` : des commandes sûres ajoutées par l'utilisateur (Réglages > Outils), déjà validées : la commande exacte, ou suivie d'arguments sans enchaînement."""
-    a = r"[^|&;<>`$\x00-\x08\x0a-\x1f]"  # un argument : ni enchaînement, ni redirection, ni substitution, ni retour à la ligne (pour sh, une seconde commande)
-    commun = r"git (status|diff|log|show|branch|ls-files)\b" + a + r"*|python -V|echo " + a + "*"
-    systeme = (
-        (r"ls\b" + a + r"*|cat " + a + r"+|pwd|which " + a + "+")
+    """The plain reads run without approval: read-only git, echo, and the system read commands.
+
+    Those are dir / type / where on Windows; ls / cat / pwd / which elsewhere. `en_plus`: safe commands added by the
+    user (Settings > Tools), already validated: the exact command, or followed by arguments without chaining.
+    """
+    # An argument: no chaining, no redirection, no substitution, no line break (for sh, a second command).
+    argument = r"[^|&;<>`$\x00-\x08\x0a-\x1f]"
+    common = r"git (status|diff|log|show|branch|ls-files)\b" + argument + r"*|python -V|echo " + argument + "*"
+    system_commands = (
+        (r"ls\b" + argument + r"*|cat " + argument + r"+|pwd|which " + argument + "+")
         if posix
-        else (r"dir\b" + a + r"*|type " + a + r"+|where " + a + "+")
+        else (r"dir\b" + argument + r"*|type " + argument + r"+|where " + argument + "+")
     )
-    perso = "".join("|" + re.escape(c) + r"(?: " + a + "+)?" for c in en_plus)
-    return re.compile(
-        "^(" + commun + "|" + systeme + perso + r")\Z", re.I
-    )  # \Z et non $ : « $ » accepte un retour à la ligne final
+    custom = "".join("|" + re.escape(c) + r"(?: " + argument + "+)?" for c in en_plus)
+    # \Z and not $: "$" accepts a trailing line break.
+    return re.compile("^(" + common + "|" + system_commands + custom + r")\Z", re.I)
 
 
-# Cette liste blanche n'est qu'un premier filtre : ce qui la passe est ensuite relu argument par argument et lancé SANS shell (voir lutin.safe_commands, outils.plan_lecture).
+# This allow-list is only a first filter: what passes it is then re-read argument by argument and run WITHOUT a shell
+# (see lutin.safe_commands, tools.plan_lecture).
 READ_COMMANDS = build_read_commands(os.name != "nt")
-COMMANDS_WITHOUT_APPROVAL = ()  # les commandes que l'utilisateur a déclarées sûres (Réglages > Outils), posées par reglages_outils.appliquer
+# The commands the user declared safe (Settings > Tools), set by tool_settings.apply.
+COMMANDS_WITHOUT_APPROVAL = ()
 IGNORED_FOLDERS = {
     ".git",
     "__pycache__",
@@ -193,25 +210,27 @@ IGNORED_FOLDERS = {
     ".mypy_cache",
     "target",
 }
-BASE_IGNORED_FOLDERS = frozenset(
-    IGNORED_FOLDERS
-)  # ceux de Lutin ; Réglages > Outils peut en ajouter (voir reglages_outils)
-COMMAND_TIMEOUT_S = 240  # temps maximal d'une commande de l'outil « executer » (réglable : Réglages > Outils)
-IGNORED_PATHS = ()  # chemins précis à sauter (en plus des noms de DOSSIERS_IGNORES)
-SEARCH_TIMEOUT = 25  # secondes au plus pour une recherche (gros dossier sur le réseau)
+# Lutin's own; Settings > Tools may add more (see tool_settings).
+BASE_IGNORED_FOLDERS = frozenset(IGNORED_FOLDERS)
+# Maximum time of a command of the "executer" tool (adjustable: Settings > Tools).
+COMMAND_TIMEOUT_S = 240
+# Precise paths to skip (in addition to the names of IGNORED_FOLDERS).
+IGNORED_PATHS = ()
+# At most this many seconds for a search (big folder on the network).
+SEARCH_TIMEOUT = 25
 LOG_MAX = 1_000_000
 
 
 class ToolError(Exception):
-    """Une erreur que le modèle doit voir et corriger (chemin refusé, fichier absent...)."""
+    """An error the model must see and fix (path refused, missing file...)."""
 
 
 class TurnStopped(Exception):
-    """L'utilisateur a appuyé sur Arrêter (ou a fermé la page) : le tour s'arrête là."""
+    """The user pressed Stop (or closed the page): the turn ends there."""
 
 
 def log_event(texte):
-    """Trace dans donnees/lutin.log (erreurs d'Ollama, d'outils...) pour pouvoir diagnostiquer après coup. Ne plante jamais."""
+    """Write to donnees/lutin.log (Ollama and tool errors...) so problems can be diagnosed afterwards. Never raises."""
     try:
         f = DATA / "lutin.log"
         f.parent.mkdir(parents=True, exist_ok=True)
@@ -226,10 +245,11 @@ def log_event(texte):
 
 
 def path_ignored(p):
-    """Vrai si p (dans le projet) est un dossier technique à sauter (noms ignorés partout, ou chemins précis)."""
+    """True if p (in the project) is a technical folder to skip (names ignored everywhere, or precise paths)."""
     try:
         r = Path(p).resolve().relative_to(ROOT)
-    except ValueError:  # lien qui sort du projet : on ne s'en occupe pas ici (chemin_sur le refusera à la lecture)
+    except ValueError:
+        # A link leaving the project: not handled here (safe_path will refuse it at read time).
         return True
     if any(part in IGNORED_FOLDERS for part in r.parts):
         return True
@@ -237,7 +257,7 @@ def path_ignored(p):
     return any(posix == c or posix.startswith(c + "/") for c in IGNORED_PATHS)
 
 
-from .storage import (  # noqa: F401  (déplacé dans storage.py : moteur ré-exporte ses noms)
+from .storage import (  # noqa: F401, E402  (moved to storage.py: core re-exports its names)
     apply_options,
     options_write,
     options_read,
@@ -280,19 +300,22 @@ from .storage import (  # noqa: F401  (déplacé dans storage.py : moteur ré-ex
 
 
 def settings():
-    """Les réglages en vigueur (valeurs par défaut des nouvelles conversations, et réglages de la machine). Les options propres à chaque conversation sont à part : voir donnees.options_lire."""
-    r = dict(DEFAULT_SETTINGS)
-    brut = read_json(DATA / "reglages.json", {})
-    r.update({k: v for k, v in brut.items() if k in DEFAULT_SETTINGS})
-    if (
-        r.get("moteur") == "openai"
-    ):  # ExLlamaV3, LM Studio or Colibri chosen inside the settings of the « openai » engine before ADR 0020: read as that engine, the file is not rewritten
-        from . import engines as _mo, llamacpp_engine as _ml
+    """The settings in force (defaults of new conversations, and machine settings).
 
-        r["moteur"] = _mo.chosen_id(r["moteur"], _ml.old_server())
-    r["memoire_longue"] = (
-        "fichier"  # la fiche de suivi pour tous (ADR 0019) : un ancien « resume » ou « demander » enregistré vaut la fiche, le fichier n'est pas réécrit
-    )
+    The options specific to each conversation are separate: see storage.options_read.
+    """
+    r = dict(DEFAULT_SETTINGS)
+    raw = read_json(DATA / "reglages.json", {})
+    r.update({k: v for k, v in raw.items() if k in DEFAULT_SETTINGS})
+    # ExLlamaV3, LM Studio or Colibri chosen inside the settings of the "openai" engine before ADR 0020: read as that
+    # engine, the file is not rewritten.
+    if r.get("moteur") == "openai":
+        from . import engines, llamacpp_engine
+
+        r["moteur"] = engines.chosen_id(r["moteur"], llamacpp_engine.old_server())
+    # The follow-up sheet for everyone (ADR 0019): an old stored "resume" or "demander" counts as the sheet, the file is
+    # not rewritten.
+    r["memoire_longue"] = "fichier"
     r["num_ctx"] = max(4096, min(131072, int(r["num_ctx"])))
     r["temperature"] = max(0.0, min(2.0, float(r["temperature"])))
     r["num_predict"] = max(0, min(32768, int(r.get("num_predict", 0))))
@@ -304,26 +327,25 @@ def settings():
     if not re.match(r"^[A-Za-z0-9_./:-]{1,100}$", str(r.get("modele_embeddings") or "")):
         r["modele_embeddings"] = "nomic-embed-text"
     try:
-        r["fiche_part"] = max(
-            5, min(25, int(r.get("fiche_part", 10)))
-        )  # part de la fenêtre de contexte que la fiche de suivi peut prendre (en %)
+        # Share of the context window the follow-up sheet may take (in %).
+        r["fiche_part"] = max(5, min(25, int(r.get("fiche_part", 10))))
     except (TypeError, ValueError):
         r["fiche_part"] = 10
-    _reglages_outils.clean(r)
-    _reglages_outils.apply(
-        r, sys.modules[__name__]
-    )  # les limites des outils suivent les réglages (sans rien refaire tant qu'ils ne changent pas)
+    tool_settings.clean(r)
+    # The tool limits follow the settings (nothing is redone as long as they do not change).
+    tool_settings.apply(r, sys.modules[__name__])
     return clean_resources(clean_sampling(r))
 
 
+# Not at the top on purpose (E402): core and the modules extracted from it import each other, so each import comes
+# after the names the imported module reads from core.
 from . import hardware as _hardware  # noqa: E402
 
-_hardware.USER_BUDGET = lambda: (
-    settings().get("budget_go") or ""
-)  # la mémoire voulue par l'utilisateur pour les modèles (voir Profil.budget_go)
+# The memory the user wants for the models (see Profil.budget_go).
+_hardware.USER_BUDGET = lambda: settings().get("budget_go") or ""
 
 
-from .tools import (  # noqa: F401  (déplacé dans tools.py : moteur ré-exporte ses noms)
+from .tools import (  # noqa: F401, E402  (moved to tools.py: core re-exports its names)
     PendingApproval,
     BINARY_EXTENSIONS,
     TOOLS,
@@ -375,7 +397,7 @@ from .tools import (  # noqa: F401  (déplacé dans tools.py : moteur ré-export
 )
 
 
-from .web import (  # noqa: F401  (déplacé dans web.py : moteur ré-exporte ses noms)
+from .web import (  # noqa: F401, E402  (moved to web.py: core re-exports its names)
     AGENT_WEB,
     WARNING_WEB,
     DDG_URL,
@@ -398,7 +420,7 @@ from .web import (  # noqa: F401  (déplacé dans web.py : moteur ré-exporte se
 )
 
 
-from .project_map import (  # noqa: F401  (déplacé dans project_map.py : moteur ré-exporte ses noms)
+from .project_map import (  # noqa: F401, E402  (moved to project_map.py: core re-exports its names)
     PLAN,
     PLAN_CACHE,
     PLAN_TIMEOUT,
@@ -413,7 +435,7 @@ from .project_map import (  # noqa: F401  (déplacé dans project_map.py : moteu
 )
 
 
-from .recall import (  # noqa: F401  (déplacé dans recall.py : moteur ré-exporte ses noms)
+from .recall import (  # noqa: F401, E402  (moved to recall.py: core re-exports its names)
     STOP_WORDS,
     RECALL,
     split_text,
@@ -429,7 +451,7 @@ from .recall import (  # noqa: F401  (déplacé dans recall.py : moteur ré-expo
 )
 
 
-from .health import (  # noqa: F401  (déplacé dans health.py : moteur ré-exporte ses noms)
+from .health import (  # noqa: F401, E402  (moved to health.py: core re-exports its names)
     ALERTS_SEEN,
     SIZE_CACHE,
     GB,
@@ -454,7 +476,7 @@ from .health import (  # noqa: F401  (déplacé dans health.py : moteur ré-expo
 
 
 def comfy_state():
-    """ComfyUI tourne-t-il, et est-il en train de générer ? (il se partage la carte graphique avec le modèle de langage)"""
+    """Is ComfyUI running, and is it generating? (it shares the graphics card with the language model)"""
     try:
         from . import local_ports
 
@@ -473,9 +495,10 @@ def comfy_state():
 
 
 def measure_disks():
+    """Total and free space of the disks holding the Ollama models, the project and the assistant's data."""
     if os.environ.get("LUTIN_DEMO"):
-        disque = {"total": 931 * 10**9, "libre": 412 * 10**9, "racine": "C:\\"}
-        return {"Ollama (modèles)": disque, "Projet": disque, "Données de l'assistant": disque}
+        disk = {"total": 931 * 10**9, "libre": 412 * 10**9, "racine": "C:\\"}
+        return {"Ollama (modèles)": disk, "Projet": disk, "Données de l'assistant": disk}
     return {
         "Ollama (modèles)": disk_space(ollama_models_folder()),
         "Projet": disk_space(ROOT),
@@ -484,28 +507,30 @@ def measure_disks():
 
 
 def system_measures():
-    """Toutes les mesures brutes d'un coup (séparées de leur interprétation, pour pouvoir tester celle-ci). Les mesures lentes (carte graphique, ComfyUI, disques) se font en parallèle et
-    sont gardées quelques secondes (sante.memo) ; la taille du dossier de données se refait en arrière-plan."""
+    """All the raw measures at once (kept apart from their interpretation, so that it can be tested).
+
+    The slow measures (graphics card, ComfyUI, disks) run in parallel and are kept a few seconds (health.memo); the
+    size of the data folder is redone in the background.
+    """
     with ThreadPoolExecutor(max_workers=4) as pool:
-        vram, comfy, disques = (
+        vram, comfy, disks = (
             pool.submit(memo, "vram", video_memory),
             pool.submit(memo, "comfy", comfy_state),
             pool.submit(memo, "disques", measure_disks),
         )
-        taille = pool.submit(
-            folder_size, DATA
-        )  # la toute première mesure d'un gros dossier (ou d'un partage réseau) peut prendre des secondes : en parallèle des autres
+        # The very first measure of a big folder (or of a network share) may take seconds: in parallel with the others.
+        size = pool.submit(folder_size, DATA)
         ram = system_memory()
         return {
             "ram": ram,
             "vram": vram.result(),
             "comfy": comfy.result(),
-            "disques": disques.result(),
-            "donnees_octets": taille.result(),
+            "disques": disks.result(),
+            "donnees_octets": size.result(),
         }
 
 
-from .change_review import (  # noqa: F401  (déplacé dans change_review.py : moteur ré-exporte ses noms)
+from .change_review import (  # noqa: F401, E402  (moved to change_review.py: core re-exports its names)
     GIT_STATES,
     _call_tool,
     undo_turn,
@@ -526,11 +551,14 @@ from .change_review import (  # noqa: F401  (déplacé dans change_review.py : m
 
 
 def git(args, delai=60):
-    """Lance git dans le projet. Renvoie (code, sortie, erreur).
-    « -c safe.directory=* » : sur un partage réseau (NAS), git refuse sinon le dossier (« dubious ownership »). Le réglage ne vaut que pour cet appel, rien n'est écrit dans ta configuration git."""
+    """Run git in the project. Returns (code, output, error).
+
+    "-c safe.directory=*": on a network share (NAS), git otherwise refuses the folder ("dubious ownership"). The setting
+    only applies to this call, nothing is written to the git configuration.
+    """
     env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
     r = subprocess.run(
-        ["git", "-c", "core.quotepath=false", "-c", "safe.directory=*", "-C", str(ROOT)] + args,
+        ["git", "-c", "core.quotepath=false", "-c", "safe.directory=*", "-C", str(ROOT), *args],
         capture_output=True,
         timeout=delai,
         env=env,
@@ -538,7 +566,7 @@ def git(args, delai=60):
     return r.returncode, r.stdout.decode("utf-8", "replace"), r.stderr.decode("utf-8", "replace")
 
 
-from .agent import (  # noqa: F401  (déplacé dans agent.py : moteur ré-exporte ses noms)
+from .agent import (  # noqa: F401, E402  (moved to agent.py: core re-exports its names)
     CAPABILITIES,
     WEB_TOOLS,
     PULLS,
@@ -593,98 +621,116 @@ from .agent import (  # noqa: F401  (déplacé dans agent.py : moteur ré-export
 )
 
 
-def _free_other_engines(tout, sauf=None):
-    """Arrête le serveur llama.cpp de Lutin s'il tourne (il redémarre tout seul au prochain message), et, si `tout`, le serveur compatible OpenAI que Lutin gère (ExLlamaV3, Colibri, LM Studio : à redémarrer à la main),
-    sauf celui du moteur `sauf`. Rend les noms de ce qui a été libéré. Avant, « Libérer la VRAM » ne regardait qu'Ollama et répondait « aucun modèle en mémoire » avec un modèle llama.cpp de 22 Go chargé."""
-    libres = []
-    try:
-        from . import llamacpp_engine as _ml, engines as _mo
+def _free_other_engines(all_engines, except_engine=None):
+    """Stop Lutin's llama.cpp server if it runs (it restarts by itself at the next message).
 
-        llama, proc = _mo.ENGINES.get("llamacpp"), _ml.SERVER.get("proc")
+    With `all_engines`, also stop the OpenAI-compatible server Lutin manages (ExLlamaV3, Colibri, LM Studio: to restart
+    by hand), except the one of the engine `except_engine`. Returns the names of what was freed. Before, "Free the
+    VRAM" only looked at Ollama and answered "no model in memory" with a 22 GB llama.cpp model loaded.
+    """
+    freed = []
+    try:
+        from . import engines, llamacpp_engine
+
+        llama, proc = engines.ENGINES.get("llamacpp"), llamacpp_engine.SERVER.get("proc")
         if llama is not None and proc is not None and proc.poll() is None:
             llama.arreter()
-            libres.append("llama.cpp")
-        for gere in (
-            [_mo.ENGINES.get(i) for i in _mo.MANAGED_SERVERS if i != sauf] if tout else []
-        ):  # ExLlamaV3, LM Studio, Colibri : chacun son moteur (ADR 0020)
-            if gere is not None and gere.arreter_gere():
-                libres.append(gere.nom)
-    except Exception as e:  # noqa: BLE001  (libérer est un confort : jamais une erreur de plus)
+            freed.append("llama.cpp")
+        # ExLlamaV3, LM Studio, Colibri: each has its own engine (ADR 0020).
+        managed_ids = [i for i in engines.MANAGED_SERVERS if i != except_engine] if all_engines else []
+        for managed in [engines.ENGINES.get(i) for i in managed_ids]:
+            # A loop, not a comprehension: what was already stopped stays reported if a later stop raises.
+            if managed is not None and managed.arreter_gere():
+                freed.append(managed.nom)  # noqa: PERF401
+    # Freeing is a convenience: never one more error.
+    except Exception as e:  # noqa: BLE001
         log_event(f"Libération des autres moteurs impossible : {e!r}")
-    return libres
+    return freed
 
 
 def _ollama_listens():
-    """Faux si Ollama est sur cette machine et que personne n'écoute sur son port, vu en 0,3 s au plus (sous Windows, une requête vers un port fermé attend ~2 s)."""
-    partie = urllib.parse.urlsplit(OLLAMA)
-    if partie.hostname not in ("127.0.0.1", "localhost", "::1"):
+    """False if Ollama is on this machine and nobody listens on its port, seen in 0.3 s at most.
+
+    (On Windows, a request to a closed port waits about 2 s.)
+    """
+    url_parts = urllib.parse.urlsplit(OLLAMA)
+    if url_parts.hostname not in ("127.0.0.1", "localhost", "::1"):
         return True
     try:
-        with socket.create_connection((partie.hostname, partie.port or 11434), timeout=0.3):
+        with socket.create_connection((url_parts.hostname, url_parts.port or 11434), timeout=0.3):
             return True
     except OSError:
         return False
 
 
 def kept_models(sauf=None):
-    """Ce que les moteurs de Lutin gardent chargé sur cette machine, à afficher : les modèles d'Ollama, le llama-server de Lutin, et les serveurs ExLlamaV3, LM Studio ou Colibri
-    qui tournent, sauf celui du moteur `sauf` (la demande en cours en a besoin, et il ne redémarre pas tout seul). Ce que `liberer_vram(tout=True, sauf=…)` rendrait."""
-    noms = []
+    """What Lutin's engines keep loaded on this machine, for display.
+
+    The Ollama models, Lutin's llama-server, and the ExLlamaV3, LM Studio or Colibri servers that run, except the one of
+    the engine `sauf` (the current request needs it, and it does not restart by itself). What
+    `free_vram(tout=True, sauf=...)` would free.
+    """
+    names = []
     if _ollama_listens():
         try:
-            noms += [m.get("name") or m.get("model", "?") for m in ollama_json("/api/ps", None, 3).get("models", [])]
+            names += [m.get("name") or m.get("model", "?") for m in ollama_json("/api/ps", None, 3).get("models", [])]
         except (urllib.error.URLError, OSError, ValueError):
             pass
     try:
-        from . import llamacpp_engine as _ml, engines as _mo
+        from . import engines, llamacpp_engine
 
-        proc = _ml.SERVER.get("proc")
+        proc = llamacpp_engine.SERVER.get("proc")
         if proc is not None and proc.poll() is None:
-            noms.append("llama.cpp")
-        for i in _mo.MANAGED_SERVERS:
-            gere = _mo.ENGINES.get(i)
-            if i != sauf and gere is not None and _ml.OpenAIEngine.actif(gere):
-                noms.append(gere.nom)
-    except Exception as e:  # noqa: BLE001  (une liste de confort : jamais une erreur de plus)
+            names.append("llama.cpp")
+        for i in engines.MANAGED_SERVERS:
+            managed = engines.ENGINES.get(i)
+            if i != sauf and managed is not None and llamacpp_engine.OpenAIEngine.actif(managed):
+                names.append(managed.nom)
+    # A convenience list: never one more error.
+    except Exception as e:  # noqa: BLE001
         log_event(f"Liste des modèles retenus impossible : {e!r}")
-    return noms
+    return names
 
 
 def free_vram(tout=False, sauf=None):
-    """Décharge les modèles chargés en mémoire : ceux d'Ollama, le serveur llama.cpp de Lutin, et — avec `tout` (le bouton « Libérer la VRAM ») — le serveur ExLlamaV3, Colibri ou LM Studio qu'il gère,
-    sauf celui du moteur `sauf`."""
-    autres = _free_other_engines(tout, sauf)
+    """Unload the models loaded in memory: Ollama's, Lutin's llama.cpp server.
+
+    With `tout` (the "Free the VRAM" button), also the ExLlamaV3, Colibri or LM Studio server it manages, except the one
+    of the engine `sauf`.
+    """
+    others = _free_other_engines(tout, sauf)
     try:
-        charges = ollama_json("/api/ps", None, 3).get("models", [])
+        loaded = ollama_json("/api/ps", None, 3).get("models", [])
         ollama_ok = True
     except (urllib.error.URLError, OSError, ValueError):
-        charges, ollama_ok = [], False
-    if not charges:
-        if autres:
-            return {"ok": True, "message": _t("Déchargé(s) : {}").format(", ".join(autres))}
+        loaded, ollama_ok = [], False
+    if not loaded:
+        if others:
+            return {"ok": True, "message": _t("Déchargé(s) : {}").format(", ".join(others))}
         return {
             "ok": True,
             "message": "Aucun modèle en mémoire, VRAM déjà libre."
             if ollama_ok
             else _t("Aucun modèle de Lutin en mémoire (Ollama n'est pas lancé), VRAM déjà libre."),
         }
-    decharges = list(autres)
-    for m in charges:
-        nom = m.get("name") or m.get("model", "?")
+    unloaded = list(others)
+    for m in loaded:
+        name = m.get("name") or m.get("model", "?")
         try:
             req = urllib.request.Request(
                 OLLAMA + "/api/generate",
-                data=json.dumps({"model": nom, "prompt": "x", "keep_alive": 0}).encode(),
+                data=json.dumps({"model": name, "prompt": "x", "keep_alive": 0}).encode(),
                 method="POST",
             )
             urllib.request.urlopen(req, timeout=60)
-            decharges.append(nom)
+            unloaded.append(name)
         except (urllib.error.URLError, OSError) as e:
-            decharges.append(_t("{} (échec : {})").format(nom, str(e)[:60]))
-    return {"ok": True, "message": _t("Déchargé(s) : {}").format(", ".join(decharges))}
+            unloaded.append(_t("{} (échec : {})").format(name, str(e)[:60]))
+    return {"ok": True, "message": _t("Déchargé(s) : {}").format(", ".join(unloaded))}
 
 
 def start_ollama():
+    """Start Ollama and wait up to 15 seconds for it to answer. Raises ValueError when it is missing or silent."""
     exe = ollama_path()
     if not exe:
         raise ValueError("Ollama n'est pas installé : lance installer-assistant.bat.")
@@ -699,39 +745,41 @@ def start_ollama():
     from . import locations
 
     if locations.read_models_config() and not os.environ.get("OLLAMA_MODELS"):
-        env["OLLAMA_MODELS"] = (
-            locations.read_models_config()
-        )  # le dossier choisi à l'installation, même si la variable de Windows n'est pas arrivée jusqu'ici
+        # The folder chosen at install time, even if the Windows variable did not reach this process.
+        env["OLLAMA_MODELS"] = locations.read_models_config()
     elif not os.environ.get("OLLAMA_MODELS") and locations.seen_folder():
-        env["OLLAMA_MODELS"] = (
-            locations.seen_folder()
-        )  # aucun réglage connu : le dernier dossier où Ollama avait des modèles (sinon il repart d'un dossier vide et tout semble perdu)
-    # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP, surtout PAS DETACHED_PROCESS : sans console du tout, chaque programme à console qu'Ollama lance (le moteur de chaque modèle chargé)
-    # ouvre sa propre fenêtre noire qui clignote. Avec une console cachée, ils la partagent et rien ne s'affiche.
-    drapeaux = 0x08000000 | 0x00000200 if os.name == "nt" else 0
-    subprocess.Popen(
-        [exe, "serve"], env=env, creationflags=drapeaux, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-    )
+        # No known setting: the last folder where Ollama had models (otherwise it starts from an empty folder and
+        # everything looks lost).
+        env["OLLAMA_MODELS"] = locations.seen_folder()
+    # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP, above all NOT DETACHED_PROCESS: with no console at all, every console
+    # program Ollama starts (the engine of each loaded model) opens its own flashing black window. With a hidden
+    # console they share it and nothing shows.
+    flags = 0x08000000 | 0x00000200 if os.name == "nt" else 0
+    subprocess.Popen([exe, "serve"], env=env, creationflags=flags, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     from . import local_ports
 
     for _ in range(30):
         time.sleep(0.5)
-        local_ports.forget()  # il vient d'être lancé : un refus d'avant ne compte plus
+        # It was just started: an earlier refusal no longer counts.
+        local_ports.forget()
         if ollama_state()["actif"]:
             return "Ollama démarré."
     raise ValueError("Ollama ne répond pas après 15 secondes.")
 
 
 def stop_ollama():
-    """Arrête Ollama (le service ou l'icône d'Ollama comprise), à la demande de l'utilisateur : nécessaire pour qu'il relise OLLAMA_MODELS. Renvoie True s'il ne répond plus ensuite."""
+    """Stop Ollama (its service and tray icon included) at the user's request: needed so it re-reads OLLAMA_MODELS.
+
+    Returns True if it no longer answers afterwards.
+    """
     if os.environ.get("LUTIN_DOCKER"):
         from . import docker_engines
 
         docker_engines.stop_ollama()
         return not ollama_state()["actif"]
     if os.name == "nt":
-        for nom in ("ollama.exe", "ollama app.exe"):
-            subprocess.run(["taskkill", "/F", "/IM", nom], capture_output=True, timeout=20)
+        for name in ("ollama.exe", "ollama app.exe"):
+            subprocess.run(["taskkill", "/F", "/IM", name], capture_output=True, timeout=20)
     else:
         subprocess.run(["pkill", "-x", "ollama"], capture_output=True, timeout=20)
     for _ in range(20):
@@ -742,7 +790,10 @@ def stop_ollama():
 
 
 def restart_ollama():
-    """Arrête puis relance Ollama avec le dossier de modèles choisi. Les modèles chargés en mémoire sont perdus (rechargés à la prochaine question)."""
+    """Stop then restart Ollama with the chosen models folder.
+
+    The models loaded in memory are lost (reloaded at the next question).
+    """
     if ACTIVE_TURNS:
         raise ValueError(_t("Une réponse est en cours : attends sa fin avant de redémarrer Ollama."))
     if not stop_ollama():
@@ -754,26 +805,31 @@ def restart_ollama():
     return start_ollama()
 
 
-# --------------------------------------------------------------------------- serveur HTTP
-from .icons import (  # noqa: F401  (moved to icons.py: core re-exports its names)
+# --------------------------------------------------------------------------- HTTP server
+from .icons import (  # noqa: F401, E402  (moved to icons.py: core re-exports its names)
     ICONE_SVG,
     ICONS,
     icon_png,
 )
 
 
-CONCURRENT_TURNS = (
-    2  # au plus deux réponses à la fois (une seule carte graphique : plus, ce serait lent et risqué pour la mémoire)
-)
-ACTIVE_TURNS = {}  # id de conversation -> threading.Event « stop » du tour en cours (une conversation = un tour à la fois)
+# At most two answers at a time (a single graphics card: more would be slow and risky for memory).
+CONCURRENT_TURNS = 2
+# Conversation id -> "stop" threading.Event of the running turn (one conversation = one turn at a time).
+ACTIVE_TURNS = {}
 TURNS_LOCK = threading.Lock()
-TURNS_ROOT = {}  # id de conversation -> dossier de travail utilisé par sa réponse en cours (une seule racine à la fois, voir activer_travail)
-BACKGROUND_TASKS = {}  # clé -> texte : ce que Lutin fait en arrière-plan (mise à jour d'une fiche…), montré dans la barre d'état de la page
+# Conversation id -> work folder used by its running answer (a single root at a time, see activate_work).
+TURNS_ROOT = {}
+# key -> text: what Lutin does in the background (updating a sheet...), shown in the status bar of the page.
+BACKGROUND_TASKS = {}
 TASKS_LOCK = threading.Lock()
 
 
 class background_task:
-    """`with tache_de_fond(cle, texte):` signale une tâche de fond pendant qu'elle dure (plusieurs en même temps possibles). Ne gêne jamais : la tâche se retire toujours, même sur erreur."""
+    """`with background_task(cle, texte):` reports a background task while it lasts (several at once are possible).
+
+    Never gets in the way: the task is always removed, even on error.
+    """
 
     def __init__(self, cle, texte):
         self.cle, self.texte = cle, texte
@@ -789,26 +845,30 @@ class background_task:
         return False
 
 
+# "file": the models waiting for their turn in a series (comparison).
 BENCH = {
     "en_cours": "",
     "etape": "",
     "erreur": "",
     "file": [],
-}  # file : les modèles qui attendent leur tour dans une série (comparaison)
+}
 
 
-# --------------------------------------------------------------------------- dossiers de travail multiples
+# --------------------------------------------------------------------------- multiple work folders
 def config_path():
+    """Path of the configuration file (LUTIN_CONFIG), or None when there is none."""
     c = os.environ.get("LUTIN_CONFIG")
     return Path(c) if c else None
 
 
 def read_config():
+    """The migrated configuration (an empty one when there is no file)."""
     c = config_path()
     return _config.migrate_config(read_json(c, {})) if c else _config.migrate_config({})
 
 
 def write_config(cfg):
+    """Save the configuration; raises ValueError when there is no configuration file."""
     c = config_path()
     if not c:
         raise ValueError("Pas de fichier de configuration.")
@@ -816,23 +876,23 @@ def write_config(cfg):
 
 
 def lutin_folders():
-    """Les dossiers de Lutin lui-même : un dossier de travail ne peut ni les contenir ni être dedans."""
+    """Lutin's own folders: a work folder can neither contain them nor be inside them."""
     c, cache = config_path(), os.environ.get("LUTIN_PROPOSITIONS")
     return [p for p in (c.parent if c else None, DATA, MEMORY, Path(cache).parent if cache else None) if p]
 
 
 def set_root(chemin):
-    """Change le dossier de travail courant. Appelé avec VERROU_TOURS tenu."""
-    nouveau = Path(chemin).resolve()
-    if nouveau != ROOT:
-        _context.change(
-            root=nouveau
-        )  # not `global RACINE`: a write to the module's dictionary alone would leave the context behind
-        PLAN["valide"] = False  # le plan du projet et l'index de rappel appartiennent à l'ancien dossier
+    """Change the current work folder. Called with TURNS_LOCK held."""
+    new_root = Path(chemin).resolve()
+    if new_root != ROOT:
+        # Not `global ROOT`: a write to the module's dictionary alone would leave the context behind.
+        _context.change(root=new_root)
+        # The project plan and the recall index belong to the old folder.
+        PLAN["valide"] = False
         RECALL["signature"] = None
 
 
-from .action_log import (  # noqa: F401  (moved to action_log.py: core re-exports its names)
+from .action_log import (  # noqa: F401, E402  (moved to action_log.py: core re-exports its names)
     ACTION_LOG_MAX,
     LOGGED_TOOLS,
     log_path,
@@ -841,53 +901,59 @@ from .action_log import (  # noqa: F401  (moved to action_log.py: core re-export
 )
 
 
-# --------------------------------------------------------------------------- banc d'essai des modèles (vitesse et notes mesurées)
+# --------------------------------------------------------------------------- model benchmark (speed and measured scores)
 def bench_path():
+    """Path of the benchmark results file."""
     return Path(os.environ.get("LUTIN_BENCH") or DATA / "bench.json")
 
 
-def _measure_one(modele, rapide):
-    """Mesure un modèle et enregistre le résultat. Ne lève jamais : une panne est notée dans BENCH['erreur']."""
-    BENCH.update(en_cours=modele, etape="démarrage")
+def _measure_one(model, quick):
+    """Measure one model and record the result. Never raises: a failure is noted in BENCH['erreur']."""
+    BENCH.update(en_cours=model, etape="démarrage")
     try:
         from .hardware import detect
 
-        mesure = _bench.run(
+        measurement = _bench.run(
             bench_client(),
-            modele,
-            rapide,
-            lambda nom, i, n: BENCH.update(etape=f"{nom} ({i + 1}/{n})"),
+            model,
+            quick,
+            lambda name, i, n: BENCH.update(etape=f"{name} ({i + 1}/{n})"),
             detect().resume(),
             settings()["num_ctx"],
         )
         try:
-            moteur = local_engine()
-            mesure["moteur"] = {
-                "id": moteur.id,
-                "version": str(getattr(moteur, "version", lambda: "")() or "")[:40],
-            }  # pour dire, plus tard, si une baisse vient d'un changement de moteur
+            engine = local_engine()
+            # To tell, later, whether a drop comes from an engine change.
+            measurement["moteur"] = {
+                "id": engine.id,
+                "version": str(getattr(engine, "version", lambda: "")() or "")[:40],
+            }
         except Exception:  # noqa: BLE001
             pass
-        _bench.save(bench_path(), mesure)
-        if mesure.get("erreur"):
-            BENCH["erreur"] = mesure["erreur"]
-    except Exception as erreur:  # noqa: BLE001
-        BENCH["erreur"] = str(erreur)[:200]
-        log_event(f"Banc d'essai de {modele} : {erreur!r}")
+        _bench.save(bench_path(), measurement)
+        if measurement.get("erreur"):
+            BENCH["erreur"] = measurement["erreur"]
+    except Exception as error:  # noqa: BLE001
+        BENCH["erreur"] = str(error)[:200]
+        log_event(f"Banc d'essai de {model} : {error!r}")
 
 
 def start_bench_series(modeles, rapide=False):
-    """Mesure plusieurs modèles l'un après l'autre (la comparaison côte à côte). Un seul à la fois : deux mesures en même temps se fausseraient."""
+    """Measure several models one after the other (the side-by-side comparison).
+
+    One at a time: two measures at once would skew each other.
+    """
     modeles = [m for m in dict.fromkeys(modeles) if m]
     if len(modeles) < 1:
         raise ValueError("Choisis au moins un modèle installé.")
     for m in modeles:
         if not RE_MODEL_NAME.match(m):
             raise ValueError("Nom de modèle invalide.")
-    installes = set(local_engine().modeles()["installes"])  # ceux du moteur de cette machine, que le banc va mesurer
-    absents = [m for m in modeles if m not in installes]
-    if absents:
-        raise ValueError("Ces modèles ne sont pas installés : " + ", ".join(absents))
+    # Those of this machine's engine, which the benchmark will measure.
+    installed = set(local_engine().modeles()["installes"])
+    missing = [m for m in modeles if m not in installed]
+    if missing:
+        raise ValueError("Ces modèles ne sont pas installés : " + ", ".join(missing))
     with TURNS_LOCK:
         if ACTIVE_TURNS:
             raise ValueError("Une réponse est en cours : le banc d'essai fausserait les mesures. Attends sa fin.")
@@ -895,7 +961,7 @@ def start_bench_series(modeles, rapide=False):
             raise ValueError("Un banc d'essai est déjà en cours ({}).".format(BENCH["en_cours"]))
         BENCH.update(en_cours=modeles[0], etape="démarrage", erreur="", file=modeles[1:])
 
-    def travail():
+    def run_series():
         try:
             for i, m in enumerate(modeles):
                 BENCH["file"] = modeles[i + 1 :]
@@ -903,12 +969,12 @@ def start_bench_series(modeles, rapide=False):
         finally:
             BENCH.update(en_cours="", etape="", file=[])
 
-    threading.Thread(target=travail, daemon=True, name="banc-serie").start()
+    threading.Thread(target=run_series, daemon=True, name="banc-serie").start()
     return {"ok": True, "modeles": modeles}
 
 
 def stop_conversation(ident):
-    """Bouton Arrêter : déclenche le stop du tour en cours (le modèle, les outils et les accords en attente s'arrêtent)."""
+    """Stop button: trigger the stop of the running turn (the model, the tools and pending approvals all stop)."""
     with TURNS_LOCK:
         stop = ACTIVE_TURNS.get(ident)
     if stop is None:
@@ -918,15 +984,19 @@ def stop_conversation(ident):
     return {"ok": True, "actif": True}
 
 
-ABANDON_TIMEOUT_S = (
-    20  # un tour qui ne s'arrête pas 20 s après « Arrêter » est abandonné : l'utilisateur peut écrire de nouveau
-)
-TURN_LOCAL = threading.local()  # le « stop » du tour que ce fil exécute (pour ne rien enregistrer d'un tour abandonné)
+# A turn that does not stop 20 s after "Stop" is abandoned: the user can write again.
+ABANDON_TIMEOUT_S = 20
+# The "stop" of the turn this thread runs (so that nothing is recorded from an abandoned turn).
+TURN_LOCAL = threading.local()
 
 
 def _hand_back(ident, stop):
-    """Après « Arrêter », le tour s'arrête normalement en quelques secondes. S'il est figé (un outil qui ne répond plus, un modèle bloqué), on le retire de la liste des tours actifs : la page
-    redevient utilisable sans redémarrer Lutin. Le tour abandonné n'écrira plus dans la conversation s'il finit un jour."""
+    """After "Stop", the turn normally ends in a few seconds.
+
+    If it is stuck (a tool that no longer answers, a blocked model), remove it from the list of active turns: the page
+    becomes usable again without restarting Lutin. The abandoned turn will no longer write to the conversation if it
+    ever finishes.
+    """
     for _ in range(ABANDON_TIMEOUT_S * 2):
         time.sleep(0.5)
         with TURNS_LOCK:
@@ -942,7 +1012,7 @@ def _hand_back(ident, stop):
             )
 
 
-from .workspace_manager import (  # noqa: F401  (déplacé dans workspace_manager.py : moteur ré-exporte ses noms)
+from .workspace_manager import (  # noqa: F401, E402  (moved to workspace_manager.py: core re-exports its names)
     activate_work,
     add_work,
     work_preview,
@@ -957,20 +1027,20 @@ from .workspace_manager import (  # noqa: F401  (déplacé dans workspace_manage
     works_state,
 )
 
-from .server import (  # noqa: F401  (déplacé dans server.py : moteur ré-exporte ses noms)
+from .server import (  # noqa: F401, E402  (moved to server.py: core re-exports its names)
     Handler,
 )
-from .ui_translation import (  # noqa: F401  (moved to ui_translation.py: core re-exports its names)
+from .ui_translation import (  # noqa: F401, E402  (moved to ui_translation.py: core re-exports its names)
     UI_TEXT_KEYS,
     translate_json,
     translate_event,
 )
-from .startup_news import (  # noqa: F401  (moved to startup_news.py: core re-exports its names)
+from .startup_news import (  # noqa: F401, E402  (moved to startup_news.py: core re-exports its names)
     new_lutin_version,
     read_proposals,
     handle_proposal,
 )
-from .serving import (  # noqa: F401  (moved to serving.py: core re-exports its names)
+from .serving import (  # noqa: F401, E402  (moved to serving.py: core re-exports its names)
     local_ip,
     LOCAL_ADDRESSES,
     LutinServer,

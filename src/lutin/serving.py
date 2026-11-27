@@ -45,18 +45,18 @@ class LutinServer(ThreadingHTTPServer):
     allow_reuse_address = os.name != "nt"
 
 
-def bind_port(host, attempts=6, pause=0.5, sleep=time.sleep):
+def bind_port(host, essais=6, pause=0.5, dormir=time.sleep):
     """Open the port; a few close attempts absorb a restart (the old Lutin is still shutting down).
 
     Raises OSError if the port stays taken: another Lutin is running.
     """
-    for attempt in range(attempts):
+    for attempt in range(essais):
         try:
             return LutinServer((host, _m.PORT), _m.Handler)
         except OSError:
-            if attempt == attempts - 1:
+            if attempt == essais - 1:
                 raise
-            sleep(pause)
+            dormir(pause)
     return None
 
 
