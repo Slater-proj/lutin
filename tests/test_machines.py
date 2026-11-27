@@ -93,7 +93,7 @@ class Base(unittest.TestCase):
         A.SECURITY = S.Security()
         import lutin.server as srv
 
-        self.p_moteur = mock.patch.object(srv._moteurs, "by_id", lambda ident: self.noeud)
+        self.p_moteur = mock.patch.object(srv.engines, "by_id", lambda ident: self.noeud)
         self.p_reglages = mock.patch.object(srv._m, "settings", lambda: dict(A.DEFAULT_SETTINGS))
         self.p_moteur.start()
         self.p_reglages.start()

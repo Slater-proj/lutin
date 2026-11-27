@@ -1,20 +1,24 @@
-"""Le serveur HTTP de Lutin : le gestionnaire de requêtes (pages, API JSON, flux de la conversation). L'état et les fonctions métier restent dans moteur ; ce module les atteint par « _m.NOM » (lu à chaque appel)."""
+"""Lutin's HTTP server: the request handler (pages, JSON API, conversation stream).
+
+State and business functions stay in `core`; this module reaches them as `_m.NAME` (read at every call).
+"""
 
 import gzip
 from http.server import BaseHTTPRequestHandler
-from . import power as _alimentation
+from typing import ClassVar
+from . import power
 from . import machines as _machines
-from . import engines as _moteurs
-from . import access as _acces
+from . import engines
+from . import access
 from . import api_v1 as _api_v1
 from . import web_app as _web_app
-from . import managed_models as _geres
+from . import managed_models
 from . import modes as _modes
-from . import attachments as _pieces
+from . import attachments
 from . import images as _images
-from . import produced_files as _fichiers
+from . import produced_files
 from . import mission as _mission
-from . import background_jobs as _fond
+from . import background_jobs
 from . import i18n as _i18n
 from . import security as _sec
 from .i18n import t as _t
@@ -30,7 +34,9 @@ from . import core as _m
 from . import turn_runner as _turns
 
 
-STREAM_WRITE_TIMEOUT = 20  # secondes : une page qui ne lit plus (onglet gelé) ne doit pas figer la réponse
+# Seconds: a page that no longer reads (frozen tab) must not freeze the response.
+STREAM_WRITE_TIMEOUT = 20
+# Never images or archives (already compressed).
 COMPRESSIBLE_TYPES = (
     "text/html",
     "application/json",
@@ -38,29 +44,35 @@ COMPRESSIBLE_TYPES = (
     "application/javascript",
     "text/css",
     "image/svg+xml",
-)  # jamais les images ni les archives (déjà compressées)
-STREAM_HEARTBEAT = 15  # secondes entre deux lignes vides envoyées pour garder le flux ouvert derrière un reverse proxy
+)
+# Seconds between two empty lines sent to keep the stream open behind a reverse proxy.
+STREAM_HEARTBEAT = 15
 
 
 class _CountedBody:
-    """Le flux d'entrée d'une requête, qui compte les octets du corps déjà lus (pour savoir, à la fin, ce qu'une réponse de refus a laissé sans lecture)."""
+    """The input stream of a request, counting the body bytes already read.
 
-    def __init__(self, brut):
-        self.brut = brut
+    It tells, at the end, what a refusal answer left unread.
+    """
+
+    def __init__(self, raw):
+        self.brut = raw
         self.lus = 0
 
-    def read(self, taille=-1):
-        donnees = self.brut.read(taille)
-        self.lus += len(donnees)
-        return donnees
+    def read(self, size=-1):
+        data = self.brut.read(size)
+        self.lus += len(data)
+        return data
 
-    def __getattr__(self, nom):
-        return getattr(self.brut, nom)
+    def __getattr__(self, name):
+        return getattr(self.brut, name)
 
 
 class Handler(BaseHTTPRequestHandler):
     server_version = "Lutin/" + _m.VERSION
-    timeout = 60  # seconds a read or a write may wait: an idle or trickling client no longer holds a thread forever (streams set their own, shorter)
+    # Seconds a read or a write may wait: an idle or trickling client no longer holds a thread forever (streams set
+    # their own, shorter).
+    timeout = 60
 
     def log_message(self, fmt, *args):
         pass
@@ -78,21 +90,25 @@ class Handler(BaseHTTPRequestHandler):
         self._jeter_corps_restant()
 
     def _jeter_corps_restant(self):
-        """Une requête refusée (401, 403...) sans que son corps ait été lu : fermer la connexion avec ces octets en attente la réinitialise chez l'appelant, qui perd la réponse
-        (une course, vue sur Windows). Après la réponse, on lit donc ce qui reste, dans la limite de `api_v1.DISCARD_MAX` et sans attendre plus de deux secondes."""
+        """Read what is left of the body of a request refused (401, 403...) without reading it.
+
+        Closing the connection with those bytes pending resets it on the caller's side, which loses the response (a
+        race, seen on Windows). After the response, what remains is read, within `api_v1.DISCARD_MAX` and without
+        waiting more than two seconds.
+        """
         corps = getattr(self, "_corps", None)
         if corps is None:
             return
         try:
-            reste = self._taille_corps() - corps.lus
-            if reste <= 0 or reste > _api_v1.DISCARD_MAX:
+            remaining = self._taille_corps() - corps.lus
+            if remaining <= 0 or remaining > _api_v1.DISCARD_MAX:
                 return
             self.connection.settimeout(2)
-            while reste > 0:
-                morceau = corps.read(min(reste, 65536))
-                if not morceau:
+            while remaining > 0:
+                chunk = corps.read(min(remaining, 65536))
+                if not chunk:
                     break
-                reste -= len(morceau)
+                remaining -= len(chunk)
         except (OSError, ValueError, AttributeError):
             self.close_connection = True
 
@@ -102,7 +118,8 @@ class Handler(BaseHTTPRequestHandler):
         except (
             ConnectionError,
             TimeoutError,
-        ):  # la page a été fermée ou rechargée pendant la réponse : sans importance
+        ):
+            # The page was closed or reloaded during the response: unimportant.
             pass
 
     def _envoyer(self, code, corps, type_="application/json; charset=utf-8", en_tetes=None):
@@ -110,7 +127,7 @@ class Handler(BaseHTTPRequestHandler):
             code == 403
             and isinstance(corps, dict)
             and "cette machine" in str(corps.get("erreur", ""))
-            and _acces.in_docker()
+            and access.in_docker()
         ):
             corps = dict(
                 corps,
@@ -129,26 +146,25 @@ class Handler(BaseHTTPRequestHandler):
             )
         if isinstance(corps, dict) and _i18n.language() != "fr":
             corps = _m.translate_json(corps)
-        donnees = (
+        data = (
             corps
             if isinstance(corps, (bytes, bytearray))
             else (corps if isinstance(corps, str) else json.dumps(corps, ensure_ascii=False)).encode("utf-8")
         )
         compressible = (
-            len(donnees) > 1400
+            len(data) > 1400
             and type_.split(";")[0].strip() in COMPRESSIBLE_TYPES
             and "gzip" in (self.headers.get("Accept-Encoding") or "").lower()
         )
-        if (
-            compressible
-        ):  # la page (370 Ko) et l'état se compressent à environ le quart : sensible sur un téléphone ou le Wi-Fi
-            donnees = gzip.compress(bytes(donnees), 5, mtime=0)
+        # The page (370 KB) and the state compress to about a quarter: noticeable on a phone or on Wi-Fi.
+        if compressible:
+            data = gzip.compress(bytes(data), 5, mtime=0)
         self.send_response(code)
         self.send_header("Content-Type", type_)
         if compressible:
             self.send_header("Content-Encoding", "gzip")
         self.send_header("Vary", "Accept-Encoding")
-        self.send_header("Content-Length", str(len(donnees)))
+        self.send_header("Content-Length", str(len(data)))
         if "Cache-Control" not in (en_tetes or {}):
             self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
@@ -156,32 +172,38 @@ class Handler(BaseHTTPRequestHandler):
         for k, v in (en_tetes or {}).items():
             self.send_header(k, v)
         self.end_headers()
-        self.wfile.write(donnees)
+        self.wfile.write(data)
 
-    # ---- sécurité (voir lutin.security) ----
-    _via_relais = ""  # nom de la machine appairée dont cette requête est relayée (droit « piloter »), sinon ""
+    # ---- security (see lutin.security) ----
+    # Name of the paired machine whose request this is relayed from (right "piloter"), else "".
+    _via_relais = ""
 
     def _local(self):
-        """La requête vient de cette machine : la boucle locale, ou l'adresse de la machine sur le réseau local (un navigateur d'ici qui ouvre http://192.168.x.y:8777 arrive avec cette adresse-là).
-        Une autre machine ne peut pas se faire passer pour elle : la connexion TCP n'aboutirait pas."""
+        """The request comes from this machine: the loopback, or the machine's address on the local network.
+
+        A browser here that opens http://192.168.x.y:8777 arrives with that address. Another machine cannot pass for
+        it: the TCP connection would not complete.
+        """
         ip = self.client_address[0]
         return ip in ("127.0.0.1", "::1", "::ffff:127.0.0.1") or bool(_m.IP_LAN and ip == _m.IP_LAN)
 
     def _jeton_valide(self):
         if self._via_relais:
-            return True  # déjà contrôlé par le jeton de nœud (voir _relais)
-        donne = self.headers.get("X-Token") or ""
-        return any(_sec.equal(donne, attendu) for attendu in (_m.TOKEN, _m.CONSOLE_TOKEN))
+            # Already checked by the node token (see _relais).
+            return True
+        given = self.headers.get("X-Token") or ""
+        return any(_sec.equal(given, expected) for expected in (_m.TOKEN, _m.CONSOLE_TOKEN))
 
     def _authentifie(self):
         if self._via_relais:
             return True
         if self._local() and _sec.equal(self.headers.get("X-Token") or "", _m.CONSOLE_TOKEN):
-            return True  # la console de cette machine (fichier réservé à l'utilisateur)
+            # The console of this machine (file reserved to the user).
+            return True
         return _sec.access_decision(_m.SECURITY, _m.DEVICES, self.client_address[0], self.headers)[0]
 
     def _identite(self):
-        """Qui fait cette requête, pour le journal : « console », « local », le nom donné par le proxy, ou « appareil »."""
+        """Who makes this request, for the log: "console", "local", the name given by the proxy, or "device"."""
         if self._via_relais:
             return "machine : " + self._via_relais
         if self._local() and _sec.equal(self.headers.get("X-Token") or "", _m.CONSOLE_TOKEN):
@@ -189,24 +211,40 @@ class Handler(BaseHTTPRequestHandler):
         return _sec.access_decision(_m.SECURITY, _m.DEVICES, self.client_address[0], self.headers)[1]
 
     def _sur_cette_machine(self):
-        """Le navigateur est sur cette machine : connexion de boucle locale, nom d'hôte de boucle locale, et aucun en-tête laissant croire qu'un relais (proxy, tunnel) a transmis une requête venue d'ailleurs."""
-        relais = ("X-Forwarded-For", "X-Forwarded-Host", "X-Forwarded-Proto", "Forwarded", "Via", "X-Real-IP")
+        """The browser is on this machine.
+
+        That means: a loopback connection, a loopback host name, and no header suggesting that a relay (proxy, tunnel)
+        passed on a request coming from elsewhere.
+        """
+        forwarding_headers = (
+            "X-Forwarded-For",
+            "X-Forwarded-Host",
+            "X-Forwarded-Proto",
+            "Forwarded",
+            "Via",
+            "X-Real-IP",
+        )
         return (
             self._local()
-            and not any(self.headers.get(h) for h in relais)
+            and not any(self.headers.get(h) for h in forwarding_headers)
             and (
                 _sec._is_loop(_sec._without_port(self.headers.get("Host") or ""))
                 or bool(_m.IP_LAN and _sec._without_port(self.headers.get("Host") or "") == _m.IP_LAN)
             )
         )
 
-    REFLEXION = {}  # (moteur, machine, modèle) -> (instant, résultat) : /api/etat est demandé très souvent, le moteur ne doit pas être interrogé à chaque fois
+    # (engine, machine, model) -> (instant, result): /api/etat is requested very often, the engine must not be queried
+    # every time.
+    REFLEXION: ClassVar[dict] = {}
 
     @staticmethod
     def _admin_tous():
-        """Le propriétaire a ouvert la configuration à toute personne déjà admise par le niveau d'accès : Docker (LUTIN_ADMIN_TOUS=1 dans le docker-compose, car le navigateur n'y est jamais « sur la machine »)
-        ou, partout, le réglage Accès > Administration à distance (qui ne se change que depuis la machine elle-même)."""
-        if _acces.in_docker() and os.environ.get("LUTIN_ADMIN_TOUS", "").strip().lower() in (
+        """The owner opened the configuration to anyone the access level already admits.
+
+        That is: Docker (LUTIN_ADMIN_TOUS=1 in docker-compose, since the browser is never "on the machine" there) or,
+        everywhere, the setting Access > Remote administration (which can only be changed from the machine itself).
+        """
+        if access.in_docker() and os.environ.get("LUTIN_ADMIN_TOUS", "").strip().lower() in (
             "1",
             "true",
             "oui",
@@ -220,17 +258,26 @@ class Handler(BaseHTTPRequestHandler):
             return False
 
     def _configurateur(self):
-        """Peut-on configurer depuis cette page ? Oui depuis la machine elle-même, ou depuis n'importe quel appareil admis si le propriétaire a ouvert l'administration à distance."""
+        """May the configuration be changed from this page?
+
+        Yes from the machine itself, or from any admitted device if the owner opened remote administration.
+        """
         if self._via_relais:
-            return False  # une machine qui pilote une conversation ne configure jamais celle-ci
+            # A machine that drives a conversation never configures this one.
+            return False
         if self._admin_tous():
             return self._authentifie()
         return self._configurateur_strict()
 
     def _configurateur_strict(self):
-        """Peut-on changer ce qui ouvre ou modifie la machine (dossiers de travail, niveau d'accès, restauration) ? Seulement depuis cette machine : au niveau « machine seulement », avec le jeton de la console,
-        ou — au niveau « réseau » — depuis le navigateur de cette machine (jamais depuis un appareil appairé). Derrière un proxy, la commande lutin seulement : le proxy est sur la machine, il ne prouve rien.
-        C'est la règle d'origine, sans l'ouverture à distance (voir _configurateur) : elle seule peut activer ou retirer l'administration à distance."""
+        """May what opens or modifies the machine be changed (work folders, access level, restore)?
+
+        Only from this machine: at the "machine only" level, with the console token, or, at the "network" level, from
+        the browser of this machine (never from a paired device). Behind a proxy, the `lutin` command only: the proxy
+        is on the machine, it proves nothing.
+        This is the original rule, without the remote opening (see _configurateur): it alone can enable or remove
+        remote administration.
+        """
         if self._via_relais:
             return False
         if _m.SECURITY.niveau == _sec.LOCAL:
@@ -238,11 +285,15 @@ class Handler(BaseHTTPRequestHandler):
         if self._local() and _sec.equal(self.headers.get("X-Token") or "", _m.CONSOLE_TOKEN):
             return True
         if _sec.is_admin_proxy(_m.SECURITY, self.client_address[0], self.headers):
-            return True  # niveau proxy : un administrateur déclaré (LUTIN_ADMINS) identifié par le proxy de confiance (Authelia…)
+            # Proxy level: a declared administrator (LUTIN_ADMINS) identified by the trusted proxy (Authelia…).
+            return True
         return _m.SECURITY.niveau == _sec.RESEAU and self._sur_cette_machine()
 
     def _controle(self, ecriture):
-        """Nom d'hôte (contre le « DNS rebinding ») et origine (contre les requêtes venues d'autres sites). Répond lui-même en cas de refus."""
+        """Check the host name (against DNS rebinding) and the origin (against requests from other sites).
+
+        Answers by itself when it refuses.
+        """
         if not _sec.allowed_host(_m.SECURITY, self.headers.get("Host"), _m.IP_LAN):
             code, message = "host_not_allowed", "nom d'hôte non autorisé"
         elif ecriture and not _sec.allowed_origin(
@@ -251,9 +302,8 @@ class Handler(BaseHTTPRequestHandler):
             code, message = "origin_not_allowed", "origine non autorisée"
         else:
             return True
-        if self.path.split("?")[0].startswith(
-            "/api/v1/"
-        ):  # l'API versionnée refuse dans SA forme (un code, un message) et lit le corps avant de répondre
+        # The versioned API refuses in ITS form (a code, a message) and reads the body before answering.
+        if self.path.split("?")[0].startswith("/api/v1/"):
             _api_v1.refuse(self, 403, code, message)
         else:
             self._envoyer(403, {"erreur": message})
@@ -262,31 +312,33 @@ class Handler(BaseHTTPRequestHandler):
     def _page_connexion(self):
         page = _m.LOGIN_PAGE
         if _i18n.language() != "fr":
-            for phrase in _m.LOGIN_PAGE_TEXTS:
-                page = page.replace(phrase, _t(phrase))
+            for sentence in _m.LOGIN_PAGE_TEXTS:
+                page = page.replace(sentence, _t(sentence))
             page = page.replace('<html lang="fr">', f'<html lang="{_i18n.language()}">')
         return self._envoyer(200, page, "text/html; charset=utf-8")
 
     def _nouvelle_interface(self, chemin):
-        """`/app/` : la page construite depuis `frontend/` et ses fichiers (lutin.web_app). Rien n'est servi sans session ; la page reçoit le jeton comme l'ancienne."""
-        reste = chemin[len(_web_app.PREFIX) :]
-        if reste.startswith("assets/"):
+        """`/app/`: the page built from `frontend/` and its files (lutin.web_app).
+
+        Nothing is served without a session; the page receives the token as the old one did.
+        """
+        remaining = chemin[len(_web_app.PREFIX) :]
+        if remaining.startswith("assets/"):
             if not self._authentifie():
                 return self._envoyer(401, {"erreur": "authentification requise"})
-            fichier = _web_app.asset(reste[len("assets/") :])
-            if fichier is None:
+            file_data = _web_app.asset(remaining[len("assets/") :])
+            if file_data is None:
                 return self._envoyer(404, {"erreur": "introuvable"})
-            return self._envoyer(200, fichier[0], fichier[1], {"Cache-Control": _web_app.ASSET_CACHE})
-        if (
-            reste == _web_app.DIAGRAM
-        ):  # le cadre isolé qui dessine les diagrammes (ADR 0011) : sa propre politique, ni jeton ni session dedans
+            return self._envoyer(200, file_data[0], file_data[1], {"Cache-Control": _web_app.ASSET_CACHE})
+        # The isolated frame that draws the diagrams (ADR 0011): its own policy, no token or session inside.
+        if remaining == _web_app.DIAGRAM:
             if not self._authentifie():
                 return self._envoyer(401, {"erreur": "authentification requise"})
-            cadre = _web_app.diagram_page()
-            if cadre is None:
+            frame = _web_app.diagram_page()
+            if frame is None:
                 return self._envoyer(404, {"erreur": "introuvable"})
-            return self._envoyer(200, cadre[0], "text/html; charset=utf-8", {"Content-Security-Policy": cadre[1]})
-        if reste not in ("", "index.html"):
+            return self._envoyer(200, frame[0], "text/html; charset=utf-8", {"Content-Security-Policy": frame[1]})
+        if remaining not in ("", "index.html"):
             return self._envoyer(404, {"erreur": "introuvable"})
         if not self._authentifie():
             return self._page_connexion()
@@ -299,77 +351,72 @@ class Handler(BaseHTTPRequestHandler):
         chemin = self.path.split("?")[0]
         if not self._controle(False):
             return None
-        if chemin.startswith(
-            "/api/v1/"
-        ):  # l'API versionnée, en anglais (lutin.api_v1) : droits déclarés dans sa table, erreurs avec un code
+        # The versioned API, in English (lutin.api_v1): rights declared in its table, errors with a code.
+        if chemin.startswith("/api/v1/"):
             return _api_v1.dispatch(self, "GET")
-        if chemin.startswith(
-            "/api/noeud/relais/"
-        ):  # une machine appairée mène une conversation ICI (droit « piloter »)
+        # A paired machine leads a conversation HERE (right "piloter").
+        if chemin.startswith("/api/noeud/relais/"):
             return self._relais("GET")
-        if (
-            chemin == "/api/noeud/etat"
-        ):  # une autre machine demande si ce Lutin peut faire tourner un modèle : jeton de nœud, rien d'autre n'est ouvert
+        # Another machine asks whether this Lutin can run a model: node token, nothing else is open.
+        if chemin == "/api/noeud/etat":
             return self._noeud_etat()
-        if chemin.startswith("/app/"):  # la nouvelle interface (ADR 0002), aussi servie à « / » depuis la 1.0
+        # The new interface (ADR 0002), also served at "/" since 1.0.
+        if chemin.startswith("/app/"):
             return self._nouvelle_interface(chemin)
         if chemin in ("/", "/index.html") and not self._authentifie():
             return self._page_connexion()
-        if chemin in (
-            "/",
-            "/index.html",
-        ):  # the interface built from frontend/ (ADR 0002); a page says how to build it when it is missing
+        # The interface built from frontend/ (ADR 0002); a page says how to build it when it is missing.
+        if chemin in ("/", "/index.html"):
             return self._nouvelle_interface(_web_app.PREFIX)
         if chemin.startswith("/api/"):
             if not self._authentifie():
                 return self._envoyer(401, {"erreur": "authentification requise"})
             if not self._jeton_valide():
                 return self._envoyer(403, {"erreur": "jeton invalide : recharge la page"})
-        if chemin.startswith(
-            "/image/"
-        ):  # hors /api/ : la balise <img> envoie le cookie de session, pas le jeton de la page
+        # Outside /api/: the <img> tag sends the session cookie, not the page token.
+        if chemin.startswith("/image/"):
             if not self._authentifie():
                 return self._envoyer(401, {"erreur": "authentification requise"})
             try:
-                octets, mime = _images.read_image(chemin[len("/image/") :])
+                raw_bytes, mime_type = _images.read_image(chemin[len("/image/") :])
             except ValueError:
                 return self._envoyer(404, {"erreur": _t("Image inconnue.")})
-            return self._envoyer(200, octets, mime, {"Content-Security-Policy": "default-src 'none'; sandbox"})
-        if chemin.startswith(
-            "/piece/"
-        ):  # télécharger de nouveau un fichier envoyé par l'utilisateur, sous son vrai nom
+            return self._envoyer(200, raw_bytes, mime_type, {"Content-Security-Policy": "default-src 'none'; sandbox"})
+        # Download again a file the user sent, under its real name.
+        if chemin.startswith("/piece/"):
             if not self._authentifie():
                 return self._envoyer(401, {"erreur": "authentification requise"})
             try:
-                q = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
-                octets, mime, nom = _fichiers.part_read(chemin[len("/piece/") :], (q.get("nom") or [""])[0])
-            except ValueError as e:
-                return self._envoyer(404, {"erreur": str(e)})
+                query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                raw_bytes, mime_type, name = produced_files.part_read(
+                    chemin[len("/piece/") :], (query.get("nom") or [""])[0]
+                )
+            except ValueError as error:
+                return self._envoyer(404, {"erreur": str(error)})
             return self._envoyer(
                 200,
-                octets,
-                mime,
+                raw_bytes,
+                mime_type,
                 {
-                    "Content-Disposition": "attachment; filename*=UTF-8''" + urllib.parse.quote(nom),
+                    "Content-Disposition": "attachment; filename*=UTF-8''" + urllib.parse.quote(name),
                     "Content-Security-Policy": "default-src 'none'; sandbox",
                 },
             )
-        if chemin.startswith(
-            "/fichier/"
-        ):  # télécharger un fichier produit pendant une conversation (cookie de session, comme /image/)
+        # Download a file produced during a conversation (session cookie, like /image/).
+        if chemin.startswith("/fichier/"):
             if not self._authentifie():
                 return self._envoyer(401, {"erreur": "authentification requise"})
             try:
-                _, ident, fichier_id = chemin.split("/", 3)[1:]
-                octets, mime, nom = _fichiers.read(ident, fichier_id)
-            except ValueError as e:
-                return self._envoyer(404, {"erreur": str(e)})
+                _, conversation_id, file_id = chemin.split("/", 3)[1:]
+                raw_bytes, mime_type, name = produced_files.read(conversation_id, file_id)
+            except ValueError as error:
+                return self._envoyer(404, {"erreur": str(error)})
             return self._envoyer(
                 200,
-                octets,
-                mime,
+                raw_bytes,
+                mime_type,
                 {
-                    "Content-Disposition": "attachment; filename*=UTF-8''" + urllib.parse.quote(nom),
+                    "Content-Disposition": "attachment; filename*=UTF-8''" + urllib.parse.quote(name),
                     "Content-Security-Policy": "default-src 'none'; sandbox",
                 },
             )
@@ -377,22 +424,23 @@ class Handler(BaseHTTPRequestHandler):
             r"^/icone-(180|192|512)\.png$", chemin
         ):
             return self._statique_pwa(chemin)
-        if (
-            chemin == "/api/conversation" and self._via_relais
-        ):  # the machine protocol: a paired machine reads a conversation it leads here
+        # The machine protocol: a paired machine reads a conversation it leads here.
+        if chemin == "/api/conversation" and self._via_relais:
             try:
-                ident = (re.search(r"id=([0-9a-f]+)", self.path) or [None, ""])[1]
-                return self._envoyer(
-                    200, dict(_m.conv_read(ident), options=_m.options_read(ident))
-                )  # + les options de cette conversation (accords automatiques, mode…)
-            except ValueError as erreur:
-                return self._envoyer(404, {"erreur": str(erreur)})
+                conversation_id = (re.search(r"id=([0-9a-f]+)", self.path) or [None, ""])[1]
+                # Plus the options of this conversation (automatic approvals, mode…).
+                return self._envoyer(200, dict(_m.conv_read(conversation_id), options=_m.options_read(conversation_id)))
+            except ValueError as error:
+                return self._envoyer(404, {"erreur": str(error)})
         return self._envoyer(404, {"erreur": "introuvable"})
 
     def _statique_pwa(self, chemin):
-        """Manifeste et icônes pour « Ajouter à l'écran d'accueil » (téléphone). Les icônes sont dessinées par le serveur : aucun fichier image à fournir."""
+        """Manifest and icons for "Add to home screen" (phone).
+
+        The icons are drawn by the server: no image file to supply.
+        """
         if chemin == "/manifest.webmanifest":
-            manifeste = {
+            manifest = {
                 "name": "Lutin",
                 "short_name": "Lutin",
                 "description": "Assistant IA local",
@@ -406,61 +454,69 @@ class Handler(BaseHTTPRequestHandler):
                     {"src": "/icone-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
                 ],
             }
-            return self._envoyer(200, manifeste, "application/manifest+json; charset=utf-8")
+            return self._envoyer(200, manifest, "application/manifest+json; charset=utf-8")
         if chemin in ("/icone.svg", "/logo.svg"):
             return self._envoyer(200, _m.ICONE_SVG, "image/svg+xml; charset=utf-8")
         return self._envoyer(200, _m.icon_png(int(re.search(r"(\d+)", chemin).group(1))), "image/png")
 
     def _taille_corps(self):
-        """La taille annoncée du corps de la requête : un nombre positif ou nul ; une valeur absurde (négative ou pas un nombre) vaut « trop gros », jamais une lecture sans fin."""
-        brut = str(self.headers.get("Content-Length") or "0").strip()
-        return int(brut) if brut.isascii() and brut.isdigit() else 1 << 40
+        """The announced size of the request body: a number, zero or more.
+
+        An absurd value (negative or not a number) counts as "too big", never an endless read.
+        """
+        raw = str(self.headers.get("Content-Length") or "0").strip()
+        return int(raw) if raw.isascii() and raw.isdigit() else 1 << 40
 
     def _image(self):
-        """Une image jointe : corps brut (le type est reconnu au contenu), au plus 8 Mo."""
+        """An attached image: raw body (the type is recognised from the content), at most 8 MB."""
         if not self._authentifie():
             return self._envoyer(401, {"erreur": "authentification requise"})
         if not self._jeton_valide():
             return self._envoyer(403, {"erreur": "jeton invalide : recharge la page"})
-        taille = self._taille_corps()
-        if taille > _images.MAX_SIZE:
+        size = self._taille_corps()
+        if size > _images.MAX_SIZE:
             return self._envoyer(
                 413, {"erreur": _t("Image trop grosse ({} Mo au plus).").format(_images.MAX_SIZE // (1024 * 1024))}
             )
         try:
-            return self._envoyer(200, {"id": _images.save(self.rfile.read(taille))})
-        except ValueError as e:
-            return self._envoyer(400, {"erreur": str(e)})
+            return self._envoyer(200, {"id": _images.save(self.rfile.read(size))})
+        except ValueError as error:
+            return self._envoyer(400, {"erreur": str(error)})
 
     def _document(self):
-        """Un document ou fichier texte joint : corps brut, nom dans l'en-tête X-Nom (encodé en URL), au plus 20 Mo ; le texte est extrait tout de suite."""
+        """An attached document or text file: raw body, name in the X-Nom header (URL-encoded), at most 20 MB.
+
+        The text is extracted right away.
+        """
         if not self._authentifie():
             return self._envoyer(401, {"erreur": "authentification requise"})
         if not self._jeton_valide():
             return self._envoyer(403, {"erreur": "jeton invalide : recharge la page"})
-        taille = self._taille_corps()
-        if taille > _pieces.MAX_SIZE:
+        size = self._taille_corps()
+        if size > attachments.MAX_SIZE:
             return self._envoyer(
-                413, {"erreur": _t("Fichier trop gros ({} Mo au plus).").format(_pieces.MAX_SIZE // (1024 * 1024))}
+                413, {"erreur": _t("Fichier trop gros ({} Mo au plus).").format(attachments.MAX_SIZE // (1024 * 1024))}
             )
         try:
-            ident, nom, caracteres = _pieces.save(
-                self.rfile.read(taille), urllib.parse.unquote(self.headers.get("X-Nom") or "")
+            conversation_id, name, caracteres = attachments.save(
+                self.rfile.read(size), urllib.parse.unquote(self.headers.get("X-Nom") or "")
             )
-            return self._envoyer(200, {"id": ident, "nom": nom, "caracteres": caracteres})
-        except ValueError as e:
-            return self._envoyer(400, {"erreur": str(e)})
+            return self._envoyer(200, {"id": conversation_id, "nom": name, "caracteres": caracteres})
+        except ValueError as error:
+            return self._envoyer(400, {"erreur": str(error)})
 
-    def _api_v1_ecriture(self, methode):
-        """PATCH et DELETE n'existent que pour l'API versionnée ; comme tout ce qui modifie, la requête doit venir de la page de Lutin (contrôle de l'origine)."""
+    def _api_v1_ecriture(self, method):
+        """PATCH and DELETE only exist for the versioned API.
+
+        Like everything that modifies, the request must come from Lutin's page (origin check).
+        """
         if not self._controle(True):
             return None
         if not self.path.split("?")[0].startswith("/api/v1/"):
-            _api_v1.discard_body(
-                self
-            )  # un refus sans lire le corps fait réinitialiser la connexion chez l'appelant, même pour deux octets
+            # A refusal without reading the body resets the connection on the caller's side, even for two bytes.
+            _api_v1.discard_body(self)
             return self._envoyer(404, {"erreur": "introuvable"})
-        return _api_v1.dispatch(self, methode)
+        return _api_v1.dispatch(self, method)
 
     def do_PATCH(self):
         return self._api_v1_ecriture("PATCH")
@@ -479,152 +535,150 @@ class Handler(BaseHTTPRequestHandler):
             return self._image()
         if self.path == "/api/document" and self._via_relais:
             return self._document()
-        taille = self._taille_corps()
-        if taille > 2_000_000:
+        size = self._taille_corps()
+        if size > 2_000_000:
             return self._envoyer(413, {"erreur": "message trop gros"})
         try:
-            donnees = json.loads(self.rfile.read(taille) or b"{}")
+            data = json.loads(self.rfile.read(size) or b"{}")
         except (ValueError, RecursionError):
             return self._envoyer(400, {"erreur": "JSON invalide"})
-        if not isinstance(donnees, dict):
+        if not isinstance(data, dict):
             return self._envoyer(400, {"erreur": "JSON invalide : un objet est attendu"})
-        if self.path == "/api/appairer":  # le seul POST sans authentification : il sert justement à en obtenir une
-            return self._appairer(donnees)
-        if self.path == "/api/noeud/appairer":  # une autre machine échange le code affiché ici contre un jeton de nœud
-            return self._noeud_appairer(donnees)
-        if self.path == "/api/noeud/chat":  # ... et l'utilise pour faire tourner le moteur de cette machine
-            return self._noeud_chat(donnees)
-        if (
-            self.path == "/api/noeud/partage"
-        ):  # ... ou pour LIRE ce que son propriétaire a accepté de partager (conversations, skills, mémoire) ; jamais écrire
+        # The only POST without authentication: it serves precisely to obtain one.
+        if self.path == "/api/appairer":
+            return self._appairer(data)
+        # Another machine exchanges the code shown here for a node token.
+        if self.path == "/api/noeud/appairer":
+            return self._noeud_appairer(data)
+        # ... and uses it to run the engine of this machine.
+        if self.path == "/api/noeud/chat":
+            return self._noeud_chat(data)
+        # ... or to READ what its owner agreed to share (conversations, skills, memory); never to write.
+        if self.path == "/api/noeud/partage":
             if not _machines.node_token_valid(self.headers.get("X-Noeud")):
                 return self._envoyer(401, {"erreur": "machine non autorisée"})
             try:
-                return self._envoyer(200, _machines.node_share(str(donnees.get("genre", "")), donnees))
+                return self._envoyer(200, _machines.node_share(str(data.get("genre", "")), data))
             except PermissionError:
                 return self._envoyer(403, {"erreur": "ce nœud ne partage pas cela"})
-            except (ValueError, OSError) as e:
-                return self._envoyer(400, {"erreur": str(e)})
-        if (
-            self.path == "/api/noeud/capacites"
-        ):  # ... ou pour savoir ce qu'un de ses modèles sait faire (outils, images, réflexion)
+            except (ValueError, OSError) as error:
+                return self._envoyer(400, {"erreur": str(error)})
+        # ... or to learn what one of its models can do (tools, images, thinking).
+        if self.path == "/api/noeud/capacites":
             if not _machines.node_token_valid(self.headers.get("X-Noeud")):
                 return self._envoyer(401, {"erreur": "machine non autorisée"})
-            mo = _moteurs.by_id(_m.settings().get("moteur") or _moteurs.OLLAMA)
-            return self._envoyer(200, {"capacites": _machines.node_capabilities(mo, donnees.get("modele"))})
-        if (
-            self.path == "/api/noeud/eteindre"
-        ):  # ... ou, si le propriétaire l'a autorisé, pour l'éteindre (30 s, annulable, journalisé)
-            return self._noeud_eteindre(donnees)
-        if (
-            self.path == "/api/noeud/maj"
-        ):  # ... ou, si le propriétaire l'a autorisé, pour mettre Lutin à jour ici (puis redémarrage si Lutin est supervisé)
+            engine = engines.by_id(_m.settings().get("moteur") or engines.OLLAMA)
+            return self._envoyer(200, {"capacites": _machines.node_capabilities(engine, data.get("modele"))})
+        # ... or, if the owner allowed it, to shut it down (30 s, cancellable, logged).
+        if self.path == "/api/noeud/eteindre":
+            return self._noeud_eteindre(data)
+        # ... or, if the owner allowed it, to update Lutin here (then restart if Lutin is supervised).
+        if self.path == "/api/noeud/maj":
             return self._noeud_maj()
-        if (
-            self.path == "/api/noeud/demande"
-        ):  # ... ou pour DEMANDER un droit (rien n'est accordé : le propriétaire de cette machine répond)
-            nom = _machines.node_token_valid(self.headers.get("X-Noeud"))
-            if not nom:
+        # ... or to ASK for a right (nothing is granted: the owner of this machine answers).
+        if self.path == "/api/noeud/demande":
+            name = _machines.node_token_valid(self.headers.get("X-Noeud"))
+            if not name:
                 return self._envoyer(401, {"erreur": "machine non autorisée"})
             try:
-                return self._envoyer(200, dict(_machines.node_request(nom, str(donnees.get("droit", ""))), ok=True))
-            except ValueError as e:
-                return self._envoyer(400, {"erreur": str(e)})
+                return self._envoyer(200, dict(_machines.node_request(name, str(data.get("droit", ""))), ok=True))
+            except ValueError as error:
+                return self._envoyer(400, {"erreur": str(error)})
         if not self._authentifie():
             return self._envoyer(401, {"erreur": "authentification requise"})
         if not self._jeton_valide():
             return self._envoyer(403, {"erreur": "jeton invalide : recharge la page"})
-        if (
-            not self._via_relais
-        ):  # below: only the routes of the machine protocol, reached through /api/noeud/relais (RELAIS_POST)
+        # Below: only the routes of the machine protocol, reached through /api/noeud/relais (RELAIS_POST).
+        if not self._via_relais:
             return self._envoyer(404, {"erreur": "introuvable"})
         try:
             if self.path == "/api/chat":
-                return self._chat(donnees)
+                return self._chat(data)
             if self.path == "/api/annuler-tour":
-                return self._envoyer(200, _m.undo_turn(str(donnees.get("conversation", ""))))
-            if self.path == "/api/epingler" and str(donnees.get("id", "")) in _m.ACTIVE_TURNS:
+                return self._envoyer(200, _m.undo_turn(str(data.get("conversation", ""))))
+            if self.path == "/api/epingler" and str(data.get("id", "")) in _m.ACTIVE_TURNS:
                 return self._envoyer(
                     409,
                     {"erreur": _t("Une réponse est en cours dans cette conversation : attends la fin ou arrête-la.")},
                 )
             if self.path == "/api/epingler":
-                return self._envoyer(200, _m.pin_conversation(str(donnees.get("id", "")), donnees.get("epingle")))
-            if (
-                self.path == "/api/memoire-choix"
-            ):  # ancienne réponse à « fiche de suivi ou résumé ? » : la question n'est plus posée (ADR 0019), toujours 409
+                return self._envoyer(200, _m.pin_conversation(str(data.get("id", "")), data.get("epingle")))
+            # Old answer to "follow-up sheet or summary?": the question is no longer asked (ADR 0019), always 409.
+            if self.path == "/api/memoire-choix":
                 if not _m.answer_memory_choice(
-                    str(donnees.get("conversation", "")), str(donnees.get("choix", "")), donnees.get("garder")
+                    str(data.get("conversation", "")), str(data.get("choix", "")), data.get("garder")
                 ):
                     return self._envoyer(409, {"erreur": _t("Plus de question en attente pour cette conversation.")})
                 return self._envoyer(200, {"ok": True})
             if self.path == "/api/arreter":
-                return self._envoyer(200, _m.stop_conversation(str(donnees.get("conversation", ""))))
+                return self._envoyer(200, _m.stop_conversation(str(data.get("conversation", ""))))
             if self.path == "/api/approuver":
-                _m.answer_pending(str(donnees.get("id", "")), donnees.get("ok"), bool(donnees.get("reactiver")))
+                _m.answer_pending(str(data.get("id", "")), data.get("ok"), bool(data.get("reactiver")))
                 return self._envoyer(200, {"ok": True})
+            # Otherwise the end of the response would rewrite the conversation over it.
             if (
                 self.path in ("/api/supprimer", "/api/renommer", "/api/epingler")
-                and str(donnees.get("id", "")) in _m.ACTIVE_TURNS
+                and str(data.get("id", "")) in _m.ACTIVE_TURNS
             ):
                 return self._envoyer(
                     409,
                     {"erreur": _t("Une réponse est en cours dans cette conversation : attends la fin ou arrête-la.")},
-                )  # sinon la fin de la réponse réécrirait la conversation par-dessus
+                )
             if self.path == "/api/supprimer":
-                _mission.forget_conversation(
-                    str(donnees.get("id", ""))
-                )  # sa mission, s'il y en a une, s'arrête avec elle
-                _m.conv_delete(str(donnees.get("id", "")))
+                # Its mission, if there is one, stops with it.
+                _mission.forget_conversation(str(data.get("id", "")))
+                _m.conv_delete(str(data.get("id", "")))
                 return self._envoyer(200, {"ok": True})
             if self.path == "/api/renommer":
-                c = _m.conv_rename(str(donnees.get("id", "")), str(donnees.get("titre", "")))
-                return self._envoyer(200, {"ok": True, "titre": c["titre"]})
-        except (ValueError, OSError, TypeError, subprocess.SubprocessError) as erreur:
-            return self._envoyer(400, {"erreur": str(erreur)})
+                renamed = _m.conv_rename(str(data.get("id", "")), str(data.get("titre", "")))
+                return self._envoyer(200, {"ok": True, "titre": renamed["titre"]})
+        except (ValueError, OSError, TypeError, subprocess.SubprocessError) as error:
+            return self._envoyer(400, {"erreur": str(error)})
         return self._envoyer(404, {"erreur": "introuvable"})
 
-    # ---- ce Lutin prête son moteur à une autre machine (voir lutin.machines) ----
+    # ---- this Lutin lends its engine to another machine (see lutin.machines) ----
 
-    _catalogue_colibri = staticmethod(lambda mo, installes, q: _geres.colibri_catalog(mo, installes, q))
+    _catalogue_colibri = staticmethod(
+        lambda engine, installes, query: managed_models.colibri_catalog(engine, installes, query)
+    )
 
     def _noeud_etat(self):
         if not _machines.node_token_valid(self.headers.get("X-Noeud")):
             return self._envoyer(401, {"erreur": "machine non autorisée"})
-        mo = _moteurs.by_id(_m.settings().get("moteur") or _moteurs.OLLAMA)
+        engine = engines.by_id(_m.settings().get("moteur") or engines.OLLAMA)
         return self._envoyer(
             200,
             _machines.node_state(
-                mo,
-                mo.modeles(),
+                engine,
+                engine.modeles(),
                 self.request.getsockname()[0],
                 _machines.node_load(bool(_m.ACTIVE_TURNS), self.NOEUD_ACTIFS["n"]),
                 _machines.node_token_valid(self.headers.get("X-Noeud")) or "",
             ),
         )
 
-    def _noeud_appairer(self, donnees):
+    def _noeud_appairer(self, data):
         if not _m.PIN_LIMITER.autoriser(self.client_address[0]):
             return self._envoyer(429, {"erreur": "Trop d'essais : attends une minute."})
         try:
             return self._envoyer(
-                200, _machines.node_exchange(donnees.get("code"), donnees.get("nom"), self.request.getsockname()[0])
+                200, _machines.node_exchange(data.get("code"), data.get("nom"), self.request.getsockname()[0])
             )
-        except ValueError as e:
-            return self._envoyer(403, {"erreur": str(e)})
+        except ValueError as error:
+            return self._envoyer(403, {"erreur": str(error)})
 
-    def _noeud_eteindre(self, donnees):
-        nom = _machines.node_token_valid(self.headers.get("X-Noeud"))
-        if not nom:
+    def _noeud_eteindre(self, data):
+        name = _machines.node_token_valid(self.headers.get("X-Noeud"))
+        if not name:
             return self._envoyer(401, {"erreur": "machine non autorisée"})
         if not _machines.node().get("extinction"):
             return self._envoyer(403, {"erreur": "l'extinction à distance n'est pas autorisée sur cette machine"})
-        if donnees.get("annuler"):
-            return self._envoyer(200, {"annulee": _alimentation.cancel_shutdown(_machines.log_event)})
+        if data.get("annuler"):
+            return self._envoyer(200, {"annulee": power.cancel_shutdown(_machines.log_event)})
         try:
-            return self._envoyer(200, {"dans_s": _alimentation.schedule_shutdown(nom, journaliser=_machines.log_event)})
-        except ValueError as e:
-            return self._envoyer(400, {"erreur": str(e)})
+            return self._envoyer(200, {"dans_s": power.schedule_shutdown(name, journaliser=_machines.log_event)})
+        except ValueError as error:
+            return self._envoyer(400, {"erreur": str(error)})
 
     def _noeud_maj(self):
         if not _machines.node_token_valid(self.headers.get("X-Noeud")):
@@ -633,9 +687,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._envoyer(403, {"erreur": "la mise à jour à distance n'est pas autorisée sur cette machine"})
         try:
             _machines.log_event("mise à jour demandée par une machine appairée")
-            return self._envoyer(200, {"ok": True, "maj": _acces.update()})
-        except ValueError as e:
-            return self._envoyer(400, {"erreur": str(e)})
+            return self._envoyer(200, {"ok": True, "maj": access.update()})
+        except ValueError as error:
+            return self._envoyer(400, {"erreur": str(error)})
 
     RELAIS_GET = re.compile(
         r"^/(api/conversation\?id=[0-9a-f]{8}|image/[A-Za-z0-9_.\-]{1,80}|piece/[A-Za-z0-9_.\-]{1,80}(\?nom=[^&\s]{0,300})?|fichier/[0-9a-f]{8}/[A-Za-z0-9_.\-]{1,80})$"
@@ -653,27 +707,31 @@ class Handler(BaseHTTPRequestHandler):
         "/api/supprimer",
     )
 
-    def _relais(self, methode):
-        """Cette machine (l'hôte) exécute ce qu'une machine appairée lui demande dans une de SES conversations : le tour entier, avec ses modèles, ses outils, ses addons ; les fichiers restent ici.
-        Droit « piloter » (décoché par défaut), jeton de nœud, liste blanche de chemins ; les règles de cette machine (dossiers, accords) s'appliquent et rien de ce qui change les accès n'est joignable."""
+    def _relais(self, method):
+        """This machine (the host) runs what a paired machine asks in one of ITS conversations.
 
-        def refuser(code, corps):
-            if (
-                methode == "POST"
-            ):  # un refus sans lire le corps fait réinitialiser la connexion chez l'appelant : on le lit (borné) puis on le jette
-                reste = min(self._taille_corps(), 64 * 1024 * 1024)
-                while reste > 0:
-                    morceau = self.rfile.read(min(reste, 65536))
-                    if not morceau:
+        The whole turn, with its models, tools and add-ons; the files stay here.
+        Right "piloter" (unchecked by default), node token, allow-list of paths; this machine's rules (folders,
+        approvals) apply and nothing that changes access is reachable.
+        """
+
+        def refuse(code, corps):
+            # A refusal without reading the body resets the connection on the caller's side: read it (bounded), then
+            # drop it.
+            if method == "POST":
+                remaining = min(self._taille_corps(), 64 * 1024 * 1024)
+                while remaining > 0:
+                    chunk = self.rfile.read(min(remaining, 65536))
+                    if not chunk:
                         break
-                    reste -= len(morceau)
+                    remaining -= len(chunk)
             return self._envoyer(code, corps)
 
-        nom = _machines.node_token_valid(self.headers.get("X-Noeud"))
-        if not nom:
-            return refuser(401, {"erreur": "machine non autorisée"})
+        name = _machines.node_token_valid(self.headers.get("X-Noeud"))
+        if not name:
+            return refuse(401, {"erreur": "machine non autorisée"})
         if not _machines.node().get("piloter"):
-            return refuser(
+            return refuse(
                 403,
                 {
                     "erreur": _t(
@@ -681,38 +739,39 @@ class Handler(BaseHTTPRequestHandler):
                     )
                 },
             )
-        interne = self.path[len("/api/noeud/relais") :]
-        chemin = interne.split("?")[0]
-        if not (self.RELAIS_GET.match(interne) if methode == "GET" else chemin in self.RELAIS_POST):
-            return refuser(404, {"erreur": "chemin inconnu"})
+        inner_path = self.path[len("/api/noeud/relais") :]
+        chemin = inner_path.split("?")[0]
+        if not (self.RELAIS_GET.match(inner_path) if method == "GET" else chemin in self.RELAIS_POST):
+            return refuse(404, {"erreur": "chemin inconnu"})
         if chemin == "/api/chat":
-            _machines.log_event(f"conversation menée ici par {nom}")
-        self._via_relais, self.path = nom, interne
-        return self.do_GET() if methode == "GET" else self.do_POST()
+            _machines.log_event(f"conversation menée ici par {name}")
+        self._via_relais, self.path = name, inner_path
+        return self.do_GET() if method == "GET" else self.do_POST()
 
-    NOEUD_PLACES = threading.BoundedSemaphore(
-        2
-    )  # deux demandes de machines à la fois au plus : une seule carte graphique
-    NOEUD_ACTIFS = {"n": 0}  # demandes d'autres machines en cours ici (montré dans l'état du nœud)
-    ATTENTE_LOCAL_S = 120  # une demande d'une autre machine laisse passer l'utilisateur de CETTE machine : au plus ce temps d'attente avant de passer quand même
+    # At most two machine requests at a time: a single graphics card.
+    NOEUD_PLACES = threading.BoundedSemaphore(2)
+    # Requests from other machines in progress here (shown in the node state).
+    NOEUD_ACTIFS: ClassVar[dict] = {"n": 0}
+    # A request from another machine lets the user of THIS machine go first: at most this wait before going anyway.
+    ATTENTE_LOCAL_S = 120
 
     def _laisser_passer_l_utilisateur_local(self):
-        """Le moteur est partagé : si quelqu'un utilise Lutin sur cette machine, la demande de l'autre machine attend la fin de son tour (au plus ATTENTE_LOCAL_S), puis passe. Le propriétaire de la carte graphique passe en premier."""
-        fin = time.monotonic() + self.ATTENTE_LOCAL_S
-        while _m.ACTIVE_TURNS and time.monotonic() < fin:
+        """The engine is shared: if someone uses Lutin on this machine, the other machine's request waits for the end
+        of their turn (at most ATTENTE_LOCAL_S), then goes. The owner of the graphics card goes first."""
+        deadline = time.monotonic() + self.ATTENTE_LOCAL_S
+        while _m.ACTIVE_TURNS and time.monotonic() < deadline:
             time.sleep(0.5)
 
-    def _noeud_chat(self, donnees):
+    def _noeud_chat(self, data):
         if not _machines.node_token_valid(self.headers.get("X-Noeud")):
             return self._envoyer(401, {"erreur": "machine non autorisée"})
         try:
-            corps = _machines.allowed_body(donnees.get("corps"))
-        except ValueError as e:
-            return self._envoyer(400, {"erreur": str(e)})
-        mo = _moteurs.by_id(
-            _m.settings().get("moteur") or _moteurs.OLLAMA
-        )  # le moteur de CETTE machine : jamais une autre machine (pas de chaîne)
-        if corps["model"] not in mo.modeles()["installes"]:
+            corps = _machines.allowed_body(data.get("corps"))
+        except ValueError as error:
+            return self._envoyer(400, {"erreur": str(error)})
+        # The engine of THIS machine: never another machine (no chain).
+        engine = engines.by_id(_m.settings().get("moteur") or engines.OLLAMA)
+        if corps["model"] not in engine.modeles()["installes"]:
             return self._envoyer(404, {"erreur": "modèle absent de cette machine"})
         if not self.NOEUD_PLACES.acquire(blocking=False):
             return self._envoyer(429, {"erreur": "cette machine répond déjà à d'autres demandes"})
@@ -720,7 +779,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if not corps.get("stream"):
                 self._laisser_passer_l_utilisateur_local()
-                return self._envoyer(200, mo.chat(corps, 900))
+                return self._envoyer(200, engine.chat(corps, 900))
             self.send_response(200)
             self.send_header("Content-Type", "application/x-ndjson")
             self.send_header("Connection", "close")
@@ -728,148 +787,157 @@ class Handler(BaseHTTPRequestHandler):
             self.close_connection = True
             try:
                 self._laisser_passer_l_utilisateur_local()
-                with mo.chat_flux(corps, 900) as flux:
-                    for e in flux:
-                        self.wfile.write(json.dumps(e, ensure_ascii=False).encode("utf-8") + b"\n")
+                with engine.chat_flux(corps, 900) as flux:
+                    for stream_event in flux:
+                        self.wfile.write(json.dumps(stream_event, ensure_ascii=False).encode("utf-8") + b"\n")
                         self.wfile.flush()
             except (BrokenPipeError, ConnectionError, OSError):
-                pass  # l'autre machine a coupé (Arrêter) : sortir du « with » ferme le moteur, qui arrête de générer
-            except ValueError as e:
+                # The other machine hung up (Stop): leaving the "with" closes the engine, which stops generating.
+                pass
+            except ValueError as error:
                 try:
-                    self.wfile.write(json.dumps({"error": str(e)}, ensure_ascii=False).encode("utf-8") + b"\n")
+                    self.wfile.write(json.dumps({"error": str(error)}, ensure_ascii=False).encode("utf-8") + b"\n")
                 except OSError:
                     pass
         finally:
             self.NOEUD_ACTIFS["n"] = max(0, self.NOEUD_ACTIFS["n"] - 1)
             self.NOEUD_PLACES.release()
 
-    def _appairer(self, donnees):
+    def _appairer(self, data):
         if _m.SECURITY.niveau == _sec.LOCAL:
             return self._envoyer(400, {"erreur": "Cet accès est réservé à cette machine : pas de code à saisir."})
         if not _m.PIN_LIMITER.autoriser(self.client_address[0]):
             return self._envoyer(429, {"erreur": "Trop d'essais : attends une minute."})
-        nom = donnees.get("nom")
-        jeton = _m.DEVICES.appairer(
-            str(donnees.get("pin", "")),
+        name = data.get("nom")
+        token = _m.DEVICES.appairer(
+            str(data.get("pin", "")),
             _sec.device_name(
-                nom if isinstance(nom, str) else "", self.headers.get("User-Agent"), self._sur_cette_machine()
+                name if isinstance(name, str) else "", self.headers.get("User-Agent"), self._sur_cette_machine()
             ),
         )
-        if not jeton:
+        if not token:
             return self._envoyer(
                 403, {"erreur": "Code incorrect ou expiré. Demande-en un nouveau sur l'ordinateur (lutin pin)."}
             )
         return self._envoyer(
             200,
             {"ok": True},
-            en_tetes={"Set-Cookie": _sec.set_cookie_header(jeton, _m.SECURITY.url_publique.startswith("https://"))},
+            en_tetes={"Set-Cookie": _sec.set_cookie_header(token, _m.SECURITY.url_publique.startswith("https://"))},
         )
 
-    _flux_v1 = False  # posé par lutin.api_v1 : cette demande de réponse vient de /api/v1, ses refus et ses évènements sont traduits à la frontière
+    # Set by lutin.api_v1: this response request comes from /api/v1, its refusals and events are translated at the
+    # boundary.
+    _flux_v1 = False
 
-    def _refus_tour(self, statut, message, code):
-        """Refus d'une demande de réponse, avant que le flux commence. `code` est le code d'erreur de /api/v1 ; les routes historiques ne renvoient que le message."""
-        return self._envoyer(statut, _api_v1.error(code, message) if self._flux_v1 else {"erreur": message})
+    def _refus_tour(self, status, message, code):
+        """Refusal of a response request, before the stream starts.
 
-    def _evenement_flux(self, evenement):
-        return _api_v1.event(evenement) if self._flux_v1 else evenement
+        `code` is the /api/v1 error code; the legacy routes only return the message.
+        """
+        return self._envoyer(status, _api_v1.error(code, message) if self._flux_v1 else {"erreur": message})
 
-    def _chat(self, donnees):
-        texte = str(donnees.get("message", "")).strip()
-        if not texte or len(texte) > 60000:
+    def _evenement_flux(self, event):
+        return _api_v1.event(event) if self._flux_v1 else event
+
+    def _chat(self, data):
+        message_text = str(data.get("message", "")).strip()
+        if not message_text or len(message_text) > 60000:
             return self._refus_tour(400, "Écris un message (60 000 caractères au maximum).", "invalid_request")
         try:
-            images = _images.check_list(donnees.get("images"))
-            pieces = _pieces.check_list(donnees.get("pieces"))
-        except ValueError as erreur:
-            return self._refus_tour(400, str(erreur), "invalid_request")
-        if self._via_relais:  # le tour s'exécute avec les réglages DE CETTE machine : ni modèle, ni mode, ni accords automatiques, ni autre machine imposés de l'extérieur
-            donnees = {
+            images = _images.check_list(data.get("images"))
+            attached_documents = attachments.check_list(data.get("pieces"))
+        except ValueError as error:
+            return self._refus_tour(400, str(error), "invalid_request")
+        # The turn runs with THIS machine's settings: no model, mode, automatic approvals or other machine imposed from
+        # outside.
+        if self._via_relais:
+            data = {
                 k: v
-                for k, v in donnees.items()
+                for k, v in data.items()
                 if k not in ("modele", "machine", "mode", "options", "reflexion", "travail")
             }
-        ident = str(donnees.get("conversation") or "")
-        with _m.TURNS_LOCK:  # trop de réponses en cours : on refuse avant de créer quoi que ce soit
-            if len(_m.ACTIVE_TURNS) >= _m.CONCURRENT_TURNS and ident not in _m.ACTIVE_TURNS:
+        conversation_id = str(data.get("conversation") or "")
+        # Too many responses in progress: refuse before creating anything.
+        with _m.TURNS_LOCK:
+            if len(_m.ACTIVE_TURNS) >= _m.CONCURRENT_TURNS and conversation_id not in _m.ACTIVE_TURNS:
                 return self._refus_tour(
                     429,
                     f"Déjà {len(_m.ACTIVE_TURNS)} réponses en cours : une seule carte graphique, attends la fin de l'une d'elles (ou clique sur Arrêter).",
                     "too_many_turns",
                 )
-        _fond.interrupt_for_user(8)  # le travail de fond cède la place : son document en cours sera refait plus tard
-        conv = _m.conv_read(ident) if ident else _m.conv_new()
+        # Background work gives way: its document in progress will be redone later.
+        background_jobs.interrupt_for_user(8)
+        conv = _m.conv_read(conversation_id) if conversation_id else _m.conv_new()
 
-        def abandon():  # une demande refusée ne laisse pas une conversation vide dans la liste
-            if not ident:
+        def abandon():
+            # A refused request does not leave an empty conversation in the list.
+            if not conversation_id:
                 try:
                     _m.conv_delete(conv["id"])
                 except (OSError, ValueError):
                     pass
 
-        depuis = donnees.get("remplacer_depuis")
-        if depuis is not None:
+        from_index = data.get("remplacer_depuis")
+        if from_index is not None:
             try:
-                depuis = int(depuis)
+                from_index = int(from_index)
             except (TypeError, ValueError):
                 abandon()
                 return self._refus_tour(400, "Indice de message invalide.", "invalid_request")
-            if not (0 <= depuis < len(conv["messages"]) and conv["messages"][depuis].get("role") == "user"):
+            if not (0 <= from_index < len(conv["messages"]) and conv["messages"][from_index].get("role") == "user"):
                 abandon()
                 return self._refus_tour(
                     400, "Ce message n'existe plus dans la conversation : recharge-la.", "invalid_request"
                 )
-        if isinstance(donnees.get("options"), dict):
-            _m.options_write(
-                conv["id"], donnees["options"]
-            )  # les options affichées par la page deviennent celles de cette conversation (créée au premier message)
-        mode_voulu = (
+        if isinstance(data.get("options"), dict):
+            # The options shown by the page become those of this conversation (created at the first message).
+            _m.options_write(conv["id"], data["options"])
+        wanted_mode = (
             _m.options_read(conv["id"]).get("mode")
-            or (donnees.get("mode") if not isinstance(donnees.get("options"), dict) else None)
+            or (data.get("mode") if not isinstance(data.get("options"), dict) else None)
             or _m.settings()["mode"]
         )
-        if (
-            mode_voulu == "mission"
-        ):  # mode « Mission longue » : ce message est le cahier des charges (ou une consigne), la conversation sert de compte rendu
-            mission_en_cours = _mission.find_for_conversation(conv["id"])
-            if not (mission_en_cours and mission_en_cours["etat"] != "terminee") and conv["id"] in _m.ACTIVE_TURNS:
+        # "Long mission" mode: this message is the specification (or an instruction), the conversation serves as the
+        # report.
+        if wanted_mode == "mission":
+            running_mission = _mission.find_for_conversation(conv["id"])
+            if not (running_mission and running_mission["etat"] != "terminee") and conv["id"] in _m.ACTIVE_TURNS:
                 return self._refus_tour(
                     409,
                     "Cette conversation est déjà en train de répondre. Attends la fin ou clique sur Arrêter.",
                     "turn_running",
                 )
-            return self._mission_dans_la_conversation(conv, texte, donnees, mission_en_cours, abandon, not ident)
+            return self._mission_dans_la_conversation(
+                conv, message_text, data, running_mission, abandon, not conversation_id
+            )
         try:
-            siege = _turns.reserve(
-                conv, work=str(donnees.get("travail") or "")
-            )  # la place du tour : mêmes règles pour tous les lanceurs (ADR 0015)
-        except _turns.TurnRefused as refus:
-            if refus.code == _turns.TURN_RUNNING:
+            # The turn's seat: same rules for every launcher (ADR 0015).
+            seat = _turns.reserve(conv, work=str(data.get("travail") or ""))
+        except _turns.TurnRefused as refusal:
+            if refusal.code == _turns.TURN_RUNNING:
                 return self._refus_tour(
                     409,
                     "Cette conversation est déjà en train de répondre (autre onglet ou téléphone ?). Attends la fin ou clique sur Arrêter.",
                     "turn_running",
                 )
             abandon()
-            if refus.code == _turns.WORKSPACE_CONFLICT:
-                return self._refus_tour(409, refus.message, "workspace_conflict")
+            if refusal.code == _turns.WORKSPACE_CONFLICT:
+                return self._refus_tour(409, refusal.message, "workspace_conflict")
             return self._refus_tour(
                 429,
                 f"Déjà {len(_turns.active())} réponses en cours : une seule carte graphique, attends la fin de l'une d'elles (ou clique sur Arrêter).",
                 "too_many_turns",
             )
-        fin_flux = threading.Event()
+        stream_ended = threading.Event()
         try:
             r = _m.apply_options(_m.settings(), conv["id"])
             for k in ("modele", "reflexion", "mode"):
-                if k in donnees and (k == "modele" or not isinstance(donnees.get("options"), dict)):
-                    r[k] = donnees[k]
-            if (
-                "machine" in donnees
-            ):  # le modèle choisi dans la liste peut être celui d'une autre machine (« » : cette machine-ci)
-                machine = str(
-                    donnees.get("machine") or ""
-                )  # not `ident`: abandon() reads it to know whether the conversation was created for this turn
+                if k in data and (k == "modele" or not isinstance(data.get("options"), dict)):
+                    r[k] = data[k]
+            # The model chosen in the list may be that of another machine ("": this machine).
+            if "machine" in data:
+                # Not `conversation_id`: abandon() reads it to know whether the conversation was created for this turn.
+                machine = str(data.get("machine") or "")
                 r["machine"] = machine if machine and _machines.find(machine) else ""
             if not _modes.is_valid(r["mode"]):
                 abandon()
@@ -877,103 +945,110 @@ class Handler(BaseHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
-            self.send_header(
-                "X-Accel-Buffering", "no"
-            )  # nginx (reverse proxy) n'attend pas la fin de la réponse pour la transmettre
+            # nginx (reverse proxy) does not wait for the end of the response to pass it on.
+            self.send_header("X-Accel-Buffering", "no")
             self.end_headers()
 
-            page_partie, verrou_flux = [False], threading.Lock()
+            page_gone, stream_lock = [False], threading.Lock()
             try:
                 self.connection.settimeout(STREAM_WRITE_TIMEOUT)
             except (OSError, ValueError):
                 pass
 
-            def ecrire(octets):
-                # Si la page est fermée ou gelée (onglet en arrière-plan, téléphone verrouillé, proxy qui coupe), le tour continue et la conversation est enregistrée à la fin.
-                # Une page qui ne lit plus remplit la mémoire du réseau : sans délai, l'écriture bloquerait et la réponse se figerait avec elle. Au premier échec on arrête d'écrire.
-                if page_partie[0]:
+            def write_stream(raw_bytes):
+                # If the page is closed or frozen (background tab, locked phone, proxy that cuts), the turn goes on
+                # and the conversation is saved at the end.
+                # A page that no longer reads fills the network buffers: without a timeout the write would block and
+                # the response would freeze with it. At the first failure we stop writing.
+                if page_gone[0]:
                     return
-                with verrou_flux:
+                with stream_lock:
                     try:
-                        self.wfile.write(octets)
+                        self.wfile.write(raw_bytes)
                         self.wfile.flush()
                     except (OSError, ValueError):
-                        page_partie[0] = True
+                        page_gone[0] = True
 
-            def emit(evenement):
-                ecrire(
-                    (json.dumps(self._evenement_flux(_m.translate_event(evenement)), ensure_ascii=False) + "\n").encode(
+            def emit(event):
+                write_stream(
+                    (json.dumps(self._evenement_flux(_m.translate_event(event)), ensure_ascii=False) + "\n").encode(
                         "utf-8"
                     )
                 )
 
-            def battement():
-                while not fin_flux.wait(
-                    STREAM_HEARTBEAT
-                ):  # une ligne vide (la page l'ignore) : un reverse proxy coupe un flux resté silencieux (modèle qui charge, commande longue, attente d'un accord)
-                    ecrire(b"\n")
+            def heartbeat():
+                # An empty line (the page ignores it): a reverse proxy cuts a stream that stayed silent (model
+                # loading, long command, waiting for an approval).
+                while not stream_ended.wait(STREAM_HEARTBEAT):
+                    write_stream(b"\n")
 
-            threading.Thread(target=battement, daemon=True).start()
+            threading.Thread(target=heartbeat, daemon=True).start()
             emit({"type": "debut", "conversation": conv["id"]})
-            siege.run(texte, emit, r, depuis, identite=self._identite(), images=images, pieces=pieces)
+            seat.run(
+                message_text, emit, r, from_index, identite=self._identite(), images=images, pieces=attached_documents
+            )
         finally:
-            fin_flux.set()
-            siege.release()  # seulement si c'est encore la sienne : un tour abandonné (arreter_conversation) ne retire pas celle d'une réponse plus récente
+            stream_ended.set()
+            # Only if it is still its own: an abandoned turn (stop_conversation) does not remove the seat of a more
+            # recent response.
+            seat.release()
 
-    def _mission_dans_la_conversation(self, conv, texte, donnees, mission_en_cours, abandon, nouvelle):
-        """Mode « Mission longue » : le message lance une mission menée DANS cette conversation, ou, si une mission y est déjà en cours, lui apporte une réponse ou une consigne."""
-        opts = _m.options_read(conv["id"])
-        extrait = texte if len(texte) <= 160 else texte[:160] + "…"
-        if mission_en_cours and mission_en_cours["etat"] != "terminee":
+    def _mission_dans_la_conversation(self, conv, message_text, data, running_mission, abandon, is_new):
+        """The "long mission" mode: the message starts a mission led INSIDE this conversation.
+
+        If a mission is already running there, it brings it an answer or an instruction instead.
+        """
+        conv_options = _m.options_read(conv["id"])
+        excerpt = message_text if len(message_text) <= 160 else message_text[:160] + "…"
+        if running_mission and running_mission["etat"] != "terminee":
             try:
-                _mission.action("repondre", {"id": mission_en_cours["id"], "texte": texte})
-            except ValueError as erreur:
-                return self._refus_tour(400, str(erreur), "invalid_request")
-            info = _t("✉ Noté, Lutin en tient compte à son prochain tour : {}").format(extrait)
+                _mission.action("repondre", {"id": running_mission["id"], "texte": message_text})
+            except ValueError as error:
+                return self._refus_tour(400, str(error), "invalid_request")
+            info_text = _t("✉ Noté, Lutin en tient compte à son prochain tour : {}").format(excerpt)
         else:
-            autonome = bool(opts.get("auto_ecriture") and opts.get("auto_commandes"))
-            nom = " ".join(texte.split()[:6])[:60] or _t("Mission")
-            titre_avant = conv.get("titre", "")
+            autonomous = bool(conv_options.get("auto_ecriture") and conv_options.get("auto_commandes"))
+            name = " ".join(message_text.split()[:6])[:60] or _t("Mission")
+            title_before = conv.get("titre", "")
             try:
-                if titre_avant in ("", "Nouvelle conversation"):
-                    conv["titre"] = "🎯 " + nom
+                if title_before in ("", "Nouvelle conversation"):
+                    conv["titre"] = "🎯 " + name
                     _m.conv_write(conv)
-                nouvelle_mission = _mission.create(
-                    nom,
-                    texte,
-                    str(donnees.get("travail") or conv.get("travail") or ""),
-                    opts.get("mission_duree_h", 8),
-                    autonome,
+                new_mission = _mission.create(
+                    name,
+                    message_text,
+                    str(data.get("travail") or conv.get("travail") or ""),
+                    conv_options.get("mission_duree_h", 8),
+                    autonomous,
                     conv["id"],
                 )
-            except ValueError as erreur:
-                if nouvelle:
+            except ValueError as error:
+                if is_new:
                     abandon()
-                elif conv.get("titre") != titre_avant:
-                    conv["titre"] = titre_avant
+                elif conv.get("titre") != title_before:
+                    conv["titre"] = title_before
                     _m.conv_write(conv)
-                return self._refus_tour(400, str(erreur), "invalid_request")
-            info = (
+                return self._refus_tour(400, str(error), "invalid_request")
+            info_text = (
                 _t(
                     "🎯 Mission lancée : Lutin travaille seul, jusqu'à {} h, et tu suis tout ici. Pause ou arrêt avec les boutons au-dessus du champ de saisie."
                 )
-                if autonome
+                if autonomous
                 else _t(
                     "🎯 Mission lancée « à blanc » : Lutin montre ce qu'il ferait sans rien écrire ni lancer. Coche Fichiers auto et Commandes auto pour qu'il agisse vraiment (ça compte dès le tour suivant)."
                 )
-            ).format(nouvelle_mission["duree_h"])
+            ).format(new_mission["duree_h"])
         self.send_response(200)
         self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        for evenement in (
+        for event in (
             {"type": "debut", "conversation": conv["id"]},
-            {"type": "info", "texte": info},
+            {"type": "info", "texte": info_text},
             {"type": "fin", "conversation": {"id": conv["id"], "titre": conv.get("titre", "")}},
         ):
             try:
-                self.wfile.write(
-                    (json.dumps(self._evenement_flux(evenement), ensure_ascii=False) + "\n").encode("utf-8")
-                )
+                self.wfile.write((json.dumps(self._evenement_flux(event), ensure_ascii=False) + "\n").encode("utf-8"))
             except OSError:
                 break
+        return None
