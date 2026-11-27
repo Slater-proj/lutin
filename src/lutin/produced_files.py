@@ -1,9 +1,13 @@
-"""Fichiers produits pendant une conversation (PDF, Word, Markdown, vidéo, son…) : une carte sous le message, avec Ouvrir, Télécharger et Supprimer.
+"""Files produced during a conversation (PDF, Word, Markdown, video, sound...): a card under the message, with Open,
+Download and Delete.
 
-Lutin n'ouvre jamais le fichier de lui-même. Le bouton « Ouvrir » demande au système (Windows, macOS, Linux) de l'ouvrir avec l'application que l'utilisateur a choisie pour ce type de fichier : le même geste
-qu'un double-clic. Il n'existe que depuis cette machine, et seulement pour des types de documents et de médias (jamais un programme ou un script).
+Lutin never opens a file by itself. The "Open" button asks the system (Windows, macOS, Linux) to open it with the
+application the user chose for this type of file: the same gesture as a double-click. It only exists from this machine,
+and only for document and media types (never a program or a script).
 
-Un fichier n'est servi, ouvert ou supprimé que s'il est inscrit dans la conversation par un outil de Lutin ET situé dans un dossier de travail ou dans le dossier de sortie de ComfyUI."""
+A file is served, opened or deleted only if a Lutin tool recorded it in the conversation AND it lies in a working folder
+or in the ComfyUI output folder.
+"""
 
 from datetime import datetime
 import hashlib
@@ -53,11 +57,15 @@ OPENABLE = {
     ".m4a",
     ".zip",
 }
-MAX_SIZE = 300 * 1024 * 1024  # octets servis à la page
+# bytes served to the page
+MAX_SIZE = 300 * 1024 * 1024
 
 
 def opening_possible():
-    """Peut-on demander au système d'ouvrir un fichier ? Pas dans un conteneur ni sur un serveur sans écran : la page ne montre alors que Télécharger."""
+    """Can the system be asked to open a file?
+
+    Not in a container nor on a server without a screen: the page then only offers Download.
+    """
     if os.environ.get("LUTIN_DOCKER") == "1":
         return False
     if sys.platform.startswith("win") or sys.platform == "darwin":
@@ -65,62 +73,69 @@ def opening_possible():
     return bool((os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")) and shutil.which("xdg-open"))
 
 
-def identifier(chemin):
-    return hashlib.sha1(str(chemin).encode("utf-8")).hexdigest()[:12]
+def identifier(path):
+    """Short stable identifier of a file, derived from its path."""
+    return hashlib.sha1(str(path).encode("utf-8")).hexdigest()[:12]
 
 
-def entry(chemin):
-    """{id, chemin, nom, taille} pour un fichier à rattacher à un message."""
-    p = Path(chemin)
+def entry(path):
+    """Return {id, chemin, nom, taille} for a file to attach to a message."""
+    p = Path(path)
     try:
-        taille = p.stat().st_size
+        size = p.stat().st_size
     except OSError:
-        taille = 0
-    return {"id": identifier(p), "chemin": str(p), "nom": p.name, "taille": taille}
+        size = 0
+    return {"id": identifier(p), "chemin": str(p), "nom": p.name, "taille": size}
 
 
 def allowed_roots():
+    """Return the folders where files may be served, opened or deleted.
+
+    These are the workspaces, Lutin's own folder and the ComfyUI output folder.
+    """
     from . import addons, workspaces
 
-    racines = []
+    roots = []
     try:
-        racines += [Path(t["chemin"]).resolve() for t in workspaces.entries(_m.read_config())]
+        roots += [Path(t["chemin"]).resolve() for t in workspaces.entries(_m.read_config())]
     except (OSError, ValueError):
         pass
-    racines.append(_m.ROOT.resolve())
-    dossier = addons.settings("comfyui").get("dossier") or ""
-    if dossier:
-        racines.append((Path(dossier) / "output").resolve())
-    return racines
+    roots.append(_m.ROOT.resolve())
+    comfyui_folder = addons.settings("comfyui").get("dossier") or ""
+    if comfyui_folder:
+        roots.append((Path(comfyui_folder) / "output").resolve())
+    return roots
 
 
-def find(ident, fichier_id):
-    """(message, entrée) du fichier inscrit dans cette conversation, ou ValueError."""
+def find(ident, file_id):
+    """Return (conversation, message, entry) of the file recorded in this conversation. Raise ValueError when it is not
+    there.
+    """
     c = _m.conv_read(ident)
     for m in c["messages"]:
         for e in m.get("fichiers_joints") or []:
-            if e.get("id") == fichier_id:
+            if e.get("id") == file_id:
                 return c, m, e
     raise ValueError(_t("Ce fichier n'est plus dans la conversation."))
 
 
-def check(entree_):
-    """Le Path du fichier s'il existe et se trouve dans un dossier permis ; ValueError sinon."""
-    p = Path(entree_.get("chemin", ""))
+def check(item):
+    """Return the Path of the file if it exists and lies in an allowed folder. Raise ValueError otherwise."""
+    p = Path(item.get("chemin", ""))
     try:
         r = p.resolve()
-    except OSError:
-        raise ValueError(_t("Fichier introuvable."))
+    except OSError as error:
+        raise ValueError(_t("Fichier introuvable.")) from error
     if not r.is_file():
         raise ValueError(_t("Ce fichier n'existe plus (déplacé ou supprimé)."))
-    if not any(racine == r or racine in r.parents for racine in allowed_roots()):
+    if not any(root == r or root in r.parents for root in allowed_roots()):
         raise ValueError(_t("Ce fichier est en dehors des dossiers de travail : refusé."))
     return r
 
 
-def read(ident, fichier_id):
-    """(octets, type MIME, nom) pour le téléchargement."""
-    _, _, e = find(ident, fichier_id)
+def read(ident, file_id):
+    """Return (bytes, MIME type, name) for the download."""
+    _, _, e = find(ident, file_id)
     p = check(e)
     if p.stat().st_size > MAX_SIZE:
         raise ValueError(
@@ -131,9 +146,9 @@ def read(ident, fichier_id):
     return p.read_bytes(), mimetypes.guess_type(p.name)[0] or "application/octet-stream", p.name
 
 
-def open_item(ident, fichier_id):
-    """Demande au système d'ouvrir le fichier avec son application par défaut."""
-    _, _, e = find(ident, fichier_id)
+def open_item(ident, file_id):
+    """Ask the system to open the file with its default application."""
+    _, _, e = find(ident, file_id)
     p = check(e)
     if p.suffix.lower() not in OPENABLE:
         raise ValueError(
@@ -146,20 +161,22 @@ def open_item(ident, fichier_id):
 
 
 def _launch(p):
+    """Open a file with the system's default application. Raise ValueError if the system refuses."""
     try:
         if sys.platform.startswith("win"):
-            os.startfile(str(p))  # noqa: S606  (le geste d'un double-clic : l'application choisie par l'utilisateur)
+            # the gesture of a double-click: the application the user chose
+            os.startfile(str(p))  # noqa: S606
         elif sys.platform == "darwin":
             subprocess.Popen(["open", str(p)])
         else:
             subprocess.Popen(["xdg-open", str(p)])
-    except OSError as erreur:
-        raise ValueError(_t("Le système n'a pas pu ouvrir ce fichier : {}").format(erreur))
+    except OSError as error:
+        raise ValueError(_t("Le système n'a pas pu ouvrir ce fichier : {}").format(error)) from error
 
 
-# --------------------------------------------------------------------------- fichiers envoyés par l'utilisateur (pièces jointes)
+# --------------------------------------------------------------------------- files sent by the user (attachments)
 def part_read(piece_id, nom):
-    """(octets, type MIME, nom) d'une pièce jointe, pour la télécharger de nouveau sous son vrai nom."""
+    """Return (bytes, MIME type, name) of an attachment, to download it again under its real name."""
     from . import attachments
 
     p = attachments.path_of(piece_id)
@@ -167,109 +184,117 @@ def part_read(piece_id, nom):
     return p.read_bytes(), mimetypes.guess_type(nom)[0] or "application/octet-stream", nom
 
 
-def remove(ident, fichier_id):
-    """Retire la carte de la conversation et supprime le fichier."""
+def remove(ident, file_id):
+    """Remove the card from the conversation and delete the file."""
     if ident in _m.ACTIVE_TURNS:
         raise ValueError(_t("Une réponse est en cours dans cette conversation : attends la fin ou arrête-la."))
-    c, m, e = find(ident, fichier_id)
-    supprime = False
+    c, m, e = find(ident, file_id)
+    deleted = False
     try:
         p = check(e)
         p.unlink()
-        supprime = True
+        deleted = True
     except (ValueError, OSError):
-        pass  # déjà parti, ou hors des dossiers permis : la carte est retirée, le fichier n'est pas touché
-    m["fichiers_joints"] = [x for x in m["fichiers_joints"] if x.get("id") != fichier_id]
+        # already gone, or outside the allowed folders: the card is removed, the file is not touched
+        pass
+    m["fichiers_joints"] = [x for x in m["fichiers_joints"] if x.get("id") != file_id]
     if not m["fichiers_joints"]:
         m.pop("fichiers_joints", None)
     _m.conv_write_as_is(c)
-    return {"ok": True, "fichier_supprime": supprime}
+    return {"ok": True, "fichier_supprime": deleted}
 
 
-# --------------------------------------------------------------------------- le registre : tout ce que Lutin a créé, pour faire le ménage
+# ----------------------------------------------- the registry: everything Lutin created, for clean-up
 LOCK_REGISTRY = threading.Lock()
 MAX_REGISTRY = 5000
 
 
 def _registry():
-    d = _m.read_json(_m.DATA / "fichiers_crees.json", {})
-    return d if isinstance(d, dict) else {}
+    """Return the registry of created files (a dict), or an empty dict when it is missing or malformed."""
+    data = _m.read_json(_m.DATA / "fichiers_crees.json", {})
+    return data if isinstance(data, dict) else {}
 
 
-def _write_registry(d):
-    _m.write_atomic(_m.DATA / "fichiers_crees.json", json.dumps(d, ensure_ascii=False))
+def _write_registry(data):
+    """Store the registry in its file, atomically."""
+    _m.write_atomic(_m.DATA / "fichiers_crees.json", json.dumps(data, ensure_ascii=False))
 
 
-def image_entry(image_id, chemin):
-    p = Path(chemin)
+def image_entry(image_id, path):
+    """Return the registry entry of an image file produced by a tool."""
+    p = Path(path)
     try:
-        taille = p.stat().st_size
+        size = p.stat().st_size
     except OSError:
-        taille = 0
-    return {"id": image_id, "genre": "image", "chemin": str(p), "nom": p.name, "taille": taille}
+        size = 0
+    return {"id": image_id, "genre": "image", "chemin": str(p), "nom": p.name, "taille": size}
 
 
 def save(entrees, conversation):
-    """Inscrit des fichiers créés au registre (une fois chacun) : la conversation d'où ils viennent, la date."""
+    """Record created files in the registry, once each, with the conversation they come from and the date."""
     if not entrees:
         return
     with LOCK_REGISTRY:
         reg = _registry()
-        liste = reg.get("liste") if isinstance(reg.get("liste"), list) else []
-        connus = {e.get("id") for e in liste}
+        listed = reg.get("liste") if isinstance(reg.get("liste"), list) else []
+        known = {e.get("id") for e in listed}
         for e in entrees:
-            if e.get("id") and e["id"] not in connus:
-                liste.append(dict(e, conversation=conversation, date=int(time.time())))
-        reg["liste"] = liste[-MAX_REGISTRY:]
+            if e.get("id") and e["id"] not in known:
+                listed.append(dict(e, conversation=conversation, date=int(time.time())))
+        reg["liste"] = listed[-MAX_REGISTRY:]
         _write_registry(reg)
 
 
 def _from_the_conversations():
-    """Les fichiers déjà inscrits dans des conversations d'avant le registre : repris une seule fois."""
+    """Files already recorded in conversations that predate the registry: taken over once only."""
     from . import store
 
-    trouves = []
+    found = []
     for c in store.every():
         try:
-            quand = int(datetime.fromisoformat(str(c.get("maj") or c.get("date"))).timestamp())
+            when = int(datetime.fromisoformat(str(c.get("maj") or c.get("date"))).timestamp())
         except ValueError:
-            quand = 0
+            when = 0
         for m in c.get("messages", []):
-            for e in m.get("fichiers_joints") or []:
-                trouves.append(dict(e, genre="fichier", conversation=c["id"], date=quand))
+            found.extend(
+                dict(e, genre="fichier", conversation=c["id"], date=when) for e in m.get("fichiers_joints") or []
+            )
             for i in m.get("medias") or []:
-                chemin = (m.get("medias_fichiers") or {}).get(i)
-                if chemin:
-                    trouves.append(dict(image_entry(i, chemin), conversation=c["id"], date=quand))
-    return trouves
+                file_path = (m.get("medias_fichiers") or {}).get(i)
+                if file_path:
+                    found.append(dict(image_entry(i, file_path), conversation=c["id"], date=when))
+    return found
 
 
 def entries():
-    """Les fichiers créés qui existent encore, les plus récents d'abord, avec leur taille. Ceux qui ont disparu du disque sont retirés du registre."""
+    """Return the created files that still exist, newest first, with their size.
+
+    Files gone from the disk leave the registry.
+    """
     with LOCK_REGISTRY:
         reg = _registry()
-        liste = reg.get("liste") if isinstance(reg.get("liste"), list) else []
+        listed = reg.get("liste") if isinstance(reg.get("liste"), list) else []
         if not reg.get("rempli"):
-            connus = {e.get("id") for e in liste}
-            liste += [e for e in _from_the_conversations() if e["id"] not in connus]
+            known = {e.get("id") for e in listed}
+            listed += [e for e in _from_the_conversations() if e["id"] not in known]
             reg["rempli"] = True
-        gardes, sortie = [], []
-        for e in liste:
+        kept, out = [], []
+        for e in listed:
             p = Path(e.get("chemin", ""))
             try:
                 if not p.is_file():
                     continue
-                taille = p.stat().st_size
+                size = p.stat().st_size
             except OSError:
                 continue
-            gardes.append(e)
-            sortie.append(
+            kept.append(e)
+            out.append(
                 {
                     "id": e["id"],
                     "genre": e.get("genre", "fichier"),
                     "nom": e.get("nom") or p.name,
                     "chemin": str(p),
-                    "taille": taille,
+                    "taille": size,
                     "date": e.get("date", 0),
                     "conversation": e.get("conversation", ""),
                     "conversation_existe": _m.conv_exists(e.get("conversation", ""))
@@ -277,14 +302,15 @@ def entries():
                     else False,
                 }
             )
-        if len(gardes) != len(liste) or not _registry().get("rempli"):
-            reg["liste"] = gardes
+        if len(kept) != len(listed) or not _registry().get("rempli"):
+            reg["liste"] = kept
             _write_registry(reg)
-    sortie.sort(key=lambda x: -x["date"])
-    return {"liste": sortie, "total": sum(x["taille"] for x in sortie)}
+    out.sort(key=lambda x: -x["date"])
+    return {"liste": out, "total": sum(x["taille"] for x in out)}
 
 
 def _remove_directly(e):
+    """Delete a created file from the disk, and its image bytes when no conversation still cites them."""
     check(e).unlink()
     if e.get("genre") == "image":
         from . import images
@@ -297,17 +323,21 @@ def _remove_directly(e):
 
 
 def remove_selection(ids):
-    """Supprime ces fichiers créés (du disque, et des conversations qui les montrent) et les retire du registre. Rend ce qui a été fait et ce qui n'a pas pu l'être."""
+    """Delete these created files, from the disk and from the conversations that show them, and drop them from the
+    registry.
+
+    Return what was done and what could not be.
+    """
     from . import change_review
 
-    voulus = set(ids)
+    wanted = set(ids)
     reg = _registry()
-    cibles = [e for e in (reg.get("liste") or []) if e.get("id") in voulus]
-    faits, ignores, libere = [], [], 0
-    for e in cibles:
-        taille = 0
+    targets = [e for e in (reg.get("liste") or []) if e.get("id") in wanted]
+    done, ignored, freed = [], [], 0
+    for e in targets:
+        size = 0
         try:
-            taille = Path(e["chemin"]).stat().st_size
+            size = Path(e["chemin"]).stat().st_size
         except OSError:
             pass
         conv = e.get("conversation", "")
@@ -318,62 +348,74 @@ def remove_selection(ids):
                 if conv and _m.conv_exists(conv):
                     (change_review.delete_media(conv, e["id"]) if e.get("genre") == "image" else remove(conv, e["id"]))
                     if Path(e["chemin"]).is_file():
-                        _remove_directly(e)  # la conversation ne montrait plus ce fichier : on l'efface quand même
+                        # the conversation no longer showed this file: it is deleted all the same
+                        _remove_directly(e)
                 else:
                     _remove_directly(e)
-            except ValueError:
-                if conv in _m.ACTIVE_TURNS:  # une réponse a démarré entre-temps : on ne touche à rien
+            except ValueError as error:
+                if conv in _m.ACTIVE_TURNS:
+                    # an answer started in the meantime: we touch nothing
                     raise ValueError(
                         _t("Une réponse est en cours dans cette conversation : attends la fin ou arrête-la.")
-                    )
+                    ) from error
                 if Path(e["chemin"]).is_file():
-                    _remove_directly(e)  # la conversation n'a plus la carte : on supprime le fichier lui-même
-            faits.append(e["id"])
-            libere += taille
-        except (ValueError, OSError) as erreur:
-            ignores.append({"nom": e.get("nom", ""), "raison": str(erreur)})
+                    # the conversation no longer has the card: the file itself is deleted
+                    _remove_directly(e)
+            done.append(e["id"])
+            freed += size
+        except (ValueError, OSError) as error:
+            ignored.append({"nom": e.get("nom", ""), "raison": str(error)})
     with LOCK_REGISTRY:
         reg = _registry()
-        reg["liste"] = [e for e in (reg.get("liste") or []) if e.get("id") not in set(faits)]
+        reg["liste"] = [e for e in (reg.get("liste") or []) if e.get("id") not in set(done)]
         _write_registry(reg)
-    return {"supprimes": len(faits), "libere": libere, "ignores": ignores}
+    return {"supprimes": len(done), "libere": freed, "ignores": ignored}
 
 
-def _name_folder_conversation(titre, ident):
-    """« conversations/<titre court>-<fin de l'identifiant> » : lisible, et stable même si le titre change (on retrouve le dossier par la fin de l'identifiant)."""
+def _name_folder_conversation(title, ident):
+    """Return "<short title>-<end of the identifier>": readable, and stable even when the title changes.
+
+    The folder is found again by the end of the identifier.
+    """
     import re
     import unicodedata
 
-    brut = unicodedata.normalize("NFKD", str(titre or "")).encode("ascii", "ignore").decode("ascii").lower()
-    slug = "-".join(re.findall(r"[a-z0-9]+", brut))[:40].strip("-") or "conversation"
+    raw = unicodedata.normalize("NFKD", str(title or "")).encode("ascii", "ignore").decode("ascii").lower()
+    slug = "-".join(re.findall(r"[a-z0-9]+", raw))[:40].strip("-") or "conversation"
     return "{}-{}".format(slug, re.sub(r"\W", "", str(ident))[-6:] or "conv")
 
 
 def folder_of_conversation(ident, titre="", creer=False):
-    """Le dossier où ranger ce que cette conversation produit (documents, exports, images, audio…), dans le dossier de travail, à côté des autres conversations mais jamais mélangé avec elles.
-    Retrouvé par la fin de l'identifiant s'il existe déjà. Créé seulement si `creer`."""
+    """Return the folder where this conversation's output goes (documents, exports, images, audio...).
+
+    It sits in the working folder, next to the other conversations but never mixed with them. An existing folder is
+    found by the end of the identifier. It is created only when `creer` is true.
+    """
     base = _m.ROOT / "conversations"
-    fin = "-" + _name_folder_conversation("", ident).rsplit("-", 1)[-1]
+    end = "-" + _name_folder_conversation("", ident).rsplit("-", 1)[-1]
     try:
-        for d in base.iterdir() if base.is_dir() else ():
-            if d.is_dir() and d.name.endswith(fin):
-                return d
+        for folder in base.iterdir() if base.is_dir() else ():
+            if folder.is_dir() and folder.name.endswith(end):
+                return folder
     except OSError:
         pass
-    d = base / _name_folder_conversation(titre, ident)
+    folder = base / _name_folder_conversation(titre, ident)
     if creer:
-        d.mkdir(parents=True, exist_ok=True)
-    return d
+        folder.mkdir(parents=True, exist_ok=True)
+    return folder
 
 
 def instruction_folder(conv):
-    """Ce que le modèle doit savoir : où ranger ce qu'il produit POUR cette conversation. Vide sans conversation (ligne de commande, tests)."""
+    """Tell the model where to put what it produces FOR this conversation.
+
+    Empty without a conversation (command line, tests).
+    """
     ident = (conv or {}).get("id", "")
     if not ident:
         return ""
-    d = folder_of_conversation(ident, (conv or {}).get("titre", ""))
+    folder = folder_of_conversation(ident, (conv or {}).get("titre", ""))
     try:
-        rel = d.relative_to(_m.ROOT).as_posix()
+        rel = folder.relative_to(_m.ROOT).as_posix()
     except ValueError:
         return ""
     return _t(
@@ -383,62 +425,67 @@ def instruction_folder(conv):
 
 
 def folders_conversation(ident):
-    """Les dossiers propres à une conversation : son dossier de travail, puis ceux où elle a créé des fichiers (cinq au plus). [{chemin, role}] ; seulement des dossiers qui existent et sont permis.
-    Sert au menu « ⋯ » de la conversation : ouvrir l'endroit où elle travaille, sans chercher."""
+    """Return the folders of one conversation: its own folder, then those where it created files (five at most).
+
+    The result is a list of {chemin, role}, only with folders that exist and are allowed. It feeds the conversation's
+    "⋯" menu, to open where it works without searching.
+    """
     from . import workspaces
 
     cfg = _m.read_config()
     conv = _m.conv_read(ident)
-    t = workspaces.by_id(cfg, conv["travail"]) if conv.get("travail") else None
-    t = t or workspaces.active(cfg)
-    permises = allowed_roots()
-    vus, sortie = set(), []
+    workspace = workspaces.by_id(cfg, conv["travail"]) if conv.get("travail") else None
+    workspace = workspace or workspaces.active(cfg)
+    allowed = allowed_roots()
+    seen, out = set(), []
 
-    def ajouter(p, role):
+    def add(p, role):
         try:
             r = Path(p).resolve()
         except OSError:
             return
-        if r in vus or not r.is_dir() or not any(racine == r or racine in r.parents for racine in permises):
+        if r in seen or not r.is_dir() or not any(root == r or root in r.parents for root in allowed):
             return
-        vus.add(r)
-        sortie.append({"chemin": str(r), "role": role})
+        seen.add(r)
+        out.append({"chemin": str(r), "role": role})
 
     try:
-        d = folder_of_conversation(ident, conv.get("titre", ""))
-        if d.is_dir():
-            ajouter(
-                d, "conversation"
-            )  # le dossier propre à cette conversation, s'il existe (il se crée à la première écriture)
+        folder = folder_of_conversation(ident, conv.get("titre", ""))
+        if folder.is_dir():
+            # this conversation's own folder, when it exists (it is created at the first write)
+            add(folder, "conversation")
     except OSError:
         pass
-    if t:
-        ajouter(t["chemin"], "travail")
+    if workspace:
+        add(workspace["chemin"], "travail")
     for e in reversed([x for x in (_registry().get("liste") or []) if x.get("conversation") == ident]):
-        if len(sortie) >= 6:
+        if len(out) >= 6:
             break
-        ajouter(Path(e.get("chemin", "")).parent, "fichiers")
-    return sortie
+        add(Path(e.get("chemin", "")).parent, "fichiers")
+    return out
 
 
-def open_folder_conversation(ident, chemin):
-    """Ouvre dans l'explorateur un des dossiers de la conversation (jamais un autre chemin que ceux de dossiers_conversation)."""
+def open_folder_conversation(ident, path):
+    """Open one of the conversation's folders in the file explorer.
+
+    Never a path other than those returned by folders_conversation.
+    """
     if not opening_possible():
         raise ValueError(
             _t(
                 "L'ouverture d'un dossier ne marche que depuis cette machine (pas sous Docker ni sur un serveur sans écran) : copie le chemin, ou télécharge les fichiers depuis la conversation."
             )
         )
-    permis = {d["chemin"] for d in folders_conversation(ident)}
-    if str(chemin) not in permis:
+    allowed = {d["chemin"] for d in folders_conversation(ident)}
+    if str(path) not in allowed:
         raise ValueError(_t("Ce dossier n'est pas un dossier de cette conversation."))
-    _launch(Path(chemin))
+    _launch(Path(path))
     return {"ok": True}
 
 
-def open_folder(fichier_id):
-    """Ouvre le dossier qui contient un fichier créé (l'explorateur de fichiers)."""
-    e = next((x for x in (_registry().get("liste") or []) if x.get("id") == fichier_id), None)
+def open_folder(file_id):
+    """Open the folder that holds a created file (in the file explorer)."""
+    e = next((x for x in (_registry().get("liste") or []) if x.get("id") == file_id), None)
     if e is None:
         raise ValueError(_t("Ce fichier n'est plus dans la liste."))
     p = check(e)
