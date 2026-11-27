@@ -1,7 +1,7 @@
 """Runs each test file in ITS OWN process (the engine keeps global settings: two files in one process would disturb each other).
 
     python tests/run_tests.py            every file
-    python tests/run_tests.py security   only the files whose name contains « security »
+    python tests/run_tests.py security   only the files whose name contains "security"
 Several files at a time (LUTIN_TESTS_PARALLELES=1 runs them one after the other). Exit code 0 when everything passes. Used as is by continuous integration.
 """
 
@@ -18,7 +18,8 @@ FILE_TIMEOUT_S = 900  # the longest file (browser) takes about 5 minutes on a sl
 
 
 def run_file(f):
-    """One file, and on continuous integration (shared, sometimes slow machine) a second try if it fails: a test that only passes on the second try is flagged « instable » but does not block; two failures do."""
+    """Runs one file. On continuous integration (shared, sometimes slow machine) it tries a second time when the first fails:
+    a test that only passes on the second try is flagged "instable" but does not block; two failures do."""
     start = time.time()
     f, r, _ = run_once(f)
     if r.returncode != 0 and os.environ.get("GITHUB_ACTIONS"):
@@ -65,7 +66,9 @@ def run_once(f):
 
 
 def worker_count():
-    """How many files at a time: LUTIN_TESTS_PARALLELES, otherwise 3 (2 when there are few processors), 1 to run everything one after the other. Each file has its own process, its ports (chosen by the system) and its temporary folders: they do not disturb each other."""
+    """How many files run at a time: LUTIN_TESTS_PARALLELES, otherwise 3 (2 when there are few processors), 1 to run everything
+    one after the other. Each file has its own process, its ports (chosen by the system) and its temporary folders: they do not
+    disturb each other."""
     try:
         return max(1, int(os.environ.get("LUTIN_TESTS_PARALLELES", "")))
     except ValueError:

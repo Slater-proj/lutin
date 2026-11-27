@@ -4,7 +4,7 @@ A node answers a probe or a pairing with what it reads of this computer: its net
 whether Lutin starts with the session (schtasks, the registry), its memory and graphics card (nvidia-smi). A test that pairs a server with itself
 started those programs on the machine running the tests: slow (PowerShell answered in 20 s on a loaded Windows), and dependent on that machine's
 cards. `quiet(test)` replaces them for the length of one test, with fixed values, and empties what the node keeps of them. The hardware profile
-that sizes the models (the registry and nvidia-smi again) is the fictive machine of `hardware.profil_demo`, as in tests/test_web_app_chat.py."""
+that sizes the models (the registry and nvidia-smi again) is the fictive machine of `hardware.demo_profile()`, as in tests/test_web_app_chat.py."""
 
 import time
 from unittest import mock
@@ -16,6 +16,7 @@ STARTUP = {"installe": True, "possible": True, "limites": ""}
 
 
 def quiet(test):
+    """Patch the node's hardware and system readings for one test, and clear what the node keeps of them."""
     for patch in (
         mock.patch.object(power, "network_adapters", lambda *a, **k: []),
         mock.patch.object(power, "wake_state", lambda *a, **k: dict(NO_WAKE)),

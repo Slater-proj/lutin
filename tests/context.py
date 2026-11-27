@@ -1,6 +1,7 @@
-"""Rend le paquet importable sans l'installer : `import context` en tête de chaque fichier de test.
+"""Makes the package importable without installing it: `import context` at the top of each test file.
 
-Fixe aussi la langue des tests : les messages attendus sont en français (le test de la langue anglaise change LUTIN_LANGUE lui-même, le temps d'un test)."""
+It also fixes the language of the tests: the expected messages are in French (the English-language test changes LUTIN_LANGUE
+itself, for the length of one test)."""
 
 import atexit
 import os
@@ -9,27 +10,28 @@ import sys
 import tempfile
 from pathlib import Path
 
-# Les tests créent des dossiers temporaires (mkdtemp) et ne les supprimaient jamais : des centaines de dossiers, des Go sur le disque. Ceux qu'un test crée sont retirés à la fin de son processus.
-_CREES = []
+# The tests create temporary folders (mkdtemp) and never removed them: hundreds of folders, gigabytes on the disk.
+# The ones a test creates are removed at the end of its process.
+_CREATED = []
 _mkdtemp = tempfile.mkdtemp
 
 
-def _mkdtemp_suivi(*args, **kwargs):
-    dossier = _mkdtemp(*args, **kwargs)
-    _CREES.append(dossier)
-    return dossier
+def _mkdtemp_tracked(*args, **kwargs):
+    folder = _mkdtemp(*args, **kwargs)
+    _CREATED.append(folder)
+    return folder
 
 
-tempfile.mkdtemp = _mkdtemp_suivi
-atexit.register(lambda: [shutil.rmtree(d, ignore_errors=True) for d in _CREES])
+tempfile.mkdtemp = _mkdtemp_tracked
+atexit.register(lambda: [shutil.rmtree(d, ignore_errors=True) for d in _CREATED])
 
 SRC = Path(__file__).resolve().parent.parent / "src"
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 os.environ["LUTIN_LANGUE"] = "fr"
-os.environ["LUTIN_TESTS"] = (
-    "1"  # garde-fou : pendant les tests, rien n'écrit dans le vrai registre Windows ni n'installe un vrai programme (voir alimentation.RegistreWindows, ollama_client.installer_windows)
-)
+# Guard: during the tests, nothing writes to the real Windows registry and nothing installs a real program
+# (see alimentation.RegistreWindows, ollama_client.installer_windows).
+os.environ["LUTIN_TESTS"] = "1"
 
 # Hermetic tests: the result must not depend on what is installed on the machine that runs them. A developer machine usually has a real Ollama
 # (a server on 127.0.0.1:11434, an executable on the PATH, OLLAMA_MODELS pointing at its models); the CI has none, so tests passed there and failed here.
@@ -39,5 +41,5 @@ os.environ.pop("OLLAMA_MODELS", None)
 os.environ["PATH"] = os.pathsep.join(
     d
     for d in os.environ.get("PATH", "").split(os.pathsep)
-    if d and not any((Path(d) / nom).is_file() for nom in ("ollama", "ollama.exe"))
+    if d and not any((Path(d) / name).is_file() for name in ("ollama", "ollama.exe"))
 )

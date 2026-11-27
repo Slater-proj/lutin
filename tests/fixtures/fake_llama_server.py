@@ -1,4 +1,5 @@
-"""Un faux llama-server pour les tests : mêmes arguments (-m, --port, -c), sert /health, /v1/models et /v1/chat/completions (d'un coup ou en flux, avec un appel d'outil si des outils sont fournis)."""
+"""A fake llama-server for the tests: same arguments (-m, --port, -c); serves /health, /v1/models and /v1/chat/completions
+(all at once or as a stream, with a tool call when tools are given)."""
 
 import json
 import os
@@ -17,10 +18,10 @@ if os.environ.get("LUTIN_FAUX_SANS_FA") and "-ctk" in args:
 ROUTEUR = "--models-preset" in args
 if ROUTEUR:
     with open(args[args.index("--models-preset") + 1], encoding="utf-8") as preset:
-        NOMS = [line.strip()[1:-1] for line in preset if line.strip().startswith("[") and line.strip() != "[*]"]
-    modele = "?"
+        NAMES = [line.strip()[1:-1] for line in preset if line.strip().startswith("[") and line.strip() != "[*]"]
+    model = "?"
 else:
-    modele = args[args.index("-m") + 1].replace("\\", "/").rsplit("/", 1)[-1].rsplit(".", 1)[0]
+    model = args[args.index("-m") + 1].replace("\\", "/").rsplit("/", 1)[-1].rsplit(".", 1)[0]
 ctx = args[args.index("-c") + 1] if "-c" in args else "?"
 
 
@@ -38,42 +39,42 @@ class H(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path.endswith("/health"):
             return self._json({"status": "ok"})
-        self._json({"data": [{"id": n} for n in NOMS] if ROUTEUR else [{"id": modele}]})
+        self._json({"data": [{"id": n} for n in NAMES] if ROUTEUR else [{"id": model}]})
         return None
 
     def do_POST(self):
-        corps = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
-        global modele
+        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
+        global model
         if ROUTEUR:
-            if corps.get("model") not in NOMS:
+            if body.get("model") not in NAMES:
                 d = json.dumps({"error": {"message": "model not found"}}).encode()
                 self.send_response(404)
                 self.send_header("Content-Length", str(len(d)))
                 self.end_headers()
                 self.wfile.write(d)
                 return None
-            modele = corps["model"]
+            model = body["model"]
         if self.path.endswith("/embeddings"):
-            entrees = corps.get("input") or []
+            inputs = body.get("input") or []
             return self._json(
-                {"data": [{"index": i, "embedding": [float(len(t)), 1.0, 0.5]} for i, t in enumerate(entrees)]}
+                {"data": [{"index": i, "embedding": [float(len(t)), 1.0, 0.5]} for i, t in enumerate(inputs)]}
             )
-        messages = corps.get("messages") or []
-        dernier = (messages[-1] if messages else {}).get("role")
-        appel = bool(corps.get("tools")) and dernier == "user"
-        texte = "Il est 14 h 32." if dernier == "tool" else "réponse de %s (contexte %s)" % (modele, ctx)
-        if not corps.get("stream"):
+        messages = body.get("messages") or []
+        last_role = (messages[-1] if messages else {}).get("role")
+        calls_tool = bool(body.get("tools")) and last_role == "user"
+        text = "Il est 14 h 32." if last_role == "tool" else "réponse de %s (contexte %s)" % (model, ctx)
+        if not body.get("stream"):
             return self._json(
                 {
-                    "choices": [{"message": {"content": texte}, "finish_reason": "stop"}],
+                    "choices": [{"message": {"content": text}, "finish_reason": "stop"}],
                     "usage": {"prompt_tokens": 3, "completion_tokens": 4},
                 }
             )
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.end_headers()
-        if appel:
-            morceaux = [
+        if calls_tool:
+            chunks = [
                 {
                     "choices": [
                         {
@@ -88,16 +89,16 @@ class H(BaseHTTPRequestHandler):
                 }
             ]
         else:
-            morceaux = [{"choices": [{"delta": {"content": mot + " "}}]} for mot in texte.split()]
-        morceaux.append(
+            chunks = [{"choices": [{"delta": {"content": word + " "}}]} for word in text.split()]
+        chunks.append(
             {
                 "choices": [],
                 "usage": {"prompt_tokens": 12, "completion_tokens": 8},
                 "timings": {"predicted_n": 8, "predicted_ms": 400.0, "prompt_ms": 50.0},
             }
         )
-        for m in morceaux:
-            self.wfile.write(("data: " + json.dumps(m) + "\n\n").encode())
+        for chunk in chunks:
+            self.wfile.write(("data: " + json.dumps(chunk) + "\n\n").encode())
             self.wfile.flush()
         self.wfile.write(b"data: [DONE]\n\n")
         return None
