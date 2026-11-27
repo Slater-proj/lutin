@@ -568,7 +568,7 @@ class Managed(InUse):
 
 class Detecting(InUse):
     def test_recommendations_before_the_machine_is_measured_say_so_instead_of_an_empty_list(self):
-        """Maintainer, 2026-11-22: « dans la page Modèles de ExLlamaV3, rien du tout proposé ». The first visit starts the measure of the machine; the list was
+        """Maintainer, 2026-11-22: "in the Models page of ExLlamaV3, nothing at all offered". The first visit starts the measure of the machine; the list was
         empty and the page said « nothing fits » for good. Now `detecting` says it, and the page asks again."""
         self.use("ollama")
         status, answer = get("/engines/ollama/models/recommended")  # InUse: the profile is not known

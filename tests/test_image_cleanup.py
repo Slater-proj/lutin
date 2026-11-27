@@ -1,4 +1,4 @@
-"""Le nettoyage du registre ne supprime que les anciennes candidates, jamais une image publiée."""
+"""The registry cleanup only deletes the old candidates, never a published image."""
 
 import sys
 import unittest
