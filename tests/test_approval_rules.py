@@ -175,12 +175,12 @@ class CommandTool(Base):
     def run_tool(self, command, auto=False, answer=True):
         asked, ran = [], []
 
-        def accord(titre, detail, diff, auto=False):
+        def agree(title, detail, diff, auto=False):
             asked.append({"detail": detail, "auto": auto, "sujet": dict(ctx.get("sujet_accord") or {})})
             return answer
 
         ctx = {
-            "accord": accord,
+            "accord": agree,
             "auto_commandes": auto,
             "conv": {"id": "conv-1", "messages": []},
             "stop": None,
@@ -260,10 +260,10 @@ class CommandTool(Base):
     def test_the_subject_is_cleared_after_the_question(self):
         ctx_seen = {}
 
-        def accord(titre, detail, diff, auto=False):
+        def agree(title, detail, diff, auto=False):
             return False
 
-        ctx = {"accord": accord, "auto_commandes": False, "conv": {"id": "c", "messages": []}, "stop": None}
+        ctx = {"accord": agree, "auto_commandes": False, "conv": {"id": "c", "messages": []}, "stop": None}
         tools.run_tool("npm run build", ctx)
         self.assertNotIn("sujet_accord", ctx, ctx_seen)
 
