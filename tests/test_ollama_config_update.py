@@ -14,7 +14,7 @@ from lutin.ollama_client import OllamaError, Ollama
 CAT = model_catalog.load()
 
 
-class Chemins(unittest.TestCase):
+class Paths(unittest.TestCase):
     def test_windows(self):
         d = config.folders(
             {"APPDATA": r"C:\U\AppData\Roaming", "LOCALAPPDATA": r"C:\U\AppData\Local", "USERPROFILE": r"C:\U"},
@@ -24,7 +24,7 @@ class Chemins(unittest.TestCase):
         self.assertEqual(d["cache"], Path(r"C:\U\AppData\Local") / "Lutin" / "cache")
         self.assertEqual(d["memoire"].parent, d["config"], "mémoire et données avec la configuration, le cache à part")
 
-    def test_linux_respecte_xdg(self):
+    def test_linux_respects_xdg(self):
         d = config.folders(
             {"HOME": "/home/a", "XDG_DATA_HOME": "/d", "XDG_CONFIG_HOME": "/c", "XDG_CACHE_HOME": "/k"}, "linux"
         )
@@ -38,7 +38,7 @@ class Chemins(unittest.TestCase):
         d = config.folders({"HOME": "/Users/a"}, "macos")
         self.assertIn("Application Support", str(d["donnees"]))
 
-    def test_mode_portable(self):
+    def test_portable_mode(self):
         d = config.folders({"LUTIN_HOME": "/portable"}, "windows")
         self.assertTrue(all(str(v).replace("\\", "/").startswith("/portable") for v in d.values()))
 
@@ -74,7 +74,7 @@ class Chemins(unittest.TestCase):
 
 
 class Configuration(unittest.TestCase):
-    def test_fichier_absent_abime_ou_inattendu_donne_les_valeurs_par_defaut(self):
+    def test_missing_damaged_or_unexpected_file_gives_the_default_values(self):
         with tempfile.TemporaryDirectory() as t:
             d = config.folders({"LUTIN_HOME": t})
             self.assertEqual(config.load(d), config.DEFAULTS)
@@ -83,7 +83,7 @@ class Configuration(unittest.TestCase):
                 (d["config"] / "config.json").write_text(contenu, encoding="utf-8")
                 self.assertEqual(config.load(d), config.DEFAULTS, contenu)
 
-    def test_aller_retour_et_copie_de_la_version_precedente(self):
+    def test_round_trip_and_copy_of_the_previous_version(self):
         with tempfile.TemporaryDirectory() as t:
             d = config.folders({"LUTIN_HOME": t})
             cfg = config.load(d)
@@ -97,41 +97,41 @@ class Configuration(unittest.TestCase):
                 "la version précédente est gardée",
             )
 
-    def test_un_fichier_tenu_un_instant_ou_deux_enregistrements_a_la_fois_ne_font_pas_echouer(self):
-        """CI Windows : « Access is denied » en remplaçant config.json qu'un antivirus (ou un autre fil) tenait ouvert à cet instant. Le remplacement est
-        réessayé ; deux enregistrements à la fois ne se marchent plus dessus (même fichier temporaire, copie .bak pendant le remplacement)."""
+    def test_a_file_held_for_a_moment_or_two_writes_at_once_do_not_fail(self):
+        """Windows CI: "Access is denied" when replacing config.json that an antivirus (or another thread) held open at that moment. The
+        replacement is retried; two writes at once no longer trample each other (same temporary file, .bak copy during the replacement)."""
         from unittest import mock
 
         with tempfile.TemporaryDirectory() as t:
             d = config.folders({"LUTIN_HOME": t})
             cfg = config.load(d)
-            vrai, refus = config.os.replace, []
+            real, refus = config.os.replace, []
 
-            def tenu(src, dst):
+            def held(src, dst):
                 if len(refus) < 2:
                     refus.append(dst)
                     raise PermissionError(13, "Access is denied")
-                return vrai(src, dst)
+                return real(src, dst)
 
-            with mock.patch.object(config.os, "replace", tenu):
+            with mock.patch.object(config.os, "replace", held):
                 config.save(d, cfg)
             self.assertEqual(len(refus), 2, "refusé deux fois, réussi au troisième essai")
             self.assertEqual(config.load(d)["schema"], cfg["schema"])
-            erreurs = []
+            errors = []
 
-            def enregistrer(n):
+            def record(n):
                 try:
                     for i in range(20):
                         config.save(d, dict(cfg, installe=bool((n + i) % 2)))
                 except OSError as e:
-                    erreurs.append(e)
+                    errors.append(e)
 
-            fils = [threading.Thread(target=enregistrer, args=(n,)) for n in range(4)]
+            fils = [threading.Thread(target=record, args=(n,)) for n in range(4)]
             for f in fils:
                 f.start()
             for f in fils:
                 f.join()
-            self.assertEqual(erreurs, [])
+            self.assertEqual(errors, [])
             self.assertEqual(
                 sorted(p.name for p in d["config"].iterdir()),
                 ["config.json", "config.json.bak"],
@@ -147,17 +147,17 @@ class Configuration(unittest.TestCase):
                 config.save(d, cfg)
             self.assertEqual(sorted(p.name for p in d["config"].iterdir()), ["config.json", "config.json.bak"])
 
-    def test_migration_garde_le_connu_ignore_l_inconnu_complete_le_manquant(self):
-        ancien = {"securite": {"niveau": "reseau"}, "inconnu": 1, "installe": True}
-        n = config.migrate_config(ancien)
+    def test_migration_keeps_the_known_ignores_the_unknown_completes_the_missing(self):
+        old = {"securite": {"niveau": "reseau"}, "inconnu": 1, "installe": True}
+        n = config.migrate_config(old)
         self.assertEqual(
             (n["schema"], n["securite"]["niveau"], n["securite"]["port"], n["installe"]),
             (config.SCHEMA, "reseau", 8777, True),
         )
         self.assertNotIn("inconnu", n)
-        self.assertNotIn("schema", ancien, "l'entrée n'est pas modifiée")
+        self.assertNotIn("schema", old, "l'entrée n'est pas modifiée")
 
-    def test_preparer_pose_la_memoire_sans_ecraser(self):
+    def test_prepare_sets_the_memory_without_overwriting(self):
         with tempfile.TemporaryDirectory() as t:
             d = config.folders({"LUTIN_HOME": t})
             config.prepare(d)
@@ -168,11 +168,11 @@ class Configuration(unittest.TestCase):
 
 
 # ---------------------------------------------------------------- faux Ollama
-INSTALLES = {"qwen3:8b": "aaa111"}
+INSTALLED = {"qwen3:8b": "aaa111"}
 PULLS = []
 
 
-class Faux(BaseHTTPRequestHandler):
+class FakeServer(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
@@ -188,7 +188,7 @@ class Faux(BaseHTTPRequestHandler):
             return self._json(200, {"version": "0.12.0"})
         if self.path == "/api/tags":
             return self._json(
-                200, {"models": [{"name": n, "digest": d, "size": 5_000_000_000} for n, d in INSTALLES.items()]}
+                200, {"models": [{"name": n, "digest": d, "size": 5_000_000_000} for n, d in INSTALLED.items()]}
             )
         self._json(404, {})
         return None
@@ -212,13 +212,13 @@ class Faux(BaseHTTPRequestHandler):
         return None
 
 
-SERVEUR = ThreadingHTTPServer(("127.0.0.1", 0), Faux)
-threading.Thread(target=SERVEUR.serve_forever, daemon=True).start()
-OLLAMA = Ollama("http://127.0.0.1:%d" % SERVEUR.server_address[1])
+SERVER = ThreadingHTTPServer(("127.0.0.1", 0), FakeServer)
+threading.Thread(target=SERVER.serve_forever, daemon=True).start()
+OLLAMA = Ollama("http://127.0.0.1:%d" % SERVER.server_address[1])
 
 
 class ClientOllama(unittest.TestCase):
-    def test_etat(self):
+    def test_state(self):
         self.assertTrue(OLLAMA.actif())
         self.assertEqual(OLLAMA.version(), "0.12.0")
         self.assertEqual(OLLAMA.installes()["qwen3:8b"]["digest"], "aaa111")
@@ -226,7 +226,7 @@ class ClientOllama(unittest.TestCase):
         with self.assertRaises(OllamaError):
             Ollama("http://127.0.0.1:9").installes()
 
-    def test_une_erreur_http_d_ollama_n_est_pas_un_ollama_eteint(self):
+    def test_an_http_error_from_ollama_is_not_a_stopped_ollama(self):
         import http.server
         import threading
 
@@ -234,7 +234,7 @@ class ClientOllama(unittest.TestCase):
             def do_POST(self):
                 self.rfile.read(
                     int(self.headers.get("Content-Length") or 0)
-                )  # lire la demande AVANT de répondre : sous Windows, fermer avec des données non lues réinitialise la connexion et le client ne voit plus la réponse
+                )  # read the request BEFORE answering: under Windows, closing with unread data resets the connection and the client no longer sees the answer
                 corps = b'{"error":"model absent not found"}'
                 self.send_response(404)
                 self.send_header("Content-Length", str(len(corps)))
@@ -255,25 +255,25 @@ class ClientOllama(unittest.TestCase):
             srv.shutdown()
             srv.server_close()
 
-    def test_ollama_demarre_par_lutin_n_est_pas_detache_de_toute_console_sous_windows(self):
-        """Sans console du tout (DETACHED_PROCESS), chaque moteur de modèle qu'Ollama lance ouvre sa propre fenêtre noire qui clignote : il faut une console CACHÉE (CREATE_NO_WINDOW)."""
+    def test_ollama_started_by_lutin_is_not_detached_from_any_console_under_windows(self):
+        """Without any console at all (DETACHED_PROCESS), each model engine that Ollama starts opens its own flashing black window: a HIDDEN console is needed (CREATE_NO_WINDOW)."""
         from lutin import ollama_client
 
-        appels = []
-        ollama_client.start_server("ollama.exe", {}, "windows", lanceur=lambda cmd, **kw: appels.append(kw))
-        drapeaux = appels[0]["creationflags"]
+        calls = []
+        ollama_client.start_server("ollama.exe", {}, "windows", lanceur=lambda cmd, **kw: calls.append(kw))
+        drapeaux = calls[0]["creationflags"]
         self.assertTrue(drapeaux & 0x08000000, "console cachée")
         self.assertFalse(drapeaux & 0x00000008, "pas de DETACHED_PROCESS")
-        appels.clear()
-        ollama_client.start_server("ollama", {}, "linux", lanceur=lambda cmd, **kw: appels.append(kw))
-        self.assertTrue(appels[0]["start_new_session"])
+        calls.clear()
+        ollama_client.start_server("ollama", {}, "linux", lanceur=lambda cmd, **kw: calls.append(kw))
+        self.assertTrue(calls[0]["start_new_session"])
 
-    def test_capacites(self):
+    def test_capabilities(self):
         self.assertEqual(OLLAMA.capacites("qwen3:8b"), ["completion", "tools"])
         self.assertIsNone(OLLAMA.capacites("ancien"), "ancienne version d'Ollama : on ne sait pas")
         self.assertIsNone(Ollama("http://127.0.0.1:9").capacites("x"))
 
-    def test_telechargement_avec_progression_et_erreur(self):
+    def test_download_with_progress_and_error(self):
         vu = []
         OLLAMA.telecharger("qwen3:4b", lambda t, f, tot: vu.append((t, f, tot)))
         self.assertEqual(vu[0], ("pulling", 10, 100))
@@ -281,17 +281,17 @@ class ClientOllama(unittest.TestCase):
         with self.assertRaises(OllamaError):
             OLLAMA.telecharger("casse")
 
-    def test_variables_selon_la_machine(self):
+    def test_variables_per_machine(self):
         gros = Profile(ram_go=32, gpus=[Gpu("x", "nvidia", 24)])
         v = ollama_client.variables_server(gros, "D:\\modeles")
         self.assertEqual(
             (v["OLLAMA_FLASH_ATTENTION"], v["OLLAMA_KV_CACHE_TYPE"], v["OLLAMA_MODELS"]), ("1", "q8_0", "D:\\modeles")
         )
-        sans = ollama_client.variables_server(Profile(ram_go=8))
-        self.assertNotIn("OLLAMA_FLASH_ATTENTION", sans)
-        self.assertNotIn("OLLAMA_MODELS", sans)
+        without = ollama_client.variables_server(Profile(ram_go=8))
+        self.assertNotIn("OLLAMA_FLASH_ATTENTION", without)
+        self.assertNotIn("OLLAMA_MODELS", without)
 
-    def test_trouver_executable(self):
+    def test_find_executable(self):
         self.assertEqual(
             ollama_client.find_executable("linux", {}, quelle=lambda n: "/usr/bin/ollama"), "/usr/bin/ollama"
         )
@@ -307,7 +307,7 @@ class ClientOllama(unittest.TestCase):
         )
 
 
-class Reponse:
+class Response:
     def __init__(self, corps, statut=200):
         self.corps, self.status, self.headers, self.pos = corps, statut, {"Content-Length": str(len(corps))}, 0
 
@@ -323,60 +323,62 @@ class Reponse:
         return bloc
 
 
-class InstallationOllama(unittest.TestCase):
-    def test_refuse_http_et_les_fichiers_trop_petits(self):
+class OllamaInstall(unittest.TestCase):
+    def test_refuses_http_and_files_too_small(self):
         with tempfile.TemporaryDirectory() as t:
             with self.assertRaises(OllamaError):
                 ollama_client.download_file("http://exemple.org/x.exe", Path(t) / "x.exe")
             with self.assertRaises(OllamaError):
                 ollama_client.download_file(
-                    "https://exemple.org/x.exe", Path(t) / "x.exe", ouvrir=lambda r, timeout: Reponse(b"petit")
+                    "https://exemple.org/x.exe", Path(t) / "x.exe", ouvrir=lambda r, timeout: Response(b"petit")
                 )
             self.assertFalse((Path(t) / "x.exe").exists())
 
-    def test_telechargement_et_reprise(self):
+    def test_download_and_resume(self):
         with tempfile.TemporaryDirectory() as t:
-            dest = Path(t) / "x.exe"
+            destination = Path(t) / "x.exe"
             vu = []
             ollama_client.download_file(
                 "https://exemple.org/x.exe",
-                dest,
+                destination,
                 lambda *a: vu.append(a),
-                lambda r, timeout: Reponse(b"a" * 100),
+                lambda r, timeout: Response(b"a" * 100),
                 taille_min=10,
             )
-            self.assertEqual(dest.read_bytes(), b"a" * 100)
+            self.assertEqual(destination.read_bytes(), b"a" * 100)
             self.assertEqual(vu[-1], ("téléchargement", 100, 100))
-            dest2 = Path(t) / "y.exe"
+            destination2 = Path(t) / "y.exe"
             (Path(t) / "y.exe.part").write_bytes(b"a" * 40)
             requetes = []
 
-            def ouvrir(req, timeout):
+            def opener(req, timeout):
                 requetes.append(req.headers.get("Range"))
-                return Reponse(b"b" * 60, 206)
+                return Response(b"b" * 60, 206)
 
-            ollama_client.download_file("https://exemple.org/y.exe", dest2, ouvrir=ouvrir, taille_min=10)
+            ollama_client.download_file("https://exemple.org/y.exe", destination2, ouvrir=opener, taille_min=10)
             self.assertEqual(requetes, ["bytes=40-"])
-            self.assertEqual(dest2.read_bytes(), b"a" * 40 + b"b" * 60)
+            self.assertEqual(destination2.read_bytes(), b"a" * 40 + b"b" * 60)
 
-    def test_une_coupure_est_reprise_toute_seule_puis_abandonnee_apres_trois_essais(self):
+    def test_a_cut_is_resumed_by_itself_then_given_up_after_three_attempts(self):
         from unittest import mock
 
         with tempfile.TemporaryDirectory() as t:
-            dest = Path(t) / "z.exe"
+            destination = Path(t) / "z.exe"
             essais = []
 
-            def coupe_puis_marche(req, timeout):
+            def cut_then_works(req, timeout):
                 essais.append(req.headers.get("Range"))
                 if len(essais) < 3:
                     raise OSError("coupure")
-                return Reponse(b"c" * 60, 200)
+                return Response(b"c" * 60, 200)
 
             with mock.patch.object(ollama_client.time, "sleep") as dormir:
-                ollama_client.download_file("https://exemple.org/z.exe", dest, ouvrir=coupe_puis_marche, taille_min=10)
+                ollama_client.download_file(
+                    "https://exemple.org/z.exe", destination, ouvrir=cut_then_works, taille_min=10
+                )
             self.assertEqual(len(essais), 3)
             self.assertEqual([c.args[0] for c in dormir.call_args_list], [3, 8])
-            self.assertEqual(dest.read_bytes(), b"c" * 60)
+            self.assertEqual(destination.read_bytes(), b"c" * 60)
             with mock.patch.object(ollama_client.time, "sleep"), self.assertRaises(ollama_client.OllamaError):
                 ollama_client.download_file(
                     "https://exemple.org/w.exe",
@@ -388,18 +390,18 @@ class InstallationOllama(unittest.TestCase):
     def test_signature(self):
         ok, _ = ollama_client.check_signature_windows("x.exe", lambda cmd, delai=0: "Valid|CN=Ollama Inc, O=Ollama")
         self.assertTrue(ok)
-        for sortie in ("Valid|CN=Pirate", "NotSigned|", "HashMismatch|CN=Ollama", ""):
+        for output in ("Valid|CN=Pirate", "NotSigned|", "HashMismatch|CN=Ollama", ""):
             self.assertFalse(
-                ollama_client.check_signature_windows("x.exe", lambda cmd, delai=0, s=sortie: s)[0], sortie
+                ollama_client.check_signature_windows("x.exe", lambda cmd, delai=0, s=output: s)[0], output
             )
 
-    def test_installation_windows_annulee_si_la_signature_est_mauvaise(self):
+    def test_windows_install_cancelled_if_the_signature_is_wrong(self):
         with tempfile.TemporaryDirectory() as t:
             lance = []
             with self.assertRaises(OllamaError):
                 ollama_client.install_windows(
                     t,
-                    ouvrir=lambda r, timeout: Reponse(b"x" * 100),
+                    ouvrir=lambda r, timeout: Response(b"x" * 100),
                     lanceur_sortie=lambda c, d=0: "NotSigned|",
                     executer=lambda *a, **k: lance.append(a),
                     taille_min=10,
@@ -408,61 +410,61 @@ class InstallationOllama(unittest.TestCase):
             self.assertFalse((Path(t) / "OllamaSetup.exe").exists(), "et il est supprimé")
 
 
-# ---------------------------------------------------------------- mises à jour
-def faux_http(routes):
-    appels = []
+# ---------------------------------------------------------------- updates
+def fake_http(routes):
+    calls = []
 
     def http(url, entetes=None, delai=10):
-        appels.append((url, entetes))
-        for debut, rep in routes.items():
-            if url.startswith(debut):
+        calls.append((url, entetes))
+        for start, rep in routes.items():
+            if url.startswith(start):
                 if isinstance(rep, Exception):
                     raise rep
                 return rep
         return 404, {}, b""
 
-    http.appels = appels
+    http.appels = calls
     return http
 
 
-class MisesAJour(unittest.TestCase):
-    def test_separer(self):
+class Updates(unittest.TestCase):
+    def test_split(self):
         self.assertEqual(updates.split_model_name("qwen3:8b"), ("library", "qwen3", "8b"))
         self.assertEqual(
             updates.split_model_name("huihui_ai/Qwen3.8-abliterated:27b"), ("huihui_ai", "Qwen3.8-abliterated", "27b")
         )
         self.assertEqual(updates.split_model_name("llama3"), ("library", "llama3", "latest"))
 
-    def test_digest_registre(self):
-        h = faux_http({updates.REGISTRY: (200, {"docker-content-digest": "sha256:abc"}, b"{}")})
+    def test_registry_digest(self):
+        h = fake_http({updates.REGISTRY: (200, {"docker-content-digest": "sha256:abc"}, b"{}")})
         self.assertEqual(updates.registry_digest("qwen3:8b", h), "abc")
         self.assertIn("/library/qwen3/manifests/8b", h.appels[0][0])
-        self.assertIsNone(updates.registry_digest("x", faux_http({})))
-        self.assertIsNone(updates.registry_digest("x", faux_http({updates.REGISTRY: OSError("hors ligne")})))
+        self.assertIsNone(updates.registry_digest("x", fake_http({})))
+        self.assertIsNone(updates.registry_digest("x", fake_http({updates.REGISTRY: OSError("hors ligne")})))
 
-    def test_detecte_une_mise_a_jour(self):
-        h = faux_http({updates.REGISTRY: (200, {"docker-content-digest": "sha256:nouveau"}, b"")})
+    def test_detects_an_update(self):
+        h = fake_http({updates.REGISTRY: (200, {"docker-content-digest": "sha256:nouveau"}, b"")})
         p = updates.available_updates({"qwen3:8b": {"digest": "ancien"}}, h)
         self.assertEqual([x["type"] for x in p], ["maj"])
-        h = faux_http({updates.REGISTRY: (200, {"docker-content-digest": "sha256:ancien"}, b"")})
+        h = fake_http({updates.REGISTRY: (200, {"docker-content-digest": "sha256:ancien"}, b"")})
         self.assertEqual(
             updates.available_updates({"qwen3:8b": {"digest": "ancien"}}, h), [], "même empreinte : rien à proposer"
         )
 
-    def test_nouveaute_quand_un_modele_mieux_note_tient(self):
+    def test_novelty_when_a_better_rated_model_fits(self):
         machine = Profile(ram_go=32, ram_libre_go=20, gpus=[Gpu("x", "nvidia", 24)])
         p = updates.news(machine, CAT, {"code": "qwen2.5-coder:7b"}, {"qwen2.5-coder:7b": {}})
         self.assertEqual(len(p), 1)
         self.assertEqual((p[0]["role"], p[0]["ancien"]), ("code", "qwen2.5-coder:7b"))
         self.assertGreater(CAT and next(m for m in CAT["modeles"] if m["id"] == p[0]["modele"])["notes"]["code"], 7)
 
-    def test_pas_de_proposition_si_deja_au_meilleur_ignoree_ou_inutile(self):
+    def test_no_offer_if_already_at_the_best_ignored_or_useless(self):
         machine = Profile(ram_go=32, ram_libre_go=20, gpus=[Gpu("x", "nvidia", 24)])
-        meilleur = __import__("lutin.model_selection", fromlist=["x"]).choose(machine, CAT)["code"].id
-        self.assertEqual(updates.news(machine, CAT, {"code": meilleur}, {meilleur: {}}), [])
-        deja = updates.news(machine, CAT, {"code": "qwen2.5-coder:7b"}, {"qwen2.5-coder:7b": {}})[0]["cle"]
+        best = __import__("lutin.model_selection", fromlist=["x"]).choose(machine, CAT)["code"].id
+        self.assertEqual(updates.news(machine, CAT, {"code": best}, {best: {}}), [])
+        already = updates.news(machine, CAT, {"code": "qwen2.5-coder:7b"}, {"qwen2.5-coder:7b": {}})[0]["cle"]
         self.assertEqual(
-            updates.news(machine, CAT, {"code": "qwen2.5-coder:7b"}, {"qwen2.5-coder:7b": {}}, ignores=[deja]), []
+            updates.news(machine, CAT, {"code": "qwen2.5-coder:7b"}, {"qwen2.5-coder:7b": {}}, ignores=[already]), []
         )
         self.assertEqual(
             updates.news(machine, CAT, {"code": "qwen2.5-coder:7b"}, {}),
@@ -470,7 +472,7 @@ class MisesAJour(unittest.TestCase):
             "le modèle n'est plus installé : on ne propose pas de le remplacer",
         )
 
-    def test_ancien_modele_remplace_et_deja_installe_est_propose_a_la_suppression(self):
+    def test_old_model_replaced_and_already_installed_is_offered_for_deletion(self):
         cat = copy.deepcopy(CAT)
         cat["modeles"][0]["remplace_par"] = cat["modeles"][1]["id"]
         vieux, neuf = cat["modeles"][0]["id"], cat["modeles"][1]["id"]
@@ -485,25 +487,25 @@ class MisesAJour(unittest.TestCase):
             updates.obsolete(cat, {vieux: {}, neuf: {}}, ignores=[p[0]["cle"]]), [], "« le garder » est respecté"
         )
 
-    def test_modele_qui_ne_tient_plus_est_signale(self):
+    def test_model_that_no_longer_fits_is_flagged(self):
         petite = Profile(ram_go=16, ram_libre_go=8, gpus=[Gpu("x", "nvidia", 8)])
         p = updates.news(petite, CAT, {"polyvalent": "llama3.3:70b"}, {"llama3.3:70b": {}})
         self.assertTrue(p and "ne tient plus" in p[0]["raison"])
 
-    def test_telechargement_du_catalogue(self):
+    def test_catalogue_download(self):
         with tempfile.TemporaryDirectory() as t:
-            nouveau = copy.deepcopy(CAT)
-            nouveau["version"] += 1
-            corps = json.dumps(nouveau).encode()
-            h = faux_http({"https://ex.org/c.json": (200, {"etag": "v2"}, corps)})
+            new = copy.deepcopy(CAT)
+            new["version"] += 1
+            corps = json.dumps(new).encode()
+            h = fake_http({"https://ex.org/c.json": (200, {"etag": "v2"}, corps)})
             self.assertEqual(updates.download_catalogue("https://ex.org/c.json", t, h), "maj")
             self.assertEqual(model_catalog.load(Path(t) / "catalogue.json")["version"], CAT["version"] + 1)
-            h2 = faux_http({"https://ex.org/c.json": (304, {}, b"")})
+            h2 = fake_http({"https://ex.org/c.json": (304, {}, b"")})
             self.assertEqual(updates.download_catalogue("https://ex.org/c.json", t, h2), "inchange")
             self.assertEqual(h2.appels[0][1].get("If-None-Match"), "v2")
             self.assertEqual(updates.download_catalogue("", t, h), "absent")
 
-    def test_catalogue_invalide_ou_reseau_absent_jamais_applique(self):
+    def test_invalid_catalogue_or_no_network_never_applied(self):
         with tempfile.TemporaryDirectory() as t:
             for rep in (
                 (200, {}, b"{pas du json"),
@@ -513,47 +515,47 @@ class MisesAJour(unittest.TestCase):
                 OSError("hors ligne"),
             ):
                 self.assertEqual(
-                    updates.download_catalogue("https://ex.org/c.json", t, faux_http({"https://ex.org/c.json": rep})),
+                    updates.download_catalogue("https://ex.org/c.json", t, fake_http({"https://ex.org/c.json": rep})),
                     "echec",
                 )
             self.assertFalse((Path(t) / "catalogue.json").exists())
 
-    def test_verification_complete_limitee_a_une_fois_par_jour_et_sure_hors_ligne(self):
+    def test_full_check_limited_to_once_a_day_and_safe_offline(self):
         with tempfile.TemporaryDirectory() as t:
             d = {"cache": Path(t)}
             machine = Profile(ram_go=32, ram_libre_go=20, gpus=[Gpu("x", "nvidia", 24)])
             cfg = {"modeles": {"choisis": {"code": "qwen2.5-coder:7b"}, "ignores": []}, "catalogue_url": ""}
-            INSTALLES.clear()
-            INSTALLES.update({"qwen2.5-coder:7b": "d1"})
-            hors_ligne = faux_http({"https://": OSError("hors ligne")})
-            r = updates.check(machine, cfg, d, OLLAMA, hors_ligne, maintenant=lambda: 1000.0)
+            INSTALLED.clear()
+            INSTALLED.update({"qwen2.5-coder:7b": "d1"})
+            offline = fake_http({"https://": OSError("hors ligne")})
+            r = updates.check(machine, cfg, d, OLLAMA, offline, maintenant=lambda: 1000.0)
             self.assertEqual(
                 [p["type"] for p in r["propositions"]], ["nouveau"], "le catalogue livré suffit même sans réseau"
             )
-            appels = len(hors_ligne.appels)
-            updates.check(machine, cfg, d, OLLAMA, hors_ligne, maintenant=lambda: 2000.0)
-            self.assertEqual(len(hors_ligne.appels), appels, "pas de nouvelle vérification avant 24 h")
-            updates.check(machine, cfg, d, OLLAMA, hors_ligne, maintenant=lambda: 1000.0 + updates.INTERVAL_S + 1)
-            self.assertGreater(len(hors_ligne.appels), appels)
+            calls = len(offline.appels)
+            updates.check(machine, cfg, d, OLLAMA, offline, maintenant=lambda: 2000.0)
+            self.assertEqual(len(offline.appels), calls, "pas de nouvelle vérification avant 24 h")
+            updates.check(machine, cfg, d, OLLAMA, offline, maintenant=lambda: 1000.0 + updates.INTERVAL_S + 1)
+            self.assertGreater(len(offline.appels), calls)
             self.assertEqual(len(updates.read_proposals(d)["propositions"]), 1)
-            INSTALLES.clear()
-            INSTALLES.update({"qwen3:8b": "aaa111"})
+            INSTALLED.clear()
+            INSTALLED.update({"qwen3:8b": "aaa111"})
 
-    def test_ollama_arrete_ne_leve_pas_d_exception(self):
+    def test_stopped_ollama_raises_no_exception(self):
         with tempfile.TemporaryDirectory() as t:
             r = updates.check(
                 Profile(ram_go=8),
                 {"modeles": {}},
                 {"cache": Path(t)},
                 Ollama("http://127.0.0.1:9"),
-                faux_http({}),
+                fake_http({}),
                 force=True,
             )
             self.assertEqual(r["propositions"], [])
             self.assertTrue(r["erreurs"])
 
 
-class PublicationsGitHub(unittest.TestCase):
+class GithubReleases(unittest.TestCase):
     CORPS = json.dumps(
         {
             "tag_name": "v1.4.2",
@@ -567,24 +569,24 @@ class PublicationsGitHub(unittest.TestCase):
         }
     ).encode()
 
-    def test_derniere_publication(self):
-        h = faux_http({"https://api.github.com/repos/Slater-proj/lutin/releases/latest": (200, {}, self.CORPS)})
+    def test_latest_release(self):
+        h = fake_http({"https://api.github.com/repos/Slater-proj/lutin/releases/latest": (200, {}, self.CORPS)})
         self.assertEqual(
             updates.latest_release("Slater-proj/lutin", h), ("1.4.2", "https://x/lutin-1.4.2-py3-none-any.whl")
         )
         self.assertIn("application/vnd.github+json", h.appels[0][1]["Accept"])
 
-    def test_pas_de_publication_reseau_absent_ou_reponse_cassee(self):
+    def test_no_release_no_network_or_broken_answer(self):
         for rep in (
             (404, {}, b""),
             (200, {}, b"{pas du json"),
             (200, {}, b'{"tag_name": "v1"}'),
             OSError("hors ligne"),
         ):
-            r = updates.latest_release("a/b", faux_http({"https://api.github.com": rep}))
+            r = updates.latest_release("a/b", fake_http({"https://api.github.com": rep}))
             self.assertTrue(r == (None, None) or r[1] is None, rep)
 
-    def test_comparaison_de_versions(self):
+    def test_version_comparison(self):
         self.assertEqual(updates.numbers("1.2.3rc4+x"), (1, 2, 3))
         self.assertEqual(updates.numbers("n'importe quoi"), ())
         self.assertTrue(updates.newer("0.10.0", "0.9.9"), "comparaison numérique, pas alphabétique")
@@ -596,27 +598,27 @@ class PublicationsGitHub(unittest.TestCase):
         self.assertFalse(updates.newer(None, "1.0.0"))
 
 
-class Portee(unittest.TestCase):
-    """Boutons « chercher les mises à jour » / « chercher de nouveaux modèles » : chacun ne recalcule que sa moitié et garde l'autre."""
+class Scope(unittest.TestCase):
+    """The "look for updates" / "look for new models" buttons: each recomputes only its half and keeps the other."""
 
     def setUp(self):
         self.t = tempfile.TemporaryDirectory()
         self.d = {"cache": Path(self.t.name)}
         self.machine = Profile(ram_go=32, ram_libre_go=20, gpus=[Gpu("x", "nvidia", 24)])
         self.cfg = {"modeles": {"choisis": {"code": "qwen2.5-coder:7b"}, "ignores": []}, "catalogue_url": ""}
-        INSTALLES.clear()
-        INSTALLES.update({"qwen2.5-coder:7b": "ancien"})
-        self.http = faux_http({updates.REGISTRY: (200, {"docker-content-digest": "sha256:nouveau"}, b"")})
+        INSTALLED.clear()
+        INSTALLED.update({"qwen2.5-coder:7b": "ancien"})
+        self.http = fake_http({updates.REGISTRY: (200, {"docker-content-digest": "sha256:nouveau"}, b"")})
 
     def tearDown(self):
-        INSTALLES.clear()
-        INSTALLES.update({"qwen3:8b": "aaa111"})
+        INSTALLED.clear()
+        INSTALLED.update({"qwen3:8b": "aaa111"})
         self.t.cleanup()
 
-    def test_chaque_portee_garde_l_autre_moitie(self):
-        tout = updates.check(self.machine, self.cfg, self.d, OLLAMA, self.http, force=True)
-        self.assertEqual(sorted(p["type"] for p in tout["propositions"]), ["maj", "nouveau"])
-        INSTALLES["qwen2.5-coder:7b"] = "nouveau"  # le modèle vient d'être mis à jour
+    def test_each_scope_keeps_the_other_half(self):
+        everything = updates.check(self.machine, self.cfg, self.d, OLLAMA, self.http, force=True)
+        self.assertEqual(sorted(p["type"] for p in everything["propositions"]), ["maj", "nouveau"])
+        INSTALLED["qwen2.5-coder:7b"] = "nouveau"  # the model has just been updated
         seulement_maj = updates.check(self.machine, self.cfg, self.d, OLLAMA, self.http, force=True, portee="maj")
         self.assertEqual(
             [p["type"] for p in seulement_maj["propositions"]],
@@ -624,12 +626,10 @@ class Portee(unittest.TestCase):
             "plus de mise à jour, mais la proposition de nouveau modèle est conservée",
         )
         self.assertEqual(seulement_maj["portee"], "maj")
-        seulement_nouveaux = updates.check(
-            self.machine, self.cfg, self.d, OLLAMA, self.http, force=True, portee="nouveaux"
-        )
-        self.assertEqual([p["type"] for p in seulement_nouveaux["propositions"]], ["nouveau"])
+        only_new = updates.check(self.machine, self.cfg, self.d, OLLAMA, self.http, force=True, portee="nouveaux")
+        self.assertEqual([p["type"] for p in only_new["propositions"]], ["nouveau"])
 
-    def test_portee_maj_ne_touche_pas_au_catalogue_en_ligne(self):
+    def test_update_scope_does_not_touch_the_online_catalogue(self):
         self.cfg["catalogue_url"] = "https://ex.org/c.json"
         updates.check(self.machine, self.cfg, self.d, OLLAMA, self.http, force=True, portee="maj")
         self.assertFalse([u for u, _ in self.http.appels if "ex.org" in u])
@@ -637,7 +637,7 @@ class Portee(unittest.TestCase):
         self.assertTrue([u for u, _ in self.http.appels if "ex.org" in u])
         self.assertEqual(r["catalogue"], "echec", "adresse injoignable ici : signalé, copie locale utilisée")
 
-    def test_catalogue_absent_est_signale(self):
+    def test_missing_catalogue_is_reported(self):
         self.assertEqual(
             updates.check(self.machine, self.cfg, self.d, OLLAMA, self.http, force=True, portee="nouveaux")[
                 "catalogue"
@@ -645,17 +645,17 @@ class Portee(unittest.TestCase):
             "absent",
         )
 
-    def test_une_verification_manuelle_ne_decale_pas_la_verification_quotidienne(self):
+    def test_a_manual_check_does_not_move_the_daily_check(self):
         updates.check(self.machine, self.cfg, self.d, OLLAMA, self.http, force=True, portee="maj")
         self.assertFalse((self.d["cache"] / "derniere-verification.json").exists())
         updates.check(self.machine, self.cfg, self.d, OLLAMA, self.http, force=True)
         self.assertTrue((self.d["cache"] / "derniere-verification.json").exists())
 
-    def test_portee_inconnue(self):
+    def test_unknown_scope(self):
         with self.assertRaises(ValueError):
             updates.check(self.machine, self.cfg, self.d, OLLAMA, self.http, force=True, portee="n'importe quoi")
 
-    def test_une_panne_garde_les_anciennes_propositions(self):
+    def test_an_outage_keeps_the_old_offers(self):
         updates.check(self.machine, self.cfg, self.d, OLLAMA, self.http, force=True)
         r = updates.check(self.machine, self.cfg, self.d, Ollama("http://127.0.0.1:9"), self.http, force=True)
         self.assertTrue(r["erreurs"])
