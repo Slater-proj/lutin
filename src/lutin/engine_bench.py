@@ -72,6 +72,7 @@ def _count(events, clock):
 
 
 def one_pass(moteur, modele, ctx, horloge=time.monotonic):
+    """One measure pass: a streamed chat request with the fixed prompt. Returns what `_count` measured."""
     body = {
         "model": modele,
         "messages": [{"role": "user", "content": PROMPT}],
