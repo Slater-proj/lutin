@@ -1,20 +1,15 @@
 <script lang="ts">
   // The Chat screen: the conversations, the one that is open, the answer as it is written, and what Lutin asks before it acts.
   import { onMount } from "svelte";
-  import AttachmentBar from "../components/AttachmentBar.svelte";
-  import ChatWelcome from "../components/ChatWelcome.svelte";
-  import ToBottom from "../components/ToBottom.svelte";
+  import ChatThread from "../components/ChatThread.svelte";
   import Composer from "../components/Composer.svelte";
   import ComposerPanels from "../components/ComposerPanels.svelte";
   import DockCards from "../components/DockCards.svelte";
   import ChatHeader from "../components/ChatHeader.svelte";
   import ConversationList from "../components/ConversationList.svelte";
   import Changes from "../components/Changes.svelte";
-  import Icon from "../components/Icon.svelte";
-  import LutinFace from "../components/LutinFace.svelte";
   import { passMood } from "../lib/lutin_mood";
   import Options from "../components/Options.svelte";
-  import Thread from "../components/Thread.svelte";
   import { api, ApiError, streamTurn, upload } from "../lib/api";
   import { fromStored, MAX_DOCUMENTS, MAX_IMAGES, kindOf, refusal, turnFields, uploading, type Attachment } from "../lib/attachments";
   import { conversationOf } from "../lib/address";
@@ -552,27 +547,7 @@
       <p class="mission-banner" role="status">{t("tools.mission", mission.name, t(("missions.state." + mission.state) as "missions.state.running"))} <a href="#/agents">{t("tools.mission_open")}</a></p>
     {/if}
 
-    <div class="thread-area">
-    <div class="scroll" bind:this={follow.scroller} onscroll={follow.onThreadScroll}>
-      {#if status && !status.engine.running}
-        <p class="banner">{t("chat.engine_stopped", status.engine.name)}
-          {#if status.access.can_configure}<button type="button" class="link" disabled={starting} onclick={startEngine}>{starting ? t("chat.engine_starting") : t("chat.engine_start", status.engine.name)}</button>{/if}
-          <a href="#/settings/health">{t("chat.engine_check")}</a></p>
-      {/if}
-      {#if items.length === 0 && !shownPending && !shownLive}
-        <ChatWelcome onpick={suggest} />
-      {:else}
-        <Thread {items} pending={shownPending} live={shownLive} onedit={busy ? undefined : startEdit} onregenerate={busy ? undefined : regenerate}
-          onpin={busy || where ? undefined : pinMessage} onverify={status?.offline ? undefined : verifyAnswer} machine={where} conversation={conversation?.id ?? ""}
-          canOpen={!where && !!status?.can_open_files} canDelete={!where && !!status?.access.can_configure} onproduced={reloadConversation} modelLoaded={inMemory?.known ? inMemory.loaded : null} />
-        {#if watching.elsewhere && !watching.waitingCards.length}<p class="elsewhere" role="status">{t(elsewhereNotice(watching.turn))}</p>{/if}
-        {#if live !== null && !liveHere}<p class="elsewhere" role="status">{t("chat.answer_in_other")}</p>{/if}
-      {/if}
-    </div>
-    {#if !follow.following && (items.length || shownLive)}
-      <ToBottom writing={busy} onclick={follow.toBottom} />
-    {/if}
-    </div>
+    <ChatThread {status} {items} {shownPending} {shownLive} {busy} {where} conversationId={conversation?.id ?? ""} {inMemory} {follow} {starting} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn) : null} otherAnswer={live !== null && !liveHere} onstartengine={startEngine} onpick={suggest} onedit={startEdit} onregenerate={regenerate} onpin={pinMessage} onverify={verifyAnswer} onproduced={reloadConversation} />
 
     <div class="dock">
       {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
@@ -602,42 +577,6 @@
     min-height: 0;
   }
 
-  .link {
-    min-height: 2rem;
-    padding: 0 var(--space-2);
-    border: 0;
-    background: transparent;
-    color: var(--color-accent-text);
-    font-weight: 650;
-    text-decoration: underline;
-    cursor: pointer;
-  }
-
-  .thread-area {
-    position: relative;
-    display: flex;
-    flex: 1;
-    flex-direction: column;
-    min-height: 0;
-  }
-
-  .scroll {
-    flex: 1;
-    min-height: 0;
-    position: relative; /* the texts hidden for the eyes inside are placed here and scroll with it, never by <main> (which would scroll too) */
-    overflow-y: auto;
-    scrollbar-width: thin;
-  }
-
-  .banner {
-    max-width: var(--measure);
-    margin: var(--space-3) auto 0;
-    padding: var(--space-2) var(--space-3);
-    border-radius: var(--radius-md);
-    background: var(--color-warning-soft);
-    font-size: var(--text-sm);
-  }
-
   .dock {
     display: flex;
     flex-direction: column;
@@ -656,15 +595,6 @@
     border: 1px solid var(--color-danger);
     border-radius: var(--radius-md);
     background: var(--color-danger-soft);
-  }
-
-  .elsewhere {
-    margin: var(--space-3) 0 0;
-    padding: var(--space-2) var(--space-3);
-    border-radius: var(--radius-md);
-    background: var(--color-accent-soft);
-    color: var(--color-accent-text);
-    font-size: var(--text-sm);
   }
 
   /* Narrow screens: the list of conversations covers the screen when asked, and is hidden otherwise. */

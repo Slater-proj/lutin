@@ -1,0 +1,121 @@
+<script lang="ts">
+  // The thread of the open conversation: the engine banner, the welcome of an empty conversation or the messages, and the button that goes to the end.
+  import type { ComponentProps } from "svelte";
+  import ChatWelcome from "./ChatWelcome.svelte";
+  import Thread from "./Thread.svelte";
+  import ToBottom from "./ToBottom.svelte";
+  import type { createFollow } from "../lib/chat_follow.svelte";
+  import { t, type MessageKey } from "../lib/messages";
+  import type { InMemory, Status } from "../lib/types";
+
+  let {
+    status,
+    items,
+    shownPending,
+    shownLive,
+    busy,
+    where,
+    conversationId,
+    inMemory,
+    follow,
+    starting,
+    elsewhereNotice,
+    otherAnswer,
+    onstartengine,
+    onpick,
+    onedit,
+    onregenerate,
+    onpin,
+    onverify,
+    onproduced,
+  }: {
+    status: Status | null;
+    items: ComponentProps<typeof Thread>["items"];
+    shownPending: ComponentProps<typeof Thread>["pending"];
+    shownLive: ComponentProps<typeof Thread>["live"];
+    busy: boolean;
+    where: string; // the machine that holds the conversation: "" for this one
+    conversationId: string; // "" before the first message
+    inMemory: InMemory | null;
+    follow: ReturnType<typeof createFollow>;
+    starting: boolean; // the engine asked to start from the banner
+    elsewhereNotice: MessageKey | null; // an answer is written by another page of this conversation
+    otherAnswer: boolean; // the answer being written belongs to another conversation
+    onstartengine: () => Promise<void>;
+    onpick: (text: string) => void;
+    onedit: ComponentProps<typeof Thread>["onedit"];
+    onregenerate: ComponentProps<typeof Thread>["onregenerate"];
+    onpin: ComponentProps<typeof Thread>["onpin"];
+    onverify: ComponentProps<typeof Thread>["onverify"];
+    onproduced: () => Promise<void>;
+  } = $props();
+</script>
+
+<div class="thread-area">
+<div class="scroll" bind:this={follow.scroller} onscroll={follow.onThreadScroll}>
+  {#if status && !status.engine.running}
+    <p class="banner">{t("chat.engine_stopped", status.engine.name)}
+      {#if status.access.can_configure}<button type="button" class="link" disabled={starting} onclick={onstartengine}>{starting ? t("chat.engine_starting") : t("chat.engine_start", status.engine.name)}</button>{/if}
+      <a href="#/settings/health">{t("chat.engine_check")}</a></p>
+  {/if}
+  {#if items.length === 0 && !shownPending && !shownLive}
+    <ChatWelcome {onpick} />
+  {:else}
+    <Thread {items} pending={shownPending} live={shownLive} onedit={busy ? undefined : onedit} onregenerate={busy ? undefined : onregenerate}
+      onpin={busy || where ? undefined : onpin} onverify={status?.offline ? undefined : onverify} machine={where} conversation={conversationId}
+      canOpen={!where && !!status?.can_open_files} canDelete={!where && !!status?.access.can_configure} {onproduced} modelLoaded={inMemory?.known ? inMemory.loaded : null} />
+    {#if elsewhereNotice}<p class="elsewhere" role="status">{t(elsewhereNotice)}</p>{/if}
+    {#if otherAnswer}<p class="elsewhere" role="status">{t("chat.answer_in_other")}</p>{/if}
+  {/if}
+</div>
+{#if !follow.following && (items.length || shownLive)}
+  <ToBottom writing={busy} onclick={follow.toBottom} />
+{/if}
+</div>
+
+<style>
+  .link {
+    min-height: 2rem;
+    padding: 0 var(--space-2);
+    border: 0;
+    background: transparent;
+    color: var(--color-accent-text);
+    font-weight: 650;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+
+  .thread-area {
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+  }
+
+  .scroll {
+    flex: 1;
+    min-height: 0;
+    position: relative; /* the texts hidden for the eyes inside are placed here and scroll with it, never by <main> (which would scroll too) */
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+
+  .banner {
+    max-width: var(--measure);
+    margin: var(--space-3) auto 0;
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-md);
+    background: var(--color-warning-soft);
+    font-size: var(--text-sm);
+  }
+
+  .elsewhere {
+    margin: var(--space-3) 0 0;
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-md);
+    background: var(--color-accent-soft);
+    color: var(--color-accent-text);
+    font-size: var(--text-sm);
+  }
+</style>
