@@ -1,5 +1,8 @@
-"""The state of a paired machine (four states, and the step shown on the page): probes kept a few seconds, checked
-against the paired node identifier, a background watch, and the lists cleared when a machine stops answering."""
+"""The state of a paired machine (four states, and the step shown on the page).
+
+Probes are kept a few seconds and checked against the paired node identifier; a background watch keeps them fresh, and
+the lists are cleared when a machine stops answering.
+"""
 
 import threading
 import time
@@ -32,175 +35,193 @@ from .waking import _host_on, _on_during_wake, _resume_wakes, _with_wake
 
 
 def probe(m, modele="", ouvrir=None, maintenant=time.monotonic, force=False):
-    """{etat, detail, modeles} : injoignable · joignable (le nœud répond mais n'a pas ce modèle ou son moteur est arrêté) · operationnel. Gardé 10 s. Vérifie que c'est bien la machine appairée."""
+    """Return {etat, detail, modeles}: injoignable, joignable or operationnel.
+
+    "joignable" means the node answers but does not have this model or its engine is stopped. The result is kept 10 s.
+    It checks that this is really the paired machine.
+    """
     with LOCK:
-        gardee = PROBES.get(m["id"])
+        cached = PROBES.get(m["id"])
         if (
-            gardee
+            cached
             and not force
-            and maintenant() - gardee[0]
-            < (PROBE_TTL_S if gardee[1].get("etat") == "operationnel" else WAITING_PROBE_TTL_S)
-            and gardee[2] == modele
+            and maintenant() - cached[0]
+            < (PROBE_TTL_S if cached[1].get("etat") == "operationnel" else WAITING_PROBE_TTL_S)
+            and cached[2] == modele
         ):
-            return gardee[1]
-    charge, droits, version, agir, allumee, demandes = None, {}, "", {}, False, []
+            return cached[1]
+    load, rights, version, can_act, is_on, requests = None, {}, "", {}, False, []
     _resume_wakes()
     try:
-        rep = client._json(
+        # A machine that has just started answers slowly: more patience during a wake.
+        reply = client._json(
             m, "/api/noeud/etat", ouvrir=ouvrir, delai=WAKE_PROBE_TIMEOUT_S if m["id"] in WAKING else PROBE_TIMEOUT_S
-        )  # une machine qui vient de démarrer répond lentement : plus de patience pendant un réveil
-        if rep.get("id") == m["id"]:
-            keep_info(m, rep)
-            charge = rep.get("charge") if isinstance(rep.get("charge"), dict) else None
-            droits = {k: bool((rep.get("droits") or {}).get(k)) for k in RIGHTS}
-            version = str(rep.get("version") or "")[:30]
-            agir = {k: bool((rep.get("agir") or {}).get(k)) for k in ("extinction", "maj", "piloter")}
-            demandes = [d for d in (rep.get("demandes") or []) if d in REQUESTABLE_RIGHTS]
-        if rep.get("id") != m["id"]:
-            r = {
+        )
+        if reply.get("id") == m["id"]:
+            keep_info(m, reply)
+            load = reply.get("charge") if isinstance(reply.get("charge"), dict) else None
+            rights = {k: bool((reply.get("droits") or {}).get(k)) for k in RIGHTS}
+            version = str(reply.get("version") or "")[:30]
+            can_act = {k: bool((reply.get("agir") or {}).get(k)) for k in ("extinction", "maj", "piloter")}
+            requests = [right for right in (reply.get("demandes") or []) if right in REQUESTABLE_RIGHTS]
+        if reply.get("id") != m["id"]:
+            result = {
                 "etat": "injoignable",
                 "detail": _t("Ce n'est plus la même machine à cette adresse : rien ne lui est envoyé."),
                 "modeles": [],
             }
-        elif not rep.get("actif"):
-            r = {"etat": "joignable", "detail": _t("La machine répond, mais son moteur est arrêté."), "modeles": []}
-        elif modele and modele not in rep.get("modeles", []):
-            r = {
+        elif not reply.get("actif"):
+            result = {
+                "etat": "joignable",
+                "detail": _t("La machine répond, mais son moteur est arrêté."),
+                "modeles": [],
+            }
+        elif modele and modele not in reply.get("modeles", []):
+            result = {
                 "etat": "joignable",
                 "detail": _t("La machine répond, mais le modèle « {} » n'y est pas installé.").format(modele),
-                "modeles": rep.get("modeles", []),
+                "modeles": reply.get("modeles", []),
             }
         else:
-            r = {
+            result = {
                 "etat": "operationnel",
-                "detail": _t("Moteur opérationnel : {}.").format(rep.get("moteur_nom") or rep.get("moteur") or "?"),
-                "modeles": rep.get("modeles", []),
+                "detail": _t("Moteur opérationnel : {}.").format(reply.get("moteur_nom") or reply.get("moteur") or "?"),
+                "modeles": reply.get("modeles", []),
             }
-    except urllib.error.HTTPError as e:
-        r = {
+    except urllib.error.HTTPError as error:
+        result = {
             "etat": "injoignable",
             "detail": _t("La machine refuse ce Lutin (erreur {}) : l'autorisation a peut-être été retirée.").format(
-                e.code
+                error.code
             ),
             "modeles": [],
         }
-    except (urllib.error.URLError, OSError, ValueError) as e:
-        allumee = _host_on(e) or _on_during_wake(m, maintenant)
-        r = {
+    except (urllib.error.URLError, OSError, ValueError) as error:
+        is_on = _host_on(error) or _on_during_wake(m, maintenant)
+        result = {
             "etat": "injoignable",
             "detail": _t("Pas de réponse (éteinte, hors réseau ou Lutin arrêté)."),
             "modeles": [],
         }
-    r = _with_wake(
+    result = _with_wake(
         m,
         dict(
-            r,
-            charge=charge,
-            droits=droits,
+            result,
+            charge=load,
+            droits=rights,
             version=version,
-            agir=agir,
-            demandes=demandes,
+            agir=can_act,
+            demandes=requests,
             maj_disponible=_update_available(version),
         ),
         maintenant,
-        allumee,
+        is_on,
     )
-    r = dict(r, **_step(m, r, allumee))
-    _record(m, r["etat"], maintenant, r, modele)
-    return r
+    result = dict(result, **_step(m, result, is_on))
+    _record(m, result["etat"], maintenant, result, modele)
+    return result
 
 
-def _update_available(version_distante):
-    """Vrai si la version de CETTE machine est plus récente que celle de la machine distante : Lutin n'y est pas à jour."""
-    if not version_distante:
+def _update_available(remote_version):
+    """True if the version of THIS machine is newer than the remote machine's: Lutin is not up to date there."""
+    if not remote_version:
         return False
     from .. import updates, core as _m
 
-    return updates.newer(str(_m.VERSION), version_distante)
+    return updates.newer(str(_m.VERSION), remote_version)
 
 
-def _step(m, r, allumee):
-    """Où en est la machine, pour la page : eteinte · reveil (paquet envoyé) · allumee (le système répond, pas Lutin) · lutin (Lutin répond, moteur pas prêt) · synchro (relecture de ses modèles et conversations) · pret ·
-    extinction (demandée, en cours) · maj (mise à jour demandée, Lutin redémarre). `dans_s` : secondes restantes avant l'extinction."""
-    maintenant = time.monotonic()
+def _step(m, result, is_on):
+    """Return where the machine stands, for the page.
+
+    The steps are: eteinte, reveil (packet sent), allumee (the system answers, not Lutin), lutin (Lutin answers, engine
+    not ready), synchro (its models and conversations are being read again), pret, extinction (requested, in
+    progress), maj (update requested, Lutin restarts). `dans_s`: seconds left before the shutdown.
+    """
+    now = time.monotonic()
     with LOCK:
-        arret = SHUTDOWN.get(m["id"])
-        if arret is not None and maintenant - arret > SHUTDOWN_TIMEOUT_S:
+        shutdown_at = SHUTDOWN.get(m["id"])
+        if shutdown_at is not None and now - shutdown_at > SHUTDOWN_TIMEOUT_S:
             SHUTDOWN.pop(m["id"], None)
-            arret = None
-        majd = REMOTE_UPDATE.get(m["id"])
-        if majd is not None and (
-            maintenant - majd[0] > UPDATE_TIMEOUT_S or (r.get("version") and r["version"] != majd[1])
+            shutdown_at = None
+        update_at = REMOTE_UPDATE.get(m["id"])
+        if update_at is not None and (
+            now - update_at[0] > UPDATE_TIMEOUT_S or (result.get("version") and result["version"] != update_at[1])
         ):
             REMOTE_UPDATE.pop(m["id"], None)
-            majd = None
-        if r["etat"] == "injoignable" or r["etat"] == "reveil_envoye":
-            if arret is not None:
-                SHUTDOWN.pop(m["id"], None)  # elle ne répond plus : c'est fait
-            if majd is not None:
+            update_at = None
+        if result["etat"] == "injoignable" or result["etat"] == "reveil_envoye":
+            if shutdown_at is not None:
+                # It no longer answers: it is done.
+                SHUTDOWN.pop(m["id"], None)
+            if update_at is not None:
                 return {"etape": "maj", "dans_s": 0}
-            if r.get("reveil_echec"):
-                return {
-                    "etape": "eteinte",
-                    "dans_s": 0,
-                }  # le réveil n'a pas abouti : « pas démarrée », avec la raison (et le bouton Réveiller)
+            if result.get("reveil_echec"):
+                # The wake did not succeed: "not started", with the reason (and the Wake button).
+                return {"etape": "eteinte", "dans_s": 0}
             return {
-                "etape": "allumee" if allumee else ("reveil" if r["etat"] == "reveil_envoye" else "eteinte"),
+                "etape": "allumee" if is_on else ("reveil" if result["etat"] == "reveil_envoye" else "eteinte"),
                 "dans_s": 0,
             }
-        if arret is not None:
-            return {"etape": "extinction", "dans_s": max(0, round(30 - (maintenant - arret)))}
-        if majd is not None:
+        if shutdown_at is not None:
+            return {"etape": "extinction", "dans_s": max(0, round(30 - (now - shutdown_at)))}
+        if update_at is not None:
             return {"etape": "maj", "dans_s": 0}
-        if r["etat"] == "joignable":
+        if result["etat"] == "joignable":
             return {"etape": "lutin", "dans_s": 0}
-        s = SYNC.get(m["id"]) or {}
-        coince = (
-            maintenant - s.get("debut", maintenant) > SYNC_TIMEOUT_S
-        )  # une relecture qui n'aboutit pas ne garde pas la machine « en synchronisation » indéfiniment
-        return {"etape": "pret" if (s.get("modeles") and s.get("conv")) or coince else "synchro", "dans_s": 0}
+        sync = SYNC.get(m["id"]) or {}
+        # A reading that does not complete does not keep the machine "synchronizing" forever.
+        stuck = now - sync.get("debut", now) > SYNC_TIMEOUT_S
+        return {"etape": "pret" if (sync.get("modeles") and sync.get("conv")) or stuck else "synchro", "dans_s": 0}
 
 
-def _record(m, etat, maintenant, resultat, modele):
+def _record(m, state, now, result, model):
+    """Remember a probe result and log the state when it CHANGED."""
     with LOCK:
-        PROBES[m["id"]] = (maintenant(), resultat, modele)
-        if LAST_STATE.get(m["id"]) != etat:
-            LAST_STATE[m["id"]] = etat
-            log_event("{} : {}".format(m["nom"], etat))  # un trait à chaque CHANGEMENT d'état, jamais à chaque sonde
-            if etat in ("operationnel", "joignable"):
-                REMOTES["t"] = CONVERSATIONS["t"] = (
-                    0.0  # elle vient de répondre : ses modèles et ses conversations sont relus tout de suite
-                )
+        PROBES[m["id"]] = (now(), result, model)
+        if LAST_STATE.get(m["id"]) != state:
+            LAST_STATE[m["id"]] = state
+            # One line at each CHANGE of state, never at each probe.
+            log_event("{} : {}".format(m["nom"], state))
+            if state in ("operationnel", "joignable"):
+                # It has just answered: its models and conversations are read again at once.
+                REMOTES["t"] = CONVERSATIONS["t"] = 0.0
                 SYNC[m["id"]] = {"modeles": False, "conv": False, "debut": time.monotonic()}
             else:
-                forget_machine(m["id"])  # elle ne répond plus : ses modèles et ses conversations ne sont plus proposés
+                # It no longer answers: its models and conversations are no longer offered.
+                forget_machine(m["id"])
 
 
-FRESHNESS_S = 40  # une machine n'est proposée (modèles, conversations) que si elle a répondu depuis moins que ça
+# A machine is offered (models, conversations) only if it answered more recently than this.
+FRESHNESS_S = 40
 WATCH = {"en_cours": False}
 
 
 def _recent(ident):
-    """Vrai si la machine a répondu à une sonde récente : sans cela, une machine éteinte resterait « opérationnelle » dans les listes tant que personne ne la sonde."""
-    g = PROBES.get(ident)
-    return bool(g) and time.monotonic() - g[0] < FRESHNESS_S
+    """True if the machine answered a recent probe: otherwise an off machine would stay "operational" in the lists."""
+    entry = PROBES.get(ident)
+    return bool(entry) and time.monotonic() - entry[0] < FRESHNESS_S
 
 
 def watch(attente=False):
-    """Garde l'état des machines à jour sans que la page Machines soit ouverte : une sonde en arrière-plan quand la dernière date de plus de la moitié de la fraîcheur.
-    Une machine qui ne répond plus disparaît des listes en quelques secondes ; quand elle répond de nouveau, ses modèles et conversations reviennent (voir _noter)."""
+    """Keep the state of the machines up to date without the Machines page being open.
+
+    A probe runs in the background when the last one is older than half the freshness. A machine that stops answering
+    disappears from the lists within seconds; when it answers again, its models and conversations come back (see
+    `_record`).
+    """
     machines = read()
     with LOCK:
-        a_faire = [
+        due = [
             m for m in machines if not PROBES.get(m["id"]) or time.monotonic() - PROBES[m["id"]][0] > FRESHNESS_S / 2
         ]
-        if not a_faire or WATCH["en_cours"]:
+        if not due or WATCH["en_cours"]:
             return
         WATCH["en_cours"] = True
 
-    def travail():
+    def work():
         try:
-            for m in a_faire:
+            for m in due:
                 try:
                     probe(m, "")
                 except Exception:  # noqa: BLE001
@@ -210,13 +231,13 @@ def watch(attente=False):
                 WATCH["en_cours"] = False
 
     if attente:
-        travail()
+        work()
     else:
-        threading.Thread(target=travail, daemon=True, name="machines-veille").start()
+        threading.Thread(target=work, daemon=True, name="machines-veille").start()
 
 
 def clear_lists():
-    """Mode multi-machines désactivé : plus aucune liste distante gardée en mémoire (elles se reconstruisent à la réactivation)."""
+    """Multi-machine mode is off: no remote list is kept in memory (they are rebuilt on reactivation)."""
     with LOCK:
         REMOTES.update(t=0.0, v=[])
         CONVERSATIONS.update(t=0.0, v=[])
@@ -224,22 +245,23 @@ def clear_lists():
 
 
 def forget_machine(ident):
-    """Plus rien de cette machine dans les listes (modèles à choisir, conversations en jaune) : on ne peut plus lui parler."""
+    """Remove everything of this machine from the lists (models to choose, conversations): it can no longer be talked to."""
     with LOCK:
-        REMOTES["v"] = [d for d in REMOTES["v"] if d["id"] != ident]
-        CONVERSATIONS["v"] = [c for c in CONVERSATIONS["v"] if c["machine"] != ident]
+        REMOTES["v"] = [entry for entry in REMOTES["v"] if entry["id"] != ident]
+        CONVERSATIONS["v"] = [conversation for conversation in CONVERSATIONS["v"] if conversation["machine"] != ident]
         SYNC.pop(ident, None)
 
 
-def _sync_done(cle, ids):
+def _sync_done(key, ids):
+    """Mark `key` ("modeles" or "conv") as read again for these machines."""
     with LOCK:
-        for i in ids:
-            if i in SYNC:
-                SYNC[i][cle] = True
+        for machine_id in ids:
+            if machine_id in SYNC:
+                SYNC[machine_id][key] = True
 
 
 def report_failure(m, modele=""):
-    """Une demande vers cette machine a échoué : elle passe injoignable tout de suite (la suivante répond en local sans réessayer)."""
+    """A request to this machine failed: it becomes unreachable at once (the next one is answered locally, no retry)."""
     _record(
         m,
         "injoignable",
@@ -250,52 +272,59 @@ def report_failure(m, modele=""):
 
 
 def states(modele="", ouvrir=None, choisie=""):
-    """Pour la page Machines : chaque machine avec son état. Le modèle choisi ici n'est cherché que sur la machine CHOISIE pour répondre : les autres ont leurs propres modèles, ce n'est pas un défaut."""
+    """For the Machines page: each machine with its state.
+
+    The model chosen here is looked for only on the machine CHOSEN to answer: the others have their own models, which
+    is not a defect.
+    """
     return [dict(view(m), **probe(m, modele if m["id"] == choisie else "", ouvrir)) for m in read()]
 
 
-BACKGROUND_PROBES = (
-    set()
-)  # id des machines dont une sonde tourne en arrière-plan (etats_sans_attente) : une seule à la fois par machine
+# Ids of the machines with a probe running in the background (`states_without_waiting`): one at a time per machine.
+BACKGROUND_PROBES = set()
 
 
 def states_without_waiting(modele="", choisie="", maintenant=time.monotonic):
-    """Comme states(), sans jamais attendre le réseau (API v1, ADR 0016) : chaque machine avec son dernier état connu, et une sonde lancée en arrière-plan
-    quand cet état a vieilli. Une machine jamais sondée depuis le démarrage est « inconnu » jusqu'à la réponse de sa sonde."""
-    sortie = []
+    """Like `states()`, but never waiting for the network (API v1, ADR 0016).
+
+    Each machine comes with its last known state, and a probe is started in the background when that state is old. A
+    machine never probed since startup is "inconnu" until its probe answers.
+    """
+    rows = []
     for m in read():
-        voulu = modele if m["id"] == choisie else ""
+        wanted = modele if m["id"] == choisie else ""
         with LOCK:
-            gardee = PROBES.get(m["id"])
-            fraiche = (
-                bool(gardee)
-                and gardee[2] == voulu
-                and maintenant() - gardee[0]
-                < (PROBE_TTL_S if gardee[1].get("etat") == "operationnel" else WAITING_PROBE_TTL_S)
+            cached = PROBES.get(m["id"])
+            fresh = (
+                bool(cached)
+                and cached[2] == wanted
+                and maintenant() - cached[0]
+                < (PROBE_TTL_S if cached[1].get("etat") == "operationnel" else WAITING_PROBE_TTL_S)
             )
-            lancer = not fraiche and m["id"] not in BACKGROUND_PROBES
-            if lancer:
+            start = not fresh and m["id"] not in BACKGROUND_PROBES
+            if start:
                 BACKGROUND_PROBES.add(m["id"])
-        if lancer:
-            threading.Thread(target=_probe_in_background, args=(m, voulu), daemon=True, name="machines-sonde").start()
-        etat = (
-            gardee[1]
-            if gardee
+        if start:
+            threading.Thread(target=_probe_in_background, args=(m, wanted), daemon=True, name="machines-sonde").start()
+        state = (
+            cached[1]
+            if cached
             else {
                 "etat": "inconnu",
                 "detail": _t("Pas encore de nouvelles de cette machine : sa réponse arrive."),
                 "modeles": [],
             }
         )
-        sortie.append(dict(view(m), **etat))
-    return sortie
+        rows.append(dict(view(m), **state))
+    return rows
 
 
 def _probe_in_background(m, modele):
+    """Probe a machine from a background thread; a failed probe keeps the last known state."""
     try:
         probe(m, modele)
-    except Exception as erreur:  # noqa: BLE001  (une sonde ratée laisse le dernier état connu ; la suivante réessaiera)
-        log_event("sonde de {} impossible : {!r}".format(m.get("nom", "?"), erreur))
+    except Exception as error:  # noqa: BLE001  (a failed probe leaves the last known state; the next one will retry)
+        log_event("sonde de {} impossible : {!r}".format(m.get("nom", "?"), error))
     finally:
         with LOCK:
             BACKGROUND_PROBES.discard(m["id"])

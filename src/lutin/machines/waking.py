@@ -1,5 +1,8 @@
-"""Waking a machine (Wake-on-LAN) and following it until Lutin answers there: the wakes in progress survive a restart
-of this Lutin, a refused connection proves the machine is on, and a wake that does not succeed says why."""
+"""Waking a machine (Wake-on-LAN) and following it until Lutin answers there.
+
+The wakes in progress survive a restart of this Lutin, a refused connection proves the machine is on, and a wake that
+does not succeed says why.
+"""
 
 import time
 import urllib.parse
@@ -27,128 +30,147 @@ from .state import (
 )
 
 
-HOST_ON = None  # remplaçable (tests) ; par défaut alimentation.hote_allume
+# Replaceable (tests); by default `power.host_is_up`.
+HOST_ON = None
 
 
 def _save_wakes():
-    """Les réveils en cours (heure réelle) sont notés sur disque : si CE Lutin redémarre pendant que l'autre machine démarre, la séquence reprend là où elle en était au lieu de tout oublier."""
-    reste = {i: round(time.time() - (time.monotonic() - t)) for i, t in WAKING.items()}
+    """Write the wakes in progress (real time) to disk.
+
+    If THIS Lutin restarts while the other machine is starting, the sequence resumes where it was instead of forgetting
+    everything.
+    """
+    remaining = {i: round(time.time() - (time.monotonic() - t)) for i, t in WAKING.items()}
     try:
-        _write("reveils.json", reste)
+        _write("reveils.json", remaining)
     except OSError:
         pass
 
 
 def _resume_wakes():
-    """Une fois par processus : les réveils notés sur disque qui ne sont pas périmés redeviennent « en cours »."""
+    """Once per process: the wakes saved on disk that are not stale become "in progress" again."""
     if _WAKES_RESUMED["fait"]:
         return
     _WAKES_RESUMED["fait"] = True
-    notes = _read("reveils.json", {})
-    for ident, quand in notes.items() if isinstance(notes, dict) else []:
+    saved = _read("reveils.json", {})
+    for ident, when in saved.items() if isinstance(saved, dict) else []:
         try:
-            age = time.time() - float(quand or 0)
+            age = time.time() - float(when or 0)
         except (TypeError, ValueError):
             continue
         if -2 <= age < power.WAKE_WAIT_S and ident not in WAKING and RE_ID.match(str(ident)):
             WAKING[ident] = time.monotonic() - max(age, 0)
 
 
-def _on_during_wake(m, maintenant=time.monotonic):
-    """Pendant un réveil seulement : le système de la machine répond-il (même si Lutin n'y répond pas encore ni son pare-feu) ? Preuves indépendantes de Lutin : voir alimentation.hote_allume.
-    Windows jette les connexions que son pare-feu refuse au lieu de dire « refusé » : sans cela, une machine allumée restait « réveil envoyé » indéfiniment."""
+def _on_during_wake(m, now=time.monotonic):
+    """During a wake only: does the machine's system answer (even if Lutin or its firewall does not answer yet)?
+
+    The proofs are independent of Lutin: see `power.host_is_up`. Windows drops the connections its firewall refuses
+    instead of saying "refused": without this, a machine that is on stayed at "wake sent" forever.
+    """
     if m["id"] not in WAKING:
         return False
     with LOCK:
-        gardee = POWERED_ON.get(m["id"])
-        if gardee and maintenant() - gardee[0] < ON_CHECK_S:
-            return gardee[1]
-    hote = urllib.parse.urlparse(m["adresse"]).hostname or ""
+        kept = POWERED_ON.get(m["id"])
+        if kept and now() - kept[0] < ON_CHECK_S:
+            return kept[1]
+    host = urllib.parse.urlparse(m["adresse"]).hostname or ""
     try:
         port = urllib.parse.urlparse(m["adresse"]).port or 0
     except ValueError:
         port = 0
     try:
-        verdict = bool(hote) and bool((HOST_ON or power.host_is_up)(hote, m.get("mac", ""), port))
-    except Exception:  # noqa: BLE001  (un constat de plus : jamais une page cassée)
+        verdict = bool(host) and bool((HOST_ON or power.host_is_up)(host, m.get("mac", ""), port))
+    except Exception:  # noqa: BLE001  (one more finding: never a broken page)
         verdict = False
     with LOCK:
-        POWERED_ON[m["id"]] = (maintenant(), verdict)
+        POWERED_ON[m["id"]] = (now(), verdict)
         if verdict:
-            ON_SINCE.setdefault(m["id"], maintenant())
+            ON_SINCE.setdefault(m["id"], now())
     return verdict
 
 
-def _host_on(erreur):
-    """Une connexion REFUSÉE prouve que la machine est allumée (son système répond) alors que Lutin n'y tourne pas : une absence de réponse, elle, veut dire éteinte ou hors réseau."""
-    cause = getattr(erreur, "reason", erreur)
+def _host_on(error):
+    """Tell whether an error proves the machine is on.
+
+    A REFUSED connection proves it (its system answers while Lutin does not run there); no answer at all means off or
+    off the network.
+    """
+    cause = getattr(error, "reason", error)
     return isinstance(cause, ConnectionRefusedError) or getattr(cause, "errno", None) in (111, 10061)
 
 
-def _with_wake(m, r, maintenant=time.monotonic, allumee=False):
-    """Un réveil a été envoyé et la machine ne répond pas encore : état « réveil envoyé » avec ce qu'on sait (le système répond-il ?). Dès qu'elle répond, la marque du réveil est effacée.
-    Au bout de ATTENTE_REVEIL_S (cinq minutes) sans réponse de Lutin, le réveil est déclaré non abouti : l'état revient à « pas démarrée », avec la RAISON la plus probable (machine éteinte, ou allumée sans Lutin), jusqu'au prochain réveil."""
+def _with_wake(m, result, now=time.monotonic, is_on=False):
+    """A wake was sent and the machine does not answer yet: the "wake sent" state, with what is known.
+
+    As soon as it answers, the wake mark is cleared. After `power.WAKE_WAIT_S` (five minutes) without an answer from
+    Lutin, the wake is declared failed: the state goes back to "not started", with the most likely REASON (machine off,
+    or on without Lutin), until the next wake.
+    """
     with LOCK:
-        envoye = WAKING.get(m["id"])
-        if r["etat"] != "injoignable":
+        sent_at = WAKING.get(m["id"])
+        if result["etat"] != "injoignable":
             WAKE_FAILED.pop(m["id"], None)
-            if envoye is not None:
+            if sent_at is not None:
                 HAS_ANSWERED[m["id"]] = True
-                debut = ANSWERED.setdefault(m["id"], maintenant())
-                if maintenant() - debut < STABLE_ANSWER_S:
-                    return r  # Lutin répond, mais depuis trop peu pour dire que le réveil est fini : s'il disparaît de nouveau (il redémarre), la séquence continue
-                log_event("{} répond depuis {} s : réveil terminé".format(m["nom"], round(maintenant() - debut)))
-            for suivi in (WAKING, POWERED_ON, ON_SINCE, ANSWERED, HAS_ANSWERED):
-                suivi.pop(m["id"], None)
+                since = ANSWERED.setdefault(m["id"], now())
+                if now() - since < STABLE_ANSWER_S:
+                    # Lutin answers, but for too short a time to say the wake is over: if it disappears again (it is
+                    # restarting), the sequence goes on.
+                    return result
+                log_event("{} répond depuis {} s : réveil terminé".format(m["nom"], round(now() - since)))
+            for table in (WAKING, POWERED_ON, ON_SINCE, ANSWERED, HAS_ANSWERED):
+                table.pop(m["id"], None)
             _save_wakes()
-            return r
-        ANSWERED.pop(m["id"], None)  # elle ne répond plus : le compte de stabilité repart de zéro
-        if envoye is None:
+            return result
+        # It no longer answers: the stability count starts again from zero.
+        ANSWERED.pop(m["id"], None)
+        if sent_at is None:
             if m["id"] in WAKE_FAILED:
-                return dict(r, detail=WAKE_FAILED[m["id"]], reveil_echec=True)
-            return r
-        depuis = maintenant() - envoye
-        if depuis > power.WAKE_WAIT_S:
+                return dict(result, detail=WAKE_FAILED[m["id"]], reveil_echec=True)
+            return result
+        elapsed = now() - sent_at
+        if elapsed > power.WAKE_WAIT_S:
             WAKING.pop(m["id"], None)
             ON_SINCE.pop(m["id"], None)
             HAS_ANSWERED.pop(m["id"], None)
             _save_wakes()
-            WAKE_FAILED[m["id"]] = echec = _wake_failure(m, allumee)
+            WAKE_FAILED[m["id"]] = failure = _wake_failure(m, is_on)
             log_event(
                 "réveil de {} non abouti après {} s ({})".format(
-                    m["nom"], round(depuis), "allumée, Lutin ne répond pas" if allumee else "aucune réponse"
+                    m["nom"], round(elapsed), "allumée, Lutin ne répond pas" if is_on else "aucune réponse"
                 )
             )
-            return dict(r, detail=echec, reveil_echec=True)
-        vue_depuis = maintenant() - ON_SINCE.get(m["id"], maintenant()) if allumee else 0
-    if allumee and m["id"] in HAS_ANSWERED:
+            return dict(result, detail=failure, reveil_echec=True)
+        seen_for = now() - ON_SINCE.get(m["id"], now()) if is_on else 0
+    if is_on and m["id"] in HAS_ANSWERED:
         detail = _t(
             "La machine est allumée et Lutin y avait répondu, mais il ne répond plus : il redémarre (démarrage de session, réseau pas encore prêt). Je continue d'attendre."
         )
         suite = ""
-    elif allumee:
+    elif is_on:
         detail = _t(
             "La machine est allumée (elle répond au réseau) ; Lutin n'y répond pas encore — il démarre, ou ne démarre pas tout seul. Réveil envoyé il y a {} s ; je laisse jusqu'à {} min."
-        ).format(round(depuis), power.WAKE_WAIT_S // 60)
+        ).format(round(elapsed), power.WAKE_WAIT_S // 60)
         suite = (
             _t(
                 "Si Lutin ne démarre pas après la connexion de la session : sur cette machine, onglet Machines > « Démarrer Lutin à l'ouverture de ma session » (et auto-connexion Windows)."
             )
-            if vue_depuis > 90
+            if seen_for > 90
             else ""
         )
     else:
         detail = _t(
             "Réveil envoyé il y a {} s : une machine met de 30 secondes à quelques minutes à démarrer. Je laisse jusqu'à {} min."
-        ).format(round(depuis), power.WAKE_WAIT_S // 60)
-        suite = power.failure_reason(depuis)
+        ).format(round(elapsed), power.WAKE_WAIT_S // 60)
+        suite = power.failure_reason(elapsed)
     return {"etat": "reveil_envoye", "detail": detail + (" " + suite if suite else ""), "modeles": []}
 
 
-def _wake_failure(m, allumee):
-    """Pourquoi le réveil n'a pas abouti (le texte qui reste affiché, avec le bouton « Réveiller », jusqu'au prochain essai)."""
+def _wake_failure(m, is_on):
+    """Why the wake did not succeed (the text that stays displayed, with the "Wake" button, until the next attempt)."""
     minutes = power.WAKE_WAIT_S // 60
-    if allumee:
+    if is_on:
         return _t(
             "Réveil non abouti : la machine est bien allumée, mais Lutin n'y répond pas après {} minutes. Vérifie que Lutin y démarre avec la session (sur cette machine : onglet Machines > « Démarrer Lutin à l'ouverture de ma session »), que la session s'ouvre toute seule (auto-connexion Windows) et que le pare-feu laisse passer le port de Lutin."
         ).format(minutes)
@@ -158,7 +180,10 @@ def _wake_failure(m, allumee):
 
 
 def wake(ident, envoyer=power.send_wake):
-    """Envoie le paquet de réveil à cette machine (il faut son adresse MAC). L'état passe à « réveil envoyé » puis suit la machine : nœud joignable, moteur opérationnel."""
+    """Send the wake packet to this machine (its MAC address is needed).
+
+    The state becomes "wake sent", then follows the machine: node reachable, engine operational.
+    """
     m = find(ident)
     if m is None:
         raise UnknownMachine(_t("Machine inconnue."))
@@ -168,8 +193,8 @@ def wake(ident, envoyer=power.send_wake):
                 "Pour réveiller cette machine, renseigne son adresse MAC (la liste des cartes réseau : « ipconfig /all » sous Windows, « ip link » sous Linux)."
             )
         )
-    hote = urllib.parse.urlparse(m["adresse"]).hostname or ""
-    envoyes = envoyer(m["mac"], hote)
+    host = urllib.parse.urlparse(m["adresse"]).hostname or ""
+    sent = envoyer(m["mac"], host)
     with LOCK:
         WAKING[ident] = time.monotonic()
         for suivi in (PROBES, WAKE_FAILED, POWERED_ON, ON_SINCE, ANSWERED, HAS_ANSWERED):
@@ -179,7 +204,8 @@ def wake(ident, envoyer=power.send_wake):
     return {
         "ok": True,
         "mac": m["mac"],
-        "envois": len(envoyes or []),
+        "envois": len(sent or []),
         "cartes": power.local_addresses(),
-        "avertissements": [a for a in [power.limited_send()] + wake_warnings(m) if a][:4],
-    }  # le paquet est parti, mais on dit ce qui risque de l'empêcher de marcher
+        # The packet has gone out, but say what may prevent it from working.
+        "avertissements": [a for a in [power.limited_send(), *wake_warnings(m)] if a][:4],
+    }

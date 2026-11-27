@@ -1,5 +1,8 @@
-"""Routing a request to another machine: the models of the paired machines (to choose them like local ones) and the
-engine that sends a request to the chosen machine when it is operational, else lets the local engine answer, silently."""
+"""Routing a request to another machine.
+
+The models of the paired machines (to choose them like local ones), and the engine that sends a request to the chosen
+machine when it is operational, else lets the local engine answer, silently.
+"""
 
 import json
 import threading
@@ -15,65 +18,70 @@ from .state import LAST_STATE, LOCK, REMOTE_CAPABILITIES, REMOTES
 
 
 def _refresh_remotes():
-    liste = []
-    avant = {d["id"]: d for d in REMOTES["v"]}
+    """Probe every paired machine and rebuild the list of their models."""
+    entries = []
+    previous = {entry["id"]: entry for entry in REMOTES["v"]}
     for m in read():
-        r = probing.probe(m, "")
-        modeles = list(r.get("modeles") or []) or list(
-            (avant.get(m["id"]) or {}).get("modeles") or []
-        )  # une machine éteinte garde sa dernière liste (grisée dans le choix)
-        if modeles:
-            liste.append({"id": m["id"], "nom": m["nom"], "etat": r["etat"], "modeles": modeles})
+        result = probing.probe(m, "")
+        # A machine that is off keeps its last list (greyed out in the choice).
+        models = list(result.get("modeles") or []) or list((previous.get(m["id"]) or {}).get("modeles") or [])
+        if models:
+            entries.append({"id": m["id"], "nom": m["nom"], "etat": result["etat"], "modeles": models})
     with LOCK:
-        REMOTES.update(t=time.monotonic(), v=liste, en_cours=False)
+        REMOTES.update(t=time.monotonic(), v=entries, en_cours=False)
     _sync_done("modeles", [m["id"] for m in read()])
 
 
 def remote_models(attente=False):
-    """Les modèles des machines appairées qui répondent : [{id, nom, etat, modeles}]. Ce qui est gardé en mémoire est rendu tout de suite (la page ne doit jamais attendre une machine éteinte) ;
-    une mise à jour part en arrière-plan quand la dernière date de plus de 15 s. `attente=True` (tests) la fait sur place."""
+    """Return the models of the paired machines that answer: [{id, nom, etat, modeles}].
+
+    What is kept in memory is returned at once (the page must never wait for a machine that is off); an update starts in
+    the background when the last one is older than 15 s. `attente=True` (tests) does it in place.
+    """
     if not read():
         return []
     probing.watch(attente)
     with LOCK:
-        vieux = time.monotonic() - REMOTES["t"] > 15
-        lancer = vieux and not REMOTES["en_cours"]
-        if lancer:
+        stale = time.monotonic() - REMOTES["t"] > 15
+        start = stale and not REMOTES["en_cours"]
+        if start:
             REMOTES["en_cours"] = True
-    if lancer:
+    if start:
         if attente:
             _refresh_remotes()
         else:
 
-            def travail():
+            def work():
                 try:
                     _refresh_remotes()
                 except Exception:  # noqa: BLE001
                     with LOCK:
                         REMOTES["en_cours"] = False
 
-            threading.Thread(target=travail, daemon=True, name="machines-modeles").start()
-    ids = {
-        m["id"] for m in read() if LAST_STATE.get(m["id"]) == "operationnel" and _recent(m["id"])
-    }  # une machine qui ne répond pas n'est plus proposée
-    return [dict(d) for d in REMOTES["v"] if d["id"] in ids]
+            threading.Thread(target=work, daemon=True, name="machines-modeles").start()
+    # A machine that does not answer is no longer offered.
+    ids = {m["id"] for m in read() if LAST_STATE.get(m["id"]) == "operationnel" and _recent(m["id"])}
+    return [dict(entry) for entry in REMOTES["v"] if entry["id"] in ids]
 
 
 def remote_model(reglages, installes_locaux):
-    """La machine qui porte le modèle choisi quand celui-ci n'existe QUE là-bas (réglages `machine` + `modele`), sinon None."""
-    ident = str((reglages or {}).get("machine") or "")
-    modele = str((reglages or {}).get("modele") or "")
-    if not ident or not modele or modele in (installes_locaux or []):
+    """Return the machine that holds the chosen model when it exists ONLY there (settings `machine` + `modele`), else None."""
+    machine_id = str((reglages or {}).get("machine") or "")
+    model = str((reglages or {}).get("modele") or "")
+    if not machine_id or not model or model in (installes_locaux or []):
         return None
-    m = find(ident)
-    if m is None:
+    machine = find(machine_id)
+    if machine is None:
         return None
-    gardee = next((d for d in REMOTES["v"] if d["id"] == ident), None)
-    return m if gardee is None or modele in gardee["modeles"] else None
+    cached = next((entry for entry in REMOTES["v"] if entry["id"] == machine_id), None)
+    return machine if cached is None or model in cached["modeles"] else None
 
 
 class NodeStream:
-    """Les évènements d'une réponse en flux d'un nœud (une ligne JSON par évènement, au format d'Ollama). Fermer ferme la connexion : le nœud arrête de générer."""
+    """The events of a streamed answer from a node (one JSON line per event, in Ollama's format).
+
+    Closing it closes the connection: the node stops generating.
+    """
 
     def __init__(self, reponse):
         self.reponse = reponse
@@ -89,20 +97,22 @@ class NodeStream:
         return False
 
     def __iter__(self):
-        for brut in self.reponse:
-            ligne = (
-                brut.decode("utf-8", "replace").strip() if isinstance(brut, (bytes, bytearray)) else str(brut).strip()
-            )
-            if ligne:
+        for raw in self.reponse:
+            line = raw.decode("utf-8", "replace").strip() if isinstance(raw, (bytes, bytearray)) else str(raw).strip()
+            if line:
                 try:
-                    yield json.loads(ligne)
+                    yield json.loads(line)
                 except ValueError:
                     continue
 
 
 class Routing:
-    """Le moteur local, devant lequel se place une machine : la demande part vers la machine SI elle est opérationnelle pour ce modèle, sinon (ou si elle échoue avant la première réponse) le moteur local répond, en silence.
-    Tout le reste (modèles installés, mémoire, installation…) reste celui de ce Lutin."""
+    """The local engine, with a machine placed in front of it.
+
+    The request goes to the machine IF it is operational for this model; otherwise (or if it fails before the first
+    answer) the local engine answers, silently. Everything else (installed models, memory, installation...) stays that of
+    this Lutin.
+    """
 
     def __init__(self, local, machine, ouvrir=None):
         self.local, self.machine, self.ouvrir = local, machine, ouvrir
@@ -110,92 +120,109 @@ class Routing:
     def __getattr__(self, nom):
         return getattr(self.local, nom)
 
-    def _modele_local(self, modele):
+    def _is_local_model(self, model):
         try:
-            return modele in self.local.modeles().get("installes", [])
+            return model in self.local.modeles().get("installes", [])
         except Exception:  # noqa: BLE001
             return True
 
     def capacites(self, modele):
-        """Les capacités du modèle : celles du moteur local s'il l'a, sinon celles que la machine distante déclare (gardées 5 minutes)."""
-        if self._modele_local(modele):
+        """Return the capabilities of the model: the local engine's if it has it, else those the remote machine declares.
+
+        The remote ones are kept 5 minutes.
+        """
+        if self._is_local_model(modele):
             return self.local.capacites(modele)
-        cle = (self.machine["id"], modele)
-        gardee = REMOTE_CAPABILITIES.get(cle)
-        if gardee and time.monotonic() - gardee[0] < 300:
-            return gardee[1]
+        key = (self.machine["id"], modele)
+        cached = REMOTE_CAPABILITIES.get(key)
+        if cached and time.monotonic() - cached[0] < 300:
+            return cached[1]
         try:
-            rep = client._json(self.machine, "/api/noeud/capacites", {"modele": modele}, ouvrir=self.ouvrir)
-            caps = set(rep["capacites"]) if isinstance(rep.get("capacites"), list) else None
+            reply = client._json(self.machine, "/api/noeud/capacites", {"modele": modele}, ouvrir=self.ouvrir)
+            caps = set(reply["capacites"]) if isinstance(reply.get("capacites"), list) else None
         except (urllib.error.URLError, OSError, ValueError, KeyError):
             return None
-        REMOTE_CAPABILITIES[cle] = (time.monotonic(), caps)
+        REMOTE_CAPABILITIES[key] = (time.monotonic(), caps)
         return caps
 
-    def _repli(self, corps):
-        """Le moteur local répond à la place de la machine, en silence — sauf si le modèle n'existe que sur la machine : une erreur claire vaut mieux qu'un « modèle introuvable » du moteur local."""
-        modele = corps.get("model", "")
-        connu_la_bas = next((d for d in REMOTES["v"] if d["id"] == self.machine["id"] and modele in d["modeles"]), None)
-        if connu_la_bas is not None and not self._modele_local(modele):
+    def _fallback(self, body):
+        """Let the local engine answer in place of the machine, silently.
+
+        Except when the model exists only on the machine: a clear error beats a "model not found" from the local engine.
+        """
+        model = body.get("model", "")
+        known_there = next(
+            (entry for entry in REMOTES["v"] if entry["id"] == self.machine["id"] and model in entry["modeles"]), None
+        )
+        if known_there is not None and not self._is_local_model(model):
             raise ValueError(
                 _t(
                     "Le modèle « {} » n'existe que sur la machine « {} », qui ne répond pas pour l'instant (éteinte, hors réseau ou Lutin arrêté). Réveille-la dans l'onglet Machines, ou choisis un modèle de cette machine-ci."
-                ).format(modele, self.machine.get("nom", "?"))
+                ).format(model, self.machine.get("nom", "?"))
             )
 
-    def _occupee(self, corps):
-        """La machine est occupée (trop de demandes à la fois) : le moteur d'ici répond si le modèle y est, sinon on dit de réessayer — jamais « injoignable »."""
-        modele = corps.get("model", "")
-        if not self._modele_local(modele):
+    def _busy(self, body):
+        """The machine is busy (too many requests at once): the engine here answers if it has the model, else say to retry.
+
+        Never "unreachable".
+        """
+        model = body.get("model", "")
+        if not self._is_local_model(model):
             raise ValueError(
                 _t("La machine « {} » répond déjà à d'autres demandes : réessaie dans un instant.").format(
                     self.machine.get("nom", "?")
                 )
             )
 
-    def _ouvrir_noeud(self, corps, delai):
-        if probing.probe(self.machine, corps.get("model", ""), self.ouvrir)["etat"] != "operationnel":
-            self._repli(corps)
+    def _open_node(self, body, delai):
+        if probing.probe(self.machine, body.get("model", ""), self.ouvrir)["etat"] != "operationnel":
+            self._fallback(body)
             return None
         try:
-            # Le nœud répond tout de suite (état vérifié juste avant) mais peut attendre son moteur : son propre utilisateur, un modèle à charger. Le délai est donc celui de la demande, pas 30 s.
+            # The node answers at once (state checked just before) but may wait for its engine: its own user, a model to
+            # load. So the timeout is the request's, not 30 s.
             return client.request(
-                self.machine, "/api/noeud/chat", {"corps": allowed_body(corps)}, delai=delai, ouvrir=self.ouvrir
+                self.machine, "/api/noeud/chat", {"corps": allowed_body(body)}, delai=delai, ouvrir=self.ouvrir
             )
-        except urllib.error.HTTPError as e:
-            if e.code == 429:  # la machine répond déjà à d'autres demandes : elle n'est pas en panne
-                self._occupee(corps)
+        except urllib.error.HTTPError as error:
+            # The machine is already answering other requests: it is not down.
+            if error.code == 429:
+                self._busy(body)
                 return None
-            report_failure(self.machine, corps.get("model", ""))
-            self._repli(corps)
+            report_failure(self.machine, body.get("model", ""))
+            self._fallback(body)
             return None
         except (urllib.error.URLError, OSError, ValueError):
-            report_failure(self.machine, corps.get("model", ""))
-            self._repli(corps)
-            return None  # repli silencieux
+            report_failure(self.machine, body.get("model", ""))
+            self._fallback(body)
+            # Silent fallback.
+            return None
 
     def chat(self, corps, delai=60):
-        rep = self._ouvrir_noeud(dict(corps, stream=False), delai)
-        if rep is None:
+        reply = self._open_node(dict(corps, stream=False), delai)
+        if reply is None:
             return self.local.chat(corps, delai)
         try:
-            with rep:
-                return json.loads(rep.read(20_000_000).decode("utf-8", "replace") or "{}")
+            with reply:
+                return json.loads(reply.read(20_000_000).decode("utf-8", "replace") or "{}")
         except (urllib.error.URLError, OSError, ValueError):
             report_failure(self.machine, corps.get("model", ""))
             return self.local.chat(corps, delai)
 
     def chat_flux(self, corps, delai=900):
-        rep = self._ouvrir_noeud(dict(corps, stream=True), delai)
-        if rep is None:
+        reply = self._open_node(dict(corps, stream=True), delai)
+        if reply is None:
             return self.local.chat_flux(corps, delai)
-        return NodeStream(rep)
+        return NodeStream(reply)
 
 
 def route(local, reglages, ouvrir=None):
-    """Le moteur à utiliser pour cette demande : `local`, ou `local` derrière la machine choisie dans les réglages (`machine`). Une machine retirée du registre est ignorée."""
-    ident = str((reglages or {}).get("machine") or "")
-    if not ident:
+    """Return the engine to use for this request: `local`, or `local` behind the machine chosen in the settings.
+
+    A machine removed from the registry is ignored.
+    """
+    machine_id = str((reglages or {}).get("machine") or "")
+    if not machine_id:
         return local
-    m = find(ident)
-    return Routing(local, m, ouvrir) if m else local
+    machine = find(machine_id)
+    return Routing(local, machine, ouvrir) if machine else local

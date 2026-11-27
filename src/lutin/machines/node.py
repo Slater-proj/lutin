@@ -1,5 +1,8 @@
-"""The NODE side: this machine lends its engine to paired machines. Pairing codes, node tokens (kept hashed), the
-rights the owner grants or refuses, what the node tells about itself (state, load, capabilities) and what it shares."""
+"""The NODE side: this machine lends its engine to paired machines.
+
+Pairing codes, node tokens (kept hashed), the rights the owner grants or refuses, what the node tells about itself
+(state, load, capabilities) and what it shares.
+"""
 
 import hashlib
 import hmac
@@ -30,23 +33,27 @@ from .state import (
 
 
 def node():
-    """{id, actif, jetons:[{empreinte, nom, date}]} — l'identifiant est créé une fois et ne change plus."""
+    """Return {id, actif, jetons:[{empreinte, nom, date}]}: the identifier is created once and never changes."""
     with LOCK:
-        n = _read("noeud.json", {})
-        if not isinstance(n, dict) or not RE_ID.match(str(n.get("id", ""))):
-            n = {"id": uuid.uuid4().hex, "actif": False, "jetons": []}
-            _write("noeud.json", n)
-        n.setdefault("jetons", [])
-        n["actif"] = bool(n.get("actif"))
-        return n
+        data = _read("noeud.json", {})
+        if not isinstance(data, dict) or not RE_ID.match(str(data.get("id", ""))):
+            data = {"id": uuid.uuid4().hex, "actif": False, "jetons": []}
+            _write("noeud.json", data)
+        data.setdefault("jetons", [])
+        data["actif"] = bool(data.get("actif"))
+        return data
 
 
 def node_active():
+    """Tell whether this machine lends its engine."""
     return node()["actif"]
 
 
 def node_enable(actif, niveau_local=False):
-    """Prête (ou cesse de prêter) le moteur de cette machine. Refusé au niveau « cette machine seulement » : personne d'autre ne pourrait de toute façon l'atteindre."""
+    """Lend (or stop lending) the engine of this machine.
+
+    Refused at the "this machine only" level: nobody else could reach it anyway.
+    """
     if actif and niveau_local:
         raise ValueError(
             _t(
@@ -54,32 +61,31 @@ def node_enable(actif, niveau_local=False):
             )
         )
     with LOCK:
-        n = node()
-        n["actif"] = bool(actif)
-        _write("noeud.json", n)
+        data = node()
+        data["actif"] = bool(actif)
+        _write("noeud.json", data)
     log_event("nœud {}".format("activé" if actif else "désactivé"))
     if actif:
-        threading.Thread(
-            target=cached_cards, daemon=True, name="noeud-cartes-chaud"
-        ).start()  # la première fois est la plus lente : autant la faire avant l'appairage
+        # The first read is the slowest: do it before pairing.
+        threading.Thread(target=cached_cards, daemon=True, name="noeud-cartes-chaud").start()
     return node_view()
 
 
 def node_new_code():
-    """Un code à 8 chiffres, à usage unique, valable 5 minutes, à saisir sur l'autre Lutin. Au plus 3 codes en attente."""
+    """Return an 8-digit single-use code, valid 5 minutes, to type on the other Lutin. At most 3 codes wait."""
     with LOCK:
-        maintenant = time.time()
-        for c in [c for c, fin in CODES.items() if fin < maintenant]:
-            del CODES[c]
+        now = time.time()
+        for stale_code in [stale_code for stale_code, expiry in CODES.items() if expiry < now]:
+            del CODES[stale_code]
         if len(CODES) >= MAX_CODES:
             del CODES[min(CODES, key=CODES.get)]
         code = f"{secrets.randbelow(10**8):08d}"
-        CODES[code] = maintenant + CODE_TTL_S
+        CODES[code] = now + CODE_TTL_S
     return {"code": code[:4] + "-" + code[4:], "expire_dans": CODE_TTL_S}
 
 
-def _fingerprint(jeton):
-    return hashlib.sha256(jeton.encode("utf-8")).hexdigest()
+def _fingerprint(token):
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
 EMPTY_INFO = {
@@ -90,41 +96,45 @@ EMPTY_INFO = {
 
 
 def node_info(ip_locale="", attente=1.5):
-    """Ce que ce nœud transmet à la machine qui l'appaire, pour qu'elle n'ait rien à saisir : son adresse MAC, s'il peut être réveillé à distance, si Lutin démarre tout seul chez lui.
-    Le calcul lance des programmes (PowerShell sous Windows : plusieurs secondes à froid) : il se fait en arrière-plan et gardé 60 s. L'appairage et les sondes n'attendent jamais plus de `attente` secondes ;
-    sans réponse à temps, des informations vides sont rendues et l'autre machine les recevra à sa prochaine sonde (retenir_infos)."""
-    maintenant = time.monotonic()
-    gardee = NODE_INFO.get(ip_locale)
-    perimee = not gardee or maintenant - gardee[0] >= 60
-    evenement = None
-    if perimee:
-        with LOCK:
-            evenement = INFO_RUNNING.get(ip_locale)
-            if evenement is None:
-                evenement = INFO_RUNNING[ip_locale] = threading.Event()
+    """Return what this node tells the machine that pairs with it, so nothing has to be typed.
 
-                def travail(ev=evenement):
+    That is its MAC address, whether it can be woken remotely, and whether Lutin starts by itself there. The
+    computation runs programs (PowerShell on Windows: several seconds when cold), so it runs in the background and is
+    kept 60 s. Pairing and probes never wait more than `attente` seconds; without an answer in time, empty information
+    is returned and the other machine receives it at its next probe (`keep_info`).
+    """
+    now = time.monotonic()
+    cached = NODE_INFO.get(ip_locale)
+    stale = not cached or now - cached[0] >= 60
+    event = None
+    if stale:
+        with LOCK:
+            event = INFO_RUNNING.get(ip_locale)
+            if event is None:
+                event = INFO_RUNNING[ip_locale] = threading.Event()
+
+                def work(done=event):
                     try:
                         NODE_INFO[ip_locale] = (time.monotonic(), _compute_info(ip_locale))
-                    except Exception:  # noqa: BLE001  (un renseignement de plus : jamais un appairage qui échoue)
+                    except Exception:  # noqa: BLE001  (one more piece of information: never a pairing that fails)
                         pass
                     finally:
                         with LOCK:
                             INFO_RUNNING.pop(ip_locale, None)
-                        ev.set()
+                        done.set()
 
-                threading.Thread(target=travail, daemon=True, name="noeud-infos").start()
-        if not gardee:
-            evenement.wait(attente)
-            gardee = NODE_INFO.get(ip_locale)
-    return gardee[1] if gardee else EMPTY_INFO
+                threading.Thread(target=work, daemon=True, name="noeud-infos").start()
+        if not cached:
+            event.wait(attente)
+            cached = NODE_INFO.get(ip_locale)
+    return cached[1] if cached else EMPTY_INFO
 
 
 CARDS = {"t": -999.0, "v": None}
 
 
 def cached_cards():
-    """Les cartes réseau de cette machine (le plus lent à lire : PowerShell sous Windows), gardées 60 s."""
+    """Return the network cards of this machine (the slowest to read: PowerShell on Windows), kept 60 s."""
     if CARDS["v"] is None or time.monotonic() - CARDS["t"] > 60:
         CARDS.update(t=time.monotonic(), v=power.network_adapters())
     return CARDS["v"]
@@ -133,108 +143,114 @@ def cached_cards():
 def _compute_info(ip_locale):
     docker = os.environ.get("LUTIN_DOCKER") == "1"
     try:
-        reveil = power.wake_state(ip_locale, cartes=None if docker else cached_cards(), en_docker=docker)
-    except Exception:  # noqa: BLE001  (un renseignement de plus : jamais un appairage qui échoue)
-        reveil = {"mac": "", "carte": "", "pret": None, "avertissements": []}
+        wake_info = power.wake_state(ip_locale, cartes=None if docker else cached_cards(), en_docker=docker)
+    except Exception:  # noqa: BLE001  (one more piece of information: never a pairing that fails)
+        wake_info = {"mac": "", "carte": "", "pret": None, "avertissements": []}
     try:
-        demarrage = power.startup_state()
+        startup = power.startup_state()
     except Exception:  # noqa: BLE001
-        demarrage = {"installe": False, "possible": False}
-    infos = {
-        "mac": reveil.get("mac", ""),
-        "reveil": {k: reveil.get(k) for k in ("pret", "carte", "avertissements")},
+        startup = {"installe": False, "possible": False}
+    return {
+        "mac": wake_info.get("mac", ""),
+        "reveil": {k: wake_info.get(k) for k in ("pret", "carte", "avertissements")},
         "demarrage": {
-            "installe": bool(demarrage.get("installe")),
-            "possible": bool(demarrage.get("possible")),
+            "installe": bool(startup.get("installe")),
+            "possible": bool(startup.get("possible")),
             "docker": docker,
         },
     }
-    return infos
 
 
 def node_exchange(code, nom_demandeur, ip_locale=""):
-    """Échange un code valide contre un jeton de nœud. Lève ValueError sinon (même message pour un code faux ou périmé)."""
-    brut = re.sub(r"\D", "", str(code or ""))
-    nom = re.sub(r"[^\w .-]", "", str(nom_demandeur or "")).strip()[:40] or "machine"
+    """Exchange a valid code for a node token. Raise ValueError otherwise (same message for a wrong or expired code)."""
+    digits = re.sub(r"\D", "", str(code or ""))
+    name = re.sub(r"[^\w .-]", "", str(nom_demandeur or "")).strip()[:40] or "machine"
     with LOCK:
-        n = node()
-        fin = CODES.pop(brut, None) if len(brut) == 8 else None
-        if not n["actif"] or fin is None or fin < time.time():
+        data = node()
+        expiry = CODES.pop(digits, None) if len(digits) == 8 else None
+        if not data["actif"] or expiry is None or expiry < time.time():
             raise ValueError(_t("Code incorrect ou expiré, ou ce Lutin ne prête pas son moteur."))
-        jeton = secrets.token_urlsafe(32)
-        n["jetons"].append({"empreinte": _fingerprint(jeton), "nom": nom, "date": time.strftime("%Y-%m-%d %H:%M")})
-        _write("noeud.json", n)
-    log_event(f"machine autorisée : {nom}")
-    return dict(node_info(ip_locale), jeton=jeton, id=n["id"], nom=socket.gethostname()[:40])
+        token = secrets.token_urlsafe(32)
+        data["jetons"].append({"empreinte": _fingerprint(token), "nom": name, "date": time.strftime("%Y-%m-%d %H:%M")})
+        _write("noeud.json", data)
+    log_event(f"machine autorisée : {name}")
+    return dict(node_info(ip_locale), jeton=token, id=data["id"], nom=socket.gethostname()[:40])
 
 
 def node_token_valid(jeton):
-    """Le nom de la machine autorisée portant ce jeton, ou None. Un nœud éteint ne reconnaît personne."""
+    """Return the name of the authorized machine holding this token, or None. A node that is off recognizes nobody."""
     if not jeton or not node_active():
         return None
-    vu = _fingerprint(str(jeton))
-    for j in node()["jetons"]:
-        if hmac.compare_digest(j["empreinte"], vu):
-            return j["nom"]
+    seen = _fingerprint(str(jeton))
+    for entry in node()["jetons"]:
+        if hmac.compare_digest(entry["empreinte"], seen):
+            return entry["nom"]
     return None
 
 
 def node_revoke(nom):
+    """Revoke every token of the machine with this name and return the node view."""
     with LOCK:
-        n = node()
-        avant = len(n["jetons"])
-        n["jetons"] = [j for j in n["jetons"] if j["nom"] != nom]
-        _write("noeud.json", n)
-    if len(n["jetons"]) != avant:
+        data = node()
+        before = len(data["jetons"])
+        data["jetons"] = [entry for entry in data["jetons"] if entry["nom"] != nom]
+        _write("noeud.json", data)
+    if len(data["jetons"]) != before:
         log_event(f"machine révoquée : {nom}")
     return node_view()
 
 
 def machine_name(nom):
-    """Le nom d'une machine autorisée, nettoyé comme à l'appairage : lettres, chiffres, espaces, « . » et « - », 40 caractères au plus."""
+    """Return a machine name cleaned as at pairing: letters, digits, spaces, "." and "-", 40 characters at most."""
     return re.sub(r"[^\w .-]", "", str(nom or "")).strip()[:40]
 
 
 def node_rename(ancien, nouveau):
-    """Donne un nom clair à une machine autorisée (celui qu'elle a envoyé est souvent le nom technique de son ordinateur). Son jeton reste valable ;
-    ses demandes en attente la suivent. ValueError si le nom est vide, LookupError si aucune machine ne porte `ancien`, FileExistsError si une autre porte déjà le nouveau."""
-    propre = machine_name(nouveau)
-    if not propre:
+    """Give a clear name to an authorized machine (the one it sent is often the technical name of its computer).
+
+    Its token stays valid and its pending requests follow it. Raises ValueError if the name is empty, LookupError if no
+    machine is named `ancien`, FileExistsError if another one already has the new name.
+    """
+    clean_name = machine_name(nouveau)
+    if not clean_name:
         raise ValueError(_t("Donne un nom (lettres, chiffres, espaces)."))
     with LOCK:
-        n = node()
-        if not any(j["nom"] == ancien for j in n["jetons"]):
+        data = node()
+        if not any(entry["nom"] == ancien for entry in data["jetons"]):
             raise LookupError(ancien)
-        if propre != ancien and any(j["nom"] == propre for j in n["jetons"]):
-            raise FileExistsError(propre)
-        for j in n["jetons"]:
-            if j["nom"] == ancien:
-                j["nom"] = propre
-        for d in n.get("demandes", []):
-            if d.get("machine") == ancien:
-                d["machine"] = propre
-        _write("noeud.json", n)
-    log_event(f"machine renommée : {ancien} → {propre}")
+        if clean_name != ancien and any(entry["nom"] == clean_name for entry in data["jetons"]):
+            raise FileExistsError(clean_name)
+        for entry in data["jetons"]:
+            if entry["nom"] == ancien:
+                entry["nom"] = clean_name
+        for request in data.get("demandes", []):
+            if request.get("machine") == ancien:
+                request["machine"] = clean_name
+        _write("noeud.json", data)
+    log_event(f"machine renommée : {ancien} → {clean_name}")
     return node_view()
 
 
 def node_allow_shutdown(autoriser):
-    """Les machines appairées peuvent-elles éteindre celle-ci ? Décoché par défaut : c'est le propriétaire de CETTE machine qui le décide."""
+    """Allow (or not) paired machines to shut this one down. Off by default: the owner of THIS machine decides."""
     with LOCK:
-        n = node()
-        n["extinction"] = bool(autoriser)
-        _write("noeud.json", n)
+        data = node()
+        data["extinction"] = bool(autoriser)
+        _write("noeud.json", data)
     log_event("extinction par une machine appairée : {}".format("autorisée" if autoriser else "interdite"))
     return node_view()
 
 
 def node_allow_control(autoriser):
-    """Les machines appairées peuvent-elles mener des conversations SUR celle-ci (le tour entier s'exécute ici : modèles, outils, addons, fichiers) ? Décoché par défaut : le propriétaire de cette machine le décide.
-    Les règles de cette machine s'appliquent (dossiers autorisés, accords demandés) ; chaque tour est journalisé."""
+    """Allow (or not) paired machines to hold conversations ON this one.
+
+    The whole turn runs here: models, tools, add-ons, files. Off by default: the owner of this machine decides. The
+    rules of this machine apply (allowed folders, approvals asked) and every turn is logged.
+    """
     with LOCK:
-        n = node()
-        n["piloter"] = bool(autoriser)
-        _write("noeud.json", n)
+        data = node()
+        data["piloter"] = bool(autoriser)
+        _write("noeud.json", data)
     log_event(
         "conversations pilotées par une machine appairée : {}".format("autorisées" if autoriser else "interdites")
     )
@@ -242,96 +258,123 @@ def node_allow_control(autoriser):
 
 
 def node_allow_update(autoriser):
-    """Les machines appairées peuvent-elles mettre Lutin à jour sur CETTE machine ? Décoché par défaut : c'est le propriétaire de cette machine qui le décide."""
+    """Allow (or not) paired machines to update Lutin on THIS machine. Off by default: the owner decides."""
     with LOCK:
-        n = node()
-        n["maj"] = bool(autoriser)
-        _write("noeud.json", n)
+        data = node()
+        data["maj"] = bool(autoriser)
+        _write("noeud.json", data)
     log_event("mise à jour par une machine appairée : {}".format("autorisée" if autoriser else "interdite"))
     return node_view()
 
 
+# What a paired machine can ASK for (its owner accepts or refuses, never automatically).
 REQUESTABLE_RIGHTS = (
     "piloter",
     "maj",
     "extinction",
-)  # ce qu'une machine appairée peut DEMANDER (le propriétaire de celle-ci accepte ou refuse, jamais automatiquement)
+)
 
 
 MAX_REQUESTS = 20
 
 
 def node_request(machine, droit):
-    """Une machine appairée demande un droit (mener des conversations ici, mettre Lutin à jour, éteindre). Rien n'est accordé : la demande attend la réponse du propriétaire de CETTE machine."""
+    """A paired machine asks for a right (hold conversations here, update Lutin, shut down).
+
+    Nothing is granted: the request waits for the answer of the owner of THIS machine.
+    """
     if droit not in REQUESTABLE_RIGHTS:
         raise ValueError(_t("Droit inconnu."))
     with LOCK:
-        n = node()
-        if n.get(droit):
+        data = node()
+        if data.get(droit):
             return {"deja": True}
-        demandes = [d for d in n.get("demandes", []) if not (d.get("machine") == machine and d.get("droit") == droit)]
-        demandes.append({"machine": str(machine)[:40], "droit": droit, "date": time.strftime("%Y-%m-%d %H:%M")})
-        n["demandes"] = demandes[-MAX_REQUESTS:]
-        _write("noeud.json", n)
+        requests = [
+            request
+            for request in data.get("demandes", [])
+            if not (request.get("machine") == machine and request.get("droit") == droit)
+        ]
+        requests.append({"machine": str(machine)[:40], "droit": droit, "date": time.strftime("%Y-%m-%d %H:%M")})
+        data["demandes"] = requests[-MAX_REQUESTS:]
+        _write("noeud.json", data)
     log_event(f"{machine} demande l'autorisation « {droit} » (en attente de ta réponse)")
     return {"deja": False}
 
 
 def node_answer_request(machine, droit, accepter):
-    """Le propriétaire de CETTE machine accepte ou refuse une demande. Accepter active le droit (décochable à tout moment) ; refuser l'efface."""
+    """The owner of THIS machine accepts or refuses a request.
+
+    Accepting turns the right on (it can be turned off at any time); refusing deletes the request.
+    """
     if droit not in REQUESTABLE_RIGHTS:
         raise ValueError(_t("Droit inconnu."))
     with LOCK:
-        n = node()
-        restantes = [d for d in n.get("demandes", []) if not (d.get("machine") == machine and d.get("droit") == droit)]
-        if len(restantes) == len(n.get("demandes", [])):
+        data = node()
+        remaining = [
+            request
+            for request in data.get("demandes", [])
+            if not (request.get("machine") == machine and request.get("droit") == droit)
+        ]
+        if len(remaining) == len(data.get("demandes", [])):
             raise ValueError(_t("Cette demande n'existe plus."))
-        n["demandes"] = restantes
+        data["demandes"] = remaining
         if accepter:
-            n[droit] = True
-        _write("noeud.json", n)
+            data[droit] = True
+        _write("noeud.json", data)
     log_event("demande « {} » de {} : {}".format(droit, machine, "acceptée" if accepter else "refusée"))
     return node_view()
 
 
+# What a paired machine can READ if its owner ticked it (never write). Conversations are driven instead (see
+# `node_allow_control`).
 RIGHTS = (
     "skills",
     "memoire",
-)  # ce qu'une machine appairée peut LIRE si le propriétaire de celle-ci l'a coché (jamais écrire) ; les conversations, elles, se pilotent (voir noeud_autoriser_piloter)
+)
 
 
 def node_right(droit, actif):
-    """Le propriétaire de CE nœud autorise (ou non) les machines appairées à lire ses conversations, ses skills ou sa mémoire. Décoché par défaut ; journalisé."""
+    """The owner of THIS node allows (or not) paired machines to read its skills or memory. Off by default; logged."""
     if droit not in RIGHTS:
         raise ValueError(_t("Droit inconnu."))
     with LOCK:
-        n = node()
-        n.setdefault("droits", {})[droit] = bool(actif)
-        _write("noeud.json", n)
+        data = node()
+        data.setdefault("droits", {})[droit] = bool(actif)
+        _write("noeud.json", data)
     log_event("partage de {} avec les machines appairées : {}".format(droit, "autorisé" if actif else "interdit"))
     return node_view()
 
 
 def node_rights():
-    d = node().get("droits") or {}
-    return {k: bool(d.get(k)) for k in RIGHTS}
+    """Return {right: bool} for the readable rights."""
+    rights = node().get("droits") or {}
+    return {k: bool(rights.get(k)) for k in RIGHTS}
 
 
 def node_share(genre, corps):
-    """Ce que ce nœud donne à lire à une machine appairée. PermissionError si le propriétaire ne l'a pas autorisé. genre : conversations (la liste, pour les piloter), skills, skill, memoire."""
+    """Return what this node gives a paired machine to read.
+
+    Raises PermissionError if the owner did not allow it. `genre` is one of: conversations (the list, to drive them),
+    skills, skill, memoire.
+    """
     from .. import core as _m
 
-    droit = {"conversations": "piloter", "skills": "skills", "skill": "skills", "memoire": "memoire"}.get(genre)
-    if droit is None:
+    right = {"conversations": "piloter", "skills": "skills", "skill": "skills", "memoire": "memoire"}.get(genre)
+    if right is None:
         raise ValueError(_t("Demande inconnue."))
-    if not (node().get("piloter") if droit == "piloter" else node_rights()[droit]):
-        raise PermissionError(droit)
+    if not (node().get("piloter") if right == "piloter" else node_rights()[right]):
+        raise PermissionError(right)
     if genre == "conversations":
         return {
             "conversations": [
-                {"id": c["id"], "titre": c.get("titre", ""), "maj": c.get("maj", ""), "messages": c.get("messages", 0)}
-                for c in _m.conv_list()
-                if not c.get("origine")
+                {
+                    "id": conversation["id"],
+                    "titre": conversation.get("titre", ""),
+                    "maj": conversation.get("maj", ""),
+                    "messages": conversation.get("messages", 0),
+                }
+                for conversation in _m.conv_list()
+                if not conversation.get("origine")
             ][:300]
         }
     if genre == "skills":
@@ -343,22 +386,26 @@ def node_share(genre, corps):
 
 
 def node_view():
-    n = node()
+    """Return the node as shown to its owner (never a token)."""
+    data = node()
     return {
-        "actif": n["actif"],
-        "id": n["id"],
+        "actif": data["actif"],
+        "id": data["id"],
         "droits": node_rights(),
-        "extinction": bool(n.get("extinction")),
-        "maj": bool(n.get("maj")),
-        "piloter": bool(n.get("piloter")),
+        "extinction": bool(data.get("extinction")),
+        "maj": bool(data.get("maj")),
+        "piloter": bool(data.get("piloter")),
         "extinction_en_attente": power.pending_shutdown(),
-        "demandes": [dict(d) for d in n.get("demandes", [])],
-        "autorisees": [{"nom": j["nom"], "date": j["date"]} for j in n["jetons"]],
+        "demandes": [dict(request) for request in data.get("demandes", [])],
+        "autorisees": [{"nom": entry["nom"], "date": entry["date"]} for entry in data["jetons"]],
     }
 
 
 def node_load(locale_occupee, distantes):
-    """Ce que le nœud dit de sa charge : mémoire, et qui utilise son moteur en ce moment (son utilisateur, des machines appairées). Lecture seule, rien de plus."""
+    """Return what the node says about its load: memory, and who uses its engine now (its user, paired machines).
+
+    Read-only, nothing more.
+    """
     from .. import core as _m
 
     ram, vram = _m.system_memory(), _m.video_memory()
@@ -371,13 +418,17 @@ def node_load(locale_occupee, distantes):
 
 
 def node_state(moteur, modeles, ip_locale="", charge=None, demandeur=""):
-    """Ce que le nœud répond à `GET /api/noeud/etat` : de quoi savoir s'il est joignable et si son moteur peut faire tourner le modèle voulu, plus son adresse MAC, son aptitude au réveil et son démarrage automatique."""
+    """Return what the node answers to `GET /api/noeud/etat`.
+
+    Enough to know whether it is reachable and whether its engine can run the wanted model, plus its MAC address, its
+    ability to be woken and its automatic startup.
+    """
     from .. import core as _m
 
-    n = node()
+    data = node()
     return dict(
         node_info(ip_locale, attente=PROBE_INFO_WAIT_S),
-        id=n["id"],
+        id=data["id"],
         moteur=moteur.id,
         moteur_nom=moteur.nom,
         actif=bool(modeles.get("actif")),
@@ -385,19 +436,30 @@ def node_state(moteur, modeles, ip_locale="", charge=None, demandeur=""):
         charge=charge,
         droits=node_rights(),
         version=str(_m.VERSION),
-        agir={"extinction": bool(n.get("extinction")), "maj": bool(n.get("maj")), "piloter": bool(n.get("piloter"))},
-        demandes=sorted({d["droit"] for d in n.get("demandes", []) if demandeur and d.get("machine") == demandeur}),
-    )  # seulement les demandes DE celui qui interroge
+        agir={
+            "extinction": bool(data.get("extinction")),
+            "maj": bool(data.get("maj")),
+            "piloter": bool(data.get("piloter")),
+        },
+        # Only the requests FROM the machine that asks.
+        demandes=sorted(
+            {
+                request["droit"]
+                for request in data.get("demandes", [])
+                if demandeur and request.get("machine") == demandeur
+            }
+        ),
+    )
 
 
 def node_capabilities(moteur, modele):
-    """Les capacités (outils, vision, réflexion…) d'un modèle de CE nœud, ou None quand son moteur ne le dit pas."""
+    """Return the capabilities (tools, vision, thinking...) of a model of THIS node, or None when its engine does not say."""
     caps = moteur.capacites(str(modele or ""))
     return None if caps is None else sorted(caps)
 
 
 def allowed_body(corps):
-    """Le corps d'une demande de conversation, réduit à ce que le nœud accepte de transmettre à son moteur."""
+    """Return the body of a conversation request, reduced to what the node agrees to pass on to its engine."""
     if (
         not isinstance(corps, dict)
         or not isinstance(corps.get("model"), str)
