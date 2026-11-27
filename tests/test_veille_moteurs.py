@@ -7,6 +7,7 @@ import tempfile
 import unittest
 import urllib.error
 from pathlib import Path
+from typing import ClassVar
 
 import context  # noqa: F401
 
@@ -111,7 +112,7 @@ class Fiches(unittest.TestCase):
 
 
 class Veille(unittest.TestCase):
-    MOTEURS = [
+    MOTEURS: ClassVar = [
         {
             "id": "llamacpp",
             "nom": "llama.cpp",

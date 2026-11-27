@@ -8,6 +8,7 @@ import time
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
+from typing import ClassVar
 
 import context  # noqa: F401
 
@@ -286,7 +287,7 @@ class Addons(unittest.TestCase):
 
     def test_la_partie_vivante_d_un_addon_demarre_et_s_arrete_sans_faire_tomber_lutin(self):
         class Module:
-            appels = []
+            appels: ClassVar = []
 
             def start(self):
                 self.appels.append("start")

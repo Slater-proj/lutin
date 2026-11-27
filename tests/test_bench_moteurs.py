@@ -175,8 +175,8 @@ class Equivalence(unittest.TestCase):
 
 
 class Comparaison(Base):
-    def lancer(self, o, l, **kw):
-        self.installer(o, l)
+    def lancer(self, o, second, **kw):
+        self.installer(o, second)
         liberes = []
         r = bm.compare(
             "m",

@@ -74,7 +74,7 @@ class IconesWindows(unittest.TestCase):
         for chemin in (WEB / "lutin.ico", WINDOWS / "lutin.ico"):
             entrees = entrees_ico(chemin)
             self.assertEqual(
-                sorted((l, h) for l, h, _ in entrees), [(16, 16), (32, 32), (48, 48), (256, 256)], chemin.name
+                sorted((width, h) for width, h, _ in entrees), [(16, 16), (32, 32), (48, 48), (256, 256)], chemin.name
             )
             for largeur, hauteur, donnees in entrees:
                 self.assertEqual(

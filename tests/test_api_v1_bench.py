@@ -10,6 +10,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
+from typing import ClassVar
 
 import test_api_v1 as V  # its temporary folders, its server and its callers (imported as a module: its tests do not run here)
 
@@ -110,7 +111,7 @@ class Bench(unittest.TestCase):
 
 
 class Comparison(unittest.TestCase):
-    SEEN = {
+    SEEN: ClassVar = {
         "modele": "qwen3:8b",
         "a_refaire": False,
         "comparables": 2,

@@ -10,6 +10,7 @@ import threading
 import unittest
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from typing import ClassVar
 
 import context  # noqa: F401
 
@@ -108,12 +109,12 @@ class ParcoursVierge(unittest.TestCase):
 class DonneesAbimees(unittest.TestCase):
     """Un fichier de données coupé en deux (coupure de courant), vide, d'un autre type (ancienne version, édition à la main) ne doit jamais empêcher l'application de répondre."""
 
-    FICHIERS = {
+    FICHIERS: ClassVar = {
         "reglages.json": ("/api/v1/settings", "/api/v1/status"),
         "noeud.json": ("/api/v1/node", "/api/v1/machines", "/api/noeud/etat"),
         "machines.json": ("/api/v1/machines",),
     }  # fichier -> routes qui le lisent
-    CONTENUS = ["{", "[]", "null", '"texte"', '{"moteur": 3, "machine": [], "jetons": "x", "extinction": {}}']
+    CONTENUS: ClassVar = ["{", "[]", "null", '"texte"', '{"moteur": 3, "machine": [], "jetons": "x", "extinction": {}}']
 
     def tearDown(self):
         for f in self.FICHIERS:

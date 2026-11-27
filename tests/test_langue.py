@@ -227,7 +227,9 @@ class Completude(unittest.TestCase):
         sortie = []
         for f in sorted(SRC.rglob("*.py")):  # packages too (agent is a package)
             arbre = ast.parse(f.read_text(encoding="utf-8"))
-            for n in ast.walk(arbre):
+            sortie.extend(
+                (f.name, n.lineno, n.args[0].value)
+                for n in ast.walk(arbre)
                 if (
                     isinstance(n, ast.Call)
                     and isinstance(n.func, ast.Name)
@@ -235,8 +237,8 @@ class Completude(unittest.TestCase):
                     and n.args
                     and isinstance(n.args[0], ast.Constant)
                     and isinstance(n.args[0].value, str)
-                ):
-                    sortie.append((f.name, n.lineno, n.args[0].value))
+                )
+            )
         return sortie
 
     def test_chaque_texte_enveloppe_a_sa_traduction(self):

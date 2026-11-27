@@ -10,6 +10,7 @@ import unittest
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from unittest import mock
+from typing import ClassVar
 
 import context  # noqa: F401
 
@@ -368,7 +369,7 @@ class Etats(Base):
 
 
 class Routage(Base):
-    CORPS = {"model": "m1", "messages": [{"role": "user", "content": "salut"}], "options": {"num_ctx": 4096}}
+    CORPS: ClassVar = {"model": "m1", "messages": [{"role": "user", "content": "salut"}], "options": {"num_ctx": 4096}}
 
     def test_la_demande_part_chez_le_noeud_quand_il_est_operationnel(self):
         m = self.jumeler()
@@ -664,7 +665,7 @@ class Relais(Base):
                 {"X-Token": A.TOKEN},
             )
         self.assertEqual(statut, 200, corps)
-        evenements = [json.loads(l) for l in corps.splitlines() if l.strip()]
+        evenements = [json.loads(line) for line in corps.splitlines() if line.strip()]
         self.assertEqual([e["type"] for e in evenements], ["start", "text", "end"])
         statut, corps = self.http("POST", "/api/v1/machines/{}/images".format(m["id"]), None, {"X-Token": A.TOKEN})
         self.assertEqual(statut, 400, "l'erreur de l'hôte est rendue telle quelle, pas déguisée en panne")

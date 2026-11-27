@@ -257,7 +257,7 @@ class Conformite:
         with engines.InterruptibleStream(
             lambda: self.moteur.chat_flux(self.corps([{"role": "user", "content": "LONG"}])), stop
         ) as f:
-            for e in f:
+            for _e in f:
                 lus += 1
                 if stop.is_set():
                     break
@@ -273,12 +273,12 @@ class Conformite:
     def test_la_grille_est_complete_et_honnete(self):
         g = self.moteur.grille()
         self.assertEqual(set(g), set(engines.FUNCTIONS))
-        for f, (etat, note) in g.items():
+        for f, (etat, _note) in g.items():
             self.assertIn(etat, engines.STATES, f)
         vue = {x["fonction"]: x for x in self.moteur.vue()["grille"]}
         self.assertEqual(list(vue), list(engines.FUNCTIONS))
         self.verifier_liste()
-        for f, (etat, note) in g.items():
+        for f, (etat, _note) in g.items():
             if etat not in ("natif", "adapte"):
                 continue
             if f in VERIFIE_AILLEURS:

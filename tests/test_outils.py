@@ -3,6 +3,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import ClassVar
 
 import context  # noqa: F401
 
@@ -186,7 +187,7 @@ class ProchaineVersion(unittest.TestCase):
 class ReleaseChannel(unittest.TestCase):
     """What `main` publishes is decided by tools/release_channel.json (docs/adr/0004-release-cadence.md)."""
 
-    ALPHA = {"channel": "alpha", "target": "1.0.0"}
+    ALPHA: ClassVar = {"channel": "alpha", "target": "1.0.0"}
 
     def test_without_a_file_nothing_changes(self):
         with tempfile.TemporaryDirectory() as d:

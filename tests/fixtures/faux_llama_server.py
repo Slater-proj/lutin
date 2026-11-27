@@ -16,9 +16,9 @@ if os.environ.get("LUTIN_FAUX_SANS_FA") and "-ctk" in args:
 ROUTEUR = "--models-preset" in args
 if ROUTEUR:
     NOMS = [
-        l.strip()[1:-1]
-        for l in open(args[args.index("--models-preset") + 1], encoding="utf-8")
-        if l.strip().startswith("[") and l.strip() != "[*]"
+        line.strip()[1:-1]
+        for line in open(args[args.index("--models-preset") + 1], encoding="utf-8")
+        if line.strip().startswith("[") and line.strip() != "[*]"
     ]
     modele = "?"
 else:

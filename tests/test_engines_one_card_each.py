@@ -6,6 +6,7 @@ Nothing is installed or started: the engines' own questions (state, models, acti
 import json
 import unittest
 from unittest import mock
+from typing import ClassVar
 
 import test_api_v1 as V  # its temporary folders, its server and its callers (imported as a module: its tests do not run here)
 
@@ -62,7 +63,7 @@ class Files(unittest.TestCase):
 
 
 class OldSetting(Files):
-    OLD = {
+    OLD: ClassVar = {
         "openai": {
             "serveur": "exllamav3",
             "port_exllamav3": 5123,

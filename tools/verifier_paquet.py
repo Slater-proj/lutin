@@ -103,14 +103,13 @@ def problemes(dossier):
         return [f"il faut exactement une roue (.whl) dans {dossier} : {len(roues)} trouvée(s)"]
     with zipfile.ZipFile(roues[0]) as z:
         noms = z.namelist()
-        for attendu in DANS_LA_ROUE:
-            if attendu not in noms:
-                p.append(f"roue : « {attendu} » manque")
-        for n in noms:
-            if any(j in n for j in JAMAIS) and not n.startswith(
-                "lutin/web/app/assets/"
-            ):  # le dossier assets/ du dépôt est exclu ; celui de l'interface construite (ADR 0002) est livré
-                p.append(f"roue : « {n} » ne devrait pas y être")
+        p.extend(f"roue : « {attendu} » manque" for attendu in DANS_LA_ROUE if attendu not in noms)
+        # the repository's assets/ folder is excluded; the one of the built interface (ADR 0002) is shipped
+        p.extend(
+            f"roue : « {n} » ne devrait pas y être"
+            for n in noms
+            if any(j in n for j in JAMAIS) and not n.startswith("lutin/web/app/assets/")
+        )
         meta = next((n for n in noms if n.endswith(".dist-info/METADATA")), None)
         if meta and "Requires-Dist" in z.read(meta).decode("utf-8", "replace"):
             p.append("roue : une dépendance est déclarée (Lutin n'en a aucune)")

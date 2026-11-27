@@ -321,9 +321,9 @@ class Api(unittest.TestCase):
     def test_historique_des_mesures_par_l_api(self):
         chemin = A.bench_path()
         bench.path_history(chemin).unlink(missing_ok=True)
-        l = Laboratoire()
-        bench.save(chemin, l.mesure(40))
-        bench.save(chemin, l.mesure(20, date="2026-11-08T10:00:00"))
+        lab = Laboratoire()
+        bench.save(chemin, lab.mesure(40))
+        bench.save(chemin, lab.mesure(20, date="2026-11-08T10:00:00"))
         from lutin import api_v1
 
         statut, r = self.appel("GET", "/api/v1/bench")

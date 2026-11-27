@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
+from typing import ClassVar
 
 import context  # noqa: F401
 
@@ -365,7 +366,7 @@ class ProcessusMoteurs(unittest.TestCase):
 
 
 class SanteVideo(unittest.TestCase):
-    MESURES = {
+    MESURES: ClassVar = {
         "ram": {"total": 64 * 1024**3, "libre": 40 * 1024**3, "engagement_libre": 60 * 1024**3},
         "vram": {"nom": "RTX 4090", "total": 24 * 1024**3, "utilise": 7 * 1024**3, "libre": 17 * 1024**3},
         "comfy": {},

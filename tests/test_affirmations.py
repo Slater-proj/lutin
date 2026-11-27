@@ -29,7 +29,7 @@ def appel(nom):
 
 class Affirmations(unittest.TestCase):
     def test_affirmations_sans_outil_sont_reperees(self):
-        for phrase, mot in [
+        for phrase, _mot in [
             ("J'ai créé le fichier docker-compose.yml dans le dossier de travail.", "ecrire"),
             ("Le fichier docker-compose.yml a été créé.", "ecrire"),
             ("J'ai créé docker-compose.yml pour vous.", "ecrire"),

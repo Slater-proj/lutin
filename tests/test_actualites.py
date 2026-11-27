@@ -233,7 +233,7 @@ class RechercheGuidee(unittest.TestCase):
             "Cherche des infos sur Fiona Watt",
             {},
             lambda e: None,
-            chercher=lambda q, n, c, l: vus.append(q) or pertinent,
+            chercher=lambda q, n, c, _limit: vus.append(q) or pertinent,
             mode="recherche",
         )
         self.assertIn('"Fiona Watt"', vus[0])
@@ -247,7 +247,7 @@ class RechercheGuidee(unittest.TestCase):
             "Cherche l'histoire judiciaire de Fiona Warr",
             {},
             evenements.append,
-            chercher=lambda q, n, c, l: vus.append(q) or hors_sujet,
+            chercher=lambda q, n, c, _limit: vus.append(q) or hors_sujet,
             mode="recherche",
         )
         self.assertEqual(len(vus), 2, "une seconde chance avec le nom seul")

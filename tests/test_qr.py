@@ -40,7 +40,7 @@ def relire(m):
                 blocs[b].append(mots[i])
                 i += 1
     corrections = [[] for _ in tailles]
-    for k in range(ec):
+    for _k in range(ec):
         for b in range(len(tailles)):
             corrections[b].append(mots[i])
             i += 1
@@ -80,7 +80,7 @@ class CodeQr(unittest.TestCase):
 
     def test_forme_de_la_norme(self):
         m = qr.matrix("http://192.168.1.50:8777/#pin=123456")
-        self.assertEqual((len(m), {len(l) for l in m}), (29, {29}), "version 3")
+        self.assertEqual((len(m), {len(row) for row in m}), (29, {29}), "version 3")
         for r0, c0 in ((0, 0), (0, 22), (22, 0)):  # trois repères de position
             self.assertEqual([m[r0][c0 + i] for i in range(7)], [1] * 7)
             self.assertEqual([m[r0 + i][c0] for i in range(7)], [1] * 7)
@@ -93,7 +93,7 @@ class CodeQr(unittest.TestCase):
     def test_une_valeur_connue_ne_change_pas(self):
         m = qr.matrix("http://192.168.1.50:8777/#pin=123456")
         self.assertEqual(
-            hashlib.sha256("".join("".join(map(str, l)) for l in m).encode()).hexdigest(),
+            hashlib.sha256("".join("".join(map(str, row)) for row in m).encode()).hexdigest(),
             "af257280aa67efb57220c554096ee9225cdfb51cf23881d1a09a894bf22a5187",
         )
 

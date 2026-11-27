@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
+from typing import ClassVar
 
 import context  # noqa: F401
 
@@ -237,7 +238,7 @@ class CompteGithub(Base):
 
         class Reponse:
             status = 200
-            headers = {}
+            headers: ClassVar = {}
 
             def __enter__(self):
                 return self

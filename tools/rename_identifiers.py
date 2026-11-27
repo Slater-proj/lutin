@@ -132,7 +132,7 @@ def collisions(tree, old_names):
 def chain_names(module, files):
     """Every name the module is imported under in some file, and its own name: `cli.backup.export` is a use when `backup` is one of them."""
     names = {module}
-    for path, text, tree in files:
+    for _path, _text, tree in files:
         aliases, _ = uses_of(module, tree, False)
         names |= aliases
     return names
@@ -159,7 +159,8 @@ def plan(module, mapping, sweep=False):
         clash = collisions(own_tree, set(mapping))
         if clash:
             sys.exit(
-                "refused, the name is also a local or an argument: " + ", ".join(f"{n} (line {l})" for n, l in clash)
+                "refused, the name is also a local or an argument: "
+                + ", ".join(f"{n} (line {line})" for n, line in clash)
             )
         clash = collisions(
             own_tree, set(mapping.values())
@@ -167,14 +168,14 @@ def plan(module, mapping, sweep=False):
         if clash:
             sys.exit(
                 "refused, the NEW name is already a local or an argument of this module: "
-                + ", ".join(f"{n} (line {l})" for n, l in clash)
+                + ", ".join(f"{n} (line {line})" for n, line in clash)
             )
     changes, checks = {}, []
     files = [(path, *parse(path)) for path in python_files()]
     targets = [(module, dict(mapping))]
     chains = {module: chain_names(module, files)}
     # A module that imports the name BY NAME and does not rename it re-exports it (`core` does for many modules): `core.old` is then a use of the name too.
-    for path, text, tree in files:
+    for path, _text, tree in files:
         if path != own_path and path.parent == PACKAGE:
             _, imported = uses_of(module, tree, False)
             taken = {orig: mapping[orig] for local, orig in imported.items() if orig in mapping and local == orig}

@@ -6,6 +6,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
+from typing import ClassVar
 
 import context  # noqa: F401
 
@@ -123,7 +124,7 @@ class AdresseMac(unittest.TestCase):
 
 
 class ReveilVerifie(unittest.TestCase):
-    CARTE = {"nom": "Ethernet", "mac": "00:1A:2B:3C:4D:5E", "ip": "192.168.1.20", "filaire": True}
+    CARTE: ClassVar = {"nom": "Ethernet", "mac": "00:1A:2B:3C:4D:5E", "ip": "192.168.1.20", "filaire": True}
 
     def etat(self, **kw):
         return power.wake_state(
@@ -435,7 +436,7 @@ class InfosEnArrierePlan(unittest.TestCase):
 
 
 class AnnonceSansAction(unittest.TestCase):
-    OUTILS = {"voix_liste", "voix_parler"}
+    OUTILS: ClassVar = {"voix_liste", "voix_parler"}
 
     def test_une_simple_annonce_est_relancee(self):
         for texte in (

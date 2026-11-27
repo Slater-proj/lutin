@@ -8,6 +8,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest import mock
+from typing import ClassVar
 
 import context  # noqa: F401
 
@@ -71,7 +72,11 @@ class Base(unittest.TestCase):
         return VRAI_POPEN([sys.executable, FAUX, *commande[1:]], **kw)
 
     def lancements(self):
-        return [json.loads(l) for l in self.args.read_text(encoding="utf-8").splitlines()] if self.args.exists() else []
+        return (
+            [json.loads(line) for line in self.args.read_text(encoding="utf-8").splitlines()]
+            if self.args.exists()
+            else []
+        )
 
     def fin(self):
         self.m.arreter()
@@ -376,7 +381,7 @@ class ClesEtReglages(Base):
 
 
 class VersionEpinglee(Base):
-    RELEASES = [
+    RELEASES: ClassVar = [
         {
             "tag_name": "b200",
             "assets": [{"name": "llama-b200-bin-win-cpu-x64.zip", "browser_download_url": "https://x/b200.zip"}],

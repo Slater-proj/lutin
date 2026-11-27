@@ -172,8 +172,8 @@ class ImporterSkillsEtMemoire(Base):
                 },
             ),
         ):
-            l = machines.remote_conversations(attente=True)
-        self.assertEqual([(c["id"], c["machine_nom"]) for c in l], [("e" * 8, "Gaming PC")])
+            conversations = machines.remote_conversations(attente=True)
+        self.assertEqual([(c["id"], c["machine_nom"]) for c in conversations], [("e" * 8, "Gaming PC")])
         machines.CONVERSATIONS.update(t=0.0, v=[])
         with (
             self.faux_partage(reponses),
