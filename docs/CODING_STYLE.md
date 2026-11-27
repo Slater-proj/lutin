@@ -1,3 +1,5 @@
+**English** · [Français](CODING_STYLE.fr.md)
+
 # Coding style
 
 How code is written in Lutin. It applies to every change; a change to an old file brings the lines it touches up to it. The rules are checked
