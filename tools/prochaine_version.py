@@ -82,7 +82,7 @@ def lire_canal(chemin=FICHIER_CANAL):
     try:
         d = json.loads(chemin.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
-        raise ValueError(f"{chemin} illisible : {e}")
+        raise ValueError(f"{chemin} illisible : {e}") from e
     canal, cible = (d.get("channel"), d.get("target") or "") if isinstance(d, dict) else (None, "")
     if (
         canal not in ("stable", *tuple(PHASES))

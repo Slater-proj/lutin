@@ -250,7 +250,7 @@ def drafting(brief):
         )
         texte = (rep.get("message", {}).get("content") or "").strip().strip('"«» ')
     except Exception as erreur:  # noqa: BLE001
-        raise addons.AddonError(_t("Le modèle n'a pas pu rédiger : {}").format(erreur))
+        raise addons.AddonError(_t("Le modèle n'a pas pu rédiger : {}").format(erreur)) from erreur
     if not texte:
         raise addons.AddonError(_t("Le modèle n'a rien écrit."))
     return truncate(texte)
@@ -343,7 +343,7 @@ def action(nom, donnees):
         try:
             quand = float(donnees.get("quand"))
         except (TypeError, ValueError):
-            raise addons.AddonError(_t("Choisis une date et une heure."))
+            raise addons.AddonError(_t("Choisis une date et une heure.")) from None
         texte = truncate(donnees.get("texte") or cible["texte"])
         if not texte:
             raise addons.AddonError(_t("Le message est vide."))

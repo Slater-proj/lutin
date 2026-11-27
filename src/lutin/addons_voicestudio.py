@@ -94,10 +94,10 @@ def _request(methode, chemin, json_corps=None, champs=None, fichier=None, delai=
                 _t(
                     "VoiceStudio demande une clé API : renseigne-la dans les réglages de l'addon (la valeur de OMNIVOICE_API_KEY)."
                 )
-            )
+            ) from e
         raise _m.ToolError(
             addons.mask(_t("VoiceStudio a refusé (HTTP {}) : {}").format(e.code, _summary_error(corps)), valeurs)
-        )
+        ) from e
     except (urllib.error.URLError, OSError, ValueError) as e:
         raise _m.ToolError(
             addons.mask(
@@ -106,7 +106,7 @@ def _request(methode, chemin, json_corps=None, champs=None, fichier=None, delai=
                 ),
                 valeurs,
             )
-        )
+        ) from e
     if len(brut) > max_octets:
         raise _m.ToolError(_t("La réponse de VoiceStudio est trop grosse."))
     return code, type_, brut
@@ -131,7 +131,7 @@ def _json(brut):
     try:
         return json.loads(brut.decode("utf-8", "replace"))
     except ValueError:
-        raise _m.ToolError(_t("VoiceStudio n'a pas répondu comme prévu (le service a-t-il changé ?)."))
+        raise _m.ToolError(_t("VoiceStudio n'a pas répondu comme prévu (le service a-t-il changé ?).")) from None
 
 
 # ------------------------------------------------------------------------------- voix

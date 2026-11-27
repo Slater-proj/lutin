@@ -87,7 +87,7 @@ def manifest(ident):
     try:
         m = json.loads(f.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        raise AddonError(_t("Addon inconnu."))
+        raise AddonError(_t("Addon inconnu.")) from None
     m["id"] = ident
     m.setdefault("hotes", [])
     m.setdefault("reglages", [])
@@ -541,7 +541,7 @@ def activate(ident, actif):
                     etat = read_state()
                     etat.setdefault(ident, {})["actif"] = False
                     write_state(etat)
-                raise AddonError(_t("Démarrage impossible : {}").format(e))
+                raise AddonError(_t("Démarrage impossible : {}").format(e)) from e
     return describe(ident)
 
 
@@ -717,4 +717,4 @@ def _ask_json(consigne):
         )
         return json.loads(rep.get("message", {}).get("content") or "{}")
     except (urllib.error.URLError, OSError, ValueError) as e:
-        raise AddonError(_t("Le modèle n'a pas pu proposer de correction : {}").format(e))
+        raise AddonError(_t("Le modèle n'a pas pu proposer de correction : {}").format(e)) from e

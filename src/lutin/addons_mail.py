@@ -364,7 +364,7 @@ def action(nom, donnees):
                 except Exception as erreur:  # noqa: BLE001
                     raise addons.AddonError(
                         _t("Envoi impossible : {}").format(addons.mask(str(erreur), settings_mail()))
-                    )
+                    ) from erreur
             e["brouillons"] = [x for x in e["brouillons"] if x["id"] != b["id"]]
             write(e)
             return state()
@@ -372,5 +372,5 @@ def action(nom, donnees):
             try:
                 return {"ok": True, "regles": len(message_rules.parse(addons.settings(IDENT).get("regles", "")))}
             except message_rules.RuleError as erreur:
-                raise addons.AddonError(str(erreur))
+                raise addons.AddonError(str(erreur)) from erreur
     raise addons.AddonError(_t("Action inconnue."))

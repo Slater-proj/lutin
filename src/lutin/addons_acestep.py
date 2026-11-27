@@ -69,10 +69,10 @@ def _request(methode, chemin, json_corps=None, delai=60, max_octets=2_000_000):
     except urllib.error.HTTPError as e:
         corps = e.read(3000).decode("utf-8", "replace")
         if e.code == 401:
-            raise _m.ToolError(_t("ACE-Step demande une clé API : renseigne-la dans les réglages de l'addon."))
+            raise _m.ToolError(_t("ACE-Step demande une clé API : renseigne-la dans les réglages de l'addon.")) from e
         raise _m.ToolError(
             addons.mask(_t("ACE-Step a refusé (HTTP {}) : {}").format(e.code, _summary_error(corps)), valeurs)
-        )
+        ) from e
     except (urllib.error.URLError, OSError, ValueError) as e:
         raise _m.ToolError(
             addons.mask(
@@ -81,7 +81,7 @@ def _request(methode, chemin, json_corps=None, delai=60, max_octets=2_000_000):
                 ).format(_port(), e),
                 valeurs,
             )
-        )
+        ) from e
     if len(brut) > max_octets:
         raise _m.ToolError(_t("La réponse d'ACE-Step est trop grosse."))
     return type_, brut
@@ -105,7 +105,7 @@ def _answer(brut):
     try:
         d = json.loads(brut.decode("utf-8", "replace"))
     except ValueError:
-        raise _m.ToolError(_t("ACE-Step n'a pas répondu comme prévu (le service a-t-il changé ?)."))
+        raise _m.ToolError(_t("ACE-Step n'a pas répondu comme prévu (le service a-t-il changé ?).")) from None
     if not isinstance(d, dict) or "data" not in d:
         raise _m.ToolError(_t("ACE-Step n'a pas répondu comme prévu (le service a-t-il changé ?)."))
     if d.get("error") or int(d.get("code") or 200) != 200:
