@@ -1,4 +1,5 @@
-"""L'addon X : signature OAuth 1.0a vérifiée, publication seulement sur ton clic, mentions (arriéré ignoré, brouillons, réponses seules plafonnées), plafond quotidien, secrets masqués."""
+"""The X add-on: OAuth 1.0a signature checked, publication only on your click, mentions (backlog ignored, drafts, auto-replies only
+capped), daily cap, secrets masked."""
 
 import base64
 import hashlib
@@ -16,7 +17,7 @@ from pathlib import Path
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-x-"))
-for cle, valeur in {
+for cle, value in {
     "LUTIN_RACINE": str(_TEMP / "projet"),
     "LUTIN_DONNEES": str(_TEMP / "donnees"),
     "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
@@ -24,7 +25,7 @@ for cle, valeur in {
     "LUTIN_SANS_GARDE": "1",
     "LUTIN_WEB_LOCAL": "1",
 }.items():
-    os.environ.setdefault(cle, valeur)
+    os.environ.setdefault(cle, value)
 (_TEMP / "projet").mkdir(exist_ok=True)
 
 from lutin import addons, auto_reply  # noqa: E402
@@ -39,115 +40,115 @@ CLES = {
 SERVICE = {"mentions": [], "publies": [], "refus": False, "signatures_ok": [], "plan_gratuit": False}
 
 
-class FauxX(BaseHTTPRequestHandler):
+class FakeX(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
-    def _rep(self, code, corps):
-        d = json.dumps(corps).encode("utf-8")
+    def _reply(self, code, body):
+        d = json.dumps(body).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(d)))
         self.end_headers()
         self.wfile.write(d)
 
-    def _signature_valide(self, methode):
-        """Le serveur recalcule la signature OAuth 1.0a comme le ferait X, avec les secrets qu'il connaît."""
-        entete = self.headers.get("Authorization", "")
-        champs = dict(p.strip().split("=", 1) for p in entete[len("OAuth ") :].split(","))
-        champs = {k: urllib.parse.unquote(v.strip('"')) for k, v in champs.items()}
-        recu = champs.pop("oauth_signature")
+    def _signature_valid(self, method):
+        """The server recomputes the OAuth 1.0a signature as X would, with the secrets it knows."""
+        header = self.headers.get("Authorization", "")
+        fields = dict(p.strip().split("=", 1) for p in header[len("OAuth ") :].split(","))
+        fields = {k: urllib.parse.unquote(v.strip('"')) for k, v in fields.items()}
+        received = fields.pop("oauth_signature")
         p = urllib.parse.urlsplit(self.path)
         url = "http://127.0.0.1:%d%s" % (self.server.server_address[1], p.path)
-        params = urllib.parse.parse_qsl(p.query, keep_blank_values=True) + list(champs.items())
-        attendu = x_signature(methode, url, params, CLES["secret_api"], CLES["secret_jeton"])
+        params = urllib.parse.parse_qsl(p.query, keep_blank_values=True) + list(fields.items())
+        expected = x_signature(method, url, params, CLES["secret_api"], CLES["secret_jeton"])
         return (
-            recu == attendu
-            and champs.get("oauth_consumer_key") == CLES["cle_api"]
-            and champs.get("oauth_token") == CLES["jeton"]
+            received == expected
+            and fields.get("oauth_consumer_key") == CLES["cle_api"]
+            and fields.get("oauth_token") == CLES["jeton"]
         )
 
     def do_GET(self):
-        SERVICE["signatures_ok"].append(self._signature_valide("GET"))
+        SERVICE["signatures_ok"].append(self._signature_valid("GET"))
         if SERVICE["refus"]:
-            return self._rep(401, {"title": "Unauthorized", "detail": "Invalid token " + CLES["jeton"]})
+            return self._reply(401, {"title": "Unauthorized", "detail": "Invalid token " + CLES["jeton"]})
         p = urllib.parse.urlsplit(self.path)
         if p.path == "/2/users/me":
-            return self._rep(200, {"data": {"id": "1", "username": "lutin_compte", "name": "Lutin"}})
+            return self._reply(200, {"data": {"id": "1", "username": "lutin_compte", "name": "Lutin"}})
         if p.path == "/2/users/1/mentions":
             if SERVICE["plan_gratuit"]:
-                return self._rep(403, {"title": "Client Forbidden", "detail": "Your plan does not allow reading"})
+                return self._reply(403, {"title": "Client Forbidden", "detail": "Your plan does not allow reading"})
             q = dict(urllib.parse.parse_qsl(p.query))
-            depuis = int(q.get("since_id", 0))
-            visibles = [m for m in SERVICE["mentions"] if int(m["id"]) > depuis]
+            since = int(q.get("since_id", 0))
+            visible = [m for m in SERVICE["mentions"] if int(m["id"]) > since]
             if "since_id" not in q:
-                visibles = SERVICE["mentions"][-int(q.get("max_results", 5)) :]
-            utilisateurs = [
+                visible = SERVICE["mentions"][-int(q.get("max_results", 5)) :]
+            users = [
                 {"id": "7", "username": "alice", "name": "Alice"},
                 {"id": "8", "username": "troll", "name": "Troll"},
                 {"id": "1", "username": "lutin_compte", "name": "Lutin"},
             ]
-            plus_recent = max((int(m["id"]) for m in SERVICE["mentions"]), default=0)
-            return self._rep(
+            newest = max((int(m["id"]) for m in SERVICE["mentions"]), default=0)
+            return self._reply(
                 200,
                 {
-                    "data": visibles,
-                    "includes": {"users": utilisateurs},
-                    "meta": {"newest_id": str(plus_recent), "result_count": len(visibles)},
+                    "data": visible,
+                    "includes": {"users": users},
+                    "meta": {"newest_id": str(newest), "result_count": len(visible)},
                 },
             )
-        return self._rep(404, {})
+        return self._reply(404, {})
 
     def do_POST(self):
-        corps = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode("utf-8") or "{}")
-        SERVICE["signatures_ok"].append(self._signature_valide("POST"))
+        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode("utf-8") or "{}")
+        SERVICE["signatures_ok"].append(self._signature_valid("POST"))
         if SERVICE["refus"]:
-            return self._rep(401, {"title": "Unauthorized"})
+            return self._reply(401, {"title": "Unauthorized"})
         if self.path.startswith("/2/tweets"):
-            SERVICE["publies"].append(corps)
-            return self._rep(201, {"data": {"id": str(1000 + len(SERVICE["publies"])), "text": corps.get("text")}})
-        return self._rep(404, {})
+            SERVICE["publies"].append(body)
+            return self._reply(201, {"data": {"id": str(1000 + len(SERVICE["publies"])), "text": body.get("text")}})
+        return self._reply(404, {})
 
 
-def x_signature(methode, url, params, cs, ts):
+def x_signature(method, url, params, cs, ts):
     enc = lambda s: urllib.parse.quote(str(s), safe="~")  # noqa: E731
-    paires = sorted((enc(k), enc(v)) for k, v in params)
-    base = "&".join([methode.upper(), enc(url), enc("&".join("%s=%s" % p for p in paires))])
+    pairs = sorted((enc(k), enc(v)) for k, v in params)
+    base = "&".join([method.upper(), enc(url), enc("&".join("%s=%s" % p for p in pairs))])
     return base64.b64encode(hmac.new((enc(cs) + "&" + enc(ts)).encode(), base.encode(), hashlib.sha1).digest()).decode()
 
 
-def mention(ident, auteur, texte):
-    return {"id": str(ident), "author_id": str(auteur), "text": texte, "conversation_id": str(ident)}
+def mention(ident, author, text):
+    return {"id": str(ident), "author_id": str(author), "text": text, "conversation_id": str(ident)}
 
 
-class SignatureOAuth(unittest.TestCase):
-    def test_vecteur_de_la_documentation(self):
-        """L'exemple publié par X pour « Creating a signature » : même signature au caractère près."""
-        # Les valeurs publiées dans la documentation de X (un exemple public, pas des identifiants) : coupées en deux pour que l'analyse de secrets ne les prenne pas pour de vrais.
-        cle_client, nonce = "xvz1evFS4wEEPT" + "GEFPHBog", "kYjzVBB8Y0ZFabxSWbWovY3u" + "YSQ2pTgmZeNu2VS4cg"
-        jeton = "370773112-GmHxMAgYyLbNEtIKZeRNFsMK" + "PR9EyMZeS9weJAEb"
-        secret_client, secret_jeton = (
+class OAuthSignature(unittest.TestCase):
+    def test_documentation_vector(self):
+        """The example X publishes for "Creating a signature": the same signature, character for character."""
+        # The values published in X's documentation (a public example, not credentials): cut in two so that secret scanning does not take them for real ones.
+        client_key, nonce = "xvz1evFS4wEEPT" + "GEFPHBog", "kYjzVBB8Y0ZFabxSWbWovY3u" + "YSQ2pTgmZeNu2VS4cg"
+        token = "370773112-GmHxMAgYyLbNEtIKZeRNFsMK" + "PR9EyMZeS9weJAEb"
+        client_secret, token_secret = (
             "kAcSOqF21Fu85e7zjz7ZN2U4ZRhfV3Wp" + "wPAoE3Z7kBw",
             "LswwdoUaIvS8ltyTt5jkRh4J50vUPVVH" + "tR2YPi5kE",
         )
         params = [
             ("status", "Hello Ladies + Gentlemen, a signed OAuth request!"),
             ("include_entities", "true"),
-            ("oauth_consumer_key", cle_client),
+            ("oauth_consumer_key", client_key),
             ("oauth_nonce", nonce),
             ("oauth_signature_method", "HMAC-SHA1"),
             ("oauth_timestamp", "1318622958"),
-            ("oauth_token", jeton),
+            ("oauth_token", token),
             ("oauth_version", "1.0"),
         ]
         self.assertEqual(
             addons.signature_oauth1(
-                "POST", "https://api.twitter.com/1.1/statuses/update.json", params, secret_client, secret_jeton
+                "POST", "https://api.twitter.com/1.1/statuses/update.json", params, client_secret, token_secret
             ),
             "hCtSmYh+iHYCEqBWrE7C7hYmtUk=",
         )
 
-    def test_entete(self):
+    def test_header(self):
         e = addons.oauth1_header(
             "GET",
             "https://api.x.com/2/users/1/mentions?since_id=5&max_results=20",
@@ -161,28 +162,28 @@ class SignatureOAuth(unittest.TestCase):
         self.assertNotIn("since_id", e, "les paramètres de la requête signent, mais ne sont pas répétés dans l'en-tête")
 
 
-class X(unittest.TestCase):
+class AddonTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.serveur = HTTPServer(("127.0.0.1", 0), FauxX)
-        port = cls.serveur.server_address[1]
-        threading.Thread(target=cls.serveur.serve_forever, daemon=True).start()
-        livres = _TEMP / "livres" / "x"
-        livres.mkdir(parents=True)
-        reel = Path(addons.__file__).parent / "addons_livres" / "x"
-        manifeste = json.loads((reel / "addon.json").read_text(encoding="utf-8"))
-        manifeste["hotes"] = ["127.0.0.1"]
-        (livres / "addon.json").write_text(json.dumps(manifeste), encoding="utf-8")
-        (livres / "flux.json").write_text(
-            (reel / "flux.json").read_text(encoding="utf-8").replace("https://api.x.com", "http://127.0.0.1:%d" % port),
+        cls.server = HTTPServer(("127.0.0.1", 0), FakeX)
+        port = cls.server.server_address[1]
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        bundled = _TEMP / "livres" / "x"
+        bundled.mkdir(parents=True)
+        real = Path(addons.__file__).parent / "addons_livres" / "x"
+        manifest = json.loads((real / "addon.json").read_text(encoding="utf-8"))
+        manifest["hotes"] = ["127.0.0.1"]
+        (bundled / "addon.json").write_text(json.dumps(manifest), encoding="utf-8")
+        (bundled / "flux.json").write_text(
+            (real / "flux.json").read_text(encoding="utf-8").replace("https://api.x.com", "http://127.0.0.1:%d" % port),
             encoding="utf-8",
         )
         addons.SHIPPED_FOLDER = _TEMP / "livres"
-        cls.vrai_reponse = staticmethod(auto_reply.reply)
+        cls.real_reply = staticmethod(auto_reply.reply)
 
     @classmethod
     def tearDownClass(cls):
-        cls.serveur.shutdown()
+        cls.server.shutdown()
 
     def setUp(self):
         SERVICE.update(mentions=[], publies=[], refus=False, signatures_ok=[], plan_gratuit=False)
@@ -198,20 +199,20 @@ class X(unittest.TestCase):
                 regles="ton:agressif -> ignorer\nde:@troll -> ignorer\ntexte:*prix* -> brouillon: Donne le lien des tarifs.\n* -> brouillon",
             ),
         )
-        self.demandes = []
-        auto_reply.reply = self.faux_modele
-        self.vrai_ton = auto_reply.judge_tone
+        self.requests = []
+        auto_reply.reply = self.fake_model
+        self.real_tone = auto_reply.judge_tone
         auto_reply.judge_tone = lambda t: "agressif" if "nul" in t else "neutre"
 
     def tearDown(self):
-        auto_reply.reply = self.vrai_reponse
-        auto_reply.judge_tone = self.vrai_ton
+        auto_reply.reply = self.real_reply
+        auto_reply.judge_tone = self.real_tone
 
-    def faux_modele(self, ident, canal, cle, titre, message, consigne="", arret=None, pause=2):
-        self.demandes.append({"canal": canal, "titre": titre, "message": message, "consigne": consigne})
+    def fake_model(self, ident, canal, cle, titre, message, consigne="", arret=None, pause=2):
+        self.requests.append({"canal": canal, "titre": titre, "message": message, "consigne": consigne})
         return "Merci pour ton message ! " + "x" * 400
 
-    def test_verification_signature_acceptee_par_le_service_et_secrets_masques(self):
+    def test_signature_check_accepted_by_the_service_and_secrets_masked(self):
         v = addons.check("x")
         self.assertTrue(v["ok"], v)
         self.assertIn("lutin_compte", v["etapes"][0]["message"])
@@ -227,14 +228,14 @@ class X(unittest.TestCase):
         with self.assertRaises(addons.AddonError):
             addons.save_settings("x", {"mentions": "peut-etre"})
 
-    def test_rien_n_est_publie_sans_clic_puis_publier_et_plafond(self):
+    def test_nothing_is_published_without_a_click_then_publish_and_cap(self):
         self.assertEqual(x.read()["publications"], [])
-        vrai = x.drafting
+        real = x.drafting
         x.drafting = lambda brief: "Un message à propos de : " + brief
         try:
             x.action("rediger", {"brief": "le lancement", "nombre": 2})
         finally:
-            x.drafting = vrai
+            x.drafting = real
         p = x.state()["publications"]
         self.assertEqual((len(p), p[0]["etat"]), (2, "brouillon"))
         self.assertEqual(SERVICE["publies"], [], "rédigé n'est pas publié")
@@ -243,7 +244,7 @@ class X(unittest.TestCase):
         self.assertEqual(SERVICE["publies"], [{"text": "Texte corrigé"}])
         self.assertTrue(all(SERVICE["signatures_ok"]))
         with self.assertRaises(addons.AddonError):
-            x.action("publier", {"publication": p[0]["id"]})  # déjà publiée : jamais deux fois
+            x.action("publier", {"publication": p[0]["id"]})  # already published: never twice
         with self.assertRaises(addons.AddonError):
             x.action("publier", {"publication": "zzzz"})
         with self.assertRaises(addons.AddonError):
@@ -257,7 +258,7 @@ class X(unittest.TestCase):
             x.publish("encore un")
         self.assertIn("Plafond", str(err.exception))
 
-    def test_programmer_publie_a_l_heure_et_une_seule_fois(self):
+    def test_schedule_publishes_at_the_time_and_only_once(self):
         e = x.read()
         e["publications"] = [
             {"id": "aaaa", "texte": "Pour plus tard", "etat": "brouillon"},
@@ -285,10 +286,10 @@ class X(unittest.TestCase):
             "un échec est signalé, pas retenté en boucle",
         )
 
-    def test_mentions_arriere_ignore_regles_brouillons_et_reponses_seules(self):
+    def test_mentions_backlog_ignored_rules_drafts_and_alone_replies(self):
         SERVICE["mentions"] = [mention(10, 7, "ancienne mention")]
         self.assertEqual(x.read_mentions(), 0)
-        self.assertEqual(self.demandes, [], "l'arriéré est ignoré")
+        self.assertEqual(self.requests, [], "l'arriéré est ignoré")
         SERVICE["mentions"] += [
             mention(11, 7, "Salut, tu fais quoi ?"),
             mention(12, 8, "Tu es nul"),
@@ -297,12 +298,12 @@ class X(unittest.TestCase):
         ]
         self.assertEqual(x.read_mentions(), 4)
         self.assertEqual(
-            [d["message"] for d in self.demandes],
+            [d["message"] for d in self.requests],
             ["Message de @alice : Salut, tu fais quoi ?", "Message de @alice : Quel est le prix ?"],
             "le troll est ignoré, ma propre mention aussi",
         )
-        self.assertIn("Donne le lien des tarifs.", self.demandes[1]["consigne"])
-        self.assertIn("280", self.demandes[0]["consigne"])
+        self.assertIn("Donne le lien des tarifs.", self.requests[1]["consigne"])
+        self.assertIn("280", self.requests[0]["consigne"])
         r = x.state()["reponses"]
         self.assertEqual((len(r), r[0]["de"], r[0]["a"]), (2, "@alice", "11"))
         self.assertLessEqual(len(r[0]["texte"]), 280, "coupé à 280 caractères")
@@ -319,7 +320,7 @@ class X(unittest.TestCase):
         self.assertEqual(len(SERVICE["publies"]), x.AUTO_PER_DAY, "au plus 10 réponses seules par jour")
         self.assertEqual(len(x.state()["reponses"]), 2, "le reste attend ta validation")
 
-    def test_lecture_desactivee_ou_refusee_par_la_formule_de_l_api(self):
+    def test_reading_disabled_or_refused_by_the_API_plan(self):
         addons.save_settings("x", {"mentions": "non"})
         SERVICE["mentions"] = [mention(1, 7, "x")]
         self.assertEqual(x.read_mentions(), 0)
@@ -332,7 +333,7 @@ class X(unittest.TestCase):
             "403", x.state()["erreur"], "la formule gratuite ne lit pas les mentions : l'erreur de X est montrée"
         )
 
-    def test_la_boucle_publie_ce_qui_est_programme_et_s_arrete(self):
+    def test_the_loop_publishes_what_is_scheduled_and_stops(self):
         import time
 
         addons.save_settings("x", {"mentions": "non"})
@@ -355,7 +356,7 @@ class X(unittest.TestCase):
         self.assertFalse(x.ALIVE["fil"].is_alive())
         self.assertEqual(x.read()["publications"][0]["etat"], "publie")
 
-    def test_tronquer(self):
+    def test_truncate(self):
         self.assertEqual(x.truncate("court"), "court")
         long = ("Une phrase. " * 40).strip()
         t = x.truncate(long)
