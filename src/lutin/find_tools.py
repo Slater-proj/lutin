@@ -1,7 +1,9 @@
-"""Deux petits outils de lecture que les assistants de référence ont tous : retrouver des fichiers par leur NOM (comme un « glob »), et calculer sans se tromper.
+"""Two small read-only tools that every reference assistant has: find files by NAME (like a glob), and calculate exactly.
 
-Un petit modèle se trompe sur l'arithmétique et ne sait pas lister « tous les test_*.py » avec `lister` (un seul dossier à la fois) : ici c'est exact et immédiat. Aucun accord n'est demandé (rien n'est modifié)
-et aucun code n'est exécuté : le calcul passe par un analyseur d'expressions qui n'accepte que des nombres, des opérateurs et quelques fonctions mathématiques."""
+A small model gets arithmetic wrong, and it cannot list "all the test_*.py" with `lister` (one folder at a time).
+Here the answer is exact and immediate. No approval is asked (nothing is changed) and no code is run: the calculation
+goes through an expression parser that accepts only numbers, operators and a few mathematical functions.
+"""
 
 import ast
 import fnmatch
@@ -15,55 +17,59 @@ from .i18n import t as _t
 
 MAX_FOUND = 200
 
-# ------------------------------------------------------------------------------- trouver
+# --- Find files ---------------------------------------------------------------------------------------------------
 
 
-def tool_find(motif, dossier="."):
-    """Les fichiers dont le NOM correspond au motif (« *.py », « test_*.py », « docs/*.md »), dans le dossier et dessous, triés du plus récent au plus ancien."""
+def tool_find(pattern, folder="."):
+    """The files whose NAME matches `pattern` ("*.py", "test_*.py", "docs/*.md"), in `folder` and below, newest first.
+
+    Raises `ToolError` for an empty pattern or a folder that is not one.
+    """
     from .tools import safe_path, rel
 
-    motif = str(motif or "").strip().replace("\\", "/")
-    if not motif:
+    pattern = str(pattern or "").strip().replace("\\", "/")
+    if not pattern:
         raise _m.ToolError(_t("Motif vide : donne un nom ou un motif comme « *.py » ou « test_*.json »."))
-    racine = safe_path(dossier)
-    if not racine.is_dir():
-        raise _m.ToolError(_t("Ce n'est pas un dossier : ") + str(dossier))
-    motifs = [m.strip() for m in motif.replace(",", " ").split() if m.strip()]
-    if not any(c in motif for c in "*?["):
-        motifs = [
-            f"*{m}*" for m in motifs
-        ]  # « univers » trouve univers.md et mon_univers.txt : un mot sans joker est un morceau de nom
-    trouves, coupe = [], False
-    for courant, sous, fichiers in os.walk(str(racine)):
-        sous[:] = sorted(
-            d for d in sous if d not in _m.IGNORED_FOLDERS and not _m.path_ignored(os.path.join(courant, d))
+    root = safe_path(folder)
+    if not root.is_dir():
+        raise _m.ToolError(_t("Ce n'est pas un dossier : ") + str(folder))
+    patterns = [p.strip() for p in pattern.replace(",", " ").split() if p.strip()]
+    if not any(c in pattern for c in "*?["):
+        # A word without a wildcard is a piece of a name: "univers" finds univers.md and mon_univers.txt.
+        patterns = [f"*{p}*" for p in patterns]
+    found, cut = [], False
+    for current, subfolders, files in os.walk(str(root)):
+        subfolders[:] = sorted(
+            d for d in subfolders if d not in _m.IGNORED_FOLDERS and not _m.path_ignored(os.path.join(current, d))
         )
-        for nom in fichiers:
-            chemin = os.path.join(courant, nom)
-            relatif = os.path.relpath(chemin, str(_m.ROOT)).replace("\\", "/")
+        for name in files:
+            path = os.path.join(current, name)
+            relative = os.path.relpath(path, str(_m.ROOT)).replace("\\", "/")
             if any(
-                fnmatch.fnmatch(nom.lower(), m.lower()) or fnmatch.fnmatch(relatif.lower(), m.lower()) for m in motifs
+                fnmatch.fnmatch(name.lower(), p.lower()) or fnmatch.fnmatch(relative.lower(), p.lower())
+                for p in patterns
             ):
                 try:
-                    st = os.stat(chemin)
+                    st = os.stat(path)
                 except OSError:
                     continue
-                trouves.append((st.st_mtime, relatif, st.st_size))
-        if len(trouves) >= MAX_FOUND * 5:  # on arrête de parcourir : trop de fichiers, le motif est trop large
-            coupe = True
+                found.append((st.st_mtime, relative, st.st_size))
+        # Stop walking: too many files, so the pattern is too broad.
+        if len(found) >= MAX_FOUND * 5:
+            cut = True
             break
-    if not trouves:
+    if not found:
         return _t(
             "Aucun fichier ne correspond à « {} » dans {}. Essaie un motif plus large (par exemple « *.md ») ou un autre dossier."
-        ).format(motif, rel(racine))
-    trouves.sort(reverse=True)
-    lignes = [f"{r}  ({t} octets)" for _, r, t in trouves[:MAX_FOUND]]
-    if len(trouves) > MAX_FOUND or coupe:
-        lignes.append(_t("... (liste coupée : {} fichiers ou plus, précise le motif ou le dossier)").format(MAX_FOUND))
-    return "\n".join(lignes)
+        ).format(pattern, rel(root))
+    found.sort(reverse=True)
+    lines = [f"{r}  ({t} octets)" for _, r, t in found[:MAX_FOUND]]
+    if len(found) > MAX_FOUND or cut:
+        lines.append(_t("... (liste coupée : {} fichiers ou plus, précise le motif ou le dossier)").format(MAX_FOUND))
+    return "\n".join(lines)
 
 
-# ------------------------------------------------------------------------------- calculer
+# --- Calculate ----------------------------------------------------------------------------------------------------
 OPERATORS = {
     ast.Add: operator.add,
     ast.Sub: operator.sub,
@@ -105,43 +111,48 @@ DIGITS_LIMIT = 400
 DEPTH_LIMIT = 40
 
 
-def _eval(noeud, profondeur=0):
-    if profondeur > DEPTH_LIMIT:
+def _eval(node, depth=0):
+    """Evaluates a parsed expression node, allowing only the operators, constants and functions listed above.
+
+    Raises `ValueError` for anything else, and for nesting deeper than `DEPTH_LIMIT`.
+    """
+    if depth > DEPTH_LIMIT:
         raise ValueError(_t("expression trop imbriquée"))
-    p = profondeur + 1
-    if isinstance(noeud, ast.Expression):
-        return _eval(noeud.body, p)
-    if isinstance(noeud, ast.Constant) and isinstance(noeud.value, (int, float)) and not isinstance(noeud.value, bool):
-        return noeud.value
-    if isinstance(noeud, ast.Name) and noeud.id in CONSTANTS:
-        return CONSTANTS[noeud.id]
-    if isinstance(noeud, ast.BinOp) and type(noeud.op) in OPERATORS:
-        a, b = _eval(noeud.left, p), _eval(noeud.right, p)
-        if isinstance(noeud.op, ast.Pow) and (
-            abs(b) > POWER_LIMIT
+    child_depth = depth + 1
+    if isinstance(node, ast.Expression):
+        return _eval(node.body, child_depth)
+    if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
+        return node.value
+    if isinstance(node, ast.Name) and node.id in CONSTANTS:
+        return CONSTANTS[node.id]
+    if isinstance(node, ast.BinOp) and type(node.op) in OPERATORS:
+        left, right = _eval(node.left, child_depth), _eval(node.right, child_depth)
+        # Power is the only operation that can explode: limit the exponent, and the digit count for integers.
+        if isinstance(node.op, ast.Pow) and (
+            abs(right) > POWER_LIMIT
             or (
-                isinstance(a, int)
-                and isinstance(b, int)
-                and b > 0
-                and abs(a) > 1
-                and b * math.log10(abs(a)) > DIGITS_LIMIT
+                isinstance(left, int)
+                and isinstance(right, int)
+                and right > 0
+                and abs(left) > 1
+                and right * math.log10(abs(left)) > DIGITS_LIMIT
             )
         ):
             raise ValueError(_t("puissance trop grande"))
-        return OPERATORS[type(noeud.op)](a, b)
-    if isinstance(noeud, ast.UnaryOp) and type(noeud.op) in UNARY:
-        return UNARY[type(noeud.op)](_eval(noeud.operand, p))
+        return OPERATORS[type(node.op)](left, right)
+    if isinstance(node, ast.UnaryOp) and type(node.op) in UNARY:
+        return UNARY[type(node.op)](_eval(node.operand, child_depth))
     if (
-        isinstance(noeud, ast.Call)
-        and isinstance(noeud.func, ast.Name)
-        and noeud.func.id in FUNCTIONS
-        and not noeud.keywords
-        and len(noeud.args) <= 8
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id in FUNCTIONS
+        and not node.keywords
+        and len(node.args) <= 8
     ):
-        args = [_eval(a, p) for a in noeud.args]
-        if noeud.func.id == "factorial" and (len(args) != 1 or not isinstance(args[0], int) or args[0] > 500):
+        args = [_eval(arg, child_depth) for arg in node.args]
+        if node.func.id == "factorial" and (len(args) != 1 or not isinstance(args[0], int) or args[0] > 500):
             raise ValueError(_t("factorielle trop grande"))
-        return FUNCTIONS[noeud.func.id](*args)
+        return FUNCTIONS[node.func.id](*args)
     raise ValueError(
         _t(
             "élément non autorisé (seuls les nombres, + - * / // % **, les parenthèses et les fonctions mathématiques courantes sont permis)"
@@ -149,32 +160,35 @@ def _eval(noeud, profondeur=0):
     )
 
 
-def _format_value(valeur):
-    if isinstance(valeur, float):
-        if valeur != valeur or valeur in (math.inf, -math.inf):
-            return str(valeur)
-        if valeur == int(valeur) and abs(valeur) < 1e15:
-            return str(int(valeur))
-        return f"{valeur:.12g}"
-    texte = str(valeur)
-    return (
-        texte if len(texte) <= 60 else "{} ({} chiffres)".format(texte[:20] + "…" + texte[-10:], len(texte.lstrip("-")))
-    )
+def _format_value(value):
+    """Shows a number exactly: integers and short floats in full, long integers cut with their digit count."""
+    if isinstance(value, float):
+        if value != value or value in (math.inf, -math.inf):
+            return str(value)
+        if value == int(value) and abs(value) < 1e15:
+            return str(int(value))
+        return f"{value:.12g}"
+    text = str(value)
+    return text if len(text) <= 60 else "{} ({} chiffres)".format(text[:20] + "…" + text[-10:], len(text.lstrip("-")))
 
 
 def tool_calculate(expression):
-    """Le résultat exact d'une expression arithmétique (« 17 * 23 + 4 », « sqrt(2) * 10 », « 15% de 80 » s'écrit « 80 * 0.15 »)."""
-    texte = str(expression or "").strip().replace("×", "*").replace("÷", "/").replace("^", "**")
-    if not re.search(r"[A-Za-z]", texte):
-        texte = re.sub(
-            r"(?<=\d),(?=\d)", ".", texte
-        )  # « 3,5 * 2 » : virgule décimale française (pas quand il y a un appel comme max(1,2))
-    if not texte or len(texte) > 300:
+    """The exact result of an arithmetic expression ("17 * 23 + 4", "sqrt(2) * 10"; "15% of 80" is written "80 * 0.15").
+
+    Raises `ToolError` for an empty or too long expression, a division by zero, or anything it does not accept.
+    """
+    text = str(expression or "").strip().replace("×", "*").replace("÷", "/").replace("^", "**")
+    if not re.search(r"[A-Za-z]", text):
+        # "3,5 * 2": a French decimal comma. Not when it is a call argument, as in max(1,2).
+        text = re.sub(r"(?<=\d),(?=\d)", ".", text)
+    if not text or len(text) > 300:
         raise _m.ToolError(_t("Expression vide ou trop longue (300 caractères au plus)."))
     try:
-        resultat = _eval(ast.parse(texte, mode="eval"))
+        result = _eval(ast.parse(text, mode="eval"))
     except ZeroDivisionError:
-        raise _m.ToolError(_t("Division par zéro."))
-    except (ValueError, SyntaxError, TypeError, OverflowError) as erreur:
-        raise _m.ToolError(_t("Calcul impossible : {}.").format(str(erreur)[:150] or _t("expression invalide")))
-    return f"{texte} = {_format_value(resultat)}"
+        raise _m.ToolError(_t("Division par zéro.")) from None
+    except (ValueError, SyntaxError, TypeError, OverflowError) as error:
+        raise _m.ToolError(
+            _t("Calcul impossible : {}.").format(str(error)[:150] or _t("expression invalide"))
+        ) from error
+    return f"{text} = {_format_value(result)}"

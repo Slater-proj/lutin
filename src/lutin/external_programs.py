@@ -1,14 +1,18 @@
-"""Les programmes dont Lutin se sert et que beaucoup de machines n'ont pas : **uv** (Python isolé, serveurs MCP en Python, environnement d'ExLlamaV3) et **Node.js** (serveurs MCP en JavaScript).
+"""The external programs Lutin uses and many machines lack: **uv** (an isolated Python, MCP servers in Python, the
+ExLlamaV3 environment) and **Node.js** (MCP servers in JavaScript).
 
-Un clic pour les installer, un clic pour les retirer, sans rien toucher à ton système : ils vivent dans le dossier de données de Lutin (outils/uv, outils/node), jamais dans le PATH. Si le programme
-est déjà installé sur la machine, Lutin s'en sert tel quel et ne propose pas de le doubler.
+One click installs them and one click removes them, without touching your system: they live in Lutin's data folder
+(tools/uv, tools/node), never on the PATH. If the program is already installed on the machine, Lutin uses it as it
+is and does not offer to install a second copy.
 
-Règles de solidité :
-- les versions sont épinglées (celles qui ont été essayées), pas « la dernière » ;
-- chaque archive est vérifiée par sa somme SHA-256 publiée par l'éditeur avant d'être décompressée ; sans somme, rien n'est installé ;
-- la décompression refuse tout fichier qui sortirait du dossier, et tout lien qui pointerait hors de lui ;
-- l'ancienne version n'est remplacée qu'une fois la nouvelle entière et vérifiée ;
-- retirer ne supprime que ce que Lutin a installé lui-même."""
+Rules that keep it solid:
+- the versions are pinned (the ones that were tested), not "the latest";
+- each archive is checked against the SHA-256 checksum published by its vendor before it is unpacked; without a
+  checksum, nothing is installed;
+- unpacking refuses any file that would land outside the folder, and any link that points outside it;
+- the old version is replaced only once the new one is complete and checked;
+- removing deletes only what Lutin installed itself.
+"""
 
 import hashlib
 import platform
@@ -42,15 +46,16 @@ RE_CHECKSUM = re.compile(r"^[0-9a-f]{64}$")
 
 
 def folder(nom=None, dossiers=None):
+    """The tools folder (`tools` in the data folder), or the folder of one program inside it when `nom` is given."""
     base = Path((dossiers or config.folders())["donnees"]) / "outils"
     return base / nom if nom else base
 
 
 def _platform(systeme=None, architecture=None):
-    """('windows'|'linux'|'macos', 'x64'|'arm64') ou ValueError."""
+    """('windows'|'linux'|'macos', 'x64'|'arm64'), or ValueError for an unsupported system."""
     s = (systeme or sys.platform).lower()
     a = (architecture or platform.machine()).lower()
-    systeme = (
+    system = (
         "windows"
         if s.startswith("win")
         else "linux"
@@ -60,49 +65,60 @@ def _platform(systeme=None, architecture=None):
         else ""
     )
     arch = "x64" if a in ("amd64", "x86_64", "x64") else "arm64" if a in ("arm64", "aarch64") else ""
-    if not systeme or not arch:
+    if not system or not arch:
         raise ValueError(_t("Ce système n'est pas pris en charge ({} {}).").format(s, a))
-    return systeme, arch
+    return system, arch
 
 
 def uv_archive(systeme=None, architecture=None):
+    """The name of the uv archive for this system (default: this machine)."""
     s, a = _platform(systeme, architecture)
-    cible = {
+    target = {
         "windows": "{}-pc-windows-msvc.zip",
         "linux": "{}-unknown-linux-gnu.tar.gz",
         "macos": "{}-apple-darwin.tar.gz",
     }[s]
-    return "uv-" + cible.format("x86_64" if a == "x64" else "aarch64")
+    return "uv-" + target.format("x86_64" if a == "x64" else "aarch64")
 
 
 def node_archive(systeme=None, architecture=None):
+    """The name of the Node.js archive for this system (default: this machine)."""
     s, a = _platform(systeme, architecture)
-    fin = {"windows": "win-{}.zip", "linux": "linux-{}.tar.xz", "macos": "darwin-{}.tar.gz"}[s].format(a)
-    return f"node-v{NODE_VERSION}-{fin}"
+    end = {"windows": "win-{}.zip", "linux": "linux-{}.tar.xz", "macos": "darwin-{}.tar.gz"}[s].format(a)
+    return f"node-v{NODE_VERSION}-{end}"
 
 
-def _find(racine, noms):
-    """Le premier fichier de ce nom sous `racine` (les archives ont un sous-dossier ou non selon le programme)."""
-    racine = Path(racine)
-    if not racine.is_dir():
+def _find(root, names):
+    """The first file with one of these names under `root`.
+
+    Archives have a subfolder or not, depending on the program.
+    """
+    root = Path(root)
+    if not root.is_dir():
         return ""
-    for nom in noms:
-        for f in sorted(racine.rglob(nom), key=lambda p: len(p.parts)):
+    for name in names:
+        for f in sorted(root.rglob(name), key=lambda p: len(p.parts)):
             if f.is_file() and "node_modules" not in f.parts:
                 return str(f)
     return ""
 
 
 def path_of(nom, dossiers=None, chercher=shutil.which):
-    """Le programme à lancer : celui que Lutin a installé d'abord, sinon celui de la machine ; '' s'il n'y en a pas. nom : uv, node, npx."""
-    propre = {"uv": ("uv.exe", "uv"), "node": ("node.exe", "node"), "npx": ("npx.cmd", "npx")}.get(nom, ())
+    """The program to run: the one Lutin installed first, else the one on the machine; '' if there is none.
+
+    `nom` is uv, node or npx.
+    """
+    own = {"uv": ("uv.exe", "uv"), "node": ("node.exe", "node"), "npx": ("npx.cmd", "npx")}.get(nom, ())
     base = folder("uv" if nom == "uv" else "node", dossiers)
-    trouve = _find(base / "bin", propre) or _find(base, propre) if propre else ""
-    return trouve or chercher(nom) or ""
+    found = _find(base / "bin", own) or _find(base, own) if own else ""
+    return found or chercher(nom) or ""
 
 
 def folders_for_path(nom, dossiers=None):
-    """Les dossiers à mettre devant le PATH d'un programme lancé par Lutin : celui de Node.js installé par Lutin (npx cherche `node` dans son PATH sous Linux)."""
+    """The folders to put first on the PATH of a program Lutin runs: the Node.js installed by Lutin.
+
+    npx looks for `node` on its PATH under Linux.
+    """
     if nom != "node":
         return []
     exe = _find(folder("node", dossiers), ("node.exe", "node"))
@@ -110,61 +126,67 @@ def folders_for_path(nom, dossiers=None):
 
 
 def by_lutin(nom, dossiers=None):
+    """True if Lutin installed this program itself."""
     return bool(_find(folder(nom, dossiers), ("uv.exe", "uv") if nom == "uv" else ("node.exe", "node")))
 
 
 def version(nom, dossiers=None, lancer=subprocess.run, chercher=shutil.which):
+    """The version of the program (`x.y.z`), or '' if it cannot be run."""
     exe = path_of(nom, dossiers, chercher)
     if not exe:
         return ""
     try:
-        sortie = (lancer([exe, "--version"], capture_output=True, text=True, timeout=15).stdout or "").strip()
+        output = (lancer([exe, "--version"], capture_output=True, text=True, timeout=15).stdout or "").strip()
     except (OSError, subprocess.SubprocessError):
         return ""
-    m = re.search(r"(\d+\.\d+\.\d+)", sortie)
+    m = re.search(r"(\d+\.\d+\.\d+)", output)
     return m.group(1) if m else ""
 
 
 def state(dossiers=None, lancer=subprocess.run, chercher=shutil.which):
-    """Pour chaque programme : {nom, libelle, aide, installe, par_lutin, version}."""
-    sortie = []
-    for nom, d in TOOLS.items():
+    """For each program: {nom, libelle, aide, installe, par_lutin, version}."""
+    output = []
+    for nom, tool in TOOLS.items():
         exe = path_of(nom, dossiers, chercher)
-        sortie.append(
+        output.append(
             {
                 "nom": nom,
-                "libelle": d["libelle"],
-                "aide": _t(d["aide"]),
+                "libelle": tool["libelle"],
+                "aide": _t(tool["aide"]),
                 "installe": bool(exe),
                 "par_lutin": by_lutin(nom, dossiers),
                 "version": version(nom, dossiers, lancer, chercher) if exe else "",
             }
         )
-    return sortie
+    return output
 
 
 def checksum_of(fichier):
+    """The SHA-256 of a file, read in 1 MiB blocks."""
     h = hashlib.sha256()
     with open(fichier, "rb") as f:
-        for bloc in iter(lambda: f.read(1 << 20), b""):
-            h.update(bloc)
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
     return h.hexdigest()
 
 
 def extract_to(archive, cible):
-    """Décompresse sans jamais écrire hors de `cible` ; les liens (nécessaires à Node.js sous Linux : npx) ne sont acceptés que s'ils restent dans `cible`."""
+    """Unpacks without ever writing outside `cible`.
+
+    Links (Node.js needs them under Linux, for npx) are accepted only when they stay inside `cible`.
+    """
     cible = Path(cible).resolve()
     cible.mkdir(parents=True, exist_ok=True)
 
-    def dedans(chemin_):
-        r = Path(chemin_).resolve()
+    def inside(path_):
+        r = Path(path_).resolve()
         return r == cible or cible in r.parents
 
     archive = str(archive)
     if archive.endswith(".zip"):
         with zipfile.ZipFile(archive) as z:
             for i in z.infolist():
-                if not dedans(cible / i.filename):
+                if not inside(cible / i.filename):
                     raise ValueError(
                         _t("Archive refusée : un fichier sortirait du dossier d'installation ({}).").format(
                             i.filename[:80]
@@ -174,46 +196,53 @@ def extract_to(archive, cible):
         return
     with tarfile.open(archive) as tf:
         for m in tf.getmembers():
-            if not dedans(cible / m.name):
+            if not inside(cible / m.name):
                 raise ValueError(
                     _t("Archive refusée : un fichier sortirait du dossier d'installation ({}).").format(m.name[:80])
                 )
             if m.islnk() or m.isdev():
                 raise ValueError(_t("Archive refusée : lien ou fichier spécial ({}).").format(m.name[:80]))
-            if m.issym() and not dedans((cible / m.name).parent / m.linkname):
+            if m.issym() and not inside((cible / m.name).parent / m.linkname):
                 raise ValueError(_t("Archive refusée : lien ou fichier spécial ({}).").format(m.name[:80]))
-        tf.extractall(cible, **({"filter": "data"} if hasattr(tarfile, "data_filter") else {}))  # noqa: S202  (vérification lexicale au-dessus ; le filtre suit les liens chaînés à l'écriture)
+        # The lexical checks above run first; the data filter then follows the chained links when writing.
+        tf.extractall(cible, **({"filter": "data"} if hasattr(tarfile, "data_filter") else {}))  # noqa: S202
 
 
-def _published_checksum(nom, archive, http):
-    """La somme SHA-256 publiée par l'éditeur pour cette archive, ou ValueError (sans somme, on n'installe pas)."""
-    if nom == "uv":
+def _published_checksum(name, archive, http):
+    """The SHA-256 checksum that the vendor publishes for this archive, or ValueError.
+
+    Without a checksum, nothing is installed.
+    """
+    if name == "uv":
         url = f"https://github.com/{UV_REPO}/releases/download/{UV_VERSION}/{archive}.sha256"
-        statut, _, corps = http(url, {})
-        texte = corps.decode("utf-8", "replace") if statut == 200 else ""
-        m = re.match(r"\s*([0-9a-f]{64})\b", texte)
+        status, _, body = http(url, {})
+        text = body.decode("utf-8", "replace") if status == 200 else ""
+        m = re.match(r"\s*([0-9a-f]{64})\b", text)
     else:
         url = f"https://nodejs.org/dist/v{NODE_VERSION}/SHASUMS256.txt"
-        statut, _, corps = http(url, {})
+        status, _, body = http(url, {})
         m = None
-        for ligne in (corps.decode("utf-8", "replace") if statut == 200 else "").splitlines():
-            morceaux = ligne.split()
-            if len(morceaux) == 2 and morceaux[1] == archive and RE_CHECKSUM.match(morceaux[0]):
-                m = re.match(r"([0-9a-f]{64})", morceaux[0])
+        for line in (body.decode("utf-8", "replace") if status == 200 else "").splitlines():
+            parts = line.split()
+            if len(parts) == 2 and parts[1] == archive and RE_CHECKSUM.match(parts[0]):
+                m = re.match(r"([0-9a-f]{64})", parts[0])
     if not m:
         raise ValueError(
             _t("La somme de contrôle de {} n'a pas pu être lue (HTTP {}) : rien n'est installé.").format(
-                archive, statut
+                archive, status
             )
         )
     return m.group(1)
 
 
 def install(nom, dossiers=None, dire=print, http=updates.http_get, telecharger=None, systeme=None, architecture=None):
-    """Télécharge, vérifie et installe uv ou Node.js dans le dossier de Lutin. Rend le chemin du programme. ValueError claire à chaque étape qui échoue."""
+    """Downloads, checks and installs uv or Node.js in Lutin's folder. Returns the path of the program.
+
+    Raises ValueError with a clear reason at each step that fails.
+    """
     if nom not in TOOLS:
         raise ValueError(_t("Programme inconnu."))
-    from . import offline, ollama_client
+    from . import offline, ollama_client  # late import: only `install` needs these two modules
 
     if offline.is_active():
         raise ValueError(_t("Mode hors ligne : aucun téléchargement."))
@@ -225,27 +254,28 @@ def install(nom, dossiers=None, dire=print, http=updates.http_get, telecharger=N
         else f"https://nodejs.org/dist/v{NODE_VERSION}/{archive}"
     )
     dire(_t("Recherche de la somme de contrôle de {}…").format(TOOLS[nom]["libelle"]))
-    attendue = _published_checksum(nom, archive, http)
+    expected = _published_checksum(nom, archive, http)
     base = folder(dossiers=dossiers)
     base.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="lutin-outil-") as tmp:
-        fichier = Path(tmp) / archive
+        downloaded = Path(tmp) / archive
         dire(_t("Téléchargement de {}…").format(archive))
         try:
-            telecharger(url, fichier, lambda t, fait, total: None, taille_min=1_000_000)
+            telecharger(url, downloaded, lambda t, fait, total: None, taille_min=1_000_000)
         except (OSError, RuntimeError) as e:
             raise ValueError(_t("Téléchargement impossible : {}").format(e)) from e
-        if checksum_of(fichier) != attendue:
+        if checksum_of(downloaded) != expected:
             raise ValueError(
                 _t(
                     "Le fichier téléchargé est corrompu (somme de contrôle différente de celle publiée) : rien n'est installé, réessaie."
                 )
             )
+        # Unpacked into a ".partiel" folder first: the working copy is replaced only once it is complete.
         partiel = base / (nom + ".partiel")
         shutil.rmtree(partiel, ignore_errors=True)
         try:
             dire(_t("Installation…"))
-            extract_to(fichier, partiel)
+            extract_to(downloaded, partiel)
         except Exception:
             shutil.rmtree(partiel, ignore_errors=True)
             raise
@@ -258,14 +288,15 @@ def install(nom, dossiers=None, dire=print, http=updates.http_get, telecharger=N
     if not exe:
         raise ValueError(_t("Le programme est introuvable dans l'archive téléchargée."))
     if sys.platform != "win32":
-        for f in Path(base / nom).rglob("*"):  # les archives .tar gardent les droits ; un .zip non
+        # The .tar archives keep the permissions; a .zip does not.
+        for f in Path(base / nom).rglob("*"):
             if f.is_file() and f.name in ("uv", "uvx", "node", "npx"):
                 f.chmod(f.stat().st_mode | 0o755)
     return exe
 
 
 def uninstall(nom, dossiers=None):
-    """Retire ce que Lutin a installé (jamais un programme de la machine)."""
+    """Removes what Lutin installed (never a program of the machine)."""
     if nom not in TOOLS:
         raise ValueError(_t("Programme inconnu."))
     if not by_lutin(nom, dossiers):
@@ -274,8 +305,12 @@ def uninstall(nom, dossiers=None):
 
 
 def create_venv(venv, dossiers=None, dire=print, executer=subprocess.run, installer_uv=None):
-    """Un environnement Python isolé (avec pip) dans `venv`. Le module « venv » du Python de Lutin d'abord ; s'il manque (le Python fourni avec l'installateur Windows ne l'a pas), uv, installé au besoin,
-    crée l'environnement avec son propre Python. ValueError avec la raison si rien ne marche."""
+    """Creates an isolated Python environment (with pip) in `venv`.
+
+    The "venv" module of Lutin's Python is tried first. If it is missing (the Python bundled with the Windows installer
+    does not have it), uv is used instead, installed if needed, and creates the environment with its own Python.
+    Raises ValueError with the reason if nothing works.
+    """
     venv = Path(venv)
     r = executer(
         [sys.executable, "-m", "venv", str(venv)],
