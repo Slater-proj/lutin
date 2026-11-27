@@ -104,7 +104,7 @@ class Base(unittest.TestCase):
     def setUp(self):
         quiet_node.quiet(self)
         self.tmp = Path(tempfile.mkdtemp(prefix="lutin-partage-t-"))
-        machines.FOLDER = self.tmp
+        machines.state.FOLDER = self.tmp
         for c in (machines.REGISTRY, machines.CONVERSATIONS, machines.REMOTES):
             c.update(t=0.0)
         machines.PROBES.clear()
@@ -153,7 +153,7 @@ class ImporterSkillsEtMemoire(Base):
             r = reponses[genre]
             return r(corps) if callable(r) else r
 
-        return mock.patch.object(machines, "request_share", demander)
+        return mock.patch.object(machines.sharing, "request_share", demander)
 
     def test_la_liste_distante_ne_montre_que_les_machines_qui_se_laissent_piloter(self):
         machines.LAST_STATE[self.m["id"]] = "operationnel"  # la machine répond : ses listes sont proposées
@@ -162,7 +162,7 @@ class ImporterSkillsEtMemoire(Base):
         with (
             self.faux_partage(reponses),
             mock.patch.object(
-                machines,
+                machines.probing,
                 "probe",
                 lambda m, modele="", *a, **kw: {
                     "etat": "operationnel",
@@ -178,7 +178,7 @@ class ImporterSkillsEtMemoire(Base):
         with (
             self.faux_partage(reponses),
             mock.patch.object(
-                machines,
+                machines.probing,
                 "probe",
                 lambda m, modele="", *a, **kw: {
                     "etat": "operationnel",
@@ -294,10 +294,10 @@ class ImporterSkillsEtMemoire(Base):
 
     def test_refus_du_noeud_message_clair(self):
         erreur = urllib.error.HTTPError("http://x", 403, "interdit", {}, None)
-        with mock.patch.object(machines, "_json", side_effect=erreur), self.assertRaises(ValueError) as e:
+        with mock.patch.object(machines.client, "_json", side_effect=erreur), self.assertRaises(ValueError) as e:
             machines.request_share(self.m, "skills")
         self.assertIn("ne partage pas cela", str(e.exception))
-        with mock.patch.object(machines, "_json", side_effect=urllib.error.URLError("hors réseau")):
+        with mock.patch.object(machines.client, "_json", side_effect=urllib.error.URLError("hors réseau")):
             with self.assertRaises(ValueError) as e:
                 machines.request_share(self.m, "skills")
         self.assertIn("Impossible de joindre", str(e.exception))

@@ -56,7 +56,7 @@ class PartageDuMoteur(unittest.TestCase):
     def setUp(self):
         quiet_node.quiet(self)
         self.tmp = Path(tempfile.mkdtemp(prefix="lutin-partage-t-"))
-        machines.FOLDER = self.tmp
+        machines.state.FOLDER = self.tmp
         machines.REGISTRY.update(t=0.0)
         machines.PROBES.clear()
         machines.REMOTES.update(t=0.0, v=[], en_cours=False)
@@ -74,8 +74,8 @@ class PartageDuMoteur(unittest.TestCase):
     def test_machine_occupee_429_n_est_pas_une_panne_le_local_repond(self):
         r = machines.Routing(Local(["petit:8b"]), self.m)
         with (
-            mock.patch.object(machines, "probe", operationnelle(["petit:8b"])),
-            mock.patch.object(machines, "request", side_effect=erreur_http(429)),
+            mock.patch.object(machines.probing, "probe", operationnelle(["petit:8b"])),
+            mock.patch.object(machines.client, "request", side_effect=erreur_http(429)),
         ):
             rep = r.chat({"model": "petit:8b", "messages": []})
         self.assertEqual(rep["message"]["content"], "réponse locale")
@@ -92,8 +92,8 @@ class PartageDuMoteur(unittest.TestCase):
         )
         r = machines.Routing(Local(["petit:8b"]), self.m)
         with (
-            mock.patch.object(machines, "probe", operationnelle(["gros:70b"])),
-            mock.patch.object(machines, "request", side_effect=erreur_http(429)),
+            mock.patch.object(machines.probing, "probe", operationnelle(["gros:70b"])),
+            mock.patch.object(machines.client, "request", side_effect=erreur_http(429)),
             self.assertRaises(ValueError) as e,
         ):
             r.chat({"model": "gros:70b", "messages": []})
@@ -108,8 +108,8 @@ class PartageDuMoteur(unittest.TestCase):
             raise OSError("fin du test")
 
         with (
-            mock.patch.object(machines, "probe", operationnelle(["petit:8b"])),
-            mock.patch.object(machines, "request", requete),
+            mock.patch.object(machines.probing, "probe", operationnelle(["petit:8b"])),
+            mock.patch.object(machines.client, "request", requete),
         ):
             r.chat({"model": "petit:8b", "messages": []}, 600)
         self.assertEqual(delais, [600])
@@ -119,7 +119,7 @@ class PartageDuMoteur(unittest.TestCase):
         self.assertEqual((c["locale_occupee"], c["distantes"]), (True, 2))
         self.assertIn("ram", c)
         with mock.patch.object(
-            machines,
+            machines.client,
             "_json",
             lambda m, chemin, corps=None, **kw: {
                 "id": self.m["id"],

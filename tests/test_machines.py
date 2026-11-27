@@ -82,7 +82,7 @@ class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="lutin-machines-t-"))
         quiet_node.quiet(self)
-        machines.FOLDER = self.tmp
+        machines.state.FOLDER = self.tmp
         machines.CODES.clear()
         machines.PROBES.clear()
         machines.LAST_STATE.clear()
@@ -111,7 +111,7 @@ class Base(unittest.TestCase):
         self.p_moteur.stop()
         self.p_reglages.stop()
         A.SECURITY, A.DEVICES = self.avant
-        machines.FOLDER = None
+        machines.state.FOLDER = None
 
     def jumeler(self):
         machines.node_enable(True)
@@ -276,7 +276,7 @@ class Etats(Base):
             "",
         )  # dernière réponse trop ancienne
         with mock.patch.object(
-            machines, "watch", lambda attente=False: None
+            machines.probing, "watch", lambda attente=False: None
         ):  # « sans personne pour la sonder » : aucune sonde ne part en arrière-plan pendant le constat
             self.assertEqual(machines.remote_models(), [])
             self.assertEqual(machines.remote_conversations(), [])
@@ -554,7 +554,7 @@ class Demandes(Base):
     def test_une_sonde_d_une_machine_qui_s_allume_est_refaite_vite(self):
         m = self.preparer()
         machines.PROBES[m["id"]] = (time.monotonic() - 3, {"etat": "injoignable"}, "")
-        with mock.patch.object(machines, "_json", side_effect=OSError("x")) as j:
+        with mock.patch.object(machines.client, "_json", side_effect=OSError("x")) as j:
             machines.probe(machines.find(m["id"]), "")
         self.assertTrue(j.called, "un état « pas encore opérationnel » vieux de 3 s est resondé")
 

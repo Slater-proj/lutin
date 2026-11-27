@@ -213,7 +213,7 @@ class DemarrageAutomatique(unittest.TestCase):
 class MachinesInfos(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="lutin-mi-"))
-        machines.FOLDER = self.tmp
+        machines.state.FOLDER = self.tmp
         machines.REGISTRY.update(t=0.0)
         machines.PROBES.clear()
         machines.REMOTES.update(t=0.0, v=[], en_cours=False)
@@ -306,7 +306,7 @@ class MachinesInfos(unittest.TestCase):
         machines.LAST_STATE[self.m["id"]] = "operationnel"  # la machine répond : ses listes sont proposées
         machines.PROBES[self.m["id"]] = (machines.time.monotonic(), {}, "")  # ... et vient de répondre
         reponses = {"etat": "operationnel", "detail": "", "modeles": ["gros:70b", "autre:32b"]}
-        with mock.patch.object(machines, "probe", lambda m, modele="", *a, **kw: reponses):
+        with mock.patch.object(machines.probing, "probe", lambda m, modele="", *a, **kw: reponses):
             liste = machines.remote_models(attente=True)
         self.assertEqual([(d["nom"], d["modeles"]) for d in liste], [("Gros PC", ["gros:70b", "autre:32b"])])
         reg = {"machine": self.m["id"], "modele": "gros:70b"}
@@ -315,7 +315,9 @@ class MachinesInfos(unittest.TestCase):
         self.assertIsNone(machines.remote_model({"machine": "", "modele": "gros:70b"}, []))
         # la machine s'éteint : sa dernière liste reste visible (grisée dans le choix)
         with mock.patch.object(
-            machines, "probe", lambda m, modele="", *a, **kw: {"etat": "injoignable", "detail": "", "modeles": []}
+            machines.probing,
+            "probe",
+            lambda m, modele="", *a, **kw: {"etat": "injoignable", "detail": "", "modeles": []},
         ):
             machines.REMOTES["t"] = 0.0
             hors = machines.remote_models(attente=True)
@@ -339,7 +341,9 @@ class MachinesInfos(unittest.TestCase):
         r = machines.Routing(Local(), self.m)
         with (
             mock.patch.object(
-                machines, "probe", lambda m, modele="", *a, **kw: {"etat": "injoignable", "detail": "", "modeles": []}
+                machines.probing,
+                "probe",
+                lambda m, modele="", *a, **kw: {"etat": "injoignable", "detail": "", "modeles": []},
             ),
             self.assertRaises(ValueError) as e,
         ):
@@ -359,7 +363,7 @@ class MachinesInfos(unittest.TestCase):
         r = machines.Routing(Local(), self.m)
         machines.REMOTE_CAPABILITIES.clear()
         with mock.patch.object(
-            machines, "_json", lambda m, chemin, corps=None, **kw: {"capacites": ["tools", "thinking"]}
+            machines.client, "_json", lambda m, chemin, corps=None, **kw: {"capacites": ["tools", "thinking"]}
         ):
             self.assertEqual(r.capacites("gros:70b"), {"tools", "thinking"})
         self.assertEqual(r.capacites("petit:8b"), {"tools"}, "un modèle d'ici garde les capacités d'ici")

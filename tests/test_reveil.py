@@ -163,7 +163,7 @@ class Sequence(unittest.TestCase):
         self.m = machine()
         machines._write_registry([self.m])
         machines._WAKES_RESUMED["fait"] = True  # pas de reprise depuis le disque, sauf dans le test qui la vérifie
-        self.addCleanup(lambda: setattr(machines, "HOST_ON", None))
+        self.addCleanup(lambda: setattr(machines.waking, "HOST_ON", None))
 
     def sonder(self, ouvrir=injoignable):
         machines.PROBES.clear()
@@ -175,11 +175,11 @@ class Sequence(unittest.TestCase):
     def test_pare_feu_qui_jette_tout_et_systeme_allume_l_etape_2_est_atteinte(self):
         """Le défaut d'origine : seule une connexion « refusée » prouvait que la machine était allumée ; un pare-feu Windows ne refuse pas, il se tait, donc on restait bloqué sur l'étape 1."""
         self.reveil_il_y_a(40)
-        machines.HOST_ON = lambda hote, mac, port: False
+        machines.waking.HOST_ON = lambda hote, mac, port: False
         r = self.sonder()
         self.assertEqual((r["etat"], r["etape"]), ("reveil_envoye", "reveil"))
         self.assertIn("Réveil envoyé il y a 40", r["detail"])
-        machines.HOST_ON = lambda hote, mac, port: True
+        machines.waking.HOST_ON = lambda hote, mac, port: True
         machines.POWERED_ON.clear()
         r = self.sonder()
         self.assertEqual((r["etat"], r["etape"]), ("reveil_envoye", "allumee"))
@@ -189,19 +189,19 @@ class Sequence(unittest.TestCase):
     def test_la_machine_est_testee_avec_son_adresse_son_mac_et_le_port_de_lutin_sans_exces(self):
         self.reveil_il_y_a(10)
         appels = []
-        machines.HOST_ON = lambda hote, mac, port: (appels.append((hote, mac, port)), True)[1]
+        machines.waking.HOST_ON = lambda hote, mac, port: (appels.append((hote, mac, port)), True)[1]
         self.sonder()
         self.sonder()  # deux sondes de suite : la vérification, plus coûteuse, n'est pas refaite à chaque fois
         self.assertEqual(appels, [("192.0.2.7", MAC, 8765)])
 
     def test_hors_reveil_la_machine_n_est_pas_testee(self):
-        machines.HOST_ON = lambda *a: self.fail("pas de réveil en cours : rien à vérifier")
+        machines.waking.HOST_ON = lambda *a: self.fail("pas de réveil en cours : rien à vérifier")
         r = self.sonder()
         self.assertEqual((r["etat"], r["etape"]), ("injoignable", "eteinte"))
 
     def test_apres_cinq_minutes_le_reveil_revient_a_pas_demarree_avec_la_raison(self):
         self.assertEqual(power.WAKE_WAIT_S, 300)
-        machines.HOST_ON = lambda hote, mac, port: False
+        machines.waking.HOST_ON = lambda hote, mac, port: False
         self.reveil_il_y_a(power.WAKE_WAIT_S - 5)
         self.assertEqual(self.sonder()["etat"], "reveil_envoye", "pas encore")
         self.reveil_il_y_a(power.WAKE_WAIT_S + 5)
@@ -217,7 +217,7 @@ class Sequence(unittest.TestCase):
         self.assertIn("réveil de PC du salon non abouti", " ".join(machines.read_log()))
 
     def test_machine_allumee_sans_lutin_le_dit_autrement(self):
-        machines.HOST_ON = lambda hote, mac, port: True
+        machines.waking.HOST_ON = lambda hote, mac, port: True
         self.reveil_il_y_a(power.WAKE_WAIT_S + 5)
         r = self.sonder()
         self.assertEqual((r["etape"], r.get("reveil_echec")), ("eteinte", True))
@@ -227,7 +227,7 @@ class Sequence(unittest.TestCase):
 
     def test_un_nouveau_reveil_efface_l_echec_et_la_reponse_de_la_machine_aussi(self):
         self.reveil_il_y_a(power.WAKE_WAIT_S + 5)
-        machines.HOST_ON = lambda *a: False
+        machines.waking.HOST_ON = lambda *a: False
         self.assertTrue(self.sonder().get("reveil_echec"))
         machines.wake(self.m["id"], envoyer=lambda mac, hote: [(hote, 9)])
         self.assertNotIn(self.m["id"], machines.WAKE_FAILED)
@@ -252,7 +252,7 @@ class Sequence(unittest.TestCase):
 
     def test_lutin_repond_apres_l_echec_la_machine_redevient_utilisable(self):
         self.reveil_il_y_a(power.WAKE_WAIT_S + 5)
-        machines.HOST_ON = lambda *a: False
+        machines.waking.HOST_ON = lambda *a: False
         self.sonder()
         r = self.sonder(repond())
         self.assertEqual((r["etat"], r.get("reveil_echec")), ("operationnel", None))
@@ -261,7 +261,7 @@ class Sequence(unittest.TestCase):
     def test_lutin_qui_repond_puis_redemarre_ne_fait_pas_retomber_la_machine_a_eteinte(self):
         """Le défaut : à la première réponse de Lutin, tout le suivi du réveil était effacé ; si Lutin redémarrait ensuite (démarrage de session, réseau pas prêt), la séquence disparaissait et la machine
         allumée semblait éteinte — alors qu'un nouveau clic sur « Réveiller » la retrouvait aussitôt à l'étape 2."""
-        machines.HOST_ON = lambda hote, mac, port: True
+        machines.waking.HOST_ON = lambda hote, mac, port: True
         self.reveil_il_y_a(60)
         r = self.sonder(repond())
         self.assertIn(r["etat"], ("operationnel", "joignable"))
@@ -284,7 +284,7 @@ class Sequence(unittest.TestCase):
         self.assertEqual((r["etat"], r["etape"]), ("injoignable", "eteinte"))
 
     def test_un_reveil_survit_au_redemarrage_de_ce_lutin(self):
-        machines.HOST_ON = lambda hote, mac, port: False
+        machines.waking.HOST_ON = lambda hote, mac, port: False
         machines.wake(self.m["id"], envoyer=lambda mac, hote: [(hote, 9)])
         self.assertTrue((machines.folder() / "reveils.json").is_file())
         machines.WAKING.clear()  # CE Lutin redémarre : la mémoire est vide
@@ -321,7 +321,7 @@ class Sequence(unittest.TestCase):
             delais.append(timeout)
             raise urllib.error.URLError(TimeoutError())
 
-        machines.HOST_ON = lambda *a: False
+        machines.waking.HOST_ON = lambda *a: False
         self.sonder(espion)
         self.reveil_il_y_a(10)
         self.sonder(espion)
