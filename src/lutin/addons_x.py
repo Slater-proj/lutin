@@ -204,7 +204,7 @@ def read_mentions():
     return len(mentions)
 
 
-# --------------------------------------------------------------------------- publications programmées
+# --------------------------------------------------------------------------- scheduled posts
 def publish_due(maintenant=None):
     """Publie les messages que tu as programmés et dont l'heure est venue. Renvoie leur nombre. Un échec laisse le message programmé en erreur (rien n'est publié deux fois)."""
     maintenant = maintenant or time.time()

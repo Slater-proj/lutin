@@ -121,7 +121,8 @@ def navigateur(choix=None):
     raise SystemExit("Aucun navigateur trouvé : indique-le en argument ou avec la variable CHROME.")
 
 
-# Le contenu de démonstration (conversations, tâches, proposition) existe dans les deux langues : les captures du README suivent la langue de l'interface.
+# The demo content (conversations, tasks, proposal) exists in both languages: the README screenshots follow the
+# interface language.
 DEMO = {
     "fr": {
         "titres": ("Corriger les fautes du README", "Idée de nom pour le projet", "Expliquer une erreur de pip"),

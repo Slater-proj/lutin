@@ -35,7 +35,7 @@ RECENTS = collections.defaultdict(collections.deque)  # chat -> dates des répon
 LOCK = threading.Lock()
 
 
-# --------------------------------------------------------------------------- état sur disque
+# --------------------------------------------------------------------------- state on disk
 def path():
     return addons.folder_data() / IDENT / "etat.json"
 
@@ -246,7 +246,7 @@ def handle(update):
         write(e)
 
 
-# --------------------------------------------------------------------------- la boucle d'écoute
+# --------------------------------------------------------------------------- the listening loop
 def one_read(attente=WAIT_POLLING):
     """Lit les messages en attente et les traite un par un. Renvoie le nombre de messages traités, ou -1 si le service ne répond pas."""
     e = read()

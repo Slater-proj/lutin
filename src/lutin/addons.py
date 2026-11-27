@@ -191,7 +191,7 @@ def validate_stream(f, m):
     return True
 
 
-# --------------------------------------------------------------------------- état, réglages et secrets
+# --------------------------------------------------------------------------- state, settings and secrets
 def read_state():
     return _m.read_json(folder_data() / "addons.json", {})
 
@@ -476,7 +476,7 @@ def call(ident, nom, variables=None, delai=TIMEOUT_CALL):
     return {"ok": True, "donnees": donnees, "extrait": extrait, "erreur": ""}
 
 
-# --------------------------------------------------------------------------- vérification, activation
+# --------------------------------------------------------------------------- check, activation
 def check(ident):
     """Vérifie l'addon : réglages présents puis chaque appel de vérification du manifeste. Enregistre et renvoie {ok, date, etapes: [{appel, ok, message}]}."""
     m = manifest(ident)
