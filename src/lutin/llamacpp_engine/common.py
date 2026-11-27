@@ -1,5 +1,8 @@
-"""What every part of the llama.cpp engine shares: addresses, defaults, the state of the managed server, the error type
-and the small helpers (missing library hint, free disk space, operating system, JSON from GitHub or Hugging Face)."""
+"""What every part of the llama.cpp engine shares.
+
+Addresses, defaults, the state of the managed server, the error type and the small helpers (missing library hint, free
+disk space, operating system, JSON from GitHub or Hugging Face).
+"""
 
 import json
 import os
@@ -11,9 +14,8 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from .. import offline as _offline
+from .. import offline
 from ..i18n import t as _t
-
 
 API_RELEASES = "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=8"
 SHARED_CACHE = {}
@@ -23,7 +25,9 @@ DEFAULT_CTX = 8192
 STARTUP_MAX_S = 180
 RE_REPO = re.compile(r"^[A-Za-z0-9][\w.-]*/[A-Za-z0-9][\w.-]*$")
 RE_FILE = re.compile(r"^[\w][\w./+-]*\.gguf$", re.I)
-RE_SHARD = re.compile(r"-\d{5}-of-\d{5}\.gguf$", re.I)  # modèle coupé en plusieurs fichiers : pas géré
+# A model split into several files: not handled.
+RE_SHARD = re.compile(r"-\d{5}-of-\d{5}\.gguf$", re.I)
+# "actifs": answers in progress (the server is never restarted under them).
 SERVER = {
     "proc": None,
     "modele": "",
@@ -31,10 +35,11 @@ SERVER = {
     "noms": (),
     "verrou": threading.RLock(),
     "actifs": 0,
-}  # actifs : réponses en cours (on ne redémarre jamais le serveur sous elles)
+}
 API_VERSION = "https://api.github.com/repos/ggml-org/llama.cpp/releases/tags/"
 RE_VERSION = re.compile(r"^b\d{1,7}$")
 RE_PRESET_NAME = re.compile(r"^[^\[\]\r\n=#;]{1,200}$")
+# Models that embed text instead of chatting (without them, a router would load them as chat models).
 EMBEDDING_WORDS = (
     "embed",
     "bge-",
@@ -43,13 +48,13 @@ EMBEDDING_WORDS = (
     "gte-",
     "minilm",
     "arctic-embed",
-)  # les modèles qui vectorisent au lieu de discuter (sans eux, un routeur les chargerait comme des modèles de conversation)
+)
 DEFAULT_MAX_MODELS = 2
 ROUTER = "(routeur)"
 
 
 class EngineError(ValueError):
-    pass
+    """An engine operation failed for a reason the person can act on (the message is shown)."""
 
 
 DEBIAN_PACKAGES = {
@@ -62,20 +67,23 @@ DEBIAN_PACKAGES = {
 
 
 def library_help(texte):
-    """Le serveur a répondu « error while loading shared libraries: X » : le paquet Debian/Ubuntu qui la fournit, quand on le connaît."""
-    m = re.search(r"error while loading shared libraries: (\S+?):", str(texte))
-    if not m:
+    """Return a hint for a server answer "error while loading shared libraries: X": the Debian/Ubuntu package providing it, when known."""
+    match = re.search(r"error while loading shared libraries: (\S+?):", str(texte))
+    if not match:
         return ""
-    paquet = DEBIAN_PACKAGES.get(m.group(1))
-    return _t(" Bibliothèque manquante : {}.").format(m.group(1)) + (
-        _t(" Sous Debian ou Ubuntu : apt install {} (dans Docker : à ajouter à l'image).").format(paquet)
-        if paquet
+    package = DEBIAN_PACKAGES.get(match.group(1))
+    return _t(" Bibliothèque manquante : {}.").format(match.group(1)) + (
+        _t(" Sous Debian ou Ubuntu : apt install {} (dans Docker : à ajouter à l'image).").format(package)
+        if package
         else ""
     )
 
 
 def free_space(p):
-    """Go libres sur le disque qui porte ce dossier (même s'il n'existe pas encore : on remonte au premier dossier existant) ; None si inconnu."""
+    """Return the free GB on the disk holding this folder, or None if unknown.
+
+    The folder may not exist yet: the first existing parent is used.
+    """
     while p is not None and not Path(p).exists() and Path(p) != Path(p).parent:
         p = Path(p).parent
     try:
@@ -85,31 +93,35 @@ def free_space(p):
 
 
 def _system():
+    """Return the operating system: "windows", "macos" or "linux"."""
     import sys
 
     return "windows" if os.name == "nt" else ("macos" if sys.platform == "darwin" else "linux")
 
 
 def _http_json(url, delai=20, pauses=(2, 5)):
-    """Un JSON de GitHub / Hugging Face. Une panne passagère (502, 503, 504, 429, coupure) est patientée : trois essais avant de renoncer."""
-    entetes = {"Accept": "application/json", "User-Agent": "Lutin"}
-    from .. import github as _github
+    """Return a JSON document from GitHub or Hugging Face.
 
-    entetes.update(
-        _github.headers_for(url)
-    )  # le compte GitHub (variable GITHUB_TOKEN ou réglages) : seulement pour l'API de GitHub, il relève la limite de requêtes
-    _offline.guard(
-        url
-    )  # strict offline mode: Hugging Face and GitHub are refused here, before any connection (the old library route checked it, the new family did not)
-    req = urllib.request.Request(url, headers=entetes)
+    A passing failure (502, 503, 504, 429, a dropped connection) is waited out: three attempts before giving up.
+    """
+    headers = {"Accept": "application/json", "User-Agent": "Lutin"}
+    from .. import github
+
+    # The GitHub account (GITHUB_TOKEN variable or settings): only for the GitHub API, where it raises the request limit.
+    headers.update(github.headers_for(url))
+    # Strict offline mode: Hugging Face and GitHub are refused here, before any connection (the old library route
+    # checked it, the new family did not).
+    offline.guard(url)
+    req = urllib.request.Request(url, headers=headers)
     for pause in (*pauses, None):
         try:
-            with urllib.request.urlopen(req, timeout=delai) as r:
-                return json.loads(r.read().decode("utf-8"))
-        except urllib.error.HTTPError as e:
-            if pause is None or not (e.code >= 500 or e.code == 429):
+            with urllib.request.urlopen(req, timeout=delai) as response:
+                return json.loads(response.read().decode("utf-8"))
+        except urllib.error.HTTPError as error:
+            if pause is None or not (error.code >= 500 or error.code == 429):
                 raise
         except urllib.error.URLError:
             if pause is None:
                 raise
         time.sleep(pause)
+    return None  # not reached: the last attempt returns or raises

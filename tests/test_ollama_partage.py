@@ -110,8 +110,8 @@ class DansLlamaCpp(unittest.TestCase):
         r = self.m.modeles()
         self.assertEqual(sorted(r["installes"]), ["perso", "qwen3:8b"])
         self.assertEqual(r["partages"], ["qwen3:8b"])
-        self.assertEqual(self.m._fichier_modele("qwen3:8b").read_bytes(), b"GGUF-a", "le fichier d'Ollama lui-même")
-        self.assertEqual(self.m._fichier_modele("perso").name, "perso.gguf")
+        self.assertEqual(self.m._model_file("qwen3:8b").read_bytes(), b"GGUF-a", "le fichier d'Ollama lui-même")
+        self.assertEqual(self.m._model_file("perso").name, "perso.gguf")
         self.assertFalse(list(self.m.dossier_modeles().glob("*qwen3*")), "aucune copie")
 
     def test_llama_cpp_ne_supprime_jamais_un_modele_d_ollama(self):
@@ -154,7 +154,7 @@ class DansLlamaCpp(unittest.TestCase):
         vrai = subprocess.Popen
         subprocess.Popen = lambda cmd, **kw: lances.append(cmd) or Faux()
         self.addCleanup(setattr, subprocess, "Popen", vrai)
-        self.m._pret = lambda: True
+        self.m._is_ready = lambda: True
         vrai_aide = ml.command_line.server_help
         ml.command_line.server_help = lambda exe: (
             ""

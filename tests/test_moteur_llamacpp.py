@@ -325,7 +325,7 @@ class Installation(Base):
         f = self.tmp / "x.zip"
         f.write_bytes(b"contenu")
         with self.assertRaises(ml.EngineError):
-            ml.LlamaCppEngine._verifier_empreinte(f, {"digest": "sha256:" + "0" * 64})
+            ml.LlamaCppEngine._verify_digest(f, {"digest": "sha256:" + "0" * 64})
         self.assertFalse(f.exists(), "un fichier corrompu est supprimé")
 
     def test_hors_ligne_et_github_muet(self):

@@ -1,5 +1,7 @@
-"""The settings of the llama.cpp and external engines as the API shows and changes them: advanced options, managed
-server, models folder, engines folder, and the settings view."""
+"""The settings of the llama.cpp and external engines, as the API shows and changes them.
+
+Advanced options, managed server, models folder, engines folder, and the settings view.
+"""
 
 import os
 import re
@@ -14,261 +16,284 @@ from .llamacpp import LlamaCppEngine
 
 
 def configure_advanced(moteur, donnees):
-    """Les réglages propres à llama.cpp géré par Lutin : mode routeur (plusieurs modèles sans redémarrer le serveur), nombre de modèles gardés en mémoire, couches d'experts laissées au processeur
-    (modèles « à experts »), version épinglée. Chaque valeur est contrôlée ; une valeur vide remet le réglage par défaut. Le serveur est arrêté pour que le changement compte au prochain message."""
-    mo = engines.ENGINES.get(moteur)
-    if not isinstance(mo, LlamaCppEngine):
+    """Change the settings specific to llama.cpp managed by Lutin.
+
+    They are: router mode (several models without restarting the server), number of models kept in memory, expert
+    layers left to the processor ("mixture of experts" models), pinned version. Each value is checked; an empty value
+    restores the default. The server is stopped so the change counts at the next message.
+    """
+    engine = engines.ENGINES.get(moteur)
+    if not isinstance(engine, LlamaCppEngine):
         return False
     config = read_config()
-    c = config.setdefault(moteur, {})
+    section_data = config.setdefault(moteur, {})
     if "routeur" in donnees:
-        if donnees["routeur"] and not mo.routeur_possible():
+        if donnees["routeur"] and not engine.routeur_possible():
             raise EngineError(
                 _t(
                     "Ce llama-server ne sait pas faire le mode routeur : mets-le à jour (Réglages > Moteur > Mettre à jour)."
                 )
             )
-        c["routeur"] = bool(donnees["routeur"])
+        section_data["routeur"] = bool(donnees["routeur"])
     if "modeles_max" in donnees:
         try:
-            n = int(donnees["modeles_max"] or DEFAULT_MAX_MODELS)
+            count = int(donnees["modeles_max"] or DEFAULT_MAX_MODELS)
         except (TypeError, ValueError):
-            raise EngineError(_t("Nombre de modèles invalide."))
-        if not 1 <= n <= 8:
+            raise EngineError(_t("Nombre de modèles invalide.")) from None
+        if not 1 <= count <= 8:
             raise EngineError(_t("Entre 1 et 8 modèles en mémoire."))
-        c["modeles_max"] = n
+        section_data["modeles_max"] = count
     if "n_cpu_moe" in donnees:
         try:
-            n = int(donnees["n_cpu_moe"] or 0)
+            count = int(donnees["n_cpu_moe"] or 0)
         except (TypeError, ValueError):
-            raise EngineError(_t("Nombre de couches invalide."))
-        if not 0 <= n <= 512:
+            raise EngineError(_t("Nombre de couches invalide.")) from None
+        if not 0 <= count <= 512:
             raise EngineError(_t("Entre 0 et 512 couches."))
-        if n:
-            c["n_cpu_moe"] = n
+        if count:
+            section_data["n_cpu_moe"] = count
         else:
-            c.pop("n_cpu_moe", None)
+            section_data.pop("n_cpu_moe", None)
     if "version_epinglee" in donnees:
-        v = str(donnees["version_epinglee"] or "").strip().lower()
-        if v and not RE_VERSION.match(v):
+        version = str(donnees["version_epinglee"] or "").strip().lower()
+        if version and not RE_VERSION.match(version):
             raise EngineError(_t("Une version de llama.cpp s'écrit « b » suivi de son numéro, par exemple b6500."))
-        if v:
-            c["version_epinglee"] = v
+        if version:
+            section_data["version_epinglee"] = version
         else:
-            c.pop("version_epinglee", None)
+            section_data.pop("version_epinglee", None)
     write_config(config)
-    mo.arreter()
+    engine.arreter()
     return True
 
 
 def configure_server(moteur, donnees):
-    """Le serveur compatible OpenAI choisi dans la liste (« serveur ») et, pour Colibri, le dossier de son modèle et son port. Renvoie vrai si un de ces réglages était dans la demande."""
-    mo = engines.ENGINES.get(moteur)
-    if not isinstance(mo, ExternalEngine) or not any(
+    """Change the OpenAI-compatible server chosen in the list ("serveur") and, for Colibri, its model folder and port.
+
+    Returns True if one of these settings was in the request.
+    """
+    engine = engines.ENGINES.get(moteur)
+    if not isinstance(engine, ExternalEngine) or not any(
         k in donnees for k in ("serveur", "modele_colibri", "port_colibri", "port_lmstudio", "port_exllamav3")
     ):
         return False
     config = read_config()
-    c = section_to_write(config, moteur)
-    if (
-        "serveur" in donnees
-    ):  # the old select of the `openai` engine (ADR 0020): still read from an old client, never shown
-        if mo.serveur:
+    section_data = section_to_write(config, moteur)
+    # The old select of the `openai` engine (ADR 0020): still read from an old client, never shown.
+    if "serveur" in donnees:
+        if engine.serveur:
             raise EngineError(_t("Ce moteur n'a pas de serveur à choisir."))
-        s = str(donnees["serveur"] or "").strip().lower()
-        if not re.match(r"^[a-z0-9-]{0,30}$", s):
+        server = str(donnees["serveur"] or "").strip().lower()
+        if not re.match(r"^[a-z0-9-]{0,30}$", server):
             raise EngineError(_t("Serveur inconnu."))
-        avant = engines.ENGINES.get(str(c.get("serveur") or ""))
-        if s != str(c.get("serveur") or "") and isinstance(avant, ManagedServerEngine):
-            avant.arreter_gere()  # un seul serveur compatible OpenAI à la fois : celui que Lutin a lancé est arrêté (sa mémoire est rendue), jamais laissé tourner en cachette
-        if s:
-            c["serveur"] = s
+        previous = engines.ENGINES.get(str(section_data.get("serveur") or ""))
+        if server != str(section_data.get("serveur") or "") and isinstance(previous, ManagedServerEngine):
+            # One OpenAI-compatible server at a time: the one Lutin started is stopped (its memory is returned), never
+            # left running unseen.
+            previous.arreter_gere()
+        if server:
+            section_data["serveur"] = server
         else:
-            c.pop("serveur", None)
+            section_data.pop("serveur", None)
     if "modele_colibri" in donnees:
-        m = str(donnees["modele_colibri"] or "").strip()
-        if m:
-            p = Path(m).expanduser()
-            if not p.is_absolute():
+        model_dir = str(donnees["modele_colibri"] or "").strip()
+        if model_dir:
+            path = Path(model_dir).expanduser()
+            if not path.is_absolute():
                 raise EngineError(_t("Donne un chemin complet (par exemple D:/IA/colibri-modele)."))
-            if not p.is_dir():
-                raise EngineError(_t("Ce dossier n'existe pas : {}").format(p))
-            c["modele_colibri"] = str(p)
+            if not path.is_dir():
+                raise EngineError(_t("Ce dossier n'existe pas : {}").format(path))
+            section_data["modele_colibri"] = str(path)
         else:
-            c.pop("modele_colibri", None)
+            section_data.pop("modele_colibri", None)
     if "port_colibri" in donnees:
         try:
-            n = int(donnees["port_colibri"] or 0)
+            port = int(donnees["port_colibri"] or 0)
         except (TypeError, ValueError):
+            raise EngineError(_t("Port invalide (un nombre entre 1024 et 65535).")) from None
+        if port and not 1024 <= port <= 65535:
             raise EngineError(_t("Port invalide (un nombre entre 1024 et 65535)."))
-        if n and not 1024 <= n <= 65535:
-            raise EngineError(_t("Port invalide (un nombre entre 1024 et 65535)."))
-        if n:
-            c["port_colibri"] = n
+        if port:
+            section_data["port_colibri"] = port
         else:
-            c.pop("port_colibri", None)
+            section_data.pop("port_colibri", None)
     if "port_lmstudio" in donnees:
         try:
-            n = int(donnees["port_lmstudio"] or 0)
+            port = int(donnees["port_lmstudio"] or 0)
         except (TypeError, ValueError):
+            raise EngineError(_t("Port invalide (un nombre entre 1024 et 65535).")) from None
+        if port and not 1024 <= port <= 65535:
             raise EngineError(_t("Port invalide (un nombre entre 1024 et 65535)."))
-        if n and not 1024 <= n <= 65535:
-            raise EngineError(_t("Port invalide (un nombre entre 1024 et 65535)."))
-        if n:
-            c["port_lmstudio"] = n
+        if port:
+            section_data["port_lmstudio"] = port
         else:
-            c.pop("port_lmstudio", None)
+            section_data.pop("port_lmstudio", None)
     if "port_exllamav3" in donnees:
         try:
-            n = int(donnees["port_exllamav3"] or 0)
+            port = int(donnees["port_exllamav3"] or 0)
         except (TypeError, ValueError):
+            raise EngineError(_t("Port invalide (un nombre entre 1024 et 65535).")) from None
+        if port and not 1024 <= port <= 65535:
             raise EngineError(_t("Port invalide (un nombre entre 1024 et 65535)."))
-        if n and not 1024 <= n <= 65535:
-            raise EngineError(_t("Port invalide (un nombre entre 1024 et 65535)."))
-        if n:
-            c["port_exllamav3"] = n
+        if port:
+            section_data["port_exllamav3"] = port
         else:
-            c.pop("port_exllamav3", None)
+            section_data.pop("port_exllamav3", None)
     write_config(config)
     return True
 
 
 def set_models_folder(moteur, chemin):
-    """Change le dossier où llama.cpp range ses modèles (vide : le sous-dossier « modeles » de son dossier). Les modèles déjà téléchargés ne sont pas déplacés."""
-    mo = engines.ENGINES.get(moteur)
-    exl = isinstance(mo, ExternalEngine) and mo.exllamav3_choisi()
-    if not isinstance(mo, LlamaCppEngine) and not exl:
+    """Change the folder where llama.cpp keeps its models (empty: the "modeles" subfolder of its folder).
+
+    Models already downloaded are not moved.
+    """
+    engine = engines.ENGINES.get(moteur)
+    exllamav3_chosen = isinstance(engine, ExternalEngine) and engine.exllamav3_choisi()
+    if not isinstance(engine, LlamaCppEngine) and not exllamav3_chosen:
         raise EngineError(_t("Les modèles de ce moteur se règlent dans l'onglet Modèles."))
-    valeur = validate_folder(chemin, False, "ExLlamaV3" if exl else "llama.cpp")
+    value = validate_folder(chemin, False, "ExLlamaV3" if exllamav3_chosen else "llama.cpp")
     config = read_config()
-    c = section_to_write(config, moteur)
-    if exl:
-        mo.arreter_gere()  # TabbyAPI lit son dossier de modèles au démarrage : arrêté ici, il repart sur le nouveau dossier au prochain « Démarrer »
-    if valeur:
-        c["dossier_modeles"] = valeur
+    section_data = section_to_write(config, moteur)
+    if exllamav3_chosen:
+        # TabbyAPI reads its models folder at startup: stopped here, it restarts on the new folder at the next "Start".
+        engine.arreter_gere()
+    if value:
+        section_data["dossier_modeles"] = value
     else:
-        c.pop("dossier_modeles", None)
+        section_data.pop("dossier_modeles", None)
     write_config(config)
 
 
 def engines_installed_by_lutin():
-    """Les moteurs que Lutin a installés dans le dossier des moteurs (ceux qu'un changement de dossier laisserait derrière)."""
+    """Return the engines Lutin installed in the engines folder (those a change of folder would leave behind)."""
     from .. import docker_engines
 
-    trouves = []
+    found = []
     llama = engines.ENGINES.get("llamacpp")
     if isinstance(llama, LlamaCppEngine) and not llama.config().get("dossier") and llama.serveur_installe() is not None:
-        trouves.append("llama.cpp")
+        found.append("llama.cpp")
     if engines.CONTEXT["en_docker"]() and docker_engines.ollama_installed_by_lutin():
-        trouves.append("Ollama")
-    autre = engines.ENGINES.get(engines.OPENAI)
-    if isinstance(autre, ExternalEngine) and autre._colibri() is not None:
-        trouves.append("Colibri")
-    if isinstance(autre, ExternalEngine) and autre._exl() is not None:
-        trouves.append("ExLlamaV3")
-    return trouves
+        found.append("Ollama")
+    other = engines.ENGINES.get(engines.OPENAI)
+    if isinstance(other, ExternalEngine) and other._colibri() is not None:
+        found.append("Colibri")
+    if isinstance(other, ExternalEngine) and other._exl() is not None:
+        found.append("ExLlamaV3")
+    return found
 
 
 def engines_folder_view():
-    """Ce que la page montre pour le dossier des moteurs : où, pourquoi là, la place libre, ce qui y est installé, et pourquoi /engines n'est pas utilisé quand c'est le cas."""
+    """Return what the page shows for the engines folder.
+
+    That is where it is, why there, the free space, what is installed in it, and why /engines is not used when that is
+    the case.
+    """
     from .. import docker_engines
 
     detail = docker_engines.detail_folder_engines()
-    actuel = detail["dossier"]
-    donnees = engines.CONTEXT["donnees"]()
-    defaut = docker_engines.default_folder(donnees) if donnees else None
-    docker = engines.CONTEXT["en_docker"]()
-    if docker and docker_engines.is_mounted(docker_engines.MOUNT) and os.access(docker_engines.MOUNT, os.W_OK):
-        defaut = Path(docker_engines.MOUNT)  # sans choix de ta part, c'est lui qui serait pris
-    propose = None
+    current = detail["dossier"]
+    data_folder = engines.CONTEXT["donnees"]()
+    default = docker_engines.default_folder(data_folder) if data_folder else None
+    in_docker = engines.CONTEXT["en_docker"]()
+    if in_docker and docker_engines.is_mounted(docker_engines.MOUNT) and os.access(docker_engines.MOUNT, os.W_OK):
+        # Without a choice from the person, this is the one that would be taken.
+        default = Path(docker_engines.MOUNT)
+    proposed = None
     try:
         ollama = engines.CONTEXT["dossier_ollama"]()
-        if (
-            ollama and not docker
-        ):  # Ollama dans un dossier à lui (pas celui de son profil) : les autres moteurs peuvent vivre à côté de lui
-            o = Path(ollama)
+        # Ollama in a folder of its own (not the one in its profile): the other engines can live next to it.
+        if ollama and not in_docker:
+            ollama_path = Path(ollama)
             if not (
-                o == Path.home() / ".ollama" / "models" or (Path.home() in o.parents and ".ollama" in o.parts)
-            ) and o.parent != Path(actuel or "."):
-                propose = o.parent
-    except Exception:  # noqa: BLE001  (une proposition de plus : jamais une page cassée)
-        propose = None
+                ollama_path == Path.home() / ".ollama" / "models"
+                or (Path.home() in ollama_path.parents and ".ollama" in ollama_path.parts)
+            ) and ollama_path.parent != Path(current or "."):
+                proposed = ollama_path.parent
+    except Exception:  # noqa: BLE001  (one more suggestion: never a broken page)
+        proposed = None
     return {
-        "actuel": str(actuel or ""),
-        "defaut": str(defaut or ""),
-        "propose": str(propose or ""),
-        "libre_go_propose": free_space(propose) if propose else None,
+        "actuel": str(current or ""),
+        "defaut": str(default or ""),
+        "propose": str(proposed or ""),
+        "libre_go_propose": free_space(proposed) if proposed else None,
         "source": detail["source"],
         "probleme": detail["probleme"],
-        "docker": docker,
+        "docker": in_docker,
         "montage": docker_engines.MOUNT,
         "modifiable": detail["source"] != "env",
         "personnalise": detail["source"] == "reglage",
-        "libre_go": free_space(actuel),
+        "libre_go": free_space(current),
         "installes": engines_installed_by_lutin(),
         "sous_dossiers": ["ollama", "llamacpp", "colibri", "exllamav3"],
     }
 
 
 def set_engines_folder(chemin):
-    """Choisit le dossier des moteurs (un sous-dossier par moteur y est créé). Chaîne vide : revenir au dossier par défaut. Rien n'est déplacé en douce : refusé tant qu'un moteur installé par Lutin est dans l'ancien dossier."""
+    """Choose the engines folder (one subfolder per engine is created in it). An empty string restores the default.
+
+    Nothing is moved behind the person's back: refused while an engine installed by Lutin is in the old folder.
+    """
     from .. import docker_engines
 
     if docker_engines.detail_folder_engines()["source"] == "env":
         raise EngineError(
             _t("Le dossier des moteurs est fixé par la variable LUTIN_ENGINES du docker-compose : change-la là.")
         )
-    installes = engines_installed_by_lutin()
-    if installes:
+    installed = engines_installed_by_lutin()
+    if installed:
         raise EngineError(
             _t(
                 "{} est déjà installé dans le dossier actuel : désinstalle-le d'abord (tes modèles restent où ils sont), puis change de dossier."
-            ).format(", ".join(installes))
+            ).format(", ".join(installed))
         )
-    valeur = validate_folder(chemin, False, _t("Le dossier des moteurs"))
+    value = validate_folder(chemin, False, _t("Le dossier des moteurs"))
     config = read_config()
-    if valeur:
-        config["dossier_moteurs"] = valeur
+    if value:
+        config["dossier_moteurs"] = value
     else:
         config.pop("dossier_moteurs", None)
     write_config(config)
 
 
 def set_folder(moteur, chemin):
-    """Change le dossier d'installation d'un moteur géré par Lutin (voir valider_dossier)."""
-    mo = engines.ENGINES.get(moteur)
-    if not hasattr(mo, "info_dossier") or not mo.info_dossier().get("modifiable"):
+    """Change the installation folder of an engine managed by Lutin (see `validate_folder`)."""
+    engine = engines.ENGINES.get(moteur)
+    if not hasattr(engine, "info_dossier") or not engine.info_dossier().get("modifiable"):
         raise EngineError(_t("Ce moteur n'a pas de dossier d'installation."))
-    valeur = validate_folder(chemin, mo.serveur_installe() is not None, mo.nom)
+    value = validate_folder(chemin, engine.serveur_installe() is not None, engine.nom)
     config = read_config()
-    c = config.setdefault(moteur, {})
-    if valeur:
-        c["dossier"] = valeur
+    section_data = config.setdefault(moteur, {})
+    if value:
+        section_data["dossier"] = value
     else:
-        c.pop("dossier", None)
+        section_data.pop("dossier", None)
     write_config(config)
 
 
 def apply_settings(mo, donnees):
-    """Ce que la page change d'un moteur, en une demande (ancienne page et /api/v1) : dossier d'installation, dossier des modèles, serveur compatible
-    OpenAI choisi et ses ports, réglages avancés de llama.cpp, adresse, clé et variante. ErreurMoteur (un ValueError) dit ce qui ne va pas."""
+    """Apply what the page changes on an engine in one request (old page and /api/v1).
+
+    That is: installation folder, models folder, chosen OpenAI-compatible server and its ports, advanced llama.cpp
+    settings, address, key and variant. EngineError (a ValueError) says what is wrong.
+    """
     if "dossier" in donnees:
         set_folder(mo.id, donnees.get("dossier"))
     if "dossier_modeles" in donnees:
         set_models_folder(mo.id, donnees.get("dossier_modeles"))
-    serveur_regle = configure_server(mo.id, donnees)  # Colibri : choix du serveur, dossier du modèle, port
-    avance = configure_advanced(
+    # Colibri: choice of the server, model folder, port.
+    server_set = configure_server(mo.id, donnees)
+    advanced = configure_advanced(
         mo.id, {k: donnees[k] for k in ("routeur", "modeles_max", "n_cpu_moe", "version_epinglee") if k in donnees}
     )
     if not mo.adresse_modifiable:
-        if (
-            avance or serveur_regle or "dossier" in donnees or "dossier_modeles" in donnees
-        ):  # a managed server: its port, Colibri's model
+        # A managed server: its port, Colibri's model.
+        if advanced or server_set or "dossier" in donnees or "dossier_modeles" in donnees:
             return
         raise EngineError(_t("Ce moteur n'a pas d'adresse à régler."))
-    if mo.id == "llamacpp" and "url" not in donnees and "variante" not in donnees and avance:
+    if mo.id == "llamacpp" and "url" not in donnees and "variante" not in donnees and advanced:
         return
-    if serveur_regle and "url" not in donnees and "cle" not in donnees:
+    if server_set and "url" not in donnees and "cle" not in donnees:
         return
     configure(
         mo.id,
@@ -281,39 +306,45 @@ def apply_settings(mo, donnees):
 
 
 def settings_view(moteur):
-    c = section(read_config(), moteur)
-    vue = {"url": c.get("url", ""), "cle_definie": bool(c.get("cle")), "variante": c.get("variante", "auto")}
+    """Return the settings of an engine as the page shows them (the key is never included, only whether it is set)."""
+    section_data = section(read_config(), moteur)
+    view = {
+        "url": section_data.get("url", ""),
+        "cle_definie": bool(section_data.get("cle")),
+        "variante": section_data.get("variante", "auto"),
+    }
     mo = engines.ENGINES.get(moteur)
     if isinstance(mo, LlamaCppEngine):
-        vue["avance"] = {
-            "routeur": bool(c.get("routeur")),
+        view["avance"] = {
+            "routeur": bool(section_data.get("routeur")),
             "routeur_possible": mo.routeur_possible(),
-            "modeles_max": int(c.get("modeles_max") or DEFAULT_MAX_MODELS),
-            "n_cpu_moe": int(c.get("n_cpu_moe") or 0),
+            "modeles_max": int(section_data.get("modeles_max") or DEFAULT_MAX_MODELS),
+            "n_cpu_moe": int(section_data.get("n_cpu_moe") or 0),
             "n_cpu_moe_possible": mo.option_possible("--n-cpu-moe"),
-            "version_epinglee": c.get("version_epinglee", ""),
+            "version_epinglee": section_data.get("version_epinglee", ""),
         }
     if hasattr(mo, "info_dossier"):
-        info = mo.info_dossier()
-        if info:
-            vue["dossier"] = info
+        folder_info = mo.info_dossier()
+        if folder_info:
+            view["dossier"] = folder_info
     if isinstance(mo, ExternalEngine):
-        vue["serveur"] = mo.serveur or str(c.get("serveur") or "")
+        view["serveur"] = mo.serveur or str(section_data.get("serveur") or "")
         if mo.colibri_choisi():
-            modele = mo.modele_colibri()
-            vue["colibri"] = {
-                "modele": modele,
-                "modele_ok": bool(modele) and Path(modele).is_dir(),
+            model = mo.modele_colibri()
+            view["colibri"] = {
+                "modele": model,
+                "modele_ok": bool(model) and Path(model).is_dir(),
                 "port": mo.port_colibri(),
                 "installe": mo._colibri() is not None,
             }
         if mo.lmstudio_choisi():
-            vue["lmstudio"] = {"port": mo.port_lmstudio(), "installe": mo._lms() is not None}
+            view["lmstudio"] = {"port": mo.port_lmstudio(), "installe": mo._lms() is not None}
         if mo.exllamav3_choisi():
-            vue["exllamav3"] = {"port": mo.port_exllamav3(), "installe": mo._exl() is not None}
-        vue["serveurs_geres"] = {
+            view["exllamav3"] = {"port": mo.port_exllamav3(), "installe": mo._exl() is not None}
+        # The list of servers says which ones are installed.
+        view["serveurs_geres"] = {
             "exllamav3": mo._exl() is not None,
             "colibri": mo._colibri() is not None,
             "lmstudio": mo._lms() is not None,
-        }  # la liste des serveurs dit lesquels sont installés
-    return vue
+        }
+    return view

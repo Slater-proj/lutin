@@ -693,7 +693,7 @@ class Carte(unittest.TestCase):
         vus = []
         with (
             mock.patch.object(X, "start", lambda port, dossiers=None, **k: vus.append(k.get("contexte"))),
-            mock.patch.object(ml.ExternalEngine, "_contexte", lambda self: 20480),
+            mock.patch.object(ml.ExternalEngine, "_context_length", lambda self: 20480),
         ):
             self.mo.faire("demarrer", lambda *a: None)
         self.assertEqual(vus, [20480])

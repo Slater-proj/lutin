@@ -180,7 +180,7 @@ class DansLlamaCpp(unittest.TestCase):
         r = self.m.modeles()
         self.assertEqual(r["installes"], ["qwen3:8b"])
         self.assertEqual(r["partages"], [], "téléchargé par Lutin pour llama.cpp : pas « d'Ollama »")
-        self.assertEqual(self.m._fichier_modele("qwen3:8b").read_bytes(), GGUF)
+        self.assertEqual(self.m._model_file("qwen3:8b").read_bytes(), GGUF)
         self.m.supprimer_modele("qwen3:8b")
         self.assertEqual(self.m.modeles()["installes"], [])
 

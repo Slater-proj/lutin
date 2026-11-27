@@ -431,7 +431,7 @@ class Carte(unittest.TestCase):
                     ("modele", k.get("port"), k.get("contexte"))
                 ),
             ),
-            mock.patch.object(self.mo, "_contexte", lambda: 36864),
+            mock.patch.object(self.mo, "_context_length", lambda: 36864),
         ):
             for action in ("installer", "telecharger:turboderp/Qwen-exl3@4.0bpw"):
                 self.mo.faire(action, lambda *a: None)

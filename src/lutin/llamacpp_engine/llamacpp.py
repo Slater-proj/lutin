@@ -1,5 +1,8 @@
-"""`LlamaCppEngine`: llama.cpp driven by Lutin. It starts `llama-server` on demand (one model, or the router for
-several), restarts it when the model changes, never under a running answer, and reports its state and actions."""
+"""`LlamaCppEngine`: llama.cpp driven by Lutin.
+
+It starts `llama-server` on demand (one model, or the router for several), restarts it when the model changes, never
+under a running answer, and reports its state and actions.
+"""
 
 import os
 import shutil
@@ -29,31 +32,33 @@ from .model_files import LlamaCppModelFilesMixin
 
 
 class _CountedStream:
-    """Le flux d'une réponse, qui prévient quand il est fini (fermé) : tant qu'une réponse est en cours, le serveur n'est pas redémarré."""
+    """The stream of an answer, which says when it is finished (closed): while an answer is running, the server is not restarted."""
 
-    def __init__(self, flux, fini):
-        self.flux, self.fini_cb, self.compte = flux, fini, True
+    def __init__(self, stream, on_finished):
+        self.stream, self.on_finished, self.counting = stream, on_finished, True
 
     def __enter__(self):
-        self.flux.__enter__()
+        self.stream.__enter__()
         return self
 
     def __iter__(self):
-        return iter(self.flux)
+        return iter(self.stream)
 
-    def __exit__(self, *a):
+    def __exit__(self, *exc_info):
         try:
-            return self.flux.__exit__(*a)
+            return self.stream.__exit__(*exc_info)
         finally:
-            if self.compte:
-                self.compte = False
-                self.fini_cb()
+            if self.counting:
+                self.counting = False
+                self.on_finished()
 
-    def __getattr__(self, nom):
-        return getattr(self.flux, nom)
+    def __getattr__(self, name):
+        return getattr(self.stream, name)
 
 
 class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine):
+    """llama.cpp as an engine: managed by Lutin, or an external `llama-server` reached by its address."""
+
     id = engines.LLAMACPP
     nom = "llama.cpp"
     gere_modeles = True
@@ -61,12 +66,14 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
 
     @property
     def description(self):
+        """The text shown on the engine card."""
         return _t(
             "Le moteur de référence sur lequel Ollama est construit, utilisé directement : llama-server, avec son interface compatible OpenAI. Lutin peut l'installer, le démarrer et télécharger ses modèles (fichiers GGUF), ou se connecter à un llama-server déjà lancé."
         )
 
     @property
     def points_forts(self):
+        """The strengths shown on the engine card."""
         return (
             _t(
                 "Un peu plus rapide qu'Ollama à l'écriture, surtout avec les modèles à experts (quelques % à une vingtaine de %, d'après des mesures publiques, à vérifier sur ta machine)."
@@ -78,6 +85,7 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
 
     @property
     def points_faibles(self):
+        """The weaknesses shown on the engine card."""
         return (
             _t("Un seul modèle à la fois, rechargé quand tu en changes."),
             _t(
@@ -86,175 +94,206 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
             _t("Le premier chargement d'un modèle est plus long qu'avec le cache d'Ollama."),
         )
 
-    # -- où est le serveur
+    # -- where the server is
     def config(self):
-        c = read_config().get(self.id, {})
-        envie = os.environ.get(
-            "LUTIN_LLAMACPP_URL", ""
-        ).strip()  # Docker : le conteneur llama.cpp à côté de Lutin (docker-compose.moteurs.yml) ; une adresse réglée dans la page l'emporte
-        if envie and not c.get("url"):
-            c = dict(c, url=normalize_address(envie), cle=c.get("cle") or os.environ.get("LUTIN_LLAMACPP_CLE", ""))
-        return c
+        """Return the settings section of this engine, completed by the Docker environment variables."""
+        section_data = read_config().get(self.id, {})
+        # Docker: the llama.cpp container next to Lutin (docker-compose.moteurs.yml); an address set in the page wins.
+        env_url = os.environ.get("LUTIN_LLAMACPP_URL", "").strip()
+        if env_url and not section_data.get("url"):
+            section_data = dict(
+                section_data,
+                url=normalize_address(env_url),
+                cle=section_data.get("cle") or os.environ.get("LUTIN_LLAMACPP_CLE", ""),
+            )
+        return section_data
 
     def externe(self):
+        """Tell whether an external llama-server address is set (Lutin then manages nothing)."""
         return bool(self.config().get("url"))
 
     def adresse(self):
+        """Return the address of the server: the external one, else the local port."""
         if self.externe():
             return self.config()["url"]
         return "http://127.0.0.1:%d/v1" % int(self.config().get("port") or DEFAULT_PORT)
 
     def cle(self):
+        """Return the access key: the external one, else the key of the server Lutin starts."""
         if self.externe():
             return self.config().get("cle", "")
-        return self._cle_serveur()
+        return self._server_key()
 
-    def _cle_serveur(self):
-        """La clé d'accès du serveur que Lutin lance (générée une fois, gardée dans moteurs.json, lisible par l'utilisateur seul) : personne d'autre sur la machine ou le réseau local ne peut lui parler."""
+    def _server_key(self):
+        """Return the access key of the server Lutin starts.
+
+        It is generated once and kept in moteurs.json, readable by the user alone: nobody else on the machine or the
+        local network can talk to the server.
+        """
         config = read_config()
-        c = config.setdefault(self.id, {})
-        if not c.get("cle_serveur"):
+        section_data = config.setdefault(self.id, {})
+        if not section_data.get("cle_serveur"):
             import secrets
 
-            c["cle_serveur"] = secrets.token_urlsafe(24)
+            section_data["cle_serveur"] = secrets.token_urlsafe(24)
             try:
                 write_config(config)
             except (OSError, EngineError):
-                return c["cle_serveur"]
-        return c["cle_serveur"]
+                return section_data["cle_serveur"]
+        return section_data["cle_serveur"]
 
     def option_possible(self, option):
-        """Le llama-server installé connaît-il cette option ? (d'après son aide ; faux si on ne peut pas la lire)"""
+        """Tell whether the installed llama-server knows this option (from its help; False if it cannot be read)."""
         exe = self.serveur_pret()
         return exe is not None and option in command_line.server_help(exe)
 
     def routeur_possible(self):
+        """Tell whether this llama-server can run in router mode."""
         return self.option_possible("--models-preset")
 
     def routeur_actif(self):
+        """Tell whether the router mode is on (managed server, setting on, supported)."""
         return not self.externe() and bool(self.config().get("routeur")) and self.routeur_possible()
 
     def dossier_defaut(self):
+        """Return the default folder of llama.cpp inside the engines folder."""
         from .. import docker_engines
 
-        base = (
-            docker_engines.base_engines()
-        )  # le dossier des moteurs : choisi dans la page, ou /engines (Docker), ou engines/ dans les données de Lutin
+        # The engines folder: chosen in the page, or /engines (Docker), or engines/ in Lutin's data.
+        base = docker_engines.base_engines()
         return base / "llamacpp" if base else None
 
     def dossier(self):
-        """Où llama.cpp vit (programme, modèles, journal) : le dossier choisi par l'utilisateur, sinon celui de Lutin."""
-        choisi = self.config().get("dossier")
-        return Path(choisi) if choisi else self.dossier_defaut()
+        """Return where llama.cpp lives (program, models, log): the folder the user chose, else Lutin's."""
+        chosen = self.config().get("dossier")
+        return Path(chosen) if chosen else self.dossier_defaut()
 
     def dossier_propose(self):
-        """Le dossier équivalent à celui d'Ollama, sur le même disque : à côté du dossier des modèles d'Ollama quand l'utilisateur lui en a choisi un (« D:/IA/ollama/models » -> « D:/IA/llama.cpp »).
-        None quand Ollama est à son emplacement habituel (dans le profil de l'utilisateur) : rien d'équivalent à proposer, le dossier de Lutin convient."""
-        ollama = engines.CONTEXT["dossier_ollama"]()
-        if not ollama:
+        """Return the folder equivalent to Ollama's, on the same disk.
+
+        It sits next to Ollama's models folder when the user chose one ("D:/IA/ollama/models" -> "D:/IA/llama.cpp").
+        None when Ollama is at its usual place (in the user's profile): nothing equivalent to suggest, Lutin's folder
+        will do.
+        """
+        ollama_folder = engines.CONTEXT["dossier_ollama"]()
+        if not ollama_folder:
             return None
-        ollama = Path(ollama)
-        if ollama == Path.home() / ".ollama" / "models" or (
-            Path.home() in ollama.parents and ".ollama" in ollama.parts
+        ollama_folder = Path(ollama_folder)
+        if ollama_folder == Path.home() / ".ollama" / "models" or (
+            Path.home() in ollama_folder.parents and ".ollama" in ollama_folder.parts
         ):
             return None
-        return ollama.parent / "llama.cpp"
+        return ollama_folder.parent / "llama.cpp"
 
     def info_dossier(self):
-        """Ce que la page montre : le dossier utilisé, celui qui est proposé, celui par défaut, et la place libre sur chacun ; puis le dossier des modèles."""
-        libre = free_space
-        actuel, propose, defaut = self.dossier(), self.dossier_propose(), self.dossier_defaut()
+        """Return what the page shows: the folder in use, the suggested one, the default, and the free space on each.
+
+        Then the models folder.
+        """
+        free = free_space
+        current, proposed, default = self.dossier(), self.dossier_propose(), self.dossier_defaut()
         return {
-            "actuel": str(actuel or ""),
-            "propose": str(propose or ""),
-            "defaut": str(defaut or ""),
+            "actuel": str(current or ""),
+            "propose": str(proposed or ""),
+            "defaut": str(default or ""),
             "personnalise": bool(self.config().get("dossier")),
             "libre_go": {
-                "actuel": libre(actuel),
-                "propose": libre(propose) if propose else None,
-                "defaut": libre(defaut),
+                "actuel": free(current),
+                "propose": free(proposed) if proposed else None,
+                "defaut": free(default),
             },
             "installe": self.serveur_installe() is not None,
             "modifiable": True,
             "modeles": {
                 "actuel": str(self.dossier_modeles()),
-                "libre_go": libre(self.dossier_modeles()),
+                "libre_go": free(self.dossier_modeles()),
                 "modifiable": True,
                 "personnalise": bool(self.config().get("dossier_modeles")),
             },
         }
 
     def dossier_modeles(self):
-        personnalise = self.config().get("dossier_modeles")
-        if not personnalise and engines.CONTEXT["en_docker"]():
-            return (
-                Path(os.environ.get("OLLAMA_MODELS") or "/models") / "gguf"
-            )  # Docker : à côté des modèles d'Ollama, dans le volume des modèles
-        return Path(personnalise) if personnalise else (self.dossier() / "modeles")
+        """Return the folder where the GGUF models are kept."""
+        custom = self.config().get("dossier_modeles")
+        if not custom and engines.CONTEXT["en_docker"]():
+            # Docker: next to Ollama's models, in the models volume.
+            return Path(os.environ.get("OLLAMA_MODELS") or "/models") / "gguf"
+        return Path(custom) if custom else (self.dossier() / "modeles")
 
     def serveur_installe(self):
-        d = self.dossier()
-        installe = find_server_in(d / "bin") if d and (d / "bin").is_dir() else None
-        return installe
+        """Return the path of the llama-server installed by Lutin, or None."""
+        folder = self.dossier()
+        return find_server_in(folder / "bin") if folder and (folder / "bin").is_dir() else None
 
     def serveur_pret(self):
-        """Le programme à lancer : celui de Lutin, ou un llama-server trouvé dans le PATH."""
+        """Return the program to start: Lutin's, or a llama-server found in the PATH."""
         return self.serveur_installe() or (Path(shutil.which("llama-server")) if shutil.which("llama-server") else None)
 
     def version(self):
-        d = self.dossier()
+        """Return the installed version of llama.cpp ("" when unknown)."""
+        folder = self.dossier()
         try:
-            return (d / "version.txt").read_text(encoding="utf-8").strip() if d else ""
+            return (folder / "version.txt").read_text(encoding="utf-8").strip() if folder else ""
         except OSError:
             return ""
 
-    # -- interface de discussion
+    # -- chat interface
     def actif(self):
+        """Tell whether the engine can be used (an external server answering, or a program ready to start)."""
         if self.externe():
             return super().actif()
-        return self.serveur_pret() is not None  # géré : le serveur démarre à la demande
+        # Managed: the server starts on demand.
+        return self.serveur_pret() is not None
 
     def bibliotheque(self):
-        """Les modèles que Lutin télécharge pour llama.cpp depuis la bibliothèque d'Ollama, rangés comme Ollama le fait (voir ollama_registry.py) : mêmes noms que dans Ollama."""
+        """Return the folder of the models Lutin downloads for llama.cpp from the Ollama library.
+
+        They are stored as Ollama does (see ollama_registry.py), with the same names as in Ollama.
+        """
         return self.dossier_modeles() / "ollama"
 
     def modeles(self):
+        """Return the models available: {actif, installes, tailles, partages}."""
         if self.externe():
             return super().modeles()
-        dossier = self.dossier_modeles()
-        noms, tailles = [], {}
-        if dossier.is_dir():
-            for f in sorted(dossier.rglob("*.gguf")):
-                if "mmproj" in f.name.lower():
+        folder = self.dossier_modeles()
+        names, sizes = [], {}
+        if folder.is_dir():
+            for path in sorted(folder.rglob("*.gguf")):
+                if "mmproj" in path.name.lower():
                     continue
-                nom = f.relative_to(dossier).with_suffix("").as_posix()
-                noms.append(nom)
-                tailles[nom] = f.stat().st_size
-        communs = self.partages()
-        for n in sorted(communs):  # sous leurs noms d'Ollama : la même liste de modèles d'un moteur à l'autre
-            if n not in tailles:
-                noms.append(n)
-                tailles[n] = communs[n]["taille"]
+                name = path.relative_to(folder).with_suffix("").as_posix()
+                names.append(name)
+                sizes[name] = path.stat().st_size
+        shared = self.partages()
+        # Under their Ollama names: the same list of models from one engine to the other.
+        for name in sorted(shared):
+            if name not in sizes:
+                names.append(name)
+                sizes[name] = shared[name]["taille"]
         return {
             "actif": self.serveur_pret() is not None,
-            "installes": noms,
-            "tailles": tailles,
-            "partages": [n for n in sorted(communs) if communs[n].get("origine") == "ollama"],
+            "installes": names,
+            "tailles": sizes,
+            "partages": [name for name in sorted(shared) if shared[name].get("origine") == "ollama"],
         }
 
     def charge_connue(self):
-        return (
-            not self.externe()
-        )  # le serveur que Lutin gère : Lutin sait s'il tourne ; un serveur distant ne le dit pas
+        """Tell whether Lutin knows which model is loaded.
+
+        For the server Lutin manages it knows whether it runs; a remote server does not say.
+        """
+        return not self.externe()
 
     def en_memoire(self, modele):
+        """Return {taille, vram} if the model is loaded in the running server, else None."""
         if self.externe():
             return super().en_memoire(modele)
         with SERVER["verrou"]:
-            p = SERVER["proc"]
+            process = SERVER["proc"]
             if (
-                p is not None
-                and p.poll() is None
+                process is not None
+                and process.poll() is None
                 and SERVER.get("pret", True)
                 and (SERVER["modele"] == modele or (SERVER["modele"] == ROUTER and modele in SERVER["noms"]))
             ):
@@ -262,7 +301,11 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
         return None
 
     def vecteurs(self, modele, textes, delai=60):
-        """Les vecteurs de ces textes. Avec un llama-server géré, seul le mode routeur peut servir un modèle d'embeddings à côté du modèle de conversation sans le décharger."""
+        """Return the vectors of these texts.
+
+        With a managed llama-server, only the router mode can serve an embeddings model next to the chat model without
+        unloading it.
+        """
         if not self.externe():
             if not self.routeur_actif():
                 raise EngineError(
@@ -274,9 +317,12 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
         return super().vecteurs(modele, textes, delai)
 
     def aptitudes(self):
-        # D'après la documentation de llama-server (tools/server/README.md, lue le 2026-11-16) : `grammar` et `json_schema` contraignent la sortie, `id_slot` donne une place à une
-        # demande, `cache_prompt` (vrai par défaut) évite de relire le début commun de deux requêtes. Lutin n'envoie encore ni `id_slot` ni `cache_prompt` (plan, étape 6, point 2).
-        # Les outils passent par le gabarit du modèle (--jinja). Un modèle qui ne tient pas dans la mémoire vidéo ne se charge pas ; et c'est ce moteur, pas la boucle, qui démarre son serveur.
+        """Return the capabilities of this engine."""
+        # From the llama-server documentation (tools/server/README.md): `grammar` and `json_schema` constrain the output,
+        # `id_slot` gives a request a slot, `cache_prompt` (true by default) avoids reading again the common start of two
+        # requests. Lutin does not send `id_slot` or `cache_prompt` yet (plan, step 6, point 2). Tools go through the
+        # model's template (--jinja). A model that does not fit in video memory does not load; and it is this engine, not
+        # the loop, that starts its server.
         return engine_capabilities.EngineCapabilities(
             tools=engine_capabilities.TEMPLATE,
             grammar=engine_capabilities.YES,
@@ -290,15 +336,19 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
         )
 
     def experts_en_ram(self):
-        """Le serveur sait-il garder les experts d'un modèle à experts en mémoire vive ? `--fit` les place lui-même, `--n-cpu-moe` les y met sur demande.
-        Pas encore installé : oui, Lutin installe une version récente qui connaît les deux."""
+        """Tell whether the server can keep the experts of a mixture-of-experts model in RAM.
+
+        `--fit` places them itself, `--n-cpu-moe` puts them there on request. Not installed yet: yes, Lutin installs a
+        recent version that knows both.
+        """
         exe = self.serveur_pret()
         if exe is None:
             return True
-        aide = command_line.server_help(exe)
-        return "--fit" in aide or "--n-cpu-moe" in aide
+        help_text = command_line.server_help(exe)
+        return "--fit" in help_text or "--n-cpu-moe" in help_text
 
     def grille(self):
+        """Return the capability grid of this engine (what is native, adapted, untested or missing)."""
         return {
             "discuter": ("natif", ""),
             "flux": ("natif", ""),
@@ -323,240 +373,254 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
             "installation": ("adapte", _t("Lutin télécharge le programme officiel adapté à la machine.")),
         }
 
-    def _assurer(self, corps):
-        """Géré : le serveur tourne avec le modèle voulu et la fenêtre de contexte voulue (il est démarré ou redémarré au besoin, jamais sous une réponse en cours).
-        Compte cette demande comme active ; l'appelant DOIT appeler `_fini()` ensuite. Rend False pour un moteur externe (rien à compter)."""
+    def _ensure_server(self, body):
+        """Managed: make the server run with the wanted model and context window.
+
+        It is started or restarted if needed, never under a running answer. Counts this request as active; the caller
+        MUST call `_answer_finished()` afterwards. Returns False for an external engine (nothing to count).
+        """
         if self.externe():
             return False
-        modele = corps.get("model", "")
-        ctx = int((corps.get("options") or {}).get("num_ctx") or DEFAULT_CTX)
+        model = body.get("model", "")
+        ctx = int((body.get("options") or {}).get("num_ctx") or DEFAULT_CTX)
         with SERVER["verrou"]:
             SERVER["actifs"] += 1
         try:
-            self.demarrer(modele, ctx, propres=1)
+            self.demarrer(model, ctx, propres=1)
         except BaseException:
-            self._fini()
+            self._answer_finished()
             raise
         return True
 
     @staticmethod
-    def _fini():
+    def _answer_finished():
+        """One answer less is running."""
         with SERVER["verrou"]:
             SERVER["actifs"] = max(0, SERVER["actifs"] - 1)
 
     def chat(self, corps, delai=60):
-        compte = self._assurer(corps)
+        """Answer a chat request in one piece, after making sure the server runs the wanted model."""
+        counted = self._ensure_server(corps)
         try:
             return super().chat(corps, delai)
         finally:
-            if compte:
-                self._fini()
+            if counted:
+                self._answer_finished()
 
     def chat_flux(self, corps, delai=900):
-        compte = self._assurer(corps)
+        """Answer a chat request as a stream; the server is not restarted until the stream is closed."""
+        counted = self._ensure_server(corps)
         try:
-            flux = super().chat_flux(corps, delai)
+            stream = super().chat_flux(corps, delai)
         except BaseException:
-            if compte:
-                self._fini()
+            if counted:
+                self._answer_finished()
             raise
-        return _CountedStream(flux, self._fini) if compte else flux
+        return _CountedStream(stream, self._answer_finished) if counted else stream
 
-    # -- le serveur géré
-    def _besoin_redemarrage(self, modele, ctx, routeur):
-        """Vrai si le serveur qui tourne ne convient pas à cette demande. Un contexte plus PETIT que l'actuel convient : on ne redémarre jamais pour rétrécir."""
-        p = SERVER["proc"]
-        if p is None or p.poll() is not None:
-            return False  # rien à interrompre
-        if routeur:
-            return not (SERVER["modele"] == ROUTER and modele in SERVER["noms"] and ctx - SERVER["ctx"] < 1024)
-        return not (SERVER["modele"] == modele and ctx - SERVER["ctx"] < 1024)
+    # -- the managed server
+    def _needs_restart(self, model, ctx, router):
+        """True if the running server does not suit this request.
 
-    def _attendre_reponses(self, modele, ctx, routeur, propres, maxi=900):
-        """Un autre modèle ou un contexte plus grand demande un redémarrage : on attend que les réponses en cours finissent (sinon elles seraient coupées en plein milieu)."""
-        fin = time.time() + maxi
-        while time.time() < fin:
+        A context SMALLER than the current one suits: the server is never restarted to shrink.
+        """
+        process = SERVER["proc"]
+        if process is None or process.poll() is not None:
+            # Nothing to interrupt.
+            return False
+        if router:
+            return not (SERVER["modele"] == ROUTER and model in SERVER["noms"] and ctx - SERVER["ctx"] < 1024)
+        return not (SERVER["modele"] == model and ctx - SERVER["ctx"] < 1024)
+
+    def _wait_for_answers(self, model, ctx, router, own, max_wait=900):
+        """Another model or a larger context needs a restart: wait for the running answers to finish (else they would be cut midway)."""
+        deadline = time.time() + max_wait
+        while time.time() < deadline:
             with SERVER["verrou"]:
-                if SERVER["actifs"] - propres <= 0 or not self._besoin_redemarrage(modele, ctx, routeur):
+                if SERVER["actifs"] - own <= 0 or not self._needs_restart(model, ctx, router):
                     return
             time.sleep(0.3)
 
     def demarrer(self, modele, ctx=DEFAULT_CTX, attente=STARTUP_MAX_S, propres=0):
+        """Start (or restart) llama-server for this model and context, and wait until it answers.
+
+        `propres` is the number of running answers that belong to the caller (they do not block a restart).
+        """
         exe = self.serveur_pret()
         if exe is None:
             raise EngineError(_t("llama.cpp n'est pas installé : Réglages > Moteur > Installer."))
-        fichier = self._fichier_modele(modele)
-        routeur = self.routeur_actif()
-        self._attendre_reponses(modele, ctx, routeur, propres)
+        model_file = self._model_file(modele)
+        router = self.routeur_actif()
+        self._wait_for_answers(modele, ctx, router, propres)
         with SERVER["verrou"]:
-            p = SERVER["proc"]
-            if p is not None and p.poll() is None and not self._besoin_redemarrage(modele, ctx, routeur):
-                return None  # le serveur (ou le routeur, qui charge et décharge tout seul) convient déjà
+            process = SERVER["proc"]
+            if process is not None and process.poll() is None and not self._needs_restart(modele, ctx, router):
+                # The server (or the router, which loads and unloads by itself) already suits.
+                return None
             self.arreter()
             port = int(self.config().get("port") or DEFAULT_PORT)
-            variante = self.config().get("variante_installee") or "cpu"
-            aide = command_line.server_help(exe)
-            commande = [str(exe), "--host", "127.0.0.1", "--port", str(port), "--jinja"]
-            environnement = None
-            if (
-                "llama_api_key" in aide
-            ):  # la clé passe par l'environnement du serveur : sur la ligne de commande, tout programme de la machine la lisait dans la liste des processus
-                environnement = dict(os.environ, LLAMA_API_KEY=self._cle_serveur())
-            elif "--api-key" in aide:  # une version qui ne lit pas la variable : l'ancienne manière
-                commande += ["--api-key", self._cle_serveur()]
-            commun = self.partages().get(str(modele))
+            variant = self.config().get("variante_installee") or "cpu"
+            help_text = command_line.server_help(exe)
+            command = [str(exe), "--host", "127.0.0.1", "--port", str(port), "--jinja"]
+            environment = None
+            # The key goes through the server's environment: on the command line, any program of the machine could read
+            # it in the process list.
+            if "llama_api_key" in help_text:
+                environment = dict(os.environ, LLAMA_API_KEY=self._server_key())
+            # A version that does not read the variable: the old way.
+            elif "--api-key" in help_text:
+                command += ["--api-key", self._server_key()]
+            shared = self.partages().get(str(modele))
             try:
-                taille_go = Path(fichier).stat().st_size / 1e9
-                machine, ajuste = command_line.machine_settings(
-                    aide, variante, taille_go, (engines.CONTEXT.get("profil_attendu") or engines.CONTEXT["profil"])()
+                size_gb = Path(model_file).stat().st_size / 1e9
+                machine_args, fitted = command_line.machine_settings(
+                    help_text, variant, size_gb, (engines.CONTEXT.get("profil_attendu") or engines.CONTEXT["profil"])()
                 )
             except Exception:  # noqa: BLE001  (les réglages adaptés ne doivent jamais empêcher de démarrer)
-                machine, ajuste = [], False
+                machine_args, fitted = [], False
             moe = int(self.config().get("n_cpu_moe") or 0)
-            if routeur:
+            if router:
                 ctx = max(ctx, DEFAULT_CTX)
-                noms, texte = self._preset(ctx, variante, ajuste, machine, moe)
-                preset = self.dossier() / "modeles.ini"
-                preset.parent.mkdir(parents=True, exist_ok=True)
-                preset.write_text(texte, encoding="utf-8")
-                commande += [
+                names, preset_content = self._preset(ctx, variant, fitted, machine_args, moe)
+                preset_path = self.dossier() / "modeles.ini"
+                preset_path.parent.mkdir(parents=True, exist_ok=True)
+                preset_path.write_text(preset_content, encoding="utf-8")
+                command += [
                     "--models-preset",
-                    str(preset),
+                    str(preset_path),
                     "--models-max",
                     str(int(self.config().get("modeles_max") or DEFAULT_MAX_MODELS)),
                 ]
-                if "--cache-ram" in machine:
-                    commande += machine[
-                        machine.index("--cache-ram") : machine.index("--cache-ram") + 2
-                    ]  # le routeur le transmet aux serveurs qu'il lance
-                SERVER["noms"] = noms
+                if "--cache-ram" in machine_args:
+                    # The router passes it on to the servers it starts.
+                    command += machine_args[machine_args.index("--cache-ram") : machine_args.index("--cache-ram") + 2]
+                SERVER["noms"] = names
             else:
-                commande += ["-m", str(fichier), "-c", str(ctx)]
-                if commun is not None and commun.get("projecteur") and Path(fichier) == commun["fichier"]:
-                    commande += [
-                        "--mmproj",
-                        str(commun["projecteur"]),
-                    ]  # un modèle d'Ollama qui voit les images : son projecteur est dans le même dossier
-                if moe and "--n-cpu-moe" in aide:
-                    # Experts imposés dans les réglages : `--fit` renonce quand des placements de tenseurs sont déjà donnés (common/fit.cpp : « tensor_buft_overrides
-                    # already set by user, abort ») et les couches resteraient au choix par défaut de llama.cpp. La recette habituelle à la place : toutes les
-                    # couches sur la carte, les experts des N premières couches sur le processeur.
-                    machine, ajuste = command_line.without_fit(machine), False
-                commande += machine
-                if moe and "--n-cpu-moe" in aide:
-                    commande += [
-                        "--n-cpu-moe",
-                        str(moe),
-                    ]  # modèle « à experts » : ses experts restent sur le processeur, le reste va sur la carte
-                gpu = variante in ("cuda", "vulkan", "metal")
-                if gpu and not ajuste:
-                    commande += [
-                        "-ngl",
-                        "99",
-                    ]  # tout le modèle sur la carte ; s'il est trop gros pour elle, `--fit` (ci-dessus) répartit les couches avec le processeur
-                if (
-                    gpu and not moe
-                ):  # aussi avec `--fit` : un modèle « limite » pour la carte (22 Go sur 24) était gardé EN ENTIER en mémoire vive par-dessus ses couches sur la carte
-                    commande += command_line.without_projector(
-                        aide
-                    )  # le fichier n'est pas laissé en mémoire vive une fois ses poids passés dans la carte (sinon : 22 Go en VRAM ET 22 Go en RAM, et un PC qui sature)
-                commande += [] if SERVER.get("cache_8_refuse") else command_line.compressed_cache(aide, variante)
-            journal = self.dossier() / "serveur.log"
-            journal.parent.mkdir(parents=True, exist_ok=True)
-            sortie = open(journal, "wb")
-            try:
-                SERVER["proc"] = subprocess.Popen(
-                    commande,
-                    stdout=sortie,
-                    stderr=subprocess.STDOUT,
-                    stdin=subprocess.DEVNULL,
-                    cwd=str(Path(exe).parent),
-                    env=environnement,
-                )
-            except OSError as e:
-                raise EngineError(_t("Impossible de lancer llama-server : {}").format(e))
-            finally:
-                sortie.close()  # le processus garde sa propre copie du fichier journal
+                command += ["-m", str(model_file), "-c", str(ctx)]
+                if shared is not None and shared.get("projecteur") and Path(model_file) == shared["fichier"]:
+                    # An Ollama model that sees images: its projector is in the same folder.
+                    command += ["--mmproj", str(shared["projecteur"])]
+                if moe and "--n-cpu-moe" in help_text:
+                    # Experts imposed in the settings: `--fit` gives up when tensor placements are already given
+                    # (common/fit.cpp: "tensor_buft_overrides already set by user, abort") and the layers would stay at
+                    # llama.cpp's default choice. The usual recipe instead: all layers on the card, the experts of the
+                    # first N layers on the processor.
+                    machine_args, fitted = command_line.without_fit(machine_args), False
+                command += machine_args
+                if moe and "--n-cpu-moe" in help_text:
+                    # Mixture-of-experts model: its experts stay on the processor, the rest goes on the card.
+                    command += ["--n-cpu-moe", str(moe)]
+                gpu = variant in ("cuda", "vulkan", "metal")
+                if gpu and not fitted:
+                    # The whole model on the card; if it is too big for it, `--fit` (above) splits the layers with the
+                    # processor.
+                    command += ["-ngl", "99"]
+                # Also with `--fit`: a model that is "borderline" for the card (22 GB on 24) was kept ENTIRELY in RAM on
+                # top of its layers on the card.
+                if gpu and not moe:
+                    # The file is not left in RAM once its weights are in the card (otherwise: 22 GB in VRAM AND 22 GB
+                    # in RAM, and a PC that saturates).
+                    command += command_line.without_projector(help_text)
+                command += [] if SERVER.get("cache_8_refuse") else command_line.compressed_cache(help_text, variant)
+            log_path = self.dossier() / "serveur.log"
+            log_path.parent.mkdir(parents=True, exist_ok=True)
+            # The process keeps its own copy of the log file, so it is closed here as soon as it has started.
+            with open(log_path, "wb") as log_file:
+                try:
+                    SERVER["proc"] = subprocess.Popen(
+                        command,
+                        stdout=log_file,
+                        stderr=subprocess.STDOUT,
+                        stdin=subprocess.DEVNULL,
+                        cwd=str(Path(exe).parent),
+                        env=environment,
+                    )
+                except OSError as error:
+                    raise EngineError(_t("Impossible de lancer llama-server : {}").format(error)) from error
             SERVER.update(
                 {
                     "pret": False,
-                    "modele": ROUTER if routeur else modele,
+                    "modele": ROUTER if router else modele,
                     "ctx": ctx,
-                    "cache_8": "-ctk" in commande or "cache-type-k = q8_0" in (texte if routeur else ""),
+                    "cache_8": "-ctk" in command or "cache-type-k = q8_0" in (preset_content if router else ""),
                 }
             )
-        lance = SERVER["proc"]
-        fin = time.time() + attente
-        while time.time() < fin:
-            if lance is None or SERVER["proc"] is not lance:
+        started = SERVER["proc"]
+        deadline = time.time() + attente
+        while time.time() < deadline:
+            if started is None or SERVER["proc"] is not started:
                 raise EngineError(
                     _t("Le serveur llama.cpp a été arrêté ou remplacé pendant son démarrage : relance la demande.")
                 )
-            if lance.poll() is not None:
+            if started.poll() is not None:
                 if SERVER.get("cache_8") and not SERVER.get("cache_8_refuse"):
-                    SERVER["cache_8_refuse"] = (
-                        True  # a model or a card that refuses flash attention: started as before, for the rest of the session
-                    )
+                    # A model or a card that refuses flash attention: started as before, for the rest of the session.
+                    SERVER["cache_8_refuse"] = True
                     from .. import core as _m
 
                     _m.log_event(
-                        f"llama-server s'est arrêté au démarrage avec le cache en 8 bits ({self._fin_du_journal()}) : relancé sans."
+                        f"llama-server s'est arrêté au démarrage avec le cache en 8 bits ({self._log_tail()}) : relancé sans."
                     )
                     return self.demarrer(modele, ctx, attente, propres)
-                fin = self._fin_du_journal()
-                raise EngineError(_t("llama-server s'est arrêté au démarrage : {}").format(fin) + library_help(fin))
-            if self._pret():
-                SERVER["pret"] = True  # the model is in memory: until now the pill says « loading »
+                tail = self._log_tail()
+                raise EngineError(_t("llama-server s'est arrêté au démarrage : {}").format(tail) + library_help(tail))
+            if self._is_ready():
+                # The model is in memory: until now the pill says "loading".
+                SERVER["pret"] = True
                 return None
             time.sleep(0.5)
         self.arreter()
-        raise EngineError(_t("llama-server ne répond pas après {} s : {}").format(attente, self._fin_du_journal()))
+        raise EngineError(_t("llama-server ne répond pas après {} s : {}").format(attente, self._log_tail()))
 
-    def _preset(self, ctx, variante, ajuste, machine, moe):
-        """(noms des modèles, texte du fichier de préréglages) pour tous les modèles de conversation et d'embeddings installés."""
-        modeles = []
-        for nom in self.modeles()["installes"]:
+    def _preset(self, ctx, variant, fitted, machine_args, moe):
+        """Return (model names, text of the preset file) for all installed chat and embeddings models."""
+        models = []
+        for name in self.modeles()["installes"]:
             try:
-                f = self._fichier_modele(nom)
+                path = self._model_file(name)
             except EngineError:
                 continue
-            commun = self.partages().get(str(nom))
-            projecteur = commun.get("projecteur") if commun is not None and Path(f) == commun["fichier"] else None
-            modeles.append((nom, f, projecteur))
-        fils = int(machine[machine.index("--threads") + 1]) if "--threads" in machine else 0
+            shared = self.partages().get(str(name))
+            projector = shared.get("projecteur") if shared is not None and Path(path) == shared["fichier"] else None
+            models.append((name, path, projector))
+        threads = int(machine_args[machine_args.index("--threads") + 1]) if "--threads" in machine_args else 0
         moe = moe if moe and self.option_possible("--n-cpu-moe") else 0
-        tout_sur_la_carte = variante in ("cuda", "vulkan", "metal") and (
-            not ajuste or bool(moe)
-        )  # experts imposés : toutes les couches sur la carte (voir demarrer)
-        cache = int(machine[machine.index("--cache-ram") + 1]) if "--cache-ram" in machine else None
-        gpu = variante in ("cuda", "vulkan", "metal")
-        reglages = {
+        # Experts imposed: all layers on the card (see `demarrer`).
+        all_on_card = variant in ("cuda", "vulkan", "metal") and (not fitted or bool(moe))
+        cache = int(machine_args[machine_args.index("--cache-ram") + 1]) if "--cache-ram" in machine_args else None
+        gpu = variant in ("cuda", "vulkan", "metal")
+        settings = {
             "cache_ram": cache,
-            "fils": fils,
+            "fils": threads,
             "n_cpu_moe": moe,
-            "ngl": 99 if tout_sur_la_carte else 0,
+            "ngl": 99 if all_on_card else 0,
             "sans_mmap": bool(gpu and not moe and self.option_possible("--no-mmap")),
             "chargement_direct": bool(
                 gpu and not moe and not self.option_possible("--no-mmap") and self.option_possible("--load-mode")
             ),
             "cache_8_bits": not SERVER.get("cache_8_refuse")
-            and variante in ("cuda", "metal")
-            and all(self.option_possible(o) for o in ("--cache-type-k", "--cache-type-v", "--flash-attn")),
+            and variant in ("cuda", "metal")
+            and all(self.option_possible(option) for option in ("--cache-type-k", "--cache-type-v", "--flash-attn")),
         }
-        return tuple(n for n, _, _ in modeles), command_line.preset_text(modeles, ctx, reglages)
+        return tuple(n for n, _, _ in models), command_line.preset_text(models, ctx, settings)
 
-    def _pret(self):
-        """Le serveur a fini de charger le modèle ? `/health` répond « ok » (503 pendant le chargement) ; une ancienne version sans /health : on se contente de /models."""
+    def _is_ready(self):
+        """Has the server finished loading the model?
+
+        `/health` answers "ok" (503 while loading); an old version without /health: /models is enough.
+        """
         try:
             return str(self._json("/health", None, 3).get("status", "ok")) == "ok"
-        except urllib.error.HTTPError as e:
-            if e.code == 404:
+        except urllib.error.HTTPError as error:
+            if error.code == 404:
                 return OpenAIEngine.actif(self)
-            return False  # 503 : il charge encore
+            # 503: it is still loading.
+            return False
         except (urllib.error.URLError, OSError, ValueError):
             return False
 
-    def _fin_du_journal(self):
+    def _log_tail(self):
+        """Return the last lines of the server log (300 characters at most)."""
         try:
             return " ".join(
                 (self.dossier() / "serveur.log").read_text(encoding="utf-8", errors="replace").strip().splitlines()[-3:]
@@ -565,59 +629,62 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
             return ""
 
     def arreter(self):
+        """Stop the llama-server that Lutin started, if any."""
         with SERVER["verrou"]:
-            p = SERVER["proc"]
+            process = SERVER["proc"]
             SERVER.update({"proc": None, "modele": "", "ctx": 0, "noms": ()})
-        if p is not None and p.poll() is None:
+        if process is not None and process.poll() is None:
             try:
-                p.terminate()
-                p.wait(8)
+                process.terminate()
+                process.wait(8)
             except (OSError, subprocess.TimeoutExpired):
                 try:
-                    p.kill()
+                    process.kill()
                 except OSError:
                     pass
 
-    def _fichier_modele(self, modele):
-        commun = self.partages().get(str(modele))
-        if commun is not None and not (self.dossier_modeles() / (str(modele) + ".gguf")).is_file():
-            return commun["fichier"]  # un modèle d'Ollama : son fichier GGUF, lu sur place
-        dossier = self.dossier_modeles()
-        f = (dossier / (str(modele) + ".gguf")).resolve()
-        if dossier.resolve() not in f.parents or not f.is_file():
-            raise EngineError(_t("Modèle introuvable dans {} : « {} ».").format(dossier, modele))
-        return f
+    def _model_file(self, modele):
+        shared = self.partages().get(str(modele))
+        if shared is not None and not (self.dossier_modeles() / (str(modele) + ".gguf")).is_file():
+            # An Ollama model: its GGUF file, read in place.
+            return shared["fichier"]
+        folder = self.dossier_modeles()
+        path = (folder / (str(modele) + ".gguf")).resolve()
+        if folder.resolve() not in path.parents or not path.is_file():
+            raise EngineError(_t("Modèle introuvable dans {} : « {} ».").format(folder, modele))
+        return path
 
-    # -- ce que la page peut faire
+    # -- what the page can do
     def statut(self):
+        """Return the state of the engine as the page shows it (installed, running, version, detail, mode)."""
         if self.externe():
-            actif = OpenAIEngine.actif(self)
+            active = OpenAIEngine.actif(self)
             return {
                 "installe": True,
-                "actif": actif,
+                "actif": active,
                 "version": "",
                 "detail": _t("Connecté à {}").format(self.adresse())
-                if actif
+                if active
                 else _t("Le serveur {} ne répond pas.").format(self.adresse()),
                 "mode": "externe",
             }
         exe = self.serveur_installe()
         with SERVER["verrou"]:
-            p = SERVER["proc"]
-            tourne = p is not None and p.poll() is None
-            modele = SERVER["modele"] if tourne else ""
+            process = SERVER["proc"]
+            running = process is not None and process.poll() is None
+            model = SERVER["modele"] if running else ""
         detail = (
             (
                 _t("Routeur démarré : {} modèle(s) disponibles, chargés à la demande.").format(len(SERVER["noms"]))
-                if modele == ROUTER
-                else _t("Serveur démarré avec « {} ».").format(modele)
+                if model == ROUTER
+                else _t("Serveur démarré avec « {} ».").format(model)
             )
-            if tourne
+            if running
             else (_t("Installé : il démarre à la demande.") if exe or self.serveur_pret() else _t("Pas installé."))
         )
         return {
             "installe": self.serveur_pret() is not None,
-            "actif": tourne,
+            "actif": running,
             "version": self.version(),
             "detail": detail,
             "mode": "gere",
@@ -625,58 +692,60 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
         }
 
     def actions(self):
-        systeme = common._system()
-        vide = _t("Sans objet avec un serveur externe : l'adresse est réglée ci-dessous.")
+        """Return, for each action, whether it is possible and why."""
+        system = common._system()
+        empty_reason = _t("Sans objet avec un serveur externe : l'adresse est réglée ci-dessous.")
         if self.externe():
-            return {a: {"possible": False, "raison": vide} for a in engines.ACTIONS}
+            return {a: {"possible": False, "raison": empty_reason} for a in engines.ACTIONS}
         exe = self.serveur_installe()
-        par_lutin = exe is not None
-        installer = {
-            "possible": not par_lutin
-            and systeme in ("windows", "linux", "macos")
+        by_lutin = exe is not None
+        install_action = {
+            "possible": not by_lutin
+            and system in ("windows", "linux", "macos")
             and not engines.CONTEXT["hors_ligne"](),
             "raison": _t(
                 "Télécharge le programme officiel adapté à cette machine (de 25 Mo à environ 700 Mo selon la carte graphique)."
             )
-            if not par_lutin
+            if not by_lutin
             else _t("Déjà installé."),
         }
         if engines.CONTEXT["hors_ligne"]():
-            installer["raison"] = _t("Mode hors ligne : aucun téléchargement.")
-        elif systeme not in ("windows", "linux", "macos"):
-            installer["raison"] = _t("Système non pris en charge.")
-        hors_lutin = self.serveur_pret() is not None and not par_lutin
-        sans = _t("Pas installé par Lutin.") if hors_lutin else _t("Pas installé.")
+            install_action["raison"] = _t("Mode hors ligne : aucun téléchargement.")
+        elif system not in ("windows", "linux", "macos"):
+            install_action["raison"] = _t("Système non pris en charge.")
+        outside_lutin = self.serveur_pret() is not None and not by_lutin
+        missing_text = _t("Pas installé par Lutin.") if outside_lutin else _t("Pas installé.")
         with SERVER["verrou"]:
-            tourne = SERVER["proc"] is not None and SERVER["proc"].poll() is None
+            running = SERVER["proc"] is not None and SERVER["proc"].poll() is None
         return {
-            "installer": installer,
+            "installer": install_action,
             "mettre_a_jour": {
-                "possible": par_lutin and not engines.CONTEXT["hors_ligne"](),
+                "possible": by_lutin and not engines.CONTEXT["hors_ligne"](),
                 "raison": _t(
                     "Télécharge la dernière version et remplace l'actuelle ; tes modèles et ton dossier sont gardés."
                 )
-                if par_lutin
-                else sans,
+                if by_lutin
+                else missing_text,
             },
             "desinstaller": {
-                "possible": par_lutin,
-                "raison": _t("Supprime le programme (tes modèles restent).") if par_lutin else sans,
+                "possible": by_lutin,
+                "raison": _t("Supprime le programme (tes modèles restent).") if by_lutin else missing_text,
             },
             "reinstaller": {
-                "possible": par_lutin and not engines.CONTEXT["hors_ligne"](),
+                "possible": by_lutin and not engines.CONTEXT["hors_ligne"](),
                 "raison": _t("Télécharge de nouveau la dernière version, en gardant tes modèles.")
-                if par_lutin
-                else sans,
+                if by_lutin
+                else missing_text,
             },
             "demarrer": {"possible": False, "raison": _t("Il démarre tout seul quand tu discutes avec un modèle.")},
             "arreter": {
-                "possible": tourne,
-                "raison": _t("Arrête le serveur et libère la mémoire.") if tourne else _t("Il n'est pas démarré."),
+                "possible": running,
+                "raison": _t("Arrête le serveur et libère la mémoire.") if running else _t("Il n'est pas démarré."),
             },
         }
 
     def faire(self, action, progression):
+        """Carry out an action: install, reinstall, update, uninstall or stop."""
         if action in ("installer", "reinstaller", "mettre_a_jour"):
             return self.installer(progression, reinstaller=action != "installer")
         if action == "desinstaller":
