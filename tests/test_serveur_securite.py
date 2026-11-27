@@ -43,7 +43,7 @@ def requete(methode, chemin, en_tetes=None, corps=None):
     c.request(methode, chemin, body=donnees, headers=h)
     r = c.getresponse()
     texte = r.read().decode("utf-8", "replace")
-    resultat = (r.status, texte, dict((k.lower(), v) for k, v in r.getheaders()))
+    resultat = (r.status, texte, {k.lower(): v for k, v in r.getheaders()})
     c.close()
     return resultat
 

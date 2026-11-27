@@ -932,9 +932,9 @@ class Chat(unittest.TestCase):
         )
         conversation = p.evaluer("document.querySelector('.list .entry[aria-current=true]') && 'open'")
         self.assertEqual(conversation, "open")
-        stored = [c for c in T.appel("GET", "/conversations")["conversations"] if c["title"] == "Renamed on the page"][
-            0
-        ]["id"]
+        stored = next(
+            c for c in T.appel("GET", "/conversations")["conversations"] if c["title"] == "Renamed on the page"
+        )["id"]
         self.eventually(
             lambda: T.A.options_read(stored).get("auto_commandes") is True,
             "auto_commandes stored on the server, for this conversation",
@@ -975,11 +975,11 @@ class Chat(unittest.TestCase):
         p.evaluer("document.querySelector('.composer button[type=submit]').click()")
         p.attendre(TEXT + ".includes('Done with the option.')")
         p.attendre("!!document.querySelector('.composer button[type=submit]')")
-        created = [
+        created = next(
             c
             for c in T.appel("GET", "/conversations")["conversations"]
             if c["title"].startswith("Message with an option")
-        ][0]["id"]
+        )["id"]
         self.eventually(
             lambda: T.A.options_read(created).get("auto_ecriture") is True,
             "the option chosen before the conversation existed was applied to it",
@@ -2811,7 +2811,7 @@ class Chat(unittest.TestCase):
             "(() => { const box = document.querySelector('textarea[id^=rekey-]'); box.value = 'DEMO_KEY=abc'; box.dispatchEvent(new Event('input', {bubbles: true})); })()"
         )
         self.press("[...document.querySelectorAll('.button')].find(b => b.innerText === 'Remplacer les clés')")
-        added = [entry for entry in mcp.view() if entry["id"] not in before][0]
+        added = next(entry for entry in mcp.view() if entry["id"] not in before)
         self.eventually(
             lambda: "DEMO_KEY" in next(e for e in mcp.view() if e["id"] == added["id"])["cles_env"],
             "the key is kept (only its name is shown)",
@@ -4930,7 +4930,7 @@ class Chat(unittest.TestCase):
         p.evaluer("document.querySelector('.setup .guide .confirm .button.primary').click()")
         p.attendre("!!document.querySelector('.setup .guide .ok[role=status]')")
         self.eventually(lambda: len(T.INSTALLES) == len(before) + 1, "the confirmed download reached the engine", 10)
-        downloaded = [name for name in T.INSTALLES if name not in before][0]
+        downloaded = next(name for name in T.INSTALLES if name not in before)
         self.eventually(
             lambda: T.A.settings().get("modele") == downloaded,
             "the model of the first launch becomes the one in use (it stayed the old default)",

@@ -615,8 +615,7 @@ class ComfyUI(unittest.TestCase):
         self.assertEqual(cu.DOWNLOAD["fait"], 3_000_000)
         self.assertIn(
             "modele.safetensors",
-            cu.list_models(forcer=True)["modeles"].get("loras", [])
-            + [n for n in cu._scan_folder(COMFY).get("loras", [])],
+            cu.list_models(forcer=True)["modeles"].get("loras", []) + list(cu._scan_folder(COMFY).get("loras", [])),
         )
         # rien n'est écrasé
         cu.start_download(base + "/modele.safetensors", "loras")

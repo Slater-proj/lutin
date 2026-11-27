@@ -259,7 +259,7 @@ class Completude(unittest.TestCase):
             for champ in ("nom", "phrase", "avertissement"):
                 if m.get(champ):
                     self.assertIn(m[champ], self.dico, "{} : {}".format(m["id"], champ))
-        for role, (titre, detail) in model_catalog.LABELS.items():
+        for titre, detail in model_catalog.LABELS.values():
             self.assertIn(titre, self.dico)
             self.assertIn(detail, self.dico)
 

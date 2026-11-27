@@ -452,7 +452,7 @@ class MisesAJour(unittest.TestCase):
         p = updates.news(machine, CAT, {"code": "qwen2.5-coder:7b"}, {"qwen2.5-coder:7b": {}})
         self.assertEqual(len(p), 1)
         self.assertEqual((p[0]["role"], p[0]["ancien"]), ("code", "qwen2.5-coder:7b"))
-        self.assertGreater(CAT and [m for m in CAT["modeles"] if m["id"] == p[0]["modele"]][0]["notes"]["code"], 7)
+        self.assertGreater(CAT and next(m for m in CAT["modeles"] if m["id"] == p[0]["modele"])["notes"]["code"], 7)
 
     def test_pas_de_proposition_si_deja_au_meilleur_ignoree_ou_inutile(self):
         machine = Profile(ram_go=32, ram_libre_go=20, gpus=[Gpu("x", "nvidia", 24)])

@@ -103,7 +103,7 @@ class Actualites(unittest.TestCase):
         )
         self.assertIn("synthèse", consigne)
         self.assertEqual([m["role"] for m in conv["messages"]], ["user", "assistant", "tool"])
-        self.assertIn("non affiché", [e for e in evenements if e["type"] == "resultat"][0]["texte"])
+        self.assertIn("non affiché", next(e for e in evenements if e["type"] == "resultat")["texte"])
         conv2 = {"messages": [{"role": "user", "content": "les news"}]}
         self.assertIsNone(
             news.prepare(

@@ -59,7 +59,7 @@ class Catalogue(unittest.TestCase):
         c["modeles"][0]["capacites"] = ["outils"]
         mauvais.append(c)
         c = copy.deepcopy(CAT)
-        [m for m in c["modeles"] if m.get("avance")][0].pop("avertissement")
+        next(m for m in c["modeles"] if m.get("avance")).pop("avertissement")
         mauvais.append(c)
         mauvais += [{}, {"version": 1, "modeles": []}, {"modeles": [{}]}]
         for c in mauvais:

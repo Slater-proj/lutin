@@ -271,7 +271,7 @@ class Fond(unittest.TestCase):
         self.assertEqual(
             (len(e["faits"]), len(e["erreurs"]), RECUES), (0, 1, []), "signalé, et le modèle n'est pas sollicité"
         )
-        self.assertIn("trop gros", list(e["erreurs"].values())[0])
+        self.assertIn("trop gros", next(iter(e["erreurs"].values())))
 
     def test_document_long_tronque_pause_et_suppression(self):
         (self.docs / "long.txt").write_text("mot " * 100000, encoding="utf-8")

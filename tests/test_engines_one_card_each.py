@@ -189,7 +189,7 @@ class Cards(Files):
         cards = self.cards()
         for identifier, name in (("exllamav3", "ExLlamaV3"), ("lmstudio", "LM Studio"), ("colibri", "Colibri")):
             self.assertIn(name, cards[identifier]["description"], identifier)
-        grid = dict((row["fonction"], row) for row in engines.ENGINES["lmstudio"].vue()["grille"])
+        grid = {row["fonction"]: row for row in engines.ENGINES["lmstudio"].vue()["grille"]}
         self.assertNotEqual(
             grid["installation"]["etat"], "non"
         )  # Lutin installs LM Studio: its own card must not say otherwise

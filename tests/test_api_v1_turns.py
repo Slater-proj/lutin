@@ -208,7 +208,7 @@ class Uploads(unittest.TestCase):
             "marmalade", json.dumps(T.RECUES[-1]["messages"]), "the text of the document was given to the model"
         )
         stored = api("GET", "/api/v1/conversations/" + conversation)[1]["messages"]
-        user = [m for m in stored if m["role"] == "user"][0]
+        user = next(m for m in stored if m["role"] == "user")
         self.assertEqual(user["images"], [image])
         self.assertEqual(
             user["pieces"],

@@ -54,7 +54,14 @@ class Base(unittest.TestCase):
         self.addCleanup(self.envoi.stop)
 
     def tache(self, **plus):
-        d = dict(nom="Résumé", prompt="Résume le dépôt.", heure="08:00", jours=[0, 1, 2, 3, 4], travail="", notifier="")
+        d = {
+            "nom": "Résumé",
+            "prompt": "Résume le dépôt.",
+            "heure": "08:00",
+            "jours": [0, 1, 2, 3, 4],
+            "travail": "",
+            "notifier": "",
+        }
         d.update(plus)
         return P.add(**d)
 
@@ -66,15 +73,15 @@ class Base(unittest.TestCase):
 class Validation(Base):
     def test_les_champs_sont_controles(self):
         for mauvais in (
-            dict(nom=""),
-            dict(prompt="  "),
-            dict(prompt="x" * 4001),
-            dict(heure="8h"),
-            dict(heure="25:00"),
-            dict(jours=[]),
-            dict(jours=[7]),
-            dict(jours=["a"]),
-            dict(notifier="inconnu"),
+            {"nom": ""},
+            {"prompt": "  "},
+            {"prompt": "x" * 4001},
+            {"heure": "8h"},
+            {"heure": "25:00"},
+            {"jours": []},
+            {"jours": [7]},
+            {"jours": ["a"]},
+            {"notifier": "inconnu"},
         ):
             with self.assertRaises(ValueError, msg=str(mauvais)):
                 self.tache(**mauvais)

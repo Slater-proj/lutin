@@ -98,15 +98,15 @@ class Base(unittest.TestCase):
         return executer
 
     def installer(self, **kw):
-        defauts = dict(
-            dossiers=self.dossiers,
-            port=5000,
-            dire=lambda t: None,
-            http=http(),
-            ouvrir=lambda req, timeout: Reponse(archive()),
-            lancer=lambda cmd, **k: Faux(["Collecting torch\n", "Successfully installed\n"]),
-            executer=self.faux_executer(),
-        )
+        defauts = {
+            "dossiers": self.dossiers,
+            "port": 5000,
+            "dire": lambda t: None,
+            "http": http(),
+            "ouvrir": lambda req, timeout: Reponse(archive()),
+            "lancer": lambda cmd, **k: Faux(["Collecting torch\n", "Successfully installed\n"]),
+            "executer": self.faux_executer(),
+        }
         defauts.update(kw)
         return X.install(**defauts)
 

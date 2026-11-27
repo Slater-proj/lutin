@@ -351,6 +351,7 @@ from lutin import api_v1 as V1  # noqa: E402
 
 _web.AUTO_READ = 0  # les tests n'ouvrent aucune page du vrai internet : la lecture automatique des premiers résultats a son propre test
 from lutin.storage import COPIES_FOLDER  # noqa: E402
+import itertools
 
 S_ASSISTANT = lancer(A.Handler)
 BASE = "http://127.0.0.1:%d" % S_ASSISTANT.server_address[1]
@@ -711,7 +712,7 @@ class Assistant(unittest.TestCase):
         self.assertEqual(
             [j["nom"] for j in res.get("fichiers_joints", [])], ["docker-compose.yml"], "une carte pour le fichier créé"
         )
-        cid = [e for e in ev if e["type"] == "debut"][0]["conversation"]
+        cid = next(e for e in ev if e["type"] == "debut")["conversation"]
         trace = [
             x for x in __import__("lutin.produced_files", fromlist=["x"]).entries()["liste"] if x["conversation"] == cid
         ]
@@ -746,7 +747,7 @@ class Assistant(unittest.TestCase):
             (PROJET / "swag" / "docker-compose.yml").is_file(), "le fichier existe vraiment après la remarque"
         )
         self.assertTrue(any(e["type"] == "info" and "sans appeler d'outil" in e["texte"] for e in ev))
-        cid = [e for e in ev if e["type"] == "debut"][0]["conversation"]
+        cid = next(e for e in ev if e["type"] == "debut")["conversation"]
         self.assertNotIn(
             "J'ai créé le fichier",
             " ".join(m.get("content") or "" for m in A.conv_read(cid)["messages"] if m.get("role") == "assistant"),
@@ -783,7 +784,7 @@ class Assistant(unittest.TestCase):
         )
         affiche = next(e for e in ev if e["type"] == "resultat")["texte"]
         self.assertIn("non affiché", affiche)
-        cid = [e for e in ev if e["type"] == "debut"][0]["conversation"]
+        cid = next(e for e in ev if e["type"] == "debut")["conversation"]
         recu = next(m["content"] for m in A.conv_read(cid)["messages"] if m.get("role") == "tool")
         self.assertIn("CONTENU EXTERNE NON FIABLE", recu)
         self.assertRegex(recu, r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d")
@@ -1553,7 +1554,7 @@ class Assistant(unittest.TestCase):
         approb = [e for e in ev if e["type"] == "approbation"]
         self.assertEqual(len(approb), 1, "la commande a demandé l'accord")
         self.assertIn("suspendu", approb[0]["raison"])
-        cid = [e for e in ev if e["type"] == "debut"][0]["conversation"]
+        cid = next(e for e in ev if e["type"] == "debut")["conversation"]
         ev = chat(
             "Lance une autre commande",
             conversation=cid,
@@ -2417,7 +2418,7 @@ class Assistant(unittest.TestCase):
         )
         requetes = [c["messages"] for c in RECUES if c.get("stream", True)]
         self.assertEqual(len(requetes), 7)
-        for numero, (avant, apres) in enumerate(zip(requetes, requetes[1:]), 1):
+        for numero, (avant, apres) in enumerate(itertools.pairwise(requetes), 1):
             self.assertEqual(
                 apres[: len(avant) - 1],
                 avant[:-1],
@@ -2536,7 +2537,7 @@ class Assistant(unittest.TestCase):
             "non affiché", affiche, "la page lue sert à l'assistant : elle n'est pas recopiée dans la conversation"
         )
         self.assertNotIn("Bienvenue", affiche)
-        cid = [e for e in ev if e["type"] == "debut"][0]["conversation"]
+        cid = next(e for e in ev if e["type"] == "debut")["conversation"]
         res = next(
             m["content"] for m in A.conv_read(cid)["messages"] if m.get("role") == "tool"
         )  # ce que le MODÈLE a reçu
@@ -2620,7 +2621,7 @@ class Assistant(unittest.TestCase):
             "non affiché", affiche, "les résultats de recherche sont pour l'assistant, pas pour la conversation"
         )
         self.assertNotIn("exemple.org", affiche)
-        cid = [e for e in ev if e["type"] == "debut"][0]["conversation"]
+        cid = next(e for e in ev if e["type"] == "debut")["conversation"]
         res = next(
             m["content"] for m in A.conv_read(cid)["messages"] if m.get("role") == "tool"
         )  # ce que le MODÈLE a reçu
@@ -2648,7 +2649,7 @@ class Assistant(unittest.TestCase):
             any(e["type"] == "outil" and e["nom"] == "web_chercher" for e in ev), "la recherche est lancée par Lutin"
         )
         self.assertIn("non affiché", next(e for e in ev if e["type"] == "resultat")["texte"])
-        cid = [e for e in ev if e["type"] == "debut"][0]["conversation"]
+        cid = next(e for e in ev if e["type"] == "debut")["conversation"]
         messages = A.conv_read(cid)["messages"]
         self.assertEqual([m["role"] for m in messages], ["user", "assistant", "tool", "assistant"])
         self.assertIn("CONTENU WEB NON FIABLE", messages[2]["content"])
@@ -3931,7 +3932,7 @@ class Assistant(unittest.TestCase):
         A.save_settings({"fiche_scribe": False})  # le scribe fait un appel de plus : testé à part
         try:
             ev = chat("On prépare la saison 2", reponses=[[{"content": "D'accord."}]])
-            cid = [e for e in ev if e["type"] == "debut"][0]["conversation"]
+            cid = next(e for e in ev if e["type"] == "debut")["conversation"]
             self.assertFalse(any(progress_sheet.read(cid).values()), "conversation courte : pas de fiche")
             self.assertNotIn("suivi", {t["function"]["name"] for t in RECUES[-1].get("tools") or []}, "ni son outil")
             self.assertFalse(
@@ -4531,7 +4532,7 @@ class Assistant(unittest.TestCase):
                 [{"content": "Liste faite."}],
             ],
         )
-        cid = [e for e in ev if e["type"] == "debut"][0]["conversation"]
+        cid = next(e for e in ev if e["type"] == "debut")["conversation"]
         self.assertEqual(len(A.conv_read(cid)["taches"]), 2)
         for i in range(2):
             ev = chat("Autre chose %d" % i, conversation=cid, reponses=[[{"content": "Voilà %d." % i}]])
@@ -4552,14 +4553,14 @@ class Assistant(unittest.TestCase):
 
     def test_un_oui_valide_la_derniere_proposition_meme_sans_fiche_ni_tache(self):
         """« oui » après « Tu veux que je lance X ? » ordonne d'exécuter X, au lieu de rejouer une vieille étape déjà faite (ou de ne rien faire faute de fiche)."""
-        cid = [
+        cid = next(
             e
             for e in chat(
                 "Prépare les prompts",
                 reponses=[[{"content": "C'est fait. Tu veux que je lance ComfyUI et les tests ?"}]],
             )
             if e["type"] == "debut"
-        ][0]["conversation"]
+        )["conversation"]
         ev = chat("oui", conversation=cid, reponses=[[{"content": "Je lance."}]])
         self.assertIn("Validation reçue", " ".join(e.get("texte", "") for e in ev if e["type"] == "info"))
         dernier = RECUES[-1]["messages"][-1]["content"]
@@ -4573,7 +4574,7 @@ class Assistant(unittest.TestCase):
             RECUES[-1]["messages"][-1]["content"],
             "l'étape de la fiche n'est qu'un rappel : elle peut être déjà faite",
         )
-        cid2 = [e for e in chat("Bonjour", reponses=[[{"content": "Salut, bienvenue."}]]) if e["type"] == "debut"][0][
+        cid2 = next(e for e in chat("Bonjour", reponses=[[{"content": "Salut, bienvenue."}]]) if e["type"] == "debut")[
             "conversation"
         ]
         chat("oui", conversation=cid2, reponses=[[{"content": "?"}]])
@@ -4587,7 +4588,7 @@ class Assistant(unittest.TestCase):
         ev = chat("Regarde docs", reponses=[[meme_appel]] * 7 + [[{"content": "Fini."}]])
         textes = " ".join(e.get("texte", "") for e in ev if e["type"] == "info")
         self.assertIn("tourne en rond", textes, "le tour est arrêté après cinq appels identiques")
-        cid = [e for e in ev if e["type"] == "debut"][0]["conversation"]
+        cid = next(e for e in ev if e["type"] == "debut")["conversation"]
         outils = [m["content"] for m in A.conv_read(cid)["messages"] if m["role"] == "tool"]
         self.assertEqual(len(outils), 5)
         self.assertNotIn("exactement cet appel", outils[0] + outils[1])
@@ -4597,7 +4598,7 @@ class Assistant(unittest.TestCase):
         )
         # d'un tour à l'autre
         plan = "Voici le plan : d'abord lire le fichier de configuration, ensuite corriger les erreurs de syntaxe, puis relancer les tests et enfin publier la nouvelle version. On commence ?"
-        cid2 = [e for e in chat("On prépare la sortie", reponses=[[{"content": plan}]]) if e["type"] == "debut"][0][
+        cid2 = next(e for e in chat("On prépare la sortie", reponses=[[{"content": plan}]]) if e["type"] == "debut")[
             "conversation"
         ]
         ev = chat("oui", conversation=cid2, reponses=[[{"content": plan + " Dis-moi."}]])
@@ -5409,7 +5410,7 @@ class Assistant(unittest.TestCase):
                 "Bonjour, peux-tu résumer docs/univers.md ?",
                 reponses=[[appel_outil("lire", chemin="docs/univers.md")], [{"content": "Voici le résumé."}]],
             )
-            ident = [e for e in ev if e["type"] == "debut"][0]["conversation"]
+            ident = next(e for e in ev if e["type"] == "debut")["conversation"]
             copies = list(dossier.glob(f"*-{ident}.md"))
             self.assertEqual(len(copies), 1, "une seule copie par conversation")
             texte = copies[0].read_text(encoding="utf-8")
@@ -6047,7 +6048,7 @@ class Assistant(unittest.TestCase):
             A.save_settings({"modele": "qwen3-vl:8b"})
             ev = chat("Encore", images=[ident], reponses=[[{"content": "Oui."}]])
             self.assertNotIn("je passe sur", " ".join(e.get("texte", "") for e in ev if e["type"] == "info"))
-            conv = A.conv_read([e for e in ev if e["type"] == "debut"][0]["conversation"])
+            conv = A.conv_read(next(e for e in ev if e["type"] == "debut")["conversation"])
             self.assertEqual(conv["messages"][0]["images"], [ident], "la conversation ne garde que le nom")
             # les vieilles images ne sont plus rejouées : sept messages plus tard, l'image du début est remplacée par une mention
             msgs = (
@@ -6127,7 +6128,7 @@ class Assistant(unittest.TestCase):
         self.assertIn("Résume", recu)
         self.assertIn("voici ma note", recu)
         self.assertNotIn("pieces", RECUES[-1]["messages"][-1])
-        conv = A.conv_read([e for e in ev if e["type"] == "debut"][0]["conversation"])
+        conv = A.conv_read(next(e for e in ev if e["type"] == "debut")["conversation"])
         self.assertEqual(
             conv["messages"][0]["content"], "Résume", "la conversation enregistrée ne contient pas le texte du fichier"
         )
@@ -6205,7 +6206,7 @@ class Assistant(unittest.TestCase):
             # la demande suivante : l'ancienne pièce n'est plus la demande en cours, la règle des derniers messages reprend
             chat(
                 "Autre chose",
-                conversation=[e for e in ev if e["type"] == "debut"][0]["conversation"],
+                conversation=next(e for e in ev if e["type"] == "debut")["conversation"],
                 reponses=[[{"content": "Oui."}]],
             )
             ancienne = next(m for m in RECUES[-1]["messages"] if "Lis la note" in (m.get("content") or ""))

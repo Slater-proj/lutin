@@ -117,13 +117,13 @@ class Page:
         cible = None
         for _ in range(50):
             try:
-                cible = [
+                cible = next(
                     t
                     for t in json.loads(
                         urllib.request.urlopen("http://127.0.0.1:%d/json" % self.port, timeout=5).read()
                     )
                     if t.get("type") == "page"
-                ][0]
+                )
                 break
             except (OSError, IndexError, ValueError):
                 time.sleep(0.2)

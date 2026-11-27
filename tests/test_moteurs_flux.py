@@ -20,8 +20,7 @@ class Flux:
         return False
 
     def __iter__(self):
-        for e in self.evenements:
-            yield e
+        yield from self.evenements
         if self.erreur:
             raise self.erreur
         if self.bloque:

@@ -65,7 +65,7 @@ class Produced(unittest.TestCase):
         self.base = "/api/v1/conversations/" + self.conversation
 
     def tool_message(self):
-        return [m for m in A.conv_read(self.conversation)["messages"] if m["role"] == "tool"][0]
+        return next(m for m in A.conv_read(self.conversation)["messages"] if m["role"] == "tool")
 
     def test_a_produced_file_is_downloaded_with_the_session_cookie_alone_and_never_displayed(self):
         path = "{}/files/{}".format(self.base, self.entry["id"])

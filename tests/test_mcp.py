@@ -182,14 +182,14 @@ class Mcp(unittest.TestCase):
     def test_les_cles_d_acces_se_valident_se_remplacent_et_ne_sortent_jamais(self):
         ident = mcp.add("Distant", url="http://127.0.0.1:9/mcp", env={}, entetes={"Authorization": "Bearer secret-123"})
         try:
-            v = [x for x in mcp.view() if x["id"] == ident][0]
+            v = next(x for x in mcp.view() if x["id"] == ident)
             self.assertEqual(v["cles_entetes"], ["Authorization"])
             self.assertNotIn("secret-123", json.dumps(mcp.view()), "la valeur d'un en-tête ne sort jamais")
             mcp.set_value(ident, env={"TOKEN": "abc"})  # remplace les variables, les en-têtes restent
-            v = [x for x in mcp.view() if x["id"] == ident][0]
+            v = next(x for x in mcp.view() if x["id"] == ident)
             self.assertEqual((v["cles_env"], v["cles_entetes"]), (["TOKEN"], ["Authorization"]))
             mcp.set_value(ident, env={}, entetes={})
-            v = [x for x in mcp.view() if x["id"] == ident][0]
+            v = next(x for x in mcp.view() if x["id"] == ident)
             self.assertEqual((v["cles_env"], v["cles_entetes"]), ([], []))
             for mauvais in (
                 {"env": {"a b": "x"}},
