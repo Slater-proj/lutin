@@ -734,10 +734,10 @@ class RappelDuFil(unittest.TestCase):
         ):
             c["messages"] = msgs + [{"role": "user", "content": "Où en est-on ?"}]
             p = agent._prepare_loop(c, r, lambda e: None, {})
-            self.assertEqual((p.extraits, rappels), ("", []), "la fiche répond : aucun rappel cherché")
+            self.assertEqual((p.excerpts, rappels), ("", []), "la fiche répond : aucun rappel cherché")
             c["messages"] = msgs + [{"role": "user", "content": "Rappelle-moi le code du coffre ZEBRE"}]
             p = agent._prepare_loop(c, r, lambda e: None, {})
-            self.assertIn("4711", p.extraits, "une autre question : le rappel cherche")
+            self.assertIn("4711", p.excerpts, "une autre question : le rappel cherche")
         self.assertTrue(
             all(
                 progress_sheet.is_state_question(t)

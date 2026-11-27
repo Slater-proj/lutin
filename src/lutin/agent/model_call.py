@@ -1,12 +1,12 @@
 """One request to the model inside the agent loop: streaming, retries, and the reading of failures (context too long,
 template without tools, video memory, crash, malformed call, repetition)."""
 
-from .. import loop_detection as _boucles
-from .. import observatory as _observatoire
-from .. import engines as _moteurs
-from .. import engine_capabilities as _aptitudes
-from .. import images as _images
-from .. import thinking as _pensee
+from .. import loop_detection
+from .. import observatory
+from .. import engines
+from .. import engine_capabilities
+from .. import images
+from .. import thinking
 from ..i18n import t as _t
 import re
 import urllib.request
@@ -28,25 +28,30 @@ from .turn import timestamp
 RE_MALFORMED_CALL = re.compile(r"XML|syntax|parse|parsing|tool", re.I)
 
 
-RE_REPETITION = re.compile(
-    r"token repeat limit|repeat limit reached|prediction aborted", re.I
-)  # le modèle s'est mis à radoter en boucle : Ollama coupe la génération
+# The model started babbling in a loop: Ollama cuts the generation.
+RE_REPETITION = re.compile(r"token repeat limit|repeat limit reached|prediction aborted", re.I)
+# Ollama crashed or is short of video memory: we retry with less context.
 RE_CRASH = re.compile(
     r"llama-server|out.of.memory|cudaMalloc|exit status|terminated|runner|connection (reset|refused)|unexpectedly", re.I
-)  # Ollama a planté ou manque de mémoire vidéo : on réessaie avec moins de contexte
+)
 
 
-# Une erreur d'Ollama qui parle d'une conversation trop longue pour la fenêtre : des expressions précises. Le mot « prompt » ou « context » seul se retrouve dans des erreurs sans rapport (gabarit, option inconnue…).
+# An Ollama error about a conversation too long for the window: precise expressions. The word "prompt" or "context"
+# alone shows up in unrelated errors (template, unknown option...).
 RE_CONTEXT = re.compile(
     r"no query found|context (length|window|size|limit)|(exceeds?|exceeded) .{0,40}(context|maximum|limit)|maximum context|n_ctx|too long|truncat(ed|ing) (the )?(prompt|input)|prompt .{0,30}(too long|exceed)|input .{0,30}too (long|large)",
     re.I,
 )
 
 
-def _call_model(conv, r, emit, ctx, stop, corps, msgs_base, outils, caps, plat):
-    """L'appel du modèle pour une étape, avec ses reprises (trois essais) : lit le flux, sépare réflexion, texte et appels d'outils, reconnaît une réponse vide ou qui tourne en rond,
-    classe les erreurs du moteur et décide quoi changer à l'essai suivant. Renvoie (fini, repli_demande, contenu, pensee, appels) ; `repli_demande` : refaire l'étape avec le modèle de repli."""
-    fini, verifie, relance_outil, repli_demande, relance_vide, relance_repetition = (
+def _call_model(conv, r, emit, ctx, stop, body, base_messages, tools, caps, flat):
+    """The model call for one step, with its retries (three attempts).
+
+    It reads the stream, separates thinking, text and tool calls, recognises an empty answer or one that goes in
+    circles, classifies the engine's errors and decides what to change for the next attempt. Returns (finished,
+    fallback_requested, content, reasoning, calls); `fallback_requested`: redo the step with the fallback model.
+    """
+    finished, checked, retry_tool, fallback_requested, retry_empty, retry_repetition = (
         False,
         False,
         False,
@@ -54,81 +59,88 @@ def _call_model(conv, r, emit, ctx, stop, corps, msgs_base, outils, caps, plat):
         False,
         False,
     )
-    for tentative in range(3):
-        contenu, pensee, appels = "", "", []
-        separateur = _pensee.Splitter()  # une réflexion laissée dans le texte (<think>…</think>) est rendue à part, comme celle que le moteur sépare lui-même
-        rond, verifie_rond, raison_fin, rond_de_suite = False, 0, "", 0
-        corps_t = (
-            corps
-            if tentative == 0
+    for attempt in range(3):
+        content, reasoning, calls = "", "", []
+        # A thinking left in the text (<think>...</think>) is rendered apart, like the one the engine separates itself.
+        splitter = thinking.Splitter()
+        looping, checked_up_to, finish_reason, loops_in_a_row = False, 0, "", 0
+        attempt_body = (
+            body
+            if attempt == 0
             else dict(
-                corps,
-                messages=adjust_context(msgs_base, r["num_ctx"], 0.7**tentative, outils)
+                body,
+                messages=adjust_context(base_messages, r["num_ctx"], 0.7**attempt, tools)
                 + (
                     [{"role": "user", "content": CALL_REMINDER}]
-                    if relance_outil
+                    if retry_tool
                     else [{"role": "user", "content": REPETITION_REMINDER}]
-                    if relance_repetition
+                    if retry_repetition
                     else [{"role": "user", "content": EMPTY_REMINDER}]
-                    if relance_vide
+                    if retry_empty
                     else []
                 ),
                 options=dict(
-                    corps["options"], temperature=0.3, **({"repeat_penalty": 1.15} if relance_repetition else {})
+                    body["options"], temperature=0.3, **({"repeat_penalty": 1.15} if retry_repetition else {})
                 ),
-                think=False if (relance_vide or relance_repetition) else corps["think"],
+                think=False if (retry_empty or retry_repetition) else body["think"],
             )
         )
-        if plat:
-            corps_t = flatten_without_tools(corps_t)
-        if relance_vide and tentative >= 2 and "tools" in corps_t:
-            corps_t = {
-                k: v for k, v in corps_t.items() if k != "tools"
-            }  # dernier essai SANS outils : certains petits modèles ne produisent plus rien quand les outils sont déclarés ; mieux vaut une réponse en texte
+        if flat:
+            attempt_body = flatten_without_tools(attempt_body)
+        if retry_empty and attempt >= 2 and "tools" in attempt_body:
+            # Last attempt WITHOUT tools: some small models produce nothing once the tools are declared; better a
+            # text answer.
+            attempt_body = {k: v for k, v in attempt_body.items() if k != "tools"}
         try:
-            corps_t = dict(corps_t, messages=_images.for_model(corps_t["messages"], caps is None or "vision" in caps))
-            moteur_choisi = agent.current_engine(r)
-            with _moteurs.InterruptibleStream(
-                lambda: moteur_choisi.chat_flux(corps_t, 900), stop
-            ) as flux:  # le moteur choisi (engines.py) ; Arrêter coupe même un modèle qui charge ou qui se fige
-                for e in flux:
+            attempt_body = dict(
+                attempt_body, messages=images.for_model(attempt_body["messages"], caps is None or "vision" in caps)
+            )
+            chosen_engine = agent.current_engine(r)
+            # The chosen engine (engines.py); Stop cuts even a model that is loading or frozen. The values are bound
+            # as defaults so the lambda cannot see a later attempt's.
+            with engines.InterruptibleStream(
+                lambda chosen_engine=chosen_engine, attempt_body=attempt_body: chosen_engine.chat_flux(
+                    attempt_body, 900
+                ),
+                stop,
+            ) as stream:
+                for event in stream:
                     if stop.is_set():
-                        if contenu.strip():
-                            conv["messages"].append({"role": "assistant", "content": contenu, "ts": timestamp()})
+                        if content.strip():
+                            conv["messages"].append({"role": "assistant", "content": content, "ts": timestamp()})
                         raise _m.TurnStopped()
-                    if e.get("error"):
-                        raise RuntimeError(e["error"])
-                    m = e.get("message") or {}
-                    if e.get("done") and e.get(
-                        "prompt_eval_count"
-                    ):  # chiffres réels d'Ollama : jetons lus + écrits = place prise dans la fenêtre de contexte
+                    if event.get("error"):
+                        raise RuntimeError(event["error"])
+                    message = event.get("message") or {}
+                    # Ollama's real figures: tokens read + written = room taken in the context window.
+                    if event.get("done") and event.get("prompt_eval_count"):
                         conv["jetons"] = {
-                            "utilise": int(e["prompt_eval_count"]) + int(e.get("eval_count") or 0),
+                            "utilise": int(event["prompt_eval_count"]) + int(event.get("eval_count") or 0),
                             "total": r["num_ctx"],
                         }
                         emit(dict(conv["jetons"], type="jetons", reel=True))
-                    if e.get("done"):
-                        raison_fin = str(e.get("done_reason") or "")
-                        vitesse = compute_speed(e)
-                        _observatoire.record(
+                    if event.get("done"):
+                        finish_reason = str(event.get("done_reason") or "")
+                        speed = compute_speed(event)
+                        observatory.record(
                             "tour",
                             conv["id"],
                             modele=r["modele"],
                             machine=r.get("machine", ""),
-                            jetons=int(e.get("eval_count") or 0),
-                            tok_s=vitesse["ecriture"] if vitesse else None,
-                            duree_s=vitesse["total"] if vitesse else None,
+                            jetons=int(event.get("eval_count") or 0),
+                            tok_s=speed["ecriture"] if speed else None,
+                            duree_s=speed["total"] if speed else None,
                         )
-                        if vitesse:
-                            conv["vitesse"] = vitesse
-                            emit(dict(vitesse, type="vitesse"))
-                    if not verifie:
-                        verifie = True
-                        ps = agent.current_engine(r).en_memoire(r["modele"])
+                        if speed:
+                            conv["vitesse"] = speed
+                            emit(dict(speed, type="vitesse"))
+                    if not checked:
+                        checked = True
+                        loaded = agent.current_engine(r).en_memoire(r["modele"])
                         if (
-                            ps
-                            and ps["taille"]
-                            and ps["vram"] < 0.9 * ps["taille"]
+                            loaded
+                            and loaded["taille"]
+                            and loaded["vram"] < 0.9 * loaded["taille"]
                             and has_graphics_card()
                             and _warn_once(r["modele"])
                         ):
@@ -136,50 +148,51 @@ def _call_model(conv, r, emit, ctx, stop, corps, msgs_base, outils, caps, plat):
                                 {
                                     "type": "info",
                                     "texte": "Attention : seulement {} % du modèle tient sur la carte graphique, le reste tourne sur le processeur, donc c'est lent. Ferme ComfyUI et le navigateur d'images, ou baisse le contexte dans Réglages.".format(
-                                        round(100 * ps["vram"] / ps["taille"])
+                                        round(100 * loaded["vram"] / loaded["taille"])
                                     ),
                                 }
                             )
-                    if m.get("thinking"):
-                        pensee += m["thinking"]
-                        emit({"type": "pensee", "texte": m["thinking"]})
-                    for genre_m, morceau in separateur.alimenter(m.get("content")):
-                        if genre_m == "pensee":
-                            pensee += morceau
-                            emit({"type": "pensee", "texte": morceau})
+                    if message.get("thinking"):
+                        reasoning += message["thinking"]
+                        emit({"type": "pensee", "texte": message["thinking"]})
+                    for part_kind, piece in splitter.alimenter(message.get("content")):
+                        if part_kind == "pensee":
+                            reasoning += piece
+                            emit({"type": "pensee", "texte": piece})
                         else:
-                            contenu += morceau
-                            emit({"type": "texte", "texte": morceau})
-                    appels += m.get("tool_calls") or []
-                    if (
-                        len(pensee) + len(contenu) - verifie_rond >= 400
-                    ):  # toutes les 400 lettres : le texte tourne-t-il en rond ? (sortir du « with » ferme la connexion, Ollama arrête de générer)
-                        verifie_rond = len(pensee) + len(contenu)
-                        if _boucles.repeated_text(pensee) or _boucles.repeated_text(contenu):
-                            rond_de_suite += 1
-                            if (
-                                rond_de_suite >= _boucles.CONSECUTIVE_CHECKS
-                            ):  # il TOURNE en rond : un seul contrôle positif ne coupe pas une analyse qui se répète un instant
-                                rond = True
+                            content += piece
+                            emit({"type": "texte", "texte": piece})
+                    calls += message.get("tool_calls") or []
+                    # Every 400 letters: is the text going in circles? (leaving the `with` closes the connection,
+                    # Ollama stops generating)
+                    if len(reasoning) + len(content) - checked_up_to >= 400:
+                        checked_up_to = len(reasoning) + len(content)
+                        if loop_detection.repeated_text(reasoning) or loop_detection.repeated_text(content):
+                            loops_in_a_row += 1
+                            # It IS going in circles: a single positive check does not cut an analysis that repeats
+                            # for a moment.
+                            if loops_in_a_row >= loop_detection.CONSECUTIVE_CHECKS:
+                                looping = True
                                 break
                         else:
-                            rond_de_suite = 0
-            for genre_m, morceau in separateur.fin():  # ce que la détection de balise retenait encore
-                if genre_m == "pensee":
-                    pensee += morceau
-                    emit({"type": "pensee", "texte": morceau})
+                            loops_in_a_row = 0
+            # What the tag detection was still holding back.
+            for part_kind, piece in splitter.fin():
+                if part_kind == "pensee":
+                    reasoning += piece
+                    emit({"type": "pensee", "texte": piece})
                 else:
-                    contenu += morceau
-                    emit({"type": "texte", "texte": morceau})
-            if rond:
+                    content += piece
+                    emit({"type": "texte", "texte": piece})
+            if looping:
                 _m.log_event(
                     "Texte répété par le modèle {} (pensée : {} caractères, réponse : {}, essai {})".format(
-                        r["modele"], len(pensee), len(contenu), tentative + 1
+                        r["modele"], len(reasoning), len(content), attempt + 1
                     )
                 )
-                _observatoire.record("relance", conv["id"], motif="texte répété", modele=r["modele"])
-                if tentative < 2:
-                    relance_repetition = True
+                observatory.record("relance", conv["id"], motif="texte répété", modele=r["modele"])
+                if attempt < 2:
+                    retry_repetition = True
                     emit(
                         {
                             "type": "info",
@@ -188,8 +201,8 @@ def _call_model(conv, r, emit, ctx, stop, corps, msgs_base, outils, caps, plat):
                             ),
                         }
                     )
-                    if tentative >= 1:
-                        step_up(r, corps, emit, conv["id"], _t("le modèle répète les mêmes phrases"))
+                    if attempt >= 1:
+                        step_up(r, body, emit, conv["id"], _t("le modèle répète les mêmes phrases"))
                     continue
                 emit(
                     {
@@ -199,20 +212,20 @@ def _call_model(conv, r, emit, ctx, stop, corps, msgs_base, outils, caps, plat):
                         ),
                     }
                 )
-            if (
-                not contenu.strip() and not appels
-            ):  # le modèle a (peut-être) réfléchi puis s'est tu : sans ceci la page restait sur « Réflexion » sans aucune réponse ni explication
+            # The model (maybe) thought then fell silent: without this the page stayed on "Thinking" with no answer
+            # or explanation.
+            if not content.strip() and not calls:
                 _m.log_event(
                     "Réponse vide du modèle {} (pensée : {} caractères, raison de fin : {!r}, essai {}, outils : {})".format(
-                        r["modele"], len(pensee), raison_fin, tentative + 1, "tools" in corps_t
+                        r["modele"], len(reasoning), finish_reason, attempt + 1, "tools" in attempt_body
                     )
                 )
-                _observatoire.record("relance", conv["id"], motif="réponse vide", modele=r["modele"])
-                if tentative < 2:
-                    relance_vide = True
-                    if tentative >= 1:
-                        step_up(r, corps, emit, conv["id"], _t("le modèle n'a rien écrit"))
-                    if pensee:
+                observatory.record("relance", conv["id"], motif="réponse vide", modele=r["modele"])
+                if attempt < 2:
+                    retry_empty = True
+                    if attempt >= 1:
+                        step_up(r, body, emit, conv["id"], _t("le modèle n'a rien écrit"))
+                    if reasoning:
                         emit(
                             {
                                 "type": "info",
@@ -226,13 +239,13 @@ def _call_model(conv, r, emit, ctx, stop, corps, msgs_base, outils, caps, plat):
                             {
                                 "type": "info",
                                 "texte": _t("Le modèle n'a rien écrit : je relance{}.").format(
-                                    _t(", sans outils cette fois") if tentative == 1 and "tools" in corps else ""
+                                    _t(", sans outils cette fois") if attempt == 1 and "tools" in body else ""
                                 ),
                             }
                         )
                     continue
-                utilise = int((conv.get("jetons") or {}).get("utilise") or 0)
-                if utilise >= int(r["num_ctx"] * 0.85):
+                used = int((conv.get("jetons") or {}).get("utilise") or 0)
+                if used >= int(r["num_ctx"] * 0.85):
                     emit(
                         {
                             "type": "erreur",
@@ -247,29 +260,27 @@ def _call_model(conv, r, emit, ctx, stop, corps, msgs_base, outils, caps, plat):
                             "type": "erreur",
                             "texte": _t(
                                 "Le modèle n'a rien produit, même après trois essais (dont un sans outils), alors que la fenêtre de contexte n'est pas pleine ({} / {} jetons). Ce n'est pas ta conversation : ce modèle ne répond pas correctement ici. Essaie un autre modèle (Réglages), ou écris « continue »."
-                            ).format(utilise, r["num_ctx"]),
+                            ).format(used, r["num_ctx"]),
                         }
                     )
-            fini = True
+            finished = True
             break
         except _m.TurnStopped:
             raise
-        except (urllib.error.URLError, OSError, RuntimeError) as erreur:
-            http = isinstance(erreur, urllib.error.HTTPError)
-            if http:
-                detail = erreur.read().decode("utf-8", "replace")[:300]
-            else:
-                detail = str(erreur)[:300]
+        except (urllib.error.URLError, OSError, RuntimeError) as error:
+            is_http = isinstance(error, urllib.error.HTTPError)
+            detail = error.read().decode("utf-8", "replace")[:300] if is_http else str(error)[:300]
             _m.log_event(
                 "Ollama ({}, essai {}) : {}".format(
-                    f"HTTP {erreur.code}" if http else type(erreur).__name__, tentative + 1, detail
+                    f"HTTP {error.code}" if is_http else type(error).__name__, attempt + 1, detail
                 )
             )
-            # Une erreur d'Ollama qu'on peut réessayer (HTTP 500, ou erreur arrivée dans le flux) : le genre dit quoi changer au prochain essai.
-            if (not http or erreur.code in (400, 500)) and RE_TEMPLATE.search(detail) and not plat:
-                genre = "gabarit"
-            elif (http and erreur.code == 500) or isinstance(erreur, RuntimeError):
-                genre = (
+            # An Ollama error we can retry (HTTP 500, or an error that arrived in the stream): the kind says what to
+            # change for the next attempt.
+            if (not is_http or error.code in (400, 500)) and RE_TEMPLATE.search(detail) and not flat:
+                kind = "gabarit"
+            elif (is_http and error.code == 500) or isinstance(error, RuntimeError):
+                kind = (
                     "repetition"
                     if RE_REPETITION.search(detail)
                     else "outil"
@@ -281,65 +292,63 @@ def _call_model(conv, r, emit, ctx, stop, corps, msgs_base, outils, caps, plat):
                     else ""
                 )
             else:
-                genre = ""
-            nom_mo = engine_name(r)
-            if not _aptitudes.of(agent.current_engine(r)).spills_to_cpu and short_of_video_memory(
-                detail
-            ):  # le modèle ne tient pas avec sa mémoire de conversation : le dire clairement, sans relancer pour rien
+                kind = ""
+            engine_label = engine_name(r)
+            # The model does not fit with its conversation memory: say so clearly, without retrying for nothing.
+            if not engine_capabilities.of(agent.current_engine(r)).spills_to_cpu and short_of_video_memory(detail):
                 emit(
                     {
                         "type": "erreur",
                         "texte": _t(
                             "{} n'a pas pu charger « {} » : la mémoire de la carte graphique ne suffit pas pour le modèle ET sa mémoire de conversation. Choisis une quantification plus légère (onglet Modèles), ou une fenêtre de contexte plus petite (Réglages > Conversation), puis redémarre {} (Réglages > Moteur). Détail : {}"
-                        ).format(nom_mo, r["modele"], nom_mo, detail[:160]),
+                        ).format(engine_label, r["modele"], engine_label, detail[:160]),
                     }
                 )
                 break
             if (
-                not http
-                and not isinstance(erreur, RuntimeError)
+                not is_http
+                and not isinstance(error, RuntimeError)
                 and _m.AUTO_START
-                and tentative < 2
+                and attempt < 2
                 and not ctx.get("ollama_relance")
-                and _aptitudes.of(agent.current_engine(r)).starts_on_demand
+                and engine_capabilities.of(agent.current_engine(r)).starts_on_demand
             ):
-                ctx["ollama_relance"] = (
-                    True  # Ollama est arrêté (ou a planté) : on le démarre et on réessaie, une seule fois par demande
-                )
+                # Ollama is stopped (or crashed): we start it and retry, only once per request.
+                ctx["ollama_relance"] = True
                 emit({"type": "info", "texte": "Ollama ne répond pas : je le démarre (quelques secondes)..."})
                 try:
-                    agent.current_engine(
-                        r
-                    ).demarrer_sur_demande()  # le moteur dit lui-même qu'il se démarre à la demande (aptitudes) : la boucle ne demande plus « est-ce Ollama ? »
-                except ValueError as e2:
+                    # The engine itself says it starts on demand (capabilities): the loop no longer asks "is it
+                    # Ollama?".
+                    agent.current_engine(r).demarrer_sur_demande()
+                except ValueError as start_error:
                     emit(
                         {
                             "type": "erreur",
-                            "texte": _t("Ollama ne répond pas et je n'ai pas pu le démarrer : {}").format(e2),
+                            "texte": _t("Ollama ne répond pas et je n'ai pas pu le démarrer : {}").format(start_error),
                         }
                     )
                     break
                 continue
-            if genre in ("outil", "plantage") and not ctx.get("repli_fait") and (tentative >= 2 or not genre):
-                repli = fallback_model(r["modele"], genre)
-                if repli:
+            if kind in ("outil", "plantage") and not ctx.get("repli_fait") and (attempt >= 2 or not kind):
+                fallback = fallback_model(r["modele"], kind)
+                if fallback:
                     ctx["repli_fait"] = True
                     emit(
                         {
                             "type": "info",
                             "texte": "Le modèle {} échoue ({}). Je bascule sur {} pour cette demande.".format(
                                 r["modele"],
-                                "appels d'outils mal formés" if genre == "outil" else "plantage ou mémoire vidéo",
-                                repli,
+                                "appels d'outils mal formés" if kind == "outil" else "plantage ou mémoire vidéo",
+                                fallback,
                             ),
                         }
                     )
-                    r["modele"] = repli
-                    repli_demande = True
+                    r["modele"] = fallback
+                    fallback_requested = True
                     break
-            if genre == "gabarit" and tentative < 2:
+            if kind == "gabarit" and attempt < 2:
                 record_template(r["modele"])
-                plat = True
+                flat = True
                 emit(
                     {
                         "type": "info",
@@ -349,9 +358,9 @@ def _call_model(conv, r, emit, ctx, stop, corps, msgs_base, outils, caps, plat):
                     }
                 )
                 continue
-            if genre and tentative < 2:
-                if genre == "outil":
-                    relance_outil = True
+            if kind and attempt < 2:
+                if kind == "outil":
+                    retry_tool = True
                     emit(
                         {
                             "type": "info",
@@ -360,7 +369,7 @@ def _call_model(conv, r, emit, ctx, stop, corps, msgs_base, outils, caps, plat):
                             ).format(detail[:120]),
                         }
                     )
-                elif genre == "repetition":
+                elif kind == "repetition":
                     emit(
                         {
                             "type": "info",
@@ -369,7 +378,7 @@ def _call_model(conv, r, emit, ctx, stop, corps, msgs_base, outils, caps, plat):
                             ),
                         }
                     )
-                elif genre == "contexte":
+                elif kind == "contexte":
                     emit(
                         {
                             "type": "info",
@@ -387,11 +396,12 @@ def _call_model(conv, r, emit, ctx, stop, corps, msgs_base, outils, caps, plat):
                             ).format(detail[:100]),
                         }
                     )
-                    for _ in range(6):  # le temps qu'Ollama relance son moteur (3 s), en restant interruptible
+                    # The time for Ollama to restart its engine (3 s), while staying interruptible.
+                    for _ in range(6):
                         if stop.wait(0.5):
-                            raise _m.TurnStopped()
+                            raise _m.TurnStopped() from None
                 continue
-            if genre == "outil":
+            if kind == "outil":
                 emit(
                     {
                         "type": "erreur",
@@ -400,7 +410,7 @@ def _call_model(conv, r, emit, ctx, stop, corps, msgs_base, outils, caps, plat):
                         ).format(detail[:200]),
                     }
                 )
-            elif genre == "repetition":
+            elif kind == "repetition":
                 emit(
                     {
                         "type": "erreur",
@@ -409,7 +419,7 @@ def _call_model(conv, r, emit, ctx, stop, corps, msgs_base, outils, caps, plat):
                         ),
                     }
                 )
-            elif genre == "plantage":
+            elif kind == "plantage":
                 emit(
                     {
                         "type": "erreur",
@@ -418,14 +428,16 @@ def _call_model(conv, r, emit, ctx, stop, corps, msgs_base, outils, caps, plat):
                         ).format(detail[:200]),
                     }
                 )
-            elif http or isinstance(erreur, RuntimeError):
+            elif is_http or isinstance(error, RuntimeError):
                 emit(
                     {
                         "type": "erreur",
                         "texte": _t("{} a répondu une erreur : {}{}").format(
-                            nom_mo,
+                            engine_label,
                             detail,
-                            _t(" (le modèle est-il installé ? onglet Modèles)") if http and erreur.code == 404 else "",
+                            _t(" (le modèle est-il installé ? onglet Modèles)")
+                            if is_http and error.code == 404
+                            else "",
                         ),
                     }
                 )
@@ -435,7 +447,7 @@ def _call_model(conv, r, emit, ctx, stop, corps, msgs_base, outils, caps, plat):
                         "type": "erreur",
                         "texte": _t(
                             "{} ne répond pas : {}. Démarre-le (bouton « Démarrer » de la page Modèles, ou Réglages > Moteur)."
-                        ).format(nom_mo, detail),
+                        ).format(engine_label, detail),
                     }
                 )
             else:
@@ -446,4 +458,4 @@ def _call_model(conv, r, emit, ctx, stop, corps, msgs_base, outils, caps, plat):
                     }
                 )
             break
-    return fini, repli_demande, contenu, pensee, appels
+    return finished, fallback_requested, content, reasoning, calls

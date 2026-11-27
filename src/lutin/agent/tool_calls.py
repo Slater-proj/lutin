@@ -1,16 +1,16 @@
-"""Tools and tool calls: the tools a mode offers, the calls written as text by models without native tools, the checking and
-repair of their arguments, and the run of one round of calls (grouped reads, bounded results)."""
+"""Tools and tool calls: the tools a mode offers, the calls written as text by models without native tools, the
+checking and repair of their arguments, and the run of one round of calls (grouped reads, bounded results)."""
 
-from .. import archive as _archive
-from .. import loop_detection as _boucles
-from .. import observatory as _observatoire
-from .. import mcp as _mcp
-from .. import produced_files as _fichiers
-from .. import offline as _hl
-from .. import modes as _modes
-from .. import tool_table as _tool_table
-from .. import turn_state as _etat_tour
-from .. import prompt_layout as _disposition
+from .. import archive
+from .. import loop_detection
+from .. import observatory
+from .. import mcp
+from .. import produced_files
+from .. import offline
+from .. import modes
+from .. import tool_table
+from .. import turn_state
+from .. import prompt_layout
 from ..i18n import t as _t
 import json
 import re
@@ -28,149 +28,168 @@ RE_JSON_CALL = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```|^\s*(\{\s*\"name\".*\
 
 
 WEB_TOOLS = {"web_chercher", "web_lire"}
-INTERNAL_TOOLS = WEB_TOOLS  # outils dont le résultat n'est lu que par le modèle (jamais recopié dans la conversation)
+# Tools whose result is only read by the model (never copied into the conversation).
+INTERNAL_TOOLS = WEB_TOOLS
 
 
 def mode_tools(r):
-    """Les outils envoyés au modèle : ceux du mode (voir modes.py), sans web si la case « Web » est décochée ou en mode hors ligne, sans l'outil d'images s'il n'est pas branché."""
-    exclus = _modes.excluded_tools(r.get("mode"), [t["function"]["name"] for t in _m.TOOLS])
-    if not r.get("web", True) or _hl.is_active():
-        exclus |= WEB_TOOLS
-    exclus |= set(r.get("outils_desactives") or [])  # outils coupés par l'utilisateur (Réglages > Outils)
-    exclus |= _tool_table.spare_tools(
-        r.get("num_ctx")
-    )  # petite fenêtre : les outils qu'un autre couvre laissent leur place à la conversation ; à 4 096 jetons, un noyau seulement (ADR 0018)
+    """The tools sent to the model: those of the mode (see modes.py).
+
+    Without web if the "Web" box is unchecked or in offline mode, without the image tool if it is not connected.
+    """
+    excluded = modes.excluded_tools(r.get("mode"), [t["function"]["name"] for t in _m.TOOLS])
+    if not r.get("web", True) or offline.is_active():
+        excluded |= WEB_TOOLS
+    # Tools switched off by the user (Settings > Tools).
+    excluded |= set(r.get("outils_desactives") or [])
+    # Small window: the tools another one covers leave their room to the conversation; at 4,096 tokens, a core only
+    # (ADR 0018).
+    excluded |= tool_table.spare_tools(r.get("num_ctx"))
     if not _m.TOOL_URL:
-        exclus |= _modes.IMAGE_TOOLS
+        excluded |= modes.IMAGE_TOOLS
     if not r.get("fiche_active"):
-        exclus.add("suivi")  # conversation courte : pas encore de fiche de suivi (fiche_active)
-    elif r.get("fiche_scribe", True) and int(r.get("num_ctx") or 0) and int(r["num_ctx"]) <= _tool_table.TINY_WINDOW:
-        exclus.add(
-            "suivi"
-        )  # 4 096 jetons : le scribe tient la fiche, l'outil (240 jetons, 6 % de la fenêtre) laisse sa place (ADR 0019, ADR 0018 décision 9)
+        # Short conversation: no progress sheet yet (fiche_active).
+        excluded.add("suivi")
+    elif r.get("fiche_scribe", True) and int(r.get("num_ctx") or 0) and int(r["num_ctx"]) <= tool_table.TINY_WINDOW:
+        # 4,096 tokens: the scribe keeps the sheet, the tool (240 tokens, 6% of the window) gives up its room
+        # (ADR 0019, ADR 0018 decision 9).
+        excluded.add("suivi")
     if not r.get("_mission"):
-        exclus |= {"mission_terminer", "mission_bloquee"}  # ces deux outils n'existent que pendant une mission longue
+        # These two tools only exist during a long mission.
+        excluded |= {"mission_terminer", "mission_bloquee"}
     from .. import addons
 
     if not addons.actif("comfyui"):
-        exclus |= {"comfy_modeles", "comfy_generer"}  # les outils de ComfyUI n'existent que si l'addon est activé
+        # The ComfyUI tools only exist if the add-on is enabled.
+        excluded |= {"comfy_modeles", "comfy_generer"}
     if not addons.actif("voicestudio"):
-        exclus |= {"voix_liste", "voix_parler", "voix_transcrire", "voix_cloner"}  # idem pour les outils de voix
+        # Same for the voice tools.
+        excluded |= {"voix_liste", "voix_parler", "voix_transcrire", "voix_cloner"}
     if not addons.actif("acestep"):
-        exclus.add("musique_generer")  # et pour celui de la musique
-    outils = [t for t in _m.TOOLS if t["function"]["name"] not in exclus]
-    if not _modes.without_tools(r.get("mode")):
+        # And for the music one.
+        excluded.add("musique_generer")
+    tools = [t for t in _m.TOOLS if t["function"]["name"] not in excluded]
+    if not modes.without_tools(r.get("mode")):
         try:
-            outils += _mcp.exposed_tools(
-                _modes.read_only(r.get("mode"))
-            )  # connecteurs MCP : seulement les outils autorisés un par un (voir mcp.py)
-        except Exception as erreur:  # noqa: BLE001  (un connecteur en panne ne doit pas empêcher de répondre)
-            _m.log_event(f"Connecteurs MCP : liste impossible ({erreur!r}).")
-    if any(t["function"]["name"] == "comfy_generer" for t in outils):
+            # MCP connectors: only the tools allowed one by one (see mcp.py).
+            tools += mcp.exposed_tools(modes.read_only(r.get("mode")))
+        except Exception as error:  # noqa: BLE001  (a broken connector must not prevent answering)
+            _m.log_event(f"Connecteurs MCP : liste impossible ({error!r}).")
+    if any(t["function"]["name"] == "comfy_generer" for t in tools):
         try:
             from .. import addons_comfyui
 
-            outils = [addons_comfyui.adapt_tool(t) if t["function"]["name"] == "comfy_generer" else t for t in outils]
-        except Exception as erreur:  # noqa: BLE001  (l'outil reste utilisable avec sa description générale)
-            _m.log_event(f"Outil d'images : description adaptée impossible ({erreur!r}).")
-    return outils
+            tools = [addons_comfyui.adapt_tool(t) if t["function"]["name"] == "comfy_generer" else t for t in tools]
+        except Exception as error:  # noqa: BLE001  (the tool stays usable with its general description)
+            _m.log_event(f"Outil d'images : description adaptée impossible ({error!r}).")
+    return tools
 
 
-def _compact(texte):
-    return re.sub(r"\s+", " ", str(texte or ""))
+def _compact(text):
+    return re.sub(r"\s+", " ", str(text or ""))
 
 
-def extract_text_calls(contenu, autorises=None, sources=""):
-    """Certains modèles écrivent leur appel d'outil dans la réponse (<tool_call>{...}</tool_call>, <function=nom><parameter=...>, ou un bloc JSON seul)
-    au lieu d'utiliser le mécanisme prévu : on le retrouve pour l'exécuter. Renvoie (appels, texte sans les appels).
-    `sources` : ce que le modèle vient de lire (résultats d'outils, documents joints). Un bloc d'appel qui s'y trouve mot pour mot est une CITATION (un document piégé qui contient un faux appel d'outil) : il n'est jamais exécuté."""
-    noms = set(autorises) if autorises is not None else {t["function"]["name"] for t in _m.TOOLS}
-    appels, morceaux = [], []
-    lu = _compact(sources)
+def extract_text_calls(content, allowed=None, sources=""):
+    """Find the tool calls a model wrote in its answer instead of using the intended mechanism, to run them.
 
-    def cite(brut):
-        return bool(lu) and _compact(brut) in lu
+    Some models write their tool call in the answer (<tool_call>{...}</tool_call>, <function=name><parameter=...>, or
+    a lone JSON block). Returns (calls, text without the calls).
+    `sources`: what the model just read (tool results, attached documents). A call block found there word for word is
+    a QUOTATION (a booby-trapped document containing a fake tool call): it is never executed.
+    """
+    names = set(allowed) if allowed is not None else {t["function"]["name"] for t in _m.TOOLS}
+    calls, spans = [], []
+    read = _compact(sources)
 
-    def ajouter(nom, args, span):
-        if nom in noms:
-            appels.append({"function": {"name": nom, "arguments": args}})
-            morceaux.append(span)
+    def is_quoted(raw):
+        return bool(read) and _compact(raw) in read
 
-    for m in RE_TAG_CALL.finditer(contenu):
-        if cite(m.group(0)) or cite(m.group(1)):
+    def add(name, args, span):
+        if name in names:
+            calls.append({"function": {"name": name, "arguments": args}})
+            spans.append(span)
+
+    for m in RE_TAG_CALL.finditer(content):
+        if is_quoted(m.group(0)) or is_quoted(m.group(1)):
             continue
         try:
-            d = json.loads(m.group(1))
+            data = json.loads(m.group(1))
         except ValueError:
             continue
-        if isinstance(d, dict):
-            ajouter(d.get("name"), d.get("arguments", d.get("parameters", {})), m.span())
-    for m in RE_XML_CALL.finditer(contenu):
-        if cite(m.group(0)):
+        if isinstance(data, dict):
+            add(data.get("name"), data.get("arguments", data.get("parameters", {})), m.span())
+    for m in RE_XML_CALL.finditer(content):
+        if is_quoted(m.group(0)):
             continue
-        ajouter(
+        add(
             m.group(1), dict(re.findall(r"<parameter=([A-Za-z_]+)>\s*(.*?)\s*</parameter>", m.group(2), re.S)), m.span()
         )
-    if not appels:  # un bloc JSON n'est un appel que s'il est (presque) toute la réponse : un exemple cité dans une explication ne doit pas s'exécuter
-        for m in RE_JSON_CALL.finditer(contenu):
-            brut = m.group(1) or m.group(2)
-            if cite(brut):
+    # A JSON block is a call only if it is (almost) the whole answer: an example quoted in an explanation must not run.
+    if not calls:
+        for m in RE_JSON_CALL.finditer(content):
+            raw = m.group(1) or m.group(2)
+            if is_quoted(raw):
                 continue
             try:
-                d = json.loads(brut)
+                data = json.loads(raw)
             except ValueError:
                 continue
             if (
-                isinstance(d, dict)
-                and ("arguments" in d or "parameters" in d)
-                and len(contenu) - (m.end() - m.start()) < 60
+                isinstance(data, dict)
+                and ("arguments" in data or "parameters" in data)
+                and len(content) - (m.end() - m.start()) < 60
             ):
-                ajouter(d.get("name"), d.get("arguments", d.get("parameters", {})), m.span())
-    net = contenu
-    for debut, fin in sorted(morceaux, reverse=True):
-        net = net[:debut] + net[fin:]
-    return appels, re.sub(r"</?tool_call>", "", net).strip()
+                add(data.get("name"), data.get("arguments", data.get("parameters", {})), m.span())
+    clean = content
+    for start, end in sorted(spans, reverse=True):
+        clean = clean[:start] + clean[end:]
+    return calls, re.sub(r"</?tool_call>", "", clean).strip()
 
 
-READS_TOGETHER = 4  # au plus quatre lectures à la fois : le disque, pas le processeur, est la limite
+# At most four reads at once: the disk, not the processor, is the limit.
+READS_TOGETHER = 4
 
 
-def grouped_reads(appels, preparer, executer, autorises):
-    """Les appels d'une même étape qui ne font que LIRE (tool_table.batchable) et se suivent sont lancés ensemble : {position: Future}. Tout le reste reste séquentiel,
-    et la boucle garde l'ordre des appels pour les évènements et pour la conversation. Une lecture seule n'est pas lancée d'avance : il n'y a rien à gagner.
-    Une lecture lancée d'avance dont la boucle ne veut finalement pas (appel répété, arrêt) est simplement ignorée : elle n'a rien changé."""
+def grouped_reads(calls, prepare, execute, allowed):
+    """Start together the calls of one step that only READ (tool_table.batchable) and follow each other.
+
+    Returns {position: Future}. Everything else stays sequential, and the loop keeps the order of the calls for the
+    events and for the conversation. A lone read is not started ahead: there is nothing to gain. A read started ahead
+    that the loop finally does not want (repeated call, stop) is simply ignored: it changed nothing.
+    """
     from concurrent.futures import ThreadPoolExecutor
-    from .. import tool_table
 
-    lisibles = tool_table.batchable()
-    groupes, courant = [], []
-    for position, appel in enumerate(appels):
-        nom = (appel.get("function") or {}).get("name", "")
-        if nom in lisibles and nom in autorises:
-            courant.append((position, nom, (appel.get("function") or {}).get("arguments")))
+    readable = tool_table.batchable()
+    groups, current = [], []
+    for position, call in enumerate(calls):
+        name = (call.get("function") or {}).get("name", "")
+        if name in readable and name in allowed:
+            current.append((position, name, (call.get("function") or {}).get("arguments")))
         else:
-            if len(courant) > 1:
-                groupes.append(courant)
-            courant = []
-    if len(courant) > 1:
-        groupes.append(courant)
-    if not groupes:
+            if len(current) > 1:
+                groups.append(current)
+            current = []
+    if len(current) > 1:
+        groups.append(current)
+    if not groups:
         return {}
-    avance = {}
-    bassin = ThreadPoolExecutor(max_workers=READS_TOGETHER, thread_name_prefix="lecture")
+    ahead = {}
+    pool = ThreadPoolExecutor(max_workers=READS_TOGETHER, thread_name_prefix="lecture")
     try:
-        for groupe in groupes:
-            for position, nom, brut in groupe:
-                avance[position] = bassin.submit(lambda n=nom, b=brut: executer(n, preparer(n, b)))
+        for group in groups:
+            for position, name, raw in group:
+                ahead[position] = pool.submit(lambda n=name, b=raw: execute(n, prepare(n, b)))
     finally:
-        bassin.shutdown(wait=False)  # les lectures lancées se terminent ; la boucle attend chacune à son tour
-    return avance
+        # The reads started finish; the loop waits for each in turn.
+        pool.shutdown(wait=False)
+    return ahead
 
 
+# Tools whose main argument is a string: a model sometimes sends it "bare", without an object around it.
 SINGLE_PARAMETER = {
     "executer": "commande",
     "memoriser": "note",
-}  # outils dont l'argument principal est une chaîne : un modèle l'envoie parfois « nue », sans objet autour
+}
 
 
 NEIGHBOUR_NAMES = {
@@ -192,275 +211,287 @@ NEIGHBOUR_NAMES = {
 }
 
 
-def _neighbour_names(args, proprietes):
-    """Un modèle écrit parfois « command » ou « path » au lieu de « commande » ou « chemin » : on rattache le paramètre qu'il voulait dire, seulement s'il est déclaré par l'outil et absent des arguments."""
-    if not proprietes:
+def _neighbour_names(args, properties):
+    """A model sometimes writes "command" or "path" instead of "commande" or "chemin": we attach the parameter it
+    meant, only if the tool declares it and the arguments lack it."""
+    if not properties:
         return args
-    corrige = dict(args)
-    for faux, vrai in NEIGHBOUR_NAMES.items():
-        if faux in corrige and faux not in proprietes and vrai in proprietes and vrai not in corrige:
-            corrige[vrai] = corrige.pop(faux)
-    return corrige
+    fixed = dict(args)
+    for wrong, right in NEIGHBOUR_NAMES.items():
+        if wrong in fixed and wrong not in properties and right in properties and right not in fixed:
+            fixed[right] = fixed.pop(wrong)
+    return fixed
 
 
-def check_arguments(nom, args, parametres=None):
-    """Les arguments d'un appel contrôlés contre le schéma de l'outil (CONTEXT_RESEARCH.md, proposition 8) : un champ obligatoire absent ou vide, un
-    entier illisible, et l'outil n'est pas lancé ; le modèle reçoit une erreur qui dit quoi corriger, avec la forme attendue. Avant, « lire » sans
-    chemin lisait « . » et répondait « fichier introuvable », sans dire que le chemin manquait. ErreurOutil ; rien si tout va bien."""
-    parametres = parametres if isinstance(parametres, dict) else {}
-    proprietes = parametres.get("properties") or {}
-    manquants = [
+def check_arguments(name, args, parameters=None):
+    """Check a call's arguments against the tool's schema (CONTEXT_RESEARCH.md, proposal 8).
+
+    A missing or empty required field, an unreadable integer, and the tool is not run; the model gets an error that
+    says what to fix, with the expected shape. Before, "lire" without a path read "." and answered "file not found",
+    without saying the path was missing. Raises ToolError; nothing if all is well.
+    """
+    parameters = parameters if isinstance(parameters, dict) else {}
+    properties = parameters.get("properties") or {}
+    missing = [
         k
-        for k in (parametres.get("required") or [])
+        for k in (parameters.get("required") or [])
         if args.get(k) is None or (isinstance(args.get(k), str) and not args[k].strip())
     ]
-    illisibles = [
+    unreadable = [
         k
         for k, v in args.items()
-        if (proprietes.get(k) or {}).get("type") == "integer"
+        if (properties.get(k) or {}).get("type") == "integer"
         and v not in (None, "")
         and not isinstance(v, bool)
         and not (isinstance(v, int) or (isinstance(v, str) and v.strip().lstrip("-").isdigit()))
     ]
-    if not manquants and not illisibles:
+    if not missing and not unreadable:
         return
-    forme = (
+    shape = (
         "{"
         + ", ".join(
-            '"{}": {}'.format(k, "…" if (proprietes.get(k) or {}).get("type") != "integer" else "1")
-            for k in (parametres.get("required") or [])
+            '"{}": {}'.format(k, "…" if (properties.get(k) or {}).get("type") != "integer" else "1")
+            for k in (parameters.get("required") or [])
         )
         + "}"
     )
-    parties = []
-    if manquants:
-        parties.append(_t("argument obligatoire manquant : {}").format(", ".join(f"« {k} »" for k in manquants)))
-    if illisibles:
-        parties.append(_t("nombre entier attendu pour {}").format(", ".join(f"« {k} »" for k in illisibles)))
+    parts = []
+    if missing:
+        parts.append(_t("argument obligatoire manquant : {}").format(", ".join(f"« {k} »" for k in missing)))
+    if unreadable:
+        parts.append(_t("nombre entier attendu pour {}").format(", ".join(f"« {k} »" for k in unreadable)))
     raise _m.ToolError(
         _t("Appel de « {} » non lancé : {}. Rappelle l'outil avec ses arguments, par exemple {}.").format(
-            nom, " ; ".join(parties), forme
+            name, " ; ".join(parts), shape
         )
     )
 
 
-def normalize_arguments(nom, args, parametres=None):
-    """Les arguments d'un appel d'outil sous forme de dictionnaire, quoi que le modèle ait envoyé (objet, texte JSON, chaîne nue, « clé=valeur », liste, rien).
-    `parametres` : le schéma de l'outil (propriétés et champs obligatoires), pour savoir à quel paramètre rattacher une chaîne nue.
-    Règle : « clé=valeur » n'est lu comme tel que si CHAQUE clé est un paramètre de l'outil ; sinon c'est du texte à rattacher à l'argument principal
-    (« echo a=b » est une commande, pas {"echo a": "b"})."""
-    parametres = parametres if isinstance(parametres, dict) else {}
-    proprietes = set(parametres.get("properties") or {})
-    requis = list(parametres.get("required") or [])
-    principal = (
-        requis[0]
-        if len(requis) == 1
-        else (next(iter(proprietes)) if len(proprietes) == 1 else SINGLE_PARAMETER.get(nom))
+def normalize_arguments(name, args, parameters=None):
+    """A tool call's arguments as a dictionary, whatever the model sent.
+
+    An object, JSON text, a bare string, "key=value", a list, nothing.
+    `parameters`: the tool's schema (properties and required fields), to know which parameter a bare string belongs to.
+    Rule: "key=value" is read as such only if EVERY key is a parameter of the tool; otherwise it is text to attach to
+    the main argument ("echo a=b" is a command, not {"echo a": "b"}).
+    """
+    parameters = parameters if isinstance(parameters, dict) else {}
+    properties = set(parameters.get("properties") or {})
+    required = list(parameters.get("required") or [])
+    main = (
+        required[0]
+        if len(required) == 1
+        else (next(iter(properties)) if len(properties) == 1 else SINGLE_PARAMETER.get(name))
     )
     if isinstance(args, dict):
-        return _neighbour_names(args, proprietes)
+        return _neighbour_names(args, properties)
     if args is None:
         return {}
     if isinstance(args, str):
-        texte = args.strip()
+        text = args.strip()
         try:
-            lu = json.loads(texte)
+            parsed = json.loads(text)
         except ValueError:
-            lu = None
-            decode = False
+            parsed = None
+            decoded = False
         else:
-            decode = True
-        if decode:
-            if isinstance(lu, dict):
-                return _neighbour_names(lu, proprietes)
-            return {principal: lu if isinstance(lu, str) else texte} if principal and lu is not None else {}
-        morceaux = [p for p in texte.split("&")]
-        paires = [p.split("=", 1) for p in morceaux if "=" in p]
-        if proprietes and paires and len(paires) == len(morceaux) and all(k.strip() in proprietes for k, _ in paires):
-            return {k.strip(): v for k, v in paires}  # « commande=dir&shell=cmd »
-        return {principal: texte} if principal and texte else {}
+            decoded = True
+        if decoded:
+            if isinstance(parsed, dict):
+                return _neighbour_names(parsed, properties)
+            return {main: parsed if isinstance(parsed, str) else text} if main and parsed is not None else {}
+        pieces = list(text.split("&"))
+        pairs = [p.split("=", 1) for p in pieces if "=" in p]
+        if properties and pairs and len(pairs) == len(pieces) and all(k.strip() in properties for k, _ in pairs):
+            # "commande=dir&shell=cmd"
+            return {k.strip(): v for k, v in pairs}
+        return {main: text} if main and text else {}
     if isinstance(args, (int, float)) and not isinstance(args, bool):
-        return {principal: str(args)} if principal else {}
+        return {main: str(args)} if main else {}
     return {}
 
 
-def arguments_summary(nom, args):
-    """Les arguments d'un appel en quelques mots, pour la ligne qui remplace son résultat : le chemin, la commande, la requête."""
-    for cle in ("chemin", "commande", "motif", "requete", "url", "dossier"):
-        if isinstance(args.get(cle), str) and args[cle].strip():
-            valeur = " ".join(args[cle].split())
-            return "{}={}".format(cle, valeur[:80] + ("…" if len(valeur) > 80 else ""))
+def arguments_summary(name, args):
+    """A call's arguments in a few words, for the line that replaces its result: the path, the command, the query."""
+    for key in ("chemin", "commande", "motif", "requete", "url", "dossier"):
+        if isinstance(args.get(key), str) and args[key].strip():
+            value = " ".join(args[key].split())
+            return "{}={}".format(key, value[:80] + ("…" if len(value) > 80 else ""))
     return ""
 
 
-def removed_result_line(nom, args, taille):
-    """La ligne qui remplace un résultat d'outil d'une demande finie (ADR 0019) : l'outil, ses arguments, sa taille, et comment le retrouver."""
-    arguments = arguments_summary(nom, args)
+def removed_result_line(name, args, size):
+    """The line that replaces a tool result of a finished request (ADR 0019).
+
+    The tool, its arguments, its size, and how to find it again.
+    """
+    arguments = arguments_summary(name, args)
     return _t(
         "[Résultat de « {} »{} : {} caractères, retiré du contexte une fois la demande finie. S'il te sert encore, relis-le (« lire ») ou retrouve-le (« rappeler » avec ici=true).]"
-    ).format(nom, " (" + arguments + ")" if arguments else "", taille)
+    ).format(name, " (" + arguments + ")" if arguments else "", size)
 
 
-def bound_result(conv, ctx, nom, resultat):
-    """Le résultat d'un outil tel qu'il entre dans la conversation : au plus la part de la fenêtre que lui laisse le tour (ADR 0019, décision 5), coupé au
-    milieu avec un en-tête qui dit comment avoir le reste. Le texte complet d'un résultat coupé va à l'archive, où « rappeler » (ici=true) le retrouve ;
-    un fichier se relit avec « lire »."""
-    plafond = ctx.get("plafond_resultat") or _m.READ_MAX + 2000
-    if _disposition.json_length(resultat) <= plafond:
-        return resultat
-    if nom in ("lire", "lire_plusieurs"):
-        comment = _t("relis la partie qui manque avec « lire » (debut et fin)")
+def bound_result(conv, ctx, name, result):
+    """A tool result as it enters the conversation.
+
+    At most the share of the window the turn leaves it (ADR 0019, decision 5), cut in the middle with a header that
+    says how to get the rest. The full text of a cut result goes to the archive, where "rappeler" (ici=true) finds it;
+    a file is re-read with "lire".
+    """
+    ceiling = ctx.get("plafond_resultat") or _m.READ_MAX + 2000
+    if prompt_layout.json_length(result) <= ceiling:
+        return result
+    if name in ("lire", "lire_plusieurs"):
+        how = _t("relis la partie qui manque avec « lire » (debut et fin)")
     elif (
         "rappeler" in ctx.get("outils_autorises", ())
         and conv.get("id")
-        and _archive.add_result(conv["id"], nom, resultat)
+        and archive.add_result(conv["id"], name, result)
     ):
-        comment = _t(
-            "le texte complet est gardé : appelle « rappeler » avec ici=true et des mots de la partie qui manque"
-        )
+        how = _t("le texte complet est gardé : appelle « rappeler » avec ici=true et des mots de la partie qui manque")
     else:
-        comment = _t("relance l'outil avec une demande plus précise")
-    return _disposition.cut_middle(
-        resultat,
-        plafond,
-        lambda retires: (
+        how = _t("relance l'outil avec une demande plus précise")
+    return prompt_layout.cut_middle(
+        result,
+        ceiling,
+        lambda removed: (
             _t("[Résultat coupé au milieu pour tenir dans la fenêtre : {} caractères sur {} retirés ; {}.]").format(
-                retires, len(resultat), comment
+                removed, len(result), how
             )
             + "\n"
         ),
     )[0]
 
 
-def _run_calls(conv, r, emit, ctx, stop, appels, outils, garde):
-    """Les outils demandés par le modèle, dans l'ordre des appels : garde contre les boucles, exécution (l'accord se demande dans l'outil), résultat rendu au modèle et montré à la page,
-    conversation enregistrée après chaque outil."""
+def _run_calls(conv, r, emit, ctx, stop, calls, tools, guard):
+    """The tools the model asked for, in the order of the calls.
 
-    def schema(nom):
-        return next((t["function"].get("parameters") for t in outils if t["function"]["name"] == nom), None)
+    Guard against loops, execution (the approval is asked inside the tool), result given back to the model and shown
+    to the page, conversation saved after each tool.
+    """
 
-    def lancer(nom, args):
-        check_arguments(
-            nom, args, schema(nom)
-        )  # un appel mal formé n'est pas lancé : le modèle reçoit ce qu'il doit corriger
-        return _m.call_tool(nom, args, ctx)
+    def schema(name):
+        return next((t["function"].get("parameters") for t in tools if t["function"]["name"] == name), None)
 
-    avance = grouped_reads(
-        appels, lambda nom, brut: normalize_arguments(nom, brut, schema(nom)), lancer, ctx["outils_autorises"]
+    def launch(name, args):
+        # A badly formed call is not run: the model gets what it must fix.
+        check_arguments(name, args, schema(name))
+        return _m.call_tool(name, args, ctx)
+
+    ahead = grouped_reads(
+        calls, lambda name, raw: normalize_arguments(name, raw, schema(name)), launch, ctx["outils_autorises"]
     )
-    for position, a in enumerate(appels):
-        if (
-            stop.is_set()
-        ):  # arrêt demandé : les appels restants reçoivent une réponse, pour garder une conversation cohérente
-            for b in appels[position:]:
+    for position, call in enumerate(calls):
+        # Stop requested: the remaining calls get an answer, to keep a coherent conversation.
+        if stop.is_set():
+            for other in calls[position:]:
                 conv["messages"].append(
                     {
                         "role": "tool",
-                        "tool_name": (b.get("function") or {}).get("name", ""),
+                        "tool_name": (other.get("function") or {}).get("name", ""),
                         "content": "Interrompu par l'utilisateur.",
                     }
                 )
             raise _m.TurnStopped()
-        f = a.get("function") or {}
-        nom = f.get("name", "")
-        args = normalize_arguments(nom, f.get("arguments"), schema(nom))
-        repetitions = garde.compter(nom, args)
-        debut_outil = time.monotonic()
-        _m.refresh_approvals(ctx)  # une case cochée ou décochée pendant la réponse compte dès cet outil
-        _etat_tour.phase(conv["id"], _etat_tour.TOOL, nom)
+        function = call.get("function") or {}
+        name = function.get("name", "")
+        args = normalize_arguments(name, function.get("arguments"), schema(name))
+        repeats = guard.compter(name, args)
+        tool_start = time.monotonic()
+        # A box checked or unchecked during the answer counts from this tool.
+        _m.refresh_approvals(ctx)
+        turn_state.phase(conv["id"], turn_state.TOOL, name)
         emit(
             {
                 "type": "outil",
-                "nom": nom,
+                "nom": name,
                 "args": {
                     k: (v if not isinstance(v, str) or len(v) < 300 else v[:300] + "...") for k, v in args.items()
                 },
             }
         )
         try:
-            if (
-                repetitions >= _boucles.CALL_THRESHOLD
-            ):  # le même appel pour la énième fois : on n'exécute plus, on dit de passer à autre chose
+            # The same call for the umpteenth time: we no longer execute, we say to move on.
+            if repeats >= loop_detection.CALL_THRESHOLD:
                 emit(
                     {
                         "type": "info",
                         "texte": _t(
                             "↻ Le modèle refait le même appel ({} fois) : je lui dis de passer à autre chose."
-                        ).format(repetitions),
+                        ).format(repeats),
                     }
                 )
-                resultat = _boucles.Guard.message(repetitions)
-            elif nom not in ctx["outils_autorises"]:
+                result = loop_detection.Guard.message(repeats)
+            elif name not in ctx["outils_autorises"]:
                 raise _m.ToolError(
                     "L'outil « {} » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : {}.".format(
-                        nom, ", ".join(sorted(ctx["outils_autorises"]))
+                        name, ", ".join(sorted(ctx["outils_autorises"]))
                     )
                 )
-            elif position in avance:
-                resultat = avance[
-                    position
-                ].result()  # lu en même temps que les lectures voisines ; l'ordre des évènements reste celui des appels
+            elif position in ahead:
+                # Read at the same time as the neighbouring reads; the order of the events stays that of the calls.
+                result = ahead[position].result()
             else:
-                resultat = lancer(nom, args)
+                result = launch(name, args)
         except _m.TurnStopped:
-            for b in appels[position:]:
+            for other in calls[position:]:
                 conv["messages"].append(
                     {
                         "role": "tool",
-                        "tool_name": (b.get("function") or {}).get("name", ""),
+                        "tool_name": (other.get("function") or {}).get("name", ""),
                         "content": "Interrompu par l'utilisateur.",
                     }
                 )
             raise
-        except _m.ToolError as erreur:
-            resultat = "Erreur : " + str(erreur)
-        except Exception as erreur:  # noqa: BLE001
-            _m.log_event(f"Outil « {nom} » : erreur inattendue {erreur!r}")
-            resultat = "Erreur inattendue : " + str(erreur)[:300]
-        if repetitions >= _boucles.CALL_THRESHOLD:
-            garde.refuser(nom, args)
+        except _m.ToolError as error:
+            result = "Erreur : " + str(error)
+        except Exception as error:  # noqa: BLE001
+            _m.log_event(f"Outil « {name} » : erreur inattendue {error!r}")
+            result = "Erreur inattendue : " + str(error)[:300]
+        if repeats >= loop_detection.CALL_THRESHOLD:
+            guard.refuser(name, args)
         else:
-            garde.noter_resultat(nom, args, resultat)  # un résultat qui change n'est pas une boucle
-            resultat = garde.noter_erreur(
-                nom, resultat
-            )  # the same tool failing again and again, whatever its arguments: told to change its approach
-        _observatoire.record(
+            # A result that changes is not a loop.
+            guard.noter_resultat(name, args, result)
+            # The same tool failing again and again, whatever its arguments: told to change its approach.
+            result = guard.noter_erreur(name, result)
+        observatory.record(
             "outil",
             conv["id"],
-            outil=nom,
-            duree_ms=int((time.monotonic() - debut_outil) * 1000),
-            ok=not str(resultat).startswith(("Erreur", "Interrompu")),
+            outil=name,
+            duree_ms=int((time.monotonic() - tool_start) * 1000),
+            ok=not str(result).startswith(("Erreur", "Interrompu")),
             modele=r["modele"],
-            detail=str(resultat)[:100] if str(resultat).startswith("Erreur") else "",
+            detail=str(result)[:100] if str(result).startswith("Erreur") else "",
         )
-        medias, fichiers = (
+        # Images produced by the tool (and where they are), shown in the conversation.
+        media, media_files = (
             ctx.pop("medias", []),
             ctx.pop("medias_fichiers", {}),
-        )  # images produites par l'outil (et où elles sont), affichées dans la conversation
-        extra = {"medias": medias, "medias_fichiers": fichiers} if medias else {}
-        joints = [_fichiers.entry(c) for c in ctx.pop("fichiers_joints", [])][
-            :8
-        ]  # documents et médias créés : une carte (ouvrir, télécharger, supprimer) sous le message
-        if joints:
-            extra["fichiers_joints"] = joints
+        )
+        extra = {"medias": media, "medias_fichiers": media_files} if media else {}
+        # Documents and media created: a card (open, download, delete) under the message.
+        attached = [produced_files.entry(c) for c in ctx.pop("fichiers_joints", [])][:8]
+        if attached:
+            extra["fichiers_joints"] = attached
         try:
-            _fichiers.save(
-                [dict(e, genre="fichier") for e in joints]
-                + [_fichiers.image_entry(i, fichiers.get(i)) for i in medias if fichiers.get(i)],
+            produced_files.save(
+                [dict(e, genre="fichier") for e in attached]
+                + [produced_files.image_entry(i, media_files.get(i)) for i in media if media_files.get(i)],
                 conv["id"],
             )
-        except Exception as erreur:  # noqa: BLE001  (le registre aide au ménage, il ne doit jamais gêner une réponse)
-            _m.log_event(f"Registre des fichiers créés : {erreur!r}")
-        affiche = (
+        except Exception as error:  # noqa: BLE001  (housekeeping registry: never hinder an answer)
+            _m.log_event(f"Registre des fichiers créés : {error!r}")
+        # Web search is for the assistant, not to fill the conversation: it is up to it to draw the answer.
+        shown = (
             _t("(résultat transmis à l'assistant, non affiché)")
-            if (nom in INTERNAL_TOOLS or _mcp.is_tool(nom))
-            and ("CONTENU WEB NON FIABLE" in resultat[:60] or _mcp.MARKER in resultat[:60])
-            else resultat[:1500]
-        )  # la recherche web sert à l'assistant, pas à remplir la conversation : c'est à lui d'en tirer la réponse
-        emit(dict({"type": "resultat", "nom": nom, "texte": affiche}, **extra))
-        conv["messages"].append(
-            dict({"role": "tool", "tool_name": nom, "content": bound_result(conv, ctx, nom, resultat)}, **extra)
+            if (name in INTERNAL_TOOLS or mcp.is_tool(name))
+            and ("CONTENU WEB NON FIABLE" in result[:60] or mcp.MARKER in result[:60])
+            else result[:1500]
         )
-        _m.conv_write(
-            conv
-        )  # enregistré à chaque étape : un plantage du PC en pleine demande ne perd que l'étape en cours
+        emit(dict({"type": "resultat", "nom": name, "texte": shown}, **extra))
+        conv["messages"].append(
+            dict({"role": "tool", "tool_name": name, "content": bound_result(conv, ctx, name, result)}, **extra)
+        )
+        # Saved at every step: a PC crash in the middle of a request only loses the current step.
+        _m.conv_write(conv)
