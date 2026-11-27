@@ -210,7 +210,7 @@ class Dossiers(unittest.TestCase):
         (d / "vrai.txt").write_text("à garder", encoding="utf-8")
         t = self.ajouter(d)
         self.assertEqual(workspace_manager.work_preview(t["id"])["copies"], 1)
-        r = workspace_manager.remove_work(t["id"], nettoyer=True)
+        r = workspace_manager.remove_work(t["id"], clean=True)
         self.assertEqual(r["copies_supprimees"], 1)
         self.assertFalse((d / "conversations-lutin").exists())
         self.assertTrue((d / "vrai.txt").is_file(), "aucun fichier à toi n'est touché")
