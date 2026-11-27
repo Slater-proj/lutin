@@ -1,4 +1,5 @@
-"""The models of this machine: the installed and loaded ones, a download or a removal, the guided choice (the machine, the catalogue, the
+"""The models of this machine: the installed and loaded ones, a download or a removal, the guided choice (the machine,
+the catalogue, the
 recommendation) and the upkeep (the proposals of the check, the precision variants, the Ollama library)."""
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ from .routing import ApiError, SESSION, route
 from .machines import _remote_models
 
 
-# ---------------------------------------------------------------------------------------------------------------- models
+# --------------------------------------------------------------------------------------------------------------- models
 DOWNLOAD_STATES = {"en cours": "downloading", "termine": "done", "erreur": "failed"}
 
 
@@ -38,7 +39,8 @@ def _download(name, stored):
 
 @route("GET", "/models", SESSION)
 def models(request):
-    """What the model selector needs: the models of the chosen engine, the one in use, and the downloads started since Lutin was launched."""
+    """What the model selector needs: the models of the chosen engine, the one in use, and the downloads started since
+    Lutin was launched."""
     state = _m.engine_state()
     sizes = state.get("tailles") or {}
     return {
@@ -53,9 +55,12 @@ def models(request):
 
 @route("GET", "/models/loaded", SESSION)
 def models_loaded(request):
-    """Is the model in use in the memory of this machine right now? `{"engine", "model", "known", "loaded", "state", "loading_bytes", "size_bytes", "vram_bytes"}`. `known` is false when the engine cannot
-    say (a server Lutin only connects to, a model of another machine): the page then shows nothing rather than a « not loaded » that may be wrong. A model that is not loaded is loaded by the first
-    message (the engines load on demand), which waits for it. `state`: loaded, loading (a turn waits for it; `loading_bytes` is what the graphics card took since), not_loaded, unknown."""
+    """Is the model in use in the memory of this machine right now? `{"engine", "model", "known", "loaded", "state",
+    "loading_bytes", "size_bytes", "vram_bytes"}`. `known` is false when the engine cannot
+    say (a server Lutin only connects to, a model of another machine): the page then shows nothing rather than a « not
+    loaded » that may be wrong. A model that is not loaded is loaded by the first
+    message (the engines load on demand), which waits for it. `state`: loaded, loading (a turn waits for it;
+    `loading_bytes` is what the graphics card took since), not_loaded, unknown."""
     engine = _m.current_engine()
     settings = _m.settings()
     model = str(settings.get("modele") or "")
@@ -99,8 +104,10 @@ _LOADING = {}  # (engine, model) -> memory used on the graphics card when the lo
 
 
 def _loading_bytes(key):
-    """How much the memory of the graphics card has grown since the load began: what the pill shows climbing. 0 without a card that says it (nvidia-smi).
-    The start is the last measure taken before (the resource guard measures just before a turn), when it is recent; otherwise the first one seen loading."""
+    """How much the memory of the graphics card has grown since the load began: what the pill shows climbing. 0 without
+    a card that says it (nvidia-smi).
+    The start is the last measure taken before (the resource guard measures just before a turn), when it is recent;
+    otherwise the first one seen loading."""
     before = _health.MEMO.get("vram")  # read before the measure below replaces it
     now = _health.memo("vram", _health.video_memory)
     if not now or now.get("utilise") is None:
@@ -114,7 +121,8 @@ def _loading_bytes(key):
 
 @route("POST", "/models", SESSION)
 def install_model(request):
-    """Starts the download of a model: {"name": "qwen3:8b"}. Answers at once (202) with the state of the download; `GET /models` then follows it."""
+    """Starts the download of a model: {"name": "qwen3:8b"}. Answers at once (202) with the state of the download; `GET
+    /models` then follows it."""
     name = request.body.get("name")
     if set(request.body) - {"name"} or not isinstance(name, str):
         raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("name"))
@@ -123,17 +131,19 @@ def install_model(request):
 
 @route("DELETE", "/models/{name}", SESSION)
 def delete_model(request):
-    """Deletes an installed model. The model in use may be deleted: `current` is the one Lutin switched to, or the same name when there is no other."""
+    """Deletes an installed model. The model in use may be deleted: `current` is the one Lutin switched to, or the same
+    name when there is no other."""
     with _operations.track("model", request.params["name"], "remove"):  # seen by the activity bar of every screen
         _m.delete_model(request.params["name"])
     return {"deleted": True, "current": str(_m.settings().get("modele") or "")}
 
 
 # --------------------------------------------------------------------------------------------------------- model upkeep
-# What keeps the installed models current (docs/modernization/PARITY.md, item 10): the proposals of the check made at launch, or asked now (an update
-# of an installed model, a better model for a role on this machine, an old one replaced by a model already installed), the precision variants of an
-# Ollama model and the Ollama library, each judged for THIS machine. Nothing is installed or deleted here: the page then calls POST /models or
-# DELETE /models/{name}, and tells the proposal what was done.
+# What keeps the installed models current (docs/modernization/PARITY.md, item 10): the proposals of the check made at
+# launch, or asked now (an update of an installed model, a better model for a role on this machine, an old one replaced
+# by a model already installed), the precision variants of an Ollama model and the Ollama library, each judged for THIS
+# machine. Nothing is installed or deleted here: the page then calls POST /models or DELETE /models/{name}, and tells
+# the proposal what was done.
 PROPOSAL_KINDS = {"maj": "update", "nouveau": "new", "obsolete": "obsolete"}
 CHECK_SCOPES = {"updates": "maj", "new": "nouveaux", "all": "tout"}
 
@@ -170,15 +180,19 @@ def _proposals_view(found):
 
 @route("GET", "/models/proposals", SESSION)
 def model_proposals(request):
-    """The proposals found by the last check (at launch, at most once a day, or asked with POST /models/check): read from the cache, never the network.
-    `{proposals: [{key, kind: update | new | obsolete, model, role, replaces, replaced_by, size_gb, summary, reason}], errors, checked_at, catalogue}`."""
+    """The proposals found by the last check (at launch, at most once a day, or asked with POST /models/check): read
+    from the cache, never the network.
+    `{proposals: [{key, kind: update | new | obsolete, model, role, replaces, replaced_by, size_gb, summary, reason}],
+    errors, checked_at, catalogue}`."""
     return _proposals_view(_m.read_proposals())
 
 
 @route("POST", "/models/check", SESSION)
 def model_check(request):
-    """« Look for updates » (`{"scope": "updates"}`), « look for better models » (`"new"`) or both (`"all"`): now, not waiting for the daily check. Answers
-    as GET /models/proposals. In strict offline mode only the list shipped with Lutin is compared (said in `errors`). 409 `not_available` when this
+    """« Look for updates » (`{"scope": "updates"}`), « look for better models » (`"new"`) or both (`"all"`): now, not
+    waiting for the daily check. Answers
+    as GET /models/proposals. In strict offline mode only the list shipped with Lutin is compared (said in `errors`).
+    409 `not_available` when this
     launch has no checker (tests, terminal)."""
     scope = CHECK_SCOPES.get(str(request.body.get("scope") or "all"))
     if scope is None:
@@ -205,7 +219,8 @@ def _proposal_done(request, apply):
 
 @route("POST", "/models/proposals/{key}/applied", SESSION)
 def model_proposal_applied(request):
-    """The proposal was followed (the model installed with POST /models): it leaves the list and, for a role, the model becomes the one chosen for it."""
+    """The proposal was followed (the model installed with POST /models): it leaves the list and, for a role, the model
+    becomes the one chosen for it."""
     return _proposal_done(request, True)
 
 
@@ -217,8 +232,10 @@ def model_proposal_dismissed(request):
 
 @route("GET", "/models/variants", SESSION)
 def model_variants(request):
-    """`?model=qwen3:8b`: the precisions of an Ollama model (q4, q8, fp16…), smallest first, each with its size, whether it is `installed`, whether it is
-    what the plain name installs (`default`), what it means and its `fit` for this machine. 400 for a name that has no variants, 503 when ollama.com
+    """`?model=qwen3:8b`: the precisions of an Ollama model (q4, q8, fp16…), smallest first, each with its size, whether
+    it is `installed`, whether it is
+    what the plain name installs (`default`), what it means and its `fit` for this machine. 400 for a name that has no
+    variants, 503 when ollama.com
     does not answer, 409 `offline`."""
     from .. import model_variants as _variants
 
@@ -256,8 +273,10 @@ def model_variants(request):
 
 @route("GET", "/models/library", SESSION)
 def model_library(request):
-    """The library of ollama.com: `?q=&order=newest|popular&page=1&capability=tools|vision|thinking&light=1`. Each model with its sizes, the ones
-    `installed` here, and for each size an estimate of the space it takes and its `fit` for this machine. `more` when another page follows. 503 when
+    """The library of ollama.com: `?q=&order=newest|popular&page=1&capability=tools|vision|thinking&light=1`. Each model
+    with its sizes, the ones
+    `installed` here, and for each size an estimate of the space it takes and its `fit` for this machine. `more` when
+    another page follows. 503 when
     the site does not answer, 409 `offline`."""
     from .. import model_discovery as _discovery
 
@@ -311,9 +330,11 @@ def model_library(request):
     return {"models": models, "more": bool(found["suite"])}
 
 
-# ----------------------------------------------------------------------------------------------------------- machine and guide
-# What the guided choice of a model needs (docs/modernization/GUIDED_SETUP.md): the machine in plain figures, the catalogue with a verdict for THIS machine, and a recommendation by use.
-# The verdicts come from model_fit and model_compat, never from the page; the editorial notes of the catalogue are estimates, not measures (its own warning, given back as `disclaimer`).
+# ---------------------------------------------------------------------------------------------------- machine and guide
+# What the guided choice of a model needs (docs/modernization/GUIDED_SETUP.md): the machine in plain figures, the
+# catalogue with a verdict for THIS machine, and a recommendation by use. The verdicts come from model_fit and
+# model_compat, never from the page; the editorial notes of the catalogue are estimates, not measures (its own warning,
+# given back as `disclaimer`).
 FIT_LEVELS = _model_sources.FIT_LEVELS
 CAPABILITIES = {"outils": "tools", "reflexion": "thinking", "vision": "vision"}
 MACHINE_CLASSES = {
@@ -336,7 +357,8 @@ ROLES_V1 = _model_sources.ROLES_V1
 
 
 def models_folder(engine_running):
-    """The folder the models go to. When the engine answers it says which one it uses; when it does not, asking it would wait for its timeout (2 s, and the first launch is
+    """The folder the models go to. When the engine answers it says which one it uses; when it does not, asking it would
+    wait for its timeout (2 s, and the first launch is
     exactly that case), so the folder is the one of the configuration, then the usual place."""
     if engine_running:
         return _health.ollama_models_folder()
@@ -348,13 +370,15 @@ def models_folder(engine_running):
 
 
 def machine_profile():
-    """The profile of the machine if it is known, else None: the detection (which runs programs) starts in the background and is never waited for here."""
+    """The profile of the machine if it is known, else None: the detection (which runs programs) starts in the
+    background and is never waited for here."""
     return _model_fit.ready_profile()
 
 
 @route("GET", "/machine", SESSION)
 def machine(request):
-    """The machine in figures: `{"detected": false}` while the detection runs (ask again in a second or two), else its processor, memory, graphics cards and disks, and the memory Lutin
+    """The machine in figures: `{"detected": false}` while the detection runs (ask again in a second or two), else its
+    processor, memory, graphics cards and disks, and the memory Lutin
     would let a model fill (`budget_gb`)."""
     profile = machine_profile()
     if profile is None:
@@ -421,7 +445,8 @@ def _catalog_entry(model, profile, engine, installed):
 
 @route("GET", "/models/catalog", SESSION)
 def models_catalog(request):
-    """The catalogue with, for each model, a verdict for this machine (`fit`, null until the machine is detected) and for the engine in use (`compatibility`).
+    """The catalogue with, for each model, a verdict for this machine (`fit`, null until the machine is detected) and
+    for the engine in use (`compatibility`).
     The models marked advanced are left out unless `?advanced=1`."""
     profile, engine, state = (
         machine_profile(),
@@ -440,8 +465,10 @@ def models_catalog(request):
 
 @route("GET", "/models/recommendation", SESSION)
 def models_recommendation(request):
-    """What to download for a use: `?use=chat|code|documents|unsure`. The model that fits this machine and this engine best, why, the other fitting choices, and what the download would cost
-    in disk space. Nothing is downloaded: the page asks for a confirmation that shows these figures, then calls `POST /models`."""
+    """What to download for a use: `?use=chat|code|documents|unsure`. The model that fits this machine and this engine
+    best, why, the other fitting choices, and what the download would cost
+    in disk space. Nothing is downloaded: the page asks for a confirmation that shows these figures, then calls `POST
+    /models`."""
     use = request.query.get("use", "unsure")
     if use not in USES:
         raise ApiError(

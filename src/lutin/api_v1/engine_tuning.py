@@ -1,4 +1,5 @@
-"""The settings of an engine and what measures it: its parameters, the engines and models folders, the measures, the calibration of the cores, the
+"""The settings of an engine and what measures it: its parameters, the engines and models folders, the measures, the
+calibration of the cores, the
 advice for a small machine, the benchmark and the comparison of engines."""
 
 from __future__ import annotations
@@ -12,12 +13,13 @@ from .local_models import machine_profile
 from .engine_control import _known_engine
 
 
-# ---------------------------------------------------------------------------------------------------- engine settings
-# What the old page set on an engine (docs/modernization/PARITY.md, item 11): its install folder and models folder, the OpenAI-compatible server chosen
-# and its ports, llama.cpp's router, models kept, experts on the processor and pinned version, an address, a key (never sent back) and a variant; the
-# folder where every engine installs; a speed measure per engine and its ranking; Ollama's models folder (analysed, copied, chosen); the calibration
-# of the processor cores and the advice for a small machine. All in lutin.llamacpp_engine, lutin.locations, lutin.engine_metrics, lutin.calibration
-# and lutin.low_end_mode, shared with the old page. Changing is `configurator`.
+# ------------------------------------------------------------------------------------------------------ engine settings
+# What the old page set on an engine (docs/modernization/PARITY.md, item 11): its install folder and models folder, the
+# OpenAI-compatible server chosen and its ports, llama.cpp's router, models kept, experts on the processor and pinned
+# version, an address, a key (never sent back) and a variant; the folder where every engine installs; a speed measure
+# per engine and its ranking; Ollama's models folder (analysed, copied, chosen); the calibration of the processor cores
+# and the advice for a small machine. All in lutin.llamacpp_engine, lutin.locations, lutin.engine_metrics,
+# lutin.calibration and lutin.low_end_mode, shared with the old page. Changing is `configurator`.
 ENGINE_SETTINGS = {
     "url": "url",
     "key": "cle",
@@ -98,16 +100,20 @@ def _engine_settings_view(engine):
 
 @route("GET", "/engines/{id}/settings", SESSION)
 def engine_settings(request):
-    """What can be set on this engine, as it is set: `url`, `key_set` (never the key), `variant`, the install and models `folder`, the OpenAI-compatible
+    """What can be set on this engine, as it is set: `url`, `key_set` (never the key), `variant`, the install and models
+    `folder`, the OpenAI-compatible
     `server` chosen and its ports, and llama.cpp's `advanced` settings."""
     return _engine_settings_view(_known_engine(request.params["id"]))
 
 
 @route("PATCH", "/engines/{id}/settings", CONFIGURATOR)
 def change_engine_settings(request):
-    """Any of `url`, `key`, `variant` (auto, cuda, vulkan, cpu, metal), `router`, `models_kept` (1 to 8), `cpu_moe_layers` (0 to 512), `pinned_version`
-    (« b6500 », "" to follow the latest), `install_folder`, `models_folder`, `server`, `colibri_model`, `colibri_port`, `lmstudio_port`,
-    `exllamav3_port`; an empty value goes back to the default. A llama.cpp setting stops its server: it counts from the next message. 400 with what
+    """Any of `url`, `key`, `variant` (auto, cuda, vulkan, cpu, metal), `router`, `models_kept` (1 to 8),
+    `cpu_moe_layers` (0 to 512), `pinned_version`
+    (« b6500 », "" to follow the latest), `install_folder`, `models_folder`, `server`, `colibri_model`, `colibri_port`,
+    `lmstudio_port`,
+    `exllamav3_port`; an empty value goes back to the default. A llama.cpp setting stops its server: it counts from the
+    next message. 400 with what
     is wrong."""
     from .. import llamacpp_engine as _llamacpp
 
@@ -141,14 +147,16 @@ def _engines_folder_view():
 
 @route("GET", "/engines/folder", SESSION)
 def engines_folder(request):
-    """The folder where every engine installs (one subfolder each): where it is, the default, a proposal on a roomier disk, the free space, and the
+    """The folder where every engine installs (one subfolder each): where it is, the default, a proposal on a roomier
+    disk, the free space, and the
     engines installed there (the folder changes only once they are uninstalled)."""
     return _engines_folder_view()
 
 
 @route("PATCH", "/engines/folder", CONFIGURATOR)
 def change_engines_folder(request):
-    """{"path": "D:/IA/engines"} ("" goes back to the default). Nothing is moved: 400 while an engine is installed in the current folder."""
+    """{"path": "D:/IA/engines"} ("" goes back to the default). Nothing is moved: 400 while an engine is installed in
+    the current folder."""
     from .. import llamacpp_engine as _llamacpp
 
     if set(request.body) != {"path"} or not isinstance(request.body["path"], str):
@@ -177,7 +185,8 @@ def _engine_measure(entry):
 
 @route("GET", "/engines/measures", SESSION)
 def engines_measures(request):
-    """What each engine gave here: the last successful measure of each (engine, model), the fastest first; the `candidates` that can be measured now
+    """What each engine gave here: the last successful measure of each (engine, model), the fastest first; the
+    `candidates` that can be measured now
     (an engine running, its models); a measure `running`."""
     from .. import engine_metrics as _metrics
 
@@ -198,8 +207,10 @@ def engines_measures(request):
 
 @route("POST", "/engines/{id}/measure", CONFIGURATOR)
 def engine_measure(request):
-    """{"model": "...", "mode": "quick" | "deep"}: measures this engine with one of its models (load, first token, speed, memory), in the background.
-    202; GET /engines/measures follows it. 409 `busy` during an answer or another measure, 400 when the engine is stopped or lacks the model."""
+    """{"model": "...", "mode": "quick" | "deep"}: measures this engine with one of its models (load, first token,
+    speed, memory), in the background.
+    202; GET /engines/measures follows it. 409 `busy` during an answer or another measure, 400 when the engine is
+    stopped or lacks the model."""
     from .. import engine_bench as _engine_bench
     from .. import engine_metrics as _metrics
 
@@ -238,13 +249,15 @@ def _models_folder_view():
 
 @route("GET", "/models/folder", SESSION)
 def models_folder_state(request):
-    """Where Ollama keeps its models, the folder chosen in Lutin's settings, the free space of its disk, and a copy to a new folder running or ended."""
+    """Where Ollama keeps its models, the folder chosen in Lutin's settings, the free space of its disk, and a copy to a
+    new folder running or ended."""
     return _models_folder_view()
 
 
 @route("POST", "/models/folder/analysis", CONFIGURATOR)
 def models_folder_analysis(request):
-    """{"path"}: what to know before using it for the models: on the network or local, its speed, its free space, models already there, and the size
+    """{"path"}: what to know before using it for the models: on the network or local, its speed, its free space, models
+    already there, and the size
     of the models to copy from the current folder."""
     from .. import locations as _locations
 
@@ -265,7 +278,8 @@ def models_folder_analysis(request):
 
 @route("POST", "/models/folder/copy", CONFIGURATOR)
 def models_folder_copy(request):
-    """{"path"}: copies the models already downloaded to that folder, in the background (GET /models/folder follows it). The source is never deleted;
+    """{"path"}: copies the models already downloaded to that folder, in the background (GET /models/folder follows it).
+    The source is never deleted;
     a file already copied is skipped. 400 when there is not enough room, or the folder is the current one or inside it."""
     from .. import locations as _locations
 
@@ -275,7 +289,8 @@ def models_folder_copy(request):
 
 @route("PATCH", "/models/folder", CONFIGURATOR)
 def change_models_folder(request):
-    """{"path"}: Ollama's models folder from now on (Lutin's settings, the user variable of Windows). Nothing is moved; Ollama uses it once restarted
+    """{"path"}: Ollama's models folder from now on (Lutin's settings, the user variable of Windows). Nothing is moved;
+    Ollama uses it once restarted
     (POST /models/folder/restart-ollama)."""
     from .. import locations as _locations
 
@@ -287,7 +302,8 @@ def change_models_folder(request):
 
 @route("POST", "/models/folder/restart-ollama", CONFIGURATOR)
 def models_folder_restart(request):
-    """Stops then starts Ollama with the models folder chosen. The models in memory are lost (loaded again at the next question). 409 during an answer."""
+    """Stops then starts Ollama with the models folder chosen. The models in memory are lost (loaded again at the next
+    question). 409 during an answer."""
     if _m.ACTIVE_TURNS:
         raise ApiError(409, "turn_running", _t("Une réponse est en cours : attends la fin avant de redémarrer Ollama."))
     return {"message": _m.restart_ollama()}
@@ -311,7 +327,8 @@ def _calibration_view():
 
 @route("GET", "/calibration", SESSION)
 def calibration_state(request):
-    """The calibration of the processor cores: the speed measured with a third, half, two thirds and all of them, the number advised (the smallest within
+    """The calibration of the processor cores: the speed measured with a third, half, two thirds and all of them, the
+    number advised (the smallest within
     a few percent of the best) and the one in use (`current_threads`, null: chosen by the engine)."""
     return _calibration_view()
 
@@ -344,7 +361,8 @@ def calibration_apply(request):
 
 @route("GET", "/machine/advice", SESSION)
 def machine_advice(request):
-    """For a small machine: the settings worth changing (`{setting, current, advised, text}`), empty when it is not small or they already suit it;
+    """For a small machine: the settings worth changing (`{setting, current, advised, text}`), empty when it is not
+    small or they already suit it;
     `dismissed` when the person asked not to be advised again."""
     from .. import low_end_mode as _low_end
 
@@ -384,10 +402,11 @@ def machine_advice_dismiss(request):
     return {"dismissed": True}
 
 
-# ------------------------------------------------------------------------------------------------------------ measures
-# The bench of the models (lutin.bench: speed, then tools, code, French and instructions, each question kept with its result) and the comparison of the
-# engines on one model (lutin.engine_bench). One measure at a time: two would distort each other. Measuring a model is `session`, as on the old page;
-# comparing engines starts and stops engines, so it is `configurator`.
+# ------------------------------------------------------------------------------------------------------------- measures
+# The bench of the models (lutin.bench: speed, then tools, code, French and instructions, each question kept with its
+# result) and the comparison of the engines on one model (lutin.engine_bench). One measure at a time: two would distort
+# each other. Measuring a model is `session`, as on the old page; comparing engines starts and stops engines, so it is
+# `configurator`.
 BENCH_TESTS = {"outils": "tools", "code": "code", "francais": "french", "consignes": "instructions"}
 BENCH_GRADES = {"code": "code", "creatif": "creative", "polyvalent": "general", "rapide": "fast"}
 BENCH_KINDS = dict(BENCH_TESTS, vitesse="speed")
@@ -426,8 +445,10 @@ def _bench_measure(measure):
 
 @route("GET", "/bench", SESSION)
 def bench_state(request):
-    """The bench of the models: the one `running` (or ""), its `step`, the `queue` of a series, the last `error`, the last `results` of each model
-    measured, the `regressions` (the last measure clearly worse than the one before, and whether the engine changed in between) and the `history`
+    """The bench of the models: the one `running` (or ""), its `step`, the `queue` of a series, the last `error`, the
+    last `results` of each model
+    measured, the `regressions` (the last measure clearly worse than the one before, and whether the engine changed in
+    between) and the `history`
     (the last six measures of each model)."""
     from .. import bench as _bench
 
@@ -471,8 +492,10 @@ def bench_state(request):
 
 @route("POST", "/bench", SESSION)
 def bench_start(request):
-    """Measures `{"models": [...], "quick": false}` one after the other (1 to 8 installed models; `quick`: the speed only, about 20 s each). Answers at
-    once (202); GET /bench follows it. 409 `busy` while an answer or another measure runs, 400 for a model that is not installed."""
+    """Measures `{"models": [...], "quick": false}` one after the other (1 to 8 installed models; `quick`: the speed
+    only, about 20 s each). Answers at
+    once (202); GET /bench follows it. 409 `busy` while an answer or another measure runs, 400 for a model that is not
+    installed."""
     names = request.body.get("models")
     if not isinstance(names, list) or not names or not all(isinstance(n, str) for n in names):
         raise ApiError(400, "invalid_request", _t("Choisis au moins un modèle installé."))
@@ -539,15 +562,18 @@ def _comparison_view():
 
 @route("GET", "/engines/comparison", SESSION)
 def engines_comparison(request):
-    """The comparison of the engines on the model in use: the last `result` (each engine's load time, first token, speed and memory) and whether it is
-    `outdated` (the hardware or an engine version changed), the `recommendation` and its reason, which engines are `comparable` now and why the
+    """The comparison of the engines on the model in use: the last `result` (each engine's load time, first token, speed
+    and memory) and whether it is
+    `outdated` (the hardware or an engine version changed), the `recommendation` and its reason, which engines are
+    `comparable` now and why the
     others are not (`availability`), and a comparison `running`."""
     return _comparison_view()
 
 
 @route("POST", "/engines/comparison", CONFIGURATOR)
 def engines_comparison_start(request):
-    """`{"mode": "quick" | "deep"}`: compares the engines ready for the model in use (it starts and frees engines, one at a time). Answers 202 at once.
+    """`{"mode": "quick" | "deep"}`: compares the engines ready for the model in use (it starts and frees engines, one
+    at a time). Answers 202 at once.
     409 `busy` (a comparison or an answer running), 400 when fewer than two engines can run this model."""
     from .. import engine_bench as _engine_bench
 

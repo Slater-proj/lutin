@@ -1,4 +1,5 @@
-"""The skills and the memory notes of Lutin, and the third-party skills: their sources, the search, their install, update and removal."""
+"""The skills and the memory notes of Lutin, and the third-party skills: their sources, the search, their install,
+update and removal."""
 
 from __future__ import annotations
 
@@ -12,9 +13,11 @@ from ..i18n import t as _t
 from .routing import ApiError, CONFIGURATOR, SESSION, route
 
 
-# --------------------------------------------------------------------------------------------------------- skills and memory
-# A skill is a sheet of your own (`skills/NAME.md` in the Lutin folder): how you want something done. Only its title and its « read when… » line are given to the model; it opens the sheet when it needs it.
-# The memory is two notes the model always has: the context (who you are, what you work on) and the memory (what to remember). Writing them is for the machine itself.
+# ---------------------------------------------------------------------------------------------------- skills and memory
+# A skill is a sheet of your own (`skills/NAME.md` in the Lutin folder): how you want something done. Only its title and
+# its « read when… » line are given to the model; it opens the sheet when it needs it. The memory is two notes the model
+# always has: the context (who you are, what you work on) and the memory (what to remember). Writing them is for the
+# machine itself.
 def _skill_entry(name, title):
     return {"name": name, "title": title, "read_when": _m.skill_description(name)}
 
@@ -28,7 +31,8 @@ def _skill_text(name):
 
 @route("GET", "/skills", SESSION)
 def skills(request):
-    """The skills: `name` (the file), `title` (its first « # » line) and `read_when` (its « À lire quand… » line, empty when it has none)."""
+    """The skills: `name` (the file), `title` (its first « # » line) and `read_when` (its « À lire quand… » line, empty
+    when it has none)."""
     return {"skills": [_skill_entry(name, title) for name, title in _m.list_skills()]}
 
 
@@ -40,7 +44,8 @@ def skill(request):
 
 @route("POST", "/skills", CONFIGURATOR)
 def add_skill(request):
-    """{"name": "my-notes.md", "text"}: a new skill (letters, digits, hyphens, spaces and the `.md` ending; 60 000 characters at most). Refused (409) when the name is taken: change it with PATCH."""
+    """{"name": "my-notes.md", "text"}: a new skill (letters, digits, hyphens, spaces and the `.md` ending; 60 000
+    characters at most). Refused (409) when the name is taken: change it with PATCH."""
     body = request.body
     if set(body) != {"name", "text"} or not isinstance(body["name"], str) or not isinstance(body["text"], str):
         raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("name, text"))
@@ -92,11 +97,12 @@ def change_memory(request):
     return memory(request)
 
 
-# --------------------------------------------------------------------------------------------------------- third-party skills
-# Skills published on GitHub (a folder with a SKILL.md): find them, look inside, copy one into a project, update it, remove it. A skill is text the model follows, so nothing is copied
-# without `{"confirm": true}`, the card analyses it first (hidden orders, downloads, scripts) and a dangerous or unlicensed one needs its own acceptance. Nothing is ever run.
-# Everything that reads GitHub is for the machine itself (`configurator`: it spends the GitHub account of the person) and is refused in strict offline mode (409 `offline`).
-# The GitHub token is written and never given back.
+# --------------------------------------------------------------------------------------------------- third-party skills
+# Skills published on GitHub (a folder with a SKILL.md): find them, look inside, copy one into a project, update it,
+# remove it. A skill is text the model follows, so nothing is copied without `{"confirm": true}`, the card analyses it
+# first (hidden orders, downloads, scripts) and a dangerous or unlicensed one needs its own acceptance. Nothing is ever
+# run. Everything that reads GitHub is for the machine itself (`configurator`: it spends the GitHub account of the
+# person) and is refused in strict offline mode (409 `offline`). The GitHub token is written and never given back.
 def _require_online(verb):
     if _offline.is_active():
         raise ApiError(
@@ -182,9 +188,12 @@ def _skill_hit(skill):
 
 @route("GET", "/third-party-skills", SESSION)
 def third_party_skills(request):
-    """What the page needs when it opens, from this machine only (no network): the `sources` (repositories searched; `default` ones cannot be removed), the `github` account
-    (`configured`, and where its token comes from: `environment` or `settings`; the token itself is never given), the `projects` a skill can go in and the `current` one, the
-    `indexing` of each repository being read (`done`, `total`, `finished`, `error`) and whether strict `offline` mode is on."""
+    """What the page needs when it opens, from this machine only (no network): the `sources` (repositories searched;
+    `default` ones cannot be removed), the `github` account
+    (`configured`, and where its token comes from: `environment` or `settings`; the token itself is never given), the
+    `projects` a skill can go in and the `current` one, the
+    `indexing` of each repository being read (`done`, `total`, `finished`, `error`) and whether strict `offline` mode is
+    on."""
     state = _m.works_state()
     return {
         "sources": _skill_sources(_skills.sources()),
@@ -201,27 +210,32 @@ def third_party_skills(request):
 
 @route("POST", "/third-party-skills/sources", CONFIGURATOR)
 def add_skill_source(request):
-    """{"repo": "owner/name" or its address}: adds a repository to search (30 at most). Nothing is read from GitHub yet. Answers `{"sources"}`."""
+    """{"repo": "owner/name" or its address}: adds a repository to search (30 at most). Nothing is read from GitHub yet.
+    Answers `{"sources"}`."""
     _skill_body(request.body, ("repo",), ())
     return 201, {"sources": _skill_sources(_skills.add_source(request.body.get("repo")))}
 
 
 @route("DELETE", "/third-party-skills/sources", CONFIGURATOR)
 def remove_skill_source(request):
-    """`?repo=owner/name`: removes a repository that was added (the ones offered at the start stay). Answers `{"sources"}`."""
+    """`?repo=owner/name`: removes a repository that was added (the ones offered at the start stay). Answers
+    `{"sources"}`."""
     return {"sources": _skill_sources(_skills.remove_source(request.query.get("repo", "")))}
 
 
 @route("GET", "/github", SESSION)
 def github_account(request):
-    """Whether a GitHub account is used (`configured`) and where its token comes from (`source`: environment or settings), never the token. Lutin reads
-    GitHub for the new versions of its engines, its own update and the third-party skills: without an account, 60 requests an hour."""
+    """Whether a GitHub account is used (`configured`) and where its token comes from (`source`: environment or
+    settings), never the token. Lutin reads
+    GitHub for the new versions of its engines, its own update and the third-party skills: without an account, 60
+    requests an hour."""
     return {"github": _github_view(), "offline": bool(_offline.is_active())}
 
 
 @route("PATCH", "/github", CONFIGURATOR)
 def set_github_token(request):
-    """{"token": text}: keeps the GitHub token (it lifts the limit of 60 requests an hour); an empty text removes it. Answers `{"github"}` without the token."""
+    """{"token": text}: keeps the GitHub token (it lifts the limit of 60 requests an hour); an empty text removes it.
+    Answers `{"github"}` without the token."""
     _skill_body(request.body, ("token",), ())
     if "token" not in request.body:
         raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("token"))
@@ -245,8 +259,10 @@ def test_github_token(request):
 
 @route("GET", "/third-party-skills/search", CONFIGURATOR)
 def search_third_party_skills(request):
-    """`?q=words&repos=a/b,c/d&page=1` (all the sources without `repos`): the skills whose name, path or description holds every word, 20 a page, `{"skills", "total", "page", "more",
-    "truncated", "described", "count"}`. Each skill: `repo`, `dir`, `name`, `sha`, `files`, `bytes`, `scripts`, `tokens` and, once read, `description` and `license`."""
+    """`?q=words&repos=a/b,c/d&page=1` (all the sources without `repos`): the skills whose name, path or description
+    holds every word, 20 a page, `{"skills", "total", "page", "more",
+    "truncated", "described", "count"}`. Each skill: `repo`, `dir`, `name`, `sha`, `files`, `bytes`, `scripts`, `tokens`
+    and, once read, `description` and `license`."""
     _require_online(_t("chercher des skills sur GitHub"))
     repos = [_skill_repo(item) for item in request.query.get("repos", "").split(",") if item] or [
         source["depot"] for source in _skills.sources()
@@ -265,7 +281,8 @@ def search_third_party_skills(request):
 
 @route("GET", "/third-party-skills/repos", CONFIGURATOR)
 def find_skill_repositories(request):
-    """`?q=words`: repositories of skills found on GitHub by topic, most followed first (`repo`, `stars`, `description`, `updated`); with `listed=1`, the repositories the community lists
+    """`?q=words`: repositories of skills found on GitHub by topic, most followed first (`repo`, `stars`, `description`,
+    `updated`); with `listed=1`, the repositories the community lists
     point to, most quoted first (`repo`, `citations`). Adding one to the sources is a separate step."""
     _require_online(_t("chercher des dépôts de skills sur GitHub"))
     query = request.query.get("q", "")[:100]
@@ -288,7 +305,8 @@ def find_skill_repositories(request):
 
 @route("POST", "/third-party-skills/index", CONFIGURATOR)
 def index_skill_repository(request):
-    """{"repo"}: reads the description of every skill of a source in the background, so that a search also looks in them (long for a large repository). Follow it in `indexing`.
+    """{"repo"}: reads the description of every skill of a source in the background, so that a search also looks in them
+    (long for a large repository). Follow it in `indexing`.
     Answers `{"started": true}`, or `{"started": false}` when it is already running."""
     _skill_body(request.body, ("repo",), ())
     repo = _skill_repo(request.body.get("repo"))
@@ -301,8 +319,10 @@ def index_skill_repository(request):
 
 @route("GET", "/third-party-skills/card", CONFIGURATOR)
 def third_party_skill_card(request):
-    """`?repo=owner/name&dir=path`: all that is needed to decide, read from GitHub and analysed before anything is copied: the text of SKILL.md, the files, the licence, the weight for a small
-    model (`heavy`) and the `findings` of the analysis (`severity` `danger` or `attention`; `severity` of the card is `none`, `attention` or `danger`). `installable` says the size is allowed."""
+    """`?repo=owner/name&dir=path`: all that is needed to decide, read from GitHub and analysed before anything is
+    copied: the text of SKILL.md, the files, the licence, the weight for a small
+    model (`heavy`) and the `findings` of the analysis (`severity` `danger` or `attention`; `severity` of the card is
+    `none`, `attention` or `danger`). `installable` says the size is allowed."""
     _require_online(_t("lire la fiche d'un skill"))
     card = _skills.card(_skill_repo(request.query.get("repo", "")), request.query.get("dir", ""))
     return {
@@ -362,13 +382,15 @@ def _installed_skill(skill):
 
 @route("GET", "/third-party-skills/installed", SESSION)
 def installed_third_party_skills(request):
-    """The skills Lutin copied, in every project: `project` (its id), `name`, `folder`, `repo`, `dir`, `sha`, `installed_at`, `license`, `severity`, `tokens`, `description`. Local only."""
+    """The skills Lutin copied, in every project: `project` (its id), `name`, `folder`, `repo`, `dir`, `sha`,
+    `installed_at`, `license`, `severity`, `tokens`, `description`. Local only."""
     return {"installed": [_installed_skill(skill) for skill in _skills.installed(_skill_roots())]}
 
 
 @route("GET", "/third-party-skills/updates", CONFIGURATOR)
 def third_party_skill_updates(request):
-    """The same list, each skill with `update` (it changed in its repository), `gone` (it is not there any more) and `error` (why it could not be checked): one request a repository."""
+    """The same list, each skill with `update` (it changed in its repository), `gone` (it is not there any more) and
+    `error` (why it could not be checked): one request a repository."""
     _require_online(_t("chercher des mises à jour de skills"))
     return {
         "installed": [_installed_skill(skill) for skill in _skills.available_updates(_skills.installed(_skill_roots()))]
@@ -382,8 +404,10 @@ def _skill_done(done, repo, folder):
 
 @route("POST", "/third-party-skills/install", CONFIGURATOR)
 def install_third_party_skill(request):
-    """{"repo", "dir", "project": optional id (else the current one), "confirm": true, "accept_danger", "accept_no_license"}: copies the folder into `<project>/.claude/skills/<name>/` with its
-    signature; nothing is run. `confirm` is always needed. A dangerous card needs `accept_danger`, a skill without any licence needs `accept_no_license`, a name already taken by something
+    """{"repo", "dir", "project": optional id (else the current one), "confirm": true, "accept_danger",
+    "accept_no_license"}: copies the folder into `<project>/.claude/skills/<name>/` with its
+    signature; nothing is run. `confirm` is always needed. A dangerous card needs `accept_danger`, a skill without any
+    licence needs `accept_no_license`, a name already taken by something
     Lutin did not install is refused. Answers `{"name", "folder", "files", "ignored"}`."""
     body = request.body
     _skill_body(body, ("repo", "dir", "project"), ("confirm", "accept_danger", "accept_no_license"))
@@ -410,7 +434,8 @@ def install_third_party_skill(request):
 
 @route("POST", "/third-party-skills/installed/{name}/update", CONFIGURATOR)
 def update_third_party_skill(request):
-    """{"project": optional id (else the current one), "confirm": true, "accept_danger", "accept_no_license"}: copies the skill again from where it came, replacing the copy Lutin made.
+    """{"project": optional id (else the current one), "confirm": true, "accept_danger", "accept_no_license"}: copies
+    the skill again from where it came, replacing the copy Lutin made.
     The same checks as an installation. Answers `{"name", "folder", "files", "ignored"}`."""
     body = request.body
     _skill_body(body, ("project",), ("confirm", "accept_danger", "accept_no_license"))
@@ -441,7 +466,8 @@ def update_third_party_skill(request):
 
 @route("DELETE", "/third-party-skills/installed/{name}", CONFIGURATOR)
 def remove_third_party_skill(request):
-    """`?project=id` (else the current one): deletes a skill Lutin installed, and only that: a folder without Lutin's signature is never touched. Answers the list of what is left."""
+    """`?project=id` (else the current one): deletes a skill Lutin installed, and only that: a folder without Lutin's
+    signature is never touched. Answers the list of what is left."""
     project, root = _skill_project(request.query.get("project", ""))
     if not any(skill["nom"] == request.params["name"] for skill in _skills.installed({project: root})):
         raise ApiError(404, "not_found", _t("Ce skill n'a pas été installé par Lutin."))

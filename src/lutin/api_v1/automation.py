@@ -1,4 +1,5 @@
-"""What runs without the person: the scheduled tasks, the notification channels they write to, the missions (the long jobs) and the background
+"""What runs without the person: the scheduled tasks, the notification channels they write to, the missions (the long
+jobs) and the background
 jobs on documents."""
 
 from __future__ import annotations
@@ -13,8 +14,9 @@ from ..i18n import t as _t
 from .routing import ApiError, CONFIGURATOR, SESSION, route
 
 
-# --------------------------------------------------------------------------------------------------------- scheduled tasks
-# A request that Lutin carries out by itself at a time of the week (or once, on a date), in the same conversation each time.
+# ------------------------------------------------------------------------------------------------------ scheduled tasks
+# A request that Lutin carries out by itself at a time of the week (or once, on a date), in the same conversation each
+# time.
 TASK_RUN_STATES = {
     "": "never",
     "ok": "ok",
@@ -69,7 +71,8 @@ def _scheduled_one(identifier):
 
 @route("GET", "/scheduled-tasks", SESSION)
 def scheduled_tasks(request):
-    """The scheduled tasks, with the next run, the state of the last one (`never`, `running`, `ok`, `failed`, `stopped`, `interrupted`) and the ten last runs."""
+    """The scheduled tasks, with the next run, the state of the last one (`never`, `running`, `ok`, `failed`, `stopped`,
+    `interrupted`) and the ten last runs."""
     return _scheduled_list()
 
 
@@ -86,7 +89,8 @@ SCHEDULED_FIELDS = {
 
 @route("POST", "/scheduled-tasks", CONFIGURATOR)
 def add_scheduled_task(request):
-    """{"name", "request", "time": "08:30", "days": [0..6] (Monday is 0) or "date": "2026-12-31" for a single run, "project" (optional), "notify" (optional channel)}."""
+    """{"name", "request", "time": "08:30", "days": [0..6] (Monday is 0) or "date": "2026-12-31" for a single run,
+    "project" (optional), "notify" (optional channel)}."""
     body = request.body
     unknown = sorted(set(body) - set(SCHEDULED_FIELDS))
     if unknown:
@@ -105,12 +109,13 @@ def add_scheduled_task(request):
 
 @route("PATCH", "/scheduled-tasks/{id}", CONFIGURATOR)
 def change_scheduled_task(request):
-    """Any of the fields of the creation, and `active` (false pauses the task). Changing the moment starts the task again from now: it does not catch up an hour that has just passed."""
+    """Any of the fields of the creation, and `active` (false pauses the task). Changing the moment starts the task
+    again from now: it does not catch up an hour that has just passed."""
     body, identifier = request.body, request.params["id"]
     unknown = sorted(set(body) - set(SCHEDULED_FIELDS) - {"active"})
     if unknown or not body:
         raise ApiError(
-            400, "invalid_request", _t("Champs acceptés : {}.").format(", ".join(list(SCHEDULED_FIELDS) + ["active"]))
+            400, "invalid_request", _t("Champs acceptés : {}.").format(", ".join([*list(SCHEDULED_FIELDS), "active"]))
         )
     current = _scheduled_one(identifier)
     if "active" in body and not isinstance(body["active"], bool):
@@ -136,7 +141,8 @@ def change_scheduled_task(request):
 
 @route("DELETE", "/scheduled-tasks/{id}", CONFIGURATOR)
 def delete_scheduled_task(request):
-    """Deletes the task for good (a task at work is stopped). `?conversation=1` also deletes the conversation it wrote in."""
+    """Deletes the task for good (a task at work is stopped). `?conversation=1` also deletes the conversation it wrote
+    in."""
     _scheduled_one(request.params["id"])
     _scheduled_tasks.remove(request.params["id"], request.query.get("conversation") == "1")
     return _scheduled_list()
@@ -144,7 +150,8 @@ def delete_scheduled_task(request):
 
 @route("POST", "/scheduled-tasks/{id}/run", CONFIGURATOR)
 def run_scheduled_task(request):
-    """Runs the task now, in the background (202). Refused (409) while it is already at work or while the machine is busy with as many answers as it allows."""
+    """Runs the task now, in the background (202). Refused (409) while it is already at work or while the machine is
+    busy with as many answers as it allows."""
     identifier = request.params["id"]
     _scheduled_one(identifier)
     if identifier in _scheduled_tasks.RUNNING:
@@ -157,14 +164,16 @@ def run_scheduled_task(request):
 
 @route("POST", "/scheduled-tasks/{id}/stop", CONFIGURATOR)
 def stop_scheduled_task(request):
-    """Asks the task at work to stop (it stays scheduled for the next time). Refused with the reason when it is not at work."""
+    """Asks the task at work to stop (it stays scheduled for the next time). Refused with the reason when it is not at
+    work."""
     _scheduled_one(request.params["id"])
     _scheduled_tasks.stop_task(request.params["id"])
     return {"stopped": True}
 
 
-# --------------------------------------------------------------------------------------------------------- notification channels
-# Where Lutin sends a message when a scheduled task is done (Gotify, ntfy, Telegram, a webhook). A secret (token, webhook address) is never given back: only whether it is set.
+# ------------------------------------------------------------------------------------------------ notification channels
+# Where Lutin sends a message when a scheduled task is done (Gotify, ntfy, Telegram, a webhook). A secret (token,
+# webhook address) is never given back: only whether it is set.
 def _channels_view():
     types = [
         {
@@ -203,13 +212,15 @@ def _channel_one(identifier):
 
 @route("GET", "/notification-channels", SESSION)
 def notification_channels(request):
-    """The channels (without their secrets: `secrets_set` names the ones that are set) and the kinds that can be added, with the fields each one asks for."""
+    """The channels (without their secrets: `secrets_set` names the ones that are set) and the kinds that can be added,
+    with the fields each one asks for."""
     return _channels_view()
 
 
 @route("POST", "/notification-channels", CONFIGURATOR)
 def add_notification_channel(request):
-    """{"name", "type": "gotify" | "ntfy" | "telegram" | "webhook", "params": {field: value}}: adds a channel. Refused (400) with what to correct. At most ten channels."""
+    """{"name", "type": "gotify" | "ntfy" | "telegram" | "webhook", "params": {field: value}}: adds a channel. Refused
+    (400) with what to correct. At most ten channels."""
     body = request.body
     if (
         not isinstance(body.get("name"), str)
@@ -231,14 +242,17 @@ def remove_notification_channel(request):
 
 @route("POST", "/notification-channels/{id}/test", CONFIGURATOR)
 def test_notification_channel(request):
-    """Sends a test message through the channel. Refused (400) with the reason when the service does not answer or refuses it."""
+    """Sends a test message through the channel. Refused (400) with the reason when the service does not answer or
+    refuses it."""
     _channel_one(request.params["id"])
     return _notifications.test_channel(request.params["id"])
 
 
-# --------------------------------------------------------------------------------------------------------- missions
-# A mission is a long job given to Lutin (hours of work in a project, with all its tools), carried on turn after turn in a conversation of its own. It ends when the model says it is
-# done, when it asks a question (`blocked`: it waits for an answer), or when a limit is reached. Starting one is a choice for the machine itself (`configurator`): it writes in a project.
+# ------------------------------------------------------------------------------------------------------------- missions
+# A mission is a long job given to Lutin (hours of work in a project, with all its tools), carried on turn after turn in
+# a conversation of its own. It ends when the model says it is done, when it asks a question (`blocked`: it waits for an
+# answer), or when a limit is reached. Starting one is a choice for the machine itself (`configurator`): it writes in a
+# project.
 MISSION_STATES = {"en_cours": "running", "pause": "paused", "bloquee": "blocked", "terminee": "done"}
 
 
@@ -274,13 +288,17 @@ def _mission_one(identifier):
 
 @route("GET", "/missions", SESSION)
 def missions(request):
-    """The missions with their state (`running`, `paused`, `blocked` = waits for an answer in `question`, `done` = ended, with its `report`), turns, actions, the last lines of `log`, and the conversation they are written in. `brief` is cut at 300 characters."""
+    """The missions with their state (`running`, `paused`, `blocked` = waits for an answer in `question`, `done` =
+    ended, with its `report`), turns, actions, the last lines of `log`, and the conversation they are written in.
+    `brief` is cut at 300 characters."""
     return _missions_view()
 
 
 @route("POST", "/missions", CONFIGURATOR)
 def add_mission(request):
-    """{"name", "brief", "project": id of a project, "hours" (optional, 1 to 72), "autonomous" (optional, default true)}. Autonomous: writes and commands are carried out without asking, in the project, with the usual safeguards. Not autonomous: nothing is written or run, the model shows what it would do. Starts at once."""
+    """{"name", "brief", "project": id of a project, "hours" (optional, 1 to 72), "autonomous" (optional, default
+    true)}. Autonomous: writes and commands are carried out without asking, in the project, with the usual
+    safeguards. Not autonomous: nothing is written or run, the model shows what it would do. Starts at once."""
     body = request.body
     unknown = sorted(set(body) - {"name", "brief", "project", "hours", "autonomous"})
     if (
@@ -323,7 +341,8 @@ def resume_mission(request):
 
 @route("POST", "/missions/{id}/reply", SESSION)
 def reply_to_mission(request):
-    """{"text"}: the answer to the question of a `blocked` mission, or one more instruction given on the way; a blocked or paused mission starts again."""
+    """{"text"}: the answer to the question of a `blocked` mission, or one more instruction given on the way; a blocked
+    or paused mission starts again."""
     text = request.body.get("text")
     if set(request.body) - {"text"} or not isinstance(text, str):
         raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("text"))
@@ -342,16 +361,18 @@ def stop_mission(request):
 
 @route("DELETE", "/missions/{id}", CONFIGURATOR)
 def delete_mission(request):
-    """Removes the mission from the list (a running one is stopped). Its conversation stays in the list of conversations."""
+    """Removes the mission from the list (a running one is stopped). Its conversation stays in the list of
+    conversations."""
     _mission_one(request.params["id"])
     _mission.action("supprimer", {"id": request.params["id"]})
     return _missions_view()
 
 
-# --------------------------------------------------------------------------------------------------------- background work
-# Documents processed in the background (docs/modernization/PARITY.md, item 13; lutin.background_jobs): a folder, the kinds of files, an instruction
-# applied to each document while nobody talks to Lutin; a trial stops after the first documents until the person validates them. Reading is `session`;
-# creating and acting is `configurator`, as on the old page.
+# ------------------------------------------------------------------------------------------------------ background work
+# Documents processed in the background (docs/modernization/PARITY.md, item 13; lutin.background_jobs): a folder, the
+# kinds of files, an instruction applied to each document while nobody talks to Lutin; a trial stops after the first
+# documents until the person validates them. Reading is `session`; creating and acting is `configurator`, as on the old
+# page.
 JOB_STATES = {
     "attente": "waiting",
     "en_cours": "running",
@@ -393,15 +414,18 @@ def _jobs_view():
 
 @route("GET", "/background-jobs", SESSION)
 def background_jobs(request):
-    """The documents processed in the background: each job with its folder, its kinds of files, its instruction, its state (`waiting`, `running`,
+    """The documents processed in the background: each job with its folder, its kinds of files, its instruction, its
+    state (`waiting`, `running`,
     `to_validate` after a trial, `done`, `failed`, `paused`) and how many documents are done or failed."""
     return _jobs_view()
 
 
 @route("POST", "/background-jobs", CONFIGURATOR)
 def add_background_job(request):
-    """`{name, folder, patterns: "*.pdf, *.docx", instruction, regular?, interval_hours?, trial?}`: 201 with the jobs. A trial stops after the first
-    documents and waits for « validate ». 400 with what is wrong (a folder outside the allowed ones, a pattern, too many jobs)."""
+    """`{name, folder, patterns: "*.pdf, *.docx", instruction, regular?, interval_hours?, trial?}`: 201 with the jobs. A
+    trial stops after the first
+    documents and waits for « validate ». 400 with what is wrong (a folder outside the allowed ones, a pattern, too many
+    jobs)."""
     from .. import background_jobs as _jobs
 
     body = request.body
@@ -419,7 +443,8 @@ def add_background_job(request):
 
 @route("POST", "/background-jobs/{id}/{action}", CONFIGURATOR)
 def act_on_background_job(request):
-    """`{action}`: `pause`, `resume` (the documents in error are tried again), `restart` (everything is done again) or `validate` (the trial was right:
+    """`{action}`: `pause`, `resume` (the documents in error are tried again), `restart` (everything is done again) or
+    `validate` (the trial was right:
     the rest is processed). 404 for a job that no longer exists."""
     from .. import background_jobs as _jobs
 

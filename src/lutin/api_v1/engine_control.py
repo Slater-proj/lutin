@@ -1,4 +1,5 @@
-"""The engines: their state, the actions on them and their tasks, the activity bar, and the models of any engine in the same way (ADR 0020)."""
+"""The engines: their state, the actions on them and their tasks, the activity bar, and the models of any engine in the
+same way (ADR 0020)."""
 
 from __future__ import annotations
 
@@ -15,18 +16,20 @@ from ..i18n import t as _t
 from .routing import ApiError, CONFIGURATOR, SESSION, route
 
 
-# ----------------------------------------------------------------------------------------------------- models of an engine
-# The models of any engine in the same way (ADR 0020, stage 2): what is installed, what this machine would run well, a search in the source of the engine,
-# the precisions of one model, a download, a removal. One shape for an entry (lutin.model_sources), whatever the engine: `{id, name, revision, size_gb,
-# approximate, fit, installed, in_use, summary, download: {possible, reason}, has_variants, incomplete, removable}`. They answer 409 `not_chosen` for an engine that
-# is not the one in use.
+# -------------------------------------------------------------------------------------------------- models of an engine
+# The models of any engine in the same way (ADR 0020, stage 2): what is installed, what this machine would run well, a
+# search in the source of the engine, the precisions of one model, a download, a removal. One shape for an entry
+# (lutin.model_sources), whatever the engine: `{id, name, revision, size_gb, approximate, fit, installed, in_use,
+# summary, download: {possible, reason}, has_variants, incomplete, removable}`. They answer 409 `not_chosen` for an
+# engine that is not the one in use.
 def _source(request):
     engine = _known_engine(request.params["id"])
     return engine, _model_sources.source_of(engine)
 
 
 def _sourced(action):
-    """Runs an operation of a source: not the engine in use -> 409, a catalogue that cannot be read or an engine that refuses -> 502 / 400."""
+    """Runs an operation of a source: not the engine in use -> 409, a catalogue that cannot be read or an engine that
+    refuses -> 502 / 400."""
     try:
         return action()
     except _model_sources.NotChosen as refused:
@@ -38,7 +41,8 @@ def _sourced(action):
 
 
 def _source_list(action):
-    """A list read from the source: a catalogue that cannot be read (a ValueError with its message) -> 502, never a crash of the route."""
+    """A list read from the source: a catalogue that cannot be read (a ValueError with its message) -> 502, never a
+    crash of the route."""
     try:
         return _sourced(action)
     except ValueError as failed:
@@ -54,8 +58,10 @@ def engine_models(request):
 
 @route("GET", "/engines/{id}/models/recommended", SESSION)
 def engine_models_recommended(request):
-    """What this machine runs well with this engine, the largest first, at most five, each with the precision to take and its exact size. Can be empty
-    (nothing fits, or the engine manages its models itself). `detecting`: the machine is not measured yet, the list comes a few seconds later.
+    """What this machine runs well with this engine, the largest first, at most five, each with the precision to take
+    and its exact size. Can be empty
+    (nothing fits, or the engine manages its models itself). `detecting`: the machine is not measured yet, the list
+    comes a few seconds later.
     Before, that case was an empty list the page took for « nothing fits » (maintainer, ExLlamaV3, 2026-11-22)."""
     engine, source = _source(request)
     models = _source_list(
@@ -69,9 +75,12 @@ def engine_models_recommended(request):
 
 @route("GET", "/engines/{id}/models/search", SESSION)
 def engine_models_search(request):
-    """`?q=&page=1&order=recent|popular&community=1&capability=tools|vision|thinking`: the models of the source of this engine (the catalogue of Lutin, then the library of the engine: ollama.com,
-    Hugging Face), each judged for this machine; `more` when another page follows. Without `q`, what the source offers first. `order` and `community` (all the
-    authors, not only the official ones) are read by the servers Lutin manages (ExLlamaV3, LM Studio); `capability` by Ollama (its catalogue and ollama.com)."""
+    """`?q=&page=1&order=recent|popular&community=1&capability=tools|vision|thinking`: the models of the source of this
+    engine (the catalogue of Lutin, then the library of the engine: ollama.com,
+    Hugging Face), each judged for this machine; `more` when another page follows. Without `q`, what the source offers
+    first. `order` and `community` (all the
+    authors, not only the official ones) are read by the servers Lutin manages (ExLlamaV3, LM Studio); `capability` by
+    Ollama (its catalogue and ollama.com)."""
     engine, source = _source(request)
     query = request.query
     try:
@@ -104,7 +113,8 @@ def engine_models_search(request):
 
 @route("GET", "/engines/{id}/models/variants", SESSION)
 def engine_models_variants(request):
-    """`?ref=`: the precisions of one model (quantisations, files), each as an entry with its `revision`, size and `fit`. 400 for a model that has none to choose."""
+    """`?ref=`: the precisions of one model (quantisations, files), each as an entry with its `revision`, size and
+    `fit`. 400 for a model that has none to choose."""
     engine, source = _source(request)
     ref = request.query.get("ref", "")[:160]
     if not ref:
@@ -121,8 +131,10 @@ def engine_models_variants(request):
 
 @route("POST", "/engines/{id}/models/check", SESSION)
 def engine_models_check(request):
-    """`{"scope": "updates" | "new"}`: the newer versions of what ExLlamaV3 downloaded, or new models that fit this machine (at most 8), asked now: `{"engine",
-    "models": [entry], "errors"}`. For the servers Lutin manages; Ollama and llama.cpp keep their models current with the proposals (`POST /models/check`): 400
+    """`{"scope": "updates" | "new"}`: the newer versions of what ExLlamaV3 downloaded, or new models that fit this
+    machine (at most 8), asked now: `{"engine",
+    "models": [entry], "errors"}`. For the servers Lutin manages; Ollama and llama.cpp keep their models current with
+    the proposals (`POST /models/check`): 400
     `action_impossible`. 400 `invalid_request` for another scope, or « updates » on a server that cannot say them."""
     engine, source = _source(request)
     scope = str(request.body.get("scope") or "")
@@ -141,7 +153,8 @@ def engine_models_check(request):
 
 @route("POST", "/engines/{id}/models/downloads", CONFIGURATOR)
 def engine_models_download(request):
-    """`{"ref", "revision"?, "confirm": true}`: downloads a model as a task of the engine in use (`GET /engines` follows it, and so does the bar at the top). Answers 202.
+    """`{"ref", "revision"?, "confirm": true}`: downloads a model as a task of the engine in use (`GET /engines` follows
+    it, and so does the bar at the top). Answers 202.
     `confirm` is always needed: several gigabytes."""
     body = request.body
     if set(body) - {"ref", "revision", "confirm"} or not isinstance(body.get("ref"), str) or not body["ref"].strip():
@@ -161,7 +174,8 @@ def engine_models_download(request):
 
 @route("DELETE", "/engines/{id}/models/{name}", CONFIGURATOR)
 def engine_models_remove(request):
-    """Removes an installed model of the engine in use. The model in use may be removed: the answer says which one Lutin switched to (`current`)."""
+    """Removes an installed model of the engine in use. The model in use may be removed: the answer says which one Lutin
+    switched to (`current`)."""
     engine, source = _source(request)
     try:
         with _operations.track(
@@ -173,10 +187,12 @@ def engine_models_remove(request):
     return {"deleted": True, "engine": engine.id, "current": str(_m.settings().get("modele") or "")}
 
 
-# --------------------------------------------------------------------------------------------------------------------- engines
-# The engines (Ollama, llama.cpp, servers compatible with OpenAI…) and what can be done with each: the state, the actions that are possible (or why not), the task that runs.
-# It is the machinery of the present page (lutin.engines: `actions()`, `lancer_tache`, `annuler_tache`), under English names. An action that changes the machine is not started
-# without `{"confirm": true}`: a client must have shown what it does (the reason given by `actions`) and had it accepted.
+# -------------------------------------------------------------------------------------------------------------- engines
+# The engines (Ollama, llama.cpp, servers compatible with OpenAI…) and what can be done with each: the state, the
+# actions that are possible (or why not), the task that runs. It is the machinery of the present page (lutin.engines:
+# `actions()`, `lancer_tache`, `annuler_tache`), under English names. An action that changes the machine is not started
+# without `{"confirm": true}`: a client must have shown what it does (the reason given by `actions`) and had it
+# accepted.
 ENGINE_ACTIONS = {
     "install": "installer",
     "uninstall": "desinstaller",
@@ -215,7 +231,8 @@ def _settled(future, default):
 
 
 def _engine_view(engine, current, state, models, possible, updates=None):
-    """`update` is what the daily check of engine_updates knows (null until it ran): an engine known to be up to date is not offered an update."""
+    """`update` is what the daily check of engine_updates knows (null until it ran): an engine known to be up to date is
+    not offered an update."""
     sheet = engine.vue(engine.id == current)
     actions = {
         name: {
@@ -262,8 +279,10 @@ def _engine_view(engine, current, state, models, possible, updates=None):
 
 @route("GET", "/engines", SESSION)
 def engines(request):
-    """Every engine with its state, the actions it allows and its running task: one card per program (ADR 0020), each with the same fields. `runs_here` says
-    whether it can run on this machine and, when not, why. The engines are read at the same time: one that does not answer must not make the others wait."""
+    """Every engine with its state, the actions it allows and its running task: one card per program (ADR 0020), each
+    with the same fields. `runs_here` says
+    whether it can run on this machine and, when not, why. The engines are read at the same time: one that does not
+    answer must not make the others wait."""
     current = _m.current_engine().id
     _engine_updates.in_background(
         bool(_m.read_config().get("verifier_maj", True)) and not _offline.is_active()
@@ -271,7 +290,8 @@ def engines(request):
     updates = _engine_updates.state()
     listed = _engines.entries()
     unknown = ({"installe": False, "actif": False, "version": "", "detail": ""}, {"installes": []}, {})
-    # Three questions per engine, each of which waits 2 s when the engine does not answer: all asked at the same time, so the whole list costs one wait and not three per engine.
+    # Three questions per engine, each of which waits 2 s when the engine does not answer: all asked at the same time,
+    # so the whole list costs one wait and not three per engine.
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, min(24, 3 * len(listed)))) as pool:
         asked = [
             (engine, pool.submit(engine.statut), pool.submit(engine.modeles), pool.submit(engine.actions))
@@ -290,9 +310,12 @@ ACTIVITY_SKIPPED_ACTIONS = ("arreter",)  # stopping a server is over before anyo
 
 
 def _activity_items():
-    """What Lutin is downloading or installing right now, whatever started it, in one shape: `{id, kind, name, action, state, text, done, total, finished_at}` (`state`: `running`,
-    `done` or `failed`; `text` is the last line of progress, or the result, or the error). Engine tasks (install, download of a model by the engine, start) and the downloads of Ollama
-    are read where they are kept; one that ended is kept a moment (`engines.END_RESULT_S`, `END_ERROR_S`) so that nothing disappears without saying how it ended."""
+    """What Lutin is downloading or installing right now, whatever started it, in one shape: `{id, kind, name, action,
+    state, text, done, total, finished_at}` (`state`: `running`,
+    `done` or `failed`; `text` is the last line of progress, or the result, or the error). Engine tasks (install,
+    download of a model by the engine, start) and the downloads of Ollama
+    are read where they are kept; one that ended is kept a moment (`engines.END_RESULT_S`, `END_ERROR_S`) so that
+    nothing disappears without saying how it ended."""
     items = []
     names = {engine.id: engine.nom for engine in _engines.entries()}
     ended = {end["id"]: end for end in _engines.recent_ends()}
@@ -389,8 +412,10 @@ def _activity_items():
 
 
 def _background_items():
-    """The long background tasks of the programs Lutin drives besides the engines: a model downloaded into ComfyUI, the copy of the models of Ollama to another folder.
-    Running ones are listed; a failure stays until it is closed (as for the downloads of Ollama); one that ended well leaves quietly. The update of Lutin itself has its own banner.
+    """The long background tasks of the programs Lutin drives besides the engines: a model downloaded into ComfyUI, the
+    copy of the models of Ollama to another folder.
+    Running ones are listed; a failure stays until it is closed (as for the downloads of Ollama); one that ended well
+    leaves quietly. The update of Lutin itself has its own banner.
     The installations of third-party skills and of add-ons end with their request, so there is nothing to follow."""
     from .. import addons_comfyui as _comfyui
     from .. import locations as _locations
@@ -431,7 +456,8 @@ def _background_items():
 
 @route("GET", "/activity", SESSION)
 def activity(request):
-    """`{"items": [...]}`: the bar at the top of every screen. One call answers for every engine, model and installation, so that a download is seen wherever the person is."""
+    """`{"items": [...]}`: the bar at the top of every screen. One call answers for every engine, model and
+    installation, so that a download is seen wherever the person is."""
     return {"items": _activity_items()}
 
 
@@ -444,8 +470,10 @@ def _known_engine(identifier):
 
 @route("POST", "/engines/{id}/actions/{action}", CONFIGURATOR)
 def engine_action(request):
-    """Starts an action in the background: `install`, `uninstall`, `reinstall`, `start`, `stop` or `update`. Answers 202 with the task; `GET /engines` follows it.
-    What changes the machine (all but start and stop) needs `{"confirm": true}`; what needs the network is refused in strict offline mode (409 `offline`); one task at a time per engine (409 `task_running`)."""
+    """Starts an action in the background: `install`, `uninstall`, `reinstall`, `start`, `stop` or `update`. Answers 202
+    with the task; `GET /engines` follows it.
+    What changes the machine (all but start and stop) needs `{"confirm": true}`; what needs the network is refused in
+    strict offline mode (409 `offline`); one task at a time per engine (409 `task_running`)."""
     engine, name = _known_engine(request.params["id"]), request.params["action"]
     if name not in ENGINE_ACTIONS:
         raise ApiError(
@@ -483,5 +511,6 @@ def engine_action(request):
 
 @route("DELETE", "/engines/{id}/task", CONFIGURATOR)
 def cancel_engine_task(request):
-    """Asks the running task of this engine to stop; what was already downloaded is kept. `cancelled` says whether something was running."""
+    """Asks the running task of this engine to stop; what was already downloaded is kept. `cancelled` says whether
+    something was running."""
     return {"cancelled": bool(_engines.cancel_task(_known_engine(request.params["id"]).id))}

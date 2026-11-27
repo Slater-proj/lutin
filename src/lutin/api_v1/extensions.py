@@ -1,4 +1,5 @@
-"""What extends Lutin: the shipped add-ons and their panels, the MCP connectors and their catalogue, the demonstration connector and the helper
+"""What extends Lutin: the shipped add-ons and their panels, the MCP connectors and their catalogue, the demonstration
+connector and the helper
 programs (uv, Node.js) that some connectors and skills need."""
 
 from __future__ import annotations
@@ -14,10 +15,11 @@ from .routing import ApiError, CONFIGURATOR, SESSION, route
 from .skill_library import _require_online
 
 
-# --------------------------------------------------------------------------------------------------------- add-ons
-# An add-on connects Lutin to a service (mail, Telegram, X, ComfyUI, a voice studio). Each one describes itself (its steps, the settings it asks for, the hosts it talks to):
-# this is all a page needs to draw it. The value of a secret is never given back, only whether it is set. Not in v1 yet: the live panel of an add-on (the pairing code of
-# Telegram, the drafts), its actions, and the editor of its calls.
+# -------------------------------------------------------------------------------------------------------------- add-ons
+# An add-on connects Lutin to a service (mail, Telegram, X, ComfyUI, a voice studio). Each one describes itself (its
+# steps, the settings it asks for, the hosts it talks to): this is all a page needs to draw it. The value of a secret is
+# never given back, only whether it is set. Not in v1 yet: the live panel of an add-on (the pairing code of Telegram,
+# the drafts), its actions, and the editor of its calls.
 def _addon_view(identifier):
     entry = _addons.describe(identifier)
     settings = []
@@ -77,13 +79,17 @@ def _addon_one(identifier):
 
 @route("GET", "/addons", SESSION)
 def addons(request):
-    """The add-ons: what each does (`steps`, `hosts` it talks to), the `settings` it asks for (a secret says only whether it is `set`), what is `missing` before it can start, `active`, the last `check`, and the `alerts` (active add-ons whose last check failed)."""
+    """The add-ons: what each does (`steps`, `hosts` it talks to), the `settings` it asks for (a secret says only
+    whether it is `set`), what is `missing` before it can start, `active`, the last `check`, and the `alerts` (active
+    add-ons whose last check failed)."""
     return _addons_view()
 
 
 @route("PATCH", "/addons/{id}", CONFIGURATOR)
 def change_addon(request):
-    """{"settings": {key: value}} saves settings (an empty secret keeps the old one; an unknown key is refused), and/or {"active": true|false} starts or stops the add-on: starting runs a check first and is refused (400) with the reason when it fails."""
+    """{"settings": {key: value}} saves settings (an empty secret keeps the old one; an unknown key is refused), and/or
+    {"active": true|false} starts or stops the add-on: starting runs a check first and is refused (400) with the reason
+    when it fails."""
     body, identifier = request.body, request.params["id"]
     _addon_one(identifier)
     if (
@@ -105,15 +111,18 @@ def change_addon(request):
 
 @route("POST", "/addons/{id}/check", CONFIGURATOR)
 def check_addon(request):
-    """Checks the add-on (the settings are there, then each call of its check: the add-on contacts its own hosts). Answers the check and keeps it."""
+    """Checks the add-on (the settings are there, then each call of its check: the add-on contacts its own hosts).
+    Answers the check and keeps it."""
     identifier = request.params["id"]
     _addon_one(identifier)
     _addons.check(identifier)
     return _addon_view(identifier)["check"]
 
 
-# The live panel of an add-on: what it holds while it runs (the pairing code and the paired phones of Telegram, the drafts of replies waiting for a yes, the posts of X) and the actions on it.
-# Each add-on keeps its own French names inside; the translators below give them English ones. An add-on without a translator has no panel here (`panel` is null).
+# The live panel of an add-on: what it holds while it runs (the pairing code and the paired phones of Telegram, the
+# drafts of replies waiting for a yes, the posts of X) and the actions on it. Each add-on keeps its own French names
+# inside; the translators below give them English ones. An add-on without a translator has no panel here (`panel` is
+# null).
 def _panel_drafts(items, keys):
     return [{new: item.get(old, default) for new, (old, default) in keys.items()} for item in items]
 
@@ -203,7 +212,8 @@ COMFY_MODEL_SOURCES = {"api": "api", "dossier": "folder", "aucune": "none"}
 
 
 def _comfyui_panel(raw):
-    """ComfyUI: where it is installed, the models it holds by kind (the names of ComfyUI's own model folders), what Lutin can make with them, and the download in progress."""
+    """ComfyUI: where it is installed, the models it holds by kind (the names of ComfyUI's own model folders), what
+    Lutin can make with them, and the download in progress."""
     models = raw["modeles"]
     download = raw["telechargement"]
     return {
@@ -236,7 +246,8 @@ def _comfyui_panel(raw):
 ADDON_PANELS = {"telegram": _telegram_panel, "mail": _mail_panel, "x": _x_panel, "comfyui": _comfyui_panel}
 # The actions that download something: they also take `confirm`, which must be true, and are refused offline.
 ADDON_DOWNLOADS = {("comfyui", "download")}
-# The actions of each panel: {English name: (French name, {English field: French field})}. A field that is not listed is refused.
+# The actions of each panel: {English name: (French name, {English field: French field})}. A field that is not listed is
+# refused.
 ADDON_ACTIONS = {
     "telegram": {
         "forget_device": ("oublier", {"device": "chat_id"}),
@@ -277,14 +288,19 @@ def _panel_view(identifier):
 
 @route("GET", "/addons/{id}/panel", CONFIGURATOR)
 def addon_panel(request):
-    """What the add-on shows while it runs, in English names, or `{"panel": null}` for an add-on that has none here. Telegram: `pairing_code`, `devices`, `drafts` of replies; mail: `drafts`; X: `posts` and `replies`. For the machine itself only: the pairing code is the key to the add-on."""
+    """What the add-on shows while it runs, in English names, or `{"panel": null}` for an add-on that has none here.
+    Telegram: `pairing_code`, `devices`, `drafts` of replies; mail: `drafts`; X: `posts` and `replies`. For the machine
+    itself only: the pairing code is the key to the add-on."""
     _addon_one(request.params["id"])
     return _panel_view(request.params["id"])
 
 
 @route("POST", "/addons/{id}/panel/{action}", CONFIGURATOR)
 def addon_panel_action(request):
-    """An action on the panel, with the fields of that action in the body (`send_draft` {draft, text}, `discard_draft` {draft}, `forget_device` {device}, `new_pairing_code`, X: `write_posts` {brief, count}, `edit_post`, `publish_post`, `schedule_post` {post, at: epoch seconds}, `delete_post`, `send_reply`, `discard_reply`). Answers the panel again; refused (400) with the reason when the add-on says no (nothing to send, service unreachable)."""
+    """An action on the panel, with the fields of that action in the body (`send_draft` {draft, text}, `discard_draft`
+    {draft}, `forget_device` {device}, `new_pairing_code`, X: `write_posts` {brief, count}, `edit_post`, `publish_post`,
+    `schedule_post` {post, at: epoch seconds}, `delete_post`, `send_reply`, `discard_reply`). Answers the panel again;
+    refused (400) with the reason when the add-on says no (nothing to send, service unreachable)."""
     identifier, name = request.params["id"], request.params["action"]
     _addon_one(identifier)
     known = ADDON_ACTIONS.get(identifier, {})
@@ -296,7 +312,7 @@ def addon_panel_action(request):
         confirm = body.pop("confirm", False)
         if not isinstance(confirm, bool) or set(body) - set(fields):
             raise ApiError(
-                400, "invalid_request", _t("Champs acceptés : {}.").format(", ".join(list(fields) + ["confirm"]))
+                400, "invalid_request", _t("Champs acceptés : {}.").format(", ".join([*list(fields), "confirm"]))
             )
         if not confirm:
             raise ApiError(
@@ -312,8 +328,9 @@ def addon_panel_action(request):
     return _panel_view(identifier)
 
 
-# The flow of an add-on: the list of calls it makes to its service (addresses, methods, fields). It is a JSON document in the add-on's own format, given and taken as it is. A flow is
-# checked before it is kept (same structure, only the hosts the add-on declares), the old one is kept in a history, and the one shipped with Lutin can always be put back.
+# The flow of an add-on: the list of calls it makes to its service (addresses, methods, fields). It is a JSON document
+# in the add-on's own format, given and taken as it is. A flow is checked before it is kept (same structure, only the
+# hosts the add-on declares), the old one is kept in a history, and the one shipped with Lutin can always be put back.
 def _flow_view(identifier):
     try:
         return {
@@ -327,14 +344,16 @@ def _flow_view(identifier):
 
 @route("GET", "/addons/{id}/flow", CONFIGURATOR)
 def addon_flow(request):
-    """`{"flow", "shipped", "modified"}`: the flow in force, the one shipped with Lutin, and whether the one in force is the person's own."""
+    """`{"flow", "shipped", "modified"}`: the flow in force, the one shipped with Lutin, and whether the one in force is
+    the person's own."""
     _addon_one(request.params["id"])
     return _flow_view(request.params["id"])
 
 
 @route("PATCH", "/addons/{id}/flow", CONFIGURATOR)
 def change_addon_flow(request):
-    """{"flow": object}: keeps this flow after checking it (a flow that is badly formed or aims at a host the add-on does not declare is refused, nothing changes). Answers like GET."""
+    """{"flow": object}: keeps this flow after checking it (a flow that is badly formed or aims at a host the add-on
+    does not declare is refused, nothing changes). Answers like GET."""
     identifier = request.params["id"]
     _addon_one(identifier)
     if set(request.body) != {"flow"} or not isinstance(request.body["flow"], dict):
@@ -356,8 +375,10 @@ def restore_addon_flow(request):
 
 @route("POST", "/addons/{id}/correction", CONFIGURATOR)
 def propose_addon_correction(request):
-    """After a failed check: asks the model for a corrected flow from the documentation of the service. Nothing is kept: `{"flow", "diff", "explanation"}`, a proposal to read and then
-    send to `PATCH /addons/{id}/flow`. The proposal is checked first like any flow. Reads the documentation page, so refused offline (409)."""
+    """After a failed check: asks the model for a corrected flow from the documentation of the service. Nothing is kept:
+    `{"flow", "diff", "explanation"}`, a proposal to read and then
+    send to `PATCH /addons/{id}/flow`. The proposal is checked first like any flow. Reads the documentation page, so
+    refused offline (409)."""
     _addon_one(request.params["id"])
     _require_online(_t("chercher une correction de flux"))
     try:
@@ -367,10 +388,11 @@ def propose_addon_correction(request):
     return {"flow": proposal["flux"], "diff": proposal["diff"], "explanation": proposal["explication"]}
 
 
-# --------------------------------------------------------------------------------------------------------- MCP connectors
-# A connector lends Lutin the tools of another program (started by a command) or of a server (an address). Nothing is started by adding one: the tools are asked for
-# by `refresh`, and a tool is given to the model only once it is `allowed`. Starting a program is for the machine itself, hence the right `configurator` for all writes.
-# The values of the environment variables and headers are secrets: they are never given back, only their names.
+# ------------------------------------------------------------------------------------------------------- MCP connectors
+# A connector lends Lutin the tools of another program (started by a command) or of a server (an address). Nothing is
+# started by adding one: the tools are asked for by `refresh`, and a tool is given to the model only once it is
+# `allowed`. Starting a program is for the machine itself, hence the right `configurator` for all writes. The values of
+# the environment variables and headers are secrets: they are never given back, only their names.
 def _connectors_view():
     connectors = []
     for entry in _mcp.view():
@@ -420,13 +442,15 @@ def _text_map(value, field):
 
 @route("GET", "/mcp-connectors", SESSION)
 def mcp_connectors(request):
-    """The connectors with their tools (`allowed` is what the model may call) and `tool_limit`: how many allowed tools the model would receive and how many are left out because there are too many."""
+    """The connectors with their tools (`allowed` is what the model may call) and `tool_limit`: how many allowed tools
+    the model would receive and how many are left out because there are too many."""
     return _connectors_view()
 
 
 @route("POST", "/mcp-connectors", CONFIGURATOR)
 def add_mcp_connector(request):
-    """{"name", "command": "program arg" or ["program", "arg"], "env": {NAME: value}} for a program, or {"name", "url": "https://...", "headers": {Name: value}} for a server (one of the two, not both).
+    """{"name", "command": "program arg" or ["program", "arg"], "env": {NAME: value}} for a program, or {"name", "url":
+    "https://...", "headers": {Name: value}} for a server (one of the two, not both).
     The connector is added with no tool allowed and read-only; nothing is started."""
     body = request.body
     unknown = sorted(set(body) - {"name", "command", "url", "env", "headers"})
@@ -449,7 +473,8 @@ def add_mcp_connector(request):
 
 @route("PATCH", "/mcp-connectors/{id}", CONFIGURATOR)
 def change_mcp_connector(request):
-    """Any of `active`, `read_only` (booleans); `tool` + `allowed` (gives or takes back one tool: refresh the list first); `env` or `headers` REPLACE the secrets ({} removes them)."""
+    """Any of `active`, `read_only` (booleans); `tool` + `allowed` (gives or takes back one tool: refresh the list
+    first); `env` or `headers` REPLACE the secrets ({} removes them)."""
     body, identifier = request.body, request.params["id"]
     unknown = sorted(set(body) - {"active", "read_only", "tool", "allowed", "env", "headers"})
     if unknown or not body or ("tool" in body) != ("allowed" in body):
@@ -490,13 +515,15 @@ def remove_mcp_connector(request):
 
 @route("POST", "/mcp-connectors/{id}/refresh", CONFIGURATOR)
 def refresh_mcp_connector(request):
-    """Starts the connector if needed and asks it for its tools (the ones already allowed stay allowed). Answers `{"tool_count"}`; refused (400) with the reason when it does not start or answer."""
+    """Starts the connector if needed and asks it for its tools (the ones already allowed stay allowed). Answers
+    `{"tool_count"}`; refused (400) with the reason when it does not start or answer."""
     _connector_one(request.params["id"])
     return {"tool_count": _mcp.refresh(request.params["id"])}
 
 
-# The catalogue of connectors shipped with Lutin: known servers, each pinned to an exact version, plugged in with a few values (a folder, an address, a token). Installing one
-# starts a program, hence `configurator`; if the program that runs the server is missing, Lutin downloads it first, which asks for `{"confirm": true}`.
+# The catalogue of connectors shipped with Lutin: known servers, each pinned to an exact version, plugged in with a few
+# values (a folder, an address, a token). Installing one starts a program, hence `configurator`; if the program that
+# runs the server is missing, Lutin downloads it first, which asks for `{"confirm": true}`.
 CATALOG_FIELD_TYPES = {"dossier": "folder", "fichier": "file", "url": "url", "secret": "secret"}
 
 
@@ -531,15 +558,19 @@ def _catalog_view():
 
 @route("GET", "/mcp-catalog", SESSION)
 def mcp_catalog(request):
-    """The connectors of the catalogue, in the language shown. `prerequisite` is empty when the program that runs the server is there, else the sentence that says Lutin will
-    download it first; `installed` says a connector made from the entry already exists; `fields` are the values to give (`folder`, `file`, `url`, `secret`; `multiple` takes a list)."""
+    """The connectors of the catalogue, in the language shown. `prerequisite` is empty when the program that runs the
+    server is there, else the sentence that says Lutin will
+    download it first; `installed` says a connector made from the entry already exists; `fields` are the values to give
+    (`folder`, `file`, `url`, `secret`; `multiple` takes a list)."""
     return _catalog_view()
 
 
 @route("POST", "/mcp-catalog/{id}/install", CONFIGURATOR)
 def install_mcp_catalog_entry(request):
-    """{"input": {field: value or [values]}, "confirm": true}. The values are checked first, the connector is tried at once and removed if it does not answer, and only the tools
-    that declare themselves read-only are allowed. `confirm` is needed when `prerequisite` is not empty (a download). Answers `{"connector", "tool_count", "allowed_count"}`."""
+    """{"input": {field: value or [values]}, "confirm": true}. The values are checked first, the connector is tried at
+    once and removed if it does not answer, and only the tools
+    that declare themselves read-only are allowed. `confirm` is needed when `prerequisite` is not empty (a download).
+    Answers `{"connector", "tool_count", "allowed_count"}`."""
     body = request.body
     if (
         set(body) - {"input", "confirm"}
@@ -557,11 +588,13 @@ def install_mcp_catalog_entry(request):
 
 
 # ----------------------------------------------------------------------------------------------------------- small gaps
-# Gaps of PARITY.md (item 18) that need the server: the demonstration MCP connector and the helper programs (uv, Node.js) installed or removed. The
-# other two live with their domain: one message pinned (chat.py) and « Verify », a web search shown without the model (configuration.py).
+# Gaps of PARITY.md (item 18) that need the server: the demonstration MCP connector and the helper programs (uv,
+# Node.js) installed or removed. The other two live with their domain: one message pinned (chat.py) and « Verify », a
+# web search shown without the model (configuration.py).
 @route("POST", "/mcp-connectors/demo", CONFIGURATOR)
 def add_demo_connector(request):
-    """Adds the demonstration connector shipped with Lutin (a small MCP server in Python, to see how a connector works). 201 with the connectors."""
+    """Adds the demonstration connector shipped with Lutin (a small MCP server in Python, to see how a connector works).
+    201 with the connectors."""
     import sys
 
     _mcp.add(
@@ -593,7 +626,8 @@ def _helpers_view():
 
 @route("GET", "/helper-programs", SESSION)
 def helper_programs(request):
-    """The programs some connectors and skills need (uv, Node.js): installed or not, by Lutin or on the machine, their version."""
+    """The programs some connectors and skills need (uv, Node.js): installed or not, by Lutin or on the machine, their
+    version."""
     return _helpers_view()
 
 
