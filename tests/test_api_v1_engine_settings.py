@@ -97,7 +97,7 @@ class EngineSettings(unittest.TestCase):
                 (status, answer["proposed"], answer["installed_here"], answer["source"]),
                 (200, "D:/IA/moteurs", ["llama.cpp"], "default"),
             )
-            with mock.patch.object(llamacpp_engine, "engines_installed_by_lutin", lambda: ["llama.cpp"]):
+            with mock.patch.object(llamacpp_engine.settings, "engines_installed_by_lutin", lambda: ["llama.cpp"]):
                 status, answer = V.call("PATCH", "/api/v1/engines/folder", V.OWNER, {"path": "D:/IA/moteurs"})
         self.assertEqual((status, answer["error"]["code"]), (400, "invalid_request"))
         self.assertIn("llama.cpp", answer["error"]["message"])

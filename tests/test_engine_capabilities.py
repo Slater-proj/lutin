@@ -134,7 +134,7 @@ class Engines(unittest.TestCase):
         ):
             with (
                 mock.patch.object(llamacpp, "serveur_pret", lambda: Path("llama-server")),
-                mock.patch.object(llamacpp_engine, "server_help", lambda exe, h=help_text: h),
+                mock.patch.object(llamacpp_engine.command_line, "server_help", lambda exe, h=help_text: h),
             ):
                 self.assertIs(llamacpp.aptitudes().experts_in_ram, expected, help_text)
 

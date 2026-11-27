@@ -155,8 +155,10 @@ class DansLlamaCpp(unittest.TestCase):
         subprocess.Popen = lambda cmd, **kw: lances.append(cmd) or Faux()
         self.addCleanup(setattr, subprocess, "Popen", vrai)
         self.m._pret = lambda: True
-        vrai_aide = ml.server_help
-        ml.server_help = lambda exe: ""  # pas de vrai llama-server ici : aucune option adaptée à la machine
+        vrai_aide = ml.command_line.server_help
+        ml.command_line.server_help = lambda exe: (
+            ""
+        )  # pas de vrai llama-server ici : aucune option adaptée à la machine
         self.addCleanup(setattr, ml, "aide_serveur", vrai_aide)
         self.m.demarrer("gemma3:4b")
         self.assertIn("--mmproj", lances[0])

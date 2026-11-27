@@ -9,7 +9,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "src/lutin/llamacpp_engine.py"
+      - "src/lutin/llamacpp_engine/**"
       - "src/lutin/openai_engine.py"
       - "src/lutin/engine_trial.py"
       - ".github/workflows/moteurs.yml"

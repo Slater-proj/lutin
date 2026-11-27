@@ -269,7 +269,10 @@ class Installation(Base):
 
     def test_installer_puis_desinstaller_en_gardant_les_modeles(self):
         etapes = []
-        with mock.patch.object(ml, "_system", lambda: "windows"), mock.patch("platform.machine", lambda: "AMD64"):
+        with (
+            mock.patch.object(ml.common, "_system", lambda: "windows"),
+            mock.patch("platform.machine", lambda: "AMD64"),
+        ):
             self.m.installer(
                 lambda t, f, tot: etapes.append(t), http_json=lambda url: RELEASES, telecharger=self.faux_telechargement
             )
@@ -310,7 +313,10 @@ class Installation(Base):
             }
         ]
         ml.configure("llamacpp", variante="cuda")
-        with mock.patch.object(ml, "_system", lambda: "windows"), mock.patch("platform.machine", lambda: "AMD64"):
+        with (
+            mock.patch.object(ml.common, "_system", lambda: "windows"),
+            mock.patch("platform.machine", lambda: "AMD64"),
+        ):
             self.m.installer(lambda *x: None, http_json=lambda url: releases, telecharger=telecharge)
         exe = self.m.serveur_installe()
         self.assertTrue((exe.parent / "cudart64_12.dll").is_file(), "la bibliothèque CUDA est à côté du programme")

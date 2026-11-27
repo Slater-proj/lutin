@@ -59,7 +59,7 @@ class Base(unittest.TestCase):
         self.aide = AIDE_COMPLETE
         patchs = [
             mock.patch.object(self.m, "serveur_pret", lambda: Path("llama-server")),
-            mock.patch.object(ml, "server_help", lambda exe: self.aide),
+            mock.patch.object(ml.command_line, "server_help", lambda exe: self.aide),
             mock.patch.object(ml.subprocess, "Popen", self.lancer_faux),
         ]
         for p in patchs:
@@ -328,7 +328,9 @@ class ClesEtReglages(Base):
         sur la carte (-ngl 99) et --fit n'est pas demandé."""
         ml.configure("llamacpp", variante_installee="cuda")
         ml.configure_advanced("llamacpp", {"n_cpu_moe": 20})
-        with mock.patch.object(ml, "machine_settings", lambda *a: (["--threads", "8", "--fit", "on"], True)):
+        with mock.patch.object(
+            ml.command_line, "machine_settings", lambda *a: (["--threads", "8", "--fit", "on"], True)
+        ):
             self.m.chat({"model": "un", "messages": MESSAGE}, 30)
         c = self.lancements()[0]
         self.assertNotIn("--fit", c)
@@ -337,7 +339,9 @@ class ClesEtReglages(Base):
         )
         self.m.arreter()
         ml.configure_advanced("llamacpp", {"n_cpu_moe": 0})
-        with mock.patch.object(ml, "machine_settings", lambda *a: (["--threads", "8", "--fit", "on"], True)):
+        with mock.patch.object(
+            ml.command_line, "machine_settings", lambda *a: (["--threads", "8", "--fit", "on"], True)
+        ):
             self.m.chat({"model": "un", "messages": MESSAGE}, 30)
         c = self.lancements()[1]
         self.assertEqual(
@@ -396,7 +400,10 @@ class VersionEpinglee(Base):
             vus.append(url)
             return self.RELEASES[1]
 
-        with mock.patch.object(ml, "_system", lambda: "windows"), mock.patch("platform.machine", lambda: "AMD64"):
+        with (
+            mock.patch.object(ml.common, "_system", lambda: "windows"),
+            mock.patch("platform.machine", lambda: "AMD64"),
+        ):
             with self.assertRaises(
                 ml.EngineError
             ):  # le téléchargement lui-même n'est pas simulé ici : seule la recherche de la version compte
