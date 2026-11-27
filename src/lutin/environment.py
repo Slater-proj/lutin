@@ -1,8 +1,10 @@
 """English names for the environment variables of Lutin (plan step 3).
 
-The code still reads the original (French) names. This module lets the English ones be used today: at the start of the process, an English name that is set
-fills its original name when that one is not set. If both are set, the original wins: an installation that already works keeps working, whatever a new file
-or a new habit adds beside it. Nothing is ever removed or renamed in the environment, so a program started by Lutin sees both."""
+The code still reads the original (French) names. This module lets the English ones be used today: at the start of the
+process, an English name that is set fills its original name when that one is not set. If both are set, the original
+wins: an installation that already works keeps working, whatever a new file or a new habit adds beside it. Nothing is
+ever removed or renamed in the environment, so a program started by Lutin sees both.
+"""
 
 import os
 

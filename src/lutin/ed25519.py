@@ -1,7 +1,9 @@
-"""Signature Ed25519 (RFC 8032) en Python pur : vérifier la signature d'un catalogue sans aucune dépendance.
+"""Ed25519 signatures (RFC 8032) in pure Python: verify a catalogue signature without any dependency.
 
-`verifier` sert à Lutin (≈ 10 ms) ; `cle_publique` et `signer` servent à l'outil de signature (tools/signer_catalogue_moteurs.py) et aux tests. Ce n'est pas un module de chiffrement général :
-il n'est pas écrit à temps constant, ce qui est sans importance pour VÉRIFIER une signature (aucun secret en jeu) et acceptable pour signer un catalogue sur sa propre machine."""
+`check` is what Lutin uses (about 10 ms); `public_key` and `sign` serve the signing tool
+(tools/signer_catalogue_moteurs.py) and the tests. This is not a general-purpose cryptography module: it is not written
+in constant time, which does not matter to VERIFY a signature (no secret involved) and is acceptable to sign a catalogue
+on one's own machine."""
 
 import hashlib
 
@@ -16,23 +18,23 @@ def _inverse(x):
     return pow(x, P - 2, P)
 
 
-def _x_from_y(y, signe):
+def _x_from_y(y, sign_bit):
     x2 = (y * y - 1) * _inverse(D * y * y + 1) % P
     if x2 == 0:
-        return None if signe else 0
+        return None if sign_bit else 0
     x = pow(x2, (P + 3) // 8, P)
     if (x * x - x2) % P:
         x = x * ROOT_M1 % P
     if (x * x - x2) % P:
         return None
-    return P - x if (x & 1) != signe else x
+    return P - x if (x & 1) != sign_bit else x
 
 
 BASE = None
 
 
 def _addition(a, b):
-    """Addition de deux points en coordonnées étendues (X, Y, Z, T)."""
+    """Add two points in extended coordinates (X, Y, Z, T)."""
     a1 = (a[1] - a[0]) * (b[1] - b[0]) % P
     b1 = (a[1] + a[0]) * (b[1] + b[0]) % P
     c1 = 2 * a[3] * b[3] * D % P
@@ -42,13 +44,13 @@ def _addition(a, b):
 
 
 def _multiply(s, point):
-    resultat = (0, 1, 1, 0)
+    result = (0, 1, 1, 0)
     while s > 0:
         if s & 1:
-            resultat = _addition(resultat, point)
+            result = _addition(result, point)
         point = _addition(point, point)
         s >>= 1
-    return resultat
+    return result
 
 
 def _equal(a, b):
@@ -61,15 +63,15 @@ def _compress(point):
     return int.to_bytes(y | ((x & 1) << 255), 32, "little")
 
 
-def _decompress(octets):
-    if len(octets) != 32:
+def _decompress(data):
+    if len(data) != 32:
         return None
-    y = int.from_bytes(octets, "little")
-    signe = y >> 255
+    y = int.from_bytes(data, "little")
+    sign_bit = y >> 255
     y &= (1 << 255) - 1
     if y >= P:
         return None
-    x = _x_from_y(y, signe)
+    x = _x_from_y(y, sign_bit)
     return None if x is None else (x, y, 1, x * y % P)
 
 
@@ -82,12 +84,12 @@ def _initialise():
 _initialise()
 
 
-def _sha512(*morceaux):
-    return int.from_bytes(hashlib.sha512(b"".join(morceaux)).digest(), "little")
+def _sha512(*parts):
+    return int.from_bytes(hashlib.sha512(b"".join(parts)).digest(), "little")
 
 
-def _secret(graine):
-    h = hashlib.sha512(graine).digest()
+def _secret(seed):
+    h = hashlib.sha512(seed).digest()
     a = int.from_bytes(h[:32], "little")
     a &= (1 << 254) - 8
     a |= 1 << 254
@@ -95,22 +97,25 @@ def _secret(graine):
 
 
 def public_key(graine):
-    """La clé publique (32 octets) de la graine secrète (32 octets)."""
+    """The public key (32 bytes) of the secret seed (32 bytes)."""
     return _compress(_multiply(_secret(graine)[0], BASE))
 
 
 def sign(graine, message):
-    """La signature (64 octets) de `message` (octets)."""
-    a, prefixe = _secret(graine)
-    publique = _compress(_multiply(a, BASE))
-    r = _sha512(prefixe, message) % L
-    grand_r = _compress(_multiply(r, BASE))
-    h = _sha512(grand_r, publique, message) % L
-    return grand_r + int.to_bytes((r + h * a) % L, 32, "little")
+    """The signature (64 bytes) of `message` (bytes)."""
+    a, prefix = _secret(graine)
+    public = _compress(_multiply(a, BASE))
+    r = _sha512(prefix, message) % L
+    big_r = _compress(_multiply(r, BASE))
+    h = _sha512(big_r, public, message) % L
+    return big_r + int.to_bytes((r + h * a) % L, 32, "little")
 
 
 def check(publique, message, signature):
-    """Vrai seulement si `signature` est la signature valide de `message` par la clé `publique`. Ne lève jamais d'exception : toute entrée mal formée donne False."""
+    """True only if `signature` is the valid signature of `message` by the key `publique`.
+
+    Never raises: any malformed input gives False.
+    """
     try:
         if len(publique) != 32 or len(signature) != 64:
             return False

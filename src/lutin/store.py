@@ -1,12 +1,14 @@
 """The store of the conversations: one SQLite database, `donnees/lutin.db` (docs/adr/0017-conversations-in-sqlite.md).
 
-A conversation is one row (its fields as JSON, plus the few the list and the search need as columns), its messages one row each, in order, its
-options one row, and a full-text index (FTS5) of its title and texts. Every write is one transaction: a reader never sees half a conversation, on
-any system. Standard library only.
+A conversation is one row (its fields as JSON, plus the few the list and the search need as columns), its messages one
+row each, in order, its options one row, and a full-text index (FTS5) of its title and texts. Every write is one
+transaction: a reader never sees half a conversation, on any system. Standard library only.
 
-The JSON files of 0.x are imported once, with a backup first: any `<id>.json` found in `donnees/conversations/` (the 0.x folder, a restore, or
-`lutin migrate`) is imported and then moved to `donnees/archives/avant-1.0/`, never deleted. The functions keep the dictionaries of 0.x (French
-keys: they are the stored format, renamed with the data migration of step 3), so their callers do not change."""
+The JSON files of 0.x are imported once, with a backup first: any `<id>.json` found in `donnees/conversations/` (the 0.x
+folder, a restore, or `lutin migrate`) is imported and then moved to `donnees/archives/avant-1.0/`, never deleted. The
+functions keep the dictionaries of 0.x (French keys: they are the stored format, renamed with the data migration of step
+3), so their callers do not change.
+"""
 
 from __future__ import annotations
 
@@ -58,9 +60,10 @@ def _open(path: Path) -> sqlite3.Connection:
 
 
 def _open_or_set_aside(path: Path) -> sqlite3.Connection:
-    """Opens the database. One that cannot be read (damaged: « file is not a database », « malformed ») is never replaced in silence (ADR 0017,
-    item 8): its files are moved to donnees/archives/base-illisible-<date>/, the log, the start and the health screen say so, and Lutin goes on
-    with an empty one. A database that is locked, on a full disk or not readable by this account is not damaged: the error goes up, nothing moves."""
+    """Opens the database. One that cannot be read (damaged: « file is not a database », « malformed ») is never
+    replaced in silence (ADR 0017, item 8): its files are moved to donnees/archives/base-illisible-<date>/, the log, the
+    start and the health screen say so, and Lutin goes on with an empty one. A database that is locked, on a full disk
+    or not readable by this account is not damaged: the error goes up, nothing moves."""
     try:
         return _open(path)
     except sqlite3.OperationalError:
@@ -91,7 +94,8 @@ def set_aside_copies() -> list[Path]:
     return sorted((d for d in folder.glob("base-illisible-*") if d.is_dir()), reverse=True) if folder.is_dir() else []
 
 
-# Types of file systems that live on another machine: SQLite's locking cannot be trusted there (https://www.sqlite.org/useovernet.html).
+# Types of file systems that live on another machine: SQLite's locking cannot be trusted there
+# (https://www.sqlite.org/useovernet.html).
 NETWORK_FILESYSTEMS = frozenset(
     {
         "nfs",
@@ -124,7 +128,8 @@ _MOUNT_ESCAPES = {
 
 
 def mount_type(path: Path | str, mounts: str) -> str:
-    """The type of the file system that holds `path` (a POSIX path), read from the text of /proc/mounts: the mount point that is its longest prefix."""
+    """The type of the file system that holds `path` (a POSIX path), read from the text of /proc/mounts: the mount point
+    that is its longest prefix."""
     best, kind = "", ""
     target = str(path).rstrip("/") + "/"
     for line in mounts.splitlines():
@@ -141,8 +146,9 @@ def mount_type(path: Path | str, mounts: str) -> str:
 
 
 def on_network_share(path: Path | str) -> bool:
-    """True when `path` is on a network share (ADR 0017, item 7). Windows: a UNC path or a mapped network drive; Linux: the type of the mount that
-    holds it. Elsewhere, or when it cannot be told: False (the warning is a help, not a guard)."""
+    """True when `path` is on a network share (ADR 0017, item 7). Windows: a UNC path or a mapped network drive; Linux:
+    the type of the mount that holds it. Elsewhere, or when it cannot be told: False (the warning is a help, not a
+    guard)."""
     text = str(path)
     if sys.platform == "win32":
         if text.upper().startswith("\\\\?\\UNC\\") or (
@@ -175,8 +181,8 @@ def network_notice(folder: Path | str) -> str:
 
 
 def notices() -> list[tuple[str, str]]:
-    """What the person must know about the database, as (level, text), level « attention » or « erreur »: said at start, in `lutin doctor` and in
-    the health screen. Never opens the database."""
+    """What the person must know about the database, as (level, text), level « attention » or « erreur »: said at start,
+    in `lutin doctor` and in the health screen. Never opens the database."""
     found = [("attention", text) for text in [network_notice(_data_folder())] if text]
     aside = _STATE.get("set_aside")
     if aside and aside["database"] == str(
@@ -194,9 +200,10 @@ def notices() -> list[tuple[str, str]]:
 
 
 def export_database(target: Path, path: Path | None = None) -> int:
-    """Writes every conversation of the database as a 0.x JSON file in `target`/conversations, with its options in `target`/options (ADR 0017,
-    item 6: `lutin export --conversations`). Read-only: the database is opened as such, nothing is imported or migrated, and it can run while Lutin
-    runs (WAL). Returns the count. ValueError when there is no database yet: the conversations are then still the 0.x files."""
+    """Writes every conversation of the database as a 0.x JSON file in `target`/conversations, with its options in
+    `target`/options (ADR 0017, item 6: `lutin export --conversations`). Read-only: the database is opened as such,
+    nothing is imported or migrated, and it can run while Lutin runs (WAL). Returns the count. ValueError when there is
+    no database yet: the conversations are then still the 0.x files."""
     path = Path(path or database_path())
     if not path.is_file():
         raise ValueError(
@@ -269,7 +276,8 @@ def _has_fts(connection: sqlite3.Connection) -> bool:
 
 
 def connection() -> sqlite3.Connection:
-    """The connection to the database of the data folder in use (the tests change it: a new folder opens a new database), with the 0.x files imported."""
+    """The connection to the database of the data folder in use (the tests change it: a new folder opens a new
+    database), with the 0.x files imported."""
     path = database_path()
     with LOCK:
         if _STATE["path"] != path or _STATE["connection"] is None:
@@ -280,7 +288,8 @@ def connection() -> sqlite3.Connection:
 
 
 def _pending() -> bool:
-    """A 0.x file waits in donnees/conversations/ (dropped there by `lutin migrate`, a restore or a person): cheap, one directory listing."""
+    """A 0.x file waits in donnees/conversations/ (dropped there by `lutin migrate`, a restore or a person): cheap, one
+    directory listing."""
     folder = _data_folder() / "conversations"
     return folder.is_dir() and next(folder.glob("*.json"), None) is not None
 
@@ -331,7 +340,7 @@ def _write(con: sqlite3.Connection, c: dict) -> None:
         "INSERT INTO conversations (id, fields, titre, maj, epingle, nb_messages, memoire, origine) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
         " ON CONFLICT(id) DO UPDATE SET fields = excluded.fields, titre = excluded.titre, maj = excluded.maj, epingle = excluded.epingle,"
         " nb_messages = excluded.nb_messages, memoire = excluded.memoire, origine = excluded.origine",
-        (c["id"], json.dumps(fields, ensure_ascii=False)) + _summary_row(c),
+        (c["id"], json.dumps(fields, ensure_ascii=False), *_summary_row(c)),
     )
     con.execute("DELETE FROM messages WHERE conversation = ?", (c["id"],))
     con.executemany(
@@ -398,7 +407,8 @@ def delete(ident: str) -> bool:
 
 
 def listing() -> list[dict]:
-    """The summary of every conversation, pinned ones first, then the most recent: one query, whatever the number of conversations."""
+    """The summary of every conversation, pinned ones first, then the most recent: one query, whatever the number of
+    conversations."""
     con = ready()
     with LOCK:
         rows = con.execute(
@@ -419,7 +429,8 @@ def listing() -> list[dict]:
 
 
 def summary(ident: str) -> dict | None:
-    """The list entry of one conversation (as in `listing`), or None: what the recall index compares to know whether it changed."""
+    """The list entry of one conversation (as in `listing`), or None: what the recall index compares to know whether it
+    changed."""
     con = ready()
     with LOCK:
         r = con.execute(
@@ -445,12 +456,14 @@ def ids() -> list[str]:
 
 
 def every() -> list[dict]:
-    """Every conversation, whole (for the scans that look for files still referenced): read one at a time, never all in memory at once by the caller."""
+    """Every conversation, whole (for the scans that look for files still referenced): read one at a time, never all in
+    memory at once by the caller."""
     return [c for c in (read(ident) for ident in ids()) if c is not None]
 
 
 def search(query: str, limit: int = 30) -> list[dict]:
-    """The conversations whose title or texts hold the words of `query` (accents ignored), best first, each with an extract."""
+    """The conversations whose title or texts hold the words of `query` (accents ignored), best first, each with an
+    extract."""
     words = [word for word in "".join(ch if ch.isalnum() else " " for ch in str(query)).split() if word]
     if not words:
         return []
@@ -509,7 +522,7 @@ def options_ids() -> list[str]:
         return [r[0] for r in con.execute("SELECT conversation FROM options")]
 
 
-# --------------------------------------------------------------------------- the 0.x files: imported once, backed up first, moved, never deleted
+# ----------------------------------------------- the 0.x files: imported once, backed up first, moved, never deleted
 
 
 def _archive_folder() -> Path:
@@ -550,10 +563,11 @@ def _move(f: Path) -> None:
 
 
 def import_files(replace: bool = False) -> dict:
-    """Imports the conversation files found in donnees/conversations/ (and their options in donnees/options/), after a zip backup of them. A file put
-    there is taken as it is: it comes from the first migration, a restore, `lutin migrate` (which leaves out what is already here) or a person putting
-    a conversation back; it is moved away once imported, so nothing is imported twice. A file that cannot be read stays where it is and is reported.
-    `replace` (a restore): the file wins even over a newer stored conversation. Returns {imported, skipped, unreadable, backup}."""
+    """Imports the conversation files found in donnees/conversations/ (and their options in donnees/options/), after a
+    zip backup of them. A file put there is taken as it is: it comes from the first migration, a restore, `lutin
+    migrate` (which leaves out what is already here) or a person putting a conversation back; it is moved away once
+    imported, so nothing is imported twice. A file that cannot be read stays where it is and is reported. `replace` (a
+    restore): the file wins even over a newer stored conversation. Returns {imported, skipped, unreadable, backup}."""
     from . import core as _m
 
     folder, options = _data_folder() / "conversations", _data_folder() / "options"
@@ -630,7 +644,8 @@ def _same_messages(con: sqlite3.Connection, c: dict) -> bool:
 
 
 def export_files(target: Path) -> int:
-    """Writes every conversation of the database in use as a 0.x JSON file in `target`, with its options: export_database on this database,
-    after the 0.x files waiting in donnees/conversations/ are imported (the way back of ADR 0017). Returns the count."""
+    """Writes every conversation of the database in use as a 0.x JSON file in `target`, with its options:
+    export_database on this database, after the 0.x files waiting in donnees/conversations/ are imported (the way back
+    of ADR 0017). Returns the count."""
     ready()
     return export_database(target)
