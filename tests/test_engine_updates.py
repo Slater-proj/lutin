@@ -1,4 +1,4 @@
-"""Mise à jour des moteurs : un contrôle par 24 h au plus, silencieux sans réseau, jamais d'installation toute seule ; l'avis apparaît sur la carte du moteur."""
+"""Engine updates: a check at most every 24 h, silent without network, never an automatic install; the notice appears on the engine's card."""
 
 import os
 import shutil
@@ -11,22 +11,22 @@ from unittest import mock
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-majmoteurs-"))
-for cle, valeur in {
+for key, value in {
     "LUTIN_RACINE": str(_TEMP / "projet"),
     "LUTIN_DONNEES": str(_TEMP / "donnees"),
     "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
     "LUTIN_SANS_DEMARRAGE": "1",
     "LUTIN_SANS_GARDE": "1",
 }.items():
-    os.environ.setdefault(cle, valeur)
+    os.environ.setdefault(key, value)
 (_TEMP / "projet").mkdir(exist_ok=True)
 
-from lutin import core as _m  # noqa: E402,F401  (avant les autres : import circulaire sinon)
+from lutin import core as _m  # noqa: E402,F401  (imported first: otherwise import cycle)
 from lutin import engines, engine_updates  # noqa: E402
 
 
 class Versions(unittest.TestCase):
-    def test_comparaison_des_numeros_de_version(self):
+    def test_version_number_comparison(self):
         self.assertEqual(engine_updates.numbers("b12167 (cuda)"), (12167,))
         self.assertEqual(engine_updates.numbers("v0.12.3"), (0, 12, 3))
         self.assertEqual(engine_updates.numbers("rien"), ())
@@ -65,7 +65,7 @@ class Controle(unittest.TestCase):
         self.addCleanup(p2.stop)
         engine_updates.RUNNING["actif"] = False
 
-    def test_un_avis_puis_pas_de_nouveau_controle_avant_24_h(self):
+    def test_one_notice_then_no_new_check_before_24_h(self):
         e = engine_updates.check(force=True, maintenant=lambda: 1000.0)
         self.assertTrue(e["llamacpp"]["disponible"])
         self.assertEqual((e["llamacpp"]["actuelle"], e["llamacpp"]["derniere"]), ("b12167 (cuda)", "b12200"))
@@ -76,7 +76,7 @@ class Controle(unittest.TestCase):
         engine_updates.check(maintenant=lambda: 1000.0 + 25 * 3600)
         self.assertGreater(len(self.appels), n, "vingt-cinq heures plus tard : nouveau contrôle")
 
-    def test_pas_de_reseau_garde_l_ancien_resultat_sans_bruit(self):
+    def test_no_network_keeps_old_result_silently(self):
         engine_updates.check(force=True, maintenant=lambda: 1000.0)
 
         def panne(mo, http_json):
@@ -86,12 +86,12 @@ class Controle(unittest.TestCase):
             e = engine_updates.check(force=True, maintenant=lambda: 2000.0)
         self.assertTrue(e["llamacpp"]["disponible"], "le dernier résultat connu reste affiché")
 
-    def test_hors_ligne_aucune_requete(self):
+    def test_offline_no_request(self):
         engines.CONTEXT["hors_ligne"] = lambda: True
         self.assertEqual(engine_updates.check(force=True), {})
         self.assertEqual(self.appels, [])
 
-    def test_apres_une_mise_a_jour_l_avis_disparait(self):
+    def test_after_update_the_notice_disappears(self):
         engine_updates.check(force=True, maintenant=lambda: 1000.0)
         self.assertIn("llamacpp", engine_updates.load())
         engine_updates.forget("llamacpp")
@@ -99,7 +99,7 @@ class Controle(unittest.TestCase):
             engine_updates.state(), {}, "le résultat n'est plus vrai : il sera refait au prochain contrôle"
         )
 
-    def test_a_jour_pas_d_avis(self):
+    def test_up_to_date_no_notice(self):
         self.derniere = "b12167"
         e = engine_updates.check(force=True, maintenant=lambda: 1000.0)
         self.assertFalse(e["llamacpp"]["disponible"])

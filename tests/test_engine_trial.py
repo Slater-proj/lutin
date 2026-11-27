@@ -1,4 +1,4 @@
-"""L'essai réel d'un moteur : ses étapes, ses refus (rien n'est téléchargé sans « oui »), son rapport. Ici avec un faux llama-server : l'essai vrai se lance avec `lutin engine-trial`."""
+"""The real trial of an engine: its steps, its refusals (nothing is downloaded without "yes"), its report. Here with a fake llama-server: the real trial runs with `lutin engine-trial`."""
 
 import json
 import socket
@@ -56,7 +56,7 @@ class Essai(unittest.TestCase):
                 options, self.m, ecrire=self.sortie.append, chemin_rapport=self.tmp / "rapport.json", **kw
             )
 
-    def test_un_essai_complet_reussit_et_ecrit_son_rapport(self):
+    def test_full_trial_succeeds_and_writes_report(self):
         self.modele()
         r = self.essai({"modele_local": "un", "ctx": 4096})
         self.assertTrue(r["reussi"], self.sortie)
@@ -72,7 +72,7 @@ class Essai(unittest.TestCase):
         self.assertEqual(json.loads((self.tmp / "rapport.json").read_text(encoding="utf-8"))["moteur"], "llamacpp")
         self.assertFalse(self.m.statut()["actif"], "le serveur est arrêté à la fin")
 
-    def test_rien_n_est_telecharge_sans_accord(self):
+    def test_nothing_downloaded_without_agreement(self):
         appels = []
         with (
             mock.patch.object(self.m, "serveur_pret", lambda: None),
@@ -83,7 +83,7 @@ class Essai(unittest.TestCase):
         self.assertEqual(appels, [], "refusé : rien n'a été téléchargé")
         self.assertIn("refusée", r["etapes"][-1]["detail"])
 
-    def test_sans_modele_l_essai_dit_quoi_faire(self):
+    def test_without_model_trial_says_what_to_do(self):
         r = self.essai({})
         self.assertFalse(r["reussi"])
         derniere = r["etapes"][-1]
@@ -92,7 +92,7 @@ class Essai(unittest.TestCase):
             "--model unsloth/Qwen3-4B-Instruct-2507-GGUF/Qwen3-4B-Instruct-2507-Q4_K_M.gguf", derniere["detail"]
         )
 
-    def test_le_telechargement_d_un_modele_demande_l_accord_avec_sa_taille(self):
+    def test_model_download_asks_agreement_with_its_size(self):
         questions = []
 
         def telecharge(repo, fichier, progression):
@@ -120,12 +120,12 @@ class Essai(unittest.TestCase):
         self.assertEqual(len(questions), 1)
         self.assertIn("2500 Mo", questions[0], "la taille est annoncée avant de télécharger")
 
-    def test_nom_de_modele_invalide(self):
+    def test_invalid_model_name(self):
         with self.assertRaises(ValueError):
             engine_trial.split_model("juste-un-nom")
         self.assertEqual(engine_trial.split_model("a/b/c/d.gguf"), ("a/b", "c/d.gguf"))
 
-    def test_un_serveur_qui_ne_demarre_pas_est_rapporte_avec_le_journal(self):
+    def test_server_that_does_not_start_is_reported_with_log(self):
         self.modele()
 
         def casse(commande, **kw):

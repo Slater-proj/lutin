@@ -1,4 +1,4 @@
-"""Mesures de moteurs : n'importe quel moteur actif se mesure avec son propre modèle, les résultats se gardent, se classent, et rien n'est mesuré sur un moteur arrêté."""
+"""Engine measures: any active engine is measured with its own model, the results are kept and ranked, and nothing is measured on a stopped engine."""
 
 import os
 import tempfile
@@ -8,16 +8,16 @@ from pathlib import Path
 import context  # noqa: F401
 
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-mesures-"))
-for cle, valeur in {
+for key, value in {
     "LUTIN_RACINE": str(_TEMP / "projet"),
     "LUTIN_DONNEES": str(_TEMP / "donnees"),
     "LUTIN_MEMOIRE": str(_TEMP / "memoire"),
     "LUTIN_SANS_DEMARRAGE": "1",
 }.items():
-    os.environ.setdefault(cle, valeur)
+    os.environ.setdefault(key, value)
 (_TEMP / "projet").mkdir(exist_ok=True)
 
-from lutin import core as _m  # noqa: E402,F401  (avant les autres : import circulaire sinon)
+from lutin import core as _m  # noqa: E402,F401  (imported first: otherwise import cycle)
 from lutin import engine_metrics as MM  # noqa: E402
 
 
@@ -29,7 +29,7 @@ class Flux:
         evenements = [{"message": {"content": "mot"}} for _ in range(self.morceaux)]
         evenements.append(
             {"done": True, "eval_count": self.jetons, "eval_duration": int(self.jetons / self.vitesse * 1e9)}
-        )  # la vitesse annoncée par le moteur
+        )  # the speed announced by the engine
         return iter(evenements)
 
     def __exit__(self, *a):
@@ -67,16 +67,16 @@ class FauxMoteur:
     def adresse(self):
         return "http://127.0.0.1:1234/v1"
 
-    def chat_flux(self, corps, delai=300):
+    def chat_flux(self, body, delai=300):
         return Flux(20, 100, self.vitesse)
 
 
-class Mesures(unittest.TestCase):
+class Measures(unittest.TestCase):
     def setUp(self):
         self.dossier = Path(tempfile.mkdtemp(prefix="lutin-mesures-t-"))
         MM.STATE.update(en_cours=False, erreur="")
 
-    def test_un_serveur_openai_choisi_est_nomme_comme_l_utilisateur_le_connait(self):
+    def test_chosen_openai_server_named_as_user_knows_it(self):
         self.assertEqual(
             MM.display_name(FauxMoteur(ident="colibri", nom="Colibri")), "Colibri"
         )  # each an engine of its own since ADR 0020
@@ -89,7 +89,7 @@ class Mesures(unittest.TestCase):
         self.assertIn("127.0.0.1:1234", MM.display_name(FauxMoteur()))
         self.assertEqual(MM.display_name(FauxMoteur(ident="ollama", nom="Ollama")), "Ollama")
 
-    def test_une_mesure_est_gardee_et_classee_la_plus_rapide_d_abord(self):
+    def test_a_measure_is_kept_and_ranked_fastest_first(self):
         lent, vite = (
             FauxMoteur(ident="colibri", nom="Colibri", vitesse=40),
             FauxMoteur(ident="ollama", nom="Ollama", vitesse=200),
@@ -103,7 +103,7 @@ class Mesures(unittest.TestCase):
         self.assertGreater(c[0]["tok_s"], c[1]["tok_s"])
         self.assertEqual(MM.STATE["erreur"], "")
 
-    def test_le_classement_garde_la_derniere_mesure_reussie_de_chaque_couple(self):
+    def test_ranking_keeps_last_successful_measure_of_each_pair(self):
         mo = FauxMoteur(ident="ollama", nom="Ollama")
         MM.record(self.dossier, mo, "petit", {"ok": True, "tok_s": 10.0})
         MM.record(self.dossier, mo, "petit", {"ok": True, "tok_s": 30.0})
@@ -116,43 +116,43 @@ class Mesures(unittest.TestCase):
         )
         self.assertEqual(len(MM.load(self.dossier)), 3)
 
-    def test_l_historique_est_borne(self):
+    def test_history_is_bounded(self):
         mo = FauxMoteur(ident="ollama", nom="Ollama")
         for i in range(MM.MAX + 15):
             MM.record(self.dossier, mo, "petit", {"ok": True, "tok_s": float(i + 1)})
         self.assertEqual(len(MM.load(self.dossier)), MM.MAX)
 
-    def test_pas_de_mesure_sur_un_moteur_arrete_ou_un_modele_absent(self):
+    def test_no_measure_on_stopped_engine_or_missing_model(self):
         with self.assertRaises(ValueError):
             MM.launch(self.dossier, FauxMoteur(actif=False), "petit", synchrone=True)
         with self.assertRaises(ValueError):
             MM.launch(self.dossier, FauxMoteur(), "inconnu", synchrone=True)
         self.assertEqual(MM.load(self.dossier), [], "rien n'est noté quand rien n'a été mesuré")
 
-    def test_une_seule_mesure_a_la_fois(self):
+    def test_one_measure_at_a_time(self):
         MM.STATE["en_cours"] = True
         with self.assertRaises(ValueError):
             MM.launch(self.dossier, FauxMoteur(), "petit", synchrone=True)
 
-    def test_une_panne_de_moteur_est_un_resultat_pas_une_trace(self):
+    def test_engine_failure_is_a_result_not_a_trace(self):
         class Casse(FauxMoteur):
-            def chat_flux(self, corps, delai=300):
+            def chat_flux(self, body, delai=300):
                 raise OSError("connexion refusée")
 
         MM.launch(self.dossier, Casse(), "petit", synchrone=True)
-        derniere = MM.load(self.dossier)[-1]
-        self.assertFalse(derniere["ok"])
-        self.assertIn("connexion refusée", derniere["erreur"])
+        last = MM.load(self.dossier)[-1]
+        self.assertFalse(last["ok"])
+        self.assertIn("connexion refusée", last["erreur"])
         self.assertIn("connexion", MM.STATE["erreur"])
         self.assertEqual(MM.ranking(MM.load(self.dossier)), [])
 
-    def test_les_candidats_sont_les_moteurs_actifs_avec_un_modele(self):
-        moteurs_ = {
+    def test_candidates_are_active_engines_with_a_model(self):
+        engines_ = {
             "a": FauxMoteur(ident="ollama", nom="Ollama", installes=("m1", "m2")),
             "b": FauxMoteur(ident="llamacpp", nom="llama.cpp", actif=False),
             "c": FauxMoteur(serveur="lmstudio", installes=()),
         }
-        c = MM.candidates(moteurs_, {"modele": "m2"})
+        c = MM.candidates(engines_, {"modele": "m2"})
         self.assertEqual(
             [(x["moteur"], x["modele"]) for x in c],
             [("ollama", "m2")],

@@ -1,4 +1,4 @@
-"""Le flux interruptible : Arrêter coupe l'ouverture comme la lecture, les erreurs du moteur arrivent chez l'appelant."""
+"""The interruptible stream: Stop cuts the opening as well as the reading; engine errors reach the caller."""
 
 import threading
 import time
@@ -28,34 +28,34 @@ class Flux:
 
 
 class FluxInterruptible(unittest.TestCase):
-    def test_les_evenements_passent_dans_l_ordre(self):
+    def test_events_pass_in_order(self):
         with engines.InterruptibleStream(lambda: Flux([{"a": 1}, {"a": 2}]), threading.Event()) as flux:
             self.assertEqual(list(flux), [{"a": 1}, {"a": 2}])
 
-    def test_arreter_coupe_un_flux_qui_ne_donne_plus_rien(self):
+    def test_stop_cuts_a_stream_that_gives_nothing_any_more(self):
         stop = threading.Event()
         threading.Timer(0.3, stop.set).start()
-        debut = time.time()
+        start = time.time()
         with engines.InterruptibleStream(lambda: Flux([{"a": 1}], bloque=True), stop) as flux:
-            vus = list(flux)
-        self.assertEqual(vus, [{"a": 1}, {"__stop__": True}])
-        self.assertLess(time.time() - debut, 3)
+            seen = list(flux)
+        self.assertEqual(seen, [{"a": 1}, {"__stop__": True}])
+        self.assertLess(time.time() - start, 3)
 
-    def test_arreter_coupe_aussi_l_ouverture_de_la_connexion(self):
+    def test_stop_also_cuts_the_connection_opening(self):
         stop = threading.Event()
         threading.Timer(0.3, stop.set).start()
 
         def ouvrir():
-            time.sleep(10)  # un modèle qui charge : la réponse n'arrive pas
+            time.sleep(10)  # a model that loads: the answer does not come
             return Flux()
 
-        debut = time.time()
+        start = time.time()
         with engines.InterruptibleStream(ouvrir, stop) as flux:
-            vus = list(flux)
-        self.assertEqual(vus, [{"__stop__": True}])
-        self.assertLess(time.time() - debut, 3)
+            seen = list(flux)
+        self.assertEqual(seen, [{"__stop__": True}])
+        self.assertLess(time.time() - start, 3)
 
-    def test_une_erreur_du_moteur_est_relevee_chez_l_appelant(self):
+    def test_an_engine_error_is_raised_to_the_caller(self):
         with (
             self.assertRaises(OSError),
             engines.InterruptibleStream(lambda: Flux([{"a": 1}], erreur=OSError("coupé")), threading.Event()) as flux,
