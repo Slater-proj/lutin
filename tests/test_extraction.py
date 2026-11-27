@@ -1,4 +1,4 @@
-"""Lire le texte des documents (PDF, Word, LibreOffice, PowerPoint, Excel, HTML) sans dépendance : formats construits à la main, et un vrai PDF fabriqué par Chrome."""
+"""Reading the text of documents (PDF, Word, LibreOffice, PowerPoint, Excel, HTML) without dependency: formats built by hand, and a real PDF made by Chrome."""
 
 import subprocess
 import sys
@@ -22,14 +22,14 @@ def ecrire_zip(chemin, membres):
     return chemin
 
 
-def objet(num, corps, flux=None, compresser=False):
+def objet(num, body, flux=None, compresser=False):
     if flux is None:
-        return f"{num} 0 obj\n{corps}\nendobj\n".encode("latin-1")
-    donnees = zlib.compress(flux) if compresser else flux
+        return f"{num} 0 obj\n{body}\nendobj\n".encode("latin-1")
+    data = zlib.compress(flux) if compresser else flux
     entete = "{} 0 obj\n<< {} /Length {} >>\nstream\n".format(
-        num, corps + (" /Filter /FlateDecode" if compresser else ""), len(donnees)
+        num, body + (" /Filter /FlateDecode" if compresser else ""), len(data)
     )
-    return entete.encode("latin-1") + donnees + b"\nendstream\nendobj\n"
+    return entete.encode("latin-1") + data + b"\nendstream\nendobj\n"
 
 
 def pdf_simple(compresser=False):
@@ -47,7 +47,7 @@ def pdf_simple(compresser=False):
 
 
 def pdf_avec_police_unicode_et_flux_d_objets():
-    """Deux pages ; police à codes sur 2 octets avec table ToUnicode ; pages et catalogue rangés dans un flux d'objets compressé."""
+    """Two pages; font with 2-byte codes and a ToUnicode table; pages and catalogue stored in a compressed object stream."""
     cmap = b"/CIDInit /ProcSet findresource begin 12 dict begin begincmap 1 begincodespacerange <0000> <FFFF> endcodespacerange 3 beginbfchar <0001> <0048> <0002> <00E9> <0003> <0020> endbfchar 1 beginbfrange <0010> <0012> <0061> endbfrange endcmap end end"
     page1 = b"BT /F1 12 Tf 72 700 Td <0001000200030010001100120003> Tj ET"
     page2 = b"BT /F1 12 Tf 72 700 Td [<0001> -300 <0002>] TJ ET"
@@ -58,12 +58,12 @@ def pdf_avec_police_unicode_et_flux_d_objets():
         "<< /Type /Page /Parent 11 0 R /Resources << /Font << /F1 20 0 R >> >> /Contents 15 0 R >>",
     ]
     numeros = [10, 11, 12, 13]
-    corps, entete, position = "", "", 0
+    body, entete, position = "", "", 0
     for n, d in zip(numeros, dicts, strict=False):
         entete += f"{n} {position} "
-        corps += d + "\n"
+        body += d + "\n"
         position += len(d) + 1
-    flux_objets = (entete + "\n" + corps).encode("latin-1")
+    flux_objets = (entete + "\n" + body).encode("latin-1")
     morceaux = [
         b"%PDF-1.5\n",
         objet(9, f"/Type /ObjStm /N 4 /First {len(entete) + 1}", flux_objets, True),
@@ -99,7 +99,7 @@ class FormatsZip(unittest.TestCase):
         p = ecrire_zip(self.d / "a.odt", {"content.xml": xml})
         self.assertEqual(text_extraction.parts(p), [("", "# Titre du guide\n\nUn paragraphe utile. Fin")])
 
-    def test_pptx_une_partie_par_diapositive_dans_l_ordre(self):
+    def test_pptx_one_part_per_slide_in_order(self):
         def diapo(texte):
             return f"<p:sld><a:p><a:r><a:t>{texte}</a:t></a:r></a:p></p:sld>"
 
@@ -138,7 +138,7 @@ class FormatsZip(unittest.TestCase):
         self.assertIn("Le texte élégant.", texte)
         self.assertNotIn("alert", texte)
 
-    def test_refus(self):
+    def test_refusal(self):
         faux = self.d / "faux.docx"
         faux.write_bytes(b"pas un zip")
         with self.assertRaisesRegex(text_extraction.ExtractionError, "illisible"):
@@ -167,7 +167,7 @@ class Pdf(unittest.TestCase):
     def tearDown(self):
         self.t.cleanup()
 
-    def test_pdf_simple_avec_accents(self):
+    def test_simple_pdf_with_accents(self):
         for compresser in (False, True):
             p = self.d / "a.pdf"
             p.write_bytes(pdf_simple(compresser))
@@ -177,12 +177,12 @@ class Pdf(unittest.TestCase):
                 compresser,
             )
 
-    def test_pdf_police_unicode_flux_d_objets_et_pages_dans_l_ordre(self):
+    def test_pdf_unicode_font_object_stream_and_pages_in_order(self):
         p = self.d / "b.pdf"
         p.write_bytes(pdf_avec_police_unicode_et_flux_d_objets())
         self.assertEqual(text_extraction.parts(p), [("Page 1", "Hé abc"), ("Page 2", "H é")])
 
-    def test_pdf_chiffre_ou_abime(self):
+    def test_pdf_encrypted_or_damaged(self):
         p = self.d / "c.pdf"
         p.write_bytes(pdf_simple().replace(b"trailer\n<< /Root 1 0 R >>", b"trailer\n<< /Root 1 0 R /Encrypt 9 0 R >>"))
         with self.assertRaisesRegex(text_extraction.ExtractionError, "chiffré"):
@@ -193,7 +193,7 @@ class Pdf(unittest.TestCase):
         with self.assertRaisesRegex(text_extraction.ExtractionError, "PDF"):
             text_extraction.parts(p)
 
-    def test_un_vrai_pdf_fabrique_par_un_navigateur(self):
+    def test_real_pdf_made_by_a_browser(self):
         sys.path.insert(0, str(RACINE / "tools"))
         import captures
 
@@ -207,7 +207,7 @@ class Pdf(unittest.TestCase):
             "<p style='page-break-before:always'>Deuxième page : procédure de restauration, même après une panne.</p></body></html>",
             encoding="utf-8",
         )
-        sortie = self.d / "guide.pdf"
+        output = self.d / "guide.pdf"
         subprocess.run(
             [
                 chrome,
@@ -216,14 +216,14 @@ class Pdf(unittest.TestCase):
                 "--no-sandbox",
                 "--user-data-dir=" + str(self.d / "profil"),
                 "--no-pdf-header-footer",
-                "--print-to-pdf=" + str(sortie),
+                "--print-to-pdf=" + str(output),
                 page.as_uri(),
             ],
             capture_output=True,
             timeout=120,
         )
-        self.assertTrue(sortie.is_file())
-        pages = text_extraction.parts(sortie)
+        self.assertTrue(output.is_file())
+        pages = text_extraction.parts(output)
         ensemble = " ".join(t for _, t in pages).replace("\n", " ")
         self.assertGreaterEqual(len(pages), 2, pages)
         for attendu in (

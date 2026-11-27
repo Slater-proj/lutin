@@ -1,4 +1,4 @@
-"""Au niveau « réseau », le serveur est joignable AUSSI depuis sa propre machine (127.0.0.1) : sinon ni l'icône de la zone de notification, ni `lutin pin`, ni `lutin chat` ne le trouvent."""
+"""At the « network » level, the server is reachable ALSO from its own machine (127.0.0.1): otherwise neither the notification-area icon, nor `lutin pin`, nor `lutin chat` finds it."""
 
 import http.client
 import os
@@ -39,8 +39,8 @@ class EcouteLocale(unittest.TestCase):
     def tearDown(self):
         A.PORT, A.IP_LAN = self.avant
 
-    def test_une_adresse_du_reseau_ouvre_aussi_127_0_0_1(self):
-        # 127.0.0.2 joue « l'adresse du réseau local » : une adresse de la machine qui n'est pas 127.0.0.1
+    def test_a_network_address_also_opens_127_0_0_1(self):
+        # 127.0.0.2 plays « the local network address »: an address of the machine that is not 127.0.0.1
         local = A.also_listen_locally("127.0.0.2")
         self.assertIsNotNone(local)
         self.addCleanup(lambda: (local.shutdown(), local.server_close()))
@@ -49,11 +49,11 @@ class EcouteLocale(unittest.TestCase):
         self.assertEqual(c.getresponse().status, 200, "joignable en local")
         c.close()
 
-    def test_rien_a_ajouter_quand_c_est_deja_local_ou_partout(self):
+    def test_nothing_to_add_when_already_local_or_everywhere(self):
         for hote in ("127.0.0.1", "localhost", "::1", "0.0.0.0", ""):
             self.assertIsNone(A.also_listen_locally(hote), hote)
 
-    def test_port_deja_pris_le_serveur_principal_continue(self):
+    def test_port_already_taken_main_server_goes_on(self):
         with socket.socket() as occupe:
             occupe.bind(("127.0.0.1", A.PORT))
             occupe.listen(1)
@@ -63,7 +63,7 @@ class EcouteLocale(unittest.TestCase):
 
 
 class CetteMachine(unittest.TestCase):
-    """Un navigateur de cette machine qui ouvre http://192.168.x.y:8777 arrive avec l'adresse réseau de la machine comme origine : c'est bien cette machine."""
+    """A browser on this machine that opens http://192.168.x.y:8777 arrives with the machine's network address as origin: it is this machine."""
 
     def handler(self, ip_client, host="127.0.0.1:8777", **entetes):
         h = A.Handler.__new__(A.Handler)
@@ -78,25 +78,25 @@ class CetteMachine(unittest.TestCase):
     def tearDown(self):
         A.IP_LAN = self.avant
 
-    def test_la_boucle_locale_et_l_adresse_reseau_de_la_machine_sont_locales(self):
+    def test_loopback_and_machine_network_address_are_local(self):
         self.assertTrue(self.handler("127.0.0.1")._local())
         self.assertTrue(self.handler("192.168.1.131")._local())
 
-    def test_une_autre_machine_ne_l_est_pas(self):
+    def test_another_machine_is_not(self):
         self.assertFalse(self.handler("192.168.1.50")._local())
 
-    def test_sans_adresse_reseau_connue_seule_la_boucle_locale_compte(self):
+    def test_without_known_network_address_only_loopback_counts(self):
         A.IP_LAN = ""
         self.assertFalse(self.handler("192.168.1.131")._local())
 
-    def test_sur_cette_machine_avec_l_adresse_reseau_comme_nom_d_hote(self):
+    def test_on_this_machine_with_network_address_as_host_name(self):
         self.assertTrue(self.handler("192.168.1.131", host="192.168.1.131:8777")._sur_cette_machine())
         self.assertFalse(
             self.handler("192.168.1.50", host="192.168.1.131:8777")._sur_cette_machine(),
             "un autre appareil du réseau n'est jamais « cette machine »",
         )
 
-    def test_derriere_un_relais_ce_n_est_plus_cette_machine(self):
+    def test_behind_a_relay_is_no_longer_this_machine(self):
         self.assertFalse(
             self.handler(
                 "192.168.1.131", host="192.168.1.131:8777", **{"X-Forwarded-For": "8.8.8.8"}

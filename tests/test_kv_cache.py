@@ -113,7 +113,7 @@ class TheGuardCountsIt(unittest.TestCase):
         (models / "Big-32B").mkdir()
         (models / "Big-32B" / "config.json").write_text(json.dumps(DENSE_32B), encoding="utf-8")
         exl = engines.ENGINES["exllamav3"]
-        with mock.patch.object(exllamav3, "folder_models", lambda dossiers=None: models):
+        with mock.patch.object(exllamav3, "folder_models", lambda folders=None: models):
             self.assertEqual(
                 round(exl.cache_reserve("Big-32B", 36864) / 1024**3, 1),
                 4.7,

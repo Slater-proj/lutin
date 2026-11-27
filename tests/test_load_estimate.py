@@ -1,4 +1,4 @@
-"""Estimation avant chargement : où le modèle ira, quand ça sature, préréglage des modèles à experts, mode prudent, écart avec les mesures du banc."""
+"""Estimate before loading: where the model will go, when it saturates, preset of expert models, cautious mode, gap with the bench measures."""
 
 import unittest
 
@@ -27,42 +27,42 @@ EXPERTS = {"id": "e:30b", "go": 18.0, "kv_mo_1k": 48, "ctx_max": 32768, "params_
 
 
 class Niveaux(unittest.TestCase):
-    def test_tient_sur_la_carte(self):
+    def test_fits_on_card(self):
         e = memory_estimate.estimate(DENSE, 8192, Profil(budget=20, ram=32))
         self.assertEqual(e["niveau"], "tient")
         self.assertEqual(e["sur_ram_go"], 0.0)
 
-    def test_deborde_en_memoire_vive(self):
+    def test_overflows_into_ram(self):
         e = memory_estimate.estimate(DENSE, 8192, Profil(budget=4, ram=32))
         self.assertEqual(e["niveau"], "partiel")
         self.assertGreater(e["sur_ram_go"], 0.5)
 
-    def test_trop_gros_est_dit_avant_le_chargement(self):
+    def test_too_big_is_said_before_loading(self):
         e = memory_estimate.estimate(EXPERTS, 8192, Profil(budget=6, ram=10, ram_libre=5))
         self.assertEqual(e["niveau"], "trop_gros")
         self.assertIn("Ne tient pas", e["texte"])
 
-    def test_sature_quand_il_ne_reste_presque_rien(self):
+    def test_saturates_when_almost_nothing_left(self):
         e = memory_estimate.estimate(DENSE, 8192, Profil(budget=0.1, ram=12, ram_libre=7.5))
         self.assertEqual(e["niveau"], "sature")
 
-    def test_sans_carte_tout_est_en_memoire_vive(self):
+    def test_without_card_everything_is_in_ram(self):
         e = memory_estimate.estimate(DENSE, 8192, Profil(budget=12, ram=32, gpu=False))
         self.assertEqual(e["sur_carte_go"], 0.0)
         self.assertGreater(e["sur_ram_go"], 5.0)
 
-    def test_machine_inconnue(self):
+    def test_unknown_machine(self):
         self.assertEqual(memory_estimate.estimate(DENSE, 8192, None)["niveau"], "inconnu")
 
-    def test_un_cache_plus_leger_pese_moins(self):
+    def test_lighter_cache_weighs_less(self):
         a = memory_estimate.estimate(DENSE, 16384, Profil(budget=20, ram=32), cache="f16")
         b = memory_estimate.estimate(DENSE, 16384, Profil(budget=20, ram=32), cache="q4_0")
         self.assertGreater(a["kv_go"], b["kv_go"] * 3)
 
 
 class Experts(unittest.TestCase):
-    def test_carte_de_24_go_et_32_go_de_ram(self):
-        """Le cas de la feuille de route : 24 Go de carte + 32 Go de RAM, modèle à experts de 30 milliards (18 Go) avec une grande conversation."""
+    def test_24_gb_card_and_32_gb_ram(self):
+        """The roadmap case: 24 GB card + 32 GB RAM, 30-billion expert model (18 GB) with a long conversation."""
         profil = Profil(budget=24 * 0.85, ram=32, ram_libre=24)
         gros = dict(EXPERTS, go=40.0)
         p = memory_estimate.experts_preset(gros, profil)
@@ -71,39 +71,39 @@ class Experts(unittest.TestCase):
         self.assertTrue(1 <= p["n_cpu_moe"] <= p["couches"])
         self.assertIn("--n-cpu-moe", p["texte"])
 
-    def test_inutile_si_ca_tient(self):
+    def test_useless_if_it_fits(self):
         self.assertIsNone(memory_estimate.experts_preset(EXPERTS, Profil(budget=40, ram=64)))
 
-    def test_inutile_pour_un_modele_dense_ou_sans_carte(self):
+    def test_useless_for_dense_model_or_without_card(self):
         self.assertIsNone(memory_estimate.experts_preset(DENSE, Profil(budget=2, ram=32)))
         self.assertIsNone(memory_estimate.experts_preset(EXPERTS, Profil(budget=2, ram=32, gpu=False)))
 
-    def test_impossible_meme_avec_tous_les_experts_dehors(self):
+    def test_impossible_even_with_all_experts_out(self):
         self.assertIsNone(
             memory_estimate.experts_preset(dict(EXPERTS, go=200.0), Profil(budget=8, ram=32, ram_libre=10))
         )
 
-    def test_les_conseils_citent_le_preset(self):
+    def test_advice_quotes_the_preset(self):
         profil = Profil(budget=24 * 0.85, ram=32, ram_libre=24)
         e = memory_estimate.estimate(dict(EXPERTS, go=40.0), 8192, profil, experts_cpu=0.0)
         self.assertTrue(any("--n-cpu-moe" in c for c in e["conseils"]), e)
 
 
 class Prudent(unittest.TestCase):
-    def test_machine_modeste(self):
+    def test_modest_machine(self):
         r = memory_estimate.cautious_mode(Profil(budget=4, ram=8, gpu=False))
         self.assertTrue(r["actif"])
         self.assertEqual(r["reglages"]["num_ctx"], memory_estimate.CAUTIOUS_CTX)
 
-    def test_grosse_machine(self):
+    def test_big_machine(self):
         self.assertFalse(memory_estimate.cautious_mode(Profil(budget=24, ram=64))["actif"])
 
-    def test_inconnue(self):
+    def test_unknown(self):
         self.assertFalse(memory_estimate.cautious_mode(None)["actif"])
 
 
 class Ecart(unittest.TestCase):
-    def test_ecart_en_pourcentage_de_la_mesure(self):
+    def test_gap_in_percent_of_measure(self):
         self.assertEqual(memory_estimate.gap(11.0, 10.0), 10.0)
         self.assertEqual(memory_estimate.gap(9.0, 10.0), -10.0)
         self.assertIsNone(memory_estimate.gap(None, 10.0))
@@ -111,7 +111,7 @@ class Ecart(unittest.TestCase):
 
 
 class AvecLeBanc(unittest.TestCase):
-    def test_l_estimation_est_comparee_a_la_mesure(self):
+    def test_estimate_compared_to_measure(self):
         import os
         import tempfile
         from pathlib import Path
@@ -162,7 +162,7 @@ class AvecLeBanc(unittest.TestCase):
 
 
 class Avertissement(unittest.TestCase):
-    def test_trop_gros_est_dit_avant_le_chargement_une_fois(self):
+    def test_too_big_is_said_before_loading_once(self):
         import os
         import tempfile
         from pathlib import Path

@@ -1,4 +1,4 @@
-"""Le logo de Lutin est partout, au bon format et à la bonne taille : sans fond là où un fond ferait tache, avec les tailles que Windows demande, identique dans les deux copies."""
+"""Lutin's logo is everywhere, in the right format and size: without background where a background would show, with the sizes Windows asks for, identical in both copies."""
 
 import re
 import struct
@@ -15,7 +15,7 @@ COMPOSANTS = RACINE / "frontend" / "src" / "components"
 
 
 def entrees_ico(chemin):
-    """[(largeur, hauteur, données)] d'un fichier .ico (0 = 256)."""
+    """[(width, height, data)] of an .ico file (0 = 256)."""
     brut = chemin.read_bytes()
     reserve, genre, nombre = struct.unpack("<HHH", brut[:6])
     assert (reserve, genre) == (0, 1), "ce n'est pas un .ico"
@@ -27,7 +27,7 @@ def entrees_ico(chemin):
 
 
 def entete_png(donnees):
-    """(largeur, hauteur, type de couleur) d'un PNG ; 6 = avec transparence."""
+    """(width, height, colour type) of a PNG; 6 = with transparency."""
     assert donnees[:8] == b"\x89PNG\r\n\x1a\n", "pas un PNG"
     largeur, hauteur, _, type_couleur = struct.unpack(">IIBB", donnees[16:26])
     return largeur, hauteur, type_couleur
@@ -41,26 +41,26 @@ def taille_bmp(chemin):
 
 
 class LogoVectoriel(unittest.TestCase):
-    def test_sans_fond_ni_halo(self):
+    def test_no_background_or_halo(self):
         svg = (WEB / "logo.svg").read_text(encoding="utf-8")
         self.assertNotIn(
             "<rect", svg, "un fond (carré) dans l'onglet du navigateur fait tache : seulement le personnage"
         )
         self.assertNotIn("lueur", svg, "pas de halo derrière l'étincelle")
 
-    def test_cadre_serre_autour_du_personnage(self):
+    def test_tight_frame_around_character(self):
         svg = (WEB / "logo.svg").read_text(encoding="utf-8")
         x, _y, largeur, hauteur = (float(n) for n in re.search(r'viewBox="([^"]+)"', svg).group(1).split())
         self.assertLessEqual(largeur, 105, "le cadre est serré : le logo occupe toute la place de l'onglet")
         self.assertLessEqual(abs(largeur - hauteur), 5, "à peu près carré")
         self.assertGreater(x, 10)
 
-    def test_les_deux_copies_sont_identiques(self):
+    def test_both_copies_are_identical(self):
         self.assertEqual(
             (WEB / "logo.svg").read_text(encoding="utf-8"), (RACINE / "assets" / "logo.svg").read_text(encoding="utf-8")
         )
 
-    def test_la_page_l_utilise_dans_l_onglet_et_l_en_tete(self):
+    def test_page_uses_it_in_tab_and_header(self):
         self.assertIn('rel="icon" type="image/svg+xml" href="/icone.svg"', PAGE)
         self.assertIn(
             '<img src="/logo.svg"',
@@ -70,7 +70,7 @@ class LogoVectoriel(unittest.TestCase):
 
 
 class IconesWindows(unittest.TestCase):
-    def test_les_deux_ico_ont_les_quatre_tailles_avec_transparence(self):
+    def test_both_ico_have_four_sizes_with_transparency(self):
         for chemin in (WEB / "lutin.ico", WINDOWS / "lutin.ico"):
             entrees = entrees_ico(chemin)
             self.assertEqual(
@@ -81,21 +81,21 @@ class IconesWindows(unittest.TestCase):
                     entete_png(donnees), (largeur, hauteur, 6), "PNG avec canal alpha : le personnage seul, sans carré"
                 )
 
-    def test_les_deux_ico_sont_les_memes(self):
+    def test_both_ico_are_the_same(self):
         self.assertEqual((WEB / "lutin.ico").read_bytes(), (WINDOWS / "lutin.ico").read_bytes())
 
-    def test_images_de_l_assistant_d_installation(self):
+    def test_setup_assistant_images(self):
         self.assertEqual(taille_bmp(WINDOWS / "assistant-grand.bmp"), (164, 314))
         self.assertEqual(taille_bmp(WINDOWS / "assistant-petit.bmp"), (55, 58))
 
 
 class IconesDApplication(unittest.TestCase):
-    def test_tailles(self):
+    def test_sizes(self):
         for n in (180, 192, 512):
             donnees = (WEB / "icones" / f"icone-{n}.png").read_bytes()
             self.assertEqual(entete_png(donnees)[:2], (n, n))
 
-    def test_le_manifeste_ne_demande_pas_de_recadrage(self):
+    def test_manifest_asks_no_crop(self):
         serveur = (RACINE / "src" / "lutin" / "server.py").read_text(encoding="utf-8")
         self.assertNotIn(
             "maskable", serveur, "une icône « maskable » serait rognée : le personnage remplit déjà le carré"
@@ -103,7 +103,7 @@ class IconesDApplication(unittest.TestCase):
 
 
 class Trombone(unittest.TestCase):
-    def test_le_trombone_est_un_dessin_qui_remplit_son_bouton(self):
+    def test_paperclip_is_a_drawing_filling_its_button(self):
         barre = (COMPOSANTS / "AttachmentBar.svelte").read_text(encoding="utf-8")
         bouton = re.search(r'<button type="button" class="attach"[^>]*>(.*?)</button>', barre, re.S).group(1)
         self.assertIn('<Icon name="attach"', bouton, "un dessin, pas le petit emoji")

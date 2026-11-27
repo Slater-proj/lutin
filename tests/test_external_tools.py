@@ -1,4 +1,4 @@
-"""uv et Node.js installés (et retirés) par Lutin en un clic : somme vérifiée, archive sûre, ancien programme gardé si la nouvelle installation échoue, venv de repli par uv. Aucun réseau : archives fabriquées."""
+"""uv and Node.js installed (and removed) by Lutin in one click: checked sum, safe archive, old program kept if the new install fails, venv fallback by uv. No network: made-up archives."""
 
 import hashlib
 import io
@@ -40,8 +40,8 @@ def tar_node(lien_sortant=False):
     return b.getvalue()
 
 
-class Faux:
-    """Un « réseau » : les sommes publiées et le fichier à télécharger."""
+class Fake:
+    """A « network »: the published sums and the file to download."""
 
     def __init__(self, archive, somme=None, sommes_ok=True):
         self.archive = archive
@@ -69,14 +69,14 @@ class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="lutin-outils-"))
         self.dossiers = {"donnees": self.tmp}
-        self.sans_systeme = lambda nom: None  # rien d'installé sur « la machine »
+        self.sans_systeme = lambda nom: None  # nothing installed on « the machine »
 
-    def installer(self, nom, faux, systeme="windows", arch="amd64"):
-        return O.install(nom, self.dossiers, lambda t: None, faux.http, faux.telecharger, systeme, arch)
+    def installer(self, nom, fake, systeme="windows", arch="amd64"):
+        return O.install(nom, self.dossiers, lambda t: None, fake.http, fake.telecharger, systeme, arch)
 
 
 class Installation(Base):
-    def test_les_noms_d_archive_selon_le_systeme(self):
+    def test_archive_names_by_system(self):
         self.assertEqual(O.uv_archive("windows", "AMD64"), "uv-x86_64-pc-windows-msvc.zip")
         self.assertEqual(O.uv_archive("linux", "aarch64"), "uv-aarch64-unknown-linux-gnu.tar.gz")
         self.assertEqual(O.uv_archive("darwin", "arm64"), "uv-aarch64-apple-darwin.tar.gz")
@@ -85,40 +85,40 @@ class Installation(Base):
         with self.assertRaises(ValueError):
             O.uv_archive("freebsd", "x86_64")
 
-    def test_uv_s_installe_et_se_trouve(self):
-        exe = self.installer("uv", Faux(zip_uv()))
+    def test_uv_installs_and_is_found(self):
+        exe = self.installer("uv", Fake(zip_uv()))
         self.assertTrue(Path(exe).is_file())
         self.assertEqual(O.path_of("uv", self.dossiers, self.sans_systeme), exe)
         self.assertTrue(O.by_lutin("uv", self.dossiers))
 
-    def test_la_somme_fausse_n_installe_rien(self):
+    def test_wrong_sum_installs_nothing(self):
         with self.assertRaises(ValueError) as e:
-            self.installer("uv", Faux(zip_uv(), somme="0" * 64))
+            self.installer("uv", Fake(zip_uv(), somme="0" * 64))
         self.assertIn("corrompu", str(e.exception))
         self.assertFalse(O.by_lutin("uv", self.dossiers))
         self.assertFalse((O.folder(dossiers=self.dossiers) / "uv.partiel").exists(), "pas de reste")
 
-    def test_sans_somme_publiee_rien_n_est_installe(self):
+    def test_without_published_sum_nothing_is_installed(self):
         with self.assertRaises(ValueError) as e:
-            self.installer("uv", Faux(zip_uv(), sommes_ok=False))
+            self.installer("uv", Fake(zip_uv(), sommes_ok=False))
         self.assertIn("somme", str(e.exception))
         self.assertFalse(O.by_lutin("uv", self.dossiers))
 
     @unittest.skipIf(os.name == "nt", "les liens symboliques d'une archive Linux : testés sous Linux")
-    def test_node_garde_ses_liens_internes_et_npx_se_trouve(self):
-        exe = self.installer("node", Faux(tar_node()), "linux", "x86_64")
+    def test_node_keeps_internal_links_and_npx_is_found(self):
+        exe = self.installer("node", Fake(tar_node()), "linux", "x86_64")
         self.assertTrue(exe.endswith("node"))
         npx = O.path_of("npx", self.dossiers, self.sans_systeme)
         self.assertTrue(npx.endswith("npx"), npx)
         self.assertEqual(O.folders_for_path("node", self.dossiers), [str(Path(exe).parent)])
 
-    def test_un_lien_qui_sort_du_dossier_est_refuse(self):
+    def test_link_leaving_folder_is_refused(self):
         archive = self.tmp / "piege.tar.xz"
         archive.write_bytes(tar_node(lien_sortant=True))
         with self.assertRaises(ValueError):
             O.extract_to(archive, self.tmp / "sortie")
 
-    def test_un_fichier_zip_qui_sort_du_dossier_est_refuse(self):
+    def test_zip_file_leaving_folder_is_refused(self):
         b = io.BytesIO()
         with zipfile.ZipFile(b, "w") as z:
             z.writestr("../dehors.txt", b"x")
@@ -128,35 +128,35 @@ class Installation(Base):
             O.extract_to(archive, self.tmp / "sortie2")
         self.assertFalse((self.tmp / "dehors.txt").exists())
 
-    def test_archive_sans_le_programme_refusee(self):
+    def test_archive_without_program_refused(self):
         b = io.BytesIO()
         with zipfile.ZipFile(b, "w") as z:
             z.writestr("lisez-moi.txt", b"rien")
         with self.assertRaises(ValueError) as e:
-            self.installer("uv", Faux(b.getvalue()))
+            self.installer("uv", Fake(b.getvalue()))
         self.assertIn("introuvable", str(e.exception))
 
-    def test_une_nouvelle_installation_qui_echoue_garde_l_ancienne(self):
-        exe = self.installer("uv", Faux(zip_uv()))
+    def test_failed_new_install_keeps_old_one(self):
+        exe = self.installer("uv", Fake(zip_uv()))
         with self.assertRaises(ValueError):
-            self.installer("uv", Faux(zip_uv(), somme="1" * 64))
+            self.installer("uv", Fake(zip_uv(), somme="1" * 64))
         self.assertTrue(Path(exe).is_file(), "l'ancienne version est intacte")
 
 
 class Retrait(Base):
-    def test_on_retire_ce_que_lutin_a_installe_et_rien_d_autre(self):
-        self.installer("uv", Faux(zip_uv()))
+    def test_remove_only_what_lutin_installed(self):
+        self.installer("uv", Fake(zip_uv()))
         O.uninstall("uv", self.dossiers)
         self.assertFalse(O.by_lutin("uv", self.dossiers))
-        with self.assertRaises(ValueError) as e:  # un programme de la machine ne se retire pas d'ici
+        with self.assertRaises(ValueError) as e:  # a program of the machine is not removed from here
             O.uninstall("uv", self.dossiers)
         self.assertIn("pas installé", str(e.exception))
         with self.assertRaises(ValueError):
             O.uninstall("inconnu", self.dossiers)
 
-    def test_l_etat_distingue_installe_par_lutin_et_installe_sur_la_machine(self):
-        vide = {e["nom"]: e for e in O.state(self.dossiers, lancer=mock.Mock(), chercher=self.sans_systeme)}
-        self.assertFalse(vide["uv"]["installe"])
+    def test_state_tells_lutin_installed_from_machine_installed(self):
+        empty = {e["nom"]: e for e in O.state(self.dossiers, lancer=mock.Mock(), chercher=self.sans_systeme)}
+        self.assertFalse(empty["uv"]["installe"])
         machine = {
             e["nom"]: e
             for e in O.state(
@@ -171,11 +171,11 @@ class Retrait(Base):
 
 
 class EnvironnementPython(Base):
-    def test_le_module_venv_suffit_quand_il_existe(self):
-        appels = []
+    def test_venv_module_is_enough_when_present(self):
+        calls = []
 
         def executer(cmd, **kw):
-            appels.append(cmd)
+            calls.append(cmd)
             return mock.Mock(returncode=0, stdout="", stderr="")
 
         O.create_venv(
@@ -185,14 +185,14 @@ class EnvironnementPython(Base):
             executer,
             installer_uv=lambda *a: self.fail("pas besoin de uv"),
         )
-        self.assertEqual(appels, [[sys.executable, "-m", "venv", str(self.tmp / "venv")]])
+        self.assertEqual(calls, [[sys.executable, "-m", "venv", str(self.tmp / "venv")]])
 
-    def test_sans_le_module_venv_uv_est_installe_puis_cree_l_environnement(self):
-        """Le Python fourni avec l'installateur Windows n'a pas « venv » : c'était l'erreur « No module named venv »."""
-        appels, installe = [], []
+    def test_without_venv_module_uv_installed_then_env_created(self):
+        """The Python shipped with the Windows installer has no « venv »: it was the error « No module named venv »."""
+        calls, installe = [], []
 
         def executer(cmd, **kw):
-            appels.append(cmd)
+            calls.append(cmd)
             if "venv" in cmd[:3] and cmd[0] == sys.executable:
                 return mock.Mock(returncode=1, stdout="", stderr="No module named venv")
             return mock.Mock(returncode=0, stdout="", stderr="")
@@ -204,9 +204,9 @@ class EnvironnementPython(Base):
         with mock.patch.object(O, "path_of", return_value=""):
             O.create_venv(self.tmp / "venv", self.dossiers, lambda t: None, executer, faux_installer)
         self.assertEqual(installe, ["uv"])
-        self.assertEqual(appels[-1], ["/outils/uv", "venv", "--seed", "--python", "3.12", str(self.tmp / "venv")])
+        self.assertEqual(calls[-1], ["/outils/uv", "venv", "--seed", "--python", "3.12", str(self.tmp / "venv")])
 
-    def test_un_uv_deja_la_n_est_pas_reinstalle(self):
+    def test_existing_uv_not_reinstalled(self):
         def executer(cmd, **kw):
             return mock.Mock(returncode=1 if cmd[0] == sys.executable else 0, stdout="", stderr="")
 
@@ -215,7 +215,7 @@ class EnvironnementPython(Base):
                 self.tmp / "venv", self.dossiers, lambda t: None, executer, lambda *a: self.fail("uv est déjà là")
             )
 
-    def test_l_echec_final_dit_pourquoi(self):
+    def test_final_failure_says_why(self):
         def executer(cmd, **kw):
             return mock.Mock(returncode=1, stdout="", stderr="pas de réseau")
 

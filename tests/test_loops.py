@@ -1,4 +1,4 @@
-"""Sortir le modèle d'une boucle : mêmes appels d'outils refaits, même réponse répétée."""
+"""Get the model out of a loop: the same tool calls redone, the same answer repeated."""
 
 import os
 import tempfile
@@ -27,7 +27,7 @@ PLAN = "Voici le plan : d'abord lire le fichier de configuration, ensuite corrig
 class Boucles(unittest.TestCase):
     @staticmethod
     def appeler(g, nom, args, resultat):
-        """Ce que fait agent.py pour un appel : compter, refuser au-delà du seuil, sinon noter le résultat obtenu."""
+        """What agent.py does for a call: count it, refuse beyond the threshold, otherwise note the result obtained."""
         n = g.compter(nom, args)
         if n >= loop_detection.CALL_THRESHOLD:
             g.refuser(nom, args)
@@ -54,7 +54,7 @@ class Boucles(unittest.TestCase):
         self.assertIn("exactement cet appel", loop_detection.Guard.message(3))
 
     def test_relire_un_fichier_qui_change_n_est_pas_une_boucle(self):
-        """Relire après avoir modifié, relancer les tests après une correction : même appel, résultat différent. Le détecteur de boucle ne coupe pas un travail qui avance."""
+        """Reread after a change, rerun the tests after a fix: same call, different result. The loop detector does not cut work that moves forward."""
         g = loop_detection.Guard()
         for i in range(12):
             self.assertLess(
