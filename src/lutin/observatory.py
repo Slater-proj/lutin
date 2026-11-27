@@ -20,7 +20,7 @@ LOCK = threading.Lock()
 
 def _path():
     """The events file, in the data folder."""
-    # Late import: `core` imports this module, so importing it at the top would make a cycle.
+    # Late import: `core` imports the agent modules, which import this one, so at the top this would be a cycle.
     from . import core as _m
 
     return _m.DATA / "observatoire.jsonl"
