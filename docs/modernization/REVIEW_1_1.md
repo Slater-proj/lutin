@@ -80,6 +80,12 @@ Stored keys and wire keys (`nom`, `etat`, `reglages`, …) are format, not style
   storage.
 - **Test hygiene**: two clean-ups restored a name that does not exist, so a stub was never undone (`test_ollama_partage` `aide_serveur`,
   `test_comfyui` `DELAI_DEMARRAGE`); `ResourceWarning` (unclosed socket) printed by several tests that pass.
+- **Test order**: `test_engine` relies on the alphabetical order of its tests (two tests use the state left by an earlier one: the
+  `test_remove_a_model` / `test_reminders_are_automatic` names were chosen to keep the order). `test_machines` keeps a dead branch
+  (`... == "Poste" if False else ...`). Both should be made independent in 1.2.
+- **Scripts in `tools/`**: `measure_recall` prints accents as mojibake on a Windows console (no `stdout.reconfigure`);
+  `measure_tool_prompt` creates a temporary `LUTIN_HOME` when merely imported; `check_package.problems` carries an inline exclusion tuple that
+  differs from its `FORBIDDEN` list; `tools/api_inventory.py` has no `check` mode (the argument is ignored).
 
 ### Used only by tests (kept)
 
