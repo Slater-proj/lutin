@@ -5,3 +5,5 @@
 # Faux jeton GitHub de test (mis en morceaux depuis), présent dans l'historique : ce n'est pas un identifiant.
 e834554b3dcdba54b54eb58fa695fff22cd3f53d:tests/test_navigateur_skills.py:generic-api-key:13
 e834554b3dcdba54b54eb58fa695fff22cd3f53d:tests/test_navigateur_skills.py:github-pat:13
+# Example value of X's documentation (OAuth 1.0a signature test), cut in two since: not a credential.
+b0f93da655fac63f945be6e9e60c4358d2534240:tests/test_x.py:generic-api-key:129

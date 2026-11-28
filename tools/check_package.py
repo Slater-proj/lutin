@@ -111,7 +111,8 @@ def problemes(dossier):
         problems.extend(
             f"roue : « {n} » ne devrait pas y être"
             for n in names
-            if any(j in n for j in JAMAIS) and not n.startswith("lutin/web/app/assets/")
+            if any(j in n for j in JAMAIS)
+            and not n.startswith(("lutin/web/app/assets/", "lutin/tools/"))  # lutin/tools/ is the tools package
         )
         meta = next((n for n in names if n.endswith(".dist-info/METADATA")), None)
         if meta and "Requires-Dist" in z.read(meta).decode("utf-8", "replace"):
@@ -122,7 +123,7 @@ def problemes(dossier):
         with tarfile.open(s) as t:
             for name in t.getnames():
                 rest = name.split("/", 1)[-1]
-                if not rest.startswith("src/lutin/web/app/assets/") and any(
+                if not rest.startswith(("src/lutin/web/app/assets/", "src/lutin/tools/")) and any(
                     rest.startswith(j) or ("/" + j) in "/" + rest
                     for j in (
                         "tests/",
