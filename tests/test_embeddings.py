@@ -81,6 +81,7 @@ class Semantic(unittest.TestCase):
     def tearDownClass(cls):
         _m.OLLAMA, _m.settings = cls.real_ollama, cls.real_settings
         cls.server.shutdown()
+        cls.server.server_close()
 
     def setUp(self):
         MODE["v"] = "ok"

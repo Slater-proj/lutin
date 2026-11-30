@@ -316,6 +316,7 @@ class Api(Base):
     def tearDownClass(cls):
         A.SECURITY = cls.before
         cls.server.shutdown()
+        cls.server.server_close()
 
     def call(self, method, path, body=None, headers=None):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=30)

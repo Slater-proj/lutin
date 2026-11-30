@@ -241,6 +241,7 @@ class TwoServers(tm.Base):
         sent = []
         self.server.shutdown()
         self.server.server_close()
+        self.server.server_close()
         machines.PROBES.clear()
         machines.wake(m["id"], envoyer=lambda mac, hote: sent.append((mac, hote)))
         self.assertEqual(sent, [("00:1A:2B:3C:4D:5E", "127.0.0.1")])
@@ -266,6 +267,7 @@ class TwoServers(tm.Base):
     def test_after_ten_minutes_the_wake_is_no_longer_announced(self):
         m = self.pair()
         self.server.shutdown()
+        self.server.server_close()
         self.server.server_close()
         machines.WAKING[m["id"]] = time.monotonic() - power.WAKE_WAIT_S - 5
         machines.PROBES.clear()

@@ -126,6 +126,7 @@ class EndToEnd(unittest.TestCase):
         except subprocess.TimeoutExpired:
             cls.server.kill()
         cls.ollama.shutdown()
+        cls.ollama.server_close()
         cls.t.cleanup()
 
     def command(self, *argv):

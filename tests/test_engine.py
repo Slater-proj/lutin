@@ -374,7 +374,8 @@ def appel(methode, chemin, corps=None, jeton=True, attendu=200):
             assert r.status == attendu, (chemin, r.status)
             return json.loads(r.read().decode("utf-8") or "{}")
     except urllib.error.HTTPError as e:
-        brut = e.read()
+        with e:  # closes the response: an unread-then-dropped HTTPError leaves its socket to the garbage collector
+            brut = e.read()
         assert e.code == attendu, (chemin, e.code, brut[:300])
         return json.loads(brut.decode("utf-8") or "{}").get("error") or {}
 

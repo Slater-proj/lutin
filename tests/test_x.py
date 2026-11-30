@@ -184,6 +184,7 @@ class AddonTests(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.server.shutdown()
+        cls.server.server_close()
 
     def setUp(self):
         SERVICE.update(mentions=[], publies=[], refus=False, signatures_ok=[], plan_gratuit=False)

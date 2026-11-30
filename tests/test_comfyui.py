@@ -253,6 +253,7 @@ class ComfyUI(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.serveur.shutdown()
+        cls.serveur.server_close()
 
     def setUp(self):
         SERVICE.update(

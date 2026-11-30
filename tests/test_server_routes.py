@@ -68,6 +68,7 @@ class Base(unittest.TestCase):
     def finish(self):
         self.server.shutdown()
         self.server.server_close()
+        self.server.server_close()
         A.SECURITY, A.DEVICES = self.before
         machines.state.FOLDER = None
         power.cancel_shutdown()

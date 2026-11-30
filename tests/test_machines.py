@@ -106,6 +106,7 @@ class Base(unittest.TestCase):
     def finish(self):
         try:
             self.server.shutdown()
+            self.server.server_close()
         except Exception:  # noqa: BLE001
             pass
         self.engine_patch.stop()
@@ -342,6 +343,7 @@ class States(Base):
         m = self.pair()
         self.server.shutdown()
         self.server.server_close()
+        self.server.server_close()
         self.assertEqual(machines.probe(machines.find(m["id"]), "m1", force=True)["etat"], "injoignable")
 
     def test_another_machine_at_the_same_address_is_unreachable(self):
@@ -384,6 +386,7 @@ class Routing(Base):
         local = FakeLocal()
         routed = machines.route(local, {"machine": m["id"]})
         self.server.shutdown()
+        self.server.server_close()
         self.server.server_close()
         machines.PROBES.clear()
         with routed.chat_flux(dict(self.BODY), 20) as stream:

@@ -115,6 +115,7 @@ class Addons(unittest.TestCase):
     @classmethod
     def tearDownClass(cls):
         cls.server.shutdown()
+        cls.server.server_close()
 
     def setUp(self):
         SERVICE.update(version=1, jeton="123456:SECRET-TOKEN", recus=[])

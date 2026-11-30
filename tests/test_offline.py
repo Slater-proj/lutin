@@ -231,6 +231,7 @@ class ServerTests(Base):
 
     def tearDown(self):
         self.srv.shutdown()
+        self.srv.server_close()
         A.SECURITY, A.DEVICES = self.avant
         super().tearDown()
 
