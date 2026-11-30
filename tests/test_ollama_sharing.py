@@ -131,7 +131,7 @@ class InLlamaCpp(unittest.TestCase):
         store(self.ollama, "registry.ollama.ai", "library/gemma3/4b", [("model", "1", True), ("projector", "2", True)])
         ml.SHARED_CACHE.clear()
         launched = []
-        exe = self.m.dossier() / "bin" / ("llama-server.exe" if __import__("os").name == "nt" else "llama-server")
+        exe = self.m.folder() / "bin" / ("llama-server.exe" if __import__("os").name == "nt" else "llama-server")
         exe.parent.mkdir(parents=True)
         exe.write_text("x")
         import subprocess

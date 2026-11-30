@@ -172,7 +172,7 @@ class LlamaCppInstallMixin:
                 ).format(systeme, arch)
             )
         label, assets = choice
-        base = self.dossier()
+        base = self.folder()
         download_dir = base / "telechargement"
         new_dir = base / "bin.neuf"
         for folder in (download_dir, new_dir):
@@ -245,7 +245,7 @@ class LlamaCppInstallMixin:
     def uninstall(self):
         """Remove the program installed by Lutin (the models stay where they are)."""
         self.stop()
-        base = self.dossier()
+        base = self.folder()
         if base is None or not (base / "bin").is_dir():
             raise EngineError(_t("llama.cpp n'a pas été installé par Lutin : il n'y a rien à supprimer ici."))
         shutil.rmtree(base / "bin", ignore_errors=True)

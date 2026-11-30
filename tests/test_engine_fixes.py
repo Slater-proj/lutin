@@ -443,7 +443,7 @@ class DossierDesMoteurs(unittest.TestCase):
         choisi = self.tmp / "ailleurs"
         ml.set_engines_folder(str(choisi))
         self.assertEqual(self.md.base_engines(), choisi)
-        self.assertEqual(engines.ENGINES["llamacpp"].dossier(), choisi / "llamacpp")
+        self.assertEqual(engines.ENGINES["llamacpp"].folder(), choisi / "llamacpp")
         v = ml.engines_folder_view()
         self.assertEqual((v["source"], v["personnalise"], v["actuel"]), ("reglage", True, str(choisi)))
         ml.set_engines_folder("")

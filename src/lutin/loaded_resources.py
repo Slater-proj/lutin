@@ -468,7 +468,7 @@ def placement_llamacpp(engine):
     """Where the llama.cpp model really is: on the card or on the processor, from the server log. And the variant of the
     installed program (cuda, vulkan, cpu)."""
     try:
-        log = (engine.dossier() / "serveur.log").read_text(encoding="utf-8", errors="replace")
+        log = (engine.folder() / "serveur.log").read_text(encoding="utf-8", errors="replace")
     except OSError:
         log = ""
     return parse_log_llamacpp(log), (engine.config().get("variante_installee") or "")
@@ -602,7 +602,7 @@ def folders_lutin():
     for ident in ("llamacpp",):
         engine = engines.ENGINES.get(ident)
         try:
-            d = engine.dossier() if engine is not None and hasattr(engine, "dossier") else None
+            d = engine.folder() if engine is not None and hasattr(engine, "folder") else None
         except Exception:  # noqa: BLE001
             d = None
         if d:

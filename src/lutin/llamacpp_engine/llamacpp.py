@@ -163,7 +163,7 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
         base = docker_engines.base_engines()
         return base / "llamacpp" if base else None
 
-    def dossier(self):
+    def folder(self):
         """Return where llama.cpp lives (program, models, log): the folder the user chose, else Lutin's."""
         chosen = self.config().get("dossier")
         return Path(chosen) if chosen else self.default_folder()
@@ -191,7 +191,7 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
         Then the models folder.
         """
         free = free_space
-        current, proposed, default = self.dossier(), self.proposed_folder(), self.default_folder()
+        current, proposed, default = self.folder(), self.proposed_folder(), self.default_folder()
         return {
             "actuel": str(current or ""),
             "propose": str(proposed or ""),
@@ -218,11 +218,11 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
         if not custom and engines.CONTEXT["en_docker"]():
             # Docker: next to Ollama's models, in the models volume.
             return Path(os.environ.get("OLLAMA_MODELS") or "/models") / "gguf"
-        return Path(custom) if custom else (self.dossier() / "modeles")
+        return Path(custom) if custom else (self.folder() / "modeles")
 
     def server_installed(self):
         """Return the path of the llama-server installed by Lutin, or None."""
-        folder = self.dossier()
+        folder = self.folder()
         return find_server_in(folder / "bin") if folder and (folder / "bin").is_dir() else None
 
     def server_ready(self):
@@ -231,7 +231,7 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
 
     def version(self):
         """Return the installed version of llama.cpp ("" when unknown)."""
-        folder = self.dossier()
+        folder = self.folder()
         try:
             return (folder / "version.txt").read_text(encoding="utf-8").strip() if folder else ""
         except OSError:
@@ -482,7 +482,7 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
             if router:
                 ctx = max(ctx, DEFAULT_CTX)
                 names, preset_content = self._preset(ctx, variant, fitted, machine_args, moe)
-                preset_path = self.dossier() / "modeles.ini"
+                preset_path = self.folder() / "modeles.ini"
                 preset_path.parent.mkdir(parents=True, exist_ok=True)
                 preset_path.write_text(preset_content, encoding="utf-8")
                 command += [
@@ -522,7 +522,7 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
                     # in RAM, and a PC that saturates).
                     command += command_line.without_projector(help_text)
                 command += [] if SERVER.get("cache_8_refuse") else command_line.compressed_cache(help_text, variant)
-            log_path = self.dossier() / "serveur.log"
+            log_path = self.folder() / "serveur.log"
             log_path.parent.mkdir(parents=True, exist_ok=True)
             # The process keeps its own copy of the log file, so it is closed here as soon as it has started.
             with open(log_path, "wb") as log_file:
@@ -624,7 +624,7 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
         """Return the last lines of the server log (300 characters at most)."""
         try:
             return " ".join(
-                (self.dossier() / "serveur.log").read_text(encoding="utf-8", errors="replace").strip().splitlines()[-3:]
+                (self.folder() / "serveur.log").read_text(encoding="utf-8", errors="replace").strip().splitlines()[-3:]
             )[-300:]
         except OSError:
             return ""

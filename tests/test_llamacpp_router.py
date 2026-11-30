@@ -146,7 +146,7 @@ class Routeur(Base):
         finally:
             ml.SERVER["pret"] = True
         self.assertIn("Routeur démarré", self.m.status()["detail"])
-        preset = (self.m.dossier() / "modeles.ini").read_text(encoding="utf-8")
+        preset = (self.m.folder() / "modeles.ini").read_text(encoding="utf-8")
         for nom in ("un", "deux", "nomic-embed-text"):
             self.assertIn(f"[{nom}]", preset)
 

@@ -195,13 +195,13 @@ class Dossier(Base):
         )
         self.assertTrue(info["propose"].endswith("llama.cpp") and not info["personnalise"])
         ml.set_folder(self.m.id, info["propose"])
-        self.assertEqual(self.m.dossier(), self.tmp / "IA" / "ollama" / "llama.cpp")
+        self.assertEqual(self.m.folder(), self.tmp / "IA" / "ollama" / "llama.cpp")
         self.assertEqual(
             self.m.models_folder(), self.tmp / "IA" / "ollama" / "llama.cpp" / "modeles", "les modèles suivent"
         )
         self.assertTrue(self.m.folder_info()["personnalise"])
         ml.set_folder(self.m.id, "")
-        self.assertEqual(self.m.dossier(), self.tmp / "engines" / "llamacpp", "vide : retour au dossier de Lutin")
+        self.assertEqual(self.m.folder(), self.tmp / "engines" / "llamacpp", "vide : retour au dossier de Lutin")
 
     def test_invalid_or_already_installed_folder(self):
         engines.ENGINES[self.m.id] = self.m
