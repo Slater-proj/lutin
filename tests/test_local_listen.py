@@ -90,9 +90,9 @@ class CetteMachine(unittest.TestCase):
         self.assertFalse(self.handler("192.168.1.131")._local())
 
     def test_on_this_machine_with_network_address_as_host_name(self):
-        self.assertTrue(self.handler("192.168.1.131", host="192.168.1.131:8777")._sur_cette_machine())
+        self.assertTrue(self.handler("192.168.1.131", host="192.168.1.131:8777")._on_this_machine())
         self.assertFalse(
-            self.handler("192.168.1.50", host="192.168.1.131:8777")._sur_cette_machine(),
+            self.handler("192.168.1.50", host="192.168.1.131:8777")._on_this_machine(),
             "un autre appareil du réseau n'est jamais « cette machine »",
         )
 
@@ -100,7 +100,7 @@ class CetteMachine(unittest.TestCase):
         self.assertFalse(
             self.handler(
                 "192.168.1.131", host="192.168.1.131:8777", **{"X-Forwarded-For": "8.8.8.8"}
-            )._sur_cette_machine()
+            )._on_this_machine()
         )
 
 

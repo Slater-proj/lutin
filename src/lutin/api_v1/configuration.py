@@ -39,7 +39,7 @@ def status(request):
         "language": i18n.language(),
         "access": {
             "level": ACCESS_LEVELS.get(_m.SECURITY.niveau, _m.SECURITY.niveau),
-            "can_configure": bool(request.handler._configurateur()),
+            "can_configure": bool(request.handler._configurator()),
         },
         "offline": bool(offline.is_active()),
         "engine": {"id": engine.id, "name": engine.name, "running": bool(state["actif"])},
@@ -47,7 +47,7 @@ def status(request):
         "installed_models": list(state["installes"]),
         "workspace": {"path": str(_m.ROOT)},
         "can_open_files": bool(
-            request.handler._configurateur() and produced_files.opening_possible()
+            request.handler._configurator() and produced_files.opening_possible()
         ),  # « Open » asks this machine's system to open a file
         "active_turns": sorted(_m.ACTIVE_TURNS),
         # Where each running turn is: running, waiting_approval, stalled or cancelled, and in which part of the loop
@@ -296,7 +296,7 @@ def _offline_view(request):
     return {
         "active": bool(offline.is_active()),
         "forced": forced,
-        "can_turn_off": bool(request.handler._configurateur()) and not forced,
+        "can_turn_off": bool(request.handler._configurator()) and not forced,
         "allowed_hosts": sorted(offline.allowed_hosts()),
         "blocks": list(OFFLINE_BLOCKS),
     }
@@ -360,7 +360,7 @@ def _web_search_view(request):
             }
             for e in _m.etat_moteurs_recherche()
         ],
-        "can_configure": bool(request.handler._configurateur()),
+        "can_configure": bool(request.handler._configurator()),
         "offline": bool(offline.is_active()),
     }
 

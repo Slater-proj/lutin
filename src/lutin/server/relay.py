@@ -16,41 +16,41 @@ from ..i18n import t as _t
 class RelayMixin:
     def _image(self):
         """An attached image: raw body (the type is recognised from the content), at most 8 MB."""
-        if not self._authentifie():
-            return self._envoyer(401, {"erreur": "authentification requise"})
-        if not self._jeton_valide():
-            return self._envoyer(403, {"erreur": "jeton invalide : recharge la page"})
-        size = self._taille_corps()
+        if not self._is_authenticated():
+            return self._send(401, {"erreur": "authentification requise"})
+        if not self._token_is_valid():
+            return self._send(403, {"erreur": "jeton invalide : recharge la page"})
+        size = self._body_size()
         if size > _images.MAX_SIZE:
-            return self._envoyer(
+            return self._send(
                 413, {"erreur": _t("Image trop grosse ({} Mo au plus).").format(_images.MAX_SIZE // (1024 * 1024))}
             )
         try:
-            return self._envoyer(200, {"id": _images.save(self.rfile.read(size))})
+            return self._send(200, {"id": _images.save(self.rfile.read(size))})
         except ValueError as error:
-            return self._envoyer(400, {"erreur": str(error)})
+            return self._send(400, {"erreur": str(error)})
 
     def _document(self):
         """An attached document or text file: raw body, name in the X-Nom header (URL-encoded), at most 20 MB.
 
         The text is extracted right away.
         """
-        if not self._authentifie():
-            return self._envoyer(401, {"erreur": "authentification requise"})
-        if not self._jeton_valide():
-            return self._envoyer(403, {"erreur": "jeton invalide : recharge la page"})
-        size = self._taille_corps()
+        if not self._is_authenticated():
+            return self._send(401, {"erreur": "authentification requise"})
+        if not self._token_is_valid():
+            return self._send(403, {"erreur": "jeton invalide : recharge la page"})
+        size = self._body_size()
         if size > attachments.MAX_SIZE:
-            return self._envoyer(
+            return self._send(
                 413, {"erreur": _t("Fichier trop gros ({} Mo au plus).").format(attachments.MAX_SIZE // (1024 * 1024))}
             )
         try:
             conversation_id, name, caracteres = attachments.save(
                 self.rfile.read(size), urllib.parse.unquote(self.headers.get("X-Nom") or "")
             )
-            return self._envoyer(200, {"id": conversation_id, "nom": name, "caracteres": caracteres})
+            return self._send(200, {"id": conversation_id, "nom": name, "caracteres": caracteres})
         except ValueError as error:
-            return self._envoyer(400, {"erreur": str(error)})
+            return self._send(400, {"erreur": str(error)})
 
     RELAIS_GET = re.compile(
         r"^/(api/conversation\?id=[0-9a-f]{8}|image/[A-Za-z0-9_.\-]{1,80}|piece/[A-Za-z0-9_.\-]{1,80}(\?nom=[^&\s]{0,300})?|fichier/[0-9a-f]{8}/[A-Za-z0-9_.\-]{1,80})$"
@@ -69,7 +69,7 @@ class RelayMixin:
         "/api/supprimer",
     )
 
-    def _relais(self, method):
+    def _relay(self, method):
         """This machine (the host) runs what a paired machine asks in one of ITS conversations.
 
         The whole turn, with its models, tools and add-ons; the files stay here.
@@ -81,13 +81,13 @@ class RelayMixin:
             # A refusal without reading the body resets the connection on the caller's side: read it (bounded), then
             # drop it.
             if method == "POST":
-                remaining = min(self._taille_corps(), 64 * 1024 * 1024)
+                remaining = min(self._body_size(), 64 * 1024 * 1024)
                 while remaining > 0:
                     chunk = self.rfile.read(min(remaining, 65536))
                     if not chunk:
                         break
                     remaining -= len(chunk)
-            return self._envoyer(code, corps)
+            return self._send(code, corps)
 
         name = _machines.node_token_valid(self.headers.get("X-Noeud"))
         if not name:

@@ -94,7 +94,7 @@ def answer_approval(request):
             "invalid_request",
             _t("Valeur invalide pour « {} » (attendu : {}).").format("remember", "once, chat, always"),
         )
-    if remember == "always" and not request.handler._configurateur():
+    if remember == "always" and not request.handler._configurator():
         raise ApiError(403, "configurator", _t("Une règle permanente s'enregistre depuis cette machine."))
     try:
         _m.answer_pending(request.params["id"], body["approved"], bool(body.get("restore_auto_approval")), remember)

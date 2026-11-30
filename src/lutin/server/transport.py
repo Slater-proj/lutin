@@ -56,9 +56,9 @@ class TransportMixin:
 
     def handle_one_request(self):
         super().handle_one_request()
-        self._jeter_corps_restant()
+        self._discard_remaining_body()
 
-    def _jeter_corps_restant(self):
+    def _discard_remaining_body(self):
         """Read what is left of the body of a request refused (401, 403...) without reading it.
 
         Closing the connection with those bytes pending resets it on the caller's side, which loses the response (a
@@ -69,7 +69,7 @@ class TransportMixin:
         if corps is None:
             return
         try:
-            remaining = self._taille_corps() - corps.lus
+            remaining = self._body_size() - corps.lus
             if remaining <= 0 or remaining > _api_v1.DISCARD_MAX:
                 return
             self.connection.settimeout(2)
@@ -91,7 +91,7 @@ class TransportMixin:
             # The page was closed or reloaded during the response: unimportant.
             pass
 
-    def _envoyer(self, code, corps, type_="application/json; charset=utf-8", en_tetes=None):
+    def _send(self, code, corps, type_="application/json; charset=utf-8", en_tetes=None):
         if (
             code == 403
             and isinstance(corps, dict)
@@ -143,7 +143,7 @@ class TransportMixin:
         self.end_headers()
         self.wfile.write(data)
 
-    def _taille_corps(self):
+    def _body_size(self):
         """The announced size of the request body: a number, zero or more.
 
         An absurd value (negative or not a number) counts as "too big", never an endless read.

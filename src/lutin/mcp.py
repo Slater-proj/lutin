@@ -323,9 +323,9 @@ class Connection:
         if "method" in message and "id" in message:
             # the server asks us something
             if message["method"] == "ping":
-                self._envoyer({"jsonrpc": "2.0", "id": message["id"], "result": {}})
+                self._send({"jsonrpc": "2.0", "id": message["id"], "result": {}})
             else:
-                self._envoyer(
+                self._send(
                     {
                         "jsonrpc": "2.0",
                         "id": message["id"],
@@ -338,7 +338,7 @@ class Connection:
             if q is not None:
                 q.put(message)
 
-    def _envoyer(self, message):
+    def _send(self, message):
         """Send one message: a POST for HTTP, a line on the standard input for a program."""
         if self.serveur.get("type") == "http":
             return self._poster(message)
@@ -387,7 +387,7 @@ class Connection:
     # -- requests
     def notifier(self, method, params=None):
         """Send a notification: a message without id, so no answer is expected."""
-        self._envoyer({"jsonrpc": "2.0", "method": method, **({"params": params} if params else {})})
+        self._send({"jsonrpc": "2.0", "method": method, **({"params": params} if params else {})})
 
     def requete(self, method, params, delay=TIMEOUT_CALL_S, stop=None):
         """Send a request and wait for its answer. Return its result; raise McpError on an error or a timeout."""
@@ -396,7 +396,7 @@ class Connection:
             self.suivant += 1
             q = self.attentes[ident] = queue.Queue()
         try:
-            self._envoyer({"jsonrpc": "2.0", "id": ident, "method": method, "params": params})
+            self._send({"jsonrpc": "2.0", "id": ident, "method": method, "params": params})
             end = time.time() + delay
             while True:
                 if stop is not None and stop.is_set():

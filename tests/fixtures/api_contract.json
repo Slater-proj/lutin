@@ -63,29 +63,29 @@
   "texte"
  ],
  "helpers": {
-  "_api_v1_ecriture": {
+  "_api_v1_write": {
    "exact": [],
    "prefix": [
     "/api/v1/"
    ]
   },
-  "_controle": {
+  "_control": {
    "exact": [],
    "prefix": [
     "/api/v1/"
    ]
   },
-  "_relais": {
-   "exact": [
-    "/api/chat"
-   ],
-   "prefix": []
-  },
-  "_statique_pwa": {
+  "_pwa_static": {
    "exact": [
     "/icone.svg",
     "/logo.svg",
     "/manifest.webmanifest"
+   ],
+   "prefix": []
+  },
+  "_relay": {
+   "exact": [
+    "/api/chat"
    ],
    "prefix": []
   }

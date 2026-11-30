@@ -238,7 +238,7 @@ class Node(unittest.TestCase):
         """The level `local` is stricter than `configurator`: an administrator on another device lends and revokes, but what this machine grants,
         the answer to a request and a shutdown stay with the person in front of it."""
         machines.node_request("Bureau", "piloter")
-        with mock.patch.object(A.Handler, "_admin_tous", staticmethod(lambda: True)):
+        with mock.patch.object(A.Handler, "_admin_everywhere", staticmethod(lambda: True)):
             self.assertEqual(call("PATCH", "/api/v1/node", {"lending": True}, who=V.DEVICE)[0], 200)
             self.assertEqual(call("POST", "/api/v1/node/pairing-code", who=V.DEVICE)[0], 201)
             for method, path, body in (

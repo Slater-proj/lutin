@@ -617,8 +617,8 @@ class Api(Base):
         self.assertEqual(self.call("PATCH", "/api/v1/web-search", {"keys": {"inconnu": "x"}})[0], 400)
 
     def test_another_device_cannot_set(self):
-        real = self.server.RequestHandlerClass._configurateur
-        self.server.RequestHandlerClass._configurateur = lambda self_: False  # a paired device does not configure Lutin
+        real = self.server.RequestHandlerClass._configurator
+        self.server.RequestHandlerClass._configurator = lambda self_: False  # a paired device does not configure Lutin
         try:
             statut, _v = self.call(
                 "PATCH", "/api/v1/web-search", {"searxng": URL_SX, "keys": {"brave": "cle-brave-123456"}}
@@ -629,7 +629,7 @@ class Api(Base):
             )
             self.assertFalse(self.call("GET", "/api/v1/web-search")[1]["can_configure"])
         finally:
-            self.server.RequestHandlerClass._configurateur = real
+            self.server.RequestHandlerClass._configurator = real
 
 
 if __name__ == "__main__":

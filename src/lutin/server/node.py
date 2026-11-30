@@ -14,12 +14,12 @@ from .. import machines as _machines
 
 
 class NodeMixin:
-    def _noeud_etat(self):
+    def _node_state(self):
         name = _machines.node_token_valid(self.headers.get("X-Noeud"))
         if not name:
-            return self._envoyer(401, {"erreur": "machine non autorisée"})
+            return self._send(401, {"erreur": "machine non autorisée"})
         engine = engines.by_id(_m.settings().get("moteur") or engines.OLLAMA)
-        return self._envoyer(
+        return self._send(
             200,
             _machines.node_state(
                 engine,
@@ -30,39 +30,39 @@ class NodeMixin:
             ),
         )
 
-    def _noeud_appairer(self, data):
+    def _node_pair(self, data):
         if not _m.PIN_LIMITER.autoriser(self.client_address[0]):
-            return self._envoyer(429, {"erreur": "Trop d'essais : attends une minute."})
+            return self._send(429, {"erreur": "Trop d'essais : attends une minute."})
         try:
-            return self._envoyer(
+            return self._send(
                 200, _machines.node_exchange(data.get("code"), data.get("nom"), self.request.getsockname()[0])
             )
         except ValueError as error:
-            return self._envoyer(403, {"erreur": str(error)})
+            return self._send(403, {"erreur": str(error)})
 
-    def _noeud_eteindre(self, data):
+    def _node_shutdown(self, data):
         name = _machines.node_token_valid(self.headers.get("X-Noeud"))
         if not name:
-            return self._envoyer(401, {"erreur": "machine non autorisée"})
+            return self._send(401, {"erreur": "machine non autorisée"})
         if not _machines.node().get("extinction"):
-            return self._envoyer(403, {"erreur": "l'extinction à distance n'est pas autorisée sur cette machine"})
+            return self._send(403, {"erreur": "l'extinction à distance n'est pas autorisée sur cette machine"})
         if data.get("annuler"):
-            return self._envoyer(200, {"annulee": power.cancel_shutdown(_machines.log_event)})
+            return self._send(200, {"annulee": power.cancel_shutdown(_machines.log_event)})
         try:
-            return self._envoyer(200, {"dans_s": power.schedule_shutdown(name, journaliser=_machines.log_event)})
+            return self._send(200, {"dans_s": power.schedule_shutdown(name, journaliser=_machines.log_event)})
         except ValueError as error:
-            return self._envoyer(400, {"erreur": str(error)})
+            return self._send(400, {"erreur": str(error)})
 
-    def _noeud_maj(self):
+    def _node_update(self):
         if not _machines.node_token_valid(self.headers.get("X-Noeud")):
-            return self._envoyer(401, {"erreur": "machine non autorisée"})
+            return self._send(401, {"erreur": "machine non autorisée"})
         if not _machines.node().get("maj"):
-            return self._envoyer(403, {"erreur": "la mise à jour à distance n'est pas autorisée sur cette machine"})
+            return self._send(403, {"erreur": "la mise à jour à distance n'est pas autorisée sur cette machine"})
         try:
             _machines.log_event("mise à jour demandée par une machine appairée")
-            return self._envoyer(200, {"ok": True, "maj": access.update()})
+            return self._send(200, {"ok": True, "maj": access.update()})
         except ValueError as error:
-            return self._envoyer(400, {"erreur": str(error)})
+            return self._send(400, {"erreur": str(error)})
 
     # The machine routes reached with a node token (everything under /api/noeud/ except pairing and the relay).
     NOEUD_JETON_REQUIS = (
@@ -83,38 +83,38 @@ class NodeMixin:
     # A request from another machine lets the user of THIS machine go first: at most this wait before going anyway.
     ATTENTE_LOCAL_S = 120
 
-    def _laisser_passer_l_utilisateur_local(self):
+    def _let_local_user_through(self):
         """The engine is shared: if someone uses Lutin on this machine, the other machine's request waits for the end
         of their turn (at most ATTENTE_LOCAL_S), then goes. The owner of the graphics card goes first."""
         deadline = time.monotonic() + self.ATTENTE_LOCAL_S
         while _m.ACTIVE_TURNS and time.monotonic() < deadline:
             time.sleep(0.5)
 
-    def _noeud_chat(self, data):
+    def _node_chat(self, data):
         if not _machines.node_token_valid(self.headers.get("X-Noeud")):
-            return self._envoyer(401, {"erreur": "machine non autorisée"})
+            return self._send(401, {"erreur": "machine non autorisée"})
         try:
             corps = _machines.allowed_body(data.get("corps"))
         except ValueError as error:
-            return self._envoyer(400, {"erreur": str(error)})
+            return self._send(400, {"erreur": str(error)})
         # The engine of THIS machine: never another machine (no chain).
         engine = engines.by_id(_m.settings().get("moteur") or engines.OLLAMA)
         if corps["model"] not in engine.models()["installes"]:
-            return self._envoyer(404, {"erreur": "modèle absent de cette machine"})
+            return self._send(404, {"erreur": "modèle absent de cette machine"})
         if not self.NOEUD_PLACES.acquire(blocking=False):
-            return self._envoyer(429, {"erreur": "cette machine répond déjà à d'autres demandes"})
+            return self._send(429, {"erreur": "cette machine répond déjà à d'autres demandes"})
         self.NOEUD_ACTIFS["n"] += 1
         try:
             if not corps.get("stream"):
-                self._laisser_passer_l_utilisateur_local()
-                return self._envoyer(200, engine.chat(corps, 900))
+                self._let_local_user_through()
+                return self._send(200, engine.chat(corps, 900))
             self.send_response(200)
             self.send_header("Content-Type", "application/x-ndjson")
             self.send_header("Connection", "close")
             self.end_headers()
             self.close_connection = True
             try:
-                self._laisser_passer_l_utilisateur_local()
+                self._let_local_user_through()
                 with engine.chat_stream(corps, 900) as flux:
                     for stream_event in flux:
                         self.wfile.write(json.dumps(stream_event, ensure_ascii=False).encode("utf-8") + b"\n")

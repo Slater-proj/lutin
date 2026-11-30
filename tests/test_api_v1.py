@@ -214,7 +214,7 @@ class Errors(unittest.TestCase):
             def __init__(self, announced, sent):
                 self.announced, self.rfile = announced, io.BytesIO(b"a" * sent)
 
-            def _taille_corps(self):
+            def _body_size(self):
                 return self.announced
 
         caller = Caller(api_v1.BODY_MAX + 10, api_v1.BODY_MAX + 10)
@@ -250,13 +250,13 @@ class Errors(unittest.TestCase):
                 read = self.rfile.read
                 self.rfile.read = lambda n=-1: self.reads.append(n) or read(n)
 
-            def _taille_corps(self):
+            def _body_size(self):
                 return self.sent
 
-            def _authentifie(self):
+            def _is_authenticated(self):
                 return False
 
-            def _envoyer(self, status, payload, *rest):
+            def _send(self, status, payload, *rest):
                 self.answer = (status, payload["error"]["code"])
 
         caller = Caller(2 * 1024 * 1024)

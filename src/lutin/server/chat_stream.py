@@ -27,25 +27,25 @@ class ChatStreamMixin:
     # boundary.
     _flux_v1 = False
 
-    def _refus_tour(self, status, message, code):
+    def _turn_refusal(self, status, message, code):
         """Refusal of a response request, before the stream starts.
 
         `code` is the /api/v1 error code; the legacy routes only return the message.
         """
-        return self._envoyer(status, _api_v1.error(code, message) if self._flux_v1 else {"erreur": message})
+        return self._send(status, _api_v1.error(code, message) if self._flux_v1 else {"erreur": message})
 
-    def _evenement_flux(self, event):
+    def _stream_event(self, event):
         return _api_v1.event(event) if self._flux_v1 else event
 
     def _chat(self, data):
         message_text = str(data.get("message", "")).strip()
         if not message_text or len(message_text) > 60000:
-            return self._refus_tour(400, "Écris un message (60 000 caractères au maximum).", "invalid_request")
+            return self._turn_refusal(400, "Écris un message (60 000 caractères au maximum).", "invalid_request")
         try:
             images = _images.check_list(data.get("images"))
             attached_documents = attachments.check_list(data.get("pieces"))
         except ValueError as error:
-            return self._refus_tour(400, str(error), "invalid_request")
+            return self._turn_refusal(400, str(error), "invalid_request")
         # The turn runs with THIS machine's settings: no model, mode, automatic approvals or other machine imposed from
         # outside.
         if self._via_relais:
@@ -58,7 +58,7 @@ class ChatStreamMixin:
         # Too many responses in progress: refuse before creating anything.
         with _m.TURNS_LOCK:
             if len(_m.ACTIVE_TURNS) >= _m.CONCURRENT_TURNS and conversation_id not in _m.ACTIVE_TURNS:
-                return self._refus_tour(
+                return self._turn_refusal(
                     429,
                     _t(
                         "Déjà {} réponses en cours : une seule carte graphique, attends la fin de l'une d'elles (ou clique sur Arrêter)."
@@ -83,10 +83,10 @@ class ChatStreamMixin:
                 from_index = int(from_index)
             except (TypeError, ValueError):
                 abandon()
-                return self._refus_tour(400, "Indice de message invalide.", "invalid_request")
+                return self._turn_refusal(400, "Indice de message invalide.", "invalid_request")
             if not (0 <= from_index < len(conv["messages"]) and conv["messages"][from_index].get("role") == "user"):
                 abandon()
-                return self._refus_tour(
+                return self._turn_refusal(
                     400, "Ce message n'existe plus dans la conversation : recharge-la.", "invalid_request"
                 )
         if isinstance(data.get("options"), dict):
@@ -102,12 +102,12 @@ class ChatStreamMixin:
         if wanted_mode == "mission":
             running_mission = _mission.find_for_conversation(conv["id"])
             if not (running_mission and running_mission["etat"] != "terminee") and conv["id"] in _m.ACTIVE_TURNS:
-                return self._refus_tour(
+                return self._turn_refusal(
                     409,
                     _t("Cette conversation est déjà en train de répondre. Attends la fin ou clique sur Arrêter."),
                     "turn_running",
                 )
-            return self._mission_dans_la_conversation(
+            return self._mission_in_conversation(
                 conv, message_text, data, running_mission, abandon, not conversation_id
             )
         try:
@@ -115,15 +115,15 @@ class ChatStreamMixin:
             seat = _turns.reserve(conv, work=str(data.get("travail") or ""))
         except _turns.TurnRefused as refusal:
             if refusal.code == _turns.TURN_RUNNING:
-                return self._refus_tour(
+                return self._turn_refusal(
                     409,
                     "Cette conversation est déjà en train de répondre (autre onglet ou téléphone ?). Attends la fin ou clique sur Arrêter.",
                     "turn_running",
                 )
             abandon()
             if refusal.code == _turns.WORKSPACE_CONFLICT:
-                return self._refus_tour(409, refusal.message, "workspace_conflict")
-            return self._refus_tour(
+                return self._turn_refusal(409, refusal.message, "workspace_conflict")
+            return self._turn_refusal(
                 429,
                 _t(
                     "Déjà {} réponses en cours : une seule carte graphique, attends la fin de l'une d'elles (ou clique sur Arrêter)."
@@ -143,7 +143,7 @@ class ChatStreamMixin:
                 r["machine"] = machine if machine and _machines.find(machine) else ""
             if not _modes.is_valid(r["mode"]):
                 abandon()
-                return self._refus_tour(400, "Mode inconnu.", "invalid_request")
+                return self._turn_refusal(400, "Mode inconnu.", "invalid_request")
             self.send_response(200)
             self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
@@ -173,7 +173,7 @@ class ChatStreamMixin:
 
             def emit(event):
                 write_stream(
-                    (json.dumps(self._evenement_flux(_m.translate_event(event)), ensure_ascii=False) + "\n").encode(
+                    (json.dumps(self._stream_event(_m.translate_event(event)), ensure_ascii=False) + "\n").encode(
                         "utf-8"
                     )
                 )
@@ -191,7 +191,7 @@ class ChatStreamMixin:
                 emit,
                 r,
                 from_index,
-                identity=self._identite(),
+                identity=self._identity(),
                 images=images,
                 attachments=attached_documents,
             )
@@ -201,7 +201,7 @@ class ChatStreamMixin:
             # recent response.
             seat.release()
 
-    def _mission_dans_la_conversation(self, conv, message_text, data, running_mission, abandon, is_new):
+    def _mission_in_conversation(self, conv, message_text, data, running_mission, abandon, is_new):
         """The "long mission" mode: the message starts a mission led INSIDE this conversation.
 
         If a mission is already running there, it brings it an answer or an instruction instead.
@@ -212,7 +212,7 @@ class ChatStreamMixin:
             try:
                 _mission.action("repondre", {"id": running_mission["id"], "texte": message_text})
             except ValueError as error:
-                return self._refus_tour(400, str(error), "invalid_request")
+                return self._turn_refusal(400, str(error), "invalid_request")
             info_text = _t("✉ Noté, Lutin en tient compte à son prochain tour : {}").format(excerpt)
         else:
             autonomous = bool(conv_options.get("auto_ecriture") and conv_options.get("auto_commandes"))
@@ -236,7 +236,7 @@ class ChatStreamMixin:
                 elif conv.get("titre") != title_before:
                     conv["titre"] = title_before
                     _m.conv_write(conv)
-                return self._refus_tour(400, str(error), "invalid_request")
+                return self._turn_refusal(400, str(error), "invalid_request")
             info_text = (
                 _t(
                     "🎯 Mission lancée : Lutin travaille seul, jusqu'à {} h, et tu suis tout ici. Pause ou arrêt avec les boutons au-dessus du champ de saisie."
@@ -256,7 +256,7 @@ class ChatStreamMixin:
             {"type": "fin", "conversation": {"id": conv["id"], "titre": conv.get("titre", "")}},
         ):
             try:
-                self.wfile.write((json.dumps(self._evenement_flux(event), ensure_ascii=False) + "\n").encode("utf-8"))
+                self.wfile.write((json.dumps(self._stream_event(event), ensure_ascii=False) + "\n").encode("utf-8"))
             except OSError:
                 break
         return None

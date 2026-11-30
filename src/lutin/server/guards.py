@@ -25,14 +25,14 @@ class GuardsMixin:
         ip = self.client_address[0]
         return ip in ("127.0.0.1", "::1", "::ffff:127.0.0.1") or bool(_m.IP_LAN and ip == _m.IP_LAN)
 
-    def _jeton_valide(self):
+    def _token_is_valid(self):
         if self._via_relais:
             # Already checked by the node token (see _relais).
             return True
         given = self.headers.get("X-Token") or ""
         return any(_sec.equal(given, expected) for expected in (_m.TOKEN, _m.CONSOLE_TOKEN))
 
-    def _authentifie(self):
+    def _is_authenticated(self):
         if self._via_relais:
             return True
         if self._local() and _sec.equal(self.headers.get("X-Token") or "", _m.CONSOLE_TOKEN):
@@ -40,7 +40,7 @@ class GuardsMixin:
             return True
         return _sec.access_decision(_m.SECURITY, _m.DEVICES, self.client_address[0], self.headers)[0]
 
-    def _identite(self):
+    def _identity(self):
         """Who makes this request, for the log: "console", "local", the name given by the proxy, or "device"."""
         if self._via_relais:
             return "machine : " + self._via_relais
@@ -48,7 +48,7 @@ class GuardsMixin:
             return "console"
         return _sec.access_decision(_m.SECURITY, _m.DEVICES, self.client_address[0], self.headers)[1]
 
-    def _sur_cette_machine(self):
+    def _on_this_machine(self):
         """The browser is on this machine.
 
         That means: a loopback connection, a loopback host name, and no header suggesting that a relay (proxy, tunnel)
@@ -72,7 +72,7 @@ class GuardsMixin:
         )
 
     @staticmethod
-    def _admin_tous():
+    def _admin_everywhere():
         """The owner opened the configuration to anyone the access level already admits.
 
         That is: Docker (LUTIN_ADMIN_TOUS=1 in docker-compose, since the browser is never "on the machine" there) or,
@@ -91,7 +91,7 @@ class GuardsMixin:
         except (OSError, ValueError):
             return False
 
-    def _configurateur(self):
+    def _configurator(self):
         """May the configuration be changed from this page?
 
         Yes from the machine itself, or from any admitted device if the owner opened remote administration.
@@ -99,11 +99,11 @@ class GuardsMixin:
         if self._via_relais:
             # A machine that drives a conversation never configures this one.
             return False
-        if self._admin_tous():
-            return self._authentifie()
-        return self._configurateur_strict()
+        if self._admin_everywhere():
+            return self._is_authenticated()
+        return self._strict_configurator()
 
-    def _configurateur_strict(self):
+    def _strict_configurator(self):
         """May what opens or modifies the machine be changed (work folders, access level, restore)?
 
         Only from this machine: at the "machine only" level, with the console token, or, at the "network" level, from
@@ -121,9 +121,9 @@ class GuardsMixin:
         if _sec.is_admin_proxy(_m.SECURITY, self.client_address[0], self.headers):
             # Proxy level: a declared administrator (LUTIN_ADMINS) identified by the trusted proxy (Authelia…).
             return True
-        return _m.SECURITY.niveau == _sec.RESEAU and self._sur_cette_machine()
+        return _m.SECURITY.niveau == _sec.RESEAU and self._on_this_machine()
 
-    def _controle(self, ecriture):
+    def _control(self, ecriture):
         """Check the host name (against DNS rebinding) and the origin (against requests from other sites).
 
         Answers by itself when it refuses.
@@ -140,26 +140,26 @@ class GuardsMixin:
         if self.path.split("?")[0].startswith("/api/v1/"):
             _api_v1.refuse(self, 403, code, message)
         else:
-            self._envoyer(403, {"erreur": message})
+            self._send(403, {"erreur": message})
         return False
 
-    def _appairer(self, data):
+    def _pair(self, data):
         if _m.SECURITY.niveau == _sec.LOCAL:
-            return self._envoyer(400, {"erreur": "Cet accès est réservé à cette machine : pas de code à saisir."})
+            return self._send(400, {"erreur": "Cet accès est réservé à cette machine : pas de code à saisir."})
         if not _m.PIN_LIMITER.autoriser(self.client_address[0]):
-            return self._envoyer(429, {"erreur": "Trop d'essais : attends une minute."})
+            return self._send(429, {"erreur": "Trop d'essais : attends une minute."})
         name = data.get("nom")
         token = _m.DEVICES.appairer(
             str(data.get("pin", "")),
             _sec.device_name(
-                name if isinstance(name, str) else "", self.headers.get("User-Agent"), self._sur_cette_machine()
+                name if isinstance(name, str) else "", self.headers.get("User-Agent"), self._on_this_machine()
             ),
         )
         if not token:
-            return self._envoyer(
+            return self._send(
                 403, {"erreur": "Code incorrect ou expiré. Demande-en un nouveau sur l'ordinateur (lutin pin)."}
             )
-        return self._envoyer(
+        return self._send(
             200,
             {"ok": True},
             en_tetes={"Set-Cookie": _sec.set_cookie_header(token, _m.SECURITY.url_publique.startswith("https://"))},

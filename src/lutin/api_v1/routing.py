@@ -110,19 +110,19 @@ def refuse(handler, status, code, message):
     """A refusal decided before the dispatcher (host name, origin: lutin.server), in the shape of this API and with the
     body read."""
     discard_body(handler)
-    return handler._envoyer(status, error(code, message))
+    return handler._send(status, error(code, message))
 
 
 def _check_right(handler, right):
     if right == PUBLIC:
         return
-    if not handler._authentifie():
+    if not handler._is_authenticated():
         raise ApiError(401, "no_session", _t("Connexion requise."))
     if right == READ:
         return
-    if not handler._jeton_valide():
+    if not handler._token_is_valid():
         raise ApiError(403, "page_token", _t("Jeton de page invalide : recharge la page."))
-    if right == CONFIGURATOR and not handler._configurateur():
+    if right == CONFIGURATOR and not handler._configurator():
         from .. import access
 
         how = (
@@ -140,7 +140,7 @@ def _check_right(handler, right):
             )
             + how,
         )  # in Docker the browser is never « this machine »: say how to open it
-    if right == LOCAL and not handler._configurateur_strict():
+    if right == LOCAL and not handler._strict_configurator():
         raise ApiError(403, "local_only", _t("Possible seulement depuis cette machine."))
 
 
@@ -148,7 +148,7 @@ def discard_body(handler):
     """Reads and throws away a body that will not be used: answering with it unread makes the caller's connection reset,
     and the answer is lost. Bounded: beyond DISCARD_MAX (or with a length that is not a number) nothing is read, since
     no one may make this server read without end; the connection is then closed after the answer."""
-    left = handler._taille_corps()
+    left = handler._body_size()
     if left > DISCARD_MAX:
         handler.close_connection = True
         return
@@ -162,7 +162,7 @@ def discard_body(handler):
 def _read_body(handler):
     """The JSON object of the request. Read before any refusal: a request refused with its body unread makes the
     caller's connection reset."""
-    size = handler._taille_corps()
+    size = handler._body_size()
     if size > BODY_MAX:
         discard_body(handler)
         raise ApiError(413, "too_large", _t("Requête trop volumineuse."))
@@ -179,7 +179,7 @@ def _read_body(handler):
 def _read_raw(handler, limit):
     """The bytes of an upload, read before any refusal like a JSON body: over the limit, the body is thrown away
     (bounded) and the answer is 413."""
-    size = handler._taille_corps()
+    size = handler._body_size()
     if size > limit:
         discard_body(handler)
         raise ApiError(413, "too_large", _t("Requête trop volumineuse."))
@@ -263,7 +263,7 @@ def dispatch(handler, method):
             ),
         )
     if binary is not None:
-        return handler._envoyer(200, binary.data, binary.content_type, binary.headers)
+        return handler._send(200, binary.data, binary.content_type, binary.headers)
     if streamed is not None:  # outside the `try`: once the first line is sent, no error answer can follow it
         return streamed.write()
-    return handler._envoyer(status, payload)
+    return handler._send(status, payload)

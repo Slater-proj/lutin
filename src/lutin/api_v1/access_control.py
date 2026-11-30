@@ -26,7 +26,7 @@ def _access_view(request):
     from .. import setup_wizard
 
     running, saved = _m.SECURITY, access.saved_security()
-    strict, docker = bool(request.handler._configurateur_strict()), access.in_docker()
+    strict, docker = bool(request.handler._strict_configurator()), access.in_docker()
     return {
         "level": ACCESS_LEVELS.get(running.niveau, running.niveau),
         "port": running.port,
@@ -42,7 +42,7 @@ def _access_view(request):
         "docker": docker,
         "can_change": strict and not docker,
         "can_restart": bool(access.can_restart()),
-        "remote_admin": {"active": bool(request.handler._admin_tous()), "can_change": strict and not docker},
+        "remote_admin": {"active": bool(request.handler._admin_everywhere()), "can_change": strict and not docker},
         "levels": [
             {"id": LEVEL_IDS[level], "title": _t(title), "detail": _t(detail)}
             for level, (_, title, detail) in setup_wizard.LEVELS_TEXT.items()
