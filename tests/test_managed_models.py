@@ -27,7 +27,7 @@ from lutin import exllamav3_catalog  # noqa: E402
 from lutin import lmstudio  # noqa: E402
 from lutin import lmstudio_catalog  # noqa: E402
 from lutin import llamacpp_engine as llamacpp  # noqa: E402
-from lutin import engines, server  # noqa: E402
+from lutin import engines, managed_models  # noqa: E402
 
 
 def fake_hf(files=None, repos=None, calls=None):
@@ -198,7 +198,7 @@ class ColibriCatalogue(unittest.TestCase):
         ]
         fake_self = mock.Mock(_dossiers=dict)
         with mock.patch.object(colibri, "catalogue", lambda d: raw):
-            r = server.Handler._catalogue_colibri(fake_self, [{"nom": "petit-70b-q4"}], "")
+            r = managed_models.colibri_catalog(fake_self, [{"nom": "petit-70b-q4"}], "")
             self.assertEqual(
                 [m["id"] for m in r["modeles"]],
                 ["petit-70b", "moyen-200b", "enorme-1t"],
@@ -211,7 +211,7 @@ class ColibriCatalogue(unittest.TestCase):
             self.assertEqual([bool(m["installes"]) for m in r["modeles"]], [True, False, False])
             self.assertTrue(all(m["direct"] for m in r["modeles"]) and r["suite"] is False)
             self.assertEqual(
-                [m["id"] for m in server.Handler._catalogue_colibri(fake_self, [], "moyen")["modeles"]], ["moyen-200b"]
+                [m["id"] for m in managed_models.colibri_catalog(fake_self, [], "moyen")["modeles"]], ["moyen-200b"]
             )
 
 

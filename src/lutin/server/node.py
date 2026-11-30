@@ -8,18 +8,15 @@ import threading
 import time
 from typing import ClassVar
 
-from .. import access, engines, managed_models, power
+from .. import access, engines, power
 from .. import core as _m
 from .. import machines as _machines
 
 
 class NodeMixin:
-    _catalogue_colibri = staticmethod(
-        lambda engine, installes, query: managed_models.colibri_catalog(engine, installes, query)
-    )
-
     def _noeud_etat(self):
-        if not _machines.node_token_valid(self.headers.get("X-Noeud")):
+        name = _machines.node_token_valid(self.headers.get("X-Noeud"))
+        if not name:
             return self._envoyer(401, {"erreur": "machine non autorisée"})
         engine = engines.by_id(_m.settings().get("moteur") or engines.OLLAMA)
         return self._envoyer(
@@ -29,7 +26,7 @@ class NodeMixin:
                 engine.modeles(),
                 self.request.getsockname()[0],
                 _machines.node_load(bool(_m.ACTIVE_TURNS), self.NOEUD_ACTIFS["n"]),
-                _machines.node_token_valid(self.headers.get("X-Noeud")) or "",
+                name,
             ),
         )
 

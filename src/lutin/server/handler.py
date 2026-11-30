@@ -225,9 +225,7 @@ class Handler(TransportMixin, GuardsMixin, PagesMixin, NodeMixin, RelayMixin, Ch
                 return self._envoyer(200, _m.pin_conversation(str(data.get("id", "")), data.get("epingle")))
             # Old answer to "follow-up sheet or summary?": the question is no longer asked (ADR 0019), always 409.
             if self.path == "/api/memoire-choix":
-                if not _m.answer_memory_choice(
-                    str(data.get("conversation", "")), str(data.get("choix", "")), data.get("garder")
-                ):
+                if not _m.answer_memory_choice(str(data.get("conversation", "")), str(data.get("choix", ""))):
                     return self._envoyer(409, {"erreur": _t("Plus de question en attente pour cette conversation.")})
                 return self._envoyer(200, {"ok": True})
             if self.path == "/api/arreter":

@@ -4,7 +4,6 @@ Part of `lutin.server.Handler`; state and business functions stay in `core` (rea
 """
 
 import os
-from typing import ClassVar
 
 from .. import access
 from .. import api_v1 as _api_v1
@@ -71,10 +70,6 @@ class GuardsMixin:
                 or bool(_m.IP_LAN and _sec._without_port(self.headers.get("Host") or "") == _m.IP_LAN)
             )
         )
-
-    # (engine, machine, model) -> (instant, result): /api/etat is requested very often, the engine must not be queried
-    # every time.
-    REFLEXION: ClassVar[dict] = {}
 
     @staticmethod
     def _admin_tous():

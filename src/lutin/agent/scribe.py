@@ -12,17 +12,7 @@ from .. import agent  # names that tests replace on lutin.agent are read through
 from .engine import side_model
 
 
-def long_memory(conv, r):
-    """How this conversation keeps its thread: always "fichier", the progress sheet (ADR 0019, decision 1).
-
-    The summary by the model and the "sheet or summary?" question are gone; the old values ("resume", "demander") of
-    a setting or a conversation are still accepted and mean the sheet. A conversation that already has a summary keeps
-    it at the head of the request (start_block).
-    """
-    return "fichier"
-
-
-def answer_memory_choice(ident, choice, keep):
+def answer_memory_choice(ident, choice):
     """The page's old answer to the "sheet or summary?" question.
 
     The question is no longer asked (ADR 0019): a known choice gets "no question pending" (False), an unknown one an

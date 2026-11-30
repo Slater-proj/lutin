@@ -63,7 +63,7 @@ def answer_memory_choice(request):
             "invalid_request",
             _t("Valeur invalide pour « {} » (attendu : {}).").format("choice", ", ".join(choices)),
         )
-    if not _m.answer_memory_choice(request.params["id"], choices[body["choice"]], body.get("remember", False)):
+    if not _m.answer_memory_choice(request.params["id"], choices[body["choice"]]):
         raise ApiError(409, "no_pending_choice", _t("Plus de question en attente pour cette conversation."))
     return {"choice": body["choice"]}
 

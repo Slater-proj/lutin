@@ -398,7 +398,7 @@ def report(t):
 
 
 # --- The loop
-def one_step(modele_pret=None):
+def one_step():
     """Handles ONE document of the first work that has one to do. Returns True if there was something to do (so no need
     to wait)."""
     if _m.ACTIVE_TURNS:

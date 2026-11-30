@@ -15,7 +15,7 @@ from .. import core as _m
 from .. import agent  # names that tests replace on lutin.agent are read through it at call time
 from .engine import _estimate_before_load
 from .context import history_room, overflows
-from .scribe import SCRIBE_MESSAGES, _signature, cancel_scribe, long_memory, scribe, start_scribe, unread_messages
+from .scribe import SCRIBE_MESSAGES, _signature, cancel_scribe, scribe, start_scribe, unread_messages
 from .summaries import prune
 
 
@@ -114,8 +114,10 @@ def _run_turn(conv, text, emit, r, stop, replace_from, identity, read_only, imag
         _emit_end(state)
         return
     _estimate_before_load(r, state.emit)
-    # The progress sheet, for every conversation (ADR 0019).
-    r["memoire_longue"] = long_memory(conv, r)
+    # The progress sheet keeps the thread of every conversation (ADR 0019, decision 1). The summary by the model and the
+    # "sheet or summary?" question are gone: the old values ("resume", "demander") of a setting or a conversation still
+    # mean the sheet, and a conversation that already has a summary keeps it at the head of the request (start_block).
+    r["memoire_longue"] = "fichier"
     _run_agent_loop(state)
     scribe_after = _update_progress_sheet(state)
     _check_repetition(state)

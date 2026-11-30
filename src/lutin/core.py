@@ -594,7 +594,6 @@ from .agent import (  # noqa: F401, E402  (moved to agent.py: core re-exports it
     wait_scribe,
     start_scribe,
     prune,
-    long_memory,
     side_model,
     answer_memory_choice,
     system_instructions,

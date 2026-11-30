@@ -127,7 +127,6 @@ from .context import (  # noqa: F401
     what_the_model_sees,
 )
 from .scribe import (  # noqa: F401
-    long_memory,
     answer_memory_choice,
     SCRIBE_MESSAGES,
     SCRIBE_MAX_ADDITIONS,

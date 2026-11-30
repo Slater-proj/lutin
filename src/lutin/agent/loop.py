@@ -186,7 +186,7 @@ def _step_messages(conv, r, emit, p, step_index, last_round, false_claim):
     history = attachments.for_model(
         conv["messages"], attachments.character_budget(r["num_ctx"]), depuis=last_user if last_user >= 0 else None
     )
-    if getattr(p, "mask", False):
+    if p.mask:
         # In one batch, at the start of the request: the request changes only once.
         history = prompt_layout.mask_old_results(history, removed_result_line)
     if last_user >= 0:
