@@ -5,11 +5,11 @@ server, LM Studio, vLLM, Strata... through their OpenAI-compatible interface) ca
 the rest: conversation, tools, memory, missions, connectors.
 
 What an engine can do (`Engine`):
-  - chat as a stream (`chat_flux`) or in one go (`chat`): messages travel in Ollama's format (messages, tools, stream
+  - chat as a stream (`chat_stream`) or in one go (`chat`): messages travel in Ollama's format (messages, tools, stream
     events {message, done, ...}); an engine of another kind translates at its borders;
-  - say whether it answers (`actif`), which models it offers (`modeles`), what a model can do (`capacites`) and the
-    memory it takes (`en_memoire`);
-  - describe itself (`points_forts`, `points_faibles`, `description`) and say what is POSSIBLE with it (`actions`):
+  - say whether it answers (`is_active`), which models it offers (`models`), what a model can do (`model_capabilities`) and the
+    memory it takes (`in_memory`);
+  - describe itself (`strengths`, `weaknesses`, `description`) and say what is POSSIBLE with it (`actions`):
     install, uninstall, reinstall, start, stop, download or delete a model. The page shows only what is possible, with
     the reason for what is not (Docker, system, rights);
   - run these actions as a background task (`launch_task`), whose progress is shown in the status bar.
@@ -105,7 +105,7 @@ class Engine:
         return
 
     def load_is_known(self):
-        """True if `en_memoire` can tell "loaded" from "not loaded".
+        """True if `in_memory` can tell "loaded" from "not loaded".
 
         Otherwise its None means "the engine does not say", and the page shows nothing rather than being wrong.
         """

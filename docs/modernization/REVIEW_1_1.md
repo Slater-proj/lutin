@@ -49,17 +49,11 @@ a shared state object, **but only with their tests first**; this clean-up delibe
 `server.py` (1,054; it is now the package `server/`) and `core.py` (1,057) are above the 1,000-line limit of the style. `server.Handler` is the one place where the HTTP
 verbs, relay, node routes and the legacy chat stream still meet; a split by route family (like `api_v1`) is the natural next cut.
 
-### French names that remain (public, so renamed together later)
+### French names that remained (renamed in 1.2)
 
-They are used by keyword by other modules, tests, add-ons or the model, so renaming them is one coordinated change, not a clean-up:
-
-- the engine protocol (`engines.Engine` and every engine class): `nom`, `genre`, `statut`, `actions`, `faire`, `vecteurs`, `chat_flux`,
-  `capacites`, `en_memoire`, `demarrer`, `arreter`, `installer`, `modeles`, …;
-- `agent.turn(conv, texte, emit, r, stop, remplacer_depuis, identite, lecture_seule, images, pieces)` and its callers (add-ons, scheduler,
-  missions, `server`);
-- `server.Handler` private methods read by name by `api_v1`, `mcp` and the contract fixture (`_envoyer`, `_authentifie`, `_noeud_*`, …);
-- many public parameters named `lanceur`, `delai`, `chemin`, `dossiers`, `maintenant`, `modele`, `essai` (injection points of tests);
-- `tools` classes (`PendingApproval.EN_COURS`, `.titre`, `.retenir`, `Buffer.tete`…).
+The engine protocol, `agent.turn`, the private methods of `server.Handler`, the injection-point parameters (`lanceur`, `delai`, `chemin`,
+`dossiers`, `maintenant`, `modele`, `essai`...) and the `tools` classes (`PendingApproval`, `Buffer`) were renamed to English in 1.2, one commit
+per family. No alias was kept: add-ons are the `lutin.addons_*` modules shipped with Lutin and nothing loads Python code from a user folder.
 
 Stored keys and wire keys (`nom`, `etat`, `reglages`, …) are format, not style: they stay French by decision (ADR 0001).
 
