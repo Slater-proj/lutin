@@ -13,9 +13,9 @@ What it sees: every comparison of the request path with a text starting with "/"
 handler holds it, or under the helper it is delegated to.
 It also records the RIGHT each route asks beyond being signed in (`rights`), read from the same source:
   configurator            the block of the route starts by refusing whoever cannot configure Lutin from this page
-                          (`self._configurateur()`)
+                          (`self._configurator()`)
   configurator_strict     the same with the stricter rule (this machine, or a declared administrator):
-                          `self._configurateur_strict()`
+                          `self._strict_configurator()`
   ...:conditional         the check exists in the block but not as its first statement: it depends on what is asked
                           (read the code)
 A route with no entry asks nothing more than a session. Removing a check therefore changes the inventory, and
@@ -87,7 +87,7 @@ def _routes(function):
 
 
 def _gate_call(node):
-    """The right asked by `self._configurateur()` or `self._configurateur_strict()`, None for any other expression."""
+    """The right asked by `self._configurator()` or `self._strict_configurator()`, None for any other expression."""
     if (
         isinstance(node, ast.Call)
         and isinstance(node.func, ast.Attribute)

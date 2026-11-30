@@ -109,7 +109,7 @@ class GuardsMixin:
         Only from this machine: at the "machine only" level, with the console token, or, at the "network" level, from
         the browser of this machine (never from a paired device). Behind a proxy, the `lutin` command only: the proxy
         is on the machine, it proves nothing.
-        This is the original rule, without the remote opening (see _configurateur): it alone can enable or remove
+        This is the original rule, without the remote opening (see _configurator): it alone can enable or remove
         remote administration.
         """
         if self._via_relais:
