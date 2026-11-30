@@ -13,7 +13,17 @@ from .windows_job import limit_process_memory
 def kill_tree(pid):
     """Stop a process and all its child processes (otherwise cmd leaves the tests running in the background)."""
     if os.name == "nt":
-        subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True)
+        # No pipe to read: on Windows a pipe handle created here can be inherited by a program another thread starts at
+        # the same moment, and reading it then waits for that program to end (a connector removal hung for good).
+        try:
+            subprocess.run(
+                ["taskkill", "/F", "/T", "/PID", str(pid)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=15,
+            )
+        except subprocess.TimeoutExpired:
+            pass
     else:
         try:
             # the command has its own group (see start_process): its child processes stop with it

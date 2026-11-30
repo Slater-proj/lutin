@@ -313,5 +313,23 @@ class ReservedData(unittest.TestCase):
                 core.ROOT, core.DATA = before
 
 
+class StopTree(unittest.TestCase):
+    def test_stopping_a_tree_on_windows_reads_no_pipe(self):
+        """A pipe created for taskkill can be inherited by a program another thread starts at that moment: reading it then waits for that
+        program to end (a connector removal hung for good, and with it the screen). Nothing is captured, and the wait is bounded."""
+        from unittest import mock
+
+        from lutin.tools import process
+
+        with mock.patch.object(process.os, "name", "nt"), mock.patch.object(process.subprocess, "run") as run:
+            process.kill_tree(123)
+        args, kwargs = run.call_args
+        self.assertEqual(args[0], ["taskkill", "/F", "/T", "/PID", "123"])
+        self.assertNotIn("capture_output", kwargs)
+        self.assertIs(kwargs.get("stdout"), subprocess.DEVNULL)
+        self.assertIs(kwargs.get("stderr"), subprocess.DEVNULL)
+        self.assertTrue(kwargs.get("timeout"))
+
+
 if __name__ == "__main__":
     unittest.main()
