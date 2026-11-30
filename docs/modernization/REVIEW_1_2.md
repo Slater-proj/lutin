@@ -25,7 +25,22 @@ behaviour change below comes with a test that fails on the old code; each split 
 
 ## Renames
 
-(To be filled in by the coordinator.)
+The French public Python identifiers listed in [REVIEW_1_1.md](REVIEW_1_1.md) are English now, one family per commit, with every keyword
+caller, string read by name (`hasattr`, `getattr`, `patch.object`) and test double updated. No alias was kept: the add-ons are the built-in
+`lutin.addons_*` modules and nothing loads Python code from a user folder, so no outside code calls the old names.
+
+- The engine protocol (`engines.Engine` and every engine class, the Ollama client, `Routing`): `nom` → name, `statut` → status, `faire` →
+  perform, `chat_flux` → chat stream, `demarrer`/`arreter`/`installer` → start/stop/install, `modeles`, `capacites`, `vecteurs`, ...
+- `agent.turn(conv, text, emit, settings, stop, replace_from, identity, read_only, images, attachments)`.
+- The private methods of `server.Handler` (`_envoyer` → `_send`, `_authentifie` → `_is_authenticated`, `_noeud_*` → `_node_*`, ...) and the
+  `helpers` keys of `tests/fixtures/api_contract.json`; the route list is untouched.
+- Injection-point parameters (`lanceur`, `delai`, `chemin`, `dossiers`, `maintenant`, `modele`, `essai`, ...).
+- `PendingApproval` (`EN_COURS` → `PENDING`, ...) and `Buffer` members.
+
+Stored keys, wire keys, CLI flags and texts did not change (ADR 0001).
+
+Still French: `LlamaCppEngine.dossier`, the Ollama client methods `installes`/`telecharger`/`supprimer`, a few non-engine parameters (`texte`,
+`donnees`, `reglages`, `jeton`, ...) and the private `_run_turn(r, pieces)`.
 
 ## What 1.2 leaves for later
 

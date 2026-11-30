@@ -16,6 +16,8 @@ The code is cleaner again, and a few behaviours that the 1.1 review had listed a
 - **`server` is a package** by route family, and `core` is under 1,000 lines (engine-memory and Ollama-process code moved out, names still
   re-exported).
 - **Import order**: `lutin.storage`, `lutin.health`, `lutin.web_search`, `lutin.observatory` and `lutin.notifications` can be imported first.
+- **Names in English**: the engine protocol, the parameters of `agent.turn`, the private methods of `server.Handler`, the injection-point
+  parameters and the members of `PendingApproval` and `Buffer`; stored and wire keys are unchanged.
 - **Tests**: no test depends on the order of the others any more; stubs that were never undone and unclosed sockets are fixed.
 
 ## 1.1.0: a cleaner code base, no change of behaviour
