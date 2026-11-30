@@ -194,8 +194,8 @@ class Mcp(unittest.TestCase):
             for bad in (
                 {"env": {"a b": "x"}},
                 {"env": {"A": "ligne1\nligne2"}},
-                {"entetes": {"X Y": "1"}},
-                {"entetes": {"Authorization": "a\r\nb: c"}},
+                {"headers": {"X Y": "1"}},
+                {"headers": {"Authorization": "a\r\nb: c"}},
                 {"env": {str(i): "x" for i in range(31)}},
             ):
                 with self.assertRaises(ValueError, msg=str(bad)[:40]):

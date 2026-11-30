@@ -209,7 +209,7 @@ class Catalogue(unittest.TestCase):
 
 class Modeles(Base):
     def test_downloaded_model_keeps_its_origin(self):
-        self.installer()
+        self.install()
         racine = X.folder_models(self.dossiers)
 
         def lancer(cmd, **k):
@@ -236,7 +236,7 @@ class Modeles(Base):
         )
 
     def test_repo_without_network_does_not_fail_download(self):
-        self.installer()
+        self.install()
         racine = X.folder_models(self.dossiers)
 
         def lancer(cmd, **k):
@@ -298,12 +298,12 @@ class Modeles(Base):
         d = {"donnees": self.tmp, "modeles": str(ailleurs)}
         self.assertEqual(X.folder_models(d), ailleurs)
         self.assertEqual(X.folder_models(self.dossiers), X.folder(self.dossiers) / "modeles")
-        self.installer(folders=d)
+        self.install(folders=d)
         self.assertIn(ailleurs.as_posix(), (X.folder_tabby(d) / "config.yml").read_text(encoding="utf-8"))
 
     def test_install_announces_its_steps(self):
         textes, etapes = [], []
-        self.installer(dire=textes.append, etape=lambda n, total: etapes.append((n, total)))
+        self.install(dire=textes.append, etape=lambda n, total: etapes.append((n, total)))
         self.assertEqual(etapes, [(n, X.INSTALL_STEPS) for n in range(1, X.INSTALL_STEPS + 1)])
         self.assertTrue(any(t.startswith("Étape 4/5") and "dépendances" in t for t in textes), textes)
         self.assertTrue(any("Successfully installed" in t for t in textes), "ce que pip dit est montré")
@@ -312,7 +312,7 @@ class Modeles(Base):
 class Telechargement(Base):
     def test_progress_follows_folder_size_and_states_percentage(self):
         """The TabbyAPI downloader rewrites a bar on ONE line: nothing was displayed. The growing folder size, compared with the size announced by Hugging Face, gives the true progress."""
-        self.installer()
+        self.install()
         racine = X.folder_models(self.dossiers)
 
         class Lent:
@@ -383,7 +383,7 @@ class Telechargement(Base):
         self.assertTrue(any("Téléchargement :" in t for t in textes))
 
     def test_without_known_size_shows_what_was_received(self):
-        self.installer()
+        self.install()
         racine = X.folder_models(self.dossiers)
 
         class Court:
@@ -503,7 +503,7 @@ class ContexteBorne(Base):
         )
 
     def test_start_writes_the_settings_context(self):
-        self.installer()
+        self.install()
         etat = {"ok": False}
 
         def lancer(cmd, **k):
