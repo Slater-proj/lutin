@@ -263,6 +263,9 @@ def _call_model(conv, r, emit, ctx, stop, body, base_messages, tools, caps, flat
                             ).format(used, r["num_ctx"]),
                         }
                     )
+                # No retry is left and there is nothing to keep: the step failed. The person has the error above;
+                # the loop keeps the request and tells how to resume, rather than storing an empty answer.
+                break
             finished = True
             break
         except _m.TurnStopped:

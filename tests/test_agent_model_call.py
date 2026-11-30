@@ -344,11 +344,18 @@ class EmptyAnswers(Base):
         self.assertEqual(len(errors), 1)
         self.assertIn("la conversation dépasse sa fenêtre de contexte (4096 jetons)", errors[0])
 
-    def test_an_answer_still_empty_after_three_attempts_is_reported_finished_today(self):
-        """Pins the current outcome, which the next commit changes (see test_agent_empty_answer)."""
+    def test_an_answer_still_empty_after_three_attempts_is_not_a_finished_step(self):
+        """The person got the error text; the loop must also keep the request and say how to resume, as it does for
+        every other failure, instead of storing an empty assistant message and ending the step as a success."""
         engine = Scripted([[done()]] * 3)
+        result, events, *_ = self.call(engine)
+        self.assertEqual(result, (False, False, "", "", []))
+        self.assertEqual(len(self.kinds(events, "erreur")), 1)
+
+    def test_an_empty_answer_with_tool_calls_is_still_a_finished_step(self):
+        engine = Scripted([[{"message": {"content": "", "tool_calls": [CALL]}, "done": True}]])
         result, *_ = self.call(engine)
-        self.assertEqual(result[:2], (True, False))
+        self.assertEqual(result, (True, False, "", "", [CALL]))
 
 
 class Repetition(Base):
@@ -375,7 +382,18 @@ class Repetition(Base):
         result, events, *_ = self.call(engine)
         self.assertEqual(len(engine.bodies), 3)
         self.assertTrue([i for i in self.kinds(events, "info") if i.startswith("Le modèle répète encore")])
+        self.assertEqual(
+            result[:2], (False, False), "only thinking was written: nothing to keep, same as an empty answer"
+        )
+
+    def test_an_answer_that_goes_in_circles_every_time_is_kept_as_it_is(self):
+        looping = [chunk(self.SENTENCE) for _ in range(60)] + [done()]
+        engine = Scripted([looping] * 3)
+        result, events, *_ = self.call(engine)
         self.assertEqual(result[:2], (True, False))
+        self.assertTrue(result[2].startswith(self.SENTENCE))
+        self.assertTrue([i for i in self.kinds(events, "info") if i.startswith("Le modèle répète encore")])
+        self.assertFalse(self.kinds(events, "erreur"))
 
 
 class Failures(Base):
