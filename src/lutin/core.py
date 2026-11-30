@@ -26,7 +26,6 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
-import socket
 from pathlib import Path
 
 from . import __version__ as _LUTIN_VERSION
@@ -36,7 +35,6 @@ from . import model_catalog
 from . import config as _config
 from . import tool_settings
 from . import security as _sec
-from .i18n import t as _t
 from .ollama_client import Ollama as _Ollama  # noqa: F401  (the bench client and the tests use it through this module)
 
 HERE = Path(__file__).resolve().parent
@@ -621,190 +619,6 @@ from .agent import (  # noqa: F401, E402  (moved to agent.py: core re-exports it
 )
 
 
-def _free_other_engines(all_engines, except_engine=None):
-    """Stop Lutin's llama.cpp server if it runs (it restarts by itself at the next message).
-
-    With `all_engines`, also stop the OpenAI-compatible server Lutin manages (ExLlamaV3, Colibri, LM Studio: to restart
-    by hand), except the one of the engine `except_engine`. Returns the names of what was freed. Before, "Free the
-    VRAM" only looked at Ollama and answered "no model in memory" with a 22 GB llama.cpp model loaded.
-    """
-    freed = []
-    try:
-        from . import engines, llamacpp_engine
-
-        llama, proc = engines.ENGINES.get("llamacpp"), llamacpp_engine.SERVER.get("proc")
-        if llama is not None and proc is not None and proc.poll() is None:
-            llama.arreter()
-            freed.append("llama.cpp")
-        # ExLlamaV3, LM Studio, Colibri: each has its own engine (ADR 0020).
-        managed_ids = [i for i in engines.MANAGED_SERVERS if i != except_engine] if all_engines else []
-        for managed in [engines.ENGINES.get(i) for i in managed_ids]:
-            # A loop, not a comprehension: what was already stopped stays reported if a later stop raises.
-            if managed is not None and managed.arreter_gere():
-                freed.append(managed.nom)  # noqa: PERF401
-    # Freeing is a convenience: never one more error.
-    except Exception as e:  # noqa: BLE001
-        log_event(f"Libération des autres moteurs impossible : {e!r}")
-    return freed
-
-
-def _ollama_listens():
-    """False if Ollama is on this machine and nobody listens on its port, seen in 0.3 s at most.
-
-    (On Windows, a request to a closed port waits about 2 s.)
-    """
-    url_parts = urllib.parse.urlsplit(OLLAMA)
-    if url_parts.hostname not in ("127.0.0.1", "localhost", "::1"):
-        return True
-    try:
-        with socket.create_connection((url_parts.hostname, url_parts.port or 11434), timeout=0.3):
-            return True
-    except OSError:
-        return False
-
-
-def kept_models(sauf=None):
-    """What Lutin's engines keep loaded on this machine, for display.
-
-    The Ollama models, Lutin's llama-server, and the ExLlamaV3, LM Studio or Colibri servers that run, except the one of
-    the engine `sauf` (the current request needs it, and it does not restart by itself). What
-    `free_vram(tout=True, sauf=...)` would free.
-    """
-    names = []
-    if _ollama_listens():
-        try:
-            names += [m.get("name") or m.get("model", "?") for m in ollama_json("/api/ps", None, 3).get("models", [])]
-        except (urllib.error.URLError, OSError, ValueError):
-            pass
-    try:
-        from . import engines, llamacpp_engine
-
-        proc = llamacpp_engine.SERVER.get("proc")
-        if proc is not None and proc.poll() is None:
-            names.append("llama.cpp")
-        for i in engines.MANAGED_SERVERS:
-            managed = engines.ENGINES.get(i)
-            if i != sauf and managed is not None and llamacpp_engine.OpenAIEngine.actif(managed):
-                names.append(managed.nom)
-    # A convenience list: never one more error.
-    except Exception as e:  # noqa: BLE001
-        log_event(f"Liste des modèles retenus impossible : {e!r}")
-    return names
-
-
-def free_vram(tout=False, sauf=None):
-    """Unload the models loaded in memory: Ollama's, Lutin's llama.cpp server.
-
-    With `tout` (the "Free the VRAM" button), also the ExLlamaV3, Colibri or LM Studio server it manages, except the one
-    of the engine `sauf`.
-    """
-    others = _free_other_engines(tout, sauf)
-    try:
-        loaded = ollama_json("/api/ps", None, 3).get("models", [])
-        ollama_ok = True
-    except (urllib.error.URLError, OSError, ValueError):
-        loaded, ollama_ok = [], False
-    if not loaded:
-        if others:
-            return {"ok": True, "message": _t("Déchargé(s) : {}").format(", ".join(others))}
-        return {
-            "ok": True,
-            "message": "Aucun modèle en mémoire, VRAM déjà libre."
-            if ollama_ok
-            else _t("Aucun modèle de Lutin en mémoire (Ollama n'est pas lancé), VRAM déjà libre."),
-        }
-    unloaded = list(others)
-    for m in loaded:
-        name = m.get("name") or m.get("model", "?")
-        try:
-            req = urllib.request.Request(
-                OLLAMA + "/api/generate",
-                data=json.dumps({"model": name, "prompt": "x", "keep_alive": 0}).encode(),
-                method="POST",
-            )
-            urllib.request.urlopen(req, timeout=60)
-            unloaded.append(name)
-        except (urllib.error.URLError, OSError) as e:
-            unloaded.append(_t("{} (échec : {})").format(name, str(e)[:60]))
-    return {"ok": True, "message": _t("Déchargé(s) : {}").format(", ".join(unloaded))}
-
-
-def start_ollama():
-    """Start Ollama and wait up to 15 seconds for it to answer. Raises ValueError when it is missing or silent."""
-    exe = ollama_path()
-    if not exe:
-        raise ValueError("Ollama n'est pas installé : lance installer-assistant.bat.")
-    if ollama_state()["actif"]:
-        return "Ollama tourne déjà."
-    if os.environ.get("LUTIN_DOCKER"):
-        from . import docker_engines
-
-        docker_engines.start_ollama(lambda: ollama_state()["actif"])
-        return "Ollama démarré."
-    env = dict(os.environ, **ENV_OLLAMA)
-    from . import locations
-
-    if locations.read_models_config() and not os.environ.get("OLLAMA_MODELS"):
-        # The folder chosen at install time, even if the Windows variable did not reach this process.
-        env["OLLAMA_MODELS"] = locations.read_models_config()
-    elif not os.environ.get("OLLAMA_MODELS") and locations.seen_folder():
-        # No known setting: the last folder where Ollama had models (otherwise it starts from an empty folder and
-        # everything looks lost).
-        env["OLLAMA_MODELS"] = locations.seen_folder()
-    # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP, above all NOT DETACHED_PROCESS: with no console at all, every console
-    # program Ollama starts (the engine of each loaded model) opens its own flashing black window. With a hidden
-    # console they share it and nothing shows.
-    flags = 0x08000000 | 0x00000200 if os.name == "nt" else 0
-    subprocess.Popen([exe, "serve"], env=env, creationflags=flags, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    from . import local_ports
-
-    for _ in range(30):
-        time.sleep(0.5)
-        # It was just started: an earlier refusal no longer counts.
-        local_ports.forget()
-        if ollama_state()["actif"]:
-            return "Ollama démarré."
-    raise ValueError("Ollama ne répond pas après 15 secondes.")
-
-
-def stop_ollama():
-    """Stop Ollama (its service and tray icon included) at the user's request: needed so it re-reads OLLAMA_MODELS.
-
-    Returns True if it no longer answers afterwards.
-    """
-    if os.environ.get("LUTIN_DOCKER"):
-        from . import docker_engines
-
-        docker_engines.stop_ollama()
-        return not ollama_state()["actif"]
-    if os.name == "nt":
-        for name in ("ollama.exe", "ollama app.exe"):
-            subprocess.run(["taskkill", "/F", "/IM", name], capture_output=True, timeout=20)
-    else:
-        subprocess.run(["pkill", "-x", "ollama"], capture_output=True, timeout=20)
-    for _ in range(20):
-        time.sleep(0.5)
-        if not ollama_state()["actif"]:
-            return True
-    return False
-
-
-def restart_ollama():
-    """Stop then restart Ollama with the chosen models folder.
-
-    The models loaded in memory are lost (reloaded at the next question).
-    """
-    if ACTIVE_TURNS:
-        raise ValueError(_t("Une réponse est en cours : attends sa fin avant de redémarrer Ollama."))
-    if not stop_ollama():
-        raise ValueError(
-            _t(
-                "Ollama ne s'arrête pas : quitte-le toi-même (icône en bas à droite) puis clique sur « Démarrer Ollama »."
-            )
-        )
-    return start_ollama()
-
-
 # --------------------------------------------------------------------------- HTTP server
 from .icons import (  # noqa: F401, E402  (moved to icons.py: core re-exports its names)
     ICONE_SVG,
@@ -1029,6 +843,17 @@ from .workspace_manager import (  # noqa: F401, E402  (moved to workspace_manage
 
 from .server import (  # noqa: F401, E402  (moved to server.py: core re-exports its names)
     Handler,
+)
+from .engine_memory import (  # noqa: F401, E402  (moved to engine_memory.py: core re-exports its names)
+    _free_other_engines,
+    _ollama_listens,
+    free_vram,
+    kept_models,
+)
+from .ollama_process import (  # noqa: F401, E402  (moved to ollama_process.py: core re-exports its names)
+    restart_ollama,
+    start_ollama,
+    stop_ollama,
 )
 from .ui_translation import (  # noqa: F401, E402  (moved to ui_translation.py: core re-exports its names)
     UI_TEXT_KEYS,
