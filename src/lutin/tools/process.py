@@ -36,36 +36,36 @@ class Buffer:
     The middle is counted then dropped.
     """
 
-    def __init__(self, borne):
-        self.borne, self.tete, self.queue, self.omis = borne, bytearray(), bytearray(), 0
+    def __init__(self, bound):
+        self.bound, self.head, self.queue, self.omitted = bound, bytearray(), bytearray(), 0
 
-    def ajouter(self, morceau):
+    def add(self, chunk):
         """Add a morceau: fill the head first, then keep only the last `borne` bytes in the tail."""
-        if len(self.tete) < self.borne:
-            taken = morceau[: self.borne - len(self.tete)]
-            self.tete += taken
-            morceau = morceau[len(taken) :]
-        if morceau:
-            self.queue += morceau
-            if len(self.queue) > self.borne:
-                excess = len(self.queue) - self.borne
-                self.omis += excess
+        if len(self.head) < self.bound:
+            taken = chunk[: self.bound - len(self.head)]
+            self.head += taken
+            chunk = chunk[len(taken) :]
+        if chunk:
+            self.queue += chunk
+            if len(self.queue) > self.bound:
+                excess = len(self.queue) - self.bound
+                self.omitted += excess
                 del self.queue[:excess]
 
-    def octets(self):
+    def content(self):
         """The kept bytes: head, a marker counting the omitted bytes, then tail."""
-        middle = (f"\n... ({self.omis} octets omis) ...\n").encode() if self.omis else b""
-        return bytes(self.tete) + middle + bytes(self.queue)
+        middle = (f"\n... ({self.omitted} octets omis) ...\n").encode() if self.omitted else b""
+        return bytes(self.head) + middle + bytes(self.queue)
 
 
-def read_stream(flux, tampon):
+def read_stream(stream, buffer):
     """Read a stream to its end into a Buffer (run in a thread); a closed or broken stream just ends the loop."""
     try:
         while True:
-            chunk = flux.read1(65536)
+            chunk = stream.read1(65536)
             if not chunk:
                 break
-            tampon.ajouter(chunk)
+            buffer.add(chunk)
     except (OSError, ValueError):
         pass
 
@@ -117,4 +117,4 @@ def start_process(cmd, shell, cwd, stop=None, timeout=240, limite_ram=0):
     finally:
         if job and os.name == "nt":
             ctypes.windll.kernel32.CloseHandle(job)
-    return (p.returncode if reason is None else None), stdout_buffer.octets() + stderr_buffer.octets(), reason
+    return (p.returncode if reason is None else None), stdout_buffer.content() + stderr_buffer.content(), reason

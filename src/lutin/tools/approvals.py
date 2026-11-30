@@ -31,51 +31,51 @@ def difference(avant, apres, nom):
 class PendingApproval:
     """A request for the user's approval: the agent stops until the answer (or 15 minutes)."""
 
-    EN_COURS: ClassVar[dict] = {}
+    PENDING: ClassVar[dict] = {}
 
-    def __init__(self, titre, detail, diff="", conv=""):
+    def __init__(self, title, detail, diff="", conv=""):
         self.id = secrets.token_hex(4)
         # conv: the conversation that is waiting (for the yellow dot in the list)
-        self.titre, self.detail, self.diff, self.conv = titre, detail, diff, conv
-        self.evenement = threading.Event()
+        self.title, self.detail, self.diff, self.conv = title, detail, diff, conv
+        self.event = threading.Event()
         self.ok = None
         # "Accept and re-enable automatic approval": the user also accepts the risk of web content for the rest of the
         # request
-        self.reactiver = False
+        self.reenable = False
         # "once", "chat" (the rest of this conversation) or "always" (a rule): see approval_rules
-        self.retenir = "once"
+        self.remember = "once"
         # The "approval" event sent to the page: a page reopened during the wait reads it again
         # (GET /conversations/{id}/approvals)
-        self.carte = {}
-        PendingApproval.EN_COURS[self.id] = self
+        self.card = {}
+        PendingApproval.PENDING[self.id] = self
 
-    def attendre(self, timeout=900, stop=None):
+    def wait(self, timeout=900, stop=None):
         """Wait for the answer; stop as soon as `stop` (a threading.Event) is set. Return True if accepted."""
         deadline = time.time() + timeout
-        while not self.evenement.is_set() and time.time() < deadline and not (stop and stop.is_set()):
-            self.evenement.wait(0.5)
-        PendingApproval.EN_COURS.pop(self.id, None)
+        while not self.event.is_set() and time.time() < deadline and not (stop and stop.is_set()):
+            self.event.wait(0.5)
+        PendingApproval.PENDING.pop(self.id, None)
         return bool(self.ok) and not (stop and stop.is_set())
 
 
 def pending_for(conv):
     """The approval cards waiting for an answer in this conversation, oldest first (the page's "approval" events)."""
     return [
-        dict(approval.carte)
-        for approval in list(PendingApproval.EN_COURS.values())
-        if approval.conv == conv and approval.carte and not approval.evenement.is_set()
+        dict(approval.card)
+        for approval in list(PendingApproval.PENDING.values())
+        if approval.conv == conv and approval.card and not approval.event.is_set()
     ]
 
 
-def answer_pending(ident, ok, reactiver=False, retenir="once"):
+def answer_pending(ident, ok, reenable=False, remember="once"):
     """Record the user's answer to a pending approval and wake up the agent that waits on it."""
-    approval = PendingApproval.EN_COURS.get(ident)
+    approval = PendingApproval.PENDING.get(ident)
     if not approval:
         raise ValueError(_t("Demande inconnue ou déjà traitée."))
     approval.ok = bool(ok)
-    approval.reactiver = bool(ok and reactiver)
-    approval.retenir = retenir if ok and retenir in ("chat", "always") else "once"
-    approval.evenement.set()
+    approval.reenable = bool(ok and reenable)
+    approval.remember = remember if ok and remember in ("chat", "always") else "once"
+    approval.event.set()
 
 
 def refusal(ctx, texte):

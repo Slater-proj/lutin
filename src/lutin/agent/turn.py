@@ -249,7 +249,7 @@ def _ask_person(state, title, detail, diff, subject, reason):
     ctx, emit, conv = state.ctx, state.emit, state.conv
     approval = _m.PendingApproval(title, detail, diff, conv["id"])
     suspended = bool(ctx.get("suspension_signalee"))
-    approval.carte = {
+    approval.card = {
         "type": "approbation",
         "id": approval.id,
         "titre": title,
@@ -263,13 +263,13 @@ def _ask_person(state, title, detail, diff, subject, reason):
     with turn_state.waiting(conv["id"], title):
         # The type is written here too: the readings of the source (contract inventory,
         # tests/test_api_v1_turns.py) see it.
-        emit({"type": "approbation", **approval.carte})
-        ok = approval.attendre(stop=state.stop)
+        emit({"type": "approbation", **approval.card})
+        ok = approval.wait(stop=state.stop)
     if state.stop.is_set():
         raise _m.TurnStopped()
-    if ok and approval.retenir != "once" and subject.get("retenir") and subject.get("commande"):
+    if ok and approval.remember != "once" and subject.get("retenir") and subject.get("commande"):
         _remember_command(state, approval, subject)
-    if ok and approval.reactiver and suspended:
+    if ok and approval.reenable and suspended:
         # Chosen on the card: automatic approval resumes for the rest of THIS request.
         ctx["web_confiance"] = True
         emit({"type": "accord_retabli"})
@@ -283,13 +283,13 @@ def _remember_command(state, approval, subject):
     from .. import approval_rules
 
     try:
-        if approval_rules.remember(subject["commande"], approval.retenir, state.conv["id"]):
+        if approval_rules.remember(subject["commande"], approval.remember, state.conv["id"]):
             state.emit(
                 {
                     "type": "info",
                     "texte": _t("Retenu : cette commande ne sera plus demandée ({}).").format(
                         _t("dans cette conversation")
-                        if approval.retenir == "chat"
+                        if approval.remember == "chat"
                         else _t("règle enregistrée, à retirer dans Réglages")
                     ),
                 }

@@ -446,7 +446,7 @@ class Approvals(Run):
         )
         self.assertIn("Accepté : Write a.txt", self.texts())
         self.assertEqual(self.ctx["dernier_accord"], "manuel")
-        self.assertNotIn(card["id"], approvals.PendingApproval.EN_COURS, "a card is forgotten once answered")
+        self.assertNotIn(card["id"], approvals.PendingApproval.PENDING, "a card is forgotten once answered")
 
     def test_a_refused_answer_goes_back_to_the_tool(self):
         outcome = self.ask(on_card=self.answer(False))
@@ -474,14 +474,14 @@ class Approvals(Run):
 
     def test_a_command_can_be_remembered_for_the_conversation(self):
         subject = {"commande": "git status", "retenir": True}
-        outcome = self.ask(ctx_update={"sujet_accord": subject}, on_card=self.answer(True, retenir="chat"))
+        outcome = self.ask(ctx_update={"sujet_accord": subject}, on_card=self.answer(True, remember="chat"))
         self.assertIs(outcome["answer"], True)
         self.assertIn("Retenu : cette commande ne sera plus demandée (dans cette conversation).", self.texts())
 
     def test_a_command_remembered_as_a_rule_says_where_to_remove_it(self):
         subject = {"commande": "git status", "retenir": True}
         with mock.patch.object(approval_rules, "remember", lambda command, scope, ident: True):
-            self.ask(ctx_update={"sujet_accord": subject}, on_card=self.answer(True, retenir="always"))
+            self.ask(ctx_update={"sujet_accord": subject}, on_card=self.answer(True, remember="always"))
         self.assertIn(
             "Retenu : cette commande ne sera plus demandée (règle enregistrée, à retirer dans Réglages).", self.texts()
         )
@@ -493,7 +493,7 @@ class Approvals(Run):
             raise ValueError("Too dangerous to remember.")
 
         with mock.patch.object(approval_rules, "remember", refuse):
-            self.ask(ctx_update={"sujet_accord": subject}, on_card=self.answer(True, retenir="chat"))
+            self.ask(ctx_update={"sujet_accord": subject}, on_card=self.answer(True, remember="chat"))
         self.assertIn("Too dangerous to remember.", self.texts())
 
     def test_nothing_is_remembered_for_a_one_off_yes(self):
@@ -505,7 +505,7 @@ class Approvals(Run):
         outcome = self.ask(
             auto=True,
             ctx_update={"web_lu": True},
-            on_card=self.answer(True, reactiver=True),
+            on_card=self.answer(True, reenable=True),
         )
         self.assertIs(outcome["answer"], True)
         self.assertTrue(self.ctx["web_confiance"])

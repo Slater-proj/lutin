@@ -53,7 +53,7 @@ def status(request):
         # Where each running turn is: running, waiting_approval, stalled or cancelled, and in which part of the loop
         # (turn_state.py).
         "turns": turn_state.snapshot(),
-        "pending_approvals": sorted({a.conv for a in _m.PendingApproval.EN_COURS.values() if a.conv}),
+        "pending_approvals": sorted({a.conv for a in _m.PendingApproval.PENDING.values() if a.conv}),
     }
 
 

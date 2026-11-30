@@ -496,18 +496,18 @@ class Conversations(unittest.TestCase):
 class Approvals(unittest.TestCase):
     def test_an_approval_is_answered_once(self):
         pending = A.PendingApproval("Run a command", "git push", conv="c0ffee00")
-        self.addCleanup(lambda: A.PendingApproval.EN_COURS.pop(pending.id, None))
+        self.addCleanup(lambda: A.PendingApproval.PENDING.pop(pending.id, None))
         self.assertIn("c0ffee00", call("GET", "/api/v1/status", OWNER)[1]["pending_approvals"])
         for wrong in ({}, {"approved": "yes"}, {"ok": True}):
             self.assertEqual(call("POST", "/api/v1/approvals/" + pending.id, OWNER, body=wrong)[0], 400, wrong)
-        self.assertFalse(pending.evenement.is_set())
+        self.assertFalse(pending.event.is_set())
         self.assertEqual(
             call(
                 "POST", "/api/v1/approvals/" + pending.id, OWNER, body={"approved": True, "restore_auto_approval": True}
             ),
             (200, {"approved": True}),
         )
-        self.assertTrue(pending.evenement.is_set() and pending.ok and pending.reactiver)
+        self.assertTrue(pending.event.is_set() and pending.ok and pending.reenable)
         status, answer = call("POST", "/api/v1/approvals/unknown", OWNER, body={"approved": False})
         self.assertEqual((status, answer["error"]["code"]), (404, "not_found"))
 
