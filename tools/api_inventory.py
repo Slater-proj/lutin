@@ -3,7 +3,7 @@
     python tools/api_inventory.py            prints the inventory (JSON)
     python tools/api_inventory.py --write    updates tests/fixtures/api_contract.json
 
-Why: the routes live in two long `if` chains (`do_GET`, `do_POST` in src/lutin/server.py), with no table to read. Before
+Why: the routes live in two long `if` chains (`do_GET`, `do_POST` in src/lutin/server/handler.py and the helpers of its mixins), with no table to read. Before
 the page is rebuilt and the API gets a versioned English form (docs/adr/0001, 0002), the present contract has to be
 written down and kept from drifting silently: `tests/test_api_contract.py` fails when a route or a stream event appears
 or disappears without this inventory being updated on purpose.
@@ -34,7 +34,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-SERVER = ROOT / "src" / "lutin" / "server.py"
+SERVER = ROOT / "src" / "lutin" / "server"
 SOURCES = ROOT / "src" / "lutin"
 FIXTURE = ROOT / "tests" / "fixtures" / "api_contract.json"
 HANDLER = "Handler"
@@ -137,12 +137,20 @@ def _rights(function):
     return dict(sorted(found.items()))
 
 
+def _handler_functions(server):
+    """The methods of `Handler` and of its mixins: one file, or every module of the `server` package."""
+    path = Path(server)
+    for file in sorted(path.glob("*.py")) if path.is_dir() else [path]:
+        tree = ast.parse(file.read_text(encoding="utf-8"))
+        for node in tree.body:
+            if isinstance(node, ast.ClassDef) and (node.name == HANDLER or node.name.endswith("Mixin")):
+                yield from node.body
+
+
 def inventory(server=SERVER, sources=SOURCES):
     """The contract read from the source: routes per method, helpers, rights, dynamic routes and stream events."""
-    tree = ast.parse(Path(server).read_text(encoding="utf-8"))
-    handler = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == HANDLER)
     result, dynamic = {"GET": {}, "POST": {}, "helpers": {}, "rights": {}}, set()
-    for function in handler.body:
+    for function in _handler_functions(server):
         if not isinstance(function, ast.FunctionDef):
             continue
         exact, prefix, found = _routes(function)

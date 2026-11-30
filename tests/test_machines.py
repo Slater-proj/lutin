@@ -93,15 +93,11 @@ class Base(unittest.TestCase):
         self.node_engine = FakeNode()
         self.before = (A.SECURITY, A.DEVICES)
         A.SECURITY = S.Security()
-        import lutin.server as server_module
-
-        self.engine_patch = mock.patch.object(server_module.engines, "by_id", lambda ident: self.node_engine)
-        self.settings_patch = mock.patch.object(server_module._m, "settings", lambda: dict(A.DEFAULT_SETTINGS))
+        self.engine_patch = mock.patch.object(engines, "by_id", lambda ident: self.node_engine)
+        self.settings_patch = mock.patch.object(A, "settings", lambda: dict(A.DEFAULT_SETTINGS))
         self.engine_patch.start()
         self.settings_patch.start()
-        self.server = ThreadingHTTPServer(
-            ("127.0.0.1", 0), A.Handler if hasattr(A, "Handler") else server_module.Handler
-        )
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), A.Handler)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.port = self.server.server_address[1]
         self.address = "http://127.0.0.1:%d" % self.port
@@ -617,7 +613,7 @@ class Relay(Base):
             received.update(texte=text, modele=r["modele"], machine=r.get("machine"), identite=kw.get("identite"))
             emit({"type": "fin", "conversation": {"id": c["id"], "titre": c["titre"]}})
 
-        with mock.patch("lutin.server._m.turn", fake_turn):
+        with mock.patch("lutin.core.turn", fake_turn):
             status, body = self.relay(
                 "POST",
                 "/api/chat",
@@ -656,7 +652,7 @@ class Relay(Base):
             emit({"type": "texte", "texte": "voilà"})
             emit({"type": "fin", "conversation": {"id": c["id"], "titre": c["titre"]}})
 
-        with mock.patch("lutin.server._m.turn", fake_turn):
+        with mock.patch("lutin.core.turn", fake_turn):
             status, body = self.http(
                 "POST",
                 "/api/v1/machines/{}/conversations/{}/turns".format(m["id"], conv["id"]),

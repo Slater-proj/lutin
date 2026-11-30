@@ -1,0 +1,252 @@
+"""The conversation stream of the legacy /api/chat route (also used by /api/v1): refusals, events, heartbeat and the mission mode.
+
+Part of `lutin.server.Handler`; state and business functions stay in `core` (read as `_m.NAME` at every call).
+"""
+
+import json
+import threading
+
+from .. import api_v1 as _api_v1
+from .. import attachments, background_jobs
+from .. import core as _m
+from .. import images as _images
+from .. import machines as _machines
+from .. import mission as _mission
+from .. import modes as _modes
+from .. import turn_runner as _turns
+from ..i18n import t as _t
+
+# Seconds: a page that no longer reads (frozen tab) must not freeze the response.
+STREAM_WRITE_TIMEOUT = 20
+# Seconds between two empty lines sent to keep the stream open behind a reverse proxy.
+STREAM_HEARTBEAT = 15
+
+
+class ChatStreamMixin:
+    # Set by lutin.api_v1: this response request comes from /api/v1, its refusals and events are translated at the
+    # boundary.
+    _flux_v1 = False
+
+    def _refus_tour(self, status, message, code):
+        """Refusal of a response request, before the stream starts.
+
+        `code` is the /api/v1 error code; the legacy routes only return the message.
+        """
+        return self._envoyer(status, _api_v1.error(code, message) if self._flux_v1 else {"erreur": message})
+
+    def _evenement_flux(self, event):
+        return _api_v1.event(event) if self._flux_v1 else event
+
+    def _chat(self, data):
+        message_text = str(data.get("message", "")).strip()
+        if not message_text or len(message_text) > 60000:
+            return self._refus_tour(400, "Écris un message (60 000 caractères au maximum).", "invalid_request")
+        try:
+            images = _images.check_list(data.get("images"))
+            attached_documents = attachments.check_list(data.get("pieces"))
+        except ValueError as error:
+            return self._refus_tour(400, str(error), "invalid_request")
+        # The turn runs with THIS machine's settings: no model, mode, automatic approvals or other machine imposed from
+        # outside.
+        if self._via_relais:
+            data = {
+                k: v
+                for k, v in data.items()
+                if k not in ("modele", "machine", "mode", "options", "reflexion", "travail")
+            }
+        conversation_id = str(data.get("conversation") or "")
+        # Too many responses in progress: refuse before creating anything.
+        with _m.TURNS_LOCK:
+            if len(_m.ACTIVE_TURNS) >= _m.CONCURRENT_TURNS and conversation_id not in _m.ACTIVE_TURNS:
+                return self._refus_tour(
+                    429,
+                    f"Déjà {len(_m.ACTIVE_TURNS)} réponses en cours : une seule carte graphique, attends la fin de l'une d'elles (ou clique sur Arrêter).",
+                    "too_many_turns",
+                )
+        # Background work gives way: its document in progress will be redone later.
+        background_jobs.interrupt_for_user(8)
+        conv = _m.conv_read(conversation_id) if conversation_id else _m.conv_new()
+
+        def abandon():
+            # A refused request does not leave an empty conversation in the list.
+            if not conversation_id:
+                try:
+                    _m.conv_delete(conv["id"])
+                except (OSError, ValueError):
+                    pass
+
+        from_index = data.get("remplacer_depuis")
+        if from_index is not None:
+            try:
+                from_index = int(from_index)
+            except (TypeError, ValueError):
+                abandon()
+                return self._refus_tour(400, "Indice de message invalide.", "invalid_request")
+            if not (0 <= from_index < len(conv["messages"]) and conv["messages"][from_index].get("role") == "user"):
+                abandon()
+                return self._refus_tour(
+                    400, "Ce message n'existe plus dans la conversation : recharge-la.", "invalid_request"
+                )
+        if isinstance(data.get("options"), dict):
+            # The options shown by the page become those of this conversation (created at the first message).
+            _m.options_write(conv["id"], data["options"])
+        wanted_mode = (
+            _m.options_read(conv["id"]).get("mode")
+            or (data.get("mode") if not isinstance(data.get("options"), dict) else None)
+            or _m.settings()["mode"]
+        )
+        # "Long mission" mode: this message is the specification (or an instruction), the conversation serves as the
+        # report.
+        if wanted_mode == "mission":
+            running_mission = _mission.find_for_conversation(conv["id"])
+            if not (running_mission and running_mission["etat"] != "terminee") and conv["id"] in _m.ACTIVE_TURNS:
+                return self._refus_tour(
+                    409,
+                    "Cette conversation est déjà en train de répondre. Attends la fin ou clique sur Arrêter.",
+                    "turn_running",
+                )
+            return self._mission_dans_la_conversation(
+                conv, message_text, data, running_mission, abandon, not conversation_id
+            )
+        try:
+            # The turn's seat: same rules for every launcher (ADR 0015).
+            seat = _turns.reserve(conv, work=str(data.get("travail") or ""))
+        except _turns.TurnRefused as refusal:
+            if refusal.code == _turns.TURN_RUNNING:
+                return self._refus_tour(
+                    409,
+                    "Cette conversation est déjà en train de répondre (autre onglet ou téléphone ?). Attends la fin ou clique sur Arrêter.",
+                    "turn_running",
+                )
+            abandon()
+            if refusal.code == _turns.WORKSPACE_CONFLICT:
+                return self._refus_tour(409, refusal.message, "workspace_conflict")
+            return self._refus_tour(
+                429,
+                f"Déjà {len(_turns.active())} réponses en cours : une seule carte graphique, attends la fin de l'une d'elles (ou clique sur Arrêter).",
+                "too_many_turns",
+            )
+        stream_ended = threading.Event()
+        try:
+            r = _m.apply_options(_m.settings(), conv["id"])
+            for k in ("modele", "reflexion", "mode"):
+                if k in data and (k == "modele" or not isinstance(data.get("options"), dict)):
+                    r[k] = data[k]
+            # The model chosen in the list may be that of another machine ("": this machine).
+            if "machine" in data:
+                # Not `conversation_id`: abandon() reads it to know whether the conversation was created for this turn.
+                machine = str(data.get("machine") or "")
+                r["machine"] = machine if machine and _machines.find(machine) else ""
+            if not _modes.is_valid(r["mode"]):
+                abandon()
+                return self._refus_tour(400, "Mode inconnu.", "invalid_request")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            # nginx (reverse proxy) does not wait for the end of the response to pass it on.
+            self.send_header("X-Accel-Buffering", "no")
+            self.end_headers()
+
+            page_gone, stream_lock = [False], threading.Lock()
+            try:
+                self.connection.settimeout(STREAM_WRITE_TIMEOUT)
+            except (OSError, ValueError):
+                pass
+
+            def write_stream(raw_bytes):
+                # If the page is closed or frozen (background tab, locked phone, proxy that cuts), the turn goes on
+                # and the conversation is saved at the end.
+                # A page that no longer reads fills the network buffers: without a timeout the write would block and
+                # the response would freeze with it. At the first failure we stop writing.
+                if page_gone[0]:
+                    return
+                with stream_lock:
+                    try:
+                        self.wfile.write(raw_bytes)
+                        self.wfile.flush()
+                    except (OSError, ValueError):
+                        page_gone[0] = True
+
+            def emit(event):
+                write_stream(
+                    (json.dumps(self._evenement_flux(_m.translate_event(event)), ensure_ascii=False) + "\n").encode(
+                        "utf-8"
+                    )
+                )
+
+            def heartbeat():
+                # An empty line (the page ignores it): a reverse proxy cuts a stream that stayed silent (model
+                # loading, long command, waiting for an approval).
+                while not stream_ended.wait(STREAM_HEARTBEAT):
+                    write_stream(b"\n")
+
+            threading.Thread(target=heartbeat, daemon=True).start()
+            emit({"type": "debut", "conversation": conv["id"]})
+            seat.run(
+                message_text, emit, r, from_index, identite=self._identite(), images=images, pieces=attached_documents
+            )
+        finally:
+            stream_ended.set()
+            # Only if it is still its own: an abandoned turn (stop_conversation) does not remove the seat of a more
+            # recent response.
+            seat.release()
+
+    def _mission_dans_la_conversation(self, conv, message_text, data, running_mission, abandon, is_new):
+        """The "long mission" mode: the message starts a mission led INSIDE this conversation.
+
+        If a mission is already running there, it brings it an answer or an instruction instead.
+        """
+        conv_options = _m.options_read(conv["id"])
+        excerpt = message_text if len(message_text) <= 160 else message_text[:160] + "…"
+        if running_mission and running_mission["etat"] != "terminee":
+            try:
+                _mission.action("repondre", {"id": running_mission["id"], "texte": message_text})
+            except ValueError as error:
+                return self._refus_tour(400, str(error), "invalid_request")
+            info_text = _t("✉ Noté, Lutin en tient compte à son prochain tour : {}").format(excerpt)
+        else:
+            autonomous = bool(conv_options.get("auto_ecriture") and conv_options.get("auto_commandes"))
+            name = " ".join(message_text.split()[:6])[:60] or _t("Mission")
+            title_before = conv.get("titre", "")
+            try:
+                if title_before in ("", "Nouvelle conversation"):
+                    conv["titre"] = "🎯 " + name
+                    _m.conv_write(conv)
+                new_mission = _mission.create(
+                    name,
+                    message_text,
+                    str(data.get("travail") or conv.get("travail") or ""),
+                    conv_options.get("mission_duree_h", 8),
+                    autonomous,
+                    conv["id"],
+                )
+            except ValueError as error:
+                if is_new:
+                    abandon()
+                elif conv.get("titre") != title_before:
+                    conv["titre"] = title_before
+                    _m.conv_write(conv)
+                return self._refus_tour(400, str(error), "invalid_request")
+            info_text = (
+                _t(
+                    "🎯 Mission lancée : Lutin travaille seul, jusqu'à {} h, et tu suis tout ici. Pause ou arrêt avec les boutons au-dessus du champ de saisie."
+                )
+                if autonomous
+                else _t(
+                    "🎯 Mission lancée « à blanc » : Lutin montre ce qu'il ferait sans rien écrire ni lancer. Coche Fichiers auto et Commandes auto pour qu'il agisse vraiment (ça compte dès le tour suivant)."
+                )
+            ).format(new_mission["duree_h"])
+        self.send_response(200)
+        self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        for event in (
+            {"type": "debut", "conversation": conv["id"]},
+            {"type": "info", "texte": info_text},
+            {"type": "fin", "conversation": {"id": conv["id"], "titre": conv.get("titre", "")}},
+        ):
+            try:
+                self.wfile.write((json.dumps(self._evenement_flux(event), ensure_ascii=False) + "\n").encode("utf-8"))
+            except OSError:
+                break
+        return None

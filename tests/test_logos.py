@@ -96,7 +96,7 @@ class IconesDApplication(unittest.TestCase):
             self.assertEqual(entete_png(donnees)[:2], (n, n))
 
     def test_manifest_asks_no_crop(self):
-        serveur = (RACINE / "src" / "lutin" / "server.py").read_text(encoding="utf-8")
+        serveur = "".join(p.read_text(encoding="utf-8") for p in (RACINE / "src" / "lutin" / "server").glob("*.py"))
         self.assertNotIn(
             "maskable", serveur, "une icône « maskable » serait rognée : le personnage remplit déjà le carré"
         )
