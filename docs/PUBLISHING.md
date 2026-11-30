@@ -47,7 +47,7 @@ A pre-release is never « the latest release » for GitHub: the install scripts,
 
 On a branch that carries a target, the candidate is called `1.0.0.devN+branch` (always lower than `1.0.0a1`). An unreadable or inconsistent file stops the computation: nothing is published rather than a stable version by accident.
 
-After a release, raise `target` above the last stable version and go back to a pre-release channel (1.1.0 was released from `stable` / `1.1.0`; the next step is `alpha` / `1.2.0`, so each merge into `main` publishes `1.2.0a1`, `1.2.0a2`…). If the target is already published, the publication stops with « la cible … est déjà publiée »: change the file. To cut the stable version on purpose, set `{"channel": "stable", "target": "1.2.0"}`.
+After a release, raise `target` above the last stable version and go back to a pre-release channel (1.2.0 was released from `stable` / `1.2.0`; the next step is `alpha` / `1.3.0`, so each merge into `main` publishes `1.3.0a1`, `1.3.0a2`…). If the target is already published, the publication stops with « la cible … est déjà publiée »: change the file. To cut the stable version on purpose, set `{"channel": "stable", "target": "1.3.0"}`.
 
 ## Using a candidate
 
