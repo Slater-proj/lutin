@@ -133,5 +133,21 @@ class FrenchTexts(unittest.TestCase):
                 self.assertEqual(got[state], expected[state])
 
 
+class EnglishTexts(unittest.TestCase):
+    def test_the_fragments_read_as_english_sentences(self):
+        with mock.patch.object(i18n, "language", return_value="en"):
+            details = check_details({"caps": ["tools"], "speed": {"ecriture": 42.5, "chargement": 1.2}, "web": False})
+            vram = lines(measures(), int(19.5 * GB))["vram"]
+            watch = check_details(
+                {"measures": measures(ram={"total": 8 * GB, "libre": 2 * GB, "engagement_libre": 30 * GB})}
+            )
+        self.assertEqual(details["Active model installed"][1], "m1 installed; capabilities: tools")
+        self.assertEqual(details["The model really answers"][1], "answer received (42.5 tokens/s, loading 1.2 s)")
+        self.assertEqual(details["Web search"][1], "disabled in the options")
+        self.assertEqual(details["Git"][1], "branch main, 3 pending change(s)")
+        self.assertEqual(watch["Memory, graphics card, disks"][1], "to watch: Memory (RAM) (2.0 GB free of 8.0 GB)")
+        self.assertEqual(vram[2], "17.0 GB free of 24.0 GB (7.0 GB already used); the chosen model needs about 19.5 GB")
+
+
 if __name__ == "__main__":
     unittest.main()

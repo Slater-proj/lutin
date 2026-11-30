@@ -249,7 +249,7 @@ def assess_health(m, r, model_need=0, charge=None, partial_possible=False):
                 "attention",
                 "Le modèle chargé en occupe la plus grande partie (sous Windows, sa place sur la carte graphique y est comptée) : une demande n'en prend pas plus. Pour charger un autre modèle, Lutin déchargera d'abord celui-ci ; agrandir le fichier d'échange laisse plus de marge.",
             )
-        add("engagement", "Mémoire + fichier d'échange", n, f"{gb(commit)} disponibles", advice)
+        add("engagement", "Mémoire + fichier d'échange", n, _t("{} disponibles").format(gb(commit)), advice)
     else:
         add(
             "ram",
@@ -266,9 +266,9 @@ def assess_health(m, r, model_need=0, charge=None, partial_possible=False):
                 "vram",
                 "Mémoire vidéo ({})".format(v["nom"]),
                 "ok",
-                "{} libres sur {} ({} déjà pris) ; modèle chargé (sa part sur la carte est dans la liste ci-dessous)".format(
-                    gb(v["libre"]), gb(v["total"]), gb(v["utilise"])
-                ),
+                _t(
+                    "{} libres sur {} ({} déjà pris) ; modèle chargé (sa part sur la carte est dans la liste ci-dessous)"
+                ).format(gb(v["libre"]), gb(v["total"]), gb(v["utilise"])),
             )
         elif charge:
             partial = charge["taille"] and charge["vram"] < 0.9 * charge["taille"]
@@ -299,15 +299,19 @@ def assess_health(m, r, model_need=0, charge=None, partial_possible=False):
             # The level does NOT come from how full the card is: it compares the free room with what the CHOSEN model
             # (not loaded yet) needs.
             missing = max(0, need - v["libre"])
-            text = "{} libres sur {} ({} déjà pris) ; le modèle choisi demande environ {}".format(
+            text = _t("{} libres sur {} ({} déjà pris) ; le modèle choisi demande environ {}").format(
                 gb(v["libre"]), gb(v["total"]), gb(v["utilise"]), gb(need)
             )
             if n == "ok":
                 advice = ""
             elif partial_possible:
-                advice = f"Il manque environ {gb(missing)} pour tout mettre sur la carte : llama.cpp en laissera une partie sur le processeur (plus lent). Libère de la place (liste ci-dessous : « Autres programmes ») ou choisis un modèle plus petit."
+                advice = _t(
+                    "Il manque environ {} pour tout mettre sur la carte : llama.cpp en laissera une partie sur le processeur (plus lent). Libère de la place (liste ci-dessous : « Autres programmes ») ou choisis un modèle plus petit."
+                ).format(gb(missing))
             else:
-                advice = f"Le modèle ne tiendra pas (ou juste) sur la carte, il manque environ {gb(missing)} : ferme les programmes qui l'utilisent (liste ci-dessous), ou clique sur « 🧹 VRAM »."
+                advice = _t(
+                    "Le modèle ne tiendra pas (ou juste) sur la carte, il manque environ {} : ferme les programmes qui l'utilisent (liste ci-dessous), ou clique sur « 🧹 VRAM »."
+                ).format(gb(missing))
             add("vram", "Mémoire vidéo ({})".format(v["nom"]), n, text, advice)
     c = m.get("comfy") or {}
     if c.get("actif"):
@@ -351,7 +355,7 @@ def assess_health(m, r, model_need=0, charge=None, partial_possible=False):
         "donnees",
         "Dossier de données de l'assistant",
         n,
-        f"{gb(size)} (plafond {gb(ceiling)})",
+        _t("{} (plafond {})").format(gb(size), gb(ceiling)),
         ""
         if n == "ok"
         else "Les plus anciennes sauvegardes de fichiers sont supprimées automatiquement ; vérifie aussi les conversations.",
@@ -610,23 +614,25 @@ def run_selftest(profond=False):
                     _t("Le moteur « {} » ne répond pas (Réglages > Moteur).").format(_m.current_engine(r).name)
                 )
             raise RuntimeError(_t("Ollama ne répond pas sur {} (bouton « Démarrer Ollama »).").format(_m.OLLAMA))
-        return "{} modèle(s) installé(s)".format(len(o["installes"]))
+        return _t("{} modèle(s) installé(s)").format(len(o["installes"]))
 
     def model_present():
         if r["modele"] not in o["installes"]:
-            raise RuntimeError("Le modèle actif « {} » n'est pas installé (onglet Modèles).".format(r["modele"]))
+            raise RuntimeError(_t("Le modèle actif « {} » n'est pas installé (onglet Modèles).").format(r["modele"]))
         caps = _m.capabilities(r["modele"])
-        return "{} installé{}".format(r["modele"], "" if caps is None else " ; capacités : " + ", ".join(sorted(caps)))
+        if caps is None:
+            return _t("{} installé").format(r["modele"])
+        return _t("{} installé ; capacités : {}").format(r["modele"], ", ".join(sorted(caps)))
 
     def write_data():
         f = _m.DATA / ("autotest-" + secrets.token_hex(3) + ".tmp")
         try:
             _m.write_atomic(f, "essai éàü ✓")
             if f.read_text(encoding="utf-8") != "essai éàü ✓":
-                raise RuntimeError("Le fichier relu est différent de celui écrit.")
+                raise RuntimeError(_t("Le fichier relu est différent de celui écrit."))
         finally:
             f.unlink(missing_ok=True)
-        return "écriture, relecture et suppression dans donnees/"
+        return _t("écriture, relecture et suppression dans donnees/")
 
     def conversations_ok():
         c = _m.conv_new()
@@ -634,10 +640,10 @@ def run_selftest(profond=False):
             c["messages"].append({"role": "user", "content": "test"})
             _m.conv_write(c)
             if _m.conv_read(c["id"])["messages"][0]["content"] != "test":
-                raise RuntimeError("La conversation relue est différente.")
+                raise RuntimeError(_t("La conversation relue est différente."))
         finally:
             _m.conv_delete(c["id"])
-        return "création, enregistrement, lecture"
+        return _t("création, enregistrement, lecture")
 
     def file_tools():
         f = _m.ROOT / ".autotest-assistant.tmp"
@@ -646,43 +652,45 @@ def run_selftest(profond=False):
             text, _eol = _m.read_exact(f)
             new, _ = _m.replace_once(text, "b", "c")
             if new != "a\nc\n":
-                raise RuntimeError("Le remplacement de texte ne fonctionne pas.")
+                raise RuntimeError(_t("Le remplacement de texte ne fonctionne pas."))
         finally:
             f.unlink(missing_ok=True)
-        return "lecture et remplacement de texte dans le projet"
+        return _t("lecture et remplacement de texte dans le projet")
 
     def plan_and_recall():
         _m.PLAN["sections"] = _m.build_plan()
         _m.recall_tool("assistant", 1)
-        return "plan du projet : {} dossier(s) ; recherche dans les documents prête".format(len(_m.PLAN["sections"]))
+        return _t("plan du projet : {} dossier(s) ; recherche dans les documents prête").format(
+            len(_m.PLAN["sections"])
+        )
 
     def git_ok():
         g = _m.git_state()
         if not g["dispo"]:
             raise RuntimeError(g["raison"])
-        return "branche {}, {} changement(s) en attente".format(g["branche"], g["total"])
+        return _t("branche {}, {} changement(s) en attente").format(g["branche"], g["total"])
 
     def web_ok():
         if offline.is_active():
-            return "désactivé (mode hors ligne strict)"
+            return _t("désactivé (mode hors ligne strict)")
         if not r.get("web", True):
-            return "désactivé dans les options"
+            return _t("désactivé dans les options")
         text = _m.tool_web_search("assistant local test", 1, {"web": True})
         if "Aucun résultat" in text:
-            raise RuntimeError("DuckDuckGo n'a rien renvoyé (limitation temporaire, ou pas d'internet).")
-        return "recherche web fonctionnelle"
+            raise RuntimeError(_t("DuckDuckGo n'a rien renvoyé (limitation temporaire, ou pas d'internet)."))
+        return _t("recherche web fonctionnelle")
 
     def other_tools():
         t = []
         for name, url in (
-            ("outil d'images", _m.TOOL_URL + "/api/sante"),
+            (_t("outil d'images"), _m.TOOL_URL + "/api/sante"),
             ("ComfyUI", os.environ.get("COMFY_URL", "http://127.0.0.1:8188")),
         ):
             try:
                 urllib.request.urlopen(url, timeout=1.5).close()
-                t.append(name + " : répond")
+                t.append(_t("{} : répond").format(name))
             except (urllib.error.URLError, OSError, ValueError):
-                t.append(name + " : éteint (normal s'il n'est pas lancé)")
+                t.append(_t("{} : éteint (normal s'il n'est pas lancé)").format(name))
         return " ; ".join(t)
 
     def resources():
@@ -690,12 +698,16 @@ def run_selftest(profond=False):
         bad = [i for i in s["items"] if i["niveau"] != "ok"]
         if s["niveau"] == "critique":
             raise RuntimeError(
-                "; ".join("{} : {}".format(i["nom"], i["valeur"]) for i in bad if i["niveau"] == "critique")
+                "; ".join(
+                    "{} : {}".format(translate(i["nom"]), translate(i["valeur"]))
+                    for i in bad
+                    if i["niveau"] == "critique"
+                )
             )
-        return (
-            "tout est en ordre"
-            if not bad
-            else "à surveiller : " + "; ".join("{} ({})".format(i["nom"], i["valeur"]) for i in bad)
+        if not bad:
+            return _t("tout est en ordre")
+        return _t("à surveiller : {}").format(
+            "; ".join("{} ({})".format(translate(i["nom"]), translate(i["valeur"])) for i in bad)
         )
 
     def generation():
@@ -708,20 +720,22 @@ def run_selftest(profond=False):
         }
         reply = _m.ollama_json("/api/chat", body, 240)
         if not (reply.get("message", {}).get("content") or "").strip():
-            raise RuntimeError("Le modèle n'a rien répondu.")
+            raise RuntimeError(_t("Le modèle n'a rien répondu."))
         v = _m.compute_speed(dict(reply, eval_count=max(int(reply.get("eval_count") or 0), 5)))
-        return "réponse reçue" + (" ({} jetons/s, chargement {} s)".format(v["ecriture"], v["chargement"]) if v else "")
+        if not v:
+            return _t("réponse reçue")
+        return _t("réponse reçue ({} jetons/s, chargement {} s)").format(v["ecriture"], v["chargement"])
 
-    attempt("Ollama répond", ollama_answers)
-    attempt("Modèle actif installé", model_present)
-    attempt("Écriture dans les données", write_data)
+    attempt(_t("Ollama répond"), ollama_answers)
+    attempt(_t("Modèle actif installé"), model_present)
+    attempt(_t("Écriture dans les données"), write_data)
     attempt("Conversations", conversations_ok)
-    attempt("Lecture et modification de fichiers", file_tools)
-    attempt("Plan du projet et recherche", plan_and_recall)
-    attempt("Mémoire, carte graphique, disques", resources)
+    attempt(_t("Lecture et modification de fichiers"), file_tools)
+    attempt(_t("Plan du projet et recherche"), plan_and_recall)
+    attempt(_t("Mémoire, carte graphique, disques"), resources)
     attempt("Git", git_ok, important=False)
-    attempt("Recherche web", web_ok, important=False)
-    attempt("Outil d'images et ComfyUI", other_tools, important=False)
+    attempt(_t("Recherche web"), web_ok, important=False)
+    attempt(_t("Outil d'images et ComfyUI"), other_tools, important=False)
     if profond:
-        attempt("Le modèle répond vraiment", generation)
+        attempt(_t("Le modèle répond vraiment"), generation)
     return {"ok": all(x["ok"] for x in results if x["important"]), "resultats": results, "profond": bool(profond)}
