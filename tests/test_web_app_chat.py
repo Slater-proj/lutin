@@ -2917,7 +2917,10 @@ class Chat(unittest.TestCase):
         T.INSTALLES[:] = ["qwen3.8:27b", "other:7b"]
         T.A.save_settings({"modele": "qwen3.8:27b"})
         p.evaluer("location.hash = '#/models'")
-        p.attendre("document.querySelectorAll('.models .card').length === 2")
+        # The cards come from the installed part, the engine line from the screen's own read of /models: two requests, in either order.
+        p.attendre(
+            "document.querySelectorAll('.models .card').length === 2 && !!document.querySelector('.models .engine')"
+        )
         self.assertEqual(p.evaluer("document.querySelector('.models .card.current strong').innerText"), "qwen3.8:27b")
         self.assertIn("tourne", p.evaluer("document.querySelector('.models .engine').innerText"))
         self.picture("5b-models")
