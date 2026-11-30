@@ -351,7 +351,7 @@ def node_rights():
     return {k: bool(rights.get(k)) for k in RIGHTS}
 
 
-def node_share(genre, body):
+def node_share(kind, body):
     """Return what this node gives a paired machine to read.
 
     Raises PermissionError if the owner did not allow it. `genre` is one of: conversations (the list, to drive them),
@@ -359,12 +359,12 @@ def node_share(genre, body):
     """
     from .. import core as _m
 
-    right = {"conversations": "piloter", "skills": "skills", "skill": "skills", "memoire": "memoire"}.get(genre)
+    right = {"conversations": "piloter", "skills": "skills", "skill": "skills", "memoire": "memoire"}.get(kind)
     if right is None:
         raise ValueError(_t("Demande inconnue."))
     if not (node().get("piloter") if right == "piloter" else node_rights()[right]):
         raise PermissionError(right)
-    if genre == "conversations":
+    if kind == "conversations":
         return {
             "conversations": [
                 {
@@ -377,9 +377,9 @@ def node_share(genre, body):
                 if not conversation.get("origine")
             ][:300]
         }
-    if genre == "skills":
+    if kind == "skills":
         return {"skills": [{"nom": nom, "titre": titre} for nom, titre in _m.list_skills()][:300]}
-    if genre == "skill":
+    if kind == "skill":
         nom = str(body.get("nom", ""))
         return {"nom": nom, "texte": _m.read_skill(nom)}
     return {"memoire": {nom: _m.read_memory(nom) for nom in ("CONTEXTE.md", "MEMOIRE.md")}}

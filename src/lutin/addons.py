@@ -125,8 +125,8 @@ def modified_stream(ident):
     return path_stream(ident).is_file()
 
 
-def _pct(valeur):
-    return urllib.parse.quote(str(valeur), safe="~")
+def _pct(value):
+    return urllib.parse.quote(str(value), safe="~")
 
 
 def signature_oauth1(methode, url, params, secret_consommateur, secret_jeton):
@@ -337,23 +337,23 @@ def _path(data, path):
     return cur
 
 
-def _fill(valeur, variables, url=False):
+def _fill(value, variables, url=False):
     """Remplace {nom} par la valeur ; dans une adresse, la valeur est encodée. Une variable manquante est une erreur claire (pas un appel avec « {jeton} » dedans)."""
-    if isinstance(valeur, dict):
-        return {k: _fill(v, variables) for k, v in valeur.items()}
-    if isinstance(valeur, list):
-        return [_fill(v, variables) for v in valeur]
-    if not isinstance(valeur, str):
-        return valeur
-    entiere = RE_WHOLE_VARIABLE.match(valeur)
+    if isinstance(value, dict):
+        return {k: _fill(v, variables) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_fill(v, variables) for v in value]
+    if not isinstance(value, str):
+        return value
+    entiere = RE_WHOLE_VARIABLE.match(value)
     if entiere and isinstance(variables.get(entiere.group(1)), (dict, list)):
         return variables[entiere.group(1)]  # une marque seule garde son type : un objet (workflow) reste un objet
-    manquantes = [n for n in RE_VARIABLE.findall(valeur) if n not in variables or variables[n] in (None, "")]
+    manquantes = [n for n in RE_VARIABLE.findall(value) if n not in variables or variables[n] in (None, "")]
     if manquantes:
         raise AddonError(_t("Il manque : {}.").format(", ".join(manquantes)))
     return RE_VARIABLE.sub(
         lambda mo: urllib.parse.quote(str(variables[mo.group(1)]), safe="") if url else str(variables[mo.group(1)]),
-        valeur,
+        value,
     )
 
 

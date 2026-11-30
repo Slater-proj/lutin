@@ -83,12 +83,12 @@ def parse(page):
     return models
 
 
-def billions(taille):
+def billions(size):
     """The billions of parameters of a displayed size, or 0 when unknown.
 
     "8b" -> 8, "8x7b" -> 56, "e4b" -> 4, "270m" -> 0.27.
     """
-    t = str(taille or "").lower()
+    t = str(size or "").lower()
     m = re.match(r"^(\d+)x(\d+(?:\.\d+)?)b$", t)
     if m:
         return int(m.group(1)) * float(m.group(2))
@@ -98,12 +98,12 @@ def billions(taille):
     return float(m.group(1)) * (1 if m.group(2) == "b" else 0.001)
 
 
-def estimated_gb(taille):
+def estimated_gb(size):
     """Estimated room in GB of a size (Q4, Ollama's default precision).
 
     An estimate, not a measurement: the label says so.
     """
-    return round(max(billions(taille) * GB_PER_BILLION, 0.3), 1) if billions(taille) else 0
+    return round(max(billions(size) * GB_PER_BILLION, 0.3), 1) if billions(size) else 0
 
 
 def evaluate_sizes(modeles, juger):

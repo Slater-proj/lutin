@@ -41,17 +41,17 @@ def write(e):
     _m.write_atomic(path(), json.dumps(e, ensure_ascii=False, indent=1))
 
 
-def truncate(text, taille=MAX_LENGTH):
+def truncate(text, size=MAX_LENGTH):
     """Coupe à 280 caractères, de préférence à la fin d'une phrase ou d'un mot."""
     text = " ".join(str(text or "").split())
-    if len(text) <= taille:
+    if len(text) <= size:
         return text
-    coupe = text[:taille]
+    coupe = text[:size]
     for sep in (". ", "! ", "? ", " "):
         i = coupe.rfind(sep)
-        if i > taille // 2:
+        if i > size // 2:
             return coupe[: i + (1 if sep != " " else 0)].rstrip()
-    return coupe[: taille - 1] + "…"
+    return coupe[: size - 1] + "…"
 
 
 def counter(e, nom):

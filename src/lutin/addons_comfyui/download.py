@@ -133,7 +133,7 @@ def _download(url, destination_folder):
         state.update(etat="erreur", erreur=_t("Téléchargement impossible : {}").format(error))
 
 
-def start_download(url, genre):
+def start_download(url, kind):
     """Start downloading a model into the ComfyUI models/<genre> folder, in the background.
 
     Only Hugging Face and Civitai are allowed, over https; nothing is overwritten.
@@ -144,7 +144,7 @@ def start_download(url, genre):
         raise addons.AddonError(_t("Colle l'adresse complète du fichier (https://…)."))
     if not download_host_allowed(parts.hostname):
         raise addons.AddonError(_t("Seuls les téléchargements depuis Hugging Face et Civitai sont permis."))
-    if genre not in KINDS_DOWNLOAD:
+    if kind not in KINDS_DOWNLOAD:
         raise addons.AddonError(_t("Type de modèle inconnu."))
     folder = addons.settings(IDENT).get("dossier") or ""
     if not folder or not valid_folder(folder):
@@ -156,5 +156,5 @@ def start_download(url, genre):
         DOWNLOAD.update(etat="en cours", nom=name, fait=0, total=0, erreur="")
         DOWNLOAD["arret"].clear()
     threading.Thread(
-        target=_download, args=(url, Path(folder) / "models" / genre), daemon=True, name="comfy-telechargement"
+        target=_download, args=(url, Path(folder) / "models" / kind), daemon=True, name="comfy-telechargement"
     ).start()

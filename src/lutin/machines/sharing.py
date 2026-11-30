@@ -32,13 +32,13 @@ from .state import (
 MEMORY_LIMIT = 59000
 
 
-def request_share(m, genre, **corps):
+def request_share(m, kind, **corps):
     """Read from the other machine what it shares.
 
     Raises a ValueError with the steps to follow if its owner did not allow it.
     """
     try:
-        return client._json(m, "/api/noeud/partage", dict(corps, genre=genre), timeout=20)
+        return client._json(m, "/api/noeud/partage", dict(corps, genre=kind), timeout=20)
     except urllib.error.HTTPError as error:
         error.close()
         if error.code == 403:

@@ -187,19 +187,19 @@ def update_state():
     return dict(UPDATE)
 
 
-def restore_stream(flux, taille):
+def restore_stream(flux, size):
     """Restore a backup (.zip) received as a stream.
 
     The archive is checked entirely before anything is written; the current state is kept in a zip first.
     """
-    if taille <= 0 or taille > MAX_RESTORE:
+    if size <= 0 or size > MAX_RESTORE:
         raise ValueError(_t("Archive vide ou trop grande."))
     config_file = _m.config_path()
     folders = {"config": config_file.parent if config_file else None, "donnees": _m.DATA, "memoire": _m.MEMORY}
     with tempfile.TemporaryDirectory(prefix="lutin-restauration-") as tmp:
         archive = Path(tmp) / "sauvegarde.zip"
         with open(archive, "wb") as output:
-            remaining = taille
+            remaining = size
             while remaining > 0:
                 chunk = flux.read(min(1024 * 1024, remaining))
                 if not chunk:

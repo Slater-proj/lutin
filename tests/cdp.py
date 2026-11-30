@@ -89,7 +89,7 @@ class WebSocket:
 
 
 class Page:
-    def __init__(self, chrome, profil, taille="1200,1400"):
+    def __init__(self, chrome, profil, size="1200,1400"):
         self.profil = Path(profil)
         self.processus = subprocess.Popen(
             [
@@ -99,7 +99,7 @@ class Page:
                 "--no-sandbox",
                 "--remote-debugging-port=0",
                 "--user-data-dir=" + str(self.profil),
-                "--window-size=" + taille,
+                "--window-size=" + size,
                 "--no-first-run",
                 "about:blank",
             ],

@@ -64,13 +64,13 @@ def new_code():
 
 
 # --------------------------------------------------------------------------- envoyer et recevoir
-def split(text, taille=MAX_LENGTH):
+def split(text, size=MAX_LENGTH):
     """Découpe une réponse longue en messages qui passent, de préférence aux sauts de ligne."""
     text = str(text or "").strip()
     morceaux = []
-    while len(text) > taille:
-        coupe = text.rfind("\n", 0, taille)
-        coupe = coupe if coupe > taille // 2 else taille
+    while len(text) > size:
+        coupe = text.rfind("\n", 0, size)
+        coupe = coupe if coupe > size // 2 else size
         morceaux.append(text[:coupe].rstrip())
         text = text[coupe:].lstrip()
     if text:

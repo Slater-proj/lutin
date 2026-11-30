@@ -80,13 +80,13 @@ def logo_transparent():
     return rgba.crop((cx - side // 2, cy - side // 2, cx + side // 2, cy + side // 2))
 
 
-def sur_fond(personnage, taille, marge):
+def sur_fond(personnage, size, marge):
     """Full-size image on the page background, the character centred (margin in px on each edge)."""
-    side = min(taille) - 2 * marge
-    image = Image.new("RGB", taille, FOND)
+    side = min(size) - 2 * marge
+    image = Image.new("RGB", size, FOND)
     image.paste(
         personnage.resize((side, side), Image.LANCZOS),
-        ((taille[0] - side) // 2, (taille[1] - side) // 2),
+        ((size[0] - side) // 2, (size[1] - side) // 2),
         personnage.resize((side, side), Image.LANCZOS),
     )
     return image

@@ -61,8 +61,8 @@ def _integer(value, name, minimum, maximum, default):
     return max(minimum, min(maximum, number))
 
 
-def _installed(genre):
-    return list(list_models().get("modeles", {}).get(genre, []))
+def _installed(kind):
+    return list(list_models().get("modeles", {}).get(kind, []))
 
 
 def _matches(names, wanted):

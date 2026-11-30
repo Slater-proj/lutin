@@ -86,26 +86,26 @@ def language():
     return _forced["valeur"] or configured_language() or system_language()
 
 
-def force(valeur):
+def force(value):
     """Set the language of the running process (None to go back to the setting).
 
     Used by the guided installation, which saves the configuration only at the end.
     """
-    _forced["valeur"] = valeur if valeur in LANGUAGES else None
+    _forced["valeur"] = value if value in LANGUAGES else None
 
 
-def save_language(valeur, chemin_config=None):
+def save_language(value, chemin_config=None):
     """Save the language in config.json (« fr », « en », or « auto » to follow the system).
 
     Returns the effective language.
     """
-    if valeur not in (*LANGUAGES, "auto"):
-        raise ValueError(f"Langue inconnue : {valeur} (fr, en ou auto).")
+    if value not in (*LANGUAGES, "auto"):
+        raise ValueError(f"Langue inconnue : {value} (fr, en ou auto).")
     chemin = Path(chemin_config) if chemin_config else _config_path()
     from . import config
 
     # under the config.save lock; never the language alone, in place of the file
-    config.update_file(chemin, {"langue": None if valeur == "auto" else valeur})
+    config.update_file(chemin, {"langue": None if value == "auto" else value})
     with _lock:
         _config["mtime"] = None
     return language()

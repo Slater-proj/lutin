@@ -20,8 +20,8 @@ VRAI_POPEN = subprocess.Popen
 FAUX = str(Path(__file__).resolve().parent / "fixtures" / "fake_llama_server.py")
 
 
-def asset(nom, taille=1000):
-    return {"name": nom, "size": taille, "browser_download_url": "https://github.com/x/" + nom}
+def asset(nom, size=1000):
+    return {"name": nom, "size": size, "browser_download_url": "https://github.com/x/" + nom}
 
 
 RELEASES = [

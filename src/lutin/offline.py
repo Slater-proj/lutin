@@ -57,7 +57,7 @@ def is_active(chemin_config=None):
         return active
 
 
-def set_mode(valeur, chemin_config=None):
+def set_mode(value, chemin_config=None):
     """Turn the mode on or off (written to config.json). Returns the new state."""
     config_path = Path(str(chemin_config or os.environ.get("LUTIN_CONFIG") or ""))
     if not str(config_path) or str(config_path) == ".":
@@ -68,14 +68,14 @@ def set_mode(valeur, chemin_config=None):
             cfg = {}
     except (OSError, ValueError):
         cfg = {}
-    cfg["hors_ligne"] = bool(valeur)
+    cfg["hors_ligne"] = bool(value)
     config_path.parent.mkdir(parents=True, exist_ok=True)
     tmp = config_path.with_suffix(".tmp")
     tmp.write_text(json.dumps(cfg, ensure_ascii=False, indent=1), encoding="utf-8")
     tmp.replace(config_path)
     with _lock:
         _cache["mtime"] = None
-    return bool(valeur)
+    return bool(value)
 
 
 def allowed_hosts(env=None):

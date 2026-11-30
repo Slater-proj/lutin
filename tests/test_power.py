@@ -194,10 +194,10 @@ class AutoStart(unittest.TestCase):
         def lire(self, nom):
             return self.values.get(nom, "")
 
-        def ecrire(self, nom, valeur):
+        def ecrire(self, nom, value):
             if self.deny:
                 raise PermissionError(5, "Accès refusé")
-            self.values[nom] = valeur
+            self.values[nom] = value
 
         def supprimer(self, nom):
             self.values.pop(nom, None)
