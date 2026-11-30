@@ -20,12 +20,12 @@ class PagesMixin:
             page = page.replace('<html lang="fr">', f'<html lang="{_i18n.language()}">')
         return self._send(200, page, "text/html; charset=utf-8")
 
-    def _new_interface(self, chemin):
+    def _new_interface(self, path):
         """`/app/`: the page built from `frontend/` and its files (lutin.web_app).
 
         Nothing is served without a session; the page receives the token as the old one did.
         """
-        remaining = chemin[len(_web_app.PREFIX) :]
+        remaining = path[len(_web_app.PREFIX) :]
         if remaining.startswith("assets/"):
             if not self._is_authenticated():
                 return self._send(401, {"erreur": "authentification requise"})
@@ -50,12 +50,12 @@ class PagesMixin:
             return self._send(404, _web_app.NOT_BUILT, "text/html; charset=utf-8")
         return self._send(200, page, "text/html; charset=utf-8", {"Content-Security-Policy": _web_app.CSP})
 
-    def _pwa_static(self, chemin):
+    def _pwa_static(self, path):
         """Manifest and icons for "Add to home screen" (phone).
 
         The icons are drawn by the server: no image file to supply.
         """
-        if chemin == "/manifest.webmanifest":
+        if path == "/manifest.webmanifest":
             manifest = {
                 "name": "Lutin",
                 "short_name": "Lutin",
@@ -71,6 +71,6 @@ class PagesMixin:
                 ],
             }
             return self._send(200, manifest, "application/manifest+json; charset=utf-8")
-        if chemin in ("/icone.svg", "/logo.svg"):
+        if path in ("/icone.svg", "/logo.svg"):
             return self._send(200, _m.ICONE_SVG, "image/svg+xml; charset=utf-8")
-        return self._send(200, _m.icon_png(int(re.search(r"(\d+)", chemin).group(1))), "image/png")
+        return self._send(200, _m.icon_png(int(re.search(r"(\d+)", path).group(1))), "image/png")

@@ -37,15 +37,15 @@ def date(text):
     return datetime.fromisoformat(text.replace("Z", "+00:00")).astimezone(timezone.utc).timestamp()
 
 
-def selectionner(versions, garder=5, jours=14, maintenant=None):
+def selectionner(versions, garder=5, jours=14, now=None):
     """The versions to delete: candidates only, except the `garder` most recent, and older than `jours` days."""
-    maintenant = time.time() if maintenant is None else maintenant
+    now = time.time() if now is None else now
     candidates = sorted(
         (v for v in versions if est_candidate(v.get("metadata", {}).get("container", {}).get("tags", []))),
         key=lambda v: date(v["updated_at"]),
         reverse=True,
     )
-    return [v for v in candidates[garder:] if maintenant - date(v["updated_at"]) > jours * 86400]
+    return [v for v in candidates[garder:] if now - date(v["updated_at"]) > jours * 86400]
 
 
 def appel(url, token, method="GET"):

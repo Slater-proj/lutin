@@ -53,11 +53,11 @@ def _port():
     return port
 
 
-def _request(methode, chemin, json_corps=None, champs=None, fichier=None, delai=TIMEOUT, max_octets=OUTPUT_MAX_BYTES):
+def _request(methode, path, json_corps=None, champs=None, fichier=None, timeout=TIMEOUT, max_octets=OUTPUT_MAX_BYTES):
     """Un appel à VoiceStudio : (code, type de contenu, octets). `champs` + `fichier` = (nom du champ, nom, octets) font un envoi multipart. Une panne devient une ErreurOutil lisible, sans la clé."""
     valeurs = addons.settings(IDENT)
     cle = str(valeurs.get("cle") or "").strip()
-    url = f"http://127.0.0.1:{_port()}{chemin}"
+    url = f"http://127.0.0.1:{_port()}{path}"
     en_tetes = {"User-Agent": "Lutin", "Accept": "*/*"}
     donnees = None
     if json_corps is not None:
@@ -83,7 +83,7 @@ def _request(methode, chemin, json_corps=None, champs=None, fichier=None, delai=
         en_tetes["Authorization"] = "Bearer " + cle
     req = urllib.request.Request(url, data=donnees, headers=en_tetes, method=methode)
     try:
-        with addons.OPENER.open(req, timeout=delai) as r:
+        with addons.OPENER.open(req, timeout=timeout) as r:
             brut = r.read(max_octets + 1)
             type_ = r.headers.get("Content-Type", "")
             code = r.status
@@ -138,7 +138,7 @@ def _json(brut):
 # ------------------------------------------------------------------------------- voix
 def list_voices():
     """Les voix de VoiceStudio : [{id, nom, langue}]. Accepte une liste ou un objet qui la contient."""
-    _, _, brut = _request("GET", "/v1/audio/voices", delai=30, max_octets=2_000_000)
+    _, _, brut = _request("GET", "/v1/audio/voices", timeout=30, max_octets=2_000_000)
     d = _json(brut)
     if isinstance(d, dict):
         d = d.get("voices") or d.get("data") or []
@@ -209,11 +209,11 @@ def _folder_audio(ctx):
     return folder_output()
 
 
-def _file_audio(chemin, maximum):
+def _file_audio(path, maximum):
     """Un fichier audio du projet, ou produit plus tôt par l'addon. Lève ErreurOutil sinon (type, taille, chemin hors zone)."""
     from .tools import safe_path
 
-    brut = str(chemin or "").strip()
+    brut = str(path or "").strip()
     if not brut:
         raise _m.ToolError(_t("Il faut le chemin d'un enregistrement."))
     try:
@@ -224,7 +224,7 @@ def _file_audio(chemin, maximum):
         if sortie not in p.parents:
             raise
     if not p.is_file():
-        raise _m.ToolError(_t("Fichier introuvable : ") + str(chemin))
+        raise _m.ToolError(_t("Fichier introuvable : ") + str(path))
     if p.suffix.lower() not in AUDIO_TYPES:
         raise _m.ToolError(_t("Ce n'est pas un enregistrement lisible ({}).").format(", ".join(AUDIO_TYPES)))
     if p.stat().st_size > maximum:
@@ -342,7 +342,7 @@ def clone_tool(args, ctx):
         "/profiles",
         champs=champs,
         fichier=("ref_audio", fichier.name, fichier.read_bytes()),
-        delai=180,
+        timeout=180,
         max_octets=2_000_000,
     )
     profil = _json(brut)
@@ -354,7 +354,7 @@ def clone_tool(args, ctx):
                 "POST",
                 "/profiles/{}/attestation".format(urllib.parse.quote(ident, safe="")),
                 json_corps={"basis": "own_voice" if base == "ma_voix" else "speaker_permission"},
-                delai=30,
+                timeout=30,
                 max_octets=200_000,
             )
         except _m.ToolError as e:

@@ -143,7 +143,7 @@ def configure_server(moteur, donnees):
     return True
 
 
-def set_models_folder(moteur, chemin):
+def set_models_folder(moteur, path):
     """Change the folder where llama.cpp keeps its models (empty: the "modeles" subfolder of its folder).
 
     Models already downloaded are not moved.
@@ -152,7 +152,7 @@ def set_models_folder(moteur, chemin):
     exllamav3_chosen = isinstance(engine, ExternalEngine) and engine.is_exllamav3_chosen()
     if not isinstance(engine, LlamaCppEngine) and not exllamav3_chosen:
         raise EngineError(_t("Les modèles de ce moteur se règlent dans l'onglet Modèles."))
-    value = validate_folder(chemin, False, "ExLlamaV3" if exllamav3_chosen else "llama.cpp")
+    value = validate_folder(path, False, "ExLlamaV3" if exllamav3_chosen else "llama.cpp")
     config = read_config()
     section_data = section_to_write(config, moteur)
     if exllamav3_chosen:
@@ -229,7 +229,7 @@ def engines_folder_view():
     }
 
 
-def set_engines_folder(chemin):
+def set_engines_folder(path):
     """Choose the engines folder (one subfolder per engine is created in it). An empty string restores the default.
 
     Nothing is moved behind the person's back: refused while an engine installed by Lutin is in the old folder.
@@ -247,7 +247,7 @@ def set_engines_folder(chemin):
                 "{} est déjà installé dans le dossier actuel : désinstalle-le d'abord (tes modèles restent où ils sont), puis change de dossier."
             ).format(", ".join(installed))
         )
-    value = validate_folder(chemin, False, _t("Le dossier des moteurs"))
+    value = validate_folder(path, False, _t("Le dossier des moteurs"))
     config = read_config()
     if value:
         config["dossier_moteurs"] = value
@@ -256,12 +256,12 @@ def set_engines_folder(chemin):
     write_config(config)
 
 
-def set_folder(moteur, chemin):
+def set_folder(moteur, path):
     """Change the installation folder of an engine managed by Lutin (see `validate_folder`)."""
     engine = engines.ENGINES.get(moteur)
     if not hasattr(engine, "folder_info") or not engine.folder_info().get("modifiable"):
         raise EngineError(_t("Ce moteur n'a pas de dossier d'installation."))
-    value = validate_folder(chemin, engine.server_installed() is not None, engine.name)
+    value = validate_folder(path, engine.server_installed() is not None, engine.name)
     config = read_config()
     section_data = config.setdefault(moteur, {})
     if value:

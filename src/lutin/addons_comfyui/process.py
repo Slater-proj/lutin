@@ -17,7 +17,7 @@ PROCESS = {"popen": None}  # the ComfyUI started by Lutin (the user's own is nev
 
 def running():
     """Tell whether ComfyUI answers on its port."""
-    return addons.call(IDENT, "etat", delai=2)["ok"]
+    return addons.call(IDENT, "etat", timeout=2)["ok"]
 
 
 def ensure_comfyui(stop=None):

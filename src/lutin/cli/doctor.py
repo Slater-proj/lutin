@@ -8,7 +8,7 @@ from ..i18n import t as _t
 from .installation import context
 
 
-def diagnostic(cfg, dossiers, profil, ollama):
+def diagnostic(cfg, folders, profil, ollama):
     """Return [(level, text)] about the machine and the setup.
 
     No conversation and nothing personal: it can be pasted into a problem report.

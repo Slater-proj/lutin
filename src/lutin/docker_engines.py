@@ -236,7 +236,7 @@ def extract_tar(flux, destination):
                     pass
 
 
-def install_ollama(progression, rocm=False, http_json=None, telecharger=None, ouvrir_archive=None):
+def install_ollama(progression, rocm=False, http_json=None, downloader=None, ouvrir_archive=None):
     """Downloads the latest Ollama release (checked against its digest) and installs it in `<engines>/ollama/`.
 
     The models are not touched: they are in /models."""
@@ -260,7 +260,7 @@ def install_ollama(progression, rocm=False, http_json=None, telecharger=None, ou
     for asset in files:
         name = asset["name"]
         try:
-            file_path = (telecharger or ollama_client.download_file)(
+            file_path = (downloader or ollama_client.download_file)(
                 asset["browser_download_url"],
                 cache / name,
                 lambda _label, done, _size, already=already, file_name=name: progression(
@@ -320,7 +320,7 @@ def variables_ollama(env=None):
     }
 
 
-def start_ollama(attendre=lambda: False, delai=30, lanceur=subprocess.Popen):
+def start_ollama(attendre=lambda: False, timeout=30, launcher=subprocess.Popen):
     """Starts `ollama serve` (log: <data>/ollama.log) and waits for it to answer.
 
     `attendre()` returns true once it answers."""
@@ -333,10 +333,10 @@ def start_ollama(attendre=lambda: False, delai=30, lanceur=subprocess.Popen):
     # the log stays open for as long as the server runs: it is its stdout
     journal = open(Path(data) / "ollama.log", "ab")  # noqa: SIM115
     env = dict(os.environ, **variables_ollama())
-    PROCESS["proc"] = lanceur(
+    PROCESS["proc"] = launcher(
         [exe, "serve"], env=env, stdout=journal, stderr=journal, stdin=subprocess.DEVNULL, start_new_session=True
     )
-    for _ in range(int(delai * 2)):
+    for _ in range(int(timeout * 2)):
         time.sleep(0.5)
         if attendre():
             return

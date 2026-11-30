@@ -209,8 +209,8 @@ def _digest(token):
 class RateLimiter:
     """At most `maximum` events per `fenetre` seconds and per key (IP address)."""
 
-    def __init__(self, maximum=10, fenetre=60, horloge=time.monotonic):
-        self.maximum, self.fenetre, self.horloge, self.evenements = maximum, fenetre, horloge, {}
+    def __init__(self, maximum=10, fenetre=60, clock=time.monotonic):
+        self.maximum, self.fenetre, self.horloge, self.evenements = maximum, fenetre, clock, {}
 
     def autoriser(self, cle):
         """Record an event for `cle` and say whether it is within the limit."""
@@ -259,8 +259,8 @@ class Devices:
 
     Only the FINGERPRINTS of the tokens are kept on disk: the file cannot be used to impersonate a session."""
 
-    def __init__(self, fichier=None, horloge=time.time):
-        self.fichier, self.horloge = Path(fichier) if fichier else None, horloge
+    def __init__(self, fichier=None, clock=time.time):
+        self.fichier, self.horloge = Path(fichier) if fichier else None, clock
         self.pin = self.pin_expire = None
         self.echecs, self.bloque_jusqua = 0, 0.0
         self.sessions = self._lire()

@@ -52,44 +52,44 @@ FILE_ORIGIN = ".lutin.json"
 PYTHON_MIN, PYTHON_MAX = (3, 10), (3, 14)
 
 
-def folder(dossiers=None):
+def folder(folders=None):
     """The folder of ExLlamaV3 inside the engines folder."""
     from . import docker_engines
 
-    return docker_engines.base_engines((dossiers or colibri.config.folders())["donnees"]) / "exllamav3"
+    return docker_engines.base_engines((folders or colibri.config.folders())["donnees"]) / "exllamav3"
 
 
-def folder_models(dossiers=None):
+def folder_models(folders=None):
     """Where TabbyAPI keeps the models: the folder chosen by the user (dossiers["modeles"]), otherwise the "modeles"
     sub-folder of ExLlamaV3's folder."""
-    chosen = (dossiers or {}).get("modeles")
-    return Path(chosen) if chosen else folder(dossiers) / "modeles"
+    chosen = (folders or {}).get("modeles")
+    return Path(chosen) if chosen else folder(folders) / "modeles"
 
 
-def folder_tabby(dossiers=None):
+def folder_tabby(folders=None):
     """The folder of TabbyAPI's code."""
-    return folder(dossiers) / "tabby"
+    return folder(folders) / "tabby"
 
 
-def python_venv(dossiers=None):
+def python_venv(folders=None):
     """The Python program of the dedicated environment."""
-    venv = folder(dossiers) / "venv"
+    venv = folder(folders) / "venv"
     return venv / ("Scripts" if os.name == "nt" else "bin") / ("python.exe" if os.name == "nt" else "python")
 
 
-def read_version(dossiers=None):
+def read_version(folders=None):
     """The content of version.json (what was installed), or {}."""
     try:
-        data = json.loads((folder(dossiers) / "version.json").read_text(encoding="utf-8"))
+        data = json.loads((folder(folders) / "version.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     return data if isinstance(data, dict) else {}
 
 
-def installed(dossiers=None):
+def installed(folders=None):
     """{tabby (commit), lib (ExLlamaV3 version)} if TabbyAPI and its environment are there, otherwise None."""
-    version = read_version(dossiers)
-    if (folder_tabby(dossiers) / "main.py").is_file() and python_venv(dossiers).is_file() and version.get("tabby"):
+    version = read_version(folders)
+    if (folder_tabby(folders) / "main.py").is_file() and python_venv(folders).is_file() and version.get("tabby"):
         return {"tabby": str(version.get("tabby", "")), "lib": str(version.get("lib", ""))}
     return None
 
@@ -202,10 +202,10 @@ def _follow(proc, dire, annule=lambda: False):
     return code, last_lines
 
 
-def _download_zip(sha, destination, ouvrir=urllib.request.urlopen):
+def _download_zip(sha, destination, opener=urllib.request.urlopen):
     """Downloads TabbyAPI's archive at this commit, refusing any redirect away from GitHub."""
     req = urllib.request.Request(URL_ZIP.format(sha), headers={"User-Agent": "Lutin"})
-    with ouvrir(req, timeout=60) as response:
+    with opener(req, timeout=60) as response:
         if urllib.parse.urlparse(str(response.geturl())).hostname not in ("codeload.github.com", "github.com"):
             raise ValueError(t("Le code de TabbyAPI a été redirigé hors de GitHub : refusé."))
         body = response.read(ARCHIVE_MAX_SIZE + 1)
@@ -214,11 +214,11 @@ def _download_zip(sha, destination, ouvrir=urllib.request.urlopen):
     Path(destination).write_bytes(body)
 
 
-def version_lib(dossiers=None, lancer=subprocess.run):
+def version_lib(folders=None, spawn=subprocess.run):
     """The ExLlamaV3 version installed in the dedicated environment (`pip show`), or ''."""
     try:
-        result = lancer(
-            [str(python_venv(dossiers)), "-m", "pip", "show", "exllamav3"],
+        result = spawn(
+            [str(python_venv(folders)), "-m", "pip", "show", "exllamav3"],
             capture_output=True,
             text=True,
             timeout=60,
@@ -235,14 +235,14 @@ INSTALL_STEPS = 5
 
 
 def install(
-    dossiers=None,
+    folders=None,
     port=DEFAULT_PORT,
     dire=print,
     http=updates.http_get,
-    ouvrir=urllib.request.urlopen,
-    lancer=subprocess.Popen,
+    opener=urllib.request.urlopen,
+    spawn=subprocess.Popen,
     annule=lambda: False,
-    executer=subprocess.run,
+    executor=subprocess.run,
     installer_uv=None,
     etape=None,
     contexte=0,
@@ -261,15 +261,15 @@ def install(
             etape(n, INSTALL_STEPS)
         dire(t("Étape {}/{} : {}").format(n, INSTALL_STEPS, text))
 
-    base = folder(dossiers)
+    base = folder(folders)
     base.mkdir(parents=True, exist_ok=True)
     step(1, t("recherche du dernier code de TabbyAPI…"))
     sha = latest_commit(http)
-    target = folder_tabby(dossiers)
+    target = folder_tabby(folders)
     with tempfile.TemporaryDirectory(prefix="lutin-tabby-") as tmp:
         archive = Path(tmp) / "tabby.zip"
         step(2, t("téléchargement de TabbyAPI ({})…").format(sha[:7]))
-        _download_zip(sha, archive, ouvrir)
+        _download_zip(sha, archive, opener)
         partial = base / "tabby.partiel"
         shutil.rmtree(partial, ignore_errors=True)
         try:
@@ -290,10 +290,10 @@ def install(
         replace_folder(root, target)
         shutil.rmtree(partial, ignore_errors=True)
     venv = base / "venv"
-    if not python_venv(dossiers).is_file():
+    if not python_venv(folders).is_file():
         step(3, t("création de l'environnement Python dédié…"))
         # the Windows installer's Python has no "venv": uv replaces it, installed when needed
-        external_programs.create_venv(venv, dossiers, dire, executer, installer_uv)
+        external_programs.create_venv(venv, folders, dire, executor, installer_uv)
     else:
         step(3, t("environnement Python dédié déjà là."))
     step(
@@ -302,8 +302,8 @@ def install(
             "installation des dépendances (torch et ExLlamaV3 : plusieurs Go, plusieurs minutes — la ligne ci-dessous montre ce que pip fait)…"
         ),
     )
-    proc = lancer(
-        [str(python_venv(dossiers)), "-m", "pip", "install", "-U", ".[cu12]"],
+    proc = spawn(
+        [str(python_venv(folders)), "-m", "pip", "install", "-U", ".[cu12]"],
         cwd=str(target),
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
@@ -324,9 +324,9 @@ def install(
             )
         )
     step(5, t("vérification et réglages…"))
-    lib = version_lib(dossiers, executer)
-    folder_models(dossiers).mkdir(parents=True, exist_ok=True)
-    (target / "config.yml").write_text(config_yaml(port, folder_models(dossiers), contexte), encoding="utf-8")
+    lib = version_lib(folders, executor)
+    folder_models(folders).mkdir(parents=True, exist_ok=True)
+    (target / "config.yml").write_text(config_yaml(port, folder_models(folders), contexte), encoding="utf-8")
     (base / "version.json").write_text(
         json.dumps({"tabby": sha, "lib": lib, "installe": time.strftime("%Y-%m-%d %H:%M")}), encoding="utf-8"
     )
@@ -344,21 +344,21 @@ def responds(port):
 
 def start(
     port=DEFAULT_PORT,
-    dossiers=None,
+    folders=None,
     attente_s=240,
-    lancer=subprocess.Popen,
+    spawn=subprocess.Popen,
     repond_=responds,
-    dormir=time.sleep,
+    sleeper=time.sleep,
     contexte=0,
 ):
     """Writes config.yml (with the requested port), runs TabbyAPI's `main.py` in its environment, then waits for
     /v1/models to answer (the first start loads torch: it is long)."""
     if repond_(port):
         return port
-    if not installed(dossiers):
+    if not installed(folders):
         raise ValueError(t("ExLlamaV3 n'est pas installé : installe-le d'abord (Réglages > Moteur)."))
-    tabby, base = folder_tabby(dossiers), folder(dossiers)
-    (tabby / "config.yml").write_text(config_yaml(port, folder_models(dossiers), contexte), encoding="utf-8")
+    tabby, base = folder_tabby(folders), folder(folders)
+    (tabby / "config.yml").write_text(config_yaml(port, folder_models(folders), contexte), encoding="utf-8")
     journal = base / "tabby.log"
     extra = (
         {
@@ -371,8 +371,8 @@ def start(
     with open(journal, "wb") as output:
         # UTF-8: on Windows, a log redirected to a file is otherwise written in the system code page, and TabbyAPI's
         # loading bar (drawing characters) then makes the model load fail ("'charmap' codec can't encode character").
-        proc = lancer(
-            [str(python_venv(dossiers)), "main.py"],
+        proc = spawn(
+            [str(python_venv(folders)), "main.py"],
             cwd=str(tabby),
             stdout=output,
             stderr=subprocess.STDOUT,
@@ -388,17 +388,17 @@ def start(
             raise ValueError(t("TabbyAPI s'est arrêté au démarrage. Fin de son journal :\n{}").format(journal_tail))
         if repond_(port):
             return port
-        dormir(1)
+        sleeper(1)
     raise ValueError(t("TabbyAPI ne répond pas après {} s (son journal : {}).").format(attente_s, journal))
 
 
-def stop(dossiers=None, tuer=None):
+def stop(folders=None, tuer=None):
     """Stops TabbyAPI (and its sub-processes) from the process number noted at start-up.
 
     Returns True if there was something to stop, or if nothing was running."""
     if tuer is None:
         from .tools import kill_tree as tuer
-    pid_file = folder(dossiers) / "tabby.pid"
+    pid_file = folder(folders) / "tabby.pid"
     try:
         pid = int(pid_file.read_text(encoding="utf-8").strip())
     except (OSError, ValueError):
@@ -413,14 +413,14 @@ def stop(dossiers=None, tuer=None):
     return True
 
 
-def uninstall(dossiers=None):
+def uninstall(folders=None):
     """Removes the program (code and environment); the downloaded models stay in their folder."""
-    stop(dossiers)
+    stop(folders)
     for name in ("tabby", "venv", "tabby.partiel"):
-        shutil.rmtree(folder(dossiers) / name, ignore_errors=True)
+        shutil.rmtree(folder(folders) / name, ignore_errors=True)
     for name in ("version.json", "tabby.pid", "tabby.log"):
         try:
-            (folder(dossiers) / name).unlink()
+            (folder(folders) / name).unlink()
         except OSError:
             pass
 
@@ -432,39 +432,39 @@ def name_folder_model(depot, revision=""):
     return name + ("_" + revision if revision else "")
 
 
-def _folders_models(dossiers):
+def _folders_models(folders):
     """The names of the sub-folders of the models folder (empty if it cannot be read)."""
     try:
-        return {path.name for path in folder_models(dossiers).iterdir() if path.is_dir()}
+        return {path.name for path in folder_models(folders).iterdir() if path.is_dir()}
     except OSError:
         return set()
 
 
-def note_model(dossiers, nom, depot, revision, commit):
+def note_model(folders, nom, depot, revision, commit):
     """Keeps where a downloaded model comes from (repository, revision, fingerprint of the revision).
 
     Without this, it would be impossible to say later that a newer version exists."""
     try:
-        (folder_models(dossiers) / nom / FILE_ORIGIN).write_text(
+        (folder_models(folders) / nom / FILE_ORIGIN).write_text(
             json.dumps({"depot": depot, "revision": revision, "commit": commit}), encoding="utf-8"
         )
     except OSError:
         pass
 
 
-def origin_model(dossiers, nom):
+def origin_model(folders, nom):
     """{depot, revision, commit} of a model downloaded by Lutin, {} otherwise (a model put there by hand)."""
     try:
-        data = json.loads((folder_models(dossiers) / nom / FILE_ORIGIN).read_text(encoding="utf-8"))
+        data = json.loads((folder_models(folders) / nom / FILE_ORIGIN).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     return {k: str(data.get(k, "")) for k in ("depot", "revision", "commit")} if isinstance(data, dict) else {}
 
 
-def bytes_folder(chemin):
+def bytes_folder(path):
     """The bytes already in a folder, including the files being downloaded (Hugging Face's are in a hidden sub-folder)."""
     total = 0
-    for root, _, files in os.walk(chemin):
+    for root, _, files in os.walk(path):
         for name in files:
             try:
                 total += os.path.getsize(os.path.join(root, name))
@@ -503,9 +503,9 @@ def _follow_size(target, total, dire, progress, stop_event):
 def download_model(
     depot,
     revision="",
-    dossiers=None,
+    folders=None,
     dire=print,
-    lancer=subprocess.Popen,
+    spawn=subprocess.Popen,
     annule=lambda: False,
     http=updates.http_get,
     progres=None,
@@ -522,23 +522,23 @@ def download_model(
         raise ValueError(t("Nom de dépôt invalide : écris « propriétaire/modèle » (Hugging Face)."))
     if revision and not RE_REVISION.match(revision):
         raise ValueError(t("Révision invalide : {}").format(revision[:40]))
-    if not installed(dossiers):
+    if not installed(folders):
         raise ValueError(t("ExLlamaV3 n'est pas installé : installe-le d'abord (Réglages > Moteur)."))
-    tabby = folder_tabby(dossiers)
-    (tabby / "config.yml").write_text(config_yaml(port, folder_models(dossiers), contexte), encoding="utf-8")
-    before = _folders_models(dossiers)
+    tabby = folder_tabby(folders)
+    (tabby / "config.yml").write_text(config_yaml(port, folder_models(folders), contexte), encoding="utf-8")
+    before = _folders_models(folders)
     # The folder is named here, not left to TabbyAPI: without "--folder-name" it writes to the name of the repository,
     # and Lutin, watching "name_revision" to show the progress, saw nothing until the end. Two quantizations of one
     # repository also refused each other.
     cmd = [
-        str(python_venv(dossiers)),
+        str(python_venv(folders)),
         "main.py",
         "download",
         depot,
         "--folder-name",
         name_folder_model(depot, revision),
     ] + (["--revision", revision] if revision else [])
-    proc = lancer(
+    proc = spawn(
         cmd,
         cwd=str(tabby),
         stdout=subprocess.PIPE,
@@ -559,7 +559,7 @@ def download_model(
             total = 0
         follower = threading.Thread(
             target=_follow_size,
-            args=(folder_models(dossiers) / name_folder_model(depot, revision), total, dire, progres, stop_event),
+            args=(folder_models(folders) / name_folder_model(depot, revision), total, dire, progres, stop_event),
             daemon=True,
             name="exl3-progression",
         )
@@ -575,27 +575,27 @@ def download_model(
             )
         )
     if code == 0:
-        new = _folders_models(dossiers) - before
+        new = _folders_models(folders) - before
         name = name_folder_model(depot, revision)
         name = name if name in new or not new else (sorted(new)[0] if len(new) == 1 else name)
-        if (folder_models(dossiers) / name).is_dir():
+        if (folder_models(folders) / name).is_dir():
             try:
                 from . import exllamav3_catalog
 
                 commit = exllamav3_catalog.commit_of(depot, revision or "main", http)
             except (ValueError, OSError):
                 commit = ""
-            note_model(dossiers, name, depot, revision, commit)
+            note_model(folders, name, depot, revision, commit)
     return True
 
 
-def remove_model(nom, dossiers=None):
+def remove_model(nom, folders=None):
     """Deletes a downloaded model (its folder, and nothing else). The name is that of a direct sub-folder of the
     models folder."""
     nom = str(nom or "")
     if not nom or nom in (".", "..") or "/" in nom or "\\" in nom:
         raise ValueError(t("Nom de modèle invalide."))
-    root = folder_models(dossiers)
+    root = folder_models(folders)
     target = root / nom
     if not target.is_dir() or target.parent.resolve() != root.resolve():
         raise ValueError(t("Ce modèle n'est pas dans le dossier des modèles d'ExLlamaV3."))
@@ -607,10 +607,10 @@ def remove_model(nom, dossiers=None):
     return True
 
 
-def clean_removals(dossiers=None):
+def clean_removals(folders=None):
     """Erases what interrupted removals left behind (folders named ".suppression-…")."""
     try:
-        for path in folder_models(dossiers).iterdir():
+        for path in folder_models(folders).iterdir():
             if path.is_dir() and path.name.startswith(".suppression-"):
                 shutil.rmtree(path, ignore_errors=True)
     except OSError:
@@ -658,13 +658,13 @@ def truncated_safetensors(f):
     return truncated
 
 
-def list_models(dossiers=None):
+def list_models(folders=None):
     """The downloaded models: [{nom, taille_go, depot, revision, commit}].
 
     A folder with a config.json; depot/revision/commit are empty for a model put there by hand."""
     out = []
-    root = folder_models(dossiers)
-    clean_removals(dossiers)
+    root = folder_models(folders)
+    clean_removals(folders)
     try:
         candidates = sorted(
             p
@@ -690,7 +690,7 @@ def list_models(dossiers=None):
                     "commit": "",
                     "incomplet": incomplete,
                 },
-                **origin_model(dossiers, path.name),
+                **origin_model(folders, path.name),
             )
         )
     return out

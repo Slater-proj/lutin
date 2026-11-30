@@ -219,7 +219,7 @@ class Scribe(unittest.TestCase):
     def avec(self, reponse):
         calls = []
 
-        def faux(chemin, corps=None, delai=8):
+        def faux(path, corps=None, timeout=8):
             calls.append(corps)
             if isinstance(reponse, Exception):
                 raise reponse
@@ -284,7 +284,7 @@ class Scribe(unittest.TestCase):
         )
         refus = []
 
-        def faux(chemin, corps=None, delai=8):
+        def faux(path, corps=None, timeout=8):
             refus.append(corps["format"])
             if isinstance(corps["format"], dict):
                 raise urllib.error.HTTPError("http://x/api/chat", 400, "invalid format", {}, None)
@@ -617,10 +617,10 @@ class RappelDuFil(unittest.TestCase):
         self.conv([{"role": "user", "content": "Bonjour, on reprend."}, {"role": "assistant", "content": "Salut."}])
         vrai = Path.read_text
 
-        def tenue(chemin, *a, **k):
-            if chemin.suffix == ".jsonl":
-                raise PermissionError(13, "Access is denied", str(chemin))
-            return vrai(chemin, *a, **k)
+        def tenue(path, *a, **k):
+            if path.suffix == ".jsonl":
+                raise PermissionError(13, "Access is denied", str(path))
+            return vrai(path, *a, **k)
 
         question = "mot de passe du routeur ORCHIDEE"
         with mock.patch.object(Path, "read_text", tenue):

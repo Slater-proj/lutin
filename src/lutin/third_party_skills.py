@@ -64,7 +64,7 @@ MAX_SIZE_TREE = 12_000_000  # the tree of a repository with hundreds of skills w
 
 def default_http(url, entetes=None):
     """The HTTP function used when none is given: 30 s timeout, a larger size limit for the trees."""
-    return updates.http_get(url, entetes, delai=30, taille_max=MAX_SIZE_TREE)
+    return updates.http_get(url, entetes, timeout=30, taille_max=MAX_SIZE_TREE)
 
 
 PER_PAGE = 20
@@ -239,11 +239,11 @@ def listed_repos(q="", http=None):
 
 
 # ------------------------------------------------------------------ the content of a repository
-def _cache_folder(dossiers=None):
+def _cache_folder(folders=None):
     """The folder of the per-repository skill indexes (in the data folder)."""
     from . import core as _m
 
-    return (dossiers or {}).get("donnees", _m.DATA) / "cache" / "skills_tiers"
+    return (folders or {}).get("donnees", _m.DATA) / "cache" / "skills_tiers"
 
 
 def skills_of_repo(depot, http=None):
@@ -320,25 +320,25 @@ def _skill_header(texte):
     }
 
 
-def _file_index(depot, dossiers=None):
+def _file_index(depot, folders=None):
     """The file of the saved index of a repository."""
     owner, repo = read_repo(depot)
-    return _cache_folder(dossiers) / f"{owner}__{repo}.json"
+    return _cache_folder(folders) / f"{owner}__{repo}.json"
 
 
-def _read_index(depot, dossiers=None):
+def _read_index(depot, folders=None):
     """The saved index of a repository, or {} when there is none."""
-    data = storage.read_json(_file_index(depot, dossiers), {})
+    data = storage.read_json(_file_index(depot, folders), {})
     return data if isinstance(data, dict) else {}
 
 
-def descriptions(depot, skills, http=None, dossiers=None, travailleurs=6):
+def descriptions(depot, skills, http=None, folders=None, travailleurs=6):
     """Complete `skills` with their description and licence (read from their SKILL.md, kept on disk while the skill does
     not change).
 
     Returns the enriched skills; an unreadable file stops nothing.
     """
-    index = _read_index(depot, dossiers)
+    index = _read_index(depot, folders)
     known = index.get("skills", {})
     to_read = [s for s in skills if known.get(s["dir"], {}).get("sha") != s["sha"]]
 
@@ -357,8 +357,8 @@ def descriptions(depot, skills, http=None, dossiers=None, travailleurs=6):
             if "_erreur" not in r:
                 known[s["dir"]] = dict(r, sha=s["sha"])
         try:
-            _file_index(depot, dossiers).parent.mkdir(parents=True, exist_ok=True)
-            storage.write_atomic(_file_index(depot, dossiers), json.dumps({"skills": known}, ensure_ascii=False))
+            _file_index(depot, folders).parent.mkdir(parents=True, exist_ok=True)
+            storage.write_atomic(_file_index(depot, folders), json.dumps({"skills": known}, ensure_ascii=False))
         except OSError:
             pass
         if limit:
@@ -372,7 +372,7 @@ def _matches(s, words):
     return all(m in text for m in words)
 
 
-def search(q, depots, page=1, http=None, dossiers=None):
+def search(q, depots, page=1, http=None, folders=None):
     """The matching skills, on the chosen repositories: {skills, total, page, suite, tronque, decrits, nombre}.
 
     The search covers the name, the path and the description (of the skills already read or indexed). The requested
@@ -385,7 +385,7 @@ def search(q, depots, page=1, http=None, dossiers=None):
     for depot in depots:
         listed, cut = skills_of_repo(depot, http)
         truncated = truncated or cut
-        known = _read_index(depot, dossiers).get("skills", {})
+        known = _read_index(depot, folders).get("skills", {})
         for s in listed:
             info = (
                 {k: v for k, v in known.get(s["dir"], {}).items() if k != "sha"}
@@ -399,7 +399,7 @@ def search(q, depots, page=1, http=None, dossiers=None):
     for depot in sorted({s["depot"] for s in chunk}):
         group = [s for s in chunk if s["depot"] == depot and "description" not in s]
         if group:
-            enriched = {e["dir"]: e for e in descriptions(depot, group, http, dossiers)}
+            enriched = {e["dir"]: e for e in descriptions(depot, group, http, folders)}
             chunk = [dict(enriched.get(s["dir"], s)) if s["depot"] == depot else s for s in chunk]
     for s in chunk:
         s["jetons"] = _tokens_bytes(s["octets"])
@@ -414,7 +414,7 @@ def search(q, depots, page=1, http=None, dossiers=None):
     }
 
 
-def build_index(depot, http=None, dossiers=None):
+def build_index(depot, http=None, folders=None):
     """Read the descriptions of ALL the skills of a repository, so that the search covers them too.
 
     Slow for a big repository (one file per skill): run it in a thread; the progress is in INDEXING.
@@ -424,7 +424,7 @@ def build_index(depot, http=None, dossiers=None):
         listed, _ = skills_of_repo(depot, http)
         state["total"] = len(listed)
         for i in range(0, len(listed), 24):
-            descriptions(depot, listed[i : i + 24], http, dossiers)
+            descriptions(depot, listed[i : i + 24], http, folders)
             state["fait"] = min(len(listed), i + 24)
     except ValueError as e:
         state["erreur"] = str(e)

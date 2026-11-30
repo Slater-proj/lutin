@@ -82,11 +82,11 @@ def latest_version(http=updates.http_get):
     )
 
 
-def folder_colibri(dossiers=None):
+def folder_colibri(folders=None):
     """The folder where Colibri is installed, inside Lutin's data folder."""
     from . import docker_engines
 
-    return docker_engines.base_engines((dossiers or config.folders())["donnees"]) / "colibri"
+    return docker_engines.base_engines((folders or config.folders())["donnees"]) / "colibri"
 
 
 def extract(archive, cible):
@@ -131,9 +131,9 @@ def archive_root(cible):
 
 def install(
     version=None,
-    dossiers=None,
+    folders=None,
     http=updates.http_get,
-    ouvrir=urllib.request.urlopen,
+    opener=urllib.request.urlopen,
     systeme=None,
     architecture=None,
     dire=print,
@@ -145,7 +145,7 @@ def install(
     if not RE_VERSION.match(version):
         raise ValueError(t("Numéro de version invalide (exemple : 2.1.0)."))
     name = archive_name(version, systeme, architecture)
-    base = folder_colibri(dossiers)
+    base = folder_colibri(folders)
     target = base / ("v" + version)
     if (target / "coli").is_file() or (target.is_dir() and any(target.glob("*/coli"))):
         dire(t("Colibri {} est déjà installé.").format(version))
@@ -154,7 +154,7 @@ def install(
         with tempfile.TemporaryDirectory(prefix="lutin-colibri-") as tmp:
             dire(t("Téléchargement de {} …").format(name))
             archive, _ = updates.download_verified_wheel(
-                url, tmp, http=http, ouvrir=ouvrir, nom_valide=RE_NAME, exiger_sommes=True, prefixe=PREFIX
+                url, tmp, http=http, opener=opener, nom_valide=RE_NAME, exiger_sommes=True, prefixe=PREFIX
             )
             dire(t("✔ Somme SHA-256 vérifiée."))
             partial = base / ("v" + version + ".partiel")
@@ -171,9 +171,9 @@ def install(
     return version, archive_root(target)
 
 
-def installed(dossiers=None):
+def installed(folders=None):
     """(version, folder holding `coli`), or None."""
-    base = folder_colibri(dossiers)
+    base = folder_colibri(folders)
     try:
         version = (base / "actuelle.txt").read_text(encoding="utf-8").strip()
         return version, archive_root(base / ("v" + version))
@@ -181,7 +181,7 @@ def installed(dossiers=None):
         return None
 
 
-def command_server(racine, modele, port=DEFAULT_PORT, python=None):
+def command_server(racine, model, port=DEFAULT_PORT, python=None):
     """Colibri's command (`coli serve`), always on 127.0.0.1."""
     return [
         python or sys.executable,
@@ -192,7 +192,7 @@ def command_server(racine, modele, port=DEFAULT_PORT, python=None):
         "--port",
         str(int(port)),
         "--model",
-        str(modele),
+        str(model),
     ]
 
 
@@ -206,21 +206,21 @@ def responds(port):
 
 
 def start(
-    modele, port=DEFAULT_PORT, dossiers=None, attente_s=90, lancer=subprocess.Popen, repond_=responds, dormir=time.sleep
+    model, port=DEFAULT_PORT, folders=None, attente_s=90, spawn=subprocess.Popen, repond_=responds, sleeper=time.sleep
 ):
     """Starts `coli serve` on a model folder already prepared by Colibri (`coli setup` or `coli import`), then waits
     for it to answer. Raises ValueError with the end of the log if it stops."""
-    found = installed(dossiers)
+    found = installed(folders)
     if not found:
         raise ValueError(t("Colibri n'est pas installé : lance d'abord « lutin colibri install »."))
-    if not Path(modele).is_dir():
+    if not Path(model).is_dir():
         raise ValueError(
             t(
                 "Le dossier de modèle n'existe pas : {} (prépare-le avec « coli setup » ou « coli import » de Colibri)."
-            ).format(modele)
+            ).format(model)
         )
     _, root = found
-    journal = folder_colibri(dossiers) / "colibri.log"
+    journal = folder_colibri(folders) / "colibri.log"
     journal.parent.mkdir(parents=True, exist_ok=True)
     extra = (
         {
@@ -231,8 +231,8 @@ def start(
         else {"start_new_session": True}
     )
     with open(journal, "wb") as output:
-        proc = lancer(
-            command_server(root, modele, port),
+        proc = spawn(
+            command_server(root, model, port),
             cwd=str(root),
             stdout=output,
             stderr=subprocess.STDOUT,
@@ -246,7 +246,7 @@ def start(
             raise ValueError(t("Colibri s'est arrêté au démarrage. Fin de son journal :\n{}").format(journal_tail))
         if repond_(port):
             return port
-        dormir(1)
+        sleeper(1)
     raise ValueError(t("Colibri ne répond pas après {} s (son journal : {}).").format(attente_s, journal))
 
 
@@ -280,17 +280,17 @@ def model_of_setup():
 RE_CATALOGUE_LINE = re.compile(r"^\s+([a-z0-9][a-z0-9._-]{1,40})\s+(\d+(?:\.\d+)?) GB\s+(\S+)\s*(.*)$")
 
 
-def catalogue(dossiers=None, lancer=subprocess.run):
+def catalogue(folders=None, spawn=subprocess.run):
     """The models that Colibri can prepare, judged for THIS machine by Colibri itself (`coli setup --list --all`):
     [{id, go, ok, statut, raison}].
 
     `ok`: the model fits (memory and disk). Read only: nothing is downloaded. ValueError if Colibri is not installed
     or does not answer."""
-    found = installed(dossiers)
+    found = installed(folders)
     if not found:
         raise ValueError(t("Colibri n'est pas installé : installe-le d'abord (Réglages > Moteur)."))
     try:
-        result = lancer(
+        result = spawn(
             [
                 sys.executable,
                 str(Path(found[1]) / "coli"),
@@ -298,7 +298,7 @@ def catalogue(dossiers=None, lancer=subprocess.run):
                 "--list",
                 "--all",
                 "--dir",
-                str(folder_models(dossiers)),
+                str(folder_models(folders)),
             ],
             cwd=str(found[1]),
             capture_output=True,
@@ -331,9 +331,9 @@ def catalogue(dossiers=None, lancer=subprocess.run):
     return models
 
 
-def folder_models(dossiers=None):
+def folder_models(folders=None):
     """Where Colibri downloads the models it is asked to prepare: Colibri's folder inside Lutin's data."""
-    return folder_colibri(dossiers) / "modeles"
+    return folder_colibri(folders) / "modeles"
 
 
 def _size_folder(folder, max_files=20000):
@@ -351,12 +351,12 @@ def _size_folder(folder, max_files=20000):
     return round(total / 1e9, 1)
 
 
-def installed_models(dossiers=None, modele=""):
+def installed_models(folders=None, model=""):
     """The models already prepared: [{nom, chemin, taille_go, supprimable}].
 
     The sub-folders of Lutin's models folder (deletable), and, if it is elsewhere, the folder set or prepared by
     `coli setup` (never deleted by Lutin)."""
-    root = folder_models(dossiers)
+    root = folder_models(folders)
     out, seen = [], set()
     try:
         subfolders = sorted(p for p in root.iterdir() if p.is_dir())
@@ -365,17 +365,17 @@ def installed_models(dossiers=None, modele=""):
     for path in subfolders:
         out.append({"nom": path.name, "chemin": str(path), "taille_go": _size_folder(path), "supprimable": True})
         seen.add(os.path.normcase(str(path)))
-    if modele and Path(modele).is_dir() and os.path.normcase(str(Path(modele))) not in seen:
+    if model and Path(model).is_dir() and os.path.normcase(str(Path(model))) not in seen:
         out.append(
-            {"nom": Path(modele).name, "chemin": str(modele), "taille_go": _size_folder(modele), "supprimable": False}
+            {"nom": Path(model).name, "chemin": str(model), "taille_go": _size_folder(model), "supprimable": False}
         )
     return out
 
 
-def remove_model(nom, dossiers=None):
+def remove_model(nom, folders=None):
     """Deletes a model prepared in Lutin's folder (a direct sub-folder of the models folder, nothing else)."""
     nom = str(nom or "")
-    root = folder_models(dossiers)
+    root = folder_models(folders)
     target = root / nom
     if (
         not nom
@@ -394,19 +394,19 @@ def remove_model(nom, dossiers=None):
     return True
 
 
-def prepare(ident, port=DEFAULT_PORT, dossiers=None, dire=print, lancer=subprocess.Popen, annule=lambda: False):
+def prepare(ident, port=DEFAULT_PORT, folders=None, dire=print, spawn=subprocess.Popen, annule=lambda: False):
     """`coli setup --model ID --yes --background`: Colibri checks the machine, takes the suitable engine, downloads
     the model (resumable if it is interrupted) and starts its server on 127.0.0.1.
 
     The model weighs from a few dozen to several hundred GB. Only the models of Colibri's catalogue are accepted.
     Each line that Colibri writes is passed on to `dire`."""
-    models = {entry["id"]: entry for entry in catalogue(dossiers)}
+    models = {entry["id"]: entry for entry in catalogue(folders)}
     if ident not in models:
         raise ValueError(t("Modèle inconnu de Colibri : {}").format(str(ident)[:40]))
     if not models[ident]["ok"]:
         raise ValueError(t("Ce modèle ne tient pas sur cette machine : {}").format(models[ident]["raison"]))
-    _, root = installed(dossiers)
-    folder = folder_models(dossiers)
+    _, root = installed(folders)
+    folder = folder_models(folders)
     folder.mkdir(parents=True, exist_ok=True)
     cmd = [
         sys.executable,
@@ -424,7 +424,7 @@ def prepare(ident, port=DEFAULT_PORT, dossiers=None, dire=print, lancer=subproce
         "--dir",
         str(folder),
     ]
-    proc = lancer(
+    proc = spawn(
         cmd,
         cwd=str(root),
         stdout=subprocess.PIPE,
@@ -455,12 +455,12 @@ def prepare(ident, port=DEFAULT_PORT, dossiers=None, dire=print, lancer=subproce
     return True
 
 
-def stop(port=DEFAULT_PORT, dossiers=None, lancer=subprocess.run):
+def stop(port=DEFAULT_PORT, folders=None, spawn=subprocess.run):
     """`coli stop --port N`: Colibri stops its server and its engine."""
-    found = installed(dossiers)
+    found = installed(folders)
     if not found:
         raise ValueError(t("Colibri n'est pas installé : lance d'abord « lutin colibri install »."))
-    result = lancer(
+    result = spawn(
         [sys.executable, str(Path(found[1]) / "coli"), "stop", "--port", str(int(port))],
         cwd=str(found[1]),
         capture_output=True,

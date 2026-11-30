@@ -51,13 +51,13 @@ def _write(folder, measurements):
     tmp.replace(path)
 
 
-def record(dossier, moteur, modele, mesure, mode="rapide", date=None):
+def record(dossier, moteur, model, mesure, mode="rapide", date=None):
     """Keep a measurement (successful or not: a measured failure is information). Returns the entry kept."""
     entry = {
         "date": date or time.strftime("%Y-%m-%d %H:%M"),
         "moteur": moteur.id,
         "nom": display_name(moteur),
-        "modele": modele,
+        "modele": model,
         "mode": mode,
         "ok": bool(mesure.get("ok")),
         "tok_s": mesure.get("tok_s"),
@@ -127,7 +127,7 @@ def view(dossier, moteurs_, reglages):
     }
 
 
-def launch(dossier, moteur, modele, mode="rapide", ctx=4096, memoire=None, synchrone=False, horloge=time.monotonic):
+def launch(dossier, moteur, model, mode="rapide", ctx=4096, memoire=None, synchrone=False, clock=time.monotonic):
     """Measure `moteur` with `modele` in a thread.
 
     Raises ValueError if a measurement is already running, if the engine is stopped or if the model is not installed
@@ -137,17 +137,17 @@ def launch(dossier, moteur, modele, mode="rapide", ctx=4096, memoire=None, synch
         mode = "rapide"
     if not moteur.status().get("actif"):
         raise ValueError(_t("Ce moteur ne répond pas : démarre-le d'abord (Réglages > Moteur)."))
-    if modele not in (moteur.models().get("installes") or []):
-        raise ValueError(_t("Ce modèle n'est pas installé sur ce moteur : {}").format(str(modele)[:60]))
+    if model not in (moteur.models().get("installes") or []):
+        raise ValueError(_t("Ce modèle n'est pas installé sur ce moteur : {}").format(str(model)[:60]))
     with LOCK:
         if STATE["en_cours"]:
             raise ValueError(_t("Une mesure est déjà en cours : attends sa fin."))
-        STATE.update(en_cours=True, moteur=display_name(moteur), modele=modele, erreur="", debut=time.time())
+        STATE.update(en_cours=True, moteur=display_name(moteur), modele=model, erreur="", debut=time.time())
 
     def work():
         try:
-            measurement = engine_bench.measure(moteur, modele, mode, ctx, horloge, memoire)
-            record(dossier, moteur, modele, measurement, mode)
+            measurement = engine_bench.measure(moteur, model, mode, ctx, clock, memoire)
+            record(dossier, moteur, model, measurement, mode)
             STATE["erreur"] = (
                 ""
                 if measurement.get("ok")

@@ -35,18 +35,18 @@ def _kv_gb(model, ctx, cache="q8_0"):
     return model["kv_mo_1k"] * (ctx / 1000) / 1024 * KV.get(cache, 0.5)
 
 
-def estimate(modele, ctx, profil, cache="q8_0", experts_cpu=0.0):
+def estimate(model, ctx, profil, cache="q8_0", experts_cpu=0.0):
     """{poids_go, kv_go, total_go, sur_carte_go, sur_ram_go, niveau, texte, conseils} for this catalogue model with
     this conversation on this machine.
 
     `experts_cpu`: the share (0 to 1) of experts left on the processor.
     """
-    weights = float(modele["go"])
-    kv = _kv_gb(modele, ctx, cache)
+    weights = float(model["go"])
+    kv = _kv_gb(model, ctx, cache)
     total = weights + kv + model_selection.MARGIN_GB
     experts_gb = 0.0
-    if experts_cpu and modele.get("actifs_b") and modele.get("params_b") and modele["params_b"] > modele["actifs_b"]:
-        experts_gb = weights * (1 - modele["actifs_b"] / modele["params_b"]) * min(1.0, max(0.0, experts_cpu))
+    if experts_cpu and model.get("actifs_b") and model.get("params_b") and model["params_b"] > model["actifs_b"]:
+        experts_gb = weights * (1 - model["actifs_b"] / model["params_b"]) * min(1.0, max(0.0, experts_cpu))
     result = {
         "poids_go": round(weights, 1),
         "kv_go": round(kv, 1),
@@ -93,31 +93,31 @@ def estimate(modele, ctx, profil, cache="q8_0", experts_cpu=0.0):
         )
     result.update(niveau=level, texte=text)
     if level in ("trop_gros", "sature", "partiel"):
-        result["conseils"] = advice(modele, ctx, profil, cache)
+        result["conseils"] = advice(model, ctx, profil, cache)
     return result
 
 
-def advice(modele, ctx, profil, cache="q8_0"):
+def advice(model, ctx, profil, cache="q8_0"):
     """What would make the model fit: a shorter conversation, a lighter cache, and for an expert model the CPU preset."""
     tips = []
     fit = model_selection.best_context(
-        modele, profil.budget_go(), model_selection.ram_for_experts(profil), experts_en_ram=not profil.sans_gpu()
+        model, profil.budget_go(), model_selection.ram_for_experts(profil), experts_en_ram=not profil.sans_gpu()
     )
     if fit is not None and fit[0] < ctx:
         tips.append(_t("Baisse la fenêtre de conversation à {} jetons : le modèle tiendra mieux.").format(fit[0]))
-    if cache != "q4_0" and _kv_gb(modele, ctx, cache) > 1.0:
+    if cache != "q4_0" and _kv_gb(model, ctx, cache) > 1.0:
         tips.append(
             _t(
                 "Un cache de conversation plus léger (q4_0) économise environ {} Go, au prix d'une légère perte de précision."
-            ).format(round(_kv_gb(modele, ctx, cache) - _kv_gb(modele, ctx, "q4_0"), 1))
+            ).format(round(_kv_gb(model, ctx, cache) - _kv_gb(model, ctx, "q4_0"), 1))
         )
-    preset = experts_preset(modele, profil, ctx, cache)
+    preset = experts_preset(model, profil, ctx, cache)
     if preset:
         tips.append(preset["texte"])
     return tips
 
 
-def experts_preset(modele, profil, ctx=CAUTIOUS_CTX, cache="q8_0"):
+def experts_preset(model, profil, ctx=CAUTIOUS_CTX, cache="q8_0"):
     """For an expert model too big for the card: {part, n_cpu_moe, couches, texte}.
 
     The share of experts to leave on the processor (llama.cpp's --n-cpu-moe) so the rest fits on the card. None if
@@ -126,16 +126,16 @@ def experts_preset(modele, profil, ctx=CAUTIOUS_CTX, cache="q8_0"):
     if (
         profil is None
         or profil.sans_gpu()
-        or not modele.get("actifs_b")
-        or not modele.get("params_b")
-        or modele["params_b"] <= modele["actifs_b"] * 1.5
+        or not model.get("actifs_b")
+        or not model.get("params_b")
+        or model["params_b"] <= model["actifs_b"] * 1.5
     ):
         return None
-    total = modele["go"] + _kv_gb(modele, ctx, cache) + model_selection.MARGIN_GB
+    total = model["go"] + _kv_gb(model, ctx, cache) + model_selection.MARGIN_GB
     budget = profil.budget_go()
     if total <= budget:
         return None
-    experts_gb = modele["go"] * (1 - modele["actifs_b"] / modele["params_b"])
+    experts_gb = model["go"] * (1 - model["actifs_b"] / model["params_b"])
     free_ram = profil.ram_libre_go or profil.ram_go * 0.5
     to_move = total - budget
     if to_move > experts_gb or to_move > free_ram:

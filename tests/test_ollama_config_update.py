@@ -260,12 +260,12 @@ class ClientOllama(unittest.TestCase):
         from lutin import ollama_client
 
         calls = []
-        ollama_client.start_server("ollama.exe", {}, "windows", lanceur=lambda cmd, **kw: calls.append(kw))
+        ollama_client.start_server("ollama.exe", {}, "windows", launcher=lambda cmd, **kw: calls.append(kw))
         drapeaux = calls[0]["creationflags"]
         self.assertTrue(drapeaux & 0x08000000, "console cachée")
         self.assertFalse(drapeaux & 0x00000008, "pas de DETACHED_PROCESS")
         calls.clear()
-        ollama_client.start_server("ollama", {}, "linux", lanceur=lambda cmd, **kw: calls.append(kw))
+        ollama_client.start_server("ollama", {}, "linux", launcher=lambda cmd, **kw: calls.append(kw))
         self.assertTrue(calls[0]["start_new_session"])
 
     def test_capabilities(self):
@@ -330,7 +330,7 @@ class OllamaInstall(unittest.TestCase):
                 ollama_client.download_file("http://exemple.org/x.exe", Path(t) / "x.exe")
             with self.assertRaises(OllamaError):
                 ollama_client.download_file(
-                    "https://exemple.org/x.exe", Path(t) / "x.exe", ouvrir=lambda r, timeout: Response(b"petit")
+                    "https://exemple.org/x.exe", Path(t) / "x.exe", opener=lambda r, timeout: Response(b"petit")
                 )
             self.assertFalse((Path(t) / "x.exe").exists())
 
@@ -355,7 +355,7 @@ class OllamaInstall(unittest.TestCase):
                 requetes.append(req.headers.get("Range"))
                 return Response(b"b" * 60, 206)
 
-            ollama_client.download_file("https://exemple.org/y.exe", destination2, ouvrir=opener, taille_min=10)
+            ollama_client.download_file("https://exemple.org/y.exe", destination2, opener=opener, taille_min=10)
             self.assertEqual(requetes, ["bytes=40-"])
             self.assertEqual(destination2.read_bytes(), b"a" * 40 + b"b" * 60)
 
@@ -374,7 +374,7 @@ class OllamaInstall(unittest.TestCase):
 
             with mock.patch.object(ollama_client.time, "sleep") as dormir:
                 ollama_client.download_file(
-                    "https://exemple.org/z.exe", destination, ouvrir=cut_then_works, taille_min=10
+                    "https://exemple.org/z.exe", destination, opener=cut_then_works, taille_min=10
                 )
             self.assertEqual(len(essais), 3)
             self.assertEqual([c.args[0] for c in dormir.call_args_list], [3, 8])
@@ -383,16 +383,16 @@ class OllamaInstall(unittest.TestCase):
                 ollama_client.download_file(
                     "https://exemple.org/w.exe",
                     Path(t) / "w.exe",
-                    ouvrir=lambda req, timeout: (_ for _ in ()).throw(OSError("hors ligne")),
+                    opener=lambda req, timeout: (_ for _ in ()).throw(OSError("hors ligne")),
                     taille_min=10,
                 )
 
     def test_signature(self):
-        ok, _ = ollama_client.check_signature_windows("x.exe", lambda cmd, delai=0: "Valid|CN=Ollama Inc, O=Ollama")
+        ok, _ = ollama_client.check_signature_windows("x.exe", lambda cmd, timeout=0: "Valid|CN=Ollama Inc, O=Ollama")
         self.assertTrue(ok)
         for output in ("Valid|CN=Pirate", "NotSigned|", "HashMismatch|CN=Ollama", ""):
             self.assertFalse(
-                ollama_client.check_signature_windows("x.exe", lambda cmd, delai=0, s=output: s)[0], output
+                ollama_client.check_signature_windows("x.exe", lambda cmd, timeout=0, s=output: s)[0], output
             )
 
     def test_windows_install_cancelled_if_the_signature_is_wrong(self):
@@ -401,9 +401,9 @@ class OllamaInstall(unittest.TestCase):
             with self.assertRaises(OllamaError):
                 ollama_client.install_windows(
                     t,
-                    ouvrir=lambda r, timeout: Response(b"x" * 100),
+                    opener=lambda r, timeout: Response(b"x" * 100),
                     lanceur_sortie=lambda c, d=0: "NotSigned|",
-                    executer=lambda *a, **k: lance.append(a),
+                    executor=lambda *a, **k: lance.append(a),
                     taille_min=10,
                 )
             self.assertEqual(lance, [], "l'installateur n'est jamais exécuté")
@@ -414,7 +414,7 @@ class OllamaInstall(unittest.TestCase):
 def fake_http(routes):
     calls = []
 
-    def http(url, entetes=None, delai=10):
+    def http(url, entetes=None, timeout=10):
         calls.append((url, entetes))
         for start, rep in routes.items():
             if url.startswith(start):
@@ -528,14 +528,14 @@ class Updates(unittest.TestCase):
             INSTALLED.clear()
             INSTALLED.update({"qwen2.5-coder:7b": "d1"})
             offline = fake_http({"https://": OSError("hors ligne")})
-            r = updates.check(machine, cfg, d, OLLAMA, offline, maintenant=lambda: 1000.0)
+            r = updates.check(machine, cfg, d, OLLAMA, offline, now=lambda: 1000.0)
             self.assertEqual(
                 [p["type"] for p in r["propositions"]], ["nouveau"], "le catalogue livré suffit même sans réseau"
             )
             calls = len(offline.appels)
-            updates.check(machine, cfg, d, OLLAMA, offline, maintenant=lambda: 2000.0)
+            updates.check(machine, cfg, d, OLLAMA, offline, now=lambda: 2000.0)
             self.assertEqual(len(offline.appels), calls, "pas de nouvelle vérification avant 24 h")
-            updates.check(machine, cfg, d, OLLAMA, offline, maintenant=lambda: 1000.0 + updates.INTERVAL_S + 1)
+            updates.check(machine, cfg, d, OLLAMA, offline, now=lambda: 1000.0 + updates.INTERVAL_S + 1)
             self.assertGreater(len(offline.appels), calls)
             self.assertEqual(len(updates.read_proposals(d)["propositions"]), 1)
             INSTALLED.clear()

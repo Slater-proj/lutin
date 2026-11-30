@@ -32,22 +32,22 @@ def _refresh_remotes():
     _sync_done("modeles", [m["id"] for m in read()])
 
 
-def remote_models(attente=False):
+def remote_models(wait=False):
     """Return the models of the paired machines that answer: [{id, nom, etat, modeles}].
 
     What is kept in memory is returned at once (the page must never wait for a machine that is off); an update starts in
-    the background when the last one is older than 15 s. `attente=True` (tests) does it in place.
+    the background when the last one is older than 15 s. `wait=True` (tests) does it in place.
     """
     if not read():
         return []
-    probing.watch(attente)
+    probing.watch(wait)
     with LOCK:
         stale = time.monotonic() - REMOTES["t"] > 15
         start = stale and not REMOTES["en_cours"]
         if start:
             REMOTES["en_cours"] = True
     if start:
-        if attente:
+        if wait:
             _refresh_remotes()
         else:
 
@@ -114,8 +114,8 @@ class Routing:
     this Lutin.
     """
 
-    def __init__(self, local, machine, ouvrir=None):
-        self.local, self.machine, self.ouvrir = local, machine, ouvrir
+    def __init__(self, local, machine, opener=None):
+        self.local, self.machine, self.ouvrir = local, machine, opener
 
     def __getattr__(self, nom):
         return getattr(self.local, nom)
@@ -138,7 +138,7 @@ class Routing:
         if cached and time.monotonic() - cached[0] < 300:
             return cached[1]
         try:
-            reply = client._json(self.machine, "/api/noeud/capacites", {"modele": model}, ouvrir=self.ouvrir)
+            reply = client._json(self.machine, "/api/noeud/capacites", {"modele": model}, opener=self.ouvrir)
             caps = set(reply["capacites"]) if isinstance(reply.get("capacites"), list) else None
         except (urllib.error.URLError, OSError, ValueError, KeyError):
             return None
@@ -174,7 +174,7 @@ class Routing:
                 )
             )
 
-    def _open_node(self, body, delai):
+    def _open_node(self, body, timeout):
         if probing.probe(self.machine, body.get("model", ""), self.ouvrir)["etat"] != "operationnel":
             self._fallback(body)
             return None
@@ -182,7 +182,7 @@ class Routing:
             # The node answers at once (state checked just before) but may wait for its engine: its own user, a model to
             # load. So the timeout is the request's, not 30 s.
             return client.request(
-                self.machine, "/api/noeud/chat", {"corps": allowed_body(body)}, delai=delai, ouvrir=self.ouvrir
+                self.machine, "/api/noeud/chat", {"corps": allowed_body(body)}, timeout=timeout, opener=self.ouvrir
             )
         except urllib.error.HTTPError as error:
             error.close()
@@ -219,7 +219,7 @@ class Routing:
         return NodeStream(reply)
 
 
-def route(local, reglages, ouvrir=None):
+def route(local, reglages, opener=None):
     """Return the engine to use for this request: `local`, or `local` behind the machine chosen in the settings.
 
     A machine removed from the registry is ignored.
@@ -228,4 +228,4 @@ def route(local, reglages, ouvrir=None):
     if not machine_id:
         return local
     machine = find(machine_id)
-    return Routing(local, machine, ouvrir) if machine else local
+    return Routing(local, machine, opener) if machine else local

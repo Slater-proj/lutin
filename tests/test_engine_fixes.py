@@ -41,7 +41,7 @@ class RemplacerDossier(unittest.TestCase):
         self.cible = dossier_avec(self.tmp / "bin", {"llama-server.exe": "v1"})
 
     def test_normal_case(self):
-        ml.replace_folder(self.neuf, self.cible, dormir=lambda s: self.fail("aucune attente quand tout va bien"))
+        ml.replace_folder(self.neuf, self.cible, sleeper=lambda s: self.fail("aucune attente quand tout va bien"))
         self.assertEqual((self.cible / "llama-server.exe").read_text(encoding="utf-8"), "v2")
         self.assertFalse(self.neuf.exists())
 
@@ -57,14 +57,14 @@ class RemplacerDossier(unittest.TestCase):
 
         attentes = []
         with mock.patch.object(ml.os, "replace", capricieux):
-            ml.replace_folder(self.neuf, self.cible, dormir=attentes.append)
+            ml.replace_folder(self.neuf, self.cible, sleeper=attentes.append)
         self.assertEqual((self.cible / "llama-server.exe").read_text(encoding="utf-8"), "v2")
         self.assertEqual(len(essais), 3)
         self.assertEqual(attentes, [1, 2], "pauses croissantes entre les essais")
 
     def test_rename_impossible_copy_as_last_resort(self):
         with mock.patch.object(ml.os, "replace", side_effect=PermissionError(5, "Accès refusé")):
-            ml.replace_folder(self.neuf, self.cible, dormir=lambda s: None)
+            ml.replace_folder(self.neuf, self.cible, sleeper=lambda s: None)
         self.assertEqual((self.cible / "llama-server.exe").read_text(encoding="utf-8"), "v2")
         self.assertFalse(self.neuf.exists())
 
@@ -75,7 +75,7 @@ class RemplacerDossier(unittest.TestCase):
             mock.patch.object(ml.shutil, "copytree", side_effect=PermissionError(5, "Accès refusé")),
             self.assertRaises(engine_replace.ReplacementError) as e,
         ):
-            ml.replace_folder(self.neuf, self.cible, dormir=lambda s: None, liberer=lambda: calls.append(1))
+            ml.replace_folder(self.neuf, self.cible, sleeper=lambda s: None, liberer=lambda: calls.append(1))
         self.assertIn("Ferme tout ce qui utilise llama.cpp", str(e.exception))
         self.assertGreaterEqual(len(calls), 1, "les programmes restés dans le dossier sont arrêtés")
 
@@ -147,10 +147,10 @@ class Colibri(unittest.TestCase):
 
         vues = []
 
-        def faux_installer(version=None, dossiers=None, dire=print, **kw):
-            base = colibri.folder_colibri(dossiers) / "v2.1.0"
+        def faux_installer(version=None, folders=None, dire=print, **kw):
+            base = colibri.folder_colibri(folders) / "v2.1.0"
             dossier_avec(base, {"coli": "#!/usr/bin/env python3"})
-            (colibri.folder_colibri(dossiers) / "actuelle.txt").write_text("2.1.0", encoding="utf-8")
+            (colibri.folder_colibri(folders) / "actuelle.txt").write_text("2.1.0", encoding="utf-8")
             dire("✔ Somme SHA-256 vérifiée.")
             return "2.1.0", base
 

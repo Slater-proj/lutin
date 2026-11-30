@@ -60,13 +60,13 @@ def clean_sampling(r):
     return r
 
 
-def sampling_profile(modele, reflechit):
+def sampling_profile(model, reflechit):
     """Sampling settings the publishers recommend for the model family (check the card of your exact model).
 
     Fewer loops and drifts than with the temperature alone. Qwen: thinking -> top_p 0.95; no thinking -> top_p 0.8.
     Gemma: top_k 64, top_p 0.95.
     """
-    m = str(modele).lower()
+    m = str(model).lower()
     if "qwen" in m:
         return {"top_p": 0.95 if reflechit else 0.8, "top_k": 20, "min_p": 0.0}
     if "gemma" in m:

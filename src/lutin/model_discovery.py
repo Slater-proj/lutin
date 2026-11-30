@@ -122,7 +122,7 @@ def evaluate_sizes(modeles, juger):
     return result
 
 
-def search(terme="", ordre="newest", page=1, http=updates.http_get, maintenant=time.time, categorie="", leger=False):
+def search(terme="", ordre="newest", page=1, http=updates.http_get, now=time.time, categorie="", leger=False):
     """{modeles, suite} for a search (empty = everything).
 
     Raises OSError if the site does not answer (or in offline mode).
@@ -135,7 +135,7 @@ def search(terme="", ordre="newest", page=1, http=updates.http_get, maintenant=t
     page = max(1, min(int(page or 1), 20))
     key = (terme, ordre, page, categorie, bool(leger))
     cached = CACHE.get(key)
-    if cached and maintenant() - cached[0] < CACHE_DURATION:
+    if cached and now() - cached[0] < CACHE_DURATION:
         return cached[1]
     address = (
         URL
@@ -173,5 +173,5 @@ def search(terme="", ordre="newest", page=1, http=updates.http_get, maintenant=t
                 "La liste d'ollama.com n'a pas pu être lue (le site a peut-être changé). Tu peux toujours installer un modèle par son nom."
             )
         )
-    CACHE[key] = (maintenant(), result)
+    CACHE[key] = (now(), result)
     return result

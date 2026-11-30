@@ -95,7 +95,7 @@ EMPTY_INFO = {
 }
 
 
-def node_info(ip_locale="", attente=1.5):
+def node_info(ip_locale="", wait=1.5):
     """Return what this node tells the machine that pairs with it, so nothing has to be typed.
 
     That is its MAC address, whether it can be woken remotely, and whether Lutin starts by itself there. The
@@ -125,7 +125,7 @@ def node_info(ip_locale="", attente=1.5):
 
                 threading.Thread(target=work, daemon=True, name="noeud-infos").start()
         if not cached:
-            event.wait(attente)
+            event.wait(wait)
             cached = NODE_INFO.get(ip_locale)
     return cached[1] if cached else EMPTY_INFO
 
@@ -427,7 +427,7 @@ def node_state(moteur, modeles, ip_locale="", charge=None, demandeur=""):
 
     data = node()
     return dict(
-        node_info(ip_locale, attente=PROBE_INFO_WAIT_S),
+        node_info(ip_locale, wait=PROBE_INFO_WAIT_S),
         id=data["id"],
         moteur=moteur.id,
         moteur_nom=moteur.name,
@@ -452,9 +452,9 @@ def node_state(moteur, modeles, ip_locale="", charge=None, demandeur=""):
     )
 
 
-def node_capabilities(moteur, modele):
+def node_capabilities(moteur, model):
     """Return the capabilities (tools, vision, thinking...) of a model of THIS node, or None when its engine does not say."""
-    caps = moteur.model_capabilities(str(modele or ""))
+    caps = moteur.model_capabilities(str(model or ""))
     return None if caps is None else sorted(caps)
 
 

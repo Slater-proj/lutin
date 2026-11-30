@@ -82,9 +82,9 @@ def find_folder(argv="", profond=True):
     return ""
 
 
-def normalize_folder(chemin):
+def normalize_folder(raw_path):
     """Return the folder that holds main.py: the one given, or ComfyUI/ inside it (the portable version nests it)."""
-    path = Path(str(chemin or "").strip())
+    path = Path(str(raw_path or "").strip())
     for candidate in (path, path / "ComfyUI", path / "ComfyUI_windows_portable" / "ComfyUI"):
         if valid_folder(candidate):
             return str(candidate)

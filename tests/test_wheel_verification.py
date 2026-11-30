@@ -33,7 +33,7 @@ class FakeStream:
 
 
 def http(status, text=""):
-    return lambda url, entetes=None, delai=10: (status, {}, text.encode("utf-8"))
+    return lambda url, entetes=None, timeout=10: (status, {}, text.encode("utf-8"))
 
 
 class ExpectedDigests(unittest.TestCase):
@@ -51,7 +51,7 @@ class Download(unittest.TestCase):
     def call_download(self, status, text, data=CONTENT, url=URL):
         with tempfile.TemporaryDirectory() as d:
             res = updates.download_verified_wheel(
-                url, d, http=http(status, text), ouvrir=lambda req, timeout=0: FakeStream(data), pauses=()
+                url, d, http=http(status, text), opener=lambda req, timeout=0: FakeStream(data), pauses=()
             )
             return res[1], res[0].read_bytes() if res[0].exists() else None
 
@@ -67,7 +67,7 @@ class Download(unittest.TestCase):
                     URL,
                     d,
                     http=http(200, "{}  lutin-1.2.3-py3-none-any.whl".format("0" * 64)),
-                    ouvrir=lambda req, timeout=0: FakeStream(CONTENT),
+                    opener=lambda req, timeout=0: FakeStream(CONTENT),
                 )
             self.assertIn("SHA-256", str(e.exception))
             self.assertEqual(list(Path(d).iterdir()), [], "la roue douteuse ne reste pas sur le disque")
@@ -93,13 +93,13 @@ class Download(unittest.TestCase):
         ]
         calls = []
 
-        def unstable_http(url, entetes=None, delai=10):
+        def unstable_http(url, entetes=None, timeout=10):
             calls.append(url)
             return responses.pop(0)
 
         with tempfile.TemporaryDirectory() as d, mock.patch.object(updates.time, "sleep") as sleep_mock:
             path, verified = updates.download_verified_wheel(
-                URL, d, http=unstable_http, ouvrir=lambda req, timeout=0: FakeStream(CONTENT)
+                URL, d, http=unstable_http, opener=lambda req, timeout=0: FakeStream(CONTENT)
             )
             self.assertTrue(verified, "la somme est bien lue puis vérifiée : patienter ne dispense jamais de vérifier")
             self.assertEqual(path.read_bytes(), CONTENT)
@@ -116,7 +116,7 @@ class Download(unittest.TestCase):
                 URL,
                 d,
                 http=http(504, ""),
-                ouvrir=lambda req, timeout=0: self.fail("ne doit pas télécharger sans somme"),
+                opener=lambda req, timeout=0: self.fail("ne doit pas télécharger sans somme"),
             )
         self.assertIn("momentanément indisponible", str(e.exception))
         self.assertIn("504", str(e.exception))
@@ -132,7 +132,7 @@ class Download(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as d, mock.patch.object(updates.time, "sleep"):
             path, verified = updates.download_verified_wheel(
-                URL, d, http=http(200, f"{DIGEST}  lutin-1.2.3-py3-none-any.whl\n"), ouvrir=ouvrir
+                URL, d, http=http(200, f"{DIGEST}  lutin-1.2.3-py3-none-any.whl\n"), opener=ouvrir
             )
             self.assertTrue(verified)
             self.assertEqual(path.read_bytes(), CONTENT)

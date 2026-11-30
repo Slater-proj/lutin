@@ -22,7 +22,7 @@ from .state import (
 )
 
 
-def shut_down(ident, annuler=False, ouvrir=None):
+def shut_down(ident, annuler=False, opener=None):
     """Ask this machine to shut down (in 30 s, cancellable) or cancel the request.
 
     EXPLICIT action: the machine must have allowed it, otherwise it refuses.
@@ -31,7 +31,7 @@ def shut_down(ident, annuler=False, ouvrir=None):
     if machine is None:
         raise UnknownMachine(_t("Machine inconnue."))
     try:
-        reply = client._json(machine, "/api/noeud/eteindre", {"annuler": bool(annuler)}, delai=8, ouvrir=ouvrir)
+        reply = client._json(machine, "/api/noeud/eteindre", {"annuler": bool(annuler)}, timeout=8, opener=opener)
     except urllib.error.HTTPError as error:
         error.close()
         if error.code == 403:
@@ -57,7 +57,7 @@ def shut_down(ident, annuler=False, ouvrir=None):
     return reply
 
 
-def request_right(ident, droit, ouvrir=None):
+def request_right(ident, droit, opener=None):
     """Ask the other machine to grant a right (conversations, update, shutdown): its owner answers on it.
 
     Nothing is granted automatically.
@@ -68,7 +68,7 @@ def request_right(ident, droit, ouvrir=None):
     if droit not in REQUESTABLE_RIGHTS:
         raise ValueError(_t("Droit inconnu."))
     try:
-        client._json(machine, "/api/noeud/demande", {"droit": droit}, delai=8, ouvrir=ouvrir)
+        client._json(machine, "/api/noeud/demande", {"droit": droit}, timeout=8, opener=opener)
     except urllib.error.HTTPError as error:
         error.close()
         if error.code in (401, 404, 405):
@@ -87,7 +87,7 @@ def request_right(ident, droit, ouvrir=None):
     return {"ok": True}
 
 
-def update_remote(ident, ouvrir=None):
+def update_remote(ident, opener=None):
     """Ask the remote machine to update Lutin (it must have allowed it).
 
     It then restarts by itself if Lutin runs there under supervision. The follow-up is read in its "maj" step.
@@ -97,7 +97,7 @@ def update_remote(ident, ouvrir=None):
         raise UnknownMachine(_t("Machine inconnue."))
     previous_version = (PROBES.get(ident) or (0, {}, ""))[1].get("version", "")
     try:
-        client._json(machine, "/api/noeud/maj", {}, delai=15, ouvrir=ouvrir)
+        client._json(machine, "/api/noeud/maj", {}, timeout=15, opener=opener)
     except urllib.error.HTTPError as error:
         if error.code == 403:
             raise MachineRefused(

@@ -29,20 +29,20 @@ class RegistryError(Exception):
     """The registry refused, did not answer, or sent something unusable; the message is shown to the user."""
 
 
-def decompose(modele):
+def decompose(model):
     """Split a model name: "qwen3:8b" -> ("library", "qwen3", "8b"); "huihui_ai/x:4b" -> ("huihui_ai", "x", "4b").
 
     Raises RegistryError if the name is invalid.
     """
-    match = RE_NAME.match(str(modele or "").strip())
+    match = RE_NAME.match(str(model or "").strip())
     if not match:
         raise RegistryError(_t("Nom de modèle invalide."))
     return match.group(1) or "library", match.group(2), match.group(3) or "latest"
 
 
-def read_manifest(modele, http=updates.http_get):
+def read_manifest(model, http=updates.http_get):
     """The manifest of a model, as (parsed manifest, raw bytes). Raises RegistryError if it cannot be obtained."""
-    namespace, name, tag = decompose(modele)
+    namespace, name, tag = decompose(model)
     try:
         status, _, body = http(
             URL.format(espace=namespace, nom=name, genre="manifests", reference=tag), {"Accept": ACCEPT}, 20
@@ -50,7 +50,7 @@ def read_manifest(modele, http=updates.http_get):
     except OSError as error:
         raise RegistryError(_t("Le registre d'Ollama ne répond pas : {}").format(error)) from error
     if status == 404:
-        raise RegistryError("model does not exist: " + str(modele))
+        raise RegistryError("model does not exist: " + str(model))
     if status != 200:
         raise RegistryError(_t("Le registre d'Ollama a répondu {}.").format(status))
     try:
@@ -81,19 +81,19 @@ def _chunks(manifest):
     return result
 
 
-def download(modele, dossier, progression=None, http=updates.http_get, recuperer=ollama_client.download_file):
+def download(model, dossier, progression=None, http=updates.http_get, recuperer=ollama_client.download_file):
     """Download `modele` into `dossier` (Ollama's layout). progression(text, done, total). Returns the folder.
 
     Raises RegistryError if the model does not exist, if a piece is corrupted or if the network gives up.
     """
-    manifest, raw = read_manifest(modele, http)
+    manifest, raw = read_manifest(model, http)
     if not any(
         layer.get("mediaType") == ollama_shared_models.MODEL_TYPE
         for layer in manifest["layers"]
         if isinstance(layer, dict)
     ):
         raise RegistryError(_t("Ce modèle n'a pas de fichier de modèle utilisable par un autre moteur."))
-    namespace, name, tag = decompose(modele)
+    namespace, name, tag = decompose(model)
     dossier = Path(dossier)
     pieces = _chunks(manifest)
     total = sum(size for _, size, _ in pieces)
@@ -103,14 +103,14 @@ def download(modele, dossier, progression=None, http=updates.http_get, recuperer
         if destination.is_file() and destination.stat().st_size == size:
             already += size
             if progression:
-                progression(modele, already, total)
+                progression(model, already, total)
             continue
         base = already
         try:
             recuperer(
                 URL.format(espace=namespace, nom=name, genre="blobs", reference="sha256:" + digest),
                 destination,
-                (lambda text, done, piece_total, offset=base: progression(modele, offset + done, total))
+                (lambda text, done, piece_total, offset=base: progression(model, offset + done, total))
                 if progression
                 else None,
                 taille_min=1,
@@ -134,12 +134,12 @@ def download(modele, dossier, progression=None, http=updates.http_get, recuperer
     return dossier
 
 
-def remove(modele, dossier):
+def remove(model, dossier):
     """Delete the manifest of `modele` and the pieces no other model of `dossier` uses.
 
     Returns the bytes freed (0 if the model was not there).
     """
-    namespace, name, tag = decompose(modele)
+    namespace, name, tag = decompose(model)
     dossier = Path(dossier)
     manifest_path = dossier / "manifests" / HOST / namespace / name / tag
     if not manifest_path.is_file():

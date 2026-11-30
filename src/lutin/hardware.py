@@ -155,14 +155,14 @@ class Profile:
 # ---------------------------------------------------------------- reading commands
 
 
-def launch(commande, delai=8):
+def launch(commande, timeout=8):
     """Run a command and return its text output ('' if absent, failing or too slow)."""
     try:
         r = subprocess.run(
             commande,
             capture_output=True,
             text=True,
-            timeout=delai,
+            timeout=timeout,
             encoding="utf-8",
             errors="replace",
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
@@ -415,7 +415,7 @@ def container_limit(racine="/sys/fs/cgroup"):
     return 0.0, 0.0
 
 
-def read_ram(systeme, lanceur=launch):
+def read_ram(systeme, launcher=launch):
     """(total, free) RAM in GB on this system; (0, 0) when it cannot be read."""
     if systeme == "windows":
         return _ram_windows()
@@ -429,7 +429,7 @@ def read_ram(systeme, lanceur=launch):
             total, available = limit, min(available, max(0.0, limit - used))
         return total, available
     if systeme == "macos":
-        total = lanceur(["sysctl", "-n", "hw.memsize"]).strip()
+        total = launcher(["sysctl", "-n", "hw.memsize"]).strip()
         return (int(total) / GO if total.isdigit() else 0.0), 0.0
     return 0.0, 0.0
 
@@ -488,7 +488,7 @@ def demo_profile():
     )
 
 
-def detect(lanceur=launch):
+def detect(launcher=launch):
     """The full profile of this machine."""
     if os.environ.get("LUTIN_DEMO"):
         return demo_profile()
@@ -506,17 +506,17 @@ def detect(lanceur=launch):
             p.cpu = name_cpu_linux(Path("/proc/cpuinfo").read_text()) or p.cpu
         except OSError:
             pass
-    p.ram_go, p.ram_libre_go = (round(x, 1) for x in read_ram(system, lanceur))
+    p.ram_go, p.ram_libre_go = (round(x, 1) for x in read_ram(system, launcher))
     nvidia = (
         parse_nvidia_smi(
-            lanceur(["nvidia-smi", "--query-gpu=name,memory.total,memory.free", "--format=csv,noheader,nounits"])
+            launcher(["nvidia-smi", "--query-gpu=name,memory.total,memory.free", "--format=csv,noheader,nounits"])
         )
         if shutil.which("nvidia-smi")
         else []
     )
     others = []
     if system == "windows":
-        others = parse_gpus_windows(lanceur(["powershell", "-NoProfile", "-Command", SCRIPT_GPU_WINDOWS], 20))
+        others = parse_gpus_windows(launcher(["powershell", "-NoProfile", "-Command", SCRIPT_GPU_WINDOWS], 20))
         # nvidia-smi is more reliable for NVIDIA.
         others = [g for g in others if not (g.fabricant == "nvidia" and nvidia)]
     elif system == "linux":

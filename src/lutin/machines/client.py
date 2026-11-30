@@ -21,7 +21,7 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return
 
 
-def request(m_ou_adresse, chemin, corps=None, jeton="", delai=PROBE_TIMEOUT_S, ouvrir=None):
+def request(m_ou_adresse, path, corps=None, jeton="", timeout=PROBE_TIMEOUT_S, opener=None):
     """Call a node and return the open response.
 
     `m_ou_adresse` is a machine of the registry, or an address. No redirect is followed.
@@ -32,42 +32,42 @@ def request(m_ou_adresse, chemin, corps=None, jeton="", delai=PROBE_TIMEOUT_S, o
     if jeton:
         headers["X-Noeud"] = jeton
     req = urllib.request.Request(
-        address + chemin,
+        address + path,
         data=None if corps is None else json.dumps(corps).encode("utf-8"),
         headers=headers,
         method="GET" if corps is None else "POST",
     )
-    return (ouvrir or urllib.request.build_opener(_NoRedirect).open)(req, timeout=delai)
+    return (opener or urllib.request.build_opener(_NoRedirect).open)(req, timeout=timeout)
 
 
-def _json(m_ou_adresse, chemin, corps=None, jeton="", delai=PROBE_TIMEOUT_S, ouvrir=None):
+def _json(m_ou_adresse, path, corps=None, jeton="", timeout=PROBE_TIMEOUT_S, opener=None):
     """Call a node and return the JSON answer (read up to 2 MB)."""
-    with request(m_ou_adresse, chemin, corps, jeton, delai, ouvrir) as response:
+    with request(m_ou_adresse, path, corps, jeton, timeout, opener) as response:
         return json.loads(response.read(2_000_000).decode("utf-8", "replace") or "{}")
 
 
 RE_RELAY_PATH = re.compile(r"^/[A-Za-z0-9_\-./%?=&]{1,300}$")
 
 
-def open_relay(m, methode, chemin, corps=None, type_contenu="application/json", nom="", ouvrir=None):
+def open_relay(m, methode, path, corps=None, type_contenu="application/json", nom="", opener=None):
     """Pass a request from THIS page to the conversation driven on the other machine.
 
     Uses `/api/noeud/relais` and the "piloter" right. Returns the response as a stream; HTTPError, URLError and OSError
     go to the caller. The conversation, the tools, the add-ons and the files stay on the other machine: here the bytes
     only pass through.
     """
-    if not RE_RELAY_PATH.match(chemin) or ".." in chemin:
+    if not RE_RELAY_PATH.match(path) or ".." in path:
         raise ValueError(_t("Chemin invalide."))
     headers = {"X-Noeud": m.get("jeton", ""), "Content-Type": type_contenu}
     if nom:
         headers["X-Nom"] = nom
     req = urllib.request.Request(
-        m["adresse"] + "/api/noeud/relais" + chemin,
+        m["adresse"] + "/api/noeud/relais" + path,
         data=corps if methode == "POST" else None,
         headers=headers,
         method=methode,
     )
-    return (ouvrir or urllib.request.build_opener(_NoRedirect).open)(req, timeout=RELAY_TIMEOUT_S)
+    return (opener or urllib.request.build_opener(_NoRedirect).open)(req, timeout=RELAY_TIMEOUT_S)
 
 
 # A silence longer than this (the host machine sends a heartbeat every few seconds) means the machine is lost.

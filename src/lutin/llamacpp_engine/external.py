@@ -528,7 +528,7 @@ class ExternalEngine(ManagedServerActionsMixin, OpenAIEngine):
                 current = self._colibri()
                 if action == "reinstaller" and current:
                     shutil.rmtree(colibri.folder_colibri(folders) / ("v" + current[0]), ignore_errors=True)
-                version, _ = colibri.install(dossiers=folders, dire=lambda text: progress(text, 0, 0))
+                version, _ = colibri.install(folders=folders, dire=lambda text: progress(text, 0, 0))
                 progress(_t("Installé : Colibri {}.").format(version), 1, 1)
             elif action == "desinstaller":
                 if OpenAIEngine.is_active(self):
@@ -548,7 +548,7 @@ class ExternalEngine(ManagedServerActionsMixin, OpenAIEngine):
                 progress(_t("Modèle prêt : Colibri répond sur le port {}.").format(self.colibri_port()), 1, 1)
             elif action == "demarrer":
                 progress(_t("Démarrage de Colibri (le chargement du modèle peut être long)…"), 0, 0)
-                colibri.start(self.colibri_model(), self.colibri_port(), dossiers=folders)
+                colibri.start(self.colibri_model(), self.colibri_port(), folders=folders)
             elif action == "arreter":
                 self._stop_colibri()
             else:
@@ -605,7 +605,7 @@ class ExternalEngine(ManagedServerActionsMixin, OpenAIEngine):
     def _stop_colibri(self):
         from .. import colibri
 
-        if not colibri.stop(self.colibri_port(), dossiers=self._folders()):
+        if not colibri.stop(self.colibri_port(), folders=self._folders()):
             raise EngineError(_t("Colibri n'a pas confirmé son arrêt : regarde son journal."))
 
     def downloadable(self):

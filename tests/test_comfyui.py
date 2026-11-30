@@ -606,7 +606,7 @@ class ComfyUI(unittest.TestCase):
         from unittest import mock
 
         grand = namedtuple("usage", "total used free")(10**13, 0, 10**13)
-        disque = mock.patch.object(cu.shutil, "disk_usage", lambda chemin: grand)
+        disque = mock.patch.object(cu.shutil, "disk_usage", lambda path: grand)
         disque.start()
         self.addCleanup(disque.stop)
         cu.start_download(base + "/modele.safetensors", "loras")
@@ -708,7 +708,7 @@ class ComfyUI(unittest.TestCase):
                 arrets.append(1)
                 self.fini = True
 
-            def wait(self, delai=None):
+            def wait(self, timeout=None):
                 return 0
 
             def kill(self):

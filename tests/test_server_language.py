@@ -33,7 +33,7 @@ threading.Thread(target=SERVER.serve_forever, daemon=True).start()
 PORT = SERVER.server_address[1]
 
 
-def request(method, chemin, body=None, token=True):
+def request(method, path, body=None, token=True):
     c = http.client.HTTPConnection("127.0.0.1", PORT, timeout=10)
     h = {"Host": "127.0.0.1:%d" % PORT}
     if token:
@@ -42,7 +42,7 @@ def request(method, chemin, body=None, token=True):
     if body is not None:
         data = json.dumps(body).encode("utf-8")
         h["Content-Type"] = "application/json"
-    c.request(method, chemin, body=data, headers=h)
+    c.request(method, path, body=data, headers=h)
     r = c.getresponse()
     text = r.read().decode("utf-8", "replace")
     c.close()

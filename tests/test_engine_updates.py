@@ -66,24 +66,24 @@ class Controle(unittest.TestCase):
         engine_updates.RUNNING["actif"] = False
 
     def test_one_notice_then_no_new_check_before_24_h(self):
-        e = engine_updates.check(force=True, maintenant=lambda: 1000.0)
+        e = engine_updates.check(force=True, now=lambda: 1000.0)
         self.assertTrue(e["llamacpp"]["disponible"])
         self.assertEqual((e["llamacpp"]["actuelle"], e["llamacpp"]["derniere"]), ("b12167 (cuda)", "b12200"))
         self.assertNotIn("ollama", e, "rien à dire d'un moteur dont on ne sait rien")
         n = len(self.appels)
-        engine_updates.check(maintenant=lambda: 1000.0 + 3600)
+        engine_updates.check(now=lambda: 1000.0 + 3600)
         self.assertEqual(len(self.appels), n, "une heure plus tard : aucune requête")
-        engine_updates.check(maintenant=lambda: 1000.0 + 25 * 3600)
+        engine_updates.check(now=lambda: 1000.0 + 25 * 3600)
         self.assertGreater(len(self.appels), n, "vingt-cinq heures plus tard : nouveau contrôle")
 
     def test_no_network_keeps_old_result_silently(self):
-        engine_updates.check(force=True, maintenant=lambda: 1000.0)
+        engine_updates.check(force=True, now=lambda: 1000.0)
 
         def panne(mo, http_json):
             raise urllib.error.URLError("pas de réseau")
 
         with mock.patch.object(engine_updates, "_latest_llamacpp", panne):
-            e = engine_updates.check(force=True, maintenant=lambda: 2000.0)
+            e = engine_updates.check(force=True, now=lambda: 2000.0)
         self.assertTrue(e["llamacpp"]["disponible"], "le dernier résultat connu reste affiché")
 
     def test_offline_no_request(self):
@@ -92,7 +92,7 @@ class Controle(unittest.TestCase):
         self.assertEqual(self.appels, [])
 
     def test_after_update_the_notice_disappears(self):
-        engine_updates.check(force=True, maintenant=lambda: 1000.0)
+        engine_updates.check(force=True, now=lambda: 1000.0)
         self.assertIn("llamacpp", engine_updates.load())
         engine_updates.forget("llamacpp")
         self.assertEqual(
@@ -101,7 +101,7 @@ class Controle(unittest.TestCase):
 
     def test_up_to_date_no_notice(self):
         self.derniere = "b12167"
-        e = engine_updates.check(force=True, maintenant=lambda: 1000.0)
+        e = engine_updates.check(force=True, now=lambda: 1000.0)
         self.assertFalse(e["llamacpp"]["disponible"])
 
 

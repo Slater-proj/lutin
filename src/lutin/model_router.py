@@ -57,15 +57,15 @@ def classify(demande, images=False):
     return "defaut", ""
 
 
-def size_gb(modele, catalogue):
+def size_gb(model, catalogue):
     """Approximate room of the model (GB): the catalogue's, otherwise from the parameter count in its name.
 
     In 4 bits, about 0.6 GB per billion. None if unknown.
     """
     for m in catalogue:
-        if m.get("id") == modele:
+        if m.get("id") == model:
             return float(m.get("go") or 0) or None
-    p = RE_PARAMETERS.search(str(modele))
+    p = RE_PARAMETERS.search(str(model))
     return round(float(p.group(1)) * 0.6, 1) if p else None
 
 

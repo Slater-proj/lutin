@@ -70,7 +70,7 @@ def detect(profond=True):
 
     Changes nothing. `profond=False` is a light probe (the panel refreshes every 4 seconds).
     """
-    reply = addons.call(IDENT, "etat", delai=4 if profond else 1.5)
+    reply = addons.call(IDENT, "etat", timeout=4 if profond else 1.5)
     found = folder.find_folder(_absolute_argv(reply), profond)
     if profond or found:
         DETECTION["dossier"] = found

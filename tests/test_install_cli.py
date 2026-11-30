@@ -174,18 +174,18 @@ class FauxClient:
     def __init__(self, evenements):
         self.evenements, self.envoyes, self.recus = evenements, [], []
 
-    def flux(self, chemin, corps):
-        self.recus.append((chemin, corps))
+    def flux(self, path, corps):
+        self.recus.append((path, corps))
         for e in self.evenements:
             if e == "INTERRUPTION":
                 raise KeyboardInterrupt
             yield e
 
-    def envoyer(self, chemin, corps, methode="POST"):
-        self.envoyes.append((chemin, corps))
-        return {"id": "c9"} if chemin == "/conversations" else {}
+    def envoyer(self, path, corps, methode="POST"):
+        self.envoyes.append((path, corps))
+        return {"id": "c9"} if path == "/conversations" else {}
 
-    def obtenir(self, chemin):
+    def obtenir(self, path):
         return {"conversations": [{"id": "c1", "title": "Un"}, {"id": "c2", "title": "Deux"}], "model": "m"}
 
 
@@ -249,7 +249,7 @@ class ChatTerminal(unittest.TestCase):
 
     def test_server_error_shown_without_crashing(self):
         class Casse(FauxClient):
-            def flux(self, chemin, corps):
+            def flux(self, path, corps):
                 raise client.ClientError("Lutin ne répond pas")
                 yield
 
@@ -485,7 +485,7 @@ class Superviseur(unittest.TestCase):
 
         sortie = []
         code = cli.supervise(
-            lancer, attendre=lambda s: None, horloge=lambda: horloge[0], maximum=maximum, ecrire=sortie.append
+            lancer, attendre=lambda s: None, clock=lambda: horloge[0], maximum=maximum, writer=sortie.append
         )
         return code, journal, sortie
 
@@ -518,10 +518,10 @@ class Superviseur(unittest.TestCase):
             cli.supervise(
                 lancer,
                 attendre=lambda s: None,
-                horloge=lambda: horloge[0],
+                clock=lambda: horloge[0],
                 maximum=1,
                 fenetre=600,
-                ecrire=lambda s: None,
+                writer=lambda s: None,
             ),
             0,
         )
@@ -774,8 +774,8 @@ class CommandesDuQuotidien(unittest.TestCase):
             "load_duration": 1_000_000_000,
         }
 
-        def reply(chemin, corps=None, delai=5, methode=None):
-            return {"models": [{"name": "qwen3:8b", "digest": "d"}]} if chemin == "/api/tags" else faux
+        def reply(path, corps=None, timeout=5, methode=None):
+            return {"models": [{"name": "qwen3:8b", "digest": "d"}]} if path == "/api/tags" else faux
 
         with (
             mock.patch.object(ollama_client.Ollama, "json", side_effect=reply),

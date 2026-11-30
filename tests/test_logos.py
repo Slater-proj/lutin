@@ -14,9 +14,9 @@ PAGE = (RACINE / "frontend" / "index.html").read_text(encoding="utf-8")  # the p
 COMPOSANTS = RACINE / "frontend" / "src" / "components"
 
 
-def entrees_ico(chemin):
+def entrees_ico(path):
     """[(width, height, data)] of an .ico file (0 = 256)."""
-    brut = chemin.read_bytes()
+    brut = path.read_bytes()
     reserve, genre, nombre = struct.unpack("<HHH", brut[:6])
     assert (reserve, genre) == (0, 1), "ce n'est pas un .ico"
     sortie = []
@@ -33,8 +33,8 @@ def entete_png(donnees):
     return largeur, hauteur, type_couleur
 
 
-def taille_bmp(chemin):
-    brut = chemin.read_bytes()
+def taille_bmp(path):
+    brut = path.read_bytes()
     assert brut[:2] == b"BM", "pas un BMP"
     largeur, hauteur = struct.unpack("<ii", brut[18:26])
     return largeur, abs(hauteur)

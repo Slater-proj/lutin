@@ -260,7 +260,7 @@ MAX_LOG = 8  # last actions kept for the page
 MESSAGE_TIMEOUT = 3.0
 
 
-def follow_turn(ident, maintenant=time.time):
+def follow_turn(ident, now=time.time):
     """The event function of a mission turn.
 
     It shows nothing on the page (nobody is logged in to it), but keeps the progress of the mission up to date: what
@@ -298,7 +298,7 @@ def follow_turn(ident, maintenant=time.time):
             return
         else:
             return
-        t = maintenant()
+        t = now()
         if t - counts["dernier"] >= MESSAGE_TIMEOUT:
             counts["dernier"] = t
             try:

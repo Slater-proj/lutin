@@ -255,12 +255,12 @@ class GithubAccount(Base):
         updates.http_get(
             "https://api.github.com/repos/o/r/releases/latest",
             {"Accept": "x"},
-            ouvrir=lambda req, timeout: (envoyees.append(dict(req.header_items())), Reponse())[1],
+            opener=lambda req, timeout: (envoyees.append(dict(req.header_items())), Reponse())[1],
         )
         updates.http_get(
             "https://github.com/o/r/releases/latest",
             {},
-            ouvrir=lambda req, timeout: (envoyees.append(dict(req.header_items())), Reponse())[1],
+            opener=lambda req, timeout: (envoyees.append(dict(req.header_items())), Reponse())[1],
         )
         self.assertEqual(envoyees[0]["Authorization"], "Bearer ghp_" + "a" * 36)
         self.assertNotIn("Authorization", envoyees[1], "pas vers github.com")

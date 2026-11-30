@@ -38,7 +38,7 @@ PORT = SERVER.server_address[1]
 
 
 def fake_github(version, calls=None):
-    def http(url, entetes=None, delai=10):
+    def http(url, entetes=None, timeout=10):
         if calls is not None:
             calls.append(url)
         body = json.dumps(
@@ -78,14 +78,14 @@ class Checks(unittest.TestCase):
     def test_a_newer_version_is_announced_once_a_day(self):
         calls = []
         t = [1_700_000_000.0]
-        d = updates.check_lutin(FOLDERS, http=fake_github("0.5.0", calls), maintenant=lambda: t[0])
+        d = updates.check_lutin(FOLDERS, http=fake_github("0.5.0", calls), now=lambda: t[0])
         self.assertEqual(d["version"], "0.5.0")
         t[0] += 3600
-        updates.check_lutin(FOLDERS, http=fake_github("0.6.0", calls), maintenant=lambda: t[0])
+        updates.check_lutin(FOLDERS, http=fake_github("0.6.0", calls), now=lambda: t[0])
         self.assertEqual(len(calls), 1, "une seule requête par 24 h")
         self.assertEqual(updates.read_version_file(updates.version_file(FOLDERS))["version"], "0.5.0")
         t[0] += 24 * 3600
-        updates.check_lutin(FOLDERS, http=fake_github("0.6.0", calls), maintenant=lambda: t[0])
+        updates.check_lutin(FOLDERS, http=fake_github("0.6.0", calls), now=lambda: t[0])
         self.assertEqual(len(calls), 2)
 
     def test_new_version_only_if_newer_and_not_ignored(self):
@@ -111,7 +111,7 @@ class Checks(unittest.TestCase):
     def test_blocked_api_the_public_page_gives_the_version(self):
         """Company network, GitHub API blocked: github.com/…/releases/latest redirects to …/tag/vX.Y.Z, which is enough."""
 
-        def api_blocked(url, entetes=None, delai=10):
+        def api_blocked(url, entetes=None, timeout=10):
             if "api.github.com" in url:
                 raise OSError("API bloquée par le réseau")
             return (
@@ -130,7 +130,7 @@ class Checks(unittest.TestCase):
         self.assertNotIn("erreur", d)
 
     def test_everything_blocked_the_cause_is_kept_and_the_date_does_not_move(self):
-        def outage(url, entetes=None, delai=10):
+        def outage(url, entetes=None, timeout=10):
             raise OSError("SSL: CERTIFICATE_VERIFY_FAILED")
 
         version, wheel, error = updates.latest_release_detail(http=outage)
@@ -152,10 +152,10 @@ class Checks(unittest.TestCase):
             self.assertEqual(updates.update_command(), "docker compose pull && docker compose up -d")
 
     def test_offline_and_no_network_break_nothing(self):
-        def outage(url, entetes=None, delai=10):
+        def outage(url, entetes=None, timeout=10):
             raise OSError("pas de réseau")
 
-        def refused(url, entetes=None, delai=10):
+        def refused(url, entetes=None, timeout=10):
             raise offline.OfflineError("hors ligne")
 
         for fake in (outage, refused):

@@ -71,19 +71,19 @@ def _count(events, clock):
     }
 
 
-def one_pass(moteur, modele, ctx, horloge=time.monotonic):
+def one_pass(moteur, model, ctx, clock=time.monotonic):
     """One measure pass: a streamed chat request with the fixed prompt. Returns what `_count` measured."""
     body = {
-        "model": modele,
+        "model": model,
         "messages": [{"role": "user", "content": PROMPT}],
         "stream": True,
         "options": {"temperature": 0, "num_predict": 200, "num_ctx": ctx},
     }
     with moteur.chat_stream(body, 300) as stream:
-        return _count(stream, horloge)
+        return _count(stream, clock)
 
 
-def measure(moteur, modele, mode="rapide", ctx=4096, horloge=time.monotonic, memoire=None, estime_go=None):
+def measure(moteur, model, mode="rapide", ctx=4096, clock=time.monotonic, memoire=None, estime_go=None):
     """Measures ONE engine with ONE model. Never raises: a failure is recorded in `erreurs` and `ok` is false.
 
     `memoire()` returns {ram, vram} (bytes) after the passes, or None."""
@@ -92,7 +92,7 @@ def measure(moteur, modele, mode="rapide", ctx=4096, horloge=time.monotonic, mem
     result = {
         "id": moteur.id,
         "nom": display_name(moteur),
-        "modele": modele,
+        "modele": model,
         "version": str(moteur.status().get("version") or ""),
         "ok": False,
         "passes": 0,
@@ -104,11 +104,11 @@ def measure(moteur, modele, mode="rapide", ctx=4096, horloge=time.monotonic, mem
         "ram": None,
         "vram": None,
     }
-    start = horloge()
+    start = clock()
     try:
         # the first request loads the model: its time is the cold load
-        cold = one_pass(moteur, modele, ctx, horloge)
-        result["charge_s"] = round(horloge() - start - cold["duree"], 1)
+        cold = one_pass(moteur, model, ctx, clock)
+        result["charge_s"] = round(clock() - start - cold["duree"], 1)
         result["passes"] += 1
     except Exception as e:  # noqa: BLE001 (an engine failure is a bench result, not a bench error)
         result["erreurs"].append(str(e)[:200])
@@ -116,7 +116,7 @@ def measure(moteur, modele, mode="rapide", ctx=4096, horloge=time.monotonic, mem
     speeds, firsts, readings = [], [], []
     for _ in range(PASSES.get(mode, PASSES["rapide"])):
         try:
-            p = one_pass(moteur, modele, ctx, horloge)
+            p = one_pass(moteur, model, ctx, clock)
         except Exception as e:  # noqa: BLE001
             result["erreurs"].append(str(e)[:200])
             continue
@@ -150,13 +150,13 @@ def measure(moteur, modele, mode="rapide", ctx=4096, horloge=time.monotonic, mem
     return result
 
 
-def memory_of_engine(ident, modele):
+def memory_of_engine(ident, model):
     """Memory taken by this engine for this model, from loaded_resources: {ram, vram}."""
     from . import loaded_resources as rc
 
     if ident == "ollama":
         for loaded in rc.loaded_ollama():
-            if loaded["nom"] == modele:
+            if loaded["nom"] == model:
                 return {"ram": loaded["ram"], "vram": loaded["vram"]}
     elif ident == "llamacpp":
         for loaded in rc.loaded_llamacpp():
@@ -164,7 +164,7 @@ def memory_of_engine(ident, modele):
     return None
 
 
-def free(autres, modele):
+def free(autres, model):
     """Before measuring an engine, the others are unloaded: memory and the graphics card belong to it alone,
     so the comparison is fair.
 
@@ -172,7 +172,7 @@ def free(autres, modele):
     from . import loaded_resources as rc
 
     for ident in autres:
-        name = modele.get(ident, "") if isinstance(modele, dict) else modele
+        name = model.get(ident, "") if isinstance(model, dict) else model
         try:
             if ident == "ollama":
                 rc.unload("ollama:" + name)
@@ -199,12 +199,12 @@ def _tokens(name):
     return {w for w in words if w not in GENERIC and not RE_QUANTIFICATION.match(w)}
 
 
-def equivalent(modele, installes):
+def equivalent(model, installes):
     """The model of an engine that matches `modele`: the same name, otherwise the same family and the same size
     according to the name ("qwen3:8b" ~ "Qwen3-8B-Q4_K_M"). None if nothing matches."""
-    if modele in installes:
-        return modele
-    wanted = _tokens(modele)
+    if model in installes:
+        return model
+    wanted = _tokens(model)
     sizes = {w for w in wanted if RE_SIZE.match(w)}
     if not wanted or not sizes:
         # without a size in the name we do not guess: a bare "qwen3" can be any size
@@ -213,7 +213,7 @@ def equivalent(modele, installes):
     return min(candidates, key=lambda n: (len(n), n)) if candidates else None
 
 
-def available(modele):
+def available(model):
     """The engines that can run this model (or its equivalent) NOW.
 
     Returns [(engine, reason for absence or '', model to use with it)] for each engine of the bench."""
@@ -232,15 +232,15 @@ def available(modele):
                 continue
             models = engine.models()
         except Exception as e:  # noqa: BLE001
-            out.append((engine, str(e)[:120], modele))
+            out.append((engine, str(e)[:120], model))
             continue
-        found = equivalent(modele, models.get("installes", []))
+        found = equivalent(model, models.get("installes", []))
         if not status.get("installe"):
-            out.append((engine, t("pas installé"), modele))
+            out.append((engine, t("pas installé"), model))
         elif (ident == "openai" or ident in engines.MANAGED_SERVERS) and not status.get("actif"):
-            out.append((engine, t("pas démarré"), modele))
+            out.append((engine, t("pas démarré"), model))
         elif found is None:
-            out.append((engine, t("n'a ni ce modèle ni un équivalent"), modele))
+            out.append((engine, t("n'a ni ce modèle ni un équivalent"), model))
         elif ident == "ollama" and not models.get("actif"):
             out.append((engine, t("ne répond pas"), found))
         else:
@@ -274,12 +274,12 @@ def current_versions():
 
 
 def compare(
-    modele,
+    model,
     mode="rapide",
     profil=None,
     ctx=4096,
     progression=None,
-    horloge=time.monotonic,
+    clock=time.monotonic,
     memoire=memory_of_engine,
     liberer_autres=free,
     date=None,
@@ -289,12 +289,12 @@ def compare(
     `progression(text, index, total)` is called before each measure."""
     from .engine_metrics import display_name
 
-    available_engines = available(modele)
+    available_engines = available(model)
     ready = [(engine, found) for engine, reason, found in available_engines if not reason]
     result = {
         "version": VERSION,
         "date": date or time.strftime("%Y-%m-%dT%H:%M:%S"),
-        "modele": modele,
+        "modele": model,
         "mode": mode,
         "machine": profil.resume() if profil else "",
         "ctx": ctx,
@@ -310,7 +310,7 @@ def compare(
         # what the pre-load estimate announced for this model (compared later with the measure)
         from . import core
 
-        card = next((x for x in core._CATALOGUE["modeles"] if x["id"] == modele), None)
+        card = next((x for x in core._CATALOGUE["modeles"] if x["id"] == model), None)
         if card and profil:
             estime_go = memory_estimate.estimate(card, ctx, profil)["total_go"]
     except Exception:  # noqa: BLE001 (a bonus)
@@ -327,7 +327,7 @@ def compare(
                 found,
                 mode,
                 ctx,
-                horloge,
+                clock,
                 lambda engine=engine, found=found: memoire(engine.id, found),
                 estime_go=estime_go,
             )
@@ -343,15 +343,15 @@ STATE = {"en_cours": False, "etape": "", "erreur": ""}
 LAUNCH_LOCK = threading.Lock()
 
 
-def launch(modele, mode, dossier, profil, **options):
+def launch(model, mode, dossier, profil, **options):
     """Starts the comparison in a thread (only one at a time). The result is kept in `dossier`.
 
     Raises ValueError if a comparison is already running or if no model is chosen."""
-    if not modele:
+    if not model:
         raise ValueError(t("Aucun modèle à mesurer."))
     if mode not in PASSES:
         raise ValueError(t("Mode inconnu."))
-    available_engines = available(modele)
+    available_engines = available(model)
     # comparing means at least two: with a single engine there is nothing to compare
     if sum(1 for _, reason, _p in available_engines if not reason) < 2:
         from .engine_metrics import display_name
@@ -376,7 +376,7 @@ def launch(modele, mode, dossier, profil, **options):
     def work():
         try:
             result = compare(
-                modele,
+                model,
                 mode,
                 profil,
                 progression=lambda text, index, total: STATE.update(etape=f"{text} ({index + 1}/{total})"),
@@ -386,7 +386,7 @@ def launch(modele, mode, dossier, profil, **options):
                 save(dossier, result)
             else:
                 STATE["erreur"] = t("Aucun moteur ne peut faire tourner « {} » : {}").format(
-                    modele,
+                    model,
                     " ; ".join("{} : {}".format(item["nom"], item["raison"]) for item in result["ignores"]) or "?",
                 )
         except Exception as e:  # noqa: BLE001 (the failure is shown on the page)
@@ -397,23 +397,23 @@ def launch(modele, mode, dossier, profil, **options):
     threading.Thread(target=work, daemon=True, name="bench-moteurs").start()
 
 
-def view(dossier, modele, profil, docker=False):
+def view(dossier, model, profil, docker=False):
     """What the page shows: the last result for this model, whether it is to run again, the recommendation
     (with its reason) and the state of a running comparison."""
     from .engine_metrics import display_name
 
-    result = read(dossier).get(modele)
+    result = read(dossier).get(model)
     stale = needs_rerun(result, profil, current_versions()) if result else False
     bench = result if result and not stale else None
     try:
-        available_engines = available(modele) if modele else []
+        available_engines = available(model) if model else []
     except Exception:  # noqa: BLE001 (a bonus for the page)
         available_engines = []
     return {
-        "modele": modele,
+        "modele": model,
         "resultat": result,
         "a_refaire": stale,
-        "recommandation": recommend(profil, banc=bench, docker=docker, modele_installe=bool(modele)),
+        "recommandation": recommend(profil, banc=bench, docker=docker, modele_installe=bool(model)),
         "comparables": sum(1 for _, reason, _p in available_engines if not reason),
         "disponibilite": [
             {"nom": display_name(engine), "raison": reason, "modele": found if not reason else ""}

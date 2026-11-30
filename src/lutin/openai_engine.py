@@ -264,7 +264,7 @@ class OpenAIEngine(engines.Engine):
         """The API key to send, or "" for none."""
         return ""
 
-    def _request(self, chemin, body=None, timeout=10, flux=False):
+    def _request(self, path, body=None, timeout=10, flux=False):
         base = self.address().rstrip("/")
         if not base:
             raise urllib.error.URLError(_t("aucune adresse pour ce moteur"))
@@ -274,7 +274,7 @@ class OpenAIEngine(engines.Engine):
         if self.api_key():
             headers["Authorization"] = "Bearer " + self.api_key()
         request = urllib.request.Request(
-            base + chemin,
+            base + path,
             data=None if body is None else json.dumps(body).encode("utf-8"),
             headers=headers,
             method="GET" if body is None else "POST",
@@ -299,8 +299,8 @@ class OpenAIEngine(engines.Engine):
         except OSError:
             return False
 
-    def _json(self, chemin, corps=None, delai=10):
-        with self._request(chemin, corps, delai) as response:
+    def _json(self, path, corps=None, timeout=10):
+        with self._request(path, corps, timeout) as response:
             return json.loads(response.read().decode("utf-8"))
 
     def is_active(self):

@@ -142,7 +142,7 @@ class Detection(unittest.TestCase):
             self.assertEqual(hardware.read_gpus_linux(str(Path(t) / "absent")), [])
 
     def test_detect_never_crashes_even_without_any_command(self):
-        p = hardware.detect(lanceur=lambda *a, **k: "")
+        p = hardware.detect(launcher=lambda *a, **k: "")
         self.assertIn(p.systeme, ("windows", "linux", "macos"))
         self.assertGreater(p.coeurs, 0)
         self.assertGreaterEqual(len(p.disques), 1)
@@ -178,7 +178,7 @@ class DeclaredGpu(unittest.TestCase):
         from unittest import mock
 
         with mock.patch.dict(os.environ, {"LUTIN_GPU": "NVIDIA RTX 3060=12"}):
-            p = hardware.detect(lanceur=lambda *a, **k: NVIDIA_4090 if "nvidia-smi" in str(a) else "")
+            p = hardware.detect(launcher=lambda *a, **k: NVIDIA_4090 if "nvidia-smi" in str(a) else "")
         self.assertEqual([(g.nom, g.vram_go) for g in p.gpus], [("NVIDIA RTX 3060", 12.0)])
         self.assertEqual(p.classe(), "moyenne")
 

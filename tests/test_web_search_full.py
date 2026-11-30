@@ -497,7 +497,7 @@ class Lightness(Base):
         web.web_download = lambda url, donnees=None, **_: (url, "text/plain", "x" * 1_400_000)
         try:
             for i in range(40):
-                web.cached_page("https://exemple.org/%d" % i, maintenant=lambda i=i: 1000 + i)
+                web.cached_page("https://exemple.org/%d" % i, now=lambda i=i: 1000 + i)
             poids = sum(len(v[1][2]) for v in web.CACHE_PAGES.values())
             self.assertLessEqual(len(web.CACHE_PAGES), web.CACHE_PAGES_MAX)
             self.assertLessEqual(poids, web.CACHE_PAGES_BYTES)

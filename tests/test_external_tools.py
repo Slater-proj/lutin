@@ -96,7 +96,7 @@ class Installation(Base):
             self.installer("uv", Fake(zip_uv(), somme="0" * 64))
         self.assertIn("corrompu", str(e.exception))
         self.assertFalse(O.by_lutin("uv", self.dossiers))
-        self.assertFalse((O.folder(dossiers=self.dossiers) / "uv.partiel").exists(), "pas de reste")
+        self.assertFalse((O.folder(folders=self.dossiers) / "uv.partiel").exists(), "pas de reste")
 
     def test_without_published_sum_nothing_is_installed(self):
         with self.assertRaises(ValueError) as e:
@@ -155,13 +155,13 @@ class Retrait(Base):
             O.uninstall("inconnu", self.dossiers)
 
     def test_state_tells_lutin_installed_from_machine_installed(self):
-        empty = {e["nom"]: e for e in O.state(self.dossiers, lancer=mock.Mock(), chercher=self.sans_systeme)}
+        empty = {e["nom"]: e for e in O.state(self.dossiers, spawn=mock.Mock(), chercher=self.sans_systeme)}
         self.assertFalse(empty["uv"]["installe"])
         machine = {
             e["nom"]: e
             for e in O.state(
                 self.dossiers,
-                lancer=mock.Mock(return_value=mock.Mock(stdout="uv 9.9.9")),
+                spawn=mock.Mock(return_value=mock.Mock(stdout="uv 9.9.9")),
                 chercher=lambda n: "/usr/bin/" + n,
             )
         }
@@ -197,7 +197,7 @@ class EnvironnementPython(Base):
                 return mock.Mock(returncode=1, stdout="", stderr="No module named venv")
             return mock.Mock(returncode=0, stdout="", stderr="")
 
-        def faux_installer(nom, dossiers, dire):
+        def faux_installer(nom, folders, dire):
             installe.append(nom)
             return "/outils/uv"
 

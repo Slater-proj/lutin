@@ -37,9 +37,9 @@ def write_exact(f, texte, eol):
     f.write_bytes(texte.encode("utf-8"))
 
 
-def write_tool(chemin, contenu, ctx):
+def write_tool(path, contenu, ctx):
     """Write a whole text file after the user's approval (creating it or replacing it), then check its syntax."""
-    f = safe_path(chemin, ecriture=True)
+    f = safe_path(path, ecriture=True)
     if len(contenu) > 400_000:
         raise _m.ToolError(_t("Contenu trop long (400 000 caractères au maximum)."))
     contenu = contenu.replace("\r\n", "\n")
@@ -66,7 +66,7 @@ def write_tool(chemin, contenu, ctx):
 DOCUMENT_TEXTS = (".md", ".txt", ".html", ".htm", ".csv")
 
 
-def document_tool(chemin, contenu, titre, ctx):
+def document_tool(path, contenu, titre, ctx):
     """Create a document: Markdown, text, HTML, CSV (written as they are) or PDF and Word (.docx).
 
     PDF and Word are built from a text in simple Markdown (see documents.py). The result is read back before it is
@@ -74,11 +74,11 @@ def document_tool(chemin, contenu, titre, ctx):
     """
     from .. import documents, text_extraction
 
-    f = safe_path(chemin, ecriture=True)
+    f = safe_path(path, ecriture=True)
     ext = f.suffix.lower()
     if ext in DOCUMENT_TEXTS:
         modified_time_before = f.stat().st_mtime_ns if f.is_file() else None
-        result = write_tool(chemin, contenu, ctx)
+        result = write_tool(path, contenu, ctx)
         # the file was really written (not refused, not simulated)
         if (
             f.is_file()

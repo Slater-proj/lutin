@@ -49,11 +49,11 @@ def _port():
     return port
 
 
-def _request(methode, chemin, json_corps=None, delai=60, max_octets=2_000_000):
+def _request(methode, path, json_corps=None, timeout=60, max_octets=2_000_000):
     """Un appel à ACE-Step : (type de contenu, octets). Une panne devient une ErreurOutil lisible, sans la clé."""
     valeurs = addons.settings(IDENT)
     cle = str(valeurs.get("cle") or "").strip()
-    url = f"http://127.0.0.1:{_port()}{chemin}"
+    url = f"http://127.0.0.1:{_port()}{path}"
     en_tetes = {"User-Agent": "Lutin", "Accept": "*/*"}
     donnees = None
     if json_corps is not None:
@@ -63,7 +63,7 @@ def _request(methode, chemin, json_corps=None, delai=60, max_octets=2_000_000):
         en_tetes["Authorization"] = "Bearer " + cle
     req = urllib.request.Request(url, data=donnees, headers=en_tetes, method=methode)
     try:
-        with addons.OPENER.open(req, timeout=delai) as r:
+        with addons.OPENER.open(req, timeout=timeout) as r:
             brut = r.read(max_octets + 1)
             type_ = r.headers.get("Content-Type", "")
     except urllib.error.HTTPError as e:
@@ -117,7 +117,7 @@ def _answer(brut):
 def check():
     """La vérification de l'addon (à l'activation et chaque jour) : ACE-Step répond-il ?"""
     try:
-        _, brut = _request("GET", "/health", delai=15, max_octets=100_000)
+        _, brut = _request("GET", "/health", timeout=15, max_octets=100_000)
         data = _answer(brut)
     except _m.ToolError as e:
         return [{"appel": "sante", "ok": False, "message": str(e)}]
@@ -161,7 +161,7 @@ def _wait_for(task_id):
     """Attend la fin de la tâche : renvoie le chemin `/v1/audio?path=…` du morceau. ErreurOutil si elle échoue ou si elle dure trop."""
     fin = time.monotonic() + WAIT_MAX_S
     while time.monotonic() < fin:
-        _, brut = _request("POST", "/query_result", json_corps={"task_id_list": [task_id]}, delai=60)
+        _, brut = _request("POST", "/query_result", json_corps={"task_id_list": [task_id]}, timeout=60)
         data = _answer(brut)
         entree = (
             next((x for x in data if isinstance(x, dict) and x.get("task_id") == task_id), None)
@@ -242,7 +242,7 @@ def music_tool(args, ctx):
         "/v1/audio?path="
     ):  # le fichier ne vient que de ce service, jamais d'une adresse qu'il désignerait
         raise _m.ToolError(_t("ACE-Step a désigné un fichier à un endroit inattendu : refusé."))
-    type_, audio = _request("GET", chemin, delai=300, max_octets=OUTPUT_MAX_BYTES)
+    type_, audio = _request("GET", chemin, timeout=300, max_octets=OUTPUT_MAX_BYTES)
     if (
         "json" in type_.lower() or audio[:1] == b"{" or len(audio) < 100
     ):  # une erreur déguisée en réponse : on la montre, on n'enregistre pas un faux fichier audio

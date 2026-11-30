@@ -17,8 +17,8 @@ class ClientError(RuntimeError):
 class LocalClient:
     """Client of the local Lutin server, authenticated with the token stored in console.json."""
 
-    def __init__(self, dossier_donnees, ouvrir=urllib.request.urlopen):
-        self.fichier, self.ouvrir = Path(dossier_donnees) / "console.json", ouvrir
+    def __init__(self, dossier_donnees, opener=urllib.request.urlopen):
+        self.fichier, self.ouvrir = Path(dossier_donnees) / "console.json", opener
         self.adresse = self.jeton = ""
 
     def lire_fichier(self):
@@ -70,24 +70,24 @@ class LocalClient:
         except ClientError:
             return False
 
-    def obtenir(self, chemin):
+    def obtenir(self, path):
         """GET a path and return the decoded JSON answer."""
-        with self._requete(chemin) as r:
+        with self._requete(path) as r:
             return json.loads(r.read().decode("utf-8"))
 
-    def envoyer(self, chemin, corps, methode="POST"):
+    def envoyer(self, path, corps, methode="POST"):
         """Send a JSON body (POST by default) and return the decoded answer, or {} when empty."""
-        with self._requete(chemin, corps, method=methode) as r:
+        with self._requete(path, corps, method=methode) as r:
             return json.loads(r.read().decode("utf-8") or "{}")
 
-    def supprimer(self, chemin):
+    def supprimer(self, path):
         """DELETE a path and return the decoded answer, or {} when empty."""
-        with self._requete(chemin, method="DELETE") as r:
+        with self._requete(path, method="DELETE") as r:
             return json.loads(r.read().decode("utf-8") or "{}")
 
-    def flux(self, chemin, corps):
+    def flux(self, path, corps):
         """Events of a response in progress, one JSON object per line. Lines that are not JSON are skipped."""
-        with self._requete(chemin, corps, timeout=3600) as r:
+        with self._requete(path, corps, timeout=3600) as r:
             for raw in r:
                 try:
                     yield json.loads(raw.decode("utf-8"))

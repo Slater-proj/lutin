@@ -270,8 +270,8 @@ class InterruptibleStream:
     (HTTP, network) are raised in the caller, as before.
     """
 
-    def __init__(self, ouvrir, stop, sondage=0.4):
-        self.ouvrir, self.stop, self.sondage = ouvrir, stop, sondage
+    def __init__(self, opener, stop, sondage=0.4):
+        self.ouvrir, self.stop, self.sondage = opener, stop, sondage
         self.file, self.flux, self.fini = queue.Queue(), None, False
 
     def _read(self):
@@ -402,18 +402,18 @@ END_RESULT_S = 25  # a successful result stays displayed this long in the top ba
 END_ERROR_S = 600  # an error stays longer (until it is closed)
 
 
-def recent_ends(maintenant=None):
+def recent_ends(now=None):
     """Engine operations finished recently: [{id, nom, statut (termine | erreur), action, texte}] for the top bar.
 
     Nothing disappears without saying how it ended.
     """
-    maintenant = maintenant or time.time()
+    now = now or time.time()
     with LOCK:
         result = []
         for ident, entry in TASKS.items():
             if ident not in ENGINES or not entry.get("fin"):
                 continue
-            age = maintenant - entry["fin"]
+            age = now - entry["fin"]
             if entry.get("statut") == "termine" and entry.get("resultat") and age < END_RESULT_S:
                 result.append(
                     {
@@ -439,7 +439,7 @@ def recent_ends(maintenant=None):
         return result
 
 
-def launch_task(moteur, action, executer=None, synchrone=False):
+def launch_task(moteur, action, executor=None, synchrone=False):
     """Run `moteur.faire(action, progression)` in a thread (or at once if `synchrone`, for tests).
 
     One task at a time per engine.
@@ -470,7 +470,7 @@ def launch_task(moteur, action, executer=None, synchrone=False):
 
     def work():
         try:
-            (executer or moteur.perform)(action, progression)
+            (executor or moteur.perform)(action, progression)
             with LOCK:
                 # The result stays readable for a while in the top bar: "Installed: Colibri 2.1.0" must not
                 # disappear without a word.

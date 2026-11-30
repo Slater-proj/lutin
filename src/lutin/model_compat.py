@@ -44,9 +44,9 @@ def _feature_state(engine, feature):
         return ("non_teste", "")
 
 
-def evaluate(modele, moteur, installes=(), profil=None):  # profil: reserved (fit to the machine stays in model_fit.py)
+def evaluate(model, moteur, installes=(), profil=None):  # profil: reserved (fit to the machine stays in model_fit.py)
     """{compatible, raisons, avertissements, format, quant, memoire_go} for this catalogue model on this engine."""
-    ident = modele["id"]
+    ident = model["id"]
     result = {
         "compatible": True,
         "raisons": [],
@@ -57,14 +57,14 @@ def evaluate(modele, moteur, installes=(), profil=None):  # profil: reserved (fi
     }
     try:
         # Weights + conversation memory (8,192 tokens, compressed cache) + margin.
-        result["memoire_go"] = round(model_selection.required_memory_gb(modele, ESTIMATION_CTX), 1)
+        result["memoire_go"] = round(model_selection.required_memory_gb(model, ESTIMATION_CTX), 1)
     except (KeyError, TypeError):
         pass
     downloadable = moteur.downloadable() if hasattr(moteur, "downloadable") else {"genre": "ollama"}
     if downloadable.get("genre") == "aucun" and ident not in set(installes):
         result["compatible"] = False
         result["raisons"].append(_t("Ce serveur gère ses modèles lui-même : Lutin ne peut pas installer celui-ci."))
-    for capability in modele.get("capacites") or []:
+    for capability in model.get("capacites") or []:
         feature = CAPABILITIES.get(capability)
         if not feature:
             continue

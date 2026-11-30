@@ -140,7 +140,7 @@ def address(cfg):
     return "http://127.0.0.1:{}/".format(cfg["securite"]["port"])
 
 
-def address_opening(dossiers, cfg):
+def address_opening(folders, cfg):
     """The address to open in the browser.
 
     At the « network » level, even this machine's browser pairs with a PIN code: a code is asked to the server (through
@@ -150,24 +150,24 @@ def address_opening(dossiers, cfg):
     base = address(cfg)
     if cfg.get("securite", {}).get("niveau") == "reseau":
         try:
-            return base + "#pin=" + client.LocalClient(dossiers["donnees"]).envoyer("/devices/pairing-code", {})["code"]
+            return base + "#pin=" + client.LocalClient(folders["donnees"]).envoyer("/devices/pairing-code", {})["code"]
         except Exception:  # noqa: BLE001 — the server may still be starting: the login page will ask for the code
             pass
     return base
 
 
-def open_interface(dossiers, cfg):
+def open_interface(folders, cfg):
     """Open the interface in the browser, in its own thread (the address may need a request to the server)."""
     threading.Thread(
-        target=lambda: webbrowser.open(address_opening(dossiers, cfg)), daemon=True, name="zone-ouvrir"
+        target=lambda: webbrowser.open(address_opening(folders, cfg)), daemon=True, name="zone-ouvrir"
     ).start()
 
 
-def log(dossiers, texte):
+def log(folders, texte):
     """Append a line to zone.log in the data folder. Never raises: there is no console to show an error."""
     try:
-        Path(dossiers["donnees"]).mkdir(parents=True, exist_ok=True)
-        with open(Path(dossiers["donnees"]) / "zone.log", "a", encoding="utf-8") as f:
+        Path(folders["donnees"]).mkdir(parents=True, exist_ok=True)
+        with open(Path(folders["donnees"]) / "zone.log", "a", encoding="utf-8") as f:
             f.write(texte + "\n")
     except OSError:
         pass
@@ -184,7 +184,7 @@ def python_console():
 FIRST_SETUP = ["setup", "--yes", "--no-models", "--no-ollama"]
 
 
-def prepare(dossiers, cfg):
+def prepare(folders, cfg):
     """The configuration to use, or None.
 
     First use: the basic configuration is done without a window, with the recommended values (system language, access
@@ -203,10 +203,10 @@ def prepare(dossiers, cfg):
         encoding="utf-8",
         errors="replace",
     )
-    cfg = config.load(dossiers)
+    cfg = config.load(folders)
     if not cfg.get("installe"):
         log(
-            dossiers,
+            folders,
             "Configuration de base impossible (code {}) :\n{}\n{}".format(
                 getattr(result, "returncode", "?"),
                 getattr(result, "stdout", "") or "",
@@ -220,9 +220,9 @@ def prepare(dossiers, cfg):
 class Server:
     """The Lutin server, in a child process with no window. `lancer` is what the supervisor calls at each start."""
 
-    def __init__(self, dossiers, ouvrir=True):
-        self.dossiers = dossiers
-        self.ouvrir = ouvrir
+    def __init__(self, folders, opener=True):
+        self.dossiers = folders
+        self.ouvrir = opener
         self.enfant = None
         self.arret = False
         self.redemarrage = False
@@ -270,7 +270,7 @@ class Server:
         self.tuer()
 
 
-def pin_code(dossiers):
+def pin_code(folders):
     """Run `lutin pin` (the same code as the command) and return its text."""
     result = subprocess.run(
         [sys.executable, "-m", "lutin", "pin"],
@@ -284,12 +284,12 @@ def pin_code(dossiers):
     return text or t("Lutin ne répond pas : relance-le depuis l'icône.")
 
 
-def relaunch_icon_after_quit(delai=4):
+def relaunch_icon_after_quit(timeout=4):
     """Start a new Lutin icon, a few seconds later and with no window.
 
     The update replaced the code: the old icon must quit and the new one take its place.
     """
-    code = f"import time, subprocess, sys; time.sleep({int(delai)}); subprocess.Popen([sys.executable, '-m', 'lutin', 'zone'])"
+    code = f"import time, subprocess, sys; time.sleep({int(timeout)}); subprocess.Popen([sys.executable, '-m', 'lutin', 'zone'])"
     subprocess.Popen(
         [sys.executable, "-c", code], creationflags=CREATE_NO_WINDOW | 0x00000008, close_fds=True
     )  # 0x8 = DETACHED_PROCESS
@@ -303,8 +303,8 @@ def message(titre, texte):
 class Tray:
     """The icon and its menu. One message loop (the main thread); the slow actions run in their own thread."""
 
-    def __init__(self, cfg, dossiers, serveur):
-        self.cfg, self.dossiers, self.serveur = cfg, dossiers, serveur
+    def __init__(self, cfg, folders, serveur):
+        self.cfg, self.dossiers, self.serveur = cfg, folders, serveur
         self.hwnd = None
         self.icone = None
         self.data = None
@@ -449,7 +449,7 @@ class Tray:
             user32.DispatchMessageW(ctypes.byref(msg))
 
 
-def command(dossiers, cfg, ouvrir=True):
+def command(folders, cfg, opener=True):
     """Run Lutin in the notification area. Returns an exit code."""
     if not available():
         print(
@@ -460,11 +460,11 @@ def command(dossiers, cfg, ouvrir=True):
     mutex = kernel32.CreateMutexW(None, True, "Local\\LutinZone")
     if ctypes.get_last_error() == ERROR_ALREADY_EXISTS:
         # already running: show the interface instead of starting a second one
-        if ouvrir:
-            webbrowser.open(address_opening(dossiers, cfg))
+        if opener:
+            webbrowser.open(address_opening(folders, cfg))
         return 0
     try:
-        cfg = prepare(dossiers, cfg)
+        cfg = prepare(folders, cfg)
         if cfg is None:
             message(
                 "Lutin",
@@ -473,15 +473,15 @@ def command(dossiers, cfg, ouvrir=True):
                 ),
             )
             return 1
-        serveur = Server(dossiers, ouvrir)
-        zone = Tray(cfg, dossiers, serveur)
+        serveur = Server(folders, opener)
+        zone = Tray(cfg, folders, serveur)
         zone.creer()
         # `cli` imports this module (cli.serve): a module-level import here would be a cycle.
         from . import cli
 
         threading.Thread(
             target=lambda: (
-                cli.supervise(serveur.lancer, ecrire=lambda text: log(dossiers, text))
+                cli.supervise(serveur.lancer, writer=lambda text: log(folders, text))
                 or user32.PostMessageW(zone.hwnd, WM_CLOSE, 0, 0)
             ),
             daemon=True,
@@ -490,7 +490,7 @@ def command(dossiers, cfg, ouvrir=True):
         zone.boucle()
         serveur.arreter()
     except Exception:  # noqa: BLE001 — no window to show the error: the log keeps it
-        log(dossiers, traceback.format_exc())
+        log(folders, traceback.format_exc())
         return 1
     finally:
         kernel32.CloseHandle(mutex)

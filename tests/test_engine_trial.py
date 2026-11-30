@@ -53,7 +53,7 @@ class Essai(unittest.TestCase):
             mock.patch.object(ml.subprocess, "Popen", self.lancer),
         ):
             return engine_trial.run(
-                options, self.m, ecrire=self.sortie.append, chemin_rapport=self.tmp / "rapport.json", **kw
+                options, self.m, writer=self.sortie.append, chemin_rapport=self.tmp / "rapport.json", **kw
             )
 
     def test_full_trial_succeeds_and_writes_report(self):
@@ -78,7 +78,7 @@ class Essai(unittest.TestCase):
             mock.patch.object(self.m, "server_ready", lambda: None),
             mock.patch.object(self.m, "install", lambda *a, **k: appels.append("install")),
         ):
-            r = engine_trial.run({}, self.m, ecrire=self.sortie.append, entree=lambda q: "n")
+            r = engine_trial.run({}, self.m, writer=self.sortie.append, entree=lambda q: "n")
         self.assertFalse(r["reussi"])
         self.assertEqual(appels, [], "refusé : rien n'a été téléchargé")
         self.assertIn("refusée", r["etapes"][-1]["detail"])
@@ -112,7 +112,7 @@ class Essai(unittest.TestCase):
             r = engine_trial.run(
                 {"modele": "auteur/depot/m.gguf", "sans_outils": True},
                 self.m,
-                ecrire=self.sortie.append,
+                writer=self.sortie.append,
                 entree=lambda q: questions.append(q) or "oui",
                 chemin_rapport=self.tmp / "r.json",
             )
@@ -136,7 +136,7 @@ class Essai(unittest.TestCase):
             mock.patch.object(ml.subprocess, "Popen", casse),
         ):
             r = engine_trial.run(
-                {"modele_local": "un"}, self.m, ecrire=self.sortie.append, chemin_rapport=self.tmp / "r.json"
+                {"modele_local": "un"}, self.m, writer=self.sortie.append, chemin_rapport=self.tmp / "r.json"
             )
         self.assertFalse(r["reussi"])
         self.assertEqual(r["etapes"][-1]["etape"], "Démarrage du serveur")

@@ -156,7 +156,7 @@ class Pairing(unittest.TestCase):
         self.h = Clock()
 
     def test_a_good_pin_gives_a_session_and_is_used_once(self):
-        a = Devices(horloge=self.h)
+        a = Devices(clock=self.h)
         pin = a.nouveau_pin()
         self.assertRegex(pin, r"^\d{6}$")
         token = a.appairer(pin, "Téléphone")
@@ -166,13 +166,13 @@ class Pairing(unittest.TestCase):
         self.assertFalse(a.valide(""))
 
     def test_pin_expires(self):
-        a = Devices(horloge=self.h)
+        a = Devices(clock=self.h)
         pin = a.nouveau_pin()
         self.h.t += s.DURATION_PIN_S + 1
         self.assertIsNone(a.appairer(pin))
 
     def test_five_failures_block_even_the_good_pin(self):
-        a = Devices(horloge=self.h)
+        a = Devices(clock=self.h)
         pin = a.nouveau_pin()
         for _ in range(s.ATTEMPTS_PIN):
             self.assertIsNone(a.appairer("000000" if pin != "000000" else "111111"))
@@ -184,7 +184,7 @@ class Pairing(unittest.TestCase):
         self.assertIsNotNone(a.appairer(pin2))
 
     def test_session_expires_and_revocation(self):
-        a = Devices(horloge=self.h)
+        a = Devices(clock=self.h)
         j1 = a.appairer(a.nouveau_pin(), "A")
         j2 = a.appairer(a.nouveau_pin(), "B")
         self.assertEqual(len(a.liste()), 2)
@@ -199,15 +199,15 @@ class Pairing(unittest.TestCase):
     def test_the_file_does_not_contain_the_tokens(self):
         with tempfile.TemporaryDirectory() as t:
             f = Path(t) / "appareils.json"
-            a = Devices(f, horloge=self.h)
+            a = Devices(f, clock=self.h)
             token = a.appairer(a.nouveau_pin(), "Tablette")
             self.assertNotIn(token, f.read_text(encoding="utf-8"))
-            self.assertTrue(Devices(f, horloge=self.h).valide(token), "la session survit à un redémarrage")
+            self.assertTrue(Devices(f, clock=self.h).valide(token), "la session survit à un redémarrage")
             f.write_text("{pas du json", encoding="utf-8")
             self.assertEqual(Devices(f).sessions, {}, "fichier abîmé : on repart de zéro, sans planter")
 
     def test_network_access_by_cookie(self):
-        a = Devices(horloge=self.h)
+        a = Devices(clock=self.h)
         token = a.appairer(a.nouveau_pin())
         self.assertEqual(
             s.access_decision(LAN, a, "192.168.1.7", {"Cookie": f"{s.NAME_COOKIE}={token}; autre=1"}),

@@ -41,8 +41,8 @@ TIME_TOOL = {
 class Report:
     """The steps of a trial. Each step is recorded, then written to the screen through `ecrire`."""
 
-    def __init__(self, ecrire):
-        self.etapes, self.ecrire = [], ecrire
+    def __init__(self, writer):
+        self.etapes, self.ecrire = [], writer
 
     def etape(self, nom, ok, detail="", duree=0.0, avertissement=False):
         """Records one step (`ok`: it worked; `avertissement`: a warning, not a failure) and shows it."""
@@ -84,7 +84,7 @@ def split_model(texte):
     return "/".join(parts[:2]), "/".join(parts[2:])
 
 
-def progress_bar(ecrire):
+def progress_bar(writer):
     """A sober progress line (one progress point every 10 %)."""
     state = {"dernier": -1, "texte": ""}
 
@@ -92,10 +92,10 @@ def progress_bar(ecrire):
         pct = int(100 * done / total) if total else -1
         if text != state["texte"]:
             state["texte"], state["dernier"] = text, -1
-            ecrire("   " + str(text))
+            writer("   " + str(text))
         if pct >= 0 and pct // 10 > state["dernier"] // 10:
             state["dernier"] = pct
-            ecrire(f"   {pct} % ({done // 1_000_000} / {total // 1_000_000} Mo)")
+            writer(f"   {pct} % ({done // 1_000_000} / {total // 1_000_000} Mo)")
 
     return progression
 
@@ -118,11 +118,11 @@ def linux_diagnostic(moteur):
     ).format(" ".join(glibc))
 
 
-def run(options, moteur, ecrire=print, entree=input, chemin_rapport=None, maintenant=time.time):
+def run(options, moteur, writer=print, entree=input, chemin_rapport=None, now=time.time):
     """Runs the trial and returns the report (a dict).
 
     `options`: modele ("auteur/depot/fichier.gguf"), modele_local, oui, sans_outils, ctx, modele_test."""
-    rapport = Report(ecrire)
+    rapport = Report(writer)
 
     def demande(question):
         return bool(options.get("oui")) or entree(question + " " + t("[o/N] ")).strip().lower() in (
@@ -152,23 +152,23 @@ def run(options, moteur, ecrire=print, entree=input, chemin_rapport=None, mainte
         if report_path is not None:
             report_path.parent.mkdir(parents=True, exist_ok=True)
             report_path.write_text(json.dumps(summary, ensure_ascii=False, indent=1), encoding="utf-8")
-            ecrire("\n" + t("Rapport écrit : {}").format(report_path))
+            writer("\n" + t("Rapport écrit : {}").format(report_path))
         if not rapport.reussi():
-            ecrire(
+            writer(
                 "\n"
                 + t(
                     "✘ Quelque chose n'a pas fonctionné : joins le rapport ci-dessus (ou le fichier) à ton compte rendu."
                 )
             )
         elif rapport.avertissements():
-            ecrire("\n" + t("✔ L'essentiel fonctionne ; à regarder : {}.").format(", ".join(rapport.avertissements())))
+            writer("\n" + t("✔ L'essentiel fonctionne ; à regarder : {}.").format(", ".join(rapport.avertissements())))
         else:
-            ecrire("\n" + t("✔ Tout a fonctionné."))
+            writer("\n" + t("✔ Tout a fonctionné."))
         return summary
 
     # 1. the machine
     # hardware detection starts in the background: wait for it, since the choice of program depends on it
-    debut = maintenant()
+    debut = now()
     profil = (engines.CONTEXT.get("profil_attendu") or engines.CONTEXT["profil"])()
     from . import llamacpp_engine as llamacpp
 
@@ -184,7 +184,7 @@ def run(options, moteur, ecrire=print, entree=input, chemin_rapport=None, mainte
             profil.resume() if profil is not None else t("matériel non détecté"),
             t("version choisie : {}").format(chosen),
         ),
-        maintenant() - debut,
+        now() - debut,
     )
 
     # 2. the program
@@ -202,18 +202,18 @@ def run(options, moteur, ecrire=print, entree=input, chemin_rapport=None, mainte
             ):
                 llamacpp.set_folder(moteur.id, info["propose"])
                 info = moteur.folder_info()
-            ecrire(
+            writer(
                 t("   Dossier d'installation : {} ({} Go libres)").format(info["actuel"], info["libre_go"]["actuel"])
             )
         if not demande(t("Télécharger llama.cpp ({}), environ 25 à 700 Mo selon la carte graphique ?").format(chosen)):
             rapport.etape(t("Installation de llama.cpp"), False, t("refusée : rien n'a été téléchargé"))
             return fin(False)
-        debut = maintenant()
+        debut = now()
         try:
-            moteur.install(progress_bar(ecrire))
-            rapport.etape(t("Installation de llama.cpp"), True, moteur.version(), maintenant() - debut)
+            moteur.install(progress_bar(writer))
+            rapport.etape(t("Installation de llama.cpp"), True, moteur.version(), now() - debut)
         except (ValueError, OSError) as e:
-            rapport.etape(t("Installation de llama.cpp"), False, e, maintenant() - debut)
+            rapport.etape(t("Installation de llama.cpp"), False, e, now() - debut)
             return fin(False)
     else:
         rapport.etape(
@@ -257,12 +257,12 @@ def run(options, moteur, ecrire=print, entree=input, chemin_rapport=None, mainte
                 if not demande(t("Télécharger {} / {} ({} Mo) ?").format(repo, fichier, taille // 1_000_000)):
                     rapport.etape(t("Modèle"), False, t("refusé : rien n'a été téléchargé"))
                     return fin(False)
-                debut = maintenant()
+                debut = now()
                 try:
-                    modele = moteur.download_model(repo, fichier, progress_bar(ecrire))
-                    rapport.etape(t("Modèle"), True, f"{modele} ({taille // 1_000_000} Mo)", maintenant() - debut)
+                    modele = moteur.download_model(repo, fichier, progress_bar(writer))
+                    rapport.etape(t("Modèle"), True, f"{modele} ({taille // 1_000_000} Mo)", now() - debut)
                 except (ValueError, OSError) as e:
-                    rapport.etape(t("Modèle"), False, e, maintenant() - debut)
+                    rapport.etape(t("Modèle"), False, e, now() - debut)
                     return fin(False)
     else:
         rapport.etape(t("Modèle"), modele in moteur.models()["installes"], t("modèle local : {}").format(modele))
@@ -271,30 +271,30 @@ def run(options, moteur, ecrire=print, entree=input, chemin_rapport=None, mainte
 
     # 4. the start-up
     ctx = int(options.get("ctx") or 8192)
-    debut = maintenant()
+    debut = now()
     try:
         moteur.start(modele, ctx)
-        rapport.etape(t("Démarrage du serveur"), True, t("contexte {} jetons").format(ctx), maintenant() - debut)
+        rapport.etape(t("Démarrage du serveur"), True, t("contexte {} jetons").format(ctx), now() - debut)
     except (ValueError, OSError) as e:
-        rapport.etape(t("Démarrage du serveur"), False, f"{e} {linux_diagnostic(moteur)}".strip(), maintenant() - debut)
+        rapport.etape(t("Démarrage du serveur"), False, f"{e} {linux_diagnostic(moteur)}".strip(), now() - debut)
         return fin()
 
     # 5. health
-    debut = maintenant()
+    debut = now()
     try:
         models = moteur._json("/models", None, 10).get("data") or []
         rapport.etape(
             t("Le serveur répond (/v1/models)"),
             True,
             ", ".join(str(m.get("id")) for m in models)[:200],
-            maintenant() - debut,
+            now() - debut,
         )
     except Exception as e:  # noqa: BLE001
-        rapport.etape(t("Le serveur répond (/v1/models)"), False, e, maintenant() - debut)
+        rapport.etape(t("Le serveur répond (/v1/models)"), False, e, now() - debut)
         return fin()
 
     # 6. a streamed conversation
-    debut = maintenant()
+    debut = now()
     body = {
         "model": modele,
         "messages": [{"role": "user", "content": "Dis bonjour en une phrase."}],
@@ -308,7 +308,7 @@ def run(options, moteur, ecrire=print, entree=input, chemin_rapport=None, mainte
                     raise ValueError(e["error"])
                 m = e.get("message") or {}
                 if (m.get("content") or m.get("thinking")) and first is None:
-                    first = maintenant() - debut
+                    first = now() - debut
                 text += m.get("content") or ""
                 if e.get("done"):
                     final = e
@@ -318,17 +318,17 @@ def run(options, moteur, ecrire=print, entree=input, chemin_rapport=None, mainte
             t("Conversation en flux"),
             bool(text.strip()) or bool(tokens),
             "{} · {} {:.2f} s · « {} »".format(speed, t("premier jeton"), first or 0, " ".join(text.split())[:80]),
-            maintenant() - debut,
+            now() - debut,
         )
     except Exception as e:  # noqa: BLE001
-        rapport.etape(t("Conversation en flux"), False, e, maintenant() - debut)
+        rapport.etape(t("Conversation en flux"), False, e, now() - debut)
         return fin()
 
     # 7. a tool call
     if options.get("sans_outils") or options.get("modele_test"):
         rapport.etape(t("Appel d'outil"), True, t("non essayé (demandé)"), 0, avertissement=True)
     else:
-        debut = maintenant()
+        debut = now()
         try:
             messages = [{"role": "user", "content": "Quelle heure est-il ? Utilise l'outil heure."}]
             calls = []
@@ -350,7 +350,7 @@ def run(options, moteur, ecrire=print, entree=input, chemin_rapport=None, mainte
                     t(
                         "le modèle n'a pas appelé l'outil « heure » (certains modèles ou formats ne savent pas : essaie un autre modèle)"
                     ),
-                    maintenant() - debut,
+                    now() - debut,
                     avertissement=True,
                 )
             else:
@@ -375,15 +375,15 @@ def run(options, moteur, ecrire=print, entree=input, chemin_rapport=None, mainte
                     t("Appel d'outil"),
                     ok,
                     "{} « {} »".format(t("appel reçu puis réponse"), " ".join(answer.split())[:80]),
-                    maintenant() - debut,
+                    now() - debut,
                     avertissement=not ok,
                 )
         except Exception as e:  # noqa: BLE001
-            rapport.etape(t("Appel d'outil"), False, e, maintenant() - debut)
+            rapport.etape(t("Appel d'outil"), False, e, now() - debut)
 
     # 8. shutdown
-    debut = maintenant()
+    debut = now()
     moteur.stop()
     stopped = moteur.in_memory(modele) is None and not moteur.status().get("actif")
-    rapport.etape(t("Arrêt du serveur"), stopped, "", maintenant() - debut)
+    rapport.etape(t("Arrêt du serveur"), stopped, "", now() - debut)
     return fin(False)

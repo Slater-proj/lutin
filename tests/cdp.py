@@ -25,12 +25,12 @@ class ErreurCdp(Exception):
 class WebSocket:
     """The minimum of the WebSocket protocol (RFC 6455) on the client side: a handshake, masked text frames sent, text frames received."""
 
-    def __init__(self, hote, port, chemin):
+    def __init__(self, hote, port, path):
         self.s = socket.create_connection((hote, port), timeout=30)
         key = base64.b64encode(os.urandom(16)).decode()
         self.s.sendall(
             (
-                f"GET {chemin} HTTP/1.1\r\nHost: {hote}:{port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n"
+                f"GET {path} HTTP/1.1\r\nHost: {hote}:{port}\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: {key}\r\nSec-WebSocket-Version: 13\r\n\r\n"
             ).encode()
         )
         response = b""
@@ -164,9 +164,9 @@ class Page:
                     raise ErreurCdp(str(message["error"]))
                 return message.get("result", {})
 
-    def aller(self, adresse, delai=30):
+    def aller(self, adresse, timeout=30):
         self.commande("Page.navigate", url=adresse)
-        self.attendre("document.readyState === 'complete'", delai)
+        self.attendre("document.readyState === 'complete'", timeout)
 
     def evaluer(self, expression):
         r = self.commande("Runtime.evaluate", expression=expression, returnByValue=True, awaitPromise=True)
@@ -177,13 +177,13 @@ class Page:
             )
         return r.get("result", {}).get("value")
 
-    def attendre(self, expression, delai=None):
-        delai = delai or (
+    def attendre(self, expression, timeout=None):
+        timeout = timeout or (
             60 if os.environ.get("GITHUB_ACTIONS") else 20
         )  # a shared runner is slower than a workstation
         start = time.time()
         last = None
-        while time.time() - start < delai:
+        while time.time() - start < timeout:
             try:
                 last = self.evaluer(expression)
             except ErreurCdp:
@@ -191,7 +191,7 @@ class Page:
             if last:
                 return last
             time.sleep(0.25)
-        raise ErreurCdp(f"jamais vrai en {delai} s : {expression}")
+        raise ErreurCdp(f"jamais vrai en {timeout} s : {expression}")
 
     def fermer(self):
         try:

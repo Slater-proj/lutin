@@ -30,7 +30,7 @@ MAX_SIZE = 1_000_000
 ACCEPT_MANIFEST = "application/vnd.docker.distribution.manifest.v2+json"
 
 
-def http_get(url, entetes=None, delai=10, ouvrir=urllib.request.urlopen, taille_max=None):
+def http_get(url, entetes=None, timeout=10, opener=urllib.request.urlopen, taille_max=None):
     """Return (status, lower-case headers, body). Raises OSError when the network is missing. HTTPS is required."""
     if not url.startswith("https://"):
         raise OSError(t("adresse non sécurisée refusée"))
@@ -40,7 +40,7 @@ def http_get(url, entetes=None, delai=10, ouvrir=urllib.request.urlopen, taille_
         url, headers=dict(github.headers_for(url), **dict(entetes or {}), **{"User-Agent": "lutin"})
     )
     try:
-        with ouvrir(req, timeout=delai) as r:
+        with opener(req, timeout=timeout) as r:
             body = r.read((taille_max or MAX_SIZE) + 1)
             # the address after redirections: the releases page puts the version number in it
             return (
@@ -60,16 +60,16 @@ def followup_error(cause):
     return github.error_followup(cause)
 
 
-def split_model_name(modele):
+def split_model_name(model):
     """« huihui_ai/x:27b » -> (« huihui_ai », « x », « 27b »); « qwen3:8b » -> (« library », « qwen3 », « 8b »)."""
-    name, _, tag = modele.partition(":")
+    name, _, tag = model.partition(":")
     space, _, short = name.rpartition("/")
     return space or "library", short, tag or "latest"
 
 
-def registry_digest(modele, http=http_get):
+def registry_digest(model, http=http_get):
     """The (hexadecimal) fingerprint of the model manifest in the registry, or None (unknown model, offline)."""
-    space, name, tag = split_model_name(modele)
+    space, name, tag = split_model_name(model)
     try:
         status, headers, body = http(f"{REGISTRY}/{space}/{name}/manifests/{tag}", {"Accept": ACCEPT_MANIFEST})
     except OSError:
@@ -387,7 +387,7 @@ def download_verified_wheel(
     url_roue,
     dossier,
     http=http_get,
-    ouvrir=urllib.request.urlopen,
+    opener=urllib.request.urlopen,
     nom_valide=RE_NAME_WHEEL,
     exiger_sommes=False,
     prefixe="https://",
@@ -406,7 +406,7 @@ def download_verified_wheel(
         raise VerificationError(t("Adresse de roue inattendue : {}").format(str(url_roue)[:120]))
     # GitHub sometimes answers 504 for a minute: wait before giving up
     sums_address = str(url_roue).rsplit("/", 1)[0] + "/SHA256SUMS.txt"
-    status, _, body = _with_retries(lambda: http(sums_address, delai=20), pauses)
+    status, _, body = _with_retries(lambda: http(sums_address, timeout=20), pauses)
     expected = None
     if status == 200:
         expected = expected_digest(body.decode("utf-8", "replace"), nom)
@@ -427,7 +427,7 @@ def download_verified_wheel(
 
     def read_wheel():
         hasher, total = hashlib.sha256(), 0
-        with ouvrir(request, timeout=60) as r, open(path, "wb") as out_file:
+        with opener(request, timeout=60) as r, open(path, "wb") as out_file:
             while True:
                 chunk = r.read(1 << 16)
                 if not chunk:
@@ -493,33 +493,33 @@ def update_command():
     )
 
 
-def version_file(dossiers):
+def version_file(folders):
     """The file where the last version check is kept (in the cache folder)."""
-    return Path(dossiers["cache"]) / "lutin-version.json"
+    return Path(folders["cache"]) / "lutin-version.json"
 
 
-def read_version_file(chemin):
+def read_version_file(path):
     """The content of the version file, or {} when it is missing or unreadable."""
     try:
-        data = json.loads(Path(chemin).read_text(encoding="utf-8"))
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
     return data if isinstance(data, dict) else {}
 
 
-def check_lutin(dossiers, depot=REPO, http=http_get, maintenant=time.time, force=False):
+def check_lutin(folders, depot=REPO, http=http_get, now=time.time, force=False):
     """Is there a newer version of Lutin? At most once per 24 h, never blocking (one anonymous GET to the GitHub API),
     silent offline.
 
     The result is kept in cache/lutin-version.json; the page shows it, nothing is installed without you.
     """
-    path = version_file(dossiers)
+    path = version_file(folders)
     data = read_version_file(path)
-    if not force and maintenant() - float(data.get("date") or 0) < INTERVAL_S:
+    if not force and now() - float(data.get("date") or 0) < INTERVAL_S:
         return data
     version, _, error = latest_release_detail(depot, http)
     if version:
-        data.update(date=maintenant(), version=version, depot=depot)
+        data.update(date=now(), version=version, depot=depot)
         data.pop("erreur", None)
     else:
         # the page shows it (« Impossible de joindre GitHub : … »); the date does not move: it will be tried again
@@ -532,13 +532,13 @@ def check_lutin(dossiers, depot=REPO, http=http_get, maintenant=time.time, force
     return data
 
 
-def new_version(chemin, locale):
+def new_version(path, locale):
     """{version, actuelle, page, commande} when the cache file announces a version newer than the local one that you did
     not ignore; None otherwise.
 
     Never the network.
     """
-    data = read_version_file(chemin)
+    data = read_version_file(path)
     v = str(data.get("version") or "")
     if not newer(v, locale) or v == data.get("ignoree"):
         return None
@@ -550,18 +550,18 @@ def new_version(chemin, locale):
     }
 
 
-def ignore_version(chemin, version):
+def ignore_version(path, version):
     """« Ignore this version »: no more reminder for it (the next one will be announced)."""
-    data = read_version_file(chemin)
+    data = read_version_file(path)
     data["ignoree"] = str(version)
-    Path(chemin).parent.mkdir(parents=True, exist_ok=True)
-    Path(chemin).write_text(json.dumps(data, indent=1), encoding="utf-8")
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    Path(path).write_text(json.dumps(data, indent=1), encoding="utf-8")
 
 
 SCOPES = ("maj", "nouveaux", "tout")
 
 
-def check(profil, cfg, dossiers, ollama, http=http_get, maintenant=time.time, force=False, portee="tout"):
+def check(profil, cfg, folders, ollama, http=http_get, now=time.time, force=False, portee="tout"):
     """One check. Writes cache/propositions.json and returns its content. Never raises an exception.
 
     Scope « maj »: only the updates of the installed models; « nouveaux »: the online catalogue, then the best models
@@ -570,20 +570,18 @@ def check(profil, cfg, dossiers, ollama, http=http_get, maintenant=time.time, fo
     """
     if portee not in SCOPES:
         raise ValueError(t("portée inconnue : {}").format(portee))
-    cache = Path(dossiers["cache"])
+    cache = Path(folders["cache"])
     cache.mkdir(parents=True, exist_ok=True)
     state = cache / "derniere-verification.json"
     if not force:
         try:
-            if maintenant() - json.loads(state.read_text(encoding="utf-8")).get("date", 0) < INTERVAL_S:
-                return read_proposals(dossiers)
+            if now() - json.loads(state.read_text(encoding="utf-8")).get("date", 0) < INTERVAL_S:
+                return read_proposals(folders)
         except (OSError, ValueError):
             pass
-    previous = read_proposals(dossiers)
-    result = {"date": maintenant(), "propositions": [], "erreurs": [], "catalogue": "absent", "portee": portee}
-    offline_mode = offline.is_active(
-        Path(dossiers.get("config", "")) / "config.json" if dossiers.get("config") else None
-    )
+    previous = read_proposals(folders)
+    result = {"date": now(), "propositions": [], "erreurs": [], "catalogue": "absent", "portee": portee}
+    offline_mode = offline.is_active(Path(folders.get("config", "")) / "config.json" if folders.get("config") else None)
     if offline_mode:
         result["erreurs"].append(
             t(
@@ -624,10 +622,10 @@ def check(profil, cfg, dossiers, ollama, http=http_get, maintenant=time.time, fo
     return result
 
 
-def read_proposals(dossiers):
+def read_proposals(folders):
     """The last saved proposals, or an empty list when there are none."""
     try:
-        data = json.loads((Path(dossiers["cache"]) / "propositions.json").read_text(encoding="utf-8"))
+        data = json.loads((Path(folders["cache"]) / "propositions.json").read_text(encoding="utf-8"))
         return data if isinstance(data, dict) else {"propositions": [], "erreurs": [], "date": 0}
     except (OSError, ValueError):
         return {"propositions": [], "erreurs": [], "date": 0}

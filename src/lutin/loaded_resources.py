@@ -163,26 +163,26 @@ def read_proc(root="/proc"):
 PROCESS_MEMO = {"t": -99.0, "v": None}
 
 
-def list_process(lanceur=subprocess.run):
+def list_process(launcher=subprocess.run):
     """[(name, bytes)] of the processes on the machine (one per process; grouped later). [] when unknown. Cached for 2
     seconds when the real runner is used: on Windows the list costs 1.5 s, and one reading of the Health page asked for
     it twice."""
-    if lanceur is subprocess.run and PROCESS_MEMO["v"] is not None and time.monotonic() - PROCESS_MEMO["t"] < 2:
+    if launcher is subprocess.run and PROCESS_MEMO["v"] is not None and time.monotonic() - PROCESS_MEMO["t"] < 2:
         return PROCESS_MEMO["v"]
-    found = _list_process(lanceur)
-    if lanceur is subprocess.run:
+    found = _list_process(launcher)
+    if launcher is subprocess.run:
         PROCESS_MEMO.update(t=time.monotonic(), v=found)
     return found
 
 
-def _list_process(lanceur):
+def _list_process(launcher):
     try:
         if os.name == "nt":
-            r = lanceur(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, timeout=10)
+            r = launcher(["tasklist", "/FO", "CSV", "/NH"], capture_output=True, timeout=10)
             # the Windows console writes in its own code page
             return parse_tasklist(r.stdout.decode("oem", "replace"))
         if sys.platform == "darwin":
-            r = lanceur(["ps", "-axo", "rss=,comm="], capture_output=True, timeout=10)
+            r = launcher(["ps", "-axo", "rss=,comm="], capture_output=True, timeout=10)
             return parse_ps(r.stdout.decode("utf-8", "replace"))
         return read_proc()
     except (OSError, subprocess.SubprocessError):
@@ -247,7 +247,7 @@ def parse_gpu_process(text):
     return out
 
 
-def gpu_per_process(lanceur=subprocess.run):
+def gpu_per_process(launcher=subprocess.run):
     """{pid: (name, video bytes or None)} from nvidia-smi (cached for 4 s). {} without an NVIDIA card."""
     if time.monotonic() - MEMO["gpu_t"] < 4:
         return MEMO["gpu"]
@@ -257,7 +257,7 @@ def gpu_per_process(lanceur=subprocess.run):
     value = {}
     if exe:
         try:
-            r = lanceur(
+            r = launcher(
                 [exe, "--query-compute-apps=pid,process_name,used_memory", "--format=csv,noheader,nounits"],
                 capture_output=True,
                 timeout=6,
@@ -269,7 +269,7 @@ def gpu_per_process(lanceur=subprocess.run):
     return value
 
 
-def vram_windows_process(pid, lanceur=subprocess.run):
+def vram_windows_process(pid, launcher=subprocess.run):
     """Dedicated video memory of ONE process on Windows, from the performance counters ("GPU Process Memory"): with WDDM
     the NVIDIA driver answers "[N/A]" per process, these counters do answer.
     Bytes, or None when Windows does not say so (counter missing, older version)."""
@@ -277,7 +277,7 @@ def vram_windows_process(pid, lanceur=subprocess.run):
         return None
     command = rf"$s=(Get-Counter '\GPU Process Memory(pid_{int(pid)}_*)\Dedicated Usage' -ErrorAction Stop).CounterSamples; ($s | Measure-Object CookedValue -Sum).Sum"
     try:
-        r = lanceur(
+        r = launcher(
             ["powershell", "-NoProfile", "-NonInteractive", "-Command", command],
             capture_output=True,
             timeout=8,
@@ -374,7 +374,7 @@ def _snapshot_proc(root="/proc", gpu=None):
     return out
 
 
-def snapshot_process(lanceur=subprocess.run, force=False):
+def snapshot_process(launcher=subprocess.run, force=False):
     """The engine processes of the machine (llama-server, Ollama, LM Studio, vLLM...) with their parent and what they
     use: [{pid, ppid, nom, exe, ram, vram}]. Cached for 6 s: getting it starts a program on Windows."""
     if not force and time.monotonic() - MEMO.get("inst_t", -99) < 6:
@@ -386,7 +386,7 @@ def snapshot_process(lanceur=subprocess.run, force=False):
             if not any(PATTERN_ENGINE.match(name) for name, _ in list_process()):
                 value = []
             else:
-                r = lanceur(
+                r = launcher(
                     ["powershell", "-NoProfile", "-NonInteractive", "-Command", PROCESS_SCRIPT],
                     capture_output=True,
                     timeout=15,
@@ -394,7 +394,7 @@ def snapshot_process(lanceur=subprocess.run, force=False):
                 )
                 value = parse_snapshot(r.stdout.decode("utf-8", "replace"))
         elif sys.platform == "darwin":
-            r = lanceur(["ps", "-axo", "pid=,ppid=,rss=,comm="], capture_output=True, timeout=10)
+            r = launcher(["ps", "-axo", "pid=,ppid=,rss=,comm="], capture_output=True, timeout=10)
             for line in r.stdout.decode("utf-8", "replace").splitlines():
                 m = re.match(r"^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.+?)\s*$", line)
                 if m and PATTERN_ENGINE.match(Path(m.group(4)).name):
@@ -747,10 +747,10 @@ def state():
 # --------------------------------------------------------------------------- unloading
 
 
-def stop_process(pid, all_pids, lanceur=subprocess.run):
+def stop_process(pid, all_pids, launcher=subprocess.run):
     """Stops a program and its children. Windows: taskkill /T; elsewhere: SIGTERM to the children, then to the parent."""
     if os.name == "nt":
-        r = lanceur(
+        r = launcher(
             ["taskkill", "/PID", str(int(pid)), "/T", "/F"], capture_output=True, timeout=20, creationflags=0x08000000
         )
         if r.returncode not in (0, 128):

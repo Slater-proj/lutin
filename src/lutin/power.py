@@ -198,7 +198,7 @@ def _ping(host, timeout_s, runner=subprocess.run):
     return r.returncode == 0 and (os.name != "nt" or "TTL=" in (r.stdout or "").upper())
 
 
-def neighbor(host, mac="", lancer=subprocess.run):
+def neighbor(host, mac="", spawn=subprocess.run):
     """What the local network neighbour table (ARP: no firewall touches it) says of this address.
 
     True (confirmed, with the right MAC address), False (resolution failed, or ANOTHER machine has this address), None
@@ -208,7 +208,7 @@ def neighbor(host, mac="", lancer=subprocess.run):
     try:
         if os.name == "nt":
             output = (
-                lancer(
+                spawn(
                     [
                         "powershell",
                         "-NoProfile",
@@ -225,7 +225,7 @@ def neighbor(host, mac="", lancer=subprocess.run):
                 or ""
             )
         else:
-            output = lancer(["ip", "-4", "neigh", "show", host], capture_output=True, text=True, timeout=5).stdout or ""
+            output = spawn(["ip", "-4", "neigh", "show", host], capture_output=True, text=True, timeout=5).stdout or ""
     except (OSError, subprocess.SubprocessError):
         return None
     return parse_neighbor(output, mac)
@@ -255,7 +255,7 @@ def parse_neighbor(text, mac=""):
     return (seen == mac) if (mac and seen) else True
 
 
-def host_is_up(host, mac="", lutin_port=0, delai=0.7, tcp=_tcp, ping=_ping, table=neighbor):
+def host_is_up(host, mac="", lutin_port=0, timeout=0.7, tcp=_tcp, ping=_ping, table=neighbor):
     """Is the machine on? True / False. Three clues, from the most to the least reliable:
 
     1. the neighbour table (ARP) after knocking at its door: confirmed with the right MAC address = on; failure or
@@ -272,7 +272,7 @@ def host_is_up(host, mac="", lutin_port=0, delai=0.7, tcp=_tcp, ping=_ping, tabl
     lock = threading.Lock()
 
     def probe(p):
-        if tcp(host, p, delai):
+        if tcp(host, p, timeout):
             with lock:
                 answers.append(p)
 
@@ -280,11 +280,11 @@ def host_is_up(host, mac="", lutin_port=0, delai=0.7, tcp=_tcp, ping=_ping, tabl
     for f in threads:
         f.start()
     for f in threads:
-        f.join(delai + 0.5)
+        f.join(timeout + 0.5)
     verdict = table(host, mac)  # after the connections: they forced the ARP resolution
     if verdict is not None:
         return verdict
-    return bool(answers) or bool(ping(host, delai))
+    return bool(answers) or bool(ping(host, timeout))
 
 
 # --------------------------------------------------------------------------- the MAC address of this machine, and can
@@ -337,13 +337,13 @@ WINDOWS_ADAPTERS_SCRIPT = (
 )
 
 
-def network_adapters(lanceur=subprocess.run, systeme_actuel=None, racine_sys="/sys/class/net", sortie_ip=None):
+def network_adapters(launcher=subprocess.run, systeme_actuel=None, racine_sys="/sys/class/net", sortie_ip=None):
     """The active physical network cards of this machine: [{nom, mac, ip, filaire, reveil}] (reveil: True / False / None
     when unknown)."""
     s = systeme_actuel or system()
     try:
         if s == "windows":
-            r = lanceur(
+            r = launcher(
                 ["powershell", "-NoProfile", "-NonInteractive", "-Command", WINDOWS_ADAPTERS_SCRIPT],
                 capture_output=True,
                 timeout=20,
@@ -355,7 +355,7 @@ def network_adapters(lanceur=subprocess.run, systeme_actuel=None, racine_sys="/s
             text = (
                 sortie_ip
                 if sortie_ip is not None
-                else lanceur(["ip", "-o", "-4", "addr"], capture_output=True, timeout=10).stdout.decode(
+                else launcher(["ip", "-o", "-4", "addr"], capture_output=True, timeout=10).stdout.decode(
                     "utf-8", "replace"
                 )
             )
@@ -377,7 +377,7 @@ def network_adapters(lanceur=subprocess.run, systeme_actuel=None, racine_sys="/s
                             "mac": mac,
                             "ip": addresses.get(d.name, ""),
                             "filaire": not (d / "wireless").exists(),
-                            "reveil": linux_wake(d.name, lanceur),
+                            "reveil": linux_wake(d.name, launcher),
                         }
                     )
             return adapters
@@ -503,7 +503,7 @@ def system():
 
 
 def schedule_shutdown(
-    requester, lanceur=subprocess.run, delai=SHUTDOWN_DELAY_S, systeme_actuel=None, journaliser=lambda t: None
+    requester, launcher=subprocess.run, timeout=SHUTDOWN_DELAY_S, systeme_actuel=None, journaliser=lambda t: None
 ):
     """Shut this machine down in `delai` seconds (cancellable). Returns the delay.
 
@@ -516,19 +516,19 @@ def schedule_shutdown(
     def power_off():
         journaliser(f"extinction lancée (demandée par {requester})")
         try:
-            lanceur(command, timeout=30)
+            launcher(command, timeout=30)
         except (OSError, subprocess.SubprocessError) as e:
             journaliser(f"extinction impossible : {e}")
 
     with LOCK:
         if SHUTDOWN["minuteur"] is not None:
             SHUTDOWN["minuteur"].cancel()
-        t = threading.Timer(delai, power_off)
+        t = threading.Timer(timeout, power_off)
         t.daemon = True
-        SHUTDOWN.update(minuteur=t, quand=time.time() + delai, par=requester)
+        SHUTDOWN.update(minuteur=t, quand=time.time() + timeout, par=requester)
         t.start()
-    journaliser(f"extinction demandée par {requester} : dans {delai} s")
-    return delai
+    journaliser(f"extinction demandée par {requester} : dans {timeout} s")
+    return timeout
 
 
 def cancel_shutdown(log=lambda t: None):
@@ -641,7 +641,7 @@ def windows_command(command=None):
     return subprocess.list2cmdline(command)
 
 
-def startup_state(lanceur=subprocess.run, systeme_actuel=None, home=None, registre=None):
+def startup_state(launcher=subprocess.run, systeme_actuel=None, home=None, registre=None):
     """{installe, possible, limites}."""
     s = systeme_actuel or system()
     if s == "windows":
@@ -650,7 +650,7 @@ def startup_state(lanceur=subprocess.run, systeme_actuel=None, home=None, regist
         if not installed:
             try:
                 installed = (
-                    lanceur(["schtasks", "/Query", "/TN", TASK_NAME], capture_output=True, timeout=15).returncode == 0
+                    launcher(["schtasks", "/Query", "/TN", TASK_NAME], capture_output=True, timeout=15).returncode == 0
                 )
             except (OSError, subprocess.SubprocessError):
                 installed = False
@@ -670,7 +670,7 @@ def startup_state_memo():
     return STARTUP_MEMO["v"]
 
 
-def install_startup(lanceur=subprocess.run, systeme_actuel=None, home=None, commande=None, registre=None):
+def install_startup(launcher=subprocess.run, systeme_actuel=None, home=None, commande=None, registre=None):
     s = systeme_actuel or system()
     if s == "windows":
         # "zone" = the server AND the icon near the clock; "serve" alone ran without any icon
@@ -681,7 +681,7 @@ def install_startup(lanceur=subprocess.run, systeme_actuel=None, home=None, comm
             raise ValueError(_t("Windows a refusé d'inscrire Lutin au démarrage de ta session : {}").format(e)) from e
         try:
             # an old scheduled task "Lutin" would start a SECOND Lutin at each session open
-            lanceur(["schtasks", "/Delete", "/TN", TASK_NAME, "/F"], capture_output=True, timeout=15)
+            launcher(["schtasks", "/Delete", "/TN", TASK_NAME, "/F"], capture_output=True, timeout=15)
         except (OSError, subprocess.SubprocessError):
             pass
     elif s == "linux":
@@ -690,29 +690,29 @@ def install_startup(lanceur=subprocess.run, systeme_actuel=None, home=None, comm
         (d / UNIT_NAME).write_text(unit_text(commande), encoding="utf-8")
         for args in (["systemctl", "--user", "daemon-reload"], ["systemctl", "--user", "enable", UNIT_NAME]):
             try:
-                lanceur(args, capture_output=True, timeout=30)
+                launcher(args, capture_output=True, timeout=30)
             except (OSError, subprocess.SubprocessError) as e:
                 raise ValueError(_t("systemd n'a pas répondu : {}").format(e)) from e
     else:
         raise ValueError(_t("Le démarrage automatique n'est pas pris en charge sur ce système."))
     STARTUP_MEMO["v"] = None
-    return startup_state(lanceur, s, home, registre)
+    return startup_state(launcher, s, home, registre)
 
 
-def remove_startup(lanceur=subprocess.run, systeme_actuel=None, home=None, registre=None):
+def remove_startup(launcher=subprocess.run, systeme_actuel=None, home=None, registre=None):
     s = systeme_actuel or system()
     if s == "windows":
         (registre or WindowsRegistry()).supprimer(TASK_NAME)
         try:
             # the old scheduled task, if there is one
-            lanceur(["schtasks", "/Delete", "/TN", TASK_NAME, "/F"], capture_output=True, timeout=15)
+            launcher(["schtasks", "/Delete", "/TN", TASK_NAME, "/F"], capture_output=True, timeout=15)
         except (OSError, subprocess.SubprocessError):
             pass
     elif s == "linux":
         try:
-            lanceur(["systemctl", "--user", "disable", UNIT_NAME], capture_output=True, timeout=30)
+            launcher(["systemctl", "--user", "disable", UNIT_NAME], capture_output=True, timeout=30)
         except (OSError, subprocess.SubprocessError):
             pass
         (unit_folder(home) / UNIT_NAME).unlink(missing_ok=True)
     STARTUP_MEMO["v"] = None
-    return startup_state(lanceur, s, home, registre)
+    return startup_state(launcher, s, home, registre)

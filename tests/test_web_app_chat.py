@@ -3432,7 +3432,7 @@ class Chat(unittest.TestCase):
 
         T.A.save_settings({"machine": ""})
         self.assertTrue(
-            self.wait_for(lambda: machines.remote_models(attente=True)), "the models of the other machine are known"
+            self.wait_for(lambda: machines.remote_models(wait=True)), "the models of the other machine are known"
         )
         p.evaluer("location.hash = '#/chat'")
         p.attendre("[...document.querySelectorAll('header select optgroup')].some(g => g.label === 'Bureau')")
@@ -3710,7 +3710,7 @@ class Chat(unittest.TestCase):
 
         self.addCleanup(restore)
         self.assertTrue(
-            self.wait_for(lambda: any(entry["id"] == held for entry in machines.remote_conversations(attente=True))),
+            self.wait_for(lambda: any(entry["id"] == held for entry in machines.remote_conversations(wait=True))),
             "the host lists it",
         )
 

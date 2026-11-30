@@ -33,12 +33,12 @@ def formats_reminder():
     return (".pdf", ".docx", ".odt", ".ods", ".odp", ".pptx", ".xlsx")
 
 
-def read_tool(chemin, debut=1, fin=None, limite=None):
+def read_tool(path, debut=1, fin=None, limite=None):
     """Read a text file with its line numbers.
 
     `limite` is the most characters to return (the share of the window left to a tool result), else READ_MAX.
     """
-    f = safe_path(chemin)
+    f = safe_path(path)
     if not f.is_file():
         raise _m.ToolError(_t("Fichier introuvable : ") + rel(f) + path_hint())
     if f.suffix.lower() in formats_reminder():

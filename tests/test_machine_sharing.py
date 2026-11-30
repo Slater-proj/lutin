@@ -159,7 +159,7 @@ class ImportSkillsAndMemory(Base):
             mock.patch.object(
                 machines.probing,
                 "probe",
-                lambda m, modele="", *a, **kw: {
+                lambda m, model="", *a, **kw: {
                     "etat": "operationnel",
                     "detail": "",
                     "modeles": [],
@@ -167,7 +167,7 @@ class ImportSkillsAndMemory(Base):
                 },
             ),
         ):
-            conversations = machines.remote_conversations(attente=True)
+            conversations = machines.remote_conversations(wait=True)
         self.assertEqual([(c["id"], c["machine_nom"]) for c in conversations], [("e" * 8, "Gaming PC")])
         machines.CONVERSATIONS.update(t=0.0, v=[])
         with (
@@ -175,7 +175,7 @@ class ImportSkillsAndMemory(Base):
             mock.patch.object(
                 machines.probing,
                 "probe",
-                lambda m, modele="", *a, **kw: {
+                lambda m, model="", *a, **kw: {
                     "etat": "operationnel",
                     "detail": "",
                     "modeles": [],
@@ -183,7 +183,7 @@ class ImportSkillsAndMemory(Base):
                 },
             ),
         ):
-            self.assertEqual(machines.remote_conversations(attente=True), [])
+            self.assertEqual(machines.remote_conversations(wait=True), [])
 
     def test_importing_skills_both_sets_add_up_without_overwriting_anything(self):
         written = {}

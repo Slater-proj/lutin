@@ -50,7 +50,7 @@ def _is_path(node):
         node = node.value
     if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "split":
         node = node.func.value
-    return (isinstance(node, ast.Name) and node.id == "chemin") or (
+    return (isinstance(node, ast.Name) and node.id in ("chemin", "path")) or (
         isinstance(node, ast.Attribute)
         and node.attr == "path"
         and isinstance(node.value, ast.Name)

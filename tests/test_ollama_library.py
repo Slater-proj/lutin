@@ -62,16 +62,14 @@ class Discovery(unittest.TestCase):
 
     def test_search_filters_caches_and_parameters(self):
         http = fixed_http(PAGE)
-        r = model_discovery.search("lfm", "popular", 2, http=http, maintenant=lambda: 100)
+        r = model_discovery.search("lfm", "popular", 2, http=http, now=lambda: 100)
         self.assertTrue(r["modeles"])
         self.assertIn("q=lfm", http.calls[0])
         self.assertIn("o=popular", http.calls[0])
         self.assertIn("p=2", http.calls[0])
-        model_discovery.search("lfm", "popular", 2, http=http, maintenant=lambda: 200)
+        model_discovery.search("lfm", "popular", 2, http=http, now=lambda: 200)
         self.assertEqual(len(http.calls), 1, "la même demande, peu après : pas de nouvelle requête")
-        model_discovery.search(
-            "lfm", "popular", 2, http=http, maintenant=lambda: 100 + model_discovery.CACHE_DURATION + 1
-        )
+        model_discovery.search("lfm", "popular", 2, http=http, now=lambda: 100 + model_discovery.CACHE_DURATION + 1)
         self.assertEqual(len(http.calls), 2)
 
     def test_embeddings_and_the_cloud_only_are_set_aside(self):

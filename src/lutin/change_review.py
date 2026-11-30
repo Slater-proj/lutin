@@ -258,10 +258,10 @@ def git_commit(message, files):
         has_commit = _m.git(["rev-parse", "--verify", "-q", "HEAD"])[0] == 0
         # "--only": only these files go into the commit, even if others are already added to the index
         if has_commit:
-            code, out, error = _m.git(["commit", "--only", "-F", str(message_file), "--", *files], delai=120)
+            code, out, error = _m.git(["commit", "--only", "-F", str(message_file), "--", *files], timeout=120)
         # the first commit of the repository: the index only holds what was just added
         else:
-            code, out, error = _m.git(["commit", "-F", str(message_file)], delai=120)
+            code, out, error = _m.git(["commit", "-F", str(message_file)], timeout=120)
     finally:
         message_file.unlink(missing_ok=True)
     if code != 0:

@@ -226,12 +226,12 @@ class EngineAdapter:
     def __init__(self, moteur):
         self.moteur = moteur
 
-    def json(self, chemin, corps=None, delai=60, **_):
+    def json(self, path, corps=None, timeout=60, **_):
         """Same contract as OllamaClient.json, for /api/chat only."""
-        if chemin != "/api/chat":
+        if path != "/api/chat":
             raise OllamaError(_t("Le banc ne demande que /api/chat."))
         try:
-            return self.moteur.chat(dict(corps, stream=False), delai)
+            return self.moteur.chat(dict(corps, stream=False), timeout)
         # the engine's error (ErreurMoteur) is a ValueError
         except (ValueError, OSError) as e:
             raise OllamaError(str(e)) from e
@@ -240,8 +240,8 @@ class EngineAdapter:
 class Bench:
     """The tests of one model, run through `ollama` (a client with a `json` method)."""
 
-    def __init__(self, ollama, modele, num_ctx=4096, delai=300, options=None):
-        self.ollama, self.modele, self.num_ctx, self.delai = ollama, modele, num_ctx, delai
+    def __init__(self, ollama, model, num_ctx=4096, timeout=300, options=None):
+        self.ollama, self.modele, self.num_ctx, self.delai = ollama, model, num_ctx, timeout
         # Ollama options on top of the defaults (calibration puts num_thread here)
         self.options = dict(options or {})
         self.penser = True
@@ -416,13 +416,13 @@ class Bench:
         )
 
 
-def run(ollama, modele, rapide=False, progression=None, resume_machine="", num_ctx=4096, delai=300, horloge=time.time):
+def run(ollama, model, rapide=False, progression=None, resume_machine="", num_ctx=4096, timeout=300, clock=time.time):
     """Runs the bench. `rapide`: speed only (about 20 seconds). Returns the full measure, never raises: a failure is
     noted in `erreur`."""
-    bench = Bench(ollama, modele, num_ctx, delai)
+    bench = Bench(ollama, model, num_ctx, timeout)
     measure = {
-        "modele": modele,
-        "date": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(horloge())),
+        "modele": model,
+        "date": time.strftime("%Y-%m-%dT%H:%M:%S", time.localtime(clock())),
         "machine": resume_machine,
         "complet": not rapide,
         "resultats": {},
@@ -464,25 +464,25 @@ def summary(measure):
     return " · ".join(parts) or "aucune mesure"
 
 
-def read(chemin):
+def read(path):
     """The saved measures, {model: measure}; {} when the file is missing or broken."""
     try:
-        d = json.loads(Path(chemin).read_text(encoding="utf-8"))
+        d = json.loads(Path(path).read_text(encoding="utf-8"))
         return d if isinstance(d, dict) else {}
     except (OSError, ValueError):
         return {}
 
 
-def save(chemin, measure):
+def save(path, measure):
     """Saves the measure of its model in the file, then adds a line to the history."""
-    chemin = Path(chemin)
-    all_measures = read(chemin)
+    path = Path(path)
+    all_measures = read(path)
     all_measures[measure["modele"]] = measure
-    chemin.parent.mkdir(parents=True, exist_ok=True)
-    tmp = chemin.with_suffix(".tmp")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(all_measures, ensure_ascii=False, indent=1), encoding="utf-8")
-    tmp.replace(chemin)
-    note_history(chemin, measure)
+    tmp.replace(path)
+    note_history(path, measure)
 
 
 # --------------------------------------------------------------------------- history: every measure is kept, to see the trend and spot a regression
@@ -490,12 +490,12 @@ TESTS = ("outils", "code", "francais", "consignes")
 MAX_HISTORY = 600
 
 
-def path_history(chemin):
+def path_history(path):
     """The history file, next to the measures file."""
-    return Path(chemin).with_name("bench_historique.jsonl")
+    return Path(path).with_name("bench_historique.jsonl")
 
 
-def note_history(chemin, measure):
+def note_history(path, measure):
     """One line per measure (model, date, engine and its version, speed, pass rate of each test as a fraction from 0 to 1).
     Never raises: the history is a bonus."""
     try:
@@ -509,7 +509,7 @@ def note_history(chemin, measure):
                 key: round(r[key]["points"] / r[key]["sur"], 2) for key in TESTS if key in r and r[key].get("sur")
             },
         }
-        f = path_history(chemin)
+        f = path_history(path)
         with open(f, "a", encoding="utf-8") as handle:
             handle.write(json.dumps(line, ensure_ascii=False) + "\n")
         if f.stat().st_size > MAX_HISTORY * 500:
@@ -519,11 +519,11 @@ def note_history(chemin, measure):
         pass
 
 
-def read_history(chemin):
+def read_history(path):
     """{model: [measures, from the oldest to the newest]}."""
     out = {}
     try:
-        lines = path_history(chemin).read_text(encoding="utf-8", errors="replace").splitlines()
+        lines = path_history(path).read_text(encoding="utf-8", errors="replace").splitlines()
     except OSError:
         return out
     for line in lines:
@@ -536,13 +536,13 @@ def read_history(chemin):
     return out
 
 
-def regressions(chemin, threshold=0.25):
+def regressions(path, threshold=0.25):
     """The models whose LAST measure is clearly worse than the previous one: speed down by more than `threshold` (25 %),
     or a test down by more than `threshold` (in share of points).
     [{modele, genre (vitesse, outils, code…), avant, apres, moteur_change}]; `moteur_change`: the engine or its version is
     no longer the same (the likely cause)."""
     found = []
-    for modele, mesures in read_history(chemin).items():
+    for modele, mesures in read_history(path).items():
         if len(mesures) < 2:
             continue
         before, after = mesures[-2], mesures[-1]

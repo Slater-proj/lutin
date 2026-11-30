@@ -421,7 +421,7 @@ def _submit_and_wait(stream_config, values, full, kind, ctx):
             _m.free_vram()
     except Exception as error:  # noqa: BLE001  (do not fail for this)
         _m.log_event(f"ComfyUI : libération de la carte impossible ({error!r}).")
-    submitted = addons.call(IDENT, "soumettre", {"workflow": full}, delai=30)
+    submitted = addons.call(IDENT, "soumettre", {"workflow": full}, timeout=30)
     if not submitted["ok"]:
         return _t("ComfyUI a refusé le travail :\n{}").format(
             detail_error(submitted.get("corps")) if submitted.get("corps") else submitted["erreur"]
@@ -434,9 +434,9 @@ def _submit_and_wait(stream_config, values, full, kind, ctx):
     stop = ctx.get("stop")
     while time.time() < deadline:
         if stop is not None and stop.is_set():
-            addons.call(IDENT, "interrompre", {}, delai=5)
+            addons.call(IDENT, "interrompre", {}, timeout=5)
             raise _m.TurnStopped()
-        history = addons.call(IDENT, "historique", {"id": job_id}, delai=15)
+        history = addons.call(IDENT, "historique", {"id": job_id}, timeout=15)
         entry = ((history["donnees"] or {}).get(job_id) or {}) if history["ok"] else {}
         if entry:
             status = (entry.get("status") or {}).get("status_str")

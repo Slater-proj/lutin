@@ -99,7 +99,7 @@ def _system():
     return "windows" if os.name == "nt" else ("macos" if sys.platform == "darwin" else "linux")
 
 
-def _http_json(url, delai=20, pauses=(2, 5)):
+def _http_json(url, timeout=20, pauses=(2, 5)):
     """Return a JSON document from GitHub or Hugging Face.
 
     A passing failure (502, 503, 504, 429, a dropped connection) is waited out: three attempts before giving up.
@@ -115,7 +115,7 @@ def _http_json(url, delai=20, pauses=(2, 5)):
     req = urllib.request.Request(url, headers=headers)
     for pause in (*pauses, None):
         try:
-            with urllib.request.urlopen(req, timeout=delai) as response:
+            with urllib.request.urlopen(req, timeout=timeout) as response:
                 return json.loads(response.read().decode("utf-8"))
         except urllib.error.HTTPError as error:
             if pause is None or not (error.code >= 500 or error.code == 429):

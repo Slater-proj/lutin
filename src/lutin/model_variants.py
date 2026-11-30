@@ -74,12 +74,12 @@ def parse(page, nom, etiquette):
     return {"defaut": default, "variantes": sorted(variants, key=lambda variant: variant["go"])}
 
 
-def list_variants(modele, http=updates.http_get, maintenant=time.time):
+def list_variants(model, http=updates.http_get, now=time.time):
     """The precisions available for `modele` ("qwen3:8b").
 
     Raises ValueError if it is not a model of the official library, OSError if the site does not answer.
     """
-    m = RE_ID.match(str(modele or ""))
+    m = RE_ID.match(str(model or ""))
     if not m or RE_PRECISION.match(m.group(2)) or re.search(r"-(q[0-9]|fp16|bf16)", m.group(2), re.I):
         raise ValueError(
             _t(
@@ -88,14 +88,14 @@ def list_variants(modele, http=updates.http_get, maintenant=time.time):
         )
     name, tag = m.group(1), m.group(2)
     cached = CACHE.get(name)
-    if cached and maintenant() - cached[0] < CACHE_DURATION:
+    if cached and now() - cached[0] < CACHE_DURATION:
         page = cached[1]
     else:
         status, _, body = http(URL.format(name) if "/" not in name else f"https://ollama.com/{name}/tags")
         if status != 200:
             raise OSError(_t("ollama.com a répondu {}.").format(status))
         page = body.decode("utf-8", "replace")
-        CACHE[name] = (maintenant(), page)
+        CACHE[name] = (now(), page)
     result = parse(page, name, tag)
     if not result["variantes"] and not result["defaut"]:
         raise OSError(_t("Les variantes de ce modèle n'ont pas pu être lues sur ollama.com."))

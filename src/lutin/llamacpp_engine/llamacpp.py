@@ -644,15 +644,15 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
                 except OSError:
                     pass
 
-    def _model_file(self, modele):
-        shared = self.shared().get(str(modele))
-        if shared is not None and not (self.models_folder() / (str(modele) + ".gguf")).is_file():
+    def _model_file(self, model):
+        shared = self.shared().get(str(model))
+        if shared is not None and not (self.models_folder() / (str(model) + ".gguf")).is_file():
             # An Ollama model: its GGUF file, read in place.
             return shared["fichier"]
         folder = self.models_folder()
-        path = (folder / (str(modele) + ".gguf")).resolve()
+        path = (folder / (str(model) + ".gguf")).resolve()
         if folder.resolve() not in path.parents or not path.is_file():
-            raise EngineError(_t("Modèle introuvable dans {} : « {} ».").format(folder, modele))
+            raise EngineError(_t("Modèle introuvable dans {} : « {} ».").format(folder, model))
         return path
 
     # -- what the page can do

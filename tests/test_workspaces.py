@@ -163,8 +163,8 @@ class Move(Base):
         source, parent = self.folder("projet"), self.folder("ailleurs", ())
         cfg = config_with(self.folder("principal"), source)
 
-        def rmtree_that_blocks(chemin, onerror=None, **kw):
-            onerror(os.remove, str(Path(chemin) / "a.txt"), None)
+        def rmtree_that_blocks(path, onerror=None, **kw):
+            onerror(os.remove, str(Path(path) / "a.txt"), None)
 
         with (
             mock.patch.object(workspaces.os, "rename", side_effect=OSError("autre disque")),

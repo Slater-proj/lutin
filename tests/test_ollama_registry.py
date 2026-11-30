@@ -46,7 +46,7 @@ def manifest():
 def fake_http(status=200, body=None):
     calls = []
 
-    def http(url, entetes=None, delai=10):
+    def http(url, entetes=None, timeout=10):
         calls.append(url)
         return status, {}, body if body is not None else manifest()
 
@@ -57,7 +57,7 @@ def fake_http(status=200, body=None):
 def fake_fetch(contents, damaged=False):
     taken = []
 
-    def recuperer(url, destination, progression=None, ouvrir=None, taille_min=0):
+    def recuperer(url, destination, progression=None, opener=None, taille_min=0):
         hexa = url.rsplit("sha256:", 1)[1]
         taken.append(hexa)
         data = contents["sha256:" + hexa]
@@ -183,8 +183,8 @@ class InLlamaCpp(unittest.TestCase):
 
     def test_download_then_list_then_remove(self):
         real_download = ollama_registry.download
-        ollama_registry.download = lambda modele, dossier, progression=None: real_download(
-            modele, dossier, progression, http=fake_http(), recuperer=fake_fetch(ALL_BLOBS)
+        ollama_registry.download = lambda model, dossier, progression=None: real_download(
+            model, dossier, progression, http=fake_http(), recuperer=fake_fetch(ALL_BLOBS)
         )
         self.addCleanup(setattr, ollama_registry, "download", real_download)
         self.engine.download_from_ollama("qwen3:8b", lambda *a: None)

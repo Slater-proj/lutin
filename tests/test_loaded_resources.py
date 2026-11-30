@@ -297,7 +297,7 @@ class TestOuEstLeModele(unittest.TestCase):
 
         calls = []
         with mock.patch.object(rc.os, "name", "nt"):
-            octets = rc.vram_windows_process(4242, lanceur=lambda cmd, **kw: calls.append(cmd) or Sortie())
+            octets = rc.vram_windows_process(4242, launcher=lambda cmd, **kw: calls.append(cmd) or Sortie())
         self.assertEqual(octets, 19327352832)
         self.assertIn("pid_4242_", calls[0][-1])
         self.assertIn("Dedicated Usage", calls[0][-1])
@@ -307,9 +307,9 @@ class TestOuEstLeModele(unittest.TestCase):
             returncode, stdout = 1, b""
 
         with mock.patch.object(rc.os, "name", "nt"):
-            self.assertIsNone(rc.vram_windows_process(1, lanceur=lambda cmd, **kw: Echec()))
+            self.assertIsNone(rc.vram_windows_process(1, launcher=lambda cmd, **kw: Echec()))
         with mock.patch.object(rc.os, "name", "posix"):
-            self.assertIsNone(rc.vram_windows_process(1, lanceur=lambda cmd, **kw: self.fail("ne doit rien lancer")))
+            self.assertIsNone(rc.vram_windows_process(1, launcher=lambda cmd, **kw: self.fail("ne doit rien lancer")))
 
     def test_nvidia_smi_per_process(self):
         r = rc.parse_gpu_process("1234, C:\\llama\\llama-server.exe, 4500\n99, python.exe, [N/A]\n")

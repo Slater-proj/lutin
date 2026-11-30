@@ -49,9 +49,9 @@ class PendingApproval:
         self.carte = {}
         PendingApproval.EN_COURS[self.id] = self
 
-    def attendre(self, delai=900, stop=None):
+    def attendre(self, timeout=900, stop=None):
         """Wait for the answer; stop as soon as `stop` (a threading.Event) is set. Return True if accepted."""
-        deadline = time.time() + delai
+        deadline = time.time() + timeout
         while not self.evenement.is_set() and time.time() < deadline and not (stop and stop.is_set()):
             self.evenement.wait(0.5)
         PendingApproval.EN_COURS.pop(self.id, None)

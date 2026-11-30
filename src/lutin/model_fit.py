@@ -220,13 +220,13 @@ def ready_profile(detecter=None):
     return _state["profil"]
 
 
-def awaited_profile(delai=25, detecter=None):
+def awaited_profile(timeout=25, detecter=None):
     """Like ready_profile, but wait for detection to finish (at most `delai` seconds).
 
     For a choice that depends on it and cannot be redone (which program to download: CUDA, Vulkan or CPU). Returns None
     if detection fails or exceeds the delay.
     """
-    deadline = time.time() + delai
+    deadline = time.time() + timeout
     profile = ready_profile(detecter)
     while profile is None and time.time() < deadline:
         time.sleep(0.2)

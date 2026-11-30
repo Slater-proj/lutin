@@ -53,7 +53,7 @@ class Neighbours(unittest.TestCase):
         def absent(*a, **k):
             raise FileNotFoundError("ip")
 
-        self.assertIsNone(power.neighbor("192.168.1.59", MAC, lancer=absent))
+        self.assertIsNone(power.neighbor("192.168.1.59", MAC, spawn=absent))
 
 
 class MachineUp(unittest.TestCase):
@@ -62,7 +62,7 @@ class MachineUp(unittest.TestCase):
             "192.168.1.59",
             MAC,
             8765,
-            delai=0.2,
+            timeout=0.2,
             tcp=lambda h, p, d: tcp(p) if callable(tcp) else tcp,
             ping=lambda h, d: ping,
             table=lambda h, m: table,
@@ -166,9 +166,9 @@ class Sequence(unittest.TestCase):
         machines._WAKES_RESUMED["fait"] = True  # no resumption from disk, except in the test that checks it
         self.addCleanup(lambda: setattr(machines.waking, "HOST_ON", None))
 
-    def probe_now(self, ouvrir=unreachable):
+    def probe_now(self, opener=unreachable):
         machines.PROBES.clear()
-        return machines.probe(self.m, "", ouvrir=ouvrir, force=True)
+        return machines.probe(self.m, "", opener=opener, force=True)
 
     def wake_ago(self, secondes):
         machines.WAKING[self.m["id"]] = time.monotonic() - secondes

@@ -247,10 +247,10 @@ def handle(update):
 
 
 # --------------------------------------------------------------------------- the listening loop
-def one_read(attente=WAIT_POLLING):
+def one_read(wait=WAIT_POLLING):
     """Lit les messages en attente et les traite un par un. Renvoie le nombre de messages traités, ou -1 si le service ne répond pas."""
     e = read()
-    r = addons.call(IDENT, "recevoir", {"offset": e["offset"], "attente": attente}, delai=attente + 15)
+    r = addons.call(IDENT, "recevoir", {"offset": e["offset"], "attente": wait}, timeout=wait + 15)
     if not r["ok"]:
         ALIVE["erreur"] = r["erreur"]
         return -1

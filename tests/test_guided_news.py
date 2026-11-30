@@ -99,7 +99,7 @@ class Actualites(unittest.TestCase):
             "les news",
             {},
             evenements.append,
-            chercher=lambda q, n, ctx, lire: "[CONTENU WEB NON FIABLE]\n1. Titre",
+            chercher=lambda q, n, ctx, reader: "[CONTENU WEB NON FIABLE]\n1. Titre",
         )
         self.assertIn("synthèse", consigne)
         self.assertEqual([m["role"] for m in conv["messages"]], ["user", "assistant", "tool"])
@@ -166,7 +166,7 @@ class RechercheGuidee(unittest.TestCase):
             "cherche docker compose",
             {},
             evenements.append,
-            chercher=lambda q, n, ctx, lire: resultat,
+            chercher=lambda q, n, ctx, reader: resultat,
             mode="recherche",
         )
         self.assertIn("[1]", consigne)
@@ -186,7 +186,7 @@ class RechercheGuidee(unittest.TestCase):
             {},
             evenements.append,
             mode="lecture",
-            lire=lambda url, start, ctx: lus.append(url) or "texte de la page",
+            reader=lambda url, start, ctx: lus.append(url) or "texte de la page",
         )
         self.assertEqual(lus, ["https://exemple.org/a"], "la ponctuation finale n'est pas l'adresse")
         self.assertIn("page", consigne)

@@ -138,7 +138,7 @@ class Mission(unittest.TestCase):
         """During a turn (minutes on a small machine), the banner says what the model does and keeps the last actions: no more mute "turn 1 running..."."""
         m = self.create_mission()
         clock = {"t": 100.0}
-        emit = mission.follow_turn(m["id"], maintenant=lambda: clock["t"])
+        emit = mission.follow_turn(m["id"], now=lambda: clock["t"])
         emit({"type": "pensee", "texte": "a" * 120})
         self.assertIn("réfléchit", mission.find(m["id"])["message"])
         self.assertIn("120", mission.find(m["id"])["message"])

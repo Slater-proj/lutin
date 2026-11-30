@@ -451,11 +451,11 @@ def _notify(task, final_state, result):
         pass
 
 
-def run_first_due(maintenant=None):
+def run_first_due(now=None):
     """Starts the first due task if the machine is free. Returns its id, or None."""
-    maintenant = maintenant or datetime.now()
+    now = now or datetime.now()
     for task in read():
-        if due(task, maintenant) and not _m.ACTIVE_TURNS and task["id"] not in RUNNING:
+        if due(task, now) and not _m.ACTIVE_TURNS and task["id"] not in RUNNING:
             try:
                 execute(task["id"])
             except ValueError:

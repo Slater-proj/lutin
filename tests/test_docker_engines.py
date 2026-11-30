@@ -119,7 +119,7 @@ class Install(Folder):
         md.install_ollama(
             lambda t, f, n: steps.append(t),
             http_json=lambda url: self.release(content, **kw),
-            telecharger=telecharger,
+            downloader=telecharger,
             ouvrir_archive=lambda f: open(f, "rb"),  # noqa: SIM115  (the installer under test closes the archive)
         )
         return steps

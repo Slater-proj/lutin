@@ -228,9 +228,9 @@ class CommonFolders(unittest.TestCase):
             try:
                 ollama_client.install_windows(
                     t,
-                    ouvrir=lambda r, timeout: Rep(b"x" * 100),
+                    opener=lambda r, timeout: Rep(b"x" * 100),
                     lanceur_sortie=lambda c, d=0: "Valid|CN=Ollama Inc, O=Ollama",
-                    executer=lambda cmd, **k: launched.append(cmd) or type("R", (), {"returncode": 0})(),
+                    executor=lambda cmd, **k: launched.append(cmd) or type("R", (), {"returncode": 0})(),
                     taille_min=10,
                     dossier="E:/IA/Ollama",
                 )

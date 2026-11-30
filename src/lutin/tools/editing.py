@@ -108,17 +108,17 @@ def replace_once(texte, ancien, nouveau):
     )
 
 
-def edit_tool(chemin, ancien, nouveau, ctx):
+def edit_tool(path, ancien, nouveau, ctx):
     """Replace one passage of a file (the single-replacement form of `edit_many_tool`)."""
-    return edit_many_tool(chemin, [{"ancien": ancien, "nouveau": nouveau}], ctx)
+    return edit_many_tool(path, [{"ancien": ancien, "nouveau": nouveau}], ctx)
 
 
-def edit_many_tool(chemin, remplacements, ctx):
+def edit_many_tool(path, remplacements, ctx):
     """Apply several replacements to a file under a single approval.
 
     All or nothing: if one fails, nothing is written.
     """
-    f = safe_path(chemin, ecriture=True)
+    f = safe_path(path, ecriture=True)
     if not f.is_file():
         raise _m.ToolError(_t("Fichier introuvable : ") + rel(f))
     if isinstance(remplacements, str):

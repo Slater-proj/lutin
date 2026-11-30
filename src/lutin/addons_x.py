@@ -69,7 +69,7 @@ def count(e, nom):
 
 # --------------------------------------------------------------------------- appels
 def me():
-    r = addons.call(IDENT, "moi", delai=15)
+    r = addons.call(IDENT, "moi", timeout=15)
     if r["ok"]:
         ALIVE["moi"] = r["extrait"]
     return r
@@ -85,7 +85,7 @@ def publish(texte, a=None):
         if counter(e, "publies") >= POSTS_PER_DAY:
             raise addons.AddonError(_t("Plafond atteint : {} publications par jour au plus.").format(POSTS_PER_DAY))
     r = addons.call(
-        IDENT, "repondre" if a else "publier", {"texte": texte, "a": a} if a else {"texte": texte}, delai=20
+        IDENT, "repondre" if a else "publier", {"texte": texte, "a": a} if a else {"texte": texte}, timeout=20
     )
     if not r["ok"]:
         raise addons.AddonError(_t("X a refusé : {}").format(r["erreur"]))
@@ -174,7 +174,7 @@ def read_mentions():
         return -1
     e = read()
     if not e["depuis"]:  # première fois : l'arriéré est ignoré
-        r = addons.call(IDENT, "mentions_derniers", {"id": mon_id}, delai=20)
+        r = addons.call(IDENT, "mentions_derniers", {"id": mon_id}, timeout=20)
         if not r["ok"]:
             ALIVE["erreur"] = r["erreur"]
             return -1
@@ -184,7 +184,7 @@ def read_mentions():
             write(e)
         ALIVE["erreur"] = ""
         return 0
-    r = addons.call(IDENT, "mentions", {"id": mon_id, "depuis": e["depuis"]}, delai=20)
+    r = addons.call(IDENT, "mentions", {"id": mon_id, "depuis": e["depuis"]}, timeout=20)
     if not r["ok"]:
         ALIVE["erreur"] = r["erreur"]
         return -1
@@ -205,13 +205,13 @@ def read_mentions():
 
 
 # --------------------------------------------------------------------------- scheduled posts
-def publish_due(maintenant=None):
+def publish_due(now=None):
     """Publie les messages que tu as programmés et dont l'heure est venue. Renvoie leur nombre. Un échec laisse le message programmé en erreur (rien n'est publié deux fois)."""
-    maintenant = maintenant or time.time()
+    now = now or time.time()
     n = 0
     with LOCK:
         e = read()
-        dues = [p for p in e["publications"] if p.get("etat") == "programme" and p.get("quand", 0) <= maintenant]
+        dues = [p for p in e["publications"] if p.get("etat") == "programme" and p.get("quand", 0) <= now]
     for p in dues:
         try:
             ident = publish(p["texte"])

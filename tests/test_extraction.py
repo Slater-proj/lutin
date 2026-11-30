@@ -15,11 +15,11 @@ from lutin import text_extraction
 RACINE = Path(__file__).resolve().parent.parent
 
 
-def ecrire_zip(chemin, membres):
-    with zipfile.ZipFile(chemin, "w") as z:
+def ecrire_zip(path, membres):
+    with zipfile.ZipFile(path, "w") as z:
         for nom, contenu in membres.items():
             z.writestr(nom, contenu)
-    return chemin
+    return path
 
 
 def objet(num, body, flux=None, compresser=False):

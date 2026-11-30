@@ -84,19 +84,19 @@ class Relay(unittest.TestCase):
     def test_duckduckgo_rate_limited_bing_takes_over_then_duckduckgo_is_left_alone(self):
         res = [{"titre": "T", "url": "https://exemple.org/", "extrait": "E"}]
         self.engines(duckduckgo=lambda q: [], bing=lambda q: res)
-        r, _raisons = web.search_results("une requête", 5, maintenant=lambda: 1000)
+        r, _raisons = web.search_results("une requête", 5, now=lambda: 1000)
         self.assertEqual(
             ([{k: x[k] for k in ("titre", "url", "extrait")} for x in r], self.calls), (res, ["duckduckgo", "bing"])
         )
         self.assertEqual([x["source"] for x in r], ["bing"], "chaque résultat dit quel moteur l'a donné")
         self.calls.clear()
-        r, _ = web.search_results("une autre requête", 5, maintenant=lambda: 1100)
+        r, _ = web.search_results("une autre requête", 5, now=lambda: 1100)
         self.assertEqual((len(r), self.calls), (1, ["bing"]), "DuckDuckGo est en pause : on ne l'interroge plus")
         self.calls.clear()
-        web.search_results("une autre requête", 5, maintenant=lambda: 1200)
+        web.search_results("une autre requête", 5, now=lambda: 1200)
         self.assertEqual(self.calls, [], "la même recherche vient du cache")
         self.calls.clear()
-        web.search_results("encore une autre", 5, maintenant=lambda: 1000 + web.BLOCKED_PAUSE_S + 1)
+        web.search_results("encore une autre", 5, now=lambda: 1000 + web.BLOCKED_PAUSE_S + 1)
         self.assertEqual(self.calls[0], "duckduckgo", "la pause finie, DuckDuckGo est retenté en premier")
 
     def test_a_network_error_of_one_engine_does_not_block_the_others(self):

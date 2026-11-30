@@ -241,14 +241,14 @@ def install_ollama_if_needed(es, profil, cfg, options, cache):
     return True
 
 
-def set_variables_user(variables, systeme, lanceur=hardware.launch):
+def set_variables_user(variables, systeme, launcher=hardware.launch):
     """Makes the variables permanent (Windows: user variables), so that Ollama finds its models at each start.
 
     `variables` is {name: value} (here OLLAMA_MODELS). Nothing is done on the other systems.
     """
     if systeme == "windows":
         for k, v in variables.items():
-            lanceur(
+            launcher(
                 [
                     "powershell",
                     "-NoProfile",
@@ -262,7 +262,7 @@ def set_variables_user(variables, systeme, lanceur=hardware.launch):
 RECONFIGURATION_KEYS = ("niveau", "port", "url", "proxy_ips", "travail", "dossier_modeles", "roles")
 
 
-def installed_already(cfg, dossiers, es, ollama=None):
+def installed_already(cfg, folders, es, ollama=None):
     """Lutin is already in place: it looks, and changes nothing.
 
     The one exception, on request: download again a model that has disappeared.
@@ -304,7 +304,7 @@ def installed_already(cfg, dossiers, es, ollama=None):
     return cfg
 
 
-def run(cfg, dossiers, es, options=None, profil=None, ollama=None):
+def run(cfg, folders, es, options=None, profil=None, ollama=None):
     """The full set of steps. Returns the final configuration (already saved).
 
     If Lutin is already installed, it does nothing (unless `reconfigurer`, or an option asks for a change). What is
@@ -314,7 +314,7 @@ def run(cfg, dossiers, es, options=None, profil=None, ollama=None):
     if cfg.get("installe") and not (
         options.get("reconfigurer") or any(options.get(k) not in (None, False) for k in RECONFIGURATION_KEYS)
     ):
-        return installed_already(cfg, dossiers, es, ollama)
+        return installed_already(cfg, folders, es, ollama)
     choose_language(es, options, cfg)
     profil = profil or hardware.detect()
     es.dire(_t("Lutin {} : installation guidée.").format(__import__("lutin").__version__))
@@ -325,7 +325,7 @@ def run(cfg, dossiers, es, options=None, profil=None, ollama=None):
                 "(Pas de carte graphique utilisable détectée : les modèles tourneront sur le processeur, plus lentement. Les petits modèles restent agréables.)"
             )
         )
-    catalogue = model_catalog.load(Path(dossiers["cache"]) / "catalogue.json")
+    catalogue = model_catalog.load(Path(folders["cache"]) / "catalogue.json")
     choix = model_selection.choose(profil, catalogue)
 
     cfg["securite"] = vars(choose_security(es, options)).copy()
@@ -347,7 +347,7 @@ def run(cfg, dossiers, es, options=None, profil=None, ollama=None):
             # Already installed: kept, and not downloaded again.
             cfg["modeles"]["choisis"][r] = choix[r].id
 
-    config.prepare(dossiers)
+    config.prepare(folders)
     Path(cfg["emplacements"]["travail"]).mkdir(parents=True, exist_ok=True)
     target = Path(cfg["emplacements"]["modeles"] or Path.home())
     try:
@@ -372,7 +372,7 @@ def run(cfg, dossiers, es, options=None, profil=None, ollama=None):
 
     if (
         (to_fetch or not options.get("sans_ollama"))
-        and install_ollama_if_needed(es, profil, cfg, options, dossiers["cache"])
+        and install_ollama_if_needed(es, profil, cfg, options, folders["cache"])
         and to_fetch
     ):
         variables = ollama_client.variables_server(profil, cfg["emplacements"]["modeles"])
@@ -413,12 +413,12 @@ def run(cfg, dossiers, es, options=None, profil=None, ollama=None):
             measure = bench.run(
                 ollama or ollama_client.Ollama(), main_model, rapide=True, resume_machine=profil.resume()
             )
-            bench.save(Path(dossiers["cache"]) / "bench.json", measure)
+            bench.save(Path(folders["cache"]) / "bench.json", measure)
             es.dire(f"  {main_model} : {bench.summary(measure)}")
         except (ollama_client.OllamaError, OSError) as e:
             es.dire(_t("  (test de vitesse impossible : {})").format(e))
     cfg["installe"] = True
-    config.save(dossiers, cfg)
+    config.save(folders, cfg)
     es.dire(_t("\nTerminé. Pour démarrer :  lutin"))
     es.dire(_t("Dans le terminal :     lutin chat"))
     if cfg["securite"]["niveau"] == security.RESEAU:

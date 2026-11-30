@@ -131,7 +131,7 @@ def libatomic_commands(trouver=shutil.which):
     return []
 
 
-def prepare_dependencies(dire=print, lancer=subprocess.run, present=None, trouver=shutil.which, root=None):
+def prepare_dependencies(dire=print, spawn=subprocess.run, present=None, trouver=shutil.which, root=None):
     """Installs libatomic if it is missing (as root, or with sudo without password); otherwise says the exact command
     to run. Nothing is tried anywhere but on Linux."""
     if (present or libatomic_present)():
@@ -142,7 +142,7 @@ def prepare_dependencies(dire=print, lancer=subprocess.run, present=None, trouve
     prefix = []
     if not is_root:
         sudo = trouver("sudo")
-        if sudo and lancer([sudo, "-n", "true"], capture_output=True, timeout=10).returncode == 0:
+        if sudo and spawn([sudo, "-n", "true"], capture_output=True, timeout=10).returncode == 0:
             prefix = [sudo, "-n"]
         else:
             commands = []
@@ -154,7 +154,7 @@ def prepare_dependencies(dire=print, lancer=subprocess.run, present=None, trouve
         )
     dire(t("Installation de la bibliothèque libatomic, demandée par LM Studio…"))
     for command in commands:
-        result = lancer(
+        result = spawn(
             prefix + command,
             capture_output=True,
             text=True,
@@ -171,18 +171,18 @@ def prepare_dependencies(dire=print, lancer=subprocess.run, present=None, trouve
             )
 
 
-def install(dire=print, ouvrir=urllib.request.urlopen, lancer=subprocess.Popen, annule=lambda: False, dependances=None):
+def install(dire=print, opener=urllib.request.urlopen, spawn=subprocess.Popen, annule=lambda: False, dependances=None):
     """Downloads then runs the official llmster installer (LM Studio's daemon, without interface).
 
     Returns the path of `lms`."""
     (dependances or prepare_dependencies)(dire)
     dire(t("Téléchargement de l'installeur officiel de LM Studio…"))
-    body = _script(URL_PS1 if os.name == "nt" else URL_SH, ouvrir)
+    body = _script(URL_PS1 if os.name == "nt" else URL_SH, opener)
     with tempfile.TemporaryDirectory(prefix="lutin-lmstudio-") as tmp:
         script = Path(tmp) / ("install.ps1" if os.name == "nt" else "install.sh")
         script.write_bytes(body)
         dire(t("Installation de LM Studio (llmster)…"))
-        proc = lancer(
+        proc = spawn(
             installer_command(script),
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
@@ -214,13 +214,13 @@ def install(dire=print, ouvrir=urllib.request.urlopen, lancer=subprocess.Popen, 
     return lms
 
 
-def _lms(args, delay=120, lancer=subprocess.run):
+def _lms(args, delay=120, spawn=subprocess.run):
     """Runs `lms` with these arguments; raises ValueError if it is not installed or cannot be started."""
     lms = lms_path()
     if not lms:
         raise ValueError(t("LM Studio n'est pas installé : installe-le d'abord (Réglages > Moteur)."))
     try:
-        return lancer(
+        return spawn(
             [lms, *args],
             capture_output=True,
             text=True,
@@ -233,18 +233,18 @@ def _lms(args, delay=120, lancer=subprocess.run):
         raise ValueError(t("La commande « lms » a échoué : {}").format(e)) from None
 
 
-def start(port=DEFAULT_PORT, attente_s=60, lancer=subprocess.run, repond_=responds, dormir=time.sleep):
+def start(port=DEFAULT_PORT, attente_s=60, spawn=subprocess.run, repond_=responds, sleeper=time.sleep):
     """`lms daemon up` then `lms server start --port N` (127.0.0.1 by default), then waits for /v1/models to answer."""
     if repond_(port):
         return port
-    result = _lms(["daemon", "up"], 90, lancer)
+    result = _lms(["daemon", "up"], 90, spawn)
     if result.returncode != 0:
         raise ValueError(
             t("Le démon de LM Studio n'a pas démarré : {}").format(
                 ((result.stdout or "") + (result.stderr or ""))[-300:]
             )
         )
-    result = _lms(["server", "start", "--port", str(int(port))], 90, lancer)
+    result = _lms(["server", "start", "--port", str(int(port))], 90, spawn)
     if result.returncode != 0:
         raise ValueError(
             t("Le serveur de LM Studio n'a pas démarré : {}").format(
@@ -255,20 +255,20 @@ def start(port=DEFAULT_PORT, attente_s=60, lancer=subprocess.run, repond_=respon
     while time.time() < deadline:
         if repond_(port):
             return port
-        dormir(1)
+        sleeper(1)
     raise ValueError(t("LM Studio ne répond pas après {} s sur le port {}.").format(attente_s, port))
 
 
-def stop(lancer=subprocess.run):
+def stop(spawn=subprocess.run):
     """`lms server stop` then `lms daemon down`: the server stops and its memory is released."""
-    _lms(["server", "stop"], 60, lancer)
-    result = _lms(["daemon", "down"], 60, lancer)
+    _lms(["server", "stop"], 60, spawn)
+    result = _lms(["daemon", "down"], 60, spawn)
     return result.returncode == 0
 
 
-def update(lancer=subprocess.run):
+def update(spawn=subprocess.run):
     """`lms daemon update`: updates LM Studio's daemon. Raises ValueError if the update fails."""
-    result = _lms(["daemon", "update"], 600, lancer)
+    result = _lms(["daemon", "update"], 600, spawn)
     if result.returncode != 0:
         raise ValueError(
             t("La mise à jour de LM Studio a échoué : {}").format(
@@ -278,7 +278,7 @@ def update(lancer=subprocess.run):
     return True
 
 
-def download(nom, dire=print, lancer=subprocess.Popen, annule=lambda: False):
+def download(nom, dire=print, spawn=subprocess.Popen, annule=lambda: False):
     """`lms get <model>`: downloads a model into LM Studio's folder. Only simple names are accepted
     (owner/name, with an optional @quantization)."""
     nom = str(nom or "").strip()
@@ -287,7 +287,7 @@ def download(nom, dire=print, lancer=subprocess.Popen, annule=lambda: False):
     lms = lms_path()
     if not lms:
         raise ValueError(t("LM Studio n'est pas installé : installe-le d'abord (Réglages > Moteur)."))
-    proc = lancer(
+    proc = spawn(
         [lms, "get", nom],
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
@@ -306,9 +306,9 @@ def download(nom, dire=print, lancer=subprocess.Popen, annule=lambda: False):
     return True
 
 
-def models(lancer=subprocess.run):
+def models(spawn=subprocess.run):
     """The models already downloaded: [{nom, taille_go}] from `lms ls --json` (empty list if the output cannot be read)."""
-    result = _lms(["ls", "--json"], 60, lancer)
+    result = _lms(["ls", "--json"], 60, spawn)
     try:
         data = json.loads(result.stdout or "[]")
     except ValueError:

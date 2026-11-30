@@ -51,7 +51,7 @@ def list_models(forcer=False):
         return value
     models, source = {}, "aucune"
     for kind, call_name in NODES.items():
-        reply = addons.call(IDENT, call_name, delai=6)
+        reply = addons.call(IDENT, call_name, timeout=6)
         if reply["ok"]:
             source = "api"
             names = _options((reply["extrait"] or {}).get("liste"))

@@ -146,9 +146,9 @@ def disk_space(path):
     return None
 
 
-def measure_folder(key, delai):
+def measure_folder(key, timeout):
     """Total size in bytes of a folder, walked for at most `delai` seconds; the size is cached."""
-    total, limit = 0, time.time() + delai
+    total, limit = 0, time.time() + timeout
     for root, _, names in os.walk(key):
         for n in names:
             try:
@@ -161,20 +161,20 @@ def measure_folder(key, delai):
     return total
 
 
-def folder_size(d, delai=4.0):
+def folder_size(d, timeout=4.0):
     """Size of a folder in bytes (a walk of a few seconds at most). A measure older than a minute is returned as it is and
     measured again in the background: walking a big data folder (or a network share) never delays an answer. Only the very
     first measure is done on the spot."""
     key = str(d)
     cached = SIZE_CACHE.get(key)
     if cached is None:
-        return measure_folder(key, delai)
+        return measure_folder(key, timeout)
     if time.time() - cached[0] >= 60 and key not in REFRESHED:
         REFRESHED.add(key)
 
         def redo():
             try:
-                measure_folder(key, delai)
+                measure_folder(key, timeout)
             finally:
                 REFRESHED.discard(key)
 

@@ -219,7 +219,7 @@ class Modeles(Base):
             return Faux(["ok\n"])
 
         C.CACHE.clear()
-        X.download_model("turboderp/Qwen3-8B-exl3", "4.0bpw", self.dossiers, lancer=lancer, http=faux_hf())
+        X.download_model("turboderp/Qwen3-8B-exl3", "4.0bpw", self.dossiers, spawn=lancer, http=faux_hf())
         m = X.list_models(self.dossiers)
         self.assertEqual(
             [(x["nom"], x["depot"], x["revision"], x["commit"]) for x in m],
@@ -248,7 +248,7 @@ class Modeles(Base):
             raise OSError("hors ligne")
 
         C.CACHE.clear()
-        self.assertTrue(X.download_model("turboderp/M-exl3", "", self.dossiers, lancer=lancer, http=coupe))
+        self.assertTrue(X.download_model("turboderp/M-exl3", "", self.dossiers, spawn=lancer, http=coupe))
         self.assertEqual(X.list_models(self.dossiers)[0]["commit"], "")
 
     def test_truncated_weights_file_makes_model_incomplete(self):
@@ -298,7 +298,7 @@ class Modeles(Base):
         d = {"donnees": self.tmp, "modeles": str(ailleurs)}
         self.assertEqual(X.folder_models(d), ailleurs)
         self.assertEqual(X.folder_models(self.dossiers), X.folder(self.dossiers) / "modeles")
-        self.installer(dossiers=d)
+        self.installer(folders=d)
         self.assertIn(ailleurs.as_posix(), (X.folder_tabby(d) / "config.yml").read_text(encoding="utf-8"))
 
     def test_install_announces_its_steps(self):
@@ -367,7 +367,7 @@ class Telechargement(Base):
                 "4.0bpw",
                 self.dossiers,
                 dire=textes.append,
-                lancer=lambda cmd, **k: Lent(cmd),
+                spawn=lambda cmd, **k: Lent(cmd),
                 http=http,
                 progres=lambda f, t: mesures.append((f, t)),
             )
@@ -417,7 +417,7 @@ class Telechargement(Base):
                 "",
                 self.dossiers,
                 dire=textes.append,
-                lancer=lambda cmd, **k: Court(),
+                spawn=lambda cmd, **k: Court(),
                 http=panne,
                 progres=lambda f, t: None,
             )
@@ -510,7 +510,7 @@ class ContexteBorne(Base):
             etat["ok"] = True
             return Faux(code=None, pid=9)
 
-        X.start(5000, self.dossiers, lancer=lancer, repond_=lambda p: etat["ok"], dormir=lambda s: None, contexte=32768)
+        X.start(5000, self.dossiers, spawn=lancer, repond_=lambda p: etat["ok"], sleeper=lambda s: None, contexte=32768)
         self.assertIn("max_seq_len: 32768", (X.folder_tabby(self.dossiers) / "config.yml").read_text(encoding="utf-8"))
 
 
@@ -550,13 +550,13 @@ class Carte(unittest.TestCase):
             mock.patch.object(
                 X,
                 "install",
-                lambda dossiers, port, dire, annule=None, etape=None, **k: (
+                lambda folders, port, dire, annule=None, etape=None, **k: (
                     [etape(n, 5) for n in range(1, 6)],
                     dire("Étape 4/5 : pip"),
                     {"tabby": SHA, "lib": "1.6.6"},
                 )[2],
             ),
-            mock.patch.object(X, "start", lambda port, dossiers=None, **k: suivi.append(("demarrer", port))),
+            mock.patch.object(X, "start", lambda port, folders=None, **k: suivi.append(("demarrer", port))),
         ):
             self.mo.perform("installer", lambda t, f, total: progression.append((t, f, total)))
         self.assertEqual(suivi, [("demarrer", 5000)])
@@ -573,7 +573,7 @@ class Carte(unittest.TestCase):
         progression = []
         with (
             mock.patch.object(
-                X, "install", lambda dossiers, port, dire, annule=None, etape=None, **k: {"tabby": SHA, "lib": "1.6.6"}
+                X, "install", lambda folders, port, dire, annule=None, etape=None, **k: {"tabby": SHA, "lib": "1.6.6"}
             ),
             mock.patch.object(X, "start", mock.Mock(side_effect=ValueError("CUDA introuvable\nsuite du journal"))),
         ):
@@ -605,7 +605,7 @@ class Carte(unittest.TestCase):
         arrets = []
         with (
             mock.patch.object(ml.OpenAIEngine, "is_active", lambda self: True),
-            mock.patch.object(X, "stop", lambda dossiers=None, **k: arrets.append(1)),
+            mock.patch.object(X, "stop", lambda folders=None, **k: arrets.append(1)),
         ):
             ml.set_models_folder("exllamav3", str(ailleurs))
         self.assertEqual(arrets, [1])
@@ -623,7 +623,7 @@ class Carte(unittest.TestCase):
         arrets = []
         with (
             mock.patch.object(ml.OpenAIEngine, "is_active", lambda self: True),
-            mock.patch.object(X, "stop", lambda dossiers=None, **k: arrets.append("exllamav3")),
+            mock.patch.object(X, "stop", lambda folders=None, **k: arrets.append("exllamav3")),
         ):
             self.assertTrue(ml.configure_server("openai", {"serveur": "colibri"}))
         self.assertEqual(arrets, ["exllamav3"])
@@ -631,7 +631,7 @@ class Carte(unittest.TestCase):
         arrets.clear()
         with (
             mock.patch.object(ml.OpenAIEngine, "is_active", lambda self: True),
-            mock.patch.object(X, "stop", lambda dossiers=None, **k: arrets.append("x")),
+            mock.patch.object(X, "stop", lambda folders=None, **k: arrets.append("x")),
         ):
             ml.configure_server("openai", {"serveur": "colibri"})  # the same server: nothing is stopped
         self.assertEqual(arrets, [])
@@ -639,7 +639,7 @@ class Carte(unittest.TestCase):
     def test_changing_server_switches_off_without_asking(self):
         with (
             mock.patch.object(ml.OpenAIEngine, "is_active", lambda self: False),
-            mock.patch.object(X, "stop", lambda dossiers=None, **k: self.fail("rien ne tourne")),
+            mock.patch.object(X, "stop", lambda folders=None, **k: self.fail("rien ne tourne")),
         ):
             ml.configure_server("openai", {"serveur": "lmstudio"})
         self.assertEqual(ml.old_server(), "lmstudio")
@@ -668,7 +668,7 @@ class Carte(unittest.TestCase):
         suivi = []
         appels = {"n": 0}
 
-        def supprimer(nom, dossiers=None):
+        def supprimer(nom, folders=None):
             appels["n"] += 1
             if appels["n"] == 1:
                 raise PermissionError("utilisé")
@@ -676,7 +676,7 @@ class Carte(unittest.TestCase):
 
         with (
             mock.patch.object(ml.OpenAIEngine, "is_active", lambda self: True),
-            mock.patch.object(X, "stop", lambda dossiers=None, **k: suivi.append("arret")),
+            mock.patch.object(X, "stop", lambda folders=None, **k: suivi.append("arret")),
             mock.patch.object(X, "remove_model", supprimer),
             mock.patch.object(ml.time, "sleep", lambda s: None),
         ):
@@ -696,7 +696,7 @@ class Carte(unittest.TestCase):
     def test_start_gives_server_the_settings_context(self):
         seen = []
         with (
-            mock.patch.object(X, "start", lambda port, dossiers=None, **k: seen.append(k.get("contexte"))),
+            mock.patch.object(X, "start", lambda port, folders=None, **k: seen.append(k.get("contexte"))),
             mock.patch.object(ml.ExternalEngine, "_context_length", lambda self: 20480),
         ):
             self.mo.perform("demarrer", lambda *a: None)

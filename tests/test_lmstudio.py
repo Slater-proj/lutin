@@ -77,7 +77,7 @@ class Module(unittest.TestCase):
         faux = lambda cmd, **kw: (lances.append(cmd), mock.Mock(returncode=0, stdout="", stderr=""))[1]  # noqa: E731
         REEL_DEPENDANCES(
             vus.append,
-            lancer=faux,
+            spawn=faux,
             present=lambda: False,
             trouver=lambda n: "/usr/bin/" + n if n == "apt-get" else None,
             root=True,
@@ -86,13 +86,13 @@ class Module(unittest.TestCase):
         self.assertTrue(any("libatomic" in t for t in vus))
 
     def test_already_present_nothing_is_launched(self):
-        REEL_DEPENDANCES(lambda t: None, lancer=rien, present=lambda: True)
+        REEL_DEPENDANCES(lambda t: None, spawn=rien, present=lambda: True)
 
     def test_without_rights_exact_command_is_given(self):
         with self.assertRaises(ValueError) as e:
             REEL_DEPENDANCES(
                 lambda t: None,
-                lancer=rien,
+                spawn=rien,
                 present=lambda: False,
                 trouver=lambda n: "/usr/bin/dnf" if n == "dnf" else None,
                 root=False,
@@ -103,10 +103,8 @@ class Module(unittest.TestCase):
         with mock.patch.object(L, "lms_path", lambda: None), self.assertRaises(ValueError) as e:
             L.install(
                 lambda t: None,
-                ouvrir=lambda req, timeout: Reponse(b"x"),
-                lancer=lambda cmd, **kw: Fake(
-                    ['ERROR: Missing required dependency: "libatomic" is not installed\n'], 1
-                ),
+                opener=lambda req, timeout: Reponse(b"x"),
+                spawn=lambda cmd, **kw: Fake(['ERROR: Missing required dependency: "libatomic" is not installed\n'], 1),
             )
         self.assertIn("apt-get install -y libatomic1", str(e.exception))
         self.assertNotIn("code 1", str(e.exception))
@@ -116,34 +114,34 @@ class Module(unittest.TestCase):
         with mock.patch.object(L, "lms_path", lambda: "/x/lms"):
             L.install(
                 vus.append,
-                ouvrir=lambda req, timeout: Reponse(b"echo ok\n"),
-                lancer=lambda cmd, **kw: (lances.append(cmd), Fake(["etape 1\n", "fini\n"]))[1],
+                opener=lambda req, timeout: Reponse(b"echo ok\n"),
+                spawn=lambda cmd, **kw: (lances.append(cmd), Fake(["etape 1\n", "fini\n"]))[1],
             )
         self.assertIn("etape 1", vus)
         self.assertEqual(len(lances), 1)
         self.assertIn(lances[0][0], ("bash", "powershell"))
         with self.assertRaises(ValueError):  # redirected outside lmstudio.ai
             L.install(
-                lambda t: None, ouvrir=lambda req, timeout: Reponse(b"x", "https://exemple.org/pirate.sh"), lancer=rien
+                lambda t: None, opener=lambda req, timeout: Reponse(b"x", "https://exemple.org/pirate.sh"), spawn=rien
             )
         with self.assertRaises(ValueError):  # vide
-            L.install(lambda t: None, ouvrir=lambda req, timeout: Reponse(b"  "), lancer=rien)
+            L.install(lambda t: None, opener=lambda req, timeout: Reponse(b"  "), spawn=rien)
         with self.assertRaises(ValueError):  # huge
-            L.install(lambda t: None, ouvrir=lambda req, timeout: Reponse(b"x" * (L.MAX_SCRIPT_SIZE + 5)), lancer=rien)
+            L.install(lambda t: None, opener=lambda req, timeout: Reponse(b"x" * (L.MAX_SCRIPT_SIZE + 5)), spawn=rien)
 
     def test_installer_failing_or_not_leaving_lms_is_clear_error(self):
         with mock.patch.object(L, "lms_path", lambda: "/x/lms"):
             with self.assertRaises(ValueError) as e:
                 L.install(
                     lambda t: None,
-                    ouvrir=lambda req, timeout: Reponse(b"exit 3"),
-                    lancer=lambda cmd, **kw: Fake(["boom\n"], 3),
+                    opener=lambda req, timeout: Reponse(b"exit 3"),
+                    spawn=lambda cmd, **kw: Fake(["boom\n"], 3),
                 )
             self.assertIn("boom", str(e.exception))
         with mock.patch.object(L, "lms_path", lambda: None):
             with self.assertRaises(ValueError) as e:
                 L.install(
-                    lambda t: None, ouvrir=lambda req, timeout: Reponse(b"echo"), lancer=lambda cmd, **kw: Fake([], 0)
+                    lambda t: None, opener=lambda req, timeout: Reponse(b"echo"), spawn=lambda cmd, **kw: Fake([], 0)
                 )
             self.assertIn("lms", str(e.exception))
 
@@ -157,9 +155,9 @@ class Module(unittest.TestCase):
             return mock.Mock(returncode=0, stdout="", stderr="")
 
         with mock.patch.object(L, "lms_path", lambda: "/x/lms"):
-            self.assertEqual(L.start(4321, lancer=lancer, repond_=lambda p: etat["ok"], dormir=lambda s: None), 4321)
+            self.assertEqual(L.start(4321, spawn=lancer, repond_=lambda p: etat["ok"], sleeper=lambda s: None), 4321)
             self.assertEqual(calls, [["daemon", "up"], ["server", "start", "--port", "4321"]])
-            self.assertEqual(L.start(4321, lancer=rien, repond_=lambda p: True), 4321, "déjà en marche : rien à lancer")
+            self.assertEqual(L.start(4321, spawn=rien, repond_=lambda p: True), 4321, "déjà en marche : rien à lancer")
 
     def test_start_without_lms_or_with_daemon_refusing(self):
         with mock.patch.object(L, "lms_path", lambda: None), self.assertRaises(ValueError):
@@ -168,7 +166,7 @@ class Module(unittest.TestCase):
             with self.assertRaises(ValueError) as e:
                 L.start(
                     1234,
-                    lancer=lambda cmd, **kw: mock.Mock(returncode=1, stdout="", stderr="pas de GPU"),
+                    spawn=lambda cmd, **kw: mock.Mock(returncode=1, stdout="", stderr="pas de GPU"),
                     repond_=lambda p: False,
                 )
             self.assertIn("pas de GPU", str(e.exception))
@@ -178,9 +176,9 @@ class Module(unittest.TestCase):
         with mock.patch.object(L, "lms_path", lambda: "/x/lms"):
             for bad in ("--help", "a b", "../x", "x;y", "", "-y", "$(id)"):
                 with self.assertRaises(ValueError, msg=bad):
-                    L.download(bad, lancer=rien)
-            L.download("openai/gpt-oss-20b", lancer=lambda cmd, **kw: (lances.append(cmd), Fake(["50 %\n"]))[1])
-            L.download("llama-3.1-8b@q4_k_m", lancer=lambda cmd, **kw: (lances.append(cmd), Fake([]))[1])
+                    L.download(bad, spawn=rien)
+            L.download("openai/gpt-oss-20b", spawn=lambda cmd, **kw: (lances.append(cmd), Fake(["50 %\n"]))[1])
+            L.download("llama-3.1-8b@q4_k_m", spawn=lambda cmd, **kw: (lances.append(cmd), Fake([]))[1])
         self.assertEqual([c[1:] for c in lances], [["get", "openai/gpt-oss-20b"], ["get", "llama-3.1-8b@q4_k_m"]])
 
     def test_model_list_is_read_and_unreadable_output_gives_empty_list(self):
@@ -192,10 +190,10 @@ class Module(unittest.TestCase):
             ]
         )
         with mock.patch.object(L, "lms_path", lambda: "/x/lms"):
-            m = L.models(lancer=lambda cmd, **kw: mock.Mock(returncode=0, stdout=output, stderr=""))
+            m = L.models(spawn=lambda cmd, **kw: mock.Mock(returncode=0, stdout=output, stderr=""))
             self.assertEqual([(x["nom"], x["taille_go"]) for x in m], [("qwen/qwen3-4b", 2.5), ("x/y", 1.0)])
             self.assertEqual(
-                L.models(lancer=lambda cmd, **kw: mock.Mock(returncode=0, stdout="pas du json", stderr="")), []
+                L.models(spawn=lambda cmd, **kw: mock.Mock(returncode=0, stdout="pas du json", stderr="")), []
             )
 
 

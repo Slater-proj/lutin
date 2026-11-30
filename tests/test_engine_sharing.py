@@ -45,7 +45,7 @@ class Local:
 
 
 def operationnelle(modeles):
-    return lambda m, modele="", *a, **kw: {"etat": "operationnel", "detail": "", "modeles": modeles}
+    return lambda m, model="", *a, **kw: {"etat": "operationnel", "detail": "", "modeles": modeles}
 
 
 def erreur_http(code):
@@ -103,8 +103,8 @@ class PartageDuMoteur(unittest.TestCase):
         r = machines.Routing(Local(["petit:8b"]), self.m)
         delais = []
 
-        def requete(m, path, corps=None, jeton="", delai=0, ouvrir=None):
-            delais.append(delai)
+        def requete(m, path, corps=None, jeton="", timeout=0, opener=None):
+            delais.append(timeout)
             raise OSError("fin du test")
 
         with (
@@ -150,7 +150,7 @@ class DemarrageSansDoublon(unittest.TestCase):
 
         appels = []
         power.install_startup(
-            lanceur=lambda cmd, **kw: appels.append(cmd) or type("R", (), {"returncode": 0})(),
+            launcher=lambda cmd, **kw: appels.append(cmd) or type("R", (), {"returncode": 0})(),
             systeme_actuel="windows",
             commande=["python", "-m", "lutin"],
             registre=Registre(),
@@ -193,7 +193,7 @@ class DemarrageSansDoublon(unittest.TestCase):
             with mock.patch.object(_m, "PORT", port):
                 if os.name == "nt":
                     with self.assertRaises(OSError):
-                        _m.bind_port("127.0.0.1", essais=3, dormir=pauses.append)
+                        _m.bind_port("127.0.0.1", essais=3, sleeper=pauses.append)
                     self.assertEqual(len(pauses), 2, "quelques essais rapprochés avant de renoncer")
         finally:
             occupe.close()

@@ -38,16 +38,16 @@ class Choice:
         return self.modele["id"]
 
 
-def required_memory_gb(modele, num_ctx, cache_compresse=True):
+def required_memory_gb(model, num_ctx, cache_compresse=True):
     """Weights + context memory + margin.
 
     The context memory is halved if the cache is compressed to q8, Lutin's default setting.
     """
-    context = modele["kv_mo_1k"] * (num_ctx / 1000) / 1024 * (0.5 if cache_compresse else 1.0)
-    return modele["go"] + context + MARGIN_GB
+    context = model["kv_mo_1k"] * (num_ctx / 1000) / 1024 * (0.5 if cache_compresse else 1.0)
+    return model["go"] + context + MARGIN_GB
 
 
-def expert_share(modele):
+def expert_share(model):
     """The share of an "expert" model's weights that are experts (0 for a dense model, or one whose active experts
     are more than a third).
 
@@ -55,7 +55,7 @@ def expert_share(modele):
     little larger (0.92 to 0.97, docs/modernization/LARGE_MODELS.md): the estimate leaves a little more on the card than
     needed, never less.
     """
-    params, active = modele.get("params_b") or 0, modele.get("actifs_b") or 0
+    params, active = model.get("params_b") or 0, model.get("actifs_b") or 0
     if params <= 0 or active <= 0 or active * 3 > params:
         return 0.0
     return 1 - active / params
@@ -73,40 +73,40 @@ def ram_for_experts(profil):
     return profil.ram_libre_go or profil.ram_go * 0.5
 
 
-def experts_split(modele, num_ctx, budget_go, ram_libre_go):
+def experts_split(model, num_ctx, budget_go, ram_libre_go):
     """For an expert model that does not fit on the card: (memory needed, GB on the card, GB in RAM) if it fits, else None.
 
     The card keeps what is not an expert, the conversation and the margin, then fills with experts up to its budget; the
     rest of the experts go to RAM, which must keep RAM_RESERVE_GB free. `ram_libre_go`: the free RAM measured on the
     machine.
     """
-    share = expert_share(modele)
+    share = expert_share(model)
     if not share:
         return None
-    needed = required_memory_gb(modele, num_ctx)
-    base = needed - modele["go"] * share  # everything except the experts: it must be on the card
+    needed = required_memory_gb(model, num_ctx)
+    base = needed - model["go"] * share  # everything except the experts: it must be on the card
     in_ram = max(0.0, needed - budget_go)
     if base > budget_go or in_ram > max(0.0, ram_libre_go - RAM_RESERVE_GB):
         return None
     return needed, needed - in_ram, in_ram
 
 
-def best_context(modele, budget_go, ram_libre_go=0.0, experts_en_ram=True):
+def best_context(model, budget_go, ram_libre_go=0.0, experts_en_ram=True):
     """(num_ctx, memory needed, 'gpu'|'partiel') of the largest context that fits, or None.
 
     `experts_en_ram`: the engine can keep the experts of an expert model in RAM (`experts_in_ram` ability); otherwise a
     model that does not fit on the card does not fit.
     """
-    ceiling = min(CTX_PLAFOND, modele["ctx_max"])
+    ceiling = min(CTX_PLAFOND, model["ctx_max"])
     on_card = None
     ctx = ceiling
     while ctx >= min(CTX_PLANCHER, ceiling):
-        needed = required_memory_gb(modele, ctx)
+        needed = required_memory_gb(model, ctx)
         if needed <= budget_go:
             on_card = ctx, needed, "gpu"
             break
         ctx //= 2
-    if on_card is not None and (on_card[0] >= COMFORT_CTX or not experts_en_ram or not expert_share(modele)):
+    if on_card is not None and (on_card[0] >= COMFORT_CTX or not experts_en_ram or not expert_share(model)):
         return on_card
     if not experts_en_ram:
         return None
@@ -116,7 +116,7 @@ def best_context(modele, budget_go, ram_libre_go=0.0, experts_en_ram=True):
     floor = COMFORT_CTX if on_card is not None else min(CTX_PLANCHER, ceiling)
     ctx = ceiling
     while ctx >= floor:
-        split = experts_split(modele, ctx, budget_go, ram_libre_go)
+        split = experts_split(model, ctx, budget_go, ram_libre_go)
         if split is not None:
             return ctx, split[0], "partiel"
         ctx //= 2

@@ -356,18 +356,18 @@ def page_excerpt(url):
     return " ".join(" ".join(lines).split())[:EXCERPT_CHARACTERS]
 
 
-def parallel_excerpts(urls, lire=None, delai=None):
+def parallel_excerpts(urls, reader=None, timeout=None):
     """{index: excerpt} for the given addresses, read in parallel; those that do not answer in time are ignored."""
     from concurrent.futures import ThreadPoolExecutor, wait
 
-    delai = TIMEOUT_EXCERPTS if delai is None else delai
-    lire = lire or page_excerpt
+    timeout = TIMEOUT_EXCERPTS if timeout is None else timeout
+    reader = reader or page_excerpt
     if not urls:
         return {}
     pool = ThreadPoolExecutor(max_workers=min(4, len(urls)))
     try:
-        futures = {pool.submit(lire, u): i for i, u in enumerate(urls)}
-        done, _ = wait(list(futures), timeout=delai)
+        futures = {pool.submit(reader, u): i for i, u in enumerate(urls)}
+        done, _ = wait(list(futures), timeout=timeout)
         excerpts = {}
         for future in done:
             try:
@@ -483,7 +483,7 @@ def engines_of_search():
     ]
 
 
-def search_results(requete, nombre, maintenant=time.time, options=None):
+def search_results(requete, nombre, now=time.time, options=None):
     """([results], [failure reasons]): the first engine that answers.
 
     An engine that returned nothing is set aside (BLOCKED_PAUSE_S) and the others are tried; the same search, soon
@@ -501,10 +501,10 @@ def search_results(requete, nombre, maintenant=time.time, options=None):
     )
     with LOCK_SEARCH:
         cached = SEARCH_CACHE.get(cache_key)
-    if cached and maintenant() - cached[0] < SEARCH_CACHE_TTL_S:
+    if cached and now() - cached[0] < SEARCH_CACHE_TTL_S:
         return cached[1], []
     engines = engines_of_search()
-    free = [engine for engine in engines if BLOCKED.get(engine[0], 0) <= maintenant()]
+    free = [engine for engine in engines if BLOCKED.get(engine[0], 0) <= now()]
     ordered = free + sorted((e for e in engines if e not in free), key=lambda e: BLOCKED.get(e[0], 0))
     reasons = []
     for name, function in ordered:
@@ -530,14 +530,14 @@ def search_results(requete, nombre, maintenant=time.time, options=None):
         if found:
             with LOCK_SEARCH:
                 BLOCKED.pop(name, None)
-                SEARCH_CACHE[cache_key] = (maintenant(), found)
+                SEARCH_CACHE[cache_key] = (now(), found)
             return found, reasons
-        BLOCKED[name] = maintenant() + BLOCKED_PAUSE_S
+        BLOCKED[name] = now() + BLOCKED_PAUSE_S
         reasons.append(f"{name} : {reason}")
     return [], reasons
 
 
-def state_engines(maintenant=time.time):
+def state_engines(now=time.time):
     """The search engines in the order they are tried: [{nom, configure, en_pause_s}].
 
     Paused means it has just returned nothing and is left alone for a few minutes.
@@ -549,13 +549,13 @@ def state_engines(maintenant=time.time):
             {
                 "nom": name,
                 "configure": bool(config["searxng"]) if name == "searxng" else bool(config.get(name + "_cle")),
-                "en_pause_s": max(0, int(BLOCKED.get(name, 0) - maintenant())),
+                "en_pause_s": max(0, int(BLOCKED.get(name, 0) - now())),
             }
         )
     return states
 
 
-def check_engines(requete="assistant d'IA local", delai=40):
+def check_engines(requete="assistant d'IA local", timeout=40):
     """Query EACH engine separately (without changing their pause): [{nom, ok, nombre, ms, erreur, exemple}].
 
     Serves the "Test" button of the settings.
@@ -589,7 +589,7 @@ def check_engines(requete="assistant d'IA local", delai=40):
     pool = ThreadPoolExecutor(max_workers=max(1, len(engines)))
     try:
         futures = [pool.submit(attempt, n, f) for n, f in engines]
-        wait(futures, timeout=delai)
+        wait(futures, timeout=timeout)
         return [
             future.result()
             if future.done()
@@ -597,7 +597,7 @@ def check_engines(requete="assistant d'IA local", delai=40):
                 "nom": engines[i][0],
                 "ok": False,
                 "nombre": 0,
-                "ms": delai * 1000,
+                "ms": timeout * 1000,
                 "erreur": _t("pas de réponse à temps"),
                 "exemple": "",
             }
@@ -607,7 +607,7 @@ def check_engines(requete="assistant d'IA local", delai=40):
         pool.shutdown(wait=False, cancel_futures=True)
 
 
-def tool_web_search(requete, nombre, ctx, lire=None, periode=None, site=None, actualites=False):
+def tool_web_search(requete, nombre, ctx, reader=None, periode=None, site=None, actualites=False):
     """The `web_chercher` tool: search the web and return the results as text for the model."""
     if not ctx.get("web", True):
         raise _m.ToolError(_t("L'accès web est désactivé (case « Web » dans les options)."))
@@ -637,7 +637,7 @@ def tool_web_search(requete, nombre, ctx, lire=None, periode=None, site=None, ac
             "réponds avec ce que tu sais en le précisant, ou lis directement une page dont tu connais l'adresse avec web_lire."
         ).format(" ; ".join(reasons) or _t("aucun résultat"))
     try:
-        to_read = AUTO_READ if lire is None else max(0, min(5, int(lire)))
+        to_read = AUTO_READ if reader is None else max(0, min(5, int(reader)))
     except (TypeError, ValueError):
         to_read = AUTO_READ
     excerpts = parallel_excerpts(urls[:to_read])
@@ -706,7 +706,7 @@ def read_pdf(url):
     return final, "application/pdf", text
 
 
-def cached_page(url, maintenant=time.time):
+def cached_page(url, now=time.time):
     """(final address, type, content) of the page, kept ten minutes. A PDF gives its text; an HTML page its code."""
     try:
         # Offline mode always wins, cache or not.
@@ -715,7 +715,7 @@ def cached_page(url, maintenant=time.time):
         raise _m.ToolError(str(error)) from None
     with PAGES_LOCK:
         entry = CACHE_PAGES.get(url)
-    if entry and maintenant() - entry[0] < PAGE_CACHE_TTL_S:
+    if entry and now() - entry[0] < PAGE_CACHE_TTL_S:
         return entry[1]
     if urllib.parse.urlsplit(url).path.lower().endswith(".pdf"):
         result = read_pdf(url)
@@ -733,7 +733,7 @@ def cached_page(url, maintenant=time.time):
                 or sum(len(v[1][2]) for v in CACHE_PAGES.values()) + weight > CACHE_PAGES_BYTES
             ):
                 CACHE_PAGES.pop(min(CACHE_PAGES, key=lambda k: CACHE_PAGES[k][0]))
-            CACHE_PAGES[url] = (maintenant(), result)
+            CACHE_PAGES[url] = (now(), result)
     return result
 
 

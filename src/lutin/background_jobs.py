@@ -115,7 +115,7 @@ def allowed_folder(path):
 
 
 # --- Managing the works
-def create(nom, chemin, motifs, consigne, regulier=False, intervalle_h=24, essai=False):
+def create(nom, path, motifs, consigne, regulier=False, intervalle_h=24, trial=False):
     """Creates a work and returns it.
 
     `essai` (trial): the work stops after the first documents and waits for you to validate their results before it
@@ -126,7 +126,7 @@ def create(nom, chemin, motifs, consigne, regulier=False, intervalle_h=24, essai
         raise ValueError(_t("Donne un nom et une consigne."))
     if len(consigne) > 4000:
         raise ValueError(_t("Consigne trop longue (4 000 caractères au plus)."))
-    p = allowed_folder(chemin)
+    p = allowed_folder(path)
     pattern_list = [m.strip() for m in re.split(r"[,;\s]+", str(motifs or "")) if m.strip()] or ["*.pdf"]
     if len(pattern_list) > 12 or any(not re.match(r"^[\w*?.\-\[\]]{1,40}$", m) for m in pattern_list):
         raise ValueError(_t("Types de fichiers invalides (exemple : *.pdf, *.docx)."))
@@ -148,8 +148,8 @@ def create(nom, chemin, motifs, consigne, regulier=False, intervalle_h=24, essai
             "intervalle_h": intervalle_h,
             "cree": int(time.time()),
             "pause": False,
-            "essai": bool(essai),
-            "valide": not essai,
+            "essai": bool(trial),
+            "valide": not trial,
         }
         works.append(t)
         _write_works(works)
@@ -493,13 +493,13 @@ def _pause(ident):
         _write_works(works)
 
 
-def interrupt_for_user(attente=8):
+def interrupt_for_user(wait=8):
     """A conversation wants to start: the document in progress is interrupted, and we wait for it to stop.
 
     It will be done again. Returns True if the seat is free.
     """
     ALIVE["interrompre"].set()
-    end = time.time() + attente
+    end = time.time() + wait
     while ALIVE["document"] is not None and time.time() < end:
         time.sleep(0.1)
     return ALIVE["document"] is None

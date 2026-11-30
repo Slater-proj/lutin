@@ -359,7 +359,7 @@ def _add(conv, name, args, result):
     conv["messages"].append({"role": "tool", "tool_name": name, "content": str(result)})
 
 
-def prepare(conv, texte, ctx, emit, chercher=None, reformuler=None, mode="actualites", lire=None):
+def prepare(conv, texte, ctx, emit, chercher=None, reformuler=None, mode="actualites", reader=None):
     """Do the search (or read the pasted page) in place of the model, and return the instruction for the answer.
 
     The call and its result are added to the conversation, as if the model had asked for them. Return None when nothing
@@ -368,12 +368,12 @@ def prepare(conv, texte, ctx, emit, chercher=None, reformuler=None, mode="actual
     from . import web
 
     if mode == "lecture":
-        lire = lire or web.tool_web_read
+        reader = reader or web.tool_web_read
         address = URL.search(texte).group(0).rstrip(".,;:!?")
         args = {"url": address}
         emit({"type": "info", "texte": _t("📄 Je lis la page, puis je réponds.")})
         emit({"type": "outil", "nom": "web_lire", "args": args})
-        page = lire(address, 0, ctx)
+        page = reader(address, 0, ctx)
         emit({"type": "resultat", "nom": "web_lire", "texte": _t("(résultat transmis à l'assistant, non affiché)")})
         _add(conv, "web_lire", args, page)
         return reading_instruction()

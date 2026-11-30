@@ -124,8 +124,8 @@ class Shutdown(unittest.TestCase):
         calls, journal = [], []
         power.schedule_shutdown(
             "Petit PC",
-            lanceur=lambda cmd, **k: calls.append(cmd),
-            delai=0.05,
+            launcher=lambda cmd, **k: calls.append(cmd),
+            timeout=0.05,
             systeme_actuel="linux",
             journaliser=journal.append,
         )
@@ -138,8 +138,8 @@ class Shutdown(unittest.TestCase):
         calls, journal = [], []
         power.schedule_shutdown(
             "Petit PC",
-            lanceur=lambda cmd, **k: calls.append(cmd),
-            delai=0.5,
+            launcher=lambda cmd, **k: calls.append(cmd),
+            timeout=0.5,
             systeme_actuel="windows",
             journaliser=journal.append,
         )
@@ -153,7 +153,9 @@ class Shutdown(unittest.TestCase):
     def test_a_new_request_replaces_the_previous_one(self):
         calls = []
         for _ in range(2):
-            power.schedule_shutdown("X", lanceur=lambda cmd, **k: calls.append(cmd), delai=0.1, systeme_actuel="linux")
+            power.schedule_shutdown(
+                "X", launcher=lambda cmd, **k: calls.append(cmd), timeout=0.1, systeme_actuel="linux"
+            )
         time.sleep(0.5)
         self.assertEqual(len(calls), 1)
 

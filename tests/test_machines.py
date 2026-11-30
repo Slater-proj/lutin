@@ -277,7 +277,7 @@ class States(Base):
             "",
         )  # last answer too old
         # nobody to probe it: no probe starts in the background during the check
-        with mock.patch.object(machines.probing, "watch", lambda attente=False: None):
+        with mock.patch.object(machines.probing, "watch", lambda wait=False: None):
             self.assertEqual(machines.remote_models(), [])
             self.assertEqual(machines.remote_conversations(), [])
         machines.PROBES[m["id"]] = (machines.time.monotonic(), {}, "")  # it answers again
@@ -286,12 +286,12 @@ class States(Base):
     def test_the_watch_probes_the_machines_without_the_machines_page(self):
         m = self.pair()
         machines.PROBES.clear()
-        machines.watch(attente=True)
+        machines.watch(wait=True)
         self.assertIn(m["id"], machines.PROBES)
         self.assertEqual(machines.LAST_STATE[m["id"]], "operationnel")
         self.node_engine.is_active = False
         machines.PROBES[m["id"]] = (machines.time.monotonic() - machines.FRESHNESS_S, {}, "")
-        machines.watch(attente=True)
+        machines.watch(wait=True)
         self.assertEqual(machines.LAST_STATE[m["id"]], "joignable")
 
     def test_disabling_the_mode_empties_the_remote_lists(self):

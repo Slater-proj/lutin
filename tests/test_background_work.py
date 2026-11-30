@@ -141,7 +141,7 @@ class Background(unittest.TestCase):
         for i in range(8):
             (self.docs / ("d%d.txt" % i)).write_text("Document numéro %d." % i, encoding="utf-8")
         t = self.work()
-        background_jobs.create("Essai à valider", str(self.docs), "*.txt", "Résume.", False, 24, essai=True)
+        background_jobs.create("Essai à valider", str(self.docs), "*.txt", "Résume.", False, 24, trial=True)
         with_trial = next(x for x in background_jobs.read_works() if x.get("essai"))
         background_jobs.action(t["id"], "supprimer")
         RECEIVED.clear()
@@ -163,7 +163,7 @@ class Background(unittest.TestCase):
     def test_short_work_or_without_trial_asks_nothing(self):
         for i in range(2):
             (self.docs / ("c%d.txt" % i)).write_text("Court %d." % i, encoding="utf-8")
-        background_jobs.create("Court", str(self.docs), "*.txt", "Résume.", False, 24, essai=True)
+        background_jobs.create("Court", str(self.docs), "*.txt", "Résume.", False, 24, trial=True)
         self.process_all()
         self.assertEqual(
             background_jobs.list_works()[0]["etat"], "termine", "moins de documents que l'essai : rien à valider"

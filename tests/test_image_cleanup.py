@@ -43,10 +43,10 @@ class Selection(unittest.TestCase):
             version(5, ["rc-e"], 3),
             version(6, ["rc-f"], 1),
         ]
-        assert_ids = sorted(v["id"] for v in N.selectionner(versions, garder=3, jours=14, maintenant=MAINTENANT))
+        assert_ids = sorted(v["id"] for v in N.selectionner(versions, garder=3, jours=14, now=MAINTENANT))
         self.assertEqual(assert_ids, [1, 2, 3], "les 3 plus récentes (4, 5, 6) restent")
         self.assertEqual(
-            sorted(v["id"] for v in N.selectionner(versions, garder=1, jours=14, maintenant=MAINTENANT)),
+            sorted(v["id"] for v in N.selectionner(versions, garder=1, jours=14, now=MAINTENANT)),
             [1, 2, 3, 4],
             "5 a moins de 14 jours : gardée",
         )
@@ -61,7 +61,7 @@ class Selection(unittest.TestCase):
             "the form tools/next_version.py gives a branch during a pre-release channel",
         )
         versions = [version(1, ["1.0.0rc1", "1.0.0rc1-slim"], 400), version(2, ["0.9.0rc3-feature"], 400)]
-        self.assertEqual([v["id"] for v in N.selectionner(versions, garder=0, jours=1, maintenant=MAINTENANT)], [2])
+        self.assertEqual([v["id"] for v in N.selectionner(versions, garder=0, jours=1, now=MAINTENANT)], [2])
 
     def test_jamais_une_image_publiee_ni_une_version_sans_etiquette(self):
         versions = [
@@ -71,7 +71,7 @@ class Selection(unittest.TestCase):
             version(4, [], 400),
             version(5, ["rc-vieille"], 400),
         ]
-        self.assertEqual([v["id"] for v in N.selectionner(versions, garder=0, jours=1, maintenant=MAINTENANT)], [5])
+        self.assertEqual([v["id"] for v in N.selectionner(versions, garder=0, jours=1, now=MAINTENANT)], [5])
 
 
 if __name__ == "__main__":

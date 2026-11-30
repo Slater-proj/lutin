@@ -70,7 +70,7 @@ def read_stream(flux, tampon):
         pass
 
 
-def start_process(cmd, shell, cwd, stop=None, delai=240, limite_ram=0):
+def start_process(cmd, shell, cwd, stop=None, timeout=240, limite_ram=0):
     """Start a command; return (code, output, reason), with reason None, "delai" or "stop" (stop asked by the user).
 
     The output is bounded (start + end) and the command's memory can be limited (limite_ram, in bytes, Windows).
@@ -91,7 +91,7 @@ def start_process(cmd, shell, cwd, stop=None, delai=240, limite_ram=0):
     ]
     for reader in readers:
         reader.start()
-    deadline, reason = time.time() + delai, None
+    deadline, reason = time.time() + timeout, None
     try:
         while p.poll() is None:
             if stop is not None and stop.is_set():

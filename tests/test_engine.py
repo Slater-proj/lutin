@@ -360,23 +360,23 @@ S_ASSISTANT = lancer(A.Handler)
 BASE = "http://127.0.0.1:%d" % S_ASSISTANT.server_address[1]
 
 
-def appel(methode, chemin, corps=None, jeton=True, attendu=200):
+def appel(methode, path, corps=None, jeton=True, attendu=200):
     """One call to /api/v1 (`chemin` without the prefix). The JSON answer; for an expected error status, the v1 error itself ({code, message})."""
     donnees = None if corps is None else json.dumps(corps).encode("utf-8")
     req = urllib.request.Request(
-        BASE + "/api/v1" + chemin,
+        BASE + "/api/v1" + path,
         data=donnees,
         method=methode,
         headers={"Content-Type": "application/json", "X-Token": A.TOKEN if jeton else "mauvais"},
     )
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
-            assert r.status == attendu, (chemin, r.status)
+            assert r.status == attendu, (path, r.status)
             return json.loads(r.read().decode("utf-8") or "{}")
     except urllib.error.HTTPError as e:
         with e:  # closes the response: an unread-then-dropped HTTPError leaves its socket to the garbage collector
             brut = e.read()
-        assert e.code == attendu, (chemin, e.code, brut[:300])
+        assert e.code == attendu, (path, e.code, brut[:300])
         return json.loads(brut.decode("utf-8") or "{}").get("error") or {}
 
 
@@ -1664,7 +1664,7 @@ class Assistant(unittest.TestCase):
 
         mesures = []
 
-        def fake(ollama, modele, fils, num_ctx, repetitions=2):
+        def fake(ollama, model, fils, num_ctx, repetitions=2):
             mesures.append(fils)
             return {2: 8.0, 3: 10.0, 4: 10.2, 6: 10.3, 7: 10.3, 8: 10.1, 12: 10.0, 18: 9.0}.get(fils, 5.0)
 
@@ -1756,7 +1756,7 @@ class Assistant(unittest.TestCase):
         vues = []
         real_espace, real_reel = health.disk_space, E.folder_reported_by_ollama
         real_moteur = A.disk_space
-        health.disk_space = A.disk_space = lambda chemin: (vues.append(str(chemin)), None)[1]
+        health.disk_space = A.disk_space = lambda path: (vues.append(str(path)), None)[1]
         try:
             E.folder_reported_by_ollama = lambda *a, **k: "Z:/NouveauxModeles"
             health.forget_measures("disques", "jauge")
@@ -2126,9 +2126,9 @@ class Assistant(unittest.TestCase):
     def test_lib_does_not_leave_its_folder(self):
         """Regression: "/lib/C:/..." (absolute Windows path) went out of the lib/ folder."""
 
-        def statut(chemin):
+        def statut(path):
             try:
-                with urllib.request.urlopen(BASE + chemin, timeout=10) as r:
+                with urllib.request.urlopen(BASE + path, timeout=10) as r:
                     return r.status
             except urllib.error.HTTPError as e:
                 return e.code
@@ -3407,7 +3407,7 @@ class Assistant(unittest.TestCase):
         self.assertNotIn("--global", appels[0], "aucune écriture dans la configuration git de l'utilisateur")
         # help message if an old git refuses anyway
         old_git = A.git
-        A.git = lambda args, delai=60: (128, "", "fatal: detected dubious ownership in repository at '//nas/x'")
+        A.git = lambda args, timeout=60: (128, "", "fatal: detected dubious ownership in repository at '//nas/x'")
         try:
             etat = A.git_state()
         finally:
@@ -3841,7 +3841,7 @@ class Assistant(unittest.TestCase):
         self.assertIn(b"bonjour-borne", sortie)
         self.assertNotIn(b"omis", sortie)
         code, sortie, raison = A.start_process(
-            f'"{sys.executable}" -c "import time; time.sleep(30)"', True, None, delai=1
+            f'"{sys.executable}" -c "import time; time.sleep(30)"', True, None, timeout=1
         )
         self.assertEqual(raison, "delai")
         stop = threading.Event()
@@ -4442,7 +4442,7 @@ class Assistant(unittest.TestCase):
         vrai = background_jobs.allowed_folder
         dossier = TEMP / "fond-vide"
         dossier.mkdir(exist_ok=True)
-        background_jobs.allowed_folder = lambda chemin: Path(chemin)
+        background_jobs.allowed_folder = lambda path: Path(path)
         try:
             appel("POST", "/background-jobs", {"name": "", "folder": str(dossier), "instruction": "x"}, attendu=400)
             t = appel(

@@ -45,9 +45,9 @@ TOOLS = {
 RE_CHECKSUM = re.compile(r"^[0-9a-f]{64}$")
 
 
-def folder(nom=None, dossiers=None):
+def folder(nom=None, folders=None):
     """The tools folder (`tools` in the data folder), or the folder of one program inside it when `nom` is given."""
-    base = Path((dossiers or config.folders())["donnees"]) / "outils"
+    base = Path((folders or config.folders())["donnees"]) / "outils"
     return base / nom if nom else base
 
 
@@ -103,59 +103,59 @@ def _find(root, names):
     return ""
 
 
-def path_of(nom, dossiers=None, chercher=shutil.which):
+def path_of(nom, folders=None, chercher=shutil.which):
     """The program to run: the one Lutin installed first, else the one on the machine; '' if there is none.
 
     `nom` is uv, node or npx.
     """
     own = {"uv": ("uv.exe", "uv"), "node": ("node.exe", "node"), "npx": ("npx.cmd", "npx")}.get(nom, ())
-    base = folder("uv" if nom == "uv" else "node", dossiers)
+    base = folder("uv" if nom == "uv" else "node", folders)
     found = _find(base / "bin", own) or _find(base, own) if own else ""
     return found or chercher(nom) or ""
 
 
-def folders_for_path(nom, dossiers=None):
+def folders_for_path(nom, folders=None):
     """The folders to put first on the PATH of a program Lutin runs: the Node.js installed by Lutin.
 
     npx looks for `node` on its PATH under Linux.
     """
     if nom != "node":
         return []
-    exe = _find(folder("node", dossiers), ("node.exe", "node"))
+    exe = _find(folder("node", folders), ("node.exe", "node"))
     return [str(Path(exe).parent)] if exe else []
 
 
-def by_lutin(nom, dossiers=None):
+def by_lutin(nom, folders=None):
     """True if Lutin installed this program itself."""
-    return bool(_find(folder(nom, dossiers), ("uv.exe", "uv") if nom == "uv" else ("node.exe", "node")))
+    return bool(_find(folder(nom, folders), ("uv.exe", "uv") if nom == "uv" else ("node.exe", "node")))
 
 
-def version(nom, dossiers=None, lancer=subprocess.run, chercher=shutil.which):
+def version(nom, folders=None, spawn=subprocess.run, chercher=shutil.which):
     """The version of the program (`x.y.z`), or '' if it cannot be run."""
-    exe = path_of(nom, dossiers, chercher)
+    exe = path_of(nom, folders, chercher)
     if not exe:
         return ""
     try:
-        output = (lancer([exe, "--version"], capture_output=True, text=True, timeout=15).stdout or "").strip()
+        output = (spawn([exe, "--version"], capture_output=True, text=True, timeout=15).stdout or "").strip()
     except (OSError, subprocess.SubprocessError):
         return ""
     m = re.search(r"(\d+\.\d+\.\d+)", output)
     return m.group(1) if m else ""
 
 
-def state(dossiers=None, lancer=subprocess.run, chercher=shutil.which):
+def state(folders=None, spawn=subprocess.run, chercher=shutil.which):
     """For each program: {nom, libelle, aide, installe, par_lutin, version}."""
     output = []
     for nom, tool in TOOLS.items():
-        exe = path_of(nom, dossiers, chercher)
+        exe = path_of(nom, folders, chercher)
         output.append(
             {
                 "nom": nom,
                 "libelle": tool["libelle"],
                 "aide": _t(tool["aide"]),
                 "installe": bool(exe),
-                "par_lutin": by_lutin(nom, dossiers),
-                "version": version(nom, dossiers, lancer, chercher) if exe else "",
+                "par_lutin": by_lutin(nom, folders),
+                "version": version(nom, folders, spawn, chercher) if exe else "",
             }
         )
     return output
@@ -235,7 +235,7 @@ def _published_checksum(name, archive, http):
     return m.group(1)
 
 
-def install(nom, dossiers=None, dire=print, http=updates.http_get, telecharger=None, systeme=None, architecture=None):
+def install(nom, folders=None, dire=print, http=updates.http_get, downloader=None, systeme=None, architecture=None):
     """Downloads, checks and installs uv or Node.js in Lutin's folder. Returns the path of the program.
 
     Raises ValueError with a clear reason at each step that fails.
@@ -246,7 +246,7 @@ def install(nom, dossiers=None, dire=print, http=updates.http_get, telecharger=N
 
     if offline.is_active():
         raise ValueError(_t("Mode hors ligne : aucun téléchargement."))
-    telecharger = telecharger or ollama_client.download_file
+    downloader = downloader or ollama_client.download_file
     archive = uv_archive(systeme, architecture) if nom == "uv" else node_archive(systeme, architecture)
     url = (
         f"https://github.com/{UV_REPO}/releases/download/{UV_VERSION}/{archive}"
@@ -255,13 +255,13 @@ def install(nom, dossiers=None, dire=print, http=updates.http_get, telecharger=N
     )
     dire(_t("Recherche de la somme de contrôle de {}…").format(TOOLS[nom]["libelle"]))
     expected = _published_checksum(nom, archive, http)
-    base = folder(dossiers=dossiers)
+    base = folder(folders=folders)
     base.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix="lutin-outil-") as tmp:
         downloaded = Path(tmp) / archive
         dire(_t("Téléchargement de {}…").format(archive))
         try:
-            telecharger(url, downloaded, lambda t, fait, total: None, taille_min=1_000_000)
+            downloader(url, downloaded, lambda t, fait, total: None, taille_min=1_000_000)
         except (OSError, RuntimeError) as e:
             raise ValueError(_t("Téléchargement impossible : {}").format(e)) from e
         if checksum_of(downloaded) != expected:
@@ -284,7 +284,7 @@ def install(nom, dossiers=None, dire=print, http=updates.http_get, telecharger=N
             raise ValueError(_t("Le programme est introuvable dans l'archive téléchargée."))
         replace_folder(partiel, base / nom)
     shutil.rmtree(base / (nom + ".partiel"), ignore_errors=True)
-    exe = path_of("uv" if nom == "uv" else "node", dossiers)
+    exe = path_of("uv" if nom == "uv" else "node", folders)
     if not exe:
         raise ValueError(_t("Le programme est introuvable dans l'archive téléchargée."))
     if sys.platform != "win32":
@@ -295,16 +295,16 @@ def install(nom, dossiers=None, dire=print, http=updates.http_get, telecharger=N
     return exe
 
 
-def uninstall(nom, dossiers=None):
+def uninstall(nom, folders=None):
     """Removes what Lutin installed (never a program of the machine)."""
     if nom not in TOOLS:
         raise ValueError(_t("Programme inconnu."))
-    if not by_lutin(nom, dossiers):
+    if not by_lutin(nom, folders):
         raise ValueError(_t("Lutin ne l'a pas installé : il n'y a rien à retirer ici."))
-    shutil.rmtree(folder(nom, dossiers), ignore_errors=True)
+    shutil.rmtree(folder(nom, folders), ignore_errors=True)
 
 
-def create_venv(venv, dossiers=None, dire=print, executer=subprocess.run, installer_uv=None):
+def create_venv(venv, folders=None, dire=print, executor=subprocess.run, installer_uv=None):
     """Creates an isolated Python environment (with pip) in `venv`.
 
     The "venv" module of Lutin's Python is tried first. If it is missing (the Python bundled with the Windows installer
@@ -312,7 +312,7 @@ def create_venv(venv, dossiers=None, dire=print, executer=subprocess.run, instal
     Raises ValueError with the reason if nothing works.
     """
     venv = Path(venv)
-    r = executer(
+    r = executor(
         [sys.executable, "-m", "venv", str(venv)],
         capture_output=True,
         text=True,
@@ -324,11 +324,11 @@ def create_venv(venv, dossiers=None, dire=print, executer=subprocess.run, instal
         return
     shutil.rmtree(venv, ignore_errors=True)
     dire(_t("Le module venv manque à ce Python : uv crée l'environnement à sa place…"))
-    uv = path_of("uv", dossiers)
+    uv = path_of("uv", folders)
     if not uv:
         dire(_t("Installation de uv…"))
-        uv = (installer_uv or install)("uv", dossiers, dire)
-    r = executer(
+        uv = (installer_uv or install)("uv", folders, dire)
+    r = executor(
         [uv, "venv", "--seed", "--python", "3.12", str(venv)],
         capture_output=True,
         text=True,

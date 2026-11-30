@@ -321,10 +321,10 @@ def entries():
 
 
 # --------------------------------------------------------------------------- les appels
-def _path(donnees, chemin):
+def _path(donnees, path):
     """Valeur à un chemin comme « result.0.username » dans un JSON."""
     cur = donnees
-    for morceau in str(chemin).split("."):
+    for morceau in str(path).split("."):
         if isinstance(cur, list):
             try:
                 cur = cur[int(morceau)]
@@ -380,7 +380,7 @@ def _port_open(hote, port):
         return False
 
 
-def call(ident, nom, variables=None, delai=TIMEOUT_CALL):
+def call(ident, nom, variables=None, timeout=TIMEOUT_CALL):
     """Fait un appel du flux. Renvoie {ok, donnees, extrait, erreur}. Ne lève pas pour une panne du service (ok=False + erreur lisible) ; lève ErreurAddon pour un appel inconnu ou une variable manquante."""
     m = manifest(ident)
     f = stream(ident)
@@ -431,7 +431,7 @@ def call(ident, nom, variables=None, delai=TIMEOUT_CALL):
         }
     req = urllib.request.Request(url, data=donnees_envoi, headers=en_tetes, method=methode)
     try:
-        with OPENER.open(req, timeout=delai) as r:
+        with OPENER.open(req, timeout=timeout) as r:
             brut = r.read(MAX_REPLY + 1)
     except urllib.error.HTTPError as e:
         corps_err = e.read(4000).decode("utf-8", "replace")
@@ -580,15 +580,15 @@ def start_active():
                     _m.log_event(f"Addon {ident} : démarrage impossible ({erreur!r}).")
 
 
-def check_if_due(maintenant=None):
+def check_if_due(now=None):
     """Appelé régulièrement : vérifie les addons actifs dont la dernière vérification date de plus d'un jour. Renvoie les identifiants vérifiés."""
-    maintenant = maintenant or time.time()
+    now = now or time.time()
     faits = []
     for ident, e in read_state().items():
         if not e.get("actif") or ident not in ids():
             continue
         derniere = (e.get("verification") or {}).get("date", 0)
-        if maintenant - derniere >= CHECK_EVERY:
+        if now - derniere >= CHECK_EVERY:
             try:
                 check(ident)
                 faits.append(ident)

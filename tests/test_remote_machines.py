@@ -112,7 +112,7 @@ class MacAddress(unittest.TestCase):
             stdout = b"Settings for enp3s0:\n\tWake-on: g\n"
 
         cartes = power.network_adapters(
-            lanceur=lambda cmd, **kw: Output(),
+            launcher=lambda cmd, **kw: Output(),
             systeme_actuel="linux",
             racine_sys=str(racine),
             sortie_ip="2: enp3s0    inet 192.168.1.20/24 brd 192.168.1.255 scope global enp3s0\n",
@@ -174,7 +174,7 @@ class AutoStart(unittest.TestCase):
         old = power.subprocess.list2cmdline
         self.assertEqual(old(["python", "-m", "lutin"]), "python -m lutin")
         e = power.install_startup(
-            lanceur=lambda cmd, **kw: type("R", (), {"returncode": 1})(),
+            launcher=lambda cmd, **kw: type("R", (), {"returncode": 1})(),
             systeme_actuel="windows",
             commande=["C:/Python/python.exe", "-m", "lutin", "serve", "--sans-navigateur"],
             registre=reg,
@@ -188,7 +188,7 @@ class AutoStart(unittest.TestCase):
         reg.valeurs["Lutin"] = "x"
         calls = []
         e = power.remove_startup(
-            lanceur=lambda cmd, **kw: calls.append(cmd) or type("R", (), {"returncode": 1})(),
+            launcher=lambda cmd, **kw: calls.append(cmd) or type("R", (), {"returncode": 1})(),
             systeme_actuel="windows",
             registre=reg,
         )
@@ -201,7 +201,7 @@ class AutoStart(unittest.TestCase):
     def test_an_old_scheduled_task_counts_as_installed(self):
         reg = FakeRegistry()
         e = power.startup_state(
-            lanceur=lambda cmd, **kw: type("R", (), {"returncode": 0})(), systeme_actuel="windows", registre=reg
+            launcher=lambda cmd, **kw: type("R", (), {"returncode": 0})(), systeme_actuel="windows", registre=reg
         )
         self.assertTrue(e["installe"])
 
@@ -307,8 +307,8 @@ class MachinesInfo(unittest.TestCase):
         machines.LAST_STATE[self.m["id"]] = "operationnel"  # the machine answers: its lists are offered
         machines.PROBES[self.m["id"]] = (machines.time.monotonic(), {}, "")  # ... and has just answered
         replies = {"etat": "operationnel", "detail": "", "modeles": ["gros:70b", "autre:32b"]}
-        with mock.patch.object(machines.probing, "probe", lambda m, modele="", *a, **kw: replies):
-            listing = machines.remote_models(attente=True)
+        with mock.patch.object(machines.probing, "probe", lambda m, model="", *a, **kw: replies):
+            listing = machines.remote_models(wait=True)
         self.assertEqual([(d["nom"], d["modeles"]) for d in listing], [("Gros PC", ["gros:70b", "autre:32b"])])
         reg = {"machine": self.m["id"], "modele": "gros:70b"}
         self.assertIsNotNone(machines.remote_model(reg, ["petit:8b"]))
@@ -318,10 +318,10 @@ class MachinesInfo(unittest.TestCase):
         with mock.patch.object(
             machines.probing,
             "probe",
-            lambda m, modele="", *a, **kw: {"etat": "injoignable", "detail": "", "modeles": []},
+            lambda m, model="", *a, **kw: {"etat": "injoignable", "detail": "", "modeles": []},
         ):
             machines.REMOTES["t"] = 0.0
-            hors = machines.remote_models(attente=True)
+            hors = machines.remote_models(wait=True)
         self.assertEqual((hors[0]["etat"], hors[0]["modeles"]), ("injoignable", ["gros:70b", "autre:32b"]))
 
     def test_model_of_the_other_machine_unreachable_clear_error_instead_of_model_not_found(self):
@@ -344,7 +344,7 @@ class MachinesInfo(unittest.TestCase):
             mock.patch.object(
                 machines.probing,
                 "probe",
-                lambda m, modele="", *a, **kw: {"etat": "injoignable", "detail": "", "modeles": []},
+                lambda m, model="", *a, **kw: {"etat": "injoignable", "detail": "", "modeles": []},
             ),
             self.assertRaises(ValueError) as e,
         ):
@@ -392,7 +392,7 @@ class InfosEnArrierePlan(unittest.TestCase):
         ):
             machines.CARDS.update(t=-999.0, v=None)
             start = time.monotonic()
-            infos = machines.node_info("10.0.0.1", attente=0.2)
+            infos = machines.node_info("10.0.0.1", wait=0.2)
             self.assertLess(time.monotonic() - start, 1.5)
             self.assertEqual(infos["mac"], "", "pas encore prêt : informations vides, pas d'erreur")
             libere.set()
@@ -400,7 +400,7 @@ class InfosEnArrierePlan(unittest.TestCase):
                 if "10.0.0.1" in machines.NODE_INFO:
                     break
                 time.sleep(0.05)
-            self.assertEqual(machines.node_info("10.0.0.1", attente=0.2)["mac"], "00:1A:2B:3C:4D:5E")
+            self.assertEqual(machines.node_info("10.0.0.1", wait=0.2)["mac"], "00:1A:2B:3C:4D:5E")
 
     def test_a_probe_gets_its_answer_before_giving_up(self):
         """The probing machine gives up after DELAI_SONDE_S: the node must answer before, even when PowerShell is slow (otherwise the

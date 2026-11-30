@@ -146,7 +146,7 @@ def _latest_ollama(http_json):
     return (current, newest) if current and newest else None
 
 
-def check(force=False, http_json=None, maintenant=time.time):
+def check(force=False, http_json=None, now=time.time):
     """Check each engine managed by Lutin (at most once per 24 h, unless `force`) and keep the result.
 
     Returns the whole state. Network failures are silent: the old result stays.
@@ -157,7 +157,7 @@ def check(force=False, http_json=None, maintenant=time.time):
         data = load()
         for engine in engines.entries():
             previous = data.get(engine.id) or {}
-            if not force and maintenant() - float(previous.get("verifie") or 0) < INTERVAL_S:
+            if not force and now() - float(previous.get("verifie") or 0) < INTERVAL_S:
                 continue
             try:
                 if engine.id == "llamacpp":
@@ -174,7 +174,7 @@ def check(force=False, http_json=None, maintenant=time.time):
             data[engine.id] = {
                 "actuelle": found[0] if found else "",
                 "derniere": found[1] if found else "",
-                "verifie": maintenant(),
+                "verifie": now(),
             }
         _write(data)
     return state()

@@ -153,21 +153,21 @@ def configure(moteur, adresse=None, cle=None, **autres):
     write_config(config)
 
 
-def validate_folder(chemin, installe, nom="llama.cpp"):
+def validate_folder(path, installe, nom="llama.cpp"):
     """Check the folder chosen for an engine: absolute and writable. An empty string means the default folder.
 
     Refused while the engine is installed elsewhere (nothing is moved behind the person's back).
     """
-    chemin = str(chemin or "").strip()
+    path = str(path or "").strip()
     if installe:
         raise EngineError(
             _t(
                 "{} est déjà installé : désinstalle-le d'abord (tes modèles restent où ils sont), puis change de dossier."
             ).format(nom)
         )
-    if not chemin:
+    if not path:
         return ""
-    folder = Path(chemin).expanduser()
+    folder = Path(path).expanduser()
     if not folder.is_absolute():
         raise EngineError(_t("Donne un chemin complet (par exemple D:/IA/llama.cpp)."))
     try:

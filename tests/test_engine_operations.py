@@ -32,11 +32,11 @@ class Ends(unittest.TestCase):
             progress("Recherche de la dernière version…", 0, 0)
             progress("Installé : Colibri 2.1.0.", 1, 1)
 
-        engines.launch_task(self.engine, "installer", executer=do, synchrone=True)
+        engines.launch_task(self.engine, "installer", executor=do, synchrone=True)
         ends = engines.recent_ends()
         self.assertEqual([(f["statut"], f["texte"]) for f in ends], [("termine", "Installé : Colibri 2.1.0.")])
         self.assertEqual(
-            engines.recent_ends(maintenant=ends[0]["fin"] + engines.END_RESULT_S + 1),
+            engines.recent_ends(now=ends[0]["fin"] + engines.END_RESULT_S + 1),
             [],
             "un résultat réussi s'efface après quelques secondes",
         )
@@ -45,14 +45,14 @@ class Ends(unittest.TestCase):
         def do(action, progress):
             raise ValueError("GitHub ne répond pas")
 
-        engines.launch_task(self.engine, "installer", executer=do, synchrone=True)
+        engines.launch_task(self.engine, "installer", executor=do, synchrone=True)
         ends = engines.recent_ends()
         self.assertEqual([(f["statut"], f["texte"]) for f in ends], [("erreur", "GitHub ne répond pas")])
-        self.assertEqual(len(engines.recent_ends(maintenant=ends[0]["fin"] + engines.END_RESULT_S + 1)), 1)
-        self.assertEqual(engines.recent_ends(maintenant=ends[0]["fin"] + engines.END_ERROR_S + 1), [])
+        self.assertEqual(len(engines.recent_ends(now=ends[0]["fin"] + engines.END_RESULT_S + 1)), 1)
+        self.assertEqual(engines.recent_ends(now=ends[0]["fin"] + engines.END_ERROR_S + 1), [])
 
     def test_operation_without_message_shows_nothing(self):
-        engines.launch_task(self.engine, "demarrer", executer=lambda a, p: None, synchrone=True)
+        engines.launch_task(self.engine, "demarrer", executor=lambda a, p: None, synchrone=True)
         self.assertEqual(engines.recent_ends(), [])
 
 

@@ -61,19 +61,19 @@ def remove_tree(dossier):
     shutil.rmtree(dossier, onerror=_force)
 
 
-def replace_folder(neuf, cible, dormir=None, liberer=None, pauses=(0, 1, 2, 4, 8)):
+def replace_folder(neuf, cible, sleeper=None, liberer=None, pauses=(0, 1, 2, 4, 8)):
     """Put `neuf` in the place of `cible`.
 
     On Windows, an antivirus scanning freshly written files, or a program still open, makes the rename fail ("Access
     denied") for a few seconds: we retry with pauses, stop the processes left in the folder, and as a last resort copy
     instead of renaming. Raises ReplacementError with the cause if nothing works.
     """
-    dormir = dormir or time.sleep
+    sleeper = sleeper or time.sleep
     neuf, cible = Path(neuf), Path(cible)
     last_error = None
     for attempt, pause in enumerate(pauses):
         if pause:
-            dormir(pause)
+            sleeper(pause)
         try:
             if cible.exists():
                 remove_tree(cible)

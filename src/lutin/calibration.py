@@ -66,9 +66,9 @@ def state():
     return {k: CALIBRATION[k] for k in ("en_cours", "etape", "erreur", "resultats", "recommande", "modele", "date")}
 
 
-def measure_threads(ollama, modele, fils, num_ctx, repetitions=REPEATS):
+def measure_threads(ollama, model, fils, num_ctx, repetitions=REPEATS):
     """Average writing throughput (tokens/s) of the model with `fils` cores, or None if Ollama could measure nothing."""
-    bench_run = bench.Bench(ollama, modele, num_ctx, 300, options={"num_thread": fils})
+    bench_run = bench.Bench(ollama, model, num_ctx, 300, options={"num_thread": fils})
     values = []
     for _ in range(repetitions):
         speed = bench_run.vitesse().get("tok_s")

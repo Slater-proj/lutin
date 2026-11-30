@@ -81,7 +81,7 @@ class Activity(unittest.TestCase):
 
         gate = threading.Event()
 
-        def download(depot, revision, dossiers, dire, annule=None, progres=None, **kwargs):
+        def download(depot, revision, folders, dire, annule=None, progres=None, **kwargs):
             progres(4_000_000_000, 16_000_000_000)
             dire("Téléchargement : 4,0 / 16,0 Go (25 %)")
             gate.wait(10)

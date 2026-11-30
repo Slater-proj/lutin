@@ -37,10 +37,10 @@ class Container(unittest.TestCase):
         (tmp / "models").mkdir()
         return tmp
 
-    def lines(self, tmp, montages, env=None, memoire=(None, 16e9), ouvrir=unreachable):
+    def lines(self, tmp, montages, env=None, memoire=(None, 16e9), opener=unreachable):
         env = dict({"LUTIN_HOME": str(tmp / "data"), "OLLAMA_MODELS": str(tmp / "models")}, **(env or {}))
         return docker_doctor.check_container(
-            env, montages=montages, memoire=memoire, ouvrir=ouvrir, libre=lambda d: 50e9
+            env, montages=montages, memoire=memoire, opener=opener, libre=lambda d: 50e9
         )
 
     def test_mounted_volumes_are_ok(self):
@@ -74,7 +74,7 @@ class Container(unittest.TestCase):
             tmp,
             {str(tmp / "data"), str(tmp / "models")},
             env={"OLLAMA_URL": "http://ollama:11434"},
-            ouvrir=lambda *a, **k: Response(),
+            opener=lambda *a, **k: Response(),
         )
         self.assertTrue(any(n == "ok" and "http://ollama:11434" in t for n, t in lines), lines)
 
@@ -87,7 +87,7 @@ class Host(unittest.TestCase):
         class R:
             returncode, stdout = 1, b""
 
-        lines = docker_doctor.check_host(lanceur=lambda *a, **k: R(), qui=lambda n: "docker")
+        lines = docker_doctor.check_host(launcher=lambda *a, **k: R(), qui=lambda n: "docker")
         self.assertEqual(lines[0][0], "attention")
 
     def test_wsl_memory_too_small(self):
@@ -100,7 +100,7 @@ class Host(unittest.TestCase):
 
             return R()
 
-        lines = docker_doctor.check_host(lanceur=lanceur, qui=lambda n: "docker")
+        lines = docker_doctor.check_host(launcher=lanceur, qui=lambda n: "docker")
         self.assertTrue(any(n == "attention" and ".wslconfig" in t for n, t in lines), lines)
 
 

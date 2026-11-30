@@ -39,12 +39,12 @@ def mount_points(texte):
     return result
 
 
-def container_memory(lire=lambda chemin: Path(chemin).read_text(errors="replace")):
+def container_memory(reader=lambda path: Path(path).read_text(errors="replace")):
     """(container limit in bytes or None if none, total memory seen by the container in bytes or None)."""
     limit = None
     for path in ("/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory/memory.limit_in_bytes"):
         try:
-            value = lire(path).strip()
+            value = reader(path).strip()
             if value.isdigit() and int(value) < 1 << 60:
                 limit = int(value)
             break
@@ -52,7 +52,7 @@ def container_memory(lire=lambda chemin: Path(chemin).read_text(errors="replace"
             continue
     total = None
     try:
-        for line in lire("/proc/meminfo").splitlines():
+        for line in reader("/proc/meminfo").splitlines():
             if line.startswith("MemTotal:"):
                 total = int(line.split()[1]) * 1024
     except (OSError, ValueError, IndexError):
@@ -60,10 +60,10 @@ def container_memory(lire=lambda chemin: Path(chemin).read_text(errors="replace"
     return limit, total
 
 
-def joined(url, ouvrir=urllib.request.urlopen, delai=3):
+def joined(url, opener=urllib.request.urlopen, timeout=3):
     """True if this engine answers (any HTTP answer: even an access error proves that someone is listening)."""
     try:
-        with ouvrir(urllib.request.Request(url), timeout=delai):
+        with opener(urllib.request.Request(url), timeout=timeout):
             return True
     except urllib.error.HTTPError:
         return True
@@ -75,7 +75,7 @@ def check_container(
     env=None,
     montages=None,
     memoire=None,
-    ouvrir=urllib.request.urlopen,
+    opener=urllib.request.urlopen,
     ecriture=os.access,
     libre=lambda d: shutil.disk_usage(d).free,
 ):
@@ -149,7 +149,7 @@ def check_container(
             probe = url.rstrip("/") + ("/api/version" if variable == "OLLAMA_URL" else "/models")
             lines.append(
                 ("ok", _t("{} répond à {}.").format(name, url))
-                if joined(probe, ouvrir)
+                if joined(probe, opener)
                 else (
                     "erreur",
                     _t(
@@ -160,7 +160,7 @@ def check_container(
     return lines
 
 
-def check_host(lanceur=subprocess.run, qui=shutil.which, systeme=None):
+def check_host(launcher=subprocess.run, qui=shutil.which, systeme=None):
     """The diagnostic lines for the machine that hosts (or would host) Docker.
 
     Empty if Docker is not installed: that is not a problem.
@@ -171,7 +171,7 @@ def check_host(lanceur=subprocess.run, qui=shutil.which, systeme=None):
 
     def run_docker(*args):
         try:
-            result = lanceur([exe, *args], capture_output=True, timeout=8)
+            result = launcher([exe, *args], capture_output=True, timeout=8)
             return result.returncode, result.stdout.decode("utf-8", "replace").strip()
         except (OSError, subprocess.SubprocessError):
             return 1, ""

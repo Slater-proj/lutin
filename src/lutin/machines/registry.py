@@ -80,7 +80,7 @@ def find(ident):
     return next((m for m in read() if m["id"] == ident), None)
 
 
-def add(adresse, code, nom="", mac="", ouvrir=None):
+def add(adresse, code, nom="", mac="", opener=None):
     """Add a machine after explicit validation (the code shown on the node). Return the machine (without its token)."""
     adresse = normalize_address(adresse)
     mac = str(mac or "").strip()
@@ -91,8 +91,8 @@ def add(adresse, code, nom="", mac="", ouvrir=None):
             adresse,
             "/api/noeud/appairer",
             {"code": str(code or ""), "nom": socket.gethostname()[:40]},
-            delai=5,
-            ouvrir=ouvrir,
+            timeout=5,
+            opener=opener,
         )
     except urllib.error.HTTPError as error:
         error.close()

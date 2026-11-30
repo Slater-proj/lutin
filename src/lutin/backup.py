@@ -33,11 +33,11 @@ class BackupError(ValueError):
     pass
 
 
-def _to_save(dossiers):
+def _to_save(folders):
     """[(name in the zip, path on disk)]"""
     output = []
     for key, file_names in ROOTS.items():
-        base = Path(dossiers[key]) if dossiers.get(key) else None
+        base = Path(folders[key]) if folders.get(key) else None
         if not base or not base.is_dir():
             continue
         if file_names is None:
@@ -52,10 +52,10 @@ def _to_save(dossiers):
     return output
 
 
-def export(dossiers, destination):
+def export(folders, destination):
     """Write the archive (file or binary object). Returns a summary {fichiers, octets}."""
-    stored = _store_entries(dossiers)
-    files = _to_save(dossiers)
+    stored = _store_entries(folders)
+    files = _to_save(folders)
     total = 0
     with zipfile.ZipFile(destination, "w", zipfile.ZIP_DEFLATED) as z:
         for name, path in files:
@@ -88,7 +88,7 @@ def export(dossiers, destination):
     return {"fichiers": len(files), "octets": total}
 
 
-def _store_entries(dossiers):
+def _store_entries(folders):
     """The conversations of the database (lutin.store) as the 0.x files, for the zip.
 
     A restore puts them back in donnees/conversations/, where they are imported again. Only when the data folder saved
@@ -97,7 +97,7 @@ def _store_entries(dossiers):
     from . import core as _m
     from . import store
 
-    if not dossiers.get("donnees") or Path(dossiers["donnees"]).resolve() != Path(_m.DATA).resolve():
+    if not folders.get("donnees") or Path(folders["donnees"]).resolve() != Path(_m.DATA).resolve():
         return []
     store.ready()  # a 0.x file still waiting is imported first: it is saved once
     entries = []
@@ -170,7 +170,7 @@ def verify(archive):
         return m
 
 
-def restore(dossiers, archive, dossier_secours=None):
+def restore(folders, archive, dossier_secours=None):
     """Replace the files with the archive content.
 
     The current state is first kept in `dossier_secours` (a "before-restore" zip). Returns a summary.
@@ -180,16 +180,16 @@ def restore(dossiers, archive, dossier_secours=None):
     if dossier_secours:
         Path(dossier_secours).mkdir(parents=True, exist_ok=True)
         safety_zip = Path(dossier_secours) / "avant-restauration-{}.zip".format(time.strftime("%Y%m%d-%H%M%S"))
-        export(dossiers, safety_zip)
+        export(folders, safety_zip)
     written = 0
     with zipfile.ZipFile(archive) as z:
         for i in z.infolist():
             if i.is_dir() or i.filename == MANIFEST:
                 continue
             key, _, rest = i.filename.partition("/")
-            if not dossiers.get(key):
+            if not folders.get(key):
                 raise BackupError(_t("Dossier « {} » inconnu pour cette installation.").format(key))
-            target = Path(dossiers[key]) / rest
+            target = Path(folders[key]) / rest
             target.parent.mkdir(parents=True, exist_ok=True)
             tmp = target.with_name(target.name + ".restauration")
             tmp.write_bytes(z.read(i))
@@ -198,7 +198,7 @@ def restore(dossiers, archive, dossier_secours=None):
     from . import core as _m
     from . import store
 
-    if dossiers.get("donnees") and Path(dossiers["donnees"]).resolve() == Path(_m.DATA).resolve():
+    if folders.get("donnees") and Path(folders["donnees"]).resolve() == Path(_m.DATA).resolve():
         # the conversations of the archive replace those of the database, as files did in 0.x
         store._STATE["replace"] = True
         store.ready()

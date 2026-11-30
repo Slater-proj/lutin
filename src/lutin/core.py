@@ -549,7 +549,7 @@ from .change_review import (  # noqa: F401, E402  (moved to change_review.py: co
 )
 
 
-def git(args, delai=60):
+def git(args, timeout=60):
     """Run git in the project. Returns (code, output, error).
 
     "-c safe.directory=*": on a network share (NAS), git otherwise refuses the folder ("dubious ownership"). The setting
@@ -559,7 +559,7 @@ def git(args, delai=60):
     r = subprocess.run(
         ["git", "-c", "core.quotepath=false", "-c", "safe.directory=*", "-C", str(ROOT), *args],
         capture_output=True,
-        timeout=delai,
+        timeout=timeout,
         env=env,
     )
     return r.returncode, r.stdout.decode("utf-8", "replace"), r.stderr.decode("utf-8", "replace")
@@ -695,9 +695,9 @@ def lutin_folders():
     return [p for p in (c.parent if c else None, DATA, MEMORY, Path(cache).parent if cache else None) if p]
 
 
-def set_root(chemin):
+def set_root(path):
     """Change the current work folder. Called with TURNS_LOCK held."""
-    new_root = Path(chemin).resolve()
+    new_root = Path(path).resolve()
     if new_root != ROOT:
         # Not `global ROOT`: a write to the module's dictionary alone would leave the context behind.
         _context.change(root=new_root)

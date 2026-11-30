@@ -130,20 +130,20 @@ def read_disk(donnees):
         return {}
 
 
-def already_known(modele, donnees):
+def already_known(model, donnees):
     """The infos kept for this model, or None if not known yet.
 
     The reading is then started in the background with `ask`.
     """
     with _lock:
-        if modele in _memory:
-            return _memory[modele]
+        if model in _memory:
+            return _memory[model]
     stored = read_disk(donnees)
     # A reading made by an older version (without the installed precision) is redone.
-    if isinstance(stored.get(modele), dict) and stored[modele].get("v") == VERSION:
+    if isinstance(stored.get(model), dict) and stored[model].get("v") == VERSION:
         with _lock:
-            _memory[modele] = stored[modele]
-        return stored[modele]
+            _memory[model] = stored[model]
+        return stored[model]
     return None
 
 
@@ -181,12 +181,12 @@ def ask(modeles, donnees, show):
     threading.Thread(target=work, daemon=True, name="infos-modeles").start()
 
 
-def forget(modele, donnees):
+def forget(model, donnees):
     """A model was deleted or replaced: its infos are no longer valid."""
     with _lock:
-        _memory.pop(modele, None)
+        _memory.pop(model, None)
     stored = read_disk(donnees)
-    if stored.pop(modele, None) is not None:
+    if stored.pop(model, None) is not None:
         try:
             path_of(donnees).write_text(json.dumps(stored, ensure_ascii=False), encoding="utf-8")
         except OSError:

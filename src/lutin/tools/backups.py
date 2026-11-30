@@ -135,7 +135,7 @@ def purge_data():
     except OSError:
         pass
     _m.SIZE_CACHE.pop(str(_m.DATA), None)
-    size = _m.folder_size(_m.DATA, delai=10)
+    size = _m.folder_size(_m.DATA, timeout=10)
     if size <= cap:
         return 0
     folder = _m.DATA / "sauvegardes"

@@ -16,35 +16,35 @@ NORMAL_EXITS = {0, 130, -2, -15, 3221225786, -1073741510}
 RESTART_CODE = 75
 
 
-def supervise(lancer, attendre=time.sleep, horloge=time.time, maximum=5, fenetre=600, delai=3, ecrire=print):
+def supervise(spawn, attendre=time.sleep, clock=time.time, maximum=5, fenetre=600, timeout=3, writer=print):
     """Restart the server when it stops on an error, never when it was stopped on purpose.
 
     At most `maximum` restarts per `fenetre` seconds. `lancer(first_time)` runs the server and returns its exit code.
     """
     failures, first_time = [], True
     while True:
-        code = lancer(first_time)
+        code = spawn(first_time)
         first_time = False
         if code in NORMAL_EXITS:
             return 0
         if code == RESTART_CODE:
-            ecrire(_t("Redémarrage demandé : Lutin se relance."))
+            writer(_t("Redémarrage demandé : Lutin se relance."))
             continue
-        now = horloge()
+        now = clock()
         failures = [t for t in failures if now - t < fenetre] + [now]
         if len(failures) > maximum:
-            ecrire(
+            writer(
                 _t(
                     "Lutin s'est arrêté {} fois en {} minutes (dernier code : {}) : je n'insiste pas. Voir le journal : lutin doctor."
                 ).format(len(failures), fenetre // 60, code)
             )
             return 1
-        ecrire(
+        writer(
             _t("Lutin s'est arrêté sur une erreur (code {}). Relance dans {} s ({}/{}).").format(
-                code, delai, len(failures), maximum
+                code, timeout, len(failures), maximum
             )
         )
-        attendre(delai)
+        attendre(timeout)
 
 
 def command_setup(args, es=None):
@@ -101,7 +101,7 @@ def command_tray(args):
     from .. import tray
 
     folders, cfg = context()
-    return tray.command(folders, cfg, ouvrir=not getattr(args, "no_browser", False))
+    return tray.command(folders, cfg, opener=not getattr(args, "no_browser", False))
 
 
 def command_serve(args):

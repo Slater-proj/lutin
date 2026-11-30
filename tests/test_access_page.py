@@ -50,7 +50,7 @@ PORT = SERVER.server_address[1]
 TESTS_ROOT = Path(__file__).resolve().parent.parent
 
 
-def request(methode, chemin, headers=None, body=None, raw=None):
+def request(methode, path, headers=None, body=None, raw=None):
     c = http.client.HTTPConnection("127.0.0.1", PORT, timeout=10)
     h = {"Host": "127.0.0.1:%d" % PORT, "X-Token": A.TOKEN}
     h.update(headers or {})
@@ -58,7 +58,7 @@ def request(methode, chemin, headers=None, body=None, raw=None):
     if body is not None:
         data = json.dumps(body).encode("utf-8")
         h["Content-Type"] = "application/json"
-    c.request(methode, chemin, body=data, headers=h)
+    c.request(methode, path, body=data, headers=h)
     r = c.getresponse()
     text = r.read().decode("utf-8", "replace")
     c.close()
@@ -502,7 +502,7 @@ class Scheduling(Base):
         with (
             mock.patch.object(notifications, "find", lambda i: {"id": i, "nom": "Tel"}),
             mock.patch.object(
-                notifications, "send", lambda channel, titre, msg, ouvrir=None: sent.append((channel, titre, msg))
+                notifications, "send", lambda channel, titre, msg, opener=None: sent.append((channel, titre, msg))
             ),
         ):
             t = self.p.add("Heure", "x", "19:00", [0, 1, 2, 3, 4, 5, 6], notifier="abcd1234")
@@ -514,7 +514,7 @@ class Scheduling(Base):
     def test_failed_notification_is_reported_not_breaking_task(self):
         from lutin import notifications
 
-        def broken(channel, titre, msg, ouvrir=None):
+        def broken(channel, titre, msg, opener=None):
             raise ValueError("« Tel » n'a pas répondu")
 
         with (
@@ -585,7 +585,7 @@ class Restart(Base):
             lambda first: (launches.append(first), next(codes))[1],
             attendre=lambda s: None,
             maximum=2,
-            ecrire=messages.append,
+            writer=messages.append,
         )
         self.assertEqual(
             (r, len(launches), launches[0], any(launches[1:])),

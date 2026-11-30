@@ -156,7 +156,7 @@ def run_tool(commande, ctx, shell="cmd"):
                 False,
                 str(_m.ROOT),
                 stop,
-                delai=_m.COMMAND_TIMEOUT_S,
+                timeout=_m.COMMAND_TIMEOUT_S,
                 limite_ram=ctx.get("limite_ram", 0),
             )
         except OSError:
@@ -172,7 +172,7 @@ def run_tool(commande, ctx, shell="cmd"):
             False,
             None,
             stop,
-            delai=_m.COMMAND_TIMEOUT_S,
+            timeout=_m.COMMAND_TIMEOUT_S,
             limite_ram=ctx.get("limite_ram", 0),
         )
     else:
@@ -184,12 +184,12 @@ def run_tool(commande, ctx, shell="cmd"):
                 True,
                 None,
                 stop,
-                delai=_m.COMMAND_TIMEOUT_S,
+                timeout=_m.COMMAND_TIMEOUT_S,
                 limite_ram=ctx.get("limite_ram", 0),
             )
         else:
             code, output, reason = process.start_process(
-                commande, True, str(_m.ROOT), stop, delai=_m.COMMAND_TIMEOUT_S, limite_ram=ctx.get("limite_ram", 0)
+                commande, True, str(_m.ROOT), stop, timeout=_m.COMMAND_TIMEOUT_S, limite_ram=ctx.get("limite_ram", 0)
             )
     if reason == "stop":
         raise _m.TurnStopped()

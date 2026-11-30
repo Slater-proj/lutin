@@ -99,13 +99,13 @@ class Base(unittest.TestCase):
 
     def installer(self, **kw):
         defauts = {
-            "dossiers": self.dossiers,
+            "folders": self.dossiers,
             "port": 5000,
             "dire": lambda t: None,
             "http": http(),
-            "ouvrir": lambda req, timeout: Reponse(archive()),
-            "lancer": lambda cmd, **k: Faux(["Collecting torch\n", "Successfully installed\n"]),
-            "executer": self.faux_executer(),
+            "opener": lambda req, timeout: Reponse(archive()),
+            "spawn": lambda cmd, **k: Faux(["Collecting torch\n", "Successfully installed\n"]),
+            "executor": self.faux_executer(),
         }
         defauts.update(kw)
         return X.install(**defauts)
@@ -137,7 +137,7 @@ class Installation(Base):
 
     def test_commands_run_are_documented_ones_in_dedicated_env(self):
         cmds = []
-        self.installer(lancer=lambda cmd, **k: (cmds.append((cmd, k.get("cwd"))), Faux(["ok\n"]))[1])
+        self.installer(spawn=lambda cmd, **k: (cmds.append((cmd, k.get("cwd"))), Faux(["ok\n"]))[1])
         cmd, cwd = cmds[0]
         self.assertEqual(cmd[1:], ["-m", "pip", "install", "-U", ".[cu12]"])
         self.assertEqual(Path(cmd[0]), X.python_venv(self.dossiers))
@@ -145,13 +145,13 @@ class Installation(Base):
 
     def test_pip_failure_redirected_too_small_or_too_old_python_refused(self):
         with self.assertRaises(ValueError) as e:
-            self.installer(lancer=lambda cmd, **k: Faux(["ERROR: boom\n"], 1))
+            self.installer(spawn=lambda cmd, **k: Faux(["ERROR: boom\n"], 1))
         self.assertIn("boom", str(e.exception))
         self.assertIsNone(X.installed(self.dossiers), "une installation ratée ne laisse pas croire que c'est installé")
         with self.assertRaises(ValueError):
-            self.installer(ouvrir=lambda req, timeout: Reponse(archive(), "https://exemple.org/x.zip"))
+            self.installer(opener=lambda req, timeout: Reponse(archive(), "https://exemple.org/x.zip"))
         with self.assertRaises(ValueError):
-            self.installer(ouvrir=lambda req, timeout: Reponse(b"x"))
+            self.installer(opener=lambda req, timeout: Reponse(b"x"))
         with mock.patch.object(X, "python_compatible", lambda v=None: False), self.assertRaises(ValueError):
             self.installer()
 
@@ -160,7 +160,7 @@ class Installation(Base):
         with zipfile.ZipFile(tampon, "w") as z:
             z.writestr("autre/lisezmoi.txt", "x" * 2000)
         with self.assertRaises(ValueError):
-            self.installer(ouvrir=lambda req, timeout: Reponse(tampon.getvalue()))
+            self.installer(opener=lambda req, timeout: Reponse(tampon.getvalue()))
 
     def test_compatible_python(self):
         self.assertTrue(X.python_compatible((3, 12)))
@@ -179,7 +179,7 @@ class Vie(Base):
             return Faux(code=None, pid=777)
 
         self.assertEqual(
-            X.start(6001, self.dossiers, lancer=lancer, repond_=lambda p: etat["ok"], dormir=lambda s: None), 6001
+            X.start(6001, self.dossiers, spawn=lancer, repond_=lambda p: etat["ok"], sleeper=lambda s: None), 6001
         )
         self.assertEqual(
             [Path(lances[0][0][0]).name in ("python", "python.exe"), lances[0][0][1:]], [True, ["main.py"]]
@@ -187,7 +187,7 @@ class Vie(Base):
         self.assertIn("port: 6001", (X.folder_tabby(self.dossiers) / "config.yml").read_text(encoding="utf-8"))
         self.assertEqual((X.folder(self.dossiers) / "tabby.pid").read_text(encoding="utf-8"), "777")
         self.assertEqual(
-            X.start(6001, self.dossiers, lancer=lambda *a, **k: self.fail("déjà en marche"), repond_=lambda p: True),
+            X.start(6001, self.dossiers, spawn=lambda *a, **k: self.fail("déjà en marche"), repond_=lambda p: True),
             6001,
         )
 
@@ -201,7 +201,7 @@ class Vie(Base):
             seen.append(k.get("env") or {})
             return Faux(code=None, pid=778)
 
-        X.start(6002, self.dossiers, lancer=lancer, repond_=lambda p: bool(seen), dormir=lambda s: None)
+        X.start(6002, self.dossiers, spawn=lancer, repond_=lambda p: bool(seen), sleeper=lambda s: None)
         self.assertEqual((seen[0].get("PYTHONIOENCODING"), seen[0].get("PYTHONUTF8")), ("utf-8", "1"))
 
     def test_start_without_install_or_stopping_program_gives_its_log(self):
@@ -214,7 +214,7 @@ class Vie(Base):
             return Faux(code=1)
 
         with self.assertRaises(ValueError) as e:
-            X.start(5000, self.dossiers, lancer=lancer, repond_=lambda p: False, dormir=lambda s: None)
+            X.start(5000, self.dossiers, spawn=lancer, repond_=lambda p: False, sleeper=lambda s: None)
         self.assertIn("introuvable", str(e.exception)) if False else self.assertIn("arrêté", str(e.exception))
 
     def test_stop_kills_process_tree_then_notes_and_forgets_number(self):
@@ -245,11 +245,11 @@ class Modeles(Base):
         lancer = lambda cmd, **k: (cmds.append(cmd), Faux(["10 %\n"]))[1]  # noqa: E731
         for bad in ("--help", "a b/c", "../x", "x;y/z", "solo", ""):
             with self.assertRaises(ValueError, msg=bad):
-                X.download_model(bad, "", self.dossiers, lancer=lancer)
+                X.download_model(bad, "", self.dossiers, spawn=lancer)
         with self.assertRaises(ValueError):
-            X.download_model("turboderp/Qwen-exl3", "--x", self.dossiers, lancer=lancer)
+            X.download_model("turboderp/Qwen-exl3", "--x", self.dossiers, spawn=lancer)
         self.assertEqual(cmds, [])
-        X.download_model("turboderp/Qwen2.5-VL-7B-Instruct-exl3", "4.0bpw", self.dossiers, lancer=lancer)
+        X.download_model("turboderp/Qwen2.5-VL-7B-Instruct-exl3", "4.0bpw", self.dossiers, spawn=lancer)
         self.assertEqual(
             cmds[0][1:],
             [
@@ -263,14 +263,14 @@ class Modeles(Base):
             ],
         )
         with self.assertRaises(ValueError):
-            X.download_model("turboderp/Qwen-exl3", "", self.dossiers, lancer=lambda cmd, **k: Faux(["boom\n"], 2))
+            X.download_model("turboderp/Qwen-exl3", "", self.dossiers, spawn=lambda cmd, **k: Faux(["boom\n"], 2))
 
     def test_download_and_install_keep_port_and_set_conversation_window(self):
         """Maintainer, 2026-11-21: after a download, config.yml gave the default port and 16,384 tokens, while the settings wanted 36,864:
         the restarted server no longer reserved what Lutin believed, and the "fits on the card" judgement no longer spoke of the same server."""
         self.installer()
         lancer = lambda cmd, **k: Faux(["10 %\n"])  # noqa: E731
-        X.download_model("turboderp/Qwen-exl3", "4.0bpw", self.dossiers, lancer=lancer, port=6003, contexte=36864)
+        X.download_model("turboderp/Qwen-exl3", "4.0bpw", self.dossiers, spawn=lancer, port=6003, contexte=36864)
         config = (X.folder_tabby(self.dossiers) / "config.yml").read_text(encoding="utf-8")
         self.assertIn("port: 6003", config)
         self.assertIn("max_seq_len: 36864", config)
@@ -418,16 +418,16 @@ class Carte(unittest.TestCase):
             mock.patch.object(
                 X,
                 "install",
-                lambda dossiers, port, dire, annule=None, **k: (
+                lambda folders, port, dire, annule=None, **k: (
                     suivi.append(("installer", port, k.get("contexte"))),
                     {"tabby": SHA, "lib": "1.6.6"},
                 )[1],
             ),
-            mock.patch.object(X, "start", lambda port, dossiers=None, **k: None),
+            mock.patch.object(X, "start", lambda port, folders=None, **k: None),
             mock.patch.object(
                 X,
                 "download_model",
-                lambda depot, rev, dossiers, dire, annule=None, **k: suivi.append(
+                lambda depot, rev, folders, dire, annule=None, **k: suivi.append(
                     ("modele", k.get("port"), k.get("contexte"))
                 ),
             ),
@@ -443,18 +443,18 @@ class Carte(unittest.TestCase):
             mock.patch.object(
                 X,
                 "install",
-                lambda dossiers, port, dire, annule=None, **k: (
+                lambda folders, port, dire, annule=None, **k: (
                     suivi.append(("installer", port)),
                     {"tabby": SHA, "lib": "1.6.6"},
                 )[1],
             ),
-            mock.patch.object(X, "start", lambda port, dossiers=None, **k: suivi.append(("demarrer", port))),
-            mock.patch.object(X, "stop", lambda dossiers=None, **k: suivi.append("arreter")),
-            mock.patch.object(X, "uninstall", lambda dossiers=None: suivi.append("desinstaller")),
+            mock.patch.object(X, "start", lambda port, folders=None, **k: suivi.append(("demarrer", port))),
+            mock.patch.object(X, "stop", lambda folders=None, **k: suivi.append("arreter")),
+            mock.patch.object(X, "uninstall", lambda folders=None: suivi.append("desinstaller")),
             mock.patch.object(
                 X,
                 "download_model",
-                lambda depot, rev, dossiers, dire, annule=None, **k: suivi.append(("modele", depot, rev)),
+                lambda depot, rev, folders, dire, annule=None, **k: suivi.append(("modele", depot, rev)),
             ),
         ):
             for action in (

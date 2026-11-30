@@ -197,9 +197,9 @@ def check(enveloppe):
     return validate(enveloppe["catalogue"])
 
 
-def read_file(chemin):
+def read_file(path):
     """The checked catalogue of a signed file on disk."""
-    return check(json.loads(Path(chemin).read_text(encoding="utf-8")))
+    return check(json.loads(Path(path).read_text(encoding="utf-8")))
 
 
 def load(cache=None, fichier=SHIPPED_FILE):

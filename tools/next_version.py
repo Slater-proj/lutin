@@ -80,19 +80,19 @@ def identifiant_local(branche):
     return re.sub(r"[^a-z0-9]+", ".", branche.lower()).strip(".") or "branche"
 
 
-def lire_canal(chemin=FICHIER_CANAL):
+def lire_canal(path=FICHIER_CANAL):
     """The release channel of the repository: {"channel", "target"}. No file: stable channel without a target.
 
     An unreadable or inconsistent file is an error (ValueError), never a silent fall back to the stable channel:
     that would publish a "latest" version by accident.
     """
-    chemin = Path(chemin)
-    if not chemin.is_file():
+    path = Path(path)
+    if not path.is_file():
         return {"channel": "stable", "target": ""}
     try:
-        data = json.loads(chemin.read_text(encoding="utf-8"))
+        data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
-        raise ValueError(f"{chemin} illisible : {e}") from e
+        raise ValueError(f"{path} illisible : {e}") from e
     channel, target = (data.get("channel"), data.get("target") or "") if isinstance(data, dict) else (None, "")
     if (
         channel not in ("stable", *tuple(PHASES))
@@ -101,7 +101,7 @@ def lire_canal(chemin=FICHIER_CANAL):
         or (channel in PHASES and not target)
     ):
         raise ValueError(
-            f'{chemin} : il faut "channel" (stable, alpha, beta ou rc) et, sauf pour stable, "target" de la forme X.Y.Z'
+            f'{path} : il faut "channel" (stable, alpha, beta ou rc) et, sauf pour stable, "target" de la forme X.Y.Z'
         )
     return {"channel": channel, "target": target}
 

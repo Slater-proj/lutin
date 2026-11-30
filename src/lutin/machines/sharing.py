@@ -38,7 +38,7 @@ def request_share(m, genre, **corps):
     Raises a ValueError with the steps to follow if its owner did not allow it.
     """
     try:
-        return client._json(m, "/api/noeud/partage", dict(corps, genre=genre), delai=20)
+        return client._json(m, "/api/noeud/partage", dict(corps, genre=genre), timeout=20)
     except urllib.error.HTTPError as error:
         error.close()
         if error.code == 403:
@@ -83,7 +83,7 @@ def _refresh_conversations():
 RE_CONV_ID = re.compile(r"^[0-9a-f]{8}$")
 
 
-def remote_conversations(attente=False):
+def remote_conversations(wait=False):
     """Return the conversations of the paired machines that share them.
 
     Returned at once from memory (the list must never wait for a machine that is off); updated in the background every
@@ -92,14 +92,14 @@ def remote_conversations(attente=False):
     if not read():
         return []
     clean_imported_copies()
-    probing.watch(attente)
+    probing.watch(wait)
     with LOCK:
         stale = time.monotonic() - CONVERSATIONS["t"] > 30
         start = stale and not CONVERSATIONS["en_cours"]
         if start:
             CONVERSATIONS["en_cours"] = True
     if start:
-        if attente:
+        if wait:
             _refresh_conversations()
         else:
 

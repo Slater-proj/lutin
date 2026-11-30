@@ -85,11 +85,11 @@ def _normalize(v):
     return array.array("f", (x / n for x in v))
 
 
-def vectors(texts, model=None, delai=60):
+def vectors(texts, model=None, timeout=60):
     """The (normalised) vectors of a list of texts, computed by Ollama. Raises ValueError/URLError when Ollama does not
     answer or when the model is missing."""
     # Ollama, or the chosen engine (llama.cpp in router mode, external server)
-    items = _m.current_engine().embeddings(model or model_name(), [str(t)[:1500] or " " for t in texts], delai)
+    items = _m.current_engine().embeddings(model or model_name(), [str(t)[:1500] or " " for t in texts], timeout)
     return [_normalize(v) for v in items]
 
 

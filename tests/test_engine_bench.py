@@ -126,7 +126,7 @@ class Base(unittest.TestCase):
 class Mesure(Base):
     def test_engine_figures_give_speed(self):
         r = bm.measure(
-            Fake("ollama", "Ollama", tok_s=40), "m", "rapide", horloge=Horloge(), memoire=lambda: {"ram": 1, "vram": 2}
+            Fake("ollama", "Ollama", tok_s=40), "m", "rapide", clock=Horloge(), memoire=lambda: {"ram": 1, "vram": 2}
         )
         self.assertTrue(r["ok"])
         self.assertEqual((r["tok_s"], r["passes"], r["ram"], r["vram"]), (40.0, 3, 1, 2))
@@ -135,11 +135,11 @@ class Mesure(Base):
 
     def test_deep_mode_makes_more_passes(self):
         f = Fake("ollama", "Ollama")
-        bm.measure(f, "m", "approfondi", horloge=Horloge())
+        bm.measure(f, "m", "approfondi", clock=Horloge())
         self.assertEqual(f.appels, 1 + bm.PASSES["approfondi"])
 
     def test_a_failure_is_a_result_not_an_exception(self):
-        r = bm.measure(Fake("llamacpp", "llama.cpp", echec="le serveur ne démarre pas"), "m", horloge=Horloge())
+        r = bm.measure(Fake("llamacpp", "llama.cpp", echec="le serveur ne démarre pas"), "m", clock=Horloge())
         self.assertFalse(r["ok"])
         self.assertIn("ne démarre pas", r["erreurs"][0])
         self.assertIsNone(r["tok_s"])
@@ -149,7 +149,7 @@ class Mesure(Base):
             def chat_stream(self, body, timeout=900):
                 return Flux([{"message": {"content": "a"}, "done": False}] * 30 + [{"done": True}])
 
-        r = bm.measure(SansChiffres("openai", "X"), "m", horloge=Horloge())
+        r = bm.measure(SansChiffres("openai", "X"), "m", clock=Horloge())
         self.assertTrue(r["ok"])
         self.assertGreater(r["tok_s"], 0)
 
@@ -182,7 +182,7 @@ class Comparaison(Base):
             "m",
             "rapide",
             Profil(),
-            horloge=Horloge(),
+            clock=Horloge(),
             memoire=lambda i, m: None,
             liberer_autres=lambda a, m: liberes.append(list(a)),
             date="2026-11-07T10:00:00",
@@ -271,7 +271,7 @@ class Conservation(Base):
             "m",
             "rapide",
             Profil(cpu=cpu),
-            horloge=Horloge(),
+            clock=Horloge(),
             memoire=lambda i, m: None,
             liberer_autres=lambda a, m: None,
         )
@@ -342,7 +342,7 @@ class Lancement(Base):
             "qwen3:8b",
             "rapide",
             Profil(),
-            horloge=Horloge(),
+            clock=Horloge(),
             memoire=lambda i, m: utilises.append((i, m)) or None,
             liberer_autres=lambda a, m: None,
             date="2026-11-09T10:00:00",
@@ -387,7 +387,7 @@ class Lancement(Base):
         opened, entre = threading.Event(), threading.Event()
 
         def retenir(
-            autres, modele
+            autres, model
         ):  # the first comparison stays "in progress" until released: the test no longer depends on the machine's speed
             entre.set()
             opened.wait(10)

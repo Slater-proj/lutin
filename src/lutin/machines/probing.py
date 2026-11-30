@@ -34,7 +34,7 @@ from .state import (
 from .waking import _host_on, _on_during_wake, _resume_wakes, _with_wake
 
 
-def probe(m, modele="", ouvrir=None, maintenant=time.monotonic, force=False):
+def probe(m, model="", opener=None, now=time.monotonic, force=False):
     """Return {etat, detail, modeles}: injoignable, joignable or operationnel.
 
     "joignable" means the node answers but does not have this model or its engine is stopped. The result is kept 10 s.
@@ -45,9 +45,8 @@ def probe(m, modele="", ouvrir=None, maintenant=time.monotonic, force=False):
         if (
             cached
             and not force
-            and maintenant() - cached[0]
-            < (PROBE_TTL_S if cached[1].get("etat") == "operationnel" else WAITING_PROBE_TTL_S)
-            and cached[2] == modele
+            and now() - cached[0] < (PROBE_TTL_S if cached[1].get("etat") == "operationnel" else WAITING_PROBE_TTL_S)
+            and cached[2] == model
         ):
             return cached[1]
     load, rights, version, can_act, is_on, requests = None, {}, "", {}, False, []
@@ -55,7 +54,7 @@ def probe(m, modele="", ouvrir=None, maintenant=time.monotonic, force=False):
     try:
         # A machine that has just started answers slowly: more patience during a wake.
         reply = client._json(
-            m, "/api/noeud/etat", ouvrir=ouvrir, delai=WAKE_PROBE_TIMEOUT_S if m["id"] in WAKING else PROBE_TIMEOUT_S
+            m, "/api/noeud/etat", opener=opener, timeout=WAKE_PROBE_TIMEOUT_S if m["id"] in WAKING else PROBE_TIMEOUT_S
         )
         if reply.get("id") == m["id"]:
             keep_info(m, reply)
@@ -76,10 +75,10 @@ def probe(m, modele="", ouvrir=None, maintenant=time.monotonic, force=False):
                 "detail": _t("La machine répond, mais son moteur est arrêté."),
                 "modeles": [],
             }
-        elif modele and modele not in reply.get("modeles", []):
+        elif model and model not in reply.get("modeles", []):
             result = {
                 "etat": "joignable",
-                "detail": _t("La machine répond, mais le modèle « {} » n'y est pas installé.").format(modele),
+                "detail": _t("La machine répond, mais le modèle « {} » n'y est pas installé.").format(model),
                 "modeles": reply.get("modeles", []),
             }
         else:
@@ -98,7 +97,7 @@ def probe(m, modele="", ouvrir=None, maintenant=time.monotonic, force=False):
             "modeles": [],
         }
     except (urllib.error.URLError, OSError, ValueError) as error:
-        is_on = _host_on(error) or _on_during_wake(m, maintenant)
+        is_on = _host_on(error) or _on_during_wake(m, now)
         result = {
             "etat": "injoignable",
             "detail": _t("Pas de réponse (éteinte, hors réseau ou Lutin arrêté)."),
@@ -115,11 +114,11 @@ def probe(m, modele="", ouvrir=None, maintenant=time.monotonic, force=False):
             demandes=requests,
             maj_disponible=_update_available(version),
         ),
-        maintenant,
+        now,
         is_on,
     )
     result = dict(result, **_step(m, result, is_on))
-    _record(m, result["etat"], maintenant, result, modele)
+    _record(m, result["etat"], now, result, model)
     return result
 
 
@@ -204,7 +203,7 @@ def _recent(ident):
     return bool(entry) and time.monotonic() - entry[0] < FRESHNESS_S
 
 
-def watch(attente=False):
+def watch(wait=False):
     """Keep the state of the machines up to date without the Machines page being open.
 
     A probe runs in the background when the last one is older than half the freshness. A machine that stops answering
@@ -231,7 +230,7 @@ def watch(attente=False):
             with LOCK:
                 WATCH["en_cours"] = False
 
-    if attente:
+    if wait:
         work()
     else:
         threading.Thread(target=work, daemon=True, name="machines-veille").start()
@@ -261,31 +260,31 @@ def _sync_done(key, ids):
                 SYNC[machine_id][key] = True
 
 
-def report_failure(m, modele=""):
+def report_failure(m, model=""):
     """A request to this machine failed: it becomes unreachable at once (the next one is answered locally, no retry)."""
     _record(
         m,
         "injoignable",
         time.monotonic,
         {"etat": "injoignable", "detail": _t("Pas de réponse (éteinte, hors réseau ou Lutin arrêté)."), "modeles": []},
-        modele,
+        model,
     )
 
 
-def states(modele="", ouvrir=None, choisie=""):
+def states(model="", opener=None, choisie=""):
     """For the Machines page: each machine with its state.
 
     The model chosen here is looked for only on the machine CHOSEN to answer: the others have their own models, which
     is not a defect.
     """
-    return [dict(view(m), **probe(m, modele if m["id"] == choisie else "", ouvrir)) for m in read()]
+    return [dict(view(m), **probe(m, model if m["id"] == choisie else "", opener)) for m in read()]
 
 
 # Ids of the machines with a probe running in the background (`states_without_waiting`): one at a time per machine.
 BACKGROUND_PROBES = set()
 
 
-def states_without_waiting(modele="", choisie="", maintenant=time.monotonic):
+def states_without_waiting(model="", choisie="", now=time.monotonic):
     """Like `states()`, but never waiting for the network (API v1, ADR 0016).
 
     Each machine comes with its last known state, and a probe is started in the background when that state is old. A
@@ -293,13 +292,13 @@ def states_without_waiting(modele="", choisie="", maintenant=time.monotonic):
     """
     rows = []
     for m in read():
-        wanted = modele if m["id"] == choisie else ""
+        wanted = model if m["id"] == choisie else ""
         with LOCK:
             cached = PROBES.get(m["id"])
             fresh = (
                 bool(cached)
                 and cached[2] == wanted
-                and maintenant() - cached[0]
+                and now() - cached[0]
                 < (PROBE_TTL_S if cached[1].get("etat") == "operationnel" else WAITING_PROBE_TTL_S)
             )
             start = not fresh and m["id"] not in BACKGROUND_PROBES
@@ -320,10 +319,10 @@ def states_without_waiting(modele="", choisie="", maintenant=time.monotonic):
     return rows
 
 
-def _probe_in_background(m, modele):
+def _probe_in_background(m, model):
     """Probe a machine from a background thread; a failed probe keeps the last known state."""
     try:
-        probe(m, modele)
+        probe(m, model)
     except Exception as error:  # noqa: BLE001  (a failed probe leaves the last known state; the next one will retry)
         log_event("sonde de {} impossible : {!r}".format(m.get("nom", "?"), error))
     finally:

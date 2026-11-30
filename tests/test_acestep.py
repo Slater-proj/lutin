@@ -142,8 +142,8 @@ class AceStep(unittest.TestCase):
         self.agreements = []
         return dict({"accord": lambda t, d, df, auto=False: (self.agreements.append((t, d, auto)), agreed)[1]}, **extra)
 
-    def sent(self, chemin):
-        return [a for a in SERVICE["appels"] if a["chemin"] == chemin]
+    def sent(self, path):
+        return [a for a in SERVICE["appels"] if a["chemin"] == path]
 
     # --- activation and check
     def test_check_says_server_answers_and_activation_requires_answer(self):
