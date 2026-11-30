@@ -252,10 +252,11 @@ class ReleaseChannel(unittest.TestCase):
             f.write_text('{"channel": "rc", "target": "2.1.0"}', encoding="utf-8")
             self.assertEqual(next_version.lire_canal(f), {"channel": "rc", "target": "2.1.0"})
 
-    def test_this_branch_publishes_pre_releases_only(self):
-        """The guard of the migration: if this branch reaches main, what comes out is 1.0.0aN, never a version offered as the latest."""
+    def test_the_release_channel_is_valid_and_pre_releases_never_take_latest(self):
+        """The channel file of the repository reads (stable or a pre-release phase, with a target), and a pre-release never takes :latest."""
         canal = next_version.lire_canal(Path(__file__).resolve().parent.parent / "tools" / "release_channel.json")
-        self.assertIn(canal["channel"], next_version.PHASES)
+        self.assertIn(canal["channel"], ("stable", *next_version.PHASES))
+        self.assertRegex(canal["target"], r"^\d+\.\d+\.\d+$")
         workflow = (Path(__file__).resolve().parent.parent / ".github" / "workflows" / "release.yml").read_text(
             encoding="utf-8"
         )
