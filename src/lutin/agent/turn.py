@@ -5,7 +5,9 @@ from .. import loop_detection
 from .. import progress_sheet
 from .. import turn_state
 from ..i18n import t as _t
+from dataclasses import dataclass, field
 from datetime import datetime
+from functools import partial
 import secrets
 import threading
 import time
@@ -68,19 +70,69 @@ def _scribe_rank(conv):
         conv["scribe_a"] = saved["scribe_a"]
 
 
-def _run_turn(conv, text, emit, r, stop, replace_from, identity, read_only, images, pieces):
-    """The body of `turn`: `r` is already a copy of the settings and `stop` exists."""
-    page_emit, spoke = emit, {"texte": False}
+@dataclass
+class _TurnState:
+    """What the steps of one `_run_turn` share: the turn's inputs, its context for the tools, and whether the page
+    received an answer."""
 
-    # Same name on purpose: the whole turn goes through here, to know whether the page received an answer.
-    def emit(event):  # noqa: F811
+    conv: dict
+    text: str
+    page_emit: object
+    r: dict
+    stop: object
+    read_only: bool
+    ctx: dict = field(default_factory=dict)
+    spoke: bool = False
+
+    def emit(self, event):
+        """Send an event to the page, noting that it received an answer (text or error) and that the turn is alive.
+
+        The whole turn goes through here, to know whether the page received an answer.
+        """
         if event.get("type") in ("texte", "erreur"):
-            spoke["texte"] = True
+            self.spoke = True
         # A sign of life: a turn that gives no more is called "no sign of life", not "running".
-        turn_state.touch(conv["id"])
-        page_emit(event)
+        turn_state.touch(self.conv["id"])
+        self.page_emit(event)
 
+
+def _run_turn(conv, text, emit, r, stop, replace_from, identity, read_only, images, pieces):
+    """The body of `turn`: `r` is already a copy of the settings and `stop` exists.
+
+    Its steps: the history (`_prepare_history`), the context the tools receive (`_make_context`), the request
+    (`_add_request`), the agent loop (`_run_agent_loop`), then what follows the answer: the progress sheet, the
+    repetition check, the task list, the silence check, and the saving.
+    """
+    state = _TurnState(conv, text, emit, r, stop, read_only)
     _m.refresh_plan()
+    _prepare_history(state, replace_from)
+    _make_context(state, identity)
+    _add_request(state, images, pieces)
+    if not _m.check_before_request(r, state.emit, conv["id"], stop):
+        # The request is kept: "continue" will restart it once the problem is solved.
+        _m.conv_write(conv)
+        _emit_end(state)
+        return
+    _estimate_before_load(r, state.emit)
+    # The progress sheet, for every conversation (ADR 0019).
+    r["memoire_longue"] = long_memory(conv, r)
+    _run_agent_loop(state)
+    scribe_after = _update_progress_sheet(state)
+    _check_repetition(state)
+    _age_task_list(state)
+    _report_silence(state)
+    _save_and_close(state, scribe_after)
+
+
+def _emit_end(state):
+    """The last event of every turn: the page closes the answer and refreshes the title."""
+    conv = state.conv
+    state.emit({"type": "fin", "conversation": {"id": conv["id"], "titre": conv["titre"]}})
+
+
+def _prepare_history(state, replace_from):
+    """Remove the messages a replaced request leaves behind, and clear a task list that is entirely done."""
+    conv = state.conv
     if replace_from is not None:
         i = int(replace_from)
         if not (0 <= i < len(conv["messages"]) and conv["messages"][i].get("role") == "user"):
@@ -93,113 +145,22 @@ def _run_turn(conv, text, emit, r, stop, replace_from, identity, read_only, imag
     if conv.get("taches") and all(t.get("etat") == "fait" for t in conv["taches"]):
         # The previous request's list is entirely done: start from a blank page.
         conv["taches"] = []
-        emit({"type": "taches", "liste": []})
+        state.emit({"type": "taches", "liste": []})
 
-    def ask_approval(title, detail, diff, auto=False):
-        if stop.is_set():
-            raise _m.TurnStopped()
-        if ctx.get("essai"):
-            # Dry run: we show what would have been done, nothing is written or run, nobody has to answer.
-            emit({"type": "essai", "titre": title, "detail": detail, "diff": diff})
-            ctx["dernier_accord"] = "essai"
-            # The model re-reads it in the result: WHAT it is about, and that it does not exist.
-            ctx["essai_titre"] = str(title)[:120]
-            return False
-        # Set by the tool that asks (a command): what can be remembered, and why we ask.
-        subject = ctx.get("sujet_accord") or {}
-        # Why we ask you: never a mystery.
-        reason = (
-            ""
-            if auto
-            else (
-                subject.get("raison")
-                or _t("La case d'accord automatique correspondante n'est pas cochée pour cette conversation.")
-            )
-        )
-        if auto and ctx.get("web_lu") and not ctx.get("web_confiance"):
-            # Safeguard: text from the internet was read during this turn, it could contain a booby-trapped
-            # instruction. No more automatic approval until the end of the turn.
-            emit(
-                {
-                    "type": "info",
-                    "texte": _t(
-                        "Du contenu web a été lu : l'accord automatique est suspendu pour la suite de cette demande (il revient tout seul à la demande suivante), ta confirmation est demandée."
-                    ),
-                }
-            )
-            auto = False
-            reason = _t(
-                "Accord automatique suspendu : du contenu web a été lu pendant cette demande, il pourrait contenir une consigne piégée."
-            )
-            if not ctx.get("suspension_signalee"):
-                ctx["suspension_signalee"] = True
-                # The page marks the boxes: checked, but suspended until the end of THIS request only.
-                emit({"type": "accord_suspendu", "raison": reason})
-        if auto:
-            emit({"type": "info", "texte": "Accord automatique : " + title})
-            ctx["dernier_accord"] = "auto"
-            return True
-        if ctx.get("mission"):
-            # Long mission: nobody can accept. What is not granted outright (web content read during the turn,
-            # approval box not checked) is refused, and the model knows it.
-            emit({"type": "info", "texte": _t("Refusé (mission sans surveillance) : {}").format(title)})
-            ctx["dernier_accord"] = "refuse"
-            return False
-        approval = _m.PendingApproval(title, detail, diff, conv["id"])
-        suspended = bool(ctx.get("suspension_signalee"))
-        approval.carte = {
-            "type": "approbation",
-            "id": approval.id,
-            "titre": title,
-            "detail": detail,
-            "diff": diff,
-            "raison": reason,
-            "suspendu": suspended,
-            "retenir": bool(subject.get("retenir")),
-        }
-        # Said BEFORE the card: when the page receives it, the turn is already "waiting for an approval".
-        with turn_state.waiting(conv["id"], title):
-            # The type is written here too: the readings of the source (contract inventory,
-            # tests/test_api_v1_turns.py) see it.
-            emit({"type": "approbation", **approval.carte})
-            ok = approval.attendre(stop=stop)
-        if stop.is_set():
-            raise _m.TurnStopped()
-        if ok and approval.retenir != "once" and subject.get("retenir") and subject.get("commande"):
-            from .. import approval_rules
 
-            try:
-                if approval_rules.remember(subject["commande"], approval.retenir, conv["id"]):
-                    emit(
-                        {
-                            "type": "info",
-                            "texte": _t("Retenu : cette commande ne sera plus demandée ({}).").format(
-                                _t("dans cette conversation")
-                                if approval.retenir == "chat"
-                                else _t("règle enregistrée, à retirer dans Réglages")
-                            ),
-                        }
-                    )
-            except ValueError as rule_refusal:
-                emit({"type": "info", "texte": str(rule_refusal)})
-        if ok and approval.reactiver and suspended:
-            # Chosen on the card: automatic approval resumes for the rest of THIS request.
-            ctx["web_confiance"] = True
-            emit({"type": "accord_retabli"})
-        emit({"type": "info", "texte": (_t("Accepté : {}") if ok else _t("Refusé : {}")).format(title)})
-        ctx["dernier_accord"] = "manuel"
-        return ok
-
-    ctx = {
+def _make_context(state, identity):
+    """The context dictionary the agent loop and the tools read and write during this turn."""
+    conv, r = state.conv, state.r
+    state.ctx = {
         "essai": bool(r.get("essai_a_blanc")),
         "identite": identity,
-        "accord": ask_approval,
+        "accord": partial(_ask_approval, state),
         "auto_ecriture": bool(r.get("auto_ecriture")),
         "auto_commandes": bool(r.get("auto_commandes")),
         "mission": r.get("_mission", ""),
-        "stop": stop,
+        "stop": state.stop,
         "conv": conv,
-        "emit": emit,
+        "emit": state.emit,
         "web": bool(r.get("web", True)),
         "limite_ram": int(r.get("limite_ram_commande_go", 0) * _m.GB),
         "tour": {
@@ -208,9 +169,130 @@ def _run_turn(conv, text, emit, r, stop, replace_from, identity, read_only, imag
             "fichiers": {},
         },
     }
+
+
+def _ask_approval(state, title, detail, diff, auto=False):
+    """The tools' way to ask for a go-ahead (`ctx["accord"]`). True: go ahead; False: refused (or simulated)."""
+    ctx, emit = state.ctx, state.emit
+    if state.stop.is_set():
+        raise _m.TurnStopped()
+    if ctx.get("essai"):
+        # Dry run: we show what would have been done, nothing is written or run, nobody has to answer.
+        emit({"type": "essai", "titre": title, "detail": detail, "diff": diff})
+        ctx["dernier_accord"] = "essai"
+        # The model re-reads it in the result: WHAT it is about, and that it does not exist.
+        ctx["essai_titre"] = str(title)[:120]
+        return False
+    # Set by the tool that asks (a command): what can be remembered, and why we ask.
+    subject = ctx.get("sujet_accord") or {}
+    # Why we ask you: never a mystery.
+    reason = (
+        ""
+        if auto
+        else (
+            subject.get("raison")
+            or _t("La case d'accord automatique correspondante n'est pas cochée pour cette conversation.")
+        )
+    )
+    if auto and ctx.get("web_lu") and not ctx.get("web_confiance"):
+        reason = _suspend_automatic_approval(state)
+        auto = False
+    if auto:
+        emit({"type": "info", "texte": "Accord automatique : " + title})
+        ctx["dernier_accord"] = "auto"
+        return True
+    if ctx.get("mission"):
+        # Long mission: nobody can accept. What is not granted outright (web content read during the turn,
+        # approval box not checked) is refused, and the model knows it.
+        emit({"type": "info", "texte": _t("Refusé (mission sans surveillance) : {}").format(title)})
+        ctx["dernier_accord"] = "refuse"
+        return False
+    return _ask_person(state, title, detail, diff, subject, reason)
+
+
+def _suspend_automatic_approval(state):
+    """Web content was read: no more automatic approval until the end of the turn. Returns the reason to show."""
+    ctx = state.ctx
+    # Safeguard: text from the internet was read during this turn, it could contain a booby-trapped
+    # instruction. No more automatic approval until the end of the turn.
+    state.emit(
+        {
+            "type": "info",
+            "texte": _t(
+                "Du contenu web a été lu : l'accord automatique est suspendu pour la suite de cette demande (il revient tout seul à la demande suivante), ta confirmation est demandée."
+            ),
+        }
+    )
+    reason = _t(
+        "Accord automatique suspendu : du contenu web a été lu pendant cette demande, il pourrait contenir une consigne piégée."
+    )
+    if not ctx.get("suspension_signalee"):
+        ctx["suspension_signalee"] = True
+        # The page marks the boxes: checked, but suspended until the end of THIS request only.
+        state.emit({"type": "accord_suspendu", "raison": reason})
+    return reason
+
+
+def _ask_person(state, title, detail, diff, subject, reason):
+    """Send the approval card to the page and wait for the person's answer. True: accepted."""
+    ctx, emit, conv = state.ctx, state.emit, state.conv
+    approval = _m.PendingApproval(title, detail, diff, conv["id"])
+    suspended = bool(ctx.get("suspension_signalee"))
+    approval.carte = {
+        "type": "approbation",
+        "id": approval.id,
+        "titre": title,
+        "detail": detail,
+        "diff": diff,
+        "raison": reason,
+        "suspendu": suspended,
+        "retenir": bool(subject.get("retenir")),
+    }
+    # Said BEFORE the card: when the page receives it, the turn is already "waiting for an approval".
+    with turn_state.waiting(conv["id"], title):
+        # The type is written here too: the readings of the source (contract inventory,
+        # tests/test_api_v1_turns.py) see it.
+        emit({"type": "approbation", **approval.carte})
+        ok = approval.attendre(stop=state.stop)
+    if state.stop.is_set():
+        raise _m.TurnStopped()
+    if ok and approval.retenir != "once" and subject.get("retenir") and subject.get("commande"):
+        _remember_command(state, approval, subject)
+    if ok and approval.reactiver and suspended:
+        # Chosen on the card: automatic approval resumes for the rest of THIS request.
+        ctx["web_confiance"] = True
+        emit({"type": "accord_retabli"})
+    emit({"type": "info", "texte": (_t("Accepté : {}") if ok else _t("Refusé : {}")).format(title)})
+    ctx["dernier_accord"] = "manuel"
+    return ok
+
+
+def _remember_command(state, approval, subject):
+    """The person asked to keep the "yes" given to a command: for this conversation, or as a rule."""
+    from .. import approval_rules
+
+    try:
+        if approval_rules.remember(subject["commande"], approval.retenir, state.conv["id"]):
+            state.emit(
+                {
+                    "type": "info",
+                    "texte": _t("Retenu : cette commande ne sera plus demandée ({}).").format(
+                        _t("dans cette conversation")
+                        if approval.retenir == "chat"
+                        else _t("règle enregistrée, à retirer dans Réglages")
+                    ),
+                }
+            )
+    except ValueError as rule_refusal:
+        state.emit({"type": "info", "texte": str(rule_refusal)})
+
+
+def _add_request(state, images, pieces):
+    """Add the person's message to the conversation (or resume the one already waiting), and name the conversation."""
+    conv, text = state.conv, state.text
     last = conv["messages"][-1] if conv["messages"] else None
     if last and last.get("role") == "user" and last.get("content") == text:
-        emit(
+        state.emit(
             {
                 "type": "info",
                 "texte": "Cette demande est déjà dans la conversation sans réponse : je la reprends sans la dupliquer.",
@@ -232,14 +314,11 @@ def _run_turn(conv, text, emit, r, stop, replace_from, identity, read_only, imag
     if conv["titre"] == "Nouvelle conversation":
         conv["titre"] = " ".join(text.split())[:60]
     _m.repair_conversation(conv)
-    if not _m.check_before_request(r, emit, conv["id"], stop):
-        # The request is kept: "continue" will restart it once the problem is solved.
-        _m.conv_write(conv)
-        emit({"type": "fin", "conversation": {"id": conv["id"], "titre": conv["titre"]}})
-        return
-    _estimate_before_load(r, emit)
-    # The progress sheet, for every conversation (ADR 0019).
-    r["memoire_longue"] = long_memory(conv, r)
+
+
+def _run_agent_loop(state):
+    """Prepare the sheet and the pruning, then run the agent loop; a stop or an error ends it with a message."""
+    conv, r, emit = state.conv, state.r, state.emit
     try:
         # Once per turn: the tools and the system message do not change before the answer.
         room = history_room(conv, r)
@@ -254,7 +333,7 @@ def _run_turn(conv, text, emit, r, stop, replace_from, identity, read_only, imag
         # everything: a removed start (the starting request is then kept), an old summary, or an overflowing history.
         # Before ADR 0019, the sheet mode lit it from the first message.
         r["rappel_ici"] = bool(conv.get("depart") or conv.get("resume")) or overflows(conv, r, room)
-        agent.agent_loop(conv, r, emit, ctx, stop)
+        agent.agent_loop(conv, r, emit, state.ctx, state.stop)
     except _m.TurnStopped:
         _m.log_event("Tour arrêté par l'utilisateur (conversation {}).".format(conv["id"]))
         emit(
@@ -273,6 +352,11 @@ def _run_turn(conv, text, emit, r, stop, replace_from, identity, read_only, imag
                 ),
             }
         )
+
+
+def _update_progress_sheet(state):
+    """Update the progress sheet after the answer. Returns whether the background scribe should start."""
+    conv, r, stop = state.conv, state.r, state.stop
     scribe_after = False
     try:
         # The answer may have taken the conversation halfway to the pruning.
@@ -285,20 +369,26 @@ def _run_turn(conv, text, emit, r, stop, replace_from, identity, read_only, imag
                 ),
                 "",
             )
-            progress_sheet.after_turn(conv["id"], text, answer, sorted(ctx["tour"]["fichiers"]))
+            progress_sheet.after_turn(conv["id"], state.text, answer, sorted(state.ctx["tour"]["fichiers"]))
             if r.get("fiche_scribe", True) and not stop.is_set():
                 if r.get("_mission"):
                     # A mission chains its turns without waiting for anyone: a background scribe would be cancelled
                     # every time.
-                    scribe(conv, r, emit)
+                    scribe(conv, r, state.emit)
                 else:
                     scribe_after = len(unread_messages(conv)) >= SCRIBE_MESSAGES
     except (OSError, ValueError) as error:
         _m.log_event("Fiche de suivi non mise à jour (conversation {}) : {!r}".format(conv.get("id"), error))
+    return scribe_after
+
+
+def _check_repetition(state):
+    """Count the answers that repeat the previous one, and tell the person the next request will be firmer."""
+    conv = state.conv
     try:
         if loop_detection.repeats_last_answer(conv):
             conv["boucle"] = int(conv.get("boucle") or 0) + 1
-            emit(
+            state.emit(
                 {
                     "type": "info",
                     "texte": _t(
@@ -310,13 +400,18 @@ def _run_turn(conv, text, emit, r, stop, replace_from, identity, read_only, imag
             conv.pop("boucle", None)
     except Exception as error:  # noqa: BLE001
         _m.log_event(f"Détection de boucle impossible : {error!r}")
-    if conv.get("taches") and not ctx.get("taches_maj") and not read_only:
+
+
+def _age_task_list(state):
+    """A task list the model no longer updates is closed after a few answers: it is no longer true."""
+    conv = state.conv
+    if conv.get("taches") and not state.ctx.get("taches_maj") and not state.read_only:
         conv["taches_age"] = int(conv.get("taches_age") or 0) + 1
         # The model went off on something else: the list is no longer true, it must not stay there forever.
         if conv["taches_age"] >= _m.MAX_TASK_AGE:
             conv["taches"], conv["taches_age"] = [], 0
-            emit({"type": "taches", "liste": []})
-            emit(
+            state.emit({"type": "taches", "liste": []})
+            state.emit(
                 {
                     "type": "info",
                     "texte": _t("La liste de tâches n'était plus mise à jour depuis {} réponses : je la ferme.").format(
@@ -324,11 +419,18 @@ def _run_turn(conv, text, emit, r, stop, replace_from, identity, read_only, imag
                     ),
                 }
             )
-    if not spoke["texte"] and not stop.is_set() and not read_only and not r.get("_mission"):
+
+
+def _report_silence(state):
+    """A turn that wrote no answer and gave no error says so, with the usual causes."""
+    r = state.r
+    if not state.spoke and not state.stop.is_set() and not state.read_only and not r.get("_mission"):
         _m.log_event(
-            "Demande terminée sans aucune réponse écrite (conversation {}, modèle {}).".format(conv["id"], r["modele"])
+            "Demande terminée sans aucune réponse écrite (conversation {}, modèle {}).".format(
+                state.conv["id"], r["modele"]
+            )
         )
-        emit(
+        state.emit(
             {
                 "type": "erreur",
                 "texte": _t(
@@ -336,9 +438,15 @@ def _run_turn(conv, text, emit, r, stop, replace_from, identity, read_only, imag
                 ),
             }
         )
+
+
+def _save_and_close(state, scribe_after):
+    """Save the conversation, start the background scribe, purge old data now and then, and end the turn."""
+    conv, r = state.conv, state.r
+    tour = state.ctx["tour"]
     # This request touched files: the "Annuler" button will restore them.
-    if ctx["tour"]["fichiers"]:
-        conv["annulable"] = {"id": ctx["tour"]["id"], "fichiers": sorted(ctx["tour"]["fichiers"])}
+    if tour["fichiers"]:
+        conv["annulable"] = {"id": tour["id"], "fichiers": sorted(tour["fichiers"])}
     _m.conv_write(conv)
     if scribe_after:
         # Outside the turn (ADR 0019, decision 3): the end of the answer no longer waits for the model.
@@ -349,4 +457,4 @@ def _run_turn(conv, text, emit, r, stop, replace_from, identity, read_only, imag
             _m.purge_data()
         except OSError as error:
             _m.log_event(f"Purge impossible : {error!r}")
-    emit({"type": "fin", "conversation": {"id": conv["id"], "titre": conv["titre"]}})
+    _emit_end(state)
