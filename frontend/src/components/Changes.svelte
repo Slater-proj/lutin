@@ -15,8 +15,12 @@
   let problem = $state("");
   let notice = $state("");
 
+  let sequence = 0;
   async function load(id: string): Promise<void> {
-    changes = await api<Changes>("GET", `/conversations/${encodeURIComponent(id)}/changes`).catch(() => null);
+    // Only the latest read counts: an older answer arriving late must not overwrite a newer one.
+    const mine = ++sequence;
+    const answer = await api<Changes>("GET", `/conversations/${encodeURIComponent(id)}/changes`).catch(() => null);
+    if (mine === sequence) changes = answer;
   }
 
   let seenTick = -1;
