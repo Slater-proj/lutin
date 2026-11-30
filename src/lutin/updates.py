@@ -49,6 +49,7 @@ def http_get(url, entetes=None, delai=10, ouvrir=urllib.request.urlopen, taille_
                 body,
             )
     except urllib.error.HTTPError as e:
+        e.close()
         return e.code, {k.lower(): v for k, v in (e.headers or {}).items()}, b""
 
 

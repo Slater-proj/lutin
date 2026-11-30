@@ -33,6 +33,7 @@ def shut_down(ident, annuler=False, ouvrir=None):
     try:
         reply = client._json(machine, "/api/noeud/eteindre", {"annuler": bool(annuler)}, delai=8, ouvrir=ouvrir)
     except urllib.error.HTTPError as error:
+        error.close()
         if error.code == 403:
             raise MachineRefused(
                 _t(
@@ -69,6 +70,7 @@ def request_right(ident, droit, ouvrir=None):
     try:
         client._json(machine, "/api/noeud/demande", {"droit": droit}, delai=8, ouvrir=ouvrir)
     except urllib.error.HTTPError as error:
+        error.close()
         if error.code in (401, 404, 405):
             raise MachineRefused(
                 _t(
@@ -107,6 +109,8 @@ def update_remote(ident, ouvrir=None):
             detail = json.loads(error.read().decode("utf-8", "replace")).get("erreur", "")
         except (ValueError, OSError, AttributeError):
             detail = ""
+        finally:
+            error.close()
         raise MachineError(detail or _t("Cette machine a répondu une erreur ({}).").format(error.code)) from None
     except (urllib.error.URLError, OSError, ValueError):
         raise MachineUnreachable(

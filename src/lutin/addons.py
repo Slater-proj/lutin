@@ -435,6 +435,7 @@ def call(ident, nom, variables=None, delai=TIMEOUT_CALL):
             brut = r.read(MAX_REPLY + 1)
     except urllib.error.HTTPError as e:
         corps_err = e.read(4000).decode("utf-8", "replace")
+        e.close()
         return {
             "ok": False,
             "donnees": None,

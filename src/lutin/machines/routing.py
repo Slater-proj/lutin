@@ -185,6 +185,7 @@ class Routing:
                 self.machine, "/api/noeud/chat", {"corps": allowed_body(body)}, delai=delai, ouvrir=self.ouvrir
             )
         except urllib.error.HTTPError as error:
+            error.close()
             # The machine is already answering other requests: it is not down.
             if error.code == 429:
                 self._busy(body)

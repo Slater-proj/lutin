@@ -366,6 +366,7 @@ class Connection:
                 body = r.read(4_000_000).decode("utf-8", "replace")
                 kind = r.headers.get("Content-Type", "")
         except urllib.error.HTTPError as e:
+            e.close()
             raise McpError(_t("Le connecteur a répondu {}.").format(e.code)) from e
         except (urllib.error.URLError, OSError) as e:
             raise McpError(_t("Le connecteur est injoignable : {}").format(getattr(e, "reason", e))) from e

@@ -95,6 +95,7 @@ def add(adresse, code, nom="", mac="", ouvrir=None):
             ouvrir=ouvrir,
         )
     except urllib.error.HTTPError as error:
+        error.close()
         if error.code in (400, 401, 403):
             raise MachineRefused(
                 _t("Cette machine a refusé le code (incorrect, expiré, ou elle ne prête pas son moteur).")

@@ -131,6 +131,7 @@ def web_download(url, donnees=None, *, hote_autorise=None, entetes=None, octets=
         except net_guard.TooManyRedirections:
             raise _m.ToolError(_t("Impossible de joindre le site : {}").format(_t("trop de redirections"))) from None
         except urllib.error.HTTPError as error:
+            error.close()
             if error.code in TRANSIENT_CODES and attempt == 1:
                 time.sleep(1)
                 continue

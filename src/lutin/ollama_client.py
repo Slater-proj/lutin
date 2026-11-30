@@ -52,6 +52,8 @@ class Ollama:
                 detail = str((json.loads(error.read().decode("utf-8", "replace")) or {}).get("error") or "")[:300]
             except (OSError, ValueError, AttributeError):
                 detail = ""
+            finally:
+                error.close()
             model = (corps or {}).get("model") if isinstance(corps, dict) else None
             if error.code == 404 and model:
                 raise OllamaError(

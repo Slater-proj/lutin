@@ -612,6 +612,7 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
         try:
             return str(self._json("/health", None, 3).get("status", "ok")) == "ok"
         except urllib.error.HTTPError as error:
+            error.close()
             if error.code == 404:
                 return OpenAIEngine.actif(self)
             # 503: it is still loading.

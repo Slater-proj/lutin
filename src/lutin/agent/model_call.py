@@ -393,7 +393,13 @@ def _handle_error(call, attempt, error):
     """An engine or network error during an attempt. True: try again; False: the call ends (with a message)."""
     r, emit = call.r, call.emit
     is_http = isinstance(error, urllib.error.HTTPError)
-    detail = error.read().decode("utf-8", "replace")[:300] if is_http else str(error)[:300]
+    if is_http:
+        try:
+            detail = error.read().decode("utf-8", "replace")[:300]
+        finally:
+            error.close()
+    else:
+        detail = str(error)[:300]
     _m.log_event(
         "Ollama ({}, essai {}) : {}".format(
             f"HTTP {error.code}" if is_http else type(error).__name__, attempt + 1, detail

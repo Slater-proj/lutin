@@ -50,6 +50,8 @@ class LocalClient:
                 )  # every v1 error has the shape {"error": {"code", "message"}}
             except (ValueError, AttributeError):
                 message = ""
+            finally:
+                e.close()
             raise ClientError(message or f"erreur {e.code}") from e
         except (OSError, urllib.error.URLError) as e:
             raise ClientError(

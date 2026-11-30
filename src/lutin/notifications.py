@@ -255,6 +255,7 @@ def send(ident, title, message, open_url=None):
     try:
         _post(address, body, headers, open_url)
     except urllib.error.HTTPError as e:
+        e.close()
         raise ValueError(
             _t("« {} » a refusé le message (erreur {}) : vérifie l'adresse et le jeton.").format(channel["nom"], e.code)
         ) from None

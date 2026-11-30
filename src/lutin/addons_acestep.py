@@ -68,6 +68,7 @@ def _request(methode, chemin, json_corps=None, delai=60, max_octets=2_000_000):
             type_ = r.headers.get("Content-Type", "")
     except urllib.error.HTTPError as e:
         corps = e.read(3000).decode("utf-8", "replace")
+        e.close()
         if e.code == 401:
             raise _m.ToolError(_t("ACE-Step demande une clé API : renseigne-la dans les réglages de l'addon.")) from e
         raise _m.ToolError(

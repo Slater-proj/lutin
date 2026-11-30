@@ -40,6 +40,7 @@ def request_share(m, genre, **corps):
     try:
         return client._json(m, "/api/noeud/partage", dict(corps, genre=genre), delai=20)
     except urllib.error.HTTPError as error:
+        error.close()
         if error.code == 403:
             raise MachineRefused(
                 _t(

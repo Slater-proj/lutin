@@ -89,6 +89,7 @@ def _request(methode, chemin, json_corps=None, champs=None, fichier=None, delai=
             code = r.status
     except urllib.error.HTTPError as e:
         corps = e.read(3000).decode("utf-8", "replace")
+        e.close()
         if e.code == 401:
             raise _m.ToolError(
                 _t(

@@ -89,6 +89,7 @@ def probe(m, modele="", ouvrir=None, maintenant=time.monotonic, force=False):
                 "modeles": reply.get("modeles", []),
             }
     except urllib.error.HTTPError as error:
+        error.close()
         result = {
             "etat": "injoignable",
             "detail": _t("La machine refuse ce Lutin (erreur {}) : l'autorisation a peut-être été retirée.").format(

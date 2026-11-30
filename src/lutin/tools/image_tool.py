@@ -70,6 +70,9 @@ def install_module_tool(module, ctx):
         with urllib.request.urlopen(req, timeout=15) as response:
             return _t("Installation demandée : ") + response.read().decode("utf-8", "replace")[:500]
     except urllib.error.HTTPError as error:
-        return _t("L'outil a refusé : ") + error.read().decode("utf-8", "replace")[:500]
+        try:
+            return _t("L'outil a refusé : ") + error.read().decode("utf-8", "replace")[:500]
+        finally:
+            error.close()
     except (urllib.error.URLError, OSError) as error:
         return _t("L'outil d'images ne répond pas : ") + str(error)
