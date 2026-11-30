@@ -221,10 +221,10 @@ class ClientOllama(unittest.TestCase):
     def test_state(self):
         self.assertTrue(OLLAMA.is_active())
         self.assertEqual(OLLAMA.version(), "0.12.0")
-        self.assertEqual(OLLAMA.installes()["qwen3:8b"]["digest"], "aaa111")
+        self.assertEqual(OLLAMA.installed()["qwen3:8b"]["digest"], "aaa111")
         self.assertFalse(Ollama("http://127.0.0.1:9").is_active())
         with self.assertRaises(OllamaError):
-            Ollama("http://127.0.0.1:9").installes()
+            Ollama("http://127.0.0.1:9").installed()
 
     def test_an_http_error_from_ollama_is_not_a_stopped_ollama(self):
         import http.server
@@ -275,11 +275,11 @@ class ClientOllama(unittest.TestCase):
 
     def test_download_with_progress_and_error(self):
         vu = []
-        OLLAMA.telecharger("qwen3:4b", lambda t, f, tot: vu.append((t, f, tot)))
+        OLLAMA.download("qwen3:4b", lambda t, f, tot: vu.append((t, f, tot)))
         self.assertEqual(vu[0], ("pulling", 10, 100))
         self.assertEqual(vu[-1][0], "success")
         with self.assertRaises(OllamaError):
-            OLLAMA.telecharger("casse")
+            OLLAMA.download("casse")
 
     def test_variables_per_machine(self):
         gros = Profile(ram_go=32, gpus=[Gpu("x", "nvidia", 24)])

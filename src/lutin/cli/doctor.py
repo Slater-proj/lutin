@@ -35,7 +35,7 @@ def diagnostic(cfg, folders, profil, ollama):
     )
     try:
         lines.append(("ok", _t("Ollama {} répond").format(ollama.version())))
-        installed = ollama.installes()
+        installed = ollama.installed()
         lines.append(("ok" if installed else "attention", _t("{} modèle(s) installé(s)").format(len(installed))))
     except ollama_client.OllamaError:
         lines.append(

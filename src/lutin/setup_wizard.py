@@ -276,7 +276,7 @@ def installed_already(cfg, folders, es, ollama=None):
     )
     client = ollama or ollama_client.Ollama()
     try:
-        installed = set(client.installes())
+        installed = set(client.installed())
     except ollama_client.OllamaError:
         es.dire(_t("  Ollama ne répond pas pour le moment (« lutin » le démarre au lancement)."))
         installed = None
@@ -296,7 +296,7 @@ def installed_already(cfg, folders, es, ollama=None):
     if missing and es.confirmer(_t("Retélécharger les modèles manquants ?"), False):
         for ident in missing:
             try:
-                client.telecharger(ident, bar(es))
+                client.download(ident, bar(es))
                 es.dire(_t("✔ {} installé.").format(ident))
             except (ollama_client.OllamaError, offline.OfflineError) as e:
                 es.dire("✘ " + str(e))
@@ -338,7 +338,7 @@ def run(cfg, folders, es, options=None, profil=None, ollama=None):
     roles = choose_roles(es, options, choix, profil)
     client = ollama or ollama_client.Ollama()
     try:
-        already = set(client.installes())
+        already = set(client.installed())
     except ollama_client.OllamaError:
         already = set()
     to_fetch, total = model_selection.to_download(choix, roles, already)
@@ -392,7 +392,7 @@ def run(cfg, folders, es, options=None, profil=None, ollama=None):
             for c in to_fetch:
                 es.dire(_t("\nTéléchargement de {} ({:g} Go)…").format(c.id, c.modele["go"]))
                 try:
-                    client.telecharger(c.id, bar(es))
+                    client.download(c.id, bar(es))
                 except (ollama_client.OllamaError, offline.OfflineError) as e:
                     es.dire("✘ " + str(e))
                     continue

@@ -170,7 +170,7 @@ class EgressPoints(Base):
 
     def test_model_download_refused_without_contacting_ollama(self):
         with self.assertRaises(offline.OfflineError):
-            ollama_client.Ollama(OLLAMA_ADDRESS).telecharger("qwen3:8b")
+            ollama_client.Ollama(OLLAMA_ADDRESS).download("qwen3:8b")
         self.assertEqual(self.contacts, [])
         with self.assertRaises(offline.OfflineError):
             A.install_model("qwen3:8b")
@@ -216,7 +216,7 @@ class EgressPoints(Base):
 
     def test_what_stays_local_works(self):
         self.assertTrue(ollama_client.Ollama(OLLAMA_ADDRESS).is_active())
-        self.assertIn("qwen2.5-coder:7b", ollama_client.Ollama(OLLAMA_ADDRESS).installes())
+        self.assertIn("qwen2.5-coder:7b", ollama_client.Ollama(OLLAMA_ADDRESS).installed())
         self.assertEqual(set(self.external()), set())
 
 

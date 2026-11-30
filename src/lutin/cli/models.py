@@ -56,7 +56,7 @@ def command_models(args):
         return 0
     if args.action == "lister":
         try:
-            installed = ollama.installes()
+            installed = ollama.installed()
         except ollama_client.OllamaError as error:
             print("✘ " + str(error), file=sys.stderr)
             return 1
@@ -76,10 +76,10 @@ def command_models(args):
             model = model_catalog.by_id(catalog).get(args.modele)
             if model and model.get("avertissement"):
                 print("⚠ " + model["avertissement"])
-            ollama.telecharger(args.modele, setup_wizard.bar(setup_wizard.Es()))
+            ollama.download(args.modele, setup_wizard.bar(setup_wizard.Es()))
             print(_t("✔ installé : ") + args.modele)
         elif args.action == "supprimer":
-            ollama.supprimer(args.modele)
+            ollama.delete(args.modele)
             print(_t("✔ supprimé : ") + args.modele)
         elif args.action == "maj":
             result = updates.check(profile, cfg, folders, ollama, force=True)
@@ -191,7 +191,7 @@ def command_bench(args):
     else:
         backend = ollama_client.Ollama()
         try:
-            installed = backend.installes()
+            installed = backend.installed()
         except ollama_client.OllamaError as error:
             print("✘ " + str(error), file=sys.stderr)
             return 1

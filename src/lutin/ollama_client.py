@@ -79,7 +79,7 @@ class Ollama:
         """The version Ollama reports."""
         return self.json("/api/version", timeout=3).get("version", "")
 
-    def installes(self):
+    def installed(self):
         """{name: {"digest": ..., "taille": bytes}}"""
         return {
             model["name"]: {"digest": model.get("digest", ""), "taille": model.get("size", 0)}
@@ -95,7 +95,7 @@ class Ollama:
             return None
         return capabilities if isinstance(capabilities, list) else None
 
-    def telecharger(self, model, progression=None):
+    def download(self, model, progression=None):
         """Download a model (Ollama resumes by itself). progression(text, done, total) is called while downloading."""
         offline.require_online(_t("télécharger un modèle"))
         try:
@@ -112,7 +112,7 @@ class Ollama:
         except (OSError, urllib.error.URLError) as error:
             raise OllamaError(_t("Téléchargement interrompu : {}").format(error)) from error
 
-    def supprimer(self, model):
+    def delete(self, model):
         """Delete a model from Ollama."""
         self.json("/api/delete", {"model": model}, methode="DELETE")
 

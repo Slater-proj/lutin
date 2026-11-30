@@ -448,7 +448,7 @@ class DejaInstalle(unittest.TestCase):
 
     def test_stopped_ollama_breaks_nothing(self):
         e, sortie = es(oui=True)
-        with mock.patch.object(ollama_client.Ollama, "installes", side_effect=ollama_client.OllamaError("arrêté")):
+        with mock.patch.object(ollama_client.Ollama, "installed", side_effect=ollama_client.OllamaError("arrêté")):
             self.lancer(e)
         self.assertIn("rien à faire", "\n".join(map(str, sortie)))
 
@@ -762,7 +762,7 @@ class CommandesDuQuotidien(unittest.TestCase):
         code, sortie = self.lancer("bench", "inconnu:1b")
         self.assertEqual(code, 1)
         self.assertIn("n'est pas installé", sortie)
-        with mock.patch.object(ollama_client.Ollama, "installes", side_effect=ollama_client.OllamaError("arrêté")):
+        with mock.patch.object(ollama_client.Ollama, "installed", side_effect=ollama_client.OllamaError("arrêté")):
             self.assertEqual(self.lancer("bench")[0], 1)
 
     def test_bench_saved_and_exported(self):

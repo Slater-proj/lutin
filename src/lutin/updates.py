@@ -598,7 +598,7 @@ def check(profil, cfg, folders, ollama, http=http_get, now=time.time, force=Fals
             if result["catalogue"] == "echec":
                 result["erreurs"].append(t("catalogue en ligne indisponible : copie locale utilisée"))
         catalogue = cat.load(cache / "catalogue.json")
-        installes = ollama.installes()
+        installes = ollama.installed()
         ignores = set(cfg.get("modeles", {}).get("ignores", []))
         new_proposals, recomputed = [], []
         if portee in ("maj", "tout") and network_scope:
