@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import threading
 
-from .. import core as _m
+from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import mission as _mission
 from .. import notifications as _notifications
 from .. import scheduled_tasks as _scheduled_tasks

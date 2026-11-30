@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 
 from . import text_extraction
-from . import core as _m
+from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
 MAX_SIZE = 20 * 1024 * 1024

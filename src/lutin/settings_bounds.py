@@ -6,7 +6,7 @@ Read by `core.settings()` and re-exported by `core` under the same names.
 
 import os
 
-from . import core as _m
+from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
 REMINDER_CHOICES = ("scenario", "toujours", "jamais")
 LOAD_BOUNDS = {"num_thread": (1, 256), "garde_min": (0, 240)}

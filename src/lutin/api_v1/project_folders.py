@@ -6,7 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from .. import claude_project
-from .. import core as _m
+from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import workspaces
 from ..i18n import t as _t
 from .routing import ApiError, CONFIGURATOR, SESSION, route

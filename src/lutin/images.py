@@ -12,7 +12,7 @@ import secrets
 import time
 
 from .i18n import t as _t
-from . import core as _m
+from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
 MAX_SIZE = 8 * 1024 * 1024  # bytes per image
 PER_MESSAGE = 4

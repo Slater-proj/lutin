@@ -11,8 +11,9 @@ import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler
 
+from .. import __version__ as _LUTIN_VERSION
 from .. import api_v1 as _api_v1
-from .. import core as _m
+from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import engines, produced_files
 from .. import images as _images
 from .. import machines as _machines
@@ -28,7 +29,7 @@ from .transport import TransportMixin
 
 
 class Handler(TransportMixin, GuardsMixin, PagesMixin, NodeMixin, RelayMixin, ChatStreamMixin, BaseHTTPRequestHandler):
-    server_version = "Lutin/" + _m.VERSION
+    server_version = "Lutin/" + _LUTIN_VERSION  # `core.VERSION`, read here without importing core at class creation
 
     # Seconds a read or a write may wait: an idle or trickling client no longer holds a thread forever (streams set
     # their own, shorter).

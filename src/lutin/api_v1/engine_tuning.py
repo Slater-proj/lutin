@@ -4,7 +4,7 @@ advice for a small machine, the benchmark and the comparison of engines."""
 
 from __future__ import annotations
 
-from .. import core as _m
+from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import engines as _engines
 from ..i18n import t as _t
 from .routing import ApiError, CONFIGURATOR, SESSION, route

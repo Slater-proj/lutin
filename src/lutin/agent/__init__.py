@@ -21,7 +21,7 @@ Submodules:
 """
 
 from .. import archive as _archive  # noqa: F401  (tests reach it as agent._archive)
-from .. import core as _m  # noqa: F401  (tests reach it as agent._m)
+from ..core_proxy import lazy_core as _m  # noqa: F401  (tests reach it as agent._m)  # core imports this module back: see core_proxy
 from .prompts import (  # noqa: F401
     EMPTY_REMINDER,
     REPETITION_REMINDER,

@@ -3,7 +3,7 @@
 import ctypes
 import os
 
-from .. import core as _m
+from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
 
 def limit_process_memory(p, limite_octets):

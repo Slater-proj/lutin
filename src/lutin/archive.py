@@ -8,7 +8,7 @@ with its conversation, and orphan archives are cleaned up.
 import json
 import re
 
-from . import core as _m
+from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
 RE_ID = re.compile(r"^[A-Za-z0-9_-]{4,64}$")
 MAX_SIZE = 20_000_000  # past this size the archive is no longer grown (the conversation itself goes on)

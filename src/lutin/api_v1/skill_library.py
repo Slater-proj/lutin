@@ -5,7 +5,7 @@ from __future__ import annotations
 
 import threading
 
-from .. import core as _m
+from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import github as _github
 from .. import offline as _offline
 from .. import third_party_skills as _skills

@@ -6,7 +6,7 @@ from __future__ import annotations
 import urllib.parse
 
 from .. import attachments
-from .. import core as _m
+from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import images
 from .. import offline
 from .. import produced_files

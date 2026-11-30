@@ -6,7 +6,7 @@ from .. import progress_sheet
 from .. import prompt_layout
 from ..i18n import t as _t
 import json
-from .. import core as _m
+from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import agent  # names that tests replace on lutin.agent are read through it at call time
 from .prompts import system_instructions
 from .tool_calls import mode_tools, removed_result_line

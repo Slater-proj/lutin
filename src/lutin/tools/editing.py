@@ -5,7 +5,7 @@ import difflib
 import json
 import re
 
-from .. import core as _m
+from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from ..i18n import t as _t
 from .approvals import difference, refusal
 from .paths import rel, safe_path

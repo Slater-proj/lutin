@@ -9,7 +9,7 @@ import time
 from typing import ClassVar
 
 from .. import access, engines, power
-from .. import core as _m
+from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import machines as _machines
 
 

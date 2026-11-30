@@ -9,7 +9,7 @@ import os
 import re
 import threading
 import time
-from . import core as _m
+from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
 
 # --- The project map: what the model is given, the files and their functions ---------------------------------------

@@ -24,7 +24,7 @@ import time
 import urllib.error
 import urllib.request
 
-from . import core as _m
+from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
 DEFAULT_MODEL = "nomic-embed-text"
 RE_MODEL = re.compile(r"^[A-Za-z0-9_./:-]{1,100}$")

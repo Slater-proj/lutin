@@ -20,8 +20,8 @@ import time
 import urllib.parse
 from pathlib import Path
 
-from . import core as _m
-from . import images
+from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
+from . import images, tools
 from .i18n import t
 
 TIMEOUT = 40  # seconds at most per browser launch
@@ -83,9 +83,6 @@ def address(cible):
                 )
             )
         return cible
-    # `tools` is in an import cycle with `core` and `change_review`: a module-level import here fails.
-    from . import tools
-
     path = tools.safe_path(cible)
     if not path.is_file():
         raise _m.ToolError(t("Fichier introuvable : {}").format(cible))
@@ -184,9 +181,6 @@ def tool_preview(cible, largeur, hauteur, ctx, navigateur_=None):
         "",
         auto=ctx["auto_commandes"],
     ):
-        # `tools` is in an import cycle with `core` and `change_review`: a module-level import here fails.
-        from . import tools
-
         return tools.refusal(ctx, t("Refusé par l'utilisateur : rien n'a été ouvert."))
     png, text, title, console = screenshot(url, largeur, hauteur, navigateur_)
     ident = images.save(png)

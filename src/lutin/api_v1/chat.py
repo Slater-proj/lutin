@@ -6,7 +6,7 @@ from __future__ import annotations
 import urllib.error
 
 from .. import claude_project
-from .. import core as _m
+from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import mission
 from .. import operations
 from .. import produced_files

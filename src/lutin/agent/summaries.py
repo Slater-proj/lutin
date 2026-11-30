@@ -6,7 +6,7 @@ from .. import progress_sheet
 from ..i18n import t as _t
 import re
 import urllib.request
-from .. import core as _m
+from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import agent  # names that tests replace on lutin.agent are read through it at call time
 from .engine import side_model
 from .context import PRUNE_THRESHOLD, context_gauge, estimate, history_room

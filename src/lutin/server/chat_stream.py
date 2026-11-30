@@ -8,7 +8,7 @@ import threading
 
 from .. import api_v1 as _api_v1
 from .. import attachments, background_jobs
-from .. import core as _m
+from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import images as _images
 from .. import machines as _machines
 from .. import mission as _mission

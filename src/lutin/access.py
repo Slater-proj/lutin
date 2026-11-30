@@ -11,7 +11,7 @@ import threading
 from pathlib import Path
 
 from . import setup_wizard, backup
-from . import core as _m
+from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from . import security as _sec
 from .i18n import t as _t
 

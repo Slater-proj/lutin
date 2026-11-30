@@ -15,7 +15,7 @@ import time
 import urllib.error
 import urllib.parse
 from . import app_context as _context
-from . import core as _m
+from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from . import net_guard
 from . import web_search
 from . import outbound

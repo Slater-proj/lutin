@@ -14,7 +14,7 @@ from pathlib import Path
 SRC = Path(__file__).resolve().parent.parent / "src"
 
 # The modules that import `core` (which imports them back): they failed with a circular ImportError when imported first.
-FIRST_IMPORTS = ("storage", "health", "web_search", "observatory", "notifications", "core")
+FIRST_IMPORTS = ("storage", "health", "web_search", "observatory", "notifications", "core", "tools", "change_review")
 
 
 class ImportedFirst(unittest.TestCase):

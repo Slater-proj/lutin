@@ -18,7 +18,7 @@ stream); `run_turn` does all of it.
 import threading
 import time
 
-from . import core as _m
+from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
 TURN_RUNNING = "turn_running"
 TOO_MANY_TURNS = "too_many_turns"

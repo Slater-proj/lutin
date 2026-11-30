@@ -6,7 +6,7 @@ from __future__ import annotations
 import re
 
 from .. import approval_rules as rule_store
-from .. import core as _m
+from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import security
 from ..i18n import t as _t
 from .routing import ACCESS_LEVELS, ApiError, CONFIGURATOR, LOCAL, SESSION, route

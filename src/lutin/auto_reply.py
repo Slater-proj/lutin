@@ -9,7 +9,7 @@ in donnees/addons/<addon>/conversations.json.
 import json
 
 from . import addons
-from . import core as _m
+from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from . import turn_runner
 from .i18n import t as _t
 

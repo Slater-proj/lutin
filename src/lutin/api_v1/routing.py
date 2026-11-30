@@ -16,7 +16,7 @@ import urllib.error
 import urllib.parse
 from dataclasses import dataclass, field
 
-from .. import core as _m
+from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import offline
 from .. import security
 from ..i18n import t as _t

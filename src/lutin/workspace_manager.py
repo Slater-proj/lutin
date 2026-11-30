@@ -12,7 +12,7 @@ import sys
 import time
 from pathlib import Path
 
-from . import core as _m
+from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from . import claude_project as _pc
 from . import migrate as _rep
 from . import workspaces as _trav

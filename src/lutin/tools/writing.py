@@ -1,7 +1,7 @@
 """Writing tools: write a text file without damaging its encoding or line endings, create a document (Markdown, PDF,
 Word...), and the common back-up, write and check step."""
 
-from .. import core as _m
+from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from ..i18n import t as _t
 from .approvals import difference, refusal
 from .backups import back_up, record_after

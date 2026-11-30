@@ -15,7 +15,7 @@ from ..i18n import t as _t
 import json
 import re
 import time
-from .. import core as _m
+from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
 
 RE_TAG_CALL = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.S)

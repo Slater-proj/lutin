@@ -14,7 +14,7 @@ from . import archive
 from . import embeddings
 from . import text_extraction
 from . import modes
-from . import core as _m
+from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
 
 # --------------------------------------------------------------------------- recall: word search in the documents and the old conversations

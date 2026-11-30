@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 
 from .. import addons
-from .. import core as _m
+from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from ..i18n import t as _t
 from .common import DEFAULT_TIMEOUT, IDENT, RE_MARKER, RE_WHOLE_MARKER, TYPES
 from .models import family_of, list_models

@@ -7,7 +7,7 @@ import json
 import os
 from datetime import datetime
 
-from . import core as _m
+from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
 # Its own name: as a second LOG_MAX it replaced the limit of lutin.log (core.LOG_MAX, 1 MB).
 ACTION_LOG_MAX = 5_000_000

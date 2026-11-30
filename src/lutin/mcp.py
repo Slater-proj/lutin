@@ -26,7 +26,7 @@ import time
 import urllib.error
 import urllib.request
 
-from . import core as _m
+from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
 PROTOCOL_VERSION = "2025-03-26"

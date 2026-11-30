@@ -15,5 +15,13 @@ class CoreProxy:
     def __getattr__(self, name):
         return getattr(importlib.import_module(".core", __package__), name)
 
+    # Writes and deletions reach `core` too, so `patch.object(module._m, "NAME", ...)` patches the real state exactly as it
+    # did when `_m` was the module itself.
+    def __setattr__(self, name, value):
+        setattr(importlib.import_module(".core", __package__), name, value)
+
+    def __delattr__(self, name):
+        delattr(importlib.import_module(".core", __package__), name)
+
 
 lazy_core = CoreProxy()
