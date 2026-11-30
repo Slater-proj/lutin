@@ -26,9 +26,9 @@ class Es:
     def __init__(self, entree=input, sortie=print, oui=False):
         self.entree, self.sortie, self.oui = entree, sortie, oui
 
-    def dire(self, texte=""):
+    def dire(self, text=""):
         """Writes one line."""
-        self.sortie(texte)
+        self.sortie(text)
 
     def demander(self, question, defaut=""):
         """Asks a question.

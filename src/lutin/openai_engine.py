@@ -120,14 +120,14 @@ def to_openai(corps, gabarit=False):
     return result
 
 
-def arguments_json(texte):
+def arguments_json(text):
     """The arguments of a tool call (JSON text, sometimes not closed) -> dictionary ({} if unreadable)."""
-    if isinstance(texte, dict):
-        return texte
-    texte = str(texte or "").strip()
-    if not texte:
+    if isinstance(text, dict):
+        return text
+    text = str(text or "").strip()
+    if not text:
         return {}
-    for attempt in (texte, re.sub(r",\s*([}\]])", r"\1", texte), texte + "}"):
+    for attempt in (text, re.sub(r",\s*([}\]])", r"\1", text), text + "}"):
         try:
             value = json.loads(attempt)
             return value if isinstance(value, dict) else {}

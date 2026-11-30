@@ -145,8 +145,8 @@ def _folder_audio(ctx):
     return folder_output()
 
 
-def _name_file(texte, extension):
-    mots = re.sub(r"[^\w]+", "-", str(texte).lower(), flags=re.UNICODE).strip("-")[:40] or "musique"
+def _name_file(text, extension):
+    mots = re.sub(r"[^\w]+", "-", str(text).lower(), flags=re.UNICODE).strip("-")[:40] or "musique"
     return "{}-{}.{}".format(time.strftime("%Y%m%d-%H%M%S"), mots, extension)
 
 

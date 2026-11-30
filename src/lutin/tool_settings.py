@@ -100,11 +100,11 @@ def _clamp(value, default, low, high):
         return default
 
 
-def valid_command(texte):
+def valid_command(text):
     """True for a command that can be declared safe without approval.
 
     It is plain text with no chaining, and not a program that deletes, installs, downloads or opens a shell."""
-    command = str(texte or "").strip()
+    command = str(text or "").strip()
     if (
         not RE_COMMAND.match(command)
         or ".." in command

@@ -458,15 +458,15 @@ def launch_task(moteur, action, executor=None, synchrone=False):
             "debut": time.time(),
         }
 
-    def progression(texte="", fait=0, total=0):
+    def progression(text="", fait=0, total=0):
         with LOCK:
             if TASKS[moteur.id].get("annule"):
                 raise TaskCancelled(
                     _t("Opération annulée : ce qui est déjà téléchargé est gardé, relance pour reprendre.")
                 )
-            TASKS[moteur.id].update({"texte": str(texte), "fait": int(fait or 0), "total": int(total or 0)})
-            if texte:
-                TASKS[moteur.id]["dernier"] = str(texte)
+            TASKS[moteur.id].update({"texte": str(text), "fait": int(fait or 0), "total": int(total or 0)})
+            if text:
+                TASKS[moteur.id]["dernier"] = str(text)
 
     def work():
         try:

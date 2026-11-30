@@ -36,10 +36,10 @@ COPY_IGNORED = (
 RE_IMPORT = re.compile(r"^@(\S+)\s*$")
 
 
-def frontmatter(texte):
+def frontmatter(text):
     """Return {key: value} of the `---` header of a Markdown file (one-line values, or a folded `>` / `|` block); {}
     when there is none."""
-    lines = texte.lstrip("﻿").splitlines()
+    lines = text.lstrip("﻿").splitlines()
     if not lines or lines[0].strip() != "---":
         return {}
     d, key = {}, None
@@ -217,14 +217,14 @@ def prompt_block(root, limit=CONTEXT_LIMIT):
     return texte + "\n"
 
 
-def markdown_body(texte):
+def markdown_body(text):
     """Return the text of a Markdown file without its `---` header."""
-    texte = texte.lstrip("\ufeff")
-    if texte.startswith("---"):
-        parts = texte.split("\n---", 1)
+    text = text.lstrip("\ufeff")
+    if text.startswith("---"):
+        parts = text.split("\n---", 1)
         if len(parts) == 2:
             return parts[1].split("\n", 1)[1] if "\n" in parts[1] else ""
-    return texte
+    return text
 
 
 def command(root, name, arguments=""):

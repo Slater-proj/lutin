@@ -127,12 +127,12 @@ def dictionary(nom, code="en"):
         return _dictionaries[key]
 
 
-def t(texte):
+def t(text):
     """The text in the current language. French is the source: it is returned as it is; otherwise its translation,
     or the French when the translation is missing."""
     if language() == "fr":
-        return texte
-    return dictionary("messages").get(texte, texte)
+        return text
+    return dictionary("messages").get(text, text)
 
 
 _templates = {"liste": None}
@@ -166,41 +166,41 @@ def templates():
 TEMPLATE_MAX_LENGTH = 2000
 
 
-def _possible(texte, pieces):
+def _possible(text, pieces):
     """Cheap check before the regular expression: same start and end, and the fixed pieces in order."""
-    if not texte.startswith(pieces[0]) or not texte.endswith(pieces[-1]):
+    if not text.startswith(pieces[0]) or not text.endswith(pieces[-1]):
         return False
     position = len(pieces[0])
-    end = len(texte) - len(pieces[-1])
+    end = len(text) - len(pieces[-1])
     for m in pieces[1:-1]:
-        position = texte.find(m, position, end)
+        position = text.find(m, position, end)
         if position < 0:
             return False
         position += len(m)
     return position <= end
 
 
-def translate(texte):
+def translate(text):
     """Like `t()`, but also accepts a message ALREADY built with `.format()` (server errors, events, health measures).
 
     The exact text is looked up first, then the template that recognises it. Without a translation, the text
     stays as it is.
     """
-    if not isinstance(texte, str) or language() == "fr":
-        return texte
+    if not isinstance(text, str) or language() == "fr":
+        return text
     messages = dictionary("messages")
-    if texte in messages:
-        return messages[texte]
-    if len(texte) > TEMPLATE_MAX_LENGTH:
-        return texte
+    if text in messages:
+        return messages[text]
+    if len(text) > TEMPLATE_MAX_LENGTH:
+        return text
     for _, regex, en, pieces in templates():
-        if not _possible(texte, pieces):
+        if not _possible(text, pieces):
             continue
-        match = regex.fullmatch(texte)
+        match = regex.fullmatch(text)
         if match:
             try:
                 # the groups are already text: the numeric formats (:g, :.1f) no longer apply
                 return re.sub(r"\{[^{}]*\}", "{}", en).format(*(translate(g) for g in match.groups()))
             except (IndexError, ValueError, KeyError):
-                return texte
-    return texte
+                return text
+    return text

@@ -64,34 +64,34 @@ def new_code():
 
 
 # --------------------------------------------------------------------------- envoyer et recevoir
-def split(texte, taille=MAX_LENGTH):
+def split(text, taille=MAX_LENGTH):
     """Découpe une réponse longue en messages qui passent, de préférence aux sauts de ligne."""
-    texte = str(texte or "").strip()
+    text = str(text or "").strip()
     morceaux = []
-    while len(texte) > taille:
-        coupe = texte.rfind("\n", 0, taille)
+    while len(text) > taille:
+        coupe = text.rfind("\n", 0, taille)
         coupe = coupe if coupe > taille // 2 else taille
-        morceaux.append(texte[:coupe].rstrip())
-        texte = texte[coupe:].lstrip()
-    if texte:
-        morceaux.append(texte)
+        morceaux.append(text[:coupe].rstrip())
+        text = text[coupe:].lstrip()
+    if text:
+        morceaux.append(text)
     return morceaux
 
 
-def send(chat_id, texte):
+def send(chat_id, text):
     """Envoie un message (découpé si besoin). Renvoie (ok, erreur)."""
-    for morceau in split(texte):
+    for morceau in split(text):
         r = addons.call(IDENT, "envoyer", {"chat_id": chat_id, "texte": morceau})
         if not r["ok"]:
             return False, r["erreur"]
     return True, ""
 
 
-def notify_owners(texte):
+def notify_owners(text):
     """Envoie ce message à chaque personne appairée (les missions longues préviennent ainsi quand elles sont finies ou bloquées). Renvoie le nombre de messages partis."""
     n = 0
     for a in read().get("autorises", []):
-        ok, _ = send(a["id"], texte)
+        ok, _ = send(a["id"], text)
         n += 1 if ok else 0
     return n
 

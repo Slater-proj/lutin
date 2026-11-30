@@ -228,7 +228,7 @@ class TurnStopped(Exception):
     """The user pressed Stop (or closed the page): the turn ends there."""
 
 
-def log_event(texte):
+def log_event(text):
     """Write to donnees/lutin.log (Ollama and tool errors...) so problems can be diagnosed afterwards. Never raises."""
     try:
         f = DATA / "lutin.log"
@@ -236,9 +236,7 @@ def log_event(texte):
         if f.is_file() and f.stat().st_size > LOG_MAX:
             os.replace(str(f), str(f.with_name("lutin.log.1")))
         with open(f, "a", encoding="utf-8") as fh:
-            fh.write(
-                "{} {}\n".format(datetime.now().strftime("%Y-%m-%d %H:%M:%S"), " ".join(str(texte).split())[:1200])
-            )
+            fh.write("{} {}\n".format(datetime.now().strftime("%Y-%m-%d %H:%M:%S"), " ".join(str(text).split())[:1200]))
     except OSError:
         pass
 
@@ -645,8 +643,8 @@ class background_task:
     Never gets in the way: the task is always removed, even on error.
     """
 
-    def __init__(self, cle, texte):
-        self.cle, self.texte = cle, texte
+    def __init__(self, cle, text):
+        self.cle, self.texte = cle, text
 
     def __enter__(self):
         with TASKS_LOCK:

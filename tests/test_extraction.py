@@ -100,8 +100,8 @@ class FormatsZip(unittest.TestCase):
         self.assertEqual(text_extraction.parts(p), [("", "# Titre du guide\n\nUn paragraphe utile. Fin")])
 
     def test_pptx_one_part_per_slide_in_order(self):
-        def diapo(texte):
-            return f"<p:sld><a:p><a:r><a:t>{texte}</a:t></a:r></a:p></p:sld>"
+        def diapo(text):
+            return f"<p:sld><a:p><a:r><a:t>{text}</a:t></a:r></a:p></p:sld>"
 
         p = ecrire_zip(
             self.d / "a.pptx",

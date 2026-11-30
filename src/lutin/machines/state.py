@@ -134,13 +134,13 @@ def _write(name, value):
     storage.write_atomic(folder() / name, json.dumps(value, ensure_ascii=False, indent=1))
 
 
-def log_event(texte):
+def log_event(text):
     """Write one line in machines.log (no conversation data)."""
     try:
         directory = folder()
         directory.mkdir(parents=True, exist_ok=True)
         with open(directory / "machines.log", "a", encoding="utf-8") as log_file:
-            log_file.write("{} {}\n".format(time.strftime("%Y-%m-%d %H:%M:%S"), texte))
+            log_file.write("{} {}\n".format(time.strftime("%Y-%m-%d %H:%M:%S"), text))
     except OSError:
         pass
 

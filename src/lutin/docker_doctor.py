@@ -29,10 +29,10 @@ def in_container(env=None):
     return (os.environ if env is None else env).get("LUTIN_DOCKER") == "1"
 
 
-def mount_points(texte):
+def mount_points(text):
     """The mounted folders, from the content of /proc/self/mountinfo (5th field of each line)."""
     result = set()
-    for line in texte.splitlines():
+    for line in text.splitlines():
         fields = line.split()
         if len(fields) > 4:
             result.add(fields[4])

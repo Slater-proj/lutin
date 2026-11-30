@@ -74,9 +74,9 @@ class Report:
         return [e["etape"] for e in self.etapes if e["avertissement"] and not e["ok"]]
 
 
-def split_model(texte):
+def split_model(text):
     """« auteur/depot/fichier.gguf » -> (« auteur/depot », « fichier.gguf »)."""
-    parts = str(texte).split("/")
+    parts = str(text).split("/")
     if len(parts) < 3:
         raise ValueError(
             t("Écris le modèle sous la forme auteur/dépôt/fichier.gguf (par exemple {}/{}).").format(*SUGGESTION)

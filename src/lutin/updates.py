@@ -372,11 +372,11 @@ def _with_retries(action, pauses=PAUSES, sleep=None):
 RE_NAME_WHEEL = re.compile(r"^lutin-[0-9A-Za-z.+_-]+-py3-none-any\.whl$")
 
 
-def expected_digest(texte, nom_fichier):
+def expected_digest(text, nom_fichier):
     """The SHA-256 sum of `nom_fichier` in a SHA256SUMS.txt (« <64 hex digits>  name », like `sha256sum`), or None when
     it is not listed.
     """
-    for line in str(texte).splitlines():
+    for line in str(text).splitlines():
         m = re.match(r"^([0-9a-fA-F]{64})\s+\*?(.+?)\s*$", line)
         if m and m.group(2) == nom_fichier:
             return m.group(1).lower()

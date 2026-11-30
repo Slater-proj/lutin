@@ -252,9 +252,9 @@ def _penalty(m):
     return total
 
 
-def matrix(texte):
+def matrix(text):
     """The rows (0/1) of the QR code of `texte`, without margin. Raises TooLong beyond 213 bytes."""
-    octets = texte.encode("utf-8")
+    octets = text.encode("utf-8")
     version = next((v for v in VERSIONS if len(octets) <= (VERSIONS[v][0] * 8 - (20 if v >= 10 else 12)) // 8), None)
     if version is None:
         raise TooLong(f"texte trop long pour le code QR ({len(octets)} octets, {MAX_CAPACITY} au plus)")
@@ -264,9 +264,9 @@ def matrix(texte):
     return best[2]
 
 
-def matrix_with_mask(texte, masque, version=None):
+def matrix_with_mask(text, masque, version=None):
     """For the tests: the matrix with a forced mask (and a forced version, if wanted)."""
-    octets = texte.encode("utf-8")
+    octets = text.encode("utf-8")
     version = version or next(v for v in VERSIONS if len(octets) <= (VERSIONS[v][0] * 8 - (20 if v >= 10 else 12)) // 8)
     base, reserve = _functions(version)
     placed = _place_data(base, reserve, _final_codewords(_data_bits(octets, version), version))

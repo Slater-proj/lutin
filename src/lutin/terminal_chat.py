@@ -56,9 +56,9 @@ class Terminal:
         self.recentes = []
         self.mode_sent = None  # (conversation, mode) last written to the options of the conversation
 
-    def ecrire(self, texte="", fin="\n"):
+    def ecrire(self, text="", fin="\n"):
         """Write a line (or the given end of text) to the output."""
-        self.sortie(texte + fin)
+        self.sortie(text + fin)
 
     def demander_accord(self, e):
         """Show an approval request and send the user's answer (only « o », « oui », « y » or « yes » accept)."""

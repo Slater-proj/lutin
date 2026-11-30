@@ -163,12 +163,12 @@ def open_interface(folders, cfg):
     ).start()
 
 
-def log(folders, texte):
+def log(folders, text):
     """Append a line to zone.log in the data folder. Never raises: there is no console to show an error."""
     try:
         Path(folders["donnees"]).mkdir(parents=True, exist_ok=True)
         with open(Path(folders["donnees"]) / "zone.log", "a", encoding="utf-8") as f:
-            f.write(texte + "\n")
+            f.write(text + "\n")
     except OSError:
         pass
 
@@ -295,9 +295,9 @@ def relaunch_icon_after_quit(timeout=4):
     )  # 0x8 = DETACHED_PROCESS
 
 
-def message(titre, texte):
+def message(titre, text):
     """Show a message box on top of the other windows."""
-    user32.MessageBoxW(None, texte, titre, MB_OK | MB_ICONINFORMATION | MB_TOPMOST)
+    user32.MessageBoxW(None, text, titre, MB_OK | MB_ICONINFORMATION | MB_TOPMOST)
 
 
 class Tray:

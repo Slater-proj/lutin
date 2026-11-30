@@ -15,15 +15,15 @@ TAGS = (("<think>", "</think>"), ("<thinking>", "</thinking>"), ("<reasoning>", 
 RE_BLOCK = re.compile(r"^\s*<(think|thinking|reasoning)>(.*?)</\1>\s*", re.S | re.I)
 
 
-def split(texte):
+def split(text):
     """(reflection, answer) of a whole text.
 
     The reflection is the tagged block at the start, if there is one (otherwise '' and the text as it is). Used for
     the conversations already stored."""
-    match = RE_BLOCK.match(str(texte or ""))
+    match = RE_BLOCK.match(str(text or ""))
     if not match:
-        return "", str(texte or "")
-    return match.group(2).strip(), str(texte)[match.end() :]
+        return "", str(text or "")
+    return match.group(2).strip(), str(text)[match.end() :]
 
 
 class Splitter:

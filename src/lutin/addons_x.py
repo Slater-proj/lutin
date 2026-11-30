@@ -41,12 +41,12 @@ def write(e):
     _m.write_atomic(path(), json.dumps(e, ensure_ascii=False, indent=1))
 
 
-def truncate(texte, taille=MAX_LENGTH):
+def truncate(text, taille=MAX_LENGTH):
     """Coupe à 280 caractères, de préférence à la fin d'une phrase ou d'un mot."""
-    texte = " ".join(str(texte or "").split())
-    if len(texte) <= taille:
-        return texte
-    coupe = texte[:taille]
+    text = " ".join(str(text or "").split())
+    if len(text) <= taille:
+        return text
+    coupe = text[:taille]
     for sep in (". ", "! ", "? ", " "):
         i = coupe.rfind(sep)
         if i > taille // 2:
@@ -75,17 +75,17 @@ def me():
     return r
 
 
-def publish(texte, a=None):
+def publish(text, a=None):
     """Publie (ou répond au message `a`). Respecte le plafond du jour. Renvoie l'identifiant du message publié."""
-    texte = truncate(texte)
-    if not texte:
+    text = truncate(text)
+    if not text:
         raise addons.AddonError(_t("Le message est vide."))
     with LOCK:
         e = read()
         if counter(e, "publies") >= POSTS_PER_DAY:
             raise addons.AddonError(_t("Plafond atteint : {} publications par jour au plus.").format(POSTS_PER_DAY))
     r = addons.call(
-        IDENT, "repondre" if a else "publier", {"texte": texte, "a": a} if a else {"texte": texte}, timeout=20
+        IDENT, "repondre" if a else "publier", {"texte": text, "a": a} if a else {"texte": text}, timeout=20
     )
     if not r["ok"]:
         raise addons.AddonError(_t("X a refusé : {}").format(r["erreur"]))

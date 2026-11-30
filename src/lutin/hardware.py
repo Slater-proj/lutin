@@ -175,10 +175,10 @@ def launch(commande, timeout=8):
 # ---------------------------------------------------------------- parsing outputs (pure functions, tested on recordings)
 
 
-def parse_nvidia_smi(texte):
+def parse_nvidia_smi(text):
     """`nvidia-smi --query-gpu=name,memory.total,memory.free --format=csv,noheader,nounits` -> list of Gpu (MB values)."""
     gpus = []
-    for line in (texte or "").splitlines():
+    for line in (text or "").splitlines():
         parts = [part.strip() for part in line.split(",")]
         if len(parts) < 2:
             continue
@@ -228,13 +228,13 @@ SCRIPT_GPU_WINDOWS = (
 )
 
 
-def parse_gpus_windows(texte):
+def parse_gpus_windows(text):
     """Output of SCRIPT_GPU_WINDOWS.
 
     WMI's AdapterRAM field caps at 4 GB: the registry value (64 bits) is preferred when it exists.
     """
     try:
-        data = json.loads(texte or "{}")
+        data = json.loads(text or "{}")
     except ValueError:
         return []
     if not isinstance(data, dict):
@@ -260,15 +260,15 @@ def parse_gpus_windows(texte):
     return gpus
 
 
-def parse_declared_gpu(texte):
+def parse_declared_gpu(text):
     """A graphics card declared by hand (LUTIN_GPU variable, useful in a container or when detection fails).
 
     Forms: "24", "NVIDIA RTX 4090=24" or "Radeon RX 7900=20:amd".
     """
-    texte = (texte or "").strip()
-    if not texte:
+    text = (text or "").strip()
+    if not text:
         return []
-    name, _, rest = texte.rpartition("=") if "=" in texte else ("", "", texte)
+    name, _, rest = text.rpartition("=") if "=" in text else ("", "", text)
     vram, _, vendor_text = rest.partition(":")
     try:
         gb = float(vram.replace(",", "."))
@@ -334,18 +334,18 @@ def _ram_windows():
     return 0.0, 0.0
 
 
-def name_cpu_linux(texte):
+def name_cpu_linux(text):
     """The processor name from /proc/cpuinfo ("Intel(R) Core(TM) i7-1165G7"), or an empty string."""
-    for line in (texte or "").splitlines():
+    for line in (text or "").splitlines():
         if line.lower().startswith("model name") and ":" in line:
             return " ".join(line.split(":", 1)[1].split())
     return ""
 
 
-def parse_meminfo(texte):
+def parse_meminfo(text):
     """/proc/meminfo -> (total, available) in GB."""
     values = {}
-    for line in (texte or "").splitlines():
+    for line in (text or "").splitlines():
         if ":" in line:
             key, rest = line.split(":", 1)
             parts = rest.split()
@@ -385,10 +385,10 @@ def _no_user_budget():
 USER_BUDGET = _no_user_budget
 
 
-def impose_budget(texte):
+def impose_budget(text):
     """The budget the user wants (GB), or 0 if none was given or the value is absurd."""
     try:
-        value = float(str(texte).replace(",", ".").strip())
+        value = float(str(text).replace(",", ".").strip())
     except ValueError:
         return 0.0
     return round(value, 1) if 0.5 <= value <= 4096 else 0.0

@@ -54,9 +54,9 @@ def repeated_text(texte):
     return text[:-REPEAT_WINDOW].count(ending) >= REPEATS_MAX
 
 
-def useful_words(texte):
+def useful_words(text):
     """The words of the text that are longer than three characters (see recall.words)."""
-    return {word for word in recall.words(texte) if len(word) > 3}
+    return {word for word in recall.words(text) if len(word) > 3}
 
 
 def similarity(a, b):

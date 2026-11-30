@@ -33,14 +33,14 @@ class RuleError(ValueError):
     """A rule line that is badly written or names an unknown criterion or action."""
 
 
-def parse(texte):
+def parse(text):
     """Turn the text of the rules into a list of {criteres: [(name, pattern)], action, consigne, ligne}.
 
     Raises RuleError, with the line number, when a line is badly written. Blank lines and lines starting with "#" are
     skipped.
     """
     rules = []
-    for number, raw in enumerate(str(texte or "").splitlines(), 1):
+    for number, raw in enumerate(str(text or "").splitlines(), 1):
         line = raw.strip()
         if not line or line.startswith("#"):
             continue

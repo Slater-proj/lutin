@@ -263,9 +263,9 @@ class Mission(unittest.TestCase):
         m = mission.create("Jeu", "Crée un petit jeu.", "principal", 2, True, c["id"])
         real_turn = _m.turn
 
-        def stopped_turn(conv, texte, emit, r, stop, *a, **k):
+        def stopped_turn(conv, text, emit, r, stop, *a, **k):
             stop.set()  # the user clicks Stop during the turn
-            return real_turn(conv, texte, emit, r, stop, *a, **k)
+            return real_turn(conv, text, emit, r, stop, *a, **k)
 
         _m.turn = stopped_turn
         try:
@@ -285,7 +285,7 @@ class Mission(unittest.TestCase):
         sent = []
         real_active, real_notify = addons.actif, addons_telegram.notify_owners
         addons.actif = lambda ident: ident == "telegram"
-        addons_telegram.notify_owners = lambda texte: sent.append(texte)
+        addons_telegram.notify_owners = lambda text: sent.append(text)
         try:
             self.create_mission()
             mission.one_step()

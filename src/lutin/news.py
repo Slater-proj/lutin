@@ -359,7 +359,7 @@ def _add(conv, name, args, result):
     conv["messages"].append({"role": "tool", "tool_name": name, "content": str(result)})
 
 
-def prepare(conv, texte, ctx, emit, chercher=None, reformuler=None, mode="actualites", reader=None):
+def prepare(conv, text, ctx, emit, chercher=None, reformuler=None, mode="actualites", reader=None):
     """Do the search (or read the pasted page) in place of the model, and return the instruction for the answer.
 
     The call and its result are added to the conversation, as if the model had asked for them. Return None when nothing
@@ -369,7 +369,7 @@ def prepare(conv, texte, ctx, emit, chercher=None, reformuler=None, mode="actual
 
     if mode == "lecture":
         reader = reader or web.tool_web_read
-        address = URL.search(texte).group(0).rstrip(".,;:!?")
+        address = URL.search(text).group(0).rstrip(".,;:!?")
         args = {"url": address}
         emit({"type": "info", "texte": _t("📄 Je lis la page, puis je réponds.")})
         emit({"type": "outil", "nom": "web_lire", "args": args})
@@ -379,9 +379,9 @@ def prepare(conv, texte, ctx, emit, chercher=None, reformuler=None, mode="actual
         return reading_instruction()
     chercher = chercher or web.tool_web_search
     news = mode == "actualites"
-    q = query(texte, reformuler=reformuler, datee=news)
+    q = query(text, reformuler=reformuler, datee=news)
     args = {"requete": q, "nombre": 6, "lire": 3}
-    names = [] if news else proper_names(texte)
+    names = [] if news else proper_names(text)
     for name in names:
         # a name in quotes: the engine looks for the person, not for each word
         q = re.sub(re.escape(name), '"' + name + '"', q, count=1, flags=re.I)

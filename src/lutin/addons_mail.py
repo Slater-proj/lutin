@@ -219,7 +219,7 @@ def handle(msg, v, regles_liste):
         write(e)
 
 
-def send(brouillon, texte, v=None):
+def send(brouillon, text, v=None):
     v = v or settings_mail()
     reponse = EmailMessage()
     reponse["From"] = v["adresse"]
@@ -229,7 +229,7 @@ def send(brouillon, texte, v=None):
     reponse["In-Reply-To"] = brouillon["message_id"]
     reponse["References"] = brouillon["references"]
     reponse["Auto-Submitted"] = "auto-replied" if brouillon.get("auto") else "no"
-    reponse.set_content(texte)
+    reponse.set_content(text)
     smtp = connection_smtp(v)
     try:
         smtp.send_message(reponse)

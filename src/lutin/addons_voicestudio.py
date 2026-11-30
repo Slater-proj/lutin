@@ -232,8 +232,8 @@ def _file_audio(path, maximum):
     return p
 
 
-def _name_file(texte, extension):
-    mots = re.sub(r"[^\w]+", "-", str(texte).lower(), flags=re.UNICODE).strip("-")[:40] or "voix"
+def _name_file(text, extension):
+    mots = re.sub(r"[^\w]+", "-", str(text).lower(), flags=re.UNICODE).strip("-")[:40] or "voix"
     return "{}-{}.{}".format(time.strftime("%Y%m%d-%H%M%S"), mots, extension)
 
 

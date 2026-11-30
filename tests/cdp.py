@@ -52,8 +52,8 @@ class WebSocket:
         out, self.reste = self.reste[:n], self.reste[n:]
         return out
 
-    def envoyer(self, texte):
-        data = texte.encode("utf-8")
+    def envoyer(self, text):
+        data = text.encode("utf-8")
         header = bytearray([0x81])
         if len(data) < 126:
             header.append(0x80 | len(data))

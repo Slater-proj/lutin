@@ -231,7 +231,7 @@ class MailAddon(unittest.TestCase):
             },
         )
         real_judge = auto_reply.judge_tone
-        auto_reply.judge_tone = lambda texte: "agressif" if "furieux" in texte else "neutre"
+        auto_reply.judge_tone = lambda text: "agressif" if "furieux" in text else "neutre"
         try:
             self.start_mailbox(
                 email_bytes(sender="Banque <a@banque.fr>", subject="Devis"),

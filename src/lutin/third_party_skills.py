@@ -310,9 +310,9 @@ def skills_of_repo(depot, http=None):
     return sorted(out, key=lambda s: s["dir"]), a["tronque"]
 
 
-def _skill_header(texte):
+def _skill_header(text):
     """The name, description and licence of a SKILL.md (its frontmatter), cut to short sizes."""
-    f = claude_project.frontmatter(texte[:6000])
+    f = claude_project.frontmatter(text[:6000])
     return {
         "nom": str(f.get("name") or ""),
         "description": " ".join(str(f.get("description") or "").split())[:400],
@@ -877,9 +877,9 @@ def sources():
     return out
 
 
-def add_source(texte):
+def add_source(text):
     """Add a repository to the browsed list (at most 30 added). Returns the sources."""
-    owner, repo = read_repo(texte)
+    owner, repo = read_repo(text)
     depot = f"{owner}/{repo}"
     with LOCK:
         current = [s["depot"] for s in sources() if not s["defaut"]]

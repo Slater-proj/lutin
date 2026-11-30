@@ -66,9 +66,9 @@ DEBIAN_PACKAGES = {
 }
 
 
-def library_help(texte):
+def library_help(text):
     """Return a hint for a server answer "error while loading shared libraries: X": the Debian/Ubuntu package providing it, when known."""
-    match = re.search(r"error while loading shared libraries: (\S+?):", str(texte))
+    match = re.search(r"error while loading shared libraries: (\S+?):", str(text))
     if not match:
         return ""
     package = DEBIAN_PACKAGES.get(match.group(1))

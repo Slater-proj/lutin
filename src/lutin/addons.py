@@ -357,12 +357,12 @@ def _fill(valeur, variables, url=False):
     )
 
 
-def mask(texte, variables):
+def mask(text, variables):
     """Retire les secrets d'un texte avant de l'afficher ou de l'écrire dans le journal."""
     for v in variables.values():
         if isinstance(v, str) and len(v) >= 6:
-            texte = texte.replace(v, "***").replace(urllib.parse.quote(v, safe=""), "***")
-    return texte
+            text = text.replace(v, "***").replace(urllib.parse.quote(v, safe=""), "***")
+    return text
 
 
 CLOSED = {}  # (hôte, port) -> instant jusqu'auquel on le sait fermé
