@@ -16,7 +16,7 @@ def ready_client():
     """Return a client for the running Lutin, or None (with a message on stderr) when it is not running."""
     folders, _ = context()
     local_client = client.LocalClient(folders["donnees"])
-    if not local_client.disponible():
+    if not local_client.is_available():
         print(
             _t("Lutin ne tourne pas. Lance « lutin serve » (ou « lutin ») dans une autre fenêtre, puis recommence."),
             file=sys.stderr,

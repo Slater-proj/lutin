@@ -69,7 +69,7 @@ def command_restore(args):
     except backup.BackupError as error:
         print("✘ " + str(error), file=sys.stderr)
         return 1
-    if not args.forcer and client.LocalClient(folders["donnees"]).disponible():
+    if not args.forcer and client.LocalClient(folders["donnees"]).is_available():
         print(_t("✘ Lutin tourne : arrête-le avant de restaurer (ou --force)."), file=sys.stderr)
         return 1
     print(

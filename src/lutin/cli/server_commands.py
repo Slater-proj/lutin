@@ -25,7 +25,7 @@ def command_pin(args):
     if not local_client:
         return 1
     try:
-        reply = local_client.envoyer("/devices/pairing-code", {})
+        reply = local_client.send("/devices/pairing-code", {})
     except client.ClientError as error:
         print("✘ " + str(error), file=sys.stderr)
         return 1
@@ -42,11 +42,11 @@ def command_devices(args):
         return 1
     try:
         if args.action == "revoquer":
-            before = len(local_client.obtenir("/devices")["devices"])
-            after = local_client.supprimer("/devices/" + args.id if args.id else "/devices")
+            before = len(local_client.get("/devices")["devices"])
+            after = local_client.delete("/devices/" + args.id if args.id else "/devices")
             print(_t("{} appareil(s) déconnecté(s).").format(before - len(after["devices"])))
             return 0
-        reply = local_client.obtenir("/devices")
+        reply = local_client.get("/devices")
     except client.ClientError as error:
         print("✘ " + str(error), file=sys.stderr)
         return 1

@@ -17,32 +17,32 @@ class ClientError(RuntimeError):
 class LocalClient:
     """Client of the local Lutin server, authenticated with the token stored in console.json."""
 
-    def __init__(self, dossier_donnees, opener=urllib.request.urlopen):
-        self.fichier, self.ouvrir = Path(dossier_donnees) / "console.json", opener
-        self.adresse = self.jeton = ""
+    def __init__(self, data_folder, opener=urllib.request.urlopen):
+        self.console_file, self.opener = Path(data_folder) / "console.json", opener
+        self.address = self.token = ""
 
-    def lire_fichier(self):
+    def read_file(self):
         """Read the address and token from console.json. False when the file is missing or unreadable."""
         try:
-            data = json.loads(self.fichier.read_text(encoding="utf-8"))
-            self.adresse, self.jeton = data["adresse"].rstrip("/"), data["jeton"]
+            data = json.loads(self.console_file.read_text(encoding="utf-8"))
+            self.address, self.token = data["adresse"].rstrip("/"), data["jeton"]
             return True
         except (OSError, ValueError, KeyError):
             return False
 
-    def _requete(self, path, body=None, timeout=30, method=None):
+    def _request(self, path, body=None, timeout=30, method=None):
         """Build and send one /api/v1 request; return the response. Errors are raised as ClientError."""
-        if not self.adresse and not self.lire_fichier():
+        if not self.address and not self.read_file():
             raise ClientError(t("Lutin ne tourne pas. Lance « lutin serve » dans une autre fenêtre."))
         payload = None if body is None else json.dumps(body).encode("utf-8")
         request = urllib.request.Request(
-            self.adresse + "/api/v1" + path,
+            self.address + "/api/v1" + path,
             data=payload,
-            headers={"Content-Type": "application/json", "X-Token": self.jeton},
+            headers={"Content-Type": "application/json", "X-Token": self.token},
             method=method,
         )
         try:
-            return self.ouvrir(request, timeout=timeout)
+            return self.opener(request, timeout=timeout)
         except urllib.error.HTTPError as e:
             try:
                 message = (json.loads(e.read().decode("utf-8")).get("error") or {}).get(
@@ -56,38 +56,38 @@ class LocalClient:
         except (OSError, urllib.error.URLError) as e:
             raise ClientError(
                 t("Lutin ne répond pas ({}). Lance « lutin serve » dans une autre fenêtre.").format(
-                    self.adresse or "serveur inconnu"
+                    self.address or "serveur inconnu"
                 )
             ) from e
 
-    def disponible(self):
+    def is_available(self):
         """True when the server answers /status within 3 seconds."""
-        if not self.lire_fichier():
+        if not self.read_file():
             return False
         try:
-            with self._requete("/status", timeout=3):
+            with self._request("/status", timeout=3):
                 return True
         except ClientError:
             return False
 
-    def obtenir(self, path):
+    def get(self, path):
         """GET a path and return the decoded JSON answer."""
-        with self._requete(path) as r:
+        with self._request(path) as r:
             return json.loads(r.read().decode("utf-8"))
 
-    def envoyer(self, path, body, methode="POST"):
+    def send(self, path, body, methode="POST"):
         """Send a JSON body (POST by default) and return the decoded answer, or {} when empty."""
-        with self._requete(path, body, method=methode) as r:
+        with self._request(path, body, method=methode) as r:
             return json.loads(r.read().decode("utf-8") or "{}")
 
-    def supprimer(self, path):
+    def delete(self, path):
         """DELETE a path and return the decoded answer, or {} when empty."""
-        with self._requete(path, method="DELETE") as r:
+        with self._request(path, method="DELETE") as r:
             return json.loads(r.read().decode("utf-8") or "{}")
 
-    def flux(self, path, body):
+    def stream(self, path, body):
         """Events of a response in progress, one JSON object per line. Lines that are not JSON are skipped."""
-        with self._requete(path, body, timeout=3600) as r:
+        with self._request(path, body, timeout=3600) as r:
             for raw in r:
                 try:
                     yield json.loads(raw.decode("utf-8"))

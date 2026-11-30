@@ -150,7 +150,7 @@ def address_opening(folders, cfg):
     base = address(cfg)
     if cfg.get("securite", {}).get("niveau") == "reseau":
         try:
-            return base + "#pin=" + client.LocalClient(folders["donnees"]).envoyer("/devices/pairing-code", {})["code"]
+            return base + "#pin=" + client.LocalClient(folders["donnees"]).send("/devices/pairing-code", {})["code"]
         except Exception:  # noqa: BLE001 — the server may still be starting: the login page will ask for the code
             pass
     return base

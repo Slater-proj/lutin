@@ -110,11 +110,11 @@ class EndToEnd(unittest.TestCase):
         )
         cls.client = client.LocalClient(d["donnees"])
         start = time.time()
-        while time.time() - start < 60 and not cls.client.disponible():
+        while time.time() - start < 60 and not cls.client.is_available():
             if cls.server.poll() is not None:
                 break
             time.sleep(0.3)
-        if not cls.client.disponible():
+        if not cls.client.is_available():
             cls.server.kill()
             raise unittest.SkipTest("le serveur n'a pas démarré : " + (cls.server.stdout.read() or "")[-1500:])
 
@@ -140,16 +140,16 @@ class EndToEnd(unittest.TestCase):
         return code, output.getvalue()
 
     def test_server_listens_locally_and_console_file_exists(self):
-        address = self.client.adresse
+        address = self.client.address
         self.assertTrue(address.startswith("http://127.0.0.1:"), address)
-        self.assertRegex(self.client.jeton, r"^[0-9a-f]{32}$")
+        self.assertRegex(self.client.token, r"^[0-9a-f]{32}$")
 
     def test_request_without_token_refused(self):
         import urllib.error
         import urllib.request
 
         with self.assertRaises(urllib.error.HTTPError) as e:
-            urllib.request.urlopen(self.client.adresse + "/api/v1/status", timeout=10)
+            urllib.request.urlopen(self.client.address + "/api/v1/status", timeout=10)
         self.assertEqual(e.exception.code, 403)
 
     def test_chat_in_terminal(self):
@@ -160,11 +160,11 @@ class EndToEnd(unittest.TestCase):
     def test_conversation_saved_and_visible_from_api(self):
         self.command("chat", "Une question pour l'historique")
         self.assertTrue(
-            any("historique" in (c.get("title") or "") for c in self.client.obtenir("/conversations")["conversations"])
+            any("historique" in (c.get("title") or "") for c in self.client.get("/conversations")["conversations"])
         )
-        self.assertIn("qwen3:8b", [m["name"] for m in self.client.obtenir("/models")["models"]])
+        self.assertIn("qwen3:8b", [m["name"] for m in self.client.get("/models")["models"]])
         self.assertEqual(
-            self.client.obtenir("/settings")["model"],
+            self.client.get("/settings")["model"],
             "qwen3:8b",
             "le modèle choisi à l'installation devient le modèle par défaut",
         )
@@ -178,12 +178,12 @@ class EndToEnd(unittest.TestCase):
     def test_page_served_and_contains_name(self):
         import urllib.request
 
-        with urllib.request.urlopen(self.client.adresse + "/", timeout=10) as r:
+        with urllib.request.urlopen(self.client.address + "/", timeout=10) as r:
             page = r.read().decode("utf-8")
         self.assertIn("<title>Lutin</title>", page)
         self.assertNotIn("__TOKEN__", page, "le marqueur est remplacé par le vrai jeton")
         self.assertRegex(page, r'<meta name="lutin-token" content="[0-9a-f]{32}"')
-        self.assertNotIn(self.client.jeton, page, "le jeton de la console n'est jamais dans la page")
+        self.assertNotIn(self.client.token, page, "le jeton de la console n'est jamais dans la page")
 
     def test_page_runs_in_browser_without_javascript_error(self):
         """Headless Chrome loads the real page served by the real server: no JavaScript error, and the list of models is filled by the API."""
@@ -220,7 +220,7 @@ class EndToEnd(unittest.TestCase):
                     "--v=0",
                     "--virtual-time-budget=6000",
                     "--dump-dom",
-                    self.client.adresse + "/",
+                    self.client.address + "/",
                 ],
                 capture_output=True,
                 text=True,

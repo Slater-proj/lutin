@@ -160,16 +160,16 @@ class Command(unittest.TestCase):
 
         cfg = {"securite": {"niveau": "reseau", "port": 8790}}
         with mock.patch.object(
-            client.LocalClient, "envoyer", return_value={"code": "123456", "valid_seconds": 600}
-        ) as envoyer:
+            client.LocalClient, "send", return_value={"code": "123456", "valid_seconds": 600}
+        ) as send:
             self.assertEqual(zone.address_opening({"donnees": "x"}, cfg), "http://127.0.0.1:8790/#pin=123456")
-        envoyer.assert_called_once_with("/devices/pairing-code", {})
+        send.assert_called_once_with("/devices/pairing-code", {})
 
     def test_server_not_ready_yet_the_simple_address_is_enough(self):
         from lutin import client
 
         cfg = {"securite": {"niveau": "reseau", "port": 8790}}
-        with mock.patch.object(client.LocalClient, "envoyer", side_effect=client.ClientError("pas prêt")):
+        with mock.patch.object(client.LocalClient, "send", side_effect=client.ClientError("pas prêt")):
             self.assertEqual(zone.address_opening({"donnees": "x"}, cfg), "http://127.0.0.1:8790/")
 
 

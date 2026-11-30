@@ -72,22 +72,22 @@ class Terminal:
         except EOFError:
             answer = ""
         ok = answer in ("o", "oui", "y", "yes")
-        self.client.envoyer("/approvals/" + e["id"], {"approved": ok})
+        self.client.send("/approvals/" + e["id"], {"approved": ok})
         self.ecrire("   → " + (t("accepté") if ok else t("refusé")))
 
     def repondre(self, message):
         """Send one message as a turn in the current conversation (created when needed) and print its events."""
         try:
             if not self.conversation:
-                self.conversation = self.client.envoyer("/conversations", {})["id"]
+                self.conversation = self.client.send("/conversations", {})["id"]
             if self.mode_sent != (self.conversation, self.options["mode"]):
-                self.client.envoyer(
+                self.client.send(
                     f"/conversations/{self.conversation}/options",
                     {"mode": V1_MODES[self.options["mode"]]},
                     "PATCH",
                 )
                 self.mode_sent = (self.conversation, self.options["mode"])
-            for e in self.client.flux(
+            for e in self.client.stream(
                 f"/conversations/{self.conversation}/turns",
                 {"message": message, "thinking": self.options["reflexion"]},
             ):
@@ -110,7 +110,7 @@ class Terminal:
         except KeyboardInterrupt:
             if self.conversation:
                 try:
-                    self.client.envoyer(f"/conversations/{self.conversation}/stop", {})
+                    self.client.send(f"/conversations/{self.conversation}/stop", {})
                 except ClientError:
                     pass
             self.ecrire("\n(arrêté)")
@@ -130,7 +130,7 @@ class Terminal:
             self.conversation = ""
             self.ecrire("Nouvelle conversation.")
         elif word == "liste":
-            self.recentes = self.client.obtenir("/conversations")["conversations"][:15]
+            self.recentes = self.client.get("/conversations")["conversations"][:15]
             for i, conv in enumerate(self.recentes, 1):
                 self.ecrire("{:>3}. {}".format(i, conv.get("title") or "(sans titre)"))
         elif word == "reprendre":
@@ -141,8 +141,8 @@ class Terminal:
                 self.ecrire(t("Fais d'abord /liste, puis /reprendre <numéro>."))
         elif word == "modele":
             if arg:
-                self.client.envoyer("/settings", {"model": arg}, "PATCH")
-            self.ecrire(t("Modèle : ") + self.client.obtenir("/settings")["model"])
+                self.client.send("/settings", {"model": arg}, "PATCH")
+            self.ecrire(t("Modèle : ") + self.client.get("/settings")["model"])
         elif word == "mode":
             if arg in MODE_ALIASES:
                 self.options["mode"] = MODE_ALIASES[arg]

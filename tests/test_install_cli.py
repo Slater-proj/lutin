@@ -174,18 +174,18 @@ class FauxClient:
     def __init__(self, evenements):
         self.evenements, self.envoyes, self.recus = evenements, [], []
 
-    def flux(self, path, body):
+    def stream(self, path, body):
         self.recus.append((path, body))
         for e in self.evenements:
             if e == "INTERRUPTION":
                 raise KeyboardInterrupt
             yield e
 
-    def envoyer(self, path, body, methode="POST"):
+    def send(self, path, body, methode="POST"):
         self.envoyes.append((path, body))
         return {"id": "c9"} if path == "/conversations" else {}
 
-    def obtenir(self, path):
+    def get(self, path):
         return {"conversations": [{"id": "c1", "title": "Un"}, {"id": "c2", "title": "Deux"}], "model": "m"}
 
 
@@ -249,7 +249,7 @@ class ChatTerminal(unittest.TestCase):
 
     def test_server_error_shown_without_crashing(self):
         class Casse(FauxClient):
-            def flux(self, path, body):
+            def stream(self, path, body):
                 raise client.ClientError("Lutin ne répond pas")
                 yield
 
@@ -388,11 +388,11 @@ class Console(unittest.TestCase):
     def test_console_file_missing_or_damaged(self):
         with tempfile.TemporaryDirectory() as t:
             c = client.LocalClient(t)
-            self.assertFalse(c.disponible())
+            self.assertFalse(c.is_available())
             (Path(t) / "console.json").write_text("{pas du json", encoding="utf-8")
-            self.assertFalse(c.disponible())
+            self.assertFalse(c.is_available())
             with self.assertRaises(client.ClientError):
-                c.obtenir("/status")
+                c.get("/status")
 
 
 class DejaInstalle(unittest.TestCase):
