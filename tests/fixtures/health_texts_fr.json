@@ -1,0 +1,666 @@
+{
+ "comfy_busy": {
+  "comfy": [
+   "ComfyUI",
+   "attention",
+   "génère 2 image(s), 1 en attente",
+   "Il occupe la carte graphique : attends la fin de la génération avant de poser une question lourde."
+  ],
+  "donnees": [
+   "Dossier de données de l'assistant",
+   "ok",
+   "0.0 Go (plafond 2.0 Go)",
+   ""
+  ],
+  "engagement": [
+   "Mémoire + fichier d'échange",
+   "ok",
+   "60.0 Go disponibles",
+   ""
+  ],
+  "ram": [
+   "Mémoire vive (RAM)",
+   "ok",
+   "40.0 Go libres sur 64.0 Go",
+   ""
+  ],
+  "vram": [
+   "Mémoire vidéo (RTX 4090)",
+   "ok",
+   "17.0 Go libres sur 24.0 Go (7.0 Go déjà pris) ; le modèle choisi demande environ 0.0 Go",
+   ""
+  ]
+ },
+ "comfy_idle": {
+  "comfy": [
+   "ComfyUI",
+   "ok",
+   "ouvert, au repos",
+   "Il garde des modèles en mémoire vidéo : ferme-le si le modèle de langage déborde."
+  ],
+  "donnees": [
+   "Dossier de données de l'assistant",
+   "ok",
+   "0.0 Go (plafond 2.0 Go)",
+   ""
+  ],
+  "engagement": [
+   "Mémoire + fichier d'échange",
+   "ok",
+   "60.0 Go disponibles",
+   ""
+  ],
+  "ram": [
+   "Mémoire vive (RAM)",
+   "ok",
+   "40.0 Go libres sur 64.0 Go",
+   ""
+  ],
+  "vram": [
+   "Mémoire vidéo (RTX 4090)",
+   "ok",
+   "17.0 Go libres sur 24.0 Go (7.0 Go déjà pris) ; le modèle choisi demande environ 0.0 Go",
+   ""
+  ]
+ },
+ "commit_loaded": {
+  "donnees": [
+   "Dossier de données de l'assistant",
+   "ok",
+   "0.0 Go (plafond 2.0 Go)",
+   ""
+  ],
+  "engagement": [
+   "Mémoire + fichier d'échange",
+   "attention",
+   "1.0 Go disponibles",
+   "Le modèle chargé en occupe la plus grande partie (sous Windows, sa place sur la carte graphique y est comptée) : une demande n'en prend pas plus. Pour charger un autre modèle, Lutin déchargera d'abord celui-ci ; agrandir le fichier d'échange laisse plus de marge."
+  ],
+  "ram": [
+   "Mémoire vive (RAM)",
+   "ok",
+   "40.0 Go libres sur 64.0 Go",
+   ""
+  ],
+  "vram": [
+   "Mémoire vidéo (RTX 4090)",
+   "ok",
+   "17.0 Go libres sur 24.0 Go (7.0 Go déjà pris) ; modèle chargé (sa part sur la carte est dans la liste ci-dessous)",
+   ""
+  ]
+ },
+ "data_big": {
+  "donnees": [
+   "Dossier de données de l'assistant",
+   "critique",
+   "500.0 Go (plafond 2.0 Go)",
+   "Les plus anciennes sauvegardes de fichiers sont supprimées automatiquement ; vérifie aussi les conversations."
+  ],
+  "engagement": [
+   "Mémoire + fichier d'échange",
+   "ok",
+   "60.0 Go disponibles",
+   ""
+  ],
+  "ram": [
+   "Mémoire vive (RAM)",
+   "ok",
+   "40.0 Go libres sur 64.0 Go",
+   ""
+  ],
+  "vram": [
+   "Mémoire vidéo (RTX 4090)",
+   "ok",
+   "17.0 Go libres sur 24.0 Go (7.0 Go déjà pris) ; le modèle choisi demande environ 0.0 Go",
+   ""
+  ]
+ },
+ "data_ok": {
+  "donnees": [
+   "Dossier de données de l'assistant",
+   "ok",
+   "1.0 Go (plafond 2.0 Go)",
+   ""
+  ],
+  "engagement": [
+   "Mémoire + fichier d'échange",
+   "ok",
+   "60.0 Go disponibles",
+   ""
+  ],
+  "ram": [
+   "Mémoire vive (RAM)",
+   "ok",
+   "40.0 Go libres sur 64.0 Go",
+   ""
+  ],
+  "vram": [
+   "Mémoire vidéo (RTX 4090)",
+   "ok",
+   "17.0 Go libres sur 24.0 Go (7.0 Go déjà pris) ; le modèle choisi demande environ 0.0 Go",
+   ""
+  ]
+ },
+ "disks": {
+  "disque-donnees": [
+   "Disque : Données de l'assistant",
+   "ok",
+   "90.0 Go libres sur 100.0 Go (D:\\)",
+   ""
+  ],
+  "disque-ollama": [
+   "Disque : Ollama (modèles)",
+   "critique",
+   "1.0 Go libres sur 100.0 Go (C:\\)",
+   "Fais de la place sur ce disque."
+  ],
+  "disque-projet": [
+   "Disque : Projet",
+   "attention",
+   "injoignable",
+   "Le disque ou le partage réseau ne répond pas."
+  ],
+  "donnees": [
+   "Dossier de données de l'assistant",
+   "ok",
+   "0.0 Go (plafond 2.0 Go)",
+   ""
+  ],
+  "engagement": [
+   "Mémoire + fichier d'échange",
+   "ok",
+   "60.0 Go disponibles",
+   ""
+  ],
+  "ram": [
+   "Mémoire vive (RAM)",
+   "ok",
+   "40.0 Go libres sur 64.0 Go",
+   ""
+  ],
+  "vram": [
+   "Mémoire vidéo (RTX 4090)",
+   "ok",
+   "17.0 Go libres sur 24.0 Go (7.0 Go déjà pris) ; le modèle choisi demande environ 0.0 Go",
+   ""
+  ]
+ },
+ "ram_low": {
+  "donnees": [
+   "Dossier de données de l'assistant",
+   "ok",
+   "0.0 Go (plafond 2.0 Go)",
+   ""
+  ],
+  "engagement": [
+   "Mémoire + fichier d'échange",
+   "attention",
+   "3.0 Go disponibles",
+   "Risque de plantage de Windows : libère de la mémoire, ou agrandis le fichier d'échange (Paramètres système avancés)."
+  ],
+  "ram": [
+   "Mémoire vive (RAM)",
+   "critique",
+   "1.0 Go libres sur 8.0 Go",
+   "Ferme des programmes (navigateur, ComfyUI...) avant de continuer : Windows ferme des applications quand la mémoire est épuisée."
+  ],
+  "vram": [
+   "Mémoire vidéo (RTX 4090)",
+   "ok",
+   "17.0 Go libres sur 24.0 Go (7.0 Go déjà pris) ; le modèle choisi demande environ 0.0 Go",
+   ""
+  ]
+ },
+ "ram_missing": {
+  "donnees": [
+   "Dossier de données de l'assistant",
+   "ok",
+   "0.0 Go (plafond 2.0 Go)",
+   ""
+  ],
+  "ram": [
+   "Mémoire vive (RAM)",
+   "attention",
+   "mesure impossible",
+   "Je ne peux pas lire la mémoire de ce PC."
+  ],
+  "vram": [
+   "Mémoire vidéo (RTX 4090)",
+   "ok",
+   "17.0 Go libres sur 24.0 Go (7.0 Go déjà pris) ; le modèle choisi demande environ 0.0 Go",
+   ""
+  ]
+ },
+ "st_bad": {
+  "Conversations": [
+   true,
+   "création, enregistrement, lecture"
+  ],
+  "Git": [
+   true,
+   "branche main, 3 changement(s) en attente"
+  ],
+  "Le modèle répond vraiment": [
+   true,
+   "réponse reçue"
+  ],
+  "Lecture et modification de fichiers": [
+   true,
+   "lecture et remplacement de texte dans le projet"
+  ],
+  "Modèle actif installé": [
+   false,
+   "Le modèle actif « m1 » n'est pas installé (onglet Modèles)."
+  ],
+  "Mémoire, carte graphique, disques": [
+   true,
+   "tout est en ordre"
+  ],
+  "Ollama répond": [
+   true,
+   "1 modèle(s) installé(s)"
+  ],
+  "Outil d'images et ComfyUI": [
+   true,
+   "outil d'images : éteint (normal s'il n'est pas lancé) ; ComfyUI : éteint (normal s'il n'est pas lancé)"
+  ],
+  "Plan du projet et recherche": [
+   true,
+   "plan du projet : 0 dossier(s) ; recherche dans les documents prête"
+  ],
+  "Recherche web": [
+   false,
+   "DuckDuckGo n'a rien renvoyé (limitation temporaire, ou pas d'internet)."
+  ],
+  "Écriture dans les données": [
+   true,
+   "écriture, relecture et suppression dans donnees/"
+  ]
+ },
+ "st_caps": {
+  "Conversations": [
+   true,
+   "création, enregistrement, lecture"
+  ],
+  "Git": [
+   true,
+   "branche main, 3 changement(s) en attente"
+  ],
+  "Le modèle répond vraiment": [
+   true,
+   "réponse reçue (42.5 jetons/s, chargement 1.2 s)"
+  ],
+  "Lecture et modification de fichiers": [
+   true,
+   "lecture et remplacement de texte dans le projet"
+  ],
+  "Modèle actif installé": [
+   true,
+   "m1 installé ; capacités : tools, vision"
+  ],
+  "Mémoire, carte graphique, disques": [
+   true,
+   "tout est en ordre"
+  ],
+  "Ollama répond": [
+   true,
+   "2 modèle(s) installé(s)"
+  ],
+  "Outil d'images et ComfyUI": [
+   true,
+   "outil d'images : éteint (normal s'il n'est pas lancé) ; ComfyUI : éteint (normal s'il n'est pas lancé)"
+  ],
+  "Plan du projet et recherche": [
+   true,
+   "plan du projet : 0 dossier(s) ; recherche dans les documents prête"
+  ],
+  "Recherche web": [
+   true,
+   "désactivé dans les options"
+  ],
+  "Écriture dans les données": [
+   true,
+   "écriture, relecture et suppression dans donnees/"
+  ]
+ },
+ "st_critical": {
+  "Conversations": [
+   true,
+   "création, enregistrement, lecture"
+  ],
+  "Git": [
+   true,
+   "branche main, 3 changement(s) en attente"
+  ],
+  "Le modèle répond vraiment": [
+   true,
+   "réponse reçue"
+  ],
+  "Lecture et modification de fichiers": [
+   true,
+   "lecture et remplacement de texte dans le projet"
+  ],
+  "Modèle actif installé": [
+   true,
+   "m1 installé"
+  ],
+  "Mémoire, carte graphique, disques": [
+   false,
+   "Mémoire vive (RAM) : 1.0 Go libres sur 8.0 Go"
+  ],
+  "Ollama répond": [
+   true,
+   "2 modèle(s) installé(s)"
+  ],
+  "Outil d'images et ComfyUI": [
+   true,
+   "outil d'images : éteint (normal s'il n'est pas lancé) ; ComfyUI : éteint (normal s'il n'est pas lancé)"
+  ],
+  "Plan du projet et recherche": [
+   true,
+   "plan du projet : 0 dossier(s) ; recherche dans les documents prête"
+  ],
+  "Recherche web": [
+   true,
+   "recherche web fonctionnelle"
+  ],
+  "Écriture dans les données": [
+   true,
+   "écriture, relecture et suppression dans donnees/"
+  ]
+ },
+ "st_default": {
+  "Conversations": [
+   true,
+   "création, enregistrement, lecture"
+  ],
+  "Git": [
+   true,
+   "branche main, 3 changement(s) en attente"
+  ],
+  "Le modèle répond vraiment": [
+   true,
+   "réponse reçue"
+  ],
+  "Lecture et modification de fichiers": [
+   true,
+   "lecture et remplacement de texte dans le projet"
+  ],
+  "Modèle actif installé": [
+   true,
+   "m1 installé"
+  ],
+  "Mémoire, carte graphique, disques": [
+   true,
+   "tout est en ordre"
+  ],
+  "Ollama répond": [
+   true,
+   "2 modèle(s) installé(s)"
+  ],
+  "Outil d'images et ComfyUI": [
+   true,
+   "outil d'images : éteint (normal s'il n'est pas lancé) ; ComfyUI : éteint (normal s'il n'est pas lancé)"
+  ],
+  "Plan du projet et recherche": [
+   true,
+   "plan du projet : 0 dossier(s) ; recherche dans les documents prête"
+  ],
+  "Recherche web": [
+   true,
+   "recherche web fonctionnelle"
+  ],
+  "Écriture dans les données": [
+   true,
+   "écriture, relecture et suppression dans donnees/"
+  ]
+ },
+ "st_offline": {
+  "Conversations": [
+   true,
+   "création, enregistrement, lecture"
+  ],
+  "Git": [
+   true,
+   "branche main, 3 changement(s) en attente"
+  ],
+  "Le modèle répond vraiment": [
+   true,
+   "réponse reçue"
+  ],
+  "Lecture et modification de fichiers": [
+   true,
+   "lecture et remplacement de texte dans le projet"
+  ],
+  "Modèle actif installé": [
+   true,
+   "m1 installé"
+  ],
+  "Mémoire, carte graphique, disques": [
+   true,
+   "tout est en ordre"
+  ],
+  "Ollama répond": [
+   true,
+   "2 modèle(s) installé(s)"
+  ],
+  "Outil d'images et ComfyUI": [
+   true,
+   "outil d'images : éteint (normal s'il n'est pas lancé) ; ComfyUI : éteint (normal s'il n'est pas lancé)"
+  ],
+  "Plan du projet et recherche": [
+   true,
+   "plan du projet : 0 dossier(s) ; recherche dans les documents prête"
+  ],
+  "Recherche web": [
+   true,
+   "désactivé (mode hors ligne strict)"
+  ],
+  "Écriture dans les données": [
+   true,
+   "écriture, relecture et suppression dans donnees/"
+  ]
+ },
+ "st_watch": {
+  "Conversations": [
+   true,
+   "création, enregistrement, lecture"
+  ],
+  "Git": [
+   true,
+   "branche main, 3 changement(s) en attente"
+  ],
+  "Le modèle répond vraiment": [
+   true,
+   "réponse reçue"
+  ],
+  "Lecture et modification de fichiers": [
+   true,
+   "lecture et remplacement de texte dans le projet"
+  ],
+  "Modèle actif installé": [
+   true,
+   "m1 installé"
+  ],
+  "Mémoire, carte graphique, disques": [
+   true,
+   "à surveiller : Mémoire vive (RAM) (2.0 Go libres sur 8.0 Go)"
+  ],
+  "Ollama répond": [
+   true,
+   "2 modèle(s) installé(s)"
+  ],
+  "Outil d'images et ComfyUI": [
+   true,
+   "outil d'images : éteint (normal s'il n'est pas lancé) ; ComfyUI : éteint (normal s'il n'est pas lancé)"
+  ],
+  "Plan du projet et recherche": [
+   true,
+   "plan du projet : 0 dossier(s) ; recherche dans les documents prête"
+  ],
+  "Recherche web": [
+   true,
+   "recherche web fonctionnelle"
+  ],
+  "Écriture dans les données": [
+   true,
+   "écriture, relecture et suppression dans donnees/"
+  ]
+ },
+ "vram_full": {
+  "donnees": [
+   "Dossier de données de l'assistant",
+   "ok",
+   "0.0 Go (plafond 2.0 Go)",
+   ""
+  ],
+  "engagement": [
+   "Mémoire + fichier d'échange",
+   "ok",
+   "60.0 Go disponibles",
+   ""
+  ],
+  "ram": [
+   "Mémoire vive (RAM)",
+   "ok",
+   "40.0 Go libres sur 64.0 Go",
+   ""
+  ],
+  "vram": [
+   "Mémoire vidéo (RTX 4090)",
+   "ok",
+   "17.0 Go libres sur 24.0 Go ; modèle chargé à 100 % sur la carte",
+   ""
+  ]
+ },
+ "vram_nosize": {
+  "donnees": [
+   "Dossier de données de l'assistant",
+   "ok",
+   "0.0 Go (plafond 2.0 Go)",
+   ""
+  ],
+  "engagement": [
+   "Mémoire + fichier d'échange",
+   "ok",
+   "60.0 Go disponibles",
+   ""
+  ],
+  "ram": [
+   "Mémoire vive (RAM)",
+   "ok",
+   "40.0 Go libres sur 64.0 Go",
+   ""
+  ],
+  "vram": [
+   "Mémoire vidéo (RTX 4090)",
+   "ok",
+   "17.0 Go libres sur 24.0 Go (7.0 Go déjà pris) ; modèle chargé (sa part sur la carte est dans la liste ci-dessous)",
+   ""
+  ]
+ },
+ "vram_ok": {
+  "donnees": [
+   "Dossier de données de l'assistant",
+   "ok",
+   "0.0 Go (plafond 2.0 Go)",
+   ""
+  ],
+  "engagement": [
+   "Mémoire + fichier d'échange",
+   "ok",
+   "60.0 Go disponibles",
+   ""
+  ],
+  "ram": [
+   "Mémoire vive (RAM)",
+   "ok",
+   "40.0 Go libres sur 64.0 Go",
+   ""
+  ],
+  "vram": [
+   "Mémoire vidéo (RTX 4090)",
+   "ok",
+   "17.0 Go libres sur 24.0 Go (7.0 Go déjà pris) ; le modèle choisi demande environ 2.0 Go",
+   ""
+  ]
+ },
+ "vram_partial": {
+  "donnees": [
+   "Dossier de données de l'assistant",
+   "ok",
+   "0.0 Go (plafond 2.0 Go)",
+   ""
+  ],
+  "engagement": [
+   "Mémoire + fichier d'échange",
+   "ok",
+   "60.0 Go disponibles",
+   ""
+  ],
+  "ram": [
+   "Mémoire vive (RAM)",
+   "ok",
+   "40.0 Go libres sur 64.0 Go",
+   ""
+  ],
+  "vram": [
+   "Mémoire vidéo (RTX 4090)",
+   "attention",
+   "17.0 Go libres sur 24.0 Go ; modèle chargé à 50 % sur la carte",
+   "Une partie du modèle tourne sur le processeur (lent) : ferme ComfyUI ou baisse la fenêtre de contexte."
+  ]
+ },
+ "vram_toobig": {
+  "donnees": [
+   "Dossier de données de l'assistant",
+   "ok",
+   "0.0 Go (plafond 2.0 Go)",
+   ""
+  ],
+  "engagement": [
+   "Mémoire + fichier d'échange",
+   "ok",
+   "60.0 Go disponibles",
+   ""
+  ],
+  "ram": [
+   "Mémoire vive (RAM)",
+   "ok",
+   "40.0 Go libres sur 64.0 Go",
+   ""
+  ],
+  "vram": [
+   "Mémoire vidéo (RTX 4090)",
+   "critique",
+   "17.0 Go libres sur 24.0 Go (7.0 Go déjà pris) ; le modèle choisi demande environ 19.5 Go",
+   "Le modèle ne tiendra pas (ou juste) sur la carte, il manque environ 2.5 Go : ferme les programmes qui l'utilisent (liste ci-dessous), ou clique sur « 🧹 VRAM »."
+  ]
+ },
+ "vram_toobig_partial": {
+  "donnees": [
+   "Dossier de données de l'assistant",
+   "ok",
+   "0.0 Go (plafond 2.0 Go)",
+   ""
+  ],
+  "engagement": [
+   "Mémoire + fichier d'échange",
+   "ok",
+   "60.0 Go disponibles",
+   ""
+  ],
+  "ram": [
+   "Mémoire vive (RAM)",
+   "ok",
+   "40.0 Go libres sur 64.0 Go",
+   ""
+  ],
+  "vram": [
+   "Mémoire vidéo (RTX 4090)",
+   "attention",
+   "17.0 Go libres sur 24.0 Go (7.0 Go déjà pris) ; le modèle choisi demande environ 19.5 Go",
+   "Il manque environ 2.5 Go pour tout mettre sur la carte : llama.cpp en laissera une partie sur le processeur (plus lent). Libère de la place (liste ci-dessous : « Autres programmes ») ou choisis un modèle plus petit."
+  ]
+ }
+}
