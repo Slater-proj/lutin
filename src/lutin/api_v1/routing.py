@@ -206,6 +206,13 @@ def dispatch(handler, method):
                 raise
             raw = _read_raw(handler, found[0].limit)
         elif method in WITH_BODY:
+            # The right is checked on the headers alone before the body is parsed or bounded: a caller without it gets
+            # the 401 or 403, never a 400 or 413 (an unknown route asks for a session, like below).
+            try:
+                _check_right(handler, found[0].right if found is not None else SESSION)
+            except ApiError:
+                discard_body(handler)
+                raise
             body = _read_body(handler)
         else:
             body = {}

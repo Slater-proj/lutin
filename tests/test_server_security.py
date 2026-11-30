@@ -405,6 +405,57 @@ class NodeRoutesAuthenticateFirst(Base):
         self.assertEqual(self.post_raw("/api/noeud/appairer", b"{not json"), 400)
 
 
+class ApiRoutesAuthenticateFirst(Base):
+    """Every POST refuses a caller without the right (401 or 403) before it parses or bounds the body, and a caller with
+    the right still gets the 400 or 413 of a bad body."""
+
+    V1 = "/api/v1/approvals/abcd1234"  # right: session
+    V1_CONFIGURATOR = "/api/v1/approval-rules"
+    LEGACY = "/api/epingler"  # machine-protocol route, authenticated below the body in the old code
+    BIG = b" " * 2_100_000
+
+    def post_raw(self, path, body, headers=None):
+        c = http.client.HTTPConnection("127.0.0.1", PORT, timeout=10)
+        h = {"Host": "127.0.0.1:%d" % PORT, "Content-Type": "application/json"}
+        h.update(headers or {})
+        c.request("POST", path, body=body, headers=h)
+        r = c.getresponse()
+        r.read()
+        c.close()
+        return r.status
+
+    def test_without_a_session_a_bad_body_is_a_401(self):
+        self.set_level(niveau=S.RESEAU)
+        for path in (self.V1, self.V1_CONFIGURATOR, self.LEGACY):
+            with self.subTest(path=path):
+                self.assertEqual(self.post_raw(path, b"{not json"), 401)
+                self.assertEqual(self.post_raw(path, b"[1, 2]", {"X-Token": A.TOKEN}), 401)
+                self.assertEqual(self.post_raw(path, self.BIG), 401)
+
+    def test_with_a_session_but_a_wrong_page_token_a_bad_body_is_a_403(self):
+        self.set_level(niveau=S.LOCAL)
+        for path in (self.V1, self.V1_CONFIGURATOR, self.LEGACY):
+            with self.subTest(path=path):
+                self.assertEqual(self.post_raw(path, b"{not json"), 403)
+                self.assertEqual(self.post_raw(path, self.BIG, {"X-Token": "wrong"}), 403)
+
+    def test_with_the_right_a_bad_body_is_still_a_400_or_a_413(self):
+        self.set_level(niveau=S.LOCAL)
+        token = {"X-Token": A.TOKEN}
+        for path in (self.V1, self.V1_CONFIGURATOR):
+            with self.subTest(path=path):
+                self.assertEqual(self.post_raw(path, b"{not json", token), 400)
+                self.assertEqual(self.post_raw(path, b"[1]", token), 400)
+                self.assertEqual(self.post_raw(path, self.BIG, token), 413)
+
+    def test_an_unknown_route_is_a_404_for_a_session_and_a_401_without(self):
+        self.set_level(niveau=S.LOCAL)
+        self.assertEqual(self.post_raw("/api/v1/nope", b"{}", {"X-Token": A.TOKEN}), 404)
+        self.assertEqual(self.post_raw("/api/v1/nope", b"{not json"), 403)
+        self.set_level(niveau=S.RESEAU)
+        self.assertEqual(self.post_raw("/api/v1/nope", b"{not json"), 401)
+
+
 class PortableCommands(unittest.TestCase):
     """The reads without agreement and the forbidden paths, for Windows AND for Linux / macOS (the test runs everywhere)."""
 

@@ -155,6 +155,13 @@ class Handler(TransportMixin, GuardsMixin, PagesMixin, NodeMixin, RelayMixin, Ch
         # 400 or a 413. The body is discarded (bounded) after the answer, see `_jeter_corps_restant`.
         if self.path in self.NOEUD_JETON_REQUIS and not _machines.node_token_valid(self.headers.get("X-Noeud")):
             return self._send(401, {"erreur": "machine non autorisée"})
+        # Every other route but the two pairings below needs a session and the page token: refuse before the body is
+        # parsed or bounded (what is left unread is discarded, bounded, after the answer).
+        if self.path not in ("/api/appairer", "/api/noeud/appairer") and self.path not in self.NOEUD_JETON_REQUIS:
+            if not self._is_authenticated():
+                return self._send(401, {"erreur": "authentification requise"})
+            if not self._token_is_valid():
+                return self._send(403, {"erreur": "jeton invalide : recharge la page"})
         size = self._body_size()
         if size > 2_000_000:
             return self._send(413, {"erreur": "message trop gros"})
