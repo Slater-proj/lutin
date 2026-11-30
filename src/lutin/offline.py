@@ -21,7 +21,7 @@ from urllib.parse import urlparse
 from .i18n import t as _t
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1", "[::1]"}
-_cache = {"chemin": "", "mtime": None, "valeur": False}
+_cache = {"chemin": "", "mtime": None, "taille": None, "valeur": False}
 _lock = threading.Lock()
 
 
@@ -41,17 +41,19 @@ def is_active(chemin_config=None):
     if not config_path:
         return False
     try:
-        mtime = Path(config_path).stat().st_mtime_ns
+        stat = Path(config_path).stat()
     except OSError:
         return False
+    # Keyed on the time and the size: a rewrite within the same clock tick still changes the size most of the time.
+    mtime, size = stat.st_mtime_ns, stat.st_size
     with _lock:
-        if _cache["chemin"] == config_path and _cache["mtime"] == mtime:
+        if _cache["chemin"] == config_path and _cache["mtime"] == mtime and _cache["taille"] == size:
             return _cache["valeur"]
         try:
             active = bool(json.loads(Path(config_path).read_text(encoding="utf-8")).get("hors_ligne"))
         except (OSError, ValueError, AttributeError):
             active = False
-        _cache.update(chemin=config_path, mtime=mtime, valeur=active)
+        _cache.update(chemin=config_path, mtime=mtime, taille=size, valeur=active)
         return active
 
 

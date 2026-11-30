@@ -79,6 +79,24 @@ class State(Base):
         self.cut(False)
         self.assertFalse(offline.is_active())
 
+    def rewrite_keeping_mtime(self, text, mtime_ns):
+        self.config.write_text(text, encoding="utf-8")
+        os.utime(self.config, ns=(mtime_ns, mtime_ns))
+
+    def test_a_rewrite_with_the_same_mtime_and_another_size_is_seen(self):
+        mtime_ns = self.config.stat().st_mtime_ns
+        self.rewrite_keeping_mtime('{"hors_ligne": false}', mtime_ns)
+        self.assertFalse(offline.is_active())
+        self.rewrite_keeping_mtime('{"hors_ligne": true}', mtime_ns)
+        self.assertTrue(offline.is_active())
+
+    def test_a_rewrite_whose_mtime_goes_backwards_is_seen(self):
+        mtime_ns = self.config.stat().st_mtime_ns
+        self.rewrite_keeping_mtime('{"hors_ligne": false}', mtime_ns)
+        self.assertFalse(offline.is_active())
+        self.rewrite_keeping_mtime('{"hors_ligne": true}', mtime_ns - 5_000_000_000)
+        self.assertTrue(offline.is_active())
+
     def test_environment_variable_forces_the_mode(self):
         with mock.patch.dict(os.environ, {"LUTIN_HORS_LIGNE": "1"}):
             self.assertTrue(offline.is_active())
