@@ -9,13 +9,13 @@ The code is cleaner again, and a few behaviours that the 1.1 review had listed a
 
 - **Bug fixes**: an answer still empty after the last retry is now a failed step instead of a finished turn; the node routes
   (`/api/noeud/*`) authenticate before they read the request body; the strict offline-mode cache is keyed on the modification time and the size
-  of the file, not the time alone; response bodies of failed HTTP calls are closed.
+  of the file, not the time alone; response bodies of failed HTTP calls are closed; a caller without the right is refused before the body of its request is parsed, on every route; an engine error is classified more precisely (a context or crash error is no longer taken for a malformed tool call).
 - **Texts in both languages**: the messages of the agent (model fall-back, Ollama start, stop, loading), of the web tool, the image tool,
-  approvals, backup verification and engine operations are translated into English; French users see the same texts.
+  approvals, backup verification, the self-test and engine operations are translated into English; French users see the same texts.
 - **The two longest functions are cut into steps**: `_call_model` (415 lines) and `_run_turn` (282 lines), with tests written first.
 - **`server` is a package** by route family, and `core` is under 1,000 lines (engine-memory and Ollama-process code moved out, names still
   re-exported).
-- **Import order**: `lutin.storage`, `lutin.health`, `lutin.web_search`, `lutin.observatory` and `lutin.notifications` can be imported first.
+- **Import order**: every module of `lutin` can be imported first, with no circular import error.
 - **Names in English**: the engine protocol, the parameters of `agent.turn`, the private methods of `server.Handler`, the injection-point
   parameters and the members of `PendingApproval` and `Buffer`; stored and wire keys are unchanged.
 - **Tests**: no test depends on the order of the others any more; stubs that were never undone and unclosed sockets are fixed.
