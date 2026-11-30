@@ -60,12 +60,12 @@ def setting_folder_engines():
     return value.strip() if isinstance(value, str) else ""
 
 
-def default_folder(donnees):
+def default_folder(data):
     """The engines folder in Lutin's data: `engines/`.
 
     The old French name `moteurs/` is renamed on the way (nothing is lost). If the rename fails (a program is
     running), the old name stays in use."""
-    new, old = Path(donnees) / "engines", Path(donnees) / "moteurs"
+    new, old = Path(data) / "engines", Path(data) / "moteurs"
     if new.exists() or not old.is_dir():
         return new
     try:
@@ -114,13 +114,13 @@ def folder_engines(env=None, monte=is_mounted):
     return detail_folder_engines(env, monte)["dossier"]
 
 
-def base_engines(donnees=None):
+def base_engines(data=None):
     """The folder that holds one sub-folder per engine (`ollama`, `llamacpp`, `colibri`), everywhere: Docker or not.
 
     `donnees`: another data folder than Lutin's own (tests, Colibri from the command line)."""
-    if donnees is not None and not in_docker():
+    if data is not None and not in_docker():
         setting = setting_folder_engines()
-        return Path(setting) if setting else default_folder(donnees)
+        return Path(setting) if setting else default_folder(data)
     return detail_folder_engines()["dossier"]
 
 

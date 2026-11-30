@@ -15,7 +15,7 @@ from .external import ExternalEngine, ManagedServerEngine
 from .llamacpp import LlamaCppEngine
 
 
-def configure_advanced(moteur, donnees):
+def configure_advanced(moteur, data):
     """Change the settings specific to llama.cpp managed by Lutin.
 
     They are: router mode (several models without restarting the server), number of models kept in memory, expert
@@ -27,25 +27,25 @@ def configure_advanced(moteur, donnees):
         return False
     config = read_config()
     section_data = config.setdefault(moteur, {})
-    if "routeur" in donnees:
-        if donnees["routeur"] and not engine.router_possible():
+    if "routeur" in data:
+        if data["routeur"] and not engine.router_possible():
             raise EngineError(
                 _t(
                     "Ce llama-server ne sait pas faire le mode routeur : mets-le à jour (Réglages > Moteur > Mettre à jour)."
                 )
             )
-        section_data["routeur"] = bool(donnees["routeur"])
-    if "modeles_max" in donnees:
+        section_data["routeur"] = bool(data["routeur"])
+    if "modeles_max" in data:
         try:
-            count = int(donnees["modeles_max"] or DEFAULT_MAX_MODELS)
+            count = int(data["modeles_max"] or DEFAULT_MAX_MODELS)
         except (TypeError, ValueError):
             raise EngineError(_t("Nombre de modèles invalide.")) from None
         if not 1 <= count <= 8:
             raise EngineError(_t("Entre 1 et 8 modèles en mémoire."))
         section_data["modeles_max"] = count
-    if "n_cpu_moe" in donnees:
+    if "n_cpu_moe" in data:
         try:
-            count = int(donnees["n_cpu_moe"] or 0)
+            count = int(data["n_cpu_moe"] or 0)
         except (TypeError, ValueError):
             raise EngineError(_t("Nombre de couches invalide.")) from None
         if not 0 <= count <= 512:
@@ -54,8 +54,8 @@ def configure_advanced(moteur, donnees):
             section_data["n_cpu_moe"] = count
         else:
             section_data.pop("n_cpu_moe", None)
-    if "version_epinglee" in donnees:
-        version = str(donnees["version_epinglee"] or "").strip().lower()
+    if "version_epinglee" in data:
+        version = str(data["version_epinglee"] or "").strip().lower()
         if version and not RE_VERSION.match(version):
             raise EngineError(_t("Une version de llama.cpp s'écrit « b » suivi de son numéro, par exemple b6500."))
         if version:
@@ -67,23 +67,23 @@ def configure_advanced(moteur, donnees):
     return True
 
 
-def configure_server(moteur, donnees):
+def configure_server(moteur, data):
     """Change the OpenAI-compatible server chosen in the list ("serveur") and, for Colibri, its model folder and port.
 
     Returns True if one of these settings was in the request.
     """
     engine = engines.ENGINES.get(moteur)
     if not isinstance(engine, ExternalEngine) or not any(
-        k in donnees for k in ("serveur", "modele_colibri", "port_colibri", "port_lmstudio", "port_exllamav3")
+        k in data for k in ("serveur", "modele_colibri", "port_colibri", "port_lmstudio", "port_exllamav3")
     ):
         return False
     config = read_config()
     section_data = section_to_write(config, moteur)
     # The old select of the `openai` engine (ADR 0020): still read from an old client, never shown.
-    if "serveur" in donnees:
+    if "serveur" in data:
         if engine.serveur:
             raise EngineError(_t("Ce moteur n'a pas de serveur à choisir."))
-        server = str(donnees["serveur"] or "").strip().lower()
+        server = str(data["serveur"] or "").strip().lower()
         if not re.match(r"^[a-z0-9-]{0,30}$", server):
             raise EngineError(_t("Serveur inconnu."))
         previous = engines.ENGINES.get(str(section_data.get("serveur") or ""))
@@ -95,8 +95,8 @@ def configure_server(moteur, donnees):
             section_data["serveur"] = server
         else:
             section_data.pop("serveur", None)
-    if "modele_colibri" in donnees:
-        model_dir = str(donnees["modele_colibri"] or "").strip()
+    if "modele_colibri" in data:
+        model_dir = str(data["modele_colibri"] or "").strip()
         if model_dir:
             path = Path(model_dir).expanduser()
             if not path.is_absolute():
@@ -106,9 +106,9 @@ def configure_server(moteur, donnees):
             section_data["modele_colibri"] = str(path)
         else:
             section_data.pop("modele_colibri", None)
-    if "port_colibri" in donnees:
+    if "port_colibri" in data:
         try:
-            port = int(donnees["port_colibri"] or 0)
+            port = int(data["port_colibri"] or 0)
         except (TypeError, ValueError):
             raise EngineError(_t("Port invalide (un nombre entre 1024 et 65535).")) from None
         if port and not 1024 <= port <= 65535:
@@ -117,9 +117,9 @@ def configure_server(moteur, donnees):
             section_data["port_colibri"] = port
         else:
             section_data.pop("port_colibri", None)
-    if "port_lmstudio" in donnees:
+    if "port_lmstudio" in data:
         try:
-            port = int(donnees["port_lmstudio"] or 0)
+            port = int(data["port_lmstudio"] or 0)
         except (TypeError, ValueError):
             raise EngineError(_t("Port invalide (un nombre entre 1024 et 65535).")) from None
         if port and not 1024 <= port <= 65535:
@@ -128,9 +128,9 @@ def configure_server(moteur, donnees):
             section_data["port_lmstudio"] = port
         else:
             section_data.pop("port_lmstudio", None)
-    if "port_exllamav3" in donnees:
+    if "port_exllamav3" in data:
         try:
-            port = int(donnees["port_exllamav3"] or 0)
+            port = int(data["port_exllamav3"] or 0)
         except (TypeError, ValueError):
             raise EngineError(_t("Port invalide (un nombre entre 1024 et 65535).")) from None
         if port and not 1024 <= port <= 65535:
@@ -271,37 +271,35 @@ def set_folder(moteur, path):
     write_config(config)
 
 
-def apply_settings(mo, donnees):
+def apply_settings(mo, data):
     """Apply what the page changes on an engine in one request (old page and /api/v1).
 
     That is: installation folder, models folder, chosen OpenAI-compatible server and its ports, advanced llama.cpp
     settings, address, key and variant. EngineError (a ValueError) says what is wrong.
     """
-    if "dossier" in donnees:
-        set_folder(mo.id, donnees.get("dossier"))
-    if "dossier_modeles" in donnees:
-        set_models_folder(mo.id, donnees.get("dossier_modeles"))
+    if "dossier" in data:
+        set_folder(mo.id, data.get("dossier"))
+    if "dossier_modeles" in data:
+        set_models_folder(mo.id, data.get("dossier_modeles"))
     # Colibri: choice of the server, model folder, port.
-    server_set = configure_server(mo.id, donnees)
+    server_set = configure_server(mo.id, data)
     advanced = configure_advanced(
-        mo.id, {k: donnees[k] for k in ("routeur", "modeles_max", "n_cpu_moe", "version_epinglee") if k in donnees}
+        mo.id, {k: data[k] for k in ("routeur", "modeles_max", "n_cpu_moe", "version_epinglee") if k in data}
     )
     if not mo.editable_address:
         # A managed server: its port, Colibri's model.
-        if advanced or server_set or "dossier" in donnees or "dossier_modeles" in donnees:
+        if advanced or server_set or "dossier" in data or "dossier_modeles" in data:
             return
         raise EngineError(_t("Ce moteur n'a pas d'adresse à régler."))
-    if mo.id == "llamacpp" and "url" not in donnees and "variante" not in donnees and advanced:
+    if mo.id == "llamacpp" and "url" not in data and "variante" not in data and advanced:
         return
-    if server_set and "url" not in donnees and "cle" not in donnees:
+    if server_set and "url" not in data and "cle" not in data:
         return
     configure(
         mo.id,
-        donnees.get("url"),
-        donnees.get("cle"),
-        variante=donnees.get("variante")
-        if donnees.get("variante") in ("auto", "cuda", "vulkan", "cpu", "metal")
-        else None,
+        data.get("url"),
+        data.get("cle"),
+        variante=data.get("variante") if data.get("variante") in ("auto", "cuda", "vulkan", "cpu", "metal") else None,
     )
 
 

@@ -21,7 +21,7 @@ def is_small(profil):
     return bool(profil.sans_gpu() or profil.budget_go() <= SMALL_BUDGET_GB)
 
 
-def advice(profil, reglages):
+def advice(profil, settings):
     """The list of advised changes: [{cle, actuel, conseille, texte}].
 
     Empty if the machine is not "small" or the settings already suit it.
@@ -29,18 +29,18 @@ def advice(profil, reglages):
     if not is_small(profil):
         return []
     changes = []
-    if int(reglages.get("num_ctx") or 0) > SMALL_MACHINE_CTX:
+    if int(settings.get("num_ctx") or 0) > SMALL_MACHINE_CTX:
         changes.append(
             {
                 "cle": "num_ctx",
-                "actuel": int(reglages["num_ctx"]),
+                "actuel": int(settings["num_ctx"]),
                 "conseille": SMALL_MACHINE_CTX,
                 "texte": _t(
                     "Fenêtre de contexte : {} → {} jetons. Sur cette machine, chaque réponse relit toute la conversation ; une fenêtre plus petite répond bien plus vite."
-                ).format(int(reglages["num_ctx"]), SMALL_MACHINE_CTX),
+                ).format(int(settings["num_ctx"]), SMALL_MACHINE_CTX),
             }
         )
-    if reglages.get("reflexion"):
+    if settings.get("reflexion"):
         changes.append(
             {
                 "cle": "reflexion",
@@ -54,6 +54,6 @@ def advice(profil, reglages):
     return changes
 
 
-def apply(profil, reglages):
+def apply(profil, settings):
     """The settings to save to follow the advice (an empty dict when there is nothing to change)."""
-    return {c["cle"]: c["conseille"] for c in advice(profil, reglages)}
+    return {c["cle"]: c["conseille"] for c in advice(profil, settings)}

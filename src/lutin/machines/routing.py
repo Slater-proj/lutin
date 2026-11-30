@@ -64,10 +64,10 @@ def remote_models(wait=False):
     return [dict(entry) for entry in REMOTES["v"] if entry["id"] in ids]
 
 
-def remote_model(reglages, installes_locaux):
+def remote_model(settings, installes_locaux):
     """Return the machine that holds the chosen model when it exists ONLY there (settings `machine` + `modele`), else None."""
-    machine_id = str((reglages or {}).get("machine") or "")
-    model = str((reglages or {}).get("modele") or "")
+    machine_id = str((settings or {}).get("machine") or "")
+    model = str((settings or {}).get("modele") or "")
     if not machine_id or not model or model in (installes_locaux or []):
         return None
     machine = find(machine_id)
@@ -219,12 +219,12 @@ class Routing:
         return NodeStream(reply)
 
 
-def route(local, reglages, opener=None):
+def route(local, settings, opener=None):
     """Return the engine to use for this request: `local`, or `local` behind the machine chosen in the settings.
 
     A machine removed from the registry is ignored.
     """
-    machine_id = str((reglages or {}).get("machine") or "")
+    machine_id = str((settings or {}).get("machine") or "")
     if not machine_id:
         return local
     machine = find(machine_id)

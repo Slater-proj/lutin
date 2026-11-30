@@ -31,7 +31,7 @@ def state():
     return panel
 
 
-def action(nom, donnees):
+def action(nom, data):
     """Run an action of the panel (detect, list models, download, cancel, use a folder) and return the new state."""
     if nom == "detecter":
         found = folder.find_folder("", profond=True)
@@ -43,13 +43,13 @@ def action(nom, donnees):
     if nom == "modeles":
         return list_models(forcer=True)
     if nom == "telecharger":
-        start_download(donnees.get("url"), str(donnees.get("genre") or ""))
+        start_download(data.get("url"), str(data.get("genre") or ""))
         return state()
     if nom == "annuler_telechargement":
         DOWNLOAD["arret"].set()
         return state()
     if nom == "utiliser_dossier":
-        chosen = normalize_folder(donnees.get("dossier"))
+        chosen = normalize_folder(data.get("dossier"))
         valid, reason = folder_diagnosis(chosen)
         if not valid:
             raise addons.AddonError(reason)

@@ -90,7 +90,7 @@ def ranking(mesures):
     return ranked
 
 
-def candidates(moteurs_, reglages):
+def candidates(moteurs_, settings):
     """The ACTIVE engines on which a measurement is possible, with the model that would be used.
 
     Returns [{moteur, nom, modele}]. A stopped engine is not started in the user's place.
@@ -105,7 +105,7 @@ def candidates(moteurs_, reglages):
             continue
         if not installed:
             continue
-        wanted = str(reglages.get("modele") or "")
+        wanted = str(settings.get("modele") or "")
         result.append(
             {
                 "moteur": engine.id,
@@ -117,12 +117,12 @@ def candidates(moteurs_, reglages):
     return result
 
 
-def view(dossier, moteurs_, reglages):
+def view(dossier, moteurs_, settings):
     """What the page shows: the running state, the ranking, the engines offered and the number of measurements."""
     return {
         "etat": dict(STATE),
         "classement": ranking(load(dossier)),
-        "candidats": candidates(moteurs_, reglages) if not STATE["en_cours"] else [],
+        "candidats": candidates(moteurs_, settings) if not STATE["en_cours"] else [],
         "nombre": len(load(dossier)),
     }
 

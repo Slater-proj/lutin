@@ -116,21 +116,21 @@ def sentence(infos):
     return _t("Modèle hors catalogue : ") + ", ".join(pieces) + "." if pieces else ""
 
 
-def path_of(donnees):
+def path_of(data):
     """The file where the infos of every model are kept, in the data folder."""
-    return donnees / "infos-modeles.json"
+    return data / "infos-modeles.json"
 
 
-def read_disk(donnees):
+def read_disk(data):
     """The infos kept on disk ({} if the file is missing or unreadable)."""
     try:
-        stored = json.loads(path_of(donnees).read_text(encoding="utf-8"))
+        stored = json.loads(path_of(data).read_text(encoding="utf-8"))
         return stored if isinstance(stored, dict) else {}
     except (OSError, ValueError):
         return {}
 
 
-def already_known(model, donnees):
+def already_known(model, data):
     """The infos kept for this model, or None if not known yet.
 
     The reading is then started in the background with `ask`.
@@ -138,7 +138,7 @@ def already_known(model, donnees):
     with _lock:
         if model in _memory:
             return _memory[model]
-    stored = read_disk(donnees)
+    stored = read_disk(data)
     # A reading made by an older version (without the installed precision) is redone.
     if isinstance(stored.get(model), dict) and stored[model].get("v") == VERSION:
         with _lock:
@@ -147,12 +147,12 @@ def already_known(model, donnees):
     return None
 
 
-def ask(modeles, donnees, show):
+def ask(modeles, data, show):
     """Start, in the background, the reading of the models not known yet. Never blocks the caller.
 
     `show(model)` returns the /api/show answer (or raises OSError).
     """
-    to_read = [m for m in modeles if already_known(m, donnees) is None]
+    to_read = [m for m in modeles if already_known(m, data) is None]
     with _lock:
         to_read = [m for m in to_read if m not in _in_progress]
         _in_progress.update(to_read)
@@ -166,11 +166,11 @@ def ask(modeles, donnees, show):
             except (OSError, ValueError, urllib.error.URLError):
                 infos = None  # Ollama does not answer: try again at the next refresh
             if infos is not None:  # disk first: as soon as memory knows it, the disk knows it too
-                stored = read_disk(donnees)
+                stored = read_disk(data)
                 stored[m] = infos
                 try:
-                    donnees.mkdir(parents=True, exist_ok=True)
-                    path_of(donnees).write_text(json.dumps(stored, ensure_ascii=False), encoding="utf-8")
+                    data.mkdir(parents=True, exist_ok=True)
+                    path_of(data).write_text(json.dumps(stored, ensure_ascii=False), encoding="utf-8")
                 except OSError:
                     pass
             with _lock:
@@ -181,13 +181,13 @@ def ask(modeles, donnees, show):
     threading.Thread(target=work, daemon=True, name="infos-modeles").start()
 
 
-def forget(model, donnees):
+def forget(model, data):
     """A model was deleted or replaced: its infos are no longer valid."""
     with _lock:
         _memory.pop(model, None)
-    stored = read_disk(donnees)
+    stored = read_disk(data)
     if stored.pop(model, None) is not None:
         try:
-            path_of(donnees).write_text(json.dumps(stored, ensure_ascii=False), encoding="utf-8")
+            path_of(data).write_text(json.dumps(stored, ensure_ascii=False), encoding="utf-8")
         except OSError:
             pass

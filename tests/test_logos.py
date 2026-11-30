@@ -26,10 +26,10 @@ def entrees_ico(path):
     return sortie
 
 
-def entete_png(donnees):
+def entete_png(data):
     """(width, height, colour type) of a PNG; 6 = with transparency."""
-    assert donnees[:8] == b"\x89PNG\r\n\x1a\n", "pas un PNG"
-    largeur, hauteur, _, type_couleur = struct.unpack(">IIBB", donnees[16:26])
+    assert data[:8] == b"\x89PNG\r\n\x1a\n", "pas un PNG"
+    largeur, hauteur, _, type_couleur = struct.unpack(">IIBB", data[16:26])
     return largeur, hauteur, type_couleur
 
 

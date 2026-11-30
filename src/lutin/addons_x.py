@@ -299,13 +299,13 @@ def state():
     }
 
 
-def action(nom, donnees):
+def action(nom, data):
     if nom == "rediger":
-        brief = str(donnees.get("brief") or "").strip()
+        brief = str(data.get("brief") or "").strip()
         if not brief:
             raise addons.AddonError(_t("Donne un sujet."))
         try:
-            nombre = max(1, min(5, int(donnees.get("nombre") or 1)))
+            nombre = max(1, min(5, int(data.get("nombre") or 1)))
         except (TypeError, ValueError):
             nombre = 1
         for _ in range(nombre):
@@ -321,12 +321,12 @@ def action(nom, donnees):
     with LOCK:
         e = read()
         cible = (
-            next((x for x in e["publications"] if x["id"] == str(donnees.get("publication"))), None)
+            next((x for x in e["publications"] if x["id"] == str(data.get("publication"))), None)
             if nom in ("modifier", "publier", "programmer", "supprimer")
             else None
         )
         reponse = (
-            next((x for x in e["reponses"] if x["id"] == str(donnees.get("brouillon"))), None)
+            next((x for x in e["reponses"] if x["id"] == str(data.get("brouillon"))), None)
             if nom in ("envoyer", "rejeter")
             else None
         )
@@ -337,33 +337,33 @@ def action(nom, donnees):
     if nom in ("publier", "programmer") and cible.get("etat") == "publie":
         raise addons.AddonError(_t("Cette publication est déjà publiée."))
     if nom == "publier":
-        ident = publish(str(donnees.get("texte") or cible["texte"]))
-        mise_a_jour = {"etat": "publie", "detail": ident, "texte": truncate(donnees.get("texte") or cible["texte"])}
+        ident = publish(str(data.get("texte") or cible["texte"]))
+        mise_a_jour = {"etat": "publie", "detail": ident, "texte": truncate(data.get("texte") or cible["texte"])}
     elif nom == "programmer":
         try:
-            quand = float(donnees.get("quand"))
+            quand = float(data.get("quand"))
         except (TypeError, ValueError):
             raise addons.AddonError(_t("Choisis une date et une heure.")) from None
-        texte = truncate(donnees.get("texte") or cible["texte"])
+        texte = truncate(data.get("texte") or cible["texte"])
         if not texte:
             raise addons.AddonError(_t("Le message est vide."))
         mise_a_jour = {"etat": "programme", "quand": quand, "texte": texte}
     elif nom == "modifier":
-        mise_a_jour = {"texte": truncate(donnees.get("texte") or cible["texte"])}
+        mise_a_jour = {"texte": truncate(data.get("texte") or cible["texte"])}
     elif nom == "envoyer":
-        publish(str(donnees.get("texte") or reponse["texte"]), reponse["a"])
+        publish(str(data.get("texte") or reponse["texte"]), reponse["a"])
         mise_a_jour = None
     else:
         mise_a_jour = None
     with LOCK:
         e = read()
         if nom in ("envoyer", "rejeter"):
-            e["reponses"] = [x for x in e["reponses"] if x["id"] != str(donnees.get("brouillon"))]
+            e["reponses"] = [x for x in e["reponses"] if x["id"] != str(data.get("brouillon"))]
         elif nom == "supprimer":
-            e["publications"] = [x for x in e["publications"] if x["id"] != str(donnees.get("publication"))]
+            e["publications"] = [x for x in e["publications"] if x["id"] != str(data.get("publication"))]
         elif mise_a_jour is not None:
             for x in e["publications"]:
-                if x["id"] == str(donnees.get("publication")):
+                if x["id"] == str(data.get("publication")):
                     x.update(mise_a_jour)
         write(e)
     return state()

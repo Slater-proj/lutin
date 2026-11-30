@@ -45,7 +45,7 @@ class Bing(unittest.TestCase):
 
     def test_results_page(self):
         real_engines = web.web_download
-        web.web_download = lambda url, donnees=None: (url, "text/html", PAGE_BING)
+        web.web_download = lambda url, data=None: (url, "text/html", PAGE_BING)
         try:
             r = web.results_bing("docker swag")
         finally:

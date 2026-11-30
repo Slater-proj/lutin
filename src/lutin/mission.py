@@ -469,17 +469,17 @@ def stop_mission():
 
 
 # --- The panel's actions
-def action(nom, donnees):
+def action(nom, data):
     """Applies an action of the panel: creer, pause, reprendre, repondre, arreter, supprimer. Returns the state."""
-    ident = str(donnees.get("id", ""))
+    ident = str(data.get("id", ""))
     if nom == "creer":
         return summary(
             create(
-                donnees.get("nom"),
-                donnees.get("cahier"),
-                donnees.get("travail"),
-                donnees.get("duree_h", DURATION_DEFAULT_H),
-                donnees.get("autonome", True),
+                data.get("nom"),
+                data.get("cahier"),
+                data.get("travail"),
+                data.get("duree_h", DURATION_DEFAULT_H),
+                data.get("autonome", True),
             )
         )
     m = find(ident)
@@ -493,7 +493,7 @@ def action(nom, donnees):
         modify(ident, etat="en_cours", erreurs=0, sans_action=0, message="")
     elif nom == "repondre":
         # An answer to a question, or an instruction added along the way.
-        text = " ".join(str(donnees.get("texte", "")).split())[:2000]
+        text = " ".join(str(data.get("texte", "")).split())[:2000]
         if not text:
             raise ValueError(_t("Écris ta réponse ou ta consigne."))
         modify(ident, note=text, question="", **({"etat": "en_cours"} if m["etat"] in ("bloquee", "pause") else {}))

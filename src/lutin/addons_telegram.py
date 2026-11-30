@@ -313,11 +313,11 @@ def state():
     }
 
 
-def action(nom, donnees):
+def action(nom, data):
     with LOCK:
         e = read()
         if nom == "oublier":  # retirer un appareil appairé
-            e["autorises"] = [a for a in e["autorises"] if str(a["id"]) != str(donnees.get("chat_id"))]
+            e["autorises"] = [a for a in e["autorises"] if str(a["id"]) != str(data.get("chat_id"))]
             e["code"] = new_code()
             write(e)
             return state()
@@ -326,11 +326,11 @@ def action(nom, donnees):
             write(e)
             return state()
         if nom in ("envoyer", "rejeter"):
-            b = next((x for x in e["brouillons"] if x["id"] == str(donnees.get("brouillon"))), None)
+            b = next((x for x in e["brouillons"] if x["id"] == str(data.get("brouillon"))), None)
             if b is None:
                 raise addons.AddonError(_t("Ce brouillon n'existe plus."))
             if nom == "envoyer":
-                texte = str(donnees.get("texte") or b["texte"]).strip()
+                texte = str(data.get("texte") or b["texte"]).strip()
                 if not texte:
                     raise addons.AddonError(_t("Le message est vide."))
                 ok, erreur = send(b["chat_id"], texte)

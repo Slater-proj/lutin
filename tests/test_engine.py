@@ -2722,12 +2722,12 @@ class Assistant(unittest.TestCase):
             + "Un vrai paragraphe d'information sur l'actualité du jour. " * 40
             + "</p></body></html>"
         )
-        _web.web_download = lambda url, donnees=None, **_: (url, "text/html", page)
+        _web.web_download = lambda url, data=None, **_: (url, "text/html", page)
         try:
             e = _web.page_excerpt("https://exemple.org/x")
             self.assertTrue(e.startswith("Un vrai paragraphe"), e[:40])
             self.assertLessEqual(len(e), _web.EXCERPT_CHARACTERS)
-            _web.web_download = lambda url, donnees=None, **_: (url, "image/png", "x")
+            _web.web_download = lambda url, data=None, **_: (url, "image/png", "x")
             self.assertEqual(_web.page_excerpt("https://exemple.org/y"), "")
             self.assertEqual(_web.parallel_excerpts([], lambda u: "x"), {})
             self.assertEqual(_web.parallel_excerpts(["a", "b"], lambda u: "texte " + u), {0: "texte a", 1: "texte b"})
@@ -4974,7 +4974,7 @@ class Assistant(unittest.TestCase):
         # depends on the person's notes: only the tools are counted here. Without the core they took almost the whole share; the core leaves 60%.
         part = int(4096 * AG.REQUEST_SHARE)
         r = dict(A.settings(), num_ctx=4096, mode="polyvalent", web=True)
-        weight = lambda reglages: len(json.dumps(A.mode_tools(reglages), ensure_ascii=False)) // 3  # noqa: E731
+        weight = lambda settings: len(json.dumps(A.mode_tools(settings), ensure_ascii=False)) // 3  # noqa: E731
         self.assertGreater(
             weight(dict(r, num_ctx=8192)),
             part * 0.95,

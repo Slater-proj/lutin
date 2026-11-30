@@ -80,7 +80,7 @@ def guess_charset(brut, charset=None):
     return found.group(1).decode("ascii", "ignore") if found else "utf-8"
 
 
-def web_download(url, donnees=None, *, hote_autorise=None, entetes=None, octets=False, max_octets=None):
+def web_download(url, data=None, *, hote_autorise=None, entetes=None, octets=False, max_octets=None):
     """Download a page (at most 1.5 MB, 15 MB for a PDF requested as bytes).
 
     Returns (final address, type, text), or (final address, type, bytes) with `octets=True`.
@@ -110,7 +110,7 @@ def web_download(url, donnees=None, *, hote_autorise=None, entetes=None, octets=
             with net_guard.open_following(
                 url,
                 check=check_request,
-                data=donnees,
+                data=data,
                 headers=base_headers,
                 private_headers=entetes,
                 timeout=15,

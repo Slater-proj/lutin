@@ -494,7 +494,7 @@ class Lightness(Base):
 
     def test_the_page_cache_stays_bounded_in_number_and_weight(self):
         real = web.web_download
-        web.web_download = lambda url, donnees=None, **_: (url, "text/plain", "x" * 1_400_000)
+        web.web_download = lambda url, data=None, **_: (url, "text/plain", "x" * 1_400_000)
         try:
             for i in range(40):
                 web.cached_page("https://exemple.org/%d" % i, now=lambda i=i: 1000 + i)
@@ -504,7 +504,7 @@ class Lightness(Base):
             self.assertIn("https://exemple.org/39", web.CACHE_PAGES, "le plus récent est gardé")
             self.assertNotIn("https://exemple.org/0", web.CACHE_PAGES, "le plus ancien est parti")
             web.CACHE_PAGES.clear()
-            web.web_download = lambda url, donnees=None, **_: (url, "text/plain", "x" * 12_000_000)
+            web.web_download = lambda url, data=None, **_: (url, "text/plain", "x" * 12_000_000)
             web.cached_page("https://exemple.org/enorme")
             self.assertEqual(len(web.CACHE_PAGES), 0, "une page énorme n'entre pas dans le cache")
         finally:
@@ -513,7 +513,7 @@ class Lightness(Base):
     def test_a_preview_downloads_only_the_start_of_the_page(self):
         vues = []
         real = web.web_download
-        web.web_download = lambda url, donnees=None, **kw: (
+        web.web_download = lambda url, data=None, **kw: (
             vues.append(kw),
             (url, "text/html", "<p>" + "un texte assez long pour faire un extrait lisible " * 5 + "</p>"),
         )[1]

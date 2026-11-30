@@ -80,7 +80,7 @@ def state(configurateur, strict=None, admin_distance=False):
     }
 
 
-def apply(donnees, configurateur):
+def apply(data, configurateur):
     """Save the new access level in the configuration (for the next start).
 
     Automatic approvals do not depend on the level: they are set per conversation (decision of 2026-10-31).
@@ -93,7 +93,7 @@ def apply(donnees, configurateur):
         )
     if not configurateur:
         raise ValueError(_t("Le niveau d'accès ne se change que depuis cette machine."))
-    level = str(donnees.get("niveau", ""))
+    level = str(data.get("niveau", ""))
     if level not in _sec.LEVELS:
         raise ValueError(_t("Niveau inconnu : {}").format(level))
     current = _m.SECURITY
@@ -101,12 +101,12 @@ def apply(donnees, configurateur):
         niveau=level,
         port=current.port,
         ecoute=current.ecoute if level != _sec.LOCAL else "",
-        url_publique=str(donnees.get("url_publique", "")).strip() if level == _sec.PROXY else "",
-        proxy_ips=[x for x in str(" ".join(donnees.get("proxy_ips") or [])).replace(",", " ").split() if x]
+        url_publique=str(data.get("url_publique", "")).strip() if level == _sec.PROXY else "",
+        proxy_ips=[x for x in str(" ".join(data.get("proxy_ips") or [])).replace(",", " ").split() if x]
         if level == _sec.PROXY
         else [],
     )
-    if level != _sec.LOCAL and not donnees.get("comprend"):
+    if level != _sec.LOCAL and not data.get("comprend"):
         raise ValueError(_t("Coche « J'ai compris les risques » pour ouvrir l'accès."))
     problems = new_security.valider()
     if problems:

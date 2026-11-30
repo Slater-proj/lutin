@@ -348,15 +348,15 @@ def state():
     }
 
 
-def action(nom, donnees):
+def action(nom, data):
     with LOCK:
         e = read()
         if nom in ("envoyer", "rejeter"):
-            b = next((x for x in e["brouillons"] if x["id"] == str(donnees.get("brouillon"))), None)
+            b = next((x for x in e["brouillons"] if x["id"] == str(data.get("brouillon"))), None)
             if b is None:
                 raise addons.AddonError(_t("Ce brouillon n'existe plus."))
             if nom == "envoyer":
-                texte = str(donnees.get("texte") or b["texte"]).strip()
+                texte = str(data.get("texte") or b["texte"]).strip()
                 if not texte:
                     raise addons.AddonError(_t("Le message est vide."))
                 try:

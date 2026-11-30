@@ -321,9 +321,9 @@ def entries():
 
 
 # --------------------------------------------------------------------------- les appels
-def _path(donnees, path):
+def _path(data, path):
     """Valeur à un chemin comme « result.0.username » dans un JSON."""
-    cur = donnees
+    cur = data
     for morceau in str(path).split("."):
         if isinstance(cur, list):
             try:
@@ -618,13 +618,13 @@ def alive_state(ident):
     return module.state() if module and hasattr(module, "state") else {}
 
 
-def action(ident, nom, donnees):
+def action(ident, nom, data):
     """Une action demandée par le panneau d'un addon (module.action(nom, donnees)) : envoyer un brouillon, oublier un appareil…"""
     module = module_code(ident)
     manifest(ident)
     if not module or not hasattr(module, "action"):
         raise AddonError(_t("Cet addon n'a pas d'action « {} ».").format(nom))
-    return module.action(str(nom), donnees if isinstance(donnees, dict) else {})
+    return module.action(str(nom), data if isinstance(data, dict) else {})
 
 
 # --------------------------------------------------------------------------- corriger le flux

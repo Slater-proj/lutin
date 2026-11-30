@@ -16,27 +16,27 @@ def is_embedding(nom):
     return any(word in lowered for word in EMBEDDING_WORDS)
 
 
-def preset_text(modeles, ctx, reglages):
+def preset_text(modeles, ctx, settings):
     """Return the preset file of the router mode (llama-server INI format).
 
     One section per model, with its file, its image projector if any, and its settings. `modeles` is
     [(name, file, projector or None)]; `reglages` is {fils, n_cpu_moe, ngl, ...}.
     """
     lines = ["version = 1", "", "[*]", f"c = {int(ctx)}"]
-    if reglages.get("fils"):
-        lines.append("threads = {}".format(int(reglages["fils"])))
-    if reglages.get("n_cpu_moe"):
-        lines.append("n-cpu-moe = {}".format(int(reglages["n_cpu_moe"])))
-    if reglages.get("ngl"):
-        lines.append("n-gpu-layers = {}".format(int(reglages["ngl"])))
-    if reglages.get("sans_mmap"):
+    if settings.get("fils"):
+        lines.append("threads = {}".format(int(settings["fils"])))
+    if settings.get("n_cpu_moe"):
+        lines.append("n-cpu-moe = {}".format(int(settings["n_cpu_moe"])))
+    if settings.get("ngl"):
+        lines.append("n-gpu-layers = {}".format(int(settings["ngl"])))
+    if settings.get("sans_mmap"):
         lines.append("no-mmap = true")
-    elif reglages.get("chargement_direct"):
+    elif settings.get("chargement_direct"):
         # llama.cpp 1.0: `no-mmap` no longer exists.
         lines.append("load-mode = none")
-    if reglages.get("cache_ram") is not None:
-        lines.append("cache-ram = {}".format(int(reglages["cache_ram"])))
-    if reglages.get("cache_8_bits"):
+    if settings.get("cache_ram") is not None:
+        lines.append("cache-ram = {}".format(int(settings["cache_ram"])))
+    if settings.get("cache_8_bits"):
         lines += ["flash-attn = on", "cache-type-k = q8_0", "cache-type-v = q8_0"]
     for name, model_file, projector in modeles:
         if not RE_PRESET_NAME.match(str(name)):

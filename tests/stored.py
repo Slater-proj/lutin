@@ -7,9 +7,9 @@ import sqlite3
 from pathlib import Path
 
 
-def conversation(donnees, ident):
+def conversation(data, ident):
     """The conversation `ident` as the server stored it, or None."""
-    db = Path(donnees) / "lutin.db"
+    db = Path(data) / "lutin.db"
     if not db.is_file():
         return None
     con = sqlite3.connect(str(db), timeout=10)
@@ -27,9 +27,9 @@ def conversation(donnees, ident):
         con.close()
 
 
-def options(donnees, ident):
+def options(data, ident):
     """The options of one conversation as the server stored them ({} when none)."""
-    db = Path(donnees) / "lutin.db"
+    db = Path(data) / "lutin.db"
     if not db.is_file():
         return {}
     con = sqlite3.connect(str(db), timeout=10)
@@ -40,13 +40,13 @@ def options(donnees, ident):
         con.close()
 
 
-def has(donnees, ident):
+def has(data, ident):
     """The conversation is there: stored, or dropped as a file the server imports at its next reading."""
-    return conversation(donnees, ident) is not None or (Path(donnees) / "conversations" / (ident + ".json")).is_file()
+    return conversation(data, ident) is not None or (Path(data) / "conversations" / (ident + ".json")).is_file()
 
 
-def put(donnees, c):
+def put(data, c):
     """Hands a conversation to the running server: a file it imports, as it is, at its next reading."""
-    folder = Path(donnees) / "conversations"
+    folder = Path(data) / "conversations"
     folder.mkdir(parents=True, exist_ok=True)
     (folder / (c["id"] + ".json")).write_text(json.dumps(c, ensure_ascii=False), encoding="utf-8")

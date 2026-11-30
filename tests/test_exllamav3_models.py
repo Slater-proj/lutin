@@ -256,15 +256,15 @@ class Modeles(Base):
         for a model listed as complete because its config.json was there."""
         import struct
 
-        def poids(dossier, donnees, coupe=0):
+        def poids(dossier, data, coupe=0):
             entete = json.dumps(
                 {
                     "__metadata__": {"format": "pt"},
                     "a": {"dtype": "F16", "shape": [4], "data_offsets": [0, 8]},
-                    "b": {"dtype": "F16", "shape": [8], "data_offsets": [8, donnees]},
+                    "b": {"dtype": "F16", "shape": [8], "data_offsets": [8, data]},
                 }
             ).encode()
-            body = struct.pack("<Q", len(entete)) + entete + b"\0" * donnees
+            body = struct.pack("<Q", len(entete)) + entete + b"\0" * data
             (dossier / "model-00001-of-00001.safetensors").write_bytes(body[: len(body) - coupe])
 
         racine = X.folder_models(self.dossiers)
