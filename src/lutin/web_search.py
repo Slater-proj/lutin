@@ -8,6 +8,8 @@ exception to the ban on local addresses of the web access, and it holds only for
 (not for reading pages). It is set only from the machine itself.
 """
 
+import datetime
+import ipaddress
 import json
 import os
 import re
@@ -16,6 +18,7 @@ import urllib.parse
 
 from . import app_context
 from . import storage
+from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t
 
 BRAVE_URL = app_context.current().settings.search_brave_url  # read once from the environment (ADR 0014), bound below
@@ -70,8 +73,6 @@ CURRENT = threading.local()
 # (recherche.json, kept apart from reglages.json: it holds a secret)
 def _path():
     """The file holding the search configuration: recherche.json in the data folder."""
-    from . import core as _m
-
     return _m.DATA / "recherche.json"
 
 
@@ -169,7 +170,6 @@ def is_at_home(nom):
     """
     if nom != "searxng":
         return False
-    import ipaddress
 
     host = allowed_host()
     if not host:
@@ -307,8 +307,8 @@ def results_searxng(requete):
 
     The JSON format must be enabled there (see docs/WEB_SEARCH.md).
     """
+    # `web` imports this module at load: a module-level import here would be a cycle.
     from . import web
-    from . import core as _m
 
     base = config()["searxng"]
     if not base:
@@ -351,8 +351,8 @@ def results_brave(requete):
 
     Its own index, and no HTML to pick apart.
     """
+    # `web` imports this module at load: a module-level import here would be a cycle.
     from . import web
-    from . import core as _m
 
     key = config()["brave_cle"]
     if not key:
@@ -395,8 +395,8 @@ def _post(name, base, path, body, headers):
 
     An address forced by a variable (tests) may be local; the real one is public.
     """
+    # `web` imports this module at load: a module-level import here would be a cycle.
     from . import web
-    from . import core as _m
 
     address = base.rstrip("/") + "/" + path
     allowed = (
@@ -419,8 +419,6 @@ def _post(name, base, path, body, headers):
 
 def _key(name):
     """The key of a provider; raises ToolError when it is not configured."""
-    from . import core as _m
-
     key = config()[name + "_cle"]
     if not key:
         raise _m.ToolError(t("La clé {} n'est pas configurée.").format(name.capitalize()))
@@ -460,7 +458,6 @@ def results_exa(requete):
 
     Personal key. Only the extracts of the results are taken.
     """
-    import datetime
 
     opts = options()
     body = {

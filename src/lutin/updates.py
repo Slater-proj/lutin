@@ -16,6 +16,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from . import github
 from . import model_catalog as cat
 from . import offline, model_selection
 from .i18n import t
@@ -34,8 +35,6 @@ def http_get(url, entetes=None, delai=10, ouvrir=urllib.request.urlopen, taille_
     if not url.startswith("https://"):
         raise OSError(t("adresse non sécurisée refusée"))
     offline.guard(url)
-    from . import github
-
     # the GitHub account (optional) lifts the request limit; it is only sent to api.github.com
     req = urllib.request.Request(
         url, headers=dict(github.headers_for(url), **dict(entetes or {}), **{"User-Agent": "lutin"})
@@ -57,8 +56,6 @@ def followup_error(cause):
     """The end of a message « cannot read from GitHub »: the GitHub account advice when the cause is the request limit,
     else wait.
     """
-    from . import github
-
     return github.error_followup(cause)
 
 
@@ -311,8 +308,6 @@ def latest_release_detail(depot=REPO, http=http_get):
         else:
             error = f"api.github.com : HTTP {status}"
             if status in (403, 429):
-                from . import github
-
                 error += " — " + github.advice()
     except (OSError, ValueError) as e:
         error = f"api.github.com : {e}"

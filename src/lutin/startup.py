@@ -49,6 +49,7 @@ def ensure_ollama_runs(cfg, profil, ecrire=print):
         if not os.environ.get("LUTIN_DOCKER"):
             ecrire(t("Ollama n'est pas installé : lance « lutin setup »."))
         return False
+    # `locations` imports `core`, which reads the environment when imported: this runs once the folders are set.
     from . import locations
 
     ollama_client.start_server(
@@ -58,8 +59,6 @@ def ensure_ollama_runs(cfg, profil, ecrire=print):
         ),
         config.system_info(),
     )
-    import time
-
     for _ in range(30):
         if ollama.actif():
             return True
@@ -75,6 +74,7 @@ def start_server(cfg, dossiers, ouvrir_navigateur=True, ecrire=print):
     if not ouvrir_navigateur:
         os.environ["LUTIN_SANS_NAVIGATEUR"] = "1"
     ensure_ollama_runs(cfg, profile, ecrire)
+    # `core` reads the environment when imported: `prepare_environment` above must have run first.
     from . import core
 
     core.SECURITY = security.Security.depuis_dict(cfg["securite"])
@@ -113,6 +113,7 @@ def start_server(cfg, dossiers, ouvrir_navigateur=True, ecrire=print):
             time.sleep(20)  # after start-up: neither the page nor Ollama waits for this check
             while True:
                 try:
+                    # Imported here, off the start-up path: this check only runs in the background.
                     from . import engine_updates
 
                     engine_updates.in_background()

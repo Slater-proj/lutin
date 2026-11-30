@@ -1,0 +1,19 @@
+"""A stand-in for `lutin.core` that imports it on first use.
+
+`core` imports a few modules (`storage`, `health`, `notifications`) to re-export their names, and those modules read
+the state held by `core` (`_m.DATA`, `_m.settings()`...). A module-level `from . import core as _m` in them makes
+`import lutin.storage` as the very first import fail with a circular `ImportError`. They bind `_m` to this proxy
+instead: attribute reads reach `core` at call time, exactly as before, and nothing is imported at module load.
+"""
+
+import importlib
+
+
+class CoreProxy:
+    """Reads (`_m.NAME`) are forwarded to `lutin.core`, imported when the first one happens."""
+
+    def __getattr__(self, name):
+        return getattr(importlib.import_module(".core", __package__), name)
+
+
+lazy_core = CoreProxy()

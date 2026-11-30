@@ -20,6 +20,7 @@ import webbrowser
 from ctypes import wintypes
 from pathlib import Path
 
+from . import client, config
 from .i18n import t
 
 CREATE_NO_WINDOW, CREATE_NEW_CONSOLE = 0x08000000, 0x00000010
@@ -149,8 +150,6 @@ def address_opening(dossiers, cfg):
     base = address(cfg)
     if cfg.get("securite", {}).get("niveau") == "reseau":
         try:
-            from . import client
-
             return base + "#pin=" + client.LocalClient(dossiers["donnees"]).envoyer("/devices/pairing-code", {})["code"]
         except Exception:  # noqa: BLE001 — the server may still be starting: the login page will ask for the code
             pass
@@ -196,8 +195,6 @@ def prepare(dossiers, cfg):
     """
     if cfg.get("installe"):
         return cfg
-    from . import config
-
     result = subprocess.run(
         [python_console(), "-m", "lutin", *FIRST_SETUP],
         creationflags=CREATE_NO_WINDOW,
@@ -232,6 +229,7 @@ class Server:
 
     def lancer(self, premiere):
         """Start the server once. Returns its exit code, or RESTART_CODE when it was asked to restart."""
+        # `cli` imports this module (cli.serve): a module-level import here would be a cycle.
         from .cli import RESTART_CODE
 
         if self.arret:
@@ -398,6 +396,7 @@ class Tray:
 
         Then the server AND the icon are restarted, so the new version really runs.
         """
+        # `cli` imports this module (cli.serve): a module-level import here would be a cycle.
         from . import cli
 
         lines = []
@@ -477,6 +476,7 @@ def command(dossiers, cfg, ouvrir=True):
         serveur = Server(dossiers, ouvrir)
         zone = Tray(cfg, dossiers, serveur)
         zone.creer()
+        # `cli` imports this module (cli.serve): a module-level import here would be a cycle.
         from . import cli
 
         threading.Thread(

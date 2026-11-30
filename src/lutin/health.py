@@ -13,7 +13,7 @@ import subprocess
 import threading
 import time
 import urllib.request
-from . import core as _m
+from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
 
 # --------------------------------------------------------------------------- PC health: memory, graphics card, disks; guards; self-test
