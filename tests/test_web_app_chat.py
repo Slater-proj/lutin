@@ -242,6 +242,35 @@ class Chat(unittest.TestCase):
         )
         self.assertEqual(p.erreurs, [])
 
+    def wait_for_changes_region(self):
+        """Waits for the changes region of the last request; when it never shows, fails with what the page and the server say.
+
+        The region is drawn from GET /conversations/{id}/changes, read again at the end of each turn. A timeout alone does
+        not tell whether the server had nothing to report or the page did not ask (or kept an older answer).
+        """
+        try:
+            self.page.attendre("!!document.querySelector('.changes')")
+        except cdp.ErreurCdp as error:
+            hash_ = self.page.evaluer("location.hash") or ""
+            identifier = hash_.rsplit("/", 1)[-1]
+            try:
+                served = T.appel("GET", "/conversations/%s/changes" % identifier)
+            except Exception as problem:  # noqa: BLE001  (a diagnostic must not hide the first failure)
+                served = "unreadable: %r" % (problem,)
+            try:
+                stored = T.A.conv_read(identifier).get("annulable")
+            except Exception as problem:  # noqa: BLE001
+                stored = "unreadable: %r" % (problem,)
+            page_state = self.page.evaluer(
+                "JSON.stringify({"
+                "regions: document.querySelectorAll('.changes').length, "
+                "errors: [...document.querySelectorAll('[role=alert]')].map(e => e.innerText)})"
+            )
+            self.fail(
+                "%s\nconversation %r; GET /changes answers %r; stored `annulable` is %r; page: %s"
+                % (error, hash_, served, stored, page_state)
+            )
+
     def test_3k_the_changes_of_the_last_request_are_reviewed_and_undone(self):
         """docs/modernization/PARITY.md, item 1: after a request that changed a file, the page says so, shows the differences, and puts the file back."""
         p = self.page
@@ -259,7 +288,7 @@ class Chat(unittest.TestCase):
         p.attendre("!!document.querySelector('.card .button.primary')")
         p.evaluer("document.querySelector('.card .button.primary').click()")
         p.attendre(TEXT + ".includes('Changed it.')")
-        p.attendre("!!document.querySelector('.changes')")
+        self.wait_for_changes_region()
         self.assertIn("return 2", target.read_text(encoding="utf-8"))
         self.assertIn(
             "1", p.evaluer("document.querySelector('.changes').innerText"), "the page says how many files changed"
