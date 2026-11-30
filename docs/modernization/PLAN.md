@@ -44,7 +44,7 @@ Remaining, each its own commit:
    the relay whitelist (`server._relais`: closed list of routes, no access-changing route), document extraction limits, upload names (random identifiers).
    One documentation error found and corrected: SECURITY_AUDIT stated a paired machine can never read files; the optional « lead conversations » right lets it run and approve actions.
    **Still not read in depth**: the rest of `machines.py` (pairing, probes, wake-up, imports), the MCP client (`mcp.py`), the add-on modules, `open_file.py`.
-5. **Logic tied to message text** (S): `server.py` recognises a refusal by the French words « cette machine »; replace by an error code. Fits naturally in step 2.
+5. **Logic tied to message text** (S): `server/` (then one file, `server.py`) recognises a refusal by the French words « cette machine »; replace by an error code. Fits naturally in step 2.
 6. ~~Add-on downloads~~ — not retained: `addons_comfyui` only downloads over HTTPS from a fixed list of hosts (Hugging Face, Civitai) and controls each redirection against that list; pinning the address adds nothing there.
 
 Acceptance: each audit finding has a test that failed before the fix and passes after; no finding is closed by documentation alone, except where the decision is to accept the risk, written in SECURITY.md.

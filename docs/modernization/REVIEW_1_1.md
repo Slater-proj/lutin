@@ -46,7 +46,7 @@ a shared state object, **but only with their tests first**; this clean-up delibe
 
 ### Modules still over 1,000 lines
 
-`server.py` (1,054) and `core.py` (1,057) are above the 1,000-line limit of the style. `server.Handler` is the one place where the HTTP
+`server.py` (1,054; it is now the package `server/`) and `core.py` (1,057) are above the 1,000-line limit of the style. `server.Handler` is the one place where the HTTP
 verbs, relay, node routes and the legacy chat stream still meet; a split by route family (like `api_v1`) is the natural next cut.
 
 ### French names that remain (public, so renamed together later)

@@ -7,7 +7,7 @@ Implemented. It replaces what ADR 0001, ADR 0002 and `docs/modernization/PARITY.
 
 At 1.0 the new interface (ADR 0002) was the default at `/` and the parity audit (`PARITY.md`) had found nothing the old page did that it did not.
 The old page still lived at `/ancienne/`: one file of 538 kB, its two libraries (`web/lib/highlight.min.js`, `github-dark.min.css`), its
-dictionary (`langues/interface.en.json`) and about 70 French routes in `server.py` (1,200 lines), with their tests. Each fix risked being made
+dictionary (`langues/interface.en.json`) and about 70 French routes in `server.py` (1,200 lines; today the package `server/`), with their tests. Each fix risked being made
 twice, and the French routes were a second door to every action, with their own checks.
 
 Some French routes were not used by the page only:
@@ -15,7 +15,7 @@ Some French routes were not used by the page only:
 - `lutin chat`, `lutin pin`, `lutin devices` and the tray icon called `/api/chat`, `/api/etat`, `/api/nouveau-pin`, `/api/appareils*`…;
 - the Docker job of the CI checked the image through `/api/etat`, `/api/reglages`, `/api/document`…;
 - a machine that leads a conversation on another one (ADR 0016) sends its requests through `/api/noeud/relais/<route>`, and `<route>` is one of
-  eleven French routes (`RELAIS_GET`, `RELAIS_POST` in `server.py`). The other machine may still run an older Lutin.
+  eleven French routes (`RELAIS_GET`, `RELAIS_POST` in `server.py`, now `server/relay.py`). The other machine may still run an older Lutin.
 
 ## Decision
 
@@ -33,6 +33,6 @@ Some French routes were not used by the page only:
 
 ## Consequences
 
-- `server.py` goes from 1,934 to 730 lines; the package loses 560 kB.
+- `server.py` (now the package `server/`) goes from 1,934 to 730 lines; the package loses 560 kB.
 - A version before 1.0 cannot be driven through the removed routes. `lutin update --rollback-to` still installs one.
 - The tests that went through French routes either use `/api/v1` or were removed when a `/api/v1` test already covers the same behaviour.

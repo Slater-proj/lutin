@@ -89,7 +89,7 @@ switch; each line is ticked here when it is done, with its test.
 
 ## Second audit, 2026-11-22
 
-Every route the old page calls (183, read from `src/lutin/web/index.html`) was matched with the functions it calls in `server.py` and with `api_v1.py`;
+Every route the old page calls (183, read from `src/lutin/web/index.html`) was matched with the functions it calls in `server.py` (now the package `server/`) and with `api_v1.py` (now the package `api_v1/`);
 those with no function in common were read one by one. Found missing, and brought back:
 
 - ~~The title a model gives a new conversation after its first answer~~ — `POST /api/v1/conversations/{id}/ai-title` (`agent.titre_propose`, through the

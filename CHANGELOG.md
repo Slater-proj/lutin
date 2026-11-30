@@ -2,6 +2,22 @@
 
 The following versions are published automatically (generated notes on the Releases page); this file keeps the first versions and the main changes. / Les versions suivantes sont publiées automatiquement (notes générées sur la page des Releases) ; ce fichier garde les premières versions et les changements principaux.
 
+## 1.2.0: the long functions cut, the server split, the texts translated
+
+The code is cleaner again, and a few behaviours that the 1.1 review had listed are fixed. Details:
+[docs/modernization/REVIEW_1_2.md](docs/modernization/REVIEW_1_2.md).
+
+- **Bug fixes**: an answer still empty after the last retry is now a failed step instead of a finished turn; the node routes
+  (`/api/noeud/*`) authenticate before they read the request body; the strict offline-mode cache is keyed on the modification time and the size
+  of the file, not the time alone; response bodies of failed HTTP calls are closed.
+- **Texts in both languages**: the messages of the agent (model fall-back, Ollama start, stop, loading), of the web tool, the image tool,
+  approvals, backup verification and engine operations are translated into English; French users see the same texts.
+- **The two longest functions are cut into steps**: `_call_model` (415 lines) and `_run_turn` (282 lines), with tests written first.
+- **`server` is a package** by route family, and `core` is under 1,000 lines (engine-memory and Ollama-process code moved out, names still
+  re-exported).
+- **Import order**: `lutin.storage`, `lutin.health`, `lutin.web_search`, `lutin.observatory` and `lutin.notifications` can be imported first.
+- **Tests**: no test depends on the order of the others any more; stubs that were never undone and unclosed sockets are fixed.
+
 ## 1.1.0: a cleaner code base, no change of behaviour
 
 Nothing the user sees, stores or calls changes in this version: the same routes (the inventory and the contract test are unchanged), the same
