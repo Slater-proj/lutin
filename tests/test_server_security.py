@@ -363,6 +363,48 @@ class ProxyLevel(Base):
         self.assertEqual(request("POST", "/api/v1/models/check", {"X-Token": A.TOKEN}, {"scope": "updates"})[0], 409)
 
 
+class NodeRoutesAuthenticateFirst(Base):
+    """A machine-protocol route refuses an unknown caller with 401 before it parses (or bounds) the body."""
+
+    PATHS = (
+        "/api/noeud/chat",
+        "/api/noeud/partage",
+        "/api/noeud/capacites",
+        "/api/noeud/eteindre",
+        "/api/noeud/maj",
+        "/api/noeud/demande",
+    )
+
+    def setUp(self):
+        super().setUp()
+        self.set_level(niveau=S.LOCAL)
+
+    def post_raw(self, path, body, headers=None):
+        c = http.client.HTTPConnection("127.0.0.1", PORT, timeout=10)
+        h = {"Host": "127.0.0.1:%d" % PORT, "Content-Type": "application/json"}
+        h.update(headers or {})
+        c.request("POST", path, body=body, headers=h)
+        r = c.getresponse()
+        r.read()
+        c.close()
+        return r.status
+
+    def test_a_malformed_body_without_credentials_is_a_401_not_a_400(self):
+        for path in self.PATHS:
+            with self.subTest(path=path):
+                self.assertEqual(self.post_raw(path, b"{not json"), 401)
+                self.assertEqual(self.post_raw(path, b"[1, 2]", {"X-Noeud": "wrong"}), 401)
+
+    def test_an_oversized_body_without_credentials_is_a_401_not_a_413(self):
+        big = b" " * 2_100_000
+        for path in self.PATHS:
+            with self.subTest(path=path):
+                self.assertEqual(self.post_raw(path, big), 401)
+
+    def test_the_pairing_route_still_reads_its_body(self):
+        self.assertEqual(self.post_raw("/api/noeud/appairer", b"{not json"), 400)
+
+
 class PortableCommands(unittest.TestCase):
     """The reads without agreement and the forbidden paths, for Windows AND for Linux / macOS (the test runs everywhere)."""
 

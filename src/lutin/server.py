@@ -535,6 +535,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._image()
         if self.path == "/api/document" and self._via_relais:
             return self._document()
+        # A machine route authenticates before its body is parsed or bounded: an unknown caller learns nothing from a
+        # 400 or a 413. The body is discarded (bounded) after the answer, see `_jeter_corps_restant`.
+        if self.path in self.NOEUD_JETON_REQUIS and not _machines.node_token_valid(self.headers.get("X-Noeud")):
+            return self._envoyer(401, {"erreur": "machine non autorisée"})
         size = self._taille_corps()
         if size > 2_000_000:
             return self._envoyer(413, {"erreur": "message trop gros"})
@@ -690,6 +694,16 @@ class Handler(BaseHTTPRequestHandler):
             return self._envoyer(200, {"ok": True, "maj": access.update()})
         except ValueError as error:
             return self._envoyer(400, {"erreur": str(error)})
+
+    # The machine routes reached with a node token (everything under /api/noeud/ except pairing and the relay).
+    NOEUD_JETON_REQUIS = (
+        "/api/noeud/chat",
+        "/api/noeud/partage",
+        "/api/noeud/capacites",
+        "/api/noeud/eteindre",
+        "/api/noeud/maj",
+        "/api/noeud/demande",
+    )
 
     RELAIS_GET = re.compile(
         r"^/(api/conversation\?id=[0-9a-f]{8}|image/[A-Za-z0-9_.\-]{1,80}|piece/[A-Za-z0-9_.\-]{1,80}(\?nom=[^&\s]{0,300})?|fichier/[0-9a-f]{8}/[A-Za-z0-9_.\-]{1,80})$"
