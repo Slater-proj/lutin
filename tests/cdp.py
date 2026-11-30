@@ -13,7 +13,10 @@ import os
 import socket
 import struct
 import subprocess
+import sys
+import threading
 import time
+import traceback
 import urllib.request
 from pathlib import Path
 
@@ -191,7 +194,22 @@ class Page:
             if last:
                 return last
             time.sleep(0.25)
-        raise ErreurCdp(f"jamais vrai en {timeout} s : {expression}")
+        raise ErreurCdp(f"jamais vrai en {timeout} s : {expression}\n{self._state_of_the_page()}")
+
+    def _state_of_the_page(self):
+        """Where the page was and what it showed when a wait ran out, and what the threads of this process (the test server runs in it) were
+        doing: a wait that fails on a slow machine is otherwise a blank."""
+        try:
+            page = self.evaluer("[location.href, document.readyState, document.body.innerText.slice(0, 300)]")
+        except ErreurCdp as error:
+            page = "page unreadable: %s" % error
+        stacks = []
+        for number, frame in sys._current_frames().items():
+            if number != threading.get_ident():
+                text = "".join(traceback.format_stack(frame, limit=6))
+                if "lutin" in text:
+                    stacks.append("thread %s:\n%s" % (number, text))
+        return "page: %s\n%s" % (page, "\n".join(stacks))
 
     def fermer(self):
         try:
