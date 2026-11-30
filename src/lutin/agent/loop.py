@@ -228,7 +228,7 @@ def _prepare_request(conv, r, emit, ctx, msgs, tools, step_index, last_round, la
     options = _m.model_options(r, r["temperature"])
     if r.get("num_predict", 0) > 0:
         options["num_predict"] = r["num_predict"]
-    caps = agent.current_engine(r).capacites(r["modele"])
+    caps = agent.current_engine(r).model_capabilities(r["modele"])
     # Option: thinking only before the first answer, not with every tool return.
     thinks = bool(r["reflexion"]) and not (r.get("reflexion_tours") == "premier" and step_index > 0)
     if thinks and caps is not None and "thinking" not in caps:
@@ -255,7 +255,7 @@ def _prepare_request(conv, r, emit, ctx, msgs, tools, step_index, last_round, la
                     }
                 )
                 r["modele"] = other
-                caps = agent.current_engine(r).capacites(other)
+                caps = agent.current_engine(r).model_capabilities(other)
             else:
                 emit(
                     {
@@ -268,7 +268,7 @@ def _prepare_request(conv, r, emit, ctx, msgs, tools, step_index, last_round, la
     if step_index == 0 and route_request(
         r, last_request, any(m.get("images") for m in conv["messages"][-images.RECENT :]), emit, conv["id"]
     ):
-        caps = agent.current_engine(r).capacites(r["modele"])
+        caps = agent.current_engine(r).model_capabilities(r["modele"])
         thinks = thinks and (caps is None or "thinking" in caps)
     # A model whose /api/show does not announce tools: they are described in its instruction and it calls them in
     # text (proposal 8, measured: see text_tools_block). Before, it answered in plain text, unable to read anything.
@@ -313,7 +313,7 @@ def _prepare_request(conv, r, emit, ctx, msgs, tools, step_index, last_round, la
                     ),
                 }
             )
-    if agent.current_engine(r).en_memoire(r["modele"]) is None:
+    if agent.current_engine(r).in_memory(r["modele"]) is None:
         emit(
             {
                 "type": "etat",

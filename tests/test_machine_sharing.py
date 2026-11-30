@@ -57,10 +57,10 @@ class DownloadedModelsUnderDocker(unittest.TestCase):
             return {"qwen3:8b": {"fichier": Path(folder) / "blob", "taille": 5_000_000_000, "projecteur": None}}
 
         with (
-            mock.patch.object(self.engine, "bibliotheque", lambda: self.library),
+            mock.patch.object(self.engine, "library", lambda: self.library),
             mock.patch("lutin.ollama_shared_models.read_shared", read),
         ):
-            shared = self.engine.partages()
+            shared = self.engine.shared()
         self.assertEqual(list(shared), ["qwen3:8b"])
         self.assertEqual(shared["qwen3:8b"]["origine"], "lutin")
         self.assertEqual(
@@ -71,13 +71,13 @@ class DownloadedModelsUnderDocker(unittest.TestCase):
 
     def test_downloaded_model_appears_in_the_installed_list(self):
         with (
-            mock.patch.object(self.engine, "bibliotheque", lambda: self.library),
+            mock.patch.object(self.engine, "library", lambda: self.library),
             mock.patch(
                 "lutin.ollama_shared_models.read_shared",
                 lambda d: {"granite4:3b": {"fichier": Path(d) / "b", "taille": 2_000_000_000, "projecteur": None}},
             ),
         ):
-            m = self.engine.modeles()
+            m = self.engine.models()
         self.assertIn("granite4:3b", m["installes"])
         self.assertEqual(m["tailles"]["granite4:3b"], 2_000_000_000)
 
@@ -85,14 +85,14 @@ class DownloadedModelsUnderDocker(unittest.TestCase):
         engines.CONTEXT["en_docker"] = lambda: False
         read_dirs = []
         with (
-            mock.patch.object(self.engine, "bibliotheque", lambda: self.library),
+            mock.patch.object(self.engine, "library", lambda: self.library),
             mock.patch("lutin.ollama_shared_models.read_shared", lambda d: read_dirs.append(d) or {}),
         ):
             llamacpp.SHARED_CACHE.clear()
-            self.engine.partages()
+            self.engine.shared()
         self.assertEqual(len(read_dirs), 2, "hors Docker : le dossier d'Ollama ET la bibliothèque")
-        with mock.patch.object(self.engine, "externe", lambda: True):
-            self.assertEqual(self.engine.partages(), {})
+        with mock.patch.object(self.engine, "is_external", lambda: True):
+            self.assertEqual(self.engine.shared(), {})
 
 
 class Base(unittest.TestCase):

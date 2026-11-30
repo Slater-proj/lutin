@@ -146,12 +146,12 @@ class AvecLeBanc(unittest.TestCase):
                 return False
 
         class Moteur:
-            id, nom = "ollama", "Ollama"
+            id, name = "ollama", "Ollama"
 
-            def statut(self):
+            def status(self):
                 return {"version": "1"}
 
-            def chat_flux(self, corps, delai=60):
+            def chat_stream(self, body, timeout=60):
                 return Flux()
 
         r = bm.measure(
@@ -182,7 +182,7 @@ class Avertissement(unittest.TestCase):
         from lutin import model_fit, agent
 
         gros = dict(EXPERTS, id="gros:1b", go=90.0, capacites=["outils"], notes={})
-        faux_moteur = mock.Mock(en_memoire=lambda m: None)
+        faux_moteur = mock.Mock(in_memory=lambda m: None)
         evenements = []
         with (
             mock.patch.object(_m, "_CATALOGUE", {"modeles": [gros]}),

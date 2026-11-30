@@ -18,9 +18,9 @@ class ManagedServerActionsMixin:
     def _actions_exllamav3(self):
         from .. import exllamav3
 
-        installed = self._exl() is not None
+        installed = self._exllamav3() is not None
         offline_mode = engines.CONTEXT["hors_ligne"]()
-        active = OpenAIEngine.actif(self)
+        active = OpenAIEngine.is_active(self)
         missing_text = _t("ExLlamaV3 n'est pas installé.")
         network_text = _t("Mode hors ligne : aucun téléchargement.") if offline_mode else ""
         obstacle = ""
@@ -101,12 +101,12 @@ class ManagedServerActionsMixin:
         def cancelled():
             return bool(engines.TASKS.get(self.id, {}).get("annule"))
 
-        folders = self._dossiers()
+        folders = self._folders()
         try:
             if action in ("installer", "mettre_a_jour", "reinstaller"):
                 if engines.CONTEXT["hors_ligne"]():
                     raise EngineError(_t("Mode hors ligne : aucun téléchargement."))
-                if self.exllamav3_choisi() and OpenAIEngine.actif(self):
+                if self.is_exllamav3_chosen() and OpenAIEngine.is_active(self):
                     # A running program is not replaced.
                     exllamav3.stop(folders)
                 # The installation steps, then the start: a bar that really moves.
@@ -114,7 +114,7 @@ class ManagedServerActionsMixin:
                 progression(_t("Installation d'ExLlamaV3 (TabbyAPI)…"), 0, progress["total"])
                 installed_info = exllamav3.install(
                     folders,
-                    self.port_exllamav3(),
+                    self.exllamav3_port(),
                     lambda text: progression(text, progress["fait"], progress["total"]),
                     annule=cancelled,
                     etape=lambda n, total: progress.update(fait=n - 1),
@@ -124,14 +124,14 @@ class ManagedServerActionsMixin:
                     progression,
                     progress["total"],
                     "ExLlamaV3 " + (installed_info["lib"] or installed_info["tabby"][:7]),
-                    lambda: exllamav3.start(self.port_exllamav3(), folders, contexte=self._context_length()),
+                    lambda: exllamav3.start(self.exllamav3_port(), folders, contexte=self._context_length()),
                     _t("le premier démarrage charge torch : une à deux minutes"),
                 )
             elif action == "desinstaller":
                 exllamav3.uninstall(folders)
             elif action == "demarrer":
                 progression(_t("Démarrage d'ExLlamaV3 (le premier démarrage peut être long)…"), 0, 0)
-                exllamav3.start(self.port_exllamav3(), folders, contexte=self._context_length())
+                exllamav3.start(self.exllamav3_port(), folders, contexte=self._context_length())
             elif action == "arreter":
                 exllamav3.stop(folders)
             elif action.startswith("telecharger:"):
@@ -147,7 +147,7 @@ class ManagedServerActionsMixin:
                     lambda text: progression(text, advance["fait"], advance["total"]),
                     annule=cancelled,
                     progres=lambda fait, total: advance.update(fait=fait, total=total),
-                    port=self.port_exllamav3(),
+                    port=self.exllamav3_port(),
                     contexte=self._context_length(),
                 )
                 progression(_t("Modèle téléchargé : {}.").format(repository), 1, 1)
@@ -159,9 +159,9 @@ class ManagedServerActionsMixin:
             raise EngineError(str(error)) from error
 
     def _actions_lmstudio(self):
-        installed = self._lms() is not None
+        installed = self._lmstudio() is not None
         offline_mode = engines.CONTEXT["hors_ligne"]()
-        active = OpenAIEngine.actif(self)
+        active = OpenAIEngine.is_active(self)
         missing_text = _t("LM Studio n'est pas installé.")
         network_text = _t("Mode hors ligne : aucun téléchargement.") if offline_mode else ""
         return {
@@ -220,17 +220,17 @@ class ManagedServerActionsMixin:
             if action in ("installer", "mettre_a_jour", "reinstaller"):
                 if engines.CONTEXT["hors_ligne"]():
                     raise EngineError(_t("Mode hors ligne : aucun téléchargement."))
-                if action == "mettre_a_jour" and self._lms():
+                if action == "mettre_a_jour" and self._lmstudio():
                     progression(_t("Mise à jour de LM Studio…"), 0, 0)
                     lmstudio.update()
                 else:
                     lmstudio.install(lambda text: progression(text, 0, 0), annule=cancelled)
                 self._start_after_install(
-                    progression, 2, "LM Studio", lambda: lmstudio.start(self.port_lmstudio()), _t("quelques secondes")
+                    progression, 2, "LM Studio", lambda: lmstudio.start(self.lmstudio_port()), _t("quelques secondes")
                 )
             elif action == "demarrer":
                 progression(_t("Démarrage de LM Studio…"), 0, 0)
-                lmstudio.start(self.port_lmstudio())
+                lmstudio.start(self.lmstudio_port())
             elif action == "arreter":
                 if not lmstudio.stop():
                     raise EngineError(_t("LM Studio n'a pas confirmé son arrêt."))

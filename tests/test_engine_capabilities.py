@@ -61,7 +61,7 @@ class Record(unittest.TestCase):
         self.assertIs(engine_capabilities.of(engines.Engine()), engine_capabilities.CAUTIOUS)
 
         class Wrong:
-            def aptitudes(self):
+            def loop_capabilities(self):
                 return {"starts_on_demand": True}
 
         self.assertIs(
@@ -89,14 +89,15 @@ class Engines(unittest.TestCase):
     def test_every_engine_declares_a_record_that_agrees_with_its_grid(self):
         self.assertGreaterEqual(set(engines.ENGINES), {engines.OLLAMA, engines.LLAMACPP, engines.OPENAI})
         for identifier, engine in engines.ENGINES.items():
-            record, grid = engine.aptitudes(), engine.grille()
+            record, grid = engine.loop_capabilities(), engine.grid()
             self.assertIsInstance(record, EngineCapabilities, identifier)
             self.assertEqual(record.tools, GRID_TO_TOOLS[grid["outils"][0]], identifier + ": tools")
             self.assertEqual(record.embeddings, GRID_TO_YES_NO[grid["embeddings"][0]], identifier + ": embeddings")
 
     def test_what_each_engine_says(self):
         ollama, llamacpp, other = (
-            engines.ENGINES[identifier].aptitudes() for identifier in (engines.OLLAMA, engines.LLAMACPP, engines.OPENAI)
+            engines.ENGINES[identifier].loop_capabilities()
+            for identifier in (engines.OLLAMA, engines.LLAMACPP, engines.OPENAI)
         )
         self.assertEqual(
             (ollama.tools, ollama.prompt_cache, ollama.slots, ollama.starts_on_demand, ollama.spills_to_cpu),
@@ -119,51 +120,53 @@ class Engines(unittest.TestCase):
         """A mixture-of-experts model larger than the card is offered only where its experts can wait in memory (docs/modernization/LARGE_MODELS.md)."""
         from lutin import llamacpp_engine
 
-        self.assertTrue(engines.ENGINES[engines.OLLAMA].aptitudes().experts_in_ram)
+        self.assertTrue(engines.ENGINES[engines.OLLAMA].loop_capabilities().experts_in_ram)
         self.assertFalse(
-            engines.ENGINES[engines.OPENAI].aptitudes().experts_in_ram,
+            engines.ENGINES[engines.OPENAI].loop_capabilities().experts_in_ram,
             "a server Lutin only connects to: nothing is assumed",
         )
         llamacpp = engines.ENGINES[engines.LLAMACPP]
-        with mock.patch.object(llamacpp, "serveur_pret", lambda: None):
-            self.assertTrue(llamacpp.aptitudes().experts_in_ram, "not installed yet: Lutin installs a recent version")
+        with mock.patch.object(llamacpp, "server_ready", lambda: None):
+            self.assertTrue(
+                llamacpp.loop_capabilities().experts_in_ram, "not installed yet: Lutin installs a recent version"
+            )
         for help_text, expected in (
             ("--fit [on|off]", True),
             ("-ncmoe, --n-cpu-moe n", True),
             ("--threads n -ngl n", False),
         ):
             with (
-                mock.patch.object(llamacpp, "serveur_pret", lambda: Path("llama-server")),
+                mock.patch.object(llamacpp, "server_ready", lambda: Path("llama-server")),
                 mock.patch.object(llamacpp_engine.command_line, "server_help", lambda exe, h=help_text: h),
             ):
-                self.assertIs(llamacpp.aptitudes().experts_in_ram, expected, help_text)
+                self.assertIs(llamacpp.loop_capabilities().experts_in_ram, expected, help_text)
 
     def test_the_only_engine_the_loop_may_start_knows_how(self):
         for identifier, engine in engines.ENGINES.items():
-            if not engine.aptitudes().starts_on_demand:
+            if not engine.loop_capabilities().starts_on_demand:
                 with self.assertRaises(ValueError, msg=identifier):
-                    engine.demarrer_sur_demande()
+                    engine.start_on_demand()
         with mock.patch.object(_core, "start_ollama", return_value="started") as start:
-            self.assertEqual(engines.ENGINES[engines.OLLAMA].demarrer_sur_demande(), "started")
+            self.assertEqual(engines.ENGINES[engines.OLLAMA].start_on_demand(), "started")
         start.assert_called_once_with()
 
 
 class Down(engines.Engine):
     """An engine that fails the way the test says. It calls itself Ollama on purpose: the loop must read its record, not its name."""
 
-    id, nom = engines.OLLAMA, "Fake"
+    id, name = engines.OLLAMA, "Fake"
 
     def __init__(self, record, failure):
         self.record, self.failure, self.started, self.asked = record, failure, 0, 0
 
-    def aptitudes(self):
+    def loop_capabilities(self):
         return self.record
 
-    def chat_flux(self, corps, delai=900):
+    def chat_stream(self, body, timeout=900):
         self.asked += 1
         raise self.failure
 
-    def demarrer_sur_demande(self):
+    def start_on_demand(self):
         self.started += 1
 
 

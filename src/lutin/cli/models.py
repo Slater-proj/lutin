@@ -184,7 +184,7 @@ def command_bench(args):
             print(_t("Moteur inconnu : {}.").format(args.moteur), file=sys.stderr)
             return 1
         try:
-            backend, installed = bench.EngineAdapter(engine), set(engine.modeles()["installes"])
+            backend, installed = bench.EngineAdapter(engine), set(engine.models()["installes"])
         except (ValueError, OSError) as error:
             print("✘ " + str(error), file=sys.stderr)
             return 1

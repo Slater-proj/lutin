@@ -31,15 +31,15 @@ import quiet_node  # noqa: E402  (what a node reads of this computer, replaced)
 
 
 class Local:
-    id, nom = "ollama", "Ollama"
+    id, name = "ollama", "Ollama"
 
     def __init__(self, installes):
         self.installes, self.appels = installes, 0
 
-    def modeles(self):
+    def models(self):
         return {"actif": True, "installes": self.installes}
 
-    def chat(self, corps, delai=60):
+    def chat(self, body, timeout=60):
         self.appels += 1
         return {"message": {"role": "assistant", "content": "réponse locale"}, "done": True}
 

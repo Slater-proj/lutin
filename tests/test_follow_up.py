@@ -303,8 +303,8 @@ class Scribe(unittest.TestCase):
             def __init__(self):
                 self.corps = []
 
-            def chat(self, corps, delai=60):
-                self.corps.append(corps)
+            def chat(self, body, timeout=60):
+                self.corps.append(body)
                 return {"message": {"content": "{}"}}
 
         moteur = SansAptitudes()

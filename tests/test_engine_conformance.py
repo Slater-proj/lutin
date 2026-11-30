@@ -212,7 +212,7 @@ class Conformance:
         return dict({"model": self.model, "messages": messages, "options": {}}, **plus)
 
     def flux(self, body, stop=None):
-        with engines.InterruptibleStream(lambda: self.engine.chat_flux(body), stop or threading.Event()) as f:
+        with engines.InterruptibleStream(lambda: self.engine.chat_stream(body), stop or threading.Event()) as f:
             return list(f)
 
     def verifier_discuter(self):
@@ -243,7 +243,7 @@ class Conformance:
         self.assertIn(PNG, envoye, "l'image est bien transmise au serveur")
 
     def verifier_embeddings(self):
-        v = self.engine.vecteurs(self.model, ["a", "bbb"])
+        v = self.engine.embeddings(self.model, ["a", "bbb"])
         self.assertEqual(len(v), 2)
         self.assertEqual([x[0] for x in v], [1.0, 3.0])
 
@@ -255,7 +255,7 @@ class Conformance:
         start = time.time()
         lus = 0
         with engines.InterruptibleStream(
-            lambda: self.engine.chat_flux(self.body([{"role": "user", "content": "LONG"}])), stop
+            lambda: self.engine.chat_stream(self.body([{"role": "user", "content": "LONG"}])), stop
         ) as f:
             for _e in f:
                 lus += 1
@@ -266,16 +266,16 @@ class Conformance:
         self.assertTrue(EVENTS["ferme"].wait(4), "le serveur voit la connexion se fermer : il arrête de générer")
 
     def verifier_liste(self):
-        m = self.engine.modeles()
+        m = self.engine.models()
         self.assertTrue(m["actif"])
         self.assertIn(self.model, m["installes"])
 
     def test_grid_is_complete_and_honest(self):
-        g = self.engine.grille()
+        g = self.engine.grid()
         self.assertEqual(set(g), set(engines.FUNCTIONS))
         for f, (etat, _note) in g.items():
             self.assertIn(etat, engines.STATES, f)
-        vue = {x["fonction"]: x for x in self.engine.vue()["grille"]}
+        vue = {x["fonction"]: x for x in self.engine.view()["grille"]}
         self.assertEqual(list(vue), list(engines.FUNCTIONS))
         self.verifier_liste()
         for f, (etat, _note) in g.items():
@@ -293,7 +293,7 @@ class Conformance:
 
     def test_undeclared_function_does_not_lie(self):
         """A function marked "no" or "not_tested" is never presented as acquired: the note explains it or the state says so."""
-        for f, (etat, note) in self.engine.grille().items():
+        for f, (etat, note) in self.engine.grid().items():
             if etat in ("non", "non_teste"):
                 self.assertTrue(note, f"{f} : {etat} sans explication")
 
@@ -343,7 +343,7 @@ class Guard(unittest.TestCase):
         self.assertEqual({"ollama", "llamacpp", "openai"} <= set(engines.ENGINES), True)
         for ident in ("ollama", "llamacpp", "openai"):
             for f in engines.FUNCTIONS:
-                etat = engines.ENGINES[ident].grille()[f][0]
+                etat = engines.ENGINES[ident].grid()[f][0]
                 if etat in ("natif", "adapte") and f not in CHECKED_ELSEWHERE:
                     self.assertTrue(
                         hasattr(Conformance, "verifier_" + f), f"{ident} : aucune vérification pour « {f} »"

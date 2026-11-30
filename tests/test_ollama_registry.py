@@ -187,18 +187,18 @@ class InLlamaCpp(unittest.TestCase):
             modele, dossier, progression, http=fake_http(), recuperer=fake_fetch(ALL_BLOBS)
         )
         self.addCleanup(setattr, ollama_registry, "download", real_download)
-        self.engine.telecharger_ollama("qwen3:8b", lambda *a: None)
-        r = self.engine.modeles()
+        self.engine.download_from_ollama("qwen3:8b", lambda *a: None)
+        r = self.engine.models()
         self.assertEqual(r["installes"], ["qwen3:8b"])
         self.assertEqual(r["partages"], [], "téléchargé par Lutin pour llama.cpp : pas « d'Ollama »")
         self.assertEqual(self.engine._model_file("qwen3:8b").read_bytes(), GGUF)
-        self.engine.supprimer_modele("qwen3:8b")
-        self.assertEqual(self.engine.modeles()["installes"], [])
+        self.engine.delete_model("qwen3:8b")
+        self.assertEqual(self.engine.models()["installes"], [])
 
     def test_external_server_does_not_download(self):
         llamacpp.configure("llamacpp", "http://127.0.0.1:9999")
         with self.assertRaises(llamacpp.EngineError):
-            self.engine.telecharger_ollama("qwen3:8b", lambda *a: None)
+            self.engine.download_from_ollama("qwen3:8b", lambda *a: None)
 
 
 if __name__ == "__main__":

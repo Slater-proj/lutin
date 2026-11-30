@@ -36,21 +36,21 @@ import quiet_node  # noqa: E402  (what a node reads of this computer, replaced)
 class FakeNode:
     """The engine of the machine that lends its own: counts the requests it receives."""
 
-    id, nom = "ollama", "Ollama"
+    id, name = "ollama", "Ollama"
 
     def __init__(self):
         self.demandes = []
-        self.actif = True
+        self.is_active = True
 
-    def modeles(self):
-        return {"actif": self.actif, "installes": ["m1", "m2", "qwen3:8b"]}
+    def models(self):
+        return {"actif": self.is_active, "installes": ["m1", "m2", "qwen3:8b"]}
 
-    def chat(self, corps, delai=60):
-        self.demandes.append(corps)
+    def chat(self, body, timeout=60):
+        self.demandes.append(body)
         return {"message": {"role": "assistant", "content": "réponse du nœud"}, "done": True}
 
-    def chat_flux(self, corps, delai=900):
-        self.demandes.append(corps)
+    def chat_stream(self, body, timeout=900):
+        self.demandes.append(body)
         stream = mock.MagicMock()
         stream.__enter__.return_value = iter(
             [{"message": {"content": "bon"}}, {"message": {"content": "jour"}}, {"done": True, "eval_count": 2}]
@@ -60,23 +60,23 @@ class FakeNode:
 
 
 class FakeLocal:
-    id, nom = "ollama", "Ollama"
+    id, name = "ollama", "Ollama"
 
     def __init__(self):
         self.demandes = []
 
-    def chat(self, corps, delai=60):
-        self.demandes.append(corps)
+    def chat(self, body, timeout=60):
+        self.demandes.append(body)
         return {"message": {"role": "assistant", "content": "réponse locale"}, "done": True}
 
-    def chat_flux(self, corps, delai=900):
-        self.demandes.append(corps)
+    def chat_stream(self, body, timeout=900):
+        self.demandes.append(body)
         stream = mock.MagicMock()
         stream.__enter__.return_value = iter([{"message": {"content": "local"}}, {"done": True}])
         stream.__exit__.return_value = False
         return stream
 
-    def modeles(self):
+    def models(self):
         return {"actif": True, "installes": ["m1"]}
 
 
@@ -256,7 +256,7 @@ class States(Base):
         machines.LAST_STATE[m["id"]] = "operationnel"
         machines.PROBES[m["id"]] = (machines.time.monotonic(), {}, "")
         self.assertEqual(len(machines.remote_models()), 1)
-        self.node_engine.actif = False
+        self.node_engine.is_active = False
         machines.report_failure(machines.find(m["id"]))
         self.assertEqual(machines.remote_models(), [])
         self.assertEqual(machines.remote_conversations(), [])
@@ -289,7 +289,7 @@ class States(Base):
         machines.watch(attente=True)
         self.assertIn(m["id"], machines.PROBES)
         self.assertEqual(machines.LAST_STATE[m["id"]], "operationnel")
-        self.node_engine.actif = False
+        self.node_engine.is_active = False
         machines.PROBES[m["id"]] = (machines.time.monotonic() - machines.FRESHNESS_S, {}, "")
         machines.watch(attente=True)
         self.assertEqual(machines.LAST_STATE[m["id"]], "joignable")
@@ -310,7 +310,7 @@ class States(Base):
         machines._sync_done("modeles", [m["id"]])
         machines._sync_done("conv", [m["id"]])
         self.assertEqual(machines.probe(h, "", force=True)["etape"], "pret")
-        self.node_engine.actif = False
+        self.node_engine.is_active = False
         self.assertEqual(machines.probe(h, "", force=True)["etape"], "lutin")  # Lutin answers, the engine is stopped
 
     def test_the_shutdown_is_followed_then_the_machine_is_off(self):
@@ -320,7 +320,7 @@ class States(Base):
         machines.SYNC[m["id"]] = {"modeles": True, "conv": True}
         r = machines.probe(h, "", force=True)
         self.assertEqual((r["etape"], 0 < r["dans_s"] <= 30), ("extinction", True))
-        self.node_engine.actif = False
+        self.node_engine.is_active = False
         machines.report_failure(h)
 
     def test_the_node_version_says_if_lutin_is_not_up_to_date(self):
@@ -336,7 +336,7 @@ class States(Base):
 
     def test_reachable_if_the_engine_is_stopped(self):
         m = self.pair()
-        self.node_engine.actif = False
+        self.node_engine.is_active = False
         self.assertEqual(machines.probe(machines.find(m["id"]), "m1", force=True)["etat"], "joignable")
 
     def test_unreachable_when_the_machine_is_off(self):
@@ -360,7 +360,7 @@ class States(Base):
         mm = machines.find(m["id"])
         for _ in range(3):
             machines.probe(mm, "m1", force=True)
-        self.node_engine.actif = False
+        self.node_engine.is_active = False
         machines.probe(mm, "m1", force=True)
         lines = [line for line in machines.read_log() if "Poste :" in line]
         self.assertEqual(len(lines), 2, lines)
@@ -376,7 +376,7 @@ class Routing(Base):
         reply = routed.chat(dict(self.BODY), 20)
         self.assertEqual(reply["message"]["content"], "réponse du nœud")
         self.assertEqual(local.demandes, [])
-        with routed.chat_flux(dict(self.BODY), 20) as stream:
+        with routed.chat_stream(dict(self.BODY), 20) as stream:
             text = "".join((e.get("message") or {}).get("content", "") for e in stream)
         self.assertEqual(text, "bonjour")
         self.assertEqual(local.demandes, [])
@@ -389,7 +389,7 @@ class Routing(Base):
         self.server.server_close()
         self.server.server_close()
         machines.PROBES.clear()
-        with routed.chat_flux(dict(self.BODY), 20) as stream:
+        with routed.chat_stream(dict(self.BODY), 20) as stream:
             text = "".join((e.get("message") or {}).get("content", "") for e in stream)
         self.assertEqual(text, "local", "le repli local est silencieux")
         self.assertEqual(routed.chat(dict(self.BODY), 20)["message"]["content"], "réponse locale")
@@ -421,7 +421,7 @@ class Routing(Base):
     def test_the_rest_of_the_engine_stays_local(self):
         m = self.pair()
         routed = machines.route(FakeLocal(), {"machine": m["id"]})
-        self.assertEqual(routed.modeles()["installes"], ["m1"])
+        self.assertEqual(routed.models()["installes"], ["m1"])
         self.assertEqual(routed.id, "ollama")
 
 

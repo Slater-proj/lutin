@@ -39,7 +39,7 @@ class Release(unittest.TestCase):
         self.llama = engines.ENGINES["llamacpp"]
         self.before = llamacpp.SERVER.get("proc")
         self.addCleanup(lambda: llamacpp.SERVER.update(proc=self.before))
-        self.patch1 = mock.patch.object(type(self.llama), "arreter", lambda s: self.stops.append("llama.cpp"))
+        self.patch1 = mock.patch.object(type(self.llama), "stop", lambda s: self.stops.append("llama.cpp"))
         self.patch1.start()
         self.addCleanup(self.patch1.stop)
 
@@ -70,7 +70,7 @@ class Release(unittest.TestCase):
         # ExLlamaV3, LM Studio, Colibri: each an engine of its own (ADR 0020); the button asks each one, only the one that runs stops (here, ExLlamaV3)
         with (
             mock.patch.object(
-                llamacpp.ManagedServerEngine, "arreter_gere", lambda s: self.stops.append(s.id) or s.id == "exllamav3"
+                llamacpp.ManagedServerEngine, "stop_managed", lambda s: self.stops.append(s.id) or s.id == "exllamav3"
             ),
             self.without_ollama(),
         ):
@@ -86,7 +86,7 @@ class Release(unittest.TestCase):
         request needs, it is never stopped."""
         llamacpp.SERVER["proc"] = FakeProcess(True)
         with (
-            mock.patch.object(llamacpp.ManagedServerEngine, "arreter_gere", lambda s: self.stops.append(s.id) or True),
+            mock.patch.object(llamacpp.ManagedServerEngine, "stop_managed", lambda s: self.stops.append(s.id) or True),
             self.without_ollama(),
         ):
             r = _m.free_vram(tout=True, sauf="exllamav3")
@@ -99,14 +99,14 @@ class Release(unittest.TestCase):
         with (
             mock.patch.object(_m, "_ollama_listens", return_value=True),
             mock.patch.object(_m, "ollama_json", return_value={"models": [{"name": "qwen3:8b"}]}),
-            mock.patch.object(llamacpp.OpenAIEngine, "actif", lambda s: s.id in active),
+            mock.patch.object(llamacpp.OpenAIEngine, "is_active", lambda s: s.id in active),
         ):
             self.assertEqual(_m.kept_models(sauf="exllamav3"), ["qwen3:8b", "llama.cpp", "Colibri"])
         llamacpp.SERVER["proc"] = None
         with (
             mock.patch.object(_m, "_ollama_listens", return_value=False),
             mock.patch.object(_m, "ollama_json", side_effect=AssertionError("Ollama is not asked when nobody listens")),
-            mock.patch.object(llamacpp.OpenAIEngine, "actif", lambda s: False),
+            mock.patch.object(llamacpp.OpenAIEngine, "is_active", lambda s: False),
         ):
             self.assertEqual(_m.kept_models(), [])
 

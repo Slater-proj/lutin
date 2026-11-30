@@ -36,20 +36,20 @@ class Essai(unittest.TestCase):
         self.addCleanup(self.fin)
 
     def fin(self):
-        self.m.arreter()
+        self.m.stop()
         engines.CONTEXT.update(self.ancien)
 
     def lancer(self, commande, **kw):
         return VRAI_POPEN([sys.executable, FAUX, *commande[1:]], **kw)
 
     def modele(self, nom="un"):
-        d = self.m.dossier_modeles()
+        d = self.m.models_folder()
         d.mkdir(parents=True, exist_ok=True)
         (d / (nom + ".gguf")).write_bytes(b"GGUF")
 
     def essai(self, options, **kw):
         with (
-            mock.patch.object(self.m, "serveur_pret", lambda: Path("llama-server")),
+            mock.patch.object(self.m, "server_ready", lambda: Path("llama-server")),
             mock.patch.object(ml.subprocess, "Popen", self.lancer),
         ):
             return engine_trial.run(
@@ -70,13 +70,13 @@ class Essai(unittest.TestCase):
         )
         self.assertIn("appel reçu puis réponse", etapes["Appel d'outil"]["detail"])
         self.assertEqual(json.loads((self.tmp / "rapport.json").read_text(encoding="utf-8"))["moteur"], "llamacpp")
-        self.assertFalse(self.m.statut()["actif"], "le serveur est arrêté à la fin")
+        self.assertFalse(self.m.status()["actif"], "le serveur est arrêté à la fin")
 
     def test_nothing_downloaded_without_agreement(self):
         appels = []
         with (
-            mock.patch.object(self.m, "serveur_pret", lambda: None),
-            mock.patch.object(self.m, "installer", lambda *a, **k: appels.append("installer")),
+            mock.patch.object(self.m, "server_ready", lambda: None),
+            mock.patch.object(self.m, "install", lambda *a, **k: appels.append("install")),
         ):
             r = engine_trial.run({}, self.m, ecrire=self.sortie.append, entree=lambda q: "n")
         self.assertFalse(r["reussi"])
@@ -102,11 +102,11 @@ class Essai(unittest.TestCase):
         with (
             mock.patch.object(
                 self.m,
-                "fichiers_du_depot",
+                "repo_files",
                 lambda repo, http_json=None: [{"fichier": "m.gguf", "taille": 2_500_000_000}],
             ),
-            mock.patch.object(self.m, "telecharger_modele", telecharge),
-            mock.patch.object(self.m, "serveur_pret", lambda: Path("llama-server")),
+            mock.patch.object(self.m, "download_model", telecharge),
+            mock.patch.object(self.m, "server_ready", lambda: Path("llama-server")),
             mock.patch.object(ml.subprocess, "Popen", self.lancer),
         ):
             r = engine_trial.run(
@@ -132,7 +132,7 @@ class Essai(unittest.TestCase):
             return VRAI_POPEN([sys.executable, "-c", "import sys; print('erreur de bibliotheque'); sys.exit(3)"], **kw)
 
         with (
-            mock.patch.object(self.m, "serveur_pret", lambda: Path("llama-server")),
+            mock.patch.object(self.m, "server_ready", lambda: Path("llama-server")),
             mock.patch.object(ml.subprocess, "Popen", casse),
         ):
             r = engine_trial.run(

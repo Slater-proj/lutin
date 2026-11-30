@@ -298,7 +298,7 @@ class Versions(Base):
 
     def test_update_offered_only_if_newer_version_published(self):
         class Fausse:
-            def exllamav3_choisi(self):
+            def is_exllamav3_chosen(self):
                 return True
 
             def version(self):
@@ -310,7 +310,7 @@ class Versions(Base):
             self.assertFalse(engine_updates.latest("1.6.6", "1.6.6"))
 
         class Autre(Fausse):
-            def exllamav3_choisi(self):
+            def is_exllamav3_chosen(self):
                 return False
 
         self.assertIsNone(engine_updates._latest_exllamav3(Autre()))
@@ -319,11 +319,11 @@ class Versions(Base):
 class Compatibilite(unittest.TestCase):
     """The servers offered depend on the machine: system, Docker, graphics card."""
 
-    def fiche(self):
+    def card(self):
         return {"plateformes": ["windows", "linux"], "materiel": ["nvidia"], "docker": False}
 
     def test_system_docker_and_card(self):
-        f = self.fiche()
+        f = self.card()
         self.assertEqual(cm.compatibility(f, "windows", False, ["nvidia"]), (True, ""))
         self.assertEqual(cm.compatibility(f, "linux", False, ["intel", "nvidia"]), (True, ""))
         self.assertFalse(cm.compatibility(f, "macos", False, ["apple"])[0])
@@ -363,7 +363,7 @@ class Carte(unittest.TestCase):
         ]  # an engine of its own since ADR 0020 (before: the « openai » engine with « serveur » set to it)
         self.addCleanup(self.remettre)
         # The tasks ask whether a server already answers on the default port: a real TabbyAPI running on the machine must not change what is asserted.
-        patch = mock.patch.object(ml.OpenAIEngine, "actif", lambda self: False)
+        patch = mock.patch.object(ml.OpenAIEngine, "is_active", lambda self: False)
         patch.start()
         self.addCleanup(patch.stop)
 
@@ -377,17 +377,17 @@ class Carte(unittest.TestCase):
 
     def test_loaded_model_is_the_one_tabbyapi_reports(self):
         """TabbyAPI loads the model on the first request: until then nothing is in memory, and a stopped server holds nothing. The engine says so, the page shows it by the selector."""
-        self.assertTrue(self.mo.charge_connue())
+        self.assertTrue(self.mo.load_is_known())
         with mock.patch.object(ml.ExternalEngine, "_json", return_value={"id": "Qwen-exl3"}):
-            self.assertEqual(self.mo.en_memoire("Qwen-exl3"), {"taille": 0, "vram": 0})
-            self.assertIsNone(self.mo.en_memoire("Autre-exl3"), "another model than the one loaded")
+            self.assertEqual(self.mo.in_memory("Qwen-exl3"), {"taille": 0, "vram": 0})
+            self.assertIsNone(self.mo.in_memory("Autre-exl3"), "another model than the one loaded")
         with mock.patch.object(ml.ExternalEngine, "_json", side_effect=OSError("refused")):
             self.assertIsNone(
-                self.mo.en_memoire("Qwen-exl3"),
+                self.mo.in_memory("Qwen-exl3"),
                 "a server that is stopped, or that holds no model (TabbyAPI answers by an error)",
             )
         self.assertFalse(
-            engines.ENGINES["openai"].charge_connue(),
+            engines.ENGINES["openai"].load_is_known(),
             "another OpenAI-compatible server does not say which model it holds",
         )
 
@@ -403,13 +403,13 @@ class Carte(unittest.TestCase):
         self.assertFalse(self.mo.actions()["installer"]["possible"])
 
     def test_local_address_forced_port_set_and_status(self):
-        self.assertEqual(self.mo.adresse(), "http://127.0.0.1:5000/v1")
+        self.assertEqual(self.mo.address(), "http://127.0.0.1:5000/v1")
         ml.configure_server("exllamav3", {"port_exllamav3": 5555})
-        self.assertEqual(self.mo.adresse(), "http://127.0.0.1:5555/v1")
+        self.assertEqual(self.mo.address(), "http://127.0.0.1:5555/v1")
         for bad in (80, "abc", 99999):
             with self.assertRaises(ml.EngineError):
                 ml.configure_server("exllamav3", {"port_exllamav3": bad})
-        self.assertEqual(self.mo.statut()["detail"], "ExLlamaV3 n'est pas installé.")
+        self.assertEqual(self.mo.status()["detail"], "ExLlamaV3 n'est pas installé.")
 
     def test_install_and_download_receive_set_conversation_window(self):
         """The engine passes the settings window to TabbyAPI at each write of config.yml, not only at start (maintainer, 2026-11-21)."""
@@ -434,7 +434,7 @@ class Carte(unittest.TestCase):
             mock.patch.object(self.mo, "_context_length", lambda: 36864),
         ):
             for action in ("installer", "telecharger:turboderp/Qwen-exl3@4.0bpw"):
-                self.mo.faire(action, lambda *a: None)
+                self.mo.perform(action, lambda *a: None)
         self.assertEqual(suivi, [("installer", 5000, 36864), ("modele", 5000, 36864)])
 
     def test_tasks_call_right_functions_and_do_not_download_offline(self):
@@ -464,7 +464,7 @@ class Carte(unittest.TestCase):
                 "desinstaller",
                 "telecharger:turboderp/Qwen-exl3@4.0bpw",
             ):
-                self.mo.faire(action, lambda *a: None)
+                self.mo.perform(action, lambda *a: None)
         self.assertEqual(
             suivi,
             [
@@ -479,7 +479,7 @@ class Carte(unittest.TestCase):
         )
         engines.CONTEXT["hors_ligne"] = lambda: True
         with self.assertRaises(ml.EngineError):
-            self.mo.faire("installer", lambda *a: None)
+            self.mo.perform("installer", lambda *a: None)
 
 
 if __name__ == "__main__":

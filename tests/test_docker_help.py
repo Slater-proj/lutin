@@ -159,21 +159,21 @@ class Settings(unittest.TestCase):
 
         engine = engines.ENGINES["llamacpp"]
         with mock.patch.dict(os.environ, {"LUTIN_LLAMACPP_URL": "http://llamacpp:8080"}):
-            self.assertTrue(engine.externe())
-            self.assertEqual(engine.adresse(), "http://llamacpp:8080/v1")
+            self.assertTrue(engine.is_external())
+            self.assertEqual(engine.address(), "http://llamacpp:8080/v1")
 
 
 class Cancellation(unittest.TestCase):
     def test_cancel_stops_operation_and_keeps_resume(self):
         class FakeEngine:
-            id, nom = "faux", "Faux"
+            id, name = "faux", "Faux"
 
-            def faire(self, action, progression):
+            def perform(self, action, progress):
                 for i in range(200):
-                    progression("téléchargement", i, 200)  # raises ErreurAnnule when the user cancels
+                    progress("téléchargement", i, 200)  # raises ErreurAnnule when the user cancels
                     time.sleep(0.02)
 
-            def statut(self):
+            def status(self):
                 return {}
 
         engines.launch_task(FakeEngine(), "installer")

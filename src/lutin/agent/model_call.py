@@ -172,7 +172,7 @@ def _read_stream(call, current):
     # The chosen engine (engines.py); Stop cuts even a model that is loading or frozen. The values are bound
     # as defaults so the lambda cannot see a later attempt's.
     with engines.InterruptibleStream(
-        lambda chosen_engine=chosen_engine, attempt_body=current.body: chosen_engine.chat_flux(attempt_body, 900),
+        lambda chosen_engine=chosen_engine, attempt_body=current.body: chosen_engine.chat_stream(attempt_body, 900),
         call.stop,
     ) as stream:
         for event in stream:
@@ -227,7 +227,7 @@ def _record_figures(call, current, event):
 def _warn_if_short_of_card(call):
     """Once per model and half hour: say when the model does not fit on the graphics card."""
     r = call.r
-    loaded = agent.current_engine(r).en_memoire(r["modele"])
+    loaded = agent.current_engine(r).in_memory(r["modele"])
     if (
         loaded
         and loaded["taille"]
@@ -461,7 +461,7 @@ def _restart_stopped_engine(call, attempt, error, is_http):
     call.emit({"type": "info", "texte": _t("Ollama ne répond pas : je le démarre (quelques secondes)...")})
     try:
         # The engine itself says it starts on demand (capabilities): the loop no longer asks "is it Ollama?".
-        agent.current_engine(r).demarrer_sur_demande()
+        agent.current_engine(r).start_on_demand()
     except ValueError as start_error:
         call.emit(
             {

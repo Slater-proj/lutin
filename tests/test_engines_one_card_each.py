@@ -32,9 +32,9 @@ def quiet(test, identifiers=CARDS):
     for identifier in identifiers:
         engine = engines.ENGINES[identifier]
         for name, value in (
-            ("statut", dict(STOPPED)),
-            ("modeles", {"actif": False, "installes": [], "tailles": {}}),
-            ("actif", False),
+            ("status", dict(STOPPED)),
+            ("models", {"actif": False, "installes": [], "tailles": {}}),
+            ("is_active", False),
         ):
             patch = mock.patch.object(engine, name, return_value=value)
             patch.start()
@@ -81,7 +81,7 @@ class OldSetting(Files):
         self.assertEqual(A.settings()["moteur"], "exllamav3")
         self.assertEqual(agent.current_engine().id, "exllamav3")
         self.assertEqual(
-            engines.ENGINES["exllamav3"].adresse(), "http://127.0.0.1:5123/v1"
+            engines.ENGINES["exllamav3"].address(), "http://127.0.0.1:5123/v1"
         )  # its port, kept in the old section of « openai »
         self.assertEqual(V.call("GET", "/api/v1/engines", V.OWNER)[1]["current"], "exllamav3")
         self.assertEqual(
@@ -102,7 +102,7 @@ class OldSetting(Files):
         self.assertEqual(A.settings()["moteur"], "exllamav3")
 
     def test_choosing_the_address_engine_forgets_the_old_server_and_stops_it(self):
-        with mock.patch.object(engines.ENGINES["exllamav3"], "arreter_gere", return_value=True) as stop:
+        with mock.patch.object(engines.ENGINES["exllamav3"], "stop_managed", return_value=True) as stop:
             storage.save_settings({"moteur": "openai"})
         stop.assert_called_once_with()  # one OpenAI-compatible server at a time, as the old select did
         settings, servers = self.read()
@@ -122,13 +122,13 @@ class OldSetting(Files):
         servers = self.read()[1]
         self.assertEqual(servers["exllamav3"], {"port_exllamav3": 5200, "dossier_modeles": ""})
         self.assertEqual(servers["openai"], self.OLD["openai"])  # the old section is not touched
-        self.assertEqual(engines.ENGINES["exllamav3"].adresse(), "http://127.0.0.1:5200/v1")
+        self.assertEqual(engines.ENGINES["exllamav3"].address(), "http://127.0.0.1:5200/v1")
 
     def test_the_address_engine_is_no_longer_a_managed_server(self):
         engine = engines.ENGINES["openai"]
-        self.assertEqual(engine.adresse(), "http://192.0.2.1:8080/v1")
+        self.assertEqual(engine.address(), "http://192.0.2.1:8080/v1")
         self.assertFalse(any(action["possible"] for action in engine.actions().values()))
-        self.assertFalse(engine.exllamav3_choisi())
+        self.assertFalse(engine.is_exllamav3_chosen())
 
     def test_a_managed_engine_has_no_server_to_choose(self):
         with self.assertRaises(ml.EngineError):
@@ -176,13 +176,13 @@ class Cards(Files):
 
     def test_a_machine_not_measured_yet_excludes_nothing_for_its_cards(self):
         with mock.patch.dict(engines.CONTEXT, profil=lambda: None):
-            self.assertEqual(engines.ENGINES["exllamav3"].compatibilite()[0], True)
+            self.assertEqual(engines.ENGINES["exllamav3"].compatibility()[0], True)
         with mock.patch.dict(engines.CONTEXT, profil=lambda: Profile("nvidia")):
-            self.assertEqual(engines.ENGINES["exllamav3"].compatibilite()[0], True)
+            self.assertEqual(engines.ENGINES["exllamav3"].compatibility()[0], True)
 
     def test_docker_says_why_a_server_cannot_run_there(self):
         with mock.patch.dict(engines.CONTEXT, profil=lambda: Profile("nvidia"), en_docker=lambda: True):
-            possible, reason = engines.ENGINES["exllamav3"].compatibilite()
+            possible, reason = engines.ENGINES["exllamav3"].compatibility()
         self.assertFalse(possible)
         self.assertIn("Docker", reason)
 
@@ -190,7 +190,7 @@ class Cards(Files):
         cards = self.cards()
         for identifier, name in (("exllamav3", "ExLlamaV3"), ("lmstudio", "LM Studio"), ("colibri", "Colibri")):
             self.assertIn(name, cards[identifier]["description"], identifier)
-        grid = {row["fonction"]: row for row in engines.ENGINES["lmstudio"].vue()["grille"]}
+        grid = {row["fonction"]: row for row in engines.ENGINES["lmstudio"].view()["grille"]}
         self.assertNotEqual(
             grid["installation"]["etat"], "non"
         )  # Lutin installs LM Studio: its own card must not say otherwise

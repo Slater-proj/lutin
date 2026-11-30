@@ -44,7 +44,7 @@ class FakeGitHub:
     """A fake GitHub: the API of the latest release, the SHA256SUMS.txt and the archive."""
 
     def __init__(self, archive, checksum=None, name="colibri-v2.1.0-windows-x86_64.zip", with_sums=True):
-        self.archive, self.nom, self.avec_sommes = archive, name, with_sums
+        self.archive, self.name, self.avec_sommes = archive, name, with_sums
         self.somme = checksum or hashlib.sha256(archive).hexdigest()
         self.demandes = []
 
@@ -53,7 +53,7 @@ class FakeGitHub:
         if url.endswith("/releases/latest"):
             return 200, {}, b'{"tag_name": "v2.1.0"}'
         if url.endswith("SHA256SUMS.txt"):
-            return (200, {}, f"{self.somme}  {self.nom}\n".encode()) if self.avec_sommes else (404, {}, b"")
+            return (200, {}, f"{self.somme}  {self.name}\n".encode()) if self.avec_sommes else (404, {}, b"")
         raise AssertionError(url)
 
     def ouvrir(self, request, timeout=0):

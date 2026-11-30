@@ -61,26 +61,26 @@ class Stream:
 class Scripted(engines.Engine):
     """An engine answering from a list of scripts; it records every request body."""
 
-    id, nom = "fake", "Fake"
+    id, name = "fake", "Fake"
 
     def __init__(self, scripts, record=None, installed=(), loaded=None, on_event=None):
         self.scripts, self.bodies, self.loaded, self.on_event = list(scripts), [], loaded, on_event
         self.record, self.installed, self.started = record or engine_capabilities.CAUTIOUS, list(installed), 0
 
-    def aptitudes(self):
+    def loop_capabilities(self):
         return self.record
 
-    def modeles(self):
+    def models(self):
         return {"actif": True, "installes": self.installed, "tailles": {}}
 
-    def en_memoire(self, modele):
+    def in_memory(self, model):
         return self.loaded
 
-    def demarrer_sur_demande(self):
+    def start_on_demand(self):
         self.started += 1
 
-    def chat_flux(self, corps, delai=900):
-        self.bodies.append(corps)
+    def chat_stream(self, body, timeout=900):
+        self.bodies.append(body)
         script = self.scripts.pop(0)
         if isinstance(script, BaseException):
             raise script
@@ -489,7 +489,7 @@ class Failures(Base):
 
     def test_a_stopped_engine_that_cannot_start_ends_with_the_start_error(self):
         class Refusing(Scripted):
-            def demarrer_sur_demande(self):
+            def start_on_demand(self):
                 raise ValueError("not installed")
 
         engine = Refusing([urllib.error.URLError("refused")], record=EngineCapabilities(starts_on_demand=True))

@@ -254,40 +254,40 @@ class OpenAIEngine(engines.Engine):
     Subclasses say where it is (`adresse`) and how to identify (`cle`); they also manage its installation if they can.
     """
 
-    genre = "openai"
+    kind = "openai"
 
-    def adresse(self):
+    def address(self):
         """The base address, ending with /v1 ("http://127.0.0.1:8080/v1"), or "" if it is not known."""
         return ""
 
-    def cle(self):
+    def api_key(self):
         """The API key to send, or "" for none."""
         return ""
 
-    def _requete(self, chemin, corps=None, delai=10, flux=False):
-        base = self.adresse().rstrip("/")
+    def _request(self, chemin, body=None, timeout=10, flux=False):
+        base = self.address().rstrip("/")
         if not base:
             raise urllib.error.URLError(_t("aucune adresse pour ce moteur"))
         if engines.CONTEXT["hors_ligne"]() and not engines.is_local(base):
             raise urllib.error.URLError(_t("mode hors ligne : ce moteur distant n'est pas joint"))
         headers = {"Content-Type": "application/json"}
-        if self.cle():
-            headers["Authorization"] = "Bearer " + self.cle()
+        if self.api_key():
+            headers["Authorization"] = "Bearer " + self.api_key()
         request = urllib.request.Request(
             base + chemin,
-            data=None if corps is None else json.dumps(corps).encode("utf-8"),
+            data=None if body is None else json.dumps(body).encode("utf-8"),
             headers=headers,
-            method="GET" if corps is None else "POST",
+            method="GET" if body is None else "POST",
         )
-        return urllib.request.urlopen(request, timeout=delai)
+        return urllib.request.urlopen(request, timeout=timeout)
 
-    def _ecoute(self):
+    def _listening(self):
         """False if the server is on this machine and nobody listens on its port, seen in 0.3 s at most.
 
         On Windows, a request to a closed local port fails only after about 2 s: the engine list makes several per
         card. True for a remote address (the request will tell).
         """
-        base = self.adresse().rstrip("/")
+        base = self.address().rstrip("/")
         if not engines.is_local(base):
             return True
         parts = urllib.parse.urlsplit(base)
@@ -300,12 +300,12 @@ class OpenAIEngine(engines.Engine):
             return False
 
     def _json(self, chemin, corps=None, delai=10):
-        with self._requete(chemin, corps, delai) as response:
+        with self._request(chemin, corps, delai) as response:
             return json.loads(response.read().decode("utf-8"))
 
-    def actif(self):
+    def is_active(self):
         """Does the server answer on `/models`?"""
-        if not self._ecoute():
+        if not self._listening():
             return False
         try:
             self._json("/models", None, 3)
@@ -313,9 +313,9 @@ class OpenAIEngine(engines.Engine):
         except (urllib.error.URLError, OSError, ValueError):
             return False
 
-    def modeles(self):
+    def models(self):
         """The models the server lists, with their sizes when it says them."""
-        if not self._ecoute():
+        if not self._listening():
             return {"actif": False, "installes": [], "tailles": {}}
         try:
             data = self._json("/models", None, 5).get("data") or []
@@ -332,38 +332,38 @@ class OpenAIEngine(engines.Engine):
             },
         }
 
-    def en_memoire(self, modele):
+    def in_memory(self, model):
         """A server of this kind keeps its model loaded: if it answers, it is ready (no "loading" to announce)."""
-        return {"taille": 0, "vram": 0} if self.actif() else None
+        return {"taille": 0, "vram": 0} if self.is_active() else None
 
-    def vecteurs(self, modele, textes, delai=60):
+    def embeddings(self, model, texts, timeout=60):
         """The vectors of these texts through `/v1/embeddings` (the server must have started with an embeddings model)."""
-        response = self._json("/embeddings", {"model": modele, "input": list(textes)}, delai)
+        response = self._json("/embeddings", {"model": model, "input": list(texts)}, timeout)
         data = sorted(
             (item for item in (response.get("data") or []) if isinstance(item, dict)),
             key=lambda item: item.get("index", 0),
         )
-        if len(data) != len(textes) or not all(
+        if len(data) != len(texts) or not all(
             isinstance(item.get("embedding"), list) and item["embedding"] for item in data
         ):
             raise ValueError(_t("Réponse d'embeddings inattendue."))
         return [item["embedding"] for item in data]
 
-    def _gabarit(self):
+    def _template(self):
         """A server on this machine takes `chat_template_kwargs`.
 
         A distant one may be a strict OpenAI-like API that refuses an unknown field.
         """
-        return engines.is_local(self.adresse())
+        return engines.is_local(self.address())
 
-    def chat(self, corps, delai=60):
+    def chat(self, body, timeout=60):
         """A complete answer in Ollama's format."""
         return from_openai_full(
-            self._json("/chat/completions", to_openai(dict(corps, stream=False), self._gabarit()), delai)
+            self._json("/chat/completions", to_openai(dict(body, stream=False), self._template()), timeout)
         )
 
-    def chat_flux(self, corps, delai=900):
+    def chat_stream(self, body, timeout=900):
         """The events of a streamed answer, in Ollama's format."""
         return OpenAIStream(
-            self._requete("/chat/completions", to_openai(dict(corps, stream=True), self._gabarit()), delai, True)
+            self._request("/chat/completions", to_openai(dict(body, stream=True), self._template()), timeout, True)
         )

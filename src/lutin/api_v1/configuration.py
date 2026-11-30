@@ -42,7 +42,7 @@ def status(request):
             "can_configure": bool(request.handler._configurateur()),
         },
         "offline": bool(offline.is_active()),
-        "engine": {"id": engine.id, "name": engine.nom, "running": bool(state["actif"])},
+        "engine": {"id": engine.id, "name": engine.name, "running": bool(state["actif"])},
         "model": str(settings.get("modele") or ""),
         "installed_models": list(state["installes"]),
         "workspace": {"path": str(_m.ROOT)},

@@ -430,7 +430,7 @@ def node_state(moteur, modeles, ip_locale="", charge=None, demandeur=""):
         node_info(ip_locale, attente=PROBE_INFO_WAIT_S),
         id=data["id"],
         moteur=moteur.id,
-        moteur_nom=moteur.nom,
+        moteur_nom=moteur.name,
         actif=bool(modeles.get("actif")),
         modeles=sorted(modeles.get("installes", []))[:500],
         charge=charge,
@@ -454,7 +454,7 @@ def node_state(moteur, modeles, ip_locale="", charge=None, demandeur=""):
 
 def node_capabilities(moteur, modele):
     """Return the capabilities (tools, vision, thinking...) of a model of THIS node, or None when its engine does not say."""
-    caps = moteur.capacites(str(modele or ""))
+    caps = moteur.model_capabilities(str(modele or ""))
     return None if caps is None else sorted(caps)
 
 

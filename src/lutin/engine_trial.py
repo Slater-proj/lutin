@@ -102,7 +102,7 @@ def progress_bar(ecrire):
 
 def linux_diagnostic(moteur):
     """On Linux, a server that does not start is often missing a library: its name is given."""
-    exe = moteur.serveur_pret()
+    exe = moteur.server_ready()
     if not exe or os.name == "nt":
         return ""
     import subprocess
@@ -135,7 +135,7 @@ def run(options, moteur, ecrire=print, entree=input, chemin_rapport=None, mainte
     def fin(arreter=True):
         if arreter:
             try:
-                moteur.arreter()
+                moteur.stop()
             except Exception:  # noqa: BLE001 (stopping is best effort: the report is written anyway)
                 pass
         summary = {
@@ -188,9 +188,9 @@ def run(options, moteur, ecrire=print, entree=input, chemin_rapport=None, mainte
     )
 
     # 2. the program
-    if moteur.serveur_pret() is None:
-        if hasattr(moteur, "info_dossier"):
-            info = moteur.info_dossier()
+    if moteur.server_ready() is None:
+        if hasattr(moteur, "folder_info"):
+            info = moteur.folder_info()
             if (
                 info["propose"]
                 and not info["personnalise"]
@@ -201,7 +201,7 @@ def run(options, moteur, ecrire=print, entree=input, chemin_rapport=None, mainte
                 )
             ):
                 llamacpp.set_folder(moteur.id, info["propose"])
-                info = moteur.info_dossier()
+                info = moteur.folder_info()
             ecrire(
                 t("   Dossier d'installation : {} ({} Go libres)").format(info["actuel"], info["libre_go"]["actuel"])
             )
@@ -210,7 +210,7 @@ def run(options, moteur, ecrire=print, entree=input, chemin_rapport=None, mainte
             return fin(False)
         debut = maintenant()
         try:
-            moteur.installer(progress_bar(ecrire))
+            moteur.install(progress_bar(ecrire))
             rapport.etape(t("Installation de llama.cpp"), True, moteur.version(), maintenant() - debut)
         except (ValueError, OSError) as e:
             rapport.etape(t("Installation de llama.cpp"), False, e, maintenant() - debut)
@@ -231,7 +231,7 @@ def run(options, moteur, ecrire=print, entree=input, chemin_rapport=None, mainte
     )
     if not modele:
         if choice is None:
-            installes = moteur.modeles()["installes"]
+            installes = moteur.models()["installes"]
             if not installes:
                 rapport.etape(
                     t("Modèle"),
@@ -245,12 +245,12 @@ def run(options, moteur, ecrire=print, entree=input, chemin_rapport=None, mainte
         else:
             repo, fichier = choice
             local_name = fichier.replace("/", "_")[:-5]
-            if local_name in moteur.modeles()["installes"]:
+            if local_name in moteur.models()["installes"]:
                 modele = local_name
                 rapport.etape(t("Modèle"), True, t("déjà téléchargé : {}").format(modele))
             else:
                 try:
-                    taille = next((f["taille"] for f in moteur.fichiers_du_depot(repo) if f["fichier"] == fichier), 0)
+                    taille = next((f["taille"] for f in moteur.repo_files(repo) if f["fichier"] == fichier), 0)
                 except ValueError as e:
                     rapport.etape(t("Modèle"), False, e)
                     return fin(False)
@@ -259,21 +259,21 @@ def run(options, moteur, ecrire=print, entree=input, chemin_rapport=None, mainte
                     return fin(False)
                 debut = maintenant()
                 try:
-                    modele = moteur.telecharger_modele(repo, fichier, progress_bar(ecrire))
+                    modele = moteur.download_model(repo, fichier, progress_bar(ecrire))
                     rapport.etape(t("Modèle"), True, f"{modele} ({taille // 1_000_000} Mo)", maintenant() - debut)
                 except (ValueError, OSError) as e:
                     rapport.etape(t("Modèle"), False, e, maintenant() - debut)
                     return fin(False)
     else:
-        rapport.etape(t("Modèle"), modele in moteur.modeles()["installes"], t("modèle local : {}").format(modele))
-        if modele not in moteur.modeles()["installes"]:
+        rapport.etape(t("Modèle"), modele in moteur.models()["installes"], t("modèle local : {}").format(modele))
+        if modele not in moteur.models()["installes"]:
             return fin(False)
 
     # 4. the start-up
     ctx = int(options.get("ctx") or 8192)
     debut = maintenant()
     try:
-        moteur.demarrer(modele, ctx)
+        moteur.start(modele, ctx)
         rapport.etape(t("Démarrage du serveur"), True, t("contexte {} jetons").format(ctx), maintenant() - debut)
     except (ValueError, OSError) as e:
         rapport.etape(t("Démarrage du serveur"), False, f"{e} {linux_diagnostic(moteur)}".strip(), maintenant() - debut)
@@ -302,7 +302,7 @@ def run(options, moteur, ecrire=print, entree=input, chemin_rapport=None, mainte
     }
     first, text, final = None, "", {}
     try:
-        with moteur.chat_flux(body, 180) as stream:
+        with moteur.chat_stream(body, 180) as stream:
             for e in stream:
                 if e.get("error"):
                     raise ValueError(e["error"])
@@ -332,7 +332,7 @@ def run(options, moteur, ecrire=print, entree=input, chemin_rapport=None, mainte
         try:
             messages = [{"role": "user", "content": "Quelle heure est-il ? Utilise l'outil heure."}]
             calls = []
-            with moteur.chat_flux(
+            with moteur.chat_stream(
                 {
                     "model": modele,
                     "messages": messages,
@@ -359,7 +359,7 @@ def run(options, moteur, ecrire=print, entree=input, chemin_rapport=None, mainte
                     {"role": "tool", "tool_name": "heure", "content": "Il est 14 h 32."},
                 ]
                 answer = ""
-                with moteur.chat_flux(
+                with moteur.chat_stream(
                     {
                         "model": modele,
                         "messages": messages,
@@ -383,7 +383,7 @@ def run(options, moteur, ecrire=print, entree=input, chemin_rapport=None, mainte
 
     # 8. shutdown
     debut = maintenant()
-    moteur.arreter()
-    stopped = moteur.en_memoire(modele) is None and not moteur.statut().get("actif")
+    moteur.stop()
+    stopped = moteur.in_memory(modele) is None and not moteur.status().get("actif")
     rapport.etape(t("Arrêt du serveur"), stopped, "", maintenant() - debut)
     return fin(False)

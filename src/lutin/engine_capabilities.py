@@ -75,6 +75,6 @@ def of(engine):
 
     An engine that does not declare them, or declares something else than a record, is one of which nothing is known.
     """
-    declare = getattr(engine, "aptitudes", None)
+    declare = getattr(engine, "loop_capabilities", None)
     found = declare() if callable(declare) else None
     return found if isinstance(found, EngineCapabilities) else CAUTIOUS

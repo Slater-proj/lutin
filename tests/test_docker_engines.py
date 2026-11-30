@@ -188,11 +188,11 @@ class Actions(Folder):
         from lutin import llamacpp_engine as llamacpp
 
         engine = llamacpp.LlamaCppEngine()
-        self.assertEqual(engine.dossier_defaut(), self.tmp / "engines" / "llamacpp")
+        self.assertEqual(engine.default_folder(), self.tmp / "engines" / "llamacpp")
         a = engine.actions()
         self.assertIn("installer", a)
         self.assertNotIn("indique son adresse", a["installer"]["raison"])
-        self.assertEqual(engine.dossier_modeles().name, "gguf")  # next to Ollama's models, in the models volume
+        self.assertEqual(engine.models_folder().name, "gguf")  # next to Ollama's models, in the models volume
 
 
 if __name__ == "__main__":

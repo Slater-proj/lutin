@@ -13,19 +13,19 @@ A = V.A
 
 
 class Fake(engines.Engine):
-    id, nom, genre, gere_modeles, description = "fake", "Fake engine", "openai", True, "An engine for the tests."
+    id, name, kind, manages_models, description = "fake", "Fake engine", "openai", True, "An engine for the tests."
 
     def __init__(self):
         self.done, self.gate = [], threading.Event()
         self.gate.set()
 
-    def actif(self):
+    def is_active(self):
         return True
 
-    def modeles(self):
+    def models(self):
         return {"actif": True, "installes": ["m1", "m2"], "tailles": {}}
 
-    def statut(self):
+    def status(self):
         return {"installe": True, "actif": True, "version": "1.2.3", "detail": ""}
 
     def actions(self):
@@ -38,8 +38,8 @@ class Fake(engines.Engine):
             "mettre_a_jour": {"possible": True, "raison": ""},
         }
 
-    def faire(self, action, progression):
-        progression("working", 1, 2)
+    def perform(self, action, progress):
+        progress("working", 1, 2)
         self.gate.wait(10)
         self.done.append(action)
 
@@ -218,7 +218,7 @@ class Engines(unittest.TestCase):
         self.assertEqual(self.fake.done, [])
 
     def test_an_engine_that_cannot_be_read_does_not_hide_the_others(self):
-        with mock.patch.object(self.fake, "statut", side_effect=OSError("down")):
+        with mock.patch.object(self.fake, "status", side_effect=OSError("down")):
             listed = call("GET", "/api/v1/engines")[1]["engines"]  # the real list: the other engines are there too
         fake = next(entry for entry in listed if entry["id"] == "fake")
         self.assertEqual((fake["running"], fake["installed"]), (False, False))

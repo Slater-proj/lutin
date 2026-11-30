@@ -46,7 +46,7 @@ class FauxMoteur:
         serveur="",
         vitesse=100,
     ):
-        self.id, self.nom, self._actif, self._installes, self._serveur, self.vitesse = (
+        self.id, self.name, self._actif, self._installes, self._serveur, self.vitesse = (
             ident,
             nom,
             actif,
@@ -55,19 +55,19 @@ class FauxMoteur:
             vitesse,
         )
 
-    def statut(self):
+    def status(self):
         return {"actif": self._actif, "version": "1.2"}
 
-    def modeles(self):
+    def models(self):
         return {"actif": self._actif, "installes": self._installes}
 
     def config(self):
         return {"serveur": self._serveur}
 
-    def adresse(self):
+    def address(self):
         return "http://127.0.0.1:1234/v1"
 
-    def chat_flux(self, body, delai=300):
+    def chat_stream(self, body, timeout=300):
         return Flux(20, 100, self.vitesse)
 
 
@@ -136,7 +136,7 @@ class Measures(unittest.TestCase):
 
     def test_engine_failure_is_a_result_not_a_trace(self):
         class Casse(FauxMoteur):
-            def chat_flux(self, body, delai=300):
+            def chat_stream(self, body, timeout=300):
                 raise OSError("connexion refusée")
 
         MM.launch(self.dossier, Casse(), "petit", synchrone=True)

@@ -79,7 +79,7 @@ def one_pass(moteur, modele, ctx, horloge=time.monotonic):
         "stream": True,
         "options": {"temperature": 0, "num_predict": 200, "num_ctx": ctx},
     }
-    with moteur.chat_flux(body, 300) as stream:
+    with moteur.chat_stream(body, 300) as stream:
         return _count(stream, horloge)
 
 
@@ -93,7 +93,7 @@ def measure(moteur, modele, mode="rapide", ctx=4096, horloge=time.monotonic, mem
         "id": moteur.id,
         "nom": display_name(moteur),
         "modele": modele,
-        "version": str(moteur.statut().get("version") or ""),
+        "version": str(moteur.status().get("version") or ""),
         "ok": False,
         "passes": 0,
         "erreurs": [],
@@ -223,14 +223,14 @@ def available(modele):
         if engine is None:
             continue
         try:
-            status = engine.statut()
-            if ident == "openai" and not (engine.adresse() if hasattr(engine, "adresse") else ""):
+            status = engine.status()
+            if ident == "openai" and not (engine.address() if hasattr(engine, "address") else ""):
                 # no server set: nothing to compare, nothing to show
                 continue
             if ident in engines.MANAGED_SERVERS and not status.get("installe"):
                 # a server Lutin knows how to install, but which is not installed: nothing to compare either
                 continue
-            models = engine.modeles()
+            models = engine.models()
         except Exception as e:  # noqa: BLE001
             out.append((engine, str(e)[:120], modele))
             continue
@@ -267,7 +267,7 @@ def current_versions():
         engine = engines.ENGINES.get(ident)
         if engine is not None:
             try:
-                versions[ident] = str(engine.statut().get("version") or "")
+                versions[ident] = str(engine.status().get("version") or "")
             except Exception:  # noqa: BLE001
                 versions[ident] = ""
     return versions
@@ -498,7 +498,7 @@ def readable(resultat):
 def _name(ident):
     """The display name of an engine, or its id when it is unknown."""
     engine = engines.ENGINES.get(ident)
-    return engine.nom if engine else ident
+    return engine.name if engine else ident
 
 
 def _from_the_bench(bench):

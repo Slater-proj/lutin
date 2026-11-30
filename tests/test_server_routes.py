@@ -35,12 +35,12 @@ import quiet_node  # noqa: E402
 
 
 class FakeEngine:
-    id, nom = "ollama", "Ollama"
+    id, name = "ollama", "Ollama"
 
-    def modeles(self):
+    def models(self):
         return {"actif": True, "installes": ["m1"]}
 
-    def capacites(self, model):
+    def model_capabilities(self, model):
         return {"outils": True}
 
 

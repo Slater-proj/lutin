@@ -122,23 +122,23 @@ class Routing:
 
     def _is_local_model(self, model):
         try:
-            return model in self.local.modeles().get("installes", [])
+            return model in self.local.models().get("installes", [])
         except Exception:  # noqa: BLE001
             return True
 
-    def capacites(self, modele):
+    def model_capabilities(self, model):
         """Return the capabilities of the model: the local engine's if it has it, else those the remote machine declares.
 
         The remote ones are kept 5 minutes.
         """
-        if self._is_local_model(modele):
-            return self.local.capacites(modele)
-        key = (self.machine["id"], modele)
+        if self._is_local_model(model):
+            return self.local.model_capabilities(model)
+        key = (self.machine["id"], model)
         cached = REMOTE_CAPABILITIES.get(key)
         if cached and time.monotonic() - cached[0] < 300:
             return cached[1]
         try:
-            reply = client._json(self.machine, "/api/noeud/capacites", {"modele": modele}, ouvrir=self.ouvrir)
+            reply = client._json(self.machine, "/api/noeud/capacites", {"modele": model}, ouvrir=self.ouvrir)
             caps = set(reply["capacites"]) if isinstance(reply.get("capacites"), list) else None
         except (urllib.error.URLError, OSError, ValueError, KeyError):
             return None
@@ -199,23 +199,23 @@ class Routing:
             # Silent fallback.
             return None
 
-    def chat(self, corps, delai=60):
+    def chat(self, body, timeout=60):
         """Answer a chat request in one piece: by the node when it is operational, else by the local engine."""
-        reply = self._open_node(dict(corps, stream=False), delai)
+        reply = self._open_node(dict(body, stream=False), timeout)
         if reply is None:
-            return self.local.chat(corps, delai)
+            return self.local.chat(body, timeout)
         try:
             with reply:
                 return json.loads(reply.read(20_000_000).decode("utf-8", "replace") or "{}")
         except (urllib.error.URLError, OSError, ValueError):
-            report_failure(self.machine, corps.get("model", ""))
-            return self.local.chat(corps, delai)
+            report_failure(self.machine, body.get("model", ""))
+            return self.local.chat(body, timeout)
 
-    def chat_flux(self, corps, delai=900):
+    def chat_stream(self, body, timeout=900):
         """Answer a chat request as a stream: from the node when it is operational, else from the local engine."""
-        reply = self._open_node(dict(corps, stream=True), delai)
+        reply = self._open_node(dict(body, stream=True), timeout)
         if reply is None:
-            return self.local.chat_flux(corps, delai)
+            return self.local.chat_stream(body, timeout)
         return NodeStream(reply)
 
 

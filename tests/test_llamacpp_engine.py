@@ -67,7 +67,7 @@ class Base(unittest.TestCase):
         self.addCleanup(self.fin)
 
     def fin(self):
-        self.m.arreter()
+        self.m.stop()
         engines.CONTEXT.update(self.ancien)
 
 
@@ -176,19 +176,19 @@ class Dossier(Base):
 
     def test_folder_equivalent_to_ollamas(self):
         engines.CONTEXT["dossier_ollama"] = lambda: self.tmp / "IA" / "ollama" / "models"
-        self.assertEqual(self.m.dossier_propose(), self.tmp / "IA" / "ollama" / "llama.cpp")
+        self.assertEqual(self.m.proposed_folder(), self.tmp / "IA" / "ollama" / "llama.cpp")
         engines.CONTEXT["dossier_ollama"] = lambda: Path.home() / ".ollama" / "models"
         self.assertIsNone(
-            self.m.dossier_propose(), "Ollama est à son emplacement habituel : rien d'équivalent à proposer"
+            self.m.proposed_folder(), "Ollama est à son emplacement habituel : rien d'équivalent à proposer"
         )
         engines.CONTEXT["dossier_ollama"] = lambda: None
-        self.assertIsNone(self.m.dossier_propose(), "dossier d'Ollama inconnu (Docker, Ollama absent)")
+        self.assertIsNone(self.m.proposed_folder(), "dossier d'Ollama inconnu (Docker, Ollama absent)")
 
     def test_chosen_folder_replaces_lutins_and_can_be_removed(self):
         engines.CONTEXT["dossier_ollama"] = lambda: self.tmp / "IA" / "ollama" / "models"
         engines.ENGINES[self.m.id] = self.m
         self.addCleanup(engines.ENGINES.pop, self.m.id, None)
-        info = self.m.info_dossier()
+        info = self.m.folder_info()
         self.assertEqual(
             (info["actuel"], info["defaut"]),
             (str(self.tmp / "engines" / "llamacpp"), str(self.tmp / "engines" / "llamacpp")),
@@ -197,9 +197,9 @@ class Dossier(Base):
         ml.set_folder(self.m.id, info["propose"])
         self.assertEqual(self.m.dossier(), self.tmp / "IA" / "ollama" / "llama.cpp")
         self.assertEqual(
-            self.m.dossier_modeles(), self.tmp / "IA" / "ollama" / "llama.cpp" / "modeles", "les modèles suivent"
+            self.m.models_folder(), self.tmp / "IA" / "ollama" / "llama.cpp" / "modeles", "les modèles suivent"
         )
-        self.assertTrue(self.m.info_dossier()["personnalise"])
+        self.assertTrue(self.m.folder_info()["personnalise"])
         ml.set_folder(self.m.id, "")
         self.assertEqual(self.m.dossier(), self.tmp / "engines" / "llamacpp", "vide : retour au dossier de Lutin")
 
@@ -212,8 +212,8 @@ class Dossier(Base):
         fichier.write_text("x")
         with self.assertRaises(ml.EngineError):
             ml.set_folder(self.m.id, str(fichier / "sous"))
-        (self.m.dossier_defaut() / "bin").mkdir(parents=True)
-        (self.m.dossier_defaut() / "bin" / ("llama-server.exe" if os.name == "nt" else "llama-server")).write_text("x")
+        (self.m.default_folder() / "bin").mkdir(parents=True)
+        (self.m.default_folder() / "bin" / ("llama-server.exe" if os.name == "nt" else "llama-server")).write_text("x")
         with self.assertRaises(ml.EngineError) as e:
             ml.set_folder(self.m.id, str(self.tmp / "ailleurs"))
         self.assertIn("désinstalle-le d'abord", str(e.exception), "rien n'est déplacé en douce")
@@ -239,13 +239,13 @@ class Reglages(Base):
         v = ml.settings_view("llamacpp")
         self.assertEqual((v["url"], v["cle_definie"]), ("http://h:8080/v1", True))
         self.assertNotIn("secret", str(v))
-        self.assertTrue(self.m.externe())
+        self.assertTrue(self.m.is_external())
         self.assertTrue(
             all(not a["possible"] for a in self.m.actions().values()),
             "avec un serveur externe, rien à installer ni démarrer",
         )
         ml.configure("llamacpp", adresse="")
-        self.assertFalse(self.m.externe())
+        self.assertFalse(self.m.is_external())
 
     def test_under_docker_llamacpp_installs_as_elsewhere(self):
         engines.CONTEXT["en_docker"] = lambda: True
@@ -256,7 +256,7 @@ class Reglages(Base):
         self.assertNotIn("Docker", a["installer"]["raison"])
         engines.CONTEXT["hors_ligne"] = lambda: True
         with self.assertRaises(ml.EngineError):
-            self.m.installer(lambda *x: None)  # offline: no download
+            self.m.install(lambda *x: None)  # offline: no download
 
 
 class Installation(Base):
@@ -273,23 +273,23 @@ class Installation(Base):
             mock.patch.object(ml.common, "_system", lambda: "windows"),
             mock.patch("platform.machine", lambda: "AMD64"),
         ):
-            self.m.installer(
-                lambda t, f, tot: etapes.append(t), http_json=lambda url: RELEASES, telecharger=self.faux_telechargement
+            self.m.install(
+                lambda t, f, tot: etapes.append(t), http_json=lambda url: RELEASES, download=self.faux_telechargement
             )
-        self.assertTrue(self.m.statut()["installe"])
-        self.assertEqual(self.m.statut()["version"], "b200 (cpu)")
+        self.assertTrue(self.m.status()["installe"])
+        self.assertEqual(self.m.status()["version"], "b200 (cpu)")
         self.assertIn("b200", self.m.version())
         self.assertFalse(
             (self.tmp / "engines" / "llamacpp" / "telechargement").exists(), "les archives téléchargées sont nettoyées"
         )
-        model = self.m.dossier_modeles() / "perso.gguf"
+        model = self.m.models_folder() / "perso.gguf"
         model.parent.mkdir(parents=True, exist_ok=True)
         model.write_bytes(b"GGUF")
-        self.m.desinstaller()
-        self.assertIsNone(self.m.serveur_installe())
+        self.m.uninstall()
+        self.assertIsNone(self.m.server_installed())
         self.assertTrue(model.is_file(), "les modèles sont gardés")
         with self.assertRaises(ml.EngineError):
-            self.m.desinstaller()
+            self.m.uninstall()
 
     def test_cuda_libraries_join_program_in_its_subfolder(self):
         """The CUDA archive puts llama-server in a subfolder, the libraries archive puts them at the root: they must end up side by side."""
@@ -317,8 +317,8 @@ class Installation(Base):
             mock.patch.object(ml.common, "_system", lambda: "windows"),
             mock.patch("platform.machine", lambda: "AMD64"),
         ):
-            self.m.installer(lambda *x: None, http_json=lambda url: releases, telecharger=telecharge)
-        exe = self.m.serveur_installe()
+            self.m.install(lambda *x: None, http_json=lambda url: releases, download=telecharge)
+        exe = self.m.server_installed()
         self.assertTrue((exe.parent / "cudart64_12.dll").is_file(), "la bibliothèque CUDA est à côté du programme")
 
     def test_wrong_fingerprint_refused(self):
@@ -331,34 +331,34 @@ class Installation(Base):
     def test_offline_and_silent_github(self):
         engines.CONTEXT["hors_ligne"] = lambda: True
         with self.assertRaises(ml.EngineError):
-            self.m.installer(lambda *x: None)
+            self.m.install(lambda *x: None)
         engines.CONTEXT["hors_ligne"] = lambda: False
 
         def muet(url):
             raise OSError("pas de réseau")
 
         with self.assertRaises(ml.EngineError) as e:
-            self.m.installer(lambda *x: None, http_json=muet)
+            self.m.install(lambda *x: None, http_json=muet)
         self.assertIn("GitHub", str(e.exception))
 
 
 class Modeles(Base):
     def test_list_delete_and_safe_paths(self):
-        d = self.m.dossier_modeles()
+        d = self.m.models_folder()
         d.mkdir(parents=True)
         (d / "a.gguf").write_bytes(b"x" * 10)
         (d / "mmproj-b.gguf").write_bytes(b"x")
-        r = self.m.modeles()
+        r = self.m.models()
         self.assertEqual(
             (r["installes"], r["tailles"]), (["a"], {"a": 10}), "les projecteurs d'images ne sont pas des modèles"
         )
         with self.assertRaises(ml.EngineError):
-            self.m.supprimer_modele("../../etc/passwd")
-        self.m.supprimer_modele("a")
-        self.assertEqual(self.m.modeles()["installes"], [])
+            self.m.delete_model("../../etc/passwd")
+        self.m.delete_model("a")
+        self.assertEqual(self.m.models()["installes"], [])
 
     def test_hugging_face_search_and_files(self):
-        trouves = self.m.chercher_modeles(
+        trouves = self.m.search_models(
             "qwen3",
             http_json=lambda url: [
                 {"id": "unsloth/Qwen3-4B-GGUF", "downloads": 5, "likes": 2},
@@ -367,7 +367,7 @@ class Modeles(Base):
         )
         self.assertEqual([m["id"] for m in trouves], ["unsloth/Qwen3-4B-GGUF"])
         with self.assertRaises(ml.EngineError):
-            self.m.chercher_modeles("   ")
+            self.m.search_models("   ")
         arbre = [
             {"type": "file", "path": "Q4_K_M.gguf", "lfs": {"size": 2_500_000_000}},
             {"type": "file", "path": "Q8_0.gguf", "size": 4_000_000_000},
@@ -378,11 +378,11 @@ class Modeles(Base):
             {"type": "directory", "path": "x"},
         ]
         self.assertEqual(
-            [f["fichier"] for f in self.m.fichiers_du_depot("unsloth/Qwen3-4B-GGUF", http_json=lambda url: arbre)],
+            [f["fichier"] for f in self.m.repo_files("unsloth/Qwen3-4B-GGUF", http_json=lambda url: arbre)],
             ["Q4_K_M.gguf", "Q8_0.gguf"],
         )
         with self.assertRaises(ml.EngineError):
-            self.m.fichiers_du_depot("../x")
+            self.m.repo_files("../x")
 
     def test_model_download(self):
         received = []
@@ -393,13 +393,13 @@ class Modeles(Base):
             Path(destination).write_bytes(b"GGUF")
             return destination
 
-        nom = self.m.telecharger_modele("unsloth/Qwen3-4B-GGUF", "Q4_K_M.gguf", lambda *a: None, telecharger=fake)
+        nom = self.m.download_model("unsloth/Qwen3-4B-GGUF", "Q4_K_M.gguf", lambda *a: None, download=fake)
         self.assertEqual(nom, "Q4_K_M")
         self.assertEqual(received, ["https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/main/Q4_K_M.gguf"])
-        self.assertEqual(self.m.modeles()["installes"], ["Q4_K_M"])
+        self.assertEqual(self.m.models()["installes"], ["Q4_K_M"])
         for repo, fichier in (("../x/y", "a.gguf"), ("a/b", "../a.gguf"), ("a/b", "a.exe")):
             with self.assertRaises(ml.EngineError):
-                self.m.telecharger_modele(repo, fichier, lambda *a: None, telecharger=fake)
+                self.m.download_model(repo, fichier, lambda *a: None, download=fake)
 
 
 class Serveur(Base):
@@ -407,22 +407,22 @@ class Serveur(Base):
         return VRAI_POPEN([sys.executable, FAUX, *commande[1:]], **kw)
 
     def test_server_starts_on_demand_and_restarts_if_model_changes(self):
-        d = self.m.dossier_modeles()
+        d = self.m.models_folder()
         d.mkdir(parents=True)
         (d / "un.gguf").write_bytes(b"GGUF")
         (d / "deux.gguf").write_bytes(b"GGUF")
         ml.configure("llamacpp", port=port_libre(), variante_installee="cpu")
         with (
-            mock.patch.object(self.m, "serveur_pret", lambda: Path("llama-server")),
+            mock.patch.object(self.m, "server_ready", lambda: Path("llama-server")),
             mock.patch.object(ml.subprocess, "Popen", self.lancer_faux),
         ):
-            self.assertIsNone(self.m.en_memoire("un"), "pas encore démarré")
+            self.assertIsNone(self.m.in_memory("un"), "pas encore démarré")
             r = self.m.chat(
                 {"model": "un", "messages": [{"role": "user", "content": "Salut"}], "options": {"num_ctx": 4096}}, 30
             )
             self.assertEqual(r["message"]["content"], "réponse de un (contexte 4096)")
-            self.assertEqual(self.m.en_memoire("un"), {"taille": 0, "vram": 0})
-            self.assertEqual(self.m.statut()["actif"], True)
+            self.assertEqual(self.m.in_memory("un"), {"taille": 0, "vram": 0})
+            self.assertEqual(self.m.status()["actif"], True)
             r = self.m.chat(
                 {"model": "deux", "messages": [{"role": "user", "content": "Salut"}], "options": {"num_ctx": 4096}}, 30
             )
@@ -431,27 +431,27 @@ class Serveur(Base):
                 "réponse de deux (contexte 4096)",
                 "le modèle a changé : le serveur a redémarré",
             )
-            self.assertIsNone(self.m.en_memoire("un"))
-            self.m.arreter()
-            self.assertFalse(self.m.statut()["actif"])
+            self.assertIsNone(self.m.in_memory("un"))
+            self.m.stop()
+            self.assertFalse(self.m.status()["actif"])
             with self.assertRaises(ml.EngineError):
-                self.m.demarrer("absent", 4096, attente=1)
+                self.m.start("absent", 4096, wait=1)
 
     def test_without_program_request_is_clear(self):
-        with mock.patch.object(self.m, "serveur_pret", lambda: None), self.assertRaises(ml.EngineError) as e:
-            self.m.demarrer("x")
+        with mock.patch.object(self.m, "server_ready", lambda: None), self.assertRaises(ml.EngineError) as e:
+            self.m.start("x")
         self.assertIn("Installer", str(e.exception))
 
 
 class Externe(Base):
     def test_external_server_without_address_or_offline(self):
         m = ml.ExternalEngine()
-        self.assertFalse(m.statut()["actif"])
-        self.assertIn("adresse", m.statut()["detail"])
+        self.assertFalse(m.status()["actif"])
+        self.assertIn("adresse", m.status()["detail"])
         ml.configure("openai", adresse="http://192.168.1.50:8000")
-        self.assertEqual(m.adresse(), "http://192.168.1.50:8000/v1")
+        self.assertEqual(m.address(), "http://192.168.1.50:8000/v1")
         engines.CONTEXT["hors_ligne"] = lambda: True
-        self.assertFalse(m.actif(), "hors ligne : un serveur distant n'est pas joint")
+        self.assertFalse(m.is_active(), "hors ligne : un serveur distant n'est pas joint")
         self.assertTrue(all(not a["possible"] for a in m.actions().values()))
 
 

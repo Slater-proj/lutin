@@ -215,7 +215,7 @@ class EgressPoints(Base):
         self.assertEqual(self.contacts, [])
 
     def test_what_stays_local_works(self):
-        self.assertTrue(ollama_client.Ollama(OLLAMA_ADDRESS).actif())
+        self.assertTrue(ollama_client.Ollama(OLLAMA_ADDRESS).is_active())
         self.assertIn("qwen2.5-coder:7b", ollama_client.Ollama(OLLAMA_ADDRESS).installes())
         self.assertEqual(set(self.external()), set())
 

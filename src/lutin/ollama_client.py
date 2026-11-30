@@ -34,17 +34,17 @@ class Ollama:
         self.url = (url or os.environ.get("OLLAMA_URL") or DEFAULT_URL).rstrip("/")
         self.ouvrir = ouvrir
 
-    def _requete(self, chemin, corps=None, delai=5, methode=None):
-        data = None if corps is None else json.dumps(corps).encode("utf-8")
+    def _request(self, chemin, body=None, timeout=5, methode=None):
+        data = None if body is None else json.dumps(body).encode("utf-8")
         request = urllib.request.Request(
             self.url + chemin, data=data, method=methode, headers={"Content-Type": "application/json"}
         )
-        return self.ouvrir(request, timeout=delai)
+        return self.ouvrir(request, timeout=timeout)
 
     def json(self, chemin, corps=None, delai=5, methode=None):
         """Call the API and return the parsed answer. Raises OllamaError, with a clear message, on any failure."""
         try:
-            with self._requete(chemin, corps, delai, methode) as response:
+            with self._request(chemin, corps, delai, methode) as response:
                 return json.loads(response.read().decode("utf-8") or "{}")
         except urllib.error.HTTPError as error:
             # Ollama answered, but with an error: say which instead of pretending that it is off.
@@ -67,7 +67,7 @@ class Ollama:
         except (OSError, ValueError, urllib.error.URLError) as error:
             raise OllamaError(_t("Ollama ne répond pas ({}) : {}").format(self.url, error)) from error
 
-    def actif(self):
+    def is_active(self):
         """Does Ollama answer?"""
         try:
             self.json("/api/version", delai=2)
@@ -87,10 +87,10 @@ class Ollama:
             if model.get("name")
         }
 
-    def capacites(self, modele):
+    def model_capabilities(self, model):
         """List of the announced capabilities ("tools", "vision"...), or None if Ollama does not say (old version)."""
         try:
-            capabilities = self.json("/api/show", {"model": modele}, 8).get("capabilities")
+            capabilities = self.json("/api/show", {"model": model}, 8).get("capabilities")
         except OllamaError:
             return None
         return capabilities if isinstance(capabilities, list) else None
@@ -99,7 +99,7 @@ class Ollama:
         """Download a model (Ollama resumes by itself). progression(text, done, total) is called while downloading."""
         offline.require_online(_t("télécharger un modèle"))
         try:
-            with self._requete("/api/pull", {"model": modele, "stream": True}, delai=3600) as response:
+            with self._request("/api/pull", {"model": modele, "stream": True}, timeout=3600) as response:
                 for raw in response:
                     try:
                         event = json.loads(raw.decode("utf-8"))

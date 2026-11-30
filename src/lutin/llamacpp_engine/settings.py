@@ -28,7 +28,7 @@ def configure_advanced(moteur, donnees):
     config = read_config()
     section_data = config.setdefault(moteur, {})
     if "routeur" in donnees:
-        if donnees["routeur"] and not engine.routeur_possible():
+        if donnees["routeur"] and not engine.router_possible():
             raise EngineError(
                 _t(
                     "Ce llama-server ne sait pas faire le mode routeur : mets-le à jour (Réglages > Moteur > Mettre à jour)."
@@ -63,7 +63,7 @@ def configure_advanced(moteur, donnees):
         else:
             section_data.pop("version_epinglee", None)
     write_config(config)
-    engine.arreter()
+    engine.stop()
     return True
 
 
@@ -90,7 +90,7 @@ def configure_server(moteur, donnees):
         if server != str(section_data.get("serveur") or "") and isinstance(previous, ManagedServerEngine):
             # One OpenAI-compatible server at a time: the one Lutin started is stopped (its memory is returned), never
             # left running unseen.
-            previous.arreter_gere()
+            previous.stop_managed()
         if server:
             section_data["serveur"] = server
         else:
@@ -149,7 +149,7 @@ def set_models_folder(moteur, chemin):
     Models already downloaded are not moved.
     """
     engine = engines.ENGINES.get(moteur)
-    exllamav3_chosen = isinstance(engine, ExternalEngine) and engine.exllamav3_choisi()
+    exllamav3_chosen = isinstance(engine, ExternalEngine) and engine.is_exllamav3_chosen()
     if not isinstance(engine, LlamaCppEngine) and not exllamav3_chosen:
         raise EngineError(_t("Les modèles de ce moteur se règlent dans l'onglet Modèles."))
     value = validate_folder(chemin, False, "ExLlamaV3" if exllamav3_chosen else "llama.cpp")
@@ -157,7 +157,7 @@ def set_models_folder(moteur, chemin):
     section_data = section_to_write(config, moteur)
     if exllamav3_chosen:
         # TabbyAPI reads its models folder at startup: stopped here, it restarts on the new folder at the next "Start".
-        engine.arreter_gere()
+        engine.stop_managed()
     if value:
         section_data["dossier_modeles"] = value
     else:
@@ -171,14 +171,14 @@ def engines_installed_by_lutin():
 
     found = []
     llama = engines.ENGINES.get("llamacpp")
-    if isinstance(llama, LlamaCppEngine) and not llama.config().get("dossier") and llama.serveur_installe() is not None:
+    if isinstance(llama, LlamaCppEngine) and not llama.config().get("dossier") and llama.server_installed() is not None:
         found.append("llama.cpp")
     if engines.CONTEXT["en_docker"]() and docker_engines.ollama_installed_by_lutin():
         found.append("Ollama")
     other = engines.ENGINES.get(engines.OPENAI)
     if isinstance(other, ExternalEngine) and other._colibri() is not None:
         found.append("Colibri")
-    if isinstance(other, ExternalEngine) and other._exl() is not None:
+    if isinstance(other, ExternalEngine) and other._exllamav3() is not None:
         found.append("ExLlamaV3")
     return found
 
@@ -259,9 +259,9 @@ def set_engines_folder(chemin):
 def set_folder(moteur, chemin):
     """Change the installation folder of an engine managed by Lutin (see `validate_folder`)."""
     engine = engines.ENGINES.get(moteur)
-    if not hasattr(engine, "info_dossier") or not engine.info_dossier().get("modifiable"):
+    if not hasattr(engine, "folder_info") or not engine.folder_info().get("modifiable"):
         raise EngineError(_t("Ce moteur n'a pas de dossier d'installation."))
-    value = validate_folder(chemin, engine.serveur_installe() is not None, engine.nom)
+    value = validate_folder(chemin, engine.server_installed() is not None, engine.name)
     config = read_config()
     section_data = config.setdefault(moteur, {})
     if value:
@@ -286,7 +286,7 @@ def apply_settings(mo, donnees):
     advanced = configure_advanced(
         mo.id, {k: donnees[k] for k in ("routeur", "modeles_max", "n_cpu_moe", "version_epinglee") if k in donnees}
     )
-    if not mo.adresse_modifiable:
+    if not mo.editable_address:
         # A managed server: its port, Colibri's model.
         if advanced or server_set or "dossier" in donnees or "dossier_modeles" in donnees:
             return
@@ -317,34 +317,34 @@ def settings_view(moteur):
     if isinstance(mo, LlamaCppEngine):
         view["avance"] = {
             "routeur": bool(section_data.get("routeur")),
-            "routeur_possible": mo.routeur_possible(),
+            "routeur_possible": mo.router_possible(),
             "modeles_max": int(section_data.get("modeles_max") or DEFAULT_MAX_MODELS),
             "n_cpu_moe": int(section_data.get("n_cpu_moe") or 0),
-            "n_cpu_moe_possible": mo.option_possible("--n-cpu-moe"),
+            "n_cpu_moe_possible": mo.option_available("--n-cpu-moe"),
             "version_epinglee": section_data.get("version_epinglee", ""),
         }
-    if hasattr(mo, "info_dossier"):
-        folder_info = mo.info_dossier()
+    if hasattr(mo, "folder_info"):
+        folder_info = mo.folder_info()
         if folder_info:
             view["dossier"] = folder_info
     if isinstance(mo, ExternalEngine):
         view["serveur"] = mo.serveur or str(section_data.get("serveur") or "")
-        if mo.colibri_choisi():
-            model = mo.modele_colibri()
+        if mo.is_colibri_chosen():
+            model = mo.colibri_model()
             view["colibri"] = {
                 "modele": model,
                 "modele_ok": bool(model) and Path(model).is_dir(),
-                "port": mo.port_colibri(),
+                "port": mo.colibri_port(),
                 "installe": mo._colibri() is not None,
             }
-        if mo.lmstudio_choisi():
-            view["lmstudio"] = {"port": mo.port_lmstudio(), "installe": mo._lms() is not None}
-        if mo.exllamav3_choisi():
-            view["exllamav3"] = {"port": mo.port_exllamav3(), "installe": mo._exl() is not None}
+        if mo.is_lmstudio_chosen():
+            view["lmstudio"] = {"port": mo.lmstudio_port(), "installe": mo._lmstudio() is not None}
+        if mo.is_exllamav3_chosen():
+            view["exllamav3"] = {"port": mo.exllamav3_port(), "installe": mo._exllamav3() is not None}
         # The list of servers says which ones are installed.
         view["serveurs_geres"] = {
-            "exllamav3": mo._exl() is not None,
+            "exllamav3": mo._exllamav3() is not None,
             "colibri": mo._colibri() is not None,
-            "lmstudio": mo._lms() is not None,
+            "lmstudio": mo._lmstudio() is not None,
         }
     return view

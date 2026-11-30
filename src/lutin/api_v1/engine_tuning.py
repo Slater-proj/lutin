@@ -69,7 +69,7 @@ def _engine_settings_view(engine):
     advanced = seen.get("avance")
     out = {
         "engine": engine.id,
-        "address_changeable": bool(engine.adresse_modifiable),
+        "address_changeable": bool(engine.editable_address),
         "url": seen.get("url", ""),
         "key_set": bool(seen.get("cle_definie")),
         "variant": seen.get("variante", "auto"),

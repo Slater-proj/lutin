@@ -208,7 +208,7 @@ def install_ollama_if_needed(es, profil, cfg, options, cache):
         return True
     client = ollama_client.Ollama()
     system = profil.systeme
-    if client.actif() or ollama_client.find_executable(system):
+    if client.is_active() or ollama_client.find_executable(system):
         return True
     es.dire(_t("\nOllama (le moteur qui fait tourner les modèles) n'est pas installé."))
     if not es.confirmer("L'installer maintenant ?", True):
@@ -378,15 +378,15 @@ def run(cfg, dossiers, es, options=None, profil=None, ollama=None):
         variables = ollama_client.variables_server(profil, cfg["emplacements"]["modeles"])
         if cfg["emplacements"]["modeles"]:
             set_variables_user({"OLLAMA_MODELS": cfg["emplacements"]["modeles"]}, profil.systeme)
-        if not client.actif():
+        if not client.is_active():
             exe = ollama_client.find_executable(profil.systeme)
             if exe:
                 ollama_client.start_server(exe, variables, profil.systeme)
                 for _ in range(40):
-                    if client.actif():
+                    if client.is_active():
                         break
                     time.sleep(0.5)
-        if not client.actif():
+        if not client.is_active():
             es.dire(_t("✘ Ollama ne répond pas : relance « lutin setup » dans une nouvelle fenêtre."))
         else:
             for c in to_fetch:

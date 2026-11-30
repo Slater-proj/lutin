@@ -41,7 +41,7 @@ def prepare_environment(cfg, dossiers):
 def ensure_ollama_runs(cfg, profil, ecrire=print):
     """Start Ollama if it is installed but stopped. Returns True when it answers."""
     ollama = ollama_client.Ollama()
-    if ollama.actif():
+    if ollama.is_active():
         return True
     exe = ollama_client.find_executable(config.system_info())
     if not exe:
@@ -60,7 +60,7 @@ def ensure_ollama_runs(cfg, profil, ecrire=print):
         config.system_info(),
     )
     for _ in range(30):
-        if ollama.actif():
+        if ollama.is_active():
             return True
         time.sleep(0.5)
     ecrire(t("Ollama ne répond pas après son démarrage."))

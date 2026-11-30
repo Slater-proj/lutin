@@ -58,7 +58,7 @@ def _estimate_before_load(r, emit):
 
         m = next((x for x in _m._CATALOGUE["modeles"] if x["id"] == r["modele"]), None)
         profile = model_fit.ready_profile()
-        if m is None or profile is None or agent.current_engine(r).en_memoire(r["modele"]):
+        if m is None or profile is None or agent.current_engine(r).in_memory(r["modele"]):
             return
         verdict = memory_estimate.estimate(m, int(r["num_ctx"]), profile)
         if verdict["niveau"] in ("trop_gros", "sature") and _warn_once("estimation:" + r["modele"]):
@@ -137,17 +137,17 @@ engines.save(llamacpp_engine.ExternalEngine())
 
 def capabilities(model):
     """What the model can do, according to the chosen engine."""
-    return agent.current_engine().capacites(model)
+    return agent.current_engine().model_capabilities(model)
 
 
 def model_ps(name):
     """Is the model loaded (and its size), according to the chosen engine?"""
-    return agent.current_engine().en_memoire(name)
+    return agent.current_engine().in_memory(name)
 
 
 def engine_state():
     """{actif, installes, tailles} of the chosen engine: its models, and whether it is ready."""
-    return agent.current_engine().modeles()
+    return agent.current_engine().models()
 
 
 def local_engine(r=None):

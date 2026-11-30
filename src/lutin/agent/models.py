@@ -143,7 +143,7 @@ def restore_models():
 def install_model(model):
     """Start downloading a model in the background and return its progress entry (PULLS[model])."""
     offline.require_online("télécharger un modèle")
-    if agent.current_engine().id != engines.OLLAMA and not hasattr(agent.current_engine(), "telecharger_ollama"):
+    if agent.current_engine().id != engines.OLLAMA and not hasattr(agent.current_engine(), "download_from_ollama"):
         raise ValueError(_t("Ce moteur gère ses modèles lui-même : installe-les depuis le moteur."))
     if model not in [m["id"] for m in _m.MODELS] and not RE_MODEL_NAME.match(model):
         raise ValueError("Nom de modèle invalide.")
@@ -177,7 +177,7 @@ def install_model(model):
                 def progress(text="", done=0, total=0):
                     PULLS[model].update({"texte": _t("téléchargement"), "fait": done, "total": total})
 
-                agent.current_engine().telecharger_ollama(model, progress)
+                agent.current_engine().download_from_ollama(model, progress)
                 PULLS[model]["statut"] = "termine"
                 return
             req = urllib.request.Request(
@@ -253,12 +253,12 @@ def delete_model(model):
         engine = agent.current_engine()
         was_active = _m.settings()["modele"] == model
         try:
-            engine.supprimer_modele(model)
+            engine.delete_model(model)
         except Exception as error:  # noqa: BLE001  (the engine's message is shown as is)
             raise ValueError(str(error)) from error
         new_active = ""
         if was_active:
-            remaining = [n for n in engine.modeles().get("installes", []) if n != model]
+            remaining = [n for n in engine.models().get("installes", []) if n != model]
             if remaining:
                 new_active = remaining[0]
                 _m.save_settings({"modele": new_active})

@@ -74,10 +74,10 @@ def models_loaded(request):
         "size_bytes": 0,
         "vram_bytes": 0,
     }
-    if not model or settings.get("machine") or not engine.charge_connue():
+    if not model or settings.get("machine") or not engine.load_is_known():
         return answer
     key = (engine.id, model)
-    held = engine.en_memoire(model)
+    held = engine.in_memory(model)
     answer.update(known=True, state="not_loaded")
     if held:
         _SEEN_LOADED.add(key)
@@ -514,6 +514,6 @@ def models_recommendation(request):
             "free_gb": free_gb,
             "fits_on_disk": None if free_gb is None else size_gb <= free_gb,
         },
-        "engine": {"id": engine.id, "name": engine.nom, "running": bool(state["actif"])},
+        "engine": {"id": engine.id, "name": engine.name, "running": bool(state["actif"])},
         "offline": bool(_offline.is_active()),
     }

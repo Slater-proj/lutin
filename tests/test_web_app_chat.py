@@ -1776,7 +1776,7 @@ class Chat(unittest.TestCase):
         real = T.A.current_engine
 
         class Shown:
-            id, nom = "lmstudio", "LM Studio"
+            id, name = "lmstudio", "LM Studio"
 
             def __getattr__(self, name):
                 return getattr(real(), name)
@@ -1893,7 +1893,7 @@ class Chat(unittest.TestCase):
         real = T.A.current_engine
 
         class Shown:
-            id, nom = "exllamav3", "ExLlamaV3"
+            id, name = "exllamav3", "ExLlamaV3"
 
             def __getattr__(self, name):
                 return getattr(real(), name)
@@ -1997,8 +1997,8 @@ class Chat(unittest.TestCase):
                 return current["id"]
 
             @property
-            def nom(self):
-                return engines.ENGINES[current["id"]].nom
+            def name(self):
+                return engines.ENGINES[current["id"]].name
 
             def __getattr__(self, name):
                 return getattr(real(), name)
@@ -2034,9 +2034,9 @@ class Chat(unittest.TestCase):
             mock.patch.object(managed_models, "models", lambda kind, shown: seen),
             mock.patch.object(managed_models, "recommended", lambda kind: []),
             mock.patch.object(managed_models, "catalog", lambda *args: {"suite": False, "modeles": []}),
-            mock.patch.object(llamacpp_engine.OpenAIEngine, "actif", lambda self: False),
+            mock.patch.object(llamacpp_engine.OpenAIEngine, "is_active", lambda self: False),
             mock.patch.object(
-                engines.ENGINES["openai"], "modeles", lambda: {"actif": False, "installes": [], "tailles": {}}
+                engines.ENGINES["openai"], "models", lambda: {"actif": False, "installes": [], "tailles": {}}
             ),
             mock.patch.dict(engines.CONTEXT, profil=lambda: Profile(cards["maker"])),
             mock.patch.dict(os.environ, {"LUTIN_HORS_LIGNE": ""}),
@@ -4727,14 +4727,14 @@ class Chat(unittest.TestCase):
             mock.patch.object(agent, "local_engine", lambda r=None: llama),
             mock.patch.object(
                 llama,
-                "chercher_modeles",
+                "search_models",
                 return_value=[{"id": "author/Qwen-GGUF", "telechargements": 1200, "likes": 3}],
             ),
-            mock.patch.object(llama, "fichiers_du_depot", return_value=files),
-            mock.patch.object(llama, "telechargeable", return_value={"possible": True, "raison": ""}),
+            mock.patch.object(llama, "repo_files", return_value=files),
+            mock.patch.object(llama, "downloadable", return_value={"possible": True, "raison": ""}),
             mock.patch.object(
                 llama,
-                "telecharger_modele",
+                "download_model",
                 side_effect=lambda repo, fichier, progression: taken.append((repo, fichier)) or "m-q2",
             ),
             mock.patch.dict(os.environ, {"LUTIN_HORS_LIGNE": ""}),

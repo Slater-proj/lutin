@@ -216,9 +216,9 @@ class Carte(unittest.TestCase):
         engines.CONTEXT.update(self.ancien)
 
     def test_address_forced_local_and_port_set(self):
-        self.assertEqual(self.mo.adresse(), "http://127.0.0.1:1234/v1")
+        self.assertEqual(self.mo.address(), "http://127.0.0.1:1234/v1")
         ml.configure_server("lmstudio", {"port_lmstudio": 4321})
-        self.assertEqual(self.mo.adresse(), "http://127.0.0.1:4321/v1")
+        self.assertEqual(self.mo.address(), "http://127.0.0.1:4321/v1")
         for bad in (80, "abc", 70000):
             with self.assertRaises(ml.EngineError):
                 ml.configure_server("lmstudio", {"port_lmstudio": bad})
@@ -228,10 +228,10 @@ class Carte(unittest.TestCase):
             a = self.mo.actions()
             self.assertTrue(a["installer"]["possible"])
             self.assertFalse(a["demarrer"]["possible"] or a["arreter"]["possible"])
-            self.assertEqual(self.mo.statut()["detail"], "LM Studio n'est pas installé.")
+            self.assertEqual(self.mo.status()["detail"], "LM Studio n'est pas installé.")
         with (
             mock.patch.object(L, "lms_path", lambda: "/x/lms"),
-            mock.patch.object(ml.OpenAIEngine, "actif", lambda self_: False),
+            mock.patch.object(ml.OpenAIEngine, "is_active", lambda self_: False),
         ):
             a = self.mo.actions()
             self.assertFalse(a["installer"]["possible"])
@@ -249,10 +249,10 @@ class Carte(unittest.TestCase):
             mock.patch.object(L, "download", lambda nom, dire, annule=None, **kw: suivi.append(("telecharger", nom))),
             mock.patch.object(L, "stop", lambda **kw: True),
         ):
-            self.mo.faire("installer", lambda *a: None)
-            self.mo.faire("demarrer", lambda *a: None)
-            self.mo.faire("telecharger:openai/gpt-oss-20b", lambda *a: None)
-            self.mo.faire("arreter", lambda *a: None)
+            self.mo.perform("installer", lambda *a: None)
+            self.mo.perform("demarrer", lambda *a: None)
+            self.mo.perform("telecharger:openai/gpt-oss-20b", lambda *a: None)
+            self.mo.perform("arreter", lambda *a: None)
         self.assertEqual(
             suivi,
             ["installer", ("demarrer", 1234), ("demarrer", 1234), ("telecharger", "openai/gpt-oss-20b")],
@@ -260,7 +260,7 @@ class Carte(unittest.TestCase):
         )
         engines.CONTEXT["hors_ligne"] = lambda: True
         with self.assertRaises(ml.EngineError):
-            self.mo.faire("installer", lambda *a: None)
+            self.mo.perform("installer", lambda *a: None)
 
 
 class Catalogue(unittest.TestCase):

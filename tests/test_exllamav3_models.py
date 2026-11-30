@@ -526,7 +526,7 @@ class Carte(unittest.TestCase):
         ]  # an engine of its own since ADR 0020 (before: the « openai » engine with « serveur » set to it)
         # Switching server stops the running one, and "running" is read on a fixed port of the machine (1234 for LM Studio): if something answers there,
         # the test would run the real "lms server stop". Here nothing runs: a test probes and stops nothing on the machine that runs it.
-        eteint = mock.patch.object(ml.OpenAIEngine, "actif", return_value=False)
+        eteint = mock.patch.object(ml.OpenAIEngine, "is_active", return_value=False)
         eteint.start()
         self.addCleanup(eteint.stop)
         self.addCleanup(self.remettre)
@@ -540,7 +540,7 @@ class Carte(unittest.TestCase):
         engines.CONTEXT.update(self.ancien)
 
     def faux_modeles(self):
-        racine = X.folder_models(self.mo._dossiers())
+        racine = X.folder_models(self.mo._folders())
         (racine / "A-exl3").mkdir(parents=True)
         (racine / "A-exl3" / "config.json").write_text("{}", encoding="utf-8")
 
@@ -558,7 +558,7 @@ class Carte(unittest.TestCase):
             ),
             mock.patch.object(X, "start", lambda port, dossiers=None, **k: suivi.append(("demarrer", port))),
         ):
-            self.mo.faire("installer", lambda t, f, total: progression.append((t, f, total)))
+            self.mo.perform("installer", lambda t, f, total: progression.append((t, f, total)))
         self.assertEqual(suivi, [("demarrer", 5000)])
         self.assertEqual(progression[-1][1:], (6, 6))
         self.assertIn("Installé et démarré", progression[-1][0])
@@ -577,7 +577,7 @@ class Carte(unittest.TestCase):
             ),
             mock.patch.object(X, "start", mock.Mock(side_effect=ValueError("CUDA introuvable\nsuite du journal"))),
         ):
-            self.mo.faire(
+            self.mo.perform(
                 "installer", lambda t, f, total: progression.append((t, f, total))
             )  # no exception: the install succeeded
         self.assertTrue(progression[-1][0].startswith("⚠"), progression[-1])
@@ -585,18 +585,18 @@ class Carte(unittest.TestCase):
         self.assertNotIn("suite du journal", progression[-1][0], "une seule ligne dans la barre")
 
     def test_folders_have_same_lines_for_each_managed_server(self):
-        info = self.mo.info_dossier()
+        info = self.mo.folder_info()
         self.assertEqual(
             {"actuel", "installe", "modifiable", "modeles", "libre_go", "par", "personnalise"} - set(info), set()
         )
         self.assertFalse(info["modifiable"], "l'installation se choisit pour tous les moteurs (Dossier des moteurs)")
         self.assertTrue(info["modeles"]["modifiable"] and info["actuel"].endswith("exllamav3"))
-        info = engines.ENGINES["colibri"].info_dossier()
+        info = engines.ENGINES["colibri"].folder_info()
         self.assertEqual((info["modifiable"], info["modeles"]["modifiable"], info["par"]), (False, False, "moteurs"))
-        info = engines.ENGINES["lmstudio"].info_dossier()
+        info = engines.ENGINES["lmstudio"].folder_info()
         self.assertEqual((info["par"], info["modeles"]["modifiable"]), ("programme", False))
         self.assertEqual(
-            engines.ENGINES["openai"].info_dossier(), {}, "un serveur que Lutin ne gère pas n'a pas de dossier"
+            engines.ENGINES["openai"].folder_info(), {}, "un serveur que Lutin ne gère pas n'a pas de dossier"
         )
         self.assertNotIn("dossier", ml.settings_view("openai"))
 
@@ -604,16 +604,16 @@ class Carte(unittest.TestCase):
         ailleurs = self.tmp / "autre-disque"
         arrets = []
         with (
-            mock.patch.object(ml.OpenAIEngine, "actif", lambda self: True),
+            mock.patch.object(ml.OpenAIEngine, "is_active", lambda self: True),
             mock.patch.object(X, "stop", lambda dossiers=None, **k: arrets.append(1)),
         ):
             ml.set_models_folder("exllamav3", str(ailleurs))
         self.assertEqual(arrets, [1])
-        self.assertEqual(self.mo._dossiers()["modeles"], str(ailleurs))
-        self.assertEqual(self.mo.info_dossier()["modeles"]["actuel"], str(ailleurs))
-        self.assertTrue(self.mo.info_dossier()["modeles"]["personnalise"])
+        self.assertEqual(self.mo._folders()["modeles"], str(ailleurs))
+        self.assertEqual(self.mo.folder_info()["modeles"]["actuel"], str(ailleurs))
+        self.assertTrue(self.mo.folder_info()["modeles"]["personnalise"])
         ml.set_models_folder("exllamav3", "")
-        self.assertNotIn("modeles", self.mo._dossiers())
+        self.assertNotIn("modeles", self.mo._folders())
         with self.assertRaises(ml.EngineError):
             ml.set_models_folder("exllamav3", "pas/absolu")
 
@@ -622,7 +622,7 @@ class Carte(unittest.TestCase):
         ml.configure_server("openai", {"serveur": "exllamav3"})
         arrets = []
         with (
-            mock.patch.object(ml.OpenAIEngine, "actif", lambda self: True),
+            mock.patch.object(ml.OpenAIEngine, "is_active", lambda self: True),
             mock.patch.object(X, "stop", lambda dossiers=None, **k: arrets.append("exllamav3")),
         ):
             self.assertTrue(ml.configure_server("openai", {"serveur": "colibri"}))
@@ -630,7 +630,7 @@ class Carte(unittest.TestCase):
         self.assertEqual(ml.old_server(), "colibri")
         arrets.clear()
         with (
-            mock.patch.object(ml.OpenAIEngine, "actif", lambda self: True),
+            mock.patch.object(ml.OpenAIEngine, "is_active", lambda self: True),
             mock.patch.object(X, "stop", lambda dossiers=None, **k: arrets.append("x")),
         ):
             ml.configure_server("openai", {"serveur": "colibri"})  # the same server: nothing is stopped
@@ -638,7 +638,7 @@ class Carte(unittest.TestCase):
 
     def test_changing_server_switches_off_without_asking(self):
         with (
-            mock.patch.object(ml.OpenAIEngine, "actif", lambda self: False),
+            mock.patch.object(ml.OpenAIEngine, "is_active", lambda self: False),
             mock.patch.object(X, "stop", lambda dossiers=None, **k: self.fail("rien ne tourne")),
         ):
             ml.configure_server("openai", {"serveur": "lmstudio"})
@@ -647,20 +647,20 @@ class Carte(unittest.TestCase):
     def test_deleting_a_model_goes_through_engine_and_says_why_it_refuses(self):
         self.faux_modeles()
         with self.assertRaises(ml.EngineError):
-            self.mo.supprimer_modele("../x")
-        self.mo.supprimer_modele("A-exl3")
-        self.assertEqual(X.list_models(self.mo._dossiers()), [])
+            self.mo.delete_model("../x")
+        self.mo.delete_model("A-exl3")
+        self.assertEqual(X.list_models(self.mo._folders()), [])
         with (
             mock.patch.object(X, "remove_model", mock.Mock(side_effect=PermissionError())),
             self.assertRaises(ml.EngineError) as e,
         ):
-            self.mo.supprimer_modele("A-exl3")
+            self.mo.delete_model("A-exl3")
         self.assertIn("arrête ExLlamaV3", str(e.exception))
         with self.assertRaises(ml.EngineError):
-            engines.ENGINES["colibri"].supprimer_modele("A-exl3")
+            engines.ENGINES["colibri"].delete_model("A-exl3")
 
     def test_engines_folder_counts_exllamav3_among_installed(self):
-        with mock.patch.object(ml.ExternalEngine, "_exl", lambda self: {"tabby": SHA, "lib": "1"}):
+        with mock.patch.object(ml.ExternalEngine, "_exllamav3", lambda self: {"tabby": SHA, "lib": "1"}):
             self.assertIn("ExLlamaV3", ml.engines_installed_by_lutin())
         self.assertNotIn("ExLlamaV3", ml.engines_installed_by_lutin())
 
@@ -675,22 +675,22 @@ class Carte(unittest.TestCase):
             suivi.append(("supprime", nom))
 
         with (
-            mock.patch.object(ml.OpenAIEngine, "actif", lambda self: True),
+            mock.patch.object(ml.OpenAIEngine, "is_active", lambda self: True),
             mock.patch.object(X, "stop", lambda dossiers=None, **k: suivi.append("arret")),
             mock.patch.object(X, "remove_model", supprimer),
             mock.patch.object(ml.time, "sleep", lambda s: None),
         ):
-            self.mo.supprimer_modele("A-exl3")
+            self.mo.delete_model("A-exl3")
         self.assertEqual(suivi, ["arret", ("supprime", "A-exl3")], "arrêté une fois, puis supprimé")
 
     def test_if_file_stays_in_use_model_stays_whole_and_error_is_said(self):
         with (
-            mock.patch.object(ml.OpenAIEngine, "actif", lambda self: False),
+            mock.patch.object(ml.OpenAIEngine, "is_active", lambda self: False),
             mock.patch.object(X, "remove_model", mock.Mock(side_effect=PermissionError())),
             mock.patch.object(ml.time, "sleep", lambda s: None),
             self.assertRaises(ml.EngineError) as e,
         ):
-            self.mo.supprimer_modele("A-exl3")
+            self.mo.delete_model("A-exl3")
         self.assertIn("arrête ExLlamaV3", str(e.exception))
 
     def test_start_gives_server_the_settings_context(self):
@@ -699,21 +699,21 @@ class Carte(unittest.TestCase):
             mock.patch.object(X, "start", lambda port, dossiers=None, **k: seen.append(k.get("contexte"))),
             mock.patch.object(ml.ExternalEngine, "_context_length", lambda self: 20480),
         ):
-            self.mo.faire("demarrer", lambda *a: None)
+            self.mo.perform("demarrer", lambda *a: None)
         self.assertEqual(seen, [20480])
 
     def test_installed_servers_are_said_for_the_dropdown(self):
         with (
-            mock.patch.object(ml.ExternalEngine, "_exl", lambda self: {"tabby": SHA, "lib": "1"}),
+            mock.patch.object(ml.ExternalEngine, "_exllamav3", lambda self: {"tabby": SHA, "lib": "1"}),
             mock.patch.object(ml.ExternalEngine, "_colibri", lambda self: None),
-            mock.patch.object(ml.ExternalEngine, "_lms", lambda self: None),
+            mock.patch.object(ml.ExternalEngine, "_lmstudio", lambda self: None),
         ):
             self.assertEqual(
                 ml.settings_view("openai")["serveurs_geres"], {"exllamav3": True, "colibri": False, "lmstudio": False}
             )
 
     def test_grid_says_lutin_downloads_and_installs_exllamav3(self):
-        g = self.mo.grille()
+        g = self.mo.grid()
         self.assertEqual(g["telechargement"][0], "adapte")
         self.assertEqual(g["installation"][0], "non_teste")
 

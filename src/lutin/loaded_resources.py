@@ -528,7 +528,7 @@ def loaded_ollama():
 def loaded_llamacpp():
     """The llama.cpp server run by Lutin, if it is running (one card for the router and its models)."""
     engine = engines.ENGINES.get("llamacpp")
-    if engine is None or not hasattr(engine, "routeur_actif") or engine.externe():
+    if engine is None or not hasattr(engine, "router_active") or engine.is_external():
         return []
     from . import llamacpp_engine as ml
 
@@ -799,9 +799,9 @@ def unload(ident):
         return {"ok": True, "message": _t("Le programme (pid {}) est arrêté : sa mémoire est libre.").format(pid)}
     if ident == "llamacpp":
         engine = engines.ENGINES.get("llamacpp")
-        if engine is None or not hasattr(engine, "arreter"):
+        if engine is None or not hasattr(engine, "stop"):
             raise ValueError(_t("llama.cpp n'est pas disponible."))
-        engine.arreter()
+        engine.stop()
         return {
             "ok": True,
             "message": _t(

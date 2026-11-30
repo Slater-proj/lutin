@@ -52,14 +52,14 @@ class Base(unittest.TestCase):
         self.args = self.tmp / "args.jsonl"
         os.environ["LUTIN_FAUX_ARGS"] = str(self.args)
         self.addCleanup(self.fin)
-        d = self.m.dossier_modeles()
+        d = self.m.models_folder()
         d.mkdir(parents=True)
         for nom in ("un", "deux", "nomic-embed-text"):
             (d / (nom + ".gguf")).write_bytes(b"GGUF")
         ml.configure("llamacpp", port=port_libre(), variante_installee="cpu")
         self.aide = AIDE_COMPLETE
         patchs = [
-            mock.patch.object(self.m, "serveur_pret", lambda: Path("llama-server")),
+            mock.patch.object(self.m, "server_ready", lambda: Path("llama-server")),
             mock.patch.object(ml.command_line, "server_help", lambda exe: self.aide),
             mock.patch.object(ml.subprocess, "Popen", self.lancer_faux),
         ]
@@ -79,7 +79,7 @@ class Base(unittest.TestCase):
         )
 
     def fin(self):
-        self.m.arreter()
+        self.m.stop()
         os.environ.pop("LUTIN_FAUX_ARGS", None)
         engines.CONTEXT.update(self.ancien)
 
@@ -119,7 +119,7 @@ class Routeur(Base):
     def test_two_models_follow_each_other_without_restarting_server(self):
         """Criterion: two models (two roles) served one after the other by the same server."""
         ml.configure_advanced("llamacpp", {"routeur": True})
-        self.assertTrue(self.m.routeur_actif())
+        self.assertTrue(self.m.router_active())
         r1 = self.m.chat({"model": "un", "messages": MESSAGE, "options": {"num_ctx": 4096}}, 30)
         self.assertEqual(r1["message"]["content"].split(" (")[0], "réponse de un")
         proc = ml.SERVER["proc"]
@@ -133,19 +133,19 @@ class Routeur(Base):
         self.assertIn("--models-preset", commande)
         self.assertNotIn("-m", commande)
         self.assertEqual(commande[commande.index("--models-max") + 1], "2")
-        self.assertEqual(self.m.en_memoire("un"), {"taille": 0, "vram": 0})
-        self.assertEqual(self.m.en_memoire("deux"), {"taille": 0, "vram": 0})
-        self.assertIsNone(self.m.en_memoire("absent"))
+        self.assertEqual(self.m.in_memory("un"), {"taille": 0, "vram": 0})
+        self.assertEqual(self.m.in_memory("deux"), {"taille": 0, "vram": 0})
+        self.assertIsNone(self.m.in_memory("absent"))
         self.assertIs(ml.SERVER["pret"], True, "the server answered: its model is in memory")
         ml.SERVER["pret"] = False  # as between the launch and its first answer
         try:
             self.assertIsNone(
-                self.m.en_memoire("un"),
+                self.m.in_memory("un"),
                 "a server still reading its model is not « in memory » (the pill says « loading »)",
             )
         finally:
             ml.SERVER["pret"] = True
-        self.assertIn("Routeur démarré", self.m.statut()["detail"])
+        self.assertIn("Routeur démarré", self.m.status()["detail"])
         preset = (self.m.dossier() / "modeles.ini").read_text(encoding="utf-8")
         for nom in ("un", "deux", "nomic-embed-text"):
             self.assertIn(f"[{nom}]", preset)
@@ -153,7 +153,7 @@ class Routeur(Base):
     def test_model_downloaded_later_restarts_router_once(self):
         ml.configure_advanced("llamacpp", {"routeur": True})
         self.m.chat({"model": "un", "messages": MESSAGE}, 30)
-        (self.m.dossier_modeles() / "trois.gguf").write_bytes(b"GGUF")
+        (self.m.models_folder() / "trois.gguf").write_bytes(b"GGUF")
         self.m.chat({"model": "trois", "messages": MESSAGE}, 30)
         self.m.chat({"model": "un", "messages": MESSAGE}, 30)
         self.assertEqual(len(self.lancements()), 2)
@@ -168,14 +168,14 @@ class Routeur(Base):
         self.aide = "--api-key --threads"
         with self.assertRaises(ml.EngineError):
             ml.configure_advanced("llamacpp", {"routeur": True})
-        self.assertFalse(self.m.routeur_actif())
+        self.assertFalse(self.m.router_active())
 
     def test_embeddings_through_router_and_refusal_without_router(self):
         with self.assertRaises(ml.EngineError) as e:
-            self.m.vecteurs("nomic-embed-text", ["a"])
+            self.m.embeddings("nomic-embed-text", ["a"])
         self.assertIn("routeur", str(e.exception))
         ml.configure_advanced("llamacpp", {"routeur": True})
-        v = self.m.vecteurs("nomic-embed-text", ["a", "bbb"])
+        v = self.m.embeddings("nomic-embed-text", ["a", "bbb"])
         self.assertEqual([x[0] for x in v], [1.0, 3.0])
         proc = ml.SERVER["proc"]
         self.m.chat({"model": "un", "messages": MESSAGE}, 30)
@@ -224,9 +224,9 @@ class ClesEtReglages(Base):
         )
 
     def test_managed_server_has_generated_stable_key(self):
-        k = self.m.cle()
+        k = self.m.api_key()
         self.assertGreaterEqual(len(k), 24)
-        self.assertEqual(self.m.cle(), k)
+        self.assertEqual(self.m.api_key(), k)
         self.m.chat({"model": "un", "messages": MESSAGE}, 30)
         commande = self.lancements()[0]
         self.assertEqual(commande[commande.index("--api-key") + 1], k)
@@ -235,7 +235,7 @@ class ClesEtReglages(Base):
     def test_key_no_longer_on_command_line_when_server_reads_variable(self):
         """On the command line, the key could be read in the machine's process list."""
         self.aide = AIDE_COMPLETE + " (env: llama_api_key)"
-        k = self.m.cle()
+        k = self.m.api_key()
         self.m.chat({"model": "un", "messages": MESSAGE}, 30)
         self.assertNotIn("--api-key", self.lancements()[0])
         self.assertNotIn(k, self.lancements()[0])
@@ -243,14 +243,14 @@ class ClesEtReglages(Base):
 
     def test_external_server_keeps_its_own_key(self):
         ml.configure("llamacpp", adresse="http://192.168.1.50:8080", cle="secret")
-        self.assertEqual(self.m.cle(), "secret")
+        self.assertEqual(self.m.api_key(), "secret")
 
     def test_expert_layers_passed_only_if_program_knows_them(self):
         ml.configure_advanced("llamacpp", {"n_cpu_moe": 12})
         self.m.chat({"model": "un", "messages": MESSAGE}, 30)
         c = self.lancements()[0]
         self.assertEqual(c[c.index("--n-cpu-moe") + 1], "12")
-        self.m.arreter()
+        self.m.stop()
         self.aide = "--api-key"
         self.m.chat({"model": "un", "messages": MESSAGE}, 30)
         self.assertNotIn("--n-cpu-moe", self.lancements()[1])
@@ -263,7 +263,7 @@ class ClesEtReglages(Base):
         c = self.lancements()[0]
         self.assertEqual(c[c.index("--load-mode") + 1], "none")
         self.assertNotIn("--no-mmap", c)
-        self.m.arreter()
+        self.m.stop()
         self.aide = AIDE_COMPLETE + " --no-mmap --load-mode"
         self.m.chat({"model": "un", "messages": MESSAGE}, 30)
         self.assertIn("--no-mmap", self.lancements()[1], "un serveur qui connaît encore --no-mmap le garde")
@@ -287,13 +287,13 @@ class ClesEtReglages(Base):
             ("on", "q8_0", "q8_0"),
             "the values' cache in 8 bits needs flash attention",
         )
-        self.m.arreter()
+        self.m.stop()
         self.aide = AIDE_COMPLETE + " -fa, --flash-attn -ctk, --cache-type-k -ctv, --cache-type-v"
         self.m.chat({"model": "un", "messages": MESSAGE}, 30)
         self.assertEqual(
             self.lancements()[1][self.lancements()[1].index("-fa") + 1], "-ctk", "an older server takes -fa alone"
         )
-        self.m.arreter()
+        self.m.stop()
         ml.configure("llamacpp", variante_installee="vulkan")
         self.m.chat({"model": "un", "messages": MESSAGE}, 30)
         self.assertNotIn(
@@ -301,7 +301,7 @@ class ClesEtReglages(Base):
             self.lancements()[2],
             "flash attention is not sure everywhere: left as it was outside CUDA and Metal",
         )
-        self.m.arreter()
+        self.m.stop()
         ml.configure("llamacpp", variante_installee="cuda")
         self.aide = AIDE_COMPLETE
         self.m.chat({"model": "un", "messages": MESSAGE}, 30)
@@ -324,7 +324,7 @@ class ClesEtReglages(Base):
         self.assertEqual(
             [("-ctk" in c) for c in self.lancements()], [True, False], "tried in 8 bits, then started as before"
         )
-        self.m.arreter()
+        self.m.stop()
         self.m.chat({"model": "un", "messages": MESSAGE}, 30)
         self.assertNotIn("-ctk", self.lancements()[2], "not tried again in the same session")
 
@@ -342,7 +342,7 @@ class ClesEtReglages(Base):
         self.assertEqual(
             (c[c.index("--n-cpu-moe") + 1], c[c.index("-ngl") + 1], c[c.index("--threads") + 1]), ("20", "99", "8")
         )
-        self.m.arreter()
+        self.m.stop()
         ml.configure_advanced("llamacpp", {"n_cpu_moe": 0})
         with mock.patch.object(
             ml.command_line, "machine_settings", lambda *a: (["--threads", "8", "--fit", "on"], True)
@@ -411,10 +411,10 @@ class VersionEpinglee(Base):
             mock.patch("platform.machine", lambda: "AMD64"),
             self.assertRaises(ml.EngineError),
         ):
-            self.m.installer(
+            self.m.install(
                 lambda *a: None,
                 http_json=faux_json,
-                telecharger=lambda *a, **k: (_ for _ in ()).throw(RuntimeError("stop")),
+                download=lambda *a, **k: (_ for _ in ()).throw(RuntimeError("stop")),
             )
         self.assertEqual(seen, [ml.API_VERSION + "b199"])
         self.assertIsNone(

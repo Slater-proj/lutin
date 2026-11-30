@@ -115,16 +115,18 @@ class TheGuardCountsIt(unittest.TestCase):
         exl = engines.ENGINES["exllamav3"]
         with mock.patch.object(exllamav3, "folder_models", lambda folders=None: models):
             self.assertEqual(
-                round(exl.cache_reserve("Big-32B", 36864) / 1024**3, 1),
+                round(exl.reserved_cache("Big-32B", 36864) / 1024**3, 1),
                 4.7,
                 "262 MB per 1,000 tokens at 16 bits, in Q8, for 36,864 tokens",
             )
             self.assertEqual(
-                round(exl.cache_reserve("Other", 36864) / 1024**3, 1), 2.2, "no config.json: the cautious estimate"
+                round(exl.reserved_cache("Other", 36864) / 1024**3, 1), 2.2, "no config.json: the cautious estimate"
             )
-            self.assertEqual(exl.cache_reserve("../Big-32B", 36864), 0, "a name outside the models' folder is not read")
             self.assertEqual(
-                engines.ENGINES["llamacpp"].cache_reserve("Big-32B", 36864),
+                exl.reserved_cache("../Big-32B", 36864), 0, "a name outside the models' folder is not read"
+            )
+            self.assertEqual(
+                engines.ENGINES["llamacpp"].reserved_cache("Big-32B", 36864),
                 0,
                 "llama.cpp spills to the processor instead of failing",
             )

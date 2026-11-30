@@ -75,7 +75,7 @@ def _latest_llamacpp(engine, http_json):
     """
     from . import llamacpp_engine
 
-    if engine.externe() or engine.serveur_installe() is None or engine.config().get("version_epinglee"):
+    if engine.is_external() or engine.server_installed() is None or engine.config().get("version_epinglee"):
         # A pinned version is wanted: never offer an "update".
         return None
     import platform
@@ -93,7 +93,7 @@ def _latest_llamacpp(engine, http_json):
 
 def _latest_colibri(engine):
     """(installed version, latest published version) for Colibri installed by Lutin; None otherwise."""
-    if not hasattr(engine, "colibri_choisi") or not engine.colibri_choisi() or not engine.version():
+    if not hasattr(engine, "is_colibri_chosen") or not engine.is_colibri_chosen() or not engine.version():
         return None
     from . import colibri
 
@@ -105,7 +105,7 @@ def _latest_exllamav3(engine):
 
     TabbyAPI has no releases: the library sets the pace.
     """
-    if not hasattr(engine, "exllamav3_choisi") or not engine.exllamav3_choisi() or not engine.version():
+    if not hasattr(engine, "is_exllamav3_chosen") or not engine.is_exllamav3_chosen() or not engine.version():
         return None
     from . import exllamav3
 

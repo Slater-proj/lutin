@@ -39,7 +39,7 @@ def quantization(ident):
 
 def _feature_state(engine, feature):
     try:
-        return (engine.grille() or {}).get(feature, ("non_teste", ""))
+        return (engine.grid() or {}).get(feature, ("non_teste", ""))
     except Exception:  # noqa: BLE001  (an unreadable grid must never hide the whole catalogue)
         return ("non_teste", "")
 
@@ -60,7 +60,7 @@ def evaluate(modele, moteur, installes=(), profil=None):  # profil: reserved (fi
         result["memoire_go"] = round(model_selection.required_memory_gb(modele, ESTIMATION_CTX), 1)
     except (KeyError, TypeError):
         pass
-    downloadable = moteur.telechargeable() if hasattr(moteur, "telechargeable") else {"genre": "ollama"}
+    downloadable = moteur.downloadable() if hasattr(moteur, "downloadable") else {"genre": "ollama"}
     if downloadable.get("genre") == "aucun" and ident not in set(installes):
         result["compatible"] = False
         result["raisons"].append(_t("Ce serveur gère ses modèles lui-même : Lutin ne peut pas installer celui-ci."))
@@ -72,11 +72,11 @@ def evaluate(modele, moteur, installes=(), profil=None):  # profil: reserved (fi
         if state == "non":
             result["compatible"] = False
             result["raisons"].append(
-                _t("« {} » n'est pas pris en charge par {}.").format(capability, moteur.nom)
+                _t("« {} » n'est pas pris en charge par {}.").format(capability, moteur.name)
                 + (" " + note if note else "")
             )
         elif state == "non_teste":
-            result["avertissements"].append(_t("« {} » n'a pas été testé avec {}.").format(capability, moteur.nom))
+            result["avertissements"].append(_t("« {} » n'a pas été testé avec {}.").format(capability, moteur.name))
     return result
 
 

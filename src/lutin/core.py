@@ -764,7 +764,7 @@ def start_bench_series(modeles, rapide=False):
         if not RE_MODEL_NAME.match(m):
             raise ValueError(_t("Nom de modèle invalide."))
     # Those of this machine's engine, which the benchmark will measure.
-    installed = set(local_engine().modeles()["installes"])
+    installed = set(local_engine().models()["installes"])
     missing = [m for m in modeles if m not in installed]
     if missing:
         raise ValueError(_t("Ces modèles ne sont pas installés : {}").format(", ".join(missing)))

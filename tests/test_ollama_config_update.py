@@ -219,10 +219,10 @@ OLLAMA = Ollama("http://127.0.0.1:%d" % SERVER.server_address[1])
 
 class ClientOllama(unittest.TestCase):
     def test_state(self):
-        self.assertTrue(OLLAMA.actif())
+        self.assertTrue(OLLAMA.is_active())
         self.assertEqual(OLLAMA.version(), "0.12.0")
         self.assertEqual(OLLAMA.installes()["qwen3:8b"]["digest"], "aaa111")
-        self.assertFalse(Ollama("http://127.0.0.1:9").actif())
+        self.assertFalse(Ollama("http://127.0.0.1:9").is_active())
         with self.assertRaises(OllamaError):
             Ollama("http://127.0.0.1:9").installes()
 
@@ -269,9 +269,9 @@ class ClientOllama(unittest.TestCase):
         self.assertTrue(calls[0]["start_new_session"])
 
     def test_capabilities(self):
-        self.assertEqual(OLLAMA.capacites("qwen3:8b"), ["completion", "tools"])
-        self.assertIsNone(OLLAMA.capacites("ancien"), "ancienne version d'Ollama : on ne sait pas")
-        self.assertIsNone(Ollama("http://127.0.0.1:9").capacites("x"))
+        self.assertEqual(OLLAMA.model_capabilities("qwen3:8b"), ["completion", "tools"])
+        self.assertIsNone(OLLAMA.model_capabilities("ancien"), "ancienne version d'Ollama : on ne sait pas")
+        self.assertIsNone(Ollama("http://127.0.0.1:9").model_capabilities("x"))
 
     def test_download_with_progress_and_error(self):
         vu = []

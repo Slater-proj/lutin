@@ -123,7 +123,7 @@ def find_server_in(dossier):
 class LlamaCppInstallMixin:
     """Installs, updates and uninstalls the official llama.cpp program for `LlamaCppEngine`."""
 
-    def installer(self, progression, reinstaller=False, http_json=None, telecharger=None):
+    def install(self, progress, reinstall=False, http_json=None, download=None):
         """Download and install the official program that fits this machine, replacing the previous version."""
         if engines.CONTEXT["hors_ligne"]():
             raise EngineError(_t("Mode hors ligne : aucun téléchargement."))
@@ -138,7 +138,7 @@ class LlamaCppInstallMixin:
             else auto_variant((engines.CONTEXT.get("profil_attendu") or engines.CONTEXT["profil"])(), systeme)
         )
         pinned = str(config.get(self.id, {}).get("version_epinglee") or "")
-        progression(
+        progress(
             _t("Recherche de la version {}…").format(pinned) if pinned else _t("Recherche de la dernière version…"),
             0,
             0,
@@ -182,13 +182,13 @@ class LlamaCppInstallMixin:
         from .. import ollama_client
 
         for asset in assets:
-            progression(_t("Téléchargement de {}").format(asset["name"]), done_bytes, total_bytes)
+            progress(_t("Téléchargement de {}").format(asset["name"]), done_bytes, total_bytes)
             url = asset["browser_download_url"]
             try:
-                path = (telecharger or ollama_client.download_file)(
+                path = (download or ollama_client.download_file)(
                     url,
                     download_dir / asset["name"],
-                    lambda unused, fait, tot, previous=done_bytes, asset=asset: progression(
+                    lambda unused, fait, tot, previous=done_bytes, asset=asset: progress(
                         _t("Téléchargement de {}").format(asset["name"]), previous + fait, total_bytes
                     ),
                     taille_min=100_000,
@@ -197,7 +197,7 @@ class LlamaCppInstallMixin:
                 raise EngineError(str(error)) from error
             self._verify_digest(path, asset)
             done_bytes += int(asset.get("size") or 0)
-            progression(_t("Installation…"), done_bytes, total_bytes)
+            progress(_t("Installation…"), done_bytes, total_bytes)
             extract(path, new_dir)
         exe = find_server_in(new_dir)
         if exe is None:
@@ -214,15 +214,15 @@ class LlamaCppInstallMixin:
                     path.chmod(path.stat().st_mode | 0o111)
                 except OSError:
                     pass
-        self.arreter()
-        progression(_t("Remplacement de l'ancienne version…"), done_bytes, total_bytes)
+        self.stop()
+        progress(_t("Remplacement de l'ancienne version…"), done_bytes, total_bytes)
         replace_folder(new_dir, base / "bin", liberer=lambda: free_process(base))
         shutil.rmtree(download_dir, ignore_errors=True)
         (base / "version.txt").write_text(f"{label} ({variante})", encoding="utf-8")
         config = read_config()
         config.setdefault(self.id, {})["variante_installee"] = variante
         write_config(config)
-        progression(_t("Installé : {} ({}).").format(label, variante), 1, 1)
+        progress(_t("Installé : {} ({}).").format(label, variante), 1, 1)
 
     @staticmethod
     def _verify_digest(file_path, asset):
@@ -242,9 +242,9 @@ class LlamaCppInstallMixin:
                 _t("Le fichier téléchargé est corrompu (empreinte différente de celle publiée) : réessaie.")
             )
 
-    def desinstaller(self):
+    def uninstall(self):
         """Remove the program installed by Lutin (the models stay where they are)."""
-        self.arreter()
+        self.stop()
         base = self.dossier()
         if base is None or not (base / "bin").is_dir():
             raise EngineError(_t("llama.cpp n'a pas été installé par Lutin : il n'y a rien à supprimer ici."))

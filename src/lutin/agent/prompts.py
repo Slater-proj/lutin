@@ -198,7 +198,7 @@ def engine_line(r):
     called python.exe) and claimed to run on Ollama while ExLlamaV3 was answering.
     """
     try:
-        name = agent.local_engine(r).nom
+        name = agent.local_engine(r).name
     except Exception:  # noqa: BLE001  (one more sentence must never prevent answering)
         return ""
     elsewhere = _t(", par une autre machine appairée") if r.get("machine") else ""

@@ -162,7 +162,7 @@ class Parcours(unittest.TestCase):
     def test_ollama_missing_and_refusal_to_install(self):
         e, sortie = es(["1", "", "n"])  # level 1; download: yes (Enter); install Ollama: no
         with (
-            mock.patch.object(ollama_client.Ollama, "actif", return_value=False),
+            mock.patch.object(ollama_client.Ollama, "is_active", return_value=False),
             mock.patch.object(ollama_client, "find_executable", return_value=""),
         ):
             self.lancer(e, roles=["polyvalent"])

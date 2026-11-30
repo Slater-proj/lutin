@@ -179,7 +179,7 @@ def engine_models_remove(request):
     engine, source = _source(request)
     try:
         with _operations.track(
-            "model", "{} ({})".format(request.params["name"], engine.nom), "remove"
+            "model", "{} ({})".format(request.params["name"], engine.name), "remove"
         ):  # seen by the activity bar of every screen
             _sourced(lambda: source.remove(request.params["name"]))
     except ValueError as invalid:
@@ -233,7 +233,7 @@ def _settled(future, default):
 def _engine_view(engine, current, state, models, possible, updates=None):
     """`update` is what the daily check of engine_updates knows (null until it ran): an engine known to be up to date is
     not offered an update."""
-    sheet = engine.vue(engine.id == current)
+    sheet = engine.view(engine.id == current)
     actions = {
         name: {
             "possible": bool((possible.get(stored) or {}).get("possible")),
@@ -242,7 +242,7 @@ def _engine_view(engine, current, state, models, possible, updates=None):
         for name, stored in ENGINE_ACTIONS.items()
     }
     known = (updates or {}).get(engine.id)
-    runs, why = engine.compatibilite()
+    runs, why = engine.compatibility()
     if known and not known.get("disponible") and actions["update"]["possible"]:
         actions["update"] = {
             "possible": False,
@@ -252,9 +252,9 @@ def _engine_view(engine, current, state, models, possible, updates=None):
         }
     return {
         "id": engine.id,
-        "name": engine.nom,
-        "kind": engine.genre,
-        "manages_models": bool(engine.gere_modeles),
+        "name": engine.name,
+        "kind": engine.kind,
+        "manages_models": bool(engine.manages_models),
         "current": engine.id == current,
         "description": sheet["description"],
         "strengths": sheet["points_forts"],
@@ -294,7 +294,7 @@ def engines(request):
     # so the whole list costs one wait and not three per engine.
     with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, min(24, 3 * len(listed)))) as pool:
         asked = [
-            (engine, pool.submit(engine.statut), pool.submit(engine.modeles), pool.submit(engine.actions))
+            (engine, pool.submit(engine.status), pool.submit(engine.models), pool.submit(engine.actions))
             for engine in listed
         ]
         views = [
@@ -317,7 +317,7 @@ def _activity_items():
     are read where they are kept; one that ended is kept a moment (`engines.END_RESULT_S`, `END_ERROR_S`) so that
     nothing disappears without saying how it ended."""
     items = []
-    names = {engine.id: engine.nom for engine in _engines.entries()}
+    names = {engine.id: engine.name for engine in _engines.entries()}
     ended = {end["id"]: end for end in _engines.recent_ends()}
     for identifier, task in _engines.all_tasks().items():
         if identifier not in names or task.get("action") in ACTIVITY_SKIPPED_ACTIONS:

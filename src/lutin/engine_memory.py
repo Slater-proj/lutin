@@ -28,14 +28,14 @@ def _free_other_engines(all_engines, except_engine=None):
 
         llama, proc = engines.ENGINES.get("llamacpp"), llamacpp_engine.SERVER.get("proc")
         if llama is not None and proc is not None and proc.poll() is None:
-            llama.arreter()
+            llama.stop()
             freed.append("llama.cpp")
         # ExLlamaV3, LM Studio, Colibri: each has its own engine (ADR 0020).
         managed_ids = [i for i in engines.MANAGED_SERVERS if i != except_engine] if all_engines else []
         for managed in [engines.ENGINES.get(i) for i in managed_ids]:
             # A loop, not a comprehension: what was already stopped stays reported if a later stop raises.
-            if managed is not None and managed.arreter_gere():
-                freed.append(managed.nom)  # noqa: PERF401
+            if managed is not None and managed.stop_managed():
+                freed.append(managed.name)  # noqa: PERF401
     # Freeing is a convenience: never one more error.
     except Exception as e:  # noqa: BLE001
         _m.log_event(f"Libération des autres moteurs impossible : {e!r}")
@@ -80,8 +80,8 @@ def kept_models(sauf=None):
             names.append("llama.cpp")
         for i in engines.MANAGED_SERVERS:
             managed = engines.ENGINES.get(i)
-            if i != sauf and managed is not None and llamacpp_engine.OpenAIEngine.actif(managed):
-                names.append(managed.nom)
+            if i != sauf and managed is not None and llamacpp_engine.OpenAIEngine.is_active(managed):
+                names.append(managed.name)
     # A convenience list: never one more error.
     except Exception as e:  # noqa: BLE001
         _m.log_event(f"Liste des modèles retenus impossible : {e!r}")

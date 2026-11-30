@@ -284,7 +284,7 @@ class MachinesInfo(unittest.TestCase):
 
     def test_node_state_gives_mac_wake_startup(self):
         class Engine:
-            id, nom = "ollama", "Ollama"
+            id, name = "ollama", "Ollama"
 
         with (
             mock.patch.object(
@@ -331,12 +331,12 @@ class MachinesInfo(unittest.TestCase):
         )
 
         class Local:
-            id, nom = "ollama", "Ollama"
+            id, name = "ollama", "Ollama"
 
-            def modeles(self):
+            def models(self):
                 return {"actif": True, "installes": ["petit:8b"]}
 
-            def chat(self, corps, delai=60):
+            def chat(self, body, timeout=60):
                 raise AssertionError("le moteur local n'a pas ce modèle : il ne doit pas répondre")
 
         r = machines.Routing(Local(), self.m)
@@ -353,12 +353,12 @@ class MachinesInfo(unittest.TestCase):
 
     def test_the_remote_model_capabilities_come_from_the_machine(self):
         class Local:
-            id, nom = "ollama", "Ollama"
+            id, name = "ollama", "Ollama"
 
-            def modeles(self):
+            def models(self):
                 return {"actif": True, "installes": ["petit:8b"]}
 
-            def capacites(self, modele):
+            def model_capabilities(self, model):
                 return {"tools"}
 
         r = machines.Routing(Local(), self.m)
@@ -366,8 +366,8 @@ class MachinesInfo(unittest.TestCase):
         with mock.patch.object(
             machines.client, "_json", lambda m, path, corps=None, **kw: {"capacites": ["tools", "thinking"]}
         ):
-            self.assertEqual(r.capacites("gros:70b"), {"tools", "thinking"})
-        self.assertEqual(r.capacites("petit:8b"), {"tools"}, "un modèle d'ici garde les capacités d'ici")
+            self.assertEqual(r.model_capabilities("gros:70b"), {"tools", "thinking"})
+        self.assertEqual(r.model_capabilities("petit:8b"), {"tools"}, "un modèle d'ici garde les capacités d'ici")
 
 
 class InfosEnArrierePlan(unittest.TestCase):
@@ -418,7 +418,7 @@ class InfosEnArrierePlan(unittest.TestCase):
             return {"mac": "", "carte": "", "pret": None, "avertissements": []}
 
         class Engine:
-            id, nom = "faux", "Faux"
+            id, name = "faux", "Faux"
 
         with (
             mock.patch.object(power, "wake_state", lent),

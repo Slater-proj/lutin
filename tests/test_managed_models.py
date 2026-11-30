@@ -158,29 +158,29 @@ class Engine(unittest.TestCase):
         self.engine = engines.ENGINES["lmstudio"]  # an engine of its own since ADR 0020
         calls = []
         with mock.patch.object(lmstudio, "remove_model", lambda nom: calls.append(nom)):
-            self.engine.supprimer_modele("a")
+            self.engine.delete_model("a")
         self.assertEqual(calls, ["a"])
         with (
             mock.patch.object(lmstudio, "remove_model", mock.Mock(side_effect=PermissionError())),
             self.assertRaises(llamacpp.EngineError) as e,
         ):
-            self.engine.supprimer_modele("a")
+            self.engine.delete_model("a")
         self.assertIn("arrête LM Studio", str(e.exception))
 
     def test_colibri_is_stopped_before_its_model_is_erased(self):
         self.engine = engines.ENGINES["colibri"]
         trail = []
         with (
-            mock.patch.object(llamacpp.OpenAIEngine, "actif", lambda self: True),
+            mock.patch.object(llamacpp.OpenAIEngine, "is_active", lambda self: True),
             mock.patch.object(colibri, "stop", lambda *a, **k: trail.append("arret") or True),
             mock.patch.object(colibri, "remove_model", lambda nom, d: trail.append(("supprime", nom))),
         ):
-            self.engine.supprimer_modele("m")
+            self.engine.delete_model("m")
         self.assertEqual(trail, ["arret", ("supprime", "m")])
 
     def test_an_unmanaged_server_deletes_nothing(self):
         with self.assertRaises(llamacpp.EngineError):  # "openai": a server reached by its address
-            self.engine.supprimer_modele("x")
+            self.engine.delete_model("x")
 
 
 class ColibriCatalogue(unittest.TestCase):
@@ -196,7 +196,7 @@ class ColibriCatalogue(unittest.TestCase):
             {"id": "moyen-200b", "go": 120.0, "ok": True, "statut": "ready", "raison": ""},
             {"id": "petit-70b", "go": 40.0, "ok": True, "statut": "ready", "raison": ""},
         ]
-        fake_self = mock.Mock(_dossiers=dict)
+        fake_self = mock.Mock(_folders=dict)
         with mock.patch.object(colibri, "catalogue", lambda d: raw):
             r = managed_models.colibri_catalog(fake_self, [{"nom": "petit-70b-q4"}], "")
             self.assertEqual(

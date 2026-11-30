@@ -23,7 +23,7 @@ class NodeMixin:
             200,
             _machines.node_state(
                 engine,
-                engine.modeles(),
+                engine.models(),
                 self.request.getsockname()[0],
                 _machines.node_load(bool(_m.ACTIVE_TURNS), self.NOEUD_ACTIFS["n"]),
                 name,
@@ -99,7 +99,7 @@ class NodeMixin:
             return self._envoyer(400, {"erreur": str(error)})
         # The engine of THIS machine: never another machine (no chain).
         engine = engines.by_id(_m.settings().get("moteur") or engines.OLLAMA)
-        if corps["model"] not in engine.modeles()["installes"]:
+        if corps["model"] not in engine.models()["installes"]:
             return self._envoyer(404, {"erreur": "modèle absent de cette machine"})
         if not self.NOEUD_PLACES.acquire(blocking=False):
             return self._envoyer(429, {"erreur": "cette machine répond déjà à d'autres demandes"})
@@ -115,7 +115,7 @@ class NodeMixin:
             self.close_connection = True
             try:
                 self._laisser_passer_l_utilisateur_local()
-                with engine.chat_flux(corps, 900) as flux:
+                with engine.chat_stream(corps, 900) as flux:
                     for stream_event in flux:
                         self.wfile.write(json.dumps(stream_event, ensure_ascii=False).encode("utf-8") + b"\n")
                         self.wfile.flush()

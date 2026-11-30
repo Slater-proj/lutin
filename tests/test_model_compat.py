@@ -10,12 +10,12 @@ from lutin import bench, model_compat, engines
 
 class FakeEngine:
     def __init__(self, ident, nom, grid, kind="ollama"):
-        self.id, self.nom, self._grid, self._kind = ident, nom, grid, kind
+        self.id, self.name, self._grid, self._kind = ident, nom, grid, kind
 
-    def grille(self):
+    def grid(self):
         return self._grid
 
-    def telechargeable(self):
+    def downloadable(self):
         return {"genre": self._kind, "possible": True, "raison": ""}
 
 
@@ -120,8 +120,8 @@ class IndependentBench(unittest.TestCase):
             def __init__(self):
                 self.calls = []
 
-            def chat(self, corps, delai=60):
-                self.calls.append(corps)
+            def chat(self, body, timeout=60):
+                self.calls.append(body)
                 return {
                     "message": {"content": "Bonjour"},
                     "eval_count": 100,

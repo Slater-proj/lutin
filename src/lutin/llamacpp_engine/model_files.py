@@ -17,7 +17,7 @@ from .common import API_HF, RE_FILE, RE_REPO, RE_SHARD, SERVER, SHARED_CACHE, En
 class LlamaCppModelFilesMixin:
     """The models of `LlamaCppEngine`: GGUF files from Hugging Face and the models shared with Ollama."""
 
-    def partages(self):
+    def shared(self):
         """Return the models usable by their Ollama name (`qwen3:8b`).
 
         Those are the models Ollama already downloaded (read in place, `origine` "ollama") and those Lutin downloaded
@@ -27,7 +27,7 @@ class LlamaCppModelFilesMixin:
         included (otherwise a downloaded model never showed up). Read again at most every 10 seconds (the page asks
         often).
         """
-        if self.externe():
+        if self.is_external():
             return {}
         in_docker = engines.CONTEXT["en_docker"]()
         folder = (
@@ -35,7 +35,7 @@ class LlamaCppModelFilesMixin:
             if in_docker
             else (engines.CONTEXT["dossier_ollama"]() if self.config().get("partager_ollama") is not False else None)
         )
-        key = (str(folder or ""), str(self.bibliotheque()))
+        key = (str(folder or ""), str(self.library()))
         cache = SHARED_CACHE
         if cache.get("cle") == key and time.time() - cache.get("quand", 0) < 10:
             return cache["modeles"]
@@ -49,27 +49,27 @@ class LlamaCppModelFilesMixin:
         read_models.update(
             {
                 name: dict(entry, origine="lutin")
-                for name, entry in ollama_shared_models.read_shared(self.bibliotheque()).items()
+                for name, entry in ollama_shared_models.read_shared(self.library()).items()
             }
         )
         cache.update(cle=key, quand=time.time(), modeles=read_models)
         return read_models
 
-    def telecharger_ollama(self, modele, progression):
+    def download_from_ollama(self, model, progress):
         """Download a model from the Ollama library (any: official or community) for llama.cpp, without Ollama."""
-        if self.externe():
+        if self.is_external():
             raise EngineError(_t("Un serveur externe gère ses modèles lui-même."))
         if engines.CONTEXT["hors_ligne"]():
             raise EngineError(_t("Mode hors ligne : aucun téléchargement."))
         from .. import ollama_registry
 
-        ollama_registry.download(modele, self.bibliotheque(), progression)
+        ollama_registry.download(model, self.library(), progress)
         SHARED_CACHE.clear()
 
     # -- the models (GGUF files)
-    def telechargeable(self):
+    def downloadable(self):
         """Tell whether models can be downloaded here, and why not when they cannot."""
-        if self.externe():
+        if self.is_external():
             return {"possible": False, "raison": _t("Un serveur externe gère ses modèles lui-même."), "genre": "aucun"}
         if engines.CONTEXT["hors_ligne"]():
             return {"possible": False, "raison": _t("Mode hors ligne : aucun téléchargement."), "genre": "huggingface"}
@@ -79,16 +79,16 @@ class LlamaCppModelFilesMixin:
             "genre": "huggingface",
         }
 
-    def chercher_modeles(self, terme, http_json=None):
+    def search_models(self, term, http_json=None):
         """Return the Hugging Face GGUF repositories that match (the most downloaded first)."""
-        terme = re.sub(r"[^\w.\- ]", "", str(terme or ""))[:60].strip()
-        if not terme:
+        term = re.sub(r"[^\w.\- ]", "", str(term or ""))[:60].strip()
+        if not term:
             raise EngineError(_t("Écris le nom d'un modèle à chercher (par exemple qwen3 ou gemma)."))
         url = (
             API_HF
             + "?"
             + urllib.parse.urlencode(
-                {"search": terme, "filter": "gguf", "sort": "downloads", "direction": "-1", "limit": "15"}
+                {"search": term, "filter": "gguf", "sort": "downloads", "direction": "-1", "limit": "15"}
             )
         )
         try:
@@ -107,7 +107,7 @@ class LlamaCppModelFilesMixin:
             if RE_REPO.match(str(repo.get("id", "")))
         ]
 
-    def fichiers_du_depot(self, repo, http_json=None):
+    def repo_files(self, repo, http_json=None):
         """Return the .gguf files of a repository, with their size.
 
         Pieces of a split model, image projectors and the importance matrix ".imatrix.gguf" are left out.
@@ -135,43 +135,43 @@ class LlamaCppModelFilesMixin:
                 )
         return sorted(files, key=lambda item: item["taille"])
 
-    def telecharger_modele(self, repo, fichier, progression, telecharger=None):
+    def download_model(self, repo, filename, progress, download=None):
         """Download a GGUF file from Hugging Face into the models folder and return the model name."""
-        if not self.telechargeable()["possible"]:
-            raise EngineError(self.telechargeable()["raison"])
-        if not RE_REPO.match(str(repo or "")) or not RE_FILE.match(str(fichier or "")) or ".." in str(fichier):
+        if not self.downloadable()["possible"]:
+            raise EngineError(self.downloadable()["raison"])
+        if not RE_REPO.match(str(repo or "")) or not RE_FILE.match(str(filename or "")) or ".." in str(filename):
             raise EngineError(_t("Dépôt ou fichier invalide."))
         from .. import ollama_client
 
-        name = fichier.replace("/", "_")
-        destination = self.dossier_modeles() / name
-        url = f"https://huggingface.co/{repo}/resolve/main/{urllib.parse.quote(fichier)}"
+        name = filename.replace("/", "_")
+        destination = self.models_folder() / name
+        url = f"https://huggingface.co/{repo}/resolve/main/{urllib.parse.quote(filename)}"
         try:
-            (telecharger or ollama_client.download_file)(url, destination, progression, taille_min=1_000_000)
+            (download or ollama_client.download_file)(url, destination, progress, taille_min=1_000_000)
         except (RuntimeError, OSError) as error:
             raise EngineError(str(error)) from error
         return destination.with_suffix("").name
 
-    def supprimer_modele(self, nom):
+    def delete_model(self, name):
         """Delete a model: a file of the models folder, or one downloaded from the Ollama library (never Ollama's own)."""
-        shared = self.partages().get(str(nom))
-        if shared is not None and not (self.dossier_modeles() / (str(nom) + ".gguf")).is_file():
+        shared = self.shared().get(str(name))
+        if shared is not None and not (self.models_folder() / (str(name) + ".gguf")).is_file():
             if shared.get("origine") == "ollama":
                 raise EngineError(
                     _t(
                         "« {} » appartient à Ollama : supprime-le depuis Ollama (llama.cpp ne fait que le lire)."
-                    ).format(nom)
+                    ).format(name)
                 )
             from .. import ollama_registry
 
             with SERVER["verrou"]:
-                if SERVER["modele"] == nom:
-                    self.arreter()
-            ollama_registry.remove(str(nom), self.bibliotheque())
+                if SERVER["modele"] == name:
+                    self.stop()
+            ollama_registry.remove(str(name), self.library())
             SHARED_CACHE.clear()
             return
-        model_file = self._model_file(nom)
+        model_file = self._model_file(name)
         with SERVER["verrou"]:
-            if SERVER["modele"] == nom:
-                self.arreter()
+            if SERVER["modele"] == name:
+                self.stop()
         model_file.unlink()

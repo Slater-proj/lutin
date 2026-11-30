@@ -44,10 +44,10 @@ class Flux:
 class Fake:
     """A test engine: answers `tok_s` tokens per second (the engine's figures), or fails."""
 
-    genre = "x"
+    kind = "x"
 
     def __init__(self, ident, nom, tok_s=50.0, version="1.0", modeles=("m",), echec=None, installe=True, actif=True):
-        self.id, self.nom, self.tok_s, self.version, self.modeles_, self.echec, self.installe, self.actif_ = (
+        self.id, self.name, self.tok_s, self.version, self.modeles_, self.echec, self.installe, self.actif_ = (
             ident,
             nom,
             tok_s,
@@ -59,13 +59,13 @@ class Fake:
         )
         self.appels = 0
 
-    def statut(self):
+    def status(self):
         return {"installe": self.installe, "actif": self.actif_, "version": self.version}
 
-    def modeles(self):
+    def models(self):
         return {"actif": self.actif_, "installes": self.modeles_}
 
-    def chat_flux(self, body, delai=900):
+    def chat_stream(self, body, timeout=900):
         self.appels += 1
         if self.echec:
             raise RuntimeError(self.echec)
@@ -146,7 +146,7 @@ class Mesure(Base):
 
     def test_without_engine_figures_speed_is_timed_by_clock(self):
         class SansChiffres(Fake):
-            def chat_flux(self, body, delai=900):
+            def chat_stream(self, body, timeout=900):
                 return Flux([{"message": {"content": "a"}, "done": False}] * 30 + [{"done": True}])
 
         r = bm.measure(SansChiffres("openai", "X"), "m", horloge=Horloge())
@@ -328,7 +328,7 @@ class Conservation(Base):
 class Lancement(Base):
     def test_running_openai_server_joins_comparison_with_own_model_name(self):
         class Serveur(Fake):
-            def adresse(self):
+            def address(self):
                 return "http://127.0.0.1:1234/v1"
 
         self.installer(
@@ -358,12 +358,12 @@ class Lancement(Base):
     def test_stopped_openai_server_flagged_not_started_and_without_address_absent(self):
         self.installer(Fake("ollama", "Ollama", 100), Fake("llamacpp", "llama.cpp", 100))
         arrete = Fake("openai", "Serveur compatible OpenAI", 60, actif=False)
-        arrete.adresse = lambda: "http://127.0.0.1:1234/v1"
+        arrete.address = lambda: "http://127.0.0.1:1234/v1"
         engines.ENGINES["openai"] = arrete
         raisons = {mo.id: raison for mo, raison, _ in bm.available("m")}
         self.assertEqual(raisons["openai"], "pas démarré")
         without_address = Fake("openai", "Serveur compatible OpenAI", 60)
-        without_address.adresse = lambda: ""
+        without_address.address = lambda: ""
         engines.ENGINES["openai"] = without_address
         self.assertNotIn("openai", [mo.id for mo, _, _ in bm.available("m")])
 

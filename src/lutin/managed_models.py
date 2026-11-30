@@ -110,16 +110,16 @@ def _on_disk(kind, server):
         from . import exllamav3 as _exl
 
         return (
-            _exl.list_models(server._dossiers()),
-            server._exl() is not None,
-            str(_exl.folder_models(server._dossiers())),
+            _exl.list_models(server._folders()),
+            server._exllamav3() is not None,
+            str(_exl.folder_models(server._folders())),
             _exl_cat.search,
             _exl_cat.quantizations,
         )
     if kind == "lmstudio":
         from . import lmstudio as _lmstudio
 
-        present = server._lms() is not None
+        present = server._lmstudio() is not None
         return (
             (_lmstudio.models() if present else []),
             present,
@@ -129,11 +129,11 @@ def _on_disk(kind, server):
         )
     from . import colibri as _colibri
 
-    present = _colibri.installed(server._dossiers()) is not None
+    present = _colibri.installed(server._folders()) is not None
     return (
-        (_colibri.installed_models(server._dossiers(), server.modele_colibri()) if present else []),
+        (_colibri.installed_models(server._folders(), server.colibri_model()) if present else []),
         present,
-        str(_colibri.folder_models(server._dossiers())),
+        str(_colibri.folder_models(server._folders())),
         None,
         None,
     )
@@ -163,10 +163,10 @@ def models(kind, current_model):
         ],
         "installe": present,
         "dossier": folder,
-        "actif": bool(server.modeles()["actif"]) if present else False,
+        "actif": bool(server.models()["actif"]) if present else False,
         "maj": kind == "exllamav3",
         "nom": NAMES[kind],
-        "statut": server.statut().get("detail", "") if present else "",
+        "statut": server.status().get("detail", "") if present else "",
         "demarrer": server.actions().get("demarrer") if present else None,
     }
 
@@ -197,7 +197,7 @@ def colibri_catalog(server, installed, words):
 
     wanted = str(words or "").lower().split()
     out = []
-    for m in sorted(_colibri.catalogue(server._dossiers()), key=lambda model: (not model["ok"], model["go"])):
+    for m in sorted(_colibri.catalogue(server._folders()), key=lambda model: (not model["ok"], model["go"])):
         if wanted and not all(w in m["id"].lower() for w in wanted):
             continue
         verdict = (
@@ -328,7 +328,7 @@ def check(kind, scope):
     if kind == "exllamav3":
         from . import exllamav3 as _exl
 
-        installed = _exl.list_models(server._dossiers())
+        installed = _exl.list_models(server._folders())
         if scope == "maj":
             return _exl_cat.newer_versions(installed)
         candidates = _exl_cat.search("", "recent", False, 1)["modeles"]
@@ -337,11 +337,11 @@ def check(kind, scope):
         from . import lmstudio as _lmstudio
 
         candidates = _lms_cat.search("", "recent", False, 1)["modeles"]
-        known = {entry["nom"].split("/")[-1] for entry in (_lmstudio.models() if server._lms() else [])}
+        known = {entry["nom"].split("/")[-1] for entry in (_lmstudio.models() if server._lmstudio() else [])}
     else:
         from . import colibri as _colibri
 
-        installed = _colibri.installed_models(server._dossiers(), server.modele_colibri())
+        installed = _colibri.installed_models(server._folders(), server.colibri_model())
         candidates, known = [m for m in colibri_catalog(server, installed, "")["modeles"] if not m["installes"]], set()
     judge, proposals = _judge(kind), []
     for m in candidates:

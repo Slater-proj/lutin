@@ -79,39 +79,39 @@ class Engine:
     """The common interface. Attributes describe the engine for the page; methods are what Lutin asks of it."""
 
     id = ""
-    nom = ""
-    genre = ""  # "ollama" or "openai" (llama.cpp, LM Studio, vLLM, Strata...)
-    gere_modeles = False  # true: Lutin can download and delete models through this engine
+    name = ""
+    kind = ""  # "ollama" or "openai" (llama.cpp, LM Studio, vLLM, Strata...)
+    manages_models = False  # true: Lutin can download and delete models through this engine
     description = ""
-    points_forts = ()
-    points_faibles = ()
-    adresse_modifiable = False  # true: the engine address is set in the page (external engine)
+    strengths = ()
+    weaknesses = ()
+    editable_address = False  # true: the engine address is set in the page (external engine)
 
     # -- what Lutin asks to chat
-    def actif(self):
+    def is_active(self):
         """Does the engine answer?"""
         raise NotImplementedError
 
-    def modeles(self):
+    def models(self):
         """{actif, installes: [names], tailles: {name: bytes}}: the models the engine offers."""
         raise NotImplementedError
 
-    def capacites(self, modele):
+    def model_capabilities(self, model):
         """Set of the model's capabilities ("tools", "thinking", "vision"...), or None if the engine does not say."""
         return
 
-    def en_memoire(self, modele):
+    def in_memory(self, model):
         """{taille, vram} if the model is loaded, else None."""
         return
 
-    def charge_connue(self):
+    def load_is_known(self):
         """True if `en_memoire` can tell "loaded" from "not loaded".
 
         Otherwise its None means "the engine does not say", and the page shows nothing rather than being wrong.
         """
         return False
 
-    def cache_reserve(self, modele, ctx):
+    def reserved_cache(self, model, ctx):
         """Bytes the engine reserves on the card at load time for the cache of a `ctx`-token window.
 
         Only for an engine that cannot spill over to the processor (the guard counts them with the weights). 0: the
@@ -119,11 +119,11 @@ class Engine:
         """
         return 0
 
-    def chat(self, corps, delai=60):
+    def chat(self, body, timeout=60):
         """A complete answer (no stream): returns the answer dictionary, in Ollama's format."""
         raise NotImplementedError
 
-    def chat_flux(self, corps, delai=900):
+    def chat_stream(self, body, timeout=900):
         """Context manager yielding the events of a streamed answer, in Ollama's format.
 
         Events are {message, done, ...}, or {error} on failure. Closing the manager stops the generation.
@@ -131,9 +131,9 @@ class Engine:
         raise NotImplementedError
 
     # -- what the page asks to manage the engine
-    def statut(self):
+    def status(self):
         """{installe, actif, version, detail}: the state of the engine itself."""
-        return {"installe": True, "actif": bool(self.actif()), "version": "", "detail": ""}
+        return {"installe": True, "actif": bool(self.is_active()), "version": "", "detail": ""}
 
     def actions(self):
         """{action: {possible: bool, raison: text}} for each action of ACTIONS.
@@ -142,21 +142,21 @@ class Engine:
         """
         return {action: {"possible": False, "raison": ""} for action in ACTIONS}
 
-    def faire(self, action, progression):
+    def perform(self, action, progress):
         """Do an action of `actions()`; `progression(text, done, total)` shows the progress.
 
         Raises ValueError with a clear message on failure.
         """
         raise ValueError("Action impossible avec ce moteur.")
 
-    def grille(self):
+    def grid(self):
         """{function: (state, note)} for each function of FUNCTIONS: what this engine does, and how (see STATES).
 
         By default, nothing is verified.
         """
         return dict.fromkeys(FUNCTIONS, ("non_teste", ""))
 
-    def aptitudes(self):
+    def loop_capabilities(self):
         """What the agent LOOP must know to drive this engine (engine_capabilities.EngineCapabilities).
 
         That is: how tool calls reach the model, whether the start of a request is re-read, what happens when the model
@@ -165,7 +165,7 @@ class Engine:
         """
         return engine_capabilities.CAUTIOUS
 
-    def demarrer_sur_demande(self):
+    def start_on_demand(self):
         """Start the engine when the loop finds that it does not answer.
 
         Called only for an engine whose capabilities say `starts_on_demand`. Raises ValueError, with a clear message,
@@ -173,19 +173,19 @@ class Engine:
         """
         raise ValueError(_t("Ce moteur ne se démarre pas tout seul."))
 
-    def vecteurs(self, modele, textes, delai=60):
+    def embeddings(self, model, texts, timeout=60):
         """The vectors (lists of numbers) of these texts, for search by meaning. Raises ValueError if unsupported."""
         raise ValueError(_t("Ce moteur ne fournit pas d'embeddings."))
 
-    def telechargeable(self):
+    def downloadable(self):
         """How to get models with this engine: {possible, raison, genre} (genre: "bibliotheque", "huggingface", "aucun")."""
         return {"possible": False, "raison": "", "genre": "aucun"}
 
-    def supprimer_modele(self, nom):
+    def delete_model(self, name):
         """Delete a model of this engine; the default says that Lutin cannot."""
         raise ValueError(_t("Ce moteur ne supprime pas ses modèles depuis Lutin."))
 
-    def compatibilite(self):
+    def compatibility(self):
         """(possible, reason): can this engine run on THIS machine?
 
         From the signed catalog (systems, Docker, graphics card maker, engine_catalog.compatibility). An engine absent
@@ -212,7 +212,7 @@ class Engine:
         except Exception:  # noqa: BLE001  (the page never depends on the catalog to display)
             return True, ""
 
-    def fiche(self):
+    def card(self):
         """The engine card from the signed catalog (description, strengths, weaknesses, site, tested version).
 
         None when there is none: the texts written in the code are used then.
@@ -224,19 +224,19 @@ class Engine:
         except Exception:  # noqa: BLE001  (the page never depends on the catalog to display)
             return None
 
-    def vue(self, courant=False):
+    def view(self, current=False):
         """What the page displays."""
-        card = self.fiche() or {}
+        card = self.card() or {}
         return {
             "id": self.id,
-            "nom": self.nom,
-            "genre": self.genre,
-            "gere_modeles": self.gere_modeles,
+            "nom": self.name,
+            "genre": self.kind,
+            "gere_modeles": self.manages_models,
             "description": card.get("description") or self.description,
-            "courant": bool(courant),
-            "points_forts": card.get("points_forts") or list(self.points_forts),
-            "points_faibles": card.get("points_faibles") or list(self.points_faibles),
-            "adresse_modifiable": self.adresse_modifiable,
+            "courant": bool(current),
+            "points_forts": card.get("points_forts") or list(self.strengths),
+            "points_faibles": card.get("points_faibles") or list(self.weaknesses),
+            "adresse_modifiable": self.editable_address,
             "site": card.get("site", ""),
             "version_testee": card.get("version_testee", ""),
             "remarque": card.get("remarque", ""),
@@ -244,7 +244,7 @@ class Engine:
             "grille": [
                 {"fonction": function, "etat": state, "note": note}
                 for function, (state, note) in (
-                    (function, self.grille().get(function, ("non_teste", ""))) for function in FUNCTIONS
+                    (function, self.grid().get(function, ("non_teste", ""))) for function in FUNCTIONS
                 )
             ],
         }
@@ -418,7 +418,7 @@ def recent_ends(maintenant=None):
                 result.append(
                     {
                         "id": ident,
-                        "nom": ENGINES[ident].nom,
+                        "nom": ENGINES[ident].name,
                         "statut": "termine",
                         "action": entry.get("action", ""),
                         "texte": entry["resultat"],
@@ -429,7 +429,7 @@ def recent_ends(maintenant=None):
                 result.append(
                     {
                         "id": ident,
-                        "nom": ENGINES[ident].nom,
+                        "nom": ENGINES[ident].name,
                         "statut": "erreur",
                         "action": entry.get("action", ""),
                         "texte": entry.get("erreur", ""),
@@ -470,7 +470,7 @@ def launch_task(moteur, action, executer=None, synchrone=False):
 
     def work():
         try:
-            (executer or moteur.faire)(action, progression)
+            (executer or moteur.perform)(action, progression)
             with LOCK:
                 # The result stays readable for a while in the top bar: "Installed: Colibri 2.1.0" must not
                 # disappear without a word.

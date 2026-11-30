@@ -14,7 +14,7 @@ A = V.A
 
 
 class Fake(engines.Engine):
-    id, nom, genre, gere_modeles, description = "fake", "Fake engine", "openai", True, "An engine for the tests."
+    id, name, kind, manages_models, description = "fake", "Fake engine", "openai", True, "An engine for the tests."
 
 
 def setUpModule():

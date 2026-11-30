@@ -29,9 +29,9 @@ def display_name(moteur):
     ExLlamaV3, LM Studio and Colibri have their own name (ADR 0020).
     """
     if getattr(moteur, "id", "") == "openai":
-        address = str(moteur.adresse() if hasattr(moteur, "adresse") else "")
+        address = str(moteur.address() if hasattr(moteur, "address") else "")
         return _t("Serveur compatible OpenAI") + (" (" + address + ")" if address else "")
-    return str(getattr(moteur, "nom", getattr(moteur, "id", "?")))
+    return str(getattr(moteur, "name", getattr(moteur, "id", "?")))
 
 
 def load(dossier):
@@ -98,9 +98,9 @@ def candidates(moteurs_, reglages):
     result = []
     for engine in moteurs_.values():
         try:
-            if not engine.statut().get("actif"):
+            if not engine.status().get("actif"):
                 continue
-            installed = list(engine.modeles().get("installes") or [])
+            installed = list(engine.models().get("installes") or [])
         except Exception:  # noqa: BLE001  (an engine that does not answer is simply not offered)
             continue
         if not installed:
@@ -135,9 +135,9 @@ def launch(dossier, moteur, modele, mode="rapide", ctx=4096, memoire=None, synch
     """
     if mode not in engine_bench.PASSES:
         mode = "rapide"
-    if not moteur.statut().get("actif"):
+    if not moteur.status().get("actif"):
         raise ValueError(_t("Ce moteur ne répond pas : démarre-le d'abord (Réglages > Moteur)."))
-    if modele not in (moteur.modeles().get("installes") or []):
+    if modele not in (moteur.models().get("installes") or []):
         raise ValueError(_t("Ce modèle n'est pas installé sur ce moteur : {}").format(str(modele)[:60]))
     with LOCK:
         if STATE["en_cours"]:

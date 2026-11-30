@@ -29,16 +29,16 @@ class FakeEngine:
     """An engine that is not Ollama: it answers in Ollama's format (translating is the job of its adapter)."""
 
     id = "fictif"
-    nom = "Moteur fictif"
+    name = "Moteur fictif"
 
     def __init__(self):
         self.requests = []
 
-    def modeles(self):
+    def models(self):
         return {"actif": True, "installes": ["m1"], "tailles": {"m1": 1}}
 
-    def chat(self, corps, delai=60):
-        self.requests.append(corps)
+    def chat(self, body, timeout=60):
+        self.requests.append(body)
         return {
             "message": {"role": "assistant", "content": "texte"},
             "eval_count": 100,

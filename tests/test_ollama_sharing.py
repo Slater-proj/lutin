@@ -103,29 +103,29 @@ class InLlamaCpp(unittest.TestCase):
         shutil.rmtree(self.tmp, ignore_errors=True)
 
     def test_the_list_contains_those_of_ollama_without_a_copy(self):
-        (self.m.dossier_modeles()).mkdir(parents=True)
-        (self.m.dossier_modeles() / "perso.gguf").write_bytes(b"x")
-        r = self.m.modeles()
+        (self.m.models_folder()).mkdir(parents=True)
+        (self.m.models_folder() / "perso.gguf").write_bytes(b"x")
+        r = self.m.models()
         self.assertEqual(sorted(r["installes"]), ["perso", "qwen3:8b"])
         self.assertEqual(r["partages"], ["qwen3:8b"])
         self.assertEqual(self.m._model_file("qwen3:8b").read_bytes(), b"GGUF-a", "le fichier d'Ollama lui-même")
         self.assertEqual(self.m._model_file("perso").name, "perso.gguf")
-        self.assertFalse(list(self.m.dossier_modeles().glob("*qwen3*")), "aucune copie")
+        self.assertFalse(list(self.m.models_folder().glob("*qwen3*")), "aucune copie")
 
     def test_llama_cpp_never_deletes_an_ollama_model(self):
         with self.assertRaises(ml.EngineError) as e:
-            self.m.supprimer_modele("qwen3:8b")
+            self.m.delete_model("qwen3:8b")
         self.assertIn("appartient à Ollama", str(e.exception))
         self.assertTrue((self.ollama / "blobs" / ("sha256-" + fingerprint("a"))).is_file())
 
     def test_under_docker_or_share_cut_or_external_server_nothing_is_shared(self):
         engines.CONTEXT["en_docker"] = lambda: True
         ml.SHARED_CACHE.clear()
-        self.assertEqual(self.m.partages(), {})
+        self.assertEqual(self.m.shared(), {})
         engines.CONTEXT["en_docker"] = lambda: False
         ml.SHARED_CACHE.clear()
         ml.configure("llamacpp", partager_ollama=False)
-        self.assertEqual(self.m.partages(), {}, "coupé par l'utilisateur")
+        self.assertEqual(self.m.shared(), {}, "coupé par l'utilisateur")
 
     def test_the_projector_is_given_to_the_server(self):
         store(self.ollama, "registry.ollama.ai", "library/gemma3/4b", [("model", "1", True), ("projector", "2", True)])
@@ -156,7 +156,7 @@ class InLlamaCpp(unittest.TestCase):
         real_help = ml.command_line.server_help
         ml.command_line.server_help = lambda exe: ""  # no real llama-server here: no option suited to the machine
         self.addCleanup(setattr, ml.command_line, "server_help", real_help)
-        self.m.demarrer("gemma3:4b")
+        self.m.start("gemma3:4b")
         self.assertIn("--mmproj", launched[0])
         self.assertTrue(launched[0][launched[0].index("--mmproj") + 1].endswith("sha256-" + fingerprint("2")))
         self.assertEqual(launched[0][launched[0].index("-m") + 1].split("sha256-")[-1], fingerprint("1"))
@@ -181,22 +181,22 @@ class CommonFolders(unittest.TestCase):
         mo = ml.LlamaCppEngine()
         engines.ENGINES[mo.id] = mo
         self.addCleanup(engines.ENGINES.pop, mo.id, None)
-        info = mo.info_dossier()
+        info = mo.folder_info()
         self.assertEqual(info["modeles"]["actuel"], str(self.tmp / "engines" / "llamacpp" / "modeles"))
         ailleurs = self.tmp / "gros-disque" / "modeles"
         ml.set_models_folder(mo.id, str(ailleurs))
-        self.assertEqual(mo.dossier_modeles(), ailleurs)
-        self.assertTrue(mo.info_dossier()["modeles"]["personnalise"])
+        self.assertEqual(mo.models_folder(), ailleurs)
+        self.assertTrue(mo.folder_info()["modeles"]["personnalise"])
         ml.set_models_folder(mo.id, "")
         self.assertEqual(
-            mo.dossier_modeles(), self.tmp / "engines" / "llamacpp" / "modeles", "vide : retour au dossier par défaut"
+            mo.models_folder(), self.tmp / "engines" / "llamacpp" / "modeles", "vide : retour au dossier par défaut"
         )
         with self.assertRaises(ml.EngineError):
             ml.set_models_folder(mo.id, "relatif/dossier")
 
     def test_ollama_shows_the_same_lines(self):
         mo = agent.OllamaEngine()
-        info = mo.info_dossier()
+        info = mo.folder_info()
         self.assertEqual(
             set(info) & {"actuel", "defaut", "libre_go", "installe", "modeles"},
             {"actuel", "defaut", "libre_go", "installe", "modeles"},
@@ -291,7 +291,7 @@ class FoundModels(unittest.TestCase):
             self.mock.patch.object(locations, "models_folder", lambda: self.models),
             self.mock.patch.object(locations, "set_models_folder", lambda d: calls.append("dossier:" + str(d))),
         ):
-            mo.faire("mettre_a_jour", lambda *x: None)
+            mo.perform("mettre_a_jour", lambda *x: None)
         self.assertEqual(
             calls,
             ["arreter", "installer", "dossier:" + str(self.models), "demarrer"],

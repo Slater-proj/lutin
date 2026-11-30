@@ -10,14 +10,14 @@ from lutin import api_v1, engines  # noqa: E402
 
 
 class Fake(engines.Engine):
-    id, nom, genre = "fake", "Fake engine", "openai"
+    id, name, kind = "fake", "Fake engine", "openai"
     held = None
     says = True
 
-    def charge_connue(self):
+    def load_is_known(self):
         return self.says
 
-    def en_memoire(self, modele):
+    def in_memory(self, model):
         return self.held
 
 

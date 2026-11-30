@@ -95,12 +95,12 @@ ADDRESS = "http://127.0.0.1:%d/v1" % SERVER.server_address[1]
 
 
 class Trial(openai_engine.OpenAIEngine):
-    id, nom = "essai", "Essai"
+    id, name = "essai", "Essai"
 
-    def adresse(self):
+    def address(self):
         return ADDRESS
 
-    def cle(self):
+    def api_key(self):
         return "secret"
 
 
@@ -161,23 +161,23 @@ class WithAServer(unittest.TestCase):
         self.engine = Trial()
 
     def test_active_and_models(self):
-        self.assertTrue(self.engine.actif())
-        r = self.engine.modeles()
+        self.assertTrue(self.engine.is_active())
+        r = self.engine.models()
         self.assertEqual(
             (r["actif"], r["installes"], r["tailles"]), (True, ["qwen-test", "autre"], {"qwen-test": 2_000_000_000})
         )
         self.assertEqual(
-            self.engine.en_memoire("qwen-test"), {"taille": 0, "vram": 0}, "prêt : pas de « chargement » annoncé"
+            self.engine.in_memory("qwen-test"), {"taille": 0, "vram": 0}, "prêt : pas de « chargement » annoncé"
         )
 
     def test_an_absent_server_is_inactive_without_error(self):
         class Missing(Trial):
-            def adresse(self):
+            def address(self):
                 return "http://127.0.0.1:9/v1"
 
-        self.assertFalse(Missing().actif())
-        self.assertEqual(Missing().modeles(), {"actif": False, "installes": [], "tailles": {}})
-        self.assertIsNone(Missing().en_memoire("x"))
+        self.assertFalse(Missing().is_active())
+        self.assertEqual(Missing().models(), {"actif": False, "installes": [], "tailles": {}})
+        self.assertIsNone(Missing().in_memory("x"))
 
     def test_a_local_stopped_server_is_said_inactive_at_once(self):
         """Windows CI, 2026-11-21: `/api/moteurs` took over 15 s. On Windows, reaching a closed port of this machine waits about
@@ -192,12 +192,12 @@ class WithAServer(unittest.TestCase):
         free.close()  # a port just released: nobody listens on it
 
         class Stopped(Trial):
-            def adresse(self):
+            def address(self):
                 return "http://127.0.0.1:%d/v1" % port
 
         start = time.monotonic()
-        self.assertFalse(Stopped().actif())
-        self.assertFalse(Stopped().modeles()["actif"])
+        self.assertFalse(Stopped().is_active())
+        self.assertFalse(Stopped().models()["actif"])
         self.assertLess(time.monotonic() - start, 1.0)
 
     def test_chat_in_one_go(self):
@@ -226,7 +226,7 @@ class WithAServer(unittest.TestCase):
         self.assertNotIn("chat_template_kwargs", remote)
 
     def test_streamed_chat_translated_to_the_ollama_format(self):
-        with self.engine.chat_flux(
+        with self.engine.chat_stream(
             {"model": "qwen-test", "messages": [{"role": "user", "content": "Salut"}]}, 10
         ) as stream:
             events = list(stream)

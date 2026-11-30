@@ -837,15 +837,15 @@ class Assistant(unittest.TestCase):
         self.assertEqual(engines.by_id("inconnu").id, "ollama", "un réglage ancien ou inconnu retombe sur Ollama")
 
         class Fake(engines.Engine):
-            id, nom, genre = "faux", "Faux moteur", "openai"
+            id, name, kind = "faux", "Faux moteur", "openai"
 
-            def actif(self):
+            def is_active(self):
                 return True
 
-            def modeles(self):
+            def models(self):
                 return {"actif": True, "installes": ["faux-1"], "tailles": {}}
 
-            def chat_flux(self, corps, delai=900):
+            def chat_stream(self, body, timeout=900):
                 evenements = [
                     {"message": {"role": "assistant", "content": "Salut depuis le faux moteur."}, "done": False},
                     {"done": True, "prompt_eval_count": 12, "eval_count": 5},
@@ -904,16 +904,16 @@ class Assistant(unittest.TestCase):
                 ollama_client, "install_windows", lambda cache, progression, **k: appels.append("installer")
             ),
         ):
-            mo.faire("reinstaller", lambda *x: None)
+            mo.perform("reinstaller", lambda *x: None)
             self.assertEqual(appels, ["arreter", "desinstaller", "installer", "demarrer"])
             appels.clear()
-            mo.faire("desinstaller", lambda *x: None)
+            mo.perform("desinstaller", lambda *x: None)
             self.assertEqual(appels, ["arreter", "desinstaller"], "désinstaller ne réinstalle pas")
         with (
             mock.patch.object(mo, "actions", lambda: {"installer": {"possible": False, "raison": "Déjà installé."}}),
             self.assertRaises(ValueError),
         ):
-            mo.faire("installer", lambda *x: None)
+            mo.perform("installer", lambda *x: None)
 
     def test_long_output_takes_a_tenth_of_window_and_stays_findable(self):
         """ADR 0019, decision 5: on 4,096 tokens, a 30,000-character output went into the conversation at 9,000 characters (nearly three
@@ -3374,8 +3374,8 @@ class Assistant(unittest.TestCase):
         recues = []
 
         class Engine:
-            def chat(self, corps, delai=60):
-                recues.append(corps)
+            def chat(self, body, timeout=60):
+                recues.append(body)
                 return {"message": {"content": "Ajoute a.txt (moteur choisi)"}}
 
         old_root = A.ROOT

@@ -107,7 +107,7 @@ class Ollama(InUse):
     def setUp(self):
         self.use("ollama")
         installed = {"actif": True, "installes": ["qwen3:8b"], "tailles": {"qwen3:8b": 5_200_000_000}}
-        patch = mock.patch.object(engines.ENGINES["ollama"], "modeles", lambda: installed)
+        patch = mock.patch.object(engines.ENGINES["ollama"], "models", lambda: installed)
         patch.start()
         self.addCleanup(patch.stop)
 
@@ -261,11 +261,11 @@ class LlamaCpp(InUse):
         self.use("llamacpp")
         engine = engines.ENGINES["llamacpp"]
         for name, value in (
-            ("modeles", lambda: {"actif": True, "installes": ["m.gguf"], "tailles": {}}),
-            ("telechargeable", lambda: {"possible": True, "raison": "", "genre": "huggingface"}),
-            ("chercher_modeles", lambda words: [{"id": "owner/Model-GGUF", "telechargements": 12, "likes": 1}]),
+            ("models", lambda: {"actif": True, "installes": ["m.gguf"], "tailles": {}}),
+            ("downloadable", lambda: {"possible": True, "raison": "", "genre": "huggingface"}),
+            ("search_models", lambda words: [{"id": "owner/Model-GGUF", "telechargements": 12, "likes": 1}]),
             (
-                "fichiers_du_depot",
+                "repo_files",
                 lambda repo: [
                     {"fichier": "Model-Q4_K_M.gguf", "taille": 4_900_000_000},
                     {"fichier": "Model-Q8_0.gguf", "taille": 8_500_000_000},
@@ -319,7 +319,7 @@ class LlamaCpp(InUse):
         Hugging Face is not asked (before this, it was: the new family had lost the check)."""
         asked = []
         with (
-            mock.patch.object(engines.ENGINES["llamacpp"], "chercher_modeles", lambda words: asked.append(words) or []),
+            mock.patch.object(engines.ENGINES["llamacpp"], "search_models", lambda words: asked.append(words) or []),
             mock.patch.object(model_sources.offline, "is_active", lambda *a, **k: True),
             mock.patch.dict(engines.CONTEXT, hors_ligne=lambda: True),
             mock.patch.object(api_v1.offline, "is_active", return_value=True),
@@ -579,7 +579,7 @@ class Address(InUse):
     def test_a_server_reached_by_its_address_shows_its_models_and_downloads_nothing(self):
         self.use("openai")
         with mock.patch.object(
-            engines.ENGINES["openai"], "modeles", lambda: {"actif": True, "installes": ["served-model"], "tailles": {}}
+            engines.ENGINES["openai"], "models", lambda: {"actif": True, "installes": ["served-model"], "tailles": {}}
         ):
             status, answer = get("/engines/openai/models")
             self.assertEqual([(m["id"], m["installed"]) for m in answer["models"]], [("served-model", True)])

@@ -71,8 +71,8 @@ class Base(unittest.TestCase):
         self.dossiers = {"donnees": self.tmp}
         self.sans_systeme = lambda nom: None  # nothing installed on « the machine »
 
-    def installer(self, nom, fake, systeme="windows", arch="amd64"):
-        return O.install(nom, self.dossiers, lambda t: None, fake.http, fake.telecharger, systeme, arch)
+    def installer(self, name, fake, systeme="windows", arch="amd64"):
+        return O.install(name, self.dossiers, lambda t: None, fake.http, fake.telecharger, systeme, arch)
 
 
 class Installation(Base):

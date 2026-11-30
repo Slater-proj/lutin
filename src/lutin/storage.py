@@ -102,14 +102,14 @@ def _save_settings(new_settings):
         if (
             engine_before in engines.MANAGED_SERVERS
             and (r["moteur"] in engines.MANAGED_SERVERS or r["moteur"] == engines.OPENAI)
-            and hasattr(previous_engine, "arreter_gere")
+            and hasattr(previous_engine, "stop_managed")
         ):
             try:
                 # one OpenAI-compatible server at a time, as the old select did: the one Lutin started gives its memory
                 # back
-                previous_engine.arreter_gere()
+                previous_engine.stop_managed()
             except ValueError as e:
-                _m.log_event(f"Arrêt de {previous_engine.nom} impossible : {e}")
+                _m.log_event(f"Arrêt de {previous_engine.name} impossible : {e}")
     per_engine = dict(r.get("modeles_par_moteur") or {})
     # another engine has other models: find the one used there, or the first one it offers
     if r["moteur"] != engine_before:
@@ -117,7 +117,7 @@ def _save_settings(new_settings):
         r["modele_annexe"] = ""
         if "modele" not in new_settings:
             try:
-                installed = engines.by_id(r["moteur"]).modeles()["installes"]
+                installed = engines.by_id(r["moteur"]).models()["installes"]
             except Exception:  # noqa: BLE001  (an engine that does not answer must not prevent choosing it)
                 installed = []
             wanted = per_engine.get(r["moteur"])

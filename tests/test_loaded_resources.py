@@ -195,7 +195,7 @@ class Decharger(Base):
 
     def test_llamacpp_stops(self):
         arrete = []
-        with mock.patch.object(engines.ENGINES["llamacpp"], "arreter", lambda: arrete.append(1)):
+        with mock.patch.object(engines.ENGINES["llamacpp"], "stop", lambda: arrete.append(1)):
             rc.unload("llamacpp")
         self.assertEqual(arrete, [1])
 

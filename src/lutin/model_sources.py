@@ -194,7 +194,7 @@ class ModelSource:
 
     def _require_in_use(self):
         if not self._in_use():
-            raise NotChosen(_t("{} n'est pas le moteur choisi.").format(self.engine.nom))
+            raise NotChosen(_t("{} n'est pas le moteur choisi.").format(self.engine.name))
 
 
 class CatalogueSource(ModelSource):
@@ -217,7 +217,7 @@ class CatalogueSource(ModelSource):
             yield model, verdict, fit
 
     def installed(self):
-        state = self.engine.modeles()
+        state = self.engine.models()
         sizes, current = state.get("tailles") or {}, str(_m.settings().get("modele") or "")
         judge = _judge(self.engine)
         return [
@@ -238,7 +238,7 @@ class CatalogueSource(ModelSource):
         profile = model_fit.ready_profile()
         if profile is None:
             return []
-        installed = set(self.engine.modeles().get("installes", []))
+        installed = set(self.engine.models().get("installes", []))
         chosen = model_compat.roles_for(profile, _m._CATALOGUE, self.engine, installed)
         seen, out = set(), []
         for role in ("polyvalent", "rapide", "creatif", "code", "vision"):
@@ -256,14 +256,14 @@ class CatalogueSource(ModelSource):
                         installed=model["id"] in installed,
                         summary=model.get("phrase", ""),
                         strengths=strengths_of(model),
-                        can=self.engine.telechargeable(),
+                        can=self.engine.downloadable(),
                     )
                 )
         return sorted(out, key=lambda item: -(item["size_gb"] or 0))[:RECOMMENDED]
 
     def search(self, words="", page=1, order="recent", community=False, capability=""):
         words = str(words or "").strip().lower()
-        installed = set(self.engine.modeles().get("installes", []))
+        installed = set(self.engine.models().get("installes", []))
         found = []
         # The catalogue is one page: what Lutin knows and recommends, before the open library.
         if int(page) == 1:
@@ -275,7 +275,7 @@ class CatalogueSource(ModelSource):
                 can = (
                     {"possible": verdict["compatible"], "raison": " ".join(verdict["raisons"])}
                     if not verdict["compatible"]
-                    else self.engine.telechargeable()
+                    else self.engine.downloadable()
                 )
                 found.append(
                     entry(
@@ -337,7 +337,7 @@ class OllamaSource(CatalogueSource):
                         fit=item["evaluations"].get(size) if gb else None,
                         installed=tag in installed,
                         summary=item["description"],
-                        can=self.engine.telechargeable(),
+                        can=self.engine.downloadable(),
                         has_variants=True,
                     )
                 )
@@ -347,7 +347,7 @@ class OllamaSource(CatalogueSource):
         from . import model_variants
 
         found = model_variants.list_variants(ref)
-        judge, installed = _judge(self.engine), set(self.engine.modeles().get("installes", []))
+        judge, installed = _judge(self.engine), set(self.engine.models().get("installes", []))
         return [
             dict(
                 entry(
@@ -358,7 +358,7 @@ class OllamaSource(CatalogueSource):
                     fit=judge(v["go"]),
                     installed=v["id"] in installed,
                     summary=model_variants.describe(v["precision"]),
-                    can=self.engine.telechargeable(),
+                    can=self.engine.downloadable(),
                 ),
                 default=bool(v.get("defaut")),
             )
@@ -380,14 +380,14 @@ class LlamaCppSource(CatalogueSource):
         # Hugging Face is searched for words; without them the catalogue above is the list.
         if not words or int(page) > 1:
             return None
-        found = self.engine.chercher_modeles(words)
+        found = self.engine.search_models(words)
         return {
             "models": [
                 entry(
                     item["id"],
                     item["id"],
                     summary=_t("{} téléchargements").format(item.get("telechargements", 0)),
-                    can=self.engine.telechargeable(),
+                    can=self.engine.downloadable(),
                     has_variants=True,
                 )
                 for item in found
@@ -404,9 +404,9 @@ class LlamaCppSource(CatalogueSource):
                 revision=item["fichier"],
                 size_gb=round(item["taille"] / 1e9, 1) if item["taille"] else None,
                 fit=judge(item["taille"] / 1e9) if item["taille"] else None,
-                can=self.engine.telechargeable(),
+                can=self.engine.downloadable(),
             )
-            for item in self.engine.fichiers_du_depot(ref)
+            for item in self.engine.repo_files(ref)
         ]
 
     def download(self, ref, revision=""):
@@ -418,11 +418,11 @@ class LlamaCppSource(CatalogueSource):
             if "/" in ref and ":" not in ref:
                 raise ValueError(_t("Choisis une précision (un fichier) de ce dépôt."))
             return agent.install_model(ref)
-        possible = self.engine.telechargeable()
+        possible = self.engine.downloadable()
         if not possible["possible"]:
             raise ValueError(possible["raison"])
         return engines.launch_task(
-            self.engine, "telecharger", lambda action, progress: self.engine.telecharger_modele(ref, revision, progress)
+            self.engine, "telecharger", lambda action, progress: self.engine.download_model(ref, revision, progress)
         )
 
 
@@ -433,7 +433,7 @@ class ManagedSource(ModelSource):
         from . import managed_models
 
         if not managed_models.chosen(self.engine.id):
-            raise NotChosen(_t("{} n'est pas le moteur choisi.").format(self.engine.nom))
+            raise NotChosen(_t("{} n'est pas le moteur choisi.").format(self.engine.name))
         return managed_models
 
     def installed(self):
@@ -525,14 +525,14 @@ class ManagedSource(ModelSource):
         agent.delete_model(name)
 
     def _can(self):
-        return self.engine.telechargeable() if self.engine.id == engines.COLIBRI else {"possible": True}
+        return self.engine.downloadable() if self.engine.id == engines.COLIBRI else {"possible": True}
 
 
 class ExternalSource(ModelSource):
     """A server reached by its address: its models are its own, Lutin shows them and downloads nothing."""
 
     def installed(self):
-        state = self.engine.modeles()
+        state = self.engine.models()
         current = str(_m.settings().get("modele") or "")
         return [
             entry(name, name, installed=True, in_use=name == current, removable=False)

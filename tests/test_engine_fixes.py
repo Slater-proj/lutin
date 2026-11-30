@@ -139,8 +139,8 @@ class Colibri(unittest.TestCase):
             or a["arreter"]["possible"]
             or a["mettre_a_jour"]["possible"]
         )
-        self.assertEqual(self.mo.statut()["detail"], "Colibri n'est pas installé.")
-        self.assertEqual(self.mo.adresse(), "http://127.0.0.1:8000/v1", "adresse locale imposée, jamais une autre")
+        self.assertEqual(self.mo.status()["detail"], "Colibri n'est pas installé.")
+        self.assertEqual(self.mo.address(), "http://127.0.0.1:8000/v1", "adresse locale imposée, jamais une autre")
 
     def test_install_update_uninstall(self):
         from lutin import colibri
@@ -155,9 +155,9 @@ class Colibri(unittest.TestCase):
             return "2.1.0", base
 
         with mock.patch.object(colibri, "install", faux_installer):
-            self.mo.faire("installer", lambda *a: vues.append(a[0]))
+            self.mo.perform("installer", lambda *a: vues.append(a[0]))
         self.assertTrue(any("Installé" in v for v in vues))
-        s = self.mo.statut()
+        s = self.mo.status()
         self.assertTrue(s["installe"] and s["installe_par_lutin"])
         self.assertEqual(s["version"], "2.1.0")
         a = self.mo.actions()
@@ -173,9 +173,9 @@ class Colibri(unittest.TestCase):
         self.assertTrue(self.mo.actions()["demarrer"]["possible"])
         lances = []
         with mock.patch.object(colibri, "start", lambda m, port, **kw: lances.append((m, port))):
-            self.mo.faire("demarrer", lambda *a: None)
+            self.mo.perform("demarrer", lambda *a: None)
         self.assertEqual(lances, [(str(modele), 8123)])
-        self.mo.faire("desinstaller", lambda *a: None)
+        self.mo.perform("desinstaller", lambda *a: None)
         self.assertIsNone(self.mo._colibri())
         self.assertTrue(self.mo.actions()["installer"]["possible"])
 
@@ -453,7 +453,7 @@ class DossierDesMoteurs(unittest.TestCase):
         with self.assertRaises(ml.EngineError):
             ml.set_engines_folder("relatif/dossier")
         installe = engines.ENGINES["llamacpp"]
-        exe = installe.dossier_defaut() / "bin" / ("llama-server.exe" if os.name == "nt" else "llama-server")
+        exe = installe.default_folder() / "bin" / ("llama-server.exe" if os.name == "nt" else "llama-server")
         exe.parent.mkdir(parents=True)
         exe.write_text("x")
         with self.assertRaises(ml.EngineError) as e:

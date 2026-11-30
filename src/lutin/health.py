@@ -389,7 +389,7 @@ def _cache_reserve(r, charge):
     if charge is not None:
         return 0
     try:
-        return int(_m.local_engine(r).cache_reserve(r.get("modele"), int(r.get("num_ctx") or 0)) or 0)
+        return int(_m.local_engine(r).reserved_cache(r.get("modele"), int(r.get("num_ctx") or 0)) or 0)
     except Exception:  # noqa: BLE001  (an estimate: never an error more)
         return 0
 
@@ -607,7 +607,7 @@ def run_selftest(profond=False):
         if not o["actif"]:
             if _m.current_engine(r).id != "ollama":
                 raise RuntimeError(
-                    _t("Le moteur « {} » ne répond pas (Réglages > Moteur).").format(_m.current_engine(r).nom)
+                    _t("Le moteur « {} » ne répond pas (Réglages > Moteur).").format(_m.current_engine(r).name)
                 )
             raise RuntimeError(_t("Ollama ne répond pas sur {} (bouton « Démarrer Ollama »).").format(_m.OLLAMA))
         return "{} modèle(s) installé(s)".format(len(o["installes"]))

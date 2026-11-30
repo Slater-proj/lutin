@@ -50,7 +50,7 @@ class Fiches(unittest.TestCase):
         for ident in ("ollama", "llamacpp"):
             f = cm.engine_card(ident)
             self.assertIsNotNone(f, ident)
-            vue = engines.ENGINES[ident].vue()
+            vue = engines.ENGINES[ident].view()
             self.assertEqual(vue["source_fiche"], "catalogue")
             self.assertEqual(vue["description"], f["description"])
             self.assertEqual(vue["points_forts"], f["points_forts"])
@@ -59,15 +59,15 @@ class Fiches(unittest.TestCase):
     def test_language_and_fallback_to_code(self):
         os.environ["LUTIN_LANGUE"] = "en"
         try:
-            self.assertIn("Ollama", engines.ENGINES["ollama"].vue()["description"])
-            self.assertIn("managed by Lutin", engines.ENGINES["ollama"].vue()["description"])
+            self.assertIn("Ollama", engines.ENGINES["ollama"].view()["description"])
+            self.assertIn("managed by Lutin", engines.ENGINES["ollama"].view()["description"])
         finally:
             os.environ.pop("LUTIN_LANGUE", None)
         self.assertIsNone(
             cm.engine_card("ollama", {"moteurs": []}), "pas dans le catalogue : la page garde les textes du code"
         )
         self.assertEqual(
-            engines.ENGINES["openai"].vue()["source_fiche"], "code", "le serveur externe n'est pas un moteur géré"
+            engines.ENGINES["openai"].view()["source_fiche"], "code", "le serveur externe n'est pas un moteur géré"
         )
 
     def test_managed_engines_are_not_presets(self):

@@ -114,7 +114,7 @@ class AvecUnFauxServeur(unittest.TestCase):
     def test_experimental_server_answers_like_external_server(self):
         mo = engines.ENGINES["openai"]
         ml.configure("openai", self.adresse, None)
-        self.assertEqual(mo.modeles()["installes"], ["modele-test"])
+        self.assertEqual(mo.models()["installes"], ["modele-test"])
         rep = mo.chat({"model": "modele-test", "messages": [{"role": "user", "content": "Salut"}], "stream": False}, 20)
         self.assertEqual(rep["message"]["content"], "réponse complète")
 
