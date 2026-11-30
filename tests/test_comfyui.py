@@ -751,7 +751,7 @@ class ComfyUI(unittest.TestCase):
         addons.save_settings(cu.IDENT, {"dossier": str(COMFY)})
         vrai_popen, vrai_delai = cu.subprocess.Popen, cu.process.TIMEOUT_STARTUP
         self.addCleanup(setattr, cu.subprocess, "Popen", vrai_popen)
-        self.addCleanup(setattr, cu, "DELAI_DEMARRAGE", vrai_delai)
+        self.addCleanup(setattr, cu.process, "TIMEOUT_STARTUP", vrai_delai)
         SERVICE["panne"] = True
 
         def impossible(*a, **k):

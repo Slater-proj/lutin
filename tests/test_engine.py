@@ -353,6 +353,7 @@ from lutin import api_v1 as V1  # noqa: E402
 _web.AUTO_READ = (
     0  # the tests open no page from the real internet: automatic reading of the first results has its own test
 )
+from lutin import store  # noqa: E402
 from lutin.storage import COPIES_FOLDER  # noqa: E402
 
 S_ASSISTANT = lancer(A.Handler)
@@ -512,6 +513,11 @@ def texte_de(evenements):
 class Assistant(unittest.TestCase):
     def setUp(self):
         RECUES.clear()
+        # The server, the data folder and the work folder are shared by every test of this file: what an earlier test left
+        # (conversations, the registry of created files) must not decide what a later one sees, whatever their order.
+        for ident in store.ids():
+            A.conv_delete(ident)
+        (A.DATA / "fichiers_crees.json").unlink(missing_ok=True)
         A.save_settings(
             {"auto_ecriture": False, "num_ctx": 24576, "modele": "qwen3.8:27b", "mode": "technique", "reflexion": True}
         )
@@ -1381,6 +1387,8 @@ class Assistant(unittest.TestCase):
             A.save_settings({"fiche_scribe": True})
 
     def test_install_a_model(self):
+        # the model is not installed for the tests that come after
+        self.addCleanup(lambda: INSTALLES.remove("gemma4:12b") if "gemma4:12b" in INSTALLES else None)
         r = appel("POST", "/models", {"name": "gemma4:12b"}, attendu=202)
         self.assertEqual(r["state"], "downloading")
         for _ in range(60):
@@ -1392,6 +1400,7 @@ class Assistant(unittest.TestCase):
         appel("POST", "/models", {"name": "mauvais nom!"}, attendu=400)
 
     def test_remove_a_model(self):
+        INSTALLES.append("gemma4:12b")  # installed here, not left by test_install_a_model
         appel("DELETE", "/models/gemma4:12b")
         self.assertNotIn("gemma4:12b", installes())
         appel("DELETE", "/models/inconnu:1b", attendu=400)
@@ -1608,8 +1617,16 @@ class Assistant(unittest.TestCase):
 
     def test_precision_variants_machine_advice_and_bench_series(self):
         import time as _t
+        from lutin import model_fit
         from lutin import model_variants as V
+        from lutin.hardware import Profile
 
+        # The verdict on a variant needs a machine profile; the detection of the machine running the tests only exists once a
+        # background detection has finished, so a fixed profile is used.
+        fixed_profile = Profile(systeme="linux", ram_go=32.0, ram_libre_go=13.0, gpus=[])
+        patch = mock.patch.object(model_fit, "ready_profile", lambda *a, **k: fixed_profile)
+        patch.start()
+        self.addCleanup(patch.stop)
         page = (
             '<a href="/library/qwen3:8b" class="md:hidden x"><span> abc &nbsp;·&nbsp; 5.2GB &nbsp;·&nbsp; 40K</span></a>'
             '<a href="/library/qwen3:8b-q8_0" class="md:hidden x"><span> def &nbsp;·&nbsp; 8.9GB &nbsp;·&nbsp; 40K</span></a>'
@@ -6227,6 +6244,9 @@ class Assistant(unittest.TestCase):
             A.save_settings({"modele": "qwen3.8:27b"})
 
     def test_backup_export(self):
+        c = A.conv_new()
+        c["messages"] = [{"role": "user", "content": "Une conversation à sauvegarder."}]
+        A.conv_write(c)
         req = urllib.request.Request(BASE + "/api/v1/backup", headers={"X-Token": A.TOKEN})
         with urllib.request.urlopen(req, timeout=30) as r:
             self.assertEqual(r.headers.get("Content-Type"), "application/zip")

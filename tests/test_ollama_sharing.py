@@ -155,7 +155,7 @@ class InLlamaCpp(unittest.TestCase):
         self.m._is_ready = lambda: True
         real_help = ml.command_line.server_help
         ml.command_line.server_help = lambda exe: ""  # no real llama-server here: no option suited to the machine
-        self.addCleanup(setattr, ml, "aide_serveur", real_help)
+        self.addCleanup(setattr, ml.command_line, "server_help", real_help)
         self.m.demarrer("gemma3:4b")
         self.assertIn("--mmproj", launched[0])
         self.assertTrue(launched[0][launched[0].index("--mmproj") + 1].endswith("sha256-" + fingerprint("2")))

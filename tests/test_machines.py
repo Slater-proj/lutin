@@ -172,7 +172,7 @@ class Pairing(Base):
         token = machines.read()[0]["jeton"]
         raw = (self.tmp / "noeud.json").read_text(encoding="utf-8")
         self.assertNotIn(token, raw)
-        self.assertEqual(machines.node_token_valid(token), "Poste" if False else machines.node()["jetons"][0]["nom"])
+        self.assertEqual(machines.node_token_valid(token), machines.node()["jetons"][0]["nom"])
         self.assertIsNotNone(m)
 
     def test_addresses(self):
