@@ -72,9 +72,12 @@
 
   onMount(() => {
     void guarded(load);
-    // While something downloads, the list is read again every second; otherwise it is left alone.
+    // While something downloads, the list is read again every second; otherwise it is left alone. One more read follows the end of the downloads:
+    // the server lists the models, then the downloads, so a read that falls on the very end can show the download done and the model still missing.
+    let settling = false;
     const timer = setInterval(() => {
-      if (downloading) void load().catch(() => undefined);
+      if (downloading || settling) void load().catch(() => undefined);
+      settling = downloading;
     }, 1000);
     const onHash = (): void => void (chosen = pageOf(location.hash, TABS));
     addEventListener("hashchange", onHash);
