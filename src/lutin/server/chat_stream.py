@@ -187,7 +187,13 @@ class ChatStreamMixin:
             threading.Thread(target=heartbeat, daemon=True).start()
             emit({"type": "debut", "conversation": conv["id"]})
             seat.run(
-                message_text, emit, r, from_index, identite=self._identite(), images=images, pieces=attached_documents
+                message_text,
+                emit,
+                r,
+                from_index,
+                identity=self._identite(),
+                images=images,
+                attachments=attached_documents,
             )
         finally:
             stream_ended.set()

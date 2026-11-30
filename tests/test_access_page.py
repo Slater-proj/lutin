@@ -428,9 +428,9 @@ class Scheduling(Base):
     def fake_turn(reply="voici", calls=None, events=()):
         """A turn that does what the real one does: adds the request, the reply (or nothing), and writes the conversation."""
 
-        def turn(conv, text, emit, r, stop, depuis, identite="", lecture_seule=False):
+        def turn(conv, text, emit, r, stop, depuis, identity="", read_only=False):
             if calls is not None:
-                calls.append((conv["titre"], text, lecture_seule, A.ACTIVE_TURNS.get(conv["id"]) is stop))
+                calls.append((conv["titre"], text, read_only, A.ACTIVE_TURNS.get(conv["id"]) is stop))
             conv["messages"].append({"role": "user", "content": text})
             if reply:
                 conv["messages"].append({"role": "assistant", "content": reply})

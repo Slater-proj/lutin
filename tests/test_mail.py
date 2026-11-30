@@ -322,9 +322,9 @@ class MailAddon(unittest.TestCase):
         seen = []
         real_turn = _m.turn
 
-        def fake_turn(conv, texte, emit, r, stop, depuis, identite="", lecture_seule=False, **kw):
-            seen.append({"texte": texte, "mode": r["mode"], "lecture_seule": lecture_seule})
-            conv["messages"] += [{"role": "user", "content": texte}, {"role": "assistant", "content": "Bien reçu."}]
+        def fake_turn(conv, text, emit, r, stop, depuis, identity="", read_only=False, **kw):
+            seen.append({"texte": text, "mode": r["mode"], "lecture_seule": read_only})
+            conv["messages"] += [{"role": "user", "content": text}, {"role": "assistant", "content": "Bien reçu."}]
             _m.conv_write(conv)
 
         _m.turn = fake_turn

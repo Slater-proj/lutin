@@ -51,8 +51,8 @@ def reply(ident, canal, cle, titre, message, consigne="", arret=None, pause=2):
             wait_s=MAX_WAIT,
             give_up=arret,
             poll_s=pause,
-            identite=canal.lower(),
-            lecture_seule=True,
+            identity=canal.lower(),
+            read_only=True,
         )
     except turn_runner.TurnRefused:
         return None

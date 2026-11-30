@@ -372,7 +372,7 @@ def execute(ident):
     )
     try:
         _m.log_event("Tâche planifiée « {} » : démarrage (conversation {}).".format(task["nom"], conv["id"]))
-        seat.run(request, collect, _m.settings(), identite="planifié", lecture_seule=True)
+        seat.run(request, collect, _m.settings(), identity="planifié", read_only=True)
     except Exception as error:  # noqa: BLE001
         final_state = "erreur"
         problems.append(_t("Erreur inattendue : {}").format(str(error)[:300]))

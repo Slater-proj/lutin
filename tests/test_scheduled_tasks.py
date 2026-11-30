@@ -31,8 +31,8 @@ LUNDI_8H = datetime(2026, 11, 9, 8, 30)  # un lundi
 
 
 def turn_that_answers(text="Voici le résumé."):
-    def fake(conv, demande, emit, r=None, stop=None, remplacer=None, identite="", lecture_seule=False, **k):
-        assert lecture_seule and identite == "planifié", "une tâche planifiée tourne toujours en lecture seule"
+    def fake(conv, demande, emit, r=None, stop=None, remplacer=None, identity="", read_only=False, **k):
+        assert read_only and identity == "planifié", "une tâche planifiée tourne toujours en lecture seule"
         conv["messages"] += [{"role": "user", "content": demande}, {"role": "assistant", "content": text}]
         _m.conv_write(conv)
 

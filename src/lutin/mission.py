@@ -366,7 +366,7 @@ def _turn(m):
     modify(m["id"], conv=conv["id"], message=_t("tour {} en cours…").format(m["tours"] + 1))
     failure = None
     try:
-        seat.run(turn_prompt(m), follow_turn(m["id"]), r, identite="mission", lecture_seule=not autonome)
+        seat.run(turn_prompt(m), follow_turn(m["id"]), r, identity="mission", read_only=not autonome)
     except Exception as error:  # noqa: BLE001
         failure = error
         _m.log_event("Mission « {} » : tour en erreur : {!r}".format(m["nom"], error))

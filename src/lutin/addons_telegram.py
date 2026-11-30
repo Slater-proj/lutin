@@ -137,8 +137,8 @@ def reply_model(cle, titre, demande, proprietaire, consigne=""):
             wait_s=WAIT_SEAT_S,
             give_up=ALIVE["stop"],
             poll_s=POLL_SEAT_S,
-            identite="telegram",
-            lecture_seule=True,
+            identity="telegram",
+            read_only=True,
         )
     except _turns.TurnRefused:
         return None

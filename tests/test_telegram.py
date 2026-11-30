@@ -274,13 +274,13 @@ class Telegram(unittest.TestCase):
         seen = []
         real_turn = _m.turn
 
-        def fake_turn(conv, text, emit, r, stop, depuis, identite="", lecture_seule=False, **kw):
+        def fake_turn(conv, text, emit, r, stop, depuis, identity="", read_only=False, **kw):
             seen.append(
                 {
                     "texte": text,
                     "mode": r["mode"],
-                    "lecture_seule": lecture_seule,
-                    "identite": identite,
+                    "lecture_seule": read_only,
+                    "identite": identity,
                     "actifs": list(_m.ACTIVE_TURNS),
                 }
             )

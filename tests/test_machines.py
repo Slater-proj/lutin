@@ -613,7 +613,7 @@ class Relay(Base):
         received = {}
 
         def fake_turn(c, text, emit, r, stop, since, **kw):
-            received.update(texte=text, modele=r["modele"], machine=r.get("machine"), identite=kw.get("identite"))
+            received.update(texte=text, modele=r["modele"], machine=r.get("machine"), identite=kw.get("identity"))
             emit({"type": "fin", "conversation": {"id": c["id"], "titre": c["titre"]}})
 
         with mock.patch("lutin.core.turn", fake_turn):
