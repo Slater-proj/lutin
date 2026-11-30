@@ -278,7 +278,7 @@ def delete_model(model):
     except urllib.error.HTTPError as error:
         body = error.read().decode("utf-8", "ignore")
         if "not found" in body.lower() or "n'existe pas" in body.lower():
-            raise ValueError("Ce modèle n'est pas installé.") from error
+            raise ValueError(_t("Ce modèle n'est pas installé.")) from error
         raise ValueError(_t("Ollama a refusé la suppression : {}").format(body[:200])) from error
     CAPABILITIES.pop(model, None)
     new_active = ""

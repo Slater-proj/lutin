@@ -105,7 +105,7 @@ def free_vram(tout=False, sauf=None):
             return {"ok": True, "message": _t("Déchargé(s) : {}").format(", ".join(others))}
         return {
             "ok": True,
-            "message": "Aucun modèle en mémoire, VRAM déjà libre."
+            "message": _t("Aucun modèle en mémoire, VRAM déjà libre.")
             if ollama_ok
             else _t("Aucun modèle de Lutin en mémoire (Ollama n'est pas lancé), VRAM déjà libre."),
         }

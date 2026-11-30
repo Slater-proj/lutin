@@ -163,7 +163,7 @@ def verify(archive):
         try:
             m = json.loads(z.read(MANIFEST).decode("utf-8"))
         except (ValueError, KeyError):
-            raise BackupError("Manifeste illisible.") from None
+            raise BackupError(_t("Manifeste illisible.")) from None
         if z.testzip():
             raise BackupError(_t("Archive abîmée : {}").format(z.testzip()))
         m["octets"] = total

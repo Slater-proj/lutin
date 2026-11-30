@@ -26,6 +26,7 @@ import threading
 import time
 
 from . import engine_capabilities
+from .i18n import t as _t
 
 OLLAMA = "ollama"
 LLAMACPP = "llamacpp"
@@ -170,11 +171,11 @@ class Engine:
         Called only for an engine whose capabilities say `starts_on_demand`. Raises ValueError, with a clear message,
         when starting is impossible.
         """
-        raise ValueError("Ce moteur ne se démarre pas tout seul.")
+        raise ValueError(_t("Ce moteur ne se démarre pas tout seul."))
 
     def vecteurs(self, modele, textes, delai=60):
         """The vectors (lists of numbers) of these texts, for search by meaning. Raises ValueError if unsupported."""
-        raise ValueError("Ce moteur ne fournit pas d'embeddings.")
+        raise ValueError(_t("Ce moteur ne fournit pas d'embeddings."))
 
     def telechargeable(self):
         """How to get models with this engine: {possible, raison, genre} (genre: "bibliotheque", "huggingface", "aucun")."""
@@ -182,7 +183,7 @@ class Engine:
 
     def supprimer_modele(self, nom):
         """Delete a model of this engine; the default says that Lutin cannot."""
-        raise ValueError("Ce moteur ne supprime pas ses modèles depuis Lutin.")
+        raise ValueError(_t("Ce moteur ne supprime pas ses modèles depuis Lutin."))
 
     def compatibilite(self):
         """(possible, reason): can this engine run on THIS machine?
@@ -446,7 +447,7 @@ def launch_task(moteur, action, executer=None, synchrone=False):
     with LOCK:
         running = TASKS.get(moteur.id)
         if running and running.get("statut") == "en cours":
-            raise ValueError("Une opération est déjà en cours avec ce moteur : attends sa fin.")
+            raise ValueError(_t("Une opération est déjà en cours avec ce moteur : attends sa fin."))
         TASKS[moteur.id] = {
             "action": action,
             "statut": "en cours",
@@ -460,7 +461,9 @@ def launch_task(moteur, action, executer=None, synchrone=False):
     def progression(texte="", fait=0, total=0):
         with LOCK:
             if TASKS[moteur.id].get("annule"):
-                raise TaskCancelled("Opération annulée : ce qui est déjà téléchargé est gardé, relance pour reprendre.")
+                raise TaskCancelled(
+                    _t("Opération annulée : ce qui est déjà téléchargé est gardé, relance pour reprendre.")
+                )
             TASKS[moteur.id].update({"texte": str(texte), "fait": int(fait or 0), "total": int(total or 0)})
             if texte:
                 TASKS[moteur.id]["dernier"] = str(texte)

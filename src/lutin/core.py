@@ -34,6 +34,7 @@ from . import bench as _bench
 from . import model_catalog
 from . import config as _config
 from . import tool_settings
+from .i18n import t as _t
 from . import security as _sec
 from .ollama_client import Ollama as _Ollama  # noqa: F401  (the bench client and the tests use it through this module)
 
@@ -685,7 +686,7 @@ def write_config(cfg):
     """Save the configuration; raises ValueError when there is no configuration file."""
     c = config_path()
     if not c:
-        raise ValueError("Pas de fichier de configuration.")
+        raise ValueError(_t("Pas de fichier de configuration."))
     _config.save({"config": c.parent}, cfg)
 
 
@@ -759,20 +760,20 @@ def start_bench_series(modeles, rapide=False):
     """
     modeles = [m for m in dict.fromkeys(modeles) if m]
     if len(modeles) < 1:
-        raise ValueError("Choisis au moins un modèle installé.")
+        raise ValueError(_t("Choisis au moins un modèle installé."))
     for m in modeles:
         if not RE_MODEL_NAME.match(m):
-            raise ValueError("Nom de modèle invalide.")
+            raise ValueError(_t("Nom de modèle invalide."))
     # Those of this machine's engine, which the benchmark will measure.
     installed = set(local_engine().modeles()["installes"])
     missing = [m for m in modeles if m not in installed]
     if missing:
-        raise ValueError("Ces modèles ne sont pas installés : " + ", ".join(missing))
+        raise ValueError(_t("Ces modèles ne sont pas installés : {}").format(", ".join(missing)))
     with TURNS_LOCK:
         if ACTIVE_TURNS:
-            raise ValueError("Une réponse est en cours : le banc d'essai fausserait les mesures. Attends sa fin.")
+            raise ValueError(_t("Une réponse est en cours : le banc d'essai fausserait les mesures. Attends sa fin."))
         if BENCH["en_cours"]:
-            raise ValueError("Un banc d'essai est déjà en cours ({}).".format(BENCH["en_cours"]))
+            raise ValueError(_t("Un banc d'essai est déjà en cours ({}).").format(BENCH["en_cours"]))
         BENCH.update(en_cours=modeles[0], etape="démarrage", erreur="", file=modeles[1:])
 
     def run_series():

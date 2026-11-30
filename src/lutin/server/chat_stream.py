@@ -60,7 +60,9 @@ class ChatStreamMixin:
             if len(_m.ACTIVE_TURNS) >= _m.CONCURRENT_TURNS and conversation_id not in _m.ACTIVE_TURNS:
                 return self._refus_tour(
                     429,
-                    f"Déjà {len(_m.ACTIVE_TURNS)} réponses en cours : une seule carte graphique, attends la fin de l'une d'elles (ou clique sur Arrêter).",
+                    _t(
+                        "Déjà {} réponses en cours : une seule carte graphique, attends la fin de l'une d'elles (ou clique sur Arrêter)."
+                    ).format(len(_m.ACTIVE_TURNS)),
                     "too_many_turns",
                 )
         # Background work gives way: its document in progress will be redone later.
@@ -102,7 +104,7 @@ class ChatStreamMixin:
             if not (running_mission and running_mission["etat"] != "terminee") and conv["id"] in _m.ACTIVE_TURNS:
                 return self._refus_tour(
                     409,
-                    "Cette conversation est déjà en train de répondre. Attends la fin ou clique sur Arrêter.",
+                    _t("Cette conversation est déjà en train de répondre. Attends la fin ou clique sur Arrêter."),
                     "turn_running",
                 )
             return self._mission_dans_la_conversation(
@@ -123,7 +125,9 @@ class ChatStreamMixin:
                 return self._refus_tour(409, refusal.message, "workspace_conflict")
             return self._refus_tour(
                 429,
-                f"Déjà {len(_turns.active())} réponses en cours : une seule carte graphique, attends la fin de l'une d'elles (ou clique sur Arrêter).",
+                _t(
+                    "Déjà {} réponses en cours : une seule carte graphique, attends la fin de l'une d'elles (ou clique sur Arrêter)."
+                ).format(len(_turns.active())),
                 "too_many_turns",
             )
         stream_ended = threading.Event()

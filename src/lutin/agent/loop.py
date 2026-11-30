@@ -234,7 +234,12 @@ def _prepare_request(conv, r, emit, ctx, msgs, tools, step_index, last_round, la
     if thinks and caps is not None and "thinking" not in caps:
         thinks = False
         if step_index == 0:
-            emit({"type": "info", "texte": "Ce modèle n'a pas de mode réflexion : je le désactive pour cette demande."})
+            emit(
+                {
+                    "type": "info",
+                    "texte": _t("Ce modèle n'a pas de mode réflexion : je le désactive pour cette demande."),
+                }
+            )
     options.update(_m.sampling_options(r, thinks))
     if step_index == 0 and any(m.get("images") for m in conv["messages"][-images.RECENT :]):
         sees = caps is None or "vision" in caps
@@ -312,7 +317,9 @@ def _prepare_request(conv, r, emit, ctx, msgs, tools, step_index, last_round, la
         emit(
             {
                 "type": "etat",
-                "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte).",
+                "texte": _t(
+                    "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte)."
+                ),
             }
         )
     # "flat": every new attempt of the step is flattened too.
@@ -356,7 +363,9 @@ def agent_loop(conv, r, emit, ctx, stop):
             emit(
                 {
                     "type": "info",
-                    "texte": "Ta demande est gardée dans la conversation. Écris « continue » pour que je reprenne là où ça s'est arrêté.",
+                    "texte": _t(
+                        "Ta demande est gardée dans la conversation. Écris « continue » pour que je reprenne là où ça s'est arrêté."
+                    ),
                 }
             )
             break
@@ -376,7 +385,9 @@ def agent_loop(conv, r, emit, ctx, stop):
                     emit(
                         {
                             "type": "info",
-                            "texte": "Le modèle a écrit son appel d'outil en texte au lieu d'utiliser le mécanisme prévu : je l'exécute quand même.",
+                            "texte": _t(
+                                "Le modèle a écrit son appel d'outil en texte au lieu d'utiliser le mécanisme prévu : je l'exécute quand même."
+                            ),
                         }
                     )
         # The last turn has no tool: a call asked anyway is not executed (it would restart the loop).
@@ -460,6 +471,6 @@ def agent_loop(conv, r, emit, ctx, stop):
         emit(
             {
                 "type": "info",
-                "texte": "Beaucoup d'étapes d'outils dans ce tour : écris « continue » pour que je poursuive.",
+                "texte": _t("Beaucoup d'étapes d'outils dans ce tour : écris « continue » pour que je poursuive."),
             }
         )

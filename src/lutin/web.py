@@ -60,7 +60,7 @@ def check_host_web(url, hote_autorise=None, resoudre=True):
     try:
         net_guard.resolve_checked(parsed.hostname, None, hote_autorise)
     except net_guard.UnknownHost:
-        raise _m.ToolError("Adresse introuvable : " + parsed.hostname) from None
+        raise _m.ToolError(_t("Adresse introuvable : {}").format(parsed.hostname)) from None
     except net_guard.ForbiddenAddress:
         raise _m.ToolError(
             _t("Adresse locale refusée ({}) : l'accès web est réservé à internet.").format(parsed.hostname)
@@ -127,7 +127,7 @@ def web_download(url, donnees=None, *, hote_autorise=None, entetes=None, octets=
                 _t("Adresse locale refusée ({}) : l'accès web est réservé à internet.").format(error.host)
             ) from None
         except net_guard.UnknownHost as error:
-            raise _m.ToolError("Adresse introuvable : " + str(error.host)) from None
+            raise _m.ToolError(_t("Adresse introuvable : {}").format(error.host)) from None
         except net_guard.TooManyRedirections:
             raise _m.ToolError(_t("Impossible de joindre le site : {}").format(_t("trop de redirections"))) from None
         except urllib.error.HTTPError as error:

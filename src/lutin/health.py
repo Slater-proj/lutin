@@ -251,7 +251,13 @@ def assess_health(m, r, model_need=0, charge=None, partial_possible=False):
             )
         add("engagement", "Mémoire + fichier d'échange", n, f"{gb(commit)} disponibles", advice)
     else:
-        add("ram", "Mémoire vive (RAM)", "attention", "mesure impossible", "Je ne peux pas lire la mémoire de ce PC.")
+        add(
+            "ram",
+            "Mémoire vive (RAM)",
+            "attention",
+            _t("mesure impossible"),
+            "Je ne peux pas lire la mémoire de ce PC.",
+        )
     v = m.get("vram")
     if v:
         need = model_need

@@ -238,9 +238,9 @@ def _warn_if_short_of_card(call):
         call.emit(
             {
                 "type": "info",
-                "texte": "Attention : seulement {} % du modèle tient sur la carte graphique, le reste tourne sur le processeur, donc c'est lent. Ferme ComfyUI et le navigateur d'images, ou baisse le contexte dans Réglages.".format(
-                    round(100 * loaded["vram"] / loaded["taille"])
-                ),
+                "texte": _t(
+                    "Attention : seulement {} % du modèle tient sur la carte graphique, le reste tourne sur le processeur, donc c'est lent. Ferme ComfyUI et le navigateur d'images, ou baisse le contexte dans Réglages."
+                ).format(round(100 * loaded["vram"] / loaded["taille"])),
             }
         )
 
@@ -452,7 +452,7 @@ def _restart_stopped_engine(call, attempt, error, is_http):
     ):
         return None
     ctx["ollama_relance"] = True
-    call.emit({"type": "info", "texte": "Ollama ne répond pas : je le démarre (quelques secondes)..."})
+    call.emit({"type": "info", "texte": _t("Ollama ne répond pas : je le démarre (quelques secondes)...")})
     try:
         # The engine itself says it starts on demand (capabilities): the loop no longer asks "is it Ollama?".
         agent.current_engine(r).demarrer_sur_demande()
@@ -477,9 +477,9 @@ def _fall_back(call, kind):
     call.emit(
         {
             "type": "info",
-            "texte": "Le modèle {} échoue ({}). Je bascule sur {} pour cette demande.".format(
+            "texte": _t("Le modèle {} échoue ({}). Je bascule sur {} pour cette demande.").format(
                 r["modele"],
-                "appels d'outils mal formés" if kind == "outil" else "plantage ou mémoire vidéo",
+                _t("appels d'outils mal formés") if kind == "outil" else _t("plantage ou mémoire vidéo"),
                 fallback,
             ),
         }

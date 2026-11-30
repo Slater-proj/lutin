@@ -13,12 +13,12 @@ from .approvals import refusal
 def tool_token():
     """Read the token the images tool puts in its pages, to be able to ask it for actions (install a module...)."""
     if not _m.TOOL_URL:
-        raise _m.ToolError("Aucune extension d'outil d'images n'est configurée.")
+        raise _m.ToolError(_t("Aucune extension d'outil d'images n'est configurée."))
     with urllib.request.urlopen(_m.TOOL_URL + "/studio", timeout=5) as response:
         page = response.read().decode("utf-8", "replace")
     match = re.search(r"TOKEN = '([0-9a-f]{16,64})'", page)
     if not match:
-        raise _m.ToolError("Impossible de lire le jeton de l'outil d'images.")
+        raise _m.ToolError(_t("Impossible de lire le jeton de l'outil d'images."))
     return match.group(1)
 
 

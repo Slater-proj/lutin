@@ -71,7 +71,7 @@ def answer_pending(ident, ok, reactiver=False, retenir="once"):
     """Record the user's answer to a pending approval and wake up the agent that waits on it."""
     approval = PendingApproval.EN_COURS.get(ident)
     if not approval:
-        raise ValueError("Demande inconnue ou déjà traitée.")
+        raise ValueError(_t("Demande inconnue ou déjà traitée."))
     approval.ok = bool(ok)
     approval.reactiver = bool(ok and reactiver)
     approval.retenir = retenir if ok and retenir in ("chat", "always") else "once"

@@ -246,6 +246,26 @@ class Completude(unittest.TestCase):
         self.assertEqual(manquants, [], "textes passés à _t(...) sans traduction dans langues/messages.en.json")
         self.assertGreater(len(self.textes_enveloppes()), 200)
 
+    def test_events_shown_to_the_user_are_wrapped_in_t(self):
+        """An `info`, `etat` or `erreur` event of the agent carries a text for the user: written bare, it would stay French."""
+        bare = []
+        for f in sorted((SRC / "agent").rglob("*.py")):
+            for n in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
+                if not isinstance(n, ast.Dict):
+                    continue
+                entries = {k.value: v for k, v in zip(n.keys, n.values, strict=True) if isinstance(k, ast.Constant)}
+                kind = entries.get("type")
+                if not (isinstance(kind, ast.Constant) and kind.value in ("info", "etat", "erreur")):
+                    continue
+                texte = entries.get("texte")
+                if isinstance(texte, ast.Constant | ast.JoinedStr) or (
+                    isinstance(texte, ast.Call)
+                    and isinstance(texte.func, ast.Attribute)
+                    and isinstance(texte.func.value, ast.Constant)
+                ):
+                    bare.append((f.name, n.lineno))
+        self.assertEqual(bare, [], "texts of agent events written without _t(...)")
+
     def test_translations_keep_variables_and_spaces(self):
         for fr, en in self.dico.items():
             self.assertEqual(len(VARIABLE.findall(fr)), len(VARIABLE.findall(en)), fr)

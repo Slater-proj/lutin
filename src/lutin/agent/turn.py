@@ -136,7 +136,7 @@ def _prepare_history(state, replace_from):
     if replace_from is not None:
         i = int(replace_from)
         if not (0 <= i < len(conv["messages"]) and conv["messages"][i].get("role") == "user"):
-            raise ValueError("Ce message n'existe plus dans la conversation (recharge-la).")
+            raise ValueError(_t("Ce message n'existe plus dans la conversation (recharge-la)."))
         del conv["messages"][i:]
         # The task list came from the removed rest.
         conv["taches"] = []
@@ -295,7 +295,9 @@ def _add_request(state, images, pieces):
         state.emit(
             {
                 "type": "info",
-                "texte": "Cette demande est déjà dans la conversation sans réponse : je la reprends sans la dupliquer.",
+                "texte": _t(
+                    "Cette demande est déjà dans la conversation sans réponse : je la reprends sans la dupliquer."
+                ),
             }
         )
     else:
@@ -339,7 +341,9 @@ def _run_agent_loop(state):
         emit(
             {
                 "type": "info",
-                "texte": "Arrêté. Ce qui était déjà fait est gardé dans la conversation ; écris « continue » pour reprendre.",
+                "texte": _t(
+                    "Arrêté. Ce qui était déjà fait est gardé dans la conversation ; écris « continue » pour reprendre."
+                ),
             }
         )
     except Exception as error:  # noqa: BLE001

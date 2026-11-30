@@ -388,7 +388,7 @@ def write_skill(name, text):
 def delete_skill(name):
     f = _skill_file(name)
     if not f.is_file():
-        raise ValueError("Skill introuvable : " + str(name))
+        raise ValueError(_t("Skill introuvable : {}").format(name))
     f.unlink()
     return {"ok": True}
 
@@ -412,7 +412,7 @@ def conv_read(ident):
 
     c = store.read(ident)
     if c is None:
-        raise ValueError("Conversation introuvable.")
+        raise ValueError(_t("Conversation introuvable."))
     return c
 
 

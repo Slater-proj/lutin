@@ -16,14 +16,14 @@ def start_ollama():
     """Start Ollama and wait up to 15 seconds for it to answer. Raises ValueError when it is missing or silent."""
     exe = _m.ollama_path()
     if not exe:
-        raise ValueError("Ollama n'est pas installé : lance installer-assistant.bat.")
+        raise ValueError(_t("Ollama n'est pas installé : lance installer-assistant.bat."))
     if _m.ollama_state()["actif"]:
-        return "Ollama tourne déjà."
+        return _t("Ollama tourne déjà.")
     if os.environ.get("LUTIN_DOCKER"):
         from . import docker_engines
 
         docker_engines.start_ollama(lambda: _m.ollama_state()["actif"])
-        return "Ollama démarré."
+        return _t("Ollama démarré.")
     env = dict(os.environ, **_m.ENV_OLLAMA)
     from . import locations
 
@@ -46,8 +46,8 @@ def start_ollama():
         # It was just started: an earlier refusal no longer counts.
         local_ports.forget()
         if _m.ollama_state()["actif"]:
-            return "Ollama démarré."
-    raise ValueError("Ollama ne répond pas après 15 secondes.")
+            return _t("Ollama démarré.")
+    raise ValueError(_t("Ollama ne répond pas après 15 secondes."))
 
 
 def stop_ollama():
