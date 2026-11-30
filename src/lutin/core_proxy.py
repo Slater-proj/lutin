@@ -9,19 +9,24 @@ instead: attribute reads reach `core` at call time, exactly as before, and nothi
 import importlib
 
 
+def _core():
+    """The `lutin.core` module (imported on the first call)."""
+    return importlib.import_module(".core", __package__)
+
+
 class CoreProxy:
     """Reads (`_m.NAME`) are forwarded to `lutin.core`, imported when the first one happens."""
 
     def __getattr__(self, name):
-        return getattr(importlib.import_module(".core", __package__), name)
+        return getattr(_core(), name)
 
     # Writes and deletions reach `core` too, so `patch.object(module._m, "NAME", ...)` patches the real state exactly as it
     # did when `_m` was the module itself.
     def __setattr__(self, name, value):
-        setattr(importlib.import_module(".core", __package__), name, value)
+        setattr(_core(), name, value)
 
     def __delattr__(self, name):
-        delattr(importlib.import_module(".core", __package__), name)
+        delattr(_core(), name)
 
 
 lazy_core = CoreProxy()
