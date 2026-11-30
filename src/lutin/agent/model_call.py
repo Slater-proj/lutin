@@ -27,14 +27,23 @@ from .context import adjust_context, compute_speed
 from .turn import timestamp
 
 
-RE_MALFORMED_CALL = re.compile(r"XML|syntax|parse|parsing|tool", re.I)
+# A tool call the model wrote badly (Ollama: "error parsing tool call", "XML syntax error"; llama.cpp: "Failed to parse
+# tool call arguments", "Failed to parse input at pos"). Each alternative names the parser AND the call: the words
+# "tool" or "parse" alone also show up in context and crash errors, which are checked first anyway.
+RE_MALFORMED_CALL = re.compile(
+    r"XML (syntax|parse|parsing)|(pars(e|ing)|unmarshal|invalid|malformed|unterminated).{0,40}tool[ _-]?calls?"
+    r"|tool[ _-]?calls?.{0,40}(pars(e|ing)|unmarshal|invalid|malformed|syntax)"
+    r"|failed to parse (input|tool)|cannot unmarshal .{0,60}tool",
+    re.I,
+)
 
 
 # The model started babbling in a loop: Ollama cuts the generation.
 RE_REPETITION = re.compile(r"token repeat limit|repeat limit reached|prediction aborted", re.I)
 # Ollama crashed or is short of video memory: we retry with less context.
 RE_CRASH = re.compile(
-    r"llama-server|out.of.memory|cudaMalloc|exit status|terminated|runner|connection (reset|refused)|unexpectedly", re.I
+    r"llama-server|out.of.memory|cudaMalloc|exit status|\bterminated|runner|connection (reset|refused)|unexpectedly",
+    re.I,
 )
 
 
@@ -372,18 +381,24 @@ def _error_kind(error, is_http, detail, flat):
     An Ollama error we can retry (HTTP 500, or an error that arrived in the stream): the kind says what to change
     for the next attempt.
     """
-    if (not is_http or error.code in (400, 500)) and RE_TEMPLATE.search(detail) and not flat:
+    # A conversation too long that merely mentions the prompt template is not a template that refuses the tools.
+    if (
+        (not is_http or error.code in (400, 500))
+        and RE_TEMPLATE.search(detail)
+        and not RE_CONTEXT.search(detail)
+        and not flat
+    ):
         return "gabarit"
     if (is_http and error.code == 500) or isinstance(error, RuntimeError):
         return (
             "repetition"
             if RE_REPETITION.search(detail)
-            else "outil"
-            if RE_MALFORMED_CALL.search(detail)
             else "contexte"
             if RE_CONTEXT.search(detail)
             else "plantage"
             if RE_CRASH.search(detail)
+            else "outil"
+            if RE_MALFORMED_CALL.search(detail)
             else ""
         )
     return ""

@@ -25,7 +25,9 @@ CALL_REMINDER = "Ton dernier appel d'outil était mal formé et a été rejeté.
 # supported", or "roles must alternate"). It is neither a crash nor a badly written call: this model cannot be used
 # with tools.
 RE_TEMPLATE = re.compile(
-    r"Unable to generate parser|raise_exception|roles? (are|must)|chat template|jinja|template", re.I
+    r"Unable to generate parser|raise_exception|roles? (are|must)|only user, system and assistant|(chat|prompt|go) template|jinja"
+    r"|\btemplate:|template (error|invalid|parse|parsing|rendering|execut)",
+    re.I,
 )
 # Models whose template refuses the tools (also kept in gabarits.json, so the test is not redone at every start).
 TEMPLATE_WITHOUT_TOOLS = set()
