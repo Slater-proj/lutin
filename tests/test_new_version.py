@@ -38,7 +38,7 @@ PORT = SERVER.server_address[1]
 
 
 def fake_github(version, calls=None):
-    def http(url, entetes=None, timeout=10):
+    def http(url, headers=None, timeout=10):
         if calls is not None:
             calls.append(url)
         body = json.dumps(
@@ -111,7 +111,7 @@ class Checks(unittest.TestCase):
     def test_blocked_api_the_public_page_gives_the_version(self):
         """Company network, GitHub API blocked: github.com/…/releases/latest redirects to …/tag/vX.Y.Z, which is enough."""
 
-        def api_blocked(url, entetes=None, timeout=10):
+        def api_blocked(url, headers=None, timeout=10):
             if "api.github.com" in url:
                 raise OSError("API bloquée par le réseau")
             return (
@@ -130,7 +130,7 @@ class Checks(unittest.TestCase):
         self.assertNotIn("erreur", d)
 
     def test_everything_blocked_the_cause_is_kept_and_the_date_does_not_move(self):
-        def outage(url, entetes=None, timeout=10):
+        def outage(url, headers=None, timeout=10):
             raise OSError("SSL: CERTIFICATE_VERIFY_FAILED")
 
         version, wheel, error = updates.latest_release_detail(http=outage)
@@ -152,10 +152,10 @@ class Checks(unittest.TestCase):
             self.assertEqual(updates.update_command(), "docker compose pull && docker compose up -d")
 
     def test_offline_and_no_network_break_nothing(self):
-        def outage(url, entetes=None, timeout=10):
+        def outage(url, headers=None, timeout=10):
             raise OSError("pas de réseau")
 
-        def refused(url, entetes=None, timeout=10):
+        def refused(url, headers=None, timeout=10):
             raise offline.OfflineError("hors ligne")
 
         for fake in (outage, refused):

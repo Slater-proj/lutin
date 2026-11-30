@@ -33,7 +33,7 @@ class FakeStream:
 
 
 def http(status, text=""):
-    return lambda url, entetes=None, timeout=10: (status, {}, text.encode("utf-8"))
+    return lambda url, headers=None, timeout=10: (status, {}, text.encode("utf-8"))
 
 
 class ExpectedDigests(unittest.TestCase):
@@ -93,7 +93,7 @@ class Download(unittest.TestCase):
         ]
         calls = []
 
-        def unstable_http(url, entetes=None, timeout=10):
+        def unstable_http(url, headers=None, timeout=10):
             calls.append(url)
             return responses.pop(0)
 

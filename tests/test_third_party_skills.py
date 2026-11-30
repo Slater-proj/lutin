@@ -266,7 +266,7 @@ class GithubAccount(Base):
         self.assertNotIn("Authorization", envoyees[1], "pas vers github.com")
 
     def test_the_test_says_what_github_grants(self):
-        def http(url, entetes=None):
+        def http(url, headers=None):
             if url.endswith("/rate_limit"):
                 return (
                     200,
@@ -282,7 +282,7 @@ class GithubAccount(Base):
         r = github.test_token(http)
         self.assertEqual((r["identifie"], r["compte"], r["restantes"]), (True, "someone", 4990))
         with self.assertRaises(ValueError) as e:
-            github.test_token(lambda url, entetes=None: (401, {}, b""))
+            github.test_token(lambda url, headers=None: (401, {}, b""))
         self.assertIn("refuse ce jeton", str(e.exception))
 
 
@@ -482,11 +482,11 @@ class Install(Base):
         appels = {"n": 0}
         vrai = gh.__call__
 
-        def casse(url, entetes=None):
+        def casse(url, headers=None):
             if url.startswith("https://raw.githubusercontent.com/") and url.endswith("lire.py"):
                 appels["n"] += 1
                 raise OSError("réseau coupé")
-            return vrai(url, entetes)
+            return vrai(url, headers)
 
         with self.assertRaises(ValueError):
             self.install(casse)

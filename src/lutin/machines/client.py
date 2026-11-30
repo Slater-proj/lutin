@@ -21,35 +21,35 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return
 
 
-def request(m_ou_adresse, path, corps=None, jeton="", timeout=PROBE_TIMEOUT_S, opener=None):
+def request(m_ou_adresse, path, body=None, token="", timeout=PROBE_TIMEOUT_S, opener=None):
     """Call a node and return the open response.
 
     `m_ou_adresse` is a machine of the registry, or an address. No redirect is followed.
     """
     address = m_ou_adresse["adresse"] if isinstance(m_ou_adresse, dict) else m_ou_adresse
-    jeton = jeton or (m_ou_adresse.get("jeton", "") if isinstance(m_ou_adresse, dict) else "")
+    token = token or (m_ou_adresse.get("jeton", "") if isinstance(m_ou_adresse, dict) else "")
     headers = {"Content-Type": "application/json"}
-    if jeton:
-        headers["X-Noeud"] = jeton
+    if token:
+        headers["X-Noeud"] = token
     req = urllib.request.Request(
         address + path,
-        data=None if corps is None else json.dumps(corps).encode("utf-8"),
+        data=None if body is None else json.dumps(body).encode("utf-8"),
         headers=headers,
-        method="GET" if corps is None else "POST",
+        method="GET" if body is None else "POST",
     )
     return (opener or urllib.request.build_opener(_NoRedirect).open)(req, timeout=timeout)
 
 
-def _json(m_ou_adresse, path, corps=None, jeton="", timeout=PROBE_TIMEOUT_S, opener=None):
+def _json(m_ou_adresse, path, body=None, token="", timeout=PROBE_TIMEOUT_S, opener=None):
     """Call a node and return the JSON answer (read up to 2 MB)."""
-    with request(m_ou_adresse, path, corps, jeton, timeout, opener) as response:
+    with request(m_ou_adresse, path, body, token, timeout, opener) as response:
         return json.loads(response.read(2_000_000).decode("utf-8", "replace") or "{}")
 
 
 RE_RELAY_PATH = re.compile(r"^/[A-Za-z0-9_\-./%?=&]{1,300}$")
 
 
-def open_relay(m, methode, path, corps=None, type_contenu="application/json", nom="", opener=None):
+def open_relay(m, methode, path, body=None, type_contenu="application/json", nom="", opener=None):
     """Pass a request from THIS page to the conversation driven on the other machine.
 
     Uses `/api/noeud/relais` and the "piloter" right. Returns the response as a stream; HTTPError, URLError and OSError
@@ -63,7 +63,7 @@ def open_relay(m, methode, path, corps=None, type_contenu="application/json", no
         headers["X-Nom"] = nom
     req = urllib.request.Request(
         m["adresse"] + "/api/noeud/relais" + path,
-        data=corps if methode == "POST" else None,
+        data=body if methode == "POST" else None,
         headers=headers,
         method=methode,
     )

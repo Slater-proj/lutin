@@ -226,12 +226,12 @@ class EngineAdapter:
     def __init__(self, moteur):
         self.moteur = moteur
 
-    def json(self, path, corps=None, timeout=60, **_):
+    def json(self, path, body=None, timeout=60, **_):
         """Same contract as OllamaClient.json, for /api/chat only."""
         if path != "/api/chat":
             raise OllamaError(_t("Le banc ne demande que /api/chat."))
         try:
-            return self.moteur.chat(dict(corps, stream=False), timeout)
+            return self.moteur.chat(dict(body, stream=False), timeout)
         # the engine's error (ErreurMoteur) is a ValueError
         except (ValueError, OSError) as e:
             raise OllamaError(str(e)) from e

@@ -219,8 +219,8 @@ class Scribe(unittest.TestCase):
     def avec(self, reponse):
         calls = []
 
-        def faux(path, corps=None, timeout=8):
-            calls.append(corps)
+        def faux(path, body=None, timeout=8):
+            calls.append(body)
             if isinstance(reponse, Exception):
                 raise reponse
             return {"message": {"content": reponse}}
@@ -284,9 +284,9 @@ class Scribe(unittest.TestCase):
         )
         refus = []
 
-        def faux(path, corps=None, timeout=8):
-            refus.append(corps["format"])
-            if isinstance(corps["format"], dict):
+        def faux(path, body=None, timeout=8):
+            refus.append(body["format"])
+            if isinstance(body["format"], dict):
                 raise urllib.error.HTTPError("http://x/api/chat", 400, "invalid format", {}, None)
             return {"message": {"content": json_ops(etape=["Choisir la salle"])}}
 

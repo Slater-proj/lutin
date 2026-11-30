@@ -224,8 +224,8 @@ class FakeTool(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
-    def _rep(self, code, corps, type_="application/json"):
-        d = corps.encode("utf-8") if isinstance(corps, str) else json.dumps(corps).encode("utf-8")
+    def _rep(self, code, body, type_="application/json"):
+        d = body.encode("utf-8") if isinstance(body, str) else json.dumps(body).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", type_)
         self.send_header("Content-Length", str(len(d)))
@@ -285,8 +285,8 @@ class FakeWeb(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
 
-    def _rep(self, type_, corps):
-        d = corps.encode("utf-8") if isinstance(corps, str) else corps
+    def _rep(self, type_, body):
+        d = body.encode("utf-8") if isinstance(body, str) else body
         self.send_response(200)
         self.send_header("Content-Type", type_)
         self.send_header("Content-Length", str(len(d)))
@@ -360,14 +360,14 @@ S_ASSISTANT = lancer(A.Handler)
 BASE = "http://127.0.0.1:%d" % S_ASSISTANT.server_address[1]
 
 
-def appel(methode, path, corps=None, jeton=True, attendu=200):
+def appel(methode, path, body=None, token=True, attendu=200):
     """One call to /api/v1 (`chemin` without the prefix). The JSON answer; for an expected error status, the v1 error itself ({code, message})."""
-    donnees = None if corps is None else json.dumps(corps).encode("utf-8")
+    donnees = None if body is None else json.dumps(body).encode("utf-8")
     req = urllib.request.Request(
         BASE + "/api/v1" + path,
         data=donnees,
         method=methode,
-        headers={"Content-Type": "application/json", "X-Token": A.TOKEN if jeton else "mauvais"},
+        headers={"Content-Type": "application/json", "X-Token": A.TOKEN if token else "mauvais"},
     )
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
@@ -413,15 +413,15 @@ def stored_event(e):
 SETTING_V1 = {stored: v1 for v1, (stored, _) in V1.SETTINGS.items()}
 
 
-def regler(corps, jeton=True, attendu=200):
+def regler(body, token=True, attendu=200):
     """PATCH /settings with the stored names and values (« modele », mode « technique »…), translated to their v1 names and words. The answer is
     read back under the stored names (an error: the v1 error)."""
     v1 = {}
-    for cle, valeur in corps.items():
+    for cle, valeur in body.items():
         nom = SETTING_V1[cle]
         words = V1.SETTING_WORDS.get(nom) or {}
         v1[nom] = words.get(valeur, valeur) if isinstance(valeur, str) else valeur
-    relu = appel("PATCH", "/settings", v1, jeton, attendu)
+    relu = appel("PATCH", "/settings", v1, token, attendu)
     if attendu != 200:
         return relu
     stockes = {}
@@ -540,9 +540,9 @@ class Assistant(unittest.TestCase):
         self.assertTrue(
             avances and avances[0]["warning"], "l'option révèle les modèles avancés, avec leur avertissement"
         )
-        regler({"modele": "x"}, jeton=False, attendu=403)
+        regler({"modele": "x"}, token=False, attendu=403)
         c = appel("POST", "/conversations", {}, attendu=201)["id"]
-        appel("POST", "/conversations/%s/turns" % c, {"message": "a"}, jeton=False, attendu=403)
+        appel("POST", "/conversations/%s/turns" % c, {"message": "a"}, token=False, attendu=403)
         appel("DELETE", "/conversations/" + c)
 
     def test_reasoning_left_in_text_is_split_out_and_saved_for_display(self):
@@ -4265,8 +4265,8 @@ class Assistant(unittest.TestCase):
         ops = json.dumps({"decisions": ["Le code du coffre est 4711-ZEBRE"], "etape": [], "fait": [], "ouvert": []})
         appele, libere, rendu = threading.Event(), threading.Event(), threading.Event()
 
-        def repondeur(corps):
-            if corps.get("stream", True):
+        def repondeur(body):
+            if body.get("stream", True):
                 return [{"content": "Voilà."}]
             appele.set()  # the scribe (without stream): it waits until the test releases it
             libere.wait(20)
@@ -5518,8 +5518,8 @@ class Assistant(unittest.TestCase):
         try:
             ev = chat(question, reponses=[[{"content": "ok"}]], mode="scenario")
 
-            def partout(corps):
-                return json.dumps(corps["messages"], ensure_ascii=False)
+            def partout(body):
+                return json.dumps(body["messages"], ensure_ascii=False)
 
             received_one = RECUES[-1]["messages"]
             self.assertEqual(

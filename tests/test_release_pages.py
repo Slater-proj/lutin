@@ -19,7 +19,7 @@ def page(url):
     )
 
 
-def http_without_api(url, entetes=None):
+def http_without_api(url, headers=None):
     """Everything that goes through the API answers 403; the public pages answer."""
     if "api.github.com" in url:
         return 403, {}, b""
@@ -43,7 +43,7 @@ class WithoutApi(unittest.TestCase):
         self.assertEqual(exllamav3.latest_commit(http_without_api), SHA)
 
     def test_without_any_answer_the_error_says_the_request_limit(self):
-        def dead(url, entetes=None):
+        def dead(url, headers=None):
             return (403, {}, b"") if "api.github.com" in url else (404, {}, b"")
 
         with self.assertRaises(ValueError) as e:

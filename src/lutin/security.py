@@ -309,16 +309,16 @@ class Devices:
         self._ecrire()
         return token
 
-    def valide(self, jeton):
+    def valide(self, token):
         """True if `jeton` is a live session; an expired one is dropped."""
-        if not jeton:
+        if not token:
             return False
-        entry = self.sessions.get(_digest(jeton))
+        entry = self.sessions.get(_digest(token))
         if not entry:
             return False
         now = self.horloge()
         if now - entry["cree"] > DURATION_SESSION_S:
-            self.sessions.pop(_digest(jeton), None)
+            self.sessions.pop(_digest(token), None)
             self._ecrire()
             return False
         entry["vu"] = now
@@ -351,10 +351,10 @@ def cookie_session(en_tetes_cookie):
     return ""
 
 
-def set_cookie_header(jeton, https):
+def set_cookie_header(token, https):
     """The Set-Cookie header value that stores the session token."""
     return "{}={}; Path=/; HttpOnly; SameSite=Strict; Max-Age={}{}".format(
-        NAME_COOKIE, jeton, DURATION_SESSION_S, "; Secure" if https else ""
+        NAME_COOKIE, token, DURATION_SESSION_S, "; Secure" if https else ""
     )
 
 

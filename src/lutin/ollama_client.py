@@ -41,10 +41,10 @@ class Ollama:
         )
         return self.ouvrir(request, timeout=timeout)
 
-    def json(self, path, corps=None, timeout=5, methode=None):
+    def json(self, path, body=None, timeout=5, methode=None):
         """Call the API and return the parsed answer. Raises OllamaError, with a clear message, on any failure."""
         try:
-            with self._request(path, corps, timeout, methode) as response:
+            with self._request(path, body, timeout, methode) as response:
                 return json.loads(response.read().decode("utf-8") or "{}")
         except urllib.error.HTTPError as error:
             # Ollama answered, but with an error: say which instead of pretending that it is off.
@@ -54,7 +54,7 @@ class Ollama:
                 detail = ""
             finally:
                 error.close()
-            model = (corps or {}).get("model") if isinstance(corps, dict) else None
+            model = (body or {}).get("model") if isinstance(body, dict) else None
             if error.code == 404 and model:
                 raise OllamaError(
                     _t(

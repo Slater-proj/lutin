@@ -46,7 +46,7 @@ def manifest():
 def fake_http(status=200, body=None):
     calls = []
 
-    def http(url, entetes=None, timeout=10):
+    def http(url, headers=None, timeout=10):
         calls.append(url)
         return status, {}, body if body is not None else manifest()
 

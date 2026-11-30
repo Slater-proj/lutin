@@ -308,8 +308,8 @@ class ClientOllama(unittest.TestCase):
 
 
 class Response:
-    def __init__(self, corps, statut=200):
-        self.corps, self.status, self.headers, self.pos = corps, statut, {"Content-Length": str(len(corps))}, 0
+    def __init__(self, body, statut=200):
+        self.corps, self.status, self.headers, self.pos = body, statut, {"Content-Length": str(len(body))}, 0
 
     def __enter__(self):
         return self
@@ -414,8 +414,8 @@ class OllamaInstall(unittest.TestCase):
 def fake_http(routes):
     calls = []
 
-    def http(url, entetes=None, timeout=10):
-        calls.append((url, entetes))
+    def http(url, headers=None, timeout=10):
+        calls.append((url, headers))
         for start, rep in routes.items():
             if url.startswith(start):
                 if isinstance(rep, Exception):

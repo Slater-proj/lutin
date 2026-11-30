@@ -364,7 +364,7 @@ class MachinesInfo(unittest.TestCase):
         r = machines.Routing(Local(), self.m)
         machines.REMOTE_CAPABILITIES.clear()
         with mock.patch.object(
-            machines.client, "_json", lambda m, path, corps=None, **kw: {"capacites": ["tools", "thinking"]}
+            machines.client, "_json", lambda m, path, body=None, **kw: {"capacites": ["tools", "thinking"]}
         ):
             self.assertEqual(r.model_capabilities("gros:70b"), {"tools", "thinking"})
         self.assertEqual(r.model_capabilities("petit:8b"), {"tools"}, "un modèle d'ici garde les capacités d'ici")

@@ -174,15 +174,15 @@ class FauxClient:
     def __init__(self, evenements):
         self.evenements, self.envoyes, self.recus = evenements, [], []
 
-    def flux(self, path, corps):
-        self.recus.append((path, corps))
+    def flux(self, path, body):
+        self.recus.append((path, body))
         for e in self.evenements:
             if e == "INTERRUPTION":
                 raise KeyboardInterrupt
             yield e
 
-    def envoyer(self, path, corps, methode="POST"):
-        self.envoyes.append((path, corps))
+    def envoyer(self, path, body, methode="POST"):
+        self.envoyes.append((path, body))
         return {"id": "c9"} if path == "/conversations" else {}
 
     def obtenir(self, path):
@@ -249,7 +249,7 @@ class ChatTerminal(unittest.TestCase):
 
     def test_server_error_shown_without_crashing(self):
         class Casse(FauxClient):
-            def flux(self, path, corps):
+            def flux(self, path, body):
                 raise client.ClientError("Lutin ne répond pas")
                 yield
 
@@ -774,7 +774,7 @@ class CommandesDuQuotidien(unittest.TestCase):
             "load_duration": 1_000_000_000,
         }
 
-        def reply(path, corps=None, timeout=5, methode=None):
+        def reply(path, body=None, timeout=5, methode=None):
             return {"models": [{"name": "qwen3:8b", "digest": "d"}]} if path == "/api/tags" else faux
 
         with (

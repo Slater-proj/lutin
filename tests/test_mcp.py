@@ -180,7 +180,7 @@ class Mcp(unittest.TestCase):
         run("interdire", "Démonstration", "heure")
 
     def test_access_keys_are_validated_replaced_and_never_leave(self):
-        ident = mcp.add("Distant", url="http://127.0.0.1:9/mcp", env={}, entetes={"Authorization": "Bearer secret-123"})
+        ident = mcp.add("Distant", url="http://127.0.0.1:9/mcp", env={}, headers={"Authorization": "Bearer secret-123"})
         try:
             v = next(x for x in mcp.view() if x["id"] == ident)
             self.assertEqual(v["cles_entetes"], ["Authorization"])
@@ -188,7 +188,7 @@ class Mcp(unittest.TestCase):
             mcp.set_value(ident, env={"TOKEN": "abc"})  # replaces the variables, the headers stay
             v = next(x for x in mcp.view() if x["id"] == ident)
             self.assertEqual((v["cles_env"], v["cles_entetes"]), (["TOKEN"], ["Authorization"]))
-            mcp.set_value(ident, env={}, entetes={})
+            mcp.set_value(ident, env={}, headers={})
             v = next(x for x in mcp.view() if x["id"] == ident)
             self.assertEqual((v["cles_env"], v["cles_entetes"]), ([], []))
             for bad in (
@@ -201,7 +201,7 @@ class Mcp(unittest.TestCase):
                 with self.assertRaises(ValueError, msg=str(bad)[:40]):
                     mcp.set_value(ident, **bad)
             with self.assertRaises(ValueError):
-                mcp.add("Mauvais", url="http://127.0.0.1:9/mcp", entetes={"X\nY": "1"})
+                mcp.add("Mauvais", url="http://127.0.0.1:9/mcp", headers={"X\nY": "1"})
         finally:
             mcp.remove(ident)
 

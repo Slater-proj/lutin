@@ -62,9 +62,9 @@ CACHE_TTL_S = 600
 MAX_SIZE_TREE = 12_000_000  # the tree of a repository with hundreds of skills weighs several MB of JSON
 
 
-def default_http(url, entetes=None):
+def default_http(url, headers=None):
     """The HTTP function used when none is given: 30 s timeout, a larger size limit for the trees."""
-    return updates.http_get(url, entetes, timeout=30, taille_max=MAX_SIZE_TREE)
+    return updates.http_get(url, headers, timeout=30, taille_max=MAX_SIZE_TREE)
 
 
 PER_PAGE = 20

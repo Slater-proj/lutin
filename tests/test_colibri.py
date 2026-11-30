@@ -48,7 +48,7 @@ class FakeGitHub:
         self.somme = checksum or hashlib.sha256(archive).hexdigest()
         self.demandes = []
 
-    def http(self, url, entetes=None, timeout=10):
+    def http(self, url, headers=None, timeout=10):
         self.demandes.append(url)
         if url.endswith("/releases/latest"):
             return 200, {}, b'{"tag_name": "v2.1.0"}'

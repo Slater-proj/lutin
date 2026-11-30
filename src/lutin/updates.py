@@ -30,14 +30,14 @@ MAX_SIZE = 1_000_000
 ACCEPT_MANIFEST = "application/vnd.docker.distribution.manifest.v2+json"
 
 
-def http_get(url, entetes=None, timeout=10, opener=urllib.request.urlopen, taille_max=None):
+def http_get(url, headers=None, timeout=10, opener=urllib.request.urlopen, taille_max=None):
     """Return (status, lower-case headers, body). Raises OSError when the network is missing. HTTPS is required."""
     if not url.startswith("https://"):
         raise OSError(t("adresse non sécurisée refusée"))
     offline.guard(url)
     # the GitHub account (optional) lifts the request limit; it is only sent to api.github.com
     req = urllib.request.Request(
-        url, headers=dict(github.headers_for(url), **dict(entetes or {}), **{"User-Agent": "lutin"})
+        url, headers=dict(github.headers_for(url), **dict(headers or {}), **{"User-Agent": "lutin"})
     )
     try:
         with opener(req, timeout=timeout) as r:

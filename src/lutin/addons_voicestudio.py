@@ -113,19 +113,19 @@ def _request(methode, path, json_corps=None, champs=None, fichier=None, timeout=
     return code, type_, brut
 
 
-def _summary_error(corps):
+def _summary_error(body):
     """Le message d'une erreur de VoiceStudio : forme OpenAI {"error": {"message"}} ou {"detail"}, sinon le début du texte."""
     try:
-        d = json.loads(corps)
+        d = json.loads(body)
     except ValueError:
-        return corps.strip()[:300]
+        return body.strip()[:300]
     if isinstance(d, dict):
         e = d.get("error")
         if isinstance(e, dict) and e.get("message"):
             return str(e["message"])[:300]
         if d.get("detail"):
             return str(d["detail"])[:300]
-    return corps.strip()[:300]
+    return body.strip()[:300]
 
 
 def _json(brut):

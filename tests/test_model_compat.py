@@ -138,7 +138,7 @@ class IndependentBench(unittest.TestCase):
 
     def test_an_engine_failure_becomes_a_bench_error(self):
         class Failure:
-            def chat(self, corps, timeout=60):
+            def chat(self, body, timeout=60):
                 raise ValueError("le serveur ne répond pas")
 
         with self.assertRaises(bench.OllamaError):

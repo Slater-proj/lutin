@@ -327,18 +327,18 @@ def _join(files, ctx):
             continue
 
 
-def detail_error(corps):
+def detail_error(body):
     """Return the diagnosis of a ComfyUI refusal (HTTP 400).
 
     The general message, then for each faulty node its class and its errors ("Value not in list: ckpt_name..."). The raw
     text if it is not ComfyUI JSON.
     """
     try:
-        data = json.loads(corps)
+        data = json.loads(body)
     except (TypeError, ValueError):
-        return str(corps or "")[:600]
+        return str(body or "")[:600]
     if not isinstance(data, dict):
-        return str(corps)[:600]
+        return str(body)[:600]
     lines = []
     error_info = data.get("error")
     if isinstance(error_info, dict):
@@ -360,7 +360,7 @@ def detail_error(corps):
             if isinstance(node_error, dict)
         )
         lines.append(_t("Nœud {} ({}) : {}").format(node, info.get("class_type", "?"), errors or "?"))
-    return "\n".join(lines)[:1500] or str(corps)[:600]
+    return "\n".join(lines)[:1500] or str(body)[:600]
 
 
 def detail_execution(messages):

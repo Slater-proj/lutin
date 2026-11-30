@@ -75,9 +75,9 @@ class LocalClient:
         with self._requete(path) as r:
             return json.loads(r.read().decode("utf-8"))
 
-    def envoyer(self, path, corps, methode="POST"):
+    def envoyer(self, path, body, methode="POST"):
         """Send a JSON body (POST by default) and return the decoded answer, or {} when empty."""
-        with self._requete(path, corps, method=methode) as r:
+        with self._requete(path, body, method=methode) as r:
             return json.loads(r.read().decode("utf-8") or "{}")
 
     def supprimer(self, path):
@@ -85,9 +85,9 @@ class LocalClient:
         with self._requete(path, method="DELETE") as r:
             return json.loads(r.read().decode("utf-8") or "{}")
 
-    def flux(self, path, corps):
+    def flux(self, path, body):
         """Events of a response in progress, one JSON object per line. Lines that are not JSON are skipped."""
-        with self._requete(path, corps, timeout=3600) as r:
+        with self._requete(path, body, timeout=3600) as r:
             for raw in r:
                 try:
                     yield json.loads(raw.decode("utf-8"))

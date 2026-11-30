@@ -177,11 +177,11 @@ def node_exchange(code, nom_demandeur, ip_locale=""):
     return dict(node_info(ip_locale), jeton=token, id=data["id"], nom=socket.gethostname()[:40])
 
 
-def node_token_valid(jeton):
+def node_token_valid(token):
     """Return the name of the authorized machine holding this token, or None. A node that is off recognizes nobody."""
-    if not jeton or not node_active():
+    if not token or not node_active():
         return None
-    seen = _fingerprint(str(jeton))
+    seen = _fingerprint(str(token))
     for entry in node()["jetons"]:
         if hmac.compare_digest(entry["empreinte"], seen):
             return entry["nom"]
@@ -351,7 +351,7 @@ def node_rights():
     return {k: bool(rights.get(k)) for k in RIGHTS}
 
 
-def node_share(genre, corps):
+def node_share(genre, body):
     """Return what this node gives a paired machine to read.
 
     Raises PermissionError if the owner did not allow it. `genre` is one of: conversations (the list, to drive them),
@@ -380,7 +380,7 @@ def node_share(genre, corps):
     if genre == "skills":
         return {"skills": [{"nom": nom, "titre": titre} for nom, titre in _m.list_skills()][:300]}
     if genre == "skill":
-        nom = str(corps.get("nom", ""))
+        nom = str(body.get("nom", ""))
         return {"nom": nom, "texte": _m.read_skill(nom)}
     return {"memoire": {nom: _m.read_memory(nom) for nom in ("CONTEXTE.md", "MEMOIRE.md")}}
 
@@ -458,12 +458,12 @@ def node_capabilities(moteur, model):
     return None if caps is None else sorted(caps)
 
 
-def allowed_body(corps):
+def allowed_body(body):
     """Return the body of a conversation request, reduced to what the node agrees to pass on to its engine."""
     if (
-        not isinstance(corps, dict)
-        or not isinstance(corps.get("model"), str)
-        or not isinstance(corps.get("messages"), list)
+        not isinstance(body, dict)
+        or not isinstance(body.get("model"), str)
+        or not isinstance(body.get("messages"), list)
     ):
         raise ValueError(_t("Demande invalide."))
-    return {k: corps[k] for k in CHAT_KEYS if k in corps}
+    return {k: body[k] for k in CHAT_KEYS if k in body}

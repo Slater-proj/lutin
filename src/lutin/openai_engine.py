@@ -35,10 +35,10 @@ def image_type(base64_texte):
     return "image/png"
 
 
-def to_openai(corps, gabarit=False):
+def to_openai(body, gabarit=False):
     """The body of a chat request in Ollama's format -> the body of `/v1/chat/completions`."""
     messages, pending, counter = [], [], 0
-    for message in corps.get("messages") or []:
+    for message in body.get("messages") or []:
         role = message.get("role")
         if role == "assistant" and message.get("tool_calls"):
             calls = []
@@ -85,9 +85,9 @@ def to_openai(corps, gabarit=False):
             messages.append({"role": "user", "content": parts})
         else:
             messages.append({"role": role or "user", "content": message.get("content") or ""})
-    options = corps.get("options") or {}
-    stream = bool(corps.get("stream", True))
-    result = {"model": corps.get("model", ""), "messages": messages, "stream": stream}
+    options = body.get("options") or {}
+    stream = bool(body.get("stream", True))
+    result = {"model": body.get("model", ""), "messages": messages, "stream": stream}
     for source, target in (
         ("temperature", "temperature"),
         ("top_p", "top_p"),
@@ -100,17 +100,17 @@ def to_openai(corps, gabarit=False):
             result[target] = options[source]
     if int(options.get("num_predict") or 0) > 0:
         result["max_tokens"] = int(options["num_predict"])
-    if corps.get("tools"):
-        result["tools"] = corps["tools"]
-    if corps.get("format") == "json":
+    if body.get("tools"):
+        result["tools"] = body["tools"]
+    if body.get("format") == "json":
         result["response_format"] = {"type": "json_object"}
-    elif isinstance(corps.get("format"), dict):
+    elif isinstance(body.get("format"), dict):
         # A schema (Ollama's format): OpenAI's form, which llama-server reads too (tools/server/README.md).
         result["response_format"] = {
             "type": "json_schema",
-            "json_schema": {"name": "reponse", "schema": corps["format"]},
+            "json_schema": {"name": "reponse", "schema": body["format"]},
         }
-    if gabarit and corps.get("think") is False:
+    if gabarit and body.get("think") is False:
         # "No reflection" (a commit message, a title, the scribe...): the servers Lutin runs here (llama-server,
         # TabbyAPI, vLLM, LM Studio) read it from the variables of the model's template. Without it a Qwen3 model
         # thought for minutes before a one-line answer, and the request timed out.
@@ -299,8 +299,8 @@ class OpenAIEngine(engines.Engine):
         except OSError:
             return False
 
-    def _json(self, path, corps=None, timeout=10):
-        with self._request(path, corps, timeout) as response:
+    def _json(self, path, body=None, timeout=10):
+        with self._request(path, body, timeout) as response:
             return json.loads(response.read().decode("utf-8"))
 
     def is_active(self):

@@ -371,7 +371,7 @@ def results_brave(requete):
     # an address forced by a variable (tests) may be local; the real one is public
     allowed = (urllib.parse.urlparse(address).hostname or "").lower() if os.environ.get("LUTIN_BRAVE_URL") else None
     _, _, text = web.web_download(
-        address, None, hote_autorise=allowed, entetes={"X-Subscription-Token": key, "Accept": "application/json"}
+        address, None, hote_autorise=allowed, headers={"X-Subscription-Token": key, "Accept": "application/json"}
     )
     try:
         data = json.loads(text)
@@ -408,7 +408,7 @@ def _post(name, base, path, body, headers):
         address,
         json.dumps(body).encode("utf-8"),
         hote_autorise=allowed,
-        entetes=dict(headers, **{"Content-Type": "application/json", "Accept": "application/json"}),
+        headers=dict(headers, **{"Content-Type": "application/json", "Accept": "application/json"}),
     )
     try:
         data = json.loads(text)

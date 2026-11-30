@@ -12,7 +12,7 @@ PAGE = (Path(__file__).resolve().parent / "fixtures" / "ollama-recherche.html").
 def fixed_http(page, statut=200):
     calls = []
 
-    def http(address, entetes=None):
+    def http(address, headers=None):
         calls.append(address)
         return statut, {}, page.encode("utf-8")
 

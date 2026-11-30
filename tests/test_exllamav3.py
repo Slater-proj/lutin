@@ -39,8 +39,8 @@ def archive():
 
 
 class Reponse:
-    def __init__(self, corps, url="https://codeload.github.com/theroyallab/tabbyAPI/zip/" + SHA):
-        self.corps, self.url = corps, url
+    def __init__(self, body, url="https://codeload.github.com/theroyallab/tabbyAPI/zip/" + SHA):
+        self.corps, self.url = body, url
 
     def __enter__(self):
         return self
@@ -73,7 +73,7 @@ class Faux:
 
 
 def http(commit=SHA, lib="v1.6.6"):
-    def f(url, entetes=None):
+    def f(url, headers=None):
         if "commits/main" in url:
             return 200, {}, json.dumps({"sha": commit}).encode()
         return 200, {}, json.dumps({"tag_name": lib}).encode()

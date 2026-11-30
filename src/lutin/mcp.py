@@ -108,7 +108,7 @@ def _secrets(env, headers):
     return env, headers
 
 
-def add(nom, commande=None, url="", env=None, entetes=None):
+def add(nom, commande=None, url="", env=None, headers=None):
     """Register a connector (disabled until it has been tried). `commande`: a list (program and arguments) or a text."""
     if isinstance(commande, str):
         commande = _split(commande)
@@ -118,7 +118,7 @@ def add(nom, commande=None, url="", env=None, entetes=None):
         raise ValueError(_t("Indique soit une commande à lancer, soit une adresse (http…), pas les deux."))
     if url and not re.match(r"^https?://", url, re.I):
         raise ValueError(_t("L'adresse doit commencer par http:// ou https://."))
-    env, entetes = _secrets(env, entetes)
+    env, headers = _secrets(env, headers)
     ident = identifier(nom)
     cfg = read()
     if ident in cfg["serveurs"]:
@@ -131,7 +131,7 @@ def add(nom, commande=None, url="", env=None, entetes=None):
         "commande": commande,
         "url": url,
         "env": env,
-        "entetes": entetes,
+        "entetes": headers,
         "actif": True,
         "lecture_seule": True,
         "outils": {},
@@ -161,7 +161,7 @@ def remove(ident):
     write(cfg)
 
 
-def set_value(ident, actif=None, lecture_seule=None, outil=None, autorise=None, env=None, entetes=None):
+def set_value(ident, actif=None, lecture_seule=None, outil=None, autorise=None, env=None, headers=None):
     """Change one setting of a connector.
 
     It can enable or disable it, switch "read-only", allow or remove one tool, or REPLACE its access keys (environment
@@ -171,9 +171,9 @@ def set_value(ident, actif=None, lecture_seule=None, outil=None, autorise=None, 
     s = cfg["serveurs"].get(ident)
     if s is None:
         raise ValueError(_t("Connecteur introuvable."))
-    if env is not None or entetes is not None:
+    if env is not None or headers is not None:
         new_env, new_headers = _secrets(
-            s.get("env") if env is None else env, s.get("entetes") if entetes is None else entetes
+            s.get("env") if env is None else env, s.get("entetes") if headers is None else headers
         )
         s["env"], s["entetes"] = new_env, new_headers
         # it restarts with the new keys at the next call

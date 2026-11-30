@@ -26,8 +26,8 @@ from lutin import engines  # noqa: E402
 
 
 class Reponse:
-    def __init__(self, corps, url="https://lmstudio.ai/install.sh"):
-        self.corps, self.url = corps, url
+    def __init__(self, body, url="https://lmstudio.ai/install.sh"):
+        self.corps, self.url = body, url
 
     def __enter__(self):
         return self

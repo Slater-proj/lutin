@@ -48,7 +48,7 @@ class Fake:
         self.somme = somme or hashlib.sha256(archive).hexdigest()
         self.sommes_ok = sommes_ok
 
-    def http(self, url, entetes=None):
+    def http(self, url, headers=None):
         if not self.sommes_ok:
             return 404, {}, b""
         if url.endswith(".sha256"):

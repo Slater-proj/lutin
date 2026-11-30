@@ -36,7 +36,7 @@ def faux_hf(depots=None, appels=None, branches=None):
     """A fake Hugging Face: list of repos, branches ("refs") and files of a branch ("tree")."""
     branches = branches or {"main": "m" * 40, "4.0bpw": "a" * 40, "6.0bpw": "b" * 40, "8.0bpw_H8": "c" * 40}
 
-    def f(url, entetes=None):
+    def f(url, headers=None):
         if appels is not None:
             appels.append(url)
         if url.endswith("/refs"):
@@ -140,7 +140,7 @@ class Catalogue(unittest.TestCase):
         self.assertEqual([(x["revision"], x["bpw"], x["go"], x["commit"]) for x in q], [("main", 2.75, 1.0, "m" * 40)])
 
         def depot_de(fichiers):
-            def f(url, entetes=None):
+            def f(url, headers=None):
                 if url.endswith("/refs"):
                     return 200, {}, json.dumps({"branches": [{"name": "main", "targetCommit": "m" * 40}]}).encode()
                 return 200, {}, json.dumps([{"type": "file", "size": 9, "path": p} for p in fichiers]).encode()
@@ -171,16 +171,16 @@ class Catalogue(unittest.TestCase):
 
     def test_hugging_face_failures_are_stated_clearly(self):
         def panne(code):
-            return lambda url, entetes=None: (code, {}, b"")
+            return lambda url, headers=None: (code, {}, b"")
 
-        def coupe(url, entetes=None):
+        def coupe(url, headers=None):
             raise OSError("pas de réseau")
 
         for http, word in (
             (panne(404), "n'existe pas"),
             (panne(500), "HTTP 500"),
             (coupe, "ne répond pas"),
-            (lambda url, entetes=None: (200, {}, b"pas du json"), "illisible"),
+            (lambda url, headers=None: (200, {}, b"pas du json"), "illisible"),
         ):
             C.CACHE.clear()
             with self.assertRaises(ValueError, msg=word) as e:
@@ -201,7 +201,7 @@ class Catalogue(unittest.TestCase):
         self.assertEqual([x["nom"] for x in r["plus_recentes"]], ["B_6.0bpw"])
         self.assertEqual(r["erreurs"], [])
         C.CACHE.clear()
-        r = C.newer_versions(installes[:1], lambda url, entetes=None: (500, {}, b""))
+        r = C.newer_versions(installes[:1], lambda url, headers=None: (500, {}, b""))
         self.assertEqual(
             (r["plus_recentes"], len(r["erreurs"])), ([], 1), "une panne n'est pas une mise à jour : elle est dite"
         )
@@ -244,7 +244,7 @@ class Modeles(Base):
             (racine / "M" / "config.json").write_text("{}", encoding="utf-8")
             return Faux(["ok\n"])
 
-        def coupe(url, entetes=None):
+        def coupe(url, headers=None):
             raise OSError("hors ligne")
 
         C.CACHE.clear()
@@ -353,12 +353,12 @@ class Telechargement(Base):
         total_hf = 130_000_000
         faux = faux_hf(branches={"main": "m" * 40, "4.0bpw": "a" * 40})
 
-        def http(url, entetes=None):
+        def http(url, headers=None):
             if "/tree/" in url:
                 import json as _json
 
                 return 200, {}, _json.dumps([{"type": "file", "size": total_hf, "path": "model.safetensors"}]).encode()
-            return faux(url, entetes)
+            return faux(url, headers)
 
         C.CACHE.clear()
         with mock.patch.object(X, "INTERVAL_PROGRESS_S", 0.05):
@@ -407,7 +407,7 @@ class Telechargement(Base):
         (racine / "M" / "poids.bin").write_bytes(b"x" * 2_000_000)
         textes = []
 
-        def panne(url, entetes=None):
+        def panne(url, headers=None):
             raise OSError("hors ligne")
 
         C.CACHE.clear()

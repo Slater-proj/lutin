@@ -88,17 +88,17 @@ def _request(methode, path, json_corps=None, timeout=60, max_octets=2_000_000):
     return type_, brut
 
 
-def _summary_error(corps):
+def _summary_error(body):
     """Le message d'une erreur d'ACE-Step : enveloppe {"error": "…"} ou {"detail": "…"}, sinon le début du texte."""
     try:
-        d = json.loads(corps)
+        d = json.loads(body)
     except ValueError:
-        return corps.strip()[:300]
+        return body.strip()[:300]
     if isinstance(d, dict):
         for cle in ("error", "detail", "message"):
             if d.get(cle):
                 return str(d[cle])[:300]
-    return corps.strip()[:300]
+    return body.strip()[:300]
 
 
 def _answer(brut):

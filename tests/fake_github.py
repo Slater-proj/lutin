@@ -13,9 +13,9 @@ class FauxGithub:
         self.depots, self.appels, self.limite = depots, [], False
         self.entetes = []
 
-    def __call__(self, url, entetes=None):
+    def __call__(self, url, headers=None):
         self.appels.append(url)
-        self.entetes.append(dict(entetes or {}))
+        self.entetes.append(dict(headers or {}))
         if self.limite:
             return 403, {"x-ratelimit-remaining": "0", "x-ratelimit-reset": "1893456000"}, b""
         if url.startswith("https://api.github.com/repos/") and "/git/trees/" in url:

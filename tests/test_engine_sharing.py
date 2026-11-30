@@ -103,7 +103,7 @@ class PartageDuMoteur(unittest.TestCase):
         r = machines.Routing(Local(["petit:8b"]), self.m)
         delais = []
 
-        def requete(m, path, corps=None, jeton="", timeout=0, opener=None):
+        def requete(m, path, body=None, token="", timeout=0, opener=None):
             delais.append(timeout)
             raise OSError("fin du test")
 
@@ -121,7 +121,7 @@ class PartageDuMoteur(unittest.TestCase):
         with mock.patch.object(
             machines.client,
             "_json",
-            lambda m, path, corps=None, **kw: {
+            lambda m, path, body=None, **kw: {
                 "id": self.m["id"],
                 "actif": True,
                 "modeles": ["a"],
