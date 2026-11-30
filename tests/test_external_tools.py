@@ -71,7 +71,7 @@ class Base(unittest.TestCase):
         self.dossiers = {"donnees": self.tmp}
         self.sans_systeme = lambda nom: None  # nothing installed on « the machine »
 
-    def installer(self, name, fake, systeme="windows", arch="amd64"):
+    def install(self, name, fake, systeme="windows", arch="amd64"):
         return O.install(name, self.dossiers, lambda t: None, fake.http, fake.telecharger, systeme, arch)
 
 
@@ -86,27 +86,27 @@ class Installation(Base):
             O.uv_archive("freebsd", "x86_64")
 
     def test_uv_installs_and_is_found(self):
-        exe = self.installer("uv", Fake(zip_uv()))
+        exe = self.install("uv", Fake(zip_uv()))
         self.assertTrue(Path(exe).is_file())
         self.assertEqual(O.path_of("uv", self.dossiers, self.sans_systeme), exe)
         self.assertTrue(O.by_lutin("uv", self.dossiers))
 
     def test_wrong_sum_installs_nothing(self):
         with self.assertRaises(ValueError) as e:
-            self.installer("uv", Fake(zip_uv(), somme="0" * 64))
+            self.install("uv", Fake(zip_uv(), somme="0" * 64))
         self.assertIn("corrompu", str(e.exception))
         self.assertFalse(O.by_lutin("uv", self.dossiers))
         self.assertFalse((O.folder(folders=self.dossiers) / "uv.partiel").exists(), "pas de reste")
 
     def test_without_published_sum_nothing_is_installed(self):
         with self.assertRaises(ValueError) as e:
-            self.installer("uv", Fake(zip_uv(), sommes_ok=False))
+            self.install("uv", Fake(zip_uv(), sommes_ok=False))
         self.assertIn("somme", str(e.exception))
         self.assertFalse(O.by_lutin("uv", self.dossiers))
 
     @unittest.skipIf(os.name == "nt", "les liens symboliques d'une archive Linux : testés sous Linux")
     def test_node_keeps_internal_links_and_npx_is_found(self):
-        exe = self.installer("node", Fake(tar_node()), "linux", "x86_64")
+        exe = self.install("node", Fake(tar_node()), "linux", "x86_64")
         self.assertTrue(exe.endswith("node"))
         npx = O.path_of("npx", self.dossiers, self.sans_systeme)
         self.assertTrue(npx.endswith("npx"), npx)
@@ -133,19 +133,19 @@ class Installation(Base):
         with zipfile.ZipFile(b, "w") as z:
             z.writestr("lisez-moi.txt", b"rien")
         with self.assertRaises(ValueError) as e:
-            self.installer("uv", Fake(b.getvalue()))
+            self.install("uv", Fake(b.getvalue()))
         self.assertIn("introuvable", str(e.exception))
 
     def test_failed_new_install_keeps_old_one(self):
-        exe = self.installer("uv", Fake(zip_uv()))
+        exe = self.install("uv", Fake(zip_uv()))
         with self.assertRaises(ValueError):
-            self.installer("uv", Fake(zip_uv(), somme="1" * 64))
+            self.install("uv", Fake(zip_uv(), somme="1" * 64))
         self.assertTrue(Path(exe).is_file(), "l'ancienne version est intacte")
 
 
 class Retrait(Base):
     def test_remove_only_what_lutin_installed(self):
-        self.installer("uv", Fake(zip_uv()))
+        self.install("uv", Fake(zip_uv()))
         O.uninstall("uv", self.dossiers)
         self.assertFalse(O.by_lutin("uv", self.dossiers))
         with self.assertRaises(ValueError) as e:  # a program of the machine is not removed from here

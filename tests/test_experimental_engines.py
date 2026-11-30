@@ -97,7 +97,7 @@ class AvecUnFauxServeur(unittest.TestCase):
     def setUpClass(cls):
         cls.srv = ThreadingHTTPServer(("127.0.0.1", 0), FauxOpenAI)
         threading.Thread(target=cls.srv.serve_forever, daemon=True).start()
-        cls.adresse = "http://127.0.0.1:%d/v1" % cls.srv.server_address[1]
+        cls.address = "http://127.0.0.1:%d/v1" % cls.srv.server_address[1]
 
     @classmethod
     def tearDownClass(cls):
@@ -113,14 +113,14 @@ class AvecUnFauxServeur(unittest.TestCase):
 
     def test_experimental_server_answers_like_external_server(self):
         mo = engines.ENGINES["openai"]
-        ml.configure("openai", self.adresse, None)
+        ml.configure("openai", self.address, None)
         self.assertEqual(mo.models()["installes"], ["modele-test"])
         rep = mo.chat({"model": "modele-test", "messages": [{"role": "user", "content": "Salut"}], "stream": False}, 20)
         self.assertEqual(rep["message"]["content"], "réponse complète")
 
     def test_setting_experimental_engine_does_not_touch_llama_cpp(self):
         before = json.dumps(ml.read_config().get("llamacpp", {}), sort_keys=True)
-        ml.configure("openai", self.adresse, None)
+        ml.configure("openai", self.address, None)
         self.assertEqual(json.dumps(ml.read_config().get("llamacpp", {}), sort_keys=True), before)
 
 

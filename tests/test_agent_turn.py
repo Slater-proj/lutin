@@ -48,7 +48,7 @@ class Run(unittest.TestCase):
         conv = conv if conv is not None else self.conv
         r = dict(_m.settings(), **(settings or {}))
         stop = stop if stop is not None else threading.Event()
-        parameters = {"replace_from": None, "identity": "", "read_only": False, "images": (), "pieces": ()}
+        parameters = {"replace_from": None, "identity": "", "read_only": False, "images": (), "attachments": ()}
         parameters.update(options)
 
         def fake_loop(conv, r, emit, ctx, stop):
@@ -105,7 +105,7 @@ class Request(Run):
         self.assertEqual(self.conv["titre"], "Mine")
 
     def test_images_and_documents_are_attached_to_the_request(self):
-        self.run_turn("Look", self.answering(), images=("img1",), pieces=({"id": "p1", "nom": "a.txt"},))
+        self.run_turn("Look", self.answering(), images=("img1",), attachments=({"id": "p1", "nom": "a.txt"},))
         first = self.conv["messages"][0]
         self.assertEqual((first["images"], first["pieces"]), (["img1"], [{"id": "p1", "nom": "a.txt"}]))
 
@@ -116,7 +116,7 @@ class Request(Run):
 
     def test_a_request_already_waiting_is_resumed_without_a_duplicate_and_gets_its_images_back(self):
         self.conv["messages"].append({"role": "user", "content": "Again", "ts": "t"})
-        self.run_turn("Again", self.answering(), images=("img1",), pieces=({"id": "p", "nom": "n"},))
+        self.run_turn("Again", self.answering(), images=("img1",), attachments=({"id": "p", "nom": "n"},))
         self.assertEqual([m["role"] for m in self.conv["messages"]], ["user", "assistant"])
         self.assertEqual(self.conv["messages"][0]["images"], ["img1"])
         self.assertEqual(self.conv["messages"][0]["pieces"], [{"id": "p", "nom": "n"}])

@@ -116,7 +116,7 @@ class Base(unittest.TestCase):
         self.ancien = dict(engines.ENGINES)
         self.addCleanup(lambda: (engines.ENGINES.clear(), engines.ENGINES.update(self.ancien)))
 
-    def installer(self, ollama, llama):
+    def install(self, ollama, llama):
         """Only the engines a test installs take part: the servers Lutin manages (ADR 0020, engines of their own) would probe this machine."""
         engines.ENGINES["ollama"], engines.ENGINES["llamacpp"] = ollama, llama
         for identifier in engines.MANAGED_SERVERS:
@@ -176,7 +176,7 @@ class Equivalence(unittest.TestCase):
 
 class Comparaison(Base):
     def lancer(self, o, second, **kw):
-        self.installer(o, second)
+        self.install(o, second)
         liberes = []
         r = bm.compare(
             "m",
@@ -266,7 +266,7 @@ class Recommandation(unittest.TestCase):
 
 class Conservation(Base):
     def resultat(self, version="1.0", cpu="CPU A"):
-        self.installer(Fake("ollama", "Ollama", version=version), Fake("llamacpp", "llama.cpp", version="b100"))
+        self.install(Fake("ollama", "Ollama", version=version), Fake("llamacpp", "llama.cpp", version="b100"))
         return bm.compare(
             "m",
             "rapide",
@@ -315,11 +315,11 @@ class Conservation(Base):
         r = self.resultat()
         r["moteurs"][1]["tok_s"] = 500  # a flattering result for llama.cpp
         bm.save(d, r)
-        self.installer(Fake("ollama", "Ollama", version="1.0"), Fake("llamacpp", "llama.cpp", version="b100"))
+        self.install(Fake("ollama", "Ollama", version="1.0"), Fake("llamacpp", "llama.cpp", version="b100"))
         v = bm.view(d, "m", Profil(cpu="CPU A"))
         self.assertFalse(v["a_refaire"])
         self.assertEqual(v["recommandation"]["moteur"], "llamacpp")
-        self.installer(Fake("ollama", "Ollama", version="9.9"), Fake("llamacpp", "llama.cpp", version="b100"))
+        self.install(Fake("ollama", "Ollama", version="9.9"), Fake("llamacpp", "llama.cpp", version="b100"))
         v = bm.view(d, "m", Profil(cpu="CPU A"))
         self.assertTrue(v["a_refaire"])
         self.assertEqual(v["recommandation"]["source"], "regles", "un résultat périmé ne décide plus")
@@ -331,7 +331,7 @@ class Lancement(Base):
             def address(self):
                 return "http://127.0.0.1:1234/v1"
 
-        self.installer(
+        self.install(
             Fake("ollama", "Ollama", 100, modeles=("qwen3:8b",)), Fake("llamacpp", "llama.cpp", 100, installe=False)
         )
         engines.ENGINES["lmstudio"] = Serveur(
@@ -356,7 +356,7 @@ class Lancement(Base):
         self.assertEqual([i["id"] for i in r["ignores"]], ["llamacpp"])
 
     def test_stopped_openai_server_flagged_not_started_and_without_address_absent(self):
-        self.installer(Fake("ollama", "Ollama", 100), Fake("llamacpp", "llama.cpp", 100))
+        self.install(Fake("ollama", "Ollama", 100), Fake("llamacpp", "llama.cpp", 100))
         arrete = Fake("openai", "Serveur compatible OpenAI", 60, actif=False)
         arrete.address = lambda: "http://127.0.0.1:1234/v1"
         engines.ENGINES["openai"] = arrete
@@ -368,7 +368,7 @@ class Lancement(Base):
         self.assertNotIn("openai", [mo.id for mo, _, _ in bm.available("m")])
 
     def test_compare_asks_two_engines(self):
-        self.installer(Fake("ollama", "Ollama", 100), Fake("llamacpp", "llama.cpp", installe=False))
+        self.install(Fake("ollama", "Ollama", 100), Fake("llamacpp", "llama.cpp", installe=False))
         d = Path(tempfile.mkdtemp(dir=_TEMP))
         with self.assertRaises(ValueError) as e:
             bm.launch("m", "rapide", d, Profil())
@@ -378,7 +378,7 @@ class Lancement(Base):
         self.assertTrue(any(x["raison"] for x in v["disponibilite"]))
 
     def test_one_comparison_at_a_time_and_result_kept(self):
-        self.installer(Fake("ollama", "Ollama", 100), Fake("llamacpp", "llama.cpp", 100))
+        self.install(Fake("ollama", "Ollama", 100), Fake("llamacpp", "llama.cpp", 100))
         d = Path(tempfile.mkdtemp(dir=_TEMP))
         with self.assertRaises(ValueError):
             bm.launch("", "rapide", d, Profil())
@@ -405,7 +405,7 @@ class Lancement(Base):
         self.assertIn("m", bm.read(d))
 
     def test_no_engine_ready_gives_clear_error(self):
-        self.installer(Fake("ollama", "Ollama", installe=False), Fake("llamacpp", "llama.cpp", installe=False))
+        self.install(Fake("ollama", "Ollama", installe=False), Fake("llamacpp", "llama.cpp", installe=False))
         d = Path(tempfile.mkdtemp(dir=_TEMP))
         with self.assertRaises(
             ValueError

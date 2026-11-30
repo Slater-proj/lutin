@@ -105,28 +105,28 @@ class _TurnState:
         self.page_emit(event)
 
 
-def _run_turn(conv, text, emit, r, stop, replace_from, identity, read_only, images, pieces):
+def _run_turn(conv, text, emit, settings, stop, replace_from, identity, read_only, images, attachments):
     """The body of `turn`: `r` is already a copy of the settings and `stop` exists.
 
     Its steps: the history (`_prepare_history`), the context the tools receive (`_make_context`), the request
     (`_add_request`), the agent loop (`_run_agent_loop`), then what follows the answer: the progress sheet, the
     repetition check, the task list, the silence check, and the saving.
     """
-    state = _TurnState(conv, text, emit, r, stop, read_only)
+    state = _TurnState(conv, text, emit, settings, stop, read_only)
     _m.refresh_plan()
     _prepare_history(state, replace_from)
     _make_context(state, identity)
-    _add_request(state, images, pieces)
-    if not _m.check_before_request(r, state.emit, conv["id"], stop):
+    _add_request(state, images, attachments)
+    if not _m.check_before_request(settings, state.emit, conv["id"], stop):
         # The request is kept: "continue" will restart it once the problem is solved.
         _m.conv_write(conv)
         _emit_end(state)
         return
-    _estimate_before_load(r, state.emit)
+    _estimate_before_load(settings, state.emit)
     # The progress sheet keeps the thread of every conversation (ADR 0019, decision 1). The summary by the model and the
     # "sheet or summary?" question are gone: the old values ("resume", "demander") of a setting or a conversation still
     # mean the sheet, and a conversation that already has a summary keeps it at the head of the request (start_block).
-    r["memoire_longue"] = "fichier"
+    settings["memoire_longue"] = "fichier"
     _run_agent_loop(state)
     scribe_after = _update_progress_sheet(state)
     _check_repetition(state)
@@ -298,7 +298,7 @@ def _remember_command(state, approval, subject):
         state.emit({"type": "info", "texte": str(rule_refusal)})
 
 
-def _add_request(state, images, pieces):
+def _add_request(state, images, attachments):
     """Add the person's message to the conversation (or resume the one already waiting), and name the conversation."""
     conv, text = state.conv, state.text
     last = conv["messages"][-1] if conv["messages"] else None
@@ -316,14 +316,14 @@ def _add_request(state, images, pieces):
             dict(
                 {"role": "user", "content": text, "ts": timestamp()},
                 **({"images": list(images)} if images else {}),
-                **({"pieces": list(pieces)} if pieces else {}),
+                **({"pieces": list(attachments)} if attachments else {}),
             )
         )
     if images and not any(m.get("images") for m in conv["messages"][-1:]):
         # Request resumed without duplicate: give it its images back.
         conv["messages"][-1]["images"] = list(images)
-    if pieces and not conv["messages"][-1].get("pieces"):
-        conv["messages"][-1]["pieces"] = list(pieces)
+    if attachments and not conv["messages"][-1].get("pieces"):
+        conv["messages"][-1]["pieces"] = list(attachments)
     if conv["titre"] == "Nouvelle conversation":
         conv["titre"] = " ".join(text.split())[:60]
     _m.repair_conversation(conv)

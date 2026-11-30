@@ -97,7 +97,7 @@ class Base(unittest.TestCase):
 
         return executer
 
-    def installer(self, **kw):
+    def install(self, **kw):
         defauts = {
             "folders": self.dossiers,
             "port": 5000,
@@ -128,7 +128,7 @@ class Installation(Base):
                 X.config_yaml(5000, bad)
 
     def test_full_install_pins_commit_and_notes_library_version(self):
-        r = self.installer()
+        r = self.install()
         self.assertEqual(r, {"tabby": SHA, "lib": "1.6.6"})
         self.assertEqual(X.installed(self.dossiers), {"tabby": SHA, "lib": "1.6.6"})
         self.assertTrue((X.folder_tabby(self.dossiers) / "main.py").is_file())
@@ -137,7 +137,7 @@ class Installation(Base):
 
     def test_commands_run_are_documented_ones_in_dedicated_env(self):
         cmds = []
-        self.installer(spawn=lambda cmd, **k: (cmds.append((cmd, k.get("cwd"))), Faux(["ok\n"]))[1])
+        self.install(spawn=lambda cmd, **k: (cmds.append((cmd, k.get("cwd"))), Faux(["ok\n"]))[1])
         cmd, cwd = cmds[0]
         self.assertEqual(cmd[1:], ["-m", "pip", "install", "-U", ".[cu12]"])
         self.assertEqual(Path(cmd[0]), X.python_venv(self.dossiers))
@@ -145,22 +145,22 @@ class Installation(Base):
 
     def test_pip_failure_redirected_too_small_or_too_old_python_refused(self):
         with self.assertRaises(ValueError) as e:
-            self.installer(spawn=lambda cmd, **k: Faux(["ERROR: boom\n"], 1))
+            self.install(spawn=lambda cmd, **k: Faux(["ERROR: boom\n"], 1))
         self.assertIn("boom", str(e.exception))
         self.assertIsNone(X.installed(self.dossiers), "une installation ratée ne laisse pas croire que c'est installé")
         with self.assertRaises(ValueError):
-            self.installer(opener=lambda req, timeout: Reponse(archive(), "https://exemple.org/x.zip"))
+            self.install(opener=lambda req, timeout: Reponse(archive(), "https://exemple.org/x.zip"))
         with self.assertRaises(ValueError):
-            self.installer(opener=lambda req, timeout: Reponse(b"x"))
+            self.install(opener=lambda req, timeout: Reponse(b"x"))
         with mock.patch.object(X, "python_compatible", lambda v=None: False), self.assertRaises(ValueError):
-            self.installer()
+            self.install()
 
     def test_archive_without_tabby_refused(self):
         tampon = io.BytesIO()
         with zipfile.ZipFile(tampon, "w") as z:
             z.writestr("autre/lisezmoi.txt", "x" * 2000)
         with self.assertRaises(ValueError):
-            self.installer(opener=lambda req, timeout: Reponse(tampon.getvalue()))
+            self.install(opener=lambda req, timeout: Reponse(tampon.getvalue()))
 
     def test_compatible_python(self):
         self.assertTrue(X.python_compatible((3, 12)))
@@ -170,7 +170,7 @@ class Installation(Base):
 
 class Vie(Base):
     def test_start_writes_port_runs_main_in_venv_and_notes_process(self):
-        self.installer()
+        self.install()
         etat, lances = {"ok": False}, []
 
         def lancer(cmd, **k):
@@ -194,7 +194,7 @@ class Vie(Base):
     def test_tabbyapi_writes_its_log_in_utf8(self):
         """Maintainer, 2026-11-21: loading a model failed on "'charmap' codec can't encode character '\u2514'": under Windows, the TabbyAPI log (a file)
         was written in the system code page, and its loading bar holds characters it does not have."""
-        self.installer()
+        self.install()
         seen = []
 
         def lancer(cmd, **k):
@@ -207,7 +207,7 @@ class Vie(Base):
     def test_start_without_install_or_stopping_program_gives_its_log(self):
         with self.assertRaises(ValueError):
             X.start(5000, self.dossiers, repond_=lambda p: False)
-        self.installer()
+        self.install()
 
         def lancer(cmd, **k):
             (X.folder(self.dossiers) / "tabby.log").write_text("CUDA introuvable", encoding="utf-8")
@@ -218,7 +218,7 @@ class Vie(Base):
         self.assertIn("introuvable", str(e.exception)) if False else self.assertIn("arrêté", str(e.exception))
 
     def test_stop_kills_process_tree_then_notes_and_forgets_number(self):
-        self.installer()
+        self.install()
         pid = X.folder(self.dossiers) / "tabby.pid"
         pid.write_text("555", encoding="utf-8")
         tues = []
@@ -228,7 +228,7 @@ class Vie(Base):
         self.assertTrue(X.stop(self.dossiers, tuer=lambda p: self.fail("rien à arrêter")))
 
     def test_uninstall_keeps_models(self):
-        self.installer()
+        self.install()
         modele = X.folder_models(self.dossiers) / "Qwen-exl3"
         modele.mkdir(parents=True)
         (modele / "config.json").write_text("{}", encoding="utf-8")
@@ -240,7 +240,7 @@ class Vie(Base):
 
 class Modeles(Base):
     def test_download_accepts_only_simple_repos_and_revisions(self):
-        self.installer()
+        self.install()
         cmds = []
         lancer = lambda cmd, **k: (cmds.append(cmd), Faux(["10 %\n"]))[1]  # noqa: E731
         for bad in ("--help", "a b/c", "../x", "x;y/z", "solo", ""):
@@ -268,7 +268,7 @@ class Modeles(Base):
     def test_download_and_install_keep_port_and_set_conversation_window(self):
         """Maintainer, 2026-11-21: after a download, config.yml gave the default port and 16,384 tokens, while the settings wanted 36,864:
         the restarted server no longer reserved what Lutin believed, and the "fits on the card" judgement no longer spoke of the same server."""
-        self.installer()
+        self.install()
         lancer = lambda cmd, **k: Faux(["10 %\n"])  # noqa: E731
         X.download_model("turboderp/Qwen-exl3", "4.0bpw", self.dossiers, spawn=lancer, port=6003, contexte=36864)
         config = (X.folder_tabby(self.dossiers) / "config.yml").read_text(encoding="utf-8")

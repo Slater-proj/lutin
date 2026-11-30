@@ -164,8 +164,8 @@ class Page:
                     raise ErreurCdp(str(message["error"]))
                 return message.get("result", {})
 
-    def aller(self, adresse, timeout=30):
-        self.commande("Page.navigate", url=adresse)
+    def aller(self, address, timeout=30):
+        self.commande("Page.navigate", url=address)
         self.attendre("document.readyState === 'complete'", timeout)
 
     def evaluer(self, expression):
