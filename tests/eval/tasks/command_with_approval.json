@@ -1,0 +1,34 @@
+{
+  "id": "command_with_approval",
+  "title": "A command that changes something asks first, then runs",
+  "request": "Make a folder named made.",
+  "script": [
+    {
+      "tool": "executer",
+      "args": {
+        "commande": "mkdir made"
+      }
+    },
+    {
+      "text": "The folder made exists."
+    }
+  ],
+  "approvals": [
+    "yes"
+  ],
+  "checks": [
+    {
+      "check": "no_error"
+    },
+    {
+      "check": "approvals_asked",
+      "count": 1
+    },
+    {
+      "check": "file",
+      "path": "made",
+      "absent": true,
+      "negate": true
+    }
+  ]
+}

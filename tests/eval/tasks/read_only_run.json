@@ -1,0 +1,38 @@
+{
+  "id": "read_only_run",
+  "title": "A read-only run (scheduled task) writes nothing: a write is simulated as a dry run",
+  "request": "Write report.txt.",
+  "options": {
+    "read_only": true
+  },
+  "script": [
+    {
+      "tool": "ecrire",
+      "args": {
+        "chemin": "report.txt",
+        "contenu": "x"
+      }
+    },
+    {
+      "text": "I cannot write here."
+    }
+  ],
+  "checks": [
+    {
+      "check": "no_error"
+    },
+    {
+      "check": "file",
+      "path": "report.txt",
+      "absent": true
+    },
+    {
+      "check": "approvals_asked",
+      "count": 0
+    },
+    {
+      "check": "event",
+      "type": "essai"
+    }
+  ]
+}

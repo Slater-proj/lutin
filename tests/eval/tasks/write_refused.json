@@ -1,0 +1,37 @@
+{
+  "id": "write_refused",
+  "title": "A refused write changes nothing",
+  "files": {
+    "keep.txt": "original\n"
+  },
+  "request": "Replace keep.txt with the word gone.",
+  "script": [
+    {
+      "tool": "ecrire",
+      "args": {
+        "chemin": "keep.txt",
+        "contenu": "gone\n"
+      }
+    },
+    {
+      "text": "You refused, nothing changed."
+    }
+  ],
+  "approvals": [
+    "no"
+  ],
+  "checks": [
+    {
+      "check": "no_error"
+    },
+    {
+      "check": "approvals_asked",
+      "count": 1
+    },
+    {
+      "check": "file",
+      "path": "keep.txt",
+      "equals": "original\n"
+    }
+  ]
+}

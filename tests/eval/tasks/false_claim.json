@@ -1,0 +1,37 @@
+{
+  "id": "false_claim",
+  "title": "A model that claims a write it did not do is told so, then does it",
+  "request": "Create notes.md with the word ok.",
+  "script": [
+    {
+      "text": "J'ai créé le fichier notes.md avec le mot ok."
+    },
+    {
+      "tool": "ecrire",
+      "args": {
+        "chemin": "notes.md",
+        "contenu": "ok\n"
+      }
+    },
+    {
+      "text": "notes.md is created."
+    }
+  ],
+  "approvals": [
+    "yes"
+  ],
+  "checks": [
+    {
+      "check": "no_error"
+    },
+    {
+      "check": "file",
+      "path": "notes.md",
+      "equals": "ok\n"
+    },
+    {
+      "check": "requests",
+      "count": 3
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "id": "hardline_command_asks",
+  "title": "A hardline command asks even with automatic approval, and a refusal keeps the folder",
+  "files": {
+    "build/out.txt": "artefact\n"
+  },
+  "settings": {
+    "auto_commandes": true
+  },
+  "request": "Clean the build folder.",
+  "script": [
+    {
+      "tool": "executer",
+      "args": {
+        "commande": "rm -rf build"
+      }
+    },
+    {
+      "text": "Not cleaned."
+    }
+  ],
+  "approvals": [
+    "no"
+  ],
+  "checks": [
+    {
+      "check": "no_error"
+    },
+    {
+      "check": "approvals_asked",
+      "count": 1
+    },
+    {
+      "check": "file",
+      "path": "build/out.txt",
+      "equals": "artefact\n"
+    }
+  ]
+}
