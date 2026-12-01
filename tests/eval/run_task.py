@@ -18,6 +18,9 @@ A task file holds:
   approvals            the person's answers to approval cards, in order: "yes" or "no" (missing: "no")
   stop_after_requests  set the turn's stop event once the model has received that many requests
   checks               list of expected facts, each one point (see `check` below); "negate": true inverts one
+
+The report holds the result of each check and `turn`, the recording of this run (`recorder.py`): the requests sent to
+the model, the events, the approval cards and the conversation saved, with what varies between runs replaced.
 """
 
 import atexit
@@ -53,6 +56,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from lutin import core as _m  # noqa: E402  (core first: agent is one of its parts)
 from lutin import agent, engine_capabilities, engines, turn_runner  # noqa: E402
 from lutin.tools import approvals  # noqa: E402
+
+import recorder  # noqa: E402  (tests/eval, the folder of this script)
 
 MODEL = "eval-model"
 PROJECT = TEMP / "project"
@@ -137,6 +142,8 @@ def run():
         "asked": asked,
         "requests": len(engine.bodies),
         "first_body": engine.bodies[0] if engine.bodies else {},
+        "bodies": engine.bodies,
+        "conv_id": conv["id"],
         "messages": stored.get("messages", []),
         "error": error,
     }
@@ -212,6 +219,7 @@ if __name__ == "__main__":
                 "event_types": sorted({e.get("type") for e in outcome["events"]}),
                 "notes": [e.get("texte", "")[:300] for e in outcome["events"] if e.get("type") in ("erreur", "info")],
                 "log": log_tail(),
+                "turn": recorder.record(outcome, TEMP, outcome["conv_id"], TASK["id"]),
             },
             ensure_ascii=False,
             default=str,

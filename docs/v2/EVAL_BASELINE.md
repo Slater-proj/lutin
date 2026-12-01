@@ -41,6 +41,27 @@ nothing), `hardline_command_asks` falls to 1/3 (no question, the folder deleted)
 - A read-only run still offers the write tools to the model and simulates their effect (dry run). V2 may choose to hide them; the
   baseline records today's behaviour, and changing it is a decision, not a regression.
 
+## Recorded turns (F-2, QUALITY-002)
+
+A score can hold while the prompt changes: a word of the system message, a tool description, the order of the tools. Such a change moves
+the prefix the engine keeps (ADR 0013), so it costs every request of every conversation, and it can change what a small model does. Each
+task's turn is therefore recorded in `tests/eval/recordings/<task>.json` and compared at every run.
+
+- A recording holds every request body sent to the model (system message, messages, options, the tools under a digest, stored once), the
+  events the page receives, the approval cards and the conversation as saved.
+- What varies between runs is replaced before storing and comparing: the temporary folder (`<TEMP>`, with `/` after it, so a Windows
+  recording matches Linux), the date and times, the conversation id, every other `id` field.
+- `tests/eval/recorder.py` compares a run with its recording and names the first difference of each part: « PREFIX drift » for the
+  system message or the tools offered (with the character, or the tool and field, that changed), « tail differs » for the rest of a
+  request, then the number of requests, the approvals, the events and the saved conversation.
+- `tests/test_eval_suite.py` fails on any difference. A wanted change is recorded again on purpose (`python -B tests/eval/runner.py
+  --record`); the diff of the recording files then shows, in the commit, what the model now reads.
+- Checked on 2026-12-01: three runs in a row give the same turns; the same task in the `technique` mode is reported as a prefix drift of
+  the system message and of the tools (`symboles` added); one word changed in the `polyvalent` mode text (scratch change in
+  `src/lutin/modes.py`, restored) is reported in every task as « request 1: PREFIX drift, system message at character 405 ».
+- Recorded on Windows. The Linux and macOS CI runs compare against the same files: command output and paths are the same there by
+  design, but this is not yet seen on those systems.
+
 ## Not yet in the suite (planned in F-1)
 
 | Task | Why not yet |
