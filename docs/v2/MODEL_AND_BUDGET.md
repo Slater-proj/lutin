@@ -26,7 +26,7 @@ diff, not at every commit.
 | 2 — Long work | N3 for the task model and recovery (L-1, L-2); N2 for L-3..L-7 | N3 | Fable 5.2: the task migration (L-1) final diff |
 | 3 — Projects, memory | N3 for P-1, P-2 design; N2 for P-3..P-5 | N3 | — (Opus 5.5 review of the memory migration) |
 | 4 — Learning | N3 for A-1, A-2; N2 for A-3, A-4 | N3 | Fable 5.2: the gate where skill files are written (A-2) |
-| 5 — Ecosystem | N2; N3 for E-2 (engine tiers) | N3 | — |
+| 5 — Ecosystem | N2; N3 for E-2 (one engine contract, D-3) | N3 | — |
 | 6 — Isolation | N3 for X-1; N2 for X-2, X-3 | N3 | — |
 | 7 — Team mode | N3+ for ADR 0028 (concurrency, failure modes), N3 to build | — | Fable 5.2: final diff |
 | 8 — Release | N2; N1 for docs | — | Fable 5.2: one review of the release diff (security, migration) |

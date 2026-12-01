@@ -15,9 +15,9 @@ exists: the steps below are documents and read-only scripts.
 | Study 4 | Code read of four innovations | Done 2026-11-19 | `COMPETITIVE_ANALYSIS.md` |
 | Study 5 | Requirements and traceability | Draft done 2026-11-19; « Base in 1.0 » column **not yet rechecked** against the code | `MASTER_REQUIREMENTS.md` |
 | Study 6 | Conflicts, decisions, ADR drafts | Done 2026-11-19; drafts **renumbered 0023-0027** on 2026-11-24 (1.0 took 0020-0022); six new proposals 0029-0034 | `CONFLICTS_AND_DECISIONS.md`, `adr/` |
-| Study 7 | Architecture, migration, rollback | Summary in `V2_PLAN.md` §5; full documents written in phase 1 | — |
-| Study 8 | Test and security plan | Exit criteria per phase in `V2_PLAN.md` §6; full document in phase 1 | — |
-| Study 9 | Implementation plan, model policy | **Proposal done 2026-11-24** | `V2_PLAN.md`, `MODEL_AND_BUDGET.md` |
+| Study 7 | Architecture, migration, rollback | **First draft 2026-12-01** (N3), for the validation point | `ARCHITECTURE.md`, `MIGRATION_AND_ROLLBACK.md` |
+| Study 8 | Test and security plan, with an N3 review of the new surfaces | **First draft 2026-12-01** | `TEST_AND_SECURITY_PLAN.md` |
+| Study 9 | Implementation plan, model policy | Proposal 2026-11-24; **task plan first draft 2026-12-01** (phases 1-3 in tasks, F-5 found done in 1.x, F-3 split, five tasks added) | `V2_PLAN.md`, `IMPLEMENTATION_PLAN.md`, `MODEL_AND_BUDGET.md` |
 | V2 start 1 | Branch from the released line | Done by the maintainer: `lutin/v2.0` at `21858d5` | — |
 | V2 start 2 | Study in `docs/v2/`; ADRs 0023-0034 in `docs/adr/` as « Proposed » (0031 withdrawn, kept; 0028 kept for team mode); stale duplicate drafts 0020-0022, 0023, 0024 dropped | **Done 2026-12-01** | `docs/v2/`, `docs/adr/README.md` |
 | V2 start 3 | Inventory of the released 1.x by script: 133 modules (219 files, 60,558 lines), 244 routes, 185 test files, stores; feature mapping (26 features) checked to cover every module | **Done 2026-12-01** | `BASELINE_AND_FEATURE_MAPPING.md`, `tools/baseline_inventory.py` |
@@ -31,9 +31,10 @@ measured, Lutin as MCP server in V2.x. ADRs 0029, 0030, 0032, 0033, 0034 are dra
 
 ## Next
 
-1. Study 7 (level N3): `ARCHITECTURE.md` and `MIGRATION_AND_ROLLBACK.md` (prompt v3, case B, step 5).
-2. Study 8: `TEST_AND_SECURITY_PLAN.md`; study 9: `IMPLEMENTATION_PLAN.md`.
-3. Validation point with the maintainer, then the ADRs accepted one by one. No V2 code before that.
+1. Validation point with the maintainer (prompt v3, case B, step 8): the open questions at the end of `ARCHITECTURE.md`,
+   `MIGRATION_AND_ROLLBACK.md`, `TEST_AND_SECURITY_PLAN.md`, and the corrections of `IMPLEMENTATION_PLAN.md` §0.
+2. ADRs accepted one by one (step 9). No V2 code before that.
+3. Then F-1, the evaluation suite (`IMPLEMENTATION_PLAN.md` §6).
 
 ## Known limits
 
