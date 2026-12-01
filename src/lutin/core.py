@@ -627,14 +627,27 @@ from .icons import (  # noqa: F401, E402  (moved to icons.py: core re-exports it
 
 # At most two answers at a time (a single graphics card: more would be slow and risky for memory).
 CONCURRENT_TURNS = 2
+# The running turns are the context's (ADR 0014 stage 2, `app_context.Turns`); these names read it (bind below).
+_TURNS = _context.current().turns
 # Conversation id -> "stop" threading.Event of the running turn (one conversation = one turn at a time).
-ACTIVE_TURNS = {}
-TURNS_LOCK = threading.Lock()
+ACTIVE_TURNS = _TURNS.active
+TURNS_LOCK = _TURNS.lock
 # Conversation id -> work folder used by its running answer (each turn has its own, see turn_runner.reserve).
-TURNS_ROOT = {}
+TURNS_ROOT = _TURNS.roots
 # key -> text: what Lutin does in the background (updating a sheet...), shown in the status bar of the page.
-BACKGROUND_TASKS = {}
-TASKS_LOCK = threading.Lock()
+BACKGROUND_TASKS = _TURNS.background
+TASKS_LOCK = _TURNS.background_lock
+_context.bind(
+    __name__,
+    {
+        "ACTIVE_TURNS": "active",
+        "TURNS_LOCK": "lock",
+        "TURNS_ROOT": "roots",
+        "BACKGROUND_TASKS": "background",
+        "TASKS_LOCK": "background_lock",
+    },
+    part="turns",
+)
 
 
 class background_task:

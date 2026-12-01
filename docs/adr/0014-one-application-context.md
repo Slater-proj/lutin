@@ -1,6 +1,6 @@
 # ADR 0014 — One application context holds what the modules kept for themselves
 
-Status: accepted by the maintainer on 2026-11-17 (plan step 5, item 1). Stage 1 implemented on 2026-11-21 (`src/lutin/app_context.py`). Scope decided on 2026-11-17: the application context
+Status: accepted by the maintainer on 2026-11-17 (plan step 5, item 1). Stage 1 implemented on 2026-11-21 (`src/lutin/app_context.py`), stage 2 on 2026-12-01 (V2 F-3b). Scope decided on 2026-11-17: the application context
 only. The route table is left out: the French routes go away with the old page, and `/api/v1` already has its table (`api_v1.ROUTES`).
 
 ## Context
@@ -62,6 +62,11 @@ today) », and its acceptance says « test files can share a process ». Counted
    assignment and a change of context.
 2. The registry of running turns moves into `turns`, with `turn_runner` (ADR 0015, done first on `core`'s dictionaries) and Stop and the abandon of
    a frozen turn (`core.arreter_conversation`, `_rendre_la_main`).
+   Done on 2026-12-01: `app_context.Turns` holds the seats, their work folders, the lock, and the background tasks with their lock;
+   `AppContext.turns` is one. `bind(..., part="turns")` makes `core.ACTIVE_TURNS`, `TURNS_ROOT`, `TURNS_LOCK`, `BACKGROUND_TASKS` and
+   `TASKS_LOCK` read it, with their mirrors, so a new context starts with no turn and the old turns come back with the old context.
+   `turn_runner`, Stop (`core.stop_conversation`) and the abandon (`core._hand_back`) read the registry through these names and were
+   not moved. The names are never assigned, only filled and emptied, so every holder of the dictionary sees the same one.
 3. `register` in every module with state; the conformance test.
 4. `close` for the modules that start threads.
 5. The runner's group mode and a first group of test files (those that import `context.py`, start no server and set nothing at import).

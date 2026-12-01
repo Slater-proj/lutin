@@ -1,6 +1,6 @@
 """The application context (ADR 0014): what a running Lutin reads from its environment, read once, in one place.
 
-Stage 1 holds the settings only. The modules keep their names (`core.ROOT`, `core.OLLAMA`, `web.DDG_URL`...): `bind` gives
+Stage 1 holds the settings, stage 2 the running turns (`Turns`). The modules keep their names (`core.ROOT`, `core.OLLAMA`, `web.DDG_URL`...): `bind` gives
 each of those modules a class whose properties read and write the current context, and keeps a copy of each value in the
 module's own dictionary (the mirror). The bare names inside the module read the mirror; `mock.patch.object` reads it to know
 what to put back. A write through the module (`core.OLLAMA = ...`, a patch, `install`, `change`) updates the context and the
@@ -73,11 +73,29 @@ class Settings:
         )
 
 
-class AppContext:
-    """The context of a running process: its settings."""
+class Turns:
+    """The turns running in a context (ADR 0014 stage 2, ADR 0015), held by `turn_runner` and read by the page.
 
-    def __init__(self, settings):
+    `core.ACTIVE_TURNS`, `TURNS_ROOT`, `TURNS_LOCK`, `BACKGROUND_TASKS` and `TASKS_LOCK` are these objects: a new context
+    starts with no turn, and the turns of the previous one come back with it.
+    """
+
+    FIELDS = ("active", "roots", "lock", "background", "background_lock")
+
+    def __init__(self):
+        self.active = {}  # conversation id -> "stop" threading.Event of its running turn (one turn per conversation)
+        self.roots = {}  # conversation id -> work folder of its running turn (each turn has its own, F-3a)
+        self.lock = threading.Lock()  # held to take or free a seat, and to choose a work folder
+        self.background = {}  # key -> text: what Lutin does in the background, shown in the status bar of the page
+        self.background_lock = threading.Lock()
+
+
+class AppContext:
+    """The context of a running process: its settings and its running turns."""
+
+    def __init__(self, settings, turns=None):
         self.settings = settings
+        self.turns = turns if turns is not None else Turns()
 
     @classmethod
     def from_env(cls, environ=None, cwd=None, home=None):
@@ -87,7 +105,8 @@ class AppContext:
 
 _LOCK = threading.RLock()
 _current = None
-_BOUND = {}  # module name -> {module attribute: field of Settings}
+_BOUND = {}  # module name -> {module attribute: (part of the context, field)}
+_PARTS = {"settings": frozenset(f.name for f in dataclasses.fields(Settings)), "turns": frozenset(Turns.FIELDS)}
 _THREAD = threading.local()  # .root: the work folder of the turn this thread runs (None: the process's)
 
 
@@ -101,12 +120,12 @@ def current():
 
 
 def _refresh_mirrors():
-    settings = current().settings
+    ctx = current()
     for module_name, names in _BOUND.items():
         module = sys.modules.get(module_name)
         if module is not None:
-            for name, field in names.items():
-                module.__dict__[name] = getattr(settings, field)
+            for name, (part, field) in names.items():
+                module.__dict__[name] = getattr(getattr(ctx, part), field)
 
 
 def install(ctx):
@@ -210,20 +229,34 @@ class PerRoot(collections.abc.MutableMapping):
         return f"PerRoot({self.state()!r})"
 
 
-def _setting(field):
-    return property(lambda module: getattr(current().settings, field), lambda module, value: change(**{field: value}))
-
-
-def bind(module_name, names):
-    """Makes the module attributes `names` ({attribute: field of Settings}) read and write the current context."""
-    module = sys.modules[module_name]
-    fields = {f.name for f in dataclasses.fields(Settings)}
-    unknown = sorted(set(names.values()) - fields)
-    if unknown:
-        raise ValueError("not a setting: " + ", ".join(unknown))
+def _set_part(part, field, value):
+    if part == "settings":
+        change(**{field: value})
+        return
     with _LOCK:
-        _BOUND[module_name] = dict(names)
+        setattr(getattr(current(), part), field, value)
+        _refresh_mirrors()
+
+
+def _bound(part, field):
+    return property(
+        lambda module: getattr(getattr(current(), part), field), lambda module, value: _set_part(part, field, value)
+    )
+
+
+def bind(module_name, names, part="settings"):
+    """Makes the module attributes `names` ({attribute: field}) read and write that part of the current context.
+
+    `part` is "settings" (fields of `Settings`) or "turns" (fields of `Turns`). Several calls for one module add up.
+    """
+    module = sys.modules[module_name]
+    unknown = sorted(set(names.values()) - _PARTS.get(part, frozenset()))
+    if unknown:
+        raise ValueError("not a field of {}: {}".format(part, ", ".join(unknown)))
+    with _LOCK:
+        bound = _BOUND.setdefault(module_name, {})
+        bound.update({name: (part, field) for name, field in names.items()})
         module.__class__ = type(
-            "BoundModule", (types.ModuleType,), {name: _setting(field) for name, field in names.items()}
+            "BoundModule", (types.ModuleType,), {name: _bound(*where) for name, where in bound.items()}
         )
         _refresh_mirrors()

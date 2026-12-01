@@ -1,4 +1,4 @@
-"""ADR 0014, stage 1: the environment is read once, by the application context, and the old module names (core.ROOT, core.OLLAMA, web.DDG_URL…)
+"""ADR 0014, stages 1 and 2: the environment is read once, by the application context, and the old module names (core.ROOT, core.OLLAMA, web.DDG_URL…)
 read and write it. A patch, a plain assignment and a change of context leave the context, the module attribute and the bare name inside the module equal."""
 
 import tempfile
@@ -8,7 +8,7 @@ from pathlib import Path
 from unittest import mock
 
 import context  # noqa: F401
-from lutin import app_context, core, web, web_search
+from lutin import app_context, core, turn_runner, web, web_search
 
 
 def built(**environ):
@@ -160,6 +160,85 @@ class TheNamesReadTheContext(unittest.TestCase):
     def test_only_a_setting_can_be_bound(self):
         with self.assertRaises(ValueError):
             app_context.bind(__name__, {"X": "not_a_setting"})
+        with self.assertRaises(ValueError):
+            app_context.bind(__name__, {"X": "not_a_registry"}, part="turns")
+
+
+REGISTRY = {
+    "ACTIVE_TURNS": "active",
+    "TURNS_ROOT": "roots",
+    "TURNS_LOCK": "lock",
+    "BACKGROUND_TASKS": "background",
+    "TASKS_LOCK": "background_lock",
+}
+
+
+class TheRunningTurnsAreTheContexts(unittest.TestCase):
+    """ADR 0014, stage 2: the registry of running turns is the context's (`AppContext.turns`); the names of core read it."""
+
+    def conv(self, ident):
+        return {"id": ident, "messages": []}
+
+    def assertRegistryOf(self, ctx):
+        for name, field in REGISTRY.items():
+            self.assertIs(getattr(core, name), getattr(ctx.turns, field), name)
+            self.assertIs(core.__dict__[name], getattr(ctx.turns, field), name + " (the mirror)")
+
+    def test_the_names_of_core_are_the_registry_of_the_context(self):
+        self.assertRegistryOf(app_context.current())
+
+    def test_a_new_context_starts_with_no_turn_and_the_old_ones_come_back(self):
+        before = app_context.current()
+        seat = turn_runner.reserve(self.conv("ctx-1"))
+        try:
+            other = built()
+            with app_context.scope(other):
+                self.assertRegistryOf(other)
+                self.assertEqual(turn_runner.active(), {})
+                with turn_runner.reserve(self.conv("ctx-1")) as inner:
+                    self.assertEqual(set(other.turns.active), {"ctx-1"})
+                    self.assertIsNot(inner.stop, seat.stop)
+                self.assertEqual(other.turns.active, {})
+            self.assertRegistryOf(before)
+            self.assertIs(turn_runner.active()["ctx-1"], seat.stop)
+        finally:
+            seat.release()
+        self.assertNotIn("ctx-1", core.ACTIVE_TURNS)
+
+    def test_stop_reaches_the_turn_of_the_context(self):
+        with app_context.scope(built()), turn_runner.reserve(self.conv("ctx-2")) as seat:
+            self.assertEqual(core.stop_conversation("ctx-2"), {"ok": True, "actif": True})
+            self.assertTrue(seat.stop.is_set())
+        self.assertEqual(core.stop_conversation("ctx-2"), {"ok": True, "actif": False})
+
+    def test_a_patch_of_the_registry_is_seen_by_the_seats(self):
+        with (
+            mock.patch.dict(core.ACTIVE_TURNS, {"elsewhere": object()}),
+            mock.patch.object(core, "CONCURRENT_TURNS", 1),
+        ):
+            self.assertTrue(turn_runner.full())
+            with self.assertRaises(turn_runner.TurnRefused):
+                turn_runner.reserve(self.conv("ctx-3"))
+        self.assertFalse(turn_runner.full())
+
+    def test_a_direct_read_follows_a_new_context(self):
+        """CPython 3.14 reads a module attribute from the module's dictionary after the first run: the mirror must follow."""
+
+        def read():
+            return core.ACTIVE_TURNS
+
+        first = [read() for _ in range(4)]
+        other = built()
+        with app_context.scope(other):
+            inside = [read() for _ in range(4)]
+        self.assertTrue(all(found is other.turns.active for found in inside))
+        self.assertTrue(all(found is app_context.current().turns.active for found in [*first, read()]))
+
+    def test_the_background_tasks_are_the_context_s(self):
+        other = built()
+        with app_context.scope(other), core.background_task("fiche:1", "Mise à jour"):
+            self.assertEqual(other.turns.background, {"fiche:1": "Mise à jour"})
+        self.assertEqual(other.turns.background, {})
 
 
 if __name__ == "__main__":
