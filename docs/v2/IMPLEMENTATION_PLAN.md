@@ -97,7 +97,8 @@ that phase starts, so that no task is invented before its dependencies exist:
 
 ## 6. The first task, ready to start after validation
 
-**F-1, evaluation suite.** Shape validated on 2026-12-01:
+**F-1, evaluation suite.** Shape validated on 2026-12-01. First increment built the same day: 11 tasks, see `EVAL_BASELINE.md` (the
+suite lives in `tests/eval/` and `tests/test_eval_suite.py`; `tests/test_evaluation.py` was already the ADR 0018 evaluation). Planned shape:
 - `tests/eval/` holds tasks as JSON (goal, scripted engine answers, expected tool calls, expected final state of a temporary folder) and a
   runner that starts Lutin on the fake engine with a fresh `LUTIN_HOME`.
 - First ten tasks, taken from what 1.x already does: read and summarise a file; edit with approval; refuse a hardline command; stop
