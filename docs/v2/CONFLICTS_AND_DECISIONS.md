@@ -40,7 +40,7 @@ The ADRs 0023 to 0028 are still to be written, as drafts, until 1.0 is released.
 | C-13 | A desktop client, IDE integrations (S2, S5, S6) against « no Tauri or Electron shell » | The web page plus the tray; integrations as optional modules, later | none |
 | C-14 | Learning Journey with a knowledge graph (S3 §8) against « votes and link graph » not retained (ATOMIC_AGENT.md §2) | The timeline comes from the version history of memory (MEMORY-003); the graph is deferred until the links are real and measured | none |
 | C-15 | Encryption at rest (S4 §16.5) against a standard library that has no cipher | Study only: use the operating system's protection (DPAPI on Windows, file rights on Linux) for secrets; no home-made cipher | later |
-| C-16 | A test tree in sub-folders (S2, S4) against the flat layout and `tests/lancer_tests.py` | Keep the layout; tag tests by area in a table | none |
+| C-16 | A test tree in sub-folders (S2, S4) against the flat layout and `tests/run_tests.py` | Keep the layout; tag tests by area in a table | none |
 | C-17 | Coverage targets of 85 to 90 % (S2 §13.3) against « no percentage as a goal » (M §10) | Measure coverage once the tool is accepted; no target | none |
 | C-18 | Scoring the nine projects on 16 axes, and running the same tasks in every project (S6 §5, §25) against « a score without a measure is an opinion » and « never run external code » (M §5) | No scores; documented against verified-in-code; published figures quoted with their limits | none |
 | C-19 | A Claude Code configuration with nine skills, seven sub-agents and hooks (S1 §3) against « no gas plant » (M §3) | Nothing created before a repeated, measured need | none |

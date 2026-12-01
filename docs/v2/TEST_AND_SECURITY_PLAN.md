@@ -6,7 +6,7 @@ Nothing here is built.
 
 ## 1. What 1.x already gives
 
-- 185 test files, one process each (`tests/lancer_tests.py`), about 15 minutes; 29 Vitest files for the interface; `ruff` and `svelte-check`.
+- 185 test files, one process each (`tests/run_tests.py`), about 15 minutes; 29 Vitest files for the interface; `ruff` and `svelte-check`.
 - Security tests to keep and extend: `test_security`, `test_server_security`, `test_api_access` (every route marked
   unconditional is called with a paired device's session), `test_api_v1_access`, `test_approval_rules`, `test_safe_commands`, `test_net_guard`, `test_outbound`,
   `test_offline`, `test_api_v1_offline`, `test_mcp`, `test_store`, `test_api_v1_backup`.

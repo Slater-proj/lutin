@@ -256,7 +256,7 @@ modules into packages (`api_v1/`, `agent/`, `llamacpp_engine/`, ...) explains pa
 
 ### Tests
 
-185 test files (one process each, `tests/lancer_tests.py`), 2534 `test_` methods; 6 files mention a real browser (Chrome).
+185 test files (one process each, `tests/run_tests.py`), 2534 `test_` methods; 6 files mention a real browser (Chrome).
 
 ### Stores
 

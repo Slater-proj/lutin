@@ -107,7 +107,7 @@ def section_tests():
     return [
         "## Tests",
         "",
-        f"{len(files)} test files (one process each, `tests/lancer_tests.py`), {methods} `test_` methods; "
+        f"{len(files)} test files (one process each, `tests/run_tests.py`), {methods} `test_` methods; "
         f"{len(browser)} files mention a real browser (Chrome).",
     ]
 
