@@ -3,7 +3,7 @@ assistant or of a Claude project, which feeds them.
 
 The pure logic (check a path, write the configuration) is in workspaces.py. Here is what touches the engine's state (the
 current folder, the replies in progress). The shared variables are read from lutin.core at call time (`_m.ROOT`...), as
-in the other split modules.
+in the other split modules. `_m.ROOT` is the folder of the turn when a turn reads it, else the process's (F-3a).
 """
 
 import os
@@ -22,8 +22,10 @@ from .i18n import t as _t
 def activate_work(conv, wanted=""):
     """The working folder of this conversation: its own if it has one, else the one asked for, else the active folder.
 
-    Called with VERROU_TOURS held. Only one root at a time: if another reply works in another folder, this one waits.
-    Without a configured folder (tests, direct use), the root does not change.
+    Called with TURNS_LOCK held. Returns the entry of the folder; the turn works in it (`turn_runner.reserve`). It
+    also becomes the process's folder, the one the page shows, unless another turn works in another folder (F-3a: that
+    turn keeps its own, and this one does not take the page from it). Without a configured folder (tests, direct use),
+    returns None and the root does not change.
     """
     cfg = _m.read_config()
     entry = _trav.by_id(cfg, conv["travail"]) if conv.get("travail") else None
@@ -42,9 +44,8 @@ def activate_work(conv, wanted=""):
     reason = _trav.diagnostic(path)
     if reason:
         raise ValueError(reason)
-    if any(r != str(path.resolve()) for r in _m.TURNS_ROOT.values()):
-        raise ValueError("Une réponse est en cours dans un autre dossier de travail : attends sa fin, ou arrête-la.")
-    _m.set_root(path)
+    if all(r == str(path.resolve()) for r in _m.TURNS_ROOT.values()):
+        _m.set_root(path)
     conv["travail"] = entry["id"]
     return entry
 
@@ -58,7 +59,7 @@ def works_state():
 
 
 def choose_work(ident):
-    """Makes the folder `ident` the active one (the root of the engine follows it)."""
+    """Makes the folder `ident` the active one (the root of the engine follows it; a running turn keeps its own)."""
     cfg = _m.read_config()
     entry = _trav.by_id(cfg, ident)
     if not entry:
@@ -67,8 +68,6 @@ def choose_work(ident):
     if reason:
         raise ValueError(reason)
     with _m.TURNS_LOCK:
-        if any(r != str(Path(entry["chemin"]).resolve()) for r in _m.TURNS_ROOT.values()):
-            raise ValueError("Une réponse est en cours dans un autre dossier de travail : attends sa fin pour changer.")
         _m.set_root(entry["chemin"])
     _trav.choose(cfg, ident)
     if _m.config_path():

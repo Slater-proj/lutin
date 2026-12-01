@@ -13,10 +13,11 @@ def safe_path(rel, ecriture=False):
     Refused: outside the project, `.git`, Lutin's own data and keys, and (when writing) binary file types.
     """
     rel = str(rel or ".").replace("\\", "/").strip()
-    p = (_m.ROOT / rel).resolve()
-    if p != _m.ROOT and _m.ROOT not in p.parents:
+    root = _m.ROOT  # the folder of the turn that calls (F-3a), read once
+    p = (root / rel).resolve()
+    if p != root and root not in p.parents:
         raise _m.ToolError(_t("Chemin refusé : en dehors du projet (« {} »).").format(rel) + path_hint())
-    parts = p.relative_to(_m.ROOT).parts
+    parts = p.relative_to(root).parts
     if parts and parts[0] == ".git":
         raise _m.ToolError(_t("Le dossier .git est protégé."))
     for private_folder in (_m.DATA, Path.home() / ".lutin", Path.home() / ".lutin-signature"):

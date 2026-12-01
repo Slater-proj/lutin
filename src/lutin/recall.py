@@ -9,7 +9,9 @@ import json
 import math
 import os
 import re
+import threading
 import unicodedata
+from . import app_context as _context
 from . import archive
 from . import embeddings
 from . import text_extraction
@@ -74,7 +76,10 @@ STOP_WORDS = {
 }
 
 
-RECALL = {"signature": None, "morceaux": [], "df": collections.Counter(), "moyenne": 1.0, "erreurs": []}
+# One index per work folder (F-3a): two turns in two folders each search their own documents.
+RECALL = _context.PerRoot(
+    lambda: {"signature": None, "morceaux": [], "df": collections.Counter(), "moyenne": 1.0, "erreurs": []}
+)
 # where to put PDFs, Word documents and notes: really read, with the page or slide in the quote
 DOCUMENT_FOLDERS = (
     "docs",
@@ -82,8 +87,10 @@ DOCUMENT_FOLDERS = (
 )
 MAX_DOCUMENTS = 300
 PARTS_CACHE = {}
-# file -> (signature, pieces, error, word frequencies): only the changed files are read again
-INDEX_CACHE = {}
+# file -> (signature, pieces, error, word frequencies): only the changed files are read again. Per work folder, so
+# that a turn in one folder does not drop the other's files from the cache; one update at a time.
+INDEX_CACHE = _context.PerRoot(dict)
+INDEX_LOCK = threading.RLock()
 # key of a file_chunks error: the file was only read in part (unreadable for a moment), so the index is not kept in cache
 REREAD = "relire"
 MAX_TEXT_SIZE = 600_000
@@ -285,6 +292,11 @@ def file_signature(f):
 def index_recall():
     """Brings the index up to date: only the files that changed are read and cut again (a long conversation that grows does
     not force a full rebuild)."""
+    with INDEX_LOCK:
+        _index_recall()
+
+
+def _index_recall():
     files = list(recall_sources())
     signature, present = [], {}
     for f in files:

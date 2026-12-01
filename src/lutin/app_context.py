@@ -9,9 +9,15 @@ is frozen.
 
 There is one context per process at a time, not a `ContextVar`: the server answers each request in a new thread, which
 would not inherit it.
+
+The work folder is the one exception that is per thread (F-3a): a turn runs in its own folder (`turn_root`), and
+`core.ROOT` read in the thread of that turn gives it; everywhere else it gives the process's folder (`settings.root`, the
+one the page shows). A thread that a turn starts does not inherit it: the turn gives it with `carry`.
 """
 
+import collections.abc
 import dataclasses
+import functools
 import os
 import sys
 import threading
@@ -79,6 +85,7 @@ class AppContext:
 _LOCK = threading.RLock()
 _current = None
 _BOUND = {}  # module name -> {module attribute: field of Settings}
+_THREAD = threading.local()  # .root: the work folder of the turn this thread runs (None: the process's)
 
 
 def current():
@@ -129,8 +136,80 @@ def scope(ctx):
         install(previous)  # None: the next reading builds one from the environment again
 
 
+def root():
+    """The work folder: the one of the turn this thread runs, else the process's (`settings.root`)."""
+    turn = getattr(_THREAD, "root", None)
+    return turn if turn is not None else current().settings.root
+
+
+@contextmanager
+def turn_root(path):
+    """Runs a block in the work folder `path` for this thread only (None: the process's), then puts the previous back."""
+    before = getattr(_THREAD, "root", None)
+    _THREAD.root = None if path is None else Path(path).resolve()
+    try:
+        yield _THREAD.root
+    finally:
+        _THREAD.root = before
+
+
+def carry(function):
+    """`function`, wrapped to run in the work folder of the turn that calls `carry`, whatever thread runs it.
+
+    Outside a turn, `function` itself.
+    """
+    turn = getattr(_THREAD, "root", None)
+    if turn is None:
+        return function
+
+    @functools.wraps(function)
+    def in_turn_root(*args, **kwargs):
+        with turn_root(turn):
+            return function(*args, **kwargs)
+
+    return in_turn_root
+
+
+class PerRoot(collections.abc.MutableMapping):
+    """A dictionary per work folder: a read or a write goes to the one of the current folder (`root()`).
+
+    For the caches that belong to a folder (the project map, the recall index): two turns in two folders never read
+    each other's. `state(folder)` gives the dictionary of one folder, for a thread that has to keep writing to it.
+    """
+
+    def __init__(self, factory):
+        self._factory, self._by_root, self._lock = factory, {}, threading.Lock()
+
+    def state(self, folder=None):
+        key = str(folder if folder is not None else root())
+        with self._lock:
+            found = self._by_root.get(key)
+            if found is None:
+                found = self._by_root[key] = self._factory()
+            return found
+
+    def __getitem__(self, key):
+        return self.state()[key]
+
+    def __setitem__(self, key, value):
+        self.state()[key] = value
+
+    def __delitem__(self, key):
+        del self.state()[key]
+
+    def __iter__(self):
+        return iter(self.state())
+
+    def __len__(self):
+        return len(self.state())
+
+    def __repr__(self):
+        return f"PerRoot({self.state()!r})"
+
+
 def _setting(field):
-    return property(lambda module: getattr(current().settings, field), lambda module, value: change(**{field: value}))
+    read = (lambda module: root()) if field == "root" else (lambda module: getattr(current().settings, field))
+    return property(read, lambda module, value: change(**{field: value}))
 
 
 def bind(module_name, names):

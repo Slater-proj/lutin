@@ -9,11 +9,13 @@ import os
 import re
 import threading
 import time
+from . import app_context as _context
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
 
 # --- The project map: what the model is given, the files and their functions ---------------------------------------
-PLAN = {"sections": {}, "date": 0.0, "valide": False, "en_cours": False}  # keys are internal, not stored
+# One per work folder (F-3a: two turns in two folders each read their own); keys are internal, not stored.
+PLAN = _context.PerRoot(lambda: {"sections": {}, "date": 0.0, "valide": False, "en_cours": False})
 
 
 PLAN_MAX = 6500  # characters at most in the prompt (about 2,000 tokens)
@@ -104,19 +106,20 @@ def build_plan():
 
 def refresh_plan(force=False):
     """Rebuilds the map in the background. Never blocks: the turn in progress uses the last version."""
-    if PLAN["en_cours"] or (not force and PLAN["valide"] and time.time() - PLAN["date"] < PLAN_TIMEOUT):
+    state = PLAN.state()  # the map of this folder, written by the thread below whatever folder it would see
+    if state["en_cours"] or (not force and state["valide"] and time.time() - state["date"] < PLAN_TIMEOUT):
         return
-    PLAN["en_cours"] = True
+    state["en_cours"] = True
 
     def work():
         try:
-            PLAN["sections"], PLAN["date"], PLAN["valide"] = build_plan(), time.time(), True
+            state["sections"], state["date"], state["valide"] = build_plan(), time.time(), True
         except Exception as error:  # noqa: BLE001
             _m.log_event(f"Plan du projet impossible : {error!r}")
         finally:
-            PLAN["en_cours"] = False
+            state["en_cours"] = False
 
-    threading.Thread(target=work, daemon=True).start()
+    threading.Thread(target=_context.carry(work), daemon=True).start()
 
 
 def plan_text(budget, cut_note=None):

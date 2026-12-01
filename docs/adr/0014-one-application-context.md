@@ -95,3 +95,31 @@ Each stage is one commit. Before stage 3 the old names still work as before; rev
 today.
 
 The maintainer accepted the principle, the stages and the acceptance on 2026-11-17, to be done after ADR 0015.
+
+## Amendment, 2026-12-01: the work folder per turn (V2 F-3a)
+
+Decision 2 keeps one context per process. The work folder is the one setting that cannot be: before F-3a a turn changed the
+process's `ROOT` (`activate_work` → `set_root`), so a turn in another folder than a running one was refused (`workspace_conflict`).
+`docs/v2/IMPLEMENTATION_PLAN.md` F-3a asks that two conversations in two folders run at the same time, each tool seeing its own.
+
+1. **The seat holds the turn's folder** (`turn_runner.Seat.root`), and `Seat.run` runs the turn inside `app_context.turn_root(root)`:
+   a thread-local value, as `core.TURN_LOCAL.stop` already is for the stop event.
+2. **`core.ROOT` reads it first.** The property of `ROOT` returns `app_context.root()`: the turn's folder in the thread of a turn, the
+   process's (`settings.root`) everywhere else. The 49 reads of `_m.ROOT` in 19 modules are unchanged; the three bare reads inside
+   `core` (which see the mirror, the process's folder) call `app_context.root()`. A write (`core.ROOT = x`, a patch, `set_root`)
+   still changes the process's folder.
+3. **A thread a turn starts receives it explicitly**: `app_context.carry(function)`. Two such threads read the folder today: the reads
+   run together (`agent/tool_calls.grouped_reads`) and the background build of the project map (`project_map.refresh_plan`).
+4. **Caches that belong to a folder are kept per folder**: `app_context.PerRoot`, a dictionary per folder behind the same name, for the
+   project map (`PLAN`) and the recall index (`RECALL`, `INDEX_CACHE`, updated under one lock).
+5. **The process's folder** (the one the page shows) still follows a turn that starts while no turn works elsewhere, as in 1.x; a
+   turn that starts while another works in another folder leaves it alone. Choosing a folder (`choose_work`) is no longer refused
+   while a turn works elsewhere. Removing or moving a folder a turn works in is still refused. `workspace_conflict` stays for a
+   conversation whose folder can no longer be used (removed from the list, missing).
+
+Not chosen: passing the folder as a parameter to every tool (the explicit form, kept for when the context is passed, F-3b); a
+`ContextVar` (a new thread does not inherit it either, so `carry` would still be needed, and the rest of the turn state is thread-local).
+
+Known limits: an MCP server starts in the folder of the turn that first needs it and is shared by the turns after it (as when the
+folder changed in 1.x); a thread started by a turn without `carry` sees the process's folder, which a new read of `_m.ROOT` in such a
+thread must keep in mind (tests: `tests/test_turn_root.py`, which fails if `carry` is dropped from the grouped reads).

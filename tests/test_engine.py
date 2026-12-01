@@ -5815,17 +5815,21 @@ class Assistant(unittest.TestCase):
             self.assertFalse((wb / "a2.txt").exists())
             self.assertEqual(str(A.ROOT), str(wa.resolve()))
 
-    def test_one_root_at_a_time(self):
-        with self.two_work_folders() as (wa, _wb, _cfg):
+    def test_a_turn_in_another_folder_does_not_wait(self):
+        """F-3a: while an answer works in A, a turn in B runs in B, and A stays the folder of the page."""
+        with self.two_work_folders() as (wa, wb, _cfg):
+            A.set_root(wa)
             A.TURNS_ROOT["autre-conversation"] = str(wa.resolve())
-            c = appel("POST", "/conversations", {}, attendu=201)["id"]
-            refus = appel("POST", "/conversations/%s/turns" % c, {"message": "x", "workspace": "b"}, attendu=409)
-            self.assertEqual(refus["code"], "workspace_conflict")
-            self.assertIn("autre dossier de travail", refus["message"])
-            appel("DELETE", "/conversations/" + c)
-            appel("POST", "/projects/b/select", {}, attendu=400)
-            A.TURNS_ROOT.clear()
-            self.assertEqual(appel("POST", "/projects/b/select", {})["current"], "b")
+            ev = chat(
+                "Écris dans B",
+                reponses=[[appel_outil("ecrire", chemin="b.txt", contenu="B\n")], [{"content": "ok"}]],
+                travail="b",
+            )
+            self.assertEqual([e for e in ev if e["type"] == "erreur"], [])
+            self.assertTrue((wb / "b.txt").is_file() and not (wa / "b.txt").exists())
+            self.assertEqual(A.ROOT, wa.resolve(), "the folder of the answer in progress stays the page's")
+            self.assertEqual(appel("POST", "/projects/b/select", {})["current"], "b", "choosing a folder does not wait")
+            self.assertEqual(A.ROOT, wb.resolve())
 
     def test_work_folders_api(self):
         with self.two_work_folders() as (_wa, _wb, cfg):

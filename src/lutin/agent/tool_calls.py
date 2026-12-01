@@ -1,6 +1,7 @@
 """Tools and tool calls: the tools a mode offers, the calls written as text by models without native tools, the
 checking and repair of their arguments, and the run of one round of calls (grouped reads, bounded results)."""
 
+from .. import app_context as _context
 from .. import archive
 from .. import loop_detection
 from .. import observatory
@@ -178,7 +179,8 @@ def grouped_reads(calls, prepare, execute, allowed):
     try:
         for group in groups:
             for position, name, raw in group:
-                ahead[position] = pool.submit(lambda n=name, b=raw: execute(n, prepare(n, b)))
+                # The pool's threads are not the turn's: they get its work folder (F-3a).
+                ahead[position] = pool.submit(_context.carry(lambda n=name, b=raw: execute(n, prepare(n, b))))
     finally:
         # The reads started finish; the loop waits for each in turn.
         pool.shutdown(wait=False)

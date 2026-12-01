@@ -244,7 +244,7 @@ def log_event(text):
 def path_ignored(p):
     """True if p (in the project) is a technical folder to skip (names ignored everywhere, or precise paths)."""
     try:
-        r = Path(p).resolve().relative_to(ROOT)
+        r = Path(p).resolve().relative_to(_context.root())  # the turn's folder (F-3a), not the bare mirror
     except ValueError:
         # A link leaving the project: not handled here (safe_path will refuse it at read time).
         return True
@@ -498,7 +498,7 @@ def measure_disks():
         return {"Ollama (modèles)": disk, "Projet": disk, "Données de l'assistant": disk}
     return {
         "Ollama (modèles)": disk_space(ollama_models_folder()),
-        "Projet": disk_space(ROOT),
+        "Projet": disk_space(_context.root()),
         "Données de l'assistant": disk_space(DATA),
     }
 
@@ -555,7 +555,7 @@ def git(args, timeout=60):
     """
     env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
     r = subprocess.run(
-        ["git", "-c", "core.quotepath=false", "-c", "safe.directory=*", "-C", str(ROOT), *args],
+        ["git", "-c", "core.quotepath=false", "-c", "safe.directory=*", "-C", str(_context.root()), *args],
         capture_output=True,
         timeout=timeout,
         env=env,
@@ -630,7 +630,7 @@ CONCURRENT_TURNS = 2
 # Conversation id -> "stop" threading.Event of the running turn (one conversation = one turn at a time).
 ACTIVE_TURNS = {}
 TURNS_LOCK = threading.Lock()
-# Conversation id -> work folder used by its running answer (a single root at a time, see activate_work).
+# Conversation id -> work folder used by its running answer (each turn has its own, see turn_runner.reserve).
 TURNS_ROOT = {}
 # key -> text: what Lutin does in the background (updating a sheet...), shown in the status bar of the page.
 BACKGROUND_TASKS = {}
@@ -694,7 +694,7 @@ def lutin_folders():
 
 
 def set_root(path):
-    """Change the current work folder. Called with TURNS_LOCK held."""
+    """Change the process's work folder (the one the page shows; a running turn keeps its own). Called with TURNS_LOCK held."""
     new_root = Path(path).resolve()
     if new_root != ROOT:
         # Not `global ROOT`: a write to the module's dictionary alone would leave the context behind.

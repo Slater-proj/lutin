@@ -148,15 +148,8 @@ def import_claude_project(request):
 
 @route("POST", "/projects/{id}/select", SESSION)
 def select_project(request):
-    """Makes this folder the one the next conversations work in. Refused (409 `workspace_conflict`) while an answer is
-    being written in another folder."""
-    try:
-        _m.choose_work(request.params["id"])
-    except ValueError as refused:
-        text = str(refused)
-        if _m.ACTIVE_TURNS and "réponse" in text:
-            raise ApiError(409, "workspace_conflict", text) from None
-        raise
+    """Makes this folder the one the next conversations work in. A running answer keeps its own folder (F-3a)."""
+    _m.choose_work(request.params["id"])
     return _projects_view()
 
 
