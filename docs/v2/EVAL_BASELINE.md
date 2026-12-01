@@ -59,6 +59,9 @@ task's turn is therefore recorded in `tests/eval/recordings/<task>.json` and com
 - Checked on 2026-12-01: three runs in a row give the same turns; the same task in the `technique` mode is reported as a prefix drift of
   the system message and of the tools (`symboles` added); one word changed in the `polyvalent` mode text (scratch change in
   `src/lutin/modes.py`, restored) is reported in every task as « request 1: PREFIX drift, system message at character 405 ».
+- The language is fixed to French by `run_task.py` (`LUTIN_LANGUE=fr`): the first Linux CI run, without it, took English from the
+  runner's locale, and `loop_guard` fell to 1/2 (its check reads the French guard message). Reproduced on Windows with
+  `LANG=en_US.UTF-8`, fixed, rerun under `en_US.UTF-8` and `C.UTF-8`: 35/35, every turn as recorded.
 - Recorded on Windows. The Linux and macOS CI runs compare against the same files: command output and paths are the same there by
   design, but this is not yet seen on those systems.
 

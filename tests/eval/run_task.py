@@ -50,6 +50,10 @@ for key, folder in (
 os.environ["LUTIN_SANS_DEMARRAGE"] = "1"
 os.environ["LUTIN_SANS_GARDE"] = "1"
 os.environ["LUTIN_TESTS"] = "1"
+# The language the model reads is fixed, not taken from the machine: without it a Linux runner (LANG=C.UTF-8 or
+# en_US) gets the English texts, while the checks and the recordings were made with the French ones. A task may
+# set another language in its `env`.
+os.environ["LUTIN_LANGUE"] = "fr"
 os.environ.update({str(k): str(v) for k, v in (TASK.get("env") or {}).items()})
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
