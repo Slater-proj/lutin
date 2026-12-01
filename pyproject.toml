@@ -58,3 +58,15 @@ ignore = [
 ]
 # Never remove an import automatically: `core` re-exports names that other modules read as `_m.NAME`.
 unfixable = ["F401"]
+
+[tool.coverage.run]
+# Coverage is measured in CI, reported, with no target (QUALITY-005, docs/v2/TEST_AND_SECURITY_PLAN.md). The test runner starts one
+# process per file, and some tests start Lutin again: every Python subprocess is measured, each writes its own data file.
+source_pkgs = ["lutin"]
+patch = ["subprocess"]
+parallel = true
+data_file = ".coverage-data/coverage"
+disable_warnings = ["no-data-collected"]  # the test runner itself imports no Lutin module
+
+[tool.coverage.report]
+skip_empty = true
