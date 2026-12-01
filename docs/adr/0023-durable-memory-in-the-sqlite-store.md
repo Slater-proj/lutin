@@ -1,0 +1,75 @@
+# ADR 0023 — Durable memory lives in the SQLite store, with a version for every change
+
+Status: **proposed** (V2). The maintainer chose option A on 2026-11-19 (`docs/v2/CONFLICTS_AND_DECISIONS.md`, C-01), after a comparison with
+« Markdown files in Git » and « both kept in sync ». It becomes accepted when the maintainer accepts it, one ADR at a time.
+Requirements: MEMORY-001 to MEMORY-005, MEMORY-017, MEMORY-018, SECURITY-008.
+
+## Context
+
+- **1.0, according to ADR 0017 and the module headers at `3a0e6b9`** (not re-audited):
+  - conversations, messages and options are in `donnees/lutin.db`;
+  - titles and messages have a full-text index (FTS5);
+  - the schema is versioned (`PRAGMA user_version` and a `migrations` table), with a backup first.
+- **Elsewhere in 1.0:**
+  - the progress sheet of a conversation (ADR 0019);
+  - two notes files;
+  - recall by words over documents and old conversations;
+  - optional embeddings through Ollama.
+- **What is missing:**
+  - durable facts with a history;
+  - scopes (user, project, agent);
+  - provenance;
+  - restoring a previous value.
+- **The Letta source (S4) builds memory on MemFS:** Markdown files with a front matter, one Git repository per scope, a commit per change, and
+  worktrees for concurrent writers. What it is valued for:
+  - inspection;
+  - history and diffs;
+  - the author and reason of each change;
+  - concurrent writers that lose nothing;
+  - portability.
+- **Constraints:**
+  - no runtime dependency (ADR 0005), and Git is not always installed;
+  - one persistence (M §6);
+  - no YAML parser in the standard library;
+  - SQLite on a local disk only;
+  - a secret deleted from a Git repository stays in its history.
+
+## Decision
+
+1. **Durable memory is a set of tables in the store of ADR 0017**, added by the next versioned migration.
+   - `memories` holds the current value: id, scope (user, project, agent, shared), kind (fact, preference, decision, lesson, procedure, reference), text, status, confidence, importance, validity, last use, owner.
+   - `memory_versions` holds every change: memory id, version number, before, after, author (user, model, agent), source (conversation, mission, import, proposal id), reason, time.
+2. **Every write goes through one module**, which writes the version row and the new value in one transaction and emits an event. There is no other way to write memory, and a static test checks it.
+3. **FTS5 indexes the text.** The index can be rebuilt from the tables and is never the only copy. Embeddings, when switched on, are a second index, rebuildable and optional.
+4. **Restore** writes a new version that equals an old one. History is never rewritten, except to delete for real (point 6).
+5. **Concurrent writers** (agents, reflection jobs) write *drafts*. A draft is merged by code in a transaction; a contradiction with the current value is raised as a proposal (ADR 0024), never merged silently.
+6. **Deleting for real** (a secret written by mistake, a request of the user) removes the rows and their versions, then runs `VACUUM`. The memory centre says that this cannot be undone.
+7. **Export:** one Markdown file per scope, each entry with a simple front matter (`key: value`, no YAML features). The user may commit it to Git; Lutin never needs Git. Import is a separate step whose entries arrive as proposals.
+8. **Secrets** are refused at write time by the same detector as the traces. A memory may refer to a secret id, never contain a secret.
+
+## Not chosen
+
+- **Markdown files in Git as the source of truth.** It needs Git, adds a second persistence beside ADR 0017, needs an index anyway for search, merges text and not facts, and keeps deleted secrets in history.
+- **Both kept in sync.** Two sources of truth that can disagree, and the heaviest maintenance.
+- **A vector database.** It would be a dependency, and a vector index is never the only copy of knowledge (S4 §18.2).
+
+## Consequences
+
+- The memory centre (UI-002) reads these tables: history, diff, restore, provenance.
+- Reflection and learning (ADR 0024) only produce proposals that this module applies once they are validated.
+- Data must stay on a local disk, as for conversations. The network-share warning of 1.0 applies.
+
+## Tests
+
+- A write creates one version, a restore creates another, and the history is complete.
+- Dropping the FTS index and rebuilding it gives the same results.
+- Two concurrent writers lose nothing, and a contradiction becomes a proposal.
+- A text that contains a key is refused.
+- A real deletion leaves no trace after `VACUUM`.
+- Export then import round trip.
+- Strict offline mode: no call when embeddings are off; a local embedding model only when on.
+- The migration on data written by 1.0, then a restore of the backup under 1.0.
+
+## Way back
+
+The tables are new and nothing in 1.0 reads them. Leaving the feature off keeps the 1.0 behaviour, and the migration's backup restores the 1.0 database.
