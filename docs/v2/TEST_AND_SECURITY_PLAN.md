@@ -90,7 +90,9 @@ Read on 2026-12-01 while checking the requirement baseline; each is a V2 require
 
 None of these is a regression of 1.x; they are listed so that V2 closes them and does not build on them.
 
-## 7. Open questions
+## 7. Questions
+
+Question 1 decided by the maintainer on 2026-12-01 as proposed (coverage in CI, reported, no target).
 
 1. Coverage (QUALITY-005): measure it with `coverage` as a development tool (ADR 0005 allows it), reported, no target. Proposed: yes, in CI only.
 2. One process for the whole suite (F-3): the measured gain decides; if the globals cannot all go in phase 1, the suite stays one process per

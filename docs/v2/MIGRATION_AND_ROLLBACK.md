@@ -105,7 +105,9 @@ Each cell says how it is checked: **executed** (a test runs it), **simulated** (
 | Archive from V2 restored by 1.x | executed | executed | not available | Refused with a message |
 | Paired machines with mixed 1.x and V2 | simulated (two servers in a test) | simulated | not available | The machine protocol keeps its version field |
 
-## 7. Open questions
+## 7. Decided questions
+
+Both answered by the maintainer on 2026-12-01 as proposed below.
 
 1. Dual write of the three JSON files for one release: worth its cost, or is « restore the backup » enough? Proposed: dual write, since a
    missed mission is the loss a person notices most.

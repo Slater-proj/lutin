@@ -2,7 +2,7 @@
 
 V2 study 9, first draft, written on 2026-12-01 on `lutin/v2.0` (base `21858d5`). It turns `V2_PLAN.md` §6 into tasks, corrected by the
 code check of 2026-12-01 (`BASELINE_AND_FEATURE_MAPPING.md`, `MASTER_REQUIREMENTS.md`). No date is given: a phase ends on its exit
-criteria (`TEST_AND_SECURITY_PLAN.md` §3), not on a calendar. **No code is written before the maintainer validates this plan.**
+criteria (`TEST_AND_SECURITY_PLAN.md` §3), not on a calendar. **Validated by the maintainer on 2026-12-01** (step 8), with its corrections and the order of phase 1.
 
 Levels (`MODEL_AND_BUDGET.md`): N0 scripts, N1 Haiku 5.5, N2 Sonnet 5.5, N3 Opus 5.5, N3+ Fable 5.2 (final-diff reviews only).
 Risk: L low, M medium, H high (the register is `ARCHITECTURE.md` §7).
@@ -97,7 +97,7 @@ that phase starts, so that no task is invented before its dependencies exist:
 
 ## 6. The first task, ready to start after validation
 
-**F-1, evaluation suite.** Proposed shape, to confirm at the validation point:
+**F-1, evaluation suite.** Shape validated on 2026-12-01:
 - `tests/eval/` holds tasks as JSON (goal, scripted engine answers, expected tool calls, expected final state of a temporary folder) and a
   runner that starts Lutin on the fake engine with a fresh `LUTIN_HOME`.
 - First ten tasks, taken from what 1.x already does: read and summarise a file; edit with approval; refuse a hardline command; stop

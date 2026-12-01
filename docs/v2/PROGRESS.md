@@ -29,12 +29,18 @@ D-1 to D-12 answered (`V2_PLAN.md` §0): **all 134 requirements in V2.0**; team 
 withdrawn); add-ons to MCP servers, projects, undo a turn, visible plan, `AGENTS.md`, `lutin run`, one command-safety module, offloading if
 measured, Lutin as MCP server in V2.x. ADRs 0029, 0030, 0032, 0033, 0034 are drafts decided.
 
+## Decided by the maintainer on 2026-12-01 (validation point, step 8)
+
+- `IMPLEMENTATION_PLAN.md` validated as written, with its corrections (§0) and the order of phase 1: F-1 first, then F-3a.
+- Task migration (M-3): the three JSON files are still written for one release (dual write).
+- A headless start migrates only with `--migrate` or the setting.
+- Coverage is measured in CI, reported, with no target (QUALITY-005).
+
 ## Next
 
-1. Validation point with the maintainer (prompt v3, case B, step 8): the open questions at the end of `ARCHITECTURE.md`,
-   `MIGRATION_AND_ROLLBACK.md`, `TEST_AND_SECURITY_PLAN.md`, and the corrections of `IMPLEMENTATION_PLAN.md` §0.
-2. ADRs accepted one by one (step 9). No V2 code before that.
-3. Then F-1, the evaluation suite (`IMPLEMENTATION_PLAN.md` §6).
+1. F-1, the evaluation suite (`IMPLEMENTATION_PLAN.md` §6), then coverage in CI, then F-2 and F-3a.
+2. ADRs accepted one by one (step 9) before the phase-1 task that builds on each (0033 before F-4, 0027 before F-6).
+3. Still open: `ARCHITECTURE.md` §8 questions 2 and 3 (checkpoints and 1.x file backups; one events table), decided with ADRs 0030 and 0027.
 
 ## Known limits
 
