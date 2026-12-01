@@ -34,8 +34,8 @@ measured, Lutin as MCP server in V2.x. ADRs 0029, 0030, 0032, 0033, 0034 are dra
 | Task | State | Output |
 |---|---|---|
 | F-1 evaluation suite | **First increment done 2026-12-01**: 11 tasks, 35/35 on the 1.x code in about 6 s, run on Windows; a scratch mutation of the hardline check is caught. Not yet: mission resume, MCP tool not allowed, command timeout, opt-in real model | `tests/eval/`, `tests/test_eval_suite.py`, `EVAL_BASELINE.md` |
-| Coverage (QUALITY-005) | **Done 2026-12-01**, not yet run on GitHub: Linux Python 3.14 series, coverage 7.17.3, subprocesses followed; tried locally on the evaluation suite (22 % of `src/lutin` from it alone) | `ci.yml`, `pyproject.toml` |
-| F-2 turn recorder | **Done 2026-12-01**: the 11 evaluation turns recorded and replayed at each run; a prefix drift (system message, tools) is named with its place; a one-word change of a mode text is caught in every task. Recorded on Windows only; Linux and macOS not yet seen | `tests/eval/recorder.py`, `tests/eval/recordings/`, `EVAL_BASELINE.md` |
+| Coverage (QUALITY-005) | **Done 2026-12-01**, green on GitHub at `fe85e92`: Linux Python 3.14 series, coverage 7.17.3, subprocesses followed; tried locally on the evaluation suite (22 % of `src/lutin` from it alone) | `ci.yml`, `pyproject.toml` |
+| F-2 turn recorder | **Done 2026-12-01**: the 11 evaluation turns recorded and replayed at each run; a prefix drift (system message, tools) is named with its place; a one-word change of a mode text is caught in every task. Recorded on Windows, replayed green by the CI on Ubuntu and Windows at `fe85e92` (first Linux run found the suite took the runner's locale: fixed, language fixed to French) | `tests/eval/recorder.py`, `tests/eval/recordings/`, `EVAL_BASELINE.md` |
 | F-3a to F-9 | To do; F-3a next | — |
 
 ## Decided by the maintainer on 2026-12-01 (validation point, step 8)
@@ -47,10 +47,9 @@ measured, Lutin as MCP server in V2.x. ADRs 0029, 0030, 0032, 0033, 0034 are dra
 
 ## Next
 
-1. Push `lutin/v2.0` (with the maintainer's agreement) to see the CI and the coverage table on Linux and Windows.
-2. F-3a (work folder per turn).
-3. ADRs accepted one by one (step 9) before the phase-1 task that builds on each (0033 before F-4, 0027 before F-6).
-4. Still open: `ARCHITECTURE.md` §8 questions 2 and 3 (checkpoints and 1.x file backups; one events table), decided with ADRs 0030 and 0027.
+1. F-3a (work folder per turn).
+2. ADRs accepted one by one (step 9) before the phase-1 task that builds on each (0033 before F-4, 0027 before F-6).
+3. Still open: `ARCHITECTURE.md` §8 questions 2 and 3 (checkpoints and 1.x file backups; one events table), decided with ADRs 0030 and 0027.
 
 ## Known limits
 

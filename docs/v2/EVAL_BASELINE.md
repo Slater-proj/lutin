@@ -62,8 +62,8 @@ task's turn is therefore recorded in `tests/eval/recordings/<task>.json` and com
 - The language is fixed to French by `run_task.py` (`LUTIN_LANGUE=fr`): the first Linux CI run, without it, took English from the
   runner's locale, and `loop_guard` fell to 1/2 (its check reads the French guard message). Reproduced on Windows with
   `LANG=en_US.UTF-8`, fixed, rerun under `en_US.UTF-8` and `C.UTF-8`: 35/35, every turn as recorded.
-- Recorded on Windows. The Linux and macOS CI runs compare against the same files: command output and paths are the same there by
-  design, but this is not yet seen on those systems.
+- Recorded on Windows; replayed as recorded by the CI on 2026-12-01 at `fe85e92` on Ubuntu (Python 3.10 and 3.14) and Windows (3.12).
+  The CI has no macOS series.
 
 ## Not yet in the suite (planned in F-1)
 
@@ -74,5 +74,4 @@ task's turn is therefore recorded in `tests/eval/recordings/<task>.json` and com
 | A command that exceeds its timeout | The timeout setting is at least 10 s (`tool_settings`): too slow for every commit; nightly run (phase 8) |
 | The opt-in run on a real small model (`LUTIN_EVAL_REAL=1`) | Needs an engine adapter for the task scripts' checks without scripted answers; next increment |
 
-Platform: run on Windows only so far. The CI runs the suite on its systems through `tests/run_tests.py`; its results are not known before the
-branch is pushed.
+Platform: green in the CI at `fe85e92` on Ubuntu (Python 3.10, 3.14) and Windows (3.12), after the language fix above.
