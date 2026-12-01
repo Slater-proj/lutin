@@ -6,6 +6,7 @@ from __future__ import annotations
 import urllib.error
 
 from .. import claude_project
+from .. import app_context as _context
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import mission
 from .. import operations
@@ -286,7 +287,7 @@ def compact_conversation(request):
 def project_commands(request):
     """The commands of the Claude project in the work folder: `{commands: [{name, description}]}` (empty without a
     `.claude/commands` folder)."""
-    found = claude_project.detect(_m.ROOT)
+    found = claude_project.detect(_context.root())
     return {
         "commands": [{"name": c["nom"], "description": c.get("description", "")} for c in found.get("commandes") or []]
     }
@@ -297,7 +298,11 @@ def project_command(request):
     """`?args=`: the message the command makes, its $ARGUMENTS and $1, $2… replaced: `{text}`. 404 for a command the
     project does not have."""
     try:
-        return {"text": claude_project.command(_m.ROOT, request.params["name"], request.query.get("args", "")[:2000])}
+        return {
+            "text": claude_project.command(
+                _context.root(), request.params["name"], request.query.get("args", "")[:2000]
+            )
+        }
     except ValueError as missing:
         raise ApiError(404, "not_found", str(missing)) from None
 

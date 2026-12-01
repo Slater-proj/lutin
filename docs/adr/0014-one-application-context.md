@@ -104,10 +104,18 @@ process's `ROOT` (`activate_work` → `set_root`), so a turn in another folder t
 
 1. **The seat holds the turn's folder** (`turn_runner.Seat.root`), and `Seat.run` runs the turn inside `app_context.turn_root(root)`:
    a thread-local value, as `core.TURN_LOCAL.stop` already is for the stop event.
-2. **`core.ROOT` reads it first.** The property of `ROOT` returns `app_context.root()`: the turn's folder in the thread of a turn, the
-   process's (`settings.root`) everywhere else. The 49 reads of `_m.ROOT` in 19 modules are unchanged; the three bare reads inside
-   `core` (which see the mirror, the process's folder) call `app_context.root()`. A write (`core.ROOT = x`, a patch, `set_root`)
-   still changes the process's folder.
+2. **The code that follows the turn reads `app_context.root()`**: the turn's folder in the thread of a turn, the process's
+   (`settings.root`) everywhere else. The reads of `_m.ROOT` in 16 modules (tools, prompt, recall, project map, storage...) and the
+   three bare reads inside `core` call it. **`core.ROOT` stays the process's folder**, the one the page shows, read only by the code
+   that manages it (`core`, `turn_runner`, `workspace_manager`; a test fails on any other read). A write (`core.ROOT = x`, a patch,
+   `set_root`) still changes the process's folder.
+
+   First tried: the property of `ROOT` returning `app_context.root()`, which left the 49 reads unchanged. It is wrong on CPython
+   3.14: after its first run, an attribute read on a module (`core.ROOT` in bytecode) is specialised to read the module's dictionary,
+   the mirror of decision 3, so the second read in a turn gave the process's folder (seen on the CI's Linux 3.14 series, reproduced
+   on 3.14.8 with a probe; 3.12 always calls the property). The reads through `core_proxy` were not affected (a `getattr` call is not
+   specialised), but nothing would have stopped a direct read. With this form, the property and the mirror are always equal, as
+   decision 3 requires.
 3. **A thread a turn starts receives it explicitly**: `app_context.carry(function)`. Two such threads read the folder today: the reads
    run together (`agent/tool_calls.grouped_reads`) and the background build of the project map (`project_map.refresh_plan`).
 4. **Caches that belong to a folder are kept per folder**: `app_context.PerRoot`, a dictionary per folder behind the same name, for the
@@ -121,5 +129,5 @@ Not chosen: passing the folder as a parameter to every tool (the explicit form, 
 `ContextVar` (a new thread does not inherit it either, so `carry` would still be needed, and the rest of the turn state is thread-local).
 
 Known limits: an MCP server starts in the folder of the turn that first needs it and is shared by the turns after it (as when the
-folder changed in 1.x); a thread started by a turn without `carry` sees the process's folder, which a new read of `_m.ROOT` in such a
-thread must keep in mind (tests: `tests/test_turn_root.py`, which fails if `carry` is dropped from the grouped reads).
+folder changed in 1.x); a thread started by a turn without `carry` sees the process's folder (tests: `tests/test_turn_root.py`,
+which fails if `carry` is dropped from the grouped reads, or if a tool reads `_m.ROOT` again).

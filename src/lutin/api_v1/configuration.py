@@ -7,6 +7,7 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
+from .. import app_context as _context
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import i18n
 from .. import machines as machine_registry
@@ -45,7 +46,7 @@ def status(request):
         "engine": {"id": engine.id, "name": engine.name, "running": bool(state["actif"])},
         "model": str(settings.get("modele") or ""),
         "installed_models": list(state["installes"]),
-        "workspace": {"path": str(_m.ROOT)},
+        "workspace": {"path": str(_context.root())},
         "can_open_files": bool(
             request.handler._configurator() and produced_files.opening_possible()
         ),  # « Open » asks this machine's system to open a file

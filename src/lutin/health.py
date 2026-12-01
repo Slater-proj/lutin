@@ -13,6 +13,7 @@ import subprocess
 import threading
 import time
 import urllib.request
+from . import app_context as _context
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
 
@@ -646,7 +647,7 @@ def run_selftest(profond=False):
         return _t("création, enregistrement, lecture")
 
     def file_tools():
-        f = _m.ROOT / ".autotest-assistant.tmp"
+        f = _context.root() / ".autotest-assistant.tmp"
         try:
             f.write_text("a\nb\n", encoding="utf-8")
             text, _eol = _m.read_exact(f)

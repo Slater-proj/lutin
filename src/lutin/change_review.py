@@ -7,6 +7,7 @@ import re
 import secrets
 import shutil
 import subprocess
+from . import app_context as _context
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
 
@@ -152,7 +153,7 @@ def git_state():
                 "dispo": False,
                 "raison": _t(
                     'git refuse encore ce dossier (propriétaire différent, fréquent sur un partage réseau), malgré l\'autorisation donnée à chaque appel : ta version de git est peut-être trop ancienne. Mets git à jour, ou lance une fois dans un terminal : git config --global --add safe.directory "{}"'
-                ).format(str(_m.ROOT).replace("\\", "/")),
+                ).format(str(_context.root()).replace("\\", "/")),
             }
         # the usual case, said plainly: git's own sentence (in English, with its path) said nothing more
         if "not a git repository" in error:

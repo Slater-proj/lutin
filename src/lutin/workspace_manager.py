@@ -3,7 +3,8 @@ assistant or of a Claude project, which feeds them.
 
 The pure logic (check a path, write the configuration) is in workspaces.py. Here is what touches the engine's state (the
 current folder, the replies in progress). The shared variables are read from lutin.core at call time (`_m.ROOT`...), as
-in the other split modules. `_m.ROOT` is the folder of the turn when a turn reads it, else the process's (F-3a).
+in the other split modules. `_m.ROOT` here is the process's folder, the one the page shows; a turn reads its own with
+`app_context.root()` (F-3a).
 """
 
 import os

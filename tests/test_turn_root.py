@@ -1,12 +1,14 @@
 """A turn carries its work folder (docs/v2/IMPLEMENTATION_PLAN.md F-3a, ADR 0014).
 
 Before F-3a the process had one root: a turn in another folder than a running one was refused (`workspace_conflict`).
-Now the root is the turn's own, in the thread that runs it: `core.ROOT` (and `_m.ROOT` everywhere) reads it, the threads
-a turn starts receive it, and two conversations in two folders run at the same time, each tool seeing its own folder.
+Now the root is the turn's own, in the thread that runs it: `app_context.root()` reads it (`core.ROOT` stays the process's
+folder), the threads a turn starts receive it, and two conversations in two folders run at the same time, each tool
+seeing its own folder.
 """
 
 import json
 import os
+import re
 import shutil
 import tempfile
 import threading
@@ -66,7 +68,6 @@ class TheRootOfATurn(unittest.TestCase):
     def test_outside_a_turn_the_root_is_the_process_root(self):
         _m.ROOT = self.wa
         self.assertEqual(app_context.root(), self.wa)
-        self.assertEqual(_m.ROOT, self.wa)
 
     def test_a_turn_root_is_seen_by_its_thread_only(self):
         _m.ROOT = self.wa
@@ -74,33 +75,33 @@ class TheRootOfATurn(unittest.TestCase):
 
         def turn():
             with app_context.turn_root(self.wb):
-                seen["core"], seen["helper"] = _m.ROOT, app_context.root()
+                seen["turn"], seen["process"] = app_context.root(), _m.ROOT
                 inside.set()
                 release.wait(10)
-            seen["after"] = _m.ROOT
+            seen["after"] = app_context.root()
 
         thread = threading.Thread(target=turn)
         thread.start()
         self.assertTrue(inside.wait(10))
         # While the turn holds `b`, the rest of the process still sees `a`, and so does the module's mirror.
-        self.assertEqual((_m.ROOT, _m.__dict__["ROOT"]), (self.wa, self.wa))
+        self.assertEqual((app_context.root(), _m.ROOT, _m.__dict__["ROOT"]), (self.wa, self.wa, self.wa))
         release.set()
         thread.join(10)
-        self.assertEqual(seen, {"core": self.wb, "helper": self.wb, "after": self.wa})
+        self.assertEqual(seen, {"turn": self.wb, "process": self.wa, "after": self.wa})
 
     def test_turn_roots_nest_and_come_back(self):
         _m.ROOT = self.wa
         with app_context.turn_root(self.wb):
             with app_context.turn_root(self.wa):
-                self.assertEqual(_m.ROOT, self.wa)
-            self.assertEqual(_m.ROOT, self.wb)
-        self.assertEqual(_m.ROOT, self.wa)
+                self.assertEqual(app_context.root(), self.wa)
+            self.assertEqual(app_context.root(), self.wb)
+        self.assertEqual(app_context.root(), self.wa)
 
     def test_carry_gives_the_turn_root_to_a_thread_it_starts(self):
         _m.ROOT = self.wa
         seen = []
         with app_context.turn_root(self.wb):
-            thread = threading.Thread(target=app_context.carry(lambda: seen.append(_m.ROOT)))
+            thread = threading.Thread(target=app_context.carry(lambda: seen.append(app_context.root())))
         thread.start()
         thread.join(10)
         self.assertEqual(seen, [self.wb])
@@ -108,8 +109,36 @@ class TheRootOfATurn(unittest.TestCase):
 
     def test_a_patch_of_the_process_root_still_works(self):
         with mock.patch.object(_m, "ROOT", self.wb):
-            self.assertEqual(_m.ROOT, self.wb)
+            self.assertEqual((_m.ROOT, app_context.root()), (self.wb, self.wb))
         self.assertNotEqual(_m.ROOT, self.wb)
+
+    def test_the_process_root_is_the_same_on_every_read(self):
+        """`core.ROOT` is never the turn's: CPython 3.14 specialises a module attribute read to the module's dictionary."""
+        _m.ROOT = self.wa
+
+        def read():
+            return _m.ROOT
+
+        with app_context.turn_root(self.wb):
+            self.assertEqual([read() for _ in range(6)], [self.wa] * 6)
+            self.assertEqual([app_context.root() for _ in range(6)], [self.wb] * 6)
+
+
+class OnlyTheProcessFolderCodeReadsCoreRoot(unittest.TestCase):
+    """A tool that read `_m.ROOT` would get the process's folder in a turn, whatever folder the turn works in."""
+
+    PROCESS_FOLDER_CODE = frozenset({"core.py", "turn_runner.py", "workspace_manager.py"})
+
+    def test_the_other_modules_read_the_turn_folder(self):
+        src = Path(_m.__file__).parent
+        found = sorted(
+            f"{path.relative_to(src).as_posix()}:{number}"
+            for path in src.rglob("*.py")
+            if path.name not in self.PROCESS_FOLDER_CODE
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1)
+            if re.search(r"(?<![\w`.])(_m|core)\.ROOT\b", line.split("#")[0])
+        )
+        self.assertEqual(found, [], "read app_context.root() instead")
 
 
 class SafePathPerRoot(unittest.TestCase):
@@ -158,7 +187,7 @@ class SafePathPerRoot(unittest.TestCase):
     def test_reads_run_together_see_the_turn_root(self):
         calls = [{"function": {"name": "lire", "arguments": {"chemin": "own.txt"}}}] * 2
         with app_context.turn_root(self.wb):
-            ahead = tool_calls.grouped_reads(calls, lambda n, b: b, lambda n, b: str(_m.ROOT), {"lire"})
+            ahead = tool_calls.grouped_reads(calls, lambda n, b: b, lambda n, b: str(app_context.root()), {"lire"})
         self.assertEqual(sorted(ahead), [0, 1])
         self.assertEqual({future.result(10) for future in ahead.values()}, {str(self.wb)})
 
@@ -274,7 +303,7 @@ class TwoConversationsInTwoFolders(unittest.TestCase):
         with turn_runner.reserve(a, work="") as seat_a, turn_runner.reserve(b, work="") as seat_b:
             self.assertEqual((seat_a.root, seat_b.root), (self.wa, self.wb))
             self.assertEqual(sorted(_m.TURNS_ROOT.values()), sorted([str(self.wa), str(self.wb)]))
-            self.assertEqual(_m.ROOT, self.wa, "the second folder does not take the process root from the first")
+            self.assertEqual(_m.ROOT, self.wa, "the second folder does not take the process's folder from the first")
         self.assertEqual((_m.ACTIVE_TURNS, _m.TURNS_ROOT), ({}, {}))
 
     def test_a_lone_turn_still_makes_its_folder_the_current_one(self):

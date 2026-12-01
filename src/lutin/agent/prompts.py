@@ -11,6 +11,7 @@ from ..i18n import t as _t
 from datetime import datetime
 import json
 import re
+from .. import app_context as _context
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import agent  # names that tests replace on lutin.agent are read through it at call time
 
@@ -183,12 +184,12 @@ def system_instructions(r):
             if r.get("rappel_ici")
             else ""
         )
-        + claude_project.prompt_block(_m.ROOT)
+        + claude_project.prompt_block(_context.root())
         + plan_block(r)
         + _t("\n\nDate : ")
         + datetime.now().strftime("%Y-%m-%d")
         + _t(". Dossier du projet : ")
-        + str(_m.ROOT)
+        + str(_context.root())
         + engine_line(r)
     )
 

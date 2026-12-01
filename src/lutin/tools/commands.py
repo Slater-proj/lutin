@@ -5,6 +5,7 @@ import os
 import re
 import shutil
 
+from .. import app_context as _context
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import safe_commands
 from ..i18n import t as _t
@@ -44,7 +45,11 @@ def read_plan(commande):
     if not _m.READ_COMMANDS.match(commande) or RE_OUTSIDE_PROJECT.search(commande):
         return None
     return safe_commands.plan(
-        commande, posix=os.name != "nt", confine=_confined_path, root=_m.ROOT, extra=_m.COMMANDS_WITHOUT_APPROVAL
+        commande,
+        posix=os.name != "nt",
+        confine=_confined_path,
+        root=_context.root(),
+        extra=_m.COMMANDS_WITHOUT_APPROVAL,
     )
 
 
@@ -105,7 +110,7 @@ def run_tool(commande, ctx, shell="cmd"):
     from .. import approval_rules
 
     # deny > ask > allow (see approval_rules)
-    effect, origin = approval_rules.decide(commande, str((ctx.get("conv") or {}).get("id") or ""), _m.ROOT)
+    effect, origin = approval_rules.decide(commande, str((ctx.get("conv") or {}).get("id") or ""), _context.root())
     if effect == "deny":
         return refusal(
             ctx,
@@ -154,7 +159,7 @@ def run_tool(commande, ctx, shell="cmd"):
             code, output, reason = process.start_process(
                 list(plan.argv),
                 False,
-                str(_m.ROOT),
+                str(_context.root()),
                 stop,
                 timeout=_m.COMMAND_TIMEOUT_S,
                 limite_ram=ctx.get("limite_ram", 0),
@@ -166,7 +171,9 @@ def run_tool(commande, ctx, shell="cmd"):
         if not powershell_exe:
             raise _m.ToolError(_t("PowerShell n'est pas installé sur cette machine : utilise le shell par défaut."))
         # PowerShell handles UNC paths natively through Set-Location.
-        powershell_command = "Set-Location -LiteralPath '{}'; {}".format(str(_m.ROOT).replace("'", "''"), commande)
+        powershell_command = "Set-Location -LiteralPath '{}'; {}".format(
+            str(_context.root()).replace("'", "''"), commande
+        )
         code, output, reason = process.start_process(
             [powershell_exe, "-NoProfile", "-NonInteractive", "-Command", powershell_command],
             False,
@@ -178,9 +185,9 @@ def run_tool(commande, ctx, shell="cmd"):
     else:
         # CMD.EXE cannot start in a UNC path (NAS): it falls back to C:\Windows. pushd then creates a temporary drive
         # letter, which solves the problem. (On Linux / macOS the default shell is sh.)
-        if os.name == "nt" and "\\" in str(_m.ROOT):
+        if os.name == "nt" and "\\" in str(_context.root()):
             code, output, reason = process.start_process(
-                f'pushd "{_m.ROOT!s}" && {commande}',
+                f'pushd "{_context.root()!s}" && {commande}',
                 True,
                 None,
                 stop,
@@ -189,7 +196,12 @@ def run_tool(commande, ctx, shell="cmd"):
             )
         else:
             code, output, reason = process.start_process(
-                commande, True, str(_m.ROOT), stop, timeout=_m.COMMAND_TIMEOUT_S, limite_ram=ctx.get("limite_ram", 0)
+                commande,
+                True,
+                str(_context.root()),
+                stop,
+                timeout=_m.COMMAND_TIMEOUT_S,
+                limite_ram=ctx.get("limite_ram", 0),
             )
     if reason == "stop":
         raise _m.TurnStopped()

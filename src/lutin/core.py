@@ -244,7 +244,7 @@ def log_event(text):
 def path_ignored(p):
     """True if p (in the project) is a technical folder to skip (names ignored everywhere, or precise paths)."""
     try:
-        r = Path(p).resolve().relative_to(_context.root())  # the turn's folder (F-3a), not the bare mirror
+        r = Path(p).resolve().relative_to(_context.root())  # the turn's folder (F-3a)
     except ValueError:
         # A link leaving the project: not handled here (safe_path will refuse it at read time).
         return True

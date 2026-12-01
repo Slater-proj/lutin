@@ -113,14 +113,14 @@ def singular(word):
 
 def recall_sources():
     """The documents that can be searched: docs/, skills/, the assistant's memories, then the saved conversations."""
-    if (_m.ROOT / "CLAUDE.md").is_file():
-        yield _m.ROOT / "CLAUDE.md"
+    if (_context.root() / "CLAUDE.md").is_file():
+        yield _context.root() / "CLAUDE.md"
     text_globs = ("*.md", "*.txt")
     sources = [
-        (_m.ROOT / d, text_globs + tuple("*" + e for e in text_extraction.FORMATS)) for d in DOCUMENT_FOLDERS
+        (_context.root() / d, text_globs + tuple("*" + e for e in text_extraction.FORMATS)) for d in DOCUMENT_FOLDERS
     ] + [
-        (_m.ROOT / "skills", ("*.md",)),
-        (_m.ROOT / ".claude", ("*.md",)),
+        (_context.root() / "skills", ("*.md",)),
+        (_context.root() / ".claude", ("*.md",)),
         (_m.MEMORY, ("*.md",)),
     ]
     seen, documents = set(), 0

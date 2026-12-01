@@ -13,6 +13,7 @@ import threading
 import time
 from http.server import ThreadingHTTPServer
 
+from . import app_context as _context
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from . import security as _sec
 from .i18n import t as _t
@@ -160,7 +161,7 @@ def main():
     from . import addons
 
     addons.start_active()
-    _m.log_event(f"Démarrage de Lutin (version {_m.VERSION}, dossier de travail {_m.ROOT}).")
+    _m.log_event(f"Démarrage de Lutin (version {_m.VERSION}, dossier de travail {_context.root()}).")
     local_loop = also_listen_locally(host)
     is_local = local_loop is not None or host in LOCAL_ADDRESSES
     # The console of this machine (lutin pin, lutin chat, the icon) always goes through 127.0.0.1.
@@ -193,7 +194,7 @@ def main():
     # One more warning: never a start-up prevented.
     except Exception as error:  # noqa: BLE001
         _m.log_event(f"Base des conversations : vérification au démarrage impossible ({error!r}).")
-    print(_t("(dossier de travail : {})").format(_m.ROOT))
+    print(_t("(dossier de travail : {})").format(_context.root()))
     if "--no-browser" not in sys.argv and not os.environ.get("LUTIN_SANS_NAVIGATEUR"):
         try:
             import webbrowser

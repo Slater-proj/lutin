@@ -5,8 +5,8 @@ folder of the turn). The rules are the same for every launcher (the page, the mi
 the automatic replies):
 
 - one turn per conversation, and at most `core.CONCURRENT_TURNS` turns at once;
-- each turn has its own work folder (F-3a): the seat holds it, and the thread that runs the turn reads it as
-  `core.ROOT` (`app_context.turn_root`); two turns in two folders run at the same time;
+- each turn has its own work folder (F-3a): the seat holds it, and the thread that runs the turn reads it with
+  `app_context.root()` (set by `app_context.turn_root`); two turns in two folders run at the same time;
 - a seat is freed only by the turn that holds it: a turn abandoned after "Stop" (`core._rendre_la_main`) has lost its
   seat, maybe to a newer turn;
 - the thread that runs a turn is marked (`core.TURN_LOCAL.stop`), so that an abandoned turn never writes its
@@ -110,7 +110,7 @@ def reserve(conv, *, work=None, wait_s=0, give_up=None, poll_s=2, also=None):
             elif len(_m.ACTIVE_TURNS) >= _m.CONCURRENT_TURNS:
                 refused = TurnRefused(TOO_MANY_TURNS)
             else:
-                root = _m.ROOT
+                root = _m.ROOT  # the process's folder
                 if work is not None:
                     try:
                         entry = _m.activate_work(conv, work)

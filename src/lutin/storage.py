@@ -11,6 +11,7 @@ import threading
 import time
 import unicodedata
 from . import modes
+from . import app_context as _context
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
 
@@ -256,7 +257,7 @@ def list_skills():
 
     Only the titles are read here (the content is read on demand with the « lire » tool).
     """
-    folder = _m.ROOT / "skills"
+    folder = _context.root() / "skills"
     try:
         files = sorted(folder.glob("*.md"), key=lambda p: p.name)
     except OSError:
@@ -284,7 +285,7 @@ def skill_description(name):
     Empty when the sheet has none (the content is never copied into the prompt).
     """
     try:
-        head = (_m.ROOT / "skills" / name).read_text(encoding="utf-8-sig", errors="ignore")[:1500]
+        head = (_context.root() / "skills" / name).read_text(encoding="utf-8-sig", errors="ignore")[:1500]
     except OSError:
         return ""
     m = RE_SKILL_DESC.search(head)
@@ -369,7 +370,7 @@ RE_SKILL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_\- ]{0,98}\.md$")
 def _skill_file(name):
     if not RE_SKILL.match(str(name)):
         raise ValueError("Nom de skill invalide (lettres, chiffres, tirets, espaces, et .md).")
-    folder = _m.ROOT / "skills"
+    folder = _context.root() / "skills"
     folder.mkdir(exist_ok=True)
     return folder / name
 
@@ -548,7 +549,7 @@ def work_folder_of(c):
     from . import workspaces
 
     t = workspaces.by_id(_m.read_config(), c["travail"]) if c.get("travail") else None
-    return Path(t["chemin"]) if t else _m.ROOT
+    return Path(t["chemin"]) if t else _context.root()
 
 
 def copy_to_work_folder(c):

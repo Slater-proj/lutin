@@ -72,7 +72,7 @@ def file_summary(path, size):
 def build_plan():
     """Walks the project and returns {top-level folder: [lines]}. Files that did not change are not read again."""
     sections = {}
-    for current, subfolders, names in os.walk(str(_m.ROOT)):
+    for current, subfolders, names in os.walk(str(_context.root())):
         subfolders[:] = sorted(
             s
             for s in subfolders
@@ -82,7 +82,7 @@ def build_plan():
         files = [n for n in sorted(names) if Path(n).suffix.lower() in PLAN_EXT and not n.startswith(".")]
         if not files:
             continue
-        relative = folder.relative_to(_m.ROOT).as_posix()
+        relative = folder.relative_to(_context.root()).as_posix()
         section = relative.split("/")[0] if relative != "." else "."
         lines = sections.setdefault(section, [])
         lines.append("" if relative == "." else relative + "/")

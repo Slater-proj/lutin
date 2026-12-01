@@ -10,9 +10,12 @@ is frozen.
 There is one context per process at a time, not a `ContextVar`: the server answers each request in a new thread, which
 would not inherit it.
 
-The work folder is the one exception that is per thread (F-3a): a turn runs in its own folder (`turn_root`), and
-`core.ROOT` read in the thread of that turn gives it; everywhere else it gives the process's folder (`settings.root`, the
-one the page shows). A thread that a turn starts does not inherit it: the turn gives it with `carry`.
+The work folder has one more reading, per thread (F-3a): a turn runs in its own folder (`turn_root`), and `root()` read
+in the thread of that turn gives it; everywhere else it gives the process's folder (`settings.root`, the one the page
+shows). A thread that a turn starts does not inherit it: the turn gives it with `carry`. `core.ROOT` stays the process's
+folder: since CPython 3.14 an attribute read on a module is specialised to read the module's dictionary (the mirror) after
+its first run, so a property of `core` cannot give a value that differs from its mirror. Code that follows the turn calls
+`root()`.
 """
 
 import collections.abc
@@ -208,8 +211,7 @@ class PerRoot(collections.abc.MutableMapping):
 
 
 def _setting(field):
-    read = (lambda module: root()) if field == "root" else (lambda module: getattr(current().settings, field))
-    return property(read, lambda module, value: change(**{field: value}))
+    return property(lambda module: getattr(current().settings, field), lambda module, value: change(**{field: value}))
 
 
 def bind(module_name, names):
