@@ -37,7 +37,8 @@ measured, Lutin as MCP server in V2.x. ADRs 0029, 0030, 0032, 0033, 0034 are dra
 | Coverage (QUALITY-005) | **Done 2026-12-01**, green on GitHub at `fe85e92`: Linux Python 3.14 series, coverage 7.17.3, subprocesses followed; tried locally on the evaluation suite (22 % of `src/lutin` from it alone) | `ci.yml`, `pyproject.toml` |
 | F-2 turn recorder | **Done 2026-12-01**: the 11 evaluation turns recorded and replayed at each run; a prefix drift (system message, tools) is named with its place; a one-word change of a mode text is caught in every task. Recorded on Windows, replayed green by the CI on Ubuntu and Windows at `fe85e92` (first Linux run found the suite took the runner's locale: fixed, language fixed to French) | `tests/eval/recorder.py`, `tests/eval/recordings/`, `EVAL_BASELINE.md` |
 | F-3a work folder per turn | **Done 2026-12-01**: the seat holds the turn's folder, the code that follows the turn reads it with `app_context.root()` (set by `turn_root`; `core.ROOT` stays the process's folder, a test fails on any other read), the threads a turn starts get it (`carry`), the project map and the recall index are kept per folder; a turn in another folder no longer waits (`workspace_conflict` only for a folder that cannot be used). Two turns in two folders run step by step at the same time, each tool (write, command, reads run together) in its own folder; dropping `carry` from the grouped reads fails two tests. The first form (a `core.ROOT` property reading the turn's folder) failed on the CI's Linux 3.14 series: CPython 3.14 specialises a module attribute read to the module's dictionary; reproduced with 3.14.8 and replaced. Full suite 187 files green (195 s, Windows 3.12), F-3a and neighbouring files green on 3.12 and 3.14, evaluation 35/35 in French and English with the 11 recorded turns unchanged | `tests/test_turn_root.py`, ADR 0014 amendment |
-| F-3b to F-9 | To do; F-4 waits for ADR 0033 to be accepted, F-7 follows F-4 | — |
+| F-3b other globals into the context | **Stage 2 of ADR 0014 done 2026-12-01**: the running turns (seats, their folders, the lock, the background tasks) are `AppContext.turns`; the names of `core` read it with their mirrors, so a new context starts with no turn and the old ones come back. Tests first (`test_app_context.py`, 6 new, green on 3.12 and 3.14). Full suite 187 files green, 196 s (195 s before: no change expected until test files share a process, stage 5). Next: stage 3 (`register` in every module with state and the conformance test: a first count finds 532 module-level dicts, lists, sets and locks in 144 modules, re-exports counted more than once), then 4 and 5 | `app_context.Turns`, ADR 0014 |
+| F-4 to F-9 | To do; F-4 waits for ADR 0033 to be accepted, F-7 follows F-4 | — |
 
 ## Decided by the maintainer on 2026-12-01 (validation point, step 8)
 
@@ -48,7 +49,7 @@ measured, Lutin as MCP server in V2.x. ADRs 0029, 0030, 0032, 0033, 0034 are dra
 
 ## Next
 
-1. F-3b (other module globals into the application context, ADR 0014 stages 2 to 5); F-4 once ADR 0033 is accepted.
+1. F-3b, ADR 0014 stages 3 to 5; F-4 once ADR 0033 is accepted.
 2. ADRs accepted one by one (step 9) before the phase-1 task that builds on each (0033 before F-4, 0027 before F-6).
 3. Still open: `ARCHITECTURE.md` §8 questions 2 and 3 (checkpoints and 1.x file backups; one events table), decided with ADRs 0030 and 0027.
 
