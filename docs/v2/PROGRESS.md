@@ -1,9 +1,10 @@
 # Lutin V2 study — progress
 
-Real state only. Nothing below claims a feature or a test that was not run. Untracked folder, on `modernization`; nothing here is committed.
+Real state only. Nothing below claims a feature or a test that was not run.
 
-**State on 2026-11-24.** 1.0 is finished on the code side and reviewed (`AUDIT_1_0.md`), not yet released. The maintainer asked for the full V2 plan
-now; it is written as a proposal (`V2_PLAN.md`) and waits for his decisions. No V2 code exists.
+**State on 2026-12-01.** The 1.x line is released (`v1.2.0`). V2 started on the branch `lutin/v2.0`, created from `main` at `21858d5`
+(prompt v3, case B). The study moved from the maintainer's untracked folder to `docs/v2/`, the ADR proposals to `docs/adr/`. No V2 code
+exists: the steps below are documents and read-only scripts.
 
 | Step | Work | State | Output |
 |---|---|---|---|
@@ -17,6 +18,10 @@ now; it is written as a proposal (`V2_PLAN.md`) and waits for his decisions. No 
 | Study 7 | Architecture, migration, rollback | Summary in `V2_PLAN.md` §5; full documents written in phase 1 | — |
 | Study 8 | Test and security plan | Exit criteria per phase in `V2_PLAN.md` §6; full document in phase 1 | — |
 | Study 9 | Implementation plan, model policy | **Proposal done 2026-11-24** | `V2_PLAN.md`, `MODEL_AND_BUDGET.md` |
+| V2 start 1 | Branch from the released line | Done by the maintainer: `lutin/v2.0` at `21858d5` | — |
+| V2 start 2 | Study in `docs/v2/`; ADRs 0023-0034 in `docs/adr/` as « Proposed » (0031 withdrawn, kept; 0028 kept for team mode); stale duplicate drafts 0020-0022, 0023, 0024 dropped | **Done 2026-12-01** | `docs/v2/`, `docs/adr/README.md` |
+| V2 start 3 | Inventory of the released 1.x by script: 133 modules (219 files, 60,558 lines), 244 routes, 185 test files, stores; feature mapping (26 features) checked to cover every module | **Done 2026-12-01** | `BASELINE_AND_FEATURE_MAPPING.md`, `tools/baseline_inventory.py` |
+| V2 start 4 | « Base in 1.0 » rechecked against the code: 26 rows flagged by script, read in the code and rewritten; no « ? » left; SECURITY-014 and SECURITY-017 go from Covered to Retain | **Done 2026-12-01** | `MASTER_REQUIREMENTS.md`, `tools/check_requirement_baseline.py` |
 
 ## Decided by the maintainer on 2026-11-24
 
@@ -26,12 +31,14 @@ measured, Lutin as MCP server in V2.x. ADRs 0029, 0030, 0032, 0033, 0034 are dra
 
 ## Next
 
-1. 1.0: push, check `release.yml` on a test branch, screen trials, the merge to `main` (the maintainer).
-2. V2 starts on a branch from the 1.0 tag (prompt v3, case B): move `docs-v2/` to `docs/v2/`, renumber the ADRs after the last real one,
-   recheck the « Base in 1.0 » column by script, then phase 1.
+1. Study 7 (level N3): `ARCHITECTURE.md` and `MIGRATION_AND_ROLLBACK.md` (prompt v3, case B, step 5).
+2. Study 8: `TEST_AND_SECURITY_PLAN.md`; study 9: `IMPLEMENTATION_PLAN.md`.
+3. Validation point with the maintainer, then the ADRs accepted one by one. No V2 code before that.
 
 ## Known limits
 
 - Section 4 of the plan (similar applications) is documented knowledge, not verified in code or by running them.
-- The « Base in 1.0 » column of `MASTER_REQUIREMENTS.md` still comes from ADRs and module headers; recheck it by script at V2 start.
-- ADR numbers stay provisional until V2 starts.
+- The baseline check proves that the code a cell cites exists, not that it does all the requirement says; the « Covered » rows the
+  script did not flag were not reread one by one.
+- The feature statuses of `BASELINE_AND_FEATURE_MAPPING.md` are proposals from the plan's decisions; the maintainer decides.
+- The inventory is not compared figure by figure with `AUDIT_1_0.md`: the audit's counting method is not recorded.
