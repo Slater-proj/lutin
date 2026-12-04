@@ -471,6 +471,7 @@ def connection(ident):
 
 
 WATCHER = []
+WATCH_STOP = threading.Event()  # stops the watcher (ADR 0014, stage 4)
 
 
 def _watch():
@@ -481,10 +482,10 @@ def _watch():
     import atexit
 
     def loop():
-        while True:
-            time.sleep(30)
+        while not WATCH_STOP.wait(30):
             close_idle()
 
+    WATCH_STOP.clear()
     WATCHER.append(threading.Thread(target=loop, daemon=True, name="mcp-inactifs"))
     WATCHER[0].start()
     atexit.register(close)
@@ -673,5 +674,13 @@ def call(name, args, ctx):
     )
 
 
+def _close_all():
+    """The close of this module: the watcher is asked to stop, every connector process is closed."""
+    watcher = _context.stopping(WATCH_STOP.set, *WATCHER)
+    close()
+    WATCHER.clear()
+    return watcher
+
+
 # The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
-_context.register(__name__, CONNECTIONS, WATCHER)
+_context.register(__name__, CONNECTIONS, WATCHER, WATCH_STOP, close=_close_all)

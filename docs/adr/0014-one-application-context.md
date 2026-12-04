@@ -78,6 +78,16 @@ today) », and its acceptance says « test files can share a process ». Counted
    The names bound to the context (`bind`) are context state, not module state. Locks and conditions guard state and carry none: not
    counted. Not seen: a change through another name (`cache = CACHE`), and a module name rebound with `global` (scalars).
 4. `close` for the modules that start threads.
+   Done on 2026-12-04 (V2 F-3b): `register(..., close=)` takes a function that asks the module's threads to stop and returns them,
+   without waiting (`app_context.stopping(stop, *threads)`). `close_parts(timeout)` (and `AppContext.close`) asks every part, the last
+   registered first, then waits for all their threads on one deadline, so a slow thread does not use up the time of the others; it
+   returns the parts that were late or whose close failed. Eight service loops have one: the add-on check, mail, Telegram, X, the
+   background jobs, the missions, the scheduler and the MCP watcher. The scheduler, the add-on check and the MCP watcher looped on
+   `sleep` with no way out: they now wait on a stop event, and start only once. `tests/test_thread_starts.py` lists every `Thread` and
+   `Timer` written in `src/lutin` with its kind (service, work that ends with its job, or the process's own: start-up checks, the tray,
+   the restart), fails for a new one not listed, checks that each service module declares a close, and starts the eight services with
+   harmless steps to check that `close_parts` stops them and that they start again. Nothing calls `close_parts` at the end of the
+   process yet: the threads are daemons; stage 5 calls it from `scope`.
 5. The runner's group mode and a first group of test files (those that import `context.py`, start no server and set nothing at import).
 
 Acceptance: item 1 is done when stage 5 runs a group of test files in one process with the same results as one process each, and the

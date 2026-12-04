@@ -557,9 +557,12 @@ def module_code(ident):
         return None
 
 
+# The thread of the regular check, and what stops it (ADR 0014, stage 4).
+VERIFICATION = {"fil": None, "stop": threading.Event()}
+
+
 def loop_verification():
-    while True:
-        time.sleep(3600)
+    while not VERIFICATION["stop"].wait(3600):
         try:
             check_if_due()
         except Exception as erreur:  # noqa: BLE001
@@ -568,9 +571,10 @@ def loop_verification():
 
 def start_active():
     """Au démarrage de Lutin : relance la partie vivante des addons actifs et la vérification régulière. Un addon qui échoue est signalé, les autres continuent."""
-    import threading
-
-    threading.Thread(target=loop_verification, daemon=True, name="addons-verification").start()
+    if VERIFICATION["fil"] is None or not VERIFICATION["fil"].is_alive():
+        VERIFICATION["stop"].clear()
+        VERIFICATION["fil"] = threading.Thread(target=loop_verification, daemon=True, name="addons-verification")
+        VERIFICATION["fil"].start()
     for ident, e in read_state().items():
         if e.get("actif") and ident in ids():
             module = module_code(ident)
@@ -724,3 +728,9 @@ def _ask_json(consigne):
 
 # The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
 _context.register(__name__, CLOSED, STATE)
+_context.register(
+    __name__,
+    VERIFICATION,
+    initial=True,
+    close=lambda: _context.stopping(VERIFICATION["stop"].set, VERIFICATION["fil"]),
+)

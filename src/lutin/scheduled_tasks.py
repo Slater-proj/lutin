@@ -16,7 +16,6 @@ run is noted (the last ten), including the runs that could not start: nothing fa
 import re
 import secrets
 import threading
-import time
 from datetime import datetime
 
 from . import storage
@@ -35,6 +34,7 @@ RUNNING = {}
 TO_REMOVE = set()
 LOCK = threading.Lock()
 PERIOD = 30  # seconds between two looks at the clock
+LOOP = {"fil": None, "stop": threading.Event()}  # the scheduler's thread, and what stops it (ADR 0014, stage 4)
 
 
 def path():
@@ -467,12 +467,12 @@ def run_first_due(now=None):
 
 def loop():
     """The scheduler's loop: checks for a due task every PERIOD seconds. Runs in a daemon thread."""
-    while True:
+    while not LOOP["stop"].is_set():
         try:
             run_first_due()
         except Exception as error:  # noqa: BLE001
             _m.log_event(f"Planification : {error!r}")
-        time.sleep(PERIOD)
+        LOOP["stop"].wait(PERIOD)
 
 
 def start():
@@ -484,8 +484,13 @@ def start():
                 derniere_etat="interrompue",
                 derniere_erreur=_t("Lutin s'est arrêté pendant que la tâche travaillait."),
             )
-    threading.Thread(target=loop, daemon=True, name="planification").start()
+    if LOOP["fil"] is not None and LOOP["fil"].is_alive():
+        return
+    LOOP["stop"].clear()
+    LOOP["fil"] = threading.Thread(target=loop, daemon=True, name="planification")
+    LOOP["fil"].start()
 
 
 # The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
 _context.register(__name__, RUNNING, TO_REMOVE)
+_context.register(__name__, LOOP, initial=True, close=lambda: _context.stopping(LOOP["stop"].set, LOOP["fil"]))

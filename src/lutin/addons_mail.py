@@ -378,4 +378,4 @@ def action(nom, data):
 
 
 # The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
-_context.register(__name__, ALIVE, initial=True)
+_context.register(__name__, ALIVE, initial=True, close=lambda: _context.stopping(stop, ALIVE["fil"]))

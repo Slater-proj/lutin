@@ -24,6 +24,7 @@ import functools
 import os
 import sys
 import threading
+import time
 import types
 from contextlib import contextmanager
 from pathlib import Path
@@ -105,6 +106,11 @@ class AppContext:
     def from_env(cls, environ=None, cwd=None, home=None):
         """A context whose settings come from the environment (see `Settings.from_env`)."""
         return cls(Settings.from_env(environ, cwd, home))
+
+    def close(self, timeout=5.0):
+        """Stop the threads of the registered parts, the last registered first (`close_parts`). The parts belong to the
+        modules, which a process imports once: closing a context closes them for the process."""
+        return close_parts(timeout)
 
 
 _LOCK = threading.RLock()
@@ -278,18 +284,21 @@ class Part:
     objects: tuple  # its containers (dict, list, set, deque...), events and thread-locals
     reset: object  # () -> None that brings them back to their state at import; None: empty each container
     keep: str  # why the objects stay as they are across contexts ('' : they are reset): filled at import, read only
+    close: object = None  # () -> threads: asks the threads of the module to stop and returns them, without waiting
 
 
 _REGISTERED = []
 
 
-def register(name, *objects, reset=None, initial=False, keep=""):
+def register(name, *objects, reset=None, initial=False, keep="", close=None):
     """Declare the module-level state of the module `name` (its `__name__`).
 
     Without `reset`, a reset empties each object (`clear()`): for caches and registries that start empty. `initial=True`
     keeps a copy of what the objects hold now (call it after they are filled) and a reset puts a fresh copy of it back:
     new lists and dicts inside, new events, unset. A module whose state needs more gives its own `reset`. `keep` names
     why the objects are never reset (a table filled at import, such as the route table): they then count as constants.
+    `close()` asks the threads the module started to stop and returns them, without waiting: `close_parts` waits for
+    them all (stage 4).
     """
     if not objects:
         raise ValueError("register: no object given for " + name)
@@ -305,7 +314,7 @@ def register(name, *objects, reset=None, initial=False, keep=""):
                 _restore(obj, _fresh(snapshot))
 
     with _LOCK:
-        _REGISTERED.append(Part(name, tuple(objects), reset, keep))
+        _REGISTERED.append(Part(name, tuple(objects), reset, keep, close))
 
 
 _LOCK_TYPES = (type(threading.Lock()), type(threading.RLock()))
@@ -366,6 +375,35 @@ def _empty(obj):
         obj.__dict__.clear()  # the calling thread's values; each thread starts again without them
     else:
         obj.clear()
+
+
+def close_parts(timeout=5.0):
+    """Stop the threads of every part: each is asked to stop first, the last registered first, then all are waited for
+    within `timeout` seconds in all, so one slow thread does not use up the time of the others. Returns the names of the
+    parts whose threads did not end in time, or whose close failed: they are daemons, the process ends anyway."""
+    waiting, late = [], []
+    for part in reversed(registered()):
+        if part.close is None:
+            continue
+        try:
+            threads = [t for t in part.close() or () if t is not None and t is not threading.current_thread()]
+        except Exception:  # noqa: BLE001 — one part that fails to close does not keep the others running
+            late.append(part.name)
+            continue
+        waiting.append((part.name, threads))
+    deadline = time.monotonic() + timeout
+    for name, threads in waiting:
+        for thread in threads:
+            thread.join(max(0.0, deadline - time.monotonic()))
+        if any(thread.is_alive() for thread in threads):
+            late.append(name)
+    return late
+
+
+def stopping(stop, *threads):
+    """The close of a module with service threads: `stop()` asks them to end; returns them, for close_parts to wait."""
+    stop()
+    return [thread for thread in threads if thread is not None]
 
 
 def reset_parts():
