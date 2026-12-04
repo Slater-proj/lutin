@@ -2815,25 +2815,66 @@ class Chat(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
         p.evaluer("location.hash = '#/settings/knowledge'")
-        p.attendre("!!document.querySelector('#documents-search') && !!document.querySelector('#note-text')")
+        p.attendre("!!document.querySelector('#documents-search') && !!document.querySelector('#mcentre-text')")
         p.evaluer(
             "(() => { const box = document.querySelector('#documents-search'); box.value = 'taux de TVA'; box.dispatchEvent(new Event('input', {bubbles: true})); })()"
         )
         self.press("document.querySelector('#documents-search').closest('form').querySelector('button')")
         p.attendre("document.querySelector('.documents .passages')?.innerText.includes('20 %')")
+        # after M-4 the notes are the memory centre (P-3): add, change, history, back to a version, forget, delete for real
+        self.assertFalse(p.evaluer("!!document.querySelector('#note-text')"), "one list of notes, not two")
         p.evaluer(
-            "(() => { const box = document.querySelector('#note-text'); box.value = 'Le client préfère le tutoiement.'; box.dispatchEvent(new Event('input', {bubbles: true})); })()"
+            "(() => { const box = document.querySelector('#mcentre-text'); box.value = 'Le client préfère le tutoiement.'; box.dispatchEvent(new Event('input', {bubbles: true})); })()"
         )
-        self.press("document.querySelector('#note-text').closest('form').querySelector('button')")
-        p.attendre("document.querySelector('.documents .notes')?.innerText.includes('tutoiement')")
-        self.assertIn("Le client préfère le tutoiement.", memory.read_text(encoding="utf-8"))
+        self.press("document.querySelector('#mcentre-text').closest('form').querySelector('button')")
+        p.attendre(
+            "[...document.querySelectorAll('.memory-centre .memories > li > .text')].map(e => e.innerText).join('|').includes('tutoiement')"
+        )
+        self.assertIn(
+            "Le client préfère le tutoiement.", memory.read_text(encoding="utf-8"), "MEMOIRE.md is its export"
+        )
         if AXE.is_file():
-            self.axe("on the documents and notes")
-        self.press(
-            "[...document.querySelectorAll('.documents .notes li')].find(li => li.innerText.includes('tutoiement')).querySelector('button')"
+            self.axe("on the documents and the memory centre")
+        row = "[...document.querySelectorAll('.memory-centre .memories > li')].find(li => li.innerText.includes(%r))"
+        button = row + ".querySelectorAll('button')].find(b => b.innerText === %r)"
+        self.press(("[..." + button) % ("tutoiement", "Modifier"))
+        p.attendre("!!document.querySelector('.memory-centre input[id^=mcentre-edit-]')")
+        p.evaluer(
+            "(() => { const box = document.querySelector('.memory-centre input[id^=mcentre-edit-]'); box.value = 'Le client préfère le vouvoiement.'; box.dispatchEvent(new Event('input', {bubbles: true})); box.closest('form').requestSubmit(); })()"
         )
-        p.attendre("!document.querySelector('.documents .notes')?.innerText.includes('tutoiement')")
+        p.attendre(
+            "[...document.querySelectorAll('.memory-centre .memories > li > .text')].map(e => e.innerText).join('|').includes('vouvoiement')"
+        )
+        self.press(("[..." + button) % ("vouvoiement", "Historique"))
+        p.attendre("document.querySelectorAll('.memory-centre .history li').length === 2")
+        self.assertIn("toi", p.evaluer("document.querySelector('.memory-centre .history').innerText"), "who wrote it")
+        self.press("document.querySelector('.memory-centre .history li button')")  # back to version 1
+        p.attendre(
+            "[...document.querySelectorAll('.memory-centre .memories > li > .text')].map(e => e.innerText).join('|').includes('tutoiement')"
+        )
+        self.assertIn("tutoiement", memory.read_text(encoding="utf-8"))
+        self.press(("[..." + button) % ("tutoiement", "Oublier"))
+        p.attendre(
+            "![...document.querySelectorAll('.memory-centre .memories > li > .text')].map(e => e.innerText).join('|').includes('tutoiement')"
+        )
         self.assertNotIn("tutoiement", memory.read_text(encoding="utf-8"))
+        self.press("document.querySelector('.memory-centre .check input')")  # the forgotten notes
+        p.attendre(
+            "[...document.querySelectorAll('.memory-centre .memories > li > .text')].map(e => e.innerText).join('|').includes('tutoiement')"
+        )
+        self.press(("[..." + button) % ("tutoiement", "Supprimer pour de vrai"))
+        p.attendre("!!document.querySelector('.memory-centre .confirm')")
+        self.assertIn(
+            "ne peut pas être annulé", p.evaluer("document.querySelector('.memory-centre .confirm').innerText")
+        )
+        self.press("document.querySelector('.memory-centre .confirm .danger')")
+        p.attendre(
+            "![...document.querySelectorAll('.memory-centre .memories > li > .text')].map(e => e.innerText).join('|').includes('tutoiement')"
+        )
+        from lutin import memory_store
+
+        self.assertEqual([m for m in memory_store.listing("user", status="deleted") if "tutoiement" in m["text"]], [])
+        self.press("document.querySelector('.memory-centre .check input')")
         self.assertEqual(p.erreurs, [])
         p.evaluer("location.hash = '#/chat'")
 

@@ -776,6 +776,41 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/memories",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/memories",
+  "right": "session"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/memories/{id}",
+  "right": "session"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/memories/{id}",
+  "right": "session"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/v1/memories/{id}",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/memories/{id}/purge",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/memories/{id}/restore",
+  "right": "session"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/memory",
   "right": "session"
  },

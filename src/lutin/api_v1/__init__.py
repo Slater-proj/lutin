@@ -40,6 +40,7 @@ from .system_health import *  # noqa: F403
 from .files import *  # noqa: F403
 from .turns import *  # noqa: F403
 from .data_migrations import *  # noqa: F403
+from .memories import *  # noqa: F403
 
 # The private names other modules and tests read through the package (a star import leaves them out).
 from .engine_control import _engine_updates as _engine_updates
