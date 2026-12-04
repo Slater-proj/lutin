@@ -148,20 +148,17 @@ class Catalogue(unittest.TestCase):
 
         def build_fake(e, saisie, chercher=None):
             _commande, url, headers = original(e, saisie, chercher)
-            return [sys.executable, "-m", "lutin.mcp_demo"], url, headers
+            # the server gets the minimal environment (V2 F-7): a launcher finds the source tree
+            return (
+                [sys.executable, str(Path(__file__).resolve().parent / "fixtures" / "mcp_demo_launcher.py")],
+                url,
+                headers,
+            )
 
         mcp_catalog.build = build_fake
         try:
             mcp.write({"serveurs": {}})
-            previous_env = os.environ.get("PYTHONPATH")
-            os.environ["PYTHONPATH"] = SRC + (os.pathsep + previous_env if previous_env else "")
-            try:
-                r = mcp_catalog.install("demo", {})
-            finally:
-                if previous_env is None:
-                    os.environ.pop("PYTHONPATH", None)
-                else:
-                    os.environ["PYTHONPATH"] = previous_env
+            r = mcp_catalog.install("demo", {})
             self.assertGreaterEqual(r["outils"], 1)
             server = mcp.read()["serveurs"][r["id"]]
             self.assertEqual(server["catalogue"], "demo")

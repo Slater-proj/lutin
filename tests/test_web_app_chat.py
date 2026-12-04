@@ -4261,8 +4261,10 @@ class Chat(unittest.TestCase):
         original_build = mcp_catalog.build
         mcp_catalog.load = lambda: [entry]
         mcp_catalog.program = lambda execution, chercher=None: sys.executable
+        # the server gets the minimal environment (V2 F-7): a launcher finds the source tree, not an inherited PYTHONPATH
+        launcher = str(Path(__file__).resolve().parent / "fixtures" / "mcp_demo_launcher.py")
         mcp_catalog.build = lambda e, saisie, chercher=None: (
-            ([sys.executable, "-m", "lutin.mcp_demo"], *original_build(e, saisie, chercher)[1:])
+            ([sys.executable, launcher], *original_build(e, saisie, chercher)[1:])
         )
 
         def restore():
@@ -4271,16 +4273,6 @@ class Chat(unittest.TestCase):
         self.addCleanup(restore)
         self.addCleanup(lambda: [mcp.remove(identifier) for identifier in list(mcp.read()["serveurs"])])
         self.addCleanup(mcp.close)
-        old_path = os.environ.get("PYTHONPATH")
-        source = str(Path(__file__).resolve().parent.parent / "src")
-        os.environ["PYTHONPATH"] = source + (os.pathsep + old_path if old_path else "")
-        self.addCleanup(
-            lambda: (
-                os.environ.pop("PYTHONPATH", None)
-                if old_path is None
-                else os.environ.__setitem__("PYTHONPATH", old_path)
-            )
-        )
         p.evaluer("location.hash = '#/agents/connectors'")
         p.attendre("!!document.querySelector('.catalog .entry-card')")
         self.assertIn("Démo du catalogue", p.evaluer("document.querySelector('.catalog .entry-card').innerText"))

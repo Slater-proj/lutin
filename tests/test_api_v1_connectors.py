@@ -1,6 +1,5 @@
 """`/api/v1/mcp-connectors`: the connectors of other programs, on the real server of tests/test_api_v1.py. The demonstration server of Lutin (`lutin.mcp_demo`) is really started to list its tools."""
 
-import os
 import sys
 import unittest
 from pathlib import Path
@@ -10,6 +9,7 @@ import test_api_v1 as V  # its temporary folders, its server and its callers (im
 from lutin import mcp, mcp_catalog  # noqa: E402
 
 SRC = str(Path(__file__).resolve().parent.parent / "src")
+LAUNCHER = str(Path(__file__).resolve().parent / "fixtures" / "mcp_demo_launcher.py")
 
 
 def setUpModule():
@@ -165,11 +165,10 @@ class Catalog(unittest.TestCase):
         original_build = mcp_catalog.build
         mcp_catalog.load = lambda: [entry]
         mcp_catalog.program = lambda execution, chercher=None: sys.executable
+        # the server gets the minimal environment (V2 F-7): a launcher finds the source tree, not an inherited PYTHONPATH
         mcp_catalog.build = lambda e, saisie, chercher=None: (
-            ([sys.executable, "-m", "lutin.mcp_demo"], *original_build(e, saisie, chercher)[1:])
+            ([sys.executable, LAUNCHER], *original_build(e, saisie, chercher)[1:])
         )
-        old_path = os.environ.get("PYTHONPATH")
-        os.environ["PYTHONPATH"] = SRC + (os.pathsep + old_path if old_path else "")
         try:
             status, answer = call("POST", "/api/v1/mcp-catalog/demo/install", {"input": {}})
             self.assertEqual(status, 200, answer)
@@ -186,10 +185,6 @@ class Catalog(unittest.TestCase):
             self.assertEqual((status, answer["error"]["code"]), (400, "invalid_request"), "an entry is plugged in once")
         finally:
             mcp_catalog.load, mcp_catalog.program, mcp_catalog.build = before
-            if old_path is None:
-                os.environ.pop("PYTHONPATH", None)
-            else:
-                os.environ["PYTHONPATH"] = old_path
 
     def test_a_download_waits_for_a_confirmation_and_the_values_are_checked_before_it(self):
         before = mcp_catalog.program

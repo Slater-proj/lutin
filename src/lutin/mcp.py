@@ -27,7 +27,7 @@ import urllib.error
 import urllib.request
 
 from . import app_context as _context
-from . import command_safety
+from . import child_env, command_safety
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
@@ -273,10 +273,11 @@ class Connection:
                         commande[0] if commande else "?"
                     )
                 )
-            env = dict(os.environ, **{str(k): str(v) for k, v in (self.serveur.get("env") or {}).items()})
-            # Node.js installed by Lutin: npx looks for "node" (on Linux)
-            if self.serveur.get("path_ajoute"):
-                env["PATH"] = os.pathsep.join([str(d) for d in self.serveur["path_ajoute"]] + [env.get("PATH", "")])
+            # V2 F-7: the minimal environment plus the access keys the person gave this server, never Lutin's own.
+            # Node.js installed by Lutin goes first on the path: npx looks for "node" (on Linux).
+            env = child_env.minimal(
+                given=self.serveur.get("env") or {}, path_first=self.serveur.get("path_ajoute") or ()
+            )
             self.proc = subprocess.Popen(
                 [exe, *commande[1:]],
                 stdin=subprocess.PIPE,

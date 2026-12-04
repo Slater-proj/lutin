@@ -64,6 +64,18 @@ The module is a refactor with the same answers for every command of the current 
   write `.git/`).
 - Not covered yet, by design of the plan: tasks, recipe checks and workers do not exist; they will call `decide` when they are built
   (phases 2, 4, 5). F-7 gives children a minimal environment.
+- F-7 (2026-12-04, SECURITY-006, SECURITY-011): `child_env.minimal` builds the environment of every start that runs what
+  the model or a third party wrote: the command tool (`tools/process.start_process`, every shell), an MCP server
+  (`mcp.Connection.ouvrir`) and the page check (`tools/syntax_check.check_js`). Kept: the search path, home and temporary
+  folders, the Windows system folders and `PSModulePath`, language, time zone, terminal type, certificate bundles, the
+  folders of tool chains (`JAVA_HOME`, `GOPATH`, `CARGO_HOME`...), the settings of uv, npm, pip, yarn and pnpm (a
+  company mirror) unless their name says credential, and proxy addresses without credentials. Never kept: `LUTIN_*`, Lutin's `PYTHONPATH`, any token or key the person
+  exported, the SSH agent socket. An MCP server also gets the values the person gave it, which win. Known consequence: a
+  command that relied on an exported secret (`HF_TOKEN`, `GITHUB_TOKEN`) or on the SSH agent no longer finds it; secrets
+  given per project come with P-1. The fixed programs Lutin chooses itself keep its environment (an engine needs its
+  own variables). Tests: `tests/test_child_env.py` (children started for real list what they received; git, python and
+  node give the same output with the minimal environment; a source check that the three starts pass `env=`); removing
+  `env=` from `start_process` fails three of them.
 - `core.READ_COMMANDS` is gone: the decision builds the allow-list from the declared commands (`command_safety.read_plan`, cached).
 - Tests: `tests/test_command_safety.py` (the table, in cmd and sh, with the bypass attempts), `test_command_call_sites.py`, one end-to-end
   case in `test_approval_rules.py` (red on the 1.x code), one in `test_mcp.py`. Four scratch mutations of the module (no split, no

@@ -7,6 +7,7 @@ import secrets
 import shutil
 import subprocess
 
+from .. import child_env
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from ..i18n import t as _t
 from .paths import rel
@@ -69,7 +70,9 @@ def check_js(f, texte, suffixe):
         try:
             tmp.parent.mkdir(parents=True, exist_ok=True)
             tmp.write_text(code, encoding="utf-8")
-            result = subprocess.run([node, "--check", str(tmp)], capture_output=True, timeout=20)
+            result = subprocess.run(
+                [node, "--check", str(tmp)], capture_output=True, timeout=20, env=child_env.minimal()
+            )
         except (OSError, subprocess.TimeoutExpired):
             return ""
         finally:
