@@ -217,9 +217,14 @@ def plan_block(r):
     """
     # Tiny window: "lister" is not sent (ADR 0018).
     without_listing = "lister" in tool_table.spare_tools(r.get("num_ctx"))
+    # The map is taken once per turn (`r` is the turn's own copy of the settings): a background rebuild that lands
+    # between two steps must not change the system message, or the engine reads the whole conversation again (ADR 0013).
+    # The background thread replaces the sections, it never edits them in place, so holding them is enough.
+    sections = r.setdefault("_plan_sections", _m.PLAN["sections"])
     plan = _m.plan_text(
         min(_m.PLAN_MAX, int(r["num_ctx"] * 0.25)),
         "  ... (suite : « executer » avec dir ou ls)" if without_listing else None,
+        sections,
     )
     if not plan:
         return ""

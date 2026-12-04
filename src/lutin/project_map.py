@@ -122,14 +122,15 @@ def refresh_plan(force=False):
     threading.Thread(target=_context.carry(work), daemon=True).start()
 
 
-def plan_text(budget, cut_note=None):
+def plan_text(budget, cut_note=None, sections=None):
     """The map, shared out equally between the top-level folders so that it fits in `budget` characters.
 
     A big folder does not crowd out the others. `cut_note` is written where a folder is cut (default: "use lister"; when
-    the `lister` tool is not offered, the small window says what to do instead).
+    the `lister` tool is not offered, the small window says what to do instead). `sections` is a map already taken
+    (a turn keeps the one it started with); by default, the current map of the folder.
     """
     cut_note = cut_note or "  ... (suite : utilise « lister »)"
-    sections = {k: "\n".join(v) for k, v in PLAN["sections"].items() if v}
+    sections = {k: "\n".join(v) for k, v in (PLAN["sections"] if sections is None else sections).items() if v}
     if not sections or budget < 300:
         return ""
     remaining, free, parts = budget, len(sections), {}

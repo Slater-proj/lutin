@@ -2485,6 +2485,42 @@ class Assistant(unittest.TestCase):
             "une seule fois par requête : à la fin",
         )
 
+    def test_project_map_is_frozen_for_the_whole_turn(self):
+        """The project map is rebuilt in the background: a new map landing between two steps of a turn does not change
+        the system message of that turn (ADR 0013), the next turn shows it.
+
+        Before, the map read at each step changed mid-turn: the engine read the whole conversation again, and on CI the
+        test above failed when a file removed by the previous test left the map between two of its steps.
+        """
+        state = A.PLAN.state()
+        saved = dict(state)
+        state.update(sections={".": ["", "  carte_avant.py (1 l.)"]}, valide=True, date=time.time(), en_cours=False)
+        streamed = []
+
+        def answer(body):
+            if not body.get("stream", True):
+                return [{"content": "."}]
+            streamed.append(body)
+            if len(streamed) == 1:
+                state["sections"] = {".": ["", "  carte_apres.py (1 l.)"]}  # the background rebuild lands now
+                return [appel_outil("lire", chemin="docs/univers.md")]
+            return [{"content": "Fait."}]
+
+        REPONDEUR[:] = [answer]
+        try:
+            ident = next(e for e in chat("Carte") if e["type"] == "fin")["conversation"]["id"]
+            self.assertEqual(len(streamed), 2)
+            first, second = (b["messages"][0]["content"] for b in streamed)
+            self.assertIn("carte_avant.py", first)
+            self.assertEqual(second, first, "the system message does not move within a turn")
+            streamed.clear()
+            chat("Encore", conversation=ident)
+            self.assertIn("carte_apres.py", streamed[0]["messages"][0]["content"], "the next turn shows the new map")
+        finally:
+            REPONDEUR.clear()
+            state.clear()
+            state.update(saved)
+
     def test_edit_message_or_regenerate(self):
         ident = next(e for e in chat("Un", reponses=[[{"content": "R1"}]]) if e["type"] == "fin")["conversation"]["id"]
         chat("Deux", conversation=ident, reponses=[[{"content": "R2"}]])
