@@ -2,7 +2,14 @@
  "approvals": [],
  "events": [
   {
+   "id": "<ID>",
+   "modele": "eval-model",
+   "num_ctx": 24576,
    "seq": 1,
+   "type": "contexte"
+  },
+  {
+   "seq": 2,
    "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte).",
    "type": "etat"
   },
@@ -11,22 +18,22 @@
     "chemin": "a.txt"
    },
    "nom": "lire",
-   "seq": 2,
+   "seq": 3,
    "type": "outil"
   },
   {
    "nom": "lire",
-   "seq": 3,
+   "seq": 4,
    "texte": "a.txt : lignes 1 à 1 sur 1\n1\talpha",
    "type": "resultat"
   },
   {
-   "seq": 4,
+   "seq": 5,
    "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte).",
    "type": "etat"
   },
   {
-   "seq": 5,
+   "seq": 6,
    "texte": "Arrêté. Ce qui était déjà fait est gardé dans la conversation ; écris « continue » pour reprendre.",
    "type": "info"
   },
@@ -35,7 +42,7 @@
     "id": "<CONV>",
     "titre": "Read a.txt then tell me."
    },
-   "seq": 6,
+   "seq": 7,
    "type": "fin"
   }
  ],

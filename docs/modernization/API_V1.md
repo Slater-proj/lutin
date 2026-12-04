@@ -62,6 +62,9 @@ routes disappear with the old page, in one deletion.
    | `error` | `error`: `{"code": "turn_failed", "message"}` |
    | `tokens` | `used`, `total`, `measured` |
    | `speed` | `write_tokens_per_s`, `read_tokens_per_s` (may be null), `load_s`, `total_s`, `tokens` |
+   | `context` | `id`, `model`, `window`: the context the turn compiled once (V2 P-6, MEMORY-011): system message, model, window, tools. The same `id` means the same start of request; a note or an instruction written during the turn applies from the next turn |
+   | `plan_proposal` | `steps`: the plan a plan step proposes (ADR 0032) |
+   | `approval_unavailable` | `title`, `detail`: an action needed an approval nobody can give (an unattended mission, V2 L-8) |
    | `end` | `conversation`: `{"id", "title"}` |
 
    `tokens` and `speed` are the two events the first inventory missed (their fields come from a variable). The request body: `message` and, optionally,

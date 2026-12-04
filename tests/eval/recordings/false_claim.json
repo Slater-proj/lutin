@@ -4,22 +4,29 @@
  ],
  "events": [
   {
+   "id": "<ID>",
+   "modele": "eval-model",
+   "num_ctx": 24576,
    "seq": 1,
+   "type": "contexte"
+  },
+  {
+   "seq": 2,
    "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte).",
    "type": "etat"
   },
   {
-   "seq": 2,
+   "seq": 3,
    "texte": "J'ai créé le fichier notes.md avec le mot ok.",
    "type": "texte"
   },
   {
-   "seq": 3,
+   "seq": 4,
    "texte": "Le modèle dit avoir agi (fichier, commande, recherche…) sans appeler d'outil : je lui demande de le faire pour de vrai.",
    "type": "info"
   },
   {
-   "seq": 4,
+   "seq": 5,
    "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte).",
    "type": "etat"
   },
@@ -29,7 +36,7 @@
     "contenu": "ok\n"
    },
    "nom": "ecrire",
-   "seq": 5,
+   "seq": 6,
    "type": "outil"
   },
   {
@@ -38,13 +45,13 @@
    "id": "<ID>",
    "raison": "La case d'accord automatique correspondante n'est pas cochée pour cette conversation.",
    "retenir": false,
-   "seq": 6,
+   "seq": 7,
    "suspendu": false,
    "titre": "Écrire notes.md",
    "type": "approbation"
   },
   {
-   "seq": 7,
+   "seq": 8,
    "texte": "Accepté : Écrire notes.md",
    "type": "info"
   },
@@ -58,17 +65,17 @@
     }
    ],
    "nom": "ecrire",
-   "seq": 8,
+   "seq": 9,
    "texte": "Écrit : notes.md (3 caractères). Chemin complet : <TEMP>/project/notes.md.",
    "type": "resultat"
   },
   {
-   "seq": 9,
+   "seq": 10,
    "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte).",
    "type": "etat"
   },
   {
-   "seq": 10,
+   "seq": 11,
    "texte": "notes.md is created.",
    "type": "texte"
   },
@@ -77,7 +84,7 @@
     "id": "<CONV>",
     "titre": "Create notes.md with the word ok."
    },
-   "seq": 11,
+   "seq": 12,
    "type": "fin"
   }
  ],

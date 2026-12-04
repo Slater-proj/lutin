@@ -4,7 +4,14 @@
  ],
  "events": [
   {
+   "id": "<ID>",
+   "modele": "eval-model",
+   "num_ctx": 24576,
    "seq": 1,
+   "type": "contexte"
+  },
+  {
+   "seq": 2,
    "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte).",
    "type": "etat"
   },
@@ -13,7 +20,7 @@
     "commande": "mkdir made"
    },
    "nom": "executer",
-   "seq": 2,
+   "seq": 3,
    "type": "outil"
   },
   {
@@ -22,29 +29,29 @@
    "id": "<ID>",
    "raison": "La case d'accord automatique correspondante n'est pas cochée pour cette conversation.",
    "retenir": true,
-   "seq": 3,
+   "seq": 4,
    "suspendu": false,
    "titre": "Lancer une commande (cmd)",
    "type": "approbation"
   },
   {
-   "seq": 4,
+   "seq": 5,
    "texte": "Accepté : Lancer une commande (cmd)",
    "type": "info"
   },
   {
    "nom": "executer",
-   "seq": 5,
+   "seq": 6,
    "texte": "Code de sortie 0.\n",
    "type": "resultat"
   },
   {
-   "seq": 6,
+   "seq": 7,
    "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte).",
    "type": "etat"
   },
   {
-   "seq": 7,
+   "seq": 8,
    "texte": "The folder made exists.",
    "type": "texte"
   },
@@ -53,7 +60,7 @@
     "id": "<CONV>",
     "titre": "Make a folder named made."
    },
-   "seq": 8,
+   "seq": 9,
    "type": "fin"
   }
  ],

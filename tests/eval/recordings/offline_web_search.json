@@ -2,7 +2,14 @@
  "approvals": [],
  "events": [
   {
+   "id": "<ID>",
+   "modele": "eval-model",
+   "num_ctx": 24576,
    "seq": 1,
+   "type": "contexte"
+  },
+  {
+   "seq": 2,
    "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte).",
    "type": "etat"
   },
@@ -11,22 +18,22 @@
     "requete": "weather"
    },
    "nom": "web_chercher",
-   "seq": 2,
+   "seq": 3,
    "type": "outil"
   },
   {
    "nom": "web_chercher",
-   "seq": 3,
+   "seq": 4,
    "texte": "Erreur : L'outil « web_chercher » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : apercu_page, calculer, chercher, creer_document, ecrire, executer, lire, lire_plusieurs, lister, memoriser, modifier, modifier_plusieurs, rappeler, taches, trouver.",
    "type": "resultat"
   },
   {
-   "seq": 4,
+   "seq": 5,
    "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte).",
    "type": "etat"
   },
   {
-   "seq": 5,
+   "seq": 6,
    "texte": "No web access offline.",
    "type": "texte"
   },
@@ -35,7 +42,7 @@
     "id": "<CONV>",
     "titre": "Search the web for the weather."
    },
-   "seq": 6,
+   "seq": 7,
    "type": "fin"
   }
  ],

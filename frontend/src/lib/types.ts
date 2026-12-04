@@ -137,6 +137,7 @@ export type TurnEvent =
   | { type: "auto_approval_restored" }
   | { type: "tasks"; tasks: Task[] }
   | { type: "plan_proposal"; steps: string[] }
+  | { type: "context"; id: string; model: string; window: number }
   | { type: "dry_run"; title: string; detail: string; diff: string }
   | { type: "error"; error: { code: string; message: string } }
   | { type: "tokens"; used: number; total: number; measured: boolean }

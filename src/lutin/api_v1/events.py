@@ -61,6 +61,7 @@ EVENTS = {
             "jetons": "tokens",
         },
     ),
+    "contexte": ("context", {"id": "id", "modele": "model", "num_ctx": "window"}),
     "fin": ("end", {"conversation": "conversation"}),
 }
 

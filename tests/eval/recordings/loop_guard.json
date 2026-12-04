@@ -2,7 +2,14 @@
  "approvals": [],
  "events": [
   {
+   "id": "<ID>",
+   "modele": "eval-model",
+   "num_ctx": 24576,
    "seq": 1,
+   "type": "contexte"
+  },
+  {
+   "seq": 2,
    "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte).",
    "type": "etat"
   },
@@ -10,18 +17,18 @@
    "args": {
     "chemin": "same.txt"
    },
-   "nom": "lire",
-   "seq": 2,
-   "type": "outil"
-  },
-  {
    "nom": "lire",
    "seq": 3,
+   "type": "outil"
+  },
+  {
+   "nom": "lire",
+   "seq": 4,
    "texte": "same.txt : lignes 1 à 1 sur 1\n1\tsame",
    "type": "resultat"
   },
   {
-   "seq": 4,
+   "seq": 5,
    "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte).",
    "type": "etat"
   },
@@ -29,18 +36,18 @@
    "args": {
     "chemin": "same.txt"
    },
-   "nom": "lire",
-   "seq": 5,
-   "type": "outil"
-  },
-  {
    "nom": "lire",
    "seq": 6,
+   "type": "outil"
+  },
+  {
+   "nom": "lire",
+   "seq": 7,
    "texte": "same.txt : lignes 1 à 1 sur 1\n1\tsame",
    "type": "resultat"
   },
   {
-   "seq": 7,
+   "seq": 8,
    "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte).",
    "type": "etat"
   },
@@ -49,22 +56,22 @@
     "chemin": "same.txt"
    },
    "nom": "lire",
-   "seq": 8,
+   "seq": 9,
    "type": "outil"
   },
   {
-   "seq": 9,
+   "seq": 10,
    "texte": "↻ Le modèle refait le même appel (3 fois) : je lui dis de passer à autre chose.",
    "type": "info"
   },
   {
    "nom": "lire",
-   "seq": 10,
+   "seq": 11,
    "texte": "Tu as déjà fait exactement cet appel 2 fois dans cette réponse : le résultat ne changera pas. Utilise ce que tu as déjà obtenu, essaie autre chose, ou réponds à l'utilisateur.",
    "type": "resultat"
   },
   {
-   "seq": 11,
+   "seq": 12,
    "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte).",
    "type": "etat"
   },
@@ -73,22 +80,22 @@
     "chemin": "same.txt"
    },
    "nom": "lire",
-   "seq": 12,
+   "seq": 13,
    "type": "outil"
   },
   {
-   "seq": 13,
+   "seq": 14,
    "texte": "↻ Le modèle refait le même appel (4 fois) : je lui dis de passer à autre chose.",
    "type": "info"
   },
   {
    "nom": "lire",
-   "seq": 14,
+   "seq": 15,
    "texte": "Tu as déjà fait exactement cet appel 3 fois dans cette réponse : le résultat ne changera pas. Utilise ce que tu as déjà obtenu, essaie autre chose, ou réponds à l'utilisateur.",
    "type": "resultat"
   },
   {
-   "seq": 15,
+   "seq": 16,
    "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte).",
    "type": "etat"
   },
@@ -97,37 +104,37 @@
     "chemin": "same.txt"
    },
    "nom": "lire",
-   "seq": 16,
+   "seq": 17,
    "type": "outil"
   },
   {
-   "seq": 17,
+   "seq": 18,
    "texte": "↻ Le modèle refait le même appel (5 fois) : je lui dis de passer à autre chose.",
    "type": "info"
   },
   {
    "nom": "lire",
-   "seq": 18,
+   "seq": 19,
    "texte": "Tu as déjà fait exactement cet appel 4 fois dans cette réponse : le résultat ne changera pas. Utilise ce que tu as déjà obtenu, essaie autre chose, ou réponds à l'utilisateur.",
    "type": "resultat"
   },
   {
-   "seq": 19,
+   "seq": 20,
    "texte": "↻ Le modèle tourne en rond (le même appel 5 fois) : je lui demande de conclure avec ce qu'il a déjà obtenu.",
    "type": "info"
   },
   {
-   "seq": 20,
+   "seq": 21,
    "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte).",
    "type": "etat"
   },
   {
-   "seq": 21,
+   "seq": 22,
    "texte": "Le modèle n'a pas conclu. Écris « continue », ou reformule ta demande.",
    "type": "info"
   },
   {
-   "seq": 22,
+   "seq": 23,
    "texte": "Aucune réponse n'a été écrite. Causes fréquentes : la fenêtre de contexte est pleine (jauge en haut de la page : écris /compact ou ouvre une nouvelle conversation), ou le modèle manque de mémoire (ComfyUI occupe la carte graphique). Ta demande est gardée : écris « continue » pour réessayer.",
    "type": "erreur"
   },
@@ -136,7 +143,7 @@
     "id": "<CONV>",
     "titre": "Read same.txt."
    },
-   "seq": 23,
+   "seq": 24,
    "type": "fin"
   }
  ],

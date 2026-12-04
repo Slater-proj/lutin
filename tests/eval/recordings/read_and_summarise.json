@@ -2,7 +2,14 @@
  "approvals": [],
  "events": [
   {
+   "id": "<ID>",
+   "modele": "eval-model",
+   "num_ctx": 24576,
    "seq": 1,
+   "type": "contexte"
+  },
+  {
+   "seq": 2,
    "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte).",
    "type": "etat"
   },
@@ -11,22 +18,22 @@
     "chemin": "notes.txt"
    },
    "nom": "lire",
-   "seq": 2,
+   "seq": 3,
    "type": "outil"
   },
   {
    "nom": "lire",
-   "seq": 3,
+   "seq": 4,
    "texte": "notes.txt : lignes 1 à 1 sur 1\n1\tThe release is planned for March. The code name is Hazel.",
    "type": "resultat"
   },
   {
-   "seq": 4,
+   "seq": 5,
    "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte).",
    "type": "etat"
   },
   {
-   "seq": 5,
+   "seq": 6,
    "texte": "The code name is Hazel.",
    "type": "texte"
   },
@@ -35,7 +42,7 @@
     "id": "<CONV>",
     "titre": "What is the code name in notes.txt?"
    },
-   "seq": 6,
+   "seq": 7,
    "type": "fin"
   }
  ],

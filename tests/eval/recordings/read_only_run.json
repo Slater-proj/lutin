@@ -2,7 +2,14 @@
  "approvals": [],
  "events": [
   {
+   "id": "<ID>",
+   "modele": "eval-model",
+   "num_ctx": 24576,
    "seq": 1,
+   "type": "contexte"
+  },
+  {
+   "seq": 2,
    "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte).",
    "type": "etat"
   },
@@ -12,29 +19,29 @@
     "contenu": "x"
    },
    "nom": "ecrire",
-   "seq": 2,
+   "seq": 3,
    "type": "outil"
   },
   {
    "detail": "Crée le fichier (1 caractères).",
    "diff": "--- avant/report.txt\n+++ après/report.txt\n@@ -0,0 +1 @@\n+x",
-   "seq": 3,
+   "seq": 4,
    "titre": "Écrire report.txt",
    "type": "essai"
   },
   {
    "nom": "ecrire",
-   "seq": 4,
+   "seq": 5,
    "texte": "Essai à blanc : « Écrire report.txt » n'a PAS été fait, rien n'existe ni n'a changé (simulation : l'utilisateur voit ce que tu proposes). N'écris jamais que c'est fait ou créé : dis « je ferais » ou « voici ce que je ferais ». Ne le refais pas : passe à la suite.",
    "type": "resultat"
   },
   {
-   "seq": 5,
+   "seq": 6,
    "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte).",
    "type": "etat"
   },
   {
-   "seq": 6,
+   "seq": 7,
    "texte": "I cannot write here.",
    "type": "texte"
   },
@@ -43,7 +50,7 @@
     "id": "<CONV>",
     "titre": "Write report.txt."
    },
-   "seq": 7,
+   "seq": 8,
    "type": "fin"
   }
  ],
