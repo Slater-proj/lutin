@@ -81,9 +81,32 @@ def _m3_files(folder: Path) -> list[str]:
     return tasks.legacy_files(folder)
 
 
-_APPLY = {"M-2": _m2_events, "M-3": _m3_tasks}
+def _m4_memory_projects(connection: sqlite3.Connection) -> dict:
+    """M-4: durable memory and projects (ADR 0023, 0029). The notes of MEMOIRE.md become memories, the work folders of
+    config.json become projects with their conversations. Both files are read, never written."""
+    from . import memory_store, projects, storage
+    from .core_proxy import lazy_core as _m
+
+    memory_store.create_tables(connection)
+    projects.create_tables(connection)
+    report = memory_store.import_notes(connection, storage.list_notes())
+    report.update(projects.import_workspaces(connection, _m.read_config()))
+    return report
+
+
+def _m4_outside() -> list[tuple[Path, str]]:
+    """The 1.x files M-4 reads that are not in the data folder: the memory notes and the configuration."""
+    from .core_proxy import lazy_core as _m
+
+    found = [(_m.MEMORY / name, "memoire/" + name) for name in ("MEMOIRE.md", "CONTEXTE.md")]
+    config = _m.config_path()
+    return found + ([(config, "config.json")] if config else [])
+
+
+_APPLY = {"M-2": _m2_events, "M-3": _m3_tasks, "M-4": _m4_memory_projects}
 _AFTER = {"M-3": _m3_after}  # run after the commit: files are not part of the transaction
 _FILES = {"M-3": _m3_files}  # the files a migration reads, saved with the database
+_OUTSIDE = {"M-4": _m4_outside}  # the same, outside the data folder: (path, name in the backup)
 MIGRATIONS = (
     Migration(
         "M-2",
@@ -96,6 +119,12 @@ MIGRATIONS = (
         3,
         "une liste unique pour les missions, les tâches planifiées et les travaux de fond, avec leur historique",
         "missions.json, planifie.json et fond/travaux.json (gardés et tenus à jour) ; une mission en cours est mise en pause",
+    ),
+    Migration(
+        "M-4",
+        4,
+        "la mémoire durable avec l'historique de chaque note, et les projets (un par dossier de travail, avec ses conversations)",
+        "les notes de memoire/MEMOIRE.md (le fichier reste, une note qui contient une clé n'est pas copiée) et les dossiers de travail de config.json (inchangé)",
     ),
 )
 LATEST = MIGRATIONS[-1].version
@@ -162,6 +191,9 @@ def backup(connection: sqlite3.Connection, names: list[str]) -> Path:
             for name in sorted({f for n in names if n in _FILES for f in _FILES[n](data)}):
                 if (data / name).is_file():
                     archive.write(data / name, name)
+            for path, name in sorted({f for n in names if n in _OUTSIDE for f in _OUTSIDE[n]()}):
+                if Path(path).is_file():
+                    archive.write(path, name)
         with zipfile.ZipFile(target) as archive:  # read back: a backup that does not open is no backup
             if archive.testzip() is not None:
                 raise OSError("damaged archive")

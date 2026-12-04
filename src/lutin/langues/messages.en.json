@@ -2510,5 +2510,7 @@
 "l'appareil pourra écrire (envoyer, accepter, régler) ; sans cela il ne fait que lire": "the device may write (send, approve, change settings); without it, it only reads",
 "Cet appareil pourra écrire.": "This device may write.",
 "Cet appareil sera en lecture seule (lutin pin --write pour qu'il puisse écrire).": "This device will be read-only (lutin pin --write so that it may write).",
-"               lecture seule ; « lutin pin --write » donne un code pour un appareil qui écrit": "               read-only; « lutin pin --write » gives a code for a device that writes"
+"               lecture seule ; « lutin pin --write » donne un code pour un appareil qui écrit": "               read-only; « lutin pin --write » gives a code for a device that writes",
+"la mémoire durable avec l'historique de chaque note, et les projets (un par dossier de travail, avec ses conversations)": "durable memory with the history of each note, and projects (one per work folder, with its conversations)",
+"les notes de memoire/MEMOIRE.md (le fichier reste, une note qui contient une clé n'est pas copiée) et les dossiers de travail de config.json (inchangé)": "the notes of memoire/MEMOIRE.md (the file stays; a note that holds a key is not copied) and the work folders of config.json (unchanged)"
 }

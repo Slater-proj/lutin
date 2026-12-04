@@ -2,7 +2,7 @@
 
 V2 study 7, first draft, written on 2026-12-01 on `lutin/v2.0` (base `21858d5`). It says how the data of a 1.x installation becomes V2 data,
 how it is saved first, and how a person goes back to 1.x. Facts about 1.x name their file. Built so far: the framework (`schema_migrations`), M-2
-(V2 F-6, 2026-12-04) and M-3 (V2 L-1, 2026-12-04); M-4 and M-5 are not built.
+(V2 F-6, 2026-12-04), M-3 (V2 L-1, 2026-12-04) and M-4 (V2 phase 3, 2026-12-04); M-5 is not built.
 
 ## 1. Rules
 
@@ -40,7 +40,7 @@ One migration per phase, in the order of the phases, so that a release only carr
 |---|---|---|---|---|---|
 | M-2 | 2 | 1 | `events` (id, type, version, time, conversation, seq, task, workspace, correlation, category, duration, level, payload); unique (conversation, seq). **Built** | nothing (events start empty) | 0027 |
 | M-3 | 3 | 2 | `tasks`, `task_events` (the checkpoints of ADR 0030 stay files: `sauvegardes/<turn>/`) | `missions.json`, `planifie.json`, `travaux.json` | 0025, 0030 |
-| M-4 | 4 | 3 | `projects`, `project_folders`; `memories`, `memory_versions` and their FTS5 index; column `project` on `conversations` | work folders in `config.json`; notes of `MEMOIRE.md`; `CONTEXTE.md` as the global instructions | 0023, 0029 |
+| M-4 | 4 | 3 | `projects`, `project_folders`; `memories`, `memory_versions` and their FTS5 index; column `project` on `conversations` | work folders in `config.json`; notes of `MEMOIRE.md` (`CONTEXTE.md` stays the global instructions, read at run time). **Built** | 0023, 0029 |
 | M-5 | 5 | 4 | `proposals`, `skill_versions` | skills folder (a first version of each skill) | 0024 |
 
 Not migrated: progress sheets (they stay files, ADR 0032 keeps them as the plan), settings and secrets (JSON, unchanged), the action log and
@@ -63,9 +63,16 @@ going back to 1.x shows the same missions, tasks and jobs. The release after sto
 
 ### M-4, memory and projects
 
-- Each note line of `MEMOIRE.md` becomes a memory (scope user, kind fact, author « import », source « MEMOIRE.md ») with a first version. The
-  file is not changed; after the migration it is **written as an export** of the user scope, so 1.x still reads current notes.
-- Each work folder of `config.json` becomes a project with its conversations (`conversations.project`); « no project » stays possible.
+- Each note line of `MEMOIRE.md` becomes a memory (scope user, kind fact, author « import », source « MEMOIRE.md ») with a first version and
+  an entry in the FTS5 index `memories_fts`. A note that holds a secret (the detector of the traces) is not copied: it stays in the file and in
+  the backup, and the report counts it (`secrets_skipped`). The file is not changed by the migration; from P-2 on it is **written as an
+  export** of the user scope at each change, so 1.x still reads current notes. `CONTEXTE.md` is not copied: it stays the global
+  instructions, read at run time like a project's `AGENTS.md`.
+- The backup also holds `memoire/MEMOIRE.md`, `memoire/CONTEXTE.md` and `config.json`, which are outside the data folder.
+- Each work folder of `config.json` becomes a project with the same id and its folder as the main one, with its conversations
+  (`conversations.project`, from the `travail` each conversation kept); a conversation without a folder, or whose folder is gone, has no
+  project. « No project » stays possible. 1.x writes conversations with an upsert that names its columns, so it keeps the link it does
+  not know; a conversation 1.x creates has no project (`tests/test_migration_m4.py`).
 - A project's `AGENTS.md` is read at run time, never copied into the database.
 
 ## 4. Backups
