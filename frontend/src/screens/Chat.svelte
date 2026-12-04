@@ -486,18 +486,31 @@
     <div class="dock">
       {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
       <DockCards {verify} {shownLive} elsewhere={watching.elsewhere} waitingCards={watching.waitingCards} {where} onclose={() => (verify = null)} onanswer={answerApproval} />
-      {#if conversation && !where}
-        <PlanCard conversation={conversation.id} tick={changesTick} onapproved={carryOutPlan} />
-        <Changes conversation={conversation.id} tick={changesTick} onundone={reloadConversation} />
+      {#if status?.access.read_only}
+        <!-- a device paired without the write right (SECURITY-017): it follows, it sends nothing -->
+        <p class="read-only" role="note">{t("chat.read_only")}</p>
+      {:else}
+        {#if conversation && !where}
+          <PlanCard conversation={conversation.id} tick={changesTick} onapproved={carryOutPlan} />
+          <Changes conversation={conversation.id} tick={changesTick} onundone={reloadConversation} />
+        {/if}
+        {#if options}<Options {options} offline={!!status?.offline} onchange={changeOptions} />{/if}
+        <ComposerPanels {editing} {suggested} {projectCommands} bind:showHelp {commandNotice} bind:queue oncancel={cancelEdit} onpick={suggest} />
+        <Composer attachments={attached.list} {busy} {where} bind:draft bind:box {meterContext} {meterSpeed} onsubmit={onSubmit} ondrop={attached.onDrop} onkeydown={onKey} onpaste={attached.onPaste} onadd={attached.addFiles} onremove={attached.remove} onstop={stop} />
       {/if}
-      {#if options}<Options {options} offline={!!status?.offline} onchange={changeOptions} />{/if}
-      <ComposerPanels {editing} {suggested} {projectCommands} bind:showHelp {commandNotice} bind:queue oncancel={cancelEdit} onpick={suggest} />
-      <Composer attachments={attached.list} {busy} {where} bind:draft bind:box {meterContext} {meterSpeed} onsubmit={onSubmit} ondrop={attached.onDrop} onkeydown={onKey} onpaste={attached.onPaste} onadd={attached.addFiles} onremove={attached.remove} onstop={stop} />
     </div>
   </section>
 </div>
 
 <style>
+  .read-only {
+    margin: 0;
+    padding: var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    color: var(--color-text-muted);
+  }
+
   .chat {
     display: grid;
     grid-template-columns: var(--list-width) minmax(0, 1fr);

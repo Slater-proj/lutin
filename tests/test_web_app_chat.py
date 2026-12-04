@@ -4272,6 +4272,22 @@ class Chat(unittest.TestCase):
         p.evaluer("location.hash = '#/chat'")
         p.evaluer("location.hash = '#/settings/devices'")
         p.attendre("[...document.querySelectorAll('.devices .list strong')].some(e => e.innerText === 'Old phone')")
+        old_row = "[...document.querySelectorAll('.devices .list li')].find(li => li.innerText.includes('Old phone'))"
+        self.assertFalse(p.evaluer(old_row + ".querySelector('.write input').checked"), "paired without the right")
+        self.assertTrue(spare.read_only(token))
+        p.evaluer(old_row + ".querySelector('.write input').click()")
+        p.attendre(
+            "!!"
+            + old_row
+            + " && "
+            + old_row
+            + ".querySelector('.write input').checked && !document.querySelector('.devices input:disabled')"
+        )
+        self.assertFalse(spare.read_only(token), "ticked on the page: the device may write")
+        self.assertFalse(
+            p.evaluer("document.querySelector('.devices > .write input').checked"), "writing is never the default"
+        )
+        p.evaluer("document.querySelector('.devices > .write input').click()")
         p.evaluer("document.querySelector('.devices .button.primary').click()")
         p.attendre("!!document.querySelector('.devices .digits')")
         code = p.evaluer("document.querySelector('.devices .digits').innerText")
@@ -4282,7 +4298,9 @@ class Chat(unittest.TestCase):
         )
         if AXE.is_file():
             self.axe("with a pairing code shown")
-        self.assertTrue(spare.appairer(code, "New phone"), "the code shown on the page is the one that pairs")
+        fresh = spare.appairer(code, "New phone")
+        self.assertTrue(fresh, "the code shown on the page is the one that pairs")
+        self.assertFalse(spare.read_only(fresh), "the box ticked before the code was made: this device writes")
         p.evaluer(
             "[...document.querySelectorAll('.devices .list li')].find(li => li.innerText.includes('Old phone')).querySelector('.button').click()"
         )
@@ -4293,6 +4311,24 @@ class Chat(unittest.TestCase):
         self.assertFalse(spare.valide(token), "removed: its session is over")
         self.assertEqual(p.erreurs, [])
         p.evaluer("location.hash = '#/chat'")
+
+    def test_5l2_a_read_only_device_sees_the_conversation_without_the_composer(self):
+        """SECURITY-017: a device paired without the write right follows the conversations; the page shows why it
+        cannot write instead of a composer whose sending would be refused."""
+        p = self.page
+        back = p.evaluer("location.hash")
+        patch = mock.patch.object(T.A.Handler, "_read_only_device", lambda handler: True)
+        patch.start()
+        try:
+            p.evaluer("window.__old = true; location.reload()")
+            p.attendre("!window.__old && !!document.querySelector('.dock .read-only')")
+            self.assertIn("Appareils", p.evaluer("document.querySelector('.dock .read-only').innerText"))
+            self.assertFalse(p.evaluer("!!document.querySelector('#message')"), "no composer on a read-only device")
+        finally:
+            patch.stop()
+        p.evaluer("location.hash = %r; window.__old = true; location.reload()" % back)
+        p.attendre("!window.__old && !!document.querySelector('#message')")
+        self.assertEqual(p.erreurs, [])
 
     def test_5m_an_approval_rule_is_added_listed_and_removed_in_the_settings(self):
         p = self.page

@@ -365,6 +365,11 @@
   "right": "configurator"
  },
  {
+  "method": "PATCH",
+  "path": "/api/v1/devices/{id}",
+  "right": "configurator"
+ },
+ {
   "method": "GET",
   "path": "/api/v1/documents",
   "right": "session"

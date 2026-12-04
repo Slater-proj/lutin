@@ -46,12 +46,17 @@ def command_pin(args):
     if not local_client:
         return 1
     try:
-        reply = local_client.send("/devices/pairing-code", {})
+        reply = local_client.send("/devices/pairing-code", {"write": bool(getattr(args, "ecriture", False))})
     except client.ClientError as error:
         print("✘ " + str(error), file=sys.stderr)
         return 1
     print(
         _t("Code PIN : {}   (valable {} minutes, un seul appareil)").format(reply["code"], reply["valid_seconds"] // 60)
+    )
+    print(
+        _t("Cet appareil pourra écrire.")
+        if getattr(args, "ecriture", False)
+        else _t("Cet appareil sera en lecture seule (lutin pin --write pour qu'il puisse écrire).")
     )
     return 0
 
@@ -74,5 +79,9 @@ def command_devices(args):
     if not reply["devices"]:
         print(_t("Aucun appareil connecté (niveau : {}).").format(reply["level"]))
     for device in reply["devices"]:
-        print("{}  {}".format(device["id"], device["name"]))
+        print(
+            "{}  {}  ({})".format(
+                device["id"], device["name"], _t("écriture") if device.get("write", True) else _t("lecture seule")
+            )
+        )
     return 0

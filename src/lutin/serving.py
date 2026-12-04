@@ -176,6 +176,7 @@ def main():
                 pin, _sec.DURATION_PIN_S // 60
             )
         )
+        print(_t("               lecture seule ; « lutin pin --write » donne un code pour un appareil qui écrit"))
     if _m.SECURITY.niveau == _sec.PROXY:
         print(
             _t("Adresse publique : {}   (proxy de confiance : {})").format(

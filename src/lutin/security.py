@@ -262,6 +262,7 @@ class Devices:
     def __init__(self, fichier=None, clock=time.time):
         self.fichier, self.horloge = Path(fichier) if fichier else None, clock
         self.pin = self.pin_expire = None
+        self.pin_write = False  # does the device paired with the current code get the write right (SECURITY-017)?
         self.echecs, self.bloque_jusqua = 0, 0.0
         self.sessions = self._lire()
 
@@ -283,9 +284,12 @@ class Devices:
             tmp.write_text(json.dumps(self.sessions, ensure_ascii=False, indent=1), encoding="utf-8")
             tmp.replace(self.fichier)
 
-    def nouveau_pin(self):
-        """A new pairing PIN, shown on the machine itself (never sent over the network)."""
+    def nouveau_pin(self, write=False):
+        """A new pairing PIN, shown on the machine itself (never sent over the network).
+
+        The device it pairs reads only, unless `write` is true: a remote device never gets the write right by itself."""
         self.pin = f"{secrets.randbelow(1_000_000):06d}"
+        self.pin_write = bool(write)
         self.pin_expire = self.horloge() + DURATION_PIN_S
         self.echecs = 0
         return self.pin
@@ -303,9 +307,14 @@ class Devices:
                 self.pin, self.bloque_jusqua = None, now + LOCK_OUT_S
             return None
         token = secrets.token_urlsafe(32)
-        self.sessions[_digest(token)] = {"nom": (device or "Appareil")[:60], "cree": now, "vu": now}
+        self.sessions[_digest(token)] = {
+            "nom": (device or "Appareil")[:60],
+            "cree": now,
+            "vu": now,
+            "ecriture": self.pin_write,
+        }
         # A PIN is good for one pairing only.
-        self.pin = None
+        self.pin, self.pin_write = None, False
         self._ecrire()
         return token
 
@@ -324,10 +333,32 @@ class Devices:
         entry["vu"] = now
         return True
 
+    def read_only(self, token):
+        """True if `token` is the session of a device paired without the write right.
+
+        A session stored before this right existed has no `ecriture` field: it keeps writing, as when it was paired."""
+        entry = self.sessions.get(_digest(token)) if token else None
+        return bool(entry) and entry.get("ecriture", True) is False
+
+    def set_write(self, identifiant, write):
+        """Give or take back the write right of one device (by the first 10 characters of its id)."""
+        found = [entry for key, entry in self.sessions.items() if identifiant and key.startswith(identifiant)]
+        for entry in found:
+            entry["ecriture"] = bool(write)
+        if found:
+            self._ecrire()
+        return bool(found)
+
     def liste(self):
-        """The paired devices (id, name, creation and last-seen times)."""
+        """The paired devices (id, name, creation and last-seen times, write right)."""
         return [
-            {"id": key[:10], "nom": entry["nom"], "cree": entry["cree"], "vu": entry["vu"]}
+            {
+                "id": key[:10],
+                "nom": entry["nom"],
+                "cree": entry["cree"],
+                "vu": entry["vu"],
+                "ecriture": entry.get("ecriture", True) is not False,
+            }
             for key, entry in self.sessions.items()
         ]
 

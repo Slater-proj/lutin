@@ -72,11 +72,11 @@ def setUpModule():
     unittest.addModuleCleanup(SERVER.shutdown)
     PORT = SERVER.server_address[1]
     session = {
-        "Cookie": "{}={}".format(S.NAME_COOKIE, A.DEVICES.appairer(A.DEVICES.nouveau_pin(), "browser")),
+        "Cookie": "{}={}".format(S.NAME_COOKIE, A.DEVICES.appairer(A.DEVICES.nouveau_pin(write=True), "browser")),
         "X-Token": A.TOKEN,
     }
     OWNER = dict(session)  # the browser of this machine: may configure
-    DEVICE = dict(session, **ELSEWHERE)  # a paired phone: a session, no right to configure
+    DEVICE = dict(session, **ELSEWHERE)  # a phone paired for writing: a session, no right to configure
 
 
 def sample(template):
@@ -319,7 +319,7 @@ class Status(unittest.TestCase):
             ],
         )
         self.assertEqual(answer["turns"], [], "no turn runs")
-        self.assertEqual(answer["access"], {"level": "network", "can_configure": True})
+        self.assertEqual(answer["access"], {"level": "network", "can_configure": True, "read_only": False})
         self.assertEqual(sorted(answer["engine"]), ["id", "name", "running"])
         self.assertEqual(
             (answer["engine"]["id"], answer["engine"]["running"]), ("ollama", False), "no engine answers in this test"
@@ -357,7 +357,9 @@ class Status(unittest.TestCase):
 
     def test_a_paired_device_reads_the_status_and_learns_it_cannot_configure(self):
         status, answer = call("GET", "/api/v1/status", DEVICE)
-        self.assertEqual((status, answer["access"]), (200, {"level": "network", "can_configure": False}))
+        self.assertEqual(
+            (status, answer["access"]), (200, {"level": "network", "can_configure": False, "read_only": False})
+        )
 
 
 class Conversations(unittest.TestCase):

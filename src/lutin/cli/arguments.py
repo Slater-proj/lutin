@@ -213,7 +213,14 @@ def parser():
             "recommander pour ce moteur (ollama, llamacpp…) : seuls les modèles qu'il sait faire tourner sont proposés"
         ),
     )
-    command("pin", help=_t("nouveau code PIN"))
+    pn = command("pin", help=_t("nouveau code PIN"))
+    pn.add_argument(
+        "--write",
+        "--ecriture",
+        dest="ecriture",
+        action="store_true",
+        help=_t("l'appareil pourra écrire (envoyer, accepter, régler) ; sans cela il ne fait que lire"),
+    )
     device_actions, mv_devices = values({"lister": ("list",), "revoquer": ("revoke",)})
     a = command("devices", help=_t("appareils connectés"))
     a.add_argument("action", nargs="?", type=device_actions, metavar=mv_devices, default="lister")

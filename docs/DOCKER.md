@@ -55,7 +55,7 @@ docker compose up -d                                              # no graphics 
 docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
 ```
 
-1. **The PIN code**: `docker logs lutin 2>&1 | grep PIN` (`docker compose logs lutin | grep PIN` with Compose), or `docker exec lutin lutin pin` for a new one.
+1. **The PIN code**: `docker logs lutin 2>&1 | grep PIN` (`docker compose logs lutin | grep PIN` with Compose), or `docker exec lutin lutin pin` for a new one. That code pairs a **read-only** device; `docker exec lutin lutin pin --write` gives one for a device that may send messages and approve actions.
 2. Open **http://localhost:8777**, enter the PIN: your browser is paired.
 3. **Install a model**: `docker exec lutin lutin models` shows the models recommended for your machine, then  
    `docker exec lutin lutin models install qwen3:8b`  

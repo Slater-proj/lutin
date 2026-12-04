@@ -26,7 +26,7 @@ class Devices(unittest.TestCase):
         self.assertEqual((answer["level"], answer["pairing_possible"]), ("network", True))
         self.assertTrue(answer["devices"], "the session of the test is a paired device")
         for device in answer["devices"]:
-            self.assertEqual(sorted(device), ["id", "name", "paired_at", "seen_at"])
+            self.assertEqual(sorted(device), ["id", "name", "paired_at", "seen_at", "write"])
             self.assertRegex(
                 device["id"],
                 r"^[0-9a-f]{10}$",

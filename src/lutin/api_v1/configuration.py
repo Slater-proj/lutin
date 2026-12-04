@@ -41,6 +41,8 @@ def status(request):
         "access": {
             "level": ACCESS_LEVELS.get(_m.SECURITY.niveau, _m.SECURITY.niveau),
             "can_configure": bool(request.handler._configurator()),
+            # a device paired without the write right (SECURITY-017): the page hides what it may not do
+            "read_only": bool(request.handler._read_only_device()),
         },
         "offline": bool(offline.is_active()),
         "engine": {"id": engine.id, "name": engine.name, "running": bool(state["actif"])},

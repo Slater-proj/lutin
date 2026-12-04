@@ -119,6 +119,14 @@ def _check_right(handler, right):
         return
     if not handler._is_authenticated():
         raise ApiError(401, "no_session", _t("Connexion requise."))
+    if getattr(handler, "command", "GET") in (*WITH_BODY, "DELETE") and handler._read_only_device():
+        raise ApiError(
+            403,
+            "read_only_device",
+            _t(
+                "Cet appareil est en lecture seule : il suit les conversations mais ne change rien. Sur l'ordinateur de Lutin, ouvre Réglages > Appareils pour lui donner le droit d'écrire."
+            ),
+        )
     if right == READ:
         return
     if not handler._token_is_valid():

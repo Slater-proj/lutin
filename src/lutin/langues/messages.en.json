@@ -2504,5 +2504,11 @@
 "Tu as fait {} recherches de suite sans rien lire ni faire : lis le résultat le plus prometteur, ou réponds avec ce que tu as déjà.": "You made {} searches in a row without reading or doing anything: read the most promising result, or answer with what you already have.",
 "↻ Le modèle enchaîne les recherches sans rien lire ni faire ({} de suite) : je lui demande de conclure avec ce qu'il a trouvé.": "↻ The model searches again and again without reading or doing anything ({} in a row): I ask it to conclude with what it found.",
 "Lutin a besoin de ton accord pour : {}. Personne n'était là pour le donner : rien n'a été fait. Si tu es d'accord, coche l'accord automatique de la mission (ou une règle d'accord), sinon dis-lui comment faire autrement ; puis réponds pour qu'elle continue.": "Lutin needs your approval for: {}. Nobody was there to give it: nothing was done. If you agree, tick the mission's automatic approval (or add an approval rule), otherwise tell it another way to do it; then answer so that it goes on.",
-"attend ton accord pour : {}": "waits for your approval for: {}"
+"attend ton accord pour : {}": "waits for your approval for: {}",
+"Cet appareil est en lecture seule : il suit les conversations mais ne change rien. Sur l'ordinateur de Lutin, ouvre Réglages > Appareils pour lui donner le droit d'écrire.": "This device is read-only: it follows the conversations but changes nothing. On Lutin's computer, open Settings > Devices to give it the right to write.",
+"Champ attendu : {}.": "Expected field: {}.",
+"l'appareil pourra écrire (envoyer, accepter, régler) ; sans cela il ne fait que lire": "the device may write (send, approve, change settings); without it, it only reads",
+"Cet appareil pourra écrire.": "This device may write.",
+"Cet appareil sera en lecture seule (lutin pin --write pour qu'il puisse écrire).": "This device will be read-only (lutin pin --write so that it may write).",
+"               lecture seule ; « lutin pin --write » donne un code pour un appareil qui écrit": "               read-only; « lutin pin --write » gives a code for a device that writes"
 }
