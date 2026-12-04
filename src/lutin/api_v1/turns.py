@@ -55,16 +55,18 @@ def follow_events(request):
     """The events of a conversation after `since` (a `seq` the client received, 0 for all that Lutin still holds),
     under their v1 names and with their `seq`, then the events of the turn in progress as they come, until it ends
     (V2 F-6, ADR 0027): a client that lost its stream catches up, nothing missing and nothing twice. NDJSON, an empty
-    line as a heartbeat. 400 `invalid_request` for a `since` that is not a whole number, 404 for an unknown
+    line as a heartbeat. `since=turn`: from the first event of the turn in progress (or of the last one), for a page
+    reloaded during an answer. 400 `invalid_request` for another `since` that is not a whole number, 404 for an unknown
     conversation. The events are held in memory while Lutin runs (the last 20,000 per conversation)."""
     since = request.query.get("since", "0")
-    if not since.isdigit():
+    if not since.isdigit() and since != "turn":
         raise ApiError(400, "invalid_request", _t("« since » doit être un nombre entier positif."))
     identifier = request.params["id"]
     _read(identifier)
     handler = request.handler
     handler._flux_v1 = True
-    return Streamed(lambda: handler._follow_events(identifier, int(since)))
+    start = _m.EVENT_LOG.turn_since(identifier) if since == "turn" else int(since)
+    return Streamed(lambda: handler._follow_events(identifier, start))
 
 
 @route("POST", "/conversations/{id}/memory-choice", SESSION)

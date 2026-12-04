@@ -61,6 +61,15 @@ class TheLog(unittest.TestCase):
         self.assertEqual(log.oldest("c1"), 16)
         self.assertEqual(len(log.since("c1", 0)), 10)
 
+    def test_turn_since_points_before_the_first_event_of_the_last_turn(self):
+        log = events.Log()
+        self.assertEqual(log.turn_since("c1"), 0)
+        for kind in ("debut", "texte", events.END, "debut", "texte"):
+            log.append("c1", {"type": kind})
+        self.assertEqual(log.turn_since("c1"), 3, "the second turn began at seq 4")
+        log.append("c1", {"type": events.END})
+        self.assertEqual(log.turn_since("c1"), 3, "no turn running: the last one")
+
     def test_a_follower_is_woken_by_a_new_event(self):
         log = events.Log()
         got = []
@@ -117,6 +126,26 @@ class Stream(unittest.TestCase):
         self.assertEqual(followed[-1]["type"], "end", "the follower stays until the turn ends")
         self.assertIn("Late answer.", "".join(e.get("text", "") for e in followed if e["type"] == "text"))
         self.assertEqual([e["seq"] for e in followed], [e["seq"] for e in done[0]], "the same events as the sender")
+
+    def test_a_page_reloaded_during_an_answer_rejoins_that_turn_only(self):
+        conv = self.new_conversation()
+        T.chat("First", conv, reponses=[[{"content": "First answer."}]])
+        started = threading.Event()
+        T.REPONDEUR[:] = [lambda body: (started.set(), time.sleep(0.5), [{"content": "Second answer."}])[2]]
+        self.addCleanup(T.REPONDEUR.clear)
+        done = []
+        sender = threading.Thread(target=lambda: done.append(T.chat("Second", conv)), daemon=True)
+        sender.start()
+        self.assertTrue(started.wait(20))
+        (running,) = [t for t in T.appel("GET", "/status")["turns"] if t["conversation"] == conv]
+        self.assertEqual(running["messages_from"], 2, "the turn's messages begin after the first question and answer")
+        rejoined = self.read_events(f"/api/v1/conversations/{conv}/events?since=turn", timeout=60)
+        sender.join(60)
+        self.assertEqual((rejoined[0]["type"], rejoined[-1]["type"]), ("start", "end"))
+        texts = "".join(e.get("text", "") for e in rejoined if e["type"] == "text")
+        self.assertIn("Second answer.", texts)
+        self.assertNotIn("First answer.", texts, "the turn before is not replayed")
+        self.assertEqual([e["seq"] for e in rejoined], [e["seq"] for e in done[0]])
 
     def test_a_turn_not_launched_by_the_page_is_recorded_too(self):
         # an automatic reply, a scheduled task, the CLI: they take a seat without the page's stream

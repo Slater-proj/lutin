@@ -52,6 +52,8 @@ class _Stream:
         self.next_seq = first_seq
         self.ring = collections.deque(maxlen=RING)
         self.last = time.monotonic()
+        self.turn_first = 0  # the seq of the first event after the last end: where the turn in progress began
+        self.after_end = True
 
 
 class Log:
@@ -90,6 +92,10 @@ class Log:
                 **envelope,
             )
             stream.next_seq += 1
+            if stream.after_end:
+                stream.turn_first, stream.after_end = envelope.seq, False
+            if envelope.type == END:
+                stream.after_end = True
             stream.ring.append(envelope)
             stream.last = time.monotonic()
             self._changed.notify_all()
@@ -108,6 +114,17 @@ class Log:
         with self._changed:
             stream = self._streams.get(conversation)
             return [e for e in stream.ring if e.seq > seq] if stream else []
+
+    def turn_since(self, conversation):
+        """The `since` that replays the turn of `conversation` in progress, or the last one when none runs: the seq just
+        before its first event (a page reloaded during an answer rejoins it from there)."""
+        with self._changed:
+            stream = self._streams.get(conversation)
+            return (
+                max(0, stream.turn_first - 1)
+                if stream and stream.turn_first
+                else (stream.next_seq - 1 if stream else 0)
+            )
 
     def oldest(self, conversation):
         """The seq of the oldest event still in memory (0: none): a client asking from before it missed some."""

@@ -53,7 +53,8 @@ def turn(
         settings["essai_a_blanc"] = True
     stop = stop if stop is not None else threading.Event()
     # The turn says by itself where it stands (turn_state.py), whoever starts it: page, scheduled task, mission, add-on.
-    state = turn_state.begin(conv["id"], stop)
+    messages_from = replace_from if replace_from is not None else len(conv.get("messages") or [])
+    state = turn_state.begin(conv["id"], stop, messages_from=messages_from)
     # A new request: the background scribe writes nothing more.
     cancel_scribe(conv.get("id"))
     _scribe_rank(conv)

@@ -1179,6 +1179,106 @@ class Chat(unittest.TestCase):
         )
         self.assertEqual(p.erreurs, [])
 
+    def test_3ga_a_page_opened_during_an_answer_shows_it_being_written(self):
+        """V2 F-6 (ADR 0027): a page reloaded, or opened on another device, while an answer is written follows it live from its first event
+        (GET …/events?since=turn), then shows the stored answer once, not twice."""
+        p = self.page
+        back = p.evaluer(
+            "location.hash"
+        )  # the tests after this one go on in the conversation open now: this one runs in its own
+        conversation = T.appel("POST", "/conversations", {}, attendu=201)["id"]
+        T.chat("Question 3ga", conversation, reponses=[[{"content": "Earlier answer 3ga."}]])
+        started = threading.Event()
+        T.REPONDEUR[:] = [
+            lambda body: (
+                started.set(),
+                [{"content": "Rejoined part one. "}, {"attendre": 4}, {"content": "Rejoined part two."}],
+            )[1]
+        ]
+        self.addCleanup(T.REPONDEUR.clear)
+        sender = threading.Thread(target=lambda: T.chat("Second question 3ga", conversation), daemon=True)
+        sender.start()
+        self.assertTrue(started.wait(20))
+        # a real reload, opening this conversation (as test 3 does: a change of the hash alone would not read the page again)
+        p.evaluer("location.hash = '#/chat/%s'; window.__old = true; location.reload()" % conversation)
+        p.attendre("!window.__old && document.readyState === 'complete'")
+        p.attendre("document.querySelector('.thread-area')?.innerText.includes('Rejoined part one.')", 10)
+        self.assertFalse(
+            p.evaluer("document.querySelector('.thread-area').innerText.includes('Rejoined part two.')"),
+            "seen while it is written, before its end",
+        )
+        self.assertTrue(p.evaluer("!!document.querySelector('.composer .stop')"), "the answer can be stopped from here")
+        sender.join(30)
+        p.attendre(
+            "!document.querySelector('.elsewhere')"
+            " && document.querySelector('.thread-area').innerText.includes('Rejoined part two.')",
+            15,
+        )
+        text = p.evaluer("document.querySelector('.thread-area').innerText")
+        self.assertEqual(text.count("Rejoined part one."), 1, "the stored answer replaces the live one")
+        self.assertEqual(text.count("Earlier answer 3ga."), 1, "the answer before is still there, once")
+        self.assertEqual(p.erreurs, [])
+        p.evaluer("location.hash = %r; window.__old = true; location.reload()" % back)
+        p.attendre(
+            "!window.__old && location.hash === %r && !!document.querySelector('#message')"
+            " && !!document.querySelector('.composer button[type=submit]')" % back
+        )
+
+    def test_3gc_the_data_of_1x_are_updated_from_the_page_after_a_backup(self):
+        """docs/v2/MIGRATION_AND_ROLLBACK.md, rule 4: a data folder left by 1.2.0 (its own store wrote it) waits for the person's agreement; the
+        banner asks for it, « Later » leaves it, « Update » saves a backup first, then updates, and the banner says where the backup is."""
+        from lutin import store
+
+        sys.path.insert(0, str(Path(__file__).resolve().parent / "fixtures"))
+        from lutin_v1_2_0 import core as old_core
+        from lutin_v1_2_0 import store as old_store
+
+        p = self.page
+        back = p.evaluer("location.hash")
+        data = Path(tempfile.mkdtemp(prefix="lutin-1x-data-"))
+        self.addCleanup(shutil.rmtree, data, ignore_errors=True)
+        with mock.patch.object(old_core, "DATA", data):
+            old_store.write(
+                {
+                    "id": "0000003c",
+                    "titre": "Written by 1.2.0",
+                    "date": "2026-11-01T10:00:00",
+                    "maj": "2026-11-01T10:00:00",
+                    "resume": "",
+                    "messages": [{"role": "user", "content": "Hello"}],
+                }
+            )
+            old_store.close()
+        store.close()
+        patch = mock.patch.object(T.A, "DATA", data)
+        patch.start()
+        self.addCleanup(store.close)
+        self.addCleanup(patch.stop)
+        p.evaluer("location.hash = '#/chat'; window.__old = true; location.reload()")
+        p.attendre("!window.__old && !!document.querySelector('.data-migration')")
+        self.assertIn("M-2", p.evaluer("document.querySelector('.data-migration').innerText"))
+        if AXE.is_file():
+            self.axe("with the banner of the data update")
+        p.evaluer(
+            "[...document.querySelectorAll('.data-migration button')].find(b => b.innerText.includes('Plus tard')).click()"
+        )
+        p.attendre("!document.querySelector('.data-migration')")
+        self.assertEqual(sorted(data.glob("sauvegardes/avant-v2-*.zip")), [], "« Later » changes nothing")
+        p.evaluer("window.__old = true; location.reload()")
+        p.attendre("!window.__old && !!document.querySelector('.data-migration .primary')")
+        p.evaluer("document.querySelector('.data-migration .primary').click()")
+        p.attendre("document.querySelector('.data-migration [role=status]')?.innerText.includes('avant-v2-M-2')", 15)
+        self.assertEqual(len(list(data.glob("sauvegardes/avant-v2-M-2-*.zip"))), 1)
+        self.assertEqual(T.appel("GET", "/data-migrations")["version"], 2)
+        self.assertEqual(p.erreurs, [])
+        patch.stop()
+        store.close()
+        p.evaluer("location.hash = %r; window.__old = true; location.reload()" % back)
+        p.attendre(
+            "!window.__old && location.hash === %r && !!document.querySelector('#message')"
+            " && !!document.querySelector('.composer button[type=submit]')" % back
+        )
+
     def test_3q_lutin_tells_its_new_version_updates_itself_and_restarts(self):
         """PARITY.md item 6: the banners of Lutin's own version and " Lutin's version " in Settings › General, on /api/v1/lutin/… . Hermetic: the
         version cache is a temporary file, GitHub and the update steps are replaced, and the restart is a timer that is never started."""

@@ -341,7 +341,7 @@ class Status(unittest.TestCase):
         shown = call("GET", "/api/v1/status", OWNER)[1]["turns"]
         self.assertEqual(
             [sorted(one) for one in shown],
-            [["conversation", "detail", "elapsed_s", "idle_s", "phase", "state", "step"]],
+            [["conversation", "detail", "elapsed_s", "idle_s", "messages_from", "phase", "state", "step"]],
         )
         self.assertEqual(
             [(one["conversation"], one["state"], one["phase"], one["step"], one["detail"]) for one in shown],

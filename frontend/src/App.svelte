@@ -6,6 +6,7 @@
   import LutinFace, { type Mood } from "./components/LutinFace.svelte";
   import { moodOf } from "./lib/lutin_mood";
   import LutinBanners from "./components/LutinBanners.svelte";
+  import DataMigrationBanner from "./components/DataMigrationBanner.svelte";
   import Palette from "./components/Palette.svelte";
   import { api, ApiError } from "./lib/api";
   import { t, type MessageKey } from "./lib/messages";
@@ -140,6 +141,7 @@
     {#if problem}<p class="banner" role="alert">{problem}</p>{/if}
     <ActivityBar />
     <LutinBanners {status} onchanged={refreshStatus} />
+    <DataMigrationBanner {status} />
     {#if area === "chat"}
       <Chat {status} onchanged={refreshStatus} />
     {:else if area === "models"}

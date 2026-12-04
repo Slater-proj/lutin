@@ -73,8 +73,10 @@ routes disappear with the old page, in one deletion.
    Every event of the stream carries `seq` (V2 F-6, ADR 0027): increasing per conversation, never twice, whoever launched the turn (the page, an
    automatic reply, a scheduled task). A client that lost its stream asks `GET /api/v1/conversations/{id}/events?since=<seq>` (`since=0`: all that
    Lutin still holds, the last 20,000 events per conversation, in memory while it runs) and gets exactly what it missed, under the same names, then the
-   events of the turn in progress as they come, until its `end`; NDJSON with an empty line as a heartbeat. `400 invalid_request` for a `since` that is
-   not a whole number, `404` for an unknown conversation.
+   events of the turn in progress as they come, until its `end`; NDJSON with an empty line as a heartbeat. `since=turn` starts at the first event of
+   the turn in progress (or of the last one): a page reloaded during an answer rejoins it, and each entry of `GET /status` `turns` gives
+   `messages_from`, where that turn's messages begin among the stored ones. `400 invalid_request` for another `since` that is not a whole number,
+   `404` for an unknown conversation. The page takes a cut stream up from its last `seq`, and follows live an answer it did not start.
 7. **Versioning.** `/api/v1` only ever gains optional fields and new routes. A change that breaks a client is `/api/v2`. The page and the server ship together,
    so the page never talks to a server of another version; the rule protects scripts and paired machines.
 8. **Machine-to-machine protocol** (`/api/noeud/*` today): versioned separately (`/node/v1`), because two machines may run different versions of Lutin.

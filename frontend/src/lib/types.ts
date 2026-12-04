@@ -28,6 +28,7 @@ export interface TurnState {
   detail: string;
   elapsed_s: number;
   idle_s: number;
+  messages_from?: number | null; // where this turn's messages begin among the stored ones (V2 F-6)
 }
 
 export interface ConversationSummary {

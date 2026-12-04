@@ -1,5 +1,5 @@
 // The only door to the server: /api/v1, never the French routes (ADR 0002). An error always has a code for the program and a message for the person.
-import { lineParser } from "./stream";
+import { readResuming } from "./resume";
 import type { TurnEvent } from "./types";
 
 const PREFIX = "/api/v1";
@@ -74,22 +74,18 @@ export async function api<T>(method: "GET" | "POST" | "PATCH" | "DELETE", path: 
 }
 
 /** Sends a message and calls `onEvent` for each event of the answer, until the stream ends. A refusal before the stream throws an ApiError.
- *  `conversation` is the path of the conversation (lib/place.ts): here, or on the paired machine that holds it. */
+ *  `conversation` is the path of the conversation (lib/place.ts): here, or on the paired machine that holds it. A stream of this machine cut
+ *  before its end is taken up from its last seq (lib/resume.ts, V2 F-6): nothing missing, nothing twice. */
 export async function streamTurn(conversation: string, body: { message: string; model?: string; replace_from?: number; queue?: boolean; images?: string[]; attachments?: { id: string; name: string }[] }, onEvent: (event: TurnEvent) => void, signal?: AbortSignal): Promise<void> {
-  const response = await send("POST", `${conversation}/turns`, body, signal);
-  const parser = lineParser(onEvent);
-  if (!response.body) {
-    parser.push(await response.text());
-    parser.end();
-    return;
-  }
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    parser.push(decoder.decode(value, { stream: true }));
-  }
-  parser.push(decoder.decode());
-  parser.end();
+  await readResuming({ open: () => send("POST", `${conversation}/turns`, body, signal), again: takeUp(conversation, signal), onEvent, signal });
+}
+
+/** Follows the answer in progress of a conversation of this machine from its first event (a page reloaded during it), until its end. */
+export async function followTurn(conversation: string, onEvent: (event: TurnEvent) => void, signal?: AbortSignal): Promise<void> {
+  await readResuming({ open: () => send("GET", `${conversation}/events?since=turn`, undefined, signal), again: takeUp(conversation, signal), onEvent, signal });
+}
+
+/** How a cut stream is taken up: only a conversation of this machine has the route (a relay of another machine does not). */
+function takeUp(conversation: string, signal?: AbortSignal): ((since: number) => Promise<Response>) | null {
+  return conversation.startsWith("/conversations/") ? (since) => send("GET", `${conversation}/events?since=${since}`, undefined, signal) : null;
 }
