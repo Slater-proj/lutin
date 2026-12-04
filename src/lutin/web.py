@@ -903,8 +903,14 @@ def tool_tasks(liste, ctx):
     conv["taches"] = normalize_tasks(liste)
     conv["taches_age"] = 0
     ctx["taches_maj"] = True
+    from . import plan_step
+
+    # a change of an approved plan is said, not silent (ADR 0032)
+    changed = "" if ctx.get("etape_plan") else plan_step.change_notice(conv, [t["texte"] for t in conv["taches"]])
     if ctx.get("emit"):
         ctx["emit"]({"type": "taches", "liste": conv["taches"]})
+        if changed:
+            ctx["emit"]({"type": "info", "texte": changed})
     done = sum(1 for t in conv["taches"] if t["etat"] == "fait")
     return _t("Liste de tâches enregistrée : {} sur {} faites.").format(done, len(conv["taches"]))
 

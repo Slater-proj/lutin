@@ -8,6 +8,7 @@
   import ChatHeader from "../components/ChatHeader.svelte";
   import ConversationList from "../components/ConversationList.svelte";
   import Changes from "../components/Changes.svelte";
+  import PlanCard from "../components/PlanCard.svelte";
   import { passMood } from "../lib/lutin_mood";
   import Options from "../components/Options.svelte";
   import { api, streamTurn } from "../lib/api";
@@ -245,6 +246,12 @@
     });
   }
 
+  // The plan was approved (ADR 0032): the next message starts the work at once.
+  function carryOutPlan(): void {
+    draft = t("plan.go");
+    void send();
+  }
+
   async function send(): Promise<void> {
     const message = draft.trim();
     if (!message || busy || uploading(attached.list)) return;
@@ -480,6 +487,7 @@
       {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
       <DockCards {verify} {shownLive} elsewhere={watching.elsewhere} waitingCards={watching.waitingCards} {where} onclose={() => (verify = null)} onanswer={answerApproval} />
       {#if conversation && !where}
+        <PlanCard conversation={conversation.id} tick={changesTick} onapproved={carryOutPlan} />
         <Changes conversation={conversation.id} tick={changesTick} onundone={reloadConversation} />
       {/if}
       {#if options}<Options {options} offline={!!status?.offline} onchange={changeOptions} />{/if}

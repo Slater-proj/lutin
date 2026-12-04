@@ -10,6 +10,7 @@ from .. import app_context as _context
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import mission
 from .. import operations
+from .. import plan_step as _plan_step
 from .. import produced_files
 from .. import storage
 from ..i18n import t as _t
@@ -138,6 +139,7 @@ OPTIONS = {
     "auto_approve_commands": ("auto_commandes", "boolean"),
     "num_predict": ("num_predict", "integer"),
     "mission_hours": ("mission_duree_h", "integer"),
+    "plan_first": ("plan_dabord", "boolean"),
 }
 OPTION_MODES = dict(
     SETTING_WORDS["mode"], mission="mission"
@@ -292,6 +294,55 @@ def undo_conversation_changes(request):
         "not_undone": done["non_annulees"],
         **_changes(identifier),
     }
+
+
+# ----------------------------------------------------------------------------------------------------------- the plan
+# ADR 0032: with the option `plan_first`, a request starts with a plan step that proposes steps; the person approves them
+# (as they are, or edited) or refuses them. Approved, they are the task list and the plan of the progress sheet, and the
+# next turn carries them out.
+
+
+@route("GET", "/conversations/{id}/plan", SESSION)
+def conversation_plan(request):
+    """`{proposal, approved}`: the steps waiting for a decision, and the plan approved last (null when none)."""
+    return _plan_step.view(_read(request.params["id"]))
+
+
+@route("POST", "/conversations/{id}/plan", SESSION)
+def decide_plan(request):
+    """`{"decision": "approve"}`, with `"steps": [...]` to approve an edited plan (1 to 12 texts), or `{"decision":
+    "refuse"}`. 409 `turn_running` during an answer, `no_plan` when no proposal waits. The page then sends the next
+    message: the turn that carries the plan out."""
+    identifier, body = request.params["id"], request.body
+    steps = body.get("steps")
+    if (
+        set(body) - {"decision", "steps"}
+        or body.get("decision") not in ("approve", "refuse")
+        or ("steps" in body and body["decision"] != "approve")
+        or (
+            steps is not None
+            and (
+                not isinstance(steps, list)
+                or not 1 <= len(steps) <= _plan_step.MAX_STEPS
+                or not all(isinstance(step, str) and step.strip() for step in steps)
+            )
+        )
+    ):
+        raise ApiError(
+            400,
+            "invalid_request",
+            _t("Attendu : {}.").format('{"decision": "approve" | "refuse", "steps": [1 à 12 textes] (avec approve)}'),
+        )
+    conv = _read(identifier)
+    _not_running(identifier)
+    if not conv.get("plan_propose"):
+        raise ApiError(409, "no_plan", _t("Aucun plan n'attend ta décision dans cette conversation."))
+    if body["decision"] == "approve":
+        _plan_step.approve(conv, [step.strip()[: _plan_step.MAX_STEP_CHARS] for step in steps] if steps else None)
+    else:
+        _plan_step.refuse(conv)
+    _m.conv_write(conv)
+    return _plan_step.view(conv)
 
 
 # ------------------------------------------------------------------------------------------------------- slash commands

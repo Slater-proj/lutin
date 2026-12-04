@@ -9,6 +9,7 @@ from .. import mcp
 from .. import produced_files
 from .. import offline
 from .. import modes
+from .. import plan_step
 from .. import tool_table
 from .. import turn_state
 from .. import prompt_layout
@@ -430,6 +431,8 @@ def _run_calls(conv, r, emit, ctx, stop, calls, tools, guard):
                         name, ", ".join(sorted(ctx["outils_autorises"]))
                     )
                 )
+            elif ctx.get("etape_plan") and not plan_step.allowed(name):
+                raise _m.ToolError(plan_step.refusal(name))
             elif position in ahead:
                 # Read at the same time as the neighbouring reads; the order of the events stays that of the calls.
                 result = ahead[position].result()

@@ -357,6 +357,56 @@ class Chat(unittest.TestCase):
         self.assertFalse(p.evaluer("!!document.querySelector('.changes select')"), "one request left: no chooser")
         self.assertEqual(p.erreurs, [])
 
+    def test_3kb_a_plan_is_proposed_edited_approved_and_carried_out(self):
+        """ADR 0032 (L-4): with « Plan d'abord », Lutin proposes steps and changes nothing; the person edits them and approves,
+        and the work starts at once on the edited plan."""
+        p = self.page
+        target = T.PROJET / "plan-page.txt"
+        target.unlink(missing_ok=True)
+        self.addCleanup(target.unlink, True)
+        p.evaluer("[...document.querySelectorAll('.list .new')].forEach(b => b.click())")
+        p.attendre("!!document.querySelector('.welcome')")
+        if not p.evaluer("!!document.querySelector('#options-panel')"):
+            p.evaluer("document.querySelector('.bar .toggle').click()")
+        p.attendre("!!document.querySelector('#options-panel')")
+        p.evaluer(
+            "[...document.querySelectorAll('#options-panel label')].find(l => l.innerText.startsWith(\"Plan d'abord\")).querySelector('input').click()"
+        )
+        p.attendre("[...document.querySelectorAll('.bar .auto')].some(s => s.innerText === \"Plan d'abord\")")
+        T.SCENARIO[:] = [
+            [T.appel_outil("ecrire", chemin="plan-page.txt", contenu="too early")],
+            [{"content": "Plan :\n1. Lire le dossier\n2. Écrire plan-page.txt"}],
+        ]
+        self.write("Prépare le fichier")
+        p.evaluer("document.querySelector('.composer button[type=submit]').click()")
+        p.attendre("document.querySelectorAll('.plan ol li').length === 2")
+        self.assertFalse(target.exists(), "the plan step changed nothing")
+        if AXE.is_file():
+            self.axe("on the plan card")
+        p.evaluer("[...document.querySelectorAll('.plan button')].find(b => b.innerText === 'Modifier').click()")
+        p.attendre("!!document.querySelector('.plan textarea')")
+        p.evaluer(
+            "(() => { const box = document.querySelector('.plan textarea');"
+            " box.value = '1. Écrire plan-page.txt'; box.dispatchEvent(new Event('input', {bubbles: true})); })()"
+        )
+        T.SCENARIO[:] = [
+            [T.appel_outil("ecrire", chemin="plan-page.txt", contenu="planned\n")],
+            [{"content": "Fait selon le plan."}],
+        ]
+        p.evaluer(
+            "[...document.querySelectorAll('.plan button')].find(b => b.innerText.startsWith('Approuver ce plan')).click()"
+        )
+        p.attendre("!!document.querySelector('.card .button.primary')")
+        p.evaluer("document.querySelector('.card .button.primary').click()")
+        p.attendre(TEXT + ".includes('Fait selon le plan.')")
+        self.assertEqual(target.read_text(encoding="utf-8"), "planned\n", "the work started on the approved plan")
+        self.assertFalse(p.evaluer("!!document.querySelector('.plan')"), "no plan waits any more")
+        identifier = p.evaluer("location.hash").rsplit("/", 1)[-1]
+        self.assertEqual(
+            [task["texte"] for task in T.A.conv_read(identifier)["taches"]], ["Écrire plan-page.txt"], "the edited plan"
+        )
+        self.assertEqual(p.erreurs, [])
+
     def test_3la_the_navigation_lights_settings_when_the_machine_needs_attention(self):
         """The health light of the old page (PARITY.md, second audit): a ring on Settings when the health says " warning ", said in words for a screen reader."""
         p = self.page

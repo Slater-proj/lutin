@@ -27,11 +27,14 @@ export const FIELDS: readonly Field[] = [
   { name: "num_predict", group: "answers", kind: "integer", min: 0, max: 32768, step: 256 },
   { name: "temperature", group: "answers", kind: "number", min: 0, max: 2, step: 0.1 },
   { name: "advanced", group: "answers", kind: "boolean" },
+  { name: "plan_first", group: "answers", kind: "boolean" },
   { name: "auxiliary_model", group: "answers", kind: "text" },
 
   { name: "auto_approve_writes", group: "safety", kind: "boolean", risky: true },
   { name: "auto_approve_commands", group: "safety", kind: "boolean", risky: true },
   { name: "dry_run", group: "safety", kind: "boolean" },
+  { name: "undo_turns", group: "safety", kind: "integer", min: 1, max: 50 },
+  { name: "undo_file_max_mb", group: "safety", kind: "integer", min: 1, max: 2000 },
   { name: "commands_without_approval", group: "safety", kind: "strings", risky: true },
   { name: "disabled_tools", group: "safety", kind: "strings" },
 

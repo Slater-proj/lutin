@@ -44,6 +44,7 @@ EVENTS = {
         {"conversation": "conversation_id"},
     ),  # no longer emitted (ADR 0019); kept for a paired machine that still runs an older Lutin
     "taches": ("tasks", {"liste": "tasks"}),
+    "plan": ("plan_proposal", {"etapes": "steps"}),
     "etat": ("status", {"texte": "text"}),
     "info": ("notice", {"texte": "text"}),
     "essai": ("dry_run", {"titre": "title", "detail": "detail", "diff": "diff"}),

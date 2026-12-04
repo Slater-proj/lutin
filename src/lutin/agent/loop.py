@@ -7,6 +7,7 @@ from .. import news
 from .. import produced_files
 from .. import images
 from .. import attachments
+from .. import plan_step
 from .. import progress_sheet
 from .. import turn_state
 from .. import prompt_layout
@@ -106,7 +107,14 @@ def _prepare_loop(conv, r, emit, ctx):
         directive = progress_sheet.execution_directive(conv, last_request, conv["id"])
     except ValueError:
         directive = ""
-    if directive:
+    if ctx.get("etape_plan"):
+        # ADR 0032: this turn proposes a plan and changes nothing
+        directive = plan_step.PLAN_DIRECTIVE
+        emit({"type": "info", "texte": _t("📝 Étape de plan : Lutin lit et propose un plan, il ne change rien.")})
+    elif ctx.get("plan_execute"):
+        directive = plan_step.execution_directive(ctx["plan_execute"])
+        emit({"type": "info", "texte": _t("▶ Plan approuvé : Lutin l'exécute.")})
+    elif directive:
         emit({"type": "info", "texte": _t("▶ Validation reçue : j'exécute l'étape en cours sans replanifier.")})
     elif conv.get("boucle"):
         # The last answer repeated the previous one: this time we order it to act.

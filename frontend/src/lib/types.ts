@@ -82,6 +82,7 @@ export interface Settings {
   thinking: boolean;
   web: boolean;
   dry_run: boolean;
+  plan_first: boolean;
   num_predict: number;
 }
 
@@ -90,6 +91,7 @@ export interface ConversationOptions {
   thinking: boolean;
   web: boolean;
   dry_run: boolean;
+  plan_first: boolean;
   auto_approve_writes: boolean;
   auto_approve_commands: boolean;
   num_predict: number;
@@ -134,6 +136,7 @@ export type TurnEvent =
   | { type: "auto_approval_suspended"; reason: string }
   | { type: "auto_approval_restored" }
   | { type: "tasks"; tasks: Task[] }
+  | { type: "plan_proposal"; steps: string[] }
   | { type: "dry_run"; title: string; detail: string; diff: string }
   | { type: "error"; error: { code: string; message: string } }
   | { type: "tokens"; used: number; total: number; measured: boolean }

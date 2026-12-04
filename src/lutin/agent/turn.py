@@ -2,6 +2,7 @@
 scribe."""
 
 from .. import loop_detection
+from .. import plan_step
 from .. import progress_sheet
 from .. import turn_state
 from ..i18n import t as _t
@@ -123,12 +124,17 @@ def _run_turn(conv, text, emit, settings, stop, replace_from, identity, read_onl
         _m.conv_write(conv)
         _emit_end(state)
         return
+    # The plan step (ADR 0032): this turn plans, or carries out the plan the person approved.
+    state.ctx["etape_plan"] = plan_step.starts(conv, state.r)
+    state.ctx["plan_execute"] = conv.pop("plan_go", None)
     _estimate_before_load(settings, state.emit)
     # The progress sheet keeps the thread of every conversation (ADR 0019, decision 1). The summary by the model and the
     # "sheet or summary?" question are gone: the old values ("resume", "demander") of a setting or a conversation still
     # mean the sheet, and a conversation that already has a summary keeps it at the head of the request (start_block).
     settings["memoire_longue"] = "fichier"
     _run_agent_loop(state)
+    if state.ctx["etape_plan"]:
+        plan_step.finish(conv, state.ctx, state.emit)
     scribe_after = _update_progress_sheet(state)
     _check_repetition(state)
     _age_task_list(state)

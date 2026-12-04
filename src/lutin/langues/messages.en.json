@@ -2486,5 +2486,13 @@
 "attend ta vérification après un arrêt de Lutin.": "waits for your check after Lutin stopped.",
 "Cette demande n'est plus annulable.": "That request cannot be undone any more.",
 "{} ne fait pas partie de cette demande.": "{} is not part of that request.",
-"Ce fichier ({} Mo) dépasse la taille gardée pour l'annulation ({} Mo) : ce changement ne pourra pas être annulé.": "This file ({} MB) is over the size kept for undoing ({} MB): this change cannot be undone."
+"Ce fichier ({} Mo) dépasse la taille gardée pour l'annulation ({} Mo) : ce changement ne pourra pas être annulé.": "This file ({} MB) is over the size kept for undoing ({} MB): this change cannot be undone.",
+"Étape de plan : « {} » n'est pas permis avant que la personne approuve le plan. Lis et cherche si besoin, puis propose les étapes (outil taches ou liste numérotée).": "Plan step: « {} » is not allowed before the person approves the plan. Read and search if needed, then propose the steps (taches tool or numbered list).",
+"ajouté : {}": "added: {}",
+"retiré : {}": "dropped: {}",
+"✎ Lutin a changé le plan ({}).": "✎ Lutin changed the plan ({}).",
+"📝 Étape de plan : Lutin lit et propose un plan, il ne change rien.": "📝 Plan step: Lutin reads and proposes a plan, it changes nothing.",
+"▶ Plan approuvé : Lutin l'exécute.": "▶ Plan approved: Lutin carries it out.",
+"Attendu : {}.": "Expected: {}.",
+"Aucun plan n'attend ta décision dans cette conversation.": "No plan waits for your decision in this conversation."
 }

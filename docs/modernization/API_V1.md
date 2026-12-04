@@ -107,7 +107,12 @@ routes disappear with the old page, in one deletion.
 (`api_v1.OPTIONS`, contract in `tests/test_api_v1_settings.py`). They override the settings of the machine for that conversation, **except the two automatic approvals**
 (`auto_approve_writes`, `auto_approve_commands`), which never come from the settings: they are false until the user ticks them for this conversation.
 Options: `mode` (`general`, `technical`, `scenario`, `research`, `chat`, and `mission`, which is chosen conversation by conversation and makes the next message the brief of a long task),
-`thinking`, `web`, `dry_run`, `num_predict` (0, 512, 1024 … 32768) and `mission_hours` (1, 2, 4, 8, 12, 24, 48, 72). A write is all or nothing. It is allowed while a turn runs: a box ticked during an answer counts from the next tool.
+`thinking`, `web`, `dry_run`, `plan_first`, `num_predict` (0, 512, 1024 … 32768) and `mission_hours` (1, 2, 4, 8, 12, 24, 48, 72). A write is all or nothing. It is allowed while a turn runs: a box ticked during an answer counts from the next tool.
+
+The plan (ADR 0032). With `plan_first`, a request starts with a plan step: reads are allowed, anything else is refused at the call, and
+the turn ends with `plan_proposal {steps}` when the model proposed steps. `GET /conversations/{id}/plan` gives `{proposal, approved}`;
+`POST /conversations/{id}/plan` takes `{"decision": "approve", "steps"?: [1 to 12 texts]}` or `{"decision": "refuse"}` and answers the same view.
+Approved steps become the task list and the plan of the progress sheet; the next turn carries them out. 409 `turn_running`, `no_plan`.
 
 ## Images and documents
 

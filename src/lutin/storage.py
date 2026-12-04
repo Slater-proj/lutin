@@ -627,6 +627,7 @@ OPTIONS_CONV = (
     "web",
     "num_predict",
     "mission_duree_h",
+    "plan_dabord",
 )
 LENGTHS = (0, 512, 1024, 2048, 4096, 8192, 16384, 32768)
 MISSION_DURATIONS = (1, 2, 4, 8, 12, 24, 48, 72)
@@ -695,7 +696,7 @@ def apply_options(r, ident):
     o = options_read(ident)
     r["auto_ecriture"] = bool(o.get("auto_ecriture", False))
     r["auto_commandes"] = bool(o.get("auto_commandes", False))
-    for k in ("mode", "reflexion", "essai_a_blanc", "web", "num_predict"):
+    for k in ("mode", "reflexion", "essai_a_blanc", "web", "num_predict", "plan_dabord"):
         if k in o:
             r[k] = o[k]
     return r

@@ -1,6 +1,6 @@
 # ADR 0032 — A visible plan, approved before long work
 
-Status: **proposed**, decided by the maintainer on 2026-11-24 (V2 plan, D-7, 2026-11-24).
+Status: **accepted**, decided by the maintainer on 2026-11-24 (V2 plan, D-7, 2026-11-24); built by V2 task L-4 (2026-12-04).
 
 ## Context
 
@@ -24,6 +24,22 @@ the agent spends an hour on the wrong one. RUNTIME-006 asks for structured, pers
 ## Way back
 
 The plan step is an option; off, the sheet works as in 1.0.
+
+## Implementation (V2 L-4, 2026-12-04)
+
+- `plan_step.py`. The option is `plan_first` (setting `plan_dabord`, off by default; each conversation can change it).
+- The plan step keeps the same tools (the start of the request stays identical, ADR 0013): a tool that is neither a read nor the task
+  list is refused at the call, with the reason, so the model learns it plans. A directive added to the request says the same.
+- The proposal is the task list the model wrote during the step (`taches`), else the numbered or bulleted lines of its answer (at most
+  12). It waits in the conversation (`plan_propose`); the stream carries `plan_proposal {steps}`.
+- `GET /conversations/{id}/plan` gives `{proposal, approved}`; `POST` takes `{"decision": "approve", "steps"?}` or `{"decision":
+  "refuse"}`. Approved, the steps (edited or not) become the task list and the « Plan » of the progress sheet: one home for the plan, as
+  decided. The next turn carries them out with a directive that lists them, without a new plan step.
+- A change of the approved plan by the model through `taches` is said in the stream (« Lutin changed the plan: added …, dropped … »).
+- The page: a plan card above the changes card (approve and start, edit one step per line, refuse); approving sends the next message,
+  so the work starts at once. A « Plan first » box in the options of the conversation.
+- Missions are not given a plan step yet: they run unattended, and an approval that nobody gives is task L-8's subject (an unattended
+  « ask » ends with an explicit result). The mission's own progress sheet keeps its plan as in 1.0.
 
 ## Alternatives
 
