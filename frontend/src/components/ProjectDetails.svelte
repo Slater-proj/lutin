@@ -5,7 +5,7 @@
   import { t } from "../lib/messages";
   import Takeover from "./Takeover.svelte";
 
-  type Projects = { projects: { id: string; name: string; path: string; usable: boolean; problem: string }[]; current: string };
+  import type { Projects } from "../lib/types";
   type Preview = {
     error: string;
     files: number;

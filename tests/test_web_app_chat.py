@@ -4649,6 +4649,47 @@ class Chat(unittest.TestCase):
         self.assertEqual(p.erreurs, [])
         p.evaluer("location.hash = '#/chat'")
 
+    def test_5u2_a_project_has_its_instructions_read_by_the_model_and_granting_nothing(self):
+        p = self.page
+        from lutin import projects
+
+        root = T.A.ROOT
+        configuration = Path(tempfile.mkdtemp(prefix="lutin-project-settings-"))
+        self.addCleanup(shutil.rmtree, configuration, True)
+        (configuration / "config.json").write_text(
+            json.dumps({"emplacements": {"travail": str(root)}}), encoding="utf-8"
+        )
+        environment = mock.patch.dict(os.environ, {"LUTIN_CONFIG": str(configuration / "config.json")})
+        environment.start()
+        self.addCleanup(environment.stop)
+        self.addCleanup(lambda: projects.update("principal", instructions="", preset={}, secret_ids=[]))
+        fill = "(() => { const box = document.querySelector(%s); box.value = %s; box.dispatchEvent(new Event('input', {bubbles: true})); })()"
+        p.evaluer("location.hash = '#/projects'")
+        p.attendre("!!document.querySelector('.projects .card.current .psettings summary')")
+        p.evaluer("document.querySelector('.projects .card.current .psettings summary').click()")
+        p.attendre("!!document.querySelector('#psettings-instructions-principal')")
+        self.assertIn(
+            "aucun droit",
+            p.evaluer("document.querySelector('.projects .card.current .psettings').innerText"),
+            "the page says what instructions cannot do",
+        )
+        if AXE.is_file():
+            self.axe("on the project settings")
+        p.evaluer(fill % (js("#psettings-instructions-principal"), js("Écris les dates en ISO.")))
+        p.evaluer(fill % (js("#psettings-window-principal"), js("16384")))
+        p.evaluer(fill % (js("#psettings-secrets-principal"), js("github, huggingface")))
+        p.evaluer("document.querySelector('.projects .card.current .psettings button[type=submit]').click()")
+        p.attendre(
+            "document.querySelector('.projects .card.current .psettings [role=status]')?.innerText === 'Enregistré.'"
+        )
+        kept = projects.get("principal")
+        self.assertEqual(
+            (kept["instructions"], kept["preset"], kept["secret_ids"]),
+            ("Écris les dates en ISO.", {"num_ctx": 16384}, ["github", "huggingface"]),
+        )
+        self.assertEqual(p.erreurs, [])
+        p.evaluer("location.hash = '#/chat'")
+
     def test_5p_an_addon_keeps_its_secret_and_is_not_started_before_it_is_set_up(self):
         p = self.page
         from lutin import addons, addons_comfyui

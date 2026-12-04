@@ -503,7 +503,11 @@ def _call_tool(name, args, ctx):
     if name == "executer":
         return _m.run_tool(args.get("commande", ""), ctx, args.get("shell", "cmd"))
     if name == "memoriser":
-        return _m.add_note(args.get("note", ""))
+        from . import projects
+
+        conv = ctx.get("conv") or {}
+        # in a project, the note belongs to its memory (ADR 0029, point 4)
+        return _m.add_note(args.get("note", ""), source=str(conv.get("id", "")), project=projects.of_conversation(conv))
     if name == "web_chercher":
         return _m.tool_web_search(
             args.get("requete", ""),

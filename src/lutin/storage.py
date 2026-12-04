@@ -215,7 +215,7 @@ def write_memory(name, text):
     write_atomic(_m.MEMORY / name, text)
 
 
-def add_note(note, author="model", source=""):
+def add_note(note, author="model", source="", project=""):
     """A durable note: from the tool « noter » (author model) or the page (author user). After M-4 it is a memory of
     the store, versioned, and a text that holds a secret is refused."""
     note = " ".join(str(note).split())[:600]
@@ -225,7 +225,9 @@ def add_note(note, author="model", source=""):
         from . import memory_store
 
         try:
-            memory_store.add(note, author=author, source=source)
+            memory_store.add(
+                note, author=author, source=source, scope="project" if project else "user", project=project
+            )
         except ValueError as refused:
             raise _m.ToolError(str(refused)) from refused
         return _t("Noté dans memoire/MEMOIRE.md.")
@@ -739,7 +741,12 @@ def apply_options(r, ident):
 
     The automatic approvals come ONLY from the conversation (false without a choice on its part).
     """
+    from . import projects
+
     r = dict(r)
+    # the project's preset (model, mode, window) under the conversation's own options (P-1)
+    r["_project"] = projects.of_conversation_id(ident)
+    projects.apply_preset(r, r["_project"])
     o = options_read(ident)
     r["auto_ecriture"] = bool(o.get("auto_ecriture", False))
     r["auto_commandes"] = bool(o.get("auto_commandes", False))

@@ -6,7 +6,8 @@ from .. import images
 from .. import modes
 from .. import tool_table
 from .. import prompt_layout
-from .. import claude_project
+from .. import claude_project  # noqa: F401  (tests patch it here)
+from .. import projects
 from ..i18n import t as _t
 from datetime import datetime
 import json
@@ -184,7 +185,9 @@ def system_instructions(r):
             if r.get("rappel_ici")
             else ""
         )
-        + claude_project.prompt_block(_context.root())
+        + projects.instructions_block(r.get("_project", ""), _context.root())
+        + projects.memory_block(r.get("_project", ""))
+        + projects.claude_block(_context.root())
         + plan_block(r)
         + _t("\n\nDate : ")
         + datetime.now().strftime("%Y-%m-%d")

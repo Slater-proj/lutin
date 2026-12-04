@@ -148,3 +148,19 @@ export type InMemory = { known: boolean; loaded: boolean; state?: "loaded" | "lo
 
 /** What a check of an answer against the web returns (POST /web-search/preview). */
 export type SourceCheck = { query: string; removed: string[]; reasons: string[]; results: { title: string; url: string; extract: string; domain: string }[] };
+
+// A work folder and its project (GET /projects). The settings are null until the data update M-4 (ADR 0029).
+export type ProjectPreset = { model?: string; engine?: string; mode?: string; num_ctx?: number };
+export type Project = {
+  id: string;
+  name: string;
+  path: string;
+  usable: boolean;
+  problem: string;
+  instructions: string | null;
+  preset: ProjectPreset | null;
+  secret_ids: string[] | null;
+  agents_md: boolean;
+  conversations: number;
+};
+export type Projects = { projects: Project[]; current: string };

@@ -193,7 +193,7 @@ def _list(title, elements):
     return "\n\n## " + title + "\n" + lines
 
 
-def prompt_block(root, limit=CONTEXT_LIMIT):
+def prompt_block(root, limit=CONTEXT_LIMIT, with_context=True):
     """Return the part of the model's instructions that comes from the Claude project of the working folder; "" when
     there is none."""
     d = detect(root)
@@ -203,7 +203,7 @@ def prompt_block(root, limit=CONTEXT_LIMIT):
         "\n\n# PROJET CLAUDE (CLAUDE.md et dossier .claude/ du dossier de travail)\n"
         "Ces fichiers viennent d'un projet utilisé avec Claude Code : suis-les comme les consignes du projet. Le contenu des skills, commandes et agents se lit avec l'outil « lire » quand le sujet se présente.\n"
     )
-    ctx = context_text(root, limit)
+    ctx = context_text(root, limit) if with_context else ""  # without: AGENTS.md comes first (ADR 0029)
     if ctx:
         texte += "\n" + ctx
     texte += _list(_t("Skills (.claude/skills)"), d["skills"])

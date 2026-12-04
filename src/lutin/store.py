@@ -347,6 +347,12 @@ def _write(con: sqlite3.Connection, c: dict) -> None:
         " nb_messages = excluded.nb_messages, memoire = excluded.memoire, origine = excluded.origine",
         (c["id"], json.dumps(fields, ensure_ascii=False), *_summary_row(c)),
     )
+    if con.execute("SELECT 1 FROM sqlite_master WHERE name = 'projects'").fetchone():
+        # after M-4: the project of the conversation is the one of the work folder it kept ('' : none, or a folder gone)
+        con.execute(
+            "UPDATE conversations SET project = COALESCE((SELECT id FROM projects WHERE id = ?), '') WHERE id = ?",
+            (str(c.get("travail") or ""), c["id"]),
+        )
     con.execute("DELETE FROM messages WHERE conversation = ?", (c["id"],))
     con.executemany(
         "INSERT INTO messages (conversation, position, body) VALUES (?, ?, ?)",
