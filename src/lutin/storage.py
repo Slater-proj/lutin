@@ -432,9 +432,16 @@ def conv_write_as_is(c):
     store.write(c)
 
 
+INTERRUPTED_RESULT = (
+    "Interrompu (arrêt ou plantage avant la fin de cet outil) : on ne sait pas si l'action a eu lieu. "
+    "Ne la relance pas à l'aveugle : vérifie d'abord l'état (fichier, résultat), puis décide."
+)
+
+
 def repair_conversation(conv):
     """After a hard stop, a tool call may have been left without an answer: write one, so that the conversation stays
-    coherent for the model."""
+    coherent for the model. Lutin never runs the call again (V2 F-6, ADR 0027 item 5b): the result says the action may
+    have happened, and the model checks before it asks for it again."""
     msgs, i, repaired = conv["messages"], 0, 0
     while i < len(msgs):
         m = msgs[i]
@@ -448,7 +455,7 @@ def repair_conversation(conv):
                     {
                         "role": "tool",
                         "tool_name": (c.get("function") or {}).get("name", ""),
-                        "content": "Interrompu (arrêt ou plantage avant la fin de cet outil).",
+                        "content": INTERRUPTED_RESULT,
                     }
                     for c in m["tool_calls"][present:]
                 ]

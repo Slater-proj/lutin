@@ -443,6 +443,10 @@ def agent_loop(conv, r, emit, ctx, stop):
         conv["messages"].append(message)
         if not calls:
             break
+        # Written before the tools run (V2 F-6, ADR 0027 item 5b): a process killed during a tool leaves the call in
+        # the conversation, and the next turn gives it an « interrupted » result instead of losing it (a lost call can
+        # be asked again by the model, and an action that already happened would run twice).
+        _m.conv_write(conv)
         _run_calls(conv, r, emit, ctx, stop, calls, tools, guard)
         if guard.abandon:
             if force_end:

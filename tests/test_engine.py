@@ -3802,8 +3802,9 @@ class Assistant(unittest.TestCase):
         )
         self.assertEqual(
             vu[0],
-            ["user", "assistant", "tool", "assistant"][:3],
-            "la conversation est enregistrée après chaque outil, pas seulement à la fin",
+            ["user", "assistant", "tool", "assistant"],
+            "la conversation est enregistrée après chaque outil, et l'appel du suivant avant qu'il tourne (V2 F-6, "
+            "ADR 0027 point 5b : un plantage pendant l'outil laisse l'appel, qui reçoit un résultat « interrompu »)",
         )
 
     def test_turn_says_where_it_is(self):
