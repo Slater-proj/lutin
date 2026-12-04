@@ -123,4 +123,8 @@ def start_server(cfg, folders, ouvrir_navigateur=True, writer=print):
                 time.sleep(6 * 3600)
 
         threading.Thread(target=check_engines_loop, daemon=True, name="verification-moteurs-boucle").start()
+    from . import schema_migrations
+
+    # the data migrations that wait: run when the person said so (--migrate, the setting), otherwise said
+    schema_migrations.at_start(core.settings(), os.environ.pop("LUTIN_MIGRER", "") == "1", writer)
     core.main()

@@ -268,6 +268,10 @@ def _schema(connection: sqlite3.Connection) -> None:
         except sqlite3.OperationalError:
             pass  # a Python built without FTS5: the search falls back to a plain scan
         connection.execute("PRAGMA user_version = %d" % SCHEMA_VERSION)
+    if version == 0:  # created just now: nothing to protect, the V2 migrations at once (schema_migrations)
+        from . import schema_migrations
+
+        schema_migrations.new_database(connection)
     _STATE["fts"] = _has_fts(connection)
 
 
@@ -399,6 +403,8 @@ def delete(ident: str) -> bool:
             con.execute("DELETE FROM options WHERE conversation = ?", (ident,))
             if _STATE["fts"]:
                 con.execute("DELETE FROM search WHERE conversation = ?", (ident,))
+            if con.execute("SELECT 1 FROM sqlite_master WHERE name = 'events'").fetchone():  # migration M-2
+                con.execute("DELETE FROM events WHERE conversation = ?", (ident,))
             con.execute("COMMIT")
         except BaseException:
             con.execute("ROLLBACK")

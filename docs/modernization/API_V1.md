@@ -87,15 +87,15 @@ routes disappear with the old page, in one deletion.
 `GET /api/v1/settings` gives every setting; `PATCH /api/v1/settings` changes the ones it names and answers with all of them as they now stand
 (`api_v1.SETTINGS`, contract in `tests/test_api_v1_settings.py`). Both ask for a session, as the French route does: a paired device may change them.
 
-- One English name and one kind per stored setting (46 today). Engine parameters keep the engines' own names (`num_ctx`, `num_predict`, `temperature`,
+- One English name and one kind per stored setting (50 today). Engine parameters keep the engines' own names (`num_ctx`, `num_predict`, `temperature`,
   `top_p`, `top_k`, `min_p`, `repeat_penalty`, `num_thread`). A kind is `boolean`, `integer`, `number`, `string`, `strings` (a list) or `object`;
   seven settings also accept `null`, which means « automatic ».
-- Four settings are a word, translated in both directions: `mode` (`general`, `technical`, `scenario`, `research`, `chat`), `thinking_steps`
-  (`always`, `first`), `long_memory` (`summary`, `file`, `ask`: all accepted, all mean the progress sheet since ADR 0019, read back as `file`), `auto_recall` (`scenario`, `always`, `never`). The mission mode is not a setting:
+- Five settings are a word, translated in both directions: `mode` (`general`, `technical`, `scenario`, `research`, `chat`), `thinking_steps`
+  (`always`, `first`), `long_memory` (`summary`, `file`, `ask`: all accepted, all mean the progress sheet since ADR 0019, read back as `file`), `auto_recall` (`scenario`, `always`, `never`), `traces` (`metadata`, `content`, `off`: ADR 0027 item 5, see below). The mission mode is not a setting:
   it is chosen conversation by conversation. Tool names (`disabled_tools`) are what the models see and are not translated (ADR 0007).
 - A write is all or nothing: an unknown name or a value of the wrong kind answers `400 invalid_request` and nothing is stored. Values are then checked
   and bounded by the function the French route calls (a dangerous command in `commands_without_approval` is refused, `max_steps` is kept within 4-40…).
-- `commands_without_approval`, `disabled_tools` and `tool_command_timeout_s` are read with the others but written only with
+- `commands_without_approval`, `disabled_tools`, `tool_command_timeout_s` and `auto_migrate` are read with the others but written only with
   `PATCH /settings/tool-safety` (right `configurator`, like approval rules): what runs without an approval is a stronger « allow ». `PATCH /settings`
   refuses them with `400 invalid_request`.
 
@@ -344,6 +344,22 @@ description}]}` (the `.claude/commands` of the work folder); `GET /project-comma
 version}]}`; `POST /helper-programs/{name}/install` (`409 offline`) and `DELETE /helper-programs/{name}` (configurator). `PATCH
 /conversations/{id}/messages/{index}` `{pinned}`: `{pinned, count}`. `POST /web-search/preview` `{q}` (session): `{query, removed, reasons,
 results: [{title, url, extract, date, source, domain}]}`, never sent to the model; `409 offline`.
+
+## Data migrations and traces (V2)
+
+`GET /data-migrations` (session): `{version, latest, pending: [{name, version, adds, reads}], done: [{name, done_at, report}], network_share}`.
+`POST /data-migrations` (configurator) is the person's agreement: a backup first (`sauvegardes/avant-v2-<names>-<date>.zip`, the database as it is
+and its conversations as JSON files, read back before anything changes), then every migration that waits, each in one transaction with its
+version: `{done, backup, version}`, `done` empty when nothing waited; `409 migration_refused` on a network share or when the backup cannot be
+written, and nothing changed. A new database gets every migration at once; `lutin serve --migrate`, or the setting `auto_migrate`, agrees at start
+(docs/v2/MIGRATION_AND_ROLLBACK.md).
+
+After migration M-2 the events of the conversations are kept in the store under the setting `traces`: `metadata` (the default: types, times,
+seq, numbers, tool names; every text becomes `{"chars": n}` and every list `{"items": n}`), `content` (the events as sent, secrets removed by the
+shared detector, brought back to metadata after `trace_retention_days`, 30 by default) or `off`. The last 5,000 events of a conversation are kept;
+deleting a conversation deletes them. `GET /conversations/{id}/trace` (session): `{level, stored, notice, events: [{id, type, seq, time, task,
+workspace, correlation, category, duration, level, payload}]}`, types under their v1 names; a row that no longer reads is `damaged` at its place.
+Before M-2 it answers `stored: false` with a notice and no event.
 
 ## What v1 keeps
 

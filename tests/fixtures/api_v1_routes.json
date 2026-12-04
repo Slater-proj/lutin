@@ -300,6 +300,11 @@
   "right": "session"
  },
  {
+  "method": "GET",
+  "path": "/api/v1/conversations/{id}/trace",
+  "right": "session"
+ },
+ {
   "method": "POST",
   "path": "/api/v1/conversations/{id}/turns",
   "right": "session"
@@ -317,6 +322,16 @@
  {
   "method": "POST",
   "path": "/api/v1/created-files/{id}/open-folder",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/data-migrations",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/data-migrations",
   "right": "configurator"
  },
  {

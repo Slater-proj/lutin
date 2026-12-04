@@ -138,6 +138,13 @@ def parser():
     sv = command("serve", help=_t("démarrer le serveur"))
     sv.add_argument("--no-browser", "--sans-navigateur", dest="sans_navigateur", action="store_true")
     sv.add_argument(
+        "--migrate",
+        "--migrer",
+        dest="migrer",
+        action="store_true",
+        help=_t("mettre à jour les données pour cette version (une sauvegarde d'abord)"),
+    )
+    sv.add_argument(
         "--no-supervisor",
         "--sans-superviseur",
         dest="sans_superviseur",

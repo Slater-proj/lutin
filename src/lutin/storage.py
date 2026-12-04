@@ -68,8 +68,13 @@ def replace_file(source, target, attempts=40):
 
 
 def save_settings(new_settings):
+    from . import traces
+
     with SETTINGS_LOCK:  # two saves that cross do not overwrite each other
-        return _save_settings(new_settings)
+        try:
+            return _save_settings(new_settings)
+        finally:
+            traces.forget_level()
 
 
 def _save_settings(new_settings):

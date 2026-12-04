@@ -1,7 +1,8 @@
 # Lutin V2 — migration and rollback
 
 V2 study 7, first draft, written on 2026-12-01 on `lutin/v2.0` (base `21858d5`). It says how the data of a 1.x installation becomes V2 data,
-how it is saved first, and how a person goes back to 1.x. Nothing here is built. Facts about 1.x name their file.
+how it is saved first, and how a person goes back to 1.x. Facts about 1.x name their file. Built so far: the framework (`schema_migrations`) and M-2
+(V2 F-6, 2026-12-04); M-3 to M-5 are not built.
 
 ## 1. Rules
 
@@ -37,7 +38,7 @@ One migration per phase, in the order of the phases, so that a release only carr
 
 | # | `user_version` | Phase | Adds | Reads from 1.x | ADR |
 |---|---|---|---|---|---|
-| M-2 | 2 | 1 | `events` (id, type, version, time, conversation, seq, task, workspace, correlation, category, duration, payload); unique (conversation, seq) | nothing (events start empty) | 0027 |
+| M-2 | 2 | 1 | `events` (id, type, version, time, conversation, seq, task, workspace, correlation, category, duration, level, payload); unique (conversation, seq). **Built** | nothing (events start empty) | 0027 |
 | M-3 | 3 | 2 | `tasks`, `task_events`, `checkpoints` (turn, path, before, after, size) | `missions.json`, `planifie.json`, `travaux.json` | 0025, 0030 |
 | M-4 | 4 | 3 | `projects`, `project_folders`; `memories`, `memory_versions` and their FTS5 index; column `project` on `conversations` | work folders in `config.json`; notes of `MEMOIRE.md`; `CONTEXTE.md` as the global instructions | 0023, 0029 |
 | M-5 | 5 | 4 | `proposals`, `skill_versions` | skills folder (a first version of each skill) | 0024 |
@@ -82,7 +83,7 @@ newer schema is refused by an older build with a clear message, instead of being
 
 | After | Going back to 1.x | What the person sees |
 |---|---|---|
-| M-2 | Install 1.x again; nothing to do | 1.x opens the database: `store._schema` returns when `user_version` is higher, and ignores the new tables. Events are not shown |
+| M-2 | Install 1.x again; nothing to do | 1.x opens the database: `store._schema` returns when `user_version` is higher, and ignores the new tables. Events are not shown; the events of a conversation 1.x deletes stay until V2 sweeps them (a day later). Tested with the store of the `v1.2.0` tag (`tests/fixtures/lutin_v1_2_0`, `tests/test_schema_migrations.py`) |
 | M-3 (dual-write release) | Install 1.x again | Missions, scheduled tasks and jobs are those of the JSON files, kept up to date by the dual write |
 | M-3 (later releases) | Restore `avant-v2-M3-*.zip`, or run a new `lutin migrate --export-v1` (to build: it writes the JSON files from the table) | Work done after the dual-write release appears only with the export |
 | M-4 | Install 1.x again | Notes: `MEMOIRE.md` is the export, current. Work folders unchanged in `config.json`. Projects, versions and scopes are not shown |

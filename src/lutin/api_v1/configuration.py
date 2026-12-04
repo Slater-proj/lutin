@@ -111,6 +111,9 @@ SETTINGS = {
     "tool_search_timeout_s": ("outil_chercher_delai_s", "integer"),
     "commands_without_approval": ("commandes_sans_accord", "strings"),
     "extra_ignored_folders": ("dossiers_ignores_en_plus", "strings"),
+    "traces": ("traces", "string"),
+    "trace_retention_days": ("traces_jours", "integer"),
+    "auto_migrate": ("migration_auto", "boolean"),
 }
 # Settings whose value is a word: {v1 name: {stored word: v1 word}}. Tool names (disabled_tools) are what the models
 # see: not translated (ADR 0007).
@@ -129,6 +132,7 @@ SETTING_WORDS = {
         "demander": "ask",
     },  # all three accepted, all mean the progress sheet (ADR 0019): read back as « file »
     "auto_recall": {"scenario": "scenario", "toujours": "always", "jamais": "never"},
+    "traces": {"metadonnees": "metadata", "contenu": "content", "aucune": "off"},
 }
 KINDS = {
     "boolean": lambda v: isinstance(v, bool),
@@ -174,7 +178,9 @@ def settings(request):
 # What may run without an approval, which tools exist and how long a command may run: a stronger « allow » than an
 # approval rule, so the same right (configurator) changes them, on a route of their own (decided by the maintainer on
 # 2026-11-24, review of 1.0).
-TOOL_SAFETY = ("commands_without_approval", "disabled_tools", "tool_command_timeout_s")
+# The settings only whoever can configure Lutin changes: what the tools may do, and the agreement to migrate the data
+# at start (auto_migrate is the same agreement as POST /data-migrations).
+TOOL_SAFETY = ("commands_without_approval", "disabled_tools", "tool_command_timeout_s", "auto_migrate")
 
 
 @route("PATCH", "/settings", SESSION)

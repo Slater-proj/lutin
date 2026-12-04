@@ -2469,5 +2469,12 @@
 "{} : répond": "{}: answers",
 "Il manque environ {} pour tout mettre sur la carte : llama.cpp en laissera une partie sur le processeur (plus lent). Libère de la place (liste ci-dessous : « Autres programmes ») ou choisis un modèle plus petit.": "About {} is missing to fit everything on the card: llama.cpp will leave part of it on the processor (slower). Free some room (list below: \"Other programs\") or choose a smaller model.",
 "Le modèle ne tiendra pas (ou juste) sur la carte, il manque environ {} : ferme les programmes qui l'utilisent (liste ci-dessous), ou clique sur « 🧹 VRAM ».": "The model will not fit (or only just) on the card, about {} is missing: close the programs that use it (list below), or click \"🧹 VRAM\".",
-"{} : éteint (normal s'il n'est pas lancé)": "{}: off (normal if it is not started)"
+"{} : éteint (normal s'il n'est pas lancé)": "{}: off (normal if it is not started)",
+"le journal des événements des conversations (vide au départ ; sans le texte des messages par défaut)": "the event log of the conversations (empty at first; without the text of the messages by default)",
+"La sauvegarde avant la mise à jour des données n'a pas pu être écrite ({}) : rien n'a changé.": "The backup before the data update could not be written ({}): nothing changed.",
+"Le dossier des données ({}) est sur un partage réseau : Lutin n'y met pas à jour la base. Déplace les données sur un disque de cette machine (variable LUTIN_DONNEES), puis recommence.": "The data folder ({}) is on a network share: Lutin does not update the database there. Move the data to a disk of this machine (LUTIN_DONNEES variable), then try again.",
+"Données mises à jour ({}) ; sauvegarde : {}": "Data updated ({}); backup: {}",
+"Une mise à jour des données attend ton accord ({}) : dans la page, ou « lutin serve --migrate ». Lutin marche sans, comme la version 1.": "A data update waits for your agreement ({}): in the page, or \"lutin serve --migrate\". Lutin works without it, as version 1 does.",
+"Les traces attendent la mise à jour des données (M-2).": "The traces wait for the data update (M-2).",
+"mettre à jour les données pour cette version (une sauvegarde d'abord)": "update the data for this version (a backup first)"
 }

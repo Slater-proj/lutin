@@ -127,6 +127,12 @@ DEFAULT_SETTINGS = {
     "fiche_scribe": True,
     "recherche_sens": False,
     "modele_embeddings": "nomic-embed-text",
+    # The traces of the conversations in the store (ADR 0027, item 5): "metadonnees" (never the text), "contenu"
+    # (secrets removed, kept traces_jours days), "aucune".
+    "traces": "metadonnees",
+    "traces_jours": 30,
+    # Run the data migrations that wait at start, without asking (a start without a screen: Docker).
+    "migration_auto": False,
 }
 # The re-exporting imports below are not at the top on purpose (E402): see the note before `_hardware` further down.
 from .settings_bounds import (  # noqa: F401, E402  (moved to settings_bounds.py: core re-exports its names)
@@ -302,6 +308,13 @@ def settings():
     r["essai_a_blanc"] = bool(r.get("essai_a_blanc"))
     r["fiche_scribe"] = bool(r.get("fiche_scribe", True))
     r["recherche_sens"] = bool(r.get("recherche_sens"))
+    if r.get("traces") not in ("metadonnees", "contenu", "aucune"):
+        r["traces"] = "metadonnees"
+    try:
+        r["traces_jours"] = max(1, min(365, int(r.get("traces_jours", 30))))
+    except (TypeError, ValueError):
+        r["traces_jours"] = 30
+    r["migration_auto"] = bool(r.get("migration_auto"))
     if not re.match(r"^[A-Za-z0-9_./:-]{1,100}$", str(r.get("modele_embeddings") or "")):
         r["modele_embeddings"] = "nomic-embed-text"
     try:
@@ -620,8 +633,18 @@ BACKGROUND_TASKS = _TURNS.background
 TASKS_LOCK = _TURNS.background_lock
 # Conversation id -> the messages waiting for its running turn to end, in order (V2 F-9, turn_runner.enqueue).
 TURN_QUEUES = _TURNS.queues
-# The events of the conversations, with their seq, to catch up (V2 F-6, events.Log).
+# The events of the conversations, with their seq, to catch up (V2 F-6, events.Log); the store continues the seq and
+# keeps the traces (traces.py), once migration M-2 is done.
 EVENT_LOG = _TURNS.events
+
+
+def _plug_traces():
+    from . import traces
+
+    EVENT_LOG.attach(first_seq=traces.first_seq, sink=traces.record)
+
+
+_plug_traces()
 _context.bind(
     __name__,
     {

@@ -1,0 +1,213 @@
+"""The schema migrations of V2: each one adds to the database, saves it first, runs once, with the person's agreement.
+
+The rules are those of docs/v2/MIGRATION_AND_ROLLBACK.md:
+
+1. Never without a backup: `sauvegardes/avant-v2-<names>-<date>.zip` holds a consistent copy of `lutin.db` (the SQLite
+   backup API) and its conversations as 0.x JSON files (`store.export_database`), and nothing moves when it fails.
+2. Additive: a migration adds tables and columns, never drops or rewrites a 1.x table. A 1.x build opens the database
+   (`store._schema` returns when `user_version` is higher) and ignores what it does not know.
+3. Versioned and recorded: each migration raises `PRAGMA user_version` by one and writes its row in `migrations`, in one
+   transaction with its tables, so that an interrupted migration leaves the database as it was before it.
+4. Explicit: an existing database is migrated only when the person agrees (the page, `POST /api/v1/data-migrations`),
+   or with `lutin serve --migrate`, or with the setting `migration_auto` for a start without a screen (Docker). A new
+   database has nothing to protect: it gets every migration at once.
+5. Local disk only: a data folder on a network share is not migrated, and Lutin says why.
+
+Until it is migrated, a database keeps the behaviour of 1.x: the features that need a migration do nothing (the
+traces of `traces` are not written), and say so.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import sqlite3
+import tempfile
+import zipfile
+from dataclasses import dataclass
+from datetime import datetime
+from pathlib import Path
+
+from . import store
+from .i18n import t as _t
+
+
+class Refused(Exception):
+    """A migration that cannot run here (network share, failed backup): nothing moved."""
+
+
+@dataclass(frozen=True)
+class Migration:
+    name: str
+    version: int
+    adds: str  # what it adds, for the person
+    reads: str  # what of 1.x it reads ('' : nothing)
+
+    def apply(self, connection: sqlite3.Connection) -> dict:
+        return _APPLY[self.name](connection)
+
+
+def _m2_events(connection: sqlite3.Connection) -> dict:
+    """M-2: the events of the conversations (ADR 0027). Starts empty: nothing of 1.x is read."""
+    connection.execute(
+        "CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY, conversation TEXT NOT NULL, seq INTEGER NOT NULL,"
+        " type TEXT NOT NULL, version INTEGER NOT NULL, time TEXT NOT NULL, task TEXT NOT NULL DEFAULT '',"
+        " workspace TEXT NOT NULL DEFAULT '', correlation TEXT NOT NULL DEFAULT '', category TEXT NOT NULL DEFAULT '',"
+        " duration REAL, level TEXT NOT NULL DEFAULT 'metadata', payload TEXT NOT NULL DEFAULT '{}',"
+        " UNIQUE (conversation, seq))"
+    )
+    connection.execute("CREATE INDEX IF NOT EXISTS events_by_level ON events (level, time)")
+    return {"events": 0}
+
+
+_APPLY = {"M-2": _m2_events}
+MIGRATIONS = (
+    Migration(
+        "M-2",
+        2,
+        "le journal des événements des conversations (vide au départ ; sans le texte des messages par défaut)",
+        "",
+    ),
+)
+LATEST = MIGRATIONS[-1].version
+
+
+def version(connection: sqlite3.Connection | None = None) -> int:
+    """The `user_version` of the database in use (1: the schema of 1.x)."""
+    connection = connection or store.connection()
+    return connection.execute("PRAGMA user_version").fetchone()[0]
+
+
+def has(name: str, connection: sqlite3.Connection | None = None) -> bool:
+    """True when the migration `name` is done on the database in use."""
+    wanted = next(m.version for m in MIGRATIONS if m.name == name)
+    return version(connection) >= wanted
+
+
+def pending(connection: sqlite3.Connection | None = None) -> list[Migration]:
+    current = version(connection)
+    return [m for m in MIGRATIONS if m.version > current]
+
+
+def describe() -> dict:
+    """What the page and `GET /api/v1/data-migrations` show: the version, what waits, what was done."""
+    connection = store.connection()
+    done = [
+        {"name": name, "done_at": done_at, "report": json.loads(report or "{}")}
+        for name, done_at, report in connection.execute(
+            "SELECT name, done_at, report FROM migrations WHERE name LIKE 'M-%' ORDER BY name"
+        )
+    ]
+    folder = store._data_folder()
+    return {
+        "version": version(connection),
+        "latest": LATEST,
+        "pending": [
+            {"name": m.name, "version": m.version, "adds": _t(m.adds), "reads": _t(m.reads)} for m in pending()
+        ],
+        "done": done,
+        "network_share": store.on_network_share(folder),
+    }
+
+
+def backup(connection: sqlite3.Connection, names: list[str]) -> Path:
+    """The zip saved before the migrations `names`: the database as it is, and its conversations as JSON files.
+    Refused when it cannot be written completely (the partial zip is removed)."""
+    folder = store._data_folder() / "sauvegardes"
+    target = folder / "avant-v2-{}-{}.zip".format("-".join(names), datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
+    work = Path(tempfile.mkdtemp(prefix="lutin-migration-"))
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        copy = sqlite3.connect(str(work / "lutin.db"))
+        try:
+            connection.backup(copy)
+        finally:
+            copy.close()
+        store.export_database(work / "export", path=work / "lutin.db")
+        with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.write(work / "lutin.db", "lutin.db")
+            for file in sorted((work / "export").rglob("*.json")):
+                archive.write(file, file.relative_to(work / "export").as_posix())
+        with zipfile.ZipFile(target) as archive:  # read back: a backup that does not open is no backup
+            if archive.testzip() is not None:
+                raise OSError("damaged archive")
+        return target
+    except (OSError, sqlite3.Error, ValueError, zipfile.BadZipFile) as error:
+        target.unlink(missing_ok=True)
+        raise Refused(
+            _t("La sauvegarde avant la mise à jour des données n'a pas pu être écrite ({}) : rien n'a changé.").format(
+                error
+            )
+        ) from error
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
+def run(source: str) -> dict:
+    """Run the migrations that wait, after a backup. `source` says who agreed ('page', 'cli', 'setting'), recorded in
+    each report. Returns {"done": [names], "backup": path or None, "version"}. Refused (nothing moved) on a network
+    share or when the backup fails."""
+    with store.LOCK:
+        connection = store.connection()
+        todo = pending(connection)
+        if not todo:
+            return {"done": [], "backup": None, "version": version(connection)}
+        folder = store._data_folder()
+        if store.on_network_share(folder):
+            raise Refused(
+                _t(
+                    "Le dossier des données ({}) est sur un partage réseau : Lutin n'y met pas à jour la base. Déplace les données sur un disque de cette machine (variable LUTIN_DONNEES), puis recommence."
+                ).format(folder)
+            )
+        archive = backup(connection, [m.name for m in todo])
+        for migration in todo:
+            _apply(connection, migration, {"source": source, "backup": archive.name})
+        return {"done": [m.name for m in todo], "backup": str(archive), "version": version(connection)}
+
+
+def _apply(connection: sqlite3.Connection, migration: Migration, report: dict) -> None:
+    """One migration, its version and its row, in one transaction: all or nothing."""
+    connection.execute("BEGIN IMMEDIATE")
+    try:
+        report = dict(migration.apply(connection), **report)
+        connection.execute("PRAGMA user_version = %d" % migration.version)
+        connection.execute(
+            "INSERT OR REPLACE INTO migrations (name, done_at, report) VALUES (?, ?, ?)",
+            (migration.name, datetime.now().isoformat(timespec="seconds"), json.dumps(report, ensure_ascii=False)),
+        )
+        connection.execute("COMMIT")
+    except BaseException:
+        connection.execute("ROLLBACK")
+        raise
+
+
+def new_database(connection: sqlite3.Connection) -> None:
+    """A database created just now has nothing to protect: every migration, without a backup (store._schema)."""
+    for migration in MIGRATIONS:
+        if migration.version > version(connection):
+            _apply(connection, migration, {"source": "new database"})
+
+
+def at_start(settings: dict, migrate: bool = False, writer=print) -> dict | None:
+    """At the start of the server: run what waits when the person asked for it (`--migrate`, or the setting
+    `migration_auto`), otherwise say what waits and how to agree. Never stops the start."""
+    try:
+        waiting = pending()
+    except sqlite3.Error:
+        return None
+    if not waiting:
+        return None
+    if migrate or settings.get("migration_auto"):
+        try:
+            done = run("cli" if migrate else "setting")
+        except Refused as refused:
+            writer("✘ " + str(refused))
+            return None
+        writer(_t("Données mises à jour ({}) ; sauvegarde : {}").format(", ".join(done["done"]), done["backup"]))
+        return done
+    writer(
+        _t(
+            "Une mise à jour des données attend ton accord ({}) : dans la page, ou « lutin serve --migrate ». Lutin marche sans, comme la version 1."
+        ).format(", ".join(m.name for m in waiting))
+    )
+    return None

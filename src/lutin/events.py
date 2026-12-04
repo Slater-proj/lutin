@@ -63,6 +63,14 @@ class Log:
         self._streams = {}
         self._changed = threading.Condition()
         self._appended = 0
+        self._sink = None
+
+    def attach(self, first_seq=None, sink=None):
+        """Plug the store in: `first_seq(conversation)` gives the seq a conversation new to this log starts at (after
+        what the store holds), `sink(envelope)` keeps each event (`traces.record`). Either may be None."""
+        if first_seq is not None:
+            self._first_seq = first_seq
+        self._sink = sink
 
     def append(self, conversation, event, **envelope):
         """Record one event of `conversation` and return its envelope. `event` is the 1.x dict (`type` and fields)."""
@@ -85,6 +93,8 @@ class Log:
             stream.ring.append(envelope)
             stream.last = time.monotonic()
             self._changed.notify_all()
+        if self._sink is not None:
+            self._sink(envelope)
         return envelope
 
     def head(self, conversation):
