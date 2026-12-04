@@ -618,6 +618,8 @@ TURNS_ROOT = _TURNS.roots
 # key -> text: what Lutin does in the background (updating a sheet...), shown in the status bar of the page.
 BACKGROUND_TASKS = _TURNS.background
 TASKS_LOCK = _TURNS.background_lock
+# Conversation id -> the messages waiting for its running turn to end, in order (V2 F-9, turn_runner.enqueue).
+TURN_QUEUES = _TURNS.queues
 _context.bind(
     __name__,
     {
@@ -626,6 +628,7 @@ _context.bind(
         "TURNS_ROOT": "roots",
         "BACKGROUND_TASKS": "background",
         "TASKS_LOCK": "background_lock",
+        "TURN_QUEUES": "queues",
     },
     part="turns",
 )
@@ -780,7 +783,12 @@ def start_bench_series(modeles, rapide=False):
 
 
 def stop_conversation(ident):
-    """Stop button: trigger the stop of the running turn (the model, the tools and pending approvals all stop)."""
+    """Stop button: trigger the stop of the running turn (the model, the tools and pending approvals all stop).
+
+    The messages waiting for this conversation (V2 F-9) are taken out of the queue: « Stop » means stop."""
+    from . import turn_runner
+
+    turn_runner.cancel_queued(ident)
     with TURNS_LOCK:
         stop = ACTIVE_TURNS.get(ident)
     if stop is None:

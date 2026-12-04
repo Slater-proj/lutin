@@ -110,27 +110,45 @@ class ChatStreamMixin:
             return self._mission_in_conversation(
                 conv, message_text, data, running_mission, abandon, not conversation_id
             )
+        # A sender that asks for it waits in the conversation's queue instead of a refusal (V2 F-9); not a rewrite of
+        # an earlier message, which only means something once the answer in progress is known.
+        queue_wanted = data.get("file") is True and from_index is None
+        ticket = seat = None
         try:
             # The turn's seat: same rules for every launcher (ADR 0015).
             seat = _turns.reserve(conv, work=str(data.get("travail") or ""))
         except _turns.TurnRefused as refusal:
-            if refusal.code == _turns.TURN_RUNNING:
+            if refusal.code == _turns.TURN_RUNNING and queue_wanted:
+                try:
+                    ticket = _turns.enqueue(conv["id"])
+                except _turns.TurnRefused:
+                    return self._turn_refusal(
+                        409,
+                        _t(
+                            "Déjà {} messages en attente dans cette conversation : attends la fin de la réponse en cours."
+                        ).format(_turns.QUEUE_LIMIT),
+                        "turn_running",
+                    )
+            elif refusal.code == _turns.TURN_RUNNING:
                 return self._turn_refusal(
                     409,
                     "Cette conversation est déjà en train de répondre (autre onglet ou téléphone ?). Attends la fin ou clique sur Arrêter.",
                     "turn_running",
                 )
-            abandon()
-            if refusal.code == _turns.WORKSPACE_CONFLICT:
+            elif refusal.code == _turns.WORKSPACE_CONFLICT:
+                abandon()
                 return self._turn_refusal(409, refusal.message, "workspace_conflict")
-            return self._turn_refusal(
-                429,
-                _t(
-                    "Déjà {} réponses en cours : une seule carte graphique, attends la fin de l'une d'elles (ou clique sur Arrêter)."
-                ).format(len(_turns.active())),
-                "too_many_turns",
-            )
+            else:
+                abandon()
+                return self._turn_refusal(
+                    429,
+                    _t(
+                        "Déjà {} réponses en cours : une seule carte graphique, attends la fin de l'une d'elles (ou clique sur Arrêter)."
+                    ).format(len(_turns.active())),
+                    "too_many_turns",
+                )
         stream_ended = threading.Event()
+        page_gone = threading.Event()
         try:
             r = _m.apply_options(_m.settings(), conv["id"])
             for k in ("modele", "reflexion", "mode"):
@@ -143,6 +161,8 @@ class ChatStreamMixin:
                 r["machine"] = machine if machine and _machines.find(machine) else ""
             if not _modes.is_valid(r["mode"]):
                 abandon()
+                if ticket is not None:
+                    _turns.withdraw(ticket)
                 return self._turn_refusal(400, "Mode inconnu.", "invalid_request")
             self.send_response(200)
             self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
@@ -151,7 +171,7 @@ class ChatStreamMixin:
             self.send_header("X-Accel-Buffering", "no")
             self.end_headers()
 
-            page_gone, stream_lock = [False], threading.Lock()
+            stream_lock = threading.Lock()
             try:
                 self.connection.settimeout(STREAM_WRITE_TIMEOUT)
             except (OSError, ValueError):
@@ -162,14 +182,14 @@ class ChatStreamMixin:
                 # and the conversation is saved at the end.
                 # A page that no longer reads fills the network buffers: without a timeout the write would block and
                 # the response would freeze with it. At the first failure we stop writing.
-                if page_gone[0]:
+                if page_gone.is_set():
                     return
                 with stream_lock:
                     try:
                         self.wfile.write(raw_bytes)
                         self.wfile.flush()
                     except (OSError, ValueError):
-                        page_gone[0] = True
+                        page_gone.set()
 
             def emit(event):
                 write_stream(
@@ -186,6 +206,12 @@ class ChatStreamMixin:
 
             threading.Thread(target=heartbeat, daemon=True).start()
             emit({"type": "debut", "conversation": conv["id"]})
+            if ticket is not None:
+                seat = self._wait_in_queue(ticket, conv, data, emit, page_gone)
+                if seat is None:
+                    return None
+                # the answer it waited for changed the conversation: the turn starts from what is stored now
+                seat.conv = conv = _m.conv_read(conv["id"])
             seat.run(
                 message_text,
                 emit,
@@ -197,9 +223,37 @@ class ChatStreamMixin:
             )
         finally:
             stream_ended.set()
+            if ticket is not None and seat is None:
+                _turns.withdraw(ticket)  # the stream ended before the message got its turn: it leaves the queue
             # Only if it is still its own: an abandoned turn (stop_conversation) does not remove the seat of a more
             # recent response.
-            seat.release()
+            if seat is not None:
+                seat.release()
+
+    def _wait_in_queue(self, ticket, conv, data, emit, page_gone):
+        """The message waits for the answer in progress (V2 F-9). Returns the seat, or None when it left the queue."""
+
+        def tell(place):
+            emit({"type": "en_file", "position": place})
+            emit(
+                {
+                    "type": "etat",
+                    "texte": _t("En attente : une réponse est en cours dans cette conversation (position {}).").format(
+                        place
+                    ),
+                }
+            )
+
+        tell(_turns.position(ticket) or 1)
+        try:
+            return _turns.take_turn(ticket, conv, work=str(data.get("travail") or ""), give_up=page_gone, on_move=tell)
+        except _turns.TurnRefused as refusal:
+            if refusal.code == _turns.CANCELLED:
+                emit({"type": "info", "texte": _t("Message retiré de la file d'attente : la réponse a été arrêtée.")})
+            else:
+                emit({"type": "erreur", "texte": refusal.message or refusal.code})
+            emit({"type": "fin", "conversation": {"id": conv["id"], "titre": conv.get("titre", "")}})
+            return None
 
     def _mission_in_conversation(self, conv, message_text, data, running_mission, abandon, is_new):
         """The "long mission" mode: the message starts a mission led INSIDE this conversation.

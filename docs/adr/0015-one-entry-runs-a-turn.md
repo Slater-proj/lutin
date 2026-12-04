@@ -86,3 +86,20 @@ Step 5 promises no behaviour change outside items 4 and 5; this one changes beha
 One commit per launcher, the first one with the module; reverting a launcher's commit brings back its own code. No stored data changes.
 
 The maintainer validated the three behaviour changes and the order (this ADR before ADR 0014) on 2026-11-17.
+
+## Amendment, V2 F-9 (2026-12-04): a queue per conversation
+
+The « queue of turns » not chosen above came back as V2 task F-9 (RUNTIME-002, decided with the V2 plan on 2026-11-24). `turn_runner` keeps, in
+the running turns of the application context (`Turns.queues`, `core.TURN_QUEUES`), the messages that wait for a conversation: `enqueue` gives a
+ticket (at most `QUEUE_LIMIT`, four, per conversation), `take_turn` waits until the ticket is first and the conversation free, then takes the seat
+as `reserve` does. While a ticket waits, `reserve` refuses the conversation to every other launcher, so nobody passes in front. « Stop »
+(`core.stop_conversation`) empties the queue, and a sender that is gone (its stream can no longer be written) leaves it.
+
+The queue is asked for, not imposed: `POST /conversations/{id}/turns` with `"queue": true` (the page sends it for a conversation of this
+machine; a paired machine may run an older Lutin that does not know the field). The stream starts with `start`, then `queued` (`position`) and a
+`status` the page shows, and the turn reads the conversation again when it gets its seat. Without the field, or with a full queue, the refusal
+is the one of 1.x (`409 turn_running`). Scheduled tasks, missions, Telegram and the automatic replies keep their own waiting.
+
+Tests: `tests/test_turn_queue.py` (order, nobody in front, two conversations, bound, Stop, a sender gone and the next moving up; through the
+server, `queued` then the turn, the 409 kept without the field, Stop ending the stream). Four scratch mutations (no order, others in front, Stop
+keeping the queue, no bound) are each caught. Way back: revert the commit; nothing stored changes (the queue lives in memory only).

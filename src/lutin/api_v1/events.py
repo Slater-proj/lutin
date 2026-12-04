@@ -11,6 +11,7 @@ from __future__ import annotations
 TASK_STATES = {"a_faire": "todo", "en_cours": "in_progress", "fait": "done"}
 EVENTS = {
     "debut": ("start", {"conversation": "conversation_id"}),
+    "en_file": ("queued", {"position": "position"}),
     "texte": ("text", {"texte": "text"}),
     "pensee": ("thinking", {"texte": "text"}),
     "outil": ("tool_call", {"nom": "name", "args": "arguments"}),

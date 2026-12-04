@@ -29,6 +29,7 @@ routes disappear with the old page, in one deletion.
    | Today | v1 | Carries |
    |---|---|---|
    | `debut` | `start` | the turn begins |
+   | `en_file` | `queued` | the message waits for the answer in progress (V2 F-9), with its `position` |
    | `texte` | `text` | a piece of the answer |
    | `pensee` | `thinking` | a piece of the model's reasoning |
    | `outil` | `tool_call` | the model calls a tool |
@@ -48,6 +49,7 @@ routes disappear with the old page, in one deletion.
    | v1 event | Fields |
    |---|---|
    | `start` | `conversation_id` |
+   | `queued` | `position` (1: the next to run) |
    | `text`, `thinking`, `status`, `notice` | `text` |
    | `tool_call` | `name`, `arguments` — what the model wrote, not translated ([ADR 0007](../adr/0007-model-facing-language.md)) |
    | `tool_result` | `name`, `text`; when the tool produced files: `media`, `media_files`, `attached_files` |
@@ -63,8 +65,10 @@ routes disappear with the old page, in one deletion.
    | `end` | `conversation`: `{"id", "title"}` |
 
    `tokens` and `speed` are the two events the first inventory missed (their fields come from a variable). The request body: `message` and, optionally,
-   `model`, `thinking`, `replace_from`, `images`, `attachments`, `workspace`, `machine` (a paired machine that answers this turn; an unknown one falls back to this machine). A refusal comes before the stream as an ordinary error: `400 invalid_request`,
-   `409 turn_running` or `workspace_conflict` (the conversation's folder can no longer be used: a turn in another folder does not wait), `429 too_many_turns`. `memory_choice` was answered with `POST /api/v1/conversations/{id}/memory-choice` (now always `409 no_pending_choice`: no question is asked)
+   `model`, `thinking`, `replace_from`, `images`, `attachments`, `workspace`, `machine` (a paired machine that answers this turn; an unknown one falls back to this machine), `queue` (V2 F-9: `true` makes a
+   conversation that is answering keep the message in its queue, in order, up to four, instead of refusing it; the stream starts with `start` and
+   `queued`, and « Stop » empties the queue with a `notice` then `end`). A refusal comes before the stream as an ordinary error: `400 invalid_request`,
+   `409 turn_running` (without `queue`, or with a full queue) or `workspace_conflict` (the conversation's folder can no longer be used: a turn in another folder does not wait), `429 too_many_turns`. `memory_choice` was answered with `POST /api/v1/conversations/{id}/memory-choice` (now always `409 no_pending_choice`: no question is asked)
    (`{"choice": "summary" | "file", "remember": false}`; `409 no_pending_choice` when nothing waits). Not in v1 yet: the download of an attached document.
 7. **Versioning.** `/api/v1` only ever gains optional fields and new routes. A change that breaks a client is `/api/v2`. The page and the server ship together,
    so the page never talks to a server of another version; the rule protects scripts and paired machines.

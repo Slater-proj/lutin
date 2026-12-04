@@ -122,6 +122,7 @@ export interface Task {
 /** One line of the answer stream (rule 6 of API_V1.md). An event the interface does not know is ignored, never an error. */
 export type TurnEvent =
   | { type: "start"; conversation_id: string }
+  | { type: "queued"; position: number }
   | { type: "text"; text: string }
   | { type: "thinking"; text: string }
   | { type: "status"; text: string }
