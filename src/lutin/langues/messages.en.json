@@ -2512,5 +2512,13 @@
 "Cet appareil sera en lecture seule (lutin pin --write pour qu'il puisse écrire).": "This device will be read-only (lutin pin --write so that it may write).",
 "               lecture seule ; « lutin pin --write » donne un code pour un appareil qui écrit": "               read-only; « lutin pin --write » gives a code for a device that writes",
 "la mémoire durable avec l'historique de chaque note, et les projets (un par dossier de travail, avec ses conversations)": "durable memory with the history of each note, and projects (one per work folder, with its conversations)",
-"les notes de memoire/MEMOIRE.md (le fichier reste, une note qui contient une clé n'est pas copiée) et les dossiers de travail de config.json (inchangé)": "the notes of memoire/MEMOIRE.md (the file stays; a note that holds a key is not copied) and the work folders of config.json (unchanged)"
+"les notes de memoire/MEMOIRE.md (le fichier reste, une note qui contient une clé n'est pas copiée) et les dossiers de travail de config.json (inchangé)": "the notes of memoire/MEMOIRE.md (the file stays; a note that holds a key is not copied) and the work folders of config.json (unchanged)",
+"Cette note contient ce qui ressemble à une clé ou à un mot de passe : elle n'est pas gardée. Range le secret dans Réglages > Secrets et note seulement son nom.": "This note holds what looks like a key or a password: it is not kept. Put the secret in Settings > Secrets and note only its name.",
+"Auteur, portée ou genre de mémoire inconnu.": "Unknown author, scope or kind of memory.",
+"Mémoire introuvable.": "Memory not found.",
+"Version introuvable.": "Version not found.",
+"retour à la version {}": "back to version {}",
+"La mémoire avec son historique arrive avec la mise à jour des données : accepte-la dans Réglages, puis reviens ici. En attendant, les notes restent celles de MEMOIRE.md.": "Memory with its history comes with the data update: accept it in Settings, then come back here. Until then, the notes are those of MEMOIRE.md.",
+"Portée ou état inconnu.": "Unknown scope or state.",
+"Supprimer pour de vrai efface aussi l'historique, sans retour possible : envoie {\"confirm\": true}.": "Deleting for real also erases the history, with no way back: send {\"confirm\": true}."
 }

@@ -66,7 +66,9 @@ going back to 1.x shows the same missions, tasks and jobs. The release after sto
 - Each note line of `MEMOIRE.md` becomes a memory (scope user, kind fact, author « import », source « MEMOIRE.md ») with a first version and
   an entry in the FTS5 index `memories_fts`. A note that holds a secret (the detector of the traces) is not copied: it stays in the file and in
   the backup, and the report counts it (`secrets_skipped`). The file is not changed by the migration; from P-2 on it is **written as an
-  export** of the user scope at each change, so 1.x still reads current notes. `CONTEXTE.md` is not copied: it stays the global
+  export** of the user scope at each change, so 1.x still reads current notes. The first export leaves out a note that holds a secret
+  (it stays in the backup). A change of the file made outside Lutin, by 1.x started again for instance, is taken back as versions before
+  the next write (`memory_store.absorb`). `CONTEXTE.md` is not copied: it stays the global
   instructions, read at run time like a project's `AGENTS.md`.
 - The backup also holds `memoire/MEMOIRE.md`, `memoire/CONTEXTE.md` and `config.json`, which are outside the data folder.
 - Each work folder of `config.json` becomes a project with the same id and its folder as the main one, with its conversations

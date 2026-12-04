@@ -93,7 +93,10 @@ def change_memory(request):
     if not body or set(body) - set(MEMORY_NOTES) or not all(isinstance(value, str) for value in body.values()):
         raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("context, memory"))
     for key, text in body.items():
-        _m.write_memory(MEMORY_NOTES[key], text)
+        try:
+            _m.write_memory(MEMORY_NOTES[key], text)
+        except ValueError as refused:  # too long, or (after M-4) a note that holds a secret: nothing was written
+            raise ApiError(400, "invalid_request", str(refused)) from refused
     return memory(request)
 
 

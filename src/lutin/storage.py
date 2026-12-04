@@ -190,18 +190,45 @@ def read_memory(name):
         return ""
 
 
+def _memory_in_store():
+    """True once M-4 is done: the notes are memories of the store (memory_store), MEMOIRE.md is their export."""
+    import sqlite3
+
+    from . import schema_migrations
+
+    try:
+        return schema_migrations.has("M-4")
+    except sqlite3.Error:
+        return False
+
+
 def write_memory(name, text):
     if name not in ("CONTEXTE.md", "MEMOIRE.md"):
         raise ValueError("Fichier de mémoire inconnu.")
     if len(text) > 60000:
         raise ValueError("Texte trop long (60 000 caractères au maximum).")
+    if name == "MEMOIRE.md" and _memory_in_store():
+        from . import memory_store
+
+        memory_store.sync_from_text(text)
+        return
     write_atomic(_m.MEMORY / name, text)
 
 
-def add_note(note):
+def add_note(note, author="model", source=""):
+    """A durable note: from the tool « noter » (author model) or the page (author user). After M-4 it is a memory of
+    the store, versioned, and a text that holds a secret is refused."""
     note = " ".join(str(note).split())[:600]
     if not note:
         raise _m.ToolError("Note vide.")
+    if _memory_in_store():
+        from . import memory_store
+
+        try:
+            memory_store.add(note, author=author, source=source)
+        except ValueError as refused:
+            raise _m.ToolError(str(refused)) from refused
+        return _t("Noté dans memoire/MEMOIRE.md.")
     line = "- {} : {}\n".format(datetime.now().strftime("%Y-%m-%d"), note)
     f = _m.MEMORY / "MEMOIRE.md"
     existing = read_memory("MEMOIRE.md") or _t(
@@ -224,9 +251,21 @@ def add_note(note):
 
 
 def list_notes():
-    """The assistant's durable notes (the « - date : texte » lines of the notes section of MEMOIRE.md), in file order:
-    the most recent last."""
-    memory = read_memory("MEMOIRE.md")
+    """The assistant's durable notes, the most recent last: after M-4 the active memories of the user scope, before it
+    the « - date : texte » lines of the notes section of MEMOIRE.md."""
+    if _memory_in_store():
+        from . import memory_store
+
+        memory_store.absorb()  # an edit of the file made outside Lutin is taken first
+        return [
+            {"ligne": memory_store.note_line(m), "date": m["created"][:10], "texte": m["text"], "id": m["id"]}
+            for m in memory_store.listing("user")
+        ]
+    return parse_notes(read_memory("MEMOIRE.md"))
+
+
+def parse_notes(memory):
+    """The « - date : texte » lines of the notes section of a MEMOIRE.md text, in file order."""
     i = notes_position(memory)
     notes = []
     for line in (memory[i:] if i >= 0 else "").split("\n"):
@@ -245,6 +284,14 @@ def list_notes():
 def delete_note(line):
     """Remove the first notes line identical to `line` (the exact text received from list_notes: no index, which could
     point at another note if the file changed in the meantime)."""
+    if _memory_in_store():
+        from . import memory_store
+
+        found = next((m for m in memory_store.listing("user") if memory_store.note_line(m) == line), None)
+        if found is None:
+            raise ValueError(_t("Note introuvable."))
+        memory_store.forget(found["id"], author="user", source="page")
+        return {"ok": True}
     memory = read_memory("MEMOIRE.md")
     i = notes_position(memory)
     if i < 0 or not line.startswith("- "):

@@ -89,7 +89,8 @@ def _m4_memory_projects(connection: sqlite3.Connection) -> dict:
 
     memory_store.create_tables(connection)
     projects.create_tables(connection)
-    report = memory_store.import_notes(connection, storage.list_notes())
+    # parse_notes, not list_notes: the notes as the file holds them (list_notes asks the store whether M-4 is done)
+    report = memory_store.import_notes(connection, storage.parse_notes(storage.read_memory("MEMOIRE.md")))
     report.update(projects.import_workspaces(connection, _m.read_config()))
     return report
 

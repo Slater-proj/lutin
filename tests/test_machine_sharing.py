@@ -27,7 +27,7 @@ for d in ("projet", "donnees", "memoire"):
     (_TEMP / d).mkdir(exist_ok=True)
 
 from lutin import core as A  # noqa: E402
-from lutin import machines, engines  # noqa: E402
+from lutin import machines, engines, memory_store, storage  # noqa: E402
 from lutin import llamacpp_engine as llamacpp  # noqa: E402
 import quiet_node  # noqa: E402  (what a node reads of this computer, replaced)
 
@@ -143,6 +143,37 @@ class NodeRights(Base):
 
 
 class ImportSkillsAndMemory(Base):
+    def setUp(self):
+        super().setUp()
+        # these tests read and write MEMOIRE.md as 1.x does, before M-4; after it see the test of the store just below
+        patch = mock.patch.object(storage, "_memory_in_store", lambda: False)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_after_m4_the_notes_of_another_machine_become_memories_with_their_origin(self):
+        added = []
+
+        def add(text, **how):
+            if "jeton" in text:
+                raise ValueError("a secret")
+            added.append((text, how["author"], how["source"]))
+
+        def no_file(name, text):
+            raise AssertionError("after M-4 the notes go to the store, MEMOIRE.md is its export")
+
+        stock = {"MEMOIRE.md": "## Notes de l'assistant\n- 2026-10-01 : J'aime le café", "CONTEXTE.md": "Mon profil"}
+        remote = "- 2026-10-01 : J'aime le café\n- 2026-11-01 : Mini PC sous Debian\n- 2026-11-02 : le jeton est là"
+        with (
+            self.fake_share({"memoire": {"memoire": {"MEMOIRE.md": remote, "CONTEXTE.md": ""}}}),
+            mock.patch.object(storage, "_memory_in_store", lambda: True),
+            mock.patch.object(memory_store, "add", add),
+            mock.patch.object(A, "read_memory", lambda n: stock[n]),
+            mock.patch.object(A, "write_memory", no_file),
+        ):
+            r = machines.import_memory(self.m["id"])
+        self.assertEqual(added, [("Mini PC sous Debian", "import", "machine:Gaming PC")])
+        self.assertEqual(r["notes_ajoutees"], 1, "the refused note is not counted as added")
+
     def fake_share(self, replies):
         def ask(m, kind, **body):
             r = replies[kind]

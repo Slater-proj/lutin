@@ -236,7 +236,18 @@ def import_memory(ident):
             size += len(line) + 1
         # What does not fit is NOT written (and the start of the local file, its decisions, is never trimmed): say so.
         skipped = len(new_lines) - len(kept)
-        if kept:
+        from .. import memory_store, storage
+
+        if kept and storage._memory_in_store():
+            # after M-4 each note is a memory of the store, its origin recorded (a key is refused, then counted)
+            for line in list(kept):
+                text = re.sub(r"^-\s*(\d{4}-\d\d-\d\d\s*:\s*)?", "", line)
+                try:
+                    memory_store.add(text, author="import", source="machine:" + str(machine["nom"]))
+                except ValueError:
+                    kept.remove(line)
+                    skipped += 1
+        elif kept:
             _m.write_memory("MEMOIRE.md", local.rstrip() + heading + "\n".join(kept) + "\n")
         new_lines = kept
     profile_copied, profile_cut = False, False
