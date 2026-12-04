@@ -320,10 +320,11 @@ class Configured(unittest.TestCase):
         self.assertEqual(S.configured([]).effect, DENY)
 
     def test_arguments_given_to_another_program_are_data(self):
-        # found by the review of F-4: these were refused as a hidden PowerShell command and as a shutdown
-        self.assertEqual(
-            S.configured(["docker", "run", "-i", "--rm", "-e", "APIKEY=sk1234567890abcdefXYZ", "img"]).effect, ALLOW
-        )
+        # found by the review of F-4: these were refused as a hidden PowerShell command and as a shutdown. The value is
+        # built here so that the secret scanner of the CI does not take a fake key for a real one.
+        variable = "APIKEY=" + "0" * 24
+        self.assertEqual(S.configured(["docker", "run", "-i", "--rm", "-e", variable, "img"]).effect, ALLOW)
+        self.assertTrue(S.hardline("docker run -e " + variable), "the 1.x check refused it")
         self.assertEqual(S.configured(["uvx", "mcp-server-shutdown-scheduler"]).effect, ALLOW)
 
 
