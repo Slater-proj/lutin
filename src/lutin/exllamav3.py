@@ -31,6 +31,7 @@ from pathlib import Path
 from . import colibri, updates, external_programs
 from .engine_replace import replace_folder
 from .i18n import t
+from . import app_context as _context
 
 REPO_TABBY = "theroyallab/tabbyAPI"
 REPO_LIB = "turboderp-org/exllamav3"
@@ -694,3 +695,7 @@ def list_models(folders=None):
             )
         )
     return out
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, _TRUNCATED)

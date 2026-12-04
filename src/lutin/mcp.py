@@ -671,3 +671,7 @@ def call(name, args, ctx):
     return "{}\n{}{}".format(
         WARNING.format(s.get("nom", ident)), _t("(l'outil signale une erreur)\n") if r.get("isError") else "", body
     )
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, CONNECTIONS, WATCHER)

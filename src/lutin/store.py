@@ -25,6 +25,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .i18n import t as _t
+from . import app_context as _context
 
 SCHEMA_VERSION = 1
 LOCK = (
@@ -655,3 +656,7 @@ def export_files(target: Path) -> int:
     of ADR 0017). Returns the count."""
     ready()
     return export_database(target)
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, _STATE, initial=True)

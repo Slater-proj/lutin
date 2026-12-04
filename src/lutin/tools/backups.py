@@ -11,6 +11,7 @@ from pathlib import Path
 
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .paths import rel
+from .. import app_context as _context
 
 
 def file_sha(f):
@@ -165,3 +166,7 @@ def purge_data():
         f"{deleted} ancienne(s) sauvegarde(s) supprimée(s)."
     )
     return deleted
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, PURGE, initial=True)

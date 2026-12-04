@@ -264,3 +264,123 @@ def bind(module_name, names, part="settings"):
             "BoundModule", (types.ModuleType,), {name: _bound(*where) for name, where in bound.items()}
         )
         _refresh_mirrors()
+
+
+# ------------------------------------------------------------------------------------------- the state of the modules
+# ADR 0014 item 4 (stage 3): each module that keeps state at module level declares it here, at import, under its name.
+# The objects stay in their modules; the registry knows them, so that a new context can start with them empty
+# (`reset_parts`) and so that tests/test_module_state.py can prove the list is complete.
+
+
+@dataclasses.dataclass(frozen=True)
+class Part:
+    name: str  # the module that keeps the state
+    objects: tuple  # its containers (dict, list, set, deque...), events and thread-locals
+    reset: object  # () -> None that brings them back to their state at import; None: empty each container
+    keep: str  # why the objects stay as they are across contexts ('' : they are reset): filled at import, read only
+
+
+_REGISTERED = []
+
+
+def register(name, *objects, reset=None, initial=False, keep=""):
+    """Declare the module-level state of the module `name` (its `__name__`).
+
+    Without `reset`, a reset empties each object (`clear()`): for caches and registries that start empty. `initial=True`
+    keeps a copy of what the objects hold now (call it after they are filled) and a reset puts a fresh copy of it back:
+    new lists and dicts inside, new events, unset. A module whose state needs more gives its own `reset`. `keep` names
+    why the objects are never reset (a table filled at import, such as the route table): they then count as constants.
+    """
+    if not objects:
+        raise ValueError("register: no object given for " + name)
+    if keep and (reset is not None or initial):
+        raise ValueError("register: an object kept is not reset (" + name + ")")
+    if initial:
+        if reset is not None:
+            raise ValueError("register: reset or initial, not both (" + name + ")")
+        snapshots = [(obj, _fresh(obj)) for obj in objects]
+
+        def reset():
+            for obj, snapshot in snapshots:
+                _restore(obj, _fresh(snapshot))
+
+    with _LOCK:
+        _REGISTERED.append(Part(name, tuple(objects), reset, keep))
+
+
+_LOCK_TYPES = (type(threading.Lock()), type(threading.RLock()))
+
+
+def _fresh(value):
+    """A copy of `value` that shares no container and no event with it (locks are new too); other objects are shared."""
+    if isinstance(value, dict):
+        copy = value.copy()  # keeps the class (defaultdict, OrderedDict) and its factory
+        copy.clear()
+        copy.update((key, _fresh(item)) for key, item in value.items())
+        return copy
+    if isinstance(value, list):
+        return [_fresh(item) for item in value]
+    if isinstance(value, set):
+        return {_fresh(item) for item in value}
+    if isinstance(value, collections.deque):
+        return collections.deque((_fresh(item) for item in value), value.maxlen)
+    if isinstance(value, threading.Event):
+        fresh = threading.Event()
+        if value.is_set():
+            fresh.set()
+        return fresh
+    if isinstance(value, _LOCK_TYPES):
+        return threading.RLock() if isinstance(value, type(threading.RLock())) else threading.Lock()
+    return value
+
+
+def _restore(obj, value):
+    if isinstance(obj, dict):
+        obj.clear()
+        obj.update(value)
+    elif isinstance(obj, list):
+        obj[:] = value
+    elif isinstance(obj, set):
+        obj.clear()
+        obj.update(value)
+    elif isinstance(obj, collections.deque):
+        obj.clear()
+        obj.extend(value)
+    elif isinstance(obj, threading.Event):
+        if value.is_set():
+            obj.set()
+        else:
+            obj.clear()
+
+
+def registered():
+    """The parts in the order they registered."""
+    with _LOCK:
+        return list(_REGISTERED)
+
+
+def _empty(obj):
+    if isinstance(obj, threading.Event):
+        obj.clear()
+    elif isinstance(obj, threading.local):
+        obj.__dict__.clear()  # the calling thread's values; each thread starts again without them
+    else:
+        obj.clear()
+
+
+def reset_parts():
+    """Bring every registered state back to its state at import (the parts kept stay). Used between two test files that
+    share a process (stage 5) and by a new context."""
+    for part in registered():
+        if part.keep:
+            continue
+        if part.reset is not None:
+            part.reset()
+        else:
+            for obj in part.objects:
+                _empty(obj)
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+register(__name__, _REGISTERED, keep="the registry of the module state itself, filled at import by register")
+register(__name__, _BOUND, keep="which module names read the context, filled at import by bind")

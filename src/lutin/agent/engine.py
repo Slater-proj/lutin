@@ -14,6 +14,7 @@ import time
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import agent  # names that tests replace on lutin.agent are read through it at call time
 from .ollama import OllamaEngine
+from .. import app_context as _context
 
 
 def side_model(r):
@@ -284,3 +285,7 @@ def step_up(r, body, emit, conv_id, reason):
     except Exception as error:  # noqa: BLE001
         _m.log_event(f"Routeur de modèles (reprise) : {error!r}")
         return False
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, CARD_WARNED)

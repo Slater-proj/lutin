@@ -732,3 +732,7 @@ def conv_rename(ident, title):
     c["titre"] = title.strip()[:120]
     conv_write(c)
     return c
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, CUTS)

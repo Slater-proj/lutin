@@ -143,3 +143,7 @@ def plan_text(budget, cut_note=None):
         remaining -= len(text)
         free -= 1
     return "\n".join(parts[k] for k in sorted(parts, key=lambda k: (k != ".", k)))
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, PLAN_CACHE)

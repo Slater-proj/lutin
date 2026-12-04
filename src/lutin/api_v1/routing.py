@@ -20,6 +20,7 @@ from ..core_proxy import lazy_core as _m  # core imports this module back: see c
 from .. import offline
 from .. import security
 from ..i18n import t as _t
+from .. import app_context as _context
 
 PREFIX = "/api/v1"
 PUBLIC, SESSION, CONFIGURATOR, LOCAL, READ = "public", "session", "configurator", "local", "read"
@@ -274,3 +275,7 @@ def dispatch(handler, method):
     if streamed is not None:  # outside the `try`: once the first line is sent, no error answer can follow it
         return streamed.write()
     return handler._send(status, payload)
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, ROUTES, keep="the route table, filled at import by @route")

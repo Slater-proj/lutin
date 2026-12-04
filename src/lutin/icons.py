@@ -6,6 +6,7 @@ Re-exported by `core` under the same names.
 import struct
 import zlib
 from pathlib import Path
+from . import app_context as _context
 
 _WEB = Path(__file__).resolve().parent / "web"
 
@@ -61,3 +62,7 @@ def icon_png(n):
         + chunk(b"IEND", b"")
     )
     return ICONS[n]
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, ICONS)

@@ -29,6 +29,7 @@ from .core_proxy import lazy_core as _m  # core imports this module back: see co
 from . import command_safety, storage
 from .command_safety import HARDLINE_LIST as HARDLINE, hardline, matches, normalise  # noqa: F401
 from .i18n import t as _t
+from . import app_context as _context
 
 FILE = "approval_rules.json"
 PROJECT_FILE = Path(".lutin") / "approvals.json"
@@ -154,3 +155,7 @@ def forget_conversation(conversation):
     """Drop the answers kept "for this conversation"."""
     with _LOCK:
         _CHAT.pop(conversation, None)
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, _CHAT)

@@ -24,6 +24,7 @@ import time
 from pathlib import Path
 
 from .i18n import t as _t
+from . import app_context as _context
 
 RE_MAC = re.compile(r"^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}$")
 SHUTDOWN_DELAY_S = 30
@@ -716,3 +717,7 @@ def remove_startup(launcher=subprocess.run, systeme_actuel=None, home=None, regi
         (unit_folder(home) / UNIT_NAME).unlink(missing_ok=True)
     STARTUP_MEMO["v"] = None
     return startup_state(launcher, s, home, registre)
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, SHUTDOWN, STARTUP_MEMO, initial=True)

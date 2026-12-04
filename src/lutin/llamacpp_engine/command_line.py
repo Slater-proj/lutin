@@ -8,6 +8,7 @@ import subprocess
 from pathlib import Path
 
 from .common import EMBEDDING_WORDS, RE_PRESET_NAME
+from .. import app_context as _context
 
 
 def is_embedding(nom):
@@ -146,3 +147,7 @@ def machine_settings(aide, variante, taille_go, profil):
             arguments += ["--fit", "on"]
             fitted = True
     return arguments, fitted
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, HELP_CACHE)

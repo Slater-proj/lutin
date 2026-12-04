@@ -907,3 +907,7 @@ def tool_tasks(liste, ctx):
         ctx["emit"]({"type": "taches", "liste": conv["taches"]})
     done = sum(1 for t in conv["taches"] if t["etat"] == "fait")
     return _t("Liste de tâches enregistrée : {} sur {} faites.").format(done, len(conv["taches"]))
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, BLOCKED, CACHE_PAGES, SEARCH_CACHE)

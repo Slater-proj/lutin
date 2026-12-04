@@ -740,3 +740,7 @@ def run_selftest(profond=False):
     if profond:
         attempt(_t("Le modèle répond vraiment"), generation)
     return {"ok": all(x["ok"] for x in results if x["important"]), "resultats": results, "profond": bool(profond)}
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, ALERTS_SEEN, MEMO, REFRESHED, SIZE_CACHE)

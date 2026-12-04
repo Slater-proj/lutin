@@ -34,6 +34,7 @@ from .core_proxy import lazy_core as _m  # core imports this module back: see co
 from . import turn_runner
 from . import workspaces
 from .i18n import t as _t
+from . import app_context as _context
 
 MAX_MISSIONS = 5
 DURATION_DEFAULT_H = 8
@@ -510,3 +511,7 @@ def action(nom, data):
     else:
         raise ValueError(_t("Action inconnue."))
     return state()
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, ALIVE, initial=True)

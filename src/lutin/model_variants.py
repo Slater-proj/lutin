@@ -12,6 +12,7 @@ import time
 
 from . import model_discovery, updates
 from .i18n import t as _t
+from . import app_context as _context
 
 # A model of the official library; an author's models ("author/model") live at https://ollama.com/author/model/tags.
 URL = "https://ollama.com/library/{}/tags"
@@ -100,3 +101,7 @@ def list_variants(model, http=updates.http_get, now=time.time):
     if not result["variantes"] and not result["defaut"]:
         raise OSError(_t("Les variantes de ce modèle n'ont pas pu être lues sur ollama.com."))
     return result
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, CACHE)

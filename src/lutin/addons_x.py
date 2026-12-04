@@ -15,6 +15,7 @@ import time
 from . import addons, message_rules, auto_reply
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
+from . import app_context as _context
 
 IDENT = "x"
 MAX_LENGTH = 280
@@ -367,3 +368,7 @@ def action(nom, data):
                     x.update(mise_a_jour)
         write(e)
     return state()
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, ALIVE, initial=True)

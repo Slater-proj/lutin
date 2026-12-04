@@ -230,3 +230,7 @@ def plan_block(r):
         + plan
         + "\n"
     )
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, TEMPLATE_WITHOUT_TOOLS)

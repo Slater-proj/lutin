@@ -28,6 +28,7 @@ from .state import (
     folder,
     log_event,
 )
+from .. import app_context as _context
 
 
 def normalize_address(adresse):
@@ -238,3 +239,7 @@ def cluster_active(reglage):
     if reglage is not None:
         return bool(reglage)
     return bool(read()) or bool(node_view().get("actif"))
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, REGISTRY, initial=True)

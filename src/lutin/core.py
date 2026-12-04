@@ -904,5 +904,9 @@ from .serving import (  # noqa: F401, E402  (moved to serving.py: core re-export
 )
 
 
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, BENCH, ENV_OLLAMA, initial=True)
+
+
 if __name__ == "__main__":
     main()

@@ -25,6 +25,7 @@ import urllib.error
 import urllib.request
 
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
+from . import app_context as _context
 
 DEFAULT_MODEL = "nomic-embed-text"
 RE_MODEL = re.compile(r"^[A-Za-z0-9_./:-]{1,100}$")
@@ -203,3 +204,7 @@ def start_installation():
     INSTALLED_CACHE["t"] = 0.0
     FAILURE["jusqua"] = 0.0
     return installation_state()
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, FAILURE, INSTALLED_CACHE, initial=True)

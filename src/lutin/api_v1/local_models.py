@@ -20,6 +20,7 @@ from .. import operations as _operations
 from ..i18n import t as _t
 from .routing import ApiError, SESSION, route
 from .machines import _remote_models
+from .. import app_context as _context
 
 
 # --------------------------------------------------------------------------------------------------------------- models
@@ -517,3 +518,8 @@ def models_recommendation(request):
         "engine": {"id": engine.id, "name": engine.name, "running": bool(state["actif"])},
         "offline": bool(_offline.is_active()),
     }
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, _LOADING, _SEEN_LOADED)
+_context.register(__name__, CAPABILITIES, keep="a read-only table (the CAPABILITIES changed is agent.ollama's)")

@@ -13,6 +13,7 @@ import threading
 import urllib.error
 
 from .i18n import t as _t
+from . import app_context as _context
 
 # An expert model keeps attention and the shared layers: about 4% of the total always works, besides the chosen experts.
 FIXED_EXPERT_SHARE = 0.04
@@ -191,3 +192,7 @@ def forget(model, data):
             path_of(data).write_text(json.dumps(stored, ensure_ascii=False), encoding="utf-8")
         except OSError:
             pass
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, _in_progress, _memory)

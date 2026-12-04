@@ -32,6 +32,7 @@ from .state import (
     log_event,
 )
 from .waking import _host_on, _on_during_wake, _resume_wakes, _with_wake
+from .. import app_context as _context
 
 
 def probe(m, model="", opener=None, now=time.monotonic, force=False):
@@ -328,3 +329,8 @@ def _probe_in_background(m, model):
     finally:
         with LOCK:
             BACKGROUND_PROBES.discard(m["id"])
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, BACKGROUND_PROBES)
+_context.register(__name__, WATCH, initial=True)

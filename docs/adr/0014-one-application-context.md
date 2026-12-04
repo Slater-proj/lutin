@@ -68,6 +68,15 @@ today) », and its acceptance says « test files can share a process ». Counted
    `turn_runner`, Stop (`core.stop_conversation`) and the abandon (`core._hand_back`) read the registry through these names and were
    not moved. The names are never assigned, only filled and emptied, so every holder of the dictionary sees the same one.
 3. `register` in every module with state; the conformance test.
+   Done on 2026-12-04 (V2 F-3b): `app_context.register(name, *objects, reset=, initial=, keep=)`, called at the end of each of the 71
+   modules that keep state (126 objects). Without an option a reset empties the objects; `initial=True` puts back a fresh copy of what
+   they held when declared (new inner lists, dicts and events); `keep=` names why a table filled at import (the route table, the engines
+   known, read-only tables whose name another module changes) is never reset. `reset_parts()` resets every part; it is not called by
+   `install` yet (stage 5 decides when). `tests/test_module_state.py` imports every module and fails for a dict, list, set, deque, event
+   or thread-local defined at module level that a function anywhere changes (read by name, so it can only find too much) and that is not
+   declared; for a declared container that holds values after import with no reset; and when a reset does not bring the state back.
+   The names bound to the context (`bind`) are context state, not module state. Locks and conditions guard state and carry none: not
+   counted. Not seen: a change through another name (`cache = CACHE`), and a module name rebound with `global` (scalars).
 4. `close` for the modules that start threads.
 5. The runner's group mode and a first group of test files (those that import `context.py`, start no server and set nothing at import).
 

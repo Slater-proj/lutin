@@ -26,6 +26,7 @@ import time
 from datetime import datetime, timedelta
 
 from . import schema_migrations, secret_detector, store
+from . import app_context as _context
 
 LEVELS = ("metadonnees", "contenu", "aucune")
 DEFAULT_LEVEL = "metadonnees"
@@ -272,3 +273,7 @@ def _log(error) -> None:
 
 
 atexit.register(flush)
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, _BUFFER)
+_context.register(__name__, _STATE, initial=True)

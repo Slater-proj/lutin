@@ -697,3 +697,7 @@ def automatic_recalls(conv, r, budget=2200):
         + "\n"
     )
     return text, sources
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, PARTS_CACHE, RESULTS, THREAD)

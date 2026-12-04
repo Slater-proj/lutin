@@ -31,6 +31,7 @@ from pathlib import Path
 from . import github, updates, claude_project
 from . import storage
 from .i18n import t
+from . import app_context as _context
 
 # public repositories of skills, offered at the start; the user can add others
 DEFAULT_SOURCES = (
@@ -899,3 +900,7 @@ def remove_source(depot):
             raise ValueError(t("Ce dépôt n'est pas dans ta liste (ceux proposés au départ ne se retirent pas)."))
         storage.write_atomic(_sources_file(), json.dumps({"depots": [d for d in current if d != depot]}))
     return sources()
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, CACHE, INDEXING)

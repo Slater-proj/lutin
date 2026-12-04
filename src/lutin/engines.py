@@ -27,6 +27,7 @@ import time
 
 from . import engine_capabilities
 from .i18n import t as _t
+from . import app_context as _context
 
 OLLAMA = "ollama"
 LLAMACPP = "llamacpp"
@@ -506,3 +507,8 @@ def launch_task(moteur, action, executor=None, synchrone=False):
     else:
         threading.Thread(target=work, daemon=True, name="moteur-" + moteur.id).start()
     return task(moteur.id)
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, TASKS)
+_context.register(__name__, ENGINES, keep="the engines Lutin knows, filled at import by save")

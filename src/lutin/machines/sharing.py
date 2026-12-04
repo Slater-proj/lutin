@@ -26,6 +26,7 @@ from .state import (
     folder,
     log_event,
 )
+from .. import app_context as _context
 
 
 # Characters: the limit of the memory-writing tool (60,000) minus a margin.
@@ -255,3 +256,7 @@ def import_memory(ident):
         "profil_copie": profile_copied,
         "profil_coupe": profile_cut,
     }
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, CLEANED_COPIES, initial=True)

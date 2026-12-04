@@ -16,6 +16,7 @@ from pathlib import Path
 
 from . import engine_bench
 from .i18n import t as _t
+from . import app_context as _context
 
 FILE = "mesures_moteurs.json"
 MAX = 200
@@ -163,3 +164,7 @@ def launch(dossier, moteur, model, mode="rapide", ctx=4096, memoire=None, synchr
     else:
         threading.Thread(target=work, daemon=True, name="mesure-moteur").start()
     return dict(STATE)
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, STATE, initial=True)

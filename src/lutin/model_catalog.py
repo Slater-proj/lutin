@@ -6,6 +6,7 @@ application. A damaged or inconsistent catalogue is ignored, never applied by ha
 
 import json
 from pathlib import Path
+from . import app_context as _context
 
 ROLES = ("polyvalent", "rapide", "creatif", "code", "vision")
 LABELS = {
@@ -78,3 +79,7 @@ def load(cache=None, fichier=SHIPPED_FILE):
 def by_id(catalogue):
     """The catalogue's models indexed by their id."""
     return {m["id"]: m for m in catalogue["modeles"]}
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, CAPABILITIES, keep="a read-only table (the CAPABILITIES changed is agent.ollama's)")

@@ -16,6 +16,7 @@ from pathlib import Path
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from . import health
 from .i18n import t as _t
+from . import app_context as _context
 
 MEASURE_TIMEOUT = 2.0
 
@@ -473,3 +474,7 @@ def copy_models(target):
 
     threading.Thread(target=work, daemon=True, name="copie-modeles").start()
     return dict(COPY)
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, COPY, _REAL, initial=True)

@@ -23,6 +23,7 @@ from . import storage
 from .i18n import t as _t
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from . import turn_runner
+from . import app_context as _context
 
 MAX_TASKS = 20
 MAX_HISTORY = 10
@@ -484,3 +485,7 @@ def start():
                 derniere_erreur=_t("Lutin s'est arrêté pendant que la tâche travaillait."),
             )
     threading.Thread(target=loop, daemon=True, name="planification").start()
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, RUNNING, TO_REMOVE)

@@ -20,6 +20,7 @@ from . import addons
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from . import turn_runner as _turns
 from .i18n import t as _t
+from . import app_context as _context
 
 IDENT = "telegram"
 MAX_LENGTH = 4000  # un message Telegram fait 4096 caractères au plus
@@ -340,3 +341,7 @@ def action(nom, data):
             write(e)
             return state()
     raise addons.AddonError(_t("Action inconnue."))
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, ALIVE, initial=True)

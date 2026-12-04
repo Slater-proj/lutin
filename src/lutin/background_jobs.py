@@ -34,6 +34,7 @@ from . import text_extraction
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from . import workspaces as _trav
 from .i18n import t as _t
+from . import app_context as _context
 
 MAX_WORKS = 10
 DOCUMENTS_MAX = 20000  # documents tracked per work
@@ -530,3 +531,7 @@ def stop():
     """Asks the background thread to stop, and interrupts the document in progress."""
     ALIVE["stop"].set()
     ALIVE["interrompre"].set()
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, ALIVE, initial=True)

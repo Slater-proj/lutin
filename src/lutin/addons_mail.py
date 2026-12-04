@@ -26,6 +26,7 @@ from . import addons, message_rules, auto_reply
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from . import net_guard as _net_guard
 from .i18n import t as _t
+from . import app_context as _context
 
 IDENT = "mail"
 IMAP = imaplib.IMAP4_SSL  # remplaçables dans les tests
@@ -374,3 +375,7 @@ def action(nom, data):
             except message_rules.RuleError as erreur:
                 raise addons.AddonError(str(erreur)) from erreur
     raise addons.AddonError(_t("Action inconnue."))
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, ALIVE, initial=True)

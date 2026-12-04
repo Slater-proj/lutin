@@ -30,6 +30,7 @@ from .state import (
     _write,
     log_event,
 )
+from .. import app_context as _context
 
 
 def node():
@@ -467,3 +468,7 @@ def allowed_body(body):
     ):
         raise ValueError(_t("Demande invalide."))
     return {k: body[k] for k in CHAT_KEYS if k in body}
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, CARDS, initial=True)

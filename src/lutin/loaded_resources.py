@@ -22,6 +22,7 @@ from pathlib import Path
 
 from . import engines
 from .i18n import t as _t
+from . import app_context as _context
 
 RE_MODEL = re.compile(r"^[A-Za-z0-9_./:@+-]{1,200}$")
 KNOWN = {
@@ -825,3 +826,7 @@ def unload(ident):
             raise ValueError(_t("ComfyUI n'a pas libéré sa mémoire : {}").format(e)) from e
         return {"ok": True, "message": _t("ComfyUI libère ses modèles : la mémoire vidéo sera libre dans un instant.")}
     raise ValueError(_t("On ne sait pas décharger cette ressource."))
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, MEMO, PROCESS_MEMO, initial=True)

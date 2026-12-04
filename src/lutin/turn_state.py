@@ -15,6 +15,7 @@ of a turn can be called alone.
 import threading
 import time
 from contextlib import contextmanager
+from . import app_context as _context
 
 # The turn works: it builds its context, the model writes, a tool runs.
 RUNNING = "running"
@@ -156,3 +157,7 @@ def snapshot():
     with _LOCK:
         turns = sorted(_TURNS.values(), key=lambda turn: turn.started)
     return [turn.view() for turn in turns]
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, _TURNS)

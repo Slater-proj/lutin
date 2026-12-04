@@ -13,6 +13,7 @@ import os
 import re
 import threading
 from pathlib import Path
+from . import app_context as _context
 
 LANGUAGES = ("fr", "en")
 FOLDER = Path(__file__).resolve().parent / "langues"
@@ -204,3 +205,8 @@ def translate(text):
             except (IndexError, ValueError, KeyError):
                 return text
     return text
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, _dictionaries)
+_context.register(__name__, _config, _forced, _templates, initial=True)

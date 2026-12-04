@@ -10,6 +10,7 @@ from .. import engines
 from .. import storage
 from ..i18n import t as _t
 from .routing import ApiError, CONFIGURATOR, SESSION, route
+from .. import app_context as _context
 
 
 # ---------------------------------------------------------------------------------------------------------------- setup
@@ -126,3 +127,7 @@ def start_speed_test(request):
     started = dict(SPEED)  # taken before the thread runs: a very quick test would already be done
     threading.Thread(target=work, daemon=True, name="speed-test").start()
     return 202, started
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, SPEED, initial=True)

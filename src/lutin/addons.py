@@ -33,6 +33,7 @@ from . import offline as _hl
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from . import net_guard as _net_guard
 from .i18n import t as _t
+from . import app_context as _context
 
 SHIPPED_FOLDER = Path(__file__).parent / "addons_livres"  # addons livrés (les tests peuvent pointer ailleurs)
 RE_ID = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
@@ -719,3 +720,7 @@ def _ask_json(consigne):
         return json.loads(rep.get("message", {}).get("content") or "{}")
     except (urllib.error.URLError, OSError, ValueError) as e:
         raise AddonError(_t("Le modèle n'a pas pu proposer de correction : {}").format(e)) from e
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, CLOSED, STATE)
