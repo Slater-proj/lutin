@@ -1,5 +1,5 @@
-"""The command tool: which commands are safe reads (run without approval and without a shell), the approval rules,
-and how a command is started in the project folder (cmd, PowerShell, network paths)."""
+"""The command tool: how a command is started in the project folder (cmd, PowerShell, network paths) once
+`command_safety` has decided (ADR 0033: hardline > deny > ask > allow > read-only plan > ask by default)."""
 
 import os
 import re
@@ -7,19 +7,13 @@ import shutil
 
 from .. import app_context as _context
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
-from .. import safe_commands
+from .. import command_safety, safe_commands
+from ..command_safety import build_outside_project
 from ..i18n import t as _t
 from . import process
 from .approvals import refusal
 from .paths import safe_path
 from .reading import list_tool, read_tool
-
-
-def build_outside_project(posix):
-    """The pattern for what leaves the working folder: Windows drive, network path, "..", --output; and, off Windows,
-    any absolute path or "~"."""
-    return re.compile(r"[A-Za-z]:[\\/]|\\\\|\.\.|--output" + (r"|(?:^|[\s=:'\"])[/~]" if posix else ""), re.I)
-
 
 RE_OUTSIDE_PROJECT = build_outside_project(os.name != "nt")
 
@@ -38,13 +32,10 @@ def _confined_path(path):
 def read_plan(commande):
     """How to run this command WITHOUT approval and WITHOUT a shell, or None when it is not a safe read.
 
-    See lutin.safe_commands. Three checks, all needed: the allow-list, no path outside the project, then a validator
-    specific to each program that re-reads every argument.
+    See lutin.command_safety.read_plan. Three checks, all needed: the allow-list, no path outside the project, then a
+    validator specific to each program that re-reads every argument.
     """
-    commande = str(commande or "").strip()
-    if not _m.READ_COMMANDS.match(commande) or RE_OUTSIDE_PROJECT.search(commande):
-        return None
-    return safe_commands.plan(
+    return command_safety.read_plan(
         commande,
         posix=os.name != "nt",
         confine=_confined_path,
@@ -106,30 +97,34 @@ def run_tool(commande, ctx, shell="cmd"):
     shell = (shell or "cmd").strip().lower()
     if shell not in ("cmd", "powershell"):
         raise _m.ToolError(_t("Shell inconnu « {} ». Utilise « cmd » (défaut) ou « powershell ».").format(shell))
-    plan = read_plan(commande) if shell == "cmd" else None
-    from .. import approval_rules
-
-    # deny > ask > allow (see approval_rules)
-    effect, origin = approval_rules.decide(commande, str((ctx.get("conv") or {}).get("id") or ""), _context.root())
-    if effect == "deny":
+    decision = command_safety.decide(
+        commande,
+        conversation=str((ctx.get("conv") or {}).get("id") or ""),
+        root=_context.root(),
+        shell=shell,
+        confine=_confined_path,
+        extra=_m.COMMANDS_WITHOUT_APPROVAL,
+    )
+    effect, origin, plan = decision.effect, decision.reason, decision.plan
+    if effect == command_safety.DENY:
         return refusal(
             ctx,
             _t(
                 "Refusé par une règle d'accord ({}) : la commande n'a pas été lancée. Ne la relance pas : propose autre chose ou explique ce que tu voulais faire."
             ).format(_t("la tienne") if origin == "yours" else _t("celle du projet")),
         )
-    if effect in ("hardline", "ask"):
-        # a command that the list or a rule wants confirmed is never run as a simple read
-        plan = None
     if plan is None:
-        auto = effect == "allow" or (effect == "none" and bool(ctx.get("auto_commandes", False)))
+        # a command the list or a rule wants confirmed has no plan: it is asked, even with the automatic approval on
+        auto = effect == command_safety.ALLOW or (
+            effect == command_safety.DEFAULT and bool(ctx.get("auto_commandes", False))
+        )
         ctx["sujet_accord"] = {
             "commande": commande,
-            "retenir": effect != "hardline",
+            "retenir": effect != command_safety.HARDLINE,
             "raison": _t("Cette commande fait partie de celles qui demandent toujours ton accord.")
-            if effect == "hardline"
+            if effect == command_safety.HARDLINE
             else _t("Une règle d'accord demande ta confirmation pour cette commande.")
-            if effect == "ask"
+            if effect == command_safety.ASK
             else "",
         }
         try:

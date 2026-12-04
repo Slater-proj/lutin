@@ -170,28 +170,9 @@ READ_MAX = 7000
 OUTPUT_MAX = 9000
 
 
-def build_read_commands(posix, en_plus=()):
-    """The plain reads run without approval: read-only git, echo, and the system read commands.
+# The allow-list of reads is built by command_safety from the commands below (ADR 0033); re-exported for the tests.
+from .command_safety import build_read_commands  # noqa: F401, E402
 
-    Those are dir / type / where on Windows; ls / cat / pwd / which elsewhere. `en_plus`: safe commands added by the
-    user (Settings > Tools), already validated: the exact command, or followed by arguments without chaining.
-    """
-    # An argument: no chaining, no redirection, no substitution, no line break (for sh, a second command).
-    argument = r"[^|&;<>`$\x00-\x08\x0a-\x1f]"
-    common = r"git (status|diff|log|show|branch|ls-files)\b" + argument + r"*|python -V|echo " + argument + "*"
-    system_commands = (
-        (r"ls\b" + argument + r"*|cat " + argument + r"+|pwd|which " + argument + "+")
-        if posix
-        else (r"dir\b" + argument + r"*|type " + argument + r"+|where " + argument + "+")
-    )
-    custom = "".join("|" + re.escape(c) + r"(?: " + argument + "+)?" for c in en_plus)
-    # \Z and not $: "$" accepts a trailing line break.
-    return re.compile("^(" + common + "|" + system_commands + custom + r")\Z", re.I)
-
-
-# This allow-list is only a first filter: what passes it is then re-read argument by argument and run WITHOUT a shell
-# (see lutin.safe_commands, tools.plan_lecture).
-READ_COMMANDS = build_read_commands(os.name != "nt")
 # The commands the user declared safe (Settings > Tools), set by tool_settings.apply.
 COMMANDS_WITHOUT_APPROVAL = ()
 IGNORED_FOLDERS = {

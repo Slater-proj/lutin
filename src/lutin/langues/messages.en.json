@@ -1372,6 +1372,7 @@
 "Le connecteur ne répond plus.": "The connector no longer answers.",
 "Appeler « {} » du connecteur {}": "Call “{}” of connector {}",
 "Programme introuvable : {}. Est-il installé et dans le PATH ?": "Program not found: {}. Is it installed and in the PATH?",
+"Ce connecteur lance une commande qui demande toujours ton accord : il n'est pas démarré. Change sa commande.": "This connector starts a command that always asks for your approval: it is not started. Change its command.",
 "Le connecteur a répondu {}.": "The connector answered {}.",
 "Le connecteur est injoignable : {}": "The connector cannot be reached: {}",
 "[{} non affiché]": "[{} not shown]",

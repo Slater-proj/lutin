@@ -27,6 +27,7 @@ import urllib.error
 import urllib.request
 
 from . import app_context as _context
+from . import command_safety
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
@@ -257,6 +258,14 @@ class Connection:
                 raise McpError(_t("Mode hors ligne : ce connecteur distant n'est pas joint."))
         else:
             commande = list(self.serveur.get("commande") or [])
+            # ADR 0033: a configured program is started from its argument list; only the hardline list stops it.
+            decision = command_safety.configured(commande)
+            if decision.effect == command_safety.HARDLINE:
+                raise McpError(
+                    _t(
+                        "Ce connecteur lance une commande qui demande toujours ton accord : il n'est pas démarré. Change sa commande."
+                    )
+                )
             exe = shutil.which(commande[0]) if commande else None
             if not exe:
                 raise McpError(

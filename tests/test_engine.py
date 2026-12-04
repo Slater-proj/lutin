@@ -1122,10 +1122,14 @@ class Assistant(unittest.TestCase):
             reponses=[[appel_outil("executer", commande="echo accepte> accepte.txt")], [{"content": "."}]],
         )
         self.assertTrue((PROJET / "accepte.txt").exists())
+        # the allow-list the decision reads (command_safety.read_plan); core.READ_COMMANDS is gone (ADR 0033)
         self.assertFalse(
-            A.READ_COMMANDS.match("git status && del *"), "pas d'enchaînement caché dans une commande de lecture"
+            A.build_read_commands(os.name != "nt").match("git status && del *"),
+            "pas d'enchaînement caché dans une commande de lecture",
         )
-        self.assertTrue(A.READ_COMMANDS.match("git status --short"))
+        self.assertTrue(A.build_read_commands(os.name != "nt").match("git status --short"))
+        self.assertFalse(A.safe_read_command("git status && del *"))
+        self.assertTrue(A.safe_read_command("git status --short"))
         # PowerShell shell: PowerShell syntax works, and an unknown shell is rejected
         ev = chat(
             "Test PowerShell",

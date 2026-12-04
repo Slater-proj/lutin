@@ -210,6 +210,16 @@ class CommandTool(Base):
         self.assertEqual((asked, ran), ([], []))
         self.assertIn("règle d'accord", str(result))
 
+    def test_a_refusal_by_beginning_covers_a_command_chained_after_another(self):
+        # ADR 0033: 1.x compared the rule with the start of the line only, so this was asked (or run with the switch)
+        R.add("deny", "git push *")
+        # the escape character is the default shell's: cmd's caret on Windows, sh's backslash elsewhere
+        hidden = "echo x & git pu^sh origin main" if os.name == "nt" else "echo x; gi\\t push origin main"
+        for command in ("echo x && git push origin main", "call git push>nul", hidden):
+            asked, ran, result = self.run_tool(command, auto=True)
+            self.assertEqual((asked, ran), ([], []), command)
+            self.assertIn("règle d'accord", str(result), command)
+
     def test_a_hardline_command_is_asked_even_with_automatic_approval_and_cannot_be_remembered(self):
         asked, ran, _ = self.run_tool("git push --force origin main", auto=True, answer=False)
         self.assertEqual(len(asked), 1)

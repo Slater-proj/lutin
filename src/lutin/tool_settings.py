@@ -182,5 +182,5 @@ def apply(r, m):
     Applied.derniere = key
     m.COMMAND_TIMEOUT_S, m.OUTPUT_MAX, m.READ_MAX, m.SEARCH_TIMEOUT = key[0], key[1], key[2], key[3]
     m.IGNORED_FOLDERS = set(m.BASE_IGNORED_FOLDERS) | set(key[5])
-    m.READ_COMMANDS = m.build_read_commands(m.os.name != "nt", key[4])
+    # command_safety builds the allow-list of reads from these (ADR 0033)
     m.COMMANDS_WITHOUT_APPROVAL = key[4]

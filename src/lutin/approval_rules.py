@@ -3,7 +3,7 @@ asks, or runs it without asking.
 
 Precedence: **deny > ask > allow**. Four sources, from the strongest:
 
-1. the hardline list (`HARDLINE`): commands that destroy or take over a machine. They never run without a question,
+1. the hardline list (`command_safety.HARDLINE_LIST`): commands that destroy or take over a machine. They never run without a question,
    whatever the rules and the automatic approvals say, and the answer to that question cannot be remembered;
 2. the rules of the person (`approval_rules.json` in the data folder): `deny`, `ask` or `allow`, written from the
    Settings screen or by answering "always";
@@ -12,82 +12,33 @@ Precedence: **deny > ask > allow**. Four sources, from the strongest:
    itself anything;
 4. the answers "for this conversation": kept in memory, gone when Lutin stops.
 
+The decision itself, with the read-only plans, is `command_safety` (ADR 0033); this module keeps the rules.
+
 A rule names a command exactly, or a beginning followed by ` *` (`git push *`). Commands are compared after their
 spaces are normalised, without case on Windows. The automatic approval of a conversation and the read-only commands
 recognised by `safe_commands` stay what they are: a rule only adds to them (`allow`) or overrides them (`ask`, `deny`).
 """
 
 import json
-import os
-import re
 import secrets
 import threading
 import time
 from pathlib import Path
 
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
-from . import storage
+from . import command_safety, storage
+from .command_safety import HARDLINE_LIST as HARDLINE, hardline, matches, normalise  # noqa: F401
 from .i18n import t as _t
 
 FILE = "approval_rules.json"
 PROJECT_FILE = Path(".lutin") / "approvals.json"
 EFFECTS = ("deny", "ask", "allow")
-# What lets a shell run more than the command a rule names (same set as safe_commands._NEVER).
-_CHAINED = re.compile(r"[\x00-\x08\x0a-\x1f\x7f|&;<>`$]")
 MAX_RULES = 200
 MAX_COMMAND = 300
-
-# What no rule and no automatic approval lets through without a question.
-# Each entry: (pattern, what it does, said to the person).
-HARDLINE = (
-    # -rf, -fr, -r -f, --recursive --force
-    (
-        r"\brm\s+(?=(?:-\S+\s+)*-[a-z-]*r)(?=(?:-\S+\s+)*-[a-z-]*f)",
-        "deletes folders without asking",
-    ),
-    (r"\b(?:del|erase)\b[^|&]*\s/[sq]\b", "deletes files in every sub-folder"),
-    (r"\b(?:rd|rmdir)\b[^|&]*\s/s\b", "deletes a folder and everything in it"),
-    (r"\bremove-item\b[^|;]*-recurse\b", "deletes a folder and everything in it"),
-    (r"\bformat\s+[a-z]:", "formats a disk"),
-    (r"\bmkfs(?:\.\w+)?\b", "formats a disk"),
-    (r"\bdiskpart\b", "changes the partitions of a disk"),
-    (r"\bdd\b[^|&]*\bof=", "writes straight to a disk or a file"),
-    (r"\b(?:shutdown|reboot|halt|poweroff)\b", "stops or restarts the machine"),
-    (r"\breg(?:\.exe)?\s+(?:delete|add|import)\b", "changes the Windows registry"),
-    (
-        r"\b(?:curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod)\b[^|]*\|\s*(?:sh|bash|zsh|iex|invoke-expression|powershell|pwsh|python\d?)\b",
-        "runs a program downloaded from the internet",
-    ),
-    (r"\s-(?:e|ec|enc|encodedcommand)\s+[A-Za-z0-9+/=]{20,}", "runs a hidden (encoded) PowerShell command"),
-    (r"\bgit\s+push\b[^|&]*(?:--force\b|--force-with-lease\b|\s-f\b)", "overwrites the history of a remote repository"),
-    (r"\bgit\s+(?:reset\s+--hard|clean\s+-[a-z]*f)", "throws away work that is not committed"),
-    (r"\b(?:chmod|chown)\s+-[a-z]*r[a-z]*\s", "changes the rights of a whole tree"),
-    (r":\(\)\s*\{", "a fork bomb"),
-    (r"\b(?:net\s+user|useradd|usermod|passwd)\b", "changes the accounts of the machine"),
-    (r">\s*/dev/(?:sd|nvme|disk)", "writes straight to a disk"),
-)
-_HARDLINE = tuple((re.compile(pattern, re.I), reason) for pattern, reason in HARDLINE)
 
 _LOCK = threading.Lock()
 # conversation id -> set of normalised commands allowed for this conversation
 _CHAT = {}
-
-
-def normalise(command):
-    """The command with its spaces collapsed, lower-cased on Windows (the form used to compare commands)."""
-    text = " ".join(str(command or "").split())
-    return text.lower() if os.name == "nt" else text
-
-
-def hardline(command):
-    """Why this command is on the hardline list, or '' when it is not.
-
-    The whole text is searched: a dangerous part hidden after `&&` counts."""
-    text = " ".join(str(command or "").split())
-    for pattern, reason in _HARDLINE:
-        if pattern.search(text):
-            return reason
-    return ""
 
 
 def _path():
@@ -126,38 +77,20 @@ def project_rules(root):
     return [rule for rule in rules if _valid(rule, ("deny", "ask"))][:MAX_RULES] if isinstance(rules, list) else []
 
 
-def matches(rule_command, command):
-    """A rule names the command exactly, or its beginning followed by ` *`."""
-    wanted, given = normalise(rule_command), normalise(command)
-    if wanted.endswith(" *"):
-        prefix = wanted[:-2]
-        return given == prefix or given.startswith(prefix + " ")
-    return wanted == given
+def chat_commands(conversation):
+    """The normalised commands allowed "for this conversation"."""
+    with _LOCK:
+        return frozenset(_CHAT.get(conversation, ()))
 
 
 def decide(command, conversation="", root=None):
-    """Return (effect, reason): `hardline`, `deny`, `ask`, `allow`, or `none` when no rule speaks.
-
-    With `none`, the caller does what it did before the rules existed."""
-    reason = hardline(command)
-    if reason:
-        return "hardline", reason
-    found = {}
-    chained = bool(_CHAINED.search(str(command or "")))
-    for source, rules in (("yours", user_rules()), ("project", project_rules(root) if root else [])):
-        for rule in rules:
-            if rule["effect"] == "allow" and chained and normalise(rule["command"]).endswith(" *"):
-                # `allow git *` names git, not whatever a shell would run after `&`, `;`, `|`, a redirection or a
-                # substitution.
-                continue
-            if matches(rule["command"], command):
-                found.setdefault(rule["effect"], source)
-    for effect in ("deny", "ask"):
-        if effect in found:
-            return effect, found[effect]
-    if "allow" in found or normalise(command) in _CHAT.get(conversation, ()):
-        return "allow", found.get("allow", "chat")
-    return "none", ""
+    """Return (effect, reason) from the hardline list and the rules: `hardline`, `deny`, `ask`, `allow`, or `none`
+    when no rule speaks (the read-only plans are not looked at: see command_safety.decide)."""
+    rules = [("yours", rule) for rule in user_rules()]
+    if root:
+        rules += [("project", rule) for rule in project_rules(root)]
+    effect, reason = command_safety.rule_effect(command, rules, chat_commands(conversation))
+    return (effect, reason) if effect else ("none", "")
 
 
 def add(effect, command):
