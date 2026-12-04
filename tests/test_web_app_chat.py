@@ -1112,7 +1112,8 @@ class Chat(unittest.TestCase):
             lambda: T.A.options_read(created).get("auto_ecriture") is True,
             "the option chosen before the conversation existed was applied to it",
         )
-        self.assertEqual(p.evaluer("document.querySelector('.bar .auto').innerText.includes('fichiers')"), True)
+        # the page shows it once it has read the options again (under load, after the server has them)
+        p.attendre("!!document.querySelector('.bar .auto')?.innerText.includes('fichiers')")
         p.evaluer("document.querySelectorAll('.approvals input')[0].click()")
         p.attendre("!document.querySelector('.bar .auto')")
         self.assertEqual(p.erreurs, [])
