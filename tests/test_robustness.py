@@ -16,6 +16,8 @@ from pathlib import Path
 
 import context  # noqa: F401
 
+GROUPED = True  # runs with other files in one process: group_runner.py (ADR 0014, stage 5)
+
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "src"
 # Excluded routes: they really act on the machine, on the Internet or on other data than the test server's.

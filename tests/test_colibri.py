@@ -13,6 +13,8 @@ import context  # noqa: F401
 
 from lutin import colibri as C  # noqa: E402
 
+GROUPED = True  # runs with other files in one process: group_runner.py (ADR 0014, stage 5)
+
 
 def zip_colibri(extra=None):
     buffer = io.BytesIO()

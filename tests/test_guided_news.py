@@ -6,6 +6,8 @@ from datetime import date
 import context  # noqa: F401
 from lutin import news
 
+GROUPED = True  # runs with other files in one process: group_runner.py (ADR 0014, stage 5)
+
 
 class Actualites(unittest.TestCase):
     def test_news_requests(self):

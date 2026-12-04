@@ -68,7 +68,9 @@ touche. `ruff` vérifie ce qu'un outil peut vérifier, la relecture fait le rest
 ## Tests
 
 - `unittest`, un fichier par module ou fonction : `tests/test_<sujet>.py`, noms en anglais. Chaque fichier tourne dans son propre
-  processus (`tests/run_tests.py`).
+  processus (`tests/run_tests.py`). Un fichier qui ne pose rien à l'import (aucune variable d'environnement, aucun serveur, aucun
+  dossier) peut déclarer `GROUPED = True` : `run_tests.py --group` le lance alors avec les autres dans un seul processus
+  (`tests/group_runner.py`, ADR 0014), et `test_test_groups.py` vérifie qu'il y donne les mêmes résultats que seul.
 - Le nom d'un test est une phrase sur un comportement : `test_a_refused_turn_never_deletes_an_existing_conversation`.
 - Une docstring dit ce que le test protège quand le nom ne suffit pas (exigence, ADR, défaut passé).
 - Les tests sont hermétiques : `LUTIN_HOME` temporaire, faux moteur, pas de réseau, aucun chemin de la machine du développeur, pas

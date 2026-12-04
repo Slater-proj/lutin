@@ -64,7 +64,9 @@ by `ruff` where a tool can check them, and by review otherwise.
 ## Tests
 
 - `unittest`, one file per module or feature: `tests/test_<subject>.py`, English names. Each file runs in its own process
-  (`tests/run_tests.py`).
+  (`tests/run_tests.py`). A file that sets nothing at import (no environment variable, no server, no folder) can declare
+  `GROUPED = True`: `run_tests.py --group` then runs it with the others in one process (`tests/group_runner.py`, ADR 0014), and
+  `test_test_groups.py` checks it gives the same results there as alone.
 - A test name is a sentence about behaviour: `test_a_refused_turn_never_deletes_an_existing_conversation`.
 - A docstring says what the test protects when the name is not enough (a requirement, an ADR, a past defect).
 - Tests are hermetic: a temporary `LUTIN_HOME`, the fake engine, no network, no path of the developer's machine, no installed Ollama.

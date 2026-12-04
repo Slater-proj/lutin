@@ -5,6 +5,8 @@ import context  # noqa: F401
 from lutin import core as M
 from lutin.agent import normalize_arguments as norm
 
+GROUPED = True  # runs with other files in one process: group_runner.py (ADR 0014, stage 5)
+
 
 def schema(name):
     return next(t["function"]["parameters"] for t in M.TOOLS if t["function"]["name"] == name)

@@ -7,6 +7,8 @@ import context  # noqa: F401
 from lutin import colibri, exllamav3, updates  # noqa: E402
 from lutin import llamacpp_engine as llamacpp  # noqa: E402
 
+GROUPED = True  # runs with other files in one process: group_runner.py (ADR 0014, stage 5)
+
 SHA = "c" * 40
 ATOM = '<feed><entry><id>tag:github.com,2008:Repository/1/b200</id><link href="https://github.com/ggml-org/llama.cpp/releases/tag/b200"/></entry><entry><link href="https://github.com/ggml-org/llama.cpp/releases/tag/b199"/></entry><entry><link href="https://github.com/ggml-org/llama.cpp/releases/tag/v0.9.0"/></entry></feed>'
 COMMITS = "<feed><entry><id>tag:github.com,2008:Grit::Commit/%s</id></entry></feed>" % SHA

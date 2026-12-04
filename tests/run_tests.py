@@ -2,10 +2,13 @@
 
     python tests/run_tests.py            every file
     python tests/run_tests.py security   only the files whose name contains "security"
+    python tests/run_tests.py --group    the files that declare `GROUPED = True` together in one process (group_runner.py),
+                                         the others each in its own (LUTIN_TESTS_GROUPE=1 does the same)
 Several files at a time (LUTIN_TESTS_PARALLELES=1 runs them one after the other). Exit code 0 when everything passes. Used as is by continuous integration.
 """
 
 import concurrent.futures
+import json
 import os
 import subprocess
 import sys
@@ -15,6 +18,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 FILE_TIMEOUT_S = 900  # the longest file (browser) takes about 5 minutes on a slow machine
+sys.path.insert(0, str(HERE))
+from group_runner import is_grouped  # noqa: E402
 
 
 def run_file(f):
@@ -65,6 +70,61 @@ def run_once(f):
     return f, r, time.time() - start
 
 
+def run_group(files):
+    """Runs `files` in one process (group_runner.py) and returns one (file, result, duration) per file. On continuous
+    integration a failed group runs a second time, as a failed file does."""
+    results = _run_group_once(files)
+    if any(r.returncode for _, r, _ in results) and os.environ.get("GITHUB_ACTIONS"):
+        first = {f: r for f, r, _ in results}
+        results = _run_group_once(files)
+        if not any(r.returncode for _, r, _ in results):
+            print("::warning title=groupe instable::a échoué une fois puis réussi", flush=True)
+            results = [
+                (f, subprocess.CompletedProcess(r.args, 0, r.stdout + "\ninstable : " + first[f].stdout[-400:], ""), d)
+                for f, r, d in results
+            ]
+    return results
+
+
+def _run_group_once(files):
+    start = time.time()
+    try:
+        r = subprocess.run(
+            [sys.executable, "-B", str(HERE / "group_runner.py"), *(str(f) for f in files)],
+            cwd=tempfile.gettempdir(),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=FILE_TIMEOUT_S,
+        )
+        stdout, stderr = r.stdout, r.stderr
+    except subprocess.TimeoutExpired as e:
+        output = e.stdout or ""
+        stdout = output if isinstance(output, str) else output.decode("utf-8", "replace")
+        stderr = f"Délai dépassé ({FILE_TIMEOUT_S} s) pour le groupe"
+    outcomes = {}
+    for line in stdout.splitlines():
+        if line.startswith("{"):
+            outcome = json.loads(line)
+            outcomes[outcome["file"]] = outcome
+    results = []
+    for f in files:
+        outcome = outcomes.get(f.name)
+        if outcome is None:  # the group stopped before this file: it counts as failed, with what the group said
+            results.append(
+                (f, subprocess.CompletedProcess([f.name], 1, "", "groupe interrompu : " + stderr[-3000:]), 0.0)
+            )
+            continue
+        failed = outcome["failures"] or outcome["errors"] or not outcome["run"]
+        results.append(
+            (f, subprocess.CompletedProcess([f.name], 1 if failed else 0, outcome["output"], ""), outcome["duration"])
+        )
+    if outcomes:
+        print(f"  (groupe : {len(outcomes)} fichier(s) en un processus, {time.time() - start:.1f} s)", flush=True)
+    return results
+
+
 def worker_count():
     """How many files run at a time: LUTIN_TESTS_PARALLELES, otherwise 3 (2 when there are few processors), 1 to run everything
     one after the other. Each file has its own process, its ports (chosen by the system) and its temporary folders: they do not
@@ -75,15 +135,17 @@ def worker_count():
         return max(1, min(3, (os.cpu_count() or 2) - 1))
 
 
-def main(name_filter=""):
+def main(name_filter="", grouped=False):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     # Local working folder: on Windows, cmd.exe refuses to start in a network path (UNC share) and adds a message to the output of commands.
     files = sorted(f for f in HERE.glob("test_*.py") if name_filter in f.name)
-    # The longest first: the total time approaches that of the longest file rather than the sum.
-    order = sorted(files, key=lambda f: -f.stat().st_size)
+    group = [f for f in files if is_grouped(f)] if grouped else []
+    # The longest first: the total time approaches that of the longest file rather than the sum. The group goes first.
+    order = sorted((f for f in files if f not in group), key=lambda f: -f.stat().st_size)
+    jobs = ([lambda: run_group(group)] if group else []) + [lambda f=f: [run_file(f)] for f in order]
     failures = []
     with concurrent.futures.ThreadPoolExecutor(worker_count()) as pool:
-        for f, r, duration in pool.map(run_file, order):
+        for f, r, duration in (item for results in pool.map(lambda job: job(), jobs) for item in results):
             last = [line for line in (r.stderr or r.stdout).strip().splitlines() if line.strip()][-1:] or [""]
             print(
                 "{} {:<34} {:>5.1f} s  {}".format("✔" if r.returncode == 0 else "✘", f.name, duration, last[0]),
@@ -107,4 +169,10 @@ def main(name_filter=""):
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else ""))
+    arguments = [a for a in sys.argv[1:] if a != "--group"]
+    sys.exit(
+        main(
+            arguments[0] if arguments else "",
+            grouped="--group" in sys.argv[1:] or os.environ.get("LUTIN_TESTS_GROUPE") == "1",
+        )
+    )

@@ -12,6 +12,8 @@ import context  # noqa: F401
 from lutin import command_safety as S  # noqa: E402
 from lutin import safe_commands  # noqa: E402
 
+GROUPED = True  # runs with other files in one process: group_runner.py (ADR 0014, stage 5)
+
 READ, DEFAULT = S.READ, S.DEFAULT
 HARDLINE, DENY, ASK, ALLOW = S.HARDLINE, S.DENY, S.ASK, S.ALLOW
 

@@ -7,6 +7,8 @@ import context  # noqa: F401
 
 from lutin import turn_state
 
+GROUPED = True  # runs with other files in one process: group_runner.py (ADR 0014, stage 5)
+
 
 class Clock:
     def __init__(self):

@@ -8,6 +8,8 @@ import context  # noqa: F401
 from lutin import core as _m
 from lutin import find_tools
 
+GROUPED = True  # runs with other files in one process: group_runner.py (ADR 0014, stage 5)
+
 
 class Calculate(unittest.TestCase):
     def test_exact_calculations(self):

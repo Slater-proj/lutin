@@ -26,6 +26,8 @@ import context  # noqa: F401
 import lutin  # noqa: E402
 from lutin import app_context  # noqa: E402
 
+GROUPED = True  # runs with other files in one process: group_runner.py (ADR 0014, stage 5)
+
 SRC = Path(lutin.__file__).resolve().parent
 STATEFUL = (dict, list, set, collections.deque, threading.Event, type(threading.local()))
 MUTATORS = frozenset(

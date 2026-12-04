@@ -89,6 +89,15 @@ today) », and its acceptance says « test files can share a process ». Counted
    harmless steps to check that `close_parts` stops them and that they start again. Nothing calls `close_parts` at the end of the
    process yet: the threads are daemons; stage 5 calls it from `scope`.
 5. The runner's group mode and a first group of test files (those that import `context.py`, start no server and set nothing at import).
+   Done on 2026-12-04 (V2 F-3b): `tests/group_runner.py` runs files one after the other in one process. For each, a fresh context
+   (`scope(AppContext.from_env())`), then `close_parts` and `reset_parts`, and the environment variables, the working folder,
+   `sys.argv`, `sys.path` and the test modules it imported are put back. A file joins with a top-level line `GROUPED = True`; 23
+   files do (they import `context.py`, touch no environment variable and start no server). `run_tests.py --group` (or
+   `LUTIN_TESTS_GROUPE=1`) runs them in one process and the others one each; the default stays one process per file.
+   `tests/test_test_groups.py` runs each grouped file alone and in the group, in both orders, and fails when a count (run,
+   failures, errors, skipped) differs; with two fixture files it checks that what a file leaves behind (a variable, a folder,
+   module state, a running service, a changed setting) is gone for the next. A patch of a module function is the file's to undo:
+   the runner cannot see it, and the comparison of results is what keeps such a file out of the group.
 
 Acceptance: item 1 is done when stage 5 runs a group of test files in one process with the same results as one process each, and the
 conformance test passes. Moving all 158 files is not part of it.

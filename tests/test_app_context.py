@@ -10,6 +10,8 @@ from unittest import mock
 import context  # noqa: F401
 from lutin import app_context, core, turn_runner, web, web_search
 
+GROUPED = True  # runs with other files in one process: group_runner.py (ADR 0014, stage 5)
+
 
 def built(**environ):
     return app_context.AppContext.from_env(
