@@ -61,6 +61,9 @@ class FakeOllama(BaseHTTPRequestHandler):
         reply = {"role": "assistant", "content": "Étape faite."}
         if last.get("role") == "user" and last.get("content", "").startswith("MISSION") and MODE["v"] == "normal":
             reply = tool_call("ecrire", chemin="jeu.txt", contenu="version 1")
+        elif last.get("role") == "user" and last.get("content", "").startswith("MISSION") and MODE["v"] == "hardline":
+            # a command that always asks (hardline): harmless if it ever ran, a folder that does not exist
+            reply = tool_call("executer", commande="rm -rf lutin-hardline-test-missing")
         elif (
             last.get("role") == "user"
             and last.get("content", "").startswith("Continue la mission")
@@ -325,6 +328,27 @@ class Mission(unittest.TestCase):
         x = mission.find(m["id"])
         self.assertEqual(x["etat"], "bloquee")
         self.assertIn("n'avance plus", x["question"])
+
+    def test_an_action_nobody_can_approve_blocks_the_mission_with_its_reason(self):
+        """L-8 (SECURITY-014): an unattended mission meets a command that always asks. It is not run, and the mission does
+        not go on as if nothing happened: it is blocked, says which action waits, and the owner is told."""
+        MODE["v"] = "hardline"
+        m = self.create_mission()
+        with mock.patch.object(mission, "notify") as notify:
+            mission.one_step()
+        x = mission.find(m["id"])
+        self.assertEqual(x["etat"], "bloquee")
+        self.assertIn("rm -rf lutin-hardline-test-missing", x["question"])
+        self.assertIn("accord", x["question"])
+        notify.assert_called_once()
+        self.assertIn("rm -rf", notify.call_args[0][1])
+        if tasks.available():
+            waiting = [
+                e["detail"] for e in tasks.events(tasks.task_id("mission", m["id"])) if e["type"] == "approval_needed"
+            ]
+            self.assertEqual(len(waiting), 1)
+            self.assertIn("rm -rf lutin-hardline-test-missing", waiting[0]["actions"][0])
+        self.assertFalse(mission.one_step(), "a blocked mission waits for its owner")
 
     def test_the_maximum_duration_stops_the_mission(self):
         m = self.create_mission()

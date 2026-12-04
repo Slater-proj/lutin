@@ -288,6 +288,10 @@ def follow_turn(ident, now=time.time):
 
     def emit(e):
         kind = e.get("type")
+        if kind == "accord_impossible":
+            # an action nobody could approve: the turn ends blocked on it (L-8)
+            emit.refused.append(" : ".join(x for x in (e.get("titre", ""), e.get("detail", "")) if x))
+            return
         if kind == "pensee":
             counts["pensee"] += len(e.get("texte") or "")
         elif kind == "texte":
@@ -320,6 +324,7 @@ def follow_turn(ident, now=time.time):
             except ValueError:
                 pass
 
+    emit.refused = []
     return emit
 
 
@@ -372,8 +377,9 @@ def _turn(m):
     before = sum(1 for x in conv["messages"] if x.get("role") == "tool")
     modify(m["id"], conv=conv["id"], message=_t("tour {} en cours…").format(m["tours"] + 1))
     failure = None
+    follower = follow_turn(m["id"])
     try:
-        seat.run(turn_prompt(m), follow_turn(m["id"]), r, identity="mission", read_only=not autonome)
+        seat.run(turn_prompt(m), follower, r, identity="mission", read_only=not autonome)
     except Exception as error:  # noqa: BLE001
         failure = error
         _m.log_event("Mission « {} » : tour en erreur : {!r}".format(m["nom"], error))
@@ -395,6 +401,17 @@ def _turn(m):
     if current["etat"] == "en_cours" and stop.is_set():
         # The user clicked Stop during this turn: the mission is paused (write "continue" or click Resume).
         fields.update(etat="pause", message=_t("Arrêtée par toi. Écris « continue » ou clique sur Reprendre."))
+    elif current["etat"] == "en_cours" and failure is None and follower.refused:
+        # SECURITY-014: nobody was there to approve; the mission does not go on as if nothing was asked
+        actions = follower.refused[:3]
+        fields.update(
+            etat="bloquee",
+            question=_t(
+                "Lutin a besoin de ton accord pour : {}. Personne n'était là pour le donner : rien n'a été fait. Si tu es d'accord, coche l'accord automatique de la mission (ou une règle d'accord), sinon dis-lui comment faire autrement ; puis réponds pour qu'elle continue."
+            ).format(" ; ".join(actions)),
+        )
+        tasks.note("mission", m["id"], "approval_needed", {"actions": actions})
+        notify(current, _t("attend ton accord pour : {}").format(" ; ".join(actions)[:200]))
     elif current["etat"] == "en_cours":
         # The model did not conclude, and the user did not pause.
         if failure is not None:

@@ -223,6 +223,8 @@ def _ask_approval(state, title, detail, diff, auto=False):
         # Long mission: nobody can accept. What is not granted outright (web content read during the turn,
         # approval box not checked) is refused, and the model knows it.
         emit({"type": "info", "texte": _t("Refusé (mission sans surveillance) : {}").format(title)})
+        # the mission learns which action waits for an approval: it blocks at the end of the turn (L-8)
+        emit({"type": "accord_impossible", "titre": str(title)[:160], "detail": str(detail or "")[:300]})
         ctx["dernier_accord"] = "refuse"
         return False
     return _ask_person(state, title, detail, diff, subject, reason)

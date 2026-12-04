@@ -47,6 +47,7 @@
  },
  "dynamic": [],
  "events": [
+  "accord_impossible",
   "accord_retabli",
   "accord_suspendu",
   "approbation",
