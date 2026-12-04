@@ -1,6 +1,6 @@
 # ADR 0027 — Events and traces: one local format, a sequence to catch up, nothing recorded by default
 
-Status: **proposed** (V2). Decided by the maintainer on 2026-11-19 (C-03 and C-05).
+Status: **accepted** by the maintainer on 2026-12-04, as written, before V2 task F-6 (decided on 2026-11-19: C-03 and C-05).
 Requirements: RUNTIME-005, RUNTIME-011, OBS-001 to OBS-003, OBS-006, API-002, API-004, EXECUTION-002, SECURITY-008.
 
 ## Context
