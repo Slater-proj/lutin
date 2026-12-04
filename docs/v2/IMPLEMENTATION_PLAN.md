@@ -65,13 +65,19 @@ Exit: every memory change has a version; a project exported and imported back is
 | P-4 | Small always-in-context core plus an index per scope | MEMORY-012 | 0023 | P-2 | M | Size bounds per window | Evaluation not worse | N2; medium |
 | P-5 | Memory benchmark on a fixed dataset | MEMORY-014 | — | P-2 | L | — | Baseline recorded | N2; low |
 | P-6 | Context identifier per compiled request | MEMORY-011 | 0013 | F-6 | L | A memory change during a turn does not alter it | The identifier is in the turn's events | N2; low |
+| P-7 | Vectors in the store: one index across conversations and projects, fused with the word search; `donnees/embeddings/*.json` imported (M-4) (`TECH_WATCH.md`) | MEMORY-012 | 0023 | P-2 | M | Same recall results as the JSON files on the fixtures | Time measured at 50 000 passages, written in PROGRESS | N2; medium |
+| P-8 | Optional reranker served by llama-server (`--reranking`) before passages enter the window (`TECH_WATCH.md`) | MEMORY-012 | 0013 | P-5, P-7 | L | Fake reranker endpoint; absent reranker changes nothing | Kept only if the memory benchmark improves, with the numbers | N2; low |
+
+From `TECH_WATCH.md` (2026-12-04): P-2 draws facts after a turn as add / update / delete / nothing (Mem0's method), keeps a fact's
+validity as « from … until … » (Graphiti's idea) and its links in `entities` / `relations` tables; P-5 measures context precision,
+context recall and faithfulness on fixed fixtures (RAGAS's metrics, no model judge in CI).
 
 ## 4. Phases 4 to 8 (tasks as in `V2_PLAN.md` §6)
 
 | Phase | Tasks | Release | Notes |
 |---|---|---|---|
 | 4 — Learning under control | A-1 proposals, A-2 versioned skills with the gate where files are written (N3+ review), A-3 curator, A-4 learning centre; M-5 | `2.0.0a4` | Bypass through the `ecrire` tool must fail |
-| 5 — Open ecosystem | E-1 MCP trial for ComfyUI and ACE-Step (ADR 0034), E-2 one engine contract (D-3), E-3 recipes, E-4 invisible characters | `2.0.0a5` | Add-ons are removed only after their server passes the trial |
+| 5 — Open ecosystem | E-1 MCP trial for ComfyUI and ACE-Step (ADR 0034), E-2 one engine contract (D-3), E-3 recipes, E-4 invisible characters, E-5 llama.cpp: draft model, MoE offload, slot save and restore, quantisation advice (each kept when measured), E-6 code map: references ranked, Tree-sitter optional with the expressions as fallback (`TECH_WATCH.md`) | `2.0.0a5` | Add-ons are removed only after their server passes the trial |
 | 6 — Execution isolation | X-1 ephemeral workspaces, X-2 Docker optional (Linux CI only), X-3 followed jobs | `2.0.0b1` | |
 | 7 — Team mode | ADR 0028 (N3+ for the ADR), then build | in 2.0 only through the gate | Gate D-2 |
 | 8 — Industrialisation | Nightly benchmarks, compatibility matrix, packaging, docs, `2.0.0rc1`, then 2.0 | `2.0.0` | One N3+ review of the release diff |
