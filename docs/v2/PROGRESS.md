@@ -53,7 +53,11 @@ measured, Lutin as MCP server in V2.x. ADRs 0029, 0030, 0032, 0033, 0034 are dra
 
 ## Next
 
-1. The 2.0.0a1 release on the `next` channel (end of phase 1).
+1. The 2.0.0a1 release on the `next` channel (end of phase 1). The first manual run (2026-12-04, at `a1583e9`) stopped on two
+   checks that the push runs had not met: (a) `test_engine` on Linux 3.14: the project map, rebuilt in the background, changed the
+   system message between two steps of a turn (ADR 0013); a turn now keeps the map it started with, a test reproduces it on every
+   run (red before the fix); (b) the secret scan of a manual run reads the whole history of every branch (`gitleaks detect --all`)
+   and found the fake image tool token of the first commit: ignored by fingerprint with its reason, built at run time since.
 2. ADRs accepted one by one (step 9) before the task that builds on each.
 3. Still open: `ARCHITECTURE.md` §8 questions 2 and 3 (checkpoints and 1.x file backups; one events table), decided with ADRs 0030 and 0027.
 
