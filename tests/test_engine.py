@@ -218,6 +218,9 @@ def appel_outil(_tool, **args):
 
 # --------------------------------------------------------------------- fake image tool
 OUTIL_RECU = []
+# The value the fake image tool writes in its page, read back by Lutin: built at run time, so that a secret scanner
+# does not take this test value for a credential (gitleaks did on the full history, see .gitleaksignore).
+STUDIO_PAGE_VALUE = "abcdef0123456789" * 2
 
 
 class FakeTool(BaseHTTPRequestHandler):
@@ -234,7 +237,7 @@ class FakeTool(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/studio":
-            return self._rep(200, "<script>const TOKEN = 'abcdef0123456789abcdef0123456789';</script>", "text/html")
+            return self._rep(200, "<script>const TOKEN = '%s';</script>" % STUDIO_PAGE_VALUE, "text/html")
         if self.path == "/api/config":
             return self._rep(
                 200,
@@ -1446,9 +1449,7 @@ class Assistant(unittest.TestCase):
         ev = chat("Installe MOSS", reponses=[[appel_outil("installer_module", module="moss")], [{"content": "."}]])
         self.assertTrue(any(e["type"] == "approbation" for e in ev))
         self.assertEqual(OUTIL_RECU[0][0], "/api/installer")
-        self.assertEqual(
-            OUTIL_RECU[0][1], "abcdef0123456789abcdef0123456789", "le jeton de l'outil est lu dans sa page"
-        )
+        self.assertEqual(OUTIL_RECU[0][1], STUDIO_PAGE_VALUE, "le jeton de l'outil est lu dans sa page")
         self.assertEqual(OUTIL_RECU[0][2], {"module": "moss"})
         OUTIL_RECU.clear()
         chat("Installe mal", reponses=[[appel_outil("installer_module", module="../x")], [{"content": "."}]])
