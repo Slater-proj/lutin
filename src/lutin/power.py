@@ -168,10 +168,6 @@ def failure_reason(seconds_since_wake, machine_address=""):
 # Lutin or its port)
 
 
-def _window_mask():
-    return {"creationflags": 0x08000000} if os.name == "nt" else {}
-
-
 def _tcp(host, port, timeout_s):
     """True if the machine ANSWERED a connection (accepted or refused); false if nothing comes back (off, firewall
     dropping everything, no route)."""
@@ -184,19 +180,109 @@ def _tcp(host, port, timeout_s):
         return getattr(e, "errno", None) in (111, 10061)  # "refused": Linux, Windows
 
 
-def _ping(host, timeout_s, runner=subprocess.run):
-    """True if the machine answers a ping (many firewalls forbid it: a "no" proves nothing)."""
-    command = (
-        ["ping", "-n", "1", "-w", str(int(timeout_s * 1000)), host]
-        if os.name == "nt"
-        else ["ping", "-c", "1", "-W", str(max(1, int(timeout_s))), host]
-    )
+NO_WINDOW = 0x08000000  # CREATE_NO_WINDOW: a console program started by Lutin opens no window
+
+# Windows: the checks below call the IP Helper API (iphlpapi) directly instead of starting ping.exe and powershell.exe.
+# They run every few seconds while a paired machine is shown; a program started for them is a console window that a
+# person may see flash (« a window with ping in it »), whatever the flags asked. No program, no window.
+_NEIGHBOR_STATES = ("Unreachable", "Incomplete", "Probe", "Delay", "Stale", "Reachable", "Permanent")
+_ROW2_SIZE, _ROW2_ADDRESS, _ROW2_MAC, _ROW2_MAC_LENGTH, _ROW2_STATE = 88, 4, 40, 72, 76  # MIB_IPNET_ROW2 (x64 and x86)
+
+
+def _ipv4(host):
     try:
-        r = runner(command, capture_output=True, text=True, timeout=timeout_s + 3, **_window_mask())
+        return socket.getaddrinfo(host, None, socket.AF_INET)[0][4][0]
+    except (OSError, IndexError, UnicodeError):
+        return ""
+
+
+def _echo_answered(reply, target):
+    """An ICMP_ECHO_REPLY says the machine itself answered: status 0 and the reply comes from `target` (a router that
+    says « destination unreachable » answers too, from its own address and with another status)."""
+    return len(reply) >= 8 and int.from_bytes(reply[4:8], "little") == 0 and reply[0:4] == target
+
+
+def _icmp_echo(host, timeout_s):
+    """Windows: one ICMP echo through IcmpSendEcho. True only when the machine itself answered."""
+    import ctypes
+    from ctypes import wintypes
+
+    address = _ipv4(host)
+    if not address:
+        return False
+    api = ctypes.WinDLL("iphlpapi")
+    api.IcmpCreateFile.restype = wintypes.HANDLE
+    api.IcmpSendEcho.argtypes = [
+        wintypes.HANDLE,
+        wintypes.DWORD,
+        ctypes.c_void_p,
+        wintypes.WORD,
+        ctypes.c_void_p,
+        ctypes.c_void_p,
+        wintypes.DWORD,
+        wintypes.DWORD,
+    ]
+    api.IcmpCloseHandle.argtypes = [wintypes.HANDLE]
+    handle = api.IcmpCreateFile()
+    if not handle or handle == wintypes.HANDLE(-1).value:
+        return False
+    try:
+        data = b"lutin"
+        size = 64 + len(data) + 8  # an ICMP_ECHO_REPLY, the data echoed back, and room for an ICMP error
+        reply = ctypes.create_string_buffer(size)
+        target = socket.inet_aton(address)
+        count = api.IcmpSendEcho(
+            handle, int.from_bytes(target, "little"), data, len(data), None, reply, size, max(1, int(timeout_s * 1000))
+        )
+        return count > 0 and _echo_answered(reply.raw, target)
+    finally:
+        api.IcmpCloseHandle(handle)
+
+
+def _neighbor_line_windows(host):
+    """Windows: the IPv4 neighbour entry of `host` read with GetIpNetTable2, written as Get-NetNeighbor does
+    (« Reachable AA-BB-CC-DD-EE-FF »); '' when the table has none."""
+    import ctypes
+    from ctypes import wintypes
+
+    address = _ipv4(host)
+    if not address:
+        return ""
+    api = ctypes.WinDLL("iphlpapi")
+    api.GetIpNetTable2.argtypes = [wintypes.USHORT, ctypes.POINTER(ctypes.c_void_p)]
+    api.FreeMibTable.argtypes = [ctypes.c_void_p]
+    table = ctypes.c_void_p()
+    if api.GetIpNetTable2(socket.AF_INET, ctypes.byref(table)) != 0 or not table.value:
+        return ""
+    try:
+        wanted = socket.inet_aton(address)
+        for i in range(ctypes.c_ulong.from_address(table.value).value):
+            row = ctypes.string_at(table.value + 8 + i * _ROW2_SIZE, _ROW2_SIZE)
+            if int.from_bytes(row[0:2], "little") != socket.AF_INET or row[_ROW2_ADDRESS : _ROW2_ADDRESS + 4] != wanted:
+                continue
+            length = min(8, int.from_bytes(row[_ROW2_MAC_LENGTH : _ROW2_MAC_LENGTH + 4], "little"))
+            state = int.from_bytes(row[_ROW2_STATE : _ROW2_STATE + 4], "little")
+            name = _NEIGHBOR_STATES[state] if 0 <= state < len(_NEIGHBOR_STATES) else ""
+            return (name + " " + "-".join("%02X" % b for b in row[_ROW2_MAC : _ROW2_MAC + length])).strip()
+        return ""
+    finally:
+        api.FreeMibTable(table)
+
+
+def _ping(host, timeout_s, runner=subprocess.run):
+    """True if the machine answers a ping (many firewalls forbid it: a "no" proves nothing). Windows: through the API,
+    no program started; elsewhere `ping`."""
+    if os.name == "nt":
+        try:
+            return _icmp_echo(host, timeout_s)
+        except (OSError, AttributeError, ValueError):
+            return False
+    command = ["ping", "-c", "1", "-W", str(max(1, int(timeout_s))), host]
+    try:
+        r = runner(command, capture_output=True, text=True, timeout=timeout_s + 3)
     except (OSError, subprocess.SubprocessError):
         return False
-    # Windows also returns 0 for "host unreachable": a real answer is required
-    return r.returncode == 0 and (os.name != "nt" or "TTL=" in (r.stdout or "").upper())
+    return r.returncode == 0
 
 
 def neighbor(host, mac="", spawn=subprocess.run):
@@ -208,26 +294,10 @@ def neighbor(host, mac="", spawn=subprocess.run):
     mac = normalize_mac(mac)
     try:
         if os.name == "nt":
-            output = (
-                spawn(
-                    [
-                        "powershell",
-                        "-NoProfile",
-                        "-NonInteractive",
-                        "-Command",
-                        "$n = Get-NetNeighbor -IPAddress '%s' -AddressFamily IPv4 -ErrorAction SilentlyContinue | Select-Object -First 1; if ($n) { '{0} {1}' -f $n.State, $n.LinkLayerAddress }"
-                        % host,
-                    ],
-                    capture_output=True,
-                    text=True,
-                    timeout=8,
-                    **_window_mask(),
-                ).stdout
-                or ""
-            )
+            output = _neighbor_line_windows(host)  # the API: no powershell.exe started
         else:
             output = spawn(["ip", "-4", "neigh", "show", host], capture_output=True, text=True, timeout=5).stdout or ""
-    except (OSError, subprocess.SubprocessError):
+    except (OSError, subprocess.SubprocessError, AttributeError, ValueError):
         return None
     return parse_neighbor(output, mac)
 
@@ -651,7 +721,13 @@ def startup_state(launcher=subprocess.run, systeme_actuel=None, home=None, regis
         if not installed:
             try:
                 installed = (
-                    launcher(["schtasks", "/Query", "/TN", TASK_NAME], capture_output=True, timeout=15).returncode == 0
+                    launcher(
+                        ["schtasks", "/Query", "/TN", TASK_NAME],
+                        capture_output=True,
+                        timeout=15,
+                        creationflags=NO_WINDOW,
+                    ).returncode
+                    == 0
                 )
             except (OSError, subprocess.SubprocessError):
                 installed = False
@@ -682,7 +758,12 @@ def install_startup(launcher=subprocess.run, systeme_actuel=None, home=None, com
             raise ValueError(_t("Windows a refusé d'inscrire Lutin au démarrage de ta session : {}").format(e)) from e
         try:
             # an old scheduled task "Lutin" would start a SECOND Lutin at each session open
-            launcher(["schtasks", "/Delete", "/TN", TASK_NAME, "/F"], capture_output=True, timeout=15)
+            launcher(
+                ["schtasks", "/Delete", "/TN", TASK_NAME, "/F"],
+                capture_output=True,
+                timeout=15,
+                creationflags=NO_WINDOW,
+            )
         except (OSError, subprocess.SubprocessError):
             pass
     elif s == "linux":
@@ -706,7 +787,12 @@ def remove_startup(launcher=subprocess.run, systeme_actuel=None, home=None, regi
         (registre or WindowsRegistry()).supprimer(TASK_NAME)
         try:
             # the old scheduled task, if there is one
-            launcher(["schtasks", "/Delete", "/TN", TASK_NAME, "/F"], capture_output=True, timeout=15)
+            launcher(
+                ["schtasks", "/Delete", "/TN", TASK_NAME, "/F"],
+                capture_output=True,
+                timeout=15,
+                creationflags=NO_WINDOW,
+            )
         except (OSError, subprocess.SubprocessError):
             pass
     elif s == "linux":

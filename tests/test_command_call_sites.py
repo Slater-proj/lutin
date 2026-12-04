@@ -94,8 +94,8 @@ LISTED = {
         "the installed browser, headless; the model picks the page, after approval, and address() makes it an "
         "http(s) or file: URI, so no browser option can be passed",
     ),
-    ("power.py", "_ping"): (1, "default argument: ping"),
-    ("power.py", "neighbor"): (1, "default argument: arp / ip neigh"),
+    ("power.py", "_ping"): (1, "default argument: ping (Linux; Windows calls the IP Helper API)"),
+    ("power.py", "neighbor"): (1, "default argument: ip neigh (Linux; Windows calls the IP Helper API)"),
     ("power.py", "network_adapters"): (1, "default argument: ip / getmac"),
     ("power.py", "linux_wake"): (1, "default argument: ethtool"),
     ("power.py", "schedule_shutdown"): (1, "default argument: shutdown, asked by a paired machine with its right"),
