@@ -98,13 +98,20 @@ class Planted(unittest.TestCase):
         patcher.start()
         self.addCleanup(patcher.stop)
 
-    def assert_minimal(self, received, given=()):
+    def assert_minimal(self, received, given=(), shell_adds_to_path=False):
+        """`shell_adds_to_path`: PowerShell on Linux puts its own folder before the path it was given."""
         received = upper(received)
         for name in PLANTED:
             self.assertFalse(name in received, f"{name} reached the child")
         leaked = sorted(k for k in received if k.startswith("LUTIN_") and k not in given)
         self.assertEqual(leaked, [], "no Lutin variable reaches a child unless it was given")
-        self.assertTrue(received.get("PATH") == upper(os.environ)["PATH"], "the child finds the same programs")
+        given_path = upper(os.environ)["PATH"]
+        if shell_adds_to_path:
+            self.assertTrue(
+                str(received.get("PATH", "")).endswith(given_path), "the child finds the same programs, and the shell's"
+            )
+        else:
+            self.assertTrue(received.get("PATH") == given_path, "the child finds the same programs")
         if os.name == "nt":
             for name in ("SYSTEMROOT", "USERPROFILE", "TEMP", "TMP", "COMSPEC"):
                 if name in upper(os.environ):
@@ -215,7 +222,7 @@ class CommandTool(Planted):
     @unittest.skipUnless(os.name == "nt" or shutil.which("pwsh"), "PowerShell is not installed on this machine")
     def test_a_command_in_powershell_gets_the_minimal_environment(self):
         received = self.dump_through("powershell")
-        self.assert_minimal(received)
+        self.assert_minimal(received, shell_adds_to_path=True)
         if os.name == "nt":
             self.assertTrue("PSMODULEPATH" in upper(received), "PowerShell finds its modules")
 
