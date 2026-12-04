@@ -391,6 +391,15 @@ TURN_V1 = {
 OPTION_V1 = {stored: v1 for v1, (stored, _) in V1.OPTIONS.items()}  # auto_ecriture → auto_approve_writes…
 
 
+def drop_seq(event, seen):
+    """`event` without its `seq` (V2 F-6), for a test that compares the 1.x fields exactly, after checking it: a whole
+    number, above the last one this stream gave (`seen`, the list of those). The log itself is tested in test_events."""
+    seq = event.pop("seq", None)
+    assert isinstance(seq, int) and (not seen or seq > seen[-1]), ("seq", seq, seen[-1:], event)
+    seen.append(seq)
+    return event
+
+
 def stored_event(e):
     known = STORED_EVENTS.get(e.get("type"))
     if known is None:

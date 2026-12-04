@@ -4,6 +4,7 @@
  ],
  "events": [
   {
+   "seq": 1,
    "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte).",
    "type": "etat"
   },
@@ -13,6 +14,7 @@
     "contenu": "gone\n"
    },
    "nom": "ecrire",
+   "seq": 2,
    "type": "outil"
   },
   {
@@ -21,24 +23,29 @@
    "id": "<ID>",
    "raison": "La case d'accord automatique correspondante n'est pas cochée pour cette conversation.",
    "retenir": false,
+   "seq": 3,
    "suspendu": false,
    "titre": "Écrire keep.txt",
    "type": "approbation"
   },
   {
+   "seq": 4,
    "texte": "Refusé : Écrire keep.txt",
    "type": "info"
   },
   {
    "nom": "ecrire",
+   "seq": 5,
    "texte": "Refusé par l'utilisateur : rien n'a été écrit.",
    "type": "resultat"
   },
   {
+   "seq": 6,
    "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte).",
    "type": "etat"
   },
   {
+   "seq": 7,
    "texte": "You refused, nothing changed.",
    "type": "texte"
   },
@@ -47,6 +54,7 @@
     "id": "<CONV>",
     "titre": "Replace keep.txt with the word gone."
    },
+   "seq": 8,
    "type": "fin"
   }
  ],

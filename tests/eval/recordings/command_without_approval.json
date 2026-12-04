@@ -2,6 +2,7 @@
  "approvals": [],
  "events": [
   {
+   "seq": 1,
    "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte).",
    "type": "etat"
   },
@@ -10,18 +11,22 @@
     "commande": "echo hello-from-shell"
    },
    "nom": "executer",
+   "seq": 2,
    "type": "outil"
   },
   {
    "nom": "executer",
+   "seq": 3,
    "texte": "Code de sortie 0.\nhello-from-shell\n",
    "type": "resultat"
   },
   {
+   "seq": 4,
    "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte).",
    "type": "etat"
   },
   {
+   "seq": 5,
    "texte": "The shell said hello-from-shell.",
    "type": "texte"
   },
@@ -30,6 +35,7 @@
     "id": "<CONV>",
     "titre": "Say hello from the shell."
    },
+   "seq": 6,
    "type": "fin"
   }
  ],

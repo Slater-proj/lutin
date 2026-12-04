@@ -76,6 +76,8 @@ class Seat:
         work folder of the seat."""
         before = getattr(_m.TURN_LOCAL, "stop", None)
         _m.TURN_LOCAL.stop = self.stop
+        # Every event of the turn is recorded with its seq (V2 F-6), whoever launched it.
+        emit = _m.EVENT_LOG.wrap(self.conv["id"], emit, workspace=str(self.root or ""))
         try:
             with _context.turn_root(self.root):
                 return _m.turn(self.conv, text, emit, settings, self.stop, replace_from, **options)

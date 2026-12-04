@@ -70,8 +70,11 @@ def event(stored):
     if known is None:
         return stored
     name, fields = known
-    if name == "error":  # the shape of every v1 error
-        return {"type": name, "error": {"code": "turn_failed", "message": stored.get("texte", "")}}
+    if name == "error":  # the shape of every v1 error, with the event's seq (V2 F-6) so that `since` counts it too
+        error = {"type": name, "error": {"code": "turn_failed", "message": stored.get("texte", "")}}
+        if "seq" in stored:
+            error["seq"] = stored["seq"]
+        return error
     translated = {"type": name}
     translated.update((fields.get(key, key), value) for key, value in stored.items() if key != "type")
     if name == "end" and isinstance(stored.get("conversation"), dict):

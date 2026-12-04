@@ -2,6 +2,7 @@
  "approvals": [],
  "events": [
   {
+   "seq": 1,
    "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte).",
    "type": "etat"
   },
@@ -10,18 +11,22 @@
     "requete": "weather"
    },
    "nom": "web_chercher",
+   "seq": 2,
    "type": "outil"
   },
   {
    "nom": "web_chercher",
+   "seq": 3,
    "texte": "Erreur : L'outil « web_chercher » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : apercu_page, calculer, chercher, creer_document, ecrire, executer, lire, lire_plusieurs, lister, memoriser, modifier, modifier_plusieurs, rappeler, taches, trouver.",
    "type": "resultat"
   },
   {
+   "seq": 4,
    "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte).",
    "type": "etat"
   },
   {
+   "seq": 5,
    "texte": "No web access offline.",
    "type": "texte"
   },
@@ -30,6 +35,7 @@
     "id": "<CONV>",
     "titre": "Search the web for the weather."
    },
+   "seq": 6,
    "type": "fin"
   }
  ],

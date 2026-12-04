@@ -2,6 +2,7 @@
  "approvals": [],
  "events": [
   {
+   "seq": 1,
    "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte).",
    "type": "etat"
   },
@@ -10,18 +11,22 @@
     "chemin": "a.txt"
    },
    "nom": "lire",
+   "seq": 2,
    "type": "outil"
   },
   {
    "nom": "lire",
+   "seq": 3,
    "texte": "a.txt : lignes 1 à 1 sur 1\n1\talpha",
    "type": "resultat"
   },
   {
+   "seq": 4,
    "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte).",
    "type": "etat"
   },
   {
+   "seq": 5,
    "texte": "Arrêté. Ce qui était déjà fait est gardé dans la conversation ; écris « continue » pour reprendre.",
    "type": "info"
   },
@@ -30,6 +35,7 @@
     "id": "<CONV>",
     "titre": "Read a.txt then tell me."
    },
+   "seq": 6,
    "type": "fin"
   }
  ],

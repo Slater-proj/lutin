@@ -80,7 +80,7 @@ class Turns:
     starts with no turn, and the turns of the previous one come back with it.
     """
 
-    FIELDS = ("active", "roots", "lock", "background", "background_lock", "queues")
+    FIELDS = ("active", "roots", "lock", "background", "background_lock", "queues", "events")
 
     def __init__(self):
         self.active = {}  # conversation id -> "stop" threading.Event of its running turn (one turn per conversation)
@@ -89,6 +89,9 @@ class Turns:
         self.background = {}  # key -> text: what Lutin does in the background, shown in the status bar of the page
         self.background_lock = threading.Lock()
         self.queues = {}  # conversation id -> the messages waiting for it, in order (F-9, turn_runner.enqueue)
+        from . import events
+
+        self.events = events.Log()  # the events of the conversations, to catch up with `since` (F-6, ADR 0027)
 
 
 class AppContext:

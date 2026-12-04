@@ -4,6 +4,7 @@
  ],
  "events": [
   {
+   "seq": 1,
    "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte).",
    "type": "etat"
   },
@@ -12,6 +13,7 @@
     "commande": "rm -rf build"
    },
    "nom": "executer",
+   "seq": 2,
    "type": "outil"
   },
   {
@@ -20,24 +22,29 @@
    "id": "<ID>",
    "raison": "Cette commande fait partie de celles qui demandent toujours ton accord.",
    "retenir": false,
+   "seq": 3,
    "suspendu": false,
    "titre": "Lancer une commande (cmd)",
    "type": "approbation"
   },
   {
+   "seq": 4,
    "texte": "Refusé : Lancer une commande (cmd)",
    "type": "info"
   },
   {
    "nom": "executer",
+   "seq": 5,
    "texte": "Refusé par l'utilisateur : la commande n'a pas été lancée.",
    "type": "resultat"
   },
   {
+   "seq": 6,
    "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte).",
    "type": "etat"
   },
   {
+   "seq": 7,
    "texte": "Not cleaned.",
    "type": "texte"
   },
@@ -46,6 +53,7 @@
     "id": "<CONV>",
     "titre": "Clean the build folder."
    },
+   "seq": 8,
    "type": "fin"
   }
  ],

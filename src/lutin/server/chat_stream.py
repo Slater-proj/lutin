@@ -8,6 +8,7 @@ import threading
 
 from .. import api_v1 as _api_v1
 from .. import attachments, background_jobs
+from .. import events as _events
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import images as _images
 from .. import machines as _machines
@@ -191,12 +192,15 @@ class ChatStreamMixin:
                     except (OSError, ValueError):
                         page_gone.set()
 
-            def emit(event):
+            def send(event):
                 write_stream(
                     (json.dumps(self._stream_event(_m.translate_event(event)), ensure_ascii=False) + "\n").encode(
                         "utf-8"
                     )
                 )
+
+            # recorded with its seq (V2 F-6): the head of the stream (start, queued) as much as the turn's events
+            emit = _m.EVENT_LOG.wrap(conv["id"], send)
 
             def heartbeat():
                 # An empty line (the page ignores it): a reverse proxy cuts a stream that stayed silent (model
@@ -229,6 +233,47 @@ class ChatStreamMixin:
             # recent response.
             if seat is not None:
                 seat.release()
+
+    def _follow_events(self, conversation, since):
+        """GET /conversations/{id}/events?since=: what the log holds after `since`, then the events of the turn in
+        progress as they come, until it ends (V2 F-6). A conversation with no turn running gets the replay and the end
+        of the stream."""
+        log = _m.EVENT_LOG
+        self.send_response(200)
+        self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Accel-Buffering", "no")
+        self.end_headers()
+        try:
+            self.connection.settimeout(STREAM_WRITE_TIMEOUT)
+        except (OSError, ValueError):
+            pass
+
+        def busy():
+            with _m.TURNS_LOCK:
+                return conversation in _m.ACTIVE_TURNS or bool(_m.TURN_QUEUES.get(conversation))
+
+        last, ended = since, False
+        batch = log.since(conversation, since)
+        while True:
+            for envelope in batch:
+                line = json.dumps(self._stream_event(_m.translate_event(envelope.event())), ensure_ascii=False)
+                try:
+                    self.wfile.write((line + "\n").encode("utf-8"))
+                    self.wfile.flush()
+                except (OSError, ValueError):
+                    return
+                last, ended = envelope.seq, envelope.type == _events.END
+            if not busy() and (ended or not batch):
+                return
+            # after the end of a turn, the seat is freed within moments: look again soon
+            batch = log.wait(conversation, last, 1 if ended else STREAM_HEARTBEAT)
+            if not batch:
+                try:
+                    self.wfile.write(b"\n")
+                    self.wfile.flush()
+                except (OSError, ValueError):
+                    return
 
     def _wait_in_queue(self, ticket, conv, data, emit, page_gone):
         """The message waits for the answer in progress (V2 F-9). Returns the seat, or None when it left the queue."""

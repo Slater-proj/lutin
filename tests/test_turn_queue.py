@@ -154,10 +154,11 @@ class Stream(Clean):
         )
 
         def run():
+            seqs = []
             with urllib.request.urlopen(request, timeout=60) as response:
                 for raw in response:
                     if raw.strip():
-                        events.append(json.loads(raw.decode("utf-8")))
+                        events.append(T.drop_seq(json.loads(raw.decode("utf-8")), seqs))
 
         thread = threading.Thread(target=run, daemon=True)
         thread.start()

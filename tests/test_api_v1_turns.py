@@ -43,14 +43,14 @@ def turn(conversation, body, scenario=None, approve=None):
         data=json.dumps(body).encode("utf-8"),
         headers={"Content-Type": "application/json", "X-Token": A.TOKEN},
     )
-    events = []
+    events, seqs = [], []
     try:
         with urllib.request.urlopen(request, timeout=60) as response:
             content_type = response.headers.get("Content-Type")
             for raw in response:
                 if not raw.strip():
                     continue  # the heartbeat of the stream
-                events.append(json.loads(raw.decode("utf-8")))
+                events.append(T.drop_seq(json.loads(raw.decode("utf-8")), seqs))
                 if events[-1]["type"] == "approval_request":
                     api(
                         "POST",

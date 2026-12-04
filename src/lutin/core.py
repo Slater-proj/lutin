@@ -620,6 +620,8 @@ BACKGROUND_TASKS = _TURNS.background
 TASKS_LOCK = _TURNS.background_lock
 # Conversation id -> the messages waiting for its running turn to end, in order (V2 F-9, turn_runner.enqueue).
 TURN_QUEUES = _TURNS.queues
+# The events of the conversations, with their seq, to catch up (V2 F-6, events.Log).
+EVENT_LOG = _TURNS.events
 _context.bind(
     __name__,
     {
@@ -629,6 +631,7 @@ _context.bind(
         "BACKGROUND_TASKS": "background",
         "TASKS_LOCK": "background_lock",
         "TURN_QUEUES": "queues",
+        "EVENT_LOG": "events",
     },
     part="turns",
 )

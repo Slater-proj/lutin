@@ -70,6 +70,11 @@ routes disappear with the old page, in one deletion.
    `queued`, and « Stop » empties the queue with a `notice` then `end`). A refusal comes before the stream as an ordinary error: `400 invalid_request`,
    `409 turn_running` (without `queue`, or with a full queue) or `workspace_conflict` (the conversation's folder can no longer be used: a turn in another folder does not wait), `429 too_many_turns`. `memory_choice` was answered with `POST /api/v1/conversations/{id}/memory-choice` (now always `409 no_pending_choice`: no question is asked)
    (`{"choice": "summary" | "file", "remember": false}`; `409 no_pending_choice` when nothing waits). Not in v1 yet: the download of an attached document.
+   Every event of the stream carries `seq` (V2 F-6, ADR 0027): increasing per conversation, never twice, whoever launched the turn (the page, an
+   automatic reply, a scheduled task). A client that lost its stream asks `GET /api/v1/conversations/{id}/events?since=<seq>` (`since=0`: all that
+   Lutin still holds, the last 20,000 events per conversation, in memory while it runs) and gets exactly what it missed, under the same names, then the
+   events of the turn in progress as they come, until its `end`; NDJSON with an empty line as a heartbeat. `400 invalid_request` for a `since` that is
+   not a whole number, `404` for an unknown conversation.
 7. **Versioning.** `/api/v1` only ever gains optional fields and new routes. A change that breaks a client is `/api/v2`. The page and the server ship together,
    so the page never talks to a server of another version; the rule protects scripts and paired machines.
 8. **Machine-to-machine protocol** (`/api/noeud/*` today): versioned separately (`/node/v1`), because two machines may run different versions of Lutin.

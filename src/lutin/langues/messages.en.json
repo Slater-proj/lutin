@@ -349,6 +349,7 @@
 "Méthode non permise pour cette route.": "Method not allowed for this route.",
 "Route inconnue.": "Unknown route.",
 "Champs acceptés : {}.": "Accepted fields: {}.",
+"« since » doit être un nombre entier positif.": "\"since\" must be a whole number, zero or more.",
 "Le titre doit être un texte non vide.": "The title must be a non-empty text.",
 "« pinned » doit être vrai ou faux.": "« pinned » must be true or false.",
 "« approved » doit être vrai ou faux.": "« approved » must be true or false.",

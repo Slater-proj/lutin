@@ -4,18 +4,22 @@
  ],
  "events": [
   {
+   "seq": 1,
    "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte).",
    "type": "etat"
   },
   {
+   "seq": 2,
    "texte": "J'ai créé le fichier notes.md avec le mot ok.",
    "type": "texte"
   },
   {
+   "seq": 3,
    "texte": "Le modèle dit avoir agi (fichier, commande, recherche…) sans appeler d'outil : je lui demande de le faire pour de vrai.",
    "type": "info"
   },
   {
+   "seq": 4,
    "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte).",
    "type": "etat"
   },
@@ -25,6 +29,7 @@
     "contenu": "ok\n"
    },
    "nom": "ecrire",
+   "seq": 5,
    "type": "outil"
   },
   {
@@ -33,11 +38,13 @@
    "id": "<ID>",
    "raison": "La case d'accord automatique correspondante n'est pas cochée pour cette conversation.",
    "retenir": false,
+   "seq": 6,
    "suspendu": false,
    "titre": "Écrire notes.md",
    "type": "approbation"
   },
   {
+   "seq": 7,
    "texte": "Accepté : Écrire notes.md",
    "type": "info"
   },
@@ -51,14 +58,17 @@
     }
    ],
    "nom": "ecrire",
+   "seq": 8,
    "texte": "Écrit : notes.md (3 caractères). Chemin complet : <TEMP>/project/notes.md.",
    "type": "resultat"
   },
   {
+   "seq": 9,
    "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte).",
    "type": "etat"
   },
   {
+   "seq": 10,
    "texte": "notes.md is created.",
    "type": "texte"
   },
@@ -67,6 +77,7 @@
     "id": "<CONV>",
     "titre": "Create notes.md with the word ok."
    },
+   "seq": 11,
    "type": "fin"
   }
  ],

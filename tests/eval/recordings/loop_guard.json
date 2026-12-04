@@ -2,6 +2,7 @@
  "approvals": [],
  "events": [
   {
+   "seq": 1,
    "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte).",
    "type": "etat"
   },
@@ -10,14 +11,17 @@
     "chemin": "same.txt"
    },
    "nom": "lire",
+   "seq": 2,
    "type": "outil"
   },
   {
    "nom": "lire",
+   "seq": 3,
    "texte": "same.txt : lignes 1 à 1 sur 1\n1\tsame",
    "type": "resultat"
   },
   {
+   "seq": 4,
    "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte).",
    "type": "etat"
   },
@@ -26,14 +30,17 @@
     "chemin": "same.txt"
    },
    "nom": "lire",
+   "seq": 5,
    "type": "outil"
   },
   {
    "nom": "lire",
+   "seq": 6,
    "texte": "same.txt : lignes 1 à 1 sur 1\n1\tsame",
    "type": "resultat"
   },
   {
+   "seq": 7,
    "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte).",
    "type": "etat"
   },
@@ -42,18 +49,22 @@
     "chemin": "same.txt"
    },
    "nom": "lire",
+   "seq": 8,
    "type": "outil"
   },
   {
+   "seq": 9,
    "texte": "↻ Le modèle refait le même appel (3 fois) : je lui dis de passer à autre chose.",
    "type": "info"
   },
   {
    "nom": "lire",
+   "seq": 10,
    "texte": "Tu as déjà fait exactement cet appel 2 fois dans cette réponse : le résultat ne changera pas. Utilise ce que tu as déjà obtenu, essaie autre chose, ou réponds à l'utilisateur.",
    "type": "resultat"
   },
   {
+   "seq": 11,
    "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte).",
    "type": "etat"
   },
@@ -62,18 +73,22 @@
     "chemin": "same.txt"
    },
    "nom": "lire",
+   "seq": 12,
    "type": "outil"
   },
   {
+   "seq": 13,
    "texte": "↻ Le modèle refait le même appel (4 fois) : je lui dis de passer à autre chose.",
    "type": "info"
   },
   {
    "nom": "lire",
+   "seq": 14,
    "texte": "Tu as déjà fait exactement cet appel 3 fois dans cette réponse : le résultat ne changera pas. Utilise ce que tu as déjà obtenu, essaie autre chose, ou réponds à l'utilisateur.",
    "type": "resultat"
   },
   {
+   "seq": 15,
    "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte).",
    "type": "etat"
   },
@@ -82,30 +97,37 @@
     "chemin": "same.txt"
    },
    "nom": "lire",
+   "seq": 16,
    "type": "outil"
   },
   {
+   "seq": 17,
    "texte": "↻ Le modèle refait le même appel (5 fois) : je lui dis de passer à autre chose.",
    "type": "info"
   },
   {
    "nom": "lire",
+   "seq": 18,
    "texte": "Tu as déjà fait exactement cet appel 4 fois dans cette réponse : le résultat ne changera pas. Utilise ce que tu as déjà obtenu, essaie autre chose, ou réponds à l'utilisateur.",
    "type": "resultat"
   },
   {
+   "seq": 19,
    "texte": "↻ Le modèle tourne en rond (le même appel 5 fois) : je lui demande de conclure avec ce qu'il a déjà obtenu.",
    "type": "info"
   },
   {
+   "seq": 20,
    "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte).",
    "type": "etat"
   },
   {
+   "seq": 21,
    "texte": "Le modèle n'a pas conclu. Écris « continue », ou reformule ta demande.",
    "type": "info"
   },
   {
+   "seq": 22,
    "texte": "Aucune réponse n'a été écrite. Causes fréquentes : la fenêtre de contexte est pleine (jauge en haut de la page : écris /compact ou ouvre une nouvelle conversation), ou le modèle manque de mémoire (ComfyUI occupe la carte graphique). Ta demande est gardée : écris « continue » pour réessayer.",
    "type": "erreur"
   },
@@ -114,6 +136,7 @@
     "id": "<CONV>",
     "titre": "Read same.txt."
    },
+   "seq": 23,
    "type": "fin"
   }
  ],
