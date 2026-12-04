@@ -15,6 +15,7 @@ A new thread start fails the test until it is listed here with its kind, so a se
 
 import ast
 import os
+import re
 import tempfile
 import threading
 import time
@@ -145,7 +146,9 @@ def thread_starts():
             target = next((k.value for k in node.keywords if k.arg == "target"), None)
             if target is None and name == "Timer" and len(node.args) > 1:
                 target = node.args[1]
-            key = f"{path.relative_to(SRC).as_posix()}::{where}::{ast.unparse(target) if target is not None else '?'}"
+            # ast.unparse writes `lambda : x` before Python 3.11 and `lambda: x` after: one key on every version
+            text = re.sub(r"\blambda\s+:", "lambda:", ast.unparse(target)) if target is not None else "?"
+            key = f"{path.relative_to(SRC).as_posix()}::{where}::{text}"
             found[key] = found.get(key, 0) + 1
     return found
 
