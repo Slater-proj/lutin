@@ -74,7 +74,6 @@ INSTRUCTIONS_MAX = 8000
 AGENTS_MAX = 8000
 PRESET = {"model": "modele", "engine": "moteur", "mode": "mode", "num_ctx": "num_ctx"}  # v1 name -> setting
 SECRET_ID = re.compile(r"^[A-Za-z0-9_.-]{1,60}$")
-PROJECT_NOTES = 20  # the notes of a project re-read at each request
 
 
 def _ready() -> bool:
@@ -272,15 +271,3 @@ def claude_block(root) -> str:
     from . import claude_project
 
     return claude_project.prompt_block(root, with_context=not (Path(root) / "AGENTS.md").is_file())
-
-
-def memory_block(ident: str) -> str:
-    """The latest notes of the project's own memory, for its conversations only."""
-    if not ident or not _ready():
-        return ""
-    from . import memory_store
-
-    notes = memory_store.listing("project", ident)[-PROJECT_NOTES:]
-    if not notes:
-        return ""
-    return _t("\n\n# NOTES DU PROJET\n") + "".join("- " + memory["text"] + "\n" for memory in notes)

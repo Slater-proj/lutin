@@ -654,13 +654,27 @@ def recall_tool(query, count=5, conv_id="", ici=False):
         passages = passages[:count]
     else:
         passages = recall_passages(query, count)
+    notes = "" if ici else _memory_notes(query, conv_id, count)
     if not passages:
-        return (
+        return notes or (
             _t("Aucun passage pertinent dans cette conversation.")
             if ici
             else _t("Aucun passage pertinent dans les documents ni dans les conversations enregistrées.")
         )
-    return format_passages(passages) + _t("\n\n(lis le document complet avec « lire » si un passage t'intéresse)")
+    return (
+        notes + format_passages(passages) + _t("\n\n(lis le document complet avec « lire » si un passage t'intéresse)")
+    )
+
+
+def _memory_notes(query, conv_id, count):
+    """The durable notes that hold the words (P-4): every note of the store, not only those the core reads at each
+    request; the user's and those of the conversation's project."""
+    from . import memory_core, projects
+
+    found = memory_core.recalled(query, projects.of_conversation_id(conv_id), count)
+    if not found:
+        return ""
+    return _t("Notes durables :\n") + "".join("- {} : {}\n".format(m["created"][:10], m["text"]) for m in found) + "\n"
 
 
 def automatic_recalls(conv, r, budget=2200):

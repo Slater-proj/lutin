@@ -19,7 +19,7 @@ from unittest import mock
 
 import test_engine as T  # the fake engine, its temporary folders and a server (imported as a module: its tests do not run here)
 
-from lutin import claude_project, memory_store, projects, storage, store  # noqa: E402
+from lutin import claude_project, memory_core, memory_store, projects, storage, store  # noqa: E402
 
 A = T.A
 # shaped like a key, drawn when the test runs: no key-like text in the repository (gitleaks reads it)
@@ -146,8 +146,8 @@ class Instructions(Base):
         storage.add_note("Le site se publie avec Hugo", author="model", project="site")
         storage.add_note("Clément préfère le tutoiement", author="model")
         self.assertEqual([m["text"] for m in memory_store.listing("project", "site")], ["Le site se publie avec Hugo"])
-        self.assertIn("Hugo", projects.memory_block("site"))
-        self.assertNotIn("Hugo", projects.memory_block("principal"))
+        self.assertIn("Hugo", memory_core.project_block("site", 0))
+        self.assertNotIn("Hugo", memory_core.project_block("principal", 0))
         self.assertNotIn("Hugo", (self.data / "memoire" / "MEMOIRE.md").read_text(encoding="utf-8"), "not the user's")
         self.assertEqual([n["texte"] for n in storage.list_notes()], ["Clément préfère le tutoiement"])
 

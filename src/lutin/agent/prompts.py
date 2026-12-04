@@ -7,7 +7,7 @@ from .. import modes
 from .. import tool_table
 from .. import prompt_layout
 from .. import claude_project  # noqa: F401  (tests patch it here)
-from .. import projects
+from .. import memory_core, projects
 from ..i18n import t as _t
 from datetime import datetime
 import json
@@ -161,7 +161,7 @@ def system_instructions(r):
         + _t("\n\n# CONTEXTE DU PROJET (memoire/CONTEXTE.md)\n")
         + _m.bound_context(context, context_limit(r.get("num_ctx") or 0))
         + _t("\n\n# NOTES DURABLES (memoire/MEMOIRE.md)\n")
-        + (_m.memory_text(notes) or _t("(aucune pour l'instant)"))
+        + (memory_core.user_block(notes, r.get("num_ctx")) or _t("(aucune pour l'instant)"))
         + skills_block
         + (mission.instruction_system() if r.get("_mission") else "")
         + (
@@ -186,7 +186,7 @@ def system_instructions(r):
             else ""
         )
         + projects.instructions_block(r.get("_project", ""), _context.root())
-        + projects.memory_block(r.get("_project", ""))
+        + memory_core.project_block(r.get("_project", ""), r.get("num_ctx"))
         + projects.claude_block(_context.root())
         + plan_block(r)
         + _t("\n\nDate : ")

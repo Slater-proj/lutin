@@ -2530,5 +2530,8 @@
 "Préréglage : num_ctx est un nombre entre 512 et 1 048 576.": "Preset: num_ctx is a number between 512 and 1,048,576.",
 "Consignes : {} caractères au plus.": "Instructions: {} characters at most.",
 "Préréglage : valeur refusée pour {}.": "Preset: value refused for {}.",
-"Les réglages d'un projet arrivent avec la mise à jour des données : accepte-la dans Réglages.": "A project's settings come with the data update: accept it in Settings."
+"Les réglages d'un projet arrivent avec la mise à jour des données : accepte-la dans Réglages.": "A project's settings come with the data update: accept it in Settings.",
+"\n[... début de MEMOIRE.md seulement : {} caractères non relus]\n": "\n[... start of MEMOIRE.md only: {} characters not read]\n",
+"[{} notes en tout, {} ici : « rappeler » retrouve les autres.]\n": "[{} notes in all, {} here: « rappeler » finds the others.]\n",
+"Notes durables :\n": "Durable notes:\n"
 }
