@@ -2,7 +2,7 @@
 
 import sys
 
-from .. import terminal_chat, client
+from .. import run_task, terminal_chat, client
 from ..i18n import t as _t
 from .installation import ready_client
 
@@ -17,6 +17,27 @@ def command_chat(args):
         terminal.repondre(" ".join(args.message))
         return 0
     return terminal.boucle()
+
+
+def command_run(args):
+    """`lutin run "task"`: one task with nobody to answer; the exit code is the run's (run_task)."""
+    local_client = ready_client()
+    if not local_client:
+        return run_task.UNAVAILABLE
+
+    def out(text):
+        print(text, end="" if not args.json_output else "\n", flush=True)
+
+    return run_task.run(
+        local_client,
+        " ".join(args.task),
+        out=out,
+        err=lambda text: print(text, file=sys.stderr),
+        json_output=args.json_output,
+        mode=args.mode,
+        auto_writes=args.auto_writes,
+        auto_commands=args.auto_commands,
+    )
 
 
 def command_pin(args):

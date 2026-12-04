@@ -11,6 +11,7 @@ HELP_GENERAL = """Lutin : un assistant IA local qui choisit les modèles adapté
   lutin setup         installation guidée (sans effet si Lutin est déjà installé ; --reconfigure pour changer)
   lutin update        met à jour Lutin et cherche des mises à jour de modèles
   lutin chat          discuter dans le terminal
+  lutin run "tâche"   une tâche sans personne pour répondre (--json : événements NDJSON, code de sortie)
   lutin models       modèles conseillés pour ta machine, installés, mises à jour
   lutin pin           code PIN pour connecter un appareil (niveau « réseau »)
   lutin devices     appareils connectés / révoquer
@@ -166,6 +167,21 @@ def parser():
         dest="revenir_a",
         metavar="X.Y.Z",
         help=_t("réinstaller une version publiée (retour arrière), après une sauvegarde de tes données"),
+    )
+    ru = command("run", help=_t("une tâche sans personne pour répondre ; ce qui demande un accord est refusé et dit"))
+    ru.add_argument("task", nargs="+", help=_t("la tâche, en une phrase"))
+    ru.add_argument(
+        "--json",
+        dest="json_output",
+        action="store_true",
+        help=_t("événements NDJSON sur la sortie, puis une ligne « result »"),
+    )
+    ru.add_argument("--mode", choices=("general", "technical", "scenario", "research", "chat"))
+    ru.add_argument(
+        "--auto-writes", dest="auto_writes", action="store_true", help=_t("écrire les fichiers sans demander")
+    )
+    ru.add_argument(
+        "--auto-commands", dest="auto_commands", action="store_true", help=_t("lancer les commandes sans demander")
     )
     c = command("chat", help=_t("discuter dans le terminal"))
     c.add_argument("message", nargs="*", help=_t("un message à envoyer tout de suite (sinon, mode interactif)"))

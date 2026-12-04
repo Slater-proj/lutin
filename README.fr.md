@@ -111,6 +111,7 @@ ne risque rien : à jour, il ne change rien ; sinon il met à jour sans toucher 
 |---|---|
 | `lutin` | démarre Lutin et l'ouvre dans le navigateur |
 | `lutin chat` | discuter dans le terminal ; `lutin chat "question"` pour une réponse directe |
+| `lutin run "tâche"` | une tâche sans personne pour répondre : ce qui demande un accord est refusé et dit ; `--json` écrit les événements (NDJSON) puis une ligne `result` ; code de sortie 0 fait, 1 échec, 2 Lutin ne tourne pas, 3 quelque chose a été refusé ; `--auto-writes`, `--auto-commands` pour les permettre |
 | `lutin models` | les modèles recommandés pour ta machine, installer, retirer, mettre à jour |
 | `lutin bench [modèle]` | mesurer un modèle ici : vitesse, outils, code, français, consignes |
 | `lutin update` | mettre Lutin à jour et chercher les mises à jour des modèles |
