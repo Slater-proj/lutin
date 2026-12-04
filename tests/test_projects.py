@@ -144,12 +144,12 @@ class Instructions(Base):
     def test_a_note_written_in_a_project_stays_in_it(self):
         self.add_site()
         storage.add_note("Le site se publie avec Hugo", author="model", project="site")
-        storage.add_note("Clément préfère le tutoiement", author="model")
+        storage.add_note("Alice préfère le tutoiement", author="model")
         self.assertEqual([m["text"] for m in memory_store.listing("project", "site")], ["Le site se publie avec Hugo"])
         self.assertIn("Hugo", memory_core.project_block("site", 0))
         self.assertNotIn("Hugo", memory_core.project_block("principal", 0))
         self.assertNotIn("Hugo", (self.data / "memoire" / "MEMOIRE.md").read_text(encoding="utf-8"), "not the user's")
-        self.assertEqual([n["texte"] for n in storage.list_notes()], ["Clément préfère le tutoiement"])
+        self.assertEqual([n["texte"] for n in storage.list_notes()], ["Alice préfère le tutoiement"])
 
 
 class Turn(unittest.TestCase):

@@ -37,7 +37,7 @@ KEY = "".join(
 MEMORY_1X = (
     "# Mémoire de l'assistant\n\nNotes durables (ajoutées par l'assistant ou à la main).\n\n"
     "## Notes de l'assistant\n"
-    "- 2026-10-01 : Clément préfère les réponses courtes\n"
+    "- 2026-10-01 : Alice préfère les réponses courtes\n"
     "- 2026-10-02 : la clé du service météo est " + KEY + "\n"
     "- 2026-10-03 : le projet docs se construit avec make html\n"
 )
@@ -120,7 +120,7 @@ class M4(unittest.TestCase):
         self.assertEqual(
             rows,
             [
-                ("user", "fact", "Clément préfère les réponses courtes", "active", 1, "2026-10-01"),
+                ("user", "fact", "Alice préfère les réponses courtes", "active", 1, "2026-10-01"),
                 ("user", "fact", "le projet docs se construit avec make html", "active", 1, "2026-10-03"),
             ],
         )

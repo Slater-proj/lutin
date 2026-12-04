@@ -55,13 +55,13 @@ class Base(unittest.TestCase):
 
 class Versions(Base):
     def test_a_memory_is_added_with_its_first_version_and_written_to_the_export(self):
-        memory = memory_store.add("Clément préfère les réponses courtes", author="user", source="page")
+        memory = memory_store.add("Alice préfère les réponses courtes", author="user", source="page")
         self.assertEqual((memory["scope"], memory["kind"], memory["version"]), ("user", "fact", 1))
         (version,) = memory_store.history(memory["id"])
         self.assertEqual(
             (version["version"], version["author"], version["source"], version["before"]), (1, "user", "page", None)
         )
-        self.assertIn("- {} : Clément préfère les réponses courtes".format(memory["created"][:10]), self.file())
+        self.assertIn("- {} : Alice préfère les réponses courtes".format(memory["created"][:10]), self.file())
         self.assertGreaterEqual(storage.notes_position(self.file()), 0, "under the notes heading 1.x reads")
 
     def test_change_forget_and_restore_each_add_a_version_and_nothing_is_lost(self):
