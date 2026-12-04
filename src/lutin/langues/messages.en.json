@@ -2476,5 +2476,10 @@
 "Données mises à jour ({}) ; sauvegarde : {}": "Data updated ({}); backup: {}",
 "Une mise à jour des données attend ton accord ({}) : dans la page, ou « lutin serve --migrate ». Lutin marche sans, comme la version 1.": "A data update waits for your agreement ({}): in the page, or \"lutin serve --migrate\". Lutin works without it, as version 1 does.",
 "Les traces attendent la mise à jour des données (M-2).": "The traces wait for the data update (M-2).",
-"mettre à jour les données pour cette version (une sauvegarde d'abord)": "update the data for this version (a backup first)"
+"mettre à jour les données pour cette version (une sauvegarde d'abord)": "update the data for this version (a backup first)",
+"La liste unique des tâches attend la mise à jour des données (M-3).": "The single task list waits for the data update (M-3).",
+"Cette tâche n'existe plus.": "This task no longer exists.",
+"Mise à jour des données de Lutin : reprends-la pour continuer.": "Lutin's data were updated: resume it to continue.",
+"une liste unique pour les missions, les tâches planifiées et les travaux de fond, avec leur historique": "one list for missions, scheduled tasks and background jobs, with their history",
+"missions.json, planifie.json et fond/travaux.json (gardés et tenus à jour) ; une mission en cours est mise en pause": "missions.json, planifie.json and fond/travaux.json (kept and kept up to date); a running mission is paused"
 }

@@ -30,6 +30,7 @@ import threading
 import time
 
 from . import storage
+from . import tasks
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from . import turn_runner
 from . import workspaces
@@ -57,8 +58,11 @@ def path():
 
 
 def read():
-    """The missions, as stored. Entries that are not dictionaries or have a bad id are dropped."""
-    missions = storage.read_json(path(), [])
+    """The missions, as stored: in the task table once M-3 is done (ADR 0025), in their file before. Entries that are
+    not dictionaries or have a bad id are dropped."""
+    missions = tasks.records("mission")
+    if missions is None:
+        missions = storage.read_json(path(), [])
     return (
         [m for m in missions if isinstance(m, dict) and RE_ID.match(str(m.get("id", "")))]
         if isinstance(missions, list)
@@ -67,7 +71,8 @@ def read():
 
 
 def _write(missions):
-    """Writes the whole list of missions."""
+    """Writes the whole list of missions: the task table first (after M-3), then the file of 1.x (dual write)."""
+    tasks.save("mission", missions)
     storage.write_atomic(path(), json.dumps(missions, ensure_ascii=False, indent=1))
 
 

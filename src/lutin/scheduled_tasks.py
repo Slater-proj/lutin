@@ -19,6 +19,7 @@ import threading
 from datetime import datetime
 
 from . import storage
+from . import tasks as _tasks
 from .i18n import t as _t
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from . import turn_runner
@@ -43,15 +44,19 @@ def path():
 
 
 def read():
-    """The tasks, as stored. Entries that are not dictionaries or have no id are dropped."""
-    tasks = storage.read_json(path(), [])
+    """The tasks, as stored: in the task table once M-3 is done (ADR 0025), in their file before. Entries that are not
+    dictionaries or have no id are dropped."""
+    tasks = _tasks.records("scheduled")
+    if tasks is None:
+        tasks = storage.read_json(path(), [])
     return [t for t in tasks if isinstance(t, dict) and t.get("id")] if isinstance(tasks, list) else []
 
 
 def _write(tasks):
-    """Writes the whole list of tasks, atomically."""
+    """Writes the whole list of tasks: the task table first (after M-3), then the file of 1.x (dual write)."""
     import json
 
+    _tasks.save("scheduled", tasks)
     storage.write_atomic(path(), json.dumps(tasks, ensure_ascii=False, indent=1))
 
 

@@ -60,13 +60,42 @@ def _m2_events(connection: sqlite3.Connection) -> dict:
     return {"events": 0}
 
 
-_APPLY = {"M-2": _m2_events}
+def _m3_tasks(connection: sqlite3.Connection) -> dict:
+    """M-3: one table for missions, scheduled tasks and background jobs (ADR 0025), with their history and the
+    checkpoints of ADR 0030. Reads the three JSON files of 1.x; what was running is paused, never resumed alone."""
+    from . import tasks
+
+    return tasks.import_legacy(connection, store._data_folder())
+
+
+def _m3_after(connection: sqlite3.Connection) -> None:
+    """Once M-3 is committed: the files of 1.x say what the table says (dual write, one release)."""
+    from . import tasks
+
+    tasks.rewrite_files(store._data_folder(), connection)
+
+
+def _m3_files(folder: Path) -> list[str]:
+    from . import tasks
+
+    return tasks.legacy_files(folder)
+
+
+_APPLY = {"M-2": _m2_events, "M-3": _m3_tasks}
+_AFTER = {"M-3": _m3_after}  # run after the commit: files are not part of the transaction
+_FILES = {"M-3": _m3_files}  # the files a migration reads, saved with the database
 MIGRATIONS = (
     Migration(
         "M-2",
         2,
         "le journal des événements des conversations (vide au départ ; sans le texte des messages par défaut)",
         "",
+    ),
+    Migration(
+        "M-3",
+        3,
+        "une liste unique pour les missions, les tâches planifiées et les travaux de fond, avec leur historique",
+        "missions.json, planifie.json et fond/travaux.json (gardés et tenus à jour) ; une mission en cours est mise en pause",
     ),
 )
 LATEST = MIGRATIONS[-1].version
@@ -111,8 +140,9 @@ def describe() -> dict:
 
 
 def backup(connection: sqlite3.Connection, names: list[str]) -> Path:
-    """The zip saved before the migrations `names`: the database as it is, and its conversations as JSON files.
-    Refused when it cannot be written completely (the partial zip is removed)."""
+    """The zip saved before the migrations `names`: the database as it is, its conversations as JSON files, and the
+    files of 1.x those migrations read (under their own names). Refused when it cannot be written completely (the
+    partial zip is removed)."""
     folder = store._data_folder() / "sauvegardes"
     target = folder / "avant-v2-{}-{}.zip".format("-".join(names), datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
     work = Path(tempfile.mkdtemp(prefix="lutin-migration-"))
@@ -128,6 +158,10 @@ def backup(connection: sqlite3.Connection, names: list[str]) -> Path:
             archive.write(work / "lutin.db", "lutin.db")
             for file in sorted((work / "export").rglob("*.json")):
                 archive.write(file, file.relative_to(work / "export").as_posix())
+            data = store._data_folder()
+            for name in sorted({f for n in names if n in _FILES for f in _FILES[n](data)}):
+                if (data / name).is_file():
+                    archive.write(data / name, name)
         with zipfile.ZipFile(target) as archive:  # read back: a backup that does not open is no backup
             if archive.testzip() is not None:
                 raise OSError("damaged archive")
@@ -179,10 +213,13 @@ def _apply(connection: sqlite3.Connection, migration: Migration, report: dict) -
     except BaseException:
         connection.execute("ROLLBACK")
         raise
+    if migration.name in _AFTER:
+        _AFTER[migration.name](connection)
 
 
 def new_database(connection: sqlite3.Connection) -> None:
-    """A database created just now has nothing to protect: every migration, without a backup (store._schema)."""
+    """A database created just now has nothing to protect: every migration, without a backup (store._schema). M-3 still
+    imports the files of 1.x found in the data folder (a database deleted by hand), which stay in place."""
     for migration in MIGRATIONS:
         if migration.version > version(connection):
             _apply(connection, migration, {"source": "new database"})

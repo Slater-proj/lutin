@@ -1,8 +1,8 @@
 # Lutin V2 — migration and rollback
 
 V2 study 7, first draft, written on 2026-12-01 on `lutin/v2.0` (base `21858d5`). It says how the data of a 1.x installation becomes V2 data,
-how it is saved first, and how a person goes back to 1.x. Facts about 1.x name their file. Built so far: the framework (`schema_migrations`) and M-2
-(V2 F-6, 2026-12-04); M-3 to M-5 are not built.
+how it is saved first, and how a person goes back to 1.x. Facts about 1.x name their file. Built so far: the framework (`schema_migrations`), M-2
+(V2 F-6, 2026-12-04) and M-3 (V2 L-1, 2026-12-04); M-4 and M-5 are not built.
 
 ## 1. Rules
 

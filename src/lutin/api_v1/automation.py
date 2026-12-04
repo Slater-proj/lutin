@@ -482,3 +482,33 @@ def background_job_report(request):
     except ValueError as missing:
         raise ApiError(404, "not_found", str(missing)) from None
     return {"text": _jobs.report(job)}
+
+
+# -------------------------------------------------------------------------------------------------------------- tasks
+# The three kinds above in one list (ADR 0025, migration M-3): what the mission centre reads.
+@route("GET", "/tasks", SESSION)
+def task_list(request):
+    """Every mission, scheduled task and background job with the shared states: `{available, notice, tasks: [{id, kind,
+    ref, title, goal, state, reason, owner, workspace, conversation, result, attempts, budget, rights, created,
+    updated}]}`. `ref` is the id the routes of its kind use. Empty, with a notice, before the data migration M-3."""
+    from .. import tasks
+
+    available = tasks.available()
+    return {
+        "available": available,
+        "notice": "" if available else _t("La liste unique des tâches attend la mise à jour des données (M-3)."),
+        "states": list(tasks.STATES),
+        "tasks": tasks.listing(),
+    }
+
+
+@route("GET", "/tasks/{id}/events", SESSION)
+def task_events(request):
+    """The history of a task, oldest first: `{events: [{id, time, type, from_state, to_state, detail}]}`. Types:
+    `imported` (M-3), `created`, `state`, `state_unexpected` (a change the transition table does not allow, applied
+    anyway), `run` (a run of a scheduled task). 404 for an unknown task."""
+    from .. import tasks
+
+    if tasks.find(request.params["id"]) is None:
+        raise ApiError(404, "not_found", _t("Cette tâche n'existe plus."))
+    return {"events": tasks.events(request.params["id"])}

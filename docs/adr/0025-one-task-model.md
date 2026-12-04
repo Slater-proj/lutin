@@ -1,6 +1,7 @@
 # ADR 0025 — One task model for missions, goals, scheduled runs, cards and background jobs
 
-Status: **proposed** (V2). Decided by the maintainer on 2026-11-19 (C-12, with C-24).
+Status: **accepted** on 2026-12-04, under the maintainer's go-ahead to build every phase of the V2 plan (L-1); decided by the
+maintainer on 2026-11-19 (C-12, with C-24).
 Requirements: RUNTIME-007, RUNTIME-010, RUNTIME-014, RUNTIME-019, RUNTIME-020, RUNTIME-021, LEARNING-010, LEARNING-011, UI-001, UI-007.
 
 ## Context
@@ -51,6 +52,31 @@ Requirements: RUNTIME-007, RUNTIME-010, RUNTIME-014, RUNTIME-019, RUNTIME-020, R
    - Attempts and their results go in `task_events`.
 6. **Budgets are checked in one place**, which stops new work, ends cleanly, keeps the state and writes a report (RUNTIME-010).
 7. **The existing missions, scheduled tasks and background jobs migrate** into the table with the next versioned migration. Their screens stay and read the table.
+
+## Implementation (V2 L-1, 2026-12-04)
+
+- `src/lutin/tasks.py` holds the eleven states, the transition table (`TRANSITIONS`, `allowed`), the map from the states of 1.x
+  (`state_of`), and the storage: `tasks`, `task_events` and the `checkpoints` table of ADR 0030 (filled by L-3), created by migration
+  M-3 (`schema_migrations`, `user_version` 3).
+- A row keeps the module's own record whole (`record`) and the shared fields read from it at each write: title, goal, state, reason,
+  workspace, conversation, result, budget (the mission's hours) and rights (the mission's `autonome`, `auto_ecriture`, `auto_commandes`;
+  `read_only` for a scheduled task, SECURITY-014: the right is visible on the task). The id is `<kind>-<id of 1.x>`, so that two kinds
+  never meet; `ref` is the id the routes of the kind use.
+- The three modules keep their behaviour and their single read and write points. Once M-3 is done, `read` returns the table's records
+  (`tasks.records`) and `_write` writes the table first (`tasks.save`, one transaction), then the JSON file as in 1.x: the dual write of
+  `MIGRATION_AND_ROLLBACK.md` §3, so that going back to 1.x shows the same missions, tasks and jobs. Before M-3 nothing changes. A
+  background job's progress stays in `fond/<id>/etat.json`; `write_state` moves the task's state with `tasks.set_state`.
+- Each change of state is a `state` event. A change the table does not allow is still applied and recorded as `state_unexpected`: the
+  person's work is never refused because of the model, and a test runs the flows of the three modules and finds none.
+- M-3 saves `missions.json`, `planifie.json`, `fond/travaux.json` and every `fond/<id>/etat.json` in the migration's zip with the
+  database, imports them, and turns a running mission or a waiting or running job into a paused one, with the reason « resume it to
+  continue » (never resumed alone). The files are rewritten after the commit, so that an interrupted migration leaves them untouched.
+  A scheduled task's `historique` becomes `run` events.
+- `GET /api/v1/tasks` and `GET /api/v1/tasks/{id}/events` (session right): the three kinds in one list with the shared states, and a
+  task's history. Empty, with a notice, before M-3.
+- Left to the next tasks: the crash recovery and the budgets in one place (L-2, point 2's start-up rule and point 6), the plan
+  (L-4), the unattended « ask » that ends as `blocked` (L-8); goals, cards, dependencies and recipes come with the phases that use them
+  (point 3 to 5). The dual write stops, and the files are renamed `.v1`, in the release after the one that carries M-3.
 
 ## Not chosen
 

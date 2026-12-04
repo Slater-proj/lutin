@@ -1161,6 +1161,16 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/tasks",
+  "right": "session"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/tasks/{id}/events",
+  "right": "session"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/third-party-skills",
   "right": "session"
  },

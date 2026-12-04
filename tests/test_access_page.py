@@ -326,10 +326,11 @@ class Scheduling(Base):
         from lutin import scheduled_tasks
 
         self.p = scheduled_tasks
-        scheduled_tasks.path().unlink(missing_ok=True)
+        # Through the module: after the data update M-3 the task table holds them, the file is its copy (ADR 0025).
+        scheduled_tasks._write([])
 
     def tearDown(self):
-        self.p.path().unlink(missing_ok=True)
+        self.p._write([])
         super().tearDown()
 
     def test_add_validation_and_deletion(self):
