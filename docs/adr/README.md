@@ -38,7 +38,7 @@ These records are technical documentation, written in English only (ADR 0001). T
 | [0030](0030-a-turn-can-be-undone.md) | A turn can be undone | Proposed (V2) |
 | [0031](0031-engines-in-two-tiers.md) | Engines in two tiers: managed and connected | Withdrawn on 2026-11-24, kept for the record |
 | [0032](0032-a-visible-plan-approved-before-long-work.md) | A visible plan, approved before long work | Proposed (V2) |
-| [0033](0033-one-command-safety-decision.md) | One command-safety decision for every path | Proposed (V2) |
+| [0033](0033-one-command-safety-decision.md) | One command-safety decision for every path | Accepted (V2) |
 | [0034](0034-integrations-are-mcp-servers.md) | Integrations: MCP servers under a measured trial, outside the runtime | Proposed (V2) |
 
 ADRs 0023 and later are the V2 proposals; the study behind them is in [../v2/](../v2/). Number 0028 is kept for team mode,

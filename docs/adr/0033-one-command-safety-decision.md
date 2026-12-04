@@ -1,6 +1,6 @@
 # ADR 0033 — One command-safety decision for every path
 
-Status: **proposed**, decided by the maintainer on 2026-11-24 (V2 plan, D-10, from the 1.0 audit, 2026-11-24).
+Status: **accepted** by the maintainer on 2026-12-04 (step 9, before F-4); decided on 2026-11-24 (V2 plan, D-10, from the 1.0 audit, 2026-11-24).
 
 ## Context
 
