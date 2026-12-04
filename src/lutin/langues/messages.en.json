@@ -2500,5 +2500,7 @@
 "événements NDJSON sur la sortie, puis une ligne « result »": "NDJSON events on the output, then one « result » line",
 "écrire les fichiers sans demander": "write files without asking",
 "lancer les commandes sans demander": "run commands without asking",
-"Refusé faute de personne pour l'accorder : {}": "Refused, nobody was there to approve it: {}"
+"Refusé faute de personne pour l'accorder : {}": "Refused, nobody was there to approve it: {}",
+"Tu as fait {} recherches de suite sans rien lire ni faire : lis le résultat le plus prometteur, ou réponds avec ce que tu as déjà.": "You made {} searches in a row without reading or doing anything: read the most promising result, or answer with what you already have.",
+"↻ Le modèle enchaîne les recherches sans rien lire ni faire ({} de suite) : je lui demande de conclure avec ce qu'il a trouvé.": "↻ The model searches again and again without reading or doing anything ({} in a row): I ask it to conclude with what it found."
 }

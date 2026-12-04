@@ -117,6 +117,7 @@ SETTINGS = {
     "undo_turns": ("annulation_tours", "integer"),
     "undo_file_max_mb": ("annulation_fichier_max_mo", "integer"),
     "plan_first": ("plan_dabord", "boolean"),
+    "loop_guard": ("garde_boucles", "string"),
 }
 # Settings whose value is a word: {v1 name: {stored word: v1 word}}. Tool names (disabled_tools) are what the models
 # see: not translated (ADR 0007).
@@ -136,6 +137,7 @@ SETTING_WORDS = {
     },  # all three accepted, all mean the progress sheet (ADR 0019): read back as « file »
     "auto_recall": {"scenario": "scenario", "toujours": "always", "jamais": "never"},
     "traces": {"metadonnees": "metadata", "contenu": "content", "aucune": "off"},
+    "loop_guard": {"strict": "strict", "normal": "normal", "souple": "lenient"},
 }
 KINDS = {
     "boolean": lambda v: isinstance(v, bool),

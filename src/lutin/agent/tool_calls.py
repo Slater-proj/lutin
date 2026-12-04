@@ -415,7 +415,7 @@ def _run_calls(conv, r, emit, ctx, stop, calls, tools, guard):
         )
         try:
             # The same call for the umpteenth time: we no longer execute, we say to move on.
-            if repeats >= loop_detection.CALL_THRESHOLD:
+            if repeats >= guard.seuils.call:
                 emit(
                     {
                         "type": "info",
@@ -453,13 +453,16 @@ def _run_calls(conv, r, emit, ctx, stop, calls, tools, guard):
         except Exception as error:  # noqa: BLE001
             _m.log_event(f"Outil « {name} » : erreur inattendue {error!r}")
             result = "Erreur inattendue : " + str(error)[:300]
-        if repeats >= loop_detection.CALL_THRESHOLD:
+        if repeats >= guard.seuils.call:
             guard.refuser(name, args)
         else:
             # A result that changes is not a loop.
             guard.noter_resultat(name, args, result)
-            # The same tool failing again and again, whatever its arguments: told to change its approach.
-            result = guard.noter_erreur(name, result)
+            # The same tool failing again and again, whatever its arguments: told to change its approach; searches
+            # one after another without reading or acting: told to read or answer (RUNTIME-008).
+            result = guard.noter_erreur(name, guard.noter_recherche(name, result))
+            # a file really changed: the next identical calls are new ones
+            guard.noter_changement(name, result)
         observatory.record(
             "outil",
             conv["id"],

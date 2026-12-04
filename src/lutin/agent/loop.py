@@ -119,7 +119,7 @@ def _prepare_loop(conv, r, emit, ctx):
     elif conv.get("boucle"):
         # The last answer repeated the previous one: this time we order it to act.
         directive = loop_detection.instruction()
-    guard = loop_detection.Guard()
+    guard = loop_detection.Guard(loop_detection.thresholds(r.get("garde_boucles")))
     guided = ""
     if (
         not directive
@@ -466,7 +466,16 @@ def agent_loop(conv, r, emit, ctx, stop):
                         "type": "info",
                         "texte": _t(
                             "↻ Le modèle échoue encore et encore avec le même outil ({} fois de suite) : je lui demande de conclure avec ce qu'il a déjà obtenu."
-                        ).format(loop_detection.ERRORS_GIVE_UP),
+                        ).format(guard.seuils.errors_stop),
+                    }
+                )
+            elif guard.raison == "searches":
+                emit(
+                    {
+                        "type": "info",
+                        "texte": _t(
+                            "↻ Le modèle enchaîne les recherches sans rien lire ni faire ({} de suite) : je lui demande de conclure avec ce qu'il a trouvé."
+                        ).format(guard.seuils.searches_stop),
                     }
                 )
             else:
@@ -475,7 +484,7 @@ def agent_loop(conv, r, emit, ctx, stop):
                         "type": "info",
                         "texte": _t(
                             "↻ Le modèle tourne en rond (le même appel {} fois) : je lui demande de conclure avec ce qu'il a déjà obtenu."
-                        ).format(loop_detection.GIVE_UP_THRESHOLD),
+                        ).format(guard.seuils.call_stop),
                     }
                 )
             continue

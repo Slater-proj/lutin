@@ -28,6 +28,7 @@ export const FIELDS: readonly Field[] = [
   { name: "temperature", group: "answers", kind: "number", min: 0, max: 2, step: 0.1 },
   { name: "advanced", group: "answers", kind: "boolean" },
   { name: "plan_first", group: "answers", kind: "boolean" },
+  { name: "loop_guard", group: "answers", kind: "select", options: ["strict", "normal", "lenient"] },
   { name: "auxiliary_model", group: "answers", kind: "text" },
 
   { name: "auto_approve_writes", group: "safety", kind: "boolean", risky: true },

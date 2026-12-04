@@ -139,6 +139,8 @@ DEFAULT_SETTINGS = {
     "annulation_fichier_max_mo": 50,
     # A request starts with a plan step the person approves (ADR 0032); each conversation can change it.
     "plan_dabord": False,
+    # The no-progress guard (RUNTIME-008): « strict », « normal » or « souple » (loop_detection.SENSITIVITY).
+    "garde_boucles": "normal",
 }
 # The re-exporting imports below are not at the top on purpose (E402): see the note before `_hardware` further down.
 from .settings_bounds import (  # noqa: F401, E402  (moved to settings_bounds.py: core re-exports its names)
@@ -322,6 +324,8 @@ def settings():
         r["traces_jours"] = 30
     r["migration_auto"] = bool(r.get("migration_auto"))
     r["plan_dabord"] = bool(r.get("plan_dabord"))
+    if r.get("garde_boucles") not in ("strict", "normal", "souple"):
+        r["garde_boucles"] = "normal"
     for key, low, high, default in (("annulation_tours", 1, 50, 10), ("annulation_fichier_max_mo", 1, 2000, 50)):
         try:
             r[key] = max(low, min(high, int(r.get(key, default))))
