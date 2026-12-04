@@ -75,3 +75,29 @@ task's turn is therefore recorded in `tests/eval/recordings/<task>.json` and com
 | The opt-in run on a real small model (`LUTIN_EVAL_REAL=1`) | Needs an engine adapter for the task scripts' checks without scripted answers; next increment |
 
 Platform: green in the CI at `fe85e92` on Ubuntu (Python 3.10, 3.14) and Windows (3.12), after the language fix above.
+
+## The memory benchmark (P-5, MEMORY-014)
+
+`tests/eval/memory_bench.py` measures how well Lutin finds, among the durable notes, what a question needs. Its dataset
+(`tests/eval/memory_dataset.json`) is fixed: the 33 notes of a fictional person (28 of the user, 5 of two projects) among
+300 unrelated fillers, and 32 questions with the notes each one needs (one question asked from the wrong project needs
+none: it checks that nothing leaks). The needed notes are written in the dataset, so no model judges anything; the
+metrics follow RAGAS's definitions at K = 5. `tests/test_memory_bench.py` fails when a score falls below
+`tests/eval/memory_baseline.json`, or when a note leaks to another project; `LUTIN_MEMORY_BASELINE=write` rewrites the
+baseline, on purpose only, with the reason in the commit.
+
+Baseline recorded on 2026-12-05 at the P-5 commit (words search, `memory_core.recalled`, FTS5 with bm25):
+
+| Metric | Score | What it says |
+|---|---|---|
+| Context recall | 0.844 | 27 of 32 questions find every note they need in the first 5 |
+| Context precision | 0.729 | When found, the needed note is not always first |
+| MRR | 0.746 | |
+| Leaks | 0 | A project's notes never come out in another project |
+| Core recall (window 8,192) | 0.0 | None of the needed notes is in the core read at every request: the core keeps the most recent notes and the dataset's are spread among 300 fillers; importance (set by nobody yet) is what would bring them there |
+
+The five questions missed share no word with their note: « m'adresser à la personne » for the tutoiement,
+« faire long quand je réponds » for short answers, « l'époque de l'histoire » for 2140, « manger de la viande » for
+vegetarian, « semer au potager » for tomatoes in the garden. This is what a meaning search (P-7) has to win; the
+reranker (P-8) is kept only if it raises these numbers. Faithfulness (does an answer keep to what was found) needs a
+real model: it is not measured here.
