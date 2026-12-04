@@ -23,7 +23,7 @@ from unittest import mock
 
 import test_engine as T  # the fake engine and its temporary folders (imported as a module: its tests do not run here)
 
-from lutin import background_jobs, mission, scheduled_tasks, schema_migrations, store, tasks  # noqa: E402
+from lutin import background_jobs, budgets, mission, scheduled_tasks, schema_migrations, store, tasks  # noqa: E402
 
 A = T.A
 
@@ -132,6 +132,22 @@ class TransitionTable(unittest.TestCase):
         self.assertEqual(
             tasks.state_of("mission", a_mission("0000000a", "inconnu")), "paused", "unknown: never running"
         )
+
+
+class BudgetTable(unittest.TestCase):
+    def test_the_first_spent_budget_in_the_declared_order_wins(self):
+        spent = budgets.exceeded("mission", {"hours": 9, "turns": 500}, {"hours": 8, "turns": 400})
+        self.assertEqual((spent.budget.name, spent.used, spent.limit, spent.budget.effect), ("hours", 9, 8, "stop"))
+        self.assertEqual(spent.detail(), {"budget": "hours", "used": 9, "limit": 8, "effect": "stop"})
+        self.assertIsNone(budgets.exceeded("mission", {"hours": 1, "turns": 3}, {"hours": 8, "turns": 400}))
+        self.assertIsNone(budgets.exceeded("mission", {"hours": 9}, {"hours": 0}), "0 means no limit")
+        self.assertIsNone(budgets.exceeded("mission", {"hours": 9}, {}), "no limit given")
+        later = budgets.exceeded("mission", {"errors": 3, "hours": 1}, {"errors": 3, "hours": 8})
+        self.assertEqual((later.budget.name, later.budget.effect), ("errors", "pause"))
+        self.assertIsNone(budgets.exceeded("job", {"hours": 99}, {"hours": 1}), "a job has no budget of hours")
+        self.assertEqual(budgets.exceeded("job", {"errors": 5}, {"errors": 5}).budget.effect, "pause")
+        self.assertTrue(all(b.effect in ("stop", "pause", "block") for b in budgets.BUDGETS))
+        self.assertTrue(all(b.kind in tasks.KINDS for b in budgets.BUDGETS))
 
 
 class Data(unittest.TestCase):

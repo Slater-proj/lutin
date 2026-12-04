@@ -489,6 +489,8 @@ def start():
                 derniere_etat="interrompue",
                 derniere_erreur=_t("Lutin s'est arrêté pendant que la tâche travaillait."),
             )
+            # read-only: nothing to check; the run is not done again, the next one comes at its time
+            _tasks.note("scheduled", t["id"], "recovered", {"resumed": False, "run": "interrompue"})
     if LOOP["fil"] is not None and LOOP["fil"].is_alive():
         return
     LOOP["stop"].clear()

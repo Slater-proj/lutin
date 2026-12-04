@@ -443,6 +443,23 @@ INTERRUPTED_RESULT = (
 )
 
 
+def unanswered_calls(conv):
+    """The tool calls of the conversation that have no result: what a hard stop leaves (the call is written before the
+    tool runs). Read only: `repair_conversation` writes their « interrupted » result."""
+    msgs, i, missing = conv.get("messages") or [], 0, []
+    while i < len(msgs):
+        m = msgs[i]
+        if m.get("role") == "assistant" and m.get("tool_calls"):
+            j = i + 1
+            while j < len(msgs) and msgs[j].get("role") == "tool":
+                j += 1
+            missing += m["tool_calls"][j - i - 1 :]
+            i = j
+        else:
+            i += 1
+    return missing
+
+
 def repair_conversation(conv):
     """After a hard stop, a tool call may have been left without an answer: write one, so that the conversation stays
     coherent for the model. Lutin never runs the call again (V2 F-6, ADR 0027 item 5b): the result says the action may

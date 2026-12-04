@@ -74,7 +74,19 @@ Requirements: RUNTIME-007, RUNTIME-010, RUNTIME-014, RUNTIME-019, RUNTIME-020, R
   A scheduled task's `historique` becomes `run` events.
 - `GET /api/v1/tasks` and `GET /api/v1/tasks/{id}/events` (session right): the three kinds in one list with the shared states, and a
   task's history. Empty, with a notice, before M-3.
-- Left to the next tasks: the crash recovery and the budgets in one place (L-2, point 2's start-up rule and point 6), the plan
+- L-2 (2026-12-04), budgets in one place (point 6): `src/lutin/budgets.py` declares each budget once (name, kind, effect:
+  `stop`, `pause` or `block`) and decides with `exceeded`; the modules give the limits (the mission's hours set by the person, the
+  module constants for turns, errors in a row and idle turns, the job's errors in a row) and keep their words for the person. Each
+  spent budget writes a `budget` event (used, limit, effect) in the task's history: the report RUNTIME-010 asks for. Not task
+  budgets, on purpose: money (local models), tokens, CPU and memory (`check_before_request` makes a task wait before each request).
+- L-2, recovery after a hard stop (point 2, refined by RUNTIME-009): a mission that was running is not paused wholesale. When its
+  last turn left a tool call without its result (`storage.unanswered_calls`), nobody knows whether the action happened: the
+  mission asks (`bloquee`, the action named, a notification), and the call is never run again (its next turn reads it as
+  interrupted). Otherwise it resumes from where it is: what it did is in its conversation and progress sheet. A scheduled run cut
+  by the stop stays « interrupted » (read-only, the next run comes at its time); a job does again the document it was on (a result
+  is written only once complete). Each is a `recovered` event. The rule « paused at start-up » of point 2 was written before
+  F-6a made an interrupted call detectable; asking only when the outside state is uncertain is what RUNTIME-009 requires.
+- Left to the next tasks: the plan
   (L-4), the unattended « ask » that ends as `blocked` (L-8); goals, cards, dependencies and recipes come with the phases that use them
   (point 3 to 5). The dual write stops, and the files are renamed `.v1`, in the release after the one that carries M-3.
 

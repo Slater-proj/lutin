@@ -29,6 +29,7 @@ import secrets
 import threading
 import time
 
+from . import budgets
 from . import storage
 from . import tasks
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
@@ -399,7 +400,9 @@ def _turn(m):
         if failure is not None:
             fields["erreurs"] = current.get("erreurs", 0) + 1
             fields["message"] = str(failure)[:200]
-            if fields["erreurs"] >= MAX_CONSECUTIVE_ERRORS:
+            spent = budgets.exceeded("mission", {"errors": fields["erreurs"]}, {"errors": MAX_CONSECUTIVE_ERRORS})
+            if spent is not None:
+                budgets.report("mission", m["id"], spent)
                 fields.update(
                     etat="pause",
                     message=_t("En pause après {} erreurs de suite : {}").format(
@@ -410,7 +413,9 @@ def _turn(m):
         else:
             fields["erreurs"] = 0
             fields["sans_action"] = 0 if done > 0 else current.get("sans_action", 0) + 1
-            if fields["sans_action"] >= MAX_IDLE_TURNS:
+            spent = budgets.exceeded("mission", {"idle_turns": fields["sans_action"]}, {"idle_turns": MAX_IDLE_TURNS})
+            if spent is not None:
+                budgets.report("mission", m["id"], spent)
                 fields.update(
                     etat="bloquee",
                     question=_t(
@@ -428,7 +433,13 @@ def one_step():
     for m in read():
         if m["etat"] != "en_cours":
             continue
-        if time.time() - m["debut"] > m["duree_h"] * 3600 or m["tours"] >= MAX_TURNS:
+        spent = budgets.exceeded(
+            "mission",
+            {"hours": (time.time() - m["debut"]) / 3600, "turns": m["tours"]},
+            {"hours": m["duree_h"], "turns": MAX_TURNS},
+        )
+        if spent is not None:
+            budgets.report("mission", m["id"], spent)
             finished = modify(
                 m["id"],
                 etat="terminee",
@@ -458,10 +469,38 @@ def loop():
             ALIVE["stop"].wait(PERIOD)
 
 
+def recover():
+    """At the start of the mission thread, after Lutin stopped (ADR 0025, RUNTIME-009): a running mission whose last
+    turn left a tool call without its result does not know whether that action happened. It asks the person instead of
+    going on (`bloquee`, with the action named); the call is never run again (its next turn reads it as interrupted,
+    `storage.repair_conversation`). A running mission with no such call resumes from where it is: what it did is in its
+    conversation and its progress sheet. Both are written in the task's history (`recovered`)."""
+    for m in read():
+        if m["etat"] != "en_cours":
+            continue
+        conv = _m.conv_read(m["conv"]) if m.get("conv") and storage.conv_exists(m["conv"]) else None
+        uncertain = storage.unanswered_calls(conv) if conv else []
+        if not uncertain:
+            tasks.note("mission", m["id"], "recovered", {"resumed": True})
+            continue
+        names = [(c.get("function") or {}).get("name", "") or "?" for c in uncertain]
+        blocked = modify(
+            m["id"],
+            etat="bloquee",
+            message="",
+            question=_t(
+                "Lutin s'est arrêté pendant « {} » : on ne sait pas si c'est fait. Vérifie, puis réponds pour que la mission continue."
+            ).format(", ".join(names)),
+        )
+        tasks.note("mission", m["id"], "recovered", {"resumed": False, "uncertain": names})
+        notify(blocked, _t("attend ta vérification après un arrêt de Lutin."))
+
+
 def start():
-    """Starts the mission thread, unless it runs already."""
+    """Starts the mission thread, unless it runs already; the missions that were running are recovered first."""
     if ALIVE["fil"] and ALIVE["fil"].is_alive():
         return
+    recover()
     ALIVE["stop"].clear()
     ALIVE["fil"] = threading.Thread(target=loop, daemon=True, name="missions")
     ALIVE["fil"].start()

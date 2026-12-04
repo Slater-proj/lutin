@@ -30,6 +30,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from . import budgets
 from . import tasks
 from . import text_extraction
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
@@ -471,7 +472,9 @@ def one_step():
             state["message"] = ""
             streak = state.get("de_suite", 0) + 1
             state["de_suite"] = streak
-            if streak >= MAX_CONSECUTIVE_ERRORS:
+            spent = budgets.exceeded("job", {"errors": streak}, {"errors": MAX_CONSECUTIVE_ERRORS})
+            if spent is not None:
+                budgets.report("job", t["id"], spent)
                 _pause(t["id"])
                 state.update(
                     etat="erreur",
@@ -527,9 +530,13 @@ def loop():
 
 
 def start():
-    """Starts the background thread, unless it runs already."""
+    """Starts the background thread, unless it runs already. A job that was on a document when Lutin stopped does that
+    document again: its result is written only once it is complete, so nothing is done twice (RUNTIME-009)."""
     if ALIVE["fil"] and ALIVE["fil"].is_alive():
         return
+    for t in read_works():
+        if read_state(t["id"]).get("etat") == "en_cours":
+            tasks.note("job", t["id"], "recovered", {"resumed": True, "document": "done again"})
     ALIVE["stop"].clear()
     ALIVE["interrompre"].clear()
     ALIVE["fil"] = threading.Thread(target=loop, daemon=True, name="travail-de-fond")

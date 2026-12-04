@@ -26,6 +26,7 @@ for key, value in {
 from lutin import core as _m  # noqa: E402
 from lutin import storage as storage  # noqa: E402
 from lutin import notifications, scheduled_tasks as tasks  # noqa: E402
+from lutin import tasks as task_table  # noqa: E402
 
 LUNDI_8H = datetime(2026, 11, 9, 8, 30)  # un lundi
 
@@ -382,6 +383,8 @@ class StopAndDelete(Base):
         n = tasks.read()[0]
         self.assertEqual(n["derniere_etat"], "interrompue")
         self.assertIn("arrêté", n["derniere_erreur"])
+        recovered = [e["detail"] for e in task_table.events("scheduled-" + t["id"]) if e["type"] == "recovered"]
+        self.assertEqual(recovered, [{"resumed": False, "run": "interrompue"}], "the task's history says it too")
 
 
 class Notification(Base):

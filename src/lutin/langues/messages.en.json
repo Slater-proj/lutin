@@ -2481,5 +2481,7 @@
 "Cette tâche n'existe plus.": "This task no longer exists.",
 "Mise à jour des données de Lutin : reprends-la pour continuer.": "Lutin's data were updated: resume it to continue.",
 "une liste unique pour les missions, les tâches planifiées et les travaux de fond, avec leur historique": "one list for missions, scheduled tasks and background jobs, with their history",
-"missions.json, planifie.json et fond/travaux.json (gardés et tenus à jour) ; une mission en cours est mise en pause": "missions.json, planifie.json and fond/travaux.json (kept and kept up to date); a running mission is paused"
+"missions.json, planifie.json et fond/travaux.json (gardés et tenus à jour) ; une mission en cours est mise en pause": "missions.json, planifie.json and fond/travaux.json (kept and kept up to date); a running mission is paused",
+"Lutin s'est arrêté pendant « {} » : on ne sait pas si c'est fait. Vérifie, puis réponds pour que la mission continue.": "Lutin stopped during « {} »: nobody knows whether it was done. Check, then answer so that the mission goes on.",
+"attend ta vérification après un arrêt de Lutin.": "waits for your check after Lutin stopped."
 }

@@ -296,6 +296,19 @@ def set_state(kind: str, ref: str, state: str) -> None:
             raise
 
 
+def note(kind: str, ref: str, kind_of_event: str, detail: dict | None = None) -> None:
+    """An event in the history of a task that does not change its state: a budget spent (`budget`), a start after a
+    hard stop (`recovered`). Nothing before M-3, or for a task the table does not have."""
+    connection = store.connection()
+    with store.LOCK:
+        if not available(connection):
+            return
+        ident = task_id(kind, ref)
+        if connection.execute("SELECT 1 FROM tasks WHERE id = ?", (ident,)).fetchone() is None:
+            return
+        _event(connection, ident, kind_of_event, "", "", detail)
+
+
 def events(ident: str) -> list[dict]:
     """The history of a task, oldest first ([] for an unknown task or before M-3)."""
     connection = store.connection()
