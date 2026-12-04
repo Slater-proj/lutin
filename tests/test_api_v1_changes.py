@@ -25,12 +25,15 @@ class Changes(unittest.TestCase):
 
     def test_the_review_shows_each_file_with_its_differences(self):
         status, review = api("GET", "/api/v1/conversations/%s/changes" % self.conversation)
-        self.assertEqual((status, sorted(review), review["undoable"]), (200, ["files", "undoable"], True))
+        self.assertEqual(
+            (status, sorted(review), review["undoable"]),
+            (200, ["commands", "files", "turn", "turns", "undoable"], True),
+        )
         entry = review["files"][0]
         self.assertEqual(
             (sorted(entry), entry["path"], entry["state"], entry["added"], entry["removed"], entry["changed_since"]),
             (
-                ["added", "binary", "changed_since", "diff", "path", "removed", "state"],
+                ["added", "binary", "changed_since", "diff", "path", "removed", "state", "too_big"],
                 "appli/moteur/code.py",
                 "modified",
                 1,

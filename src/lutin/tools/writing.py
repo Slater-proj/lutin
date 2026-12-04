@@ -4,7 +4,7 @@ Word...), and the common back-up, write and check step."""
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from ..i18n import t as _t
 from .approvals import difference, refusal
-from .backups import back_up, record_after
+from .backups import back_up, record_after, undo_note
 from .paths import rel, safe_path
 from .syntax_check import CHECK_DONE, check_syntax
 
@@ -53,9 +53,12 @@ def write_tool(path, contenu, ctx):
         )
     if not ctx["accord"](
         "Écrire " + rel(f),
-        _t("Remplace tout le fichier ({} caractères).").format(len(contenu))
-        if before
-        else _t("Crée le fichier ({} caractères).").format(len(contenu)),
+        (
+            _t("Remplace tout le fichier ({} caractères).").format(len(contenu))
+            if before
+            else _t("Crée le fichier ({} caractères).").format(len(contenu))
+        )
+        + undo_note(f),
         difference(before, contenu, rel(f)),
         auto=ctx["auto_ecriture"],
     ):
@@ -103,7 +106,8 @@ def document_tool(path, contenu, titre, ctx):
             _t("Remplace le document") if f.is_file() else _t("Crée le document"),
             len(contenu),
             len(document_bytes) // 1024 + 1,
-        ),
+        )
+        + undo_note(f),
         "",
         auto=ctx["auto_ecriture"],
     ):

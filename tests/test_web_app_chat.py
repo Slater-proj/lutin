@@ -308,6 +308,55 @@ class Chat(unittest.TestCase):
         self.assertFalse(p.evaluer("!!document.querySelector('.changes .files')"), "nothing left to undo")
         self.assertEqual(p.erreurs, [])
 
+    def test_3ka_an_older_request_is_chosen_and_undone_and_its_commands_are_named(self):
+        """ADR 0030 (L-3): with two requests that changed files, a chooser shows the older one; undoing it puts back its file
+        only, and the command it ran is named as not undone."""
+        p = self.page
+        folder = T.PROJET / "annuler-page"
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir()
+        self.addCleanup(shutil.rmtree, folder, True)
+        (folder / "a.txt").write_text("a1\n", encoding="utf-8")
+        (folder / "b.txt").write_text("b1\n", encoding="utf-8")
+        p.evaluer("[...document.querySelectorAll('.list .new')].forEach(b => b.click())")
+        p.attendre("!!document.querySelector('.welcome')")
+        for message, calls in (
+            (
+                "First change",
+                [
+                    T.appel_outil("executer", commande="echo made> annuler-page/by-command.txt"),
+                    T.appel_outil("modifier", chemin="annuler-page/a.txt", ancien="a1", nouveau="a2"),
+                ],
+            ),
+            ("Second change", [T.appel_outil("modifier", chemin="annuler-page/b.txt", ancien="b1", nouveau="b2")]),
+        ):
+            T.SCENARIO[:] = [calls, [{"content": "Done: " + message}]]
+            self.write(message)
+            p.evaluer("document.querySelector('.composer button[type=submit]').click()")
+            for _ in calls:  # one approval card per call; a card already answered is marked, never clicked twice
+                fresh = "document.querySelector('.card .button.primary:not([data-answered])')"
+                p.attendre("!!" + fresh)
+                p.evaluer("(b => { b.dataset.answered = '1'; b.click(); })(%s)" % fresh)
+            p.attendre(TEXT + ".includes(%s)" % js("Done: " + message))
+        p.attendre("document.querySelectorAll('.changes select option').length === 2")
+        self.assertIn("Dernière demande", p.evaluer("document.querySelector('.changes select option').innerText"))
+        p.evaluer(
+            "(() => { const s = document.querySelector('.changes select'); s.value = s.options[1].value;"
+            " s.dispatchEvent(new Event('change', {bubbles: true})); })()"
+        )
+        p.attendre("document.querySelector('.changes')?.innerText.includes('Cette demande a modifié')")
+        p.attendre("document.querySelector('.changes')?.innerText.includes('annuler ne les défait pas')")
+        if AXE.is_file():
+            self.axe("on the chooser of the undoable requests")
+        p.evaluer("[...document.querySelectorAll('.changes button')].find(b => b.innerText === 'Tout annuler').click()")
+        p.attendre("!!document.querySelector('.changes .button.danger')")
+        p.evaluer("document.querySelector('.changes .button.danger').click()")
+        p.attendre("document.querySelector('.changes .notice')?.innerText.includes('Non annulé (commandes)')")
+        self.assertEqual((folder / "a.txt").read_text(encoding="utf-8"), "a1\n", "the older request is undone")
+        self.assertEqual((folder / "b.txt").read_text(encoding="utf-8"), "b2\n", "the newer one is kept")
+        self.assertFalse(p.evaluer("!!document.querySelector('.changes select')"), "one request left: no chooser")
+        self.assertEqual(p.erreurs, [])
+
     def test_3la_the_navigation_lights_settings_when_the_machine_needs_attention(self):
         """The health light of the old page (PARITY.md, second audit): a ring on Settings when the health says " warning ", said in words for a screen reader."""
         p = self.page

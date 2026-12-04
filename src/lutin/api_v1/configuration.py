@@ -114,6 +114,8 @@ SETTINGS = {
     "traces": ("traces", "string"),
     "trace_retention_days": ("traces_jours", "integer"),
     "auto_migrate": ("migration_auto", "boolean"),
+    "undo_turns": ("annulation_tours", "integer"),
+    "undo_file_max_mb": ("annulation_fichier_max_mo", "integer"),
 }
 # Settings whose value is a word: {v1 name: {stored word: v1 word}}. Tool names (disabled_tools) are what the models
 # see: not translated (ADR 0007).

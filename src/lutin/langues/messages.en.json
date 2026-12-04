@@ -2483,5 +2483,8 @@
 "une liste unique pour les missions, les tâches planifiées et les travaux de fond, avec leur historique": "one list for missions, scheduled tasks and background jobs, with their history",
 "missions.json, planifie.json et fond/travaux.json (gardés et tenus à jour) ; une mission en cours est mise en pause": "missions.json, planifie.json and fond/travaux.json (kept and kept up to date); a running mission is paused",
 "Lutin s'est arrêté pendant « {} » : on ne sait pas si c'est fait. Vérifie, puis réponds pour que la mission continue.": "Lutin stopped during « {} »: nobody knows whether it was done. Check, then answer so that the mission goes on.",
-"attend ta vérification après un arrêt de Lutin.": "waits for your check after Lutin stopped."
+"attend ta vérification après un arrêt de Lutin.": "waits for your check after Lutin stopped.",
+"Cette demande n'est plus annulable.": "That request cannot be undone any more.",
+"{} ne fait pas partie de cette demande.": "{} is not part of that request.",
+"Ce fichier ({} Mo) dépasse la taille gardée pour l'annulation ({} Mo) : ce changement ne pourra pas être annulé.": "This file ({} MB) is over the size kept for undoing ({} MB): this change cannot be undone."
 }

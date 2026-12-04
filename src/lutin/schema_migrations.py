@@ -61,8 +61,8 @@ def _m2_events(connection: sqlite3.Connection) -> dict:
 
 
 def _m3_tasks(connection: sqlite3.Connection) -> dict:
-    """M-3: one table for missions, scheduled tasks and background jobs (ADR 0025), with their history and the
-    checkpoints of ADR 0030. Reads the three JSON files of 1.x; what was running is paused, never resumed alone."""
+    """M-3: one table for missions, scheduled tasks and background jobs (ADR 0025), with their history. Reads the
+    three JSON files of 1.x; what was running is paused, never resumed alone."""
     from . import tasks
 
     return tasks.import_legacy(connection, store._data_folder())

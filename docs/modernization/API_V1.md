@@ -361,6 +361,13 @@ seq, numbers, tool names; every text becomes `{"chars": n}` and every list `{"it
 shared detector, brought back to metadata after `trace_retention_days`, 30 by default) or `off`. The last 5,000 events of a conversation are kept;
 deleting a conversation deletes them. `GET /conversations/{id}/trace` (session): `{level, stored, notice, events: [{id, type, seq, time, task,
 workspace, correlation, category, duration, level, payload}]}`, types under their v1 names; a row that no longer reads is `damaged` at its place.
+
+The changes of a request (ADR 0030). `GET /conversations/{id}/changes` (session) shows the last undoable request, or the one `?turn=` names
+(404 when it is not undoable any more): `{undoable, turn, commands, turns: [{id, at, files, commands}], files: [{path, state, binary, diff,
+added, removed, changed_since, too_big}]}`, `turns` newest first (the last `undo_turns` requests that changed files). `POST
+/conversations/{id}/changes/undo` with `{turn?, path?, force?}` puts the files back: a file changed since is skipped unless `path` names it
+with `"force": true`; a file over `undo_file_max_mb` has no copy (`too_big`) and stays. The answer adds `restored`, `skipped` and
+`not_undone` (the commands of that request: never undone) to the changes of the last request. 409 `turn_running`, `nothing_to_undo`.
 Before M-2 it answers `stored: false` with a notice and no event.
 
 ## What v1 keeps

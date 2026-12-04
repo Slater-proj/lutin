@@ -1,5 +1,6 @@
 """Review of a request's changes (undo file by file) and assisted git (state, commit message, commit)."""
 
+from datetime import datetime
 from pathlib import Path
 from .i18n import t as _t
 import json
@@ -7,6 +8,7 @@ import re
 import secrets
 import shutil
 import subprocess
+import time
 from . import app_context as _context
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
@@ -19,13 +21,16 @@ def read_utf8(f):
         return None
 
 
-def restore_file(folder, path, e):
-    """Puts a file back in its state from before the request. Returns (succeeded, reason for the failure)."""
+def restore_file(folder, path, e, force=False):
+    """Puts a file back in its state from before the request. Returns (succeeded, reason for the failure). `force`: the
+    person chose this file although it was changed since (ADR 0030)."""
     try:
         f = _m.safe_path(path, ecriture=True)
     except _m.ToolError:
         return False, "chemin refusé"
-    if e.get("apres") and _m.file_sha(f) != e["apres"]:
+    if e.get("trop_gros"):
+        return False, "trop gros pour être gardé"
+    if not force and e.get("apres") and _m.file_sha(f) != e["apres"]:
         return False, "modifié depuis"
     if e.get("avant"):
         source = folder / path
@@ -39,27 +44,92 @@ def restore_file(folder, path, e):
     return True, ""
 
 
-def undoable_manifest(ident):
-    """The conversation, its backup folder and its manifest for the last undoable request; ValueError when there is none."""
+def undoable_turns(conv):
+    """The undoable turns of a conversation, oldest first: `{id, fichiers, commandes, date}`. A 1.x conversation has only
+    `annulable` (its last request)."""
+    listed = [e for e in conv.get("annulables") or [] if isinstance(e, dict) and e.get("id")]
+    if not listed and isinstance(conv.get("annulable"), dict) and conv["annulable"].get("id"):
+        listed = [conv["annulable"]]
+    return [
+        {
+            "id": str(e["id"]),
+            "fichiers": list(e.get("fichiers") or []),
+            "commandes": list(e.get("commandes") or []),
+            "date": e.get("date") or _turn_time(str(e["id"])),
+        }
+        for e in listed
+    ]
+
+
+def _turn_time(ident):
+    try:
+        return int(datetime.strptime(ident[:15], "%Y%m%d-%H%M%S").timestamp())
+    except ValueError:
+        return 0
+
+
+def _set_turns(conv, turns):
+    """Writes the list back, and `annulable` (the last one) as 1.x reads it."""
+    if turns:
+        conv["annulables"] = turns
+        conv["annulable"] = {"id": turns[-1]["id"], "fichiers": turns[-1]["fichiers"]}
+    else:
+        conv.pop("annulables", None)
+        conv.pop("annulable", None)
+
+
+def keep_turn(conv, tour, settings):
+    """At the end of a turn that touched files: it joins the undoable turns, and only the last `annulation_tours` stay
+    (their backups are then left to the purge)."""
+    entry = {
+        "id": tour["id"],
+        "fichiers": sorted(tour["fichiers"]),
+        "commandes": list(tour.get("commandes") or []),
+        "date": int(time.time()),
+    }
+    turns = [*undoable_turns(conv), entry]
+    _set_turns(conv, turns[-max(1, int(settings.get("annulation_tours", 10))) :])
+
+
+def _find_turn(conv, turn):
+    """The undoable turn `turn` (the last one when None); LookupError when there is none."""
+    turns = undoable_turns(conv)
+    if not turns:
+        raise LookupError(_t("Aucune modification de fichier à annuler dans cette conversation."))
+    if turn is None:
+        return turns[-1]
+    for entry in turns:
+        if entry["id"] == turn:
+            return entry
+    raise LookupError(_t("Cette demande n'est plus annulable."))
+
+
+def undoable_manifest(ident, turn=None):
+    """The conversation, its backup folder, its manifest and its entry for an undoable request (the last one when `turn`
+    is None); ValueError when there is none."""
     if ident in _m.ACTIVE_TURNS:
         raise ValueError("Une réponse est en cours dans cette conversation : arrête-la d'abord.")
     conv = _m.conv_read(ident)
-    info = conv.get("annulable")
-    if not info:
-        raise ValueError("Aucune modification de fichier à annuler dans cette conversation.")
-    folder = _m.DATA / "sauvegardes" / info["id"]
+    try:
+        entry = _find_turn(conv, turn)
+    except LookupError as missing:
+        raise ValueError(str(missing)) from None
+    folder = _m.DATA / "sauvegardes" / entry["id"]
     manifest = _m.read_json(folder / "_tour.json", None)
     if not manifest:
         raise ValueError("Les sauvegardes de cette demande ont disparu (purge après 60 jours ?).")
-    return conv, folder, manifest
+    return conv, folder, manifest, entry
 
 
-def turn_review(ident):
-    """For each file touched by the last request: state, lines added and removed, differences."""
+def turn_review(ident, turn=None):
+    """For each file touched by a request (the last one when `turn` is None): state, lines added and removed,
+    differences; with the commands it ran and the list of undoable requests. LookupError for an unknown `turn`."""
     conv = _m.conv_read(ident)
-    if not conv.get("annulable"):
-        return {"fichiers": []}
-    folder = _m.DATA / "sauvegardes" / conv["annulable"]["id"]
+    turns = undoable_turns(conv)
+    if not turns and turn is None:
+        return {"tour": None, "fichiers": [], "commandes": [], "tours": []}
+    entry = _find_turn(conv, turn)
+    folder = _m.DATA / "sauvegardes" / entry["id"]
     manifest = _m.read_json(folder / "_tour.json", None) or {"fichiers": {}}
     out = []
     for path, e in manifest["fichiers"].items():
@@ -69,10 +139,10 @@ def turn_review(ident):
             f = _m.safe_path(path)
         except _m.ToolError:
             continue
-        avant = read_utf8(folder / path) if e.get("avant") else ""
+        avant = read_utf8(folder / path) if e.get("avant") and not e.get("trop_gros") else ""
         apres = read_utf8(f) if f.is_file() else ""
         binaire = avant is None or apres is None
-        diff = "" if binaire else _m.difference(avant, apres, path)
+        diff = "" if binaire or e.get("trop_gros") else _m.difference(avant, apres, path)
         out.append(
             {
                 "chemin": path,
@@ -82,21 +152,23 @@ def turn_review(ident):
                 "plus": sum(1 for line in diff.splitlines() if line.startswith("+") and not line.startswith("+++")),
                 "moins": sum(1 for line in diff.splitlines() if line.startswith("-") and not line.startswith("---")),
                 "modifie_depuis": bool(e.get("apres")) and _m.file_sha(f) != e["apres"],
+                "trop_gros": bool(e.get("trop_gros")),
             }
         )
-    return {"fichiers": out}
+    return {"tour": entry["id"], "fichiers": out, "commandes": entry["commandes"], "tours": turns[::-1]}
 
 
-def undo_turn(ident, only=None):
-    """Puts back the files modified or created by the last request that touched some (tools "modifier", "ecrire" and
-    "modifier_plusieurs"; not the effects of commands). A file modified since by someone else is not touched. only: a path,
-    to undo only that one."""
-    conv, folder, manifest = undoable_manifest(ident)
+def undo_turn(ident, only=None, turn=None, force=False):
+    """Puts back the files modified or created by a request (the last one when `turn` is None) with the tools that write
+    files; the commands it ran are not undone and are said (`non_annulees`). A file modified since by someone else is
+    not touched, unless the person chose it (`only` with `force`). only: a path, to undo only that one. The request
+    leaves the undoable list once nothing is left to put back."""
+    conv, folder, manifest, entry = undoable_manifest(ident, turn)
     restored, skipped = [], []
     for path, e in manifest["fichiers"].items():
         if e.get("annule") or (only is not None and path != only):
             continue
-        ok, reason = restore_file(folder, path, e)
+        ok, reason = restore_file(folder, path, e, force=force and only is not None)
         if ok:
             restored.append(path)
             e["annule"] = True
@@ -105,27 +177,33 @@ def undo_turn(ident, only=None):
     if only is not None and not restored:
         raise ValueError(
             _t("Pas rétabli : {}").format(
-                skipped[0] if skipped else _t("{} ne fait pas partie de la dernière demande.").format(only)
+                skipped[0] if skipped else _t("{} ne fait pas partie de cette demande.").format(only)
             )
         )
-    remaining = [c for c, e in manifest["fichiers"].items() if not e.get("annule")]
+    remaining = [c for c, e in manifest["fichiers"].items() if not e.get("annule") and not e.get("trop_gros")]
     manifest["annule"] = not remaining
     _m.write_atomic(folder / "_tour.json", json.dumps(manifest, ensure_ascii=False, indent=1))
-    if remaining and only is not None:
-        conv["annulable"]["fichiers"] = sorted(remaining)
-    else:
-        conv.pop("annulable", None)
+    turns = undoable_turns(conv)
+    for kept in turns:
+        if kept["id"] == entry["id"]:
+            kept["fichiers"] = sorted(remaining)
+    _set_turns(conv, [kept for kept in turns if kept["id"] != entry["id"] or remaining])
+    commands = entry["commandes"]
     conv["messages"].append(
         {
             "role": "user",
-            "content": "[Note automatique : l'utilisateur a annulé des modifications de fichiers de la demande précédente. Rétablis : {}.{} Ne considère plus ces modifications comme faites.]".format(
-                ", ".join(restored) or "aucun", (" Non rétablis : " + ", ".join(skipped) + ".") if skipped else ""
+            "content": "[Note automatique : l'utilisateur a annulé des modifications de fichiers d'une demande précédente. Rétablis : {}.{}{} Ne considère plus ces modifications comme faites.]".format(
+                ", ".join(restored) or "aucun",
+                (" Non rétablis : " + ", ".join(skipped) + ".") if skipped else "",
+                (" Les commandes lancées par cette demande ne sont pas annulées : " + " ; ".join(commands) + ".")
+                if commands
+                else "",
             ),
         }
     )
     _m.conv_write(conv)
     _m.log_event(f"Demande annulée (conversation {ident}) : {len(restored)} rétabli(s), {len(skipped)} ignoré(s).")
-    return {"ok": True, "retablis": restored, "ignores": skipped}
+    return {"ok": True, "retablis": restored, "ignores": skipped, "non_annulees": commands}
 
 
 GIT_STATES = {

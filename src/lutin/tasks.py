@@ -94,11 +94,6 @@ SCHEMA = (
     " time TEXT NOT NULL, type TEXT NOT NULL, from_state TEXT NOT NULL DEFAULT '', to_state TEXT NOT NULL DEFAULT '',"
     " detail TEXT NOT NULL DEFAULT '{}')",
     "CREATE INDEX IF NOT EXISTS task_events_by_task ON task_events (task, id)",
-    # The files a turn changed, before and after (ADR 0030, L-3): created by M-3 with the tasks, filled later.
-    "CREATE TABLE IF NOT EXISTS checkpoints (id INTEGER PRIMARY KEY AUTOINCREMENT, turn TEXT NOT NULL,"
-    " conversation TEXT NOT NULL DEFAULT '', path TEXT NOT NULL, before BLOB, after BLOB,"
-    " size INTEGER NOT NULL DEFAULT 0, time TEXT NOT NULL)",
-    "CREATE INDEX IF NOT EXISTS checkpoints_by_turn ON checkpoints (turn, id)",
 )
 
 

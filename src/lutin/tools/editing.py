@@ -8,6 +8,7 @@ import re
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from ..i18n import t as _t
 from .approvals import difference, refusal
+from .backups import undo_note
 from .paths import rel, safe_path
 from .writing import read_exact, write_and_check
 
@@ -151,7 +152,7 @@ def edit_many_tool(path, remplacements, ctx):
             notes.append((f"Remplacement {number} : " if len(remplacements) > 1 else "") + note)
     if not ctx["accord"](
         "Modifier " + rel(f),
-        f"Remplace {len(remplacements)} passage(s)." + ((" " + " ".join(notes)) if notes else ""),
+        f"Remplace {len(remplacements)} passage(s)." + ((" " + " ".join(notes)) if notes else "") + undo_note(f),
         difference(avant, texte, rel(f)),
         auto=ctx["auto_ecriture"],
     ):

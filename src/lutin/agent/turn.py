@@ -460,9 +460,11 @@ def _save_and_close(state, scribe_after):
     """Save the conversation, start the background scribe, purge old data now and then, and end the turn."""
     conv, r = state.conv, state.r
     tour = state.ctx["tour"]
-    # This request touched files: the "Annuler" button will restore them.
+    # This request touched files: it joins the undoable turns of the conversation (ADR 0030).
     if tour["fichiers"]:
-        conv["annulable"] = {"id": tour["id"], "fichiers": sorted(tour["fichiers"])}
+        from .. import change_review
+
+        change_review.keep_turn(conv, tour, r)
     _m.conv_write(conv)
     if scribe_after:
         # Outside the turn (ADR 0019, decision 3): the end of the answer no longer waits for the model.

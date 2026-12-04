@@ -3340,7 +3340,9 @@ class Assistant(unittest.TestCase):
             appel("POST", changes + "/undo", {})
             self.assertFalse(b.exists())
             self.assertNotIn("annulable", A.conv_read(ident))
-            self.assertEqual(appel("GET", changes), {"undoable": False, "files": []})
+            self.assertEqual(
+                appel("GET", changes), {"undoable": False, "turn": None, "commands": [], "turns": [], "files": []}
+            )
         finally:
             a.unlink(missing_ok=True)
             b.unlink(missing_ok=True)

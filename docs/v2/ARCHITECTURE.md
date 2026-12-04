@@ -150,6 +150,7 @@ A static test lists the writers of each table and fails when a new module writes
 1. The work folder per turn (C3) is a larger change than the plan's F-3 says: it touches every tool that reads `_m.ROOT`. Proposed: make it the
    first item of phase 1 after the evaluation suite.
 2. Checkpoints (ADR 0030) and the 1.x file backups of `change_review` overlap: proposed that checkpoints replace those backups, with a
-   migration of nothing (old backups are left where they are, untouched).
+   migration of nothing (old backups are left where they are, untouched). Settled by L-3 (2026-12-04) the other way round: the 1.x file
+   backups are the checkpoints, extended to the last N turns; no table.
 3. Events in the store: one table for every conversation, or one per kind of source (turns, tasks, machines)? Proposed: one table, with
    `conversation` nullable for task and machine events.

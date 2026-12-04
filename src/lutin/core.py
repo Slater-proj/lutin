@@ -133,6 +133,10 @@ DEFAULT_SETTINGS = {
     "traces_jours": 30,
     # Run the data migrations that wait at start, without asking (a start without a screen: Docker).
     "migration_auto": False,
+    # Undo a turn (ADR 0030): how many of the last turns of a conversation stay undoable, and the size of a file over
+    # which its « before » is not kept (said before the write is approved).
+    "annulation_tours": 10,
+    "annulation_fichier_max_mo": 50,
 }
 # The re-exporting imports below are not at the top on purpose (E402): see the note before `_hardware` further down.
 from .settings_bounds import (  # noqa: F401, E402  (moved to settings_bounds.py: core re-exports its names)
@@ -315,6 +319,11 @@ def settings():
     except (TypeError, ValueError):
         r["traces_jours"] = 30
     r["migration_auto"] = bool(r.get("migration_auto"))
+    for key, low, high, default in (("annulation_tours", 1, 50, 10), ("annulation_fichier_max_mo", 1, 2000, 50)):
+        try:
+            r[key] = max(low, min(high, int(r.get(key, default))))
+        except (TypeError, ValueError):
+            r[key] = default
     if not re.match(r"^[A-Za-z0-9_./:-]{1,100}$", str(r.get("modele_embeddings") or "")):
         r["modele_embeddings"] = "nomic-embed-text"
     try:

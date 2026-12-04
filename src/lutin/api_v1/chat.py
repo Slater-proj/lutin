@@ -214,17 +214,24 @@ def stop_turn(request):
     return {"was_running": bool(_m.stop_conversation(request.params["id"]).get("actif"))}
 
 
-# -------------------------------------------------------------------------------------- the changes of the last request
-# What the last request of a conversation did to files (the tools that write: modifier, ecrire, modifier_plusieurs; not
-# the effects of commands), with the differences, and the way back: every file, or one. The backups are those the tools
-# made before writing (donnees/sauvegardes/).
+# ------------------------------------------------------------------------------------------- the changes of a request
+# What a request of a conversation did to files (the tools that write files; the commands it ran are named, not undone),
+# with the differences, and the way back: every file, or one (ADR 0030). The last `undo_turns` requests stay undoable;
+# the last one is shown unless `turn` names another. The backups are those the tools made before writing
+# (donnees/sauvegardes/).
 CHANGE_STATES = {"créé": "created", "modifié": "modified", "supprimé": "deleted"}
 
 
-def _changes(identifier):
-    review = _m.turn_review(identifier)
+def _changes(identifier, turn=None):
+    review = _m.turn_review(identifier, turn)
     return {
         "undoable": bool(review["fichiers"]),
+        "turn": review["tour"],
+        "commands": review["commandes"],
+        "turns": [
+            {"id": entry["id"], "at": entry["date"], "files": len(entry["fichiers"]), "commands": entry["commandes"]}
+            for entry in review["tours"]
+        ],
         "files": [
             {
                 "path": entry["chemin"],
@@ -234,6 +241,7 @@ def _changes(identifier):
                 "added": entry["plus"],
                 "removed": entry["moins"],
                 "changed_since": bool(entry["modifie_depuis"]),
+                "too_big": bool(entry["trop_gros"]),
             }
             for entry in review["fichiers"]
         ],
@@ -242,29 +250,48 @@ def _changes(identifier):
 
 @route("GET", "/conversations/{id}/changes", SESSION)
 def conversation_changes(request):
-    """The files the last request changed (created, modified, deleted), each with its differences and whether someone
-    changed it since."""
+    """The files a request changed (created, modified, deleted), each with its differences and whether someone changed
+    it since; the commands it ran; the undoable requests, newest first. `?turn=` names one (404 when it is not undoable
+    any more), else the last one."""
     _read(request.params["id"])
-    return _changes(request.params["id"])
+    try:
+        return _changes(request.params["id"], request.query.get("turn") or None)
+    except LookupError as missing:
+        raise ApiError(404, "not_found", str(missing)) from None
 
 
 @route("POST", "/conversations/{id}/changes/undo", SESSION)
 def undo_conversation_changes(request):
-    """Puts back the files of the last request as they were before it: every one, or `{"path": "..."}` only. A file
-    changed since by someone else is left as it is and said (`skipped`). The model is told in the conversation. 409
-    `turn_running` during an answer, `nothing_to_undo` when nothing is left."""
+    """Puts back the files of a request as they were before it (`{"turn": "..."}`, else the last one): every one, or
+    `{"path": "..."}` only. A file changed since by someone else is left as it is and said (`skipped`), unless the
+    person chooses it (`path` with `"force": true`). The commands the request ran are not undone (`not_undone`). The
+    model is told in the conversation. 409 `turn_running` during an answer, `nothing_to_undo` when nothing is left."""
     identifier, body = request.params["id"], request.body
-    if set(body) - {"path"} or ("path" in body and (not isinstance(body["path"], str) or not body["path"])):
-        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("path"))
+    if (
+        set(body) - {"path", "turn", "force"}
+        or ("path" in body and (not isinstance(body["path"], str) or not body["path"]))
+        or ("turn" in body and (not isinstance(body["turn"], str) or not body["turn"]))
+        or ("force" in body and (not isinstance(body["force"], bool) or "path" not in body))
+    ):
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("path, turn, force (avec path)"))
     _read(identifier)
     _not_running(identifier)
-    if not _changes(identifier)["undoable"]:
-        raise ApiError(409, "nothing_to_undo", _t("Aucune modification de fichier à annuler dans cette conversation."))
     try:
-        done = _m.undo_turn(identifier, body.get("path"))
-    except ValueError as refused:
-        raise ApiError(409, "nothing_to_undo", str(refused)) from None
-    return {"restored": done["retablis"], "skipped": done["ignores"], **_changes(identifier)}
+        if not _changes(identifier, body.get("turn"))["undoable"]:
+            raise LookupError
+        done = _m.undo_turn(identifier, body.get("path"), body.get("turn"), bool(body.get("force")))
+    except (LookupError, ValueError) as refused:
+        raise ApiError(
+            409,
+            "nothing_to_undo",
+            str(refused) or _t("Aucune modification de fichier à annuler dans cette conversation."),
+        ) from None
+    return {
+        "restored": done["retablis"],
+        "skipped": done["ignores"],
+        "not_undone": done["non_annulees"],
+        **_changes(identifier),
+    }
 
 
 # ------------------------------------------------------------------------------------------------------- slash commands

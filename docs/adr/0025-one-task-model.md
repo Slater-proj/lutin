@@ -56,8 +56,8 @@ Requirements: RUNTIME-007, RUNTIME-010, RUNTIME-014, RUNTIME-019, RUNTIME-020, R
 ## Implementation (V2 L-1, 2026-12-04)
 
 - `src/lutin/tasks.py` holds the eleven states, the transition table (`TRANSITIONS`, `allowed`), the map from the states of 1.x
-  (`state_of`), and the storage: `tasks`, `task_events` and the `checkpoints` table of ADR 0030 (filled by L-3), created by migration
-  M-3 (`schema_migrations`, `user_version` 3).
+  (`state_of`), and the storage: `tasks` and `task_events`, created by migration M-3 (`schema_migrations`, `user_version` 3). The
+  `checkpoints` table first planned here was dropped by L-3 before any release: ADR 0030 keeps the file backups as checkpoints.
 - A row keeps the module's own record whole (`record`) and the shared fields read from it at each write: title, goal, state, reason,
   workspace, conversation, result, budget (the mission's hours) and rights (the mission's `autonome`, `auto_ecriture`, `auto_commandes`;
   `read_only` for a scheduled task, SECURITY-014: the right is visible on the task). The id is `<kind>-<id of 1.x>`, so that two kinds

@@ -39,7 +39,7 @@ One migration per phase, in the order of the phases, so that a release only carr
 | # | `user_version` | Phase | Adds | Reads from 1.x | ADR |
 |---|---|---|---|---|---|
 | M-2 | 2 | 1 | `events` (id, type, version, time, conversation, seq, task, workspace, correlation, category, duration, level, payload); unique (conversation, seq). **Built** | nothing (events start empty) | 0027 |
-| M-3 | 3 | 2 | `tasks`, `task_events`, `checkpoints` (turn, path, before, after, size) | `missions.json`, `planifie.json`, `travaux.json` | 0025, 0030 |
+| M-3 | 3 | 2 | `tasks`, `task_events` (the checkpoints of ADR 0030 stay files: `sauvegardes/<turn>/`) | `missions.json`, `planifie.json`, `travaux.json` | 0025, 0030 |
 | M-4 | 4 | 3 | `projects`, `project_folders`; `memories`, `memory_versions` and their FTS5 index; column `project` on `conversations` | work folders in `config.json`; notes of `MEMOIRE.md`; `CONTEXTE.md` as the global instructions | 0023, 0029 |
 | M-5 | 5 | 4 | `proposals`, `skill_versions` | skills folder (a first version of each skill) | 0024 |
 
@@ -74,7 +74,7 @@ going back to 1.x shows the same missions, tasks and jobs. The release after sto
 |---|---|---|
 | Before each migration | `lutin.db` (with `store.export_database`), the JSON files that migration reads, `MEMOIRE.md` | `sauvegardes/avant-v2-M<n>-<date>.zip` |
 | On demand, as in 1.x | the `backup` archive (configuration, settings, conversations, action log, memory) | where the person chooses |
-| V2 addition to the archive | the new tables are inside `lutin.db`, so the archive already holds them; checkpoints are added | same |
+| V2 addition to the archive | the new tables are inside `lutin.db`, so the archive already holds them; the checkpoints are file backups of the data folder, not in the archive (as in 1.x) | same |
 
 `backup.restore` keeps its rules (verify first, keep the previous state, never leave the folders). It learns one more: an archive from a
 newer schema is refused by an older build with a clear message, instead of being half read.

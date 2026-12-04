@@ -133,6 +133,9 @@ def run_tool(commande, ctx, shell="cmd"):
             ctx.pop("sujet_accord", None)
         if not accepted:
             return refusal(ctx, _t("Refusé par l'utilisateur : la commande n'a pas été lancée."))
+        if ctx.get("tour") is not None:
+            # what it did is not undone with the turn's files: undoing says so (ADR 0030)
+            ctx["tour"].setdefault("commandes", []).append(commande[:300])
     stop = ctx.get("stop")
     # a read without approval never uses a shell (nothing can be expanded or chained after the check)
     if plan is not None:
