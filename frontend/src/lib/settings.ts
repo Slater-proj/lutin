@@ -53,6 +53,7 @@ export const FIELDS: readonly Field[] = [
   { name: "disk_threshold_gb", group: "machine", kind: "number", min: 1, max: 2000, step: 1 },
   { name: "data_cap_gb", group: "machine", kind: "number", min: 0.2, max: 500, step: 0.1 },
   { name: "command_ram_limit_gb", group: "machine", kind: "number", min: 0, max: 256, step: 0.5 },
+  { name: "command_process_limit", group: "machine", kind: "integer", min: 0, max: 100000 },
   { name: "free_for_comfyui", group: "machine", kind: "boolean" },
   { name: "machine_advice", group: "machine", kind: "boolean" },
   { name: "routing", group: "machine", kind: "boolean" },

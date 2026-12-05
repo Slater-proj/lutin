@@ -2777,5 +2777,9 @@
 "« {} » ({} Mo) est plus gros que la corbeille ({} Mo) : il n'est pas supprimé.": "\"{}\" ({} MB) is bigger than the trash ({} MB): it is not deleted.",
 "Le dossier d'origine n'existe plus ou n'est pas permis : rien n'est remis.": "The original folder no longer exists or is not allowed: nothing is put back.",
 "Le chemin d'origine sort de son dossier : rien n'est remis.": "The original path leaves its folder: nothing is put back.",
-"Un fichier est déjà à cet endroit : déplace-le d'abord.": "A file is already there: move it first."
+"Un fichier est déjà à cet endroit : déplace-le d'abord.": "A file is already there: move it first.",
+"La commande a dépassé la limite de mémoire d'une commande (réglage « Limite de mémoire d'une commande ») et a été arrêtée avec ses sous-processus.": "The command went over the memory limit of a command (setting \"Memory limit of a command\") and was stopped with its subprocesses.",
+"La commande a lancé plus de processus que la limite (réglage « Nombre de processus d'une commande ») et a été arrêtée avec ses sous-processus.": "The command started more processes than the limit (setting \"Processes of a command\") and was stopped with its subprocesses.",
+"La commande a dépassé une limite de Lutin et a été arrêtée avec ses sous-processus.": "The command went over a limit of Lutin and was stopped with its subprocesses.",
+"limite de mémoire ou de processus atteinte": "memory or process limit reached"
 }

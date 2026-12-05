@@ -111,6 +111,8 @@ DEFAULT_SETTINGS = {
     "seuil_disque_go": 10.0,
     "plafond_donnees_go": 2.0,
     "limite_ram_commande_go": 0.0,
+    # Processes a command may run at once, its children included (V2 EXECUTION-005; 0: no limit).
+    "limite_processus_commande": 512,
     # budget_go: the memory the machine's maintainer accepts to fill with a model (0 = computed from the machine).
     "budget_go": 0.0,
     "liberer_si_comfy": True,
@@ -376,7 +378,11 @@ def settings():
         if isinstance(chosen, list)
         else []
     )
-    for key, low, high, default in (("annulation_tours", 1, 50, 10), ("annulation_fichier_max_mo", 1, 2000, 50)):
+    for key, low, high, default in (
+        ("annulation_tours", 1, 50, 10),
+        ("annulation_fichier_max_mo", 1, 2000, 50),
+        ("limite_processus_commande", 0, 100_000, 512),
+    ):
         try:
             r[key] = max(low, min(high, int(r.get(key, default))))
         except (TypeError, ValueError):

@@ -185,18 +185,29 @@ def run_tool(commande, ctx, shell="cmd", follow=False):
             return process.start_process(
                 inside.argv, False, None, stop, timeout=_m.COMMAND_TIMEOUT_S, env=inside.env, on_kill=inside.kill
             )
+        from .. import process_limits
+
+        # memory and process count (V2 EXECUTION-005), from the settings; the turn's own memory limit when it has one
+        limits = process_limits.Limits.from_settings(memory=ctx.get("limite_ram"))
         if follow:
             from .. import followed_jobs
 
             try:
                 raise _Followed(
-                    followed_jobs.start(cmd, use_shell, cwd, conversation=str((ctx.get("conv") or {}).get("id") or ""))
+                    followed_jobs.start(
+                        cmd,
+                        use_shell,
+                        cwd,
+                        conversation=str((ctx.get("conv") or {}).get("id") or ""),
+                        limits=limits,
+                    )
                 )
             except followed_jobs.JobError as error:
                 raise _m.ToolError(str(error), category=failures.classify(error)) from None
-        return process.start_process(
-            cmd, use_shell, cwd, stop, timeout=_m.COMMAND_TIMEOUT_S, limite_ram=ctx.get("limite_ram", 0)
-        )
+        result = process.start_process(cmd, use_shell, cwd, stop, timeout=_m.COMMAND_TIMEOUT_S, limits=limits)
+        if result[2] == "limit":
+            ctx["limite_atteinte"] = limits.hit()
+        return result
 
     try:
         return _run_decided(commande, ctx, shell, plan, launch, contained=workspace is not None)
@@ -273,6 +284,11 @@ def _run_decided(commande, ctx, shell, plan, launch, contained=False):
     if reason == "delai":
         ctx["failure_category"] = failures.TIMEOUT  # a result, not an error: its category for the event (RUNTIME-011)
         return _t("La commande a dépassé {} s et a été arrêtée (avec ses sous-processus).").format(_m.COMMAND_TIMEOUT_S)
+    limit_note = ""
+    if reason == "limit":
+        # a limit of Lutin stopped it (V2 EXECUTION-005): said, with what it wrote so far
+        ctx["failure_category"] = failures.PERMISSION
+        limit_note = limit_message(ctx.pop("limite_atteinte", None)) + "\n"
     try:
         text = output.decode("utf-8")
     except UnicodeDecodeError:
@@ -291,4 +307,19 @@ def _run_decided(commande, ctx, shell, plan, launch, contained=False):
             ).format(len(text) - max_output)
             + text[-max_output // 2 :]
         )
+    if limit_note:
+        return limit_note + text
     return _t("Code de sortie {}.\n{}").format(code, text)
+
+
+def limit_message(which):
+    """What the model and the person read when a command hit a limit of Lutin (`which`: memory, processes or None)."""
+    if which == "memory":
+        return _t(
+            "La commande a dépassé la limite de mémoire d'une commande (réglage « Limite de mémoire d'une commande ») et a été arrêtée avec ses sous-processus."
+        )
+    if which == "processes":
+        return _t(
+            "La commande a lancé plus de processus que la limite (réglage « Nombre de processus d'une commande ») et a été arrêtée avec ses sous-processus."
+        )
+    return _t("La commande a dépassé une limite de Lutin et a été arrêtée avec ses sous-processus.")

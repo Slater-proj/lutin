@@ -118,7 +118,10 @@ Lutin only reads and modifies the **workspace folder** of the conversation. Seve
   not follow a folder link. A file Lutin's own tools delete (undoing a turn that created it, merging a deletion from an ephemeral workspace)
   goes to Lutin's **trash** (`trash/` in the data folder, 1 GB and 30 days at most, the oldest first), from which it can be put back; a
   file is never put back over another one, nor through a link. A **command** runs with your own rights and **without an operating-system sandbox**: once approved, it can reach
-  what you can reach. Read it before you approve it; the commands that destroy or take over a machine are always asked, whatever the automatic
+  what you can reach. It is held in memory and in processes: each of its processes stays under « Memory limit of a command » (none by
+  default) and the command runs at most « Processes of a command » processes at once (512 by default), its children included; past a
+  limit it is stopped with its whole tree (Windows: a job object; Linux: `setrlimit` in the child; not on macOS yet).
+  Read it before you approve it; the commands that destroy or take over a machine are always asked, whatever the automatic
   approvals say, and that answer is never remembered.
 - **Adding or removing** a folder can only be done from this machine: at the « this machine only » level, or with `lutin workspaces`. A paired device (network level) or a proxy identity can **choose** an already declared folder, never add one: otherwise a remote access could declare `/` or `C:\`.
 

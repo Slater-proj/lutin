@@ -119,7 +119,10 @@ Lutin ne lit et ne modifie que **le dossier de travail** de la conversation. Plu
   fusionner une suppression depuis un espace éphémère) va dans la **corbeille** de Lutin (`trash/` dans le dossier de données, 1 Go et
   30 jours au plus, les plus anciens d'abord), d'où il peut être remis ; un fichier n'est jamais remis par-dessus un autre, ni à travers
   un lien. Une **commande** tourne avec tes propres droits et **sans bac à sable du système** : une fois acceptée, elle peut
-  atteindre ce que tu peux atteindre. Lis-la avant de l'accepter ; les commandes qui détruisent ou prennent la main sur une machine sont toujours
+  atteindre ce que tu peux atteindre. Elle est tenue en mémoire et en processus : chacun de ses processus reste sous « Limite de mémoire
+  d'une commande » (aucune par défaut) et elle fait tourner au plus « Nombre de processus d'une commande » processus à la fois (512 par
+  défaut), sous-processus compris ; au-delà d'une limite elle est arrêtée avec tout son arbre (Windows : un objet job ; Linux :
+  `setrlimit` dans le processus enfant ; pas encore sur macOS). Lis-la avant de l'accepter ; les commandes qui détruisent ou prennent la main sur une machine sont toujours
   demandées, quels que soient les accords automatiques, et cette réponse n'est jamais retenue.
 - **Ajouter ou retirer** un dossier ne se fait que depuis cette machine : au niveau « machine seulement », ou avec `lutin workspaces`. Un appareil appairé (niveau réseau) ou une identité de proxy peut **choisir** un dossier déjà déclaré, jamais en ajouter : sinon un accès à distance pourrait déclarer `/` ou `C:\`.
 

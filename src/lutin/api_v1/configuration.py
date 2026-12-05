@@ -99,6 +99,7 @@ SETTINGS = {
     "data_cap_gb": ("plafond_donnees_go", "number"),
     "memory_budget_gb": ("budget_go", "number"),
     "command_ram_limit_gb": ("limite_ram_commande_go", "number"),
+    "command_process_limit": ("limite_processus_commande", "integer"),
     "free_for_comfyui": ("liberer_si_comfy", "boolean"),
     "machine_advice": ("conseil_machine", "boolean"),
     "routing": ("routage", "boolean"),

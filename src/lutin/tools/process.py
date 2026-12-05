@@ -1,14 +1,12 @@
 """Starting a program: bounded output (head and tail kept), stop and time limit, and stopping a process with all
 its children."""
 
-import ctypes
 import os
 import subprocess
 import threading
 import time
 
 from .. import child_env
-from .windows_job import limit_process_memory
 
 
 def kill_tree(pid):
@@ -81,14 +79,20 @@ def read_stream(stream, buffer):
         pass
 
 
-def start_process(cmd, shell, cwd, stop=None, timeout=240, limite_ram=0, env=None, on_kill=None):
-    """Start a command; return (code, output, reason), with reason None, "delai" or "stop" (stop asked by the user).
+def start_process(cmd, shell, cwd, stop=None, timeout=240, limite_ram=0, env=None, on_kill=None, limits=None):
+    """Start a command; return (code, output, reason), with reason None, "delai", "stop" (stop asked by the user) or
+    "limit" (a limit of `limits` was hit: `limits.hit()` says which; the tree is killed).
 
-    The output is bounded (start + end) and the command's memory can be limited (limite_ram, in bytes, Windows).
-    The command gets the minimal environment of `child_env`, never Lutin's own (V2 F-7); `env` gives the one the caller
-    built the same way (the docker program). `on_kill` runs after the process tree is killed on a stop or a timeout: a
-    `docker exec` that dies leaves what it started in the container, which `on_kill` then stops (V2 X-2).
+    The output is bounded (start + end). `limits` (a `process_limits.Limits`, V2 EXECUTION-005) caps the memory of each
+    process and the number of processes; without it, `limite_ram` (bytes) alone. The command gets the minimal
+    environment of `child_env`, never Lutin's own (V2 F-7); `env` gives the one the caller built the same way (the
+    docker program). `on_kill` runs after the process tree is killed on a stop, a timeout or a limit: a `docker exec`
+    that dies leaves what it started in the container, which `on_kill` then stops (V2 X-2).
     """
+    from .. import process_limits
+
+    if limits is None:
+        limits = process_limits.Limits(memory=limite_ram)
     p = subprocess.Popen(
         cmd,
         shell=shell,
@@ -97,8 +101,9 @@ def start_process(cmd, shell, cwd, stop=None, timeout=240, limite_ram=0, env=Non
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         **({} if os.name == "nt" else {"start_new_session": True}),
+        **limits.popen_kwargs(),
     )
-    job = limit_process_memory(p, limite_ram)
+    limits.attach(p)
     stdout_buffer, stderr_buffer = Buffer(BOUNDED_OUTPUT), Buffer(BOUNDED_OUTPUT)
     readers = [
         threading.Thread(target=read_stream, args=(p.stdout, stdout_buffer), daemon=True),
@@ -114,6 +119,9 @@ def start_process(cmd, shell, cwd, stop=None, timeout=240, limite_ram=0, env=Non
                 break
             if time.time() > deadline:
                 reason = "delai"
+                break
+            if limits.hit():
+                reason = "limit"
                 break
             time.sleep(0.2)
         if reason:
@@ -134,7 +142,17 @@ def start_process(cmd, shell, cwd, stop=None, timeout=240, limite_ram=0, env=Non
                 # read to the end: give the pipe back at once, without waiting for the garbage collector (a pipe that
                 # is still being read stays with its reader)
                 flux.close()
+        if reason is None and limits.hit(stdout_buffer.content() + stderr_buffer.content(), p.returncode):
+            # the command ended on a limit (on POSIX its output says so): what it left running stops too (its group;
+            # on Windows its job, closed below)
+            reason = "limit"
+            if os.name != "nt":
+                try:
+                    os.killpg(p.pid, 9)
+                except OSError:
+                    pass
     finally:
-        if job and os.name == "nt":
-            ctypes.windll.kernel32.CloseHandle(job)
+        # a stop, a timeout or a limit: what the tree still runs dies with the job; a normal end leaves alone what the
+        # command opened on purpose
+        limits.close(kill=bool(reason))
     return (p.returncode if reason is None else None), stdout_buffer.content() + stderr_buffer.content(), reason
