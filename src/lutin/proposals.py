@@ -21,7 +21,8 @@ from .i18n import t as _t
 
 # what a proposal may be (A-2 adds the skills, A-3 the curator's archive)
 MEMORY_KINDS = ("fact", "preference", "decision", "lesson")
-KINDS = MEMORY_KINDS
+SKILL_ARCHIVE = "skill_archive"  # the curator's (A-3): move a skill nobody uses out of the model's list
+KINDS = (*MEMORY_KINDS, SKILL_ARCHIVE)
 AUTOMATIC = MEMORY_KINDS  # the kinds the person may switch to « automatic » (never a skill)
 STATES = ("proposed", "validated", "refused", "undone")
 ORIGINS = ("observed", "inferred", "correction")
@@ -111,6 +112,8 @@ def _check(kind: str, target: dict, change: dict, origin: str) -> None:
                 "Ce texte contient ce qui ressemble à une clé : il ne devient pas une proposition (range-la dans les secrets)."
             )
         )
+    if kind == SKILL_ARCHIVE and not str(target.get("skill", "")).startswith("skills/"):
+        raise ValueError(_t("Seule une skill de skills/ s'archive."))
     path = str(target.get("path", "")).replace("\\", "/").lower()
     if path and any(part in path for part in FORBIDDEN_PATHS):
         raise ValueError(_t("Une proposition ne vise jamais les règles, les réglages ni le code de Lutin."))
@@ -163,16 +166,18 @@ def get(ident: str) -> dict | None:
     return _as_dict(row) if row else None
 
 
-def listing(status: str = "proposed", limit: int = 200) -> list[dict]:
-    """The proposals in a state, the newest first."""
+def listing(status: str = "proposed", limit: int = 200, kind: str | tuple | None = None) -> list[dict]:
+    """The proposals in a state, the newest first; `kind` keeps one kind, or a tuple of kinds."""
     from . import store
 
+    kinds = (kind,) if isinstance(kind, str) else tuple(kind or ())
+    where = " AND kind IN ({})".format(", ".join("?" * len(kinds))) if kinds else ""
     with store.LOCK:
         rows = (
             store.connection()
             .execute(
-                f"SELECT {COLUMNS} FROM proposals WHERE status = ? ORDER BY created DESC, rowid DESC LIMIT ?",
-                (status, int(limit)),
+                f"SELECT {COLUMNS} FROM proposals WHERE status = ?{where} ORDER BY created DESC, rowid DESC LIMIT ?",
+                (status, *kinds, int(limit)),
             )
             .fetchall()
         )
@@ -209,6 +214,12 @@ def accept(ident: str, *, by: str = "user", text: str | None = None) -> dict:
         raise LookupError(_t("Proposition introuvable."))
     if found["status"] != "proposed":
         raise ValueError(_t("Cette proposition est déjà {}.").format(_state(found["status"])))
+    if found["kind"] == SKILL_ARCHIVE:
+        from . import curator
+
+        if text is not None:
+            raise ValueError(_t("Un archivage ne se modifie pas : accepte-le ou refuse-le."))
+        return _decide(ident, "proposed", "validated", by, curator.archive(found["target"]["skill"]))
     change = dict(found["change"])
     if text is not None:
         _check(found["kind"], found["target"], {"text": text}, found["origin"])
@@ -240,6 +251,11 @@ def undo(ident: str, *, by: str = "user") -> dict:
         raise LookupError(_t("Proposition introuvable."))
     if found["status"] != "validated":
         raise ValueError(_t("Seule une proposition validée se défait."))
+    if found["kind"] == SKILL_ARCHIVE:
+        from . import curator
+
+        curator.unarchive(found["target"]["skill"])
+        return _decide(ident, "validated", "undone", by, found["result"])
     memory = found["result"].get("memory")
     if memory and (memory_store.get(memory) or {}).get("status") == "active":
         memory_store.forget(memory, author=by, source="proposal:" + ident, reason=_t("proposition défaite"))

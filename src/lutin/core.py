@@ -146,6 +146,9 @@ DEFAULT_SETTINGS = {
     "apprentissage_auto": [],
     # the skills the model may not change, even with an approval (A-2): « skills/name.md », « .claude/skills/… »
     "competences_verrouillees": [],
+    # the curator (A-3): off by default; it proposes to archive a skill neither read nor changed for this many days
+    "curateur": False,
+    "curateur_jours": 90,
 }
 # The re-exporting imports below are not at the top on purpose (E402): see the note before `_hardware` further down.
 from .settings_bounds import (  # noqa: F401, E402  (moved to settings_bounds.py: core re-exports its names)

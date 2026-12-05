@@ -122,6 +122,8 @@ SETTINGS = {
     "loop_guard": ("garde_boucles", "string"),
     "learning_auto": ("apprentissage_auto", "strings"),
     "locked_skills": ("competences_verrouillees", "strings"),
+    "curator": ("curateur", "boolean"),
+    "curator_days": ("curateur_jours", "integer"),
 }
 # Settings whose value is a word: {v1 name: {stored word: v1 word}}. Tool names (disabled_tools) are what the models
 # see: not translated (ADR 0007).

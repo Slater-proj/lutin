@@ -5,6 +5,7 @@
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { t } from "../lib/messages";
+  import Proposals from "./Proposals.svelte";
 
   type Skill = { name: string; title: string; read_when: string; locked: boolean };
   type Version = { version: number; text: string; author: string; source: string; time: string };
@@ -112,6 +113,7 @@
   <h2 id="skills-title">{t("skills.title")}</h2>
   <p class="muted">{t("skills.intro")}</p>
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+  <Proposals skills changed={load} />
 
   {#if skills}
     {#if skills.length === 0}

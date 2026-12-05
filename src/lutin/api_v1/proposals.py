@@ -9,9 +9,9 @@ from __future__ import annotations
 
 import re
 
-from .. import proposals
+from .. import curator, proposals
 from ..i18n import t as _t
-from .routing import ApiError, SESSION, route
+from .routing import CONFIGURATOR, ApiError, SESSION, route
 
 
 def _require() -> None:
@@ -62,14 +62,18 @@ def _decide(request, action, allowed=()) -> dict:
 @route("GET", "/proposals", SESSION)
 def proposal_list(request):
     """The proposals in a state (`status`: proposed by default, validated, refused, undone), the newest first, and how
-    many wait."""
+    many wait; `kind` keeps some kinds (comma-separated: the memory centre asks for the memory kinds, the skills for
+    `skill_archive`)."""
     _require()
     status = request.query.get("status", "proposed")
     if status not in proposals.STATES:
         raise ApiError(400, "invalid_request", _t("État inconnu : {}.").format(", ".join(proposals.STATES)))
+    kinds = tuple(item for item in request.query.get("kind", "").split(",") if item)
+    if set(kinds) - set(proposals.KINDS):
+        raise ApiError(400, "invalid_request", _t("Genre inconnu : {}.").format(", ".join(proposals.KINDS)))
     return {
-        "proposals": [_view(found) for found in proposals.listing(status)],
-        "waiting": len(proposals.listing("proposed")),
+        "proposals": [_view(found) for found in proposals.listing(status, kind=kinds)],
+        "waiting": len(proposals.listing("proposed", kind=kinds)),
         "automatic": [kind for kind in proposals.AUTOMATIC if proposals.automatic(kind)],
     }
 
@@ -103,3 +107,14 @@ def refuse_proposal(request):
 def undo_proposal(request):
     """Undoes a validated proposal: its memory is forgotten (its history stays in the memory centre)."""
     return _decide(request, lambda ident, body: proposals.undo(ident, by="user"))
+
+
+@route("POST", "/curator/run", CONFIGURATOR)
+def run_curator(request):
+    """The curator looks now (V2 A-3): `{"dry_run": true}` says what it would propose and changes nothing. Answers
+    `{dry_run, found: [{skill, name, title, idle_days, last_used}], skipped: [{skill, reason}], proposals: [id]}`."""
+    _require()
+    body = request.body
+    if set(body) - {"dry_run"} or not isinstance(body.get("dry_run", False), bool):
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("dry_run"))
+    return curator.run(dry_run=body.get("dry_run", False))

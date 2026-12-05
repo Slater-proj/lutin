@@ -5325,6 +5325,49 @@ class Chat(unittest.TestCase):
         self.assertEqual(p.erreurs, [])
         p.evaluer("location.hash = '#/chat'")
 
+    def test_5s2_the_curator_proposes_to_archive_an_unused_skill(self):
+        """V2 A-3: in the skills block, « Chercher maintenant » makes the curator look; its archive proposal is accepted (the skill leaves the
+        list), then undone (it comes back). Hermetic: the skill and the proposals are removed."""
+        p = self.page
+        from lutin import store
+
+        folder = Path(T.A.ROOT) / "skills"
+        folder.mkdir(exist_ok=True)
+        skill = folder / "vieille.md"
+        skill.write_text("# Vieille fiche\n", encoding="utf-8")
+        old = time.time() - 200 * 86400
+        os.utime(skill, (old, old))
+        self.addCleanup(lambda: [f.unlink() for f in folder.rglob("vieille.md")])
+
+        def clean():
+            with store.LOCK:
+                store.connection().execute("DELETE FROM proposals")
+
+        clean()
+        self.addCleanup(clean)
+        p.evaluer("location.hash = '#/settings/tools'")
+        p.attendre("!!document.querySelector('.skills .proposals .curator')")
+        self.press("document.querySelector('.skills .proposals .curator')")
+        p.attendre("document.querySelector('.skills .proposals .items')?.innerText.includes('vieille.md')")
+        self.press(
+            "[...document.querySelectorAll('.skills .proposals .items button')].find(b => b.innerText === 'Accepter')"
+        )
+        p.attendre("![...document.querySelectorAll('.skills .item strong')].some(e => e.innerText === 'Vieille fiche')")
+        self.assertTrue((folder / "archive" / "vieille.md").is_file())
+        if AXE.is_file():
+            self.axe("on the curator's proposals")
+        self.press("document.querySelector('.skills .proposals .pick input')")  # the accepted ones
+        p.attendre(
+            "[...document.querySelectorAll('.skills .proposals .items button')].some(b => b.innerText === 'Défaire')"
+        )
+        self.press(
+            "[...document.querySelectorAll('.skills .proposals .items button')].find(b => b.innerText === 'Défaire')"
+        )
+        p.attendre("[...document.querySelectorAll('.skills .item strong')].some(e => e.innerText === 'Vieille fiche')")
+        self.assertTrue(skill.is_file())
+        self.assertEqual(p.erreurs, [])
+        p.evaluer("location.hash = '#/chat'")
+
     def test_5e_the_first_launch_leads_to_a_model_and_the_chat(self):
         p = self.page
         flag = self.first_launch()

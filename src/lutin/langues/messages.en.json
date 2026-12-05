@@ -2557,5 +2557,11 @@
 "Les versions des skills arrivent avec la mise à jour des données.": "Skill versions come with the data update.",
 "Cette version est la suppression de la skill : choisis une version avec un texte.": "This version is the deletion of the skill: choose a version with a text.",
 "Une skill change ce que Lutin fera dans les prochaines conversations : elle ne s'écrit jamais sans ton accord, même avec l'accord automatique des écritures.": "A skill changes what Lutin will do in the next conversations: it is never written without your approval, even with automatic approval of writes.",
-"La skill {} est verrouillée : l'assistant ne la modifie pas. La personne la déverrouille dans Réglages › Outils et skills si elle veut la changer.": "The skill {} is locked: the assistant does not change it. The person unlocks it in Settings › Tools and skills to change it."
+"La skill {} est verrouillée : l'assistant ne la modifie pas. La personne la déverrouille dans Réglages › Outils et skills si elle veut la changer.": "The skill {} is locked: the assistant does not change it. The person unlocks it in Settings › Tools and skills to change it.",
+"Genre inconnu : {}.": "Unknown kind: {}.",
+"Seule une skill de skills/ s'archive.": "Only a skill of skills/ can be archived.",
+"{} existe déjà : rien n'est déplacé.": "{} exists already: nothing is moved.",
+"La skill {} est verrouillée : le curateur ne l'archive pas.": "The skill {} is locked: the curator does not archive it.",
+"Archiver « {} » ({}) : ni lue ni modifiée depuis {} jours.": "Archive « {} » ({}): neither read nor changed for {} days.",
+"Un archivage ne se modifie pas : accepte-le ou refuse-le.": "An archive is not edited: accept it or refuse it."
 }

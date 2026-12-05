@@ -64,6 +64,8 @@ export const FIELDS: readonly Field[] = [
   { name: "tool_output_max", group: "tools", kind: "integer", min: 1000, max: 1000000 },
   { name: "tool_read_max", group: "tools", kind: "integer", min: 1000, max: 1000000 },
   { name: "extra_ignored_folders", group: "tools", kind: "strings" },
+  { name: "curator", group: "tools", kind: "boolean" },
+  { name: "curator_days", group: "tools", kind: "integer", min: 7, max: 3650 },
 
   { name: "top_p", group: "sampling", kind: "number", min: 0, max: 1, step: 0.05, nullable: true },
   { name: "top_k", group: "sampling", kind: "number", min: 0, max: 1000, step: 1, nullable: true },

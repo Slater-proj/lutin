@@ -7,9 +7,12 @@ state or field is refused; before the data update M-6 every route says so (409);
 nothing.
 """
 
+import os
 import random
 import string
+import time
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import test_api_v1 as V  # its temporary folders, its server and its callers (imported as a module: its tests do not run here)
@@ -114,6 +117,51 @@ class Proposals(unittest.TestCase):
         status, answer = call("POST", f"/api/v1/proposals/{waiting['id']}/accept", {}, who=reader)
         self.assertEqual((status, answer["error"]["code"]), (403, "read_only_device"))
         self.assertEqual(proposals.get(waiting["id"])["status"], "proposed")
+
+
+class Curator(unittest.TestCase):
+    """V2 A-3: the curator's archive proposals go through the same routes, kept apart by `kind`."""
+
+    def setUp(self):
+        with store.LOCK:
+            store.connection().execute("DELETE FROM proposals")
+        self.folder = Path(A.ROOT) / "skills"
+        self.folder.mkdir(exist_ok=True)
+        self.skill = self.folder / "unused.md"
+        self.skill.write_text("# Unused\n", encoding="utf-8")
+        old = time.time() - 200 * 86400
+        os.utime(self.skill, (old, old))
+        self.addCleanup(lambda: [f.unlink() for f in self.folder.rglob("unused.md")])
+
+    def test_a_dry_run_then_an_archive_accepted_and_undone(self):
+        status, answer = call("POST", "/api/v1/curator/run", {"dry_run": True})
+        self.assertEqual(
+            (status, [f["skill"] for f in answer["found"]], answer["proposals"]), (200, ["skills/unused.md"], [])
+        )
+        self.assertEqual(
+            call("GET", "/api/v1/proposals?kind=skill_archive")[1]["proposals"], [], "a dry run proposes nothing"
+        )
+        (ident,) = call("POST", "/api/v1/curator/run", {})[1]["proposals"]
+        listed = call("GET", "/api/v1/proposals?kind=skill_archive")[1]
+        self.assertEqual(([p["id"] for p in listed["proposals"]], listed["waiting"]), ([ident], 1))
+        self.assertEqual(
+            call("GET", "/api/v1/proposals?kind=fact,preference,decision,lesson")[1]["waiting"],
+            0,
+            "not in the memory centre",
+        )
+        status, answer = call("POST", f"/api/v1/proposals/{ident}/accept", {"text": "autre chose"})
+        self.assertEqual((status, answer["error"]["code"]), (400, "invalid_request"), "an archive is not edited")
+        self.assertEqual(call("POST", f"/api/v1/proposals/{ident}/accept", {})[0], 200)
+        self.assertTrue((self.folder / "archive" / "unused.md").is_file())
+        self.assertEqual(call("POST", f"/api/v1/proposals/{ident}/undo", {})[0], 200)
+        self.assertTrue(self.skill.is_file())
+
+    def test_what_is_refused(self):
+        self.assertEqual(call("GET", "/api/v1/proposals?kind=setting")[0], 400)
+        self.assertEqual(call("POST", "/api/v1/curator/run", {"dry_run": "yes"})[0], 400)
+        token = A.DEVICES.appairer(A.DEVICES.nouveau_pin(write=True), "Phone")
+        phone = {"Cookie": f"{S.NAME_COOKIE}={token}", "X-Token": A.TOKEN, **V.ELSEWHERE}
+        self.assertEqual(call("POST", "/api/v1/curator/run", {}, who=phone)[0], 403, "the machine itself")
 
 
 if __name__ == "__main__":

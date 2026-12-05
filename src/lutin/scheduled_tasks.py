@@ -477,6 +477,12 @@ def loop():
             run_first_due()
         except Exception as error:  # noqa: BLE001
             _m.log_event(f"Planification : {error!r}")
+        try:
+            from . import curator
+
+            curator.daily()  # once a day when the person turned it on (A-3)
+        except Exception as error:  # noqa: BLE001
+            _m.log_event(f"Curateur : {error!r}")
         LOOP["stop"].wait(PERIOD)
 
 

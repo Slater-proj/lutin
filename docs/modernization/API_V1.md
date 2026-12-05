@@ -100,6 +100,8 @@ routes disappear with the old page, in one deletion.
   it is chosen conversation by conversation. Tool names (`disabled_tools`) are what the models see and are not translated (ADR 0007).
 - `learning_auto` (`strings`, V2 A-1): the kinds of learning written without a validation, among `fact`, `preference`, `decision`, `lesson`;
   empty by default, anything else dropped. A skill is never one of them.
+- `curator` (`boolean`, off by default) and `curator_days` (`integer`, 90; at least 7), V2 A-3: once a day, from the scheduler's loop and never
+  during a turn, the curator proposes to archive the skills neither read by the model nor changed for that many days.
 - `locked_skills` (`strings`, V2 A-2): the skills the model's tools refuse (`skills/name.md`, `.claude/skills/…`), set by `POST /skills/{name}/lock`.
 - A write is all or nothing: an unknown name or a value of the wrong kind answers `400 invalid_request` and nothing is stored. Values are then checked
   and bounded by the function the French route calls (a dangerous command in `commands_without_approval` is refused, `max_steps` is kept within 4-40…).
@@ -352,7 +354,11 @@ evidence, origin, confidence, job, status, created_at, decided_at, decided_by, m
 proposed ones; `automatic` lists the kinds the setting `learning_auto` writes without asking, `decided_by` `auto` for them). `POST
 /proposals/{id}/accept {text?}` writes the memory (changed first when `text` is given; a key in it is refused with `400` and decides nothing),
 `POST /proposals/{id}/refuse` writes nothing, `POST /proposals/{id}/undo` forgets the memory of an accepted one. A proposal already decided
-answers `409 conflict`.
+answers `409 conflict`. `?kind=` keeps some kinds (comma-separated; `400` for an unknown one): the memory centre asks for `fact,preference,
+decision,lesson`, the skills block for `skill_archive`, the curator's (V2 A-3). Accepting an archive moves `skills/NAME.md` to
+`skills/archive/` (out of the model's list; a locked skill `409`, an edited text `400`), undoing it moves it back. `POST /curator/run
+{dry_run?}` (configurator) makes the curator look now: `{dry_run, found: [{skill, name, title, idle_days, last_used}], skipped: [{skill,
+reason: locked | scheduled | waiting | recent}], proposals: [id]}`; a dry run proposes nothing.
 
 ## Skills
 
