@@ -92,6 +92,10 @@
    "security",
    "API"
   ],
+  "test_api_v1_diagnostics": [
+   "integration",
+   "API"
+  ],
   "test_api_v1_docker": [
    "integration",
    "API",
@@ -564,6 +568,10 @@
   "test_memory_store": [
    "memory"
   ],
+  "test_metrics": [
+   "unit",
+   "integration"
+  ],
   "test_migration_m4": [
    "memory",
    "migration"
@@ -627,6 +635,10 @@
   "test_openai_engine": [
    "integration"
   ],
+  "test_otlp_export": [
+   "security",
+   "offline"
+  ],
   "test_outbound": [
    "security"
   ],
@@ -683,6 +695,10 @@
   "test_remote_machines": [
    "integration"
   ],
+  "test_replay": [
+   "integration",
+   "recovery"
+  ],
   "test_robustness": [
    "security",
    "stress"
@@ -733,6 +749,9 @@
   "test_skill_versions": [
    "security",
    "learning"
+  ],
+  "test_stages": [
+   "unit"
   ],
   "test_stop_levels": [
    "execution",
@@ -862,6 +881,10 @@
   "test_workflows_python": [
    "unit"
   ],
+  "test_workspace_doctor": [
+   "execution",
+   "recovery"
+  ],
   "test_workspaces": [
    "integration"
   ],
@@ -944,7 +967,9 @@
     "test_traces::Routes::test_the_trace_of_a_conversation_under_v1_names_and_its_deletion",
     "test_events::Stream::test_a_follower_gets_a_turn_in_progress_live",
     "test_mission::Mission::test_the_progress_of_a_turn_is_visible_while_it_runs",
-    "test_tasks::AfterMigration::test_a_change_of_state_is_an_event_and_a_removal_takes_the_task_away"
+    "test_tasks::AfterMigration::test_a_change_of_state_is_an_event_and_a_removal_takes_the_task_away",
+    "test_replay::Route::test_the_route_replays_the_turn_the_page_saw",
+    "test_replay::Turns::test_a_call_without_a_result_is_never_completed_and_says_so"
    ],
    "gap": "The diagnostics view (UI-006) has no test: traces, events and the mission's progress are tested at the API."
   },
