@@ -34,6 +34,7 @@ These records are technical documentation, written in English only (ADR 0001). T
 | [0025](0025-one-task-model.md) | One task model for missions, goals, scheduled runs, cards and background jobs | Accepted (V2) |
 | [0026](0026-workspaces-local-ephemeral-docker-optional.md) | Workspaces: local by default, ephemeral when needed, Docker optional | Proposed (V2) |
 | [0027](0027-events-and-traces-in-one-local-format.md) | Events and traces: one local format, a sequence to catch up, nothing recorded by default | Accepted (V2) |
+| [0028](0028-team-mode.md) | Team mode: a planner that never edits, workers in ephemeral workspaces, the project's checks as judge | Proposed (V2); N3+ validation not done |
 | [0029](0029-projects-are-the-unit-of-work.md) | Projects are the unit of work | Proposed (V2) |
 | [0030](0030-a-turn-can-be-undone.md) | A turn can be undone | Accepted (V2) |
 | [0031](0031-engines-in-two-tiers.md) | Engines in two tiers: managed and connected | Withdrawn on 2026-11-24, kept for the record |
@@ -41,5 +42,5 @@ These records are technical documentation, written in English only (ADR 0001). T
 | [0033](0033-one-command-safety-decision.md) | One command-safety decision for every path | Accepted (V2) |
 | [0034](0034-integrations-are-mcp-servers.md) | Integrations: MCP servers under a measured trial, outside the runtime | Proposed (V2) |
 
-ADRs 0023 and later are the V2 proposals; the study behind them is in [../v2/](../v2/). Number 0028 is kept for team mode,
-written when its design starts. A proposal becomes accepted only when the maintainer accepts it, one at a time.
+ADRs 0023 and later are the V2 proposals; the study behind them is in [../v2/](../v2/). Number 0028, team mode, was
+written on 2026-12-05 at level N3 because the N3+ model was not available: its N3+ validation is not done. A proposal becomes accepted only when the maintainer accepts it, one at a time.
