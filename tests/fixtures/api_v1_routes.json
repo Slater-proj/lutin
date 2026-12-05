@@ -926,6 +926,11 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/metrics",
+  "right": "session"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/missions",
   "right": "session"
  },

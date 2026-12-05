@@ -444,6 +444,15 @@ category of the failure taxonomy and what its strategy says. `?turn=N` keeps one
 and at the metadata level the steps hold lengths and counts, never the text. The command `lutin replay <conversation> [--turn N] [--json]` reads the
 database file read-only and gives the same.
 
+Metrics (OBS-003). `GET /metrics` (session) computes counts and durations from the stored events, through the same turns as the replay; nothing else is
+collected and nothing is sent: `{events, conversations, turns: {count, by_outcome, seconds}, tools: {name: {calls, completed, never_completed, failed,
+seconds}}, models: {name: {turns, model_calls, generated_tokens, seconds}}, engines: {name: {turns, failed_turns, answers_after_fallback}}, failures:
+{category: {count, by_event}}, tokens: {generated, context_peak, model_calls}, model_seconds, stored, notice}`. `seconds` is `{count, total, mean, max}`
+over the durations that could be measured (no mean when none). Tokens are the engine's own figures (Ollama gives them; an engine that does not leaves them
+empty). The engine of a turn is known only from `provider` events (the fallback chain); the other turns are under `default`. `conversation=` keeps one
+conversation (404 when unknown), `since=` an ISO date or time (400 otherwise) keeps the turns that started at or after it. Cost, RAM, CPU, GPU, workers and
+workspace times are not events yet. The command `lutin metrics [--conversation ID] [--since DATE] [--json]` reads the database file read-only.
+
 The changes of a request (ADR 0030). `GET /conversations/{id}/changes` (session) shows the last undoable request, or the one `?turn=` names
 (404 when it is not undoable any more): `{undoable, turn, commands, turns: [{id, at, files, commands}], files: [{path, state, binary, diff,
 added, removed, changed_since, too_big}]}`, `turns` newest first (the last `undo_turns` requests that changed files). `POST

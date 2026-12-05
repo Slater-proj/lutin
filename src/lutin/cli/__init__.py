@@ -16,7 +16,7 @@ from .arguments import COMMAND_ALIASES, HELP_GENERAL, parser, values  # noqa: F4
 from .data import command_backup, command_export, command_import, command_log, command_restore, command_takeover
 from .doctor import command_doctor, diagnostic, diagnostic_base  # noqa: F401
 from .installation import context, ready_client  # noqa: F401
-from .observability import command_replay
+from .observability import command_metrics, command_replay
 from .models import command_bench, command_bench_engines, command_colibri, command_models, command_trial_engine
 from .serve import (  # noqa: F401
     NORMAL_EXITS,
@@ -74,6 +74,7 @@ def main(argv=None):
         "restaurer": command_restore,
         "doctor": command_doctor,
         "replay": command_replay,
+        "metrics": command_metrics,
         "exporter": command_export,
         "demarrage-auto": command_autostart,
         "zone": command_tray,

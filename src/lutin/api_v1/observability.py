@@ -6,7 +6,9 @@ anywhere. What they show is what the trace level kept (metadata: lengths and cou
 
 from __future__ import annotations
 
-from .. import replay, schema_migrations, traces
+from datetime import datetime
+
+from .. import metrics, replay, schema_migrations, traces
 from ..i18n import t as _t
 from .chat import _read
 from .routing import SESSION, ApiError, route
@@ -38,3 +40,25 @@ def conversation_replay(request):
         if not built["turns"]:
             raise ApiError(404, "not_found", _t("Ce tour n'existe pas dans la conversation."))
     return {**built, **_stored()}
+
+
+@route("GET", "/metrics", SESSION)
+def local_metrics(request):
+    """Counts and durations computed from the stored events (nothing else is collected, nothing is sent): `{events,
+    conversations, turns: {count, by_outcome, seconds}, tools: {name: {calls, completed, never_completed, failed, seconds}},
+    models, engines, failures: {category: {count, by_event}}, tokens: {generated, context_peak, model_calls}, model_seconds,
+    stored, notice}`; `seconds` is `{count, total, mean, max}` (no mean when nothing was measured). `conversation=` keeps
+    one conversation (404 when unknown), `since=` (an ISO date or time) the turns that started at or after it (400 when it
+    is not one). Tokens are the engine's own figures, absent for an engine that gives none; cost, RAM, CPU, GPU, workers
+    and workspace times are not events yet. Empty before the data migration M-2."""
+    since = request.query.get("since", "")
+    if since:
+        try:
+            datetime.fromisoformat(since)
+        except ValueError:
+            raise ApiError(400, "invalid_request", _t("« since » doit être une date ou une heure ISO.")) from None
+    identifier = request.query.get("conversation", "")
+    if identifier:
+        _read(identifier)
+    events = traces.read(identifier) if identifier else traces.read_all(since)
+    return {**metrics.compute(events, since), **_stored()}

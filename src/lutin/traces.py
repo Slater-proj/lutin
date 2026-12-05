@@ -221,26 +221,50 @@ def _decoded(row) -> dict:
     return event
 
 
-def read_database(path, conversation: str | None = None) -> list[dict]:
+# Rows read at most when every conversation is asked for (the metrics): 200,000 events is about 40 full conversations.
+READ_ALL_MAX = 200_000
+COLUMNS = "id, conversation, type, seq, time, task, workspace, correlation, category, duration, level, payload"
+
+
+def _select(connection, conversation: str | None, since: str) -> list[dict]:
+    """The events of one conversation, or of every conversation that has an event at or after `since` (an ISO time),
+    each event with its `conversation`."""
+    where, args = "", ()
+    if conversation:
+        where, args = " WHERE conversation = ?", (conversation,)
+    elif since:
+        where, args = " WHERE conversation IN (SELECT conversation FROM events WHERE time >= ?)", (since,)
+    rows = connection.execute(
+        f"SELECT {COLUMNS} FROM events{where} ORDER BY conversation, seq LIMIT {READ_ALL_MAX}", args
+    ).fetchall()
+    return [_decoded(row) for row in rows]
+
+
+def read_all(since: str = "") -> list[dict]:
+    """The stored events of every conversation (see `_select`), each with its `conversation`: for the metrics."""
+    flush()
+    connection = _ready()
+    if connection is None:
+        return []
+    with store.LOCK:
+        return _select(connection, None, since)
+
+
+def read_database(path, conversation: str | None = None, since: str = "") -> list[dict]:
     """The stored events of one conversation (or of every conversation, each event then has its `conversation`), read
     from the database file opened read-only: for the commands, which must not open the store as the server does (that
     imports 0.x files). A database without the events table (before M-2), or that cannot be read: no events."""
-    columns = "id, conversation, type, seq, time, task, workspace, correlation, category, duration, level, payload"
-    query = f"SELECT {columns} FROM events" + (" WHERE conversation = ?" if conversation else "")
     try:
         connection = sqlite3.connect(f"file:{Path(path).resolve().as_posix()}?mode=ro", uri=True, timeout=5)
     except sqlite3.Error:
         return []
     try:
         connection.row_factory = sqlite3.Row
-        rows = connection.execute(
-            query + " ORDER BY conversation, seq", (conversation,) if conversation else ()
-        ).fetchall()
+        return _select(connection, conversation, since)
     except sqlite3.Error:
         return []
     finally:
         connection.close()
-    return [_decoded(row) for row in rows]
 
 
 def forget(conversation: str) -> None:
