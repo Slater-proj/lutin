@@ -18,7 +18,7 @@ from unittest import mock
 import test_api_v1 as V  # its temporary folders, its server and its callers (imported as a module: its tests do not run here)
 
 from lutin import security as S  # noqa: E402
-from lutin import memory_store, proposals, store  # noqa: E402
+from lutin import memory_store, proposals, skill_draft, store  # noqa: E402
 
 A = V.A
 # shaped like a key, drawn when the test runs: no key-like text in the repository (gitleaks reads it)
@@ -199,6 +199,106 @@ class Learning(unittest.TestCase):
         self.assertEqual(call("POST", "/api/v1/skill-archive/kept.md/restore", {}, who=phone)[0], 403)
         self.assertEqual(call("POST", "/api/v1/skill-archive/kept.md/restore", {}), (200, {"skills": []}))
         self.assertEqual((Path(A.ROOT) / "skills" / "kept.md").read_bytes(), b"# Kept\n")
+
+
+DRAFT = """# Check the site
+
+## When to use
+When the pages changed.
+
+## Requirements
+- `git` is installed
+
+## Procedure
+```bash
+git status --short
+```
+
+## Pitfalls
+Do not publish a dirty tree.
+
+## Security
+Nothing leaves the machine.
+
+## Verification
+```bash
+git log -1
+```
+
+## Examples
+Run it after each edit.
+"""
+
+
+class Learn(unittest.TestCase):
+    """`POST /learn`: a skill drafted from a document, as a proposal; nothing is written until it is accepted."""
+
+    def setUp(self):
+        with store.LOCK:
+            store.connection().execute("DELETE FROM proposals")
+        docs = Path(A.ROOT) / "docs"
+        docs.mkdir(exist_ok=True)
+        (docs / "learn-me.md").write_bytes(b"How we check the site: look at git status.\n")
+        self.addCleanup(lambda: [f.unlink() for f in docs.glob("learn-me.md")])
+        self.addCleanup(lambda: [f.unlink() for f in (Path(A.ROOT) / "skills").glob("check-the-site.md")])
+        which = mock.patch.object(
+            skill_draft.shutil, "which", lambda name, *a, **k: "/bin/git" if name == "git" else None
+        )
+        which.start()
+        self.addCleanup(which.stop)
+
+    def model(self, answer):
+        def turn(conv, request, emit, settings=None, stop=None, replace=None, identity="", read_only=False, **options):
+            conv["messages"] += [{"role": "user", "content": request}, {"role": "assistant", "content": answer}]
+            A.conv_write(conv)
+
+        return mock.patch.object(A, "turn", turn)
+
+    def test_a_draft_becomes_a_proposal_that_the_person_reads_and_accepts(self):
+        with self.model(DRAFT):
+            status, found = call("POST", "/api/v1/learn", {"path": "docs/learn-me.md"})
+        self.assertEqual(
+            (status, found["kind"], found["status"], found["job"]), (201, "skill_new", "proposed", "learn")
+        )
+        self.assertIn("## Examples", found["draft"], "the draft is shown before it is accepted")
+        self.assertFalse((Path(A.ROOT) / "skills" / "check-the-site.md").exists())
+        listed = call("GET", "/api/v1/proposals?kind=skill_new")[1]
+        self.assertEqual(listed["waiting"], 1)
+        status, accepted = call("POST", f"/api/v1/proposals/{found['id']}/accept", {})
+        self.assertEqual((status, accepted["status"]), (200, "validated"))
+        self.assertIn("check-the-site.md", [item["name"] for item in call("GET", "/api/v1/skills")[1]["skills"]])
+        status, undone = call("POST", f"/api/v1/proposals/{found['id']}/undo", {})
+        self.assertEqual((status, undone["status"]), (200, "undone"))
+        self.assertFalse((Path(A.ROOT) / "skills" / "check-the-site.md").exists())
+
+    def test_a_draft_that_names_a_command_that_does_not_exist_is_refused(self):
+        with self.model(DRAFT.replace("git log -1", "lutin-frobnicate --all")):
+            status, answer = call("POST", "/api/v1/learn", {"path": "docs/learn-me.md"})
+        self.assertEqual((status, answer["error"]["code"]), (400, "missing_commands"))
+        self.assertEqual([item["command"] for item in answer["error"]["commands"]], ["lutin-frobnicate"])
+        self.assertEqual(call("GET", "/api/v1/proposals?kind=skill_new")[1]["waiting"], 0)
+
+    def test_what_the_request_may_hold(self):
+        for body, code in (
+            ({}, "no_source"),
+            ({"path": "docs/learn-me.md", "text": "x"}, "no_source"),
+            ({"path": "../outside.md"}, "bad_source"),
+            ({"text": "steps", "name": "bad name"}, "invalid_name"),
+        ):
+            with self.model(DRAFT):
+                status, answer = call("POST", "/api/v1/learn", body)
+            self.assertEqual((status, answer["error"]["code"]), (400, code), body)
+        for body in ({"other": "x"}, {"path": 5}, {"text": ["x"]}):
+            self.assertEqual(call("POST", "/api/v1/learn", body)[1]["error"]["code"], "invalid_request", body)
+
+    def test_before_the_data_update_and_for_a_device_without_the_right(self):
+        with mock.patch.object(proposals, "ready", lambda: False):
+            self.assertEqual(
+                call("POST", "/api/v1/learn", {"text": "steps"})[1]["error"]["code"], "proposals_not_migrated"
+            )
+        token = A.DEVICES.appairer(A.DEVICES.nouveau_pin(write=True), "Phone")
+        phone = {"Cookie": f"{S.NAME_COOKIE}={token}", "X-Token": A.TOKEN, **V.ELSEWHERE}
+        self.assertEqual(call("POST", "/api/v1/learn", {"text": "steps"}, who=phone)[0], 403)
 
 
 if __name__ == "__main__":

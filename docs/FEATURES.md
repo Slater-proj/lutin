@@ -22,6 +22,10 @@ Tick **Dry run** under the message box (or `/essai on`). Lutin works normally bu
 
 Settings › Web and memory › **Memory**: what Lutin decided to remember, to read, correct or delete. A wrong or outdated note no longer needs a manual edit of the file (that stays possible under « Edit the file by hand »).
 
+## Learning a skill from a document: /learn
+
+In the chat, `/learn path/of/a/file.md` (or `/learn` followed by a pasted text) asks the engine to draft a skill from that document: title, then **When to use, Requirements, Procedure, Pitfalls, Security, Verification, Examples**. The draft is a **proposal** (Settings › Web and memory › Proposals): nothing is written until you accept it, and you can edit it first. Lutin checks the draft before showing it and refuses it if a section is missing or empty, if it holds a key or an invisible character, or if it names a command that does not exist on this machine (the list is given back, so you can install the tool or fix the document).
+
 ## Documents (PDF, Word, LibreOffice text, PowerPoint, Excel…)
 
 Drop your documents in the `docs/` folder of the workspace (or `documents/`). Lutin reads **PDF, .docx, .odt, .pptx, .xlsx and HTML pages**, besides Markdown and text without any external program, searches them offline and **quotes the page** (or slide, or sheet) it found the answer on. Settings › Web and memory › **Documents** lists what was read and has a search box; the assistant also uses it by itself through the `rappeler` and `lire` tools. Limits: scanned PDFs (pictures of text) and encrypted PDFs cannot be read; a document over 30 MB is refused; an unreadable document is reported, it never blocks the others.

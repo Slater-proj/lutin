@@ -394,6 +394,8 @@ decision,lesson`, the skills block for `skill_archive`, the curator's (V2 A-3). 
 {dry_run?}` (configurator) makes the curator look now: `{dry_run, found: [{skill, name, title, idle_days, last_used}], skipped: [{skill,
 reason: locked | scheduled | waiting | recent}], proposals: [id]}`; a dry run proposes nothing.
 
+`POST /learn {path?, text?, name?}` (configurator; exactly one of `path`, a project file, and `text`, a pasted text; V2 LEARNING-004) asks the engine for a skill drafted from the document and answers the new `skill_new` proposal (`201`; `draft` is the text to read). The draft is checked first (seven sections in order, none empty, no key, no invisible character, every command named exists and is not always refused): `400` with the code `missing_commands` (`error.commands: [{command, reason}]`), `unsafe_command`, `invalid_draft`, `secret` or `hidden_characters`; `409 busy` while a reply is being written, `409 exists` when the skill exists; `502 no_answer` when the engine says nothing. Accepting a `skill_new` proposal (`POST /proposals/{id}/accept {text?}`) writes `skills/NAME.md` (`409` if it exists), undoing removes it unless it changed.
+
 `GET /learning/timeline?limit=` (session, 1 to 500, 100 by default; V2 A-4) answers `{events}`, the newest first: each decided proposal
 (`type` `proposal`: `id`, `kind`, `text`, `status`, `by`) and each skill version (`type` `skill_version`: `skill`, `version`, `by`, `source`,
 `deleted`), all with `time`; `409 proposals_not_migrated` before M-6. `GET /skill-archive` (session): `{skills: [{name, title}]}`, the

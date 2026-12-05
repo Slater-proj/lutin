@@ -1,5 +1,5 @@
 // What each « / » command does in the Chat: the commands that change the screen go through `ctx`, the others call the server and say what happened.
-import { api } from "./api";
+import { api, ApiError } from "./api";
 import { t, type MessageKey } from "./messages";
 import { MODE_NAMES, onOff, type Parsed } from "./slash";
 import type { Conversation, ConversationOptions, Models } from "./types";
@@ -149,6 +149,23 @@ export async function runSlashCommand(parsed: Parsed, ctx: SlashContext): Promis
       await ctx.guarded(async () => {
         const found = await api<{ passages: { title: string; extract: string }[] }>("GET", "/documents/search?q=" + encodeURIComponent(arg));
         done(found.passages.length ? found.passages.slice(0, 5).map((passage) => "• " + passage.title + " — " + passage.extract).join("\n") : t("slash.recall_none", arg));
+      });
+      return;
+    case "learn":
+      if (!arg) return done(t("slash.expected", t("slash.d.learn")));
+      await ctx.guarded(async () => {
+        // a long or several-line argument is the text itself; a short one is a file of the project
+        const source = arg.includes("\n") || arg.length > 300 ? { text: arg } : { path: arg };
+        try {
+          const found = await api<{ target: { skill: string } }>("POST", "/learn", source);
+          done(t("slash.learn_done", found.target.skill));
+        } catch (cause) {
+          if (cause instanceof ApiError && cause.code === "missing_commands") {
+            const commands = (cause.details.commands as { command: string }[] | undefined) ?? [];
+            return done(t("slash.learn_missing", commands.map((item) => item.command).join(", ")));
+          }
+          throw cause;
+        }
       });
       return;
     case "plan":

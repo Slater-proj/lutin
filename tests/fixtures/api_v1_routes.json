@@ -655,6 +655,11 @@
   "right": "session"
  },
  {
+  "method": "POST",
+  "path": "/api/v1/learn",
+  "right": "configurator"
+ },
+ {
   "method": "GET",
   "path": "/api/v1/learning/timeline",
   "right": "session"

@@ -22,7 +22,8 @@ from .i18n import t as _t
 # what a proposal may be (A-2 adds the skills, A-3 the curator's archive)
 MEMORY_KINDS = ("fact", "preference", "decision", "lesson")
 SKILL_ARCHIVE = "skill_archive"  # the curator's (A-3): move a skill nobody uses out of the model's list
-KINDS = (*MEMORY_KINDS, SKILL_ARCHIVE)
+SKILL_NEW = "skill_new"  # `/learn` (LEARNING-004): a skill drafted from a document, written when the person accepts
+KINDS = (*MEMORY_KINDS, SKILL_ARCHIVE, SKILL_NEW)
 AUTOMATIC = MEMORY_KINDS  # the kinds the person may switch to « automatic » (never a skill)
 STATES = ("proposed", "validated", "refused", "undone")
 ORIGINS = ("observed", "inferred", "correction")
@@ -114,6 +115,15 @@ def _check(kind: str, target: dict, change: dict, origin: str) -> None:
         )
     if kind == SKILL_ARCHIVE and not str(target.get("skill", "")).startswith("skills/"):
         raise ValueError(_t("Seule une skill de skills/ s'archive."))
+    if kind == SKILL_NEW:
+        from . import storage
+
+        key = str(target.get("skill", ""))
+        skill_text = change.get("skill_text")
+        if not key.startswith("skills/") or not storage.RE_SKILL.match(key[len("skills/") :]):
+            raise ValueError(_t("Une nouvelle skill s'écrit dans skills/, sous un nom de skill valide."))
+        if not isinstance(skill_text, str) or not skill_text.strip() or len(skill_text) > 60000:
+            raise ValueError(_t("Le texte de la skill est vide ou trop long (60 000 caractères au plus)."))
     path = str(target.get("path", "")).replace("\\", "/").lower()
     if path and any(part in path for part in FORBIDDEN_PATHS):
         raise ValueError(_t("Une proposition ne vise jamais les règles, les réglages ni le code de Lutin."))
@@ -220,6 +230,12 @@ def accept(ident: str, *, by: str = "user", text: str | None = None) -> dict:
         if text is not None:
             raise ValueError(_t("Un archivage ne se modifie pas : accepte-le ou refuse-le."))
         return _decide(ident, "proposed", "validated", by, curator.archive(found["target"]["skill"]))
+    if found["kind"] == SKILL_NEW:
+        from . import skill_draft
+
+        if by != "user":
+            raise ValueError(_t("Une skill n'est jamais écrite sans ton accord."))
+        return _decide(ident, "proposed", "validated", by, skill_draft.adopt(found, text))
     change = dict(found["change"])
     if text is not None:
         _check(found["kind"], found["target"], {"text": text}, found["origin"])
@@ -255,6 +271,11 @@ def undo(ident: str, *, by: str = "user") -> dict:
         from . import curator
 
         curator.unarchive(found["target"]["skill"])
+        return _decide(ident, "validated", "undone", by, found["result"])
+    if found["kind"] == SKILL_NEW:
+        from . import skill_draft
+
+        skill_draft.withdraw(found)
         return _decide(ident, "validated", "undone", by, found["result"])
     memory = found["result"].get("memory")
     if memory and (memory_store.get(memory) or {}).get("status") == "active":

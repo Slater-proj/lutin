@@ -9,10 +9,10 @@
 
   let { changed, skills = false }: { changed: () => Promise<void>; skills?: boolean } = $props();
 
-  type Proposal = { id: string; kind: string; text: string; status: string; created_at: string; decided_by: string };
+  type Proposal = { id: string; kind: string; text: string; status: string; created_at: string; decided_by: string; draft?: string };
   type Answer = { proposals: Proposal[]; waiting: number; automatic: string[] };
   const KINDS = ["fact", "preference", "decision", "lesson"] as const;
-  const shown = $derived(skills ? "skill_archive" : KINDS.join(","));
+  const shown = $derived(skills ? "skill_archive,skill_new" : KINDS.join(","));
   const titleId = $derived(skills ? "proposals-skills-title" : "proposals-title");
 
   let ready = $state(false);
@@ -91,6 +91,9 @@
             </form>
           {:else}
             <span class="text">{proposal.text}</span>
+            {#if proposal.draft}
+              <details class="draft"><summary>{t("proposals.read_draft")}</summary><pre>{proposal.draft}</pre></details>
+            {/if}
             <span class="muted">{kindName(proposal.kind)} · {proposal.created_at.slice(0, 10)}{proposal.decided_by === "auto" ? " · " + t("proposals.by_auto") : ""}</span>
             <span class="actions">
               {#if proposal.status === "proposed"}

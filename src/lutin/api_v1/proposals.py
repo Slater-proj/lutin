@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import re
 
-from .. import curator, proposals
+from .. import curator, proposals, skill_draft
 from ..i18n import t as _t
 from .routing import CONFIGURATOR, ApiError, SESSION, route
 
@@ -26,7 +26,7 @@ def _require() -> None:
 
 
 def _view(found: dict) -> dict:
-    return {
+    view = {
         "id": found["id"],
         "kind": found["kind"],
         "target": found["target"],
@@ -41,6 +41,9 @@ def _view(found: dict) -> dict:
         "decided_by": found["decided_by"],
         "memory_id": found["result"].get("memory"),
     }
+    if "skill_text" in found["change"]:
+        view["draft"] = found["change"]["skill_text"]  # the skill text the person reads before accepting
+    return view
 
 
 def _decide(request, action, allowed=()) -> dict:
@@ -118,3 +121,29 @@ def run_curator(request):
     if set(body) - {"dry_run"} or not isinstance(body.get("dry_run", False), bool):
         raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("dry_run"))
     return curator.run(dry_run=body.get("dry_run", False))
+
+
+_LEARN_STATUS = {"busy": 409, "exists": 409, "proposals_not_migrated": 409, "no_answer": 502}
+
+
+@route("POST", "/learn", CONFIGURATOR)
+def learn(request):
+    """`/learn` (LEARNING-004): drafts a skill from `{"path": "docs/deploy.md"}` (a file of the project) or `{"text": "..."}`
+    (a pasted text), and optionally `{"name": "deploy.md"}`. The model drafts it with no tool; the draft is checked
+    (seven sections, no secret, and every command it names must exist on this machine); then it is a proposal of kind
+    `skill_new` (201, `draft` holds the text to read) that the person accepts, edits or refuses: nothing is written
+    before. A draft that fails a check is refused (400 `missing_commands` with `error.commands`, `unsafe_command`,
+    `invalid_draft`, `secret`, `hidden_characters`; 409 `busy`, `exists`; 502 `no_answer`)."""
+    body = request.body
+    if set(body) - {"path", "text", "name"} or any(
+        value is not None and not isinstance(value, str) for value in body.values()
+    ):
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("path, text, name"))
+    try:
+        found = skill_draft.propose_from(body.get("path"), body.get("text"), body.get("name"))
+    except skill_draft.DraftError as error:
+        answer = {"error": {"code": error.code, "message": error.message}}
+        if error.details:
+            answer["error"]["commands"] = error.details
+        return _LEARN_STATUS.get(error.code, 400), answer
+    return 201, _view(found)

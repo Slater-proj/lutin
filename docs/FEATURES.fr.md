@@ -22,6 +22,10 @@ Coche **Essai à blanc** sous la zone de message (ou `/essai on`). Lutin travail
 
 Réglages › Web et mémoire › **Mémoire** : ce que Lutin a décidé de retenir, à lire, corriger ou supprimer. Une note fausse ou dépassée ne demande plus de modifier le fichier à la main (ce qui reste possible sous « Modifier le fichier à la main »).
 
+## Apprendre une skill à partir d'un document : /learn
+
+Dans le chat, `/learn chemin/du/fichier.md` (ou `/learn` suivi d'un texte collé) demande au moteur de rédiger une skill à partir de ce document : titre, puis **Quand l'utiliser, Prérequis, Procédure, Pièges, Sécurité, Vérification, Exemples**. Le brouillon est une **proposition** (Réglages › Web et mémoire › Propositions) : rien n'est écrit tant que tu ne l'acceptes pas, et tu peux le modifier avant. Lutin vérifie le brouillon avant de te le montrer et le refuse si une rubrique manque ou est vide, s'il contient une clé ou un caractère invisible, ou s'il nomme une commande qui n'existe pas sur cette machine (la liste est rendue, pour que tu installes l'outil ou corriges le document).
+
 ## Documents (PDF, Word, texte LibreOffice, PowerPoint, Excel…)
 
 Dépose tes documents dans le dossier `docs/` du dossier de travail (ou `documents/`). Lutin lit les **PDF, .docx, .odt, .pptx, .xlsx et pages HTML**, en plus du Markdown et des textes sans programme externe, les cherche hors ligne et **cite la page** (ou la diapositive, ou la feuille) où il a trouvé la réponse. Réglages › Web et mémoire › **Documents** : liste de ce qui a été lu et zone de recherche ; l'assistant s'en sert aussi tout seul avec les outils `rappeler` et `lire`. Limites : les PDF scannés (images de texte) et les PDF chiffrés ne se lisent pas ; un document de plus de 30 Mo est refusé ; un document illisible est signalé sans bloquer les autres.

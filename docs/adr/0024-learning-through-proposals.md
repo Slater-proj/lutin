@@ -53,6 +53,10 @@ memories, and a wrong memory is read as truth for months. The sources themselves
    - In Lutin, memory is written only by the module of ADR 0023.
    - The skill folders (`.claude/skills` in the working folder, and the global folder) are reachable by the ordinary write and edit tools. Through those tools, a write there becomes a proposal, or asks with the usual approval card. It is never a silent write.
 
+## Implementation notes
+
+- `/learn` (LEARNING-004, `skill_draft.py`): the engine drafts a skill from a project file or a pasted text, in a read-only discussion turn (no tool); the draft is a `skill_new` proposal and is never written directly. The deterministic checks: the seven sections in order, none empty, no key, no invisible character, and every command named in a fenced block must exist (`shutil.which` or a script of the project) and not be always refused by `command_safety`; otherwise the draft is refused and the missing commands are listed. Accepting writes `skills/NAME.md` through `storage.write_skill` (a skill that exists is never overwritten, the person's text can be edited first); undoing removes it only if it has not changed since.
+
 ## Not chosen
 
 - **Automatic writes for low-risk categories by default** (Hermes): a small model's wrong memory is the risk this ADR exists to avoid. It stays possible, per category, by the user's choice.
