@@ -26,6 +26,7 @@ HELP_GENERAL = """Lutin : un assistant IA local qui choisit les modèles adapté
   lutin backup    exporter tes données dans un .zip ; lutin restore pour les remettre
   lutin export --conversations   tes conversations en fichiers de la version 0.x (retour arrière)
   lutin doctor        diagnostic (à joindre à un rapport de problème)
+  lutin replay        rejouer, en lecture seule, ce qu'une conversation a montré, tour par tour
   lutin colibri       Colibri (expérimental) : installer (somme vérifiée), démarrer, arrêter
 """
 
@@ -299,6 +300,12 @@ def parser():
     hl = command("offline", help=_t("mode hors ligne strict (aucune connexion vers Internet)"))
     hl.add_argument("etat", nargs="?", type=offline_states, metavar=mv_offline, default="etat")
     command("doctor", help=_t("diagnostic"))
+    rp = command(
+        "replay", help=_t("rejoue, en lecture seule, ce qu'une conversation a montré (événements enregistrés)")
+    )
+    rp.add_argument("conversation", help=_t("identifiant de la conversation"))
+    rp.add_argument("--turn", type=int, default=None, help=_t("un seul tour (son numéro, à partir de 1)"))
+    rp.add_argument("--json", action="store_true", help=_t("réponse en JSON"))
     ex = command(
         "export", help=_t("écrire tes conversations en fichiers JSON de la version 0.x (retour arrière, lecture seule)")
     )

@@ -24,6 +24,7 @@ import sqlite3
 import threading
 import time
 from datetime import datetime, timedelta
+from pathlib import Path
 
 from . import schema_migrations, secret_detector, store
 from . import app_context as _context
@@ -205,17 +206,41 @@ def read(conversation: str) -> list[dict]:
             " WHERE conversation = ? ORDER BY seq",
             (conversation,),
         ).fetchall()
-    found = []
-    for row in rows:
-        event = {key: row[key] for key in row.keys() if key != "payload"}  # noqa: SIM118 (a Row iterates its values)
-        try:
-            event["payload"] = json.loads(row["payload"])
-            if not isinstance(event["payload"], dict):
-                raise ValueError("not an object")
-        except ValueError:
-            event.update(type="damaged", payload={"type": row["type"]})
-        found.append(event)
-    return found
+    return [_decoded(row) for row in rows]
+
+
+def _decoded(row) -> dict:
+    """One stored row as an event; a payload that no longer reads is a `damaged` stand-in at its place."""
+    event = {key: row[key] for key in row.keys() if key != "payload"}  # noqa: SIM118 (a Row iterates its values)
+    try:
+        event["payload"] = json.loads(row["payload"])
+        if not isinstance(event["payload"], dict):
+            raise ValueError("not an object")
+    except ValueError:
+        event.update(type="damaged", payload={"type": row["type"]})
+    return event
+
+
+def read_database(path, conversation: str | None = None) -> list[dict]:
+    """The stored events of one conversation (or of every conversation, each event then has its `conversation`), read
+    from the database file opened read-only: for the commands, which must not open the store as the server does (that
+    imports 0.x files). A database without the events table (before M-2), or that cannot be read: no events."""
+    columns = "id, conversation, type, seq, time, task, workspace, correlation, category, duration, level, payload"
+    query = f"SELECT {columns} FROM events" + (" WHERE conversation = ?" if conversation else "")
+    try:
+        connection = sqlite3.connect(f"file:{Path(path).resolve().as_posix()}?mode=ro", uri=True, timeout=5)
+    except sqlite3.Error:
+        return []
+    try:
+        connection.row_factory = sqlite3.Row
+        rows = connection.execute(
+            query + " ORDER BY conversation, seq", (conversation,) if conversation else ()
+        ).fetchall()
+    except sqlite3.Error:
+        return []
+    finally:
+        connection.close()
+    return [_decoded(row) for row in rows]
 
 
 def forget(conversation: str) -> None:

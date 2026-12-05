@@ -435,6 +435,15 @@ shared detector, brought back to metadata after `trace_retention_days`, 30 by de
 deleting a conversation deletes them. `GET /conversations/{id}/trace` (session): `{level, stored, notice, events: [{id, type, seq, time, task,
 workspace, correlation, category, duration, level, payload}]}`, types under their v1 names; a row that no longer reads is `damaged` at its place.
 
+Replay (OBS-002). `GET /conversations/{id}/replay` (session) rebuilds from those stored events what the person saw: `{conversation, level,
+events, stored, notice, turns: [{turn, first_seq, last_seq, started, ended, duration, outcome, failure, never_completed, steps}]}`. A turn ends at
+its `end` event; `outcome` is `completed`, `failed`, `stopped` or `unfinished` (Lutin stopped before the end). A step is `{seq, time, kind, category,
+data, summary}` (`kind` under the v1 names; consecutive `text` pieces are one step with `chars` and `pieces`; a `tool_call` has `completed`, `result_seq` and
+`duration`). A tool call without a stored result is `never_completed`, and is not run again. `failure` is `{seq, category, retry, person, model}`: the
+category of the failure taxonomy and what its strategy says. `?turn=N` keeps one turn (404 past the last, 400 for a bad number). Read-only: nothing runs,
+and at the metadata level the steps hold lengths and counts, never the text. The command `lutin replay <conversation> [--turn N] [--json]` reads the
+database file read-only and gives the same.
+
 The changes of a request (ADR 0030). `GET /conversations/{id}/changes` (session) shows the last undoable request, or the one `?turn=` names
 (404 when it is not undoable any more): `{undoable, turn, commands, turns: [{id, at, files, commands}], files: [{path, state, binary, diff,
 added, removed, changed_since, too_big}]}`, `turns` newest first (the last `undo_turns` requests that changed files). `POST
