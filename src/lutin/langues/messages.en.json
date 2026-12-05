@@ -2658,5 +2658,12 @@
 "champ de mémoire inconnu : {}": "unknown memory field: {}",
 "valeur refusée pour « {} »": "value refused for « {} »",
 "Métadonnées de mémoire refusées : {}.": "Memory metadata refused: {}.",
-"Cette mémoire n'a pas de provenance (qui l'a écrite, et d'où elle vient) : elle n'est pas gardée.": "This memory has no provenance (who wrote it, and where it comes from): it is not kept."
+"Cette mémoire n'a pas de provenance (qui l'a écrite, et d'où elle vient) : elle n'est pas gardée.": "This memory has no provenance (who wrote it, and where it comes from): it is not kept.",
+"{} notes disent la même chose ({}) : garde la première, oublie les autres si tu es d'accord.": "{} notes say the same thing ({}): keep the first, forget the others if you agree.",
+"à l'identique": "word for word",
+"à peu près": "nearly",
+"Deux notes se contredisent ({}) : lis-les et corrige celle qui est fausse.": "Two notes contradict each other ({}): read them and correct the wrong one.",
+"l'une nie l'autre": "one denies the other",
+"un nombre diffère": "a number differs",
+"une valeur diffère": "a value differs"
 }
