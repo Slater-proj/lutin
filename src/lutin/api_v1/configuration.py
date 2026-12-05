@@ -82,6 +82,8 @@ SETTINGS = {
     "max_steps": ("tours_max", "integer"),
     "auto_approve_writes": ("auto_ecriture", "boolean"),
     "auto_approve_commands": ("auto_commandes", "boolean"),
+    "docker_image": ("docker_image", "string"),
+    "docker_network": ("docker_reseau", "boolean"),
     "num_ctx": ("num_ctx", "integer"),
     "num_predict": ("num_predict", "integer"),
     "temperature": ("temperature", "number"),

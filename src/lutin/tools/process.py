@@ -81,17 +81,19 @@ def read_stream(stream, buffer):
         pass
 
 
-def start_process(cmd, shell, cwd, stop=None, timeout=240, limite_ram=0):
+def start_process(cmd, shell, cwd, stop=None, timeout=240, limite_ram=0, env=None, on_kill=None):
     """Start a command; return (code, output, reason), with reason None, "delai" or "stop" (stop asked by the user).
 
     The output is bounded (start + end) and the command's memory can be limited (limite_ram, in bytes, Windows).
-    The command gets the minimal environment of `child_env`, never Lutin's own (V2 F-7).
+    The command gets the minimal environment of `child_env`, never Lutin's own (V2 F-7); `env` gives the one the caller
+    built the same way (the docker program). `on_kill` runs after the process tree is killed on a stop or a timeout: a
+    `docker exec` that dies leaves what it started in the container, which `on_kill` then stops (V2 X-2).
     """
     p = subprocess.Popen(
         cmd,
         shell=shell,
         cwd=cwd,
-        env=child_env.minimal(),
+        env=child_env.minimal() if env is None else env,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         **({} if os.name == "nt" else {"start_new_session": True}),
@@ -116,6 +118,11 @@ def start_process(cmd, shell, cwd, stop=None, timeout=240, limite_ram=0):
             time.sleep(0.2)
         if reason:
             kill_tree(p.pid)
+            if on_kill is not None:
+                try:
+                    on_kill()
+                except Exception:  # noqa: BLE001 - the stop has happened, a failing helper changes nothing
+                    pass
             try:
                 p.wait(5)
             except subprocess.TimeoutExpired:

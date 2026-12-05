@@ -7,7 +7,7 @@ import shutil
 
 from .. import app_context as _context
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
-from .. import command_safety, failures, safe_commands
+from .. import command_safety, docker_workspace, failures, safe_commands
 from ..command_safety import build_outside_project
 from ..i18n import t as _t
 from . import process
@@ -111,6 +111,27 @@ def run_tool(commande, ctx, shell="cmd", follow=False):
             _t("Shell inconnu « {} ». Utilise « cmd » (défaut) ou « powershell ».").format(shell),
             category=failures.VALIDATION,
         )
+    # A folder the person made a Docker workspace (V2 X-2): its commands run in the container, after the same decision
+    # and approval as anywhere else. What the container cannot do, or Docker not being usable, is said now, before an
+    # approval is asked: nothing ever runs on the host in its place.
+    workspace = docker_workspace.for_folder(_context.root())
+    if workspace is not None:
+        if shell == "powershell":
+            raise _m.ToolError(
+                _t("PowerShell n'existe pas dans l'espace Docker : utilise le shell par défaut (sh)."),
+                category=failures.VALIDATION,
+            )
+        if follow:
+            raise _m.ToolError(
+                _t(
+                    "Une tâche suivie ne tourne pas encore dans l'espace Docker : lance la commande sans « suivre » (elle est attendue)."
+                ),
+                category=failures.VALIDATION,
+            )
+        try:
+            docker_workspace.require()
+        except docker_workspace.DockerError as error:
+            raise _m.ToolError(str(error), category=failures.DEPENDENCY) from None
     decision = command_safety.decide(
         commande,
         conversation=str((ctx.get("conv") or {}).get("id") or ""),
@@ -154,7 +175,16 @@ def run_tool(commande, ctx, shell="cmd", follow=False):
     stop = ctx.get("stop")
 
     def launch(cmd, use_shell, cwd):
-        """The one place this tool starts a process: a followed job, or a command it waits for."""
+        """The one place this tool starts a process: a command in the Docker workspace, a followed job, or a command it
+        waits for."""
+        if workspace is not None:
+            try:
+                inside = docker_workspace.exec_plan(workspace, cmd, use_shell)
+            except docker_workspace.DockerError as error:
+                raise _m.ToolError(str(error)) from None
+            return process.start_process(
+                inside.argv, False, None, stop, timeout=_m.COMMAND_TIMEOUT_S, env=inside.env, on_kill=inside.kill
+            )
         if follow:
             from .. import followed_jobs
 
@@ -169,15 +199,16 @@ def run_tool(commande, ctx, shell="cmd", follow=False):
         )
 
     try:
-        return _run_decided(commande, ctx, shell, plan, launch)
+        return _run_decided(commande, ctx, shell, plan, launch, contained=workspace is not None)
     except _Followed as followed:
         return _t(
             "Commande lancée en tâche suivie {} : elle tourne en arrière-plan, continue ton travail. Lis son état et la fin de sa sortie avec l'outil commande_suivie (action « etat »), arrête-la avec l'action « annuler »."
         ).format(followed.state["id"])
 
 
-def _run_decided(commande, ctx, shell, plan, launch):
-    """Run a command already decided and approved (or a safe read), through `launch`."""
+def _run_decided(commande, ctx, shell, plan, launch, contained=False):
+    """Run a command already decided and approved (or a safe read), through `launch`. `contained`: in a Docker workspace,
+    where the command is text for `sh` in the container's own folder (no PowerShell, no `pushd`)."""
     # a read without approval never uses a shell (nothing can be expanded or chained after the check)
     if plan is not None:
         if plan.kind == safe_commands.ECHO:
@@ -204,6 +235,8 @@ def _run_decided(commande, ctx, shell, plan, launch):
             raise _m.ToolError(
                 _t("Programme introuvable : {}").format(plan.argv[0]), category=failures.DEPENDENCY
             ) from None
+    elif contained:
+        code, output, reason = launch(commande, True, None)
     elif shell == "powershell":
         powershell_exe = "powershell" if os.name == "nt" else shutil.which("pwsh")
         if not powershell_exe:

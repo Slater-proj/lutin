@@ -376,6 +376,26 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/docker-workspaces",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/docker-workspaces",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/docker-workspaces/cleanup",
+  "right": "configurator"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/docker-workspaces/{id}",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/documents",
   "right": "session"
  },

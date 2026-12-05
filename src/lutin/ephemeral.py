@@ -320,6 +320,14 @@ def destroy(ident):
     """Remove the ephemeral workspace. The original is checked before and after: not a file of it is touched."""
     meta = read(ident)
     before = _files(meta["original"])
+    try:
+        # its Docker workspace and container go first (V2 X-2): none when nobody chose Docker for it, and then Docker
+        # is not asked at all
+        from . import docker_workspace
+
+        docker_workspace.remove_for_folder(meta["work"])
+    except Exception as error:  # noqa: BLE001 - a container that cannot be removed must not keep a copy alive
+        _m.log_event(f"Espace éphémère {meta['id']} : le conteneur Docker n'a pas pu être retiré ({error}).")
     _remove_lutin_parts(meta)
     if _files(meta["original"]) != before:
         _m.log_event(f"Espace éphémère {meta['id']} : le dossier d'origine a changé pendant la suppression.")

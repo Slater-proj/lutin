@@ -93,6 +93,10 @@ DEFAULT_SETTINGS = {
     "reflexion": False,
     "auto_ecriture": False,
     "auto_commandes": False,
+    # The Docker workspace (V2 X-2): the image its container starts from (never pulled by Lutin) and whether the
+    # container may use the network (never in strict offline mode).
+    "docker_image": "python:3.12-slim",
+    "docker_reseau": False,
     "mode": "polyvalent",
     "num_predict": 0,
     "tours_max": 14,
@@ -373,6 +377,9 @@ def settings():
         r["fiche_part"] = max(5, min(25, int(r.get("fiche_part", 10))))
     except (TypeError, ValueError):
         r["fiche_part"] = 10
+    if not re.match(r"^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,199}$", str(r.get("docker_image") or "")):
+        r["docker_image"] = DEFAULT_SETTINGS["docker_image"]
+    r["docker_reseau"] = bool(r.get("docker_reseau"))
     tool_settings.clean(r)
     # The tool limits follow the settings (nothing is redone as long as they do not change).
     tool_settings.apply(r, sys.modules[__name__])

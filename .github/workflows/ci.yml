@@ -63,6 +63,9 @@ jobs:
     timeout-minutes: 25
     name: tests (${{ matrix.os }}, Python ${{ matrix.python }})
     runs-on: ${{ matrix.os }}
+    env:
+      # The Docker workspace tests (V2 X-2) that need a real daemon: the Linux runners have Docker, the Windows one is not asked
+      LUTIN_TEST_DOCKER: ${{ startsWith(matrix.os, 'ubuntu') && '1' || '' }}
     strategy:
       fail-fast: false
       matrix:

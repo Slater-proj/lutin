@@ -65,6 +65,12 @@ LISTED = {
         "residual: no core.fsmonitor=false here, the model cannot write .git/",
     ),
     ("docker_doctor.py", "check_host"): (1, "default argument: docker info"),
+    ("docker_workspace.py", "_docker"): (
+        1,
+        "the docker program with Lutin's fixed arguments (info, image inspect, run/ps/rm of its own labelled "
+        "containers, the kill script of an exec); the person's commands reach it only as `docker exec` arguments "
+        "built by exec_plan, started by tools/commands.run_tool.launch through start_process after the decision",
+    ),
     ("docker_engines.py", "_Zstd.__init__"): (1, "zstd -dc on an image archive"),
     ("docker_engines.py", "start_ollama"): (1, "default argument: docker compose for Ollama"),
     ("engine_replace.py", "free_process"): (1, "PowerShell stopping the programs run from an engine folder"),

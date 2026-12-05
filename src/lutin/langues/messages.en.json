@@ -2690,5 +2690,22 @@
 "mode hors ligne strict, ce moteur est distant": "strict offline mode, this engine is remote",
 "ce moteur n'est pas configuré": "this engine is not configured",
 "écrire « moteur:modèle »": "write \"engine:model\"",
-"{} ne répond pas ({}) : {} répond à cette demande avec « {} », selon la chaîne de repli de tes réglages.": "{} does not answer ({}): {} answers this request with \"{}\", as your fallback chain says."
+"{} ne répond pas ({}) : {} répond à cette demande avec « {} », selon la chaîne de repli de tes réglages.": "{} does not answer ({}): {} answers this request with \"{}\", as your fallback chain says.",
+"Donne « project » ou « ephemeral » (un des deux).": "Give \"project\" or \"ephemeral\" (one of the two).",
+"Ce dossier donnerait accès aux données de Lutin ou à ton dossier personnel : choisis le dossier du projet.": "This folder would give access to Lutin's data or to your personal folder: choose the project's own folder.",
+"Espace Docker inconnu.": "Unknown Docker workspace.",
+"Ce dossier a un nom que Docker ne peut pas monter (virgule ou guillemet).": "This folder has a name that Docker cannot mount (a comma or a quote).",
+"Docker n'a pas pu lister les conteneurs de Lutin.": "Docker could not list Lutin's containers.",
+"Docker n'est pas installé (le programme « docker » est introuvable).": "Docker is not installed (the \"docker\" program cannot be found).",
+"Docker est installé mais ne tourne pas : lance Docker (Docker Desktop, ou le service docker) puis réessaie.": "Docker is installed but not running: start Docker (Docker Desktop, or the docker service), then try again.",
+"Docker est installé mais tu n'as pas le droit de l'utiliser : ajoute ton compte au groupe « docker » (Linux) ou lance Docker Desktop.": "Docker is installed but you have no right to use it: add your account to the \"docker\" group (Linux) or start Docker Desktop.",
+"Docker ne répond pas assez vite : vérifie qu'il est lancé, puis réessaie.": "Docker does not answer in time: check that it is running, then try again.",
+"Docker ne répond pas comme prévu : lance « docker info » dans un terminal pour voir pourquoi.": "Docker does not answer as expected: run \"docker info\" in a terminal to see why.",
+"Docker n'a pas pu retirer le conteneur.": "Docker could not remove the container.",
+"L'espace Docker n'est pas utilisable : {}": "The Docker workspace cannot be used: {}",
+"Nom d'image Docker invalide : « {} ».": "Invalid Docker image name: \"{}\".",
+"L'image Docker « {} » n'est pas sur cette machine. Lutin ne télécharge jamais d'image tout seul : télécharge-la toi-même (docker pull {}) ou choisis une autre image dans les réglages.": "The Docker image \"{}\" is not on this machine. Lutin never pulls an image by itself: pull it yourself (docker pull {}) or choose another image in the settings.",
+"Docker n'a pas pu démarrer le conteneur : {}": "Docker could not start the container: {}",
+"PowerShell n'existe pas dans l'espace Docker : utilise le shell par défaut (sh).": "PowerShell does not exist in the Docker workspace: use the default shell (sh).",
+"Une tâche suivie ne tourne pas encore dans l'espace Docker : lance la commande sans « suivre » (elle est attendue).": "A followed job does not run in the Docker workspace yet: run the command without \"suivre\" (it is waited for)."
 }
