@@ -871,6 +871,16 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/memory-export",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/memory-import",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/missions",
   "right": "session"
  },

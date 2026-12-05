@@ -1,4 +1,5 @@
-"""/api/v1/memory-doctor: the diagnosis of the durable memory, and its reorganisation on the person's request (MEMORY-016).
+"""/api/v1/memory-doctor: the diagnosis of the durable memory, and its reorganisation on the person's request (MEMORY-016);
+/api/v1/memory-export and /memory-import: the memory of a project or of the person as one file (MEMORY-018).
 
 Reading the diagnosis and its plan is SESSION. Running the plan, even as a dry run, and the rollback are CONFIGURATOR: they
 change what the model reads. The diagnosis is deterministic (no model call). A real run takes a backup first and forgets
@@ -8,6 +9,7 @@ by versions, so nothing is lost; the rollback brings the memories back to the ba
 from __future__ import annotations
 
 from .. import memory_doctor as doctor
+from .. import memory_portability as portability
 from ..i18n import t as _t
 from .memories import _require
 from .routing import CONFIGURATOR, SESSION, ApiError, route
@@ -66,3 +68,33 @@ def rollback_memory_plan(request):
         raise ApiError(404, "not_found", str(refused)) from refused
     except doctor.BackupFailed as failed:
         raise ApiError(500, "backup_failed", str(failed)) from failed
+
+
+@route("GET", "/memory-export", SESSION)
+def export_memory(request):
+    """The bundle of one memory: `?project=<id>` (the memory of that project) or nothing (the person's own). It holds
+    every memory of it, the forgotten ones too, with its whole history and a hash; a text that holds a secret is left out
+    and counted (`secrets_left_out`). Nothing is changed or sent."""
+    _require()
+    if set(request.query) - {"project"}:
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("project"))
+    project = request.query.get("project", "")
+    try:
+        return portability.export_bundle("project" if project else "user", project)
+    except ValueError as refused:
+        raise ApiError(400, "invalid_request", str(refused)) from refused
+
+
+@route("POST", "/memory-import", CONFIGURATOR)
+def import_memory(request):
+    """{"bundle": {...}, "dry_run"?: true}: reconciles an exported memory with this one. A dry run (the default) says what
+    would come in, what is identical, what conflicts (never overwritten) and what is refused; `"dry_run": false` brings in the
+    new memories with their history. 400 for a file that is not a memory export or was altered."""
+    _require()
+    body = request.body
+    if set(body) - {"bundle", "dry_run"} or "bundle" not in body or not isinstance(body.get("dry_run", True), bool):
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("bundle, dry_run"))
+    try:
+        return portability.import_bundle(body["bundle"], dry_run=body.get("dry_run", True))
+    except ValueError as refused:
+        raise ApiError(400, "invalid_request", str(refused)) from refused

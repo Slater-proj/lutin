@@ -340,6 +340,55 @@ def restore(ident: str, version: int, *, author: str, source: str = "", reason: 
     )
 
 
+COLUMNS = (
+    "id",
+    "scope",
+    "project",
+    "kind",
+    "text",
+    "status",
+    "confidence",
+    "importance",
+    "valid_until",
+    "last_used",
+    "owner",
+    "created",
+    "updated",
+    "version",
+)
+VERSION_COLUMNS = ("memory", "version", "before", "after", "author", "source", "reason", "time")
+
+
+def import_records(memories: list[dict], versions: list[dict]) -> int:
+    """Memories of a bundle (`memory_portability`) with their versions, as they were written, in one transaction. Only
+    ids this store does not have: an id that exists makes the whole call fail and nothing is written (never an
+    overwrite). The caller checked them (secrets, provenance, history). Returns how many memories came in."""
+    absorb()
+
+    def work(connection):
+        for row in memories:
+            connection.execute(
+                "INSERT INTO memories ({}) VALUES ({})".format(", ".join(COLUMNS), ", ".join(":" + c for c in COLUMNS)),
+                {column: row[column] for column in COLUMNS},
+            )
+            if has_index(connection):
+                connection.execute(
+                    "INSERT INTO memories_fts (rowid, text) SELECT rowid, text FROM memories WHERE id = ?", (row["id"],)
+                )
+        for version in versions:
+            connection.execute(
+                "INSERT INTO memory_versions ({}) VALUES ({})".format(
+                    ", ".join(VERSION_COLUMNS), ", ".join(":" + c for c in VERSION_COLUMNS)
+                ),
+                {column: version[column] for column in VERSION_COLUMNS},
+            )
+        return len(memories)
+
+    done = _transaction(work)
+    export_user()
+    return done
+
+
 def touch(idents: list[str]) -> None:
     """Records today as the last use of these memories (a note the model recalled). It is a usage statistic, not a change
     of the memory: no version, and nothing written when the day is the same."""
