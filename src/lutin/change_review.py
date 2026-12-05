@@ -518,7 +518,9 @@ def _call_tool(name, args, ctx):
 
         conv = ctx.get("conv") or {}
         # in a project, the note belongs to its memory (ADR 0029, point 4)
-        return _m.add_note(args.get("note", ""), source=str(conv.get("id", "")), project=projects.of_conversation(conv))
+        # the conversation is the note's source (MEMORY-005); a turn without an id still says where the note came from
+        source = str(conv.get("id") or "conversation")
+        return _m.add_note(args.get("note", ""), source=source, project=projects.of_conversation(conv))
     if name == "web_chercher":
         return _m.tool_web_search(
             args.get("requete", ""),

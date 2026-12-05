@@ -74,6 +74,24 @@ class WritePath(Base):
         self.assertEqual(before, after)
         self.assertEqual(self.file().count("45 jours"), 0, "not in the export either")
 
+    def test_the_note_tool_still_works_in_a_conversation_without_an_id(self):
+        """The model's « memoriser » gives its conversation as the source; a turn without one (a command-line run, a
+        conversation not saved yet) still gets a provenance rather than a refusal."""
+        from lutin import change_review
+
+        count = "SELECT (SELECT count(*) FROM memories) + (SELECT count(*) FROM proposals)"
+        before = self.rows(count)[0][0]
+        change_review._call_tool("memoriser", {"note": "Le client paie à 60 jours"}, {"conv": {}})
+        self.assertEqual(self.rows(count)[0][0], before + 1, "the note was kept, as a proposal or a memory")
+        # before M-6 there are no proposals: the note goes straight into the store, and needs a source of its own
+        from unittest import mock
+
+        from lutin import proposals
+
+        with mock.patch.object(proposals, "ready", return_value=False):
+            change_review._call_tool("memoriser", {"note": "Le fournisseur livre le mardi"}, {"conv": {}})
+        self.assertEqual(self.rows(count)[0][0], before + 2)
+
     def test_a_refusal_comes_before_the_duplicate_check(self):
         memory_store.add("Le client paie à 45 jours", author="user", source="page")
         with self.assertRaises(ValueError):
