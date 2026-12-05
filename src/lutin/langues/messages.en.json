@@ -2768,5 +2768,14 @@
 "L'export OTLP est désactivé.": "The OTLP export is off.",
 "Mode hors ligne strict : l'export OTLP est refusé.": "Strict offline mode: the OTLP export is refused.",
 "L'adresse de l'export OTLP doit être http(s)://hôte[:port], sans identifiants.": "The OTLP export address must be http(s)://host[:port], without credentials.",
-"L'adresse de l'export OTLP n'est pas cette machine : autorise explicitement une adresse distante.": "The OTLP export address is not this machine: explicitly allow a remote address."
+"L'adresse de l'export OTLP n'est pas cette machine : autorise explicitement une adresse distante.": "The OTLP export address is not this machine: explicitly allow a remote address.",
+"Nom de fichier réservé par Windows (périphérique ou flux) : « {} ».": "File name reserved by Windows (a device or a stream): \"{}\".",
+"« {} » n'est pas un fichier ordinaire (périphérique, tube ou socket) : refusé.": "\"{}\" is not an ordinary file (a device, a pipe or a socket): refused.",
+"Élément inconnu dans la corbeille.": "Unknown item in the trash.",
+"Seul un fichier ordinaire va à la corbeille : « {} ».": "Only an ordinary file goes to the trash: \"{}\".",
+"Ce fichier n'est pas dans son dossier : il reste où il est.": "This file is not in its folder: it stays where it is.",
+"« {} » ({} Mo) est plus gros que la corbeille ({} Mo) : il n'est pas supprimé.": "\"{}\" ({} MB) is bigger than the trash ({} MB): it is not deleted.",
+"Le dossier d'origine n'existe plus ou n'est pas permis : rien n'est remis.": "The original folder no longer exists or is not allowed: nothing is put back.",
+"Le chemin d'origine sort de son dossier : rien n'est remis.": "The original path leaves its folder: nothing is put back.",
+"Un fichier est déjà à cet endroit : déplace-le d'abord.": "A file is already there: move it first."
 }

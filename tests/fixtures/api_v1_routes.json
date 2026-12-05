@@ -1470,6 +1470,21 @@
   "right": "configurator"
  },
  {
+  "method": "DELETE",
+  "path": "/api/v1/trash",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/trash",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/trash/{id}/restore",
+  "right": "configurator"
+ },
+ {
   "method": "GET",
   "path": "/api/v1/web-search",
   "right": "session"

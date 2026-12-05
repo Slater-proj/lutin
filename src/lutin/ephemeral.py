@@ -23,6 +23,7 @@ import subprocess
 import time
 from pathlib import Path
 
+from . import fs_guard, trash
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
@@ -252,27 +253,9 @@ def diff(ident):
     return {"id": meta["id"], "added": added, "changed": changed, "deleted": deleted, "conflicts": conflicts}
 
 
-def _inside(root, relative):
-    """The path of `relative` inside `root`, or None when it leaves it (`..`, absolute, a link on the way)."""
-    if not relative or Path(relative).is_absolute() or relative.startswith(("/", "\\")) or ":" in relative:
-        return None
-    parts = Path(relative).parts
-    if any(part in ("..", "") for part in parts):
-        return None
-    current = Path(root)
-    for part in parts:
-        current = current / part
-        if current.is_symlink() or (os.name == "nt" and current.exists() and _is_junction(current)):
-            return None
-    resolved = current.resolve()
-    return resolved if Path(root).resolve() in resolved.parents else None
-
-
-def _is_junction(path):
-    try:
-        return path.is_junction()
-    except AttributeError:  # Python before 3.12; the attribute exists on Windows only, where junctions are
-        return bool(os.path.isdir(path) and getattr(os.lstat(path), "st_file_attributes", 0) & 0x400)
+# Kept under these names for the callers and the tests of this module (the checks moved to `fs_guard`, V2 SECURITY-004).
+_inside = fs_guard.inside
+_is_junction = fs_guard.is_junction
 
 
 def merge(ident, files=None):
@@ -293,7 +276,12 @@ def merge(ident, files=None):
             continue
         if relative in changes["deleted"]:
             if target.is_file():
-                target.unlink()
+                try:
+                    # into Lutin's trash, never deleted for good (V2 SECURITY-004)
+                    trash.put(target, meta["original"], reason="merge")
+                except trash.TrashError:
+                    refused.append(relative)
+                    continue
         else:
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, target)

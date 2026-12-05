@@ -15,6 +15,7 @@ import threading
 import time
 from . import app_context as _context
 from . import code_map
+from . import fs_guard
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
 
@@ -103,10 +104,19 @@ def build_plan():
         subfolders[:] = sorted(
             s
             for s in subfolders
-            if s not in _m.IGNORED_FOLDERS and not s.startswith(".") and not _m.path_ignored(Path(current) / s)
+            if s not in _m.IGNORED_FOLDERS
+            and not s.startswith(".")
+            and not _m.path_ignored(Path(current) / s)
+            and not fs_guard.skipped_in_walk(Path(current) / s, _context.root())
         )
         folder = Path(current)
-        files = [n for n in sorted(names) if Path(n).suffix.lower() in PLAN_EXT and not n.startswith(".")]
+        files = [
+            n
+            for n in sorted(names)
+            if Path(n).suffix.lower() in PLAN_EXT
+            and not n.startswith(".")
+            and not fs_guard.skipped_in_walk(Path(current) / n, _context.root())
+        ]
         if not files:
             continue
         entries = []

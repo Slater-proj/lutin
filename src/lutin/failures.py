@@ -199,6 +199,7 @@ BY_CLASS = {
     "lutin.text_extraction.ExtractionError": VALIDATION,
     "lutin.text_extraction.Suspect": SECURITY,  # a document that decompresses into too much: everything stops
     "lutin.tools.commands._Followed": TOOL,  # not a failure: the command became a followed job (never shown as one)
+    "lutin.trash.TrashError": VALIDATION,  # `code` refused: a path that leaves its folder, answered `path_refused`
     "lutin.turn_runner.TurnRefused": RATE_LIMIT,  # by its code: see `_by_code`
     "lutin.updates.VerificationError": SECURITY,
     "lutin.workspaces.WorkError": VALIDATION,
@@ -265,6 +266,7 @@ ERROR_CODES = {
     "no_plan": VALIDATION,
     "no_pending_choice": VALIDATION,
     "workspace_conflict": VALIDATION,
+    "path_refused": SECURITY,  # a path that leaves its folder (a link or a junction on the way, `..`): never followed
     "cannot_open": DEPENDENCY,
     "local_only": SECURITY,
     "offline": SECURITY,

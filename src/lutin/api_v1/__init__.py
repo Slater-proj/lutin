@@ -49,6 +49,7 @@ from .recipes import *  # noqa: F403
 from .ephemeral import *  # noqa: F403
 from .docker_workspaces import *  # noqa: F403
 from .followed_jobs import *  # noqa: F403
+from .trash import *  # noqa: F403
 
 # The private names other modules and tests read through the package (a star import leaves them out).
 from .engine_control import _engine_updates as _engine_updates

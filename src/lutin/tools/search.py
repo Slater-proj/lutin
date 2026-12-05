@@ -6,6 +6,8 @@ import re
 import time
 from pathlib import Path
 
+from .. import app_context as _context
+from .. import fs_guard
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from ..i18n import t as _t
 from .paths import rel, safe_path
@@ -41,16 +43,21 @@ def walk_files(d, filtre=""):
     if not d.is_dir():
         yield d
         return
+    project = _context.root()
     for root, subfolders, names in os.walk(str(d)):
-        # do not descend into technical folders
+        # do not descend into technical folders, nor into a folder link or junction (out of the project, or a loop)
         subfolders[:] = sorted(
-            s for s in subfolders if s not in _m.IGNORED_FOLDERS and not _m.path_ignored(Path(root) / s)
+            s
+            for s in subfolders
+            if s not in _m.IGNORED_FOLDERS
+            and not _m.path_ignored(Path(root) / s)
+            and not fs_guard.skipped_in_walk(Path(root) / s, project)
         )
         for name in sorted(names):
             if patterns and not any(fnmatch.fnmatch(name.lower(), p) for p in patterns):
                 continue
             f = Path(root) / name
-            if f.suffix.lower() in BINARY_EXTENSIONS or _m.path_ignored(f):
+            if f.suffix.lower() in BINARY_EXTENSIONS or _m.path_ignored(f) or fs_guard.skipped_in_walk(f, project):
                 continue
             yield f
 

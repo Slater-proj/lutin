@@ -13,6 +13,7 @@ import os
 import re
 
 from . import app_context as _context
+from . import fs_guard
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
@@ -41,7 +42,11 @@ def tool_find(pattern, folder="."):
     found, cut = [], False
     for current, subfolders, files in os.walk(str(root)):
         subfolders[:] = sorted(
-            d for d in subfolders if d not in _m.IGNORED_FOLDERS and not _m.path_ignored(os.path.join(current, d))
+            d
+            for d in subfolders
+            if d not in _m.IGNORED_FOLDERS
+            and not _m.path_ignored(os.path.join(current, d))
+            and not fs_guard.skipped_in_walk(os.path.join(current, d), _context.root())
         )
         for name in files:
             path = os.path.join(current, name)
@@ -50,6 +55,8 @@ def tool_find(pattern, folder="."):
                 fnmatch.fnmatch(name.lower(), p.lower()) or fnmatch.fnmatch(relative.lower(), p.lower())
                 for p in patterns
             ):
+                if fs_guard.skipped_in_walk(path, _context.root()):
+                    continue  # a link to a file outside the project, or a special file
                 try:
                     st = os.stat(path)
                 except OSError:

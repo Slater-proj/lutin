@@ -42,8 +42,13 @@ def restore_file(folder, path, e, force=False):
         f.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, f)
     elif f.is_file():
-        # the request had created the file
-        f.unlink()
+        # the request had created the file: to Lutin's trash, never deleted for good (V2 SECURITY-004)
+        from . import trash
+
+        try:
+            trash.put(f, _context.root(), reason="undo")
+        except trash.TrashError as error:
+            return False, str(error)
     skill_versions.record(f, skill_before, skill_versions.text_before(f) or "", author="user", source="undo")
     return True, ""
 

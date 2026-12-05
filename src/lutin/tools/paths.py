@@ -1,10 +1,11 @@
 """Paths the model may touch: every path a tool receives is resolved here and kept inside the project, away from `.git`
-and from Lutin's own data."""
+and from Lutin's own data, Windows device names and special files (V2 SECURITY-004)."""
 
+import os
 from pathlib import Path
 
 from .. import app_context as _context
-from .. import failures
+from .. import failures, fs_guard
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from ..i18n import t as _t
 
@@ -12,7 +13,9 @@ from ..i18n import t as _t
 def safe_path(rel, ecriture=False):
     """Resolve a path the model gave and refuse it when it leaves the project or touches protected data.
 
-    Refused: outside the project, `.git`, Lutin's own data and keys, and (when writing) binary file types.
+    Refused: outside the project (`..`, an absolute path, a link or a junction whose target is outside), `.git`, Lutin's
+    own data and keys, a Windows device or stream name (`CON`, `nul.txt`, `file:stream`), a special file (a device, a
+    named pipe, a socket), and (when writing) binary file types.
     """
     rel = str(rel or ".").replace("\\", "/").strip()
     root = _context.root()  # the folder of the turn that calls (F-3a), read once
@@ -22,6 +25,16 @@ def safe_path(rel, ecriture=False):
             _t("Chemin refusé : en dehors du projet (« {} »).").format(rel) + path_hint(), category=failures.SECURITY
         )
     parts = p.relative_to(root).parts
+    if os.name == "nt" and any(fs_guard.reserved_name(part) for part in parts):
+        raise _m.ToolError(
+            _t("Nom de fichier réservé par Windows (périphérique ou flux) : « {} ».").format(rel),
+            category=failures.SECURITY,
+        )
+    if fs_guard.is_special(p):
+        raise _m.ToolError(
+            _t("« {} » n'est pas un fichier ordinaire (périphérique, tube ou socket) : refusé.").format(rel),
+            category=failures.SECURITY,
+        )
     if parts and parts[0] == ".git":
         raise _m.ToolError(_t("Le dossier .git est protégé."), category=failures.SECURITY)
     for private_folder in (_m.DATA, Path.home() / ".lutin", Path.home() / ".lutin-signature"):
