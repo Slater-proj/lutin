@@ -92,6 +92,11 @@
    "security",
    "API"
   ],
+  "test_api_v1_docker": [
+   "integration",
+   "API",
+   "Docker"
+  ],
   "test_api_v1_documents_notes": [
    "integration",
    "memory",
@@ -145,6 +150,21 @@
    "integration",
    "memory",
    "API"
+  ],
+  "test_api_v1_memory_doctor": [
+   "integration",
+   "API",
+   "memory"
+  ],
+  "test_api_v1_memory_portability": [
+   "integration",
+   "API",
+   "memory"
+  ],
+  "test_api_v1_message_search": [
+   "integration",
+   "API",
+   "offline"
   ],
   "test_api_v1_missions": [
    "integration",
@@ -315,6 +335,11 @@
   "test_docker_help": [
    "Docker"
   ],
+  "test_docker_workspace": [
+   "execution",
+   "security",
+   "Docker"
+  ],
   "test_docs": [
    "unit"
   ],
@@ -410,6 +435,9 @@
   ],
   "test_extraction": [
    "memory"
+  ],
+  "test_failures": [
+   "unit"
   ],
   "test_false_claims": [
    "execution"
@@ -517,6 +545,22 @@
    "memory",
    "stress"
   ],
+  "test_memory_doctor": [
+   "memory",
+   "recovery"
+  ],
+  "test_memory_hygiene": [
+   "memory",
+   "unit"
+  ],
+  "test_memory_metadata": [
+   "memory",
+   "unit"
+  ],
+  "test_memory_portability": [
+   "memory",
+   "migration"
+  ],
   "test_memory_store": [
    "memory"
   ],
@@ -612,6 +656,10 @@
   "test_proposals": [
    "learning"
   ],
+  "test_provider_retry": [
+   "execution",
+   "recovery"
+  ],
   "test_qr": [
    "unit"
   ],
@@ -678,9 +726,17 @@
   "test_server_security": [
    "security"
   ],
+  "test_session_search": [
+   "memory",
+   "offline"
+  ],
   "test_skill_versions": [
    "security",
    "learning"
+  ],
+  "test_stop_levels": [
+   "execution",
+   "concurrency"
   ],
   "test_storage_reads": [
    "concurrency",
@@ -1048,8 +1104,13 @@
   {
    "id": "S4-5",
    "short": "Defragmentation with backup and restore",
-   "tests": [],
-   "gap": "Defragmentation (MEMORY-016) is not built. The whole-data backup has its own tests (test_api_v1_backup, test_bench_backup)."
+   "tests": [
+    "test_memory_doctor::Doctor::test_a_dry_run_shows_the_diff_and_changes_nothing",
+    "test_memory_doctor::Doctor::test_the_real_run_takes_a_backup_first_and_forgets_by_versions",
+    "test_memory_doctor::Doctor::test_the_backup_comes_before_any_change_and_a_failure_changes_nothing",
+    "test_memory_doctor::Doctor::test_the_rollback_brings_every_memory_back_and_rewrites_no_history"
+   ],
+   "gap": "The memory doctor forgets duplicates and expired notes by versions; it does not compact the database file itself (the whole-data backup has its own tests)."
   },
   {
    "id": "S4-6",
@@ -1133,8 +1194,13 @@
   {
    "id": "S5-3",
    "short": "Docker sandbox",
-   "tests": [],
-   "gap": "The Docker workspace (EXECUTION-004) is not built; test_docker_* cover Lutin's own container, not a sandbox."
+   "tests": [
+    "test_docker_workspace::Hardening::test_the_container_is_hardened",
+    "test_docker_workspace::Hardening::test_only_the_workspace_folder_is_mounted",
+    "test_docker_workspace::SamePolicyInside::test_a_refused_command_execs_nothing",
+    "test_docker_workspace::RealDocker::test_no_network_and_no_write_outside_the_mount"
+   ],
+   "gap": "A real Docker daemon is tested on the Linux CI only (LUTIN_TEST_DOCKER=1); the other tests use a fake docker program."
   },
   {
    "id": "S5-4",
@@ -1188,8 +1254,12 @@
   {
    "id": "S5-9",
    "short": "Container failure, safe resume",
-   "tests": [],
-   "gap": "No Docker workspace yet (EXECUTION-003 in its container form)."
+   "tests": [
+    "test_docker_workspace::Hardening::test_the_container_is_reused_and_made_again_when_it_is_gone",
+    "test_docker_workspace::WithoutDocker::test_a_command_in_a_docker_workspace_never_runs_on_the_host_when_docker_is_gone",
+    "test_docker_workspace::Records::test_a_workspace_is_found_by_its_folder_and_lasts_across_a_restart"
+   ],
+   "gap": "A container that dies during a command is tested with the fake docker only; a followed job does not run in a container yet."
   },
   {
    "id": "S5-10",

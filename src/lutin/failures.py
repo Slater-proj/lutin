@@ -254,6 +254,7 @@ ERROR_CODES = {
     "bad_files": VALIDATION,
     "bad_source": VALIDATION,
     "not_found": VALIDATION,
+    "job_not_found": VALIDATION,
     "method_not_allowed": VALIDATION,
     "exists": VALIDATION,
     "conflict": VALIDATION,
