@@ -7,6 +7,7 @@ import threading
 
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import github as _github
+from .. import invisible_text
 from .. import offline as _offline
 from .. import skill_versions as _versions
 from .. import storage as _storage
@@ -21,11 +22,17 @@ from .routing import ApiError, CONFIGURATOR, SESSION, route
 # always has: the context (who you are, what you work on) and the memory (what to remember). Writing them is for the
 # machine itself.
 def _skill_entry(name, title):
+    """A skill in the list; `hidden` counts the characters the model reads and the screen does not show (E-4)."""
+    try:
+        hidden = invisible_text.count(_m.read_skill(name))
+    except (OSError, ValueError):
+        hidden = 0
     return {
         "name": name,
         "title": title,
         "read_when": _m.skill_description(name),
         "locked": _versions.locked(_key(name)),
+        "hidden": hidden,
     }
 
 

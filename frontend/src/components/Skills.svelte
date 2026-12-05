@@ -8,7 +8,7 @@
   import Learning from "./Learning.svelte";
   import Proposals from "./Proposals.svelte";
 
-  type Skill = { name: string; title: string; read_when: string; locked: boolean };
+  type Skill = { name: string; title: string; read_when: string; locked: boolean; hidden: number };
   type Version = { version: number; text: string; author: string; source: string; time: string };
 
   let skills = $state<Skill[] | null>(null);
@@ -139,6 +139,7 @@
               <span class="muted">{skill.name}</span>
             </div>
             {#if skill.read_when}<p class="muted">{t("skills.read_when", skill.read_when)}</p>{/if}
+            {#if skill.hidden}<p class="problem hidden-chars">{t("skills.hidden", skill.hidden)}</p>{/if}
             <div class="actions">
               <button type="button" class="button" disabled={busy} onclick={() => edit(skill)}>{t("skills.edit")}</button>
               {#if deleting === skill.name}

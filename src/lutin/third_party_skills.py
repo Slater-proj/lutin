@@ -29,7 +29,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import github, updates, claude_project
-from . import storage
+from . import invisible_text, storage
 from .i18n import t
 from . import app_context as _context
 
@@ -439,8 +439,8 @@ def _tokens_bytes(octets):
 
 
 # ------------------------------------------------------------------ security analysis
-# zero-width spaces, direction marks, invisible separators
-INVISIBLES = re.compile("[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]")
+# zero-width spaces, direction marks, invisible separators, tag characters: the one list of E-4
+INVISIBLES = invisible_text.HIDDEN
 # (severity, identifier, expression, explanation); the explanations are keys of the translation
 PATTERNS = (
     (

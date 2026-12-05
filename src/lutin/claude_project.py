@@ -39,7 +39,7 @@ RE_IMPORT = re.compile(r"^@(\S+)\s*$")
 def frontmatter(text):
     """Return {key: value} of the `---` header of a Markdown file (one-line values, or a folded `>` / `|` block); {}
     when there is none."""
-    lines = text.lstrip("﻿").splitlines()
+    lines = text.lstrip("\ufeff").splitlines()
     if not lines or lines[0].strip() != "---":
         return {}
     d, key = {}, None

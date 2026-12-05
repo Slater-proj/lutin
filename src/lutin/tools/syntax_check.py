@@ -31,7 +31,7 @@ def check_syntax(f, texte):
             compile(texte, rel(f), "exec")
             CHECK_DONE[rel(f)] = True
         elif suffix == ".json":
-            json.loads(texte.lstrip("﻿"))
+            json.loads(texte.lstrip("\ufeff"))
             CHECK_DONE[rel(f)] = True
         elif suffix in (".js", ".html"):
             return check_js(f, texte, suffix)

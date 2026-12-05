@@ -138,12 +138,17 @@ def system_instructions(r):
     skills = _m.list_skills()
     skills_block = ""
     if skills:
-        lines = "\n".join(
-            "- skills/{} : {}{}".format(
-                name, title, (_t(" — à lire quand ") + d) if (d := _m.skill_description(name)) else ""
+        from .. import invisible_text
+
+        # a title or a « read when » line is read by the model in every conversation: its hidden characters are shown (E-4)
+        lines = invisible_text.reveal(
+            "\n".join(
+                "- skills/{} : {}{}".format(
+                    name, title, (_t(" — à lire quand ") + d) if (d := _m.skill_description(name)) else ""
+                )
+                for name, title in skills
             )
-            for name, title in skills
-        )
+        )[0]
         skills_block = (
             _t(
                 "\n\n# SKILLS (fiches du projet, à lire avec l'outil « lire » quand le sujet t'est demandé)\n"

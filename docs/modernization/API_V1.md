@@ -369,7 +369,7 @@ skills in `skills/archive/`. `POST /skill-archive/{name}/restore` (configurator)
 ## Skills
 
 A skill is a sheet of the work folder (`skills/NAME.md`): the model sees its title and its « À lire quand… » line, and opens it when it needs it.
-`GET /skills` (session): `{skills: [{name, title, read_when, locked}]}`; `GET /skills/{name}`: `{name, text}`; `POST /skills {name, text}` (201,
+`GET /skills` (session): `{skills: [{name, title, read_when, locked, hidden}]}` (`hidden`: the characters the model reads and the screen does not show, V2 E-4); `GET /skills/{name}`: `{name, text}`; `POST /skills {name, text}` (201,
 `409 exists`), `PATCH /skills/{name} {text}`, `DELETE /skills/{name}`: configurator (the machine itself). After the data update M-6 every change
 is a version (V2 A-2, ADR 0024): `GET /skills/{name}/versions` (session) answers `{name, versions: [{version, text, author, source, time}],
 locked}`, the newest first (`author` `file` is the text before the first change followed, then `user` or `model`; `source` a conversation,

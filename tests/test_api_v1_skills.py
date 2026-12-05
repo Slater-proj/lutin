@@ -36,7 +36,24 @@ class Skills(unittest.TestCase):
         self.assertEqual((status, answer["name"]), (201, "my notes.md"))
         listed = call("GET", "/api/v1/skills")[1]["skills"]
         self.assertEqual(
-            listed, [{"name": "my notes.md", "title": "My notes", "read_when": "je parle de cuisine", "locked": False}]
+            listed,
+            [
+                {
+                    "name": "my notes.md",
+                    "title": "My notes",
+                    "read_when": "je parle de cuisine",
+                    "locked": False,
+                    "hidden": 0,
+                }
+            ],
+        )
+        hidden = "Salt" + chr(0x200B) + " first" + chr(0xE0069)
+        call("PATCH", "/api/v1/skills/my%20notes.md", {"text": "# My notes" + chr(10) + hidden})
+        self.assertEqual(call("GET", "/api/v1/skills")[1]["skills"][0]["hidden"], 2, "the page says so (E-4)")
+        call(
+            "PATCH",
+            "/api/v1/skills/my%20notes.md",
+            {"text": "# My notes" + chr(10) + "À lire quand je parle de cuisine." + chr(10) + "Salt first."},
         )
         self.assertEqual(
             call("GET", "/api/v1/skills/my%20notes.md")[1]["text"],

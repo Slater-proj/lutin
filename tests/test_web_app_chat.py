@@ -5335,7 +5335,7 @@ class Chat(unittest.TestCase):
         folder = Path(T.A.ROOT) / "skills"
         folder.mkdir(exist_ok=True)
         skill = folder / "vieille.md"
-        skill.write_text("# Vieille fiche\n", encoding="utf-8")
+        skill.write_text("# Vieille fiche\nNote" + chr(0x200B) + "\n", encoding="utf-8")  # E-4: one hidden character
         old = time.time() - 200 * 86400
         os.utime(skill, (old, old))
         self.addCleanup(lambda: [f.unlink() for f in folder.rglob("vieille.md")])
@@ -5348,6 +5348,7 @@ class Chat(unittest.TestCase):
         self.addCleanup(clean)
         p.evaluer("location.hash = '#/settings/tools'")
         p.attendre("!!document.querySelector('.skills .proposals .curator')")
+        p.attendre("document.querySelector('.skills .hidden-chars')?.innerText.includes('1 caractère')")  # E-4: said
         self.press("document.querySelector('.skills .proposals .curator')")
         p.attendre("document.querySelector('.skills .proposals .items')?.innerText.includes('vieille.md')")
         self.press(

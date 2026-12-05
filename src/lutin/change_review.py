@@ -571,7 +571,14 @@ def _call_tool(name, args, ctx):
 
 
 def call_tool(name, args, ctx):
-    """Runs a tool; the actions that change something (files, commands, modules) are written to the action log."""
+    """Runs a tool; the actions that change something (files, commands, modules) are written to the action log. What
+    comes from outside (web, MCP, a skill) reaches the model with its hidden characters shown (E-4)."""
+    from . import invisible_text
+
+    return invisible_text.guard(name, args, _logged_call(name, args, ctx))
+
+
+def _logged_call(name, args, ctx):
     if name not in _m.LOGGED_TOOLS or not isinstance(args, dict):
         return _call_tool(name, args, ctx)
     ctx.pop("dernier_accord", None)
