@@ -15,6 +15,8 @@ import os
 import re
 from urllib.parse import urlsplit
 
+from . import secret_detector
+
 # Names passed on every system (compared without case on Windows).
 COMMON = {
     "PATH",
@@ -124,7 +126,10 @@ def _kept(name, value, windows):
     if name.upper() in PROXIES:
         return _proxy_without_password(value)
     if key.startswith(TOOL_SETTINGS):
-        return not _CREDENTIAL_NAME.search(key) and _proxy_without_password(value)
+        # SECURITY-011: a setting whose value has the shape of a key (an `npm` token put in a registry setting) stays
+        return (
+            not _CREDENTIAL_NAME.search(key) and _proxy_without_password(value) and not secret_detector.contains(value)
+        )
     return bool(_LOCALE.match(key))
 
 

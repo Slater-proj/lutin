@@ -305,12 +305,13 @@ class AllowedPrograms(unittest.TestCase):
 
 
 class CallSites(unittest.TestCase):
-    """The three starts that run something the model or a third party wrote pass an explicit environment."""
+    """The four starts that run something the model or a third party wrote pass an explicit environment."""
 
     SITES = (
         ("mcp.py", "Connection.ouvrir"),
         ("tools/process.py", "start_process"),
         ("tools/syntax_check.py", "check_js"),
+        ("followed_jobs.py", "start"),
     )
 
     def test_each_start_passes_an_environment(self):

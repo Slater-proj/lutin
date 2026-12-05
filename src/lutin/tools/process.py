@@ -10,7 +10,11 @@ from .. import child_env
 
 
 def kill_tree(pid):
-    """Stop a process and all its child processes (otherwise cmd leaves the tests running in the background)."""
+    """Stop a process and all its child processes (otherwise cmd leaves the tests running in the background).
+
+    `pid` is one the caller started and still holds (SECURITY-011): Lutin itself and pid 0 are never a target."""
+    if not pid or pid == os.getpid():
+        return
     if os.name == "nt":
         # No pipe to read: on Windows a pipe handle created here can be inherited by a program another thread starts at
         # the same moment, and reading it then waits for that program to end (a connector removal hung for good).
@@ -24,14 +28,25 @@ def kill_tree(pid):
         except subprocess.TimeoutExpired:
             pass
     else:
-        try:
-            # the command has its own group (see start_process): its child processes stop with it
-            os.killpg(os.getpgid(pid), 9)
-        except OSError:
-            try:
-                os.kill(pid, 9)
-            except OSError:
-                pass
+        kill_posix_tree(pid)
+
+
+def kill_posix_tree(pid):
+    """The group of `pid` when it leads one of its own (start_process gives it one), else `pid` alone: a process that
+    sits in Lutin's group or in a stranger's never takes that group down with it (SECURITY-011)."""
+    if not pid or pid == os.getpid():
+        return
+    try:
+        group = os.getpgid(pid)
+        if group == pid and group != os.getpgrp():
+            os.killpg(group, 9)
+            return
+    except OSError:
+        pass
+    try:
+        os.kill(pid, 9)
+    except OSError:
+        pass
 
 
 # bytes kept at the start AND at the end of what a command writes: the rest is dropped (a command that prints gigabytes

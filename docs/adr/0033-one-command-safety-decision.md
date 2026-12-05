@@ -76,6 +76,13 @@ The module is a refactor with the same answers for every command of the current 
   own variables). Tests: `tests/test_child_env.py` (children started for real list what they received; git, python and
   node give the same output with the minimal environment; a source check that the three starts pass `env=`); removing
   `env=` from `start_process` fails three of them.
+- SECURITY-011 (2026-12-05): followed jobs (`followed_jobs.start`) are the fourth start with the minimal environment; a
+  package-manager setting whose value has the shape of a key (`secret_detector`) is dropped too. Process ownership: a
+  stop, a timeout or a cancel kills the tree the caller started and still holds; `tools.kill_tree` never targets Lutin
+  itself or pid 0, and on POSIX signals a whole group only when the process leads a group that is not Lutin's own
+  (otherwise the pid alone). Tests: `tests/test_process_ownership.py` (a command, a followed job: parent and child stop, a
+  bystander keeps running; the group rule on a mocked `os`; a job and two MCP servers receive no planted secret and
+  none of each other's variables; closing one server leaves the other running).
 - `core.READ_COMMANDS` is gone: the decision builds the allow-list from the declared commands (`command_safety.read_plan`, cached).
 - Tests: `tests/test_command_safety.py` (the table, in cmd and sh, with the bypass attempts), `test_command_call_sites.py`, one end-to-end
   case in `test_approval_rules.py` (red on the 1.x code), one in `test_mcp.py`. Four scratch mutations of the module (no split, no
