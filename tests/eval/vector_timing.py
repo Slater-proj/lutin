@@ -54,9 +54,15 @@ def main(count=50_000, size=768):
             f"{len(loaded)} passages x {size} dimensions: written in {written:.2f} s, read in {read:.2f} s, one search (read + cosines) in {search:.2f} s"
         )
         assert len(sims) == count
+        return {
+            "passages": len(loaded),
+            "vector_write_s": round(written, 3),
+            "vector_read_s": round(read, 3),
+            "vector_search_s": round(search, 3),
+        }
     finally:
         shutil.rmtree(folder, ignore_errors=True)
 
 
 if __name__ == "__main__":
-    main(*(int(a) for a in sys.argv[1:3]))
+    main(*(int(a) for a in sys.argv[1:3]))  # the figures are printed; nightly.py reads the returned ones
