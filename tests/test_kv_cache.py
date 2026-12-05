@@ -9,6 +9,8 @@ from pathlib import Path
 import context  # noqa: F401
 from lutin import kv_cache  # noqa: E402
 
+GROUPED = True  # runs with other files in one process: group_runner.py (ADR 0014, stage 5)
+
 DENSE_32B = {
     "num_hidden_layers": 64,
     "num_attention_heads": 64,

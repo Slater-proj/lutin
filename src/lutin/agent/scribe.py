@@ -10,6 +10,7 @@ import urllib.request
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import agent  # names that tests replace on lutin.agent are read through it at call time
 from .engine import side_model
+from .. import app_context as _context
 
 
 def answer_memory_choice(ident, choice):
@@ -309,3 +310,6 @@ def _scribe_apply(ident, ops):
 
 
 REPLACED_LINES = {"objectif": 3, "plan": 12, "etape": 3}
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, SCRIBES)

@@ -71,6 +71,7 @@ Read in `lutin/storage.py` on `98ebd28`:
 - Tests read and write conversations through the same functions: they keep working on a temporary `lutin.db`; new tests cover the migration on
   data written by 0.50 (a fixture of 0.x files), the idempotence, the backup and the way back.
 - The copy of a conversation into the workspace folder (`conversations-lutin/`, Markdown) is unchanged.
+- V2 (MEMORY-008): `GET /api/v1/message-search` (`session_search`) reads the stored messages one by one, without any model call, and gives the original message with its date (its own `ts`, or its conversation's, and it says which), its type (user, assistant, tool call, tool result) and its place (conversation, position, machine). It filters by dates, project and type; the list of conversations takes the project and the dates too. The thinking, the summary of a long conversation and the instructions Lutin adds to the model are never searched, so a hit is never a summary shown as a quote. There is no filter by agent: a conversation does not record one yet.
 
 ## Way back
 

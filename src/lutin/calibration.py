@@ -21,6 +21,7 @@ from . import bench
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 from .ollama_client import Ollama
+from . import app_context as _context
 
 # A smaller number of cores is preferred if it writes within 3% of the best.
 TOLERANCE = 0.03
@@ -160,3 +161,7 @@ def apply():
         raise ValueError(_t("Aucun résultat à appliquer : lance d'abord la mesure."))
     _m.save_settings({"num_thread": int(current["recommande"])})
     return {"ok": True, "num_thread": int(current["recommande"])}
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, CALIBRATION, initial=True)

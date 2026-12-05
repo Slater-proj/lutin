@@ -6,9 +6,11 @@ from __future__ import annotations
 import urllib.error
 
 from .. import claude_project
+from .. import app_context as _context
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import mission
 from .. import operations
+from .. import plan_step as _plan_step
 from .. import produced_files
 from .. import storage
 from ..i18n import t as _t
@@ -75,15 +77,25 @@ def _not_running(identifier):
 def conversations(request):
     """Every conversation, pinned ones first, then the most recent. `?q=words` searches their titles and texts instead
     (accents ignored, every word needed, best first), each with an `extract` around what was found (ADR 0017: the
-    full-text index of the store)."""
+    full-text index of the store). `project` (an id, or `none`), `since` and `until` (YYYY-MM-DD: with activity in
+    those dates) narrow either list. To read the original messages themselves: `/message-search`."""
+    from .. import session_search
+
     query = request.query.get("q", "").strip()
+    filters = {key: request.query[key] for key in ("project", "since", "until") if key in request.query}
+    allowed = None
+    if filters:
+        try:
+            allowed = session_search.conversation_ids(**filters)
+        except ValueError as refused:
+            raise ApiError(400, "invalid_request", str(refused)) from refused
+    listed = {entry["id"]: entry for entry in _m.conv_list() if allowed is None or entry["id"] in allowed}
     if not query:
-        return {"conversations": [_summary(entry) for entry in _m.conv_list()]}
+        return {"conversations": [_summary(entry) for entry in listed.values()]}
     from .. import store
 
     if len(query) > 200:
         raise ApiError(400, "invalid_request", _t("Valeur invalide pour « {} » (attendu : {}).").format("q", "200"))
-    listed = {entry["id"]: entry for entry in _m.conv_list()}
     return {
         "query": query,
         "conversations": [
@@ -92,6 +104,38 @@ def conversations(request):
             if found["id"] in listed
         ],
     }
+
+
+@route("GET", "/message-search", SESSION)
+def message_search(request):
+    """The original messages that hold the words of `q` (no model is called): `?q=words&since=YYYY-MM-DD&until=YYYY-MM-DD&
+    project=<id or none>&type=user|assistant|tool_call|tool_result&limit=1-200`. Each hit is the message as it was stored
+    with its date (`date_source` says whether it is the message's own), its type and its place (`source`: conversation,
+    position, machine). Never a summary. There is no filter by agent yet: a conversation does not record one."""
+    from .. import session_search
+
+    query = request.query
+    if set(query) - {"q", "since", "until", "project", "type", "limit"}:
+        raise ApiError(
+            400, "invalid_request", _t("Champs acceptés : {}.").format("q, since, until, project, type, limit")
+        )
+    try:
+        limit = int(query.get("limit", session_search.LIMIT_DEFAULT))
+    except ValueError:
+        raise ApiError(
+            400, "invalid_request", _t("Valeur invalide pour « {} » (attendu : {}).").format("limit", "1-200")
+        ) from None
+    try:
+        return session_search.search(
+            query.get("q", ""),
+            since=query.get("since", ""),
+            until=query.get("until", ""),
+            project=query.get("project"),
+            type=query.get("type", ""),
+            limit=limit,
+        )
+    except ValueError as refused:
+        raise ApiError(400, "invalid_request", str(refused)) from refused
 
 
 @route("POST", "/conversations", SESSION)
@@ -137,6 +181,7 @@ OPTIONS = {
     "auto_approve_commands": ("auto_commandes", "boolean"),
     "num_predict": ("num_predict", "integer"),
     "mission_hours": ("mission_duree_h", "integer"),
+    "plan_first": ("plan_dabord", "boolean"),
 }
 OPTION_MODES = dict(
     SETTING_WORDS["mode"], mission="mission"
@@ -213,17 +258,24 @@ def stop_turn(request):
     return {"was_running": bool(_m.stop_conversation(request.params["id"]).get("actif"))}
 
 
-# -------------------------------------------------------------------------------------- the changes of the last request
-# What the last request of a conversation did to files (the tools that write: modifier, ecrire, modifier_plusieurs; not
-# the effects of commands), with the differences, and the way back: every file, or one. The backups are those the tools
-# made before writing (donnees/sauvegardes/).
+# ------------------------------------------------------------------------------------------- the changes of a request
+# What a request of a conversation did to files (the tools that write files; the commands it ran are named, not undone),
+# with the differences, and the way back: every file, or one (ADR 0030). The last `undo_turns` requests stay undoable;
+# the last one is shown unless `turn` names another. The backups are those the tools made before writing
+# (donnees/sauvegardes/).
 CHANGE_STATES = {"créé": "created", "modifié": "modified", "supprimé": "deleted"}
 
 
-def _changes(identifier):
-    review = _m.turn_review(identifier)
+def _changes(identifier, turn=None):
+    review = _m.turn_review(identifier, turn)
     return {
         "undoable": bool(review["fichiers"]),
+        "turn": review["tour"],
+        "commands": review["commandes"],
+        "turns": [
+            {"id": entry["id"], "at": entry["date"], "files": len(entry["fichiers"]), "commands": entry["commandes"]}
+            for entry in review["tours"]
+        ],
         "files": [
             {
                 "path": entry["chemin"],
@@ -233,6 +285,7 @@ def _changes(identifier):
                 "added": entry["plus"],
                 "removed": entry["moins"],
                 "changed_since": bool(entry["modifie_depuis"]),
+                "too_big": bool(entry["trop_gros"]),
             }
             for entry in review["fichiers"]
         ],
@@ -241,29 +294,97 @@ def _changes(identifier):
 
 @route("GET", "/conversations/{id}/changes", SESSION)
 def conversation_changes(request):
-    """The files the last request changed (created, modified, deleted), each with its differences and whether someone
-    changed it since."""
+    """The files a request changed (created, modified, deleted), each with its differences and whether someone changed
+    it since; the commands it ran; the undoable requests, newest first. `?turn=` names one (404 when it is not undoable
+    any more), else the last one."""
     _read(request.params["id"])
-    return _changes(request.params["id"])
+    try:
+        return _changes(request.params["id"], request.query.get("turn") or None)
+    except LookupError as missing:
+        raise ApiError(404, "not_found", str(missing)) from None
 
 
 @route("POST", "/conversations/{id}/changes/undo", SESSION)
 def undo_conversation_changes(request):
-    """Puts back the files of the last request as they were before it: every one, or `{"path": "..."}` only. A file
-    changed since by someone else is left as it is and said (`skipped`). The model is told in the conversation. 409
-    `turn_running` during an answer, `nothing_to_undo` when nothing is left."""
+    """Puts back the files of a request as they were before it (`{"turn": "..."}`, else the last one): every one, or
+    `{"path": "..."}` only. A file changed since by someone else is left as it is and said (`skipped`), unless the
+    person chooses it (`path` with `"force": true`). The commands the request ran are not undone (`not_undone`). The
+    model is told in the conversation. 409 `turn_running` during an answer, `nothing_to_undo` when nothing is left."""
     identifier, body = request.params["id"], request.body
-    if set(body) - {"path"} or ("path" in body and (not isinstance(body["path"], str) or not body["path"])):
-        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("path"))
+    if (
+        set(body) - {"path", "turn", "force"}
+        or ("path" in body and (not isinstance(body["path"], str) or not body["path"]))
+        or ("turn" in body and (not isinstance(body["turn"], str) or not body["turn"]))
+        or ("force" in body and (not isinstance(body["force"], bool) or "path" not in body))
+    ):
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("path, turn, force (avec path)"))
     _read(identifier)
     _not_running(identifier)
-    if not _changes(identifier)["undoable"]:
-        raise ApiError(409, "nothing_to_undo", _t("Aucune modification de fichier à annuler dans cette conversation."))
     try:
-        done = _m.undo_turn(identifier, body.get("path"))
-    except ValueError as refused:
-        raise ApiError(409, "nothing_to_undo", str(refused)) from None
-    return {"restored": done["retablis"], "skipped": done["ignores"], **_changes(identifier)}
+        if not _changes(identifier, body.get("turn"))["undoable"]:
+            raise LookupError
+        done = _m.undo_turn(identifier, body.get("path"), body.get("turn"), bool(body.get("force")))
+    except (LookupError, ValueError) as refused:
+        raise ApiError(
+            409,
+            "nothing_to_undo",
+            str(refused) or _t("Aucune modification de fichier à annuler dans cette conversation."),
+        ) from None
+    return {
+        "restored": done["retablis"],
+        "skipped": done["ignores"],
+        "not_undone": done["non_annulees"],
+        **_changes(identifier),
+    }
+
+
+# ----------------------------------------------------------------------------------------------------------- the plan
+# ADR 0032: with the option `plan_first`, a request starts with a plan step that proposes steps; the person approves them
+# (as they are, or edited) or refuses them. Approved, they are the task list and the plan of the progress sheet, and the
+# next turn carries them out.
+
+
+@route("GET", "/conversations/{id}/plan", SESSION)
+def conversation_plan(request):
+    """`{proposal, approved}`: the steps waiting for a decision, and the plan approved last (null when none)."""
+    return _plan_step.view(_read(request.params["id"]))
+
+
+@route("POST", "/conversations/{id}/plan", SESSION)
+def decide_plan(request):
+    """`{"decision": "approve"}`, with `"steps": [...]` to approve an edited plan (1 to 12 texts), or `{"decision":
+    "refuse"}`. 409 `turn_running` during an answer, `no_plan` when no proposal waits. The page then sends the next
+    message: the turn that carries the plan out."""
+    identifier, body = request.params["id"], request.body
+    steps = body.get("steps")
+    if (
+        set(body) - {"decision", "steps"}
+        or body.get("decision") not in ("approve", "refuse")
+        or ("steps" in body and body["decision"] != "approve")
+        or (
+            steps is not None
+            and (
+                not isinstance(steps, list)
+                or not 1 <= len(steps) <= _plan_step.MAX_STEPS
+                or not all(isinstance(step, str) and step.strip() for step in steps)
+            )
+        )
+    ):
+        raise ApiError(
+            400,
+            "invalid_request",
+            _t("Attendu : {}.").format('{"decision": "approve" | "refuse", "steps": [1 à 12 textes] (avec approve)}'),
+        )
+    conv = _read(identifier)
+    _not_running(identifier)
+    if not conv.get("plan_propose"):
+        raise ApiError(409, "no_plan", _t("Aucun plan n'attend ta décision dans cette conversation."))
+    if body["decision"] == "approve":
+        _plan_step.approve(conv, [step.strip()[: _plan_step.MAX_STEP_CHARS] for step in steps] if steps else None)
+    else:
+        _plan_step.refuse(conv)
+    _m.conv_write(conv)
+    return _plan_step.view(conv)
 
 
 # ------------------------------------------------------------------------------------------------------- slash commands
@@ -286,7 +407,7 @@ def compact_conversation(request):
 def project_commands(request):
     """The commands of the Claude project in the work folder: `{commands: [{name, description}]}` (empty without a
     `.claude/commands` folder)."""
-    found = claude_project.detect(_m.ROOT)
+    found = claude_project.detect(_context.root())
     return {
         "commands": [{"name": c["nom"], "description": c.get("description", "")} for c in found.get("commandes") or []]
     }
@@ -297,7 +418,11 @@ def project_command(request):
     """`?args=`: the message the command makes, its $ARGUMENTS and $1, $2… replaced: `{text}`. 404 for a command the
     project does not have."""
     try:
-        return {"text": claude_project.command(_m.ROOT, request.params["name"], request.query.get("args", "")[:2000])}
+        return {
+            "text": claude_project.command(
+                _context.root(), request.params["name"], request.query.get("args", "")[:2000]
+            )
+        }
     except ValueError as missing:
         raise ApiError(404, "not_found", str(missing)) from None
 

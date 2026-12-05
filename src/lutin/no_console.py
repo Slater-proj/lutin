@@ -8,6 +8,7 @@ exists and the programs stay visible there."""
 
 import os
 import subprocess
+from . import app_context as _context
 
 CREATE_NO_WINDOW = 0x08000000
 DETACHED_PROCESS = 0x00000008
@@ -107,3 +108,7 @@ def stop_trace():
     if _trace["origine"] is not None:
         subprocess.Popen.__init__ = _trace["origine"]
     _trace["fichier"] = _trace["origine"] = None
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, _trace, initial=True)

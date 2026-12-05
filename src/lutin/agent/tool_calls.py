@@ -1,6 +1,7 @@
 """Tools and tool calls: the tools a mode offers, the calls written as text by models without native tools, the
 checking and repair of their arguments, and the run of one round of calls (grouped reads, bounded results)."""
 
+from .. import app_context as _context
 from .. import archive
 from .. import loop_detection
 from .. import observatory
@@ -8,6 +9,7 @@ from .. import mcp
 from .. import produced_files
 from .. import offline
 from .. import modes
+from .. import plan_step
 from .. import tool_table
 from .. import turn_state
 from .. import prompt_layout
@@ -69,6 +71,9 @@ def mode_tools(r):
         # And for the music one.
         excluded.add("musique_generer")
     tools = [t for t in _m.TOOLS if t["function"]["name"] not in excluded]
+    if "commande_suivie" in excluded:
+        # No followed job the model could not read back (V2 X-3): the command is waited for, as before.
+        tools = [_without_follow(t) if t["function"]["name"] == "executer" else t for t in tools]
     if not modes.without_tools(r.get("mode")):
         try:
             # MCP connectors: only the tools allowed one by one (see mcp.py).
@@ -83,6 +88,15 @@ def mode_tools(r):
         except Exception as error:  # noqa: BLE001  (the tool stays usable with its general description)
             _m.log_event(f"Outil d'images : description adaptée impossible ({error!r}).")
     return tools
+
+
+def _without_follow(tool):
+    """`executer` without its `suivre` parameter (a copy: the shared definitions stay whole)."""
+    function = dict(tool["function"])
+    parameters = dict(function["parameters"])
+    parameters["properties"] = {k: v for k, v in parameters["properties"].items() if k != "suivre"}
+    function["parameters"] = parameters
+    return dict(tool, function=function)
 
 
 def _compact(text):
@@ -178,7 +192,8 @@ def grouped_reads(calls, prepare, execute, allowed):
     try:
         for group in groups:
             for position, name, raw in group:
-                ahead[position] = pool.submit(lambda n=name, b=raw: execute(n, prepare(n, b)))
+                # The pool's threads are not the turn's: they get its work folder (F-3a).
+                ahead[position] = pool.submit(_context.carry(lambda n=name, b=raw: execute(n, prepare(n, b))))
     finally:
         # The reads started finish; the loop waits for each in turn.
         pool.shutdown(wait=False)
@@ -188,6 +203,7 @@ def grouped_reads(calls, prepare, execute, allowed):
 # Tools whose main argument is a string: a model sometimes sends it "bare", without an object around it.
 SINGLE_PARAMETER = {
     "executer": "commande",
+    "commande_suivie": "id",
     "memoriser": "note",
 }
 
@@ -412,7 +428,7 @@ def _run_calls(conv, r, emit, ctx, stop, calls, tools, guard):
         )
         try:
             # The same call for the umpteenth time: we no longer execute, we say to move on.
-            if repeats >= loop_detection.CALL_THRESHOLD:
+            if repeats >= guard.seuils.call:
                 emit(
                     {
                         "type": "info",
@@ -428,6 +444,8 @@ def _run_calls(conv, r, emit, ctx, stop, calls, tools, guard):
                         name, ", ".join(sorted(ctx["outils_autorises"]))
                     )
                 )
+            elif ctx.get("etape_plan") and not plan_step.allowed(name):
+                raise _m.ToolError(plan_step.refusal(name))
             elif position in ahead:
                 # Read at the same time as the neighbouring reads; the order of the events stays that of the calls.
                 result = ahead[position].result()
@@ -448,13 +466,16 @@ def _run_calls(conv, r, emit, ctx, stop, calls, tools, guard):
         except Exception as error:  # noqa: BLE001
             _m.log_event(f"Outil « {name} » : erreur inattendue {error!r}")
             result = "Erreur inattendue : " + str(error)[:300]
-        if repeats >= loop_detection.CALL_THRESHOLD:
+        if repeats >= guard.seuils.call:
             guard.refuser(name, args)
         else:
             # A result that changes is not a loop.
             guard.noter_resultat(name, args, result)
-            # The same tool failing again and again, whatever its arguments: told to change its approach.
-            result = guard.noter_erreur(name, result)
+            # The same tool failing again and again, whatever its arguments: told to change its approach; searches
+            # one after another without reading or acting: told to read or answer (RUNTIME-008).
+            result = guard.noter_erreur(name, guard.noter_recherche(name, result))
+            # a file really changed: the next identical calls are new ones
+            guard.noter_changement(name, result)
         observatory.record(
             "outil",
             conv["id"],

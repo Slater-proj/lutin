@@ -10,6 +10,7 @@ from ..core_proxy import lazy_core as _m  # core imports this module back: see c
 from ..i18n import t as _t
 from .common import IDENT
 from .folder import folder_comfy, launch_command
+from .. import app_context as _context
 
 TIMEOUT_STARTUP = 240  # seconds ComfyUI is given to answer after launch (the first start loads a lot)
 PROCESS = {"popen": None}  # the ComfyUI started by Lutin (the user's own is never closed by Lutin)
@@ -91,3 +92,6 @@ def stop_comfyui():
 
 
 atexit.register(stop_comfyui)
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, PROCESS, initial=True)

@@ -11,6 +11,7 @@ import time
 from . import i18n as _i18n
 from . import model_selection
 from .i18n import t as _t
+from . import app_context as _context
 
 LEVELS = ("ideal", "bien", "limite", "trop_gros")
 PROFILE_TTL_S = 120
@@ -256,3 +257,7 @@ def for_list(modeles, profil, catalogue):
         )
         for m in modeles
     }
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, _state, initial=True)

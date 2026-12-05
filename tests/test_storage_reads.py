@@ -18,6 +18,8 @@ import context  # noqa: F401
 from lutin import core  # noqa: E402,F401  (storage is loaded through core: importing it first is a circular import)
 from lutin import storage  # noqa: E402
 
+GROUPED = True  # runs with other files in one process: group_runner.py (ADR 0014, stage 5)
+
 
 class ReadsDuringReplaces(unittest.TestCase):
     def setUp(self):

@@ -7,6 +7,8 @@ from pathlib import Path
 import context  # noqa: F401
 from lutin import model_info as im
 
+GROUPED = True  # runs with other files in one process: group_runner.py (ADR 0014, stage 5)
+
 
 def show_dense():
     return {

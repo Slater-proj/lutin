@@ -11,6 +11,8 @@ import test_api_v1 as V  # its temporary folders, its server and its callers (im
 
 from lutin import api_v1  # noqa: E402
 from lutin import modes  # noqa: E402
+from lutin import loop_detection  # noqa: E402
+from lutin import traces  # noqa: E402
 
 A = V.A
 KIND_OF = {bool: "boolean", int: "integer", float: "number", str: "string", list: "strings", dict: "object"}
@@ -59,6 +61,8 @@ class Table(unittest.TestCase):
                 "thinking_steps": ["premier", "toujours"],
                 "long_memory": ["demander", "fichier", "resume"],
                 "auto_recall": sorted(A.REMINDER_CHOICES),
+                "traces": sorted(traces.LEVELS),
+                "loop_guard": sorted(loop_detection.SENSITIVITY),
             },
             "« mission » is chosen conversation by conversation, never as a setting",
         )

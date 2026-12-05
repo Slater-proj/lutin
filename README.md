@@ -109,6 +109,7 @@ to date, it changes nothing; otherwise it updates without touching your settings
 |---|---|
 | `lutin` | starts Lutin and opens it in the browser |
 | `lutin chat` | chat in the terminal; `lutin chat "question"` for a direct answer |
+| `lutin run "task"` | one task with nobody to answer: what asks for an approval is refused and said; `--json` prints the events (NDJSON) then a `result` line; exit code 0 done, 1 failed, 2 Lutin not running, 3 something was refused; `--auto-writes`, `--auto-commands` to allow them |
 | `lutin models` | the models recommended for your machine, install, remove, update |
 | `lutin bench [model]` | measure a model here: speed, tools, code, French, instructions |
 | `lutin update` | update Lutin and look for model updates |

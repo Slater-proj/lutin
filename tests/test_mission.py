@@ -6,6 +6,7 @@ import os
 import tempfile
 import threading
 import unittest
+from unittest import mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -24,6 +25,7 @@ for key, value in {
 
 from lutin import core as _m  # noqa: E402
 from lutin import mission  # noqa: E402
+from lutin import tasks  # noqa: E402
 
 MODE, RECEIVED = {"v": "normal"}, []
 
@@ -59,6 +61,9 @@ class FakeOllama(BaseHTTPRequestHandler):
         reply = {"role": "assistant", "content": "Étape faite."}
         if last.get("role") == "user" and last.get("content", "").startswith("MISSION") and MODE["v"] == "normal":
             reply = tool_call("ecrire", chemin="jeu.txt", contenu="version 1")
+        elif last.get("role") == "user" and last.get("content", "").startswith("MISSION") and MODE["v"] == "hardline":
+            # a command that always asks (hardline): harmless if it ever ran, a folder that does not exist
+            reply = tool_call("executer", commande="rm -rf lutin-hardline-test-missing")
         elif (
             last.get("role") == "user"
             and last.get("content", "").startswith("Continue la mission")
@@ -324,6 +329,27 @@ class Mission(unittest.TestCase):
         self.assertEqual(x["etat"], "bloquee")
         self.assertIn("n'avance plus", x["question"])
 
+    def test_an_action_nobody_can_approve_blocks_the_mission_with_its_reason(self):
+        """L-8 (SECURITY-014): an unattended mission meets a command that always asks. It is not run, and the mission does
+        not go on as if nothing happened: it is blocked, says which action waits, and the owner is told."""
+        MODE["v"] = "hardline"
+        m = self.create_mission()
+        with mock.patch.object(mission, "notify") as notify:
+            mission.one_step()
+        x = mission.find(m["id"])
+        self.assertEqual(x["etat"], "bloquee")
+        self.assertIn("rm -rf lutin-hardline-test-missing", x["question"])
+        self.assertIn("accord", x["question"])
+        notify.assert_called_once()
+        self.assertIn("rm -rf", notify.call_args[0][1])
+        if tasks.available():
+            waiting = [
+                e["detail"] for e in tasks.events(tasks.task_id("mission", m["id"])) if e["type"] == "approval_needed"
+            ]
+            self.assertEqual(len(waiting), 1)
+            self.assertIn("rm -rf lutin-hardline-test-missing", waiting[0]["actions"][0])
+        self.assertFalse(mission.one_step(), "a blocked mission waits for its owner")
+
     def test_the_maximum_duration_stops_the_mission(self):
         m = self.create_mission()
         mission.modify(m["id"], debut=0)
@@ -350,6 +376,87 @@ class Mission(unittest.TestCase):
         mission.one_step()
         self.assertEqual(mission.find(m["id"])["conv"], before, "même conversation")
         self.assertEqual(mission.find(m["id"])["etat"], "terminee")
+
+    # --- V2 L-2: budgets in one place and recovery after a hard stop (ADR 0025 points 2 and 6, RUNTIME-009, -010)
+    def budget_events(self, ident):
+        return [e["detail"] for e in tasks.events(tasks.task_id("mission", ident)) if e["type"] == "budget"]
+
+    def test_each_budget_of_a_mission_stops_cleanly_and_is_reported(self):
+        hours = self.create_mission(nom="Heures", duree_h=2)
+        mission.modify(hours["id"], debut=0)
+        turns = self.create_mission(nom="Tours")
+        mission.modify(turns["id"], tours=mission.MAX_TURNS)
+        mission.one_step()
+        for m, budget in ((hours, "hours"), (turns, "turns")):
+            x = mission.find(m["id"])
+            self.assertEqual(x["etat"], "terminee", budget)
+            self.assertTrue(x["bilan"], "a report of what was done")
+            (detail,) = self.budget_events(m["id"])
+            self.assertEqual((detail["budget"], detail["effect"]), (budget, "stop"))
+        self.assertEqual(self.budget_events(turns["id"])[0]["limit"], mission.MAX_TURNS)
+        self.assertEqual(self.budget_events(hours["id"])[0]["limit"], 2)
+
+    def test_errors_in_a_row_pause_and_idle_turns_block_with_their_report(self):
+        failing = self.create_mission(nom="Erreurs")
+        with mock.patch.object(mission, "turn_prompt", side_effect=RuntimeError("moteur absent")):
+            for _ in range(mission.MAX_CONSECUTIVE_ERRORS):
+                mission.one_step()
+        x = mission.find(failing["id"])
+        self.assertEqual(x["etat"], "pause")
+        self.assertIn("moteur absent", x["message"])
+        (detail,) = self.budget_events(failing["id"])
+        self.assertEqual(
+            (detail["budget"], detail["used"], detail["effect"]), ("errors", mission.MAX_CONSECUTIVE_ERRORS, "pause")
+        )
+        mission.action("supprimer", {"id": failing["id"]})
+        MODE["v"] = "muet"
+        idle = self.create_mission(nom="Muette")
+        for _ in range(mission.MAX_IDLE_TURNS):
+            mission.one_step()
+        self.assertEqual(mission.find(idle["id"])["etat"], "bloquee")
+        (detail,) = self.budget_events(idle["id"])
+        self.assertEqual((detail["budget"], detail["effect"]), ("idle_turns", "block"))
+
+    def stored_call(self, name, **arguments):
+        """A conversation as a hard stop leaves it: the call is stored (written before the tool runs), its result is not."""
+        conv = _m.conv_new()
+        conv["messages"] = [
+            {"role": "user", "content": "MISSION : continue"},
+            {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": name, "arguments": arguments}}]},
+        ]
+        _m.conv_write(conv)
+        return conv["id"]
+
+    def test_after_a_hard_stop_an_uncertain_action_asks_and_a_safe_step_resumes(self):
+        safe = self.create_mission(nom="Sure")
+        mission.one_step()  # one turn done: every call has its result
+        self.assertEqual(mission.find(safe["id"])["etat"], "en_cours")
+        uncertain = self.create_mission(nom="Incertaine")
+        cut = self.stored_call("executer", commande="git push")
+        mission.modify(uncertain["id"], conv=cut)
+        sent = len(RECEIVED)
+        mission.recover()
+        self.assertEqual(mission.find(safe["id"])["etat"], "en_cours", "a safe step resumes by itself")
+        x = mission.find(uncertain["id"])
+        self.assertEqual(x["etat"], "bloquee", "an action that may have happened asks")
+        self.assertIn("executer", x["question"])
+        self.assertEqual(len(RECEIVED), sent, "nothing was sent to the model")
+        self.assertEqual(len(_m.conv_read(cut)["messages"]), 2, "nothing ran again")
+        recovered = {
+            m["id"]: [e["detail"] for e in tasks.events(tasks.task_id("mission", m["id"])) if e["type"] == "recovered"]
+            for m in (safe, uncertain)
+        }
+        self.assertEqual(recovered[safe["id"]], [{"resumed": True}])
+        self.assertEqual(recovered[uncertain["id"]], [{"resumed": False, "uncertain": ["executer"]}])
+        # the person answers: the mission continues, and its next turn reads the call as interrupted
+        mission.action("repondre", {"id": uncertain["id"], "texte": "Le push est fait, continue."})
+        self.assertEqual(mission.find(uncertain["id"])["etat"], "en_cours")
+
+    def test_the_mission_thread_recovers_once_at_its_start(self):
+        with mock.patch.object(mission, "recover") as recover, mock.patch.object(mission, "loop", lambda: None):
+            mission.start()
+            mission.ALIVE["fil"].join(5)
+        recover.assert_called_once_with()
 
 
 if __name__ == "__main__":

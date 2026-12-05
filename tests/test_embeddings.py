@@ -22,7 +22,7 @@ for key, value in {
     os.environ.setdefault(key, value)
 (_TEMP / "projet").mkdir(exist_ok=True)
 
-from lutin import embeddings, recall  # noqa: E402
+from lutin import embeddings, recall, vector_store  # noqa: E402
 from lutin import core as _m  # noqa: E402
 
 # « families of meaning »: the words of one family give the same vector, no common word needed
@@ -32,6 +32,12 @@ FAMILIES = [
     ("cuisine", "recette", "four"),
 ]
 MODE, CALLS, PULL = {"v": "ok"}, [], []
+MODEL = "nomic-embed-text"
+
+
+def kept(conv_id):
+    """The vectors of a conversation are kept: in the store after M-5 (V2 P-7), which a new database gets at once."""
+    return bool(vector_store.load("conversation:" + conv_id, MODEL))
 
 
 def vector(text):
@@ -122,13 +128,13 @@ class Semantic(unittest.TestCase):
         self.assertEqual(
             first_count, 1 + len(recall.thread_chunks(self.conv_id)[0])
         )  # the question + each passage, once
-        self.assertTrue(embeddings._path(self.conv_id).exists())
+        self.assertTrue(kept(self.conv_id), "the vectors are kept (in the store since M-5)")
         CALLS.clear()
         recall.THREAD.clear()
         recall.thread_passages(self.conv_id, "concert", 1)
         self.assertEqual(sum(len(a) for a in CALLS), 1)  # only the question is vectorised
         embeddings.remove(self.conv_id)
-        self.assertFalse(embeddings._path(self.conv_id).exists())
+        self.assertFalse(kept(self.conv_id))
 
     def test_without_model_falls_back_on_words(self):
         MODE["v"] = "absent"
@@ -148,7 +154,7 @@ class Semantic(unittest.TestCase):
             embeddings.similarities(self.conv_id, recall.thread_chunks(self.conv_id)[0], "prison", budget=-1).__class__,
             dict,
         )
-        self.assertFalse(embeddings._path(self.conv_id).exists(), "budget épuisé : rien n'a été vectorisé")
+        self.assertFalse(kept(self.conv_id), "budget épuisé : rien n'a été vectorisé")
 
     def test_vectors_of_another_model_not_used(self):
         recall.thread_passages(self.conv_id, "prison", 1)
@@ -160,10 +166,13 @@ class Semantic(unittest.TestCase):
 
     def test_orphan_cleanup(self):
         recall.thread_passages(self.conv_id, "prison", 1)
-        (embeddings._path("zzzzzzzz")).write_text("{}", encoding="utf-8")
+        vector_store.save("conversation:zzzzzzzz", MODEL, {"k": embeddings._normalize([1.0, 0.0])}, {"k"})
+        embeddings._path("zzzzzzzz").parent.mkdir(parents=True, exist_ok=True)
+        embeddings._path("zzzzzzzz").write_text("{}", encoding="utf-8")  # a file left by 1.x
         embeddings.clean_orphans({self.conv_id})
-        self.assertTrue(embeddings._path(self.conv_id).exists())
-        self.assertFalse(embeddings._path("zzzzzzzz").exists())
+        self.assertTrue(kept(self.conv_id))
+        self.assertFalse(kept("zzzzzzzz"), "the vectors of a conversation gone are removed from the store")
+        self.assertFalse(embeddings._path("zzzzzzzz").exists(), "and its 1.x file")
 
     def test_install_downloads_in_background_with_progress(self):
         """The download goes through the same tracking as the models of the Models tab: progress, entry in the list, removal possible."""

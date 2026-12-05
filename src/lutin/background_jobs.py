@@ -30,10 +30,13 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from . import budgets
+from . import tasks
 from . import text_extraction
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from . import workspaces as _trav
 from .i18n import t as _t
+from . import app_context as _context
 
 MAX_WORKS = 10
 DOCUMENTS_MAX = 20000  # documents tracked per work
@@ -58,8 +61,11 @@ def folder():
 
 
 def read_works():
-    """The works, as stored. Entries that are not dictionaries or have a bad id are dropped."""
-    works = _m.read_json(folder() / "travaux.json", [])
+    """The works, as stored: in the task table once M-3 is done (ADR 0025), in their file before. Entries that are not
+    dictionaries or have a bad id are dropped."""
+    works = tasks.records("job")
+    if works is None:
+        works = _m.read_json(folder() / "travaux.json", [])
     return (
         [t for t in works if isinstance(t, dict) and RE_ID.match(str(t.get("id", "")))]
         if isinstance(works, list)
@@ -68,7 +74,9 @@ def read_works():
 
 
 def _write_works(works):
-    """Writes the whole list of works."""
+    """Writes the whole list of works: the task table first (after M-3), then the file of 1.x (dual write). The state
+    of a job is its progress (`etat.json`), read for each."""
+    tasks.save("job", works, lambda t: tasks.state_of("job", t, read_state(t["id"])["etat"]))
     _m.write_atomic(folder() / "travaux.json", json.dumps(works, ensure_ascii=False, indent=1))
 
 
@@ -87,8 +95,11 @@ def read_state(ident):
 
 
 def write_state(ident, state):
-    """Writes the state of a work."""
+    """Writes the state of a work, and the shared state of its task (after M-3)."""
     _m.write_atomic(folder_work(ident) / "etat.json", json.dumps(state, ensure_ascii=False))
+    work = next((t for t in read_works() if t["id"] == str(ident)), None)
+    if work is not None:
+        tasks.set_state("job", str(ident), tasks.state_of("job", work, state.get("etat")))
 
 
 def allowed_folder(path):
@@ -461,7 +472,9 @@ def one_step():
             state["message"] = ""
             streak = state.get("de_suite", 0) + 1
             state["de_suite"] = streak
-            if streak >= MAX_CONSECUTIVE_ERRORS:
+            spent = budgets.exceeded("job", {"errors": streak}, {"errors": MAX_CONSECUTIVE_ERRORS})
+            if spent is not None:
+                budgets.report("job", t["id"], spent)
                 _pause(t["id"])
                 state.update(
                     etat="erreur",
@@ -517,9 +530,13 @@ def loop():
 
 
 def start():
-    """Starts the background thread, unless it runs already."""
+    """Starts the background thread, unless it runs already. A job that was on a document when Lutin stopped does that
+    document again: its result is written only once it is complete, so nothing is done twice (RUNTIME-009)."""
     if ALIVE["fil"] and ALIVE["fil"].is_alive():
         return
+    for t in read_works():
+        if read_state(t["id"]).get("etat") == "en_cours":
+            tasks.note("job", t["id"], "recovered", {"resumed": True, "document": "done again"})
     ALIVE["stop"].clear()
     ALIVE["interrompre"].clear()
     ALIVE["fil"] = threading.Thread(target=loop, daemon=True, name="travail-de-fond")
@@ -530,3 +547,7 @@ def stop():
     """Asks the background thread to stop, and interrupts the document in progress."""
     ALIVE["stop"].set()
     ALIVE["interrompre"].set()
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, ALIVE, initial=True, close=lambda: _context.stopping(stop, ALIVE["fil"]))

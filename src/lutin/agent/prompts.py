@@ -6,11 +6,13 @@ from .. import images
 from .. import modes
 from .. import tool_table
 from .. import prompt_layout
-from .. import claude_project
+from .. import claude_project  # noqa: F401  (tests patch it here)
+from .. import memory_core, projects
 from ..i18n import t as _t
 from datetime import datetime
 import json
 import re
+from .. import app_context as _context
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import agent  # names that tests replace on lutin.agent are read through it at call time
 
@@ -136,12 +138,17 @@ def system_instructions(r):
     skills = _m.list_skills()
     skills_block = ""
     if skills:
-        lines = "\n".join(
-            "- skills/{} : {}{}".format(
-                name, title, (_t(" — à lire quand ") + d) if (d := _m.skill_description(name)) else ""
+        from .. import invisible_text
+
+        # a title or a « read when » line is read by the model in every conversation: its hidden characters are shown (E-4)
+        lines = invisible_text.reveal(
+            "\n".join(
+                "- skills/{} : {}{}".format(
+                    name, title, (_t(" — à lire quand ") + d) if (d := _m.skill_description(name)) else ""
+                )
+                for name, title in skills
             )
-            for name, title in skills
-        )
+        )[0]
         skills_block = (
             _t(
                 "\n\n# SKILLS (fiches du projet, à lire avec l'outil « lire » quand le sujet t'est demandé)\n"
@@ -159,7 +166,7 @@ def system_instructions(r):
         + _t("\n\n# CONTEXTE DU PROJET (memoire/CONTEXTE.md)\n")
         + _m.bound_context(context, context_limit(r.get("num_ctx") or 0))
         + _t("\n\n# NOTES DURABLES (memoire/MEMOIRE.md)\n")
-        + (_m.memory_text(notes) or _t("(aucune pour l'instant)"))
+        + (memory_core.user_block(notes, r.get("num_ctx")) or _t("(aucune pour l'instant)"))
         + skills_block
         + (mission.instruction_system() if r.get("_mission") else "")
         + (
@@ -183,12 +190,14 @@ def system_instructions(r):
             if r.get("rappel_ici")
             else ""
         )
-        + claude_project.prompt_block(_m.ROOT)
+        + projects.instructions_block(r.get("_project", ""), _context.root())
+        + memory_core.project_block(r.get("_project", ""), r.get("num_ctx"))
+        + projects.claude_block(_context.root())
         + plan_block(r)
         + _t("\n\nDate : ")
         + datetime.now().strftime("%Y-%m-%d")
         + _t(". Dossier du projet : ")
-        + str(_m.ROOT)
+        + str(_context.root())
         + engine_line(r)
     )
 
@@ -216,9 +225,14 @@ def plan_block(r):
     """
     # Tiny window: "lister" is not sent (ADR 0018).
     without_listing = "lister" in tool_table.spare_tools(r.get("num_ctx"))
+    # The map is taken once per turn (`r` is the turn's own copy of the settings): a background rebuild that lands
+    # between two steps must not change the system message, or the engine reads the whole conversation again (ADR 0013).
+    # The background thread replaces the sections, it never edits them in place, so holding them is enough.
+    sections = r.setdefault("_plan_sections", _m.PLAN["sections"])
     plan = _m.plan_text(
         min(_m.PLAN_MAX, int(r["num_ctx"] * 0.25)),
         "  ... (suite : « executer » avec dir ou ls)" if without_listing else None,
+        sections,
     )
     if not plan:
         return ""
@@ -229,3 +243,7 @@ def plan_block(r):
         + plan
         + "\n"
     )
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, TEMPLATE_WITHOUT_TOOLS)

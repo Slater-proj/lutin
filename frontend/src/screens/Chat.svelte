@@ -8,6 +8,7 @@
   import ChatHeader from "../components/ChatHeader.svelte";
   import ConversationList from "../components/ConversationList.svelte";
   import Changes from "../components/Changes.svelte";
+  import PlanCard from "../components/PlanCard.svelte";
   import { passMood } from "../lib/lutin_mood";
   import Options from "../components/Options.svelte";
   import { api, streamTurn } from "../lib/api";
@@ -20,6 +21,7 @@
   import { newConversationOptions } from "../lib/new_options";
   import { createAttachments } from "../lib/chat_attachments.svelte";
   import { createElsewhere } from "../lib/chat_elsewhere.svelte";
+  import { rejoinCut } from "../lib/resume";
   import { createFollow } from "../lib/chat_follow.svelte";
   import { createModels } from "../lib/chat_models.svelte";
   import { createListing } from "../lib/chat_listing.svelte";
@@ -77,7 +79,6 @@
     if (id) conversation = await api<Conversation>("GET", conversationPath(where, id));
   }
 
-  const items = $derived(storedToItems((conversation?.messages ?? []).slice(0, liveHere ? (cut ?? undefined) : undefined)));
   const opening = latestOnly(); // two conversations clicked quickly: the slower answer of the first must not replace the second
 
   const watching = createElsewhere({
@@ -90,6 +91,9 @@
   });
 
   const busy = $derived(live !== null || watching.elsewhere);
+  // an answer rejoined after a reload is shown live: what it already stored after the person's message is not shown twice
+  const rejoinedCut = $derived(watching.rejoined && conversation ? rejoinCut(conversation.messages, watching.turn?.messages_from) : undefined);
+  const items = $derived(storedToItems((conversation?.messages ?? []).slice(0, liveHere ? (cut ?? undefined) : rejoinedCut)));
 
   const attached = createAttachments({ where: () => where, fail: (text) => (problem = text) });
 
@@ -242,6 +246,12 @@
     });
   }
 
+  // The plan was approved (ADR 0032): the next message starts the work at once.
+  function carryOutPlan(): void {
+    draft = t("plan.go");
+    void send();
+  }
+
   async function send(): Promise<void> {
     const message = draft.trim();
     if (!message || busy || uploading(attached.list)) return;
@@ -269,7 +279,7 @@
       live = newTurn();
       setTimeout(() => void modelList.readLoaded(), 1000); // the turn has started on the server: the pill says « loading » at once when the model is not there
       try {
-        await streamTurn(conversationPath(at, id), { message, ...(from === null ? {} : { replace_from: from }), ...turnFields(sent) }, (event) => {
+        await streamTurn(conversationPath(at, id), { message, ...(from === null ? (at === "" ? { queue: true } : {}) : { replace_from: from }), ...turnFields(sent) }, (event) => {
           if (live) live = applyEvent(live, event);
         });
       } catch (cause) {
@@ -471,22 +481,36 @@
       <p class="mission-banner" role="status">{t("tools.mission", mission.name, t(("missions.state." + mission.state) as "missions.state.running"))} <a href="#/agents">{t("tools.mission_open")}</a></p>
     {/if}
 
-    <ChatThread {status} {items} {shownPending} {shownLive} {busy} {where} conversationId={conversation?.id ?? ""} inMemory={modelList.inMemory} {follow} {starting} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn) : null} otherAnswer={live !== null && !liveHere} onstartengine={startEngine} onpick={suggest} onedit={startEdit} onregenerate={regenerate} onpin={pinMessage} onverify={verifyAnswer} onproduced={reloadConversation} />
+    <ChatThread {status} {items} {shownPending} shownLive={shownLive ?? watching.rejoined} {busy} {where} conversationId={conversation?.id ?? ""} inMemory={modelList.inMemory} {follow} {starting} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn) : null} otherAnswer={live !== null && !liveHere} onstartengine={startEngine} onpick={suggest} onedit={startEdit} onregenerate={regenerate} onpin={pinMessage} onverify={verifyAnswer} onproduced={reloadConversation} />
 
     <div class="dock">
       {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
       <DockCards {verify} {shownLive} elsewhere={watching.elsewhere} waitingCards={watching.waitingCards} {where} onclose={() => (verify = null)} onanswer={answerApproval} />
-      {#if conversation && !where}
-        <Changes conversation={conversation.id} tick={changesTick} onundone={reloadConversation} />
+      {#if status?.access.read_only}
+        <!-- a device paired without the write right (SECURITY-017): it follows, it sends nothing -->
+        <p class="read-only" role="note">{t("chat.read_only")}</p>
+      {:else}
+        {#if conversation && !where}
+          <PlanCard conversation={conversation.id} tick={changesTick} onapproved={carryOutPlan} />
+          <Changes conversation={conversation.id} tick={changesTick} onundone={reloadConversation} />
+        {/if}
+        {#if options}<Options {options} offline={!!status?.offline} onchange={changeOptions} />{/if}
+        <ComposerPanels {editing} {suggested} {projectCommands} bind:showHelp {commandNotice} bind:queue oncancel={cancelEdit} onpick={suggest} />
+        <Composer attachments={attached.list} {busy} {where} bind:draft bind:box {meterContext} {meterSpeed} onsubmit={onSubmit} ondrop={attached.onDrop} onkeydown={onKey} onpaste={attached.onPaste} onadd={attached.addFiles} onremove={attached.remove} onstop={stop} />
       {/if}
-      {#if options}<Options {options} offline={!!status?.offline} onchange={changeOptions} />{/if}
-      <ComposerPanels {editing} {suggested} {projectCommands} bind:showHelp {commandNotice} bind:queue oncancel={cancelEdit} onpick={suggest} />
-      <Composer attachments={attached.list} {busy} {where} bind:draft bind:box {meterContext} {meterSpeed} onsubmit={onSubmit} ondrop={attached.onDrop} onkeydown={onKey} onpaste={attached.onPaste} onadd={attached.addFiles} onremove={attached.remove} onstop={stop} />
     </div>
   </section>
 </div>
 
 <style>
+  .read-only {
+    margin: 0;
+    padding: var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    color: var(--color-text-muted);
+  }
+
   .chat {
     display: grid;
     grid-template-columns: var(--list-width) minmax(0, 1fr);

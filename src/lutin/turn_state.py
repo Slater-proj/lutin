@@ -15,6 +15,7 @@ of a turn can be called alone.
 import threading
 import time
 from contextlib import contextmanager
+from . import app_context as _context
 
 # The turn works: it builds its context, the model writes, a tool runs.
 RUNNING = "running"
@@ -40,8 +41,11 @@ _TURNS = {}
 class _Turn:
     """The record of one running turn."""
 
-    def __init__(self, conversation, stop, clock):
+    def __init__(self, conversation, stop, clock, messages_from=None):
         self.conversation, self.stop, self.clock = conversation, stop, clock
+        # where this turn's messages begin among the stored ones (its user message, once stored): a page that rejoins
+        # the answer shows what comes before as stored and the rest live (V2 F-6)
+        self.messages_from = messages_from
         self.started = self.active = clock()
         self.phase, self.step, self.detail = CONTEXT, 0, ""
         # What the turn waits for, the newest last: a turn can only wait for one thing at a time, a list keeps the
@@ -67,15 +71,16 @@ class _Turn:
             "detail": self.waiting[-1] if self.waiting else self.detail,
             "elapsed_s": round(now - self.started, 1),
             "idle_s": round(now - self.active, 1),
+            "messages_from": self.messages_from,
         }
 
 
-def begin(conversation, stop=None, clock=time.monotonic):
+def begin(conversation, stop=None, clock=time.monotonic, messages_from=None):
     """Record a turn of this conversation and return its record, to give back to `end`.
 
     A conversation runs one turn at a time: a turn recorded before (abandoned after Stop, see
     `core._rendre_la_main`) is replaced."""
-    turn = _Turn(str(conversation), stop, clock)
+    turn = _Turn(str(conversation), stop, clock, messages_from)
     with _LOCK:
         _TURNS[turn.conversation] = turn
     return turn
@@ -152,3 +157,7 @@ def snapshot():
     with _LOCK:
         turns = sorted(_TURNS.values(), key=lambda turn: turn.started)
     return [turn.view() for turn in turns]
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, _TURNS)

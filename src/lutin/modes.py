@@ -21,7 +21,7 @@ IMAGE_TOOLS = {"etat_outil", "installer_module"}  # the optional image extension
 MODES = {
     "polyvalent": {"exclus": {"symboles"} | IMAGE_TOOLS, "rappels": False},
     "technique": {"exclus": set(), "rappels": False},
-    "scenario": {"exclus": {"executer", "symboles"} | IMAGE_TOOLS, "rappels": True},
+    "scenario": {"exclus": {"executer", "commande_suivie", "symboles"} | IMAGE_TOOLS, "rappels": True},
     "recherche": {"seulement": READ_TOOLS, "rappels": True},
     "discussion": {"aucun": True, "rappels": False},
     # The message sent becomes the brief of a mission run in this conversation (see mission.py). The mission's turns

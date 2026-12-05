@@ -9,6 +9,8 @@ import context  # noqa: F401
 from lutin import core as _m  # noqa: E402,F401  (before the others: circular import otherwise)
 from lutin import managed_models as MM  # noqa: E402
 
+GROUPED = True  # runs with other files in one process: group_runner.py (ADR 0014, stage 5)
+
 
 def judge(gb, kv=None):
     """A card of 24 GB: up to 8 GB ideal, up to 18 good, up to 22 borderline, above that too big."""

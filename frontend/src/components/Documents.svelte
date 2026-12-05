@@ -6,6 +6,7 @@
   import { api, ApiError } from "../lib/api";
   import { formatBytes, percent } from "../lib/format";
   import { language, t } from "../lib/messages";
+  import MemoryCentre from "./MemoryCentre.svelte";
 
   type DocumentsView = { folders: string[]; formats: string[]; files: { name: string; passages: number }[]; errors: string[]; max: number };
   type Passage = { source: string; title: string; extract: string; conversation: boolean };
@@ -17,6 +18,7 @@
   let words = $state("");
   let passages = $state<Passage[] | null>(null);
   let notes = $state<Note[] | null>(null);
+  let memoryCentre = $state<boolean | null>(null); // the memory centre once M-4 is done; until then the notes of MEMOIRE.md
   let note = $state("");
   let meaning = $state<Meaning | null>(null);
   let canConfigure = $state(false);
@@ -64,7 +66,13 @@
 
   onMount(() => {
     api<DocumentsView>("GET", "/documents").then((answer) => (docs = answer), (cause) => (problem = explain(cause)));
-    api<{ notes: Note[] }>("GET", "/notes").then((answer) => (notes = answer.notes), () => undefined);
+    api("GET", "/memories").then(
+      () => (memoryCentre = true),
+      () => {
+        memoryCentre = false;
+        api<{ notes: Note[] }>("GET", "/notes").then((answer) => (notes = answer.notes), () => undefined);
+      },
+    );
     api<Meaning>("GET", "/search-by-meaning").then((answer) => (meaning = answer), () => undefined);
     api<{ access: { can_configure: boolean } }>("GET", "/status").then((answer) => (canConfigure = answer.access.can_configure), () => undefined);
     return () => clearInterval(timer);
@@ -98,6 +106,9 @@
     </ul>
   {/if}
 
+  {#if memoryCentre}
+    <MemoryCentre />
+  {:else if memoryCentre === false}
   <h3>{t("notes.title")}</h3>
   <p class="muted">{t("notes.help")}</p>
   {#if notes}
@@ -114,6 +125,7 @@
     <input id="note-text" type="text" maxlength="600" bind:value={note} />
     <button type="submit" class="button" disabled={busy || !note.trim()}>{t("notes.keep")}</button>
   </form>
+  {/if}
 
   {#if meaning}
     <h3>{t("meaning.title")}</h3>

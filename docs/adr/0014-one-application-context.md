@@ -1,6 +1,6 @@
 # ADR 0014 — One application context holds what the modules kept for themselves
 
-Status: accepted by the maintainer on 2026-11-17 (plan step 5, item 1). Stage 1 implemented on 2026-11-21 (`src/lutin/app_context.py`). Scope decided on 2026-11-17: the application context
+Status: accepted by the maintainer on 2026-11-17 (plan step 5, item 1). Stage 1 implemented on 2026-11-21 (`src/lutin/app_context.py`), stage 2 on 2026-12-01 (V2 F-3b). Scope decided on 2026-11-17: the application context
 only. The route table is left out: the French routes go away with the old page, and `/api/v1` already has its table (`api_v1.ROUTES`).
 
 ## Context
@@ -62,9 +62,42 @@ today) », and its acceptance says « test files can share a process ». Counted
    assignment and a change of context.
 2. The registry of running turns moves into `turns`, with `turn_runner` (ADR 0015, done first on `core`'s dictionaries) and Stop and the abandon of
    a frozen turn (`core.arreter_conversation`, `_rendre_la_main`).
+   Done on 2026-12-01: `app_context.Turns` holds the seats, their work folders, the lock, and the background tasks with their lock;
+   `AppContext.turns` is one. `bind(..., part="turns")` makes `core.ACTIVE_TURNS`, `TURNS_ROOT`, `TURNS_LOCK`, `BACKGROUND_TASKS` and
+   `TASKS_LOCK` read it, with their mirrors, so a new context starts with no turn and the old turns come back with the old context.
+   `turn_runner`, Stop (`core.stop_conversation`) and the abandon (`core._hand_back`) read the registry through these names and were
+   not moved. The names are never assigned, only filled and emptied, so every holder of the dictionary sees the same one.
 3. `register` in every module with state; the conformance test.
+   Done on 2026-12-04 (V2 F-3b): `app_context.register(name, *objects, reset=, initial=, keep=)`, called at the end of each of the 71
+   modules that keep state (126 objects). Without an option a reset empties the objects; `initial=True` puts back a fresh copy of what
+   they held when declared (new inner lists, dicts and events); `keep=` names why a table filled at import (the route table, the engines
+   known, read-only tables whose name another module changes) is never reset. `reset_parts()` resets every part; it is not called by
+   `install` yet (stage 5 decides when). `tests/test_module_state.py` imports every module and fails for a dict, list, set, deque, event
+   or thread-local defined at module level that a function anywhere changes (read by name, so it can only find too much) and that is not
+   declared; for a declared container that holds values after import with no reset; and when a reset does not bring the state back.
+   The names bound to the context (`bind`) are context state, not module state. Locks and conditions guard state and carry none: not
+   counted. Not seen: a change through another name (`cache = CACHE`), and a module name rebound with `global` (scalars).
 4. `close` for the modules that start threads.
+   Done on 2026-12-04 (V2 F-3b): `register(..., close=)` takes a function that asks the module's threads to stop and returns them,
+   without waiting (`app_context.stopping(stop, *threads)`). `close_parts(timeout)` (and `AppContext.close`) asks every part, the last
+   registered first, then waits for all their threads on one deadline, so a slow thread does not use up the time of the others; it
+   returns the parts that were late or whose close failed. Eight service loops have one: the add-on check, mail, Telegram, X, the
+   background jobs, the missions, the scheduler and the MCP watcher. The scheduler, the add-on check and the MCP watcher looped on
+   `sleep` with no way out: they now wait on a stop event, and start only once. `tests/test_thread_starts.py` lists every `Thread` and
+   `Timer` written in `src/lutin` with its kind (service, work that ends with its job, or the process's own: start-up checks, the tray,
+   the restart), fails for a new one not listed, checks that each service module declares a close, and starts the eight services with
+   harmless steps to check that `close_parts` stops them and that they start again. Nothing calls `close_parts` at the end of the
+   process yet: the threads are daemons; stage 5 calls it from `scope`.
 5. The runner's group mode and a first group of test files (those that import `context.py`, start no server and set nothing at import).
+   Done on 2026-12-04 (V2 F-3b): `tests/group_runner.py` runs files one after the other in one process. For each, a fresh context
+   (`scope(AppContext.from_env())`), then `close_parts` and `reset_parts`, and the environment variables, the working folder,
+   `sys.argv`, `sys.path` and the test modules it imported are put back. A file joins with a top-level line `GROUPED = True`; 23
+   files do (they import `context.py`, touch no environment variable and start no server). `run_tests.py --group` (or
+   `LUTIN_TESTS_GROUPE=1`) runs them in one process and the others one each; the default stays one process per file.
+   `tests/test_test_groups.py` runs each grouped file alone and in the group, in both orders, and fails when a count (run,
+   failures, errors, skipped) differs; with two fixture files it checks that what a file leaves behind (a variable, a folder,
+   module state, a running service, a changed setting) is gone for the next. A patch of a module function is the file's to undo:
+   the runner cannot see it, and the comparison of results is what keeps such a file out of the group.
 
 Acceptance: item 1 is done when stage 5 runs a group of test files in one process with the same results as one process each, and the
 conformance test passes. Moving all 158 files is not part of it.
@@ -95,3 +128,39 @@ Each stage is one commit. Before stage 3 the old names still work as before; rev
 today.
 
 The maintainer accepted the principle, the stages and the acceptance on 2026-11-17, to be done after ADR 0015.
+
+## Amendment, 2026-12-01: the work folder per turn (V2 F-3a)
+
+Decision 2 keeps one context per process. The work folder is the one setting that cannot be: before F-3a a turn changed the
+process's `ROOT` (`activate_work` → `set_root`), so a turn in another folder than a running one was refused (`workspace_conflict`).
+`docs/v2/IMPLEMENTATION_PLAN.md` F-3a asks that two conversations in two folders run at the same time, each tool seeing its own.
+
+1. **The seat holds the turn's folder** (`turn_runner.Seat.root`), and `Seat.run` runs the turn inside `app_context.turn_root(root)`:
+   a thread-local value, as `core.TURN_LOCAL.stop` already is for the stop event.
+2. **The code that follows the turn reads `app_context.root()`**: the turn's folder in the thread of a turn, the process's
+   (`settings.root`) everywhere else. The reads of `_m.ROOT` in 16 modules (tools, prompt, recall, project map, storage...) and the
+   three bare reads inside `core` call it. **`core.ROOT` stays the process's folder**, the one the page shows, read only by the code
+   that manages it (`core`, `turn_runner`, `workspace_manager`; a test fails on any other read). A write (`core.ROOT = x`, a patch,
+   `set_root`) still changes the process's folder.
+
+   First tried: the property of `ROOT` returning `app_context.root()`, which left the 49 reads unchanged. It is wrong on CPython
+   3.14: after its first run, an attribute read on a module (`core.ROOT` in bytecode) is specialised to read the module's dictionary,
+   the mirror of decision 3, so the second read in a turn gave the process's folder (seen on the CI's Linux 3.14 series, reproduced
+   on 3.14.8 with a probe; 3.12 always calls the property). The reads through `core_proxy` were not affected (a `getattr` call is not
+   specialised), but nothing would have stopped a direct read. With this form, the property and the mirror are always equal, as
+   decision 3 requires.
+3. **A thread a turn starts receives it explicitly**: `app_context.carry(function)`. Two such threads read the folder today: the reads
+   run together (`agent/tool_calls.grouped_reads`) and the background build of the project map (`project_map.refresh_plan`).
+4. **Caches that belong to a folder are kept per folder**: `app_context.PerRoot`, a dictionary per folder behind the same name, for the
+   project map (`PLAN`) and the recall index (`RECALL`, `INDEX_CACHE`, updated under one lock).
+5. **The process's folder** (the one the page shows) still follows a turn that starts while no turn works elsewhere, as in 1.x; a
+   turn that starts while another works in another folder leaves it alone. Choosing a folder (`choose_work`) is no longer refused
+   while a turn works elsewhere. Removing or moving a folder a turn works in is still refused. `workspace_conflict` stays for a
+   conversation whose folder can no longer be used (removed from the list, missing).
+
+Not chosen: passing the folder as a parameter to every tool (the explicit form, kept for when the context is passed, F-3b); a
+`ContextVar` (a new thread does not inherit it either, so `carry` would still be needed, and the rest of the turn state is thread-local).
+
+Known limits: an MCP server starts in the folder of the turn that first needs it and is shared by the turns after it (as when the
+folder changed in 1.x); a thread started by a turn without `carry` sees the process's folder (tests: `tests/test_turn_root.py`,
+which fails if `carry` is dropped from the grouped reads, or if a tool reads `_m.ROOT` again).

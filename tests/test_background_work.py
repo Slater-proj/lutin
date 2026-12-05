@@ -23,6 +23,7 @@ for key, value in {
 (_TEMP / "projet").mkdir(exist_ok=True)
 
 from lutin import background_jobs  # noqa: E402
+from lutin import tasks  # noqa: E402
 from lutin import core as _m  # noqa: E402
 
 RECEIVED, MODE = [], {"v": "ok"}
@@ -218,6 +219,10 @@ class Background(unittest.TestCase):
         self.assertTrue(p["pause"], "cinq erreurs de suite : le travail se met en pause au lieu de s'acharner")
         self.assertEqual(p["etat"], "pause")
         self.assertIn("model not found", background_jobs.read_state(t["id"])["message"])
+        (spent,) = [e["detail"] for e in tasks.events(tasks.task_id("job", t["id"])) if e["type"] == "budget"]
+        self.assertEqual(
+            spent, {"budget": "errors", "used": 5, "limit": 5, "effect": "pause"}, "the budget says why, once"
+        )
         MODE["v"] = "ok"
         background_jobs.action(t["id"], "reprendre")
         self.process_all(20)

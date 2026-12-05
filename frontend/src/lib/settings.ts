@@ -27,11 +27,15 @@ export const FIELDS: readonly Field[] = [
   { name: "num_predict", group: "answers", kind: "integer", min: 0, max: 32768, step: 256 },
   { name: "temperature", group: "answers", kind: "number", min: 0, max: 2, step: 0.1 },
   { name: "advanced", group: "answers", kind: "boolean" },
+  { name: "plan_first", group: "answers", kind: "boolean" },
+  { name: "loop_guard", group: "answers", kind: "select", options: ["strict", "normal", "lenient"] },
   { name: "auxiliary_model", group: "answers", kind: "text" },
 
   { name: "auto_approve_writes", group: "safety", kind: "boolean", risky: true },
   { name: "auto_approve_commands", group: "safety", kind: "boolean", risky: true },
   { name: "dry_run", group: "safety", kind: "boolean" },
+  { name: "undo_turns", group: "safety", kind: "integer", min: 1, max: 50 },
+  { name: "undo_file_max_mb", group: "safety", kind: "integer", min: 1, max: 2000 },
   { name: "commands_without_approval", group: "safety", kind: "strings", risky: true },
   { name: "disabled_tools", group: "safety", kind: "strings" },
 
@@ -60,6 +64,8 @@ export const FIELDS: readonly Field[] = [
   { name: "tool_output_max", group: "tools", kind: "integer", min: 1000, max: 1000000 },
   { name: "tool_read_max", group: "tools", kind: "integer", min: 1000, max: 1000000 },
   { name: "extra_ignored_folders", group: "tools", kind: "strings" },
+  { name: "curator", group: "tools", kind: "boolean" },
+  { name: "curator_days", group: "tools", kind: "integer", min: 7, max: 3650 },
 
   { name: "top_p", group: "sampling", kind: "number", min: 0, max: 1, step: 0.05, nullable: true },
   { name: "top_k", group: "sampling", kind: "number", min: 0, max: 1000, step: 1, nullable: true },

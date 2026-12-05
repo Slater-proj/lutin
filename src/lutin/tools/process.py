@@ -7,6 +7,7 @@ import subprocess
 import threading
 import time
 
+from .. import child_env
 from .windows_job import limit_process_memory
 
 
@@ -84,11 +85,13 @@ def start_process(cmd, shell, cwd, stop=None, timeout=240, limite_ram=0):
     """Start a command; return (code, output, reason), with reason None, "delai" or "stop" (stop asked by the user).
 
     The output is bounded (start + end) and the command's memory can be limited (limite_ram, in bytes, Windows).
+    The command gets the minimal environment of `child_env`, never Lutin's own (V2 F-7).
     """
     p = subprocess.Popen(
         cmd,
         shell=shell,
         cwd=cwd,
+        env=child_env.minimal(),
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         **({} if os.name == "nt" else {"start_new_session": True}),

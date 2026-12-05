@@ -1,0 +1,30 @@
+{
+  "notes": [
+    {"id": "a1", "text": "Le serveur de test écoute sur le port 8080"},
+    {"id": "a2", "text": "  le serveur de TEST écoute sur le port 8080 !  "},
+    {"id": "b1", "text": "Alice préfère les réponses courtes et directes"},
+    {"id": "b2", "text": "Alice préfère des réponses courtes et directes."},
+    {"id": "c1", "text": "Le déploiement se fait avec Ansible depuis le poste de travail"},
+    {"id": "c2", "text": "Les tests tournent avec unittest"},
+    {"id": "d1", "text": "Le client veut un export PDF"},
+    {"id": "d2", "text": "Le client ne veut pas d'export PDF"},
+    {"id": "e1", "text": "Alice habite à Lyon"},
+    {"id": "e2", "text": "Alice habite à Nantes"},
+    {"id": "f1", "text": "The build needs Node 24"},
+    {"id": "f2", "text": "The build does not need Node 24"},
+    {"id": "g1", "text": "Le site écoute sur le port 3000"},
+    {"id": "g2", "text": "Le site écoute sur le port 4000"},
+    {"id": "h1", "text": "Alice aime le thé"},
+    {"id": "h2", "text": "Alice aime le café"},
+    {"id": "i1", "text": "Bob utilise Python pour les scripts"},
+    {"id": "i2", "text": "Le budget du projet est de 5000 euros"},
+    {"id": "i3", "text": "Le budget du projet est de 8000 euros"},
+    {"id": "j1", "text": "Le serveur de test de l'équipe produit écoute sur le port interne principal 8080"},
+    {"id": "j2", "text": "Le serveur de test de l'équipe produit écoute sur le port interne principal 9090"}
+  ],
+  "duplicates": [["a1", "a2"], ["b1", "b2"]],
+  "exact": [["a1", "a2"]],
+  "contradictions": [["d1", "d2"], ["e1", "e2"], ["f1", "f2"], ["g1", "g2"], ["i2", "i3"], ["j1", "j2"]],
+  "never_duplicates": [["j1", "j2"], ["c1", "c2"], ["h1", "h2"], ["d1", "d2"], ["e1", "e2"]],
+  "never_contradictions": [["a1", "a2"], ["b1", "b2"], ["c1", "c2"], ["h1", "h2"], ["i1", "c1"]]
+}

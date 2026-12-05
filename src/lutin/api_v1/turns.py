@@ -20,6 +20,7 @@ TURN_FIELDS = {
     "attachments": "pieces",
     "workspace": "travail",
     "machine": "machine",
+    "queue": "file",
 }
 
 
@@ -28,7 +29,10 @@ def create_turn(request):
     """Sends a message in a conversation and streams the answer: {"message": "..."} and, optionally, `model`,
     `thinking`, `replace_from` (the index of the user message to rewrite from), `images` and `attachments` (identifiers
     of uploaded files), `workspace`. A refusal comes before the stream, as an ordinary error: 400 `invalid_request`, 409
-    `turn_running` or `workspace_conflict`, 429 `too_many_turns`. Once the stream has begun, a failure is an `error`
+    `turn_running` or `workspace_conflict`, 429 `too_many_turns`. With `"queue": true` a conversation that is answering
+    does not refuse: the stream starts with `queued` events (`position`, 1 for the next) and the turn runs when the
+    answer in progress ends (V2 F-9); 409 `turn_running` only when the queue is full; « Stop » empties it (a `notice`,
+    then `end`). Once the stream has begun, a failure is an `error`
     event. The turn itself is the one the French route runs (`lutin.server.Gestionnaire._chat`), mission mode
     included."""
     identifier, body = request.params["id"], request.body
@@ -44,6 +48,25 @@ def create_turn(request):
             for item in body["attachments"]
         ]
     return Streamed(lambda: handler._chat(dict(payload, conversation=identifier)))
+
+
+@route("GET", "/conversations/{id}/events", SESSION)
+def follow_events(request):
+    """The events of a conversation after `since` (a `seq` the client received, 0 for all that Lutin still holds),
+    under their v1 names and with their `seq`, then the events of the turn in progress as they come, until it ends
+    (V2 F-6, ADR 0027): a client that lost its stream catches up, nothing missing and nothing twice. NDJSON, an empty
+    line as a heartbeat. `since=turn`: from the first event of the turn in progress (or of the last one), for a page
+    reloaded during an answer. 400 `invalid_request` for another `since` that is not a whole number, 404 for an unknown
+    conversation. The events are held in memory while Lutin runs (the last 20,000 per conversation)."""
+    since = request.query.get("since", "0")
+    if not since.isdigit() and since != "turn":
+        raise ApiError(400, "invalid_request", _t("« since » doit être un nombre entier positif."))
+    identifier = request.params["id"]
+    _read(identifier)
+    handler = request.handler
+    handler._flux_v1 = True
+    start = _m.EVENT_LOG.turn_since(identifier) if since == "turn" else int(since)
+    return Streamed(lambda: handler._follow_events(identifier, start))
 
 
 @route("POST", "/conversations/{id}/memory-choice", SESSION)

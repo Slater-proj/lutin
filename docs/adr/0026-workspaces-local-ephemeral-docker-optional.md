@@ -1,0 +1,61 @@
+# ADR 0026 — Workspaces: local by default, ephemeral when needed, Docker optional
+
+Status: **proposed** (V2). Decided by the maintainer on 2026-11-19 (C-04, with C-09 for remote workspaces).
+Requirements: EXECUTION-003, EXECUTION-004, EXECUTION-006, EXECUTION-007, EXECUTION-013, EXECUTION-014, SECURITY-004, SECURITY-011.
+
+## Context
+
+- **1.0** has local and project workspaces (`workspaces.py`, `workspace_manager.py`), a backup before every edit and an undo per file
+  (`change_review.py`). Docker is used to run engines and the Lutin image (`docker_doctor.py`), not as a sandbox for tools.
+- **OpenHands (S5 §13-14)** asks for a workspace contract with local, Docker, remote and ephemeral kinds, and a hardened container.
+  **Agent Zero (S6 §9D)** asks for Docker by default for the tasks that need extended rights.
+- **Constraints:**
+  - Docker is never assumed present; this machine has neither Docker nor WSL;
+  - a container does not make a command safe, and its isolation shares the host kernel;
+  - workers must not overwrite one another (S2 §7.5).
+
+## Decision
+
+1. **One workspace contract:** open, close, destroy, read, write, list, search, run, status, snapshot and restore. Each kind declares the operations it does not support.
+2. **Kinds:**
+   - **local**: today's behaviour, the default;
+   - **ephemeral**: a git worktree on a new branch when the folder is a repository, otherwise a copy. It is made at the start of a task and destroyed at the end, after the result has been shown and accepted. The original is never written until the user, or the acceptance step of a task, merges the change;
+   - **Docker**: optional. It is offered only when Docker is detected and the user chose it, and it is hardened: an unprivileged user, capabilities dropped, a read-only root where possible, CPU, memory and PID limits, network off by default, read-only mounts except the workspace, secrets passed one by one;
+   - **remote**: only on a paired machine (ADR 0016), through the existing relay, with the rights the pairing gives. There is no new protocol.
+3. **The same rules in every kind:**
+   - the approval rules (ADR 0009) and their hardline list;
+   - the outbound web guard (ADR 0008);
+   - strict offline mode (no image pull, no network inside);
+   - process ownership (a task stops only its own processes).
+4. **Extended rights** (installing dependencies, running unknown code) default to an ephemeral workspace, and to Docker when it is available and chosen. The host is never changed automatically.
+5. **Persistent files are never deleted with a workspace.** Destroying an ephemeral workspace removes only what Lutin created, after a check that the original is untouched.
+6. **Snapshots** (« time travel ») are made before a mission or a large change. For a repository a snapshot is a commit on a Lutin branch; for any other folder it is a copy of the changed files. A snapshot can be compared and restored in part or in full. It completes Git and the backups; it does not replace them.
+
+## Not chosen
+
+- **Docker by default as soon as it is present:** it gives a false sense of safety, behaves differently on Windows, and breaks offline use when an image is missing.
+- **No Docker in V2:** the users who have it would lose a real reduction of what an unknown program can reach.
+
+## Consequences
+
+- Team mode (ADR 0028) gives every worker its own ephemeral workspace.
+- The Docker kind can be tested only on a Linux runner that has Docker. The compatibility matrix says so and never marks it validated without a run (MIGRATION-005).
+
+## Tests
+
+- An ephemeral worktree and a copy: the original is unchanged until the merge, and the merge shows a diff.
+- Escape attempts: a symlink, a Windows junction, `..`, an absolute path.
+- Ownership: stopping a task kills only its processes.
+- Destroying a workspace leaves the persistent files.
+- Snapshot and restore of a folder that is not a repository.
+- Docker, on a Linux runner only: no network by default, no write outside the mount, limits applied.
+- Strict offline mode: no pull and no network.
+
+## Implementation
+
+- **Ephemeral (V2 X-1, 2026-12-05).** `ephemeral.py` and `/api/v1/ephemeral-workspaces`: worktree or copy, diff with conflicts, merge file by file, destroy what Lutin made. The repository's hooks and fsmonitor program do not run in Lutin's git calls. Snapshots (point 6) and the Docker kind come later.
+- **Followed jobs (V2 X-3, 2026-12-05).** `followed_jobs.py`: `executer` with `suivre` runs a decided and approved command in the background; `commande_suivie` reads its state and output or cancels it, from its own conversation only; cancelling kills its own process tree; a timeout, an output limit and the stop of Lutin end it.
+
+## Way back
+
+Local stays the default; the other kinds are off. A worktree is a branch that can be deleted, and a copy is a folder that can be deleted.

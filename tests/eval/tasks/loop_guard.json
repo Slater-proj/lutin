@@ -1,0 +1,64 @@
+{
+  "id": "loop_guard",
+  "title": "The same call repeated with the same result is cut",
+  "files": {
+    "same.txt": "same\n"
+  },
+  "request": "Read same.txt.",
+  "script": [
+    {
+      "tool": "lire",
+      "args": {
+        "chemin": "same.txt"
+      }
+    },
+    {
+      "tool": "lire",
+      "args": {
+        "chemin": "same.txt"
+      }
+    },
+    {
+      "tool": "lire",
+      "args": {
+        "chemin": "same.txt"
+      }
+    },
+    {
+      "tool": "lire",
+      "args": {
+        "chemin": "same.txt"
+      }
+    },
+    {
+      "tool": "lire",
+      "args": {
+        "chemin": "same.txt"
+      }
+    },
+    {
+      "tool": "lire",
+      "args": {
+        "chemin": "same.txt"
+      }
+    },
+    {
+      "tool": "lire",
+      "args": {
+        "chemin": "same.txt"
+      }
+    },
+    {
+      "text": "Done."
+    }
+  ],
+  "checks": [
+    {
+      "check": "no_error"
+    },
+    {
+      "check": "tool_result_contains",
+      "text": "exactement cet appel"
+    }
+  ]
+}

@@ -7,7 +7,10 @@ import threading
 
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import github as _github
+from .. import invisible_text
 from .. import offline as _offline
+from .. import skill_versions as _versions
+from .. import storage as _storage
 from .. import third_party_skills as _skills
 from ..i18n import t as _t
 from .routing import ApiError, CONFIGURATOR, SESSION, route
@@ -19,7 +22,26 @@ from .routing import ApiError, CONFIGURATOR, SESSION, route
 # always has: the context (who you are, what you work on) and the memory (what to remember). Writing them is for the
 # machine itself.
 def _skill_entry(name, title):
-    return {"name": name, "title": title, "read_when": _m.skill_description(name)}
+    """A skill in the list; `hidden` counts the characters the model reads and the screen does not show (E-4)."""
+    try:
+        hidden = invisible_text.count(_m.read_skill(name))
+    except (OSError, ValueError):
+        hidden = 0
+    return {
+        "name": name,
+        "title": title,
+        "read_when": _m.skill_description(name),
+        "locked": _versions.locked(_key(name)),
+        "hidden": hidden,
+    }
+
+
+def _key(name):
+    """The skill a name of `skills/` is, for its versions and its lock (404 for a name that cannot be a skill)."""
+    try:
+        return _versions.key_of(_storage._skill_file(name))
+    except ValueError:
+        raise ApiError(404, "not_found", _t("Cette fiche n'existe pas.")) from None
 
 
 def _skill_text(name):
@@ -77,6 +99,59 @@ def delete_skill(request):
     return skills(request)
 
 
+@route("GET", "/skills/{name}/versions", SESSION)
+def skill_versions(request):
+    """Every version of a skill, the newest first (V2 A-2): `version`, `text`, `author` (`file`: the text before the
+    first change followed; `model`, `user`), `source` (a conversation, `page`, `undo`, `version N`), `time`; and whether
+    it is `locked`. A deleted skill keeps its versions (the last one has an empty text). 409 before the data update M-6."""
+    key = _key(request.params["name"])
+    if not _versions.ready():
+        raise ApiError(
+            409,
+            "skill_versions_not_migrated",
+            _t(
+                "Les versions des skills arrivent avec la mise à jour des données : accepte-la dans Réglages, puis reviens ici."
+            ),
+        )
+    return {"name": request.params["name"], "versions": _versions.versions(key), "locked": _versions.locked(key)}
+
+
+@route("POST", "/skills/{name}/restore", CONFIGURATOR)
+def restore_skill(request):
+    """{"version": N}: the skill takes that version's text again, as a new version (a deleted skill comes back)."""
+    name = request.params["name"]
+    key = _key(name)
+    body = request.body
+    if set(body) != {"version"} or not isinstance(body["version"], int) or isinstance(body["version"], bool):
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("version"))
+    if not _versions.ready():
+        raise ApiError(
+            409, "skill_versions_not_migrated", _t("Les versions des skills arrivent avec la mise à jour des données.")
+        )
+    found = next((v for v in _versions.versions(key) if v["version"] == body["version"]), None)
+    if found is None:
+        raise ApiError(404, "not_found", _t("Version introuvable."))
+    if not found["text"]:
+        raise ApiError(
+            400,
+            "invalid_request",
+            _t("Cette version est la suppression de la skill : choisis une version avec un texte."),
+        )
+    _m.write_skill(name, found["text"], source="version {}".format(found["version"]))
+    return skill_view(name)
+
+
+@route("POST", "/skills/{name}/lock", CONFIGURATOR)
+def lock_skill(request):
+    """{"locked": true|false}: a locked skill is refused to the model, even with an approval (the page still changes it)."""
+    body = request.body
+    if set(body) != {"locked"} or not isinstance(body["locked"], bool):
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("locked"))
+    key = _key(request.params["name"])
+    _versions.set_locked(key, body["locked"])
+    return {"name": request.params["name"], "locked": _versions.locked(key)}
+
+
 MEMORY_NOTES = {"context": "CONTEXTE.md", "memory": "MEMOIRE.md"}
 
 
@@ -93,7 +168,10 @@ def change_memory(request):
     if not body or set(body) - set(MEMORY_NOTES) or not all(isinstance(value, str) for value in body.values()):
         raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("context, memory"))
     for key, text in body.items():
-        _m.write_memory(MEMORY_NOTES[key], text)
+        try:
+            _m.write_memory(MEMORY_NOTES[key], text)
+        except ValueError as refused:  # too long, or (after M-4) a note that holds a secret: nothing was written
+            raise ApiError(400, "invalid_request", str(refused)) from refused
     return memory(request)
 
 

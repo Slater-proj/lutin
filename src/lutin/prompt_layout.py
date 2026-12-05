@@ -161,3 +161,17 @@ def merge_tail(message):
     if tail:
         message["content"] = (message.get("content") or "") + tail
     return message
+
+
+def context_id(system: str, settings: dict, tools) -> str:
+    """The identifier of a compiled context (MEMORY-011): the system message as the turn read it (instructions, memory,
+    skills, project), the model, the window and the tools offered. Two requests with the same identifier start with the
+    same text, the part the engine keeps in its cache (ADR 0013)."""
+    import hashlib
+
+    digest = hashlib.sha256()
+    names = ",".join(sorted(tool["function"]["name"] for tool in tools or ()))
+    for part in (system, str(settings.get("modele", "")), str(settings.get("num_ctx", "")), names):
+        digest.update(part.encode("utf-8"))
+        digest.update(b"\0")
+    return digest.hexdigest()[:16]

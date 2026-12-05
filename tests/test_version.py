@@ -8,6 +8,8 @@ from pathlib import Path
 import context  # noqa: F401
 import lutin
 
+GROUPED = True  # runs with other files in one process: group_runner.py (ADR 0014, stage 5)
+
 
 def fake_package_folder(versions):
     tmp = tempfile.mkdtemp(prefix="lutin-version-")

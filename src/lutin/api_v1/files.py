@@ -219,7 +219,7 @@ def add_note(request):
     if set(request.body) != {"text"} or not isinstance(request.body["text"], str):
         raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("text"))
     try:
-        storage.add_note(request.body["text"])
+        storage.add_note(request.body["text"], author="user", source="page")
     except _m.ToolError as refused:
         raise ApiError(400, "invalid_request", str(refused)) from None
     return 201, _notes_view()

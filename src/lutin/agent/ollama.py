@@ -16,6 +16,7 @@ import tempfile
 import urllib.request
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import agent  # names that tests replace on lutin.agent are read through it at call time
+from .. import app_context as _context
 
 # Model -> capabilities announced by Ollama ("tools", "thinking"...), kept in memory.
 CAPABILITIES = {}
@@ -517,3 +518,7 @@ def ollama_path():
         if candidate and candidate.is_file():
             return str(candidate)
     return ""
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, CAPABILITIES)

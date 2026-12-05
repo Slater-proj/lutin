@@ -41,6 +41,9 @@ def read_tool(path, debut=1, fin=None, limite=None):
     f = safe_path(path)
     if not f.is_file():
         raise _m.ToolError(_t("Fichier introuvable : ") + rel(f) + path_hint())
+    from .. import curator
+
+    curator.note_use(f)  # a skill read is a skill used (A-3)
     if f.suffix.lower() in formats_reminder():
         from .. import text_extraction, recall
 

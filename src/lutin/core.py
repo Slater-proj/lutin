@@ -127,6 +127,28 @@ DEFAULT_SETTINGS = {
     "fiche_scribe": True,
     "recherche_sens": False,
     "modele_embeddings": "nomic-embed-text",
+    # The traces of the conversations in the store (ADR 0027, item 5): "metadonnees" (never the text), "contenu"
+    # (secrets removed, kept traces_jours days), "aucune".
+    "traces": "metadonnees",
+    "traces_jours": 30,
+    # Run the data migrations that wait at start, without asking (a start without a screen: Docker).
+    "migration_auto": False,
+    # Undo a turn (ADR 0030): how many of the last turns of a conversation stay undoable, and the size of a file over
+    # which its « before » is not kept (said before the write is approved).
+    "annulation_tours": 10,
+    "annulation_fichier_max_mo": 50,
+    # A request starts with a plan step the person approves (ADR 0032); each conversation can change it.
+    "plan_dabord": False,
+    # The no-progress guard (RUNTIME-008): « strict », « normal » or « souple » (loop_detection.SENSITIVITY).
+    "garde_boucles": "normal",
+    # The kinds of learning written without a validation (ADR 0024): none by default; « fact », « preference »,
+    # « decision », « lesson » may be chosen. Never a skill.
+    "apprentissage_auto": [],
+    # the skills the model may not change, even with an approval (A-2): « skills/name.md », « .claude/skills/… »
+    "competences_verrouillees": [],
+    # the curator (A-3): off by default; it proposes to archive a skill neither read nor changed for this many days
+    "curateur": False,
+    "curateur_jours": 90,
 }
 # The re-exporting imports below are not at the top on purpose (E402): see the note before `_hardware` further down.
 from .settings_bounds import (  # noqa: F401, E402  (moved to settings_bounds.py: core re-exports its names)
@@ -170,28 +192,9 @@ READ_MAX = 7000
 OUTPUT_MAX = 9000
 
 
-def build_read_commands(posix, en_plus=()):
-    """The plain reads run without approval: read-only git, echo, and the system read commands.
+# The allow-list of reads is built by command_safety from the commands below (ADR 0033); re-exported for the tests.
+from .command_safety import build_read_commands  # noqa: F401, E402
 
-    Those are dir / type / where on Windows; ls / cat / pwd / which elsewhere. `en_plus`: safe commands added by the
-    user (Settings > Tools), already validated: the exact command, or followed by arguments without chaining.
-    """
-    # An argument: no chaining, no redirection, no substitution, no line break (for sh, a second command).
-    argument = r"[^|&;<>`$\x00-\x08\x0a-\x1f]"
-    common = r"git (status|diff|log|show|branch|ls-files)\b" + argument + r"*|python -V|echo " + argument + "*"
-    system_commands = (
-        (r"ls\b" + argument + r"*|cat " + argument + r"+|pwd|which " + argument + "+")
-        if posix
-        else (r"dir\b" + argument + r"*|type " + argument + r"+|where " + argument + "+")
-    )
-    custom = "".join("|" + re.escape(c) + r"(?: " + argument + "+)?" for c in en_plus)
-    # \Z and not $: "$" accepts a trailing line break.
-    return re.compile("^(" + common + "|" + system_commands + custom + r")\Z", re.I)
-
-
-# This allow-list is only a first filter: what passes it is then re-read argument by argument and run WITHOUT a shell
-# (see lutin.safe_commands, tools.plan_lecture).
-READ_COMMANDS = build_read_commands(os.name != "nt")
 # The commands the user declared safe (Settings > Tools), set by tool_settings.apply.
 COMMANDS_WITHOUT_APPROVAL = ()
 IGNORED_FOLDERS = {
@@ -244,7 +247,7 @@ def log_event(text):
 def path_ignored(p):
     """True if p (in the project) is a technical folder to skip (names ignored everywhere, or precise paths)."""
     try:
-        r = Path(p).resolve().relative_to(ROOT)
+        r = Path(p).resolve().relative_to(_context.root())  # the turn's folder (F-3a)
     except ValueError:
         # A link leaving the project: not handled here (safe_path will refuse it at read time).
         return True
@@ -321,6 +324,31 @@ def settings():
     r["essai_a_blanc"] = bool(r.get("essai_a_blanc"))
     r["fiche_scribe"] = bool(r.get("fiche_scribe", True))
     r["recherche_sens"] = bool(r.get("recherche_sens"))
+    if r.get("traces") not in ("metadonnees", "contenu", "aucune"):
+        r["traces"] = "metadonnees"
+    try:
+        r["traces_jours"] = max(1, min(365, int(r.get("traces_jours", 30))))
+    except (TypeError, ValueError):
+        r["traces_jours"] = 30
+    r["migration_auto"] = bool(r.get("migration_auto"))
+    r["plan_dabord"] = bool(r.get("plan_dabord"))
+    if r.get("garde_boucles") not in ("strict", "normal", "souple"):
+        r["garde_boucles"] = "normal"
+    locked = r.get("competences_verrouillees")
+    r["competences_verrouillees"] = (
+        [item for item in locked if isinstance(item, str) and item] if isinstance(locked, list) else []
+    )
+    chosen = r.get("apprentissage_auto")
+    r["apprentissage_auto"] = (
+        [kind for kind in ("fact", "preference", "decision", "lesson") if kind in chosen]
+        if isinstance(chosen, list)
+        else []
+    )
+    for key, low, high, default in (("annulation_tours", 1, 50, 10), ("annulation_fichier_max_mo", 1, 2000, 50)):
+        try:
+            r[key] = max(low, min(high, int(r.get(key, default))))
+        except (TypeError, ValueError):
+            r[key] = default
     if not re.match(r"^[A-Za-z0-9_./:-]{1,100}$", str(r.get("modele_embeddings") or "")):
         r["modele_embeddings"] = "nomic-embed-text"
     try:
@@ -498,7 +526,7 @@ def measure_disks():
         return {"Ollama (modèles)": disk, "Projet": disk, "Données de l'assistant": disk}
     return {
         "Ollama (modèles)": disk_space(ollama_models_folder()),
-        "Projet": disk_space(ROOT),
+        "Projet": disk_space(_context.root()),
         "Données de l'assistant": disk_space(DATA),
     }
 
@@ -555,7 +583,7 @@ def git(args, timeout=60):
     """
     env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
     r = subprocess.run(
-        ["git", "-c", "core.quotepath=false", "-c", "safe.directory=*", "-C", str(ROOT), *args],
+        ["git", "-c", "core.quotepath=false", "-c", "safe.directory=*", "-C", str(_context.root()), *args],
         capture_output=True,
         timeout=timeout,
         env=env,
@@ -627,14 +655,43 @@ from .icons import (  # noqa: F401, E402  (moved to icons.py: core re-exports it
 
 # At most two answers at a time (a single graphics card: more would be slow and risky for memory).
 CONCURRENT_TURNS = 2
+# The running turns are the context's (ADR 0014 stage 2, `app_context.Turns`); these names read it (bind below).
+_TURNS = _context.current().turns
 # Conversation id -> "stop" threading.Event of the running turn (one conversation = one turn at a time).
-ACTIVE_TURNS = {}
-TURNS_LOCK = threading.Lock()
-# Conversation id -> work folder used by its running answer (a single root at a time, see activate_work).
-TURNS_ROOT = {}
+ACTIVE_TURNS = _TURNS.active
+TURNS_LOCK = _TURNS.lock
+# Conversation id -> work folder used by its running answer (each turn has its own, see turn_runner.reserve).
+TURNS_ROOT = _TURNS.roots
 # key -> text: what Lutin does in the background (updating a sheet...), shown in the status bar of the page.
-BACKGROUND_TASKS = {}
-TASKS_LOCK = threading.Lock()
+BACKGROUND_TASKS = _TURNS.background
+TASKS_LOCK = _TURNS.background_lock
+# Conversation id -> the messages waiting for its running turn to end, in order (V2 F-9, turn_runner.enqueue).
+TURN_QUEUES = _TURNS.queues
+# The events of the conversations, with their seq, to catch up (V2 F-6, events.Log); the store continues the seq and
+# keeps the traces (traces.py), once migration M-2 is done.
+EVENT_LOG = _TURNS.events
+
+
+def _plug_traces():
+    from . import traces
+
+    EVENT_LOG.attach(first_seq=traces.first_seq, sink=traces.record)
+
+
+_plug_traces()
+_context.bind(
+    __name__,
+    {
+        "ACTIVE_TURNS": "active",
+        "TURNS_LOCK": "lock",
+        "TURNS_ROOT": "roots",
+        "BACKGROUND_TASKS": "background",
+        "TASKS_LOCK": "background_lock",
+        "TURN_QUEUES": "queues",
+        "EVENT_LOG": "events",
+    },
+    part="turns",
+)
 
 
 class background_task:
@@ -694,7 +751,7 @@ def lutin_folders():
 
 
 def set_root(path):
-    """Change the current work folder. Called with TURNS_LOCK held."""
+    """Change the process's work folder (the one the page shows; a running turn keeps its own). Called with TURNS_LOCK held."""
     new_root = Path(path).resolve()
     if new_root != ROOT:
         # Not `global ROOT`: a write to the module's dictionary alone would leave the context behind.
@@ -786,7 +843,12 @@ def start_bench_series(modeles, rapide=False):
 
 
 def stop_conversation(ident):
-    """Stop button: trigger the stop of the running turn (the model, the tools and pending approvals all stop)."""
+    """Stop button: trigger the stop of the running turn (the model, the tools and pending approvals all stop).
+
+    The messages waiting for this conversation (V2 F-9) are taken out of the queue: « Stop » means stop."""
+    from . import turn_runner
+
+    turn_runner.cancel_queued(ident)
     with TURNS_LOCK:
         stop = ACTIVE_TURNS.get(ident)
     if stop is None:
@@ -874,6 +936,10 @@ from .serving import (  # noqa: F401, E402  (moved to serving.py: core re-export
     LOGIN_PAGE,
     main,
 )
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, BENCH, ENV_OLLAMA, initial=True)
 
 
 if __name__ == "__main__":

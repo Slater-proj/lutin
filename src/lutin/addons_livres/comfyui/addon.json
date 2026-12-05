@@ -43,6 +43,23 @@
    "libelle": "Port de ComfyUI",
    "defaut": "8188",
    "obligatoire": false
+  },
+  {
+   "cle": "chemin",
+   "libelle": "Chemin de l'essai MCP",
+   "defaut": "addon",
+   "obligatoire": false,
+   "choix": [
+    [
+     "addon",
+     "L'addon (par défaut)"
+    ],
+    [
+     "mcp",
+     "Un serveur MCP local (essai)"
+    ]
+   ],
+   "aide": "Essai de la version 2.0 : la même image, le même accord, Lutin lance et referme toujours ComfyUI, mais il lui envoie le travail par un petit serveur MCP qu'il lance lui-même. Chaque génération est notée pour comparer les deux chemins."
   }
  ],
  "etapes": [

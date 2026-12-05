@@ -27,7 +27,7 @@ from .serve import (  # noqa: F401
     start_child,
     supervise,
 )
-from .server_commands import command_chat, command_devices, command_pin
+from .server_commands import command_chat, command_devices, command_pin, command_run
 from .settings import LANGUAGE_NAMES, command_language, command_mcp, command_offline, command_security, command_works  # noqa: F401
 from .update import KEPT_PRE_UPDATE_BACKUPS, backup_before_update, command_update, detailed_update, update_lutin  # noqa: F401
 
@@ -57,6 +57,7 @@ def main(argv=None):
         "serve": command_serve,
         "update": command_update,
         "chat": command_chat,
+        "run": command_run,
         "modeles": command_models,
         "pin": command_pin,
         "appareils": command_devices,

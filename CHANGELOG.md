@@ -2,6 +2,17 @@
 
 The following versions are published automatically (generated notes on the Releases page); this file keeps the first versions and the main changes. / Les versions suivantes sont publiées automatiquement (notes générées sur la page des Releases) ; ce fichier garde les premières versions et les changements principaux.
 
+## 2.0.0 (in progress on the `lutin/v2.0` branch)
+
+Changes a user will notice, gathered as the V2 phases land (plan: [docs/v2/IMPLEMENTATION_PLAN.md](docs/v2/IMPLEMENTATION_PLAN.md)).
+
+- **One decision for every command** (ADR 0033): a refusal or a question by beginning (`git push *`) now also covers a command chained after
+  another one (`echo x && git push`, `| git push`, `$(git push)`), behind a redirection or a prefix (`git push>nul`, `call git push`,
+  `env X=1 git push`, `cmd /c git push`) and a command hidden by an escape character or a line continuation (`git pu^sh`, `"git" push`); the
+  hardline list sees through those escapes too. Such commands were asked before (or run with the conversation's automatic approval) and are
+  now refused or asked as the rule says; a refusal can now also catch its words inside quotes (`git commit -m "... git push ..."`). An MCP
+  server started through a shell (or a program like `rm`) with a command on the hardline list is no longer started.
+
 ## 1.2.0: the long functions cut, the server split, the texts translated
 
 The code is cleaner again, and a few behaviours that the 1.1 review had listed are fixed. Details:

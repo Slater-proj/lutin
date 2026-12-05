@@ -21,6 +21,7 @@ import urllib.parse
 from . import kv_cache
 from . import updates
 from .i18n import t
+from . import app_context as _context
 
 API = "https://huggingface.co/api/models"
 OFFICIAL_AUTHOR = "turboderp"
@@ -296,3 +297,7 @@ def newer_versions(modeles, http=updates.http_get):
         if current and current != model["commit"]:
             newer.append({"nom": model["nom"], "depot": model["depot"], "revision": model.get("revision", "")})
     return {"plus_recentes": newer, "erreurs": sorted(set(errors))}
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, CACHE, KV)

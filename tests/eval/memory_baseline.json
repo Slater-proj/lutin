@@ -1,0 +1,6 @@
+{
+ "context_recall": 0.844,
+ "context_precision": 0.729,
+ "mrr": 0.746,
+ "core_recall": 0.0
+}

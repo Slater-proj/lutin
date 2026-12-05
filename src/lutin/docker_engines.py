@@ -25,6 +25,7 @@ from pathlib import Path
 
 from . import engines
 from .i18n import t
+from . import app_context as _context
 
 API_OLLAMA = "https://api.github.com/repos/ollama/ollama/releases/latest"
 MOUNT = "/engines"
@@ -446,3 +447,7 @@ def do_ollama(action, progression, attendre, rocm=False):
     progression(t("Démarrage d'Ollama…"), 0, 0)
     start_ollama(attendre)
     return None
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, PROCESS, initial=True)

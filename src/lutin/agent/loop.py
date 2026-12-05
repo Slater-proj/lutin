@@ -7,6 +7,7 @@ from .. import news
 from .. import produced_files
 from .. import images
 from .. import attachments
+from .. import plan_step
 from .. import progress_sheet
 from .. import turn_state
 from .. import prompt_layout
@@ -44,6 +45,11 @@ def _prepare_loop(conv, r, emit, ctx):
     # Only the tools useful in this mode: fewer tokens, less confusion.
     tools = mode_tools(r)
     ctx["outils_autorises"] = {t["function"]["name"] for t in tools}
+    # The system message, compiled ONCE for the turn (MEMORY-011): a note, an instruction or a skill written during the
+    # turn applies from the next turn, never in the middle of this one. Its identifier goes with the turn's events.
+    system = system_instructions(r) + produced_files.instruction_folder(conv)
+    context = prompt_layout.context_id(system, r, tools)
+    emit({"type": "contexte", "id": context, "modele": r.get("modele", ""), "num_ctx": r.get("num_ctx")})
     # A tool result takes at most a tenth of the window (ADR 0019).
     ctx["plafond_resultat"] = prompt_layout.result_budget(r["num_ctx"], _m.READ_MAX + 2000)
     # "lire" stops before it, and says where to resume: its header and its last line fit in the ceiling.
@@ -106,12 +112,19 @@ def _prepare_loop(conv, r, emit, ctx):
         directive = progress_sheet.execution_directive(conv, last_request, conv["id"])
     except ValueError:
         directive = ""
-    if directive:
+    if ctx.get("etape_plan"):
+        # ADR 0032: this turn proposes a plan and changes nothing
+        directive = plan_step.PLAN_DIRECTIVE
+        emit({"type": "info", "texte": _t("📝 Étape de plan : Lutin lit et propose un plan, il ne change rien.")})
+    elif ctx.get("plan_execute"):
+        directive = plan_step.execution_directive(ctx["plan_execute"])
+        emit({"type": "info", "texte": _t("▶ Plan approuvé : Lutin l'exécute.")})
+    elif directive:
         emit({"type": "info", "texte": _t("▶ Validation reçue : j'exécute l'étape en cours sans replanifier.")})
     elif conv.get("boucle"):
         # The last answer repeated the previous one: this time we order it to act.
         directive = loop_detection.instruction()
-    guard = loop_detection.Guard()
+    guard = loop_detection.Guard(loop_detection.thresholds(r.get("garde_boucles")))
     guided = ""
     if (
         not directive
@@ -143,6 +156,8 @@ def _prepare_loop(conv, r, emit, ctx):
     return types.SimpleNamespace(
         max_rounds=max_rounds,
         tools=tools,
+        system=system,
+        context=context,
         recall_text=recall_text,
         sheet=sheet,
         excerpts=excerpts,
@@ -164,7 +179,7 @@ def _step_messages(conv, r, emit, p, step_index, last_round, false_claim):
     ADR 0013). `p` is what `_prepare_loop` read.
     """
     recall_text, directive, sheet, excerpts = p.recall_text, p.directive, p.sheet, p.excerpts
-    msgs = [{"role": "system", "content": system_instructions(r) + produced_files.instruction_folder(conv)}]
+    msgs = [{"role": "system", "content": p.system}]  # compiled once in _prepare_loop (MEMORY-011)
     if step_index == 0:
         # A memory file longer than what the model re-reads: you know it, instead of discovering it later.
         for cut_name, (cut_size, read_size) in sorted(_m.CUTS.items()):
@@ -443,6 +458,10 @@ def agent_loop(conv, r, emit, ctx, stop):
         conv["messages"].append(message)
         if not calls:
             break
+        # Written before the tools run (V2 F-6, ADR 0027 item 5b): a process killed during a tool leaves the call in
+        # the conversation, and the next turn gives it an « interrupted » result instead of losing it (a lost call can
+        # be asked again by the model, and an action that already happened would run twice).
+        _m.conv_write(conv)
         _run_calls(conv, r, emit, ctx, stop, calls, tools, guard)
         if guard.abandon:
             if force_end:
@@ -454,7 +473,16 @@ def agent_loop(conv, r, emit, ctx, stop):
                         "type": "info",
                         "texte": _t(
                             "↻ Le modèle échoue encore et encore avec le même outil ({} fois de suite) : je lui demande de conclure avec ce qu'il a déjà obtenu."
-                        ).format(loop_detection.ERRORS_GIVE_UP),
+                        ).format(guard.seuils.errors_stop),
+                    }
+                )
+            elif guard.raison == "searches":
+                emit(
+                    {
+                        "type": "info",
+                        "texte": _t(
+                            "↻ Le modèle enchaîne les recherches sans rien lire ni faire ({} de suite) : je lui demande de conclure avec ce qu'il a trouvé."
+                        ).format(guard.seuils.searches_stop),
                     }
                 )
             else:
@@ -463,7 +491,7 @@ def agent_loop(conv, r, emit, ctx, stop):
                         "type": "info",
                         "texte": _t(
                             "↻ Le modèle tourne en rond (le même appel {} fois) : je lui demande de conclure avec ce qu'il a déjà obtenu."
-                        ).format(loop_detection.GIVE_UP_THRESHOLD),
+                        ).format(guard.seuils.call_stop),
                     }
                 )
             continue

@@ -308,6 +308,105 @@ class Chat(unittest.TestCase):
         self.assertFalse(p.evaluer("!!document.querySelector('.changes .files')"), "nothing left to undo")
         self.assertEqual(p.erreurs, [])
 
+    def test_3ka_an_older_request_is_chosen_and_undone_and_its_commands_are_named(self):
+        """ADR 0030 (L-3): with two requests that changed files, a chooser shows the older one; undoing it puts back its file
+        only, and the command it ran is named as not undone."""
+        p = self.page
+        folder = T.PROJET / "annuler-page"
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir()
+        self.addCleanup(shutil.rmtree, folder, True)
+        (folder / "a.txt").write_text("a1\n", encoding="utf-8")
+        (folder / "b.txt").write_text("b1\n", encoding="utf-8")
+        p.evaluer("[...document.querySelectorAll('.list .new')].forEach(b => b.click())")
+        p.attendre("!!document.querySelector('.welcome')")
+        for message, calls in (
+            (
+                "First change",
+                [
+                    T.appel_outil("executer", commande="echo made> annuler-page/by-command.txt"),
+                    T.appel_outil("modifier", chemin="annuler-page/a.txt", ancien="a1", nouveau="a2"),
+                ],
+            ),
+            ("Second change", [T.appel_outil("modifier", chemin="annuler-page/b.txt", ancien="b1", nouveau="b2")]),
+        ):
+            T.SCENARIO[:] = [calls, [{"content": "Done: " + message}]]
+            self.write(message)
+            p.evaluer("document.querySelector('.composer button[type=submit]').click()")
+            for _ in calls:  # one approval card per call; a card already answered is marked, never clicked twice
+                fresh = "document.querySelector('.card .button.primary:not([data-answered])')"
+                p.attendre("!!" + fresh)
+                p.evaluer("(b => { b.dataset.answered = '1'; b.click(); })(%s)" % fresh)
+            p.attendre(TEXT + ".includes(%s)" % js("Done: " + message))
+        p.attendre("document.querySelectorAll('.changes select option').length === 2")
+        self.assertIn("Dernière demande", p.evaluer("document.querySelector('.changes select option').innerText"))
+        p.evaluer(
+            "(() => { const s = document.querySelector('.changes select'); s.value = s.options[1].value;"
+            " s.dispatchEvent(new Event('change', {bubbles: true})); })()"
+        )
+        p.attendre("document.querySelector('.changes')?.innerText.includes('Cette demande a modifié')")
+        p.attendre("document.querySelector('.changes')?.innerText.includes('annuler ne les défait pas')")
+        if AXE.is_file():
+            self.axe("on the chooser of the undoable requests")
+        p.evaluer("[...document.querySelectorAll('.changes button')].find(b => b.innerText === 'Tout annuler').click()")
+        p.attendre("!!document.querySelector('.changes .button.danger')")
+        p.evaluer("document.querySelector('.changes .button.danger').click()")
+        p.attendre("document.querySelector('.changes .notice')?.innerText.includes('Non annulé (commandes)')")
+        self.assertEqual((folder / "a.txt").read_text(encoding="utf-8"), "a1\n", "the older request is undone")
+        self.assertEqual((folder / "b.txt").read_text(encoding="utf-8"), "b2\n", "the newer one is kept")
+        self.assertFalse(p.evaluer("!!document.querySelector('.changes select')"), "one request left: no chooser")
+        self.assertEqual(p.erreurs, [])
+
+    def test_3kb_a_plan_is_proposed_edited_approved_and_carried_out(self):
+        """ADR 0032 (L-4): with « Plan d'abord », Lutin proposes steps and changes nothing; the person edits them and approves,
+        and the work starts at once on the edited plan."""
+        p = self.page
+        target = T.PROJET / "plan-page.txt"
+        target.unlink(missing_ok=True)
+        self.addCleanup(target.unlink, True)
+        p.evaluer("[...document.querySelectorAll('.list .new')].forEach(b => b.click())")
+        p.attendre("!!document.querySelector('.welcome')")
+        if not p.evaluer("!!document.querySelector('#options-panel')"):
+            p.evaluer("document.querySelector('.bar .toggle').click()")
+        p.attendre("!!document.querySelector('#options-panel')")
+        p.evaluer(
+            "[...document.querySelectorAll('#options-panel label')].find(l => l.innerText.startsWith(\"Plan d'abord\")).querySelector('input').click()"
+        )
+        p.attendre("[...document.querySelectorAll('.bar .auto')].some(s => s.innerText === \"Plan d'abord\")")
+        T.SCENARIO[:] = [
+            [T.appel_outil("ecrire", chemin="plan-page.txt", contenu="too early")],
+            [{"content": "Plan :\n1. Lire le dossier\n2. Écrire plan-page.txt"}],
+        ]
+        self.write("Prépare le fichier")
+        p.evaluer("document.querySelector('.composer button[type=submit]').click()")
+        p.attendre("document.querySelectorAll('.plan ol li').length === 2")
+        self.assertFalse(target.exists(), "the plan step changed nothing")
+        if AXE.is_file():
+            self.axe("on the plan card")
+        p.evaluer("[...document.querySelectorAll('.plan button')].find(b => b.innerText === 'Modifier').click()")
+        p.attendre("!!document.querySelector('.plan textarea')")
+        p.evaluer(
+            "(() => { const box = document.querySelector('.plan textarea');"
+            " box.value = '1. Écrire plan-page.txt'; box.dispatchEvent(new Event('input', {bubbles: true})); })()"
+        )
+        T.SCENARIO[:] = [
+            [T.appel_outil("ecrire", chemin="plan-page.txt", contenu="planned\n")],
+            [{"content": "Fait selon le plan."}],
+        ]
+        p.evaluer(
+            "[...document.querySelectorAll('.plan button')].find(b => b.innerText.startsWith('Approuver ce plan')).click()"
+        )
+        p.attendre("!!document.querySelector('.card .button.primary')")
+        p.evaluer("document.querySelector('.card .button.primary').click()")
+        p.attendre(TEXT + ".includes('Fait selon le plan.')")
+        self.assertEqual(target.read_text(encoding="utf-8"), "planned\n", "the work started on the approved plan")
+        self.assertFalse(p.evaluer("!!document.querySelector('.plan')"), "no plan waits any more")
+        identifier = p.evaluer("location.hash").rsplit("/", 1)[-1]
+        self.assertEqual(
+            [task["texte"] for task in T.A.conv_read(identifier)["taches"]], ["Écrire plan-page.txt"], "the edited plan"
+        )
+        self.assertEqual(p.erreurs, [])
+
     def test_3la_the_navigation_lights_settings_when_the_machine_needs_attention(self):
         """The health light of the old page (PARITY.md, second audit): a ring on Settings when the health says " warning ", said in words for a screen reader."""
         p = self.page
@@ -1013,7 +1112,8 @@ class Chat(unittest.TestCase):
             lambda: T.A.options_read(created).get("auto_ecriture") is True,
             "the option chosen before the conversation existed was applied to it",
         )
-        self.assertEqual(p.evaluer("document.querySelector('.bar .auto').innerText.includes('fichiers')"), True)
+        # the page shows it once it has read the options again (under load, after the server has them)
+        p.attendre("!!document.querySelector('.bar .auto')?.innerText.includes('fichiers')")
         p.evaluer("document.querySelectorAll('.approvals input')[0].click()")
         p.attendre("!document.querySelector('.bar .auto')")
         self.assertEqual(p.erreurs, [])
@@ -1178,6 +1278,106 @@ class Chat(unittest.TestCase):
             "!document.querySelector('.elsewhere') && !!document.querySelector('.composer button[type=submit]')", 10
         )
         self.assertEqual(p.erreurs, [])
+
+    def test_3ga_a_page_opened_during_an_answer_shows_it_being_written(self):
+        """V2 F-6 (ADR 0027): a page reloaded, or opened on another device, while an answer is written follows it live from its first event
+        (GET …/events?since=turn), then shows the stored answer once, not twice."""
+        p = self.page
+        back = p.evaluer(
+            "location.hash"
+        )  # the tests after this one go on in the conversation open now: this one runs in its own
+        conversation = T.appel("POST", "/conversations", {}, attendu=201)["id"]
+        T.chat("Question 3ga", conversation, reponses=[[{"content": "Earlier answer 3ga."}]])
+        started = threading.Event()
+        T.REPONDEUR[:] = [
+            lambda body: (
+                started.set(),
+                [{"content": "Rejoined part one. "}, {"attendre": 4}, {"content": "Rejoined part two."}],
+            )[1]
+        ]
+        self.addCleanup(T.REPONDEUR.clear)
+        sender = threading.Thread(target=lambda: T.chat("Second question 3ga", conversation), daemon=True)
+        sender.start()
+        self.assertTrue(started.wait(20))
+        # a real reload, opening this conversation (as test 3 does: a change of the hash alone would not read the page again)
+        p.evaluer("location.hash = '#/chat/%s'; window.__old = true; location.reload()" % conversation)
+        p.attendre("!window.__old && document.readyState === 'complete'")
+        p.attendre("document.querySelector('.thread-area')?.innerText.includes('Rejoined part one.')", 10)
+        self.assertFalse(
+            p.evaluer("document.querySelector('.thread-area').innerText.includes('Rejoined part two.')"),
+            "seen while it is written, before its end",
+        )
+        self.assertTrue(p.evaluer("!!document.querySelector('.composer .stop')"), "the answer can be stopped from here")
+        sender.join(30)
+        p.attendre(
+            "!document.querySelector('.elsewhere')"
+            " && document.querySelector('.thread-area').innerText.includes('Rejoined part two.')",
+            15,
+        )
+        text = p.evaluer("document.querySelector('.thread-area').innerText")
+        self.assertEqual(text.count("Rejoined part one."), 1, "the stored answer replaces the live one")
+        self.assertEqual(text.count("Earlier answer 3ga."), 1, "the answer before is still there, once")
+        self.assertEqual(p.erreurs, [])
+        p.evaluer("location.hash = %r; window.__old = true; location.reload()" % back)
+        p.attendre(
+            "!window.__old && location.hash === %r && !!document.querySelector('#message')"
+            " && !!document.querySelector('.composer button[type=submit]')" % back
+        )
+
+    def test_3gc_the_data_of_1x_are_updated_from_the_page_after_a_backup(self):
+        """docs/v2/MIGRATION_AND_ROLLBACK.md, rule 4: a data folder left by 1.2.0 (its own store wrote it) waits for the person's agreement; the
+        banner asks for it, « Later » leaves it, « Update » saves a backup first, then updates, and the banner says where the backup is."""
+        from lutin import store
+
+        sys.path.insert(0, str(Path(__file__).resolve().parent / "fixtures"))
+        from lutin_v1_2_0 import core as old_core
+        from lutin_v1_2_0 import store as old_store
+
+        p = self.page
+        back = p.evaluer("location.hash")
+        data = Path(tempfile.mkdtemp(prefix="lutin-1x-data-"))
+        self.addCleanup(shutil.rmtree, data, ignore_errors=True)
+        with mock.patch.object(old_core, "DATA", data):
+            old_store.write(
+                {
+                    "id": "0000003c",
+                    "titre": "Written by 1.2.0",
+                    "date": "2026-11-01T10:00:00",
+                    "maj": "2026-11-01T10:00:00",
+                    "resume": "",
+                    "messages": [{"role": "user", "content": "Hello"}],
+                }
+            )
+            old_store.close()
+        store.close()
+        patch = mock.patch.object(T.A, "DATA", data)
+        patch.start()
+        self.addCleanup(store.close)
+        self.addCleanup(patch.stop)
+        p.evaluer("location.hash = '#/chat'; window.__old = true; location.reload()")
+        p.attendre("!window.__old && !!document.querySelector('.data-migration')")
+        self.assertIn("M-2", p.evaluer("document.querySelector('.data-migration').innerText"))
+        if AXE.is_file():
+            self.axe("with the banner of the data update")
+        p.evaluer(
+            "[...document.querySelectorAll('.data-migration button')].find(b => b.innerText.includes('Plus tard')).click()"
+        )
+        p.attendre("!document.querySelector('.data-migration')")
+        self.assertEqual(sorted(data.glob("sauvegardes/avant-v2-*.zip")), [], "« Later » changes nothing")
+        p.evaluer("window.__old = true; location.reload()")
+        p.attendre("!window.__old && !!document.querySelector('.data-migration .primary')")
+        p.evaluer("document.querySelector('.data-migration .primary').click()")
+        p.attendre("document.querySelector('.data-migration [role=status]')?.innerText.includes('avant-v2-M-2')", 15)
+        self.assertEqual(len(list(data.glob("sauvegardes/avant-v2-M-2-*.zip"))), 1)
+        self.assertEqual(T.appel("GET", "/data-migrations")["version"], 6)  # M-2 to M-6
+        self.assertEqual(p.erreurs, [])
+        patch.stop()
+        store.close()
+        p.evaluer("location.hash = %r; window.__old = true; location.reload()" % back)
+        p.attendre(
+            "!window.__old && location.hash === %r && !!document.querySelector('#message')"
+            " && !!document.querySelector('.composer button[type=submit]')" % back
+        )
 
     def test_3q_lutin_tells_its_new_version_updates_itself_and_restarts(self):
         """PARITY.md item 6: the banners of Lutin's own version and " Lutin's version " in Settings › General, on /api/v1/lutin/… . Hermetic: the
@@ -2616,25 +2816,129 @@ class Chat(unittest.TestCase):
             patch.start()
             self.addCleanup(patch.stop)
         p.evaluer("location.hash = '#/settings/knowledge'")
-        p.attendre("!!document.querySelector('#documents-search') && !!document.querySelector('#note-text')")
+        p.attendre("!!document.querySelector('#documents-search') && !!document.querySelector('#mcentre-text')")
         p.evaluer(
             "(() => { const box = document.querySelector('#documents-search'); box.value = 'taux de TVA'; box.dispatchEvent(new Event('input', {bubbles: true})); })()"
         )
         self.press("document.querySelector('#documents-search').closest('form').querySelector('button')")
         p.attendre("document.querySelector('.documents .passages')?.innerText.includes('20 %')")
+        # after M-4 the notes are the memory centre (P-3): add, change, history, back to a version, forget, delete for real
+        self.assertFalse(p.evaluer("!!document.querySelector('#note-text')"), "one list of notes, not two")
         p.evaluer(
-            "(() => { const box = document.querySelector('#note-text'); box.value = 'Le client préfère le tutoiement.'; box.dispatchEvent(new Event('input', {bubbles: true})); })()"
+            "(() => { const box = document.querySelector('#mcentre-text'); box.value = 'Le client préfère le tutoiement.'; box.dispatchEvent(new Event('input', {bubbles: true})); })()"
         )
-        self.press("document.querySelector('#note-text').closest('form').querySelector('button')")
-        p.attendre("document.querySelector('.documents .notes')?.innerText.includes('tutoiement')")
-        self.assertIn("Le client préfère le tutoiement.", memory.read_text(encoding="utf-8"))
+        self.press("document.querySelector('#mcentre-text').closest('form').querySelector('button')")
+        p.attendre(
+            "[...document.querySelectorAll('.memory-centre .memories > li > .text')].map(e => e.innerText).join('|').includes('tutoiement')"
+        )
+        self.assertIn(
+            "Le client préfère le tutoiement.", memory.read_text(encoding="utf-8"), "MEMOIRE.md is its export"
+        )
         if AXE.is_file():
-            self.axe("on the documents and notes")
-        self.press(
-            "[...document.querySelectorAll('.documents .notes li')].find(li => li.innerText.includes('tutoiement')).querySelector('button')"
+            self.axe("on the documents and the memory centre")
+        row = "[...document.querySelectorAll('.memory-centre .memories > li')].find(li => li.innerText.includes(%r))"
+        button = row + ".querySelectorAll('button')].find(b => b.innerText === %r)"
+        self.press(("[..." + button) % ("tutoiement", "Modifier"))
+        p.attendre("!!document.querySelector('.memory-centre input[id^=mcentre-edit-]')")
+        p.evaluer(
+            "(() => { const box = document.querySelector('.memory-centre input[id^=mcentre-edit-]'); box.value = 'Le client préfère le vouvoiement.'; box.dispatchEvent(new Event('input', {bubbles: true})); box.closest('form').requestSubmit(); })()"
         )
-        p.attendre("!document.querySelector('.documents .notes')?.innerText.includes('tutoiement')")
+        p.attendre(
+            "[...document.querySelectorAll('.memory-centre .memories > li > .text')].map(e => e.innerText).join('|').includes('vouvoiement')"
+        )
+        self.press(("[..." + button) % ("vouvoiement", "Historique"))
+        p.attendre("document.querySelectorAll('.memory-centre .history li').length === 2")
+        self.assertIn("toi", p.evaluer("document.querySelector('.memory-centre .history').innerText"), "who wrote it")
+        self.press("document.querySelector('.memory-centre .history li button')")  # back to version 1
+        p.attendre(
+            "[...document.querySelectorAll('.memory-centre .memories > li > .text')].map(e => e.innerText).join('|').includes('tutoiement')"
+        )
+        self.assertIn("tutoiement", memory.read_text(encoding="utf-8"))
+        self.press(("[..." + button) % ("tutoiement", "Oublier"))
+        p.attendre(
+            "![...document.querySelectorAll('.memory-centre .memories > li > .text')].map(e => e.innerText).join('|').includes('tutoiement')"
+        )
         self.assertNotIn("tutoiement", memory.read_text(encoding="utf-8"))
+        self.press("document.querySelector('.memory-centre .check input')")  # the forgotten notes
+        p.attendre(
+            "[...document.querySelectorAll('.memory-centre .memories > li > .text')].map(e => e.innerText).join('|').includes('tutoiement')"
+        )
+        self.press(("[..." + button) % ("tutoiement", "Supprimer pour de vrai"))
+        p.attendre("!!document.querySelector('.memory-centre .confirm')")
+        self.assertIn(
+            "ne peut pas être annulé", p.evaluer("document.querySelector('.memory-centre .confirm').innerText")
+        )
+        self.press("document.querySelector('.memory-centre .confirm .danger')")
+        p.attendre(
+            "![...document.querySelectorAll('.memory-centre .memories > li > .text')].map(e => e.innerText).join('|').includes('tutoiement')"
+        )
+        from lutin import memory_store
+
+        self.assertEqual([m for m in memory_store.listing("user", status="deleted") if "tutoiement" in m["text"]], [])
+        self.press("document.querySelector('.memory-centre .check input')")
+        self.assertEqual(p.erreurs, [])
+        p.evaluer("location.hash = '#/chat'")
+
+    def test_3zc2_what_lutin_learned_is_accepted_changed_refused_and_undone(self):
+        """A-1 (ADR 0024): the proposals at the top of the memory centre. Accept writes the memory, « Modifier » accepts it changed, refuse writes
+        nothing, an accepted one is undone, and a kind is switched to « without asking ». Hermetic: the proposals, the notes, MEMOIRE.md and the
+        setting are put back."""
+        p = self.page
+        from lutin import memory_store, proposals, store
+
+        memory = T.A.MEMORY / "MEMOIRE.md"
+        before = memory.read_bytes() if memory.is_file() else None
+        self.addCleanup(lambda: memory.write_bytes(before) if before is not None else memory.unlink(missing_ok=True))
+
+        def clean():
+            with store.LOCK:
+                store.connection().execute("DELETE FROM proposals")
+            for status in ("active", "deleted"):
+                for note in memory_store.listing("user", status=status):
+                    if "Proposition" in note["text"]:
+                        memory_store.purge(note["id"])
+            T.A.save_settings({"apprentissage_auto": []})
+
+        clean()
+        self.addCleanup(clean)
+        for text in (
+            "Proposition une : les tests lents sont à part",
+            "Proposition deux : le port est 8777",
+            "Proposition trois : à refuser",
+        ):
+            proposals.propose("fact", {"scope": "user"}, {"text": text})
+        p.evaluer("location.hash = '#/settings/knowledge'")
+        p.attendre("document.querySelectorAll('.proposals .items > li').length === 3")
+        notes = (
+            "[...document.querySelectorAll('.memory-centre .memories > li > .text')].map(e => e.innerText).join('|')"
+        )
+        count = "document.querySelectorAll('.proposals .items > li').length"
+        row = "[...document.querySelectorAll('.proposals .items > li')].find(li => li.innerText.includes(%r))"
+        button = "[..." + row + ".querySelectorAll('button')].find(b => b.innerText === %r)"
+        self.press(button % ("une", "Accepter"))
+        p.attendre(notes + ".includes('Proposition une')")
+        self.assertEqual(p.evaluer(count), 2)
+        self.press(button % ("deux", "Modifier"))
+        p.attendre("!!document.querySelector('.proposals input[id^=proposal-edit-]')")
+        p.evaluer(
+            "(() => { const box = document.querySelector('.proposals input[id^=proposal-edit-]'); box.value = 'Proposition deux : le port de développement est 8777'; box.dispatchEvent(new Event('input', {bubbles: true})); box.closest('form').requestSubmit(); })()"
+        )
+        p.attendre(notes + ".includes('port de développement')")
+        self.press(button % ("trois", "Refuser"))
+        p.attendre(count + " === 0")
+        self.assertNotIn("à refuser", p.evaluer(notes), "a refusal writes nothing")
+        if AXE.is_file():
+            self.axe("on the proposals")
+        self.press("document.querySelector('.proposals .pick input')")  # the accepted ones
+        p.attendre(count + " === 2")
+        self.press(button % ("une", "Défaire"))
+        p.attendre("!(" + notes + ").includes('Proposition une')")
+        self.assertEqual([m["text"] for m in memory_store.listing("user") if "Proposition une" in m["text"]], [])
+        self.press("document.querySelector('.proposals .auto input')")  # « fait » without asking
+        p.attendre(
+            "document.querySelector('.proposals .auto input').checked && !document.querySelector('.proposals .auto input').disabled"
+        )
+        self.assertEqual(T.A.settings()["apprentissage_auto"], ["fact"])
         self.assertEqual(p.erreurs, [])
         p.evaluer("location.hash = '#/chat'")
 
@@ -4073,6 +4377,22 @@ class Chat(unittest.TestCase):
         p.evaluer("location.hash = '#/chat'")
         p.evaluer("location.hash = '#/settings/devices'")
         p.attendre("[...document.querySelectorAll('.devices .list strong')].some(e => e.innerText === 'Old phone')")
+        old_row = "[...document.querySelectorAll('.devices .list li')].find(li => li.innerText.includes('Old phone'))"
+        self.assertFalse(p.evaluer(old_row + ".querySelector('.write input').checked"), "paired without the right")
+        self.assertTrue(spare.read_only(token))
+        p.evaluer(old_row + ".querySelector('.write input').click()")
+        p.attendre(
+            "!!"
+            + old_row
+            + " && "
+            + old_row
+            + ".querySelector('.write input').checked && !document.querySelector('.devices input:disabled')"
+        )
+        self.assertFalse(spare.read_only(token), "ticked on the page: the device may write")
+        self.assertFalse(
+            p.evaluer("document.querySelector('.devices > .write input').checked"), "writing is never the default"
+        )
+        p.evaluer("document.querySelector('.devices > .write input').click()")
         p.evaluer("document.querySelector('.devices .button.primary').click()")
         p.attendre("!!document.querySelector('.devices .digits')")
         code = p.evaluer("document.querySelector('.devices .digits').innerText")
@@ -4083,7 +4403,9 @@ class Chat(unittest.TestCase):
         )
         if AXE.is_file():
             self.axe("with a pairing code shown")
-        self.assertTrue(spare.appairer(code, "New phone"), "the code shown on the page is the one that pairs")
+        fresh = spare.appairer(code, "New phone")
+        self.assertTrue(fresh, "the code shown on the page is the one that pairs")
+        self.assertFalse(spare.read_only(fresh), "the box ticked before the code was made: this device writes")
         p.evaluer(
             "[...document.querySelectorAll('.devices .list li')].find(li => li.innerText.includes('Old phone')).querySelector('.button').click()"
         )
@@ -4094,6 +4416,24 @@ class Chat(unittest.TestCase):
         self.assertFalse(spare.valide(token), "removed: its session is over")
         self.assertEqual(p.erreurs, [])
         p.evaluer("location.hash = '#/chat'")
+
+    def test_5l2_a_read_only_device_sees_the_conversation_without_the_composer(self):
+        """SECURITY-017: a device paired without the write right follows the conversations; the page shows why it
+        cannot write instead of a composer whose sending would be refused."""
+        p = self.page
+        back = p.evaluer("location.hash")
+        patch = mock.patch.object(T.A.Handler, "_read_only_device", lambda handler: True)
+        patch.start()
+        try:
+            p.evaluer("window.__old = true; location.reload()")
+            p.attendre("!window.__old && !!document.querySelector('.dock .read-only')")
+            self.assertIn("Appareils", p.evaluer("document.querySelector('.dock .read-only').innerText"))
+            self.assertFalse(p.evaluer("!!document.querySelector('#message')"), "no composer on a read-only device")
+        finally:
+            patch.stop()
+        p.evaluer("location.hash = %r; window.__old = true; location.reload()" % back)
+        p.attendre("!window.__old && !!document.querySelector('#message')")
+        self.assertEqual(p.erreurs, [])
 
     def test_5m_an_approval_rule_is_added_listed_and_removed_in_the_settings(self):
         p = self.page
@@ -4261,8 +4601,10 @@ class Chat(unittest.TestCase):
         original_build = mcp_catalog.build
         mcp_catalog.load = lambda: [entry]
         mcp_catalog.program = lambda execution, chercher=None: sys.executable
+        # the server gets the minimal environment (V2 F-7): a launcher finds the source tree, not an inherited PYTHONPATH
+        launcher = str(Path(__file__).resolve().parent / "fixtures" / "mcp_demo_launcher.py")
         mcp_catalog.build = lambda e, saisie, chercher=None: (
-            ([sys.executable, "-m", "lutin.mcp_demo"], *original_build(e, saisie, chercher)[1:])
+            ([sys.executable, launcher], *original_build(e, saisie, chercher)[1:])
         )
 
         def restore():
@@ -4271,16 +4613,6 @@ class Chat(unittest.TestCase):
         self.addCleanup(restore)
         self.addCleanup(lambda: [mcp.remove(identifier) for identifier in list(mcp.read()["serveurs"])])
         self.addCleanup(mcp.close)
-        old_path = os.environ.get("PYTHONPATH")
-        source = str(Path(__file__).resolve().parent.parent / "src")
-        os.environ["PYTHONPATH"] = source + (os.pathsep + old_path if old_path else "")
-        self.addCleanup(
-            lambda: (
-                os.environ.pop("PYTHONPATH", None)
-                if old_path is None
-                else os.environ.__setitem__("PYTHONPATH", old_path)
-            )
-        )
         p.evaluer("location.hash = '#/agents/connectors'")
         p.attendre("!!document.querySelector('.catalog .entry-card')")
         self.assertIn("Démo du catalogue", p.evaluer("document.querySelector('.catalog .entry-card').innerText"))
@@ -4378,6 +4710,47 @@ class Chat(unittest.TestCase):
             Path(T.A.ROOT).resolve(), Path(copy).resolve(), "the copy is now the folder of the next conversations"
         )
         self.assertEqual(p.evaluer("document.querySelector('.projects .card.current strong').innerText"), "Claude copy")
+        self.assertEqual(p.erreurs, [])
+        p.evaluer("location.hash = '#/chat'")
+
+    def test_5u2_a_project_has_its_instructions_read_by_the_model_and_granting_nothing(self):
+        p = self.page
+        from lutin import projects
+
+        root = T.A.ROOT
+        configuration = Path(tempfile.mkdtemp(prefix="lutin-project-settings-"))
+        self.addCleanup(shutil.rmtree, configuration, True)
+        (configuration / "config.json").write_text(
+            json.dumps({"emplacements": {"travail": str(root)}}), encoding="utf-8"
+        )
+        environment = mock.patch.dict(os.environ, {"LUTIN_CONFIG": str(configuration / "config.json")})
+        environment.start()
+        self.addCleanup(environment.stop)
+        self.addCleanup(lambda: projects.update("principal", instructions="", preset={}, secret_ids=[]))
+        fill = "(() => { const box = document.querySelector(%s); box.value = %s; box.dispatchEvent(new Event('input', {bubbles: true})); })()"
+        p.evaluer("location.hash = '#/projects'")
+        p.attendre("!!document.querySelector('.projects .card.current .psettings summary')")
+        p.evaluer("document.querySelector('.projects .card.current .psettings summary').click()")
+        p.attendre("!!document.querySelector('#psettings-instructions-principal')")
+        self.assertIn(
+            "aucun droit",
+            p.evaluer("document.querySelector('.projects .card.current .psettings').innerText"),
+            "the page says what instructions cannot do",
+        )
+        if AXE.is_file():
+            self.axe("on the project settings")
+        p.evaluer(fill % (js("#psettings-instructions-principal"), js("Écris les dates en ISO.")))
+        p.evaluer(fill % (js("#psettings-window-principal"), js("16384")))
+        p.evaluer(fill % (js("#psettings-secrets-principal"), js("github, huggingface")))
+        p.evaluer("document.querySelector('.projects .card.current .psettings button[type=submit]').click()")
+        p.attendre(
+            "document.querySelector('.projects .card.current .psettings [role=status]')?.innerText === 'Enregistré.'"
+        )
+        kept = projects.get("principal")
+        self.assertEqual(
+            (kept["instructions"], kept["preset"], kept["secret_ids"]),
+            ("Écris les dates en ISO.", {"num_ctx": 16384}, ["github", "huggingface"]),
+        )
         self.assertEqual(p.erreurs, [])
         p.evaluer("location.hash = '#/chat'")
 
@@ -4516,6 +4889,81 @@ class Chat(unittest.TestCase):
         p.evaluer("document.querySelector('.missions .confirm .danger').click()")
         p.attendre("!!document.querySelector('.missions-empty')")
         self.assertEqual(mission.read(), [])
+        self.assertEqual(p.erreurs, [])
+        p.evaluer("location.hash = '#/chat'")
+
+    def test_5q2_a_recipe_is_pasted_started_with_its_check_approved_and_deleted(self):
+        """V2 E-3: a recipe pasted as JSON is saved; starting it asks for its parameter, then shows the check's command and starts nothing
+        until it is approved; the mission names its recipe; the recipe is deleted."""
+        p = self.page
+        from lutin import mission, recipes
+
+        folder = tempfile.mkdtemp(prefix="lutin-recipe-folder-")
+        self.addCleanup(shutil.rmtree, folder, True)
+        root = T.A.ROOT
+        self.addCleanup(lambda: T.A.set_root(root))
+        configuration = Path(tempfile.mkdtemp(prefix="lutin-recipe-config-"))
+        self.addCleanup(shutil.rmtree, configuration, True)
+        (configuration / "config.json").write_text(
+            json.dumps({"emplacements": {"travail": str(root)}}), encoding="utf-8"
+        )
+        environment = mock.patch.dict(os.environ, {"LUTIN_CONFIG": str(configuration / "config.json")})
+        environment.start()
+        self.addCleanup(environment.stop)
+        T.A.add_work(folder, "Recipe folder")
+        shutil.rmtree(recipes.folder(), ignore_errors=True)
+        self.addCleanup(shutil.rmtree, recipes.folder(), True)
+        self.addCleanup(lambda: [mission.action("supprimer", {"id": entry["id"]}) for entry in mission.read()])
+        check = f'"{sys.executable}" -c "print(1)" {{{{version}}}}'
+        recipe = {
+            "name": "notes",
+            "title": "Release notes",
+            "goal": "Write the notes of {{version}}.",
+            "parameters": [{"name": "version", "type": "string", "description": "Version"}],
+            "checks": [{"name": "build", "command": check, "timeout": 30}],
+        }
+        p.evaluer("location.hash = '#/agents/missions'")
+        p.attendre("!!document.querySelector('#recipe-json') && !!document.querySelector('.recipes .empty')")
+        p.evaluer(
+            "(() => { const box = document.querySelector('#recipe-json'); box.value = %s; box.dispatchEvent(new Event('input', {bubbles: true})); document.querySelector('.recipes .add').requestSubmit(); })()"
+            % js(json.dumps(recipe))
+        )
+        p.attendre("[...document.querySelectorAll('.recipes .card strong')].some(e => e.innerText === 'Release notes')")
+        self.assertEqual(recipes.load("notes")["version"], 1)
+
+        def button(label):
+            return "[...document.querySelectorAll('.recipes .card .button')].find(b => b.innerText === %s)" % js(label)
+
+        def click(label):
+            p.attendre("(b => !!b && !b.disabled)(%s)" % button(label))
+            p.evaluer(button(label) + ".click()")
+
+        click("Lancer une tâche")
+        p.attendre(
+            "!!document.querySelector('#recipe-notes-version')"
+            " && document.querySelector('#recipe-notes-project').options.length > 0"
+        )
+        p.evaluer(
+            "(() => { const box = document.querySelector('#recipe-notes-version'); box.value = '2.0'; box.dispatchEvent(new Event('input', {bubbles: true})); document.querySelector('.recipes .use').requestSubmit(); })()"
+        )
+        p.attendre("!!document.querySelector('.recipes .approval')")
+        self.assertIn('-c "print(1)" 2.0', p.evaluer("document.querySelector('.recipes .approval').innerText"))
+        self.assertEqual(mission.read(), [], "nothing starts before the approval")
+        if AXE.is_file():
+            self.axe("on the recipes")
+        p.evaluer("document.querySelector('.recipes .approval .primary').click()")
+        self.eventually(
+            lambda: [m.get("recette", {}).get("name") for m in mission.read()] == ["notes"], "the mission starts"
+        )
+        self.assertTrue(mission.read()[0]["controles"][0]["approved"])
+        p.attendre(
+            "[...document.querySelectorAll('.missions .card .badge')].some(e => e.innerText === 'Recette notes v1')", 15
+        )
+        click("Supprimer")
+        p.attendre("!!document.querySelector('.recipes .confirm')")
+        p.evaluer("document.querySelector('.recipes .confirm .danger').click()")
+        p.attendre("!!document.querySelector('.recipes .empty')")
+        self.assertEqual(recipes.listing(), [])
         self.assertEqual(p.erreurs, [])
         p.evaluer("location.hash = '#/chat'")
 
@@ -4881,6 +5329,10 @@ class Chat(unittest.TestCase):
         p = self.page
         folder = Path(T.A.ROOT) / "skills"
         self.addCleanup(lambda: [f.unlink() for f in folder.glob("*.md")] if folder.is_dir() else None)
+        from lutin import store
+
+        with store.LOCK:
+            store.connection().execute("DELETE FROM skill_versions WHERE skill LIKE 'skills/cuisine%'")
         saved = {name: T.A.read_memory(name) for name in ("CONTEXTE.md", "MEMOIRE.md")}
         self.addCleanup(lambda: [T.A.write_memory(name, text) for name, text in saved.items()])
         p.evaluer("location.hash = '#/settings/tools'")
@@ -4908,6 +5360,21 @@ class Chat(unittest.TestCase):
         )
         p.attendre("[...document.querySelectorAll('.skills .item strong')].some(e => e.innerText === 'Cuisine 2')")
         self.assertEqual((folder / "cuisine.md").read_text(encoding="utf-8"), "# Cuisine 2\nPoivre.")
+        # V2 A-2: the versions, one put back, and the lock against the model
+        self.press("[...document.querySelectorAll('.skills .item .button')].find(b => b.innerText === 'Versions')")
+        p.attendre("document.querySelectorAll('.skills .versions li').length === 2")
+        self.press("document.querySelector('.skills .versions li button')")  # back to the first text
+        p.attendre("[...document.querySelectorAll('.skills .item strong')].some(e => e.innerText === 'Cuisine')")
+        self.assertEqual(
+            (folder / "cuisine.md").read_text(encoding="utf-8"),
+            "# Cuisine\nÀ lire quand je parle de cuisine.\nSel d abord.",
+        )
+        self.addCleanup(T.A.save_settings, {"competences_verrouillees": []})
+        self.press("document.querySelector('.skills .lock input')")
+        p.attendre(
+            "document.querySelector('.skills .lock input').checked && !document.querySelector('.skills .lock input').disabled"
+        )
+        self.assertEqual(T.A.settings()["competences_verrouillees"], ["skills/cuisine.md"])
         if AXE.is_file():
             self.axe("on the skills")
         p.evaluer(
@@ -4930,6 +5397,69 @@ class Chat(unittest.TestCase):
         )
         if AXE.is_file():
             self.axe("on the memory")
+        self.assertEqual(p.erreurs, [])
+        p.evaluer("location.hash = '#/chat'")
+
+    def test_5s2_the_curator_proposes_to_archive_an_unused_skill(self):
+        """V2 A-3: in the skills block, « Chercher maintenant » makes the curator look; its archive proposal is accepted (the skill leaves the
+        list), then undone (it comes back); V2 A-4: archived again, it shows in the archive and the history, and « Remettre » brings it back.
+        Hermetic: the skill and the proposals are removed."""
+        p = self.page
+        from lutin import store
+
+        folder = Path(T.A.ROOT) / "skills"
+        folder.mkdir(exist_ok=True)
+        skill = folder / "vieille.md"
+        skill.write_text("# Vieille fiche\nNote" + chr(0x200B) + "\n", encoding="utf-8")  # E-4: one hidden character
+        old = time.time() - 200 * 86400
+        os.utime(skill, (old, old))
+        self.addCleanup(lambda: [f.unlink() for f in folder.rglob("vieille.md")])
+
+        def clean():
+            with store.LOCK:
+                store.connection().execute("DELETE FROM proposals")
+
+        clean()
+        self.addCleanup(clean)
+        p.evaluer("location.hash = '#/settings/tools'")
+        p.attendre("!!document.querySelector('.skills .proposals .curator')")
+        p.attendre("document.querySelector('.skills .hidden-chars')?.innerText.includes('1 caractère')")  # E-4: said
+        self.press("document.querySelector('.skills .proposals .curator')")
+        p.attendre("document.querySelector('.skills .proposals .items')?.innerText.includes('vieille.md')")
+        self.press(
+            "[...document.querySelectorAll('.skills .proposals .items button')].find(b => b.innerText === 'Accepter')"
+        )
+        p.attendre("![...document.querySelectorAll('.skills .item strong')].some(e => e.innerText === 'Vieille fiche')")
+        self.assertTrue((folder / "archive" / "vieille.md").is_file())
+        if AXE.is_file():
+            self.axe("on the curator's proposals")
+        self.press("document.querySelector('.skills .proposals .pick input')")  # the accepted ones
+        p.attendre(
+            "[...document.querySelectorAll('.skills .proposals .items button')].some(b => b.innerText === 'Défaire')"
+        )
+        self.press(
+            "[...document.querySelectorAll('.skills .proposals .items button')].find(b => b.innerText === 'Défaire')"
+        )
+        p.attendre("[...document.querySelectorAll('.skills .item strong')].some(e => e.innerText === 'Vieille fiche')")
+        self.assertTrue(skill.is_file())
+        # V2 A-4: archived again, it is in the archive and the history, and « Remettre » brings it back
+        self.press("document.querySelector('.skills .proposals .pick input')")  # back to what waits
+        self.press("document.querySelector('.skills .proposals .curator')")
+        p.attendre(
+            "[...document.querySelectorAll('.skills .proposals .items button')].some(b => b.innerText === 'Accepter')"
+        )
+        self.press(
+            "[...document.querySelectorAll('.skills .proposals .items button')].find(b => b.innerText === 'Accepter')"
+        )
+        p.attendre("document.querySelector('.learning .archive')?.innerText.includes('Vieille fiche')")
+        self.press("document.querySelector('.learning .timeline summary')")
+        self.assertIn("archivage · acceptée", p.evaluer("document.querySelector('.learning .timeline').innerText"))
+        if AXE.is_file():
+            self.axe("on the archive and the history")
+        self.press("[...document.querySelectorAll('.learning .archive button')].find(b => b.innerText === 'Remettre')")
+        p.attendre("[...document.querySelectorAll('.skills .item strong')].some(e => e.innerText === 'Vieille fiche')")
+        self.assertTrue(skill.is_file())
+        p.attendre("document.querySelector('.learning')?.innerText.includes('Aucune skill archivée')")
         self.assertEqual(p.erreurs, [])
         p.evaluer("location.hash = '#/chat'")
 

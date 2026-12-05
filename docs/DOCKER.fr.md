@@ -55,7 +55,7 @@ docker compose up -d                                              # sans carte g
 docker compose -f docker-compose.yml -f docker-compose.gpu.yml up -d
 ```
 
-1. **Le code PIN** : `docker logs lutin 2>&1 | grep PIN` (`docker compose logs lutin | grep PIN` avec Compose), ou `docker exec lutin lutin pin` pour en obtenir un nouveau.
+1. **Le code PIN** : `docker logs lutin 2>&1 | grep PIN` (`docker compose logs lutin | grep PIN` avec Compose), ou `docker exec lutin lutin pin` pour en obtenir un nouveau. Ce code appaire un appareil **en lecture seule** ; `docker exec lutin lutin pin --write` en donne un pour un appareil qui peut envoyer des messages et accepter des actions.
 2. Ouvre **http://localhost:8777**, entre le PIN : ton navigateur est appairé.
 3. **Installe un modèle** : `docker exec lutin lutin models` montre les modèles conseillés pour ta machine, puis  
    `docker exec lutin lutin models install qwen3:8b`  

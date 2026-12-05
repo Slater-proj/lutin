@@ -7,6 +7,8 @@ import unittest
 import context  # noqa: F401
 from lutin import engines
 
+GROUPED = True  # runs with other files in one process: group_runner.py (ADR 0014, stage 5)
+
 
 class Flux:
     def __init__(self, evenements=(), bloque=False, erreur=None):

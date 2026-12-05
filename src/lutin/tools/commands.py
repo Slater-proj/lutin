@@ -1,24 +1,19 @@
-"""The command tool: which commands are safe reads (run without approval and without a shell), the approval rules,
-and how a command is started in the project folder (cmd, PowerShell, network paths)."""
+"""The command tool: how a command is started in the project folder (cmd, PowerShell, network paths) once
+`command_safety` has decided (ADR 0033: hardline > deny > ask > allow > read-only plan > ask by default)."""
 
 import os
 import re
 import shutil
 
+from .. import app_context as _context
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
-from .. import safe_commands
+from .. import command_safety, safe_commands
+from ..command_safety import build_outside_project
 from ..i18n import t as _t
 from . import process
 from .approvals import refusal
 from .paths import safe_path
 from .reading import list_tool, read_tool
-
-
-def build_outside_project(posix):
-    """The pattern for what leaves the working folder: Windows drive, network path, "..", --output; and, off Windows,
-    any absolute path or "~"."""
-    return re.compile(r"[A-Za-z]:[\\/]|\\\\|\.\.|--output" + (r"|(?:^|[\s=:'\"])[/~]" if posix else ""), re.I)
-
 
 RE_OUTSIDE_PROJECT = build_outside_project(os.name != "nt")
 
@@ -37,14 +32,15 @@ def _confined_path(path):
 def read_plan(commande):
     """How to run this command WITHOUT approval and WITHOUT a shell, or None when it is not a safe read.
 
-    See lutin.safe_commands. Three checks, all needed: the allow-list, no path outside the project, then a validator
-    specific to each program that re-reads every argument.
+    See lutin.command_safety.read_plan. Three checks, all needed: the allow-list, no path outside the project, then a
+    validator specific to each program that re-reads every argument.
     """
-    commande = str(commande or "").strip()
-    if not _m.READ_COMMANDS.match(commande) or RE_OUTSIDE_PROJECT.search(commande):
-        return None
-    return safe_commands.plan(
-        commande, posix=os.name != "nt", confine=_confined_path, root=_m.ROOT, extra=_m.COMMANDS_WITHOUT_APPROVAL
+    return command_safety.read_plan(
+        commande,
+        posix=os.name != "nt",
+        confine=_confined_path,
+        root=_context.root(),
+        extra=_m.COMMANDS_WITHOUT_APPROVAL,
     )
 
 
@@ -72,10 +68,20 @@ def repair_unc(commande, demande):
     return commande
 
 
-def run_tool(commande, ctx, shell="cmd"):
+class _Followed(Exception):
+    """The command became a followed job (V2 X-3): its state."""
+
+    def __init__(self, state):
+        super().__init__(state["id"])
+        self.state = state
+
+
+def run_tool(commande, ctx, shell="cmd", follow=False):
     """Run a command in the project folder after the approval checks; return what the model reads.
 
     A safe read runs at once and without a shell; anything else asks the user (or follows an approval rule) first.
+    `follow` (V2 X-3): once decided and approved, the command runs as a followed job and the model gets its number at
+    once; a safe read is never a job (it is instant).
     """
     # Tolerate arguments that arrived as a raw string (some models)
     if isinstance(commande, dict):
@@ -101,30 +107,34 @@ def run_tool(commande, ctx, shell="cmd"):
     shell = (shell or "cmd").strip().lower()
     if shell not in ("cmd", "powershell"):
         raise _m.ToolError(_t("Shell inconnu « {} ». Utilise « cmd » (défaut) ou « powershell ».").format(shell))
-    plan = read_plan(commande) if shell == "cmd" else None
-    from .. import approval_rules
-
-    # deny > ask > allow (see approval_rules)
-    effect, origin = approval_rules.decide(commande, str((ctx.get("conv") or {}).get("id") or ""), _m.ROOT)
-    if effect == "deny":
+    decision = command_safety.decide(
+        commande,
+        conversation=str((ctx.get("conv") or {}).get("id") or ""),
+        root=_context.root(),
+        shell=shell,
+        confine=_confined_path,
+        extra=_m.COMMANDS_WITHOUT_APPROVAL,
+    )
+    effect, origin, plan = decision.effect, decision.reason, decision.plan
+    if effect == command_safety.DENY:
         return refusal(
             ctx,
             _t(
                 "Refusé par une règle d'accord ({}) : la commande n'a pas été lancée. Ne la relance pas : propose autre chose ou explique ce que tu voulais faire."
             ).format(_t("la tienne") if origin == "yours" else _t("celle du projet")),
         )
-    if effect in ("hardline", "ask"):
-        # a command that the list or a rule wants confirmed is never run as a simple read
-        plan = None
     if plan is None:
-        auto = effect == "allow" or (effect == "none" and bool(ctx.get("auto_commandes", False)))
+        # a command the list or a rule wants confirmed has no plan: it is asked, even with the automatic approval on
+        auto = effect == command_safety.ALLOW or (
+            effect == command_safety.DEFAULT and bool(ctx.get("auto_commandes", False))
+        )
         ctx["sujet_accord"] = {
             "commande": commande,
-            "retenir": effect != "hardline",
+            "retenir": effect != command_safety.HARDLINE,
             "raison": _t("Cette commande fait partie de celles qui demandent toujours ton accord.")
-            if effect == "hardline"
+            if effect == command_safety.HARDLINE
             else _t("Une règle d'accord demande ta confirmation pour cette commande.")
-            if effect == "ask"
+            if effect == command_safety.ASK
             else "",
         }
         try:
@@ -133,7 +143,36 @@ def run_tool(commande, ctx, shell="cmd"):
             ctx.pop("sujet_accord", None)
         if not accepted:
             return refusal(ctx, _t("Refusé par l'utilisateur : la commande n'a pas été lancée."))
+        if ctx.get("tour") is not None:
+            # what it did is not undone with the turn's files: undoing says so (ADR 0030)
+            ctx["tour"].setdefault("commandes", []).append(commande[:300])
     stop = ctx.get("stop")
+
+    def launch(cmd, use_shell, cwd):
+        """The one place this tool starts a process: a followed job, or a command it waits for."""
+        if follow:
+            from .. import followed_jobs
+
+            try:
+                raise _Followed(
+                    followed_jobs.start(cmd, use_shell, cwd, conversation=str((ctx.get("conv") or {}).get("id") or ""))
+                )
+            except followed_jobs.JobError as error:
+                raise _m.ToolError(str(error)) from None
+        return process.start_process(
+            cmd, use_shell, cwd, stop, timeout=_m.COMMAND_TIMEOUT_S, limite_ram=ctx.get("limite_ram", 0)
+        )
+
+    try:
+        return _run_decided(commande, ctx, shell, plan, launch)
+    except _Followed as followed:
+        return _t(
+            "Commande lancée en tâche suivie {} : elle tourne en arrière-plan, continue ton travail. Lis son état et la fin de sa sortie avec l'outil commande_suivie (action « etat »), arrête-la avec l'action « annuler »."
+        ).format(followed.state["id"])
+
+
+def _run_decided(commande, ctx, shell, plan, launch):
+    """Run a command already decided and approved (or a safe read), through `launch`."""
     # a read without approval never uses a shell (nothing can be expanded or chained after the check)
     if plan is not None:
         if plan.kind == safe_commands.ECHO:
@@ -151,13 +190,10 @@ def run_tool(commande, ctx, shell="cmd"):
                 ),
             )
         try:
-            code, output, reason = process.start_process(
+            code, output, reason = launch(
                 list(plan.argv),
                 False,
-                str(_m.ROOT),
-                stop,
-                timeout=_m.COMMAND_TIMEOUT_S,
-                limite_ram=ctx.get("limite_ram", 0),
+                str(_context.root()),
             )
         except OSError:
             raise _m.ToolError(_t("Programme introuvable : {}").format(plan.argv[0])) from None
@@ -166,30 +202,28 @@ def run_tool(commande, ctx, shell="cmd"):
         if not powershell_exe:
             raise _m.ToolError(_t("PowerShell n'est pas installé sur cette machine : utilise le shell par défaut."))
         # PowerShell handles UNC paths natively through Set-Location.
-        powershell_command = "Set-Location -LiteralPath '{}'; {}".format(str(_m.ROOT).replace("'", "''"), commande)
-        code, output, reason = process.start_process(
+        powershell_command = "Set-Location -LiteralPath '{}'; {}".format(
+            str(_context.root()).replace("'", "''"), commande
+        )
+        code, output, reason = launch(
             [powershell_exe, "-NoProfile", "-NonInteractive", "-Command", powershell_command],
             False,
             None,
-            stop,
-            timeout=_m.COMMAND_TIMEOUT_S,
-            limite_ram=ctx.get("limite_ram", 0),
         )
     else:
         # CMD.EXE cannot start in a UNC path (NAS): it falls back to C:\Windows. pushd then creates a temporary drive
         # letter, which solves the problem. (On Linux / macOS the default shell is sh.)
-        if os.name == "nt" and "\\" in str(_m.ROOT):
-            code, output, reason = process.start_process(
-                f'pushd "{_m.ROOT!s}" && {commande}',
+        if os.name == "nt" and "\\" in str(_context.root()):
+            code, output, reason = launch(
+                f'pushd "{_context.root()!s}" && {commande}',
                 True,
                 None,
-                stop,
-                timeout=_m.COMMAND_TIMEOUT_S,
-                limite_ram=ctx.get("limite_ram", 0),
             )
         else:
-            code, output, reason = process.start_process(
-                commande, True, str(_m.ROOT), stop, timeout=_m.COMMAND_TIMEOUT_S, limite_ram=ctx.get("limite_ram", 0)
+            code, output, reason = launch(
+                commande,
+                True,
+                str(_context.root()),
             )
     if reason == "stop":
         raise _m.TurnStopped()

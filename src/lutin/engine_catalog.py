@@ -21,6 +21,7 @@ from pathlib import Path
 
 from . import ed25519, engines
 from .i18n import language
+from . import app_context as _context
 
 # The public keys (hexadecimal). The private keys are NEVER in the repository (see docs/ENGINE_CATALOG.md for rotation).
 PUBLIC_KEYS = {
@@ -388,3 +389,7 @@ def in_background(url=None, http=None):
             TRIAL["actif"] = False
 
     threading.Thread(target=work, daemon=True, name="catalogue-moteurs").start()
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, MEMORY, TRIAL, initial=True)

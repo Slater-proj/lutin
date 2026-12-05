@@ -1,0 +1,140 @@
+# ADR 0025 — One task model for missions, goals, scheduled runs, cards and background jobs
+
+Status: **accepted** on 2026-12-04, under the maintainer's go-ahead to build every phase of the V2 plan (L-1); decided by the
+maintainer on 2026-11-19 (C-12, with C-24).
+Requirements: RUNTIME-007, RUNTIME-010, RUNTIME-014, RUNTIME-019, RUNTIME-020, RUNTIME-021, LEARNING-010, LEARNING-011, UI-001, UI-007.
+
+## Context
+
+- **1.0 has three kinds of long work**, each with its own storage and its own states, according to the module headers at `3a0e6b9` (not re-audited):
+  - missions (`mission.py`): hours of work, with a forced progress sheet;
+  - scheduled tasks (`scheduled_tasks.py`): weekly or once, read-only, the ten last runs kept;
+  - background jobs (`background_jobs.py`): one instruction applied to every document of a folder.
+- **The sources add:**
+  - a task tree (S2 §5.2);
+  - persistent goals with a judge (S3 §11, S6 §14A);
+  - a kanban with worker claims (S3 §14);
+  - workflows (S6 §13A);
+  - recipes (S6 §8C);
+  - cron jobs (S3 §13);
+  - heartbeats (S3 §12);
+  - a mission centre (S6 §18).
+- **Two constraints pull in opposite directions:**
+  - M §6 asks for one runtime and one persistence;
+  - S3 §12 asks not to confuse heartbeat, cron, goal and mission, which differ in behaviour.
+
+## Decision
+
+1. **One `tasks` table in the store of ADR 0017.** Fields:
+   - id, kind, title, goal, acceptance criteria;
+   - parent and dependencies;
+   - budget (hours, steps, tokens, money, machines) and attempts;
+   - state, owner (person or agent), workspace (ADR 0026), conversation;
+   - result and history (one row per transition, in `task_events`).
+2. **One set of states, shared with the turn states of ADR 0012:** pending, planning, running, waiting_approval, waiting_dependency, paused,
+   retrying, completed, failed, blocked, cancelled. A transition is a function that checks it is allowed and writes the event. No task stays
+   running after a crash: at start-up a running task without a live owner goes to *paused* with the reason « Lutin stopped » (RUNTIME-009).
+3. **The kinds keep their behaviour:**
+   - **mission**: autonomous or dry run, forced progress sheet;
+   - **scheduled run**: read-only, a fresh conversation unless the task says otherwise, triggers of PLAN step 6.4;
+   - **background job**: a folder walk;
+   - **goal**: cycles judged DONE, CONTINUE, BLOCKED, WAIT or NEEDS_REVIEW, and the user's message comes first;
+   - **card**: claims with an expiry;
+   - **heartbeat**: later, only when the session is idle.
+4. **A workflow is tasks with dependencies.** A task becomes runnable when its dependencies are completed. There is no second engine.
+5. **A recipe is a saved template in JSON** (the standard library has no YAML parser). It holds a goal, instructions, tools, skills,
+   parameters and criteria, and creating a task from it fills the parameters.
+5b. **Acceptance checks** (the « retry with checks » of Goose recipes, read in code: `docs/v2/COMPETITIVE_ANALYSIS.md`, level 2, §3) are commands like
+   any other.
+   - They go through the approval rules: those that need no approval (ADR 0006) run without asking; any other is approved once, when the task or the recipe is created, and is shown there.
+   - Each check has a timeout.
+   - A failed attempt gives the next one **the name and a bounded tail of the output of the failed check**. Goose resets to the first message, so its next attempt is blind.
+   - Attempts and their results go in `task_events`.
+6. **Budgets are checked in one place**, which stops new work, ends cleanly, keeps the state and writes a report (RUNTIME-010).
+7. **The existing missions, scheduled tasks and background jobs migrate** into the table with the next versioned migration. Their screens stay and read the table.
+
+## Implementation (V2 L-1, 2026-12-04)
+
+- `src/lutin/tasks.py` holds the eleven states, the transition table (`TRANSITIONS`, `allowed`), the map from the states of 1.x
+  (`state_of`), and the storage: `tasks` and `task_events`, created by migration M-3 (`schema_migrations`, `user_version` 3). The
+  `checkpoints` table first planned here was dropped by L-3 before any release: ADR 0030 keeps the file backups as checkpoints.
+- A row keeps the module's own record whole (`record`) and the shared fields read from it at each write: title, goal, state, reason,
+  workspace, conversation, result, budget (the mission's hours) and rights (the mission's `autonome`, `auto_ecriture`, `auto_commandes`;
+  `read_only` for a scheduled task, SECURITY-014: the right is visible on the task). The id is `<kind>-<id of 1.x>`, so that two kinds
+  never meet; `ref` is the id the routes of the kind use.
+- The three modules keep their behaviour and their single read and write points. Once M-3 is done, `read` returns the table's records
+  (`tasks.records`) and `_write` writes the table first (`tasks.save`, one transaction), then the JSON file as in 1.x: the dual write of
+  `MIGRATION_AND_ROLLBACK.md` §3, so that going back to 1.x shows the same missions, tasks and jobs. Before M-3 nothing changes. A
+  background job's progress stays in `fond/<id>/etat.json`; `write_state` moves the task's state with `tasks.set_state`.
+- Each change of state is a `state` event. A change the table does not allow is still applied and recorded as `state_unexpected`: the
+  person's work is never refused because of the model, and a test runs the flows of the three modules and finds none.
+- M-3 saves `missions.json`, `planifie.json`, `fond/travaux.json` and every `fond/<id>/etat.json` in the migration's zip with the
+  database, imports them, and turns a running mission or a waiting or running job into a paused one, with the reason « resume it to
+  continue » (never resumed alone). The files are rewritten after the commit, so that an interrupted migration leaves them untouched.
+  A scheduled task's `historique` becomes `run` events.
+- `GET /api/v1/tasks` and `GET /api/v1/tasks/{id}/events` (session right): the three kinds in one list with the shared states, and a
+  task's history. Empty, with a notice, before M-3.
+- L-2 (2026-12-04), budgets in one place (point 6): `src/lutin/budgets.py` declares each budget once (name, kind, effect:
+  `stop`, `pause` or `block`) and decides with `exceeded`; the modules give the limits (the mission's hours set by the person, the
+  module constants for turns, errors in a row and idle turns, the job's errors in a row) and keep their words for the person. Each
+  spent budget writes a `budget` event (used, limit, effect) in the task's history: the report RUNTIME-010 asks for. Not task
+  budgets, on purpose: money (local models), tokens, CPU and memory (`check_before_request` makes a task wait before each request).
+- L-2, recovery after a hard stop (point 2, refined by RUNTIME-009): a mission that was running is not paused wholesale. When its
+  last turn left a tool call without its result (`storage.unanswered_calls`), nobody knows whether the action happened: the
+  mission asks (`bloquee`, the action named, a notification), and the call is never run again (its next turn reads it as
+  interrupted). Otherwise it resumes from where it is: what it did is in its conversation and progress sheet. A scheduled run cut
+  by the stop stays « interrupted » (read-only, the next run comes at its time); a job does again the document it was on (a result
+  is written only once complete). Each is a `recovered` event. The rule « paused at start-up » of point 2 was written before
+  F-6a made an interrupted call detectable; asking only when the outside state is uncertain is what RUNTIME-009 requires.
+- E-3 (2026-12-05), recipes (points 5 and 5b): `src/lutin/recipes.py`. A recipe is a JSON file of the data folder
+  (`recipes/<name>.json`, `format` 1): goal, instructions, criteria, skills (named in the brief), tools (the others are
+  switched off for the mission's turns; its own tools always stay), typed parameters (`string`, `integer`, `number`,
+  `boolean`, `choice`; `{{name}}` in the texts and the checks), checks (`name`, `command`, `timeout`), attempts and hours.
+  Each save raises `version` and keeps the replaced text in `recipes/history/`. Creating a task from a recipe starts a
+  **mission** (the kind that already works alone with a sheet and budgets), which keeps the recipe's name, version, checks
+  and attempts in its record; the task row gets `criteria` and `attempts`.
+  - Approval: the decision is taken on the filled command, so it is taken when the task is created, not when the recipe is
+    saved (a parameter can change the command). A check refused by the rules (hardline, deny) refuses the task; one the
+    rules let run (allow, safe read) runs without asking; any other is shown and approved once (`approve_checks`), and the
+    mission keeps `approved` with that exact text. A value placed in a check has no space and no shell character. A
+    hardline check is refused when the recipe is saved already. The recipe file never holds an approval, so a recipe shared
+    with another installation is approved again there. Hidden characters (E-4) refuse a recipe.
+  - Running: `mission_terminer` on a mission with checks keeps the report and sets `verifier`; before any other turn the
+    loop runs the checks (`recipes.run_checks`, after a restart too), in order, each decided again by `command_safety` (a
+    rule added since wins; an unapproved check that a rule no longer allows is not run), with its timeout, through
+    `tools.process.start_process` (the second caller, listed by `tests/test_command_call_sites.py` with the decision
+    before the start). All pass: done, the report says which. One fails: the next turn's request carries its name, how it
+    ended and the end of its output (40 lines, 2,000 characters at most); after the last attempt the mission is blocked
+    with the same and the owner is told; the owner's answer gives the attempts again. A refused check blocks at once (the
+    model cannot change a rule). Each attempt is a `check` event (attempt, of, passed, each check's exit, time and reason,
+    the failed check's name and tail); the creation is a `recipe` event (values, checks, approved).
+  - Not done: sub-recipes (LEARNING-011); a recipe for a scheduled task (scheduled runs are read-only, a check is a
+    command); retries reset to the first message, as Goose does (the next attempt keeps the mission's conversation and
+    reads what failed, which is the point of 5b).
+- Left to the next tasks: the plan
+  (L-4), the unattended « ask » that ends as `blocked` (L-8); goals, cards, dependencies and recipes come with the phases that use them
+  (point 3 to 5). The dual write stops, and the files are renamed `.v1`, in the release after the one that carries M-3.
+
+## Not chosen
+
+- **Keeping the three systems and adding goals and a kanban beside them:** five storages, five sets of states and five recovery paths.
+- **New kinds now, migration of the old ones after V2:** two systems for as long as the migration waits.
+
+## Consequences
+
+- Recovery, budgets, the mission centre and team mode (ADR 0028) are written once.
+- The migration touches data that 1.0 users have (missions, tasks). It needs its backup and a test on a real 1.0 installation.
+
+## Tests
+
+- The transition table: each allowed transition passes and each other one is refused.
+- A kill during a running task: it is paused at start-up, and the steps already done are not redone.
+- Dependency gating, and every budget kind stops cleanly.
+- A goal whose judge fails ends in NEEDS_REVIEW, never in completed.
+- A claim expires and is taken again, with no double run.
+- A scheduled run stays read-only.
+- The migration of the missions, tasks and jobs written by 1.0, then a restore of the backup.
+
+## Way back
+
+The migration's backup restores the 1.0 files. One V2 release can read both the old files and the table, if the maintainer wants a softer transition.

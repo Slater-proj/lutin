@@ -26,6 +26,8 @@ import time
 import urllib.error
 import urllib.request
 
+from . import app_context as _context
+from . import child_env, command_safety
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
@@ -256,6 +258,14 @@ class Connection:
                 raise McpError(_t("Mode hors ligne : ce connecteur distant n'est pas joint."))
         else:
             commande = list(self.serveur.get("commande") or [])
+            # ADR 0033: a configured program is started from its argument list; only the hardline list stops it.
+            decision = command_safety.configured(commande)
+            if decision.effect == command_safety.HARDLINE:
+                raise McpError(
+                    _t(
+                        "Ce connecteur lance une commande qui demande toujours ton accord : il n'est pas démarré. Change sa commande."
+                    )
+                )
             exe = shutil.which(commande[0]) if commande else None
             if not exe:
                 raise McpError(
@@ -263,17 +273,18 @@ class Connection:
                         commande[0] if commande else "?"
                     )
                 )
-            env = dict(os.environ, **{str(k): str(v) for k, v in (self.serveur.get("env") or {}).items()})
-            # Node.js installed by Lutin: npx looks for "node" (on Linux)
-            if self.serveur.get("path_ajoute"):
-                env["PATH"] = os.pathsep.join([str(d) for d in self.serveur["path_ajoute"]] + [env.get("PATH", "")])
+            # V2 F-7: the minimal environment plus the access keys the person gave this server, never Lutin's own.
+            # Node.js installed by Lutin goes first on the path: npx looks for "node" (on Linux).
+            env = child_env.minimal(
+                given=self.serveur.get("env") or {}, path_first=self.serveur.get("path_ajoute") or ()
+            )
             self.proc = subprocess.Popen(
                 [exe, *commande[1:]],
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 env=env,
-                cwd=str(_m.ROOT),
+                cwd=str(_context.root()),
                 **({} if os.name == "nt" else {"start_new_session": True}),
             )
             threading.Thread(target=self._lire_sortie, daemon=True, name="mcp-" + self.ident).start()
@@ -460,6 +471,7 @@ def connection(ident):
 
 
 WATCHER = []
+WATCH_STOP = threading.Event()  # stops the watcher (ADR 0014, stage 4)
 
 
 def _watch():
@@ -470,10 +482,10 @@ def _watch():
     import atexit
 
     def loop():
-        while True:
-            time.sleep(30)
+        while not WATCH_STOP.wait(30):
             close_idle()
 
+    WATCH_STOP.clear()
     WATCHER.append(threading.Thread(target=loop, daemon=True, name="mcp-inactifs"))
     WATCHER[0].start()
     atexit.register(close)
@@ -660,3 +672,15 @@ def call(name, args, ctx):
     return "{}\n{}{}".format(
         WARNING.format(s.get("nom", ident)), _t("(l'outil signale une erreur)\n") if r.get("isError") else "", body
     )
+
+
+def _close_all():
+    """The close of this module: the watcher is asked to stop, every connector process is closed."""
+    watcher = _context.stopping(WATCH_STOP.set, *WATCHER)
+    close()
+    WATCHER.clear()
+    return watcher
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, CONNECTIONS, WATCHER, WATCH_STOP, close=_close_all)

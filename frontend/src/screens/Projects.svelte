@@ -7,10 +7,10 @@
   import ClaudeImport from "../components/ClaudeImport.svelte";
   import ProjectDetails from "../components/ProjectDetails.svelte";
   import ProjectGit from "../components/ProjectGit.svelte";
+  import ProjectSettings from "../components/ProjectSettings.svelte";
   import Takeover from "../components/Takeover.svelte";
 
-  type Project = { id: string; name: string; path: string; usable: boolean; problem: string };
-  type Projects = { projects: Project[]; current: string };
+  import type { Project, Projects } from "../lib/types";
 
   let data = $state<Projects | null>(null);
   let problem = $state("");
@@ -132,6 +132,7 @@
               {/if}
             </div>
             <ProjectDetails id={project.id} name={project.name} {canConfigure} onchanged={(view) => (data = view)} />
+            <ProjectSettings {project} {canConfigure} onchanged={(view) => (data = view)} />
           </li>
         {/each}
       </ul>

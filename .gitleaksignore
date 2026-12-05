@@ -7,3 +7,7 @@ e834554b3dcdba54b54eb58fa695fff22cd3f53d:tests/test_navigateur_skills.py:generic
 e834554b3dcdba54b54eb58fa695fff22cd3f53d:tests/test_navigateur_skills.py:github-pat:13
 # Example value of X's documentation (OAuth 1.0a signature test), cut in two since: not a credential.
 b0f93da655fac63f945be6e9e60c4358d2534240:tests/test_x.py:generic-api-key:129
+# Fake value of a docker `-e` argument in the command-safety table (built at run time since): not a credential.
+967ff12561f8eafea258da5c196008dc4c92489b:tests/test_command_safety.py:generic-api-key:325
+# Fake token of the image tool page in the first commit (test_moteur.py, now test_engine.py; built at run time since): not a credential.
+2c9b3124a3676f265523de3d51d422502c7e9bdb:tests/test_moteur.py:generic-api-key:142

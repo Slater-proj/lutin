@@ -17,6 +17,7 @@ import urllib.error
 from pathlib import Path
 
 from . import engines
+from . import app_context as _context
 
 INTERVAL_S = 24 * 3600
 API_OLLAMA = "https://api.github.com/repos/ollama/ollama/releases/latest"
@@ -235,3 +236,7 @@ def in_background(activer=True):
             RUNNING["actif"] = False
 
     threading.Thread(target=work, daemon=True, name="verification-moteurs").start()
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, RUNNING, initial=True)

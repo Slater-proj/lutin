@@ -8,6 +8,8 @@ import unittest
 import context  # noqa: F401
 from lutin import qr
 
+GROUPED = True  # runs with other files in one process: group_runner.py (ADR 0014, stage 5)
+
 
 def read_back(m):
     """Reads the code: format, unmasking, zigzag, de-interleaving, error correction check, then the text."""

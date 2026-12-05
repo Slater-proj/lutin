@@ -29,6 +29,7 @@ routes disappear with the old page, in one deletion.
    | Today | v1 | Carries |
    |---|---|---|
    | `debut` | `start` | the turn begins |
+   | `en_file` | `queued` | the message waits for the answer in progress (V2 F-9), with its `position` |
    | `texte` | `text` | a piece of the answer |
    | `pensee` | `thinking` | a piece of the model's reasoning |
    | `outil` | `tool_call` | the model calls a tool |
@@ -48,6 +49,7 @@ routes disappear with the old page, in one deletion.
    | v1 event | Fields |
    |---|---|
    | `start` | `conversation_id` |
+   | `queued` | `position` (1: the next to run) |
    | `text`, `thinking`, `status`, `notice` | `text` |
    | `tool_call` | `name`, `arguments` — what the model wrote, not translated ([ADR 0007](../adr/0007-model-facing-language.md)) |
    | `tool_result` | `name`, `text`; when the tool produced files: `media`, `media_files`, `attached_files` |
@@ -60,12 +62,24 @@ routes disappear with the old page, in one deletion.
    | `error` | `error`: `{"code": "turn_failed", "message"}` |
    | `tokens` | `used`, `total`, `measured` |
    | `speed` | `write_tokens_per_s`, `read_tokens_per_s` (may be null), `load_s`, `total_s`, `tokens` |
+   | `context` | `id`, `model`, `window`: the context the turn compiled once (V2 P-6, MEMORY-011): system message, model, window, tools. The same `id` means the same start of request; a note or an instruction written during the turn applies from the next turn |
+   | `plan_proposal` | `steps`: the plan a plan step proposes (ADR 0032) |
+   | `approval_unavailable` | `title`, `detail`: an action needed an approval nobody can give (an unattended mission, V2 L-8) |
    | `end` | `conversation`: `{"id", "title"}` |
 
    `tokens` and `speed` are the two events the first inventory missed (their fields come from a variable). The request body: `message` and, optionally,
-   `model`, `thinking`, `replace_from`, `images`, `attachments`, `workspace`, `machine` (a paired machine that answers this turn; an unknown one falls back to this machine). A refusal comes before the stream as an ordinary error: `400 invalid_request`,
-   `409 turn_running` or `workspace_conflict`, `429 too_many_turns`. `memory_choice` was answered with `POST /api/v1/conversations/{id}/memory-choice` (now always `409 no_pending_choice`: no question is asked)
+   `model`, `thinking`, `replace_from`, `images`, `attachments`, `workspace`, `machine` (a paired machine that answers this turn; an unknown one falls back to this machine), `queue` (V2 F-9: `true` makes a
+   conversation that is answering keep the message in its queue, in order, up to four, instead of refusing it; the stream starts with `start` and
+   `queued`, and « Stop » empties the queue with a `notice` then `end`). A refusal comes before the stream as an ordinary error: `400 invalid_request`,
+   `409 turn_running` (without `queue`, or with a full queue) or `workspace_conflict` (the conversation's folder can no longer be used: a turn in another folder does not wait), `429 too_many_turns`. `memory_choice` was answered with `POST /api/v1/conversations/{id}/memory-choice` (now always `409 no_pending_choice`: no question is asked)
    (`{"choice": "summary" | "file", "remember": false}`; `409 no_pending_choice` when nothing waits). Not in v1 yet: the download of an attached document.
+   Every event of the stream carries `seq` (V2 F-6, ADR 0027): increasing per conversation, never twice, whoever launched the turn (the page, an
+   automatic reply, a scheduled task). A client that lost its stream asks `GET /api/v1/conversations/{id}/events?since=<seq>` (`since=0`: all that
+   Lutin still holds, the last 20,000 events per conversation, in memory while it runs) and gets exactly what it missed, under the same names, then the
+   events of the turn in progress as they come, until its `end`; NDJSON with an empty line as a heartbeat. `since=turn` starts at the first event of
+   the turn in progress (or of the last one): a page reloaded during an answer rejoins it, and each entry of `GET /status` `turns` gives
+   `messages_from`, where that turn's messages begin among the stored ones. `400 invalid_request` for another `since` that is not a whole number,
+   `404` for an unknown conversation. The page takes a cut stream up from its last `seq`, and follows live an answer it did not start.
 7. **Versioning.** `/api/v1` only ever gains optional fields and new routes. A change that breaks a client is `/api/v2`. The page and the server ship together,
    so the page never talks to a server of another version; the rule protects scripts and paired machines.
 8. **Machine-to-machine protocol** (`/api/noeud/*` today): versioned separately (`/node/v1`), because two machines may run different versions of Lutin.
@@ -78,15 +92,20 @@ routes disappear with the old page, in one deletion.
 `GET /api/v1/settings` gives every setting; `PATCH /api/v1/settings` changes the ones it names and answers with all of them as they now stand
 (`api_v1.SETTINGS`, contract in `tests/test_api_v1_settings.py`). Both ask for a session, as the French route does: a paired device may change them.
 
-- One English name and one kind per stored setting (46 today). Engine parameters keep the engines' own names (`num_ctx`, `num_predict`, `temperature`,
+- One English name and one kind per stored setting (50 today). Engine parameters keep the engines' own names (`num_ctx`, `num_predict`, `temperature`,
   `top_p`, `top_k`, `min_p`, `repeat_penalty`, `num_thread`). A kind is `boolean`, `integer`, `number`, `string`, `strings` (a list) or `object`;
   seven settings also accept `null`, which means « automatic ».
-- Four settings are a word, translated in both directions: `mode` (`general`, `technical`, `scenario`, `research`, `chat`), `thinking_steps`
-  (`always`, `first`), `long_memory` (`summary`, `file`, `ask`: all accepted, all mean the progress sheet since ADR 0019, read back as `file`), `auto_recall` (`scenario`, `always`, `never`). The mission mode is not a setting:
+- Five settings are a word, translated in both directions: `mode` (`general`, `technical`, `scenario`, `research`, `chat`), `thinking_steps`
+  (`always`, `first`), `long_memory` (`summary`, `file`, `ask`: all accepted, all mean the progress sheet since ADR 0019, read back as `file`), `auto_recall` (`scenario`, `always`, `never`), `traces` (`metadata`, `content`, `off`: ADR 0027 item 5, see below). The mission mode is not a setting:
   it is chosen conversation by conversation. Tool names (`disabled_tools`) are what the models see and are not translated (ADR 0007).
+- `learning_auto` (`strings`, V2 A-1): the kinds of learning written without a validation, among `fact`, `preference`, `decision`, `lesson`;
+  empty by default, anything else dropped. A skill is never one of them.
+- `curator` (`boolean`, off by default) and `curator_days` (`integer`, 90; at least 7), V2 A-3: once a day, from the scheduler's loop and never
+  during a turn, the curator proposes to archive the skills neither read by the model nor changed for that many days.
+- `locked_skills` (`strings`, V2 A-2): the skills the model's tools refuse (`skills/name.md`, `.claude/skills/…`), set by `POST /skills/{name}/lock`.
 - A write is all or nothing: an unknown name or a value of the wrong kind answers `400 invalid_request` and nothing is stored. Values are then checked
   and bounded by the function the French route calls (a dangerous command in `commands_without_approval` is refused, `max_steps` is kept within 4-40…).
-- `commands_without_approval`, `disabled_tools` and `tool_command_timeout_s` are read with the others but written only with
+- `commands_without_approval`, `disabled_tools`, `tool_command_timeout_s` and `auto_migrate` are read with the others but written only with
   `PATCH /settings/tool-safety` (right `configurator`, like approval rules): what runs without an approval is a stronger « allow ». `PATCH /settings`
   refuses them with `400 invalid_request`.
 
@@ -96,7 +115,12 @@ routes disappear with the old page, in one deletion.
 (`api_v1.OPTIONS`, contract in `tests/test_api_v1_settings.py`). They override the settings of the machine for that conversation, **except the two automatic approvals**
 (`auto_approve_writes`, `auto_approve_commands`), which never come from the settings: they are false until the user ticks them for this conversation.
 Options: `mode` (`general`, `technical`, `scenario`, `research`, `chat`, and `mission`, which is chosen conversation by conversation and makes the next message the brief of a long task),
-`thinking`, `web`, `dry_run`, `num_predict` (0, 512, 1024 … 32768) and `mission_hours` (1, 2, 4, 8, 12, 24, 48, 72). A write is all or nothing. It is allowed while a turn runs: a box ticked during an answer counts from the next tool.
+`thinking`, `web`, `dry_run`, `plan_first`, `num_predict` (0, 512, 1024 … 32768) and `mission_hours` (1, 2, 4, 8, 12, 24, 48, 72). A write is all or nothing. It is allowed while a turn runs: a box ticked during an answer counts from the next tool.
+
+The plan (ADR 0032). With `plan_first`, a request starts with a plan step: reads are allowed, anything else is refused at the call, and
+the turn ends with `plan_proposal {steps}` when the model proposed steps. `GET /conversations/{id}/plan` gives `{proposal, approved}`;
+`POST /conversations/{id}/plan` takes `{"decision": "approve", "steps"?: [1 to 12 texts]}` or `{"decision": "refuse"}` and answers the same view.
+Approved steps become the task list and the plan of the progress sheet; the next turn carries them out. 409 `turn_running`, `no_plan`.
 
 ## Images and documents
 
@@ -147,7 +171,7 @@ A page opened again while a card waits (a reload, another device) reads the card
 
 ## Projects
 
-A project is a working folder. `GET /api/v1/projects` answers `{"projects": [{"id", "name", "path", "usable", "problem"}], "current"}` (`usable` is false, with the reason in `problem`, for a folder that cannot be used now). `POST /api/v1/projects/{id}/select` makes one the current folder (any session; `409 workspace_conflict` while an answer is being written in another folder). Adding (`POST /api/v1/projects` with `{"path", "name"}`) and removing (`DELETE /api/v1/projects/{id}`, nothing in the folder is deleted; `?clean=1` also removes the copies of conversations Lutin wrote there) need the right `configurator`: the machine itself. `GET /api/v1/projects/folders?path=` (`configurator`, it shows the disk) lists the sub-folders of a folder, never files: `{"path", "parent" (null at the starting points), "folders": [{"name", "path"}], "truncated"}`; without `path` it answers the starting points (home, documents, drives).
+A project is a working folder. `GET /api/v1/projects` answers `{"projects": [{"id", "name", "path", "usable", "problem"}], "current"}` (`usable` is false, with the reason in `problem`, for a folder that cannot be used now). `POST /api/v1/projects/{id}/select` makes one the current folder (any session; an answer being written keeps its own folder). Adding (`POST /api/v1/projects` with `{"path", "name"}`) and removing (`DELETE /api/v1/projects/{id}`, nothing in the folder is deleted; `?clean=1` also removes the copies of conversations Lutin wrote there) need the right `configurator`: the machine itself. `GET /api/v1/projects/folders?path=` (`configurator`, it shows the disk) lists the sub-folders of a folder, never files: `{"path", "parent" (null at the starting points), "folders": [{"name", "path"}], "truncated"}`; without `path` it answers the starting points (home, documents, drives).
 
 ## Scheduled tasks
 
@@ -310,12 +334,61 @@ model}`, `503 engine_unreachable`. `GET …/folders` and `POST …/folders/open 
 instruction, regular?, interval_hours?, trial?}` (configurator, 201), `POST /background-jobs/{id}/{pause | resume | restart | validate}` and
 `DELETE /background-jobs/{id}` (configurator), `GET /background-jobs/{id}/report` (session): `{text}`.
 
+Recipes (V2 E-3, ADR 0025 points 5 and 5b): `GET /recipes` (session) answers `{recipes: [{name, title, version, goal, parameters, checks,
+skills, tools, attempts, hours}]}` (a file that does not read: `{name, error}`); `GET /recipes/{name}` (session) the whole recipe as it is
+shared (`format` 1, no approval in it). `POST /recipes` (configurator) saves one (`201` new, `200` replaced, the version follows the saved
+one; `400 invalid_recipe | hidden_characters | invalid_value`, `409 check_refused` for a hardline check); `DELETE /recipes/{name}`
+(configurator) answers the list. `POST /recipes/{name}/tasks {project, values?, hours?, autonomous?, approve_checks?}` (configurator, 201)
+starts the recipe's mission; without `approve_checks`, a check that needs an approval answers `409 checks_need_approval` with
+`error.checks: [{name, command, reason}]` and starts nothing; a check the rules refuse answers `409 check_refused`. A mission answers
+`recipe: null | {name, version, checks: [{name, command}], attempts, max_attempts, checking}`.
+
+Ephemeral workspaces (V2 X-1, ADR 0026): `GET /ephemeral-workspaces` lists them; `POST /ephemeral-workspaces` `{project, label?}` opens one from a project (201: `{id, kind, original, work, branch, label, opened}`, a `worktree` for a git repository, else a `copy`); `GET /ephemeral-workspaces/{id}/changes` gives `{added, changed, deleted, conflicts}`; `POST /ephemeral-workspaces/{id}/merge` `{files?}` writes them into the project and answers `{applied, conflicts, refused}`; `DELETE /ephemeral-workspaces/{id}` removes it. Reading is `session`, the rest `configurator`.
+
 ## Documents, notes and the search by meaning
 
 `GET /documents` (session): `{folders, formats, files: [{name, passages}], errors, max}`; `GET /documents/search?q=`: `{passages: [{source,
 title, extract, conversation}]}`, `400` for vague words. `GET /notes`: `{notes: [{line, date, text}]}`; `POST /notes {text}` (201); `DELETE
 /notes?line=` (`404 not_found`). `GET /search-by-meaning`: `{active, model, installed, installation: {state, done_bytes, total_bytes, error}}`;
 `POST /search-by-meaning/install` (configurator, 202, `409 offline`).
+
+After the data update M-4 the notes are the memory centre (V2 P-3, ADR 0023), all routes `session`, `409 memory_not_migrated` before it:
+`GET /memories?scope=user|project&project=&status=active|deleted&q=` answers `{memories: [{id, scope, project, kind, text, status,
+importance, created_at, updated_at, version}]}` (`q` searches by words); `GET /memories/{id}` adds `history` (each version: `version`,
+`author`, `source`, `reason`, `time`, `before`, `after`); `POST /memories {text, kind?, scope?, project?}` (201); `PATCH /memories/{id}
+{text?, kind?}`; `DELETE /memories/{id}` forgets (a version, kept); `POST /memories/{id}/restore {version}`; `POST /memories/{id}/purge
+{confirm: true}` deletes for real, history included. A text holding a key is refused (`400`).
+
+After the data update M-6 what Lutin learns is a proposal the person validates (V2 A-1, ADR 0024), all routes `session`, `409
+proposals_not_migrated` before it: `GET /proposals?status=proposed|validated|refused|undone` answers `{proposals: [{id, kind, target, text,
+evidence, origin, confidence, job, status, created_at, decided_at, decided_by, memory_id}], waiting, automatic}` (`waiting` counts the
+proposed ones; `automatic` lists the kinds the setting `learning_auto` writes without asking, `decided_by` `auto` for them). `POST
+/proposals/{id}/accept {text?}` writes the memory (changed first when `text` is given; a key in it is refused with `400` and decides nothing),
+`POST /proposals/{id}/refuse` writes nothing, `POST /proposals/{id}/undo` forgets the memory of an accepted one. A proposal already decided
+answers `409 conflict`. `?kind=` keeps some kinds (comma-separated; `400` for an unknown one): the memory centre asks for `fact,preference,
+decision,lesson`, the skills block for `skill_archive`, the curator's (V2 A-3). Accepting an archive moves `skills/NAME.md` to
+`skills/archive/` (out of the model's list; a locked skill `409`, an edited text `400`), undoing it moves it back. `POST /curator/run
+{dry_run?}` (configurator) makes the curator look now: `{dry_run, found: [{skill, name, title, idle_days, last_used}], skipped: [{skill,
+reason: locked | scheduled | waiting | recent}], proposals: [id]}`; a dry run proposes nothing.
+
+`GET /learning/timeline?limit=` (session, 1 to 500, 100 by default; V2 A-4) answers `{events}`, the newest first: each decided proposal
+(`type` `proposal`: `id`, `kind`, `text`, `status`, `by`) and each skill version (`type` `skill_version`: `skill`, `version`, `by`, `source`,
+`deleted`), all with `time`; `409 proposals_not_migrated` before M-6. `GET /skill-archive` (session): `{skills: [{name, title}]}`, the
+skills in `skills/archive/`. `POST /skill-archive/{name}/restore` (configurator) puts one back (its archive proposal, if any, is undone;
+`404` not archived, `409 conflict` a skill of that name is there) and answers the archive left.
+
+## Skills
+
+A skill is a sheet of the work folder (`skills/NAME.md`): the model sees its title and its « À lire quand… » line, and opens it when it needs it.
+`GET /skills` (session): `{skills: [{name, title, read_when, locked, hidden}]}` (`hidden`: the characters the model reads and the screen does not show, V2 E-4); `GET /skills/{name}`: `{name, text}`; `POST /skills {name, text}` (201,
+`409 exists`), `PATCH /skills/{name} {text}`, `DELETE /skills/{name}`: configurator (the machine itself). After the data update M-6 every change
+is a version (V2 A-2, ADR 0024): `GET /skills/{name}/versions` (session) answers `{name, versions: [{version, text, author, source, time}],
+locked}`, the newest first (`author` `file` is the text before the first change followed, then `user` or `model`; `source` a conversation,
+`page`, `undo` or `version N`; a deletion is a version with an empty text), `409 skill_versions_not_migrated` before M-6; `POST
+/skills/{name}/restore {version}` (configurator) writes that version's text again as a new version (a deleted skill comes back; the deletion
+itself `400`). `POST /skills/{name}/lock {locked}` (configurator) answers `{name, locked}`: a locked skill is refused to the model's tools, even
+with an approval; the page still changes it. Whatever the settings, the model's write and edit tools never write a skill (`skills/`,
+`.claude/skills/`) without asking.
 
 ## Slash commands
 
@@ -335,6 +408,29 @@ description}]}` (the `.claude/commands` of the work folder); `GET /project-comma
 version}]}`; `POST /helper-programs/{name}/install` (`409 offline`) and `DELETE /helper-programs/{name}` (configurator). `PATCH
 /conversations/{id}/messages/{index}` `{pinned}`: `{pinned, count}`. `POST /web-search/preview` `{q}` (session): `{query, removed, reasons,
 results: [{title, url, extract, date, source, domain}]}`, never sent to the model; `409 offline`.
+
+## Data migrations and traces (V2)
+
+`GET /data-migrations` (session): `{version, latest, pending: [{name, version, adds, reads}], done: [{name, done_at, report}], network_share}`.
+`POST /data-migrations` (configurator) is the person's agreement: a backup first (`sauvegardes/avant-v2-<names>-<date>.zip`, the database as it is
+and its conversations as JSON files, read back before anything changes), then every migration that waits, each in one transaction with its
+version: `{done, backup, version}`, `done` empty when nothing waited; `409 migration_refused` on a network share or when the backup cannot be
+written, and nothing changed. A new database gets every migration at once; `lutin serve --migrate`, or the setting `auto_migrate`, agrees at start
+(docs/v2/MIGRATION_AND_ROLLBACK.md).
+
+After migration M-2 the events of the conversations are kept in the store under the setting `traces`: `metadata` (the default: types, times,
+seq, numbers, tool names; every text becomes `{"chars": n}` and every list `{"items": n}`), `content` (the events as sent, secrets removed by the
+shared detector, brought back to metadata after `trace_retention_days`, 30 by default) or `off`. The last 5,000 events of a conversation are kept;
+deleting a conversation deletes them. `GET /conversations/{id}/trace` (session): `{level, stored, notice, events: [{id, type, seq, time, task,
+workspace, correlation, category, duration, level, payload}]}`, types under their v1 names; a row that no longer reads is `damaged` at its place.
+
+The changes of a request (ADR 0030). `GET /conversations/{id}/changes` (session) shows the last undoable request, or the one `?turn=` names
+(404 when it is not undoable any more): `{undoable, turn, commands, turns: [{id, at, files, commands}], files: [{path, state, binary, diff,
+added, removed, changed_since, too_big}]}`, `turns` newest first (the last `undo_turns` requests that changed files). `POST
+/conversations/{id}/changes/undo` with `{turn?, path?, force?}` puts the files back: a file changed since is skipped unless `path` names it
+with `"force": true`; a file over `undo_file_max_mb` has no copy (`too_big`) and stays. The answer adds `restored`, `skipped` and
+`not_undone` (the commands of that request: never undone) to the changes of the last request. 409 `turn_running`, `nothing_to_undo`.
+Before M-2 it answers `stored: false` with a notice and no event.
 
 ## What v1 keeps
 

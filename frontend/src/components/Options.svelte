@@ -14,7 +14,7 @@
 
   const automatic = $derived([options.auto_approve_writes ? t("opt.auto_writes_short") : "", options.auto_approve_commands ? t("opt.auto_commands_short") : ""].filter(Boolean));
 
-  function tick(key: "thinking" | "web" | "dry_run" | "auto_approve_writes" | "auto_approve_commands", event: Event): void {
+  function tick(key: "thinking" | "web" | "dry_run" | "plan_first" | "auto_approve_writes" | "auto_approve_commands", event: Event): void {
     onchange({ [key]: (event.currentTarget as HTMLInputElement).checked });
   }
 </script>
@@ -25,6 +25,7 @@
   </button>
   {#if automatic.length}<span class="auto" role="status">{t("opt.auto_on", automatic.join(", "))}</span>{/if}
   {#if options.dry_run}<span class="auto dry">{t("opt.dry_run_on")}</span>{/if}
+  {#if options.plan_first}<span class="auto plan-first">{t("opt.plan_first_on")}</span>{/if}
 </div>
 
 {#if open}
@@ -60,6 +61,10 @@
       <label>
         <input type="checkbox" checked={options.dry_run} onchange={(event) => tick("dry_run", event)} />
         <span>{t("opt.dry_run")}<small>{t("opt.dry_run_help")}</small></span>
+      </label>
+      <label>
+        <input type="checkbox" checked={options.plan_first} onchange={(event) => tick("plan_first", event)} />
+        <span>{t("opt.plan_first")}<small>{t("opt.plan_first_help")}</small></span>
       </label>
     </div>
 

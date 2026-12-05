@@ -12,11 +12,13 @@ Règles de sécurité :
 
 import json
 import re
+import shutil
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 
-from . import addons
+from . import addons, integration_trial
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
@@ -117,8 +119,11 @@ def _answer(brut):
 def check():
     """La vérification de l'addon (à l'activation et chaque jour) : ACE-Step répond-il ?"""
     try:
-        _, brut = _request("GET", "/health", timeout=15, max_octets=100_000)
-        data = _answer(brut)
+        if integration_trial.chosen_path(IDENT) == "mcp":
+            data, _ = _mcp("health", {}, timeout=30)
+        else:
+            _, brut = _request("GET", "/health", timeout=15, max_octets=100_000)
+            data = _answer(brut)
     except _m.ToolError as e:
         return [{"appel": "sante", "ok": False, "message": str(e)}]
     version = str(data.get("version") or "") if isinstance(data, dict) else ""
@@ -233,6 +238,28 @@ def music_tool(args, ctx):
     )
     if not ctx["accord"](_t("Composer un morceau avec ACE-Step"), detail, "", auto=bool(ctx.get("auto_commandes"))):
         return _refusal(ctx)
+    sortie = _folder_audio(ctx) / _name_file(style, format_)
+    # ADR 0034 trial: the approval above and the place of the file are the same on both paths; only the talk differs.
+    path = integration_trial.chosen_path(IDENT)
+    began, peak = time.monotonic(), None
+    try:
+        if path == "mcp":
+            size, peak = _compose_mcp(corps, sortie, ctx.get("stop"))
+        else:
+            size = _compose_addon(corps, sortie)
+    except _m.ToolError as error:
+        peak = getattr(error, "peak_bytes", peak)
+        integration_trial.record(IDENT, path, False, time.monotonic() - began, str(error), peak)
+        raise
+    integration_trial.record(IDENT, path, True, time.monotonic() - began, peak_bytes=peak)
+    ctx.setdefault("fichiers_joints", []).append(str(sortie))
+    return _t(
+        "Morceau créé : {} ({} Ko, {} s, {}). L'utilisateur peut l'écouter et le télécharger depuis la carte sous ton message."
+    ).format(sortie, max(1, size // 1024), duree, format_)
+
+
+def _compose_addon(corps, sortie):
+    """The add-on path: ACE-Step's API called from here. Writes `sortie` and returns its size."""
     _, brut = _request("POST", "/release_task", json_corps=corps)
     task_id = str((_answer(brut) or {}).get("task_id") or "")
     if not task_id:
@@ -249,12 +276,71 @@ def music_tool(args, ctx):
         raise _m.ToolError(
             _t("ACE-Step n'a pas rendu d'audio : {}").format(_summary_error(audio.decode("utf-8", "replace")))
         )
-    sortie = _folder_audio(ctx) / _name_file(style, format_)
     sortie.write_bytes(audio)
-    ctx.setdefault("fichiers_joints", []).append(str(sortie))
-    return _t(
-        "Morceau créé : {} ({} Ko, {} s, {}). L'utilisateur peut l'écouter et le télécharger depuis la carte sous ton message."
-    ).format(sortie, max(1, len(audio) // 1024), duree, format_)
+    return len(audio)
+
+
+# The failures of the MCP server (`structuredContent` {code, args}), said as the add-on path says them.
+MCP_FAILURES = {
+    "needs_key": "ACE-Step demande une clé API : renseigne-la dans les réglages de l'addon.",
+    "http_refused": "ACE-Step a refusé (HTTP {}) : {}",
+    "unreachable": "ACE-Step ne répond pas sur le port {} ({}). Il doit être lancé sur cette machine (uv run acestep-api).",
+    "unexpected_answer": "ACE-Step n'a pas répondu comme prévu (le service a-t-il changé ?).",
+    "refused": "ACE-Step a refusé : {}",
+    "failed": "ACE-Step n'a pas pu composer ce morceau : {}",
+    "no_file": "ACE-Step a fini sans rendre de fichier audio.",
+    "too_long": "ACE-Step n'a pas fini en {} minutes : le travail continue peut-être de son côté.",
+    "no_task": "ACE-Step n'a pas pris la demande en compte (pas de numéro de tâche).",
+    "unexpected_place": "ACE-Step a désigné un fichier à un endroit inattendu : refusé.",
+    "no_audio": "ACE-Step n'a pas rendu d'audio : {}",
+    "too_big": "La réponse d'ACE-Step est trop grosse.",
+}
+
+
+def _mcp(tool, args, stop=None, timeout=60):
+    """A call to `mcp_servers/acestep.py` with the add-on's settings: `(data, peak_bytes)`; its failure is a ToolError
+    in the add-on's words, without the key."""
+    valeurs = addons.settings(IDENT)
+    env = {
+        "ACESTEP_PORT": str(_port()),
+        "ACESTEP_OUTPUT_DIR": str(folder_output().resolve()),
+        "ACESTEP_WAIT_S": str(WAIT_MAX_S),
+        "ACESTEP_POLL_S": str(POLL_S),
+    }
+    if str(valeurs.get("cle") or "").strip():
+        env["ACESTEP_API_KEY"] = str(valeurs["cle"]).strip()
+    try:
+        ok, text, data, peak = integration_trial.call(IDENT, tool, args, env, timeout, stop)
+    except _m.ToolError as error:
+        raise _m.ToolError(addons.mask(str(error), valeurs)) from None
+    if ok:
+        return data, peak
+    message = MCP_FAILURES.get(str(data.get("code") or ""))
+    said = _t(message).format(*(data.get("args") or [])) if message else _t("Serveur MCP d'ACE-Step : {}").format(text)
+    error = _m.ToolError(addons.mask(said, valeurs))
+    error.peak_bytes = peak
+    raise error
+
+
+def _compose_mcp(corps, sortie, stop=None):
+    """The MCP path (ADR 0034 trial): `mcp_servers/acestep.py` writes the piece into the add-on's folder, then it goes
+    where the add-on path puts it. Returns its size and the peak memory of the server."""
+    folder = folder_output().resolve()
+    args = {
+        "prompt": corps["prompt"],
+        "lyrics": "" if corps["lyrics"] == INSTRUMENTAL else corps["lyrics"],
+        "duration": corps["audio_duration"],
+        "format": corps["audio_format"],
+        "language": corps["vocal_language"],
+        "file_name": sortie.name,
+    }
+    data, peak = _mcp("compose", args, stop, WAIT_MAX_S + 360)
+    written = Path(str(data.get("file") or "")).resolve()
+    if written.parent != folder or written.name != sortie.name or not written.is_file():
+        raise _m.ToolError(_t("Le serveur MCP d'ACE-Step a écrit ailleurs que prévu : refusé."))
+    if written != sortie.resolve():
+        shutil.move(str(written), str(sortie))
+    return sortie.stat().st_size, peak
 
 
 def acestep_tool(nom, args, ctx):

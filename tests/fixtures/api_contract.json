@@ -47,10 +47,13 @@
  },
  "dynamic": [],
  "events": [
+  "accord_impossible",
   "accord_retabli",
   "accord_suspendu",
   "approbation",
+  "contexte",
   "debut",
+  "en_file",
   "erreur",
   "essai",
   "etat",
@@ -58,6 +61,7 @@
   "info",
   "outil",
   "pensee",
+  "plan",
   "resultat",
   "taches",
   "texte"

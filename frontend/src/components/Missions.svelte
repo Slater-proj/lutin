@@ -22,6 +22,7 @@
     question: string;
     message: string;
     log: string[];
+    recipe: { name: string; version: number; checks: { name: string; command: string }[]; attempts: number; max_attempts: number; checking: boolean } | null;
   };
   type Missions = { missions: Mission[] };
   type Projects = { projects: { id: string; name: string; usable: boolean }[]; current: string };
@@ -138,7 +139,11 @@
               <strong>{mission.name}</strong>
               <span class="badge">{t(("missions.state." + mission.state) as MessageKey)}</span>
               <span class="badge">{mission.autonomous ? t("missions.autonomous") : t("missions.dry")}</span>
+              {#if mission.recipe}<span class="badge">{t("missions.recipe", mission.recipe.name, mission.recipe.version)}</span>{/if}
             </div>
+            {#if mission.recipe && mission.recipe.checks.length}
+              <p class="muted">{mission.recipe.checking ? t("missions.checking") : t("missions.checks_attempt", mission.recipe.attempts, mission.recipe.max_attempts)}</p>
+            {/if}
             <p class="muted">{t("missions.progress", mission.turns, mission.actions, t("opt.hours", mission.hours))}</p>
             <p class="where">{mission.project_path}</p>
             {#if mission.message && mission.state !== "done"}<p class="muted">{mission.message}</p>{/if}

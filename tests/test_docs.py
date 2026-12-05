@@ -6,6 +6,8 @@ from pathlib import Path
 
 import context  # noqa: F401
 
+GROUPED = True  # runs with other files in one process: group_runner.py (ADR 0014, stage 5)
+
 ROOT = Path(__file__).resolve().parent.parent
 PAGES = [
     ROOT / "README.md",

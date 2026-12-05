@@ -29,8 +29,9 @@ from datetime import datetime
 from pathlib import Path
 
 from . import github, updates, claude_project
-from . import storage
+from . import invisible_text, storage
 from .i18n import t
+from . import app_context as _context
 
 # public repositories of skills, offered at the start; the user can add others
 DEFAULT_SOURCES = (
@@ -438,8 +439,8 @@ def _tokens_bytes(octets):
 
 
 # ------------------------------------------------------------------ security analysis
-# zero-width spaces, direction marks, invisible separators
-INVISIBLES = re.compile("[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]")
+# zero-width spaces, direction marks, invisible separators, tag characters: the one list of E-4
+INVISIBLES = invisible_text.HIDDEN
 # (severity, identifier, expression, explanation); the explanations are keys of the translation
 PATTERNS = (
     (
@@ -899,3 +900,7 @@ def remove_source(depot):
             raise ValueError(t("Ce dépôt n'est pas dans ta liste (ceux proposés au départ ne se retirent pas)."))
         storage.write_atomic(_sources_file(), json.dumps({"depots": [d for d in current if d != depot]}))
     return sources()
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, CACHE, INDEXING)

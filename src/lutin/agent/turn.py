@@ -2,6 +2,7 @@
 scribe."""
 
 from .. import loop_detection
+from .. import plan_step
 from .. import progress_sheet
 from .. import turn_state
 from ..i18n import t as _t
@@ -53,7 +54,8 @@ def turn(
         settings["essai_a_blanc"] = True
     stop = stop if stop is not None else threading.Event()
     # The turn says by itself where it stands (turn_state.py), whoever starts it: page, scheduled task, mission, add-on.
-    state = turn_state.begin(conv["id"], stop)
+    messages_from = replace_from if replace_from is not None else len(conv.get("messages") or [])
+    state = turn_state.begin(conv["id"], stop, messages_from=messages_from)
     # A new request: the background scribe writes nothing more.
     cancel_scribe(conv.get("id"))
     _scribe_rank(conv)
@@ -122,12 +124,17 @@ def _run_turn(conv, text, emit, settings, stop, replace_from, identity, read_onl
         _m.conv_write(conv)
         _emit_end(state)
         return
+    # The plan step (ADR 0032): this turn plans, or carries out the plan the person approved.
+    state.ctx["etape_plan"] = plan_step.starts(conv, state.r)
+    state.ctx["plan_execute"] = conv.pop("plan_go", None)
     _estimate_before_load(settings, state.emit)
     # The progress sheet keeps the thread of every conversation (ADR 0019, decision 1). The summary by the model and the
     # "sheet or summary?" question are gone: the old values ("resume", "demander") of a setting or a conversation still
     # mean the sheet, and a conversation that already has a summary keeps it at the head of the request (start_block).
     settings["memoire_longue"] = "fichier"
     _run_agent_loop(state)
+    if state.ctx["etape_plan"]:
+        plan_step.finish(conv, state.ctx, state.emit)
     scribe_after = _update_progress_sheet(state)
     _check_repetition(state)
     _age_task_list(state)
@@ -216,6 +223,8 @@ def _ask_approval(state, title, detail, diff, auto=False):
         # Long mission: nobody can accept. What is not granted outright (web content read during the turn,
         # approval box not checked) is refused, and the model knows it.
         emit({"type": "info", "texte": _t("Refusé (mission sans surveillance) : {}").format(title)})
+        # the mission learns which action waits for an approval: it blocks at the end of the turn (L-8)
+        emit({"type": "accord_impossible", "titre": str(title)[:160], "detail": str(detail or "")[:300]})
         ctx["dernier_accord"] = "refuse"
         return False
     return _ask_person(state, title, detail, diff, subject, reason)
@@ -459,9 +468,11 @@ def _save_and_close(state, scribe_after):
     """Save the conversation, start the background scribe, purge old data now and then, and end the turn."""
     conv, r = state.conv, state.r
     tour = state.ctx["tour"]
-    # This request touched files: the "Annuler" button will restore them.
+    # This request touched files: it joins the undoable turns of the conversation (ADR 0030).
     if tour["fichiers"]:
-        conv["annulable"] = {"id": tour["id"], "fichiers": sorted(tour["fichiers"])}
+        from .. import change_review
+
+        change_review.keep_turn(conv, tour, r)
     _m.conv_write(conv)
     if scribe_after:
         # Outside the turn (ADR 0019, decision 3): the end of the answer no longer waits for the model.

@@ -3,6 +3,7 @@ and from Lutin's own data."""
 
 from pathlib import Path
 
+from .. import app_context as _context
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from ..i18n import t as _t
 
@@ -13,10 +14,11 @@ def safe_path(rel, ecriture=False):
     Refused: outside the project, `.git`, Lutin's own data and keys, and (when writing) binary file types.
     """
     rel = str(rel or ".").replace("\\", "/").strip()
-    p = (_m.ROOT / rel).resolve()
-    if p != _m.ROOT and _m.ROOT not in p.parents:
+    root = _context.root()  # the folder of the turn that calls (F-3a), read once
+    p = (root / rel).resolve()
+    if p != root and root not in p.parents:
         raise _m.ToolError(_t("Chemin refusé : en dehors du projet (« {} »).").format(rel) + path_hint())
-    parts = p.relative_to(_m.ROOT).parts
+    parts = p.relative_to(root).parts
     if parts and parts[0] == ".git":
         raise _m.ToolError(_t("Le dossier .git est protégé."))
     for private_folder in (_m.DATA, Path.home() / ".lutin", Path.home() / ".lutin-signature"):
@@ -50,9 +52,9 @@ def path_hint():
     approval) to reach a folder outside the project."""
     return _t(
         " Les chemins sont relatifs au projet ({}). Un dossier situé en dehors du projet doit d'abord être ajouté comme dossier de travail (Réglages) ; demande-le à l'utilisateur plutôt que de le contourner avec des commandes."
-    ).format(_m.ROOT.name)
+    ).format(_context.root().name)
 
 
 def rel(p):
     """The path relative to the project root, with forward slashes ("." for the root itself)."""
-    return Path(p).resolve().relative_to(_m.ROOT).as_posix() or "."
+    return Path(p).resolve().relative_to(_context.root()).as_posix() or "."

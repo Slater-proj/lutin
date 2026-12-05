@@ -8,6 +8,7 @@
   import Addons from "../components/Addons.svelte";
   import Connectors from "../components/Connectors.svelte";
   import Missions from "../components/Missions.svelte";
+  import Recipes from "../components/Recipes.svelte";
   import BackgroundJobs from "../components/BackgroundJobs.svelte";
   import { api, ApiError } from "../lib/api";
   import { language, t, type MessageKey } from "../lib/messages";
@@ -270,6 +271,7 @@
   </section>
   {:else if tab === "missions"}
     <Missions />
+    <Recipes />
   {:else if tab === "jobs"}
     <BackgroundJobs />
   {:else if tab === "addons"}

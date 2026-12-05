@@ -10,6 +10,7 @@ from ..core_proxy import lazy_core as _m  # core imports this module back: see c
 from .. import agent  # names that tests replace on lutin.agent are read through it at call time
 from .prompts import system_instructions
 from .tool_calls import mode_tools, removed_result_line
+from .. import app_context as _context
 
 # Part of the window the request may take (adjust_context trims beyond it); the rest is room for the answer.
 REQUEST_SHARE = 0.68
@@ -367,3 +368,8 @@ def what_the_model_sees(conv, r, tools, sheet="", mask=False):
         history = prompt_layout.mask_old_results(history, removed_result_line)
     msgs += prompt_layout.before_last_question(history, prompt_layout.turn_block(sheet, reserve, ""))
     return adjust_context(msgs, r["num_ctx"], 1.0, tools)[1:]
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, CUTS_TOLD)
+_context.register(__name__, TOLD, initial=True)

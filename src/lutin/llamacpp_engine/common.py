@@ -16,6 +16,7 @@ from pathlib import Path
 
 from .. import offline
 from ..i18n import t as _t
+from .. import app_context as _context
 
 API_RELEASES = "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=8"
 SHARED_CACHE = {}
@@ -125,3 +126,8 @@ def _http_json(url, timeout=20, pauses=(2, 5)):
                 raise
         time.sleep(pause)
     return None  # not reached: the last attempt returns or raises
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, SHARED_CACHE)
+_context.register(__name__, SERVER, initial=True)

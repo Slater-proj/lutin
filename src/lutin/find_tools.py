@@ -12,6 +12,7 @@ import operator
 import os
 import re
 
+from . import app_context as _context
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
@@ -44,7 +45,7 @@ def tool_find(pattern, folder="."):
         )
         for name in files:
             path = os.path.join(current, name)
-            relative = os.path.relpath(path, str(_m.ROOT)).replace("\\", "/")
+            relative = os.path.relpath(path, str(_context.root())).replace("\\", "/")
             if any(
                 fnmatch.fnmatch(name.lower(), p.lower()) or fnmatch.fnmatch(relative.lower(), p.lower())
                 for p in patterns
