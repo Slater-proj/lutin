@@ -102,6 +102,37 @@ class Base:
         self.assertEqual(ephemeral.merge(self.ws["id"], ["link.txt"])["refused"], ["link.txt"])
         self.assertEqual(outside.read_bytes(), b"keep\n")
 
+    def test_the_original_project_rules_hold_in_the_workspace_even_once_its_copy_is_gone(self):
+        """ADR 0028 gap G-1: the rules were read from the folder given, the workspace's own copy, which a task can
+        delete with its file tools; the original's rules now hold there too."""
+        import json
+
+        from lutin import approval_rules, command_safety
+
+        rules = self.original / ".lutin"
+        rules.mkdir(exist_ok=True)
+        (rules / "approvals.json").write_bytes(
+            json.dumps({"rules": [{"effect": "deny", "command": "npm publish *"}]}).encode("utf-8")
+        )
+        ws = ephemeral.open_workspace(self.original, "rules")
+        self.addCleanup(ephemeral.destroy, ws["id"])
+        work = Path(ws["work"])
+        copied = work / ".lutin" / "approvals.json"
+        if copied.exists():
+            copied.unlink()
+        self.assertEqual(approval_rules.decide("npm publish --tag next", root=str(work)), ("deny", "project"))
+        for root in (work, work / "src"):
+            decision = command_safety.decide("npm publish --tag next", root=str(root), confine=lambda p: p)
+            self.assertEqual(decision.effect, command_safety.DENY, root)
+        self.assertEqual(ephemeral.original_of(work / "src"), str(self.original))
+        self.assertIsNone(ephemeral.original_of(self.original), "the original is not a workspace")
+        self.assertIsNone(ephemeral.original_of(ephemeral.folder() / ws["id"]), "only the work folder and below")
+        meta_file = ephemeral.folder() / ws["id"] / "meta.json"
+        meta = json.loads(meta_file.read_bytes().decode("utf-8"))
+        meta_file.write_bytes(json.dumps(dict(meta, work=str(self.original))).encode("utf-8"))
+        self.assertIsNone(ephemeral.original_of(work), "a meta.json that does not describe this folder is not believed")
+        meta_file.write_bytes(json.dumps(meta).encode("utf-8"))
+
     def test_the_junction_check_before_python_3_12_works_outside_windows(self):
         """Before 3.12 there is no Path.is_junction, and a stat result has Windows attributes only on Windows."""
         from types import SimpleNamespace

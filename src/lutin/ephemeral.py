@@ -77,6 +77,27 @@ def read(ident):
         raise EphemeralError(_t("Espace éphémère inconnu."), "not_found") from None
 
 
+def original_of(path):
+    """The original project of the ephemeral workspace whose work folder holds `path`, or None.
+
+    Read from the workspace's meta.json, which lies beside the work folder: a task's file tools, confined to the work
+    folder, cannot reach it (ADR 0028, gap G-1)."""
+    try:
+        target, base = Path(path).resolve(), folder().resolve()
+        parts = target.relative_to(base).parts
+    except (OSError, ValueError):
+        return None
+    if len(parts) < 2 or parts[1] != "work":
+        return None
+    try:
+        meta = read(parts[0])
+        if Path(meta["work"]).resolve() != base / parts[0] / "work":
+            return None
+        return str(meta["original"])
+    except (EphemeralError, KeyError, OSError, TypeError):
+        return None
+
+
 def _write(meta):
     path = _meta_path(meta["id"])
     path.parent.mkdir(parents=True, exist_ok=True)

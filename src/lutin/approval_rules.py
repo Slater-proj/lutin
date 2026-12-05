@@ -64,9 +64,22 @@ def user_rules():
 
 
 def project_rules(root):
-    """The rules of the working folder.
+    """The rules of the working folder, and of its original project when it is an ephemeral workspace.
 
-    An `allow` there is ignored: the folder cannot grant itself anything. A file that cannot be read gives no rule."""
+    An `allow` there is ignored: the folder cannot grant itself anything. A file that cannot be read gives no rule. In an
+    ephemeral workspace the task can delete or edit its copy of the file; the original's rules still hold (ADR 0028,
+    gap G-1)."""
+    from . import ephemeral  # ephemeral reads core, which imports this module
+
+    rules = _rules_in(root)
+    original = ephemeral.original_of(root)
+    if original:
+        rules += [rule for rule in _rules_in(original) if rule not in rules]
+    return rules[:MAX_RULES]
+
+
+def _rules_in(root):
+    """The valid deny and ask rules of `root`'s rule file."""
     try:
         file = Path(root) / PROJECT_FILE
         if not file.is_file() or file.stat().st_size > 200_000:
