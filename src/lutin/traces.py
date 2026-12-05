@@ -26,7 +26,7 @@ import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from . import schema_migrations, secret_detector, store
+from . import schema_migrations, secret_detector, stages, store
 from . import app_context as _context
 
 LEVELS = ("metadonnees", "contenu", "aucune")
@@ -212,6 +212,7 @@ def read(conversation: str) -> list[dict]:
 def _decoded(row) -> dict:
     """One stored row as an event; a payload that no longer reads is a `damaged` stand-in at its place."""
     event = {key: row[key] for key in row.keys() if key != "payload"}  # noqa: SIM118 (a Row iterates its values)
+    event["stage"] = stages.of(row["type"])  # not stored: the type gives it (stages.py), a stand-in keeps its own
     try:
         event["payload"] = json.loads(row["payload"])
         if not isinstance(event["payload"], dict):

@@ -31,6 +31,10 @@ Requirements: RUNTIME-005, RUNTIME-011, OBS-001 to OBS-003, OBS-006, API-002, AP
    The taxonomy is `src/lutin/failures.py`: fourteen categories, each with its strategy (retry, what the person sees,
    what the model sees). An event gives its category as a `category` field that the log moves to the envelope, so the
    stream the page reads does not change; an error event that gives none is `internal` (RUNTIME-011).
+1b. **The stages of a turn are fixed** (OBS-005, decision C-07: stages of the runtime, not pluggable hooks). Each event type
+   belongs to one named stage (`accept`, `prepare`, `model`, `security`, `tool`, `plan`, `notice`, `failure`, `close`,
+   `src/lutin/stages.py`), carried by the envelope as `stage`. It follows from the type, so it is not stored and the stream the
+   page reads does not carry it; the replay and the metrics show it, and two traces compare by their stage paths.
 2. **The stream stays NDJSON over `http.server`.** `GET …/events?since=<seq>` replays what a client missed, then follows live. The events are
    kept in the store (ADR 0017), bounded per conversation. Sending a message is acknowledged with its `seq`, so that a client can tell « received » from « done ».
 3. **There is no WebSocket and no second server.** The runtime of ADR 0015 is the agent server.

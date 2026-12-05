@@ -19,7 +19,7 @@ import time
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from . import failures
+from . import failures, stages
 
 VERSION = 1
 # Events kept in memory per conversation: a long answer streams one event per piece of text.
@@ -44,6 +44,7 @@ class Envelope:
     correlation: str = ""
     category: str = ""
     duration: float | None = None
+    stage: str = ""  # the fixed stage of the runtime the event comes from (`stages`), not stored: its type gives it
 
     def event(self):
         """The event as the stream sends it: its 1.x fields, plus `seq`."""
@@ -85,6 +86,7 @@ class Log:
         payload = {k: v for k, v in event.items() if k not in ("type", "seq", "category")}
         if not envelope.get("category"):
             envelope["category"] = failures.event_category(event)
+        envelope.setdefault("stage", stages.of(str(event.get("type", ""))))
         with self._changed:
             stream = self._streams.get(conversation)
             if stream is None:

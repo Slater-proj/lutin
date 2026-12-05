@@ -13,7 +13,7 @@ workspace times are not events yet, so they are not here.
 
 from __future__ import annotations
 
-from . import replay
+from . import replay, stages
 from .i18n import t as _t
 
 DEFAULT_ENGINE = "default"
@@ -44,6 +44,7 @@ class _Tally:
         self.turns, self.outcomes, self.turn_seconds = 0, {}, []
         self.tools, self.models, self.engines, self.failures = {}, {}, {}, {}
         self.generated, self.peak, self.calls, self.call_seconds = 0, 0, 0, []
+        self.stages = dict.fromkeys(stages.STAGES, 0)
 
     def tool(self, name):
         return self.tools.setdefault(
@@ -67,6 +68,8 @@ class _Tally:
         measured, speeds = 0, []
         for step in turn["steps"]:
             data, kind = step["data"], step["kind"]
+            if step["stage"] in self.stages:
+                self.stages[step["stage"]] += step.get("pieces", 1)  # a joined text step is several events
             if kind == "context" and isinstance(data.get("modele"), str):
                 model = data["modele"]
             elif kind == "provider" and isinstance(data.get("moteur"), str):
@@ -114,6 +117,7 @@ class _Tally:
             "models": {name or "unknown": with_stats(entry) for name, entry in sorted(self.models.items())},
             "engines": dict(sorted(self.engines.items())),
             "failures": dict(sorted(self.failures.items())),
+            "stages": self.stages,
             "tokens": {"generated": self.generated, "context_peak": self.peak, "model_calls": self.calls},
             "model_seconds": stats(self.call_seconds),
         }

@@ -15,11 +15,13 @@ from __future__ import annotations
 import dataclasses
 from datetime import datetime
 
-from . import failures
+from . import failures, stages
 from .i18n import t as _t
 
 # The fields of a stored event that are not the event's own fields.
-ENVELOPE = frozenset({"id", "type", "seq", "time", "task", "workspace", "correlation", "category", "duration", "level"})
+ENVELOPE = frozenset(
+    {"id", "type", "seq", "time", "task", "workspace", "correlation", "category", "duration", "level", "stage"}
+)
 TEXTS = ("texte", "reflexion")  # the types whose consecutive events are one piece of writing
 THINKING = ("pensee", "reflexion")
 
@@ -32,6 +34,7 @@ def _event(raw):
         payload = {k: v for k, v in raw.items() if k not in ENVELOPE}
     return {
         "type": str(raw.get("type", "")),
+        "stage": raw.get("stage") or stages.of(str(raw.get("type", ""))),
         "seq": raw.get("seq"),
         "time": raw.get("time") or "",
         "category": raw.get("category") or "",
@@ -116,7 +119,14 @@ def _summary(kind, data, step):
 def _step(event):
     kind = _name(event["type"])
     data = event["payload"]
-    step = {"seq": event["seq"], "time": event["time"], "kind": kind, "category": event["category"], "data": data}
+    step = {
+        "seq": event["seq"],
+        "time": event["time"],
+        "kind": kind,
+        "stage": event["stage"],
+        "category": event["category"],
+        "data": data,
+    }
     for key in (*TEXTS, "etat", "texte"):
         if key in data:
             step["chars"] = _chars(data[key])
@@ -172,6 +182,25 @@ def _outcome(steps, ended, failure):
     return "completed" if ended else "unfinished"
 
 
+def stage_path(steps):
+    """The stages a turn went through, in order, a stage repeated in a row once: the shape two turns are compared by."""
+    path = []
+    for step in steps:
+        if step["stage"] and (not path or path[-1] != step["stage"]):
+            path.append(step["stage"])
+    return path
+
+
+def compare(turn_a, turn_b):
+    """Two turns compared by their stages: `{same, stages_a, stages_b, first_difference}` (the index in the paths where
+    they part, None when they are the same; one path that ends where the other goes on parts there too)."""
+    a, b = turn_a["stages"], turn_b["stages"]
+    first = next((i for i, (x, y) in enumerate(zip(a, b, strict=False)) if x != y), None)
+    if first is None and len(a) != len(b):
+        first = min(len(a), len(b))
+    return {"same": first is None, "stages_a": a, "stages_b": b, "first_difference": first}
+
+
 def _turn(number, events):
     steps = _turn_steps(events)
     ended = events[-1]["type"] == "fin"
@@ -185,6 +214,7 @@ def _turn(number, events):
         "duration": seconds_between(events[0]["time"], events[-1]["time"]) if ended else None,
         "outcome": _outcome(steps, ended, failure),
         "failure": failure,
+        "stages": stage_path(steps),
         "never_completed": [s["seq"] for s in steps if s["kind"] == "tool_call" and s.get("completed") is False],
         "steps": steps,
     }

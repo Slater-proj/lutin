@@ -433,7 +433,7 @@ After migration M-2 the events of the conversations are kept in the store under 
 seq, numbers, tool names; every text becomes `{"chars": n}` and every list `{"items": n}`), `content` (the events as sent, secrets removed by the
 shared detector, brought back to metadata after `trace_retention_days`, 30 by default) or `off`. The last 5,000 events of a conversation are kept;
 deleting a conversation deletes them. `GET /conversations/{id}/trace` (session): `{level, stored, notice, events: [{id, type, seq, time, task,
-workspace, correlation, category, duration, level, payload}]}`, types under their v1 names; a row that no longer reads is `damaged` at its place.
+workspace, correlation, category, duration, stage, level, payload}]}`, types under their v1 names; `stage` is the fixed stage of the runtime the event comes from (below); a row that no longer reads is `damaged` at its place.
 
 Replay (OBS-002). `GET /conversations/{id}/replay` (session) rebuilds from those stored events what the person saw: `{conversation, level,
 events, stored, notice, turns: [{turn, first_seq, last_seq, started, ended, duration, outcome, failure, never_completed, steps}]}`. A turn ends at
@@ -442,12 +442,18 @@ data, summary}` (`kind` under the v1 names; consecutive `text` pieces are one st
 `duration`). A tool call without a stored result is `never_completed`, and is not run again. `failure` is `{seq, category, retry, person, model}`: the
 category of the failure taxonomy and what its strategy says. `?turn=N` keeps one turn (404 past the last, 400 for a bad number). Read-only: nothing runs,
 and at the metadata level the steps hold lengths and counts, never the text. The command `lutin replay <conversation> [--turn N] [--json]` reads the
-database file read-only and gives the same.
+database file read-only and gives the same. Each step has its `stage` and each turn its `stages`, the path it went through.
+
+Stages (OBS-005). The runtime of a turn has fixed, named stages, not hooks: `accept` (`start`, `queued`), `prepare` (`context`, `status`), `model` (`text`,
+`thinking`, `tokens`, `speed`, `provider`), `security` (`dry_run`, `approval_request`, `auto_approval_*`, `approval_unavailable`), `tool` (`tool_call`,
+`tool_result`), `plan` (`tasks`, `plan_proposal`), `notice`, `failure` (`error`, with its `category`) and `close` (`end`). The stage is a property of the
+event type (`src/lutin/stages.py`), so it is in the envelope and in the stored trace but not in the stream the page reads, and two traces compare stage by
+stage. An event type this version does not know has an empty stage.
 
 Metrics (OBS-003). `GET /metrics` (session) computes counts and durations from the stored events, through the same turns as the replay; nothing else is
 collected and nothing is sent: `{events, conversations, turns: {count, by_outcome, seconds}, tools: {name: {calls, completed, never_completed, failed,
 seconds}}, models: {name: {turns, model_calls, generated_tokens, seconds}}, engines: {name: {turns, failed_turns, answers_after_fallback}}, failures:
-{category: {count, by_event}}, tokens: {generated, context_peak, model_calls}, model_seconds, stored, notice}`. `seconds` is `{count, total, mean, max}`
+{category: {count, by_event}}, stages: {stage: events}, tokens: {generated, context_peak, model_calls}, model_seconds, stored, notice}`. `seconds` is `{count, total, mean, max}`
 over the durations that could be measured (no mean when none). Tokens are the engine's own figures (Ollama gives them; an engine that does not leaves them
 empty). The engine of a turn is known only from `provider` events (the fallback chain); the other turns are under `default`. `conversation=` keeps one
 conversation (404 when unknown), `since=` an ISO date or time (400 otherwise) keeps the turns that started at or after it. Cost, RAM, CPU, GPU, workers and
