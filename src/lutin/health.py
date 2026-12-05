@@ -1,6 +1,7 @@
 """PC health: memory, graphics card, disks; guards before each request; self-test."""
 
 from pathlib import Path
+from . import failures
 from . import offline
 from . import i18n
 from .i18n import t as _t
@@ -521,6 +522,7 @@ def check_before_request(r, emit, conv_id="", stop=None):
                     "texte": _t(
                         "Attente annulée. Ta demande est gardée : écris « continue » quand il y aura de la place."
                     ),
+                    "category": failures.CANCEL,
                 }
             )
             return False
@@ -536,6 +538,8 @@ def check_before_request(r, emit, conv_id="", stop=None):
                         for i in blocking
                     )
                 ),
+                # the PC lacks memory or disk for the turn: what it needs is not available
+                "category": failures.DEPENDENCY,
             }
         )
         _m.log_event(

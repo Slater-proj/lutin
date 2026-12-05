@@ -5,6 +5,7 @@ from .. import loop_detection
 from .. import observatory
 from .. import engines
 from .. import engine_capabilities
+from .. import failures
 from .. import images
 from .. import thinking
 from ..i18n import t as _t
@@ -362,6 +363,7 @@ def _report_empty_answer(call):
                 "texte": _t(
                     "Le modèle n'a rien répondu, même après deux relances. Cause fréquente : la conversation dépasse sa fenêtre de contexte ({} jetons) ; ouvre une nouvelle conversation, ou augmente la fenêtre dans Réglages. Tu peux aussi écrire « continue »."
                 ).format(r["num_ctx"]),
+                "category": failures.CONTEXT_OVERFLOW,
             }
         )
     else:
@@ -371,6 +373,7 @@ def _report_empty_answer(call):
                 "texte": _t(
                     "Le modèle n'a rien produit, même après trois essais (dont un sans outils), alors que la fenêtre de contexte n'est pas pleine ({} / {} jetons). Ce n'est pas ta conversation : ce modèle ne répond pas correctement ici. Essaie un autre modèle (Réglages), ou écris « continue »."
                 ).format(used, r["num_ctx"]),
+                "category": failures.MODEL,
             }
         )
 
@@ -430,6 +433,8 @@ def _handle_error(call, attempt, error):
                 "texte": _t(
                     "{} n'a pas pu charger « {} » : la mémoire de la carte graphique ne suffit pas pour le modèle ET sa mémoire de conversation. Choisis une quantification plus légère (onglet Modèles), ou une fenêtre de contexte plus petite (Réglages > Conversation), puis redémarre {} (Réglages > Moteur). Détail : {}"
                 ).format(engine_label, r["modele"], engine_label, detail[:160]),
+                # the card's memory is missing: no retry, the person changes the quantization or the window
+                "category": failures.DEPENDENCY,
             }
         )
         return False
@@ -482,6 +487,7 @@ def _restart_stopped_engine(call, attempt, error, is_http):
             {
                 "type": "erreur",
                 "texte": _t("Ollama ne répond pas et je n'ai pas pu le démarrer : {}").format(start_error),
+                "category": failures.DEPENDENCY,
             }
         )
         return False
@@ -580,4 +586,14 @@ def _report_failure(call, kind, error, is_http, detail, engine_label):
         ).format(engine_label, detail)
     else:
         text = _t("Ollama ne répond pas : {}. Clique sur « Démarrer Ollama ».").format(detail)
-    call.emit({"type": "erreur", "texte": text})
+    call.emit({"type": "erreur", "texte": text, "category": failure_category(kind, error, is_http)})
+
+
+def failure_category(kind, error, is_http):
+    """The category of an engine failure (RUNTIME-011): the kind read from its text, else an error inside the stream is
+    the provider's, else the exception's own (HTTP status, refused connection, timeout...)."""
+    if kind in failures.ENGINE_KINDS:
+        return failures.ENGINE_KINDS[kind]
+    if isinstance(error, RuntimeError) and not is_http:
+        return failures.PROVIDER
+    return failures.classify(error)

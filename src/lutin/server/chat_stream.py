@@ -7,7 +7,7 @@ import json
 import threading
 
 from .. import api_v1 as _api_v1
-from .. import attachments, background_jobs
+from .. import attachments, background_jobs, failures
 from .. import events as _events
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import images as _images
@@ -294,9 +294,17 @@ class ChatStreamMixin:
             return _turns.take_turn(ticket, conv, work=str(data.get("travail") or ""), give_up=page_gone, on_move=tell)
         except _turns.TurnRefused as refusal:
             if refusal.code == _turns.CANCELLED:
-                emit({"type": "info", "texte": _t("Message retiré de la file d'attente : la réponse a été arrêtée.")})
+                emit(
+                    {
+                        "type": "info",
+                        "texte": _t("Message retiré de la file d'attente : la réponse a été arrêtée."),
+                        "category": failures.CANCEL,
+                    }
+                )
             else:
-                emit({"type": "erreur", "texte": refusal.message or refusal.code})
+                emit(
+                    {"type": "erreur", "texte": refusal.message or refusal.code, "category": failures.classify(refusal)}
+                )
             emit({"type": "fin", "conversation": {"id": conv["id"], "titre": conv.get("titre", "")}})
             return None
 

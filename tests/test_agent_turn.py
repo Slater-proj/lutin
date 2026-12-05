@@ -220,6 +220,9 @@ class Endings(Run):
             ["Arrêté. Ce qui était déjà fait est gardé dans la conversation ; écris « continue » pour reprendre."],
         )
         self.assertEqual(self.of_type("erreur"), [])
+        self.assertEqual(
+            [e.get("category") for e in self.of_type("info")], ["cancel"], "a cancel for the envelope (RUNTIME-011)"
+        )
         self.assertEqual(self.events[-1]["type"], "fin")
         self.assertEqual(_m.conv_read(self.conv["id"])["messages"][0]["content"], "Hi")
 
@@ -233,6 +236,7 @@ class Endings(Run):
             "Erreur inattendue : 'boom' (détail dans donnees/lutin.log). Ta demande est gardée.",
         )
         self.assertEqual(len(self.texts("erreur")), 1, "an error counts as a word to the page: no second complaint")
+        self.assertEqual(self.of_type("erreur")[0]["category"], "internal", "a KeyError is a fault of Lutin")
         self.assertEqual(self.events[-1]["type"], "fin")
         self.assertEqual(_m.conv_read(self.conv["id"])["messages"][0]["content"], "Hi")
 

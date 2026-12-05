@@ -2,8 +2,9 @@
 
 Every event a turn emits (`agent/turn._TurnState.emit`, whoever launched the turn) gets the envelope of ADR 0027:
 `id`, `type`, `version`, `time`, `conversation`, `seq` (increasing per conversation, never reused), `task`,
-`workspace`, `correlation` (the turn that caused it), `category`, `duration`, and its fields as `payload`. The event
-the stream sends keeps its 1.x shape and gains `seq`: a client that ignores it reads the same stream as before.
+`workspace`, `correlation` (the turn that caused it), `category` (`failures`, for a failure), `duration`, and its fields
+as `payload`. The event the stream sends keeps its 1.x shape and gains `seq`: a client that ignores it reads the same
+stream as before.
 
 The log keeps the last events of each conversation in memory (`RING`), so that a client that lost its stream asks
 `GET /conversations/{id}/events?since=<seq>` and gets exactly what it missed, then follows live. What is written to the
@@ -17,6 +18,8 @@ import threading
 import time
 from dataclasses import dataclass, field
 from datetime import datetime
+
+from . import failures
 
 VERSION = 1
 # Events kept in memory per conversation: a long answer streams one event per piece of text.
@@ -75,8 +78,13 @@ class Log:
         self._sink = sink
 
     def append(self, conversation, event, **envelope):
-        """Record one event of `conversation` and return its envelope. `event` is the 1.x dict (`type` and fields)."""
-        payload = {k: v for k, v in event.items() if k not in ("type", "seq")}
+        """Record one event of `conversation` and return its envelope. `event` is the 1.x dict (`type` and fields).
+
+        An event's `category` (the failure taxonomy, RUNTIME-011) goes to the envelope, not to the payload: the page
+        reads the same event as before. An error event that gives none is `internal`."""
+        payload = {k: v for k, v in event.items() if k not in ("type", "seq", "category")}
+        if not envelope.get("category"):
+            envelope["category"] = failures.event_category(event)
         with self._changed:
             stream = self._streams.get(conversation)
             if stream is None:

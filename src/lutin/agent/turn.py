@@ -1,6 +1,7 @@
 """One conversation turn: the user's message, the agent loop, then the saving of the conversation and the background
 scribe."""
 
+from .. import failures
 from .. import loop_detection
 from .. import plan_step
 from .. import progress_sheet
@@ -364,6 +365,7 @@ def _run_agent_loop(state):
                 "texte": _t(
                     "Arrêté. Ce qui était déjà fait est gardé dans la conversation ; écris « continue » pour reprendre."
                 ),
+                "category": failures.CANCEL,
             }
         )
     except Exception as error:  # noqa: BLE001
@@ -374,6 +376,7 @@ def _run_agent_loop(state):
                 "texte": _t("Erreur inattendue : {} (détail dans donnees/lutin.log). Ta demande est gardée.").format(
                     str(error)[:300]
                 ),
+                "category": failures.classify(error),
             }
         )
 
@@ -460,6 +463,7 @@ def _report_silence(state):
                 "texte": _t(
                     "Aucune réponse n'a été écrite. Causes fréquentes : la fenêtre de contexte est pleine (jauge en haut de la page : écris /compact ou ouvre une nouvelle conversation), ou le modèle manque de mémoire (ComfyUI occupe la carte graphique). Ta demande est gardée : écris « continue » pour réessayer."
                 ),
+                "category": failures.MODEL,
             }
         )
 

@@ -7,7 +7,7 @@ import shutil
 
 from .. import app_context as _context
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
-from .. import command_safety, safe_commands
+from .. import command_safety, failures, safe_commands
 from ..command_safety import build_outside_project
 from ..i18n import t as _t
 from . import process
@@ -100,13 +100,17 @@ def run_tool(commande, ctx, shell="cmd", follow=False):
         raise _m.ToolError(
             _t(
                 "Commande vide (l'argument n'est pas arrivé). Réessaie avec l'outil « executer » en donnant la commande dans « commande »."
-            )
+            ),
+            category=failures.VALIDATION,
         )
     if len(commande) > 1500:
-        raise _m.ToolError(_t("Commande trop longue (max 1500 caractères)."))
+        raise _m.ToolError(_t("Commande trop longue (max 1500 caractères)."), category=failures.VALIDATION)
     shell = (shell or "cmd").strip().lower()
     if shell not in ("cmd", "powershell"):
-        raise _m.ToolError(_t("Shell inconnu « {} ». Utilise « cmd » (défaut) ou « powershell ».").format(shell))
+        raise _m.ToolError(
+            _t("Shell inconnu « {} ». Utilise « cmd » (défaut) ou « powershell ».").format(shell),
+            category=failures.VALIDATION,
+        )
     decision = command_safety.decide(
         commande,
         conversation=str((ctx.get("conv") or {}).get("id") or ""),
@@ -122,6 +126,7 @@ def run_tool(commande, ctx, shell="cmd", follow=False):
             _t(
                 "Refusé par une règle d'accord ({}) : la commande n'a pas été lancée. Ne la relance pas : propose autre chose ou explique ce que tu voulais faire."
             ).format(_t("la tienne") if origin == "yours" else _t("celle du projet")),
+            category=failures.SECURITY,
         )
     if plan is None:
         # a command the list or a rule wants confirmed has no plan: it is asked, even with the automatic approval on
@@ -158,7 +163,7 @@ def run_tool(commande, ctx, shell="cmd", follow=False):
                     followed_jobs.start(cmd, use_shell, cwd, conversation=str((ctx.get("conv") or {}).get("id") or ""))
                 )
             except followed_jobs.JobError as error:
-                raise _m.ToolError(str(error)) from None
+                raise _m.ToolError(str(error), category=failures.classify(error)) from None
         return process.start_process(
             cmd, use_shell, cwd, stop, timeout=_m.COMMAND_TIMEOUT_S, limite_ram=ctx.get("limite_ram", 0)
         )
@@ -196,11 +201,16 @@ def _run_decided(commande, ctx, shell, plan, launch):
                 str(_context.root()),
             )
         except OSError:
-            raise _m.ToolError(_t("Programme introuvable : {}").format(plan.argv[0])) from None
+            raise _m.ToolError(
+                _t("Programme introuvable : {}").format(plan.argv[0]), category=failures.DEPENDENCY
+            ) from None
     elif shell == "powershell":
         powershell_exe = "powershell" if os.name == "nt" else shutil.which("pwsh")
         if not powershell_exe:
-            raise _m.ToolError(_t("PowerShell n'est pas installé sur cette machine : utilise le shell par défaut."))
+            raise _m.ToolError(
+                _t("PowerShell n'est pas installé sur cette machine : utilise le shell par défaut."),
+                category=failures.DEPENDENCY,
+            )
         # PowerShell handles UNC paths natively through Set-Location.
         powershell_command = "Set-Location -LiteralPath '{}'; {}".format(
             str(_context.root()).replace("'", "''"), commande
@@ -228,6 +238,7 @@ def _run_decided(commande, ctx, shell, plan, launch):
     if reason == "stop":
         raise _m.TurnStopped()
     if reason == "delai":
+        ctx["failure_category"] = failures.TIMEOUT  # a result, not an error: its category for the event (RUNTIME-011)
         return _t("La commande a dépassé {} s et a été arrêtée (avec ses sous-processus).").format(_m.COMMAND_TIMEOUT_S)
     try:
         text = output.decode("utf-8")

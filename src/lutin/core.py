@@ -33,6 +33,7 @@ from . import app_context as _context
 from . import bench as _bench
 from . import model_catalog
 from . import config as _config
+from . import failures as _failures
 from . import tool_settings
 from .i18n import t as _t
 from . import security as _sec
@@ -224,7 +225,14 @@ LOG_MAX = 1_000_000
 
 
 class ToolError(Exception):
-    """An error the model must see and fix (path refused, missing file...)."""
+    """An error the model must see and fix (path refused, missing file...).
+
+    `category` is its class in the failure taxonomy (`failures`, RUNTIME-011): `tool` unless the raiser says better
+    (`security` for a path outside the project, `validation` for a badly formed call...)."""
+
+    def __init__(self, *args, category=""):
+        super().__init__(*args)
+        self.category = category or _failures.TOOL
 
 
 class TurnStopped(Exception):

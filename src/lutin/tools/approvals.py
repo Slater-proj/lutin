@@ -7,6 +7,7 @@ import threading
 import time
 from typing import ClassVar
 
+from .. import failures
 from ..i18n import t as _t
 
 
@@ -78,11 +79,16 @@ def answer_pending(ident, ok, reenable=False, remember="once"):
     approval.event.set()
 
 
-def refusal(ctx, texte):
+def refusal(ctx, texte, category=failures.PERMISSION):
     """What the model reads when an action did not happen: a refusal or, in a dry run, the simulation (so it does not
-    retry)."""
+    retry).
+
+    A refusal marks the call's failure category in `ctx` (`failure_category`: `permission` when the person said no,
+    `security` for a rule that denies), read by the agent loop for the event of the result (RUNTIME-011). A dry run is
+    not a failure."""
     if ctx.get("essai"):
         return _t(
             "Essai à blanc : « {} » n'a PAS été fait, rien n'existe ni n'a changé (simulation : l'utilisateur voit ce que tu proposes). N'écris jamais que c'est fait ou créé : dis « je ferais » ou « voici ce que je ferais ». Ne le refais pas : passe à la suite."
         ).format(ctx.get("essai_titre") or _t("cette action"))
+    ctx["failure_category"] = category
     return texte

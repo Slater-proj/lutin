@@ -23,6 +23,7 @@ EVENTS = {
             "medias": "media",
             "medias_fichiers": "media_files",
             "fichiers_joints": "attached_files",
+            "category": "category",
         },
     ),
     "approbation": (
@@ -47,9 +48,9 @@ EVENTS = {
     "plan": ("plan_proposal", {"etapes": "steps"}),
     "accord_impossible": ("approval_unavailable", {"titre": "title", "detail": "detail"}),
     "etat": ("status", {"texte": "text"}),
-    "info": ("notice", {"texte": "text"}),
+    "info": ("notice", {"texte": "text", "category": "category"}),
     "essai": ("dry_run", {"titre": "title", "detail": "detail", "diff": "diff"}),
-    "erreur": ("error", {"texte": "message"}),
+    "erreur": ("error", {"texte": "message", "category": "category"}),
     "jetons": ("tokens", {"utilise": "used", "total": "total", "reel": "measured"}),
     "vitesse": (
         "speed",

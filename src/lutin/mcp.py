@@ -27,7 +27,7 @@ import urllib.error
 import urllib.request
 
 from . import app_context as _context
-from . import child_env, command_safety
+from . import child_env, command_safety, failures
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
@@ -46,7 +46,13 @@ CONNECTIONS = {}
 
 
 class McpError(Exception):
-    """An error from a connector: it cannot be reached, did not answer, or refused the call."""
+    """An error from a connector: it cannot be reached, did not answer, or refused the call.
+
+    `category` (`failures`, RUNTIME-011): `transport` unless the raiser says better (offline mode, a timeout...)."""
+
+    def __init__(self, *args, category=""):
+        super().__init__(*args)
+        self.category = category or failures.TRANSPORT
 
 
 # ------------------------------------------------ configuration (mcp.json in the data folder)
@@ -255,7 +261,9 @@ class Connection:
             if offline.is_active() and not re.match(
                 r"^https?://(127\.0\.0\.1|localhost|\[::1\])", self.serveur.get("url", ""), re.I
             ):
-                raise McpError(_t("Mode hors ligne : ce connecteur distant n'est pas joint."))
+                raise McpError(
+                    _t("Mode hors ligne : ce connecteur distant n'est pas joint."), category=failures.SECURITY
+                )
         else:
             commande = list(self.serveur.get("commande") or [])
             # ADR 0033: a configured program is started from its argument list; only the hardline list stops it.
@@ -264,14 +272,16 @@ class Connection:
                 raise McpError(
                     _t(
                         "Ce connecteur lance une commande qui demande toujours ton accord : il n'est pas démarré. Change sa commande."
-                    )
+                    ),
+                    category=failures.SECURITY,
                 )
             exe = shutil.which(commande[0]) if commande else None
             if not exe:
                 raise McpError(
                     _t("Programme introuvable : {}. Est-il installé et dans le PATH ?").format(
                         commande[0] if commande else "?"
-                    )
+                    ),
+                    category=failures.DEPENDENCY,
                 )
             # V2 F-7: the minimal environment plus the access keys the person gave this server, never Lutin's own.
             # Node.js installed by Lutin goes first on the path: npx looks for "node" (on Linux).
@@ -378,9 +388,11 @@ class Connection:
                 kind = r.headers.get("Content-Type", "")
         except urllib.error.HTTPError as e:
             e.close()
-            raise McpError(_t("Le connecteur a répondu {}.").format(e.code)) from e
+            raise McpError(_t("Le connecteur a répondu {}.").format(e.code), category=failures.classify(e)) from e
         except (urllib.error.URLError, OSError) as e:
-            raise McpError(_t("Le connecteur est injoignable : {}").format(getattr(e, "reason", e))) from e
+            raise McpError(
+                _t("Le connecteur est injoignable : {}").format(getattr(e, "reason", e)), category=failures.classify(e)
+            ) from e
         if "id" not in message or not body.strip():
             return
         parts = [body]
@@ -417,7 +429,9 @@ class Connection:
                     break
                 except queue.Empty:
                     if time.time() > end:
-                        raise McpError(_t("Le connecteur n'a pas répondu en {} s.").format(delay)) from None
+                        raise McpError(
+                            _t("Le connecteur n'a pas répondu en {} s.").format(delay), category=failures.TIMEOUT
+                        ) from None
         finally:
             with self.verrou:
                 self.attentes.pop(ident, None)
@@ -663,7 +677,7 @@ def call(name, args, ctx):
     except McpError as e:
         if not o.get("lecture"):
             _m.record_action(ctx, name, args, "erreur : " + str(e))
-        raise _m.ToolError(str(e)) from e
+        raise _m.ToolError(str(e), category=failures.classify(e)) from e
     # an external answer may hold a trapped instruction: no more automatic agreement for the rest of this request
     ctx["web_lu"] = True
     if not o.get("lecture"):

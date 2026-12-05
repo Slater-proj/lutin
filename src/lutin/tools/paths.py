@@ -4,6 +4,7 @@ and from Lutin's own data."""
 from pathlib import Path
 
 from .. import app_context as _context
+from .. import failures
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from ..i18n import t as _t
 
@@ -17,17 +18,20 @@ def safe_path(rel, ecriture=False):
     root = _context.root()  # the folder of the turn that calls (F-3a), read once
     p = (root / rel).resolve()
     if p != root and root not in p.parents:
-        raise _m.ToolError(_t("Chemin refusé : en dehors du projet (« {} »).").format(rel) + path_hint())
+        raise _m.ToolError(
+            _t("Chemin refusé : en dehors du projet (« {} »).").format(rel) + path_hint(), category=failures.SECURITY
+        )
     parts = p.relative_to(root).parts
     if parts and parts[0] == ".git":
-        raise _m.ToolError(_t("Le dossier .git est protégé."))
+        raise _m.ToolError(_t("Le dossier .git est protégé."), category=failures.SECURITY)
     for private_folder in (_m.DATA, Path.home() / ".lutin", Path.home() / ".lutin-signature"):
         private_folder = private_folder.resolve()
         if p == private_folder or private_folder in p.parents:
             raise _m.ToolError(
                 _t(
                     "Le dossier des données de Lutin (jetons, canaux de notification, clés) est réservé : l'assistant ne peut ni le lire ni y écrire."
-                )
+                ),
+                category=failures.SECURITY,
             )
     if ecriture and p.suffix.lower() in (
         ".safetensors",
@@ -43,7 +47,7 @@ def safe_path(rel, ecriture=False):
         ".pt",
         ".gguf",
     ):
-        raise _m.ToolError(_t("Fichier binaire refusé en écriture."))
+        raise _m.ToolError(_t("Fichier binaire refusé en écriture."), category=failures.VALIDATION)
     return p
 
 

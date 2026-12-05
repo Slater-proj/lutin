@@ -28,6 +28,9 @@ Requirements: RUNTIME-005, RUNTIME-011, OBS-001 to OBS-003, OBS-006, API-002, AP
    - `correlation` (the turn or the task that caused it), `category` (the failure taxonomy of RUNTIME-011 for errors), `duration`;
    - `payload`.
    Clients ignore a type they do not know (forward compatibility).
+   The taxonomy is `src/lutin/failures.py`: fourteen categories, each with its strategy (retry, what the person sees,
+   what the model sees). An event gives its category as a `category` field that the log moves to the envelope, so the
+   stream the page reads does not change; an error event that gives none is `internal` (RUNTIME-011).
 2. **The stream stays NDJSON over `http.server`.** `GET …/events?since=<seq>` replays what a client missed, then follows live. The events are
    kept in the store (ADR 0017), bounded per conversation. Sending a message is acknowledged with its `seq`, so that a client can tell « received » from « done ».
 3. **There is no WebSocket and no second server.** The runtime of ADR 0015 is the agent server.

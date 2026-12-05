@@ -3,6 +3,7 @@ checking and repair of their arguments, and the run of one round of calls (group
 
 from .. import app_context as _context
 from .. import archive
+from .. import failures
 from .. import loop_detection
 from .. import observatory
 from .. import mcp
@@ -279,7 +280,8 @@ def check_arguments(name, args, parameters=None):
     raise _m.ToolError(
         _t("Appel de « {} » non lancé : {}. Rappelle l'outil avec ses arguments, par exemple {}.").format(
             name, " ; ".join(parts), shape
-        )
+        ),
+        category=failures.VALIDATION,
     )
 
 
@@ -414,6 +416,9 @@ def _run_calls(conv, r, emit, ctx, stop, calls, tools, guard):
         args = normalize_arguments(name, function.get("arguments"), schema(name))
         repeats = guard.compter(name, args)
         tool_start = time.monotonic()
+        # The failure category of this call (RUNTIME-011): from the error raised, or marked by a refusal in `ctx`.
+        category = ""
+        ctx.pop("failure_category", None)
         # A box checked or unchecked during the answer counts from this tool.
         _m.refresh_approvals(ctx)
         turn_state.phase(conv["id"], turn_state.TOOL, name)
@@ -442,10 +447,11 @@ def _run_calls(conv, r, emit, ctx, stop, calls, tools, guard):
                 raise _m.ToolError(
                     "L'outil « {} » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : {}.".format(
                         name, ", ".join(sorted(ctx["outils_autorises"]))
-                    )
+                    ),
+                    category=failures.PERMISSION,
                 )
             elif ctx.get("etape_plan") and not plan_step.allowed(name):
-                raise _m.ToolError(plan_step.refusal(name))
+                raise _m.ToolError(plan_step.refusal(name), category=failures.PERMISSION)
             elif position in ahead:
                 # Read at the same time as the neighbouring reads; the order of the events stays that of the calls.
                 result = ahead[position].result()
@@ -463,9 +469,12 @@ def _run_calls(conv, r, emit, ctx, stop, calls, tools, guard):
             raise
         except _m.ToolError as error:
             result = "Erreur : " + str(error)
+            category = failures.classify(error)
         except Exception as error:  # noqa: BLE001
             _m.log_event(f"Outil « {name} » : erreur inattendue {error!r}")
             result = "Erreur inattendue : " + str(error)[:300]
+            category = failures.classify(error)
+        category = ctx.pop("failure_category", None) or category
         if repeats >= guard.seuils.call:
             guard.refuser(name, args)
         else:
@@ -510,7 +519,14 @@ def _run_calls(conv, r, emit, ctx, stop, calls, tools, guard):
             and ("CONTENU WEB NON FIABLE" in result[:60] or mcp.MARKER in result[:60])
             else result[:1500]
         )
-        emit(dict({"type": "resultat", "nom": name, "texte": shown}, **extra))
+        # The category travels to the event's envelope (events.Log), not to the page.
+        emit(
+            dict(
+                {"type": "resultat", "nom": name, "texte": shown},
+                **extra,
+                **({"category": category} if category else {}),
+            )
+        )
         conv["messages"].append(
             dict({"role": "tool", "tool_name": name, "content": bound_result(conv, ctx, name, result)}, **extra)
         )
