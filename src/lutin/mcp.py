@@ -408,24 +408,61 @@ class Connection:
                     self._recevoir(x)
 
     # -- requests
+    def _send_request(self, message, q):
+        """Send a request. To an HTTP connector the POST runs aside, its answer (or its error) arriving in `q`, so that
+        the wait in `requete` hears Stop instead of being held by the POST for up to TIMEOUT_CALL_S."""
+        if self.serveur.get("type") != "http":
+            self._send(message)
+            return
+
+        def post():
+            try:
+                self._poster(message)
+            except McpError as error:
+                q.put({"__error__": error})
+
+        threading.Thread(target=post, daemon=True, name="mcp-post-" + self.ident).start()
+
+    def _cancel(self, ident):
+        """Tell the server a request was stopped (best effort: a server that no longer listens changes nothing)."""
+        message = {
+            "jsonrpc": "2.0",
+            "method": "notifications/cancelled",
+            "params": {"requestId": ident, "reason": "stopped"},
+        }
+        if self.serveur.get("type") == "http":
+            self._send_request(message, queue.Queue())
+            return
+        try:
+            self._send(message)
+        except McpError:
+            pass
+
     def notifier(self, method, params=None):
         """Send a notification: a message without id, so no answer is expected."""
         self._send({"jsonrpc": "2.0", "method": method, **({"params": params} if params else {})})
 
     def requete(self, method, params, delay=TIMEOUT_CALL_S, stop=None):
-        """Send a request and wait for its answer. Return its result; raise McpError on an error or a timeout."""
+        """Send a request and wait for its answer. Return its result; raise McpError on an error or a timeout.
+
+        Stop ends the wait at once (RUNTIME-004): the server is told the request is cancelled (MCP
+        `notifications/cancelled`), and the turn goes on without its answer. The server itself keeps running: it belongs
+        to the connection, which `close` stops with its child processes."""
         with self.verrou:
             ident = self.suivant
             self.suivant += 1
             q = self.attentes[ident] = queue.Queue()
         try:
-            self._send({"jsonrpc": "2.0", "id": ident, "method": method, "params": params})
+            self._send_request({"jsonrpc": "2.0", "id": ident, "method": method, "params": params}, q)
             end = time.time() + delay
             while True:
                 if stop is not None and stop.is_set():
+                    self._cancel(ident)
                     raise _m.TurnStopped()
                 try:
                     reponse = q.get(timeout=0.2)
+                    if isinstance(reponse.get("__error__"), McpError):
+                        raise reponse["__error__"]
                     break
                 except queue.Empty:
                     if time.time() > end:

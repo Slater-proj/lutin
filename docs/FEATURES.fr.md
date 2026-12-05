@@ -239,6 +239,7 @@ Le **catalogue** sous la liste propose des serveurs connus (Fichiers, Pages web,
 - « Essayer le serveur de démonstration » ajoute un petit serveur fourni avec Lutin (l'heure, une addition, et un outil qui écrit une note), pour voir comment ça marche sans rien installer.
 - **Clés d'accès** : à l'ajout d'un connecteur (ou plus tard, avec *Remplacer les clés*), on peut donner des jetons sous forme de variables d'environnement (`NOM=valeur`, pour un programme que Lutin lance) ou d'en-têtes HTTP (`Authorization: Bearer …`, pour un serveur joint par adresse). Elles restent sur la machine et ne sont jamais réaffichées ; seuls leurs noms le sont.
 - **Modèles** : une liste déroulante préremplit des connecteurs courants (fichiers d'un dossier, pages web, mémoire, git, heure, réflexion pas à pas). Rien ne s'exécute avant le clic sur *Ajouter* ; ils demandent Node.js (`npx`) ou uv (`uvx`) sur la machine, et Lutin ne les a pas testés lui-même.
+- **Arrêter** coupe tout de suite un appel de connecteur, même bloqué, et prévient le serveur que la demande est annulée ; un programme lancé par Lutin s'arrête avec ses sous-processus quand le connecteur est fermé ou que Lutin s'arrête.
 - **Pas encore géré** : les ressources et prompts MCP (seulement les outils), la connexion OAuth et l'ancien transport SSE.
 
 ## Options de la conversation et modèle

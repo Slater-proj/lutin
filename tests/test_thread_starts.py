@@ -90,6 +90,8 @@ STARTS = {
     "machines/sharing.py::remote_conversations::work": WORK,
     "mcp.py::ouvrir::self._lire_sortie": WORK,
     "mcp.py::ouvrir::self._lire_erreurs": WORK,
+    # the POST of one request to an HTTP connector, aside so that Stop is heard while it waits (RUNTIME-004)
+    "mcp.py::_send_request::post": WORK,
     "model_fit.py::ready_profile::work": WORK,
     "model_info.py::ask::work": WORK,
     "power.py::host_is_up::probe": WORK,

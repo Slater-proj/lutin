@@ -239,6 +239,7 @@ The **catalogue** under the list brings well-known servers (Files, Web pages, Gi
 - "Try the demo server" adds a small server shipped with Lutin (the time, an addition, and a tool that writes a note), to see how it works without installing anything.
 - **Access keys**: when you add a connector (or later, with *Replace the keys*) you can give tokens as environment variables (`NAME=value`, for a program Lutin launches) or HTTP headers (`Authorization: Bearer …`, for a server reached by address). They stay on the machine and are never shown again; only their names are.
 - **Templates**: a drop-down fills in common connectors (files of one folder, web pages, memory, git, time, step-by-step thinking). Nothing runs until you click *Add*; they need Node.js (`npx`) or uv (`uvx`) on the machine, and Lutin has not tested them itself.
+- **Stop** ends a connector call at once, even one that hangs, and tells the server the request is cancelled; a program Lutin launched stops with its child processes when the connector is closed or Lutin stops.
 - **Not supported yet**: MCP resources and prompts (tools only), OAuth sign-in, and the legacy SSE transport.
 
 ## Conversation options and model
