@@ -128,19 +128,22 @@ def get(ident: str) -> dict | None:
     """One project: name, folders (the main one first), instructions, preset, secret ids, number of conversations."""
     if not ident or not _ready():
         return None
-    connection = _connection()
-    row = connection.execute(
-        "SELECT id, name, created, instructions, preset, secret_ids, archived FROM projects WHERE id = ?", (ident,)
-    ).fetchone()
-    if row is None:
-        return None
-    folders = [
-        path
-        for (path,) in connection.execute(
-            "SELECT path FROM project_folders WHERE project = ? ORDER BY main DESC, path", (ident,)
-        )
-    ]
-    (count,) = connection.execute("SELECT count(*) FROM conversations WHERE project = ?", (ident,)).fetchone()
+    from . import store
+
+    with store.LOCK:  # one connection for every thread: a query at a time
+        connection = _connection()
+        row = connection.execute(
+            "SELECT id, name, created, instructions, preset, secret_ids, archived FROM projects WHERE id = ?", (ident,)
+        ).fetchone()
+        if row is None:
+            return None
+        folders = [
+            path
+            for (path,) in connection.execute(
+                "SELECT path FROM project_folders WHERE project = ? ORDER BY main DESC, path", (ident,)
+            ).fetchall()
+        ]
+        (count,) = connection.execute("SELECT count(*) FROM conversations WHERE project = ?", (ident,)).fetchone()
     return {
         "id": row[0],
         "name": row[1],
@@ -157,7 +160,11 @@ def get(ident: str) -> dict | None:
 def listing() -> list[dict]:
     if not _ready():
         return []
-    return [get(ident) for (ident,) in _connection().execute("SELECT id FROM projects ORDER BY name, id").fetchall()]
+    from . import store
+
+    with store.LOCK:
+        idents = [ident for (ident,) in _connection().execute("SELECT id FROM projects ORDER BY name, id").fetchall()]
+    return [get(ident) for ident in idents]
 
 
 def _check_preset(preset) -> dict:
@@ -223,7 +230,10 @@ def of_conversation_id(ident: str) -> str:
     """The same from the store (the column `conversations.project`, kept by `store.write`)."""
     if not ident or not _ready():
         return ""
-    row = _connection().execute("SELECT project FROM conversations WHERE id = ?", (ident,)).fetchone()
+    from . import store
+
+    with store.LOCK:
+        row = _connection().execute("SELECT project FROM conversations WHERE id = ?", (ident,)).fetchone()
     return row[0] if row else ""
 
 

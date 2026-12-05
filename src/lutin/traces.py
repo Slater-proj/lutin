@@ -105,8 +105,9 @@ def _payload(payload: dict, chosen: str) -> str:
 def _ready() -> sqlite3.Connection | None:
     """The connection when the store has the events table (M-2), else None."""
     try:
-        connection = store.connection()
-        return connection if schema_migrations.has("M-2", connection) else None
+        with store.LOCK:  # the flush runs in its own thread: the version is read under the lock, as every query
+            connection = store.connection()
+            return connection if schema_migrations.has("M-2", connection) else None
     except sqlite3.Error:
         return None
 

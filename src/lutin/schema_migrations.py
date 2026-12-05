@@ -133,8 +133,10 @@ LATEST = MIGRATIONS[-1].version
 
 def version(connection: sqlite3.Connection | None = None) -> int:
     """The `user_version` of the database in use (1: the schema of 1.x)."""
-    connection = connection or store.connection()
-    return connection.execute("PRAGMA user_version").fetchone()[0]
+    if connection is not None:  # the caller holds the lock (a migration, the opening of the database)
+        return connection.execute("PRAGMA user_version").fetchone()[0]
+    with store.LOCK:  # one connection for every thread: a query at a time (store.LOCK)
+        return store.connection().execute("PRAGMA user_version").fetchone()[0]
 
 
 def has(name: str, connection: sqlite3.Connection | None = None) -> bool:
@@ -150,16 +152,16 @@ def pending(connection: sqlite3.Connection | None = None) -> list[Migration]:
 
 def describe() -> dict:
     """What the page and `GET /api/v1/data-migrations` show: the version, what waits, what was done."""
-    connection = store.connection()
-    done = [
-        {"name": name, "done_at": done_at, "report": json.loads(report or "{}")}
-        for name, done_at, report in connection.execute(
+    with store.LOCK:  # one connection for every thread: a query at a time
+        connection = store.connection()
+        rows = connection.execute(
             "SELECT name, done_at, report FROM migrations WHERE name LIKE 'M-%' ORDER BY name"
-        )
-    ]
+        ).fetchall()
+        current = version(connection)
+    done = [{"name": name, "done_at": done_at, "report": json.loads(report or "{}")} for name, done_at, report in rows]
     folder = store._data_folder()
     return {
-        "version": version(connection),
+        "version": current,
         "latest": LATEST,
         "pending": [
             {"name": m.name, "version": m.version, "adds": _t(m.adds), "reads": _t(m.reads)} for m in pending()

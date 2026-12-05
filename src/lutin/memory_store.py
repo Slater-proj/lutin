@@ -355,32 +355,35 @@ def purge(ident: str) -> None:
 def get(ident: str) -> dict | None:
     from . import store
 
-    return _row(store.connection(), ident)
+    with store.LOCK:  # one connection for every thread: a query at a time
+        return _row(store.connection(), ident)
 
 
 def listing(scope: str = "user", project: str = "", status: str = "active") -> list[dict]:
     """The memories of a scope, oldest first."""
     from . import store
 
-    cursor = store.connection().execute(
-        "SELECT * FROM memories WHERE scope = ? AND project = ? AND status = ? ORDER BY created, rowid",
-        (scope, project, status),
-    )
-    return [_as_dict(cursor, row) for row in cursor.fetchall()]
+    with store.LOCK:
+        cursor = store.connection().execute(
+            "SELECT * FROM memories WHERE scope = ? AND project = ? AND status = ? ORDER BY created, rowid",
+            (scope, project, status),
+        )
+        return [_as_dict(cursor, row) for row in cursor.fetchall()]
 
 
 def history(ident: str) -> list[dict]:
     """Every version of one memory, the first first; `before` and `after` are the fields (`before` null at creation)."""
     from . import store
 
-    cursor = store.connection().execute(
-        "SELECT version, before, after, author, source, reason, time FROM memory_versions WHERE memory = ?"
-        " ORDER BY version",
-        (ident,),
-    )
+    with store.LOCK:
+        cursor = store.connection().execute(
+            "SELECT version, before, after, author, source, reason, time FROM memory_versions WHERE memory = ?"
+            " ORDER BY version",
+            (ident,),
+        )
+        rows = [_as_dict(cursor, row) for row in cursor.fetchall()]
     out = []
-    for row in cursor.fetchall():
-        item = _as_dict(cursor, row)
+    for item in rows:
         item["before"] = json.loads(item["before"]) if item["before"] else None
         item["after"] = json.loads(item["after"]) if item["after"] else None
         out.append(item)
@@ -396,37 +399,38 @@ def search(words: str, scope: str | None = None, limit: int = 20) -> list[dict]:
     built without FTS5): a scan of the table."""
     from . import store
 
-    connection = store.connection()
-    terms = re.findall(r"\w+", str(words or ""))
-    if not terms:
-        return []
-    where, args = "m.status = 'active'", []
-    if scope:
-        where, args = where + " AND m.scope = ?", [scope]
-    if has_index(connection):
-        query = " OR ".join('"{}"'.format(term.replace('"', "")) for term in terms)
-        cursor = connection.execute(
-            "SELECT m.* FROM memories_fts f JOIN memories m ON m.rowid = f.rowid WHERE memories_fts MATCH ? AND "
-            + where
-            + " ORDER BY bm25(memories_fts) LIMIT ?",
-            [query, *args, limit],
-        )
-    else:
-        likes = " OR ".join("m.text LIKE ?" for _ in terms)
-        cursor = connection.execute(
-            "SELECT m.* FROM memories m WHERE (" + likes + ") AND " + where + " ORDER BY m.updated DESC LIMIT ?",
-            ["%" + term + "%" for term in terms] + args + [limit],
-        )
-    return [_as_dict(cursor, row) for row in cursor.fetchall()]
+    with store.LOCK:  # one connection for every thread: a query at a time
+        connection = store.connection()
+        terms = re.findall(r"\w+", str(words or ""))
+        if not terms:
+            return []
+        where, args = "m.status = 'active'", []
+        if scope:
+            where, args = where + " AND m.scope = ?", [scope]
+        if has_index(connection):
+            query = " OR ".join('"{}"'.format(term.replace('"', "")) for term in terms)
+            cursor = connection.execute(
+                "SELECT m.* FROM memories_fts f JOIN memories m ON m.rowid = f.rowid WHERE memories_fts MATCH ? AND "
+                + where
+                + " ORDER BY bm25(memories_fts) LIMIT ?",
+                [query, *args, limit],
+            )
+        else:
+            likes = " OR ".join("m.text LIKE ?" for _ in terms)
+            cursor = connection.execute(
+                "SELECT m.* FROM memories m WHERE (" + likes + ") AND " + where + " ORDER BY m.updated DESC LIMIT ?",
+                ["%" + term + "%" for term in terms] + args + [limit],
+            )
+        return [_as_dict(cursor, row) for row in cursor.fetchall()]
 
 
 def rebuild_index() -> None:
     """The word index made again from the table (it is never the only copy)."""
     from . import store
 
-    connection = store.connection()
-    if has_index(connection):
-        with store.LOCK:
+    with store.LOCK:
+        connection = store.connection()
+        if has_index(connection):
             connection.execute("INSERT INTO memories_fts (memories_fts) VALUES ('rebuild')")
 
 
