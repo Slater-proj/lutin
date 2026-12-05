@@ -5,6 +5,7 @@
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { t } from "../lib/messages";
+  import Learning from "./Learning.svelte";
   import Proposals from "./Proposals.svelte";
 
   type Skill = { name: string; title: string; read_when: string; locked: boolean };
@@ -18,6 +19,11 @@
   let editing = $state("");
   let name = $state("");
   let text = $state("");
+  // words that filter the list (title or file name)
+  let filter = $state("");
+  const visible = $derived(
+    (skills ?? []).filter((skill) => !filter.trim() || (skill.title + " " + skill.name).toLowerCase().includes(filter.trim().toLowerCase())),
+  );
   // the skill whose versions are shown
   let open = $state("");
   let versions = $state<Version[]>([]);
@@ -50,9 +56,12 @@
     text = "";
   }
 
+  // the archive and history below are drawn again each time the list is read (an archive accepted or undone changes both)
+  let readings = $state(0);
   const load = (): Promise<void> =>
     act(async () => {
       skills = (await api<{ skills: Skill[] }>("GET", "/skills")).skills;
+      readings += 1;
     });
 
   const edit = (skill: Skill): Promise<void> =>
@@ -119,8 +128,11 @@
     {#if skills.length === 0}
       <p class="empty skills-empty">{t("skills.none")}</p>
     {:else}
+      {#if skills.length > 5}
+        <label class="filter"><span>{t("skills.filter")}</span> <input id="skills-filter" type="search" bind:value={filter} /></label>
+      {/if}
       <ul class="list" aria-label={t("skills.title")}>
-        {#each skills as skill (skill.name)}
+        {#each visible as skill (skill.name)}
           <li class="item">
             <div class="line">
               <strong>{skill.title}</strong>
@@ -177,6 +189,7 @@
   {:else if !problem}
     <p class="muted">{t("skills.loading")}</p>
   {/if}
+  {#key readings}<Learning changed={load} />{/key}
 </section>
 
 <style>

@@ -164,5 +164,42 @@ class Curator(unittest.TestCase):
         self.assertEqual(call("POST", "/api/v1/curator/run", {}, who=phone)[0], 403, "the machine itself")
 
 
+class Learning(unittest.TestCase):
+    """V2 A-4: the learning timeline and the archive of the skills."""
+
+    def setUp(self):
+        with store.LOCK:
+            store.connection().execute("DELETE FROM proposals")
+        self.archive = Path(A.ROOT) / "skills" / "archive"
+        self.archive.mkdir(parents=True, exist_ok=True)
+        (self.archive / "kept.md").write_bytes(b"# Kept\n")
+        self.addCleanup(lambda: [f.unlink() for f in (Path(A.ROOT) / "skills").rglob("kept.md")])
+
+    def test_the_timeline(self):
+        refused = proposals.propose("fact", {"scope": "user"}, {"text": "Refusée par la personne"})
+        proposals.refuse(refused["id"])
+        proposals.propose("fact", {"scope": "user"}, {"text": "En attente"})
+        status, answer = call("GET", "/api/v1/learning/timeline")
+        texts = [e.get("text") for e in answer["events"] if e["type"] == "proposal"]
+        self.assertEqual((status, texts), (200, ["Refusée par la personne"]))
+        for limit in ("0", "501", "x"):
+            self.assertEqual(call("GET", "/api/v1/learning/timeline?limit=" + limit)[0], 400, limit)
+        with mock.patch.object(proposals, "ready", lambda: False):
+            self.assertEqual(call("GET", "/api/v1/learning/timeline")[1]["error"]["code"], "proposals_not_migrated")
+
+    def test_the_archive_lists_and_puts_back(self):
+        self.assertEqual(call("GET", "/api/v1/skill-archive")[1], {"skills": [{"name": "kept.md", "title": "Kept"}]})
+        self.assertEqual(call("POST", "/api/v1/skill-archive/nowhere.md/restore", {})[0], 404)
+        (Path(A.ROOT) / "skills" / "kept.md").write_bytes(b"# Other\n")
+        status, answer = call("POST", "/api/v1/skill-archive/kept.md/restore", {})
+        self.assertEqual((status, answer["error"]["code"]), (409, "conflict"), "a name taken: nothing moves")
+        (Path(A.ROOT) / "skills" / "kept.md").unlink()
+        token = A.DEVICES.appairer(A.DEVICES.nouveau_pin(write=True), "Phone")
+        phone = {"Cookie": f"{S.NAME_COOKIE}={token}", "X-Token": A.TOKEN, **V.ELSEWHERE}
+        self.assertEqual(call("POST", "/api/v1/skill-archive/kept.md/restore", {}, who=phone)[0], 403)
+        self.assertEqual(call("POST", "/api/v1/skill-archive/kept.md/restore", {}), (200, {"skills": []}))
+        self.assertEqual((Path(A.ROOT) / "skills" / "kept.md").read_bytes(), b"# Kept\n")
+
+
 if __name__ == "__main__":
     unittest.main()

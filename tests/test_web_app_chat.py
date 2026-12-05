@@ -5327,7 +5327,8 @@ class Chat(unittest.TestCase):
 
     def test_5s2_the_curator_proposes_to_archive_an_unused_skill(self):
         """V2 A-3: in the skills block, « Chercher maintenant » makes the curator look; its archive proposal is accepted (the skill leaves the
-        list), then undone (it comes back). Hermetic: the skill and the proposals are removed."""
+        list), then undone (it comes back); V2 A-4: archived again, it shows in the archive and the history, and « Remettre » brings it back.
+        Hermetic: the skill and the proposals are removed."""
         p = self.page
         from lutin import store
 
@@ -5365,6 +5366,24 @@ class Chat(unittest.TestCase):
         )
         p.attendre("[...document.querySelectorAll('.skills .item strong')].some(e => e.innerText === 'Vieille fiche')")
         self.assertTrue(skill.is_file())
+        # V2 A-4: archived again, it is in the archive and the history, and « Remettre » brings it back
+        self.press("document.querySelector('.skills .proposals .pick input')")  # back to what waits
+        self.press("document.querySelector('.skills .proposals .curator')")
+        p.attendre(
+            "[...document.querySelectorAll('.skills .proposals .items button')].some(b => b.innerText === 'Accepter')"
+        )
+        self.press(
+            "[...document.querySelectorAll('.skills .proposals .items button')].find(b => b.innerText === 'Accepter')"
+        )
+        p.attendre("document.querySelector('.learning .archive')?.innerText.includes('Vieille fiche')")
+        self.press("document.querySelector('.learning .timeline summary')")
+        self.assertIn("archivage · acceptée", p.evaluer("document.querySelector('.learning .timeline').innerText"))
+        if AXE.is_file():
+            self.axe("on the archive and the history")
+        self.press("[...document.querySelectorAll('.learning .archive button')].find(b => b.innerText === 'Remettre')")
+        p.attendre("[...document.querySelectorAll('.skills .item strong')].some(e => e.innerText === 'Vieille fiche')")
+        self.assertTrue(skill.is_file())
+        p.attendre("document.querySelector('.learning')?.innerText.includes('Aucune skill archivée')")
         self.assertEqual(p.erreurs, [])
         p.evaluer("location.hash = '#/chat'")
 

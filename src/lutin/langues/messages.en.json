@@ -2563,5 +2563,7 @@
 "{} existe déjà : rien n'est déplacé.": "{} exists already: nothing is moved.",
 "La skill {} est verrouillée : le curateur ne l'archive pas.": "The skill {} is locked: the curator does not archive it.",
 "Archiver « {} » ({}) : ni lue ni modifiée depuis {} jours.": "Archive « {} » ({}): neither read nor changed for {} days.",
-"Un archivage ne se modifie pas : accepte-le ou refuse-le.": "An archive is not edited: accept it or refuse it."
+"Un archivage ne se modifie pas : accepte-le ou refuse-le.": "An archive is not edited: accept it or refuse it.",
+"« limit » va de 1 à 500.": "« limit » goes from 1 to 500.",
+"Cette skill n'est pas dans l'archive.": "This skill is not in the archive."
 }

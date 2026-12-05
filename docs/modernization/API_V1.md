@@ -360,6 +360,12 @@ decision,lesson`, the skills block for `skill_archive`, the curator's (V2 A-3). 
 {dry_run?}` (configurator) makes the curator look now: `{dry_run, found: [{skill, name, title, idle_days, last_used}], skipped: [{skill,
 reason: locked | scheduled | waiting | recent}], proposals: [id]}`; a dry run proposes nothing.
 
+`GET /learning/timeline?limit=` (session, 1 to 500, 100 by default; V2 A-4) answers `{events}`, the newest first: each decided proposal
+(`type` `proposal`: `id`, `kind`, `text`, `status`, `by`) and each skill version (`type` `skill_version`: `skill`, `version`, `by`, `source`,
+`deleted`), all with `time`; `409 proposals_not_migrated` before M-6. `GET /skill-archive` (session): `{skills: [{name, title}]}`, the
+skills in `skills/archive/`. `POST /skill-archive/{name}/restore` (configurator) puts one back (its archive proposal, if any, is undone;
+`404` not archived, `409 conflict` a skill of that name is there) and answers the archive left.
+
 ## Skills
 
 A skill is a sheet of the work folder (`skills/NAME.md`): the model sees its title and its « À lire quand… » line, and opens it when it needs it.

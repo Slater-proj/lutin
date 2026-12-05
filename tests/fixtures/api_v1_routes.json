@@ -581,6 +581,11 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/learning/timeline",
+  "right": "session"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/locations",
   "right": "configurator"
  },
@@ -1182,6 +1187,16 @@
  {
   "method": "POST",
   "path": "/api/v1/setup/complete",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/skill-archive",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/skill-archive/{name}/restore",
   "right": "configurator"
  },
  {
