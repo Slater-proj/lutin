@@ -22,7 +22,20 @@ parameter placed in a check takes a value without spaces or shell characters, so
 the one the person reads (the decision sees the filled text anyway).
 
 Each save of a recipe raises its `version`; the text it replaced is kept in `recipes/history/<name>.v<version>.json`.
-Not done: sub-recipes (LEARNING-011 names them; nothing uses them yet).
+
+Sub-recipes (LEARNING-011): `steps` names recipes to run inside this one, each with the values of the sub-recipe's
+parameters (a value can be a placeholder of the outer recipe: `"{{module}}"` keeps its type, a longer text is
+interpolated). The task is still ONE mission: the sub-recipe's goal, instructions and criteria become a numbered step of
+the brief, its skills join the list, and its checks come first, in front of the outer recipe's own, so every check is
+decided and approved at the creation of the task like any other. The outer recipe's `tools` govern: a sub-recipe's own
+list is not added, so a sub-recipe never widens what the outer one allowed. A recipe may not name itself nor close a loop
+(refused at save, through the recipes saved so far, and again when a task is created, for files edited by hand); the
+nesting is at most MAX_DEPTH levels, an expansion has at most MAX_EXPANDED sub-recipes and MAX_TOTAL_CHECKS checks.
+A step may name a recipe that is not saved yet; it is looked for when the task is created.
+
+A scheduled task can name a recipe (`prepare`): the checks are decided when the task is created, the commands that
+needed an approval are approved there and kept in the TASK (never in the recipe), and each run starts the recipe's
+mission with only those exact commands approved.
 """
 
 from __future__ import annotations
@@ -59,7 +72,9 @@ FIELDS = (
     "checks",
     "attempts",
     "hours",
+    "steps",
 )
+STEP_FIELDS = ("recipe", "values")
 PARAMETER_FIELDS = ("name", "type", "description", "required", "default", "choices")
 CHECK_FIELDS = ("name", "command", "timeout")
 MAX_GOAL, MAX_INSTRUCTIONS, MAX_CRITERIA = 4000, 6000, 2000
@@ -68,6 +83,7 @@ MAX_CHECKS, MAX_COMMAND = 5, 1500
 TIMEOUT_DEFAULT, TIMEOUT_MAX = 300, 3600
 ATTEMPTS_DEFAULT, ATTEMPTS_MAX = 3, 10
 MAX_RECIPES = 200
+MAX_STEPS, MAX_DEPTH, MAX_EXPANDED, MAX_TOTAL_CHECKS = 5, 3, 20, 10
 # The end of a failed check's output given to the next attempt: at most these characters and lines.
 TAIL_CHARS, TAIL_LINES = 2000, 40
 # Tools a recipe's list never takes away: a mission must be able to end, ask, and keep its sheet.
@@ -188,6 +204,35 @@ def _check(item, names: set) -> dict:
     return {"name": name, "command": command, "timeout": _integer(item, "timeout", TIMEOUT_DEFAULT, 1, TIMEOUT_MAX)}
 
 
+def _step(item, owner: str) -> dict:
+    if not isinstance(item, dict) or set(item) - set(STEP_FIELDS):
+        raise RecipeError("invalid_recipe", _t("Une étape a ces champs : {}.").format(", ".join(STEP_FIELDS)))
+    name = item.get("recipe")
+    if not isinstance(name, str) or not NAME.match(name):
+        raise RecipeError("invalid_recipe", _t("Une étape nomme la recette à lancer (« ajouter-tests »)."))
+    if name == owner:
+        raise RecipeError("recipe_cycle", _t("Une recette ne peut pas se lancer elle-même."))
+    values = item.get("values", {})
+    if not isinstance(values, dict):
+        raise RecipeError("invalid_recipe", _t("Les valeurs d'une étape sont un objet JSON."))
+    out = {}
+    for key, value in values.items():
+        if not isinstance(key, str) or not PARAMETER.match(key):
+            raise RecipeError("invalid_recipe", _t("Nom de paramètre refusé : lettres minuscules, chiffres et « _ »."))
+        if isinstance(value, str):
+            value = _text({"value": value}, "value", MAX_VALUE)
+        elif not isinstance(value, (bool, int, float)):
+            raise RecipeError("invalid_recipe", _t("La valeur d'un paramètre est un texte, un nombre ou true/false."))
+        out[key] = value
+    return {"recipe": name, "values": out}
+
+
+def _steps(items, owner: str) -> list:
+    if not isinstance(items, list) or len(items) > MAX_STEPS:
+        raise RecipeError("invalid_recipe", _t("« steps » : une liste de {} étapes au plus.").format(MAX_STEPS))
+    return [_step(item, owner) for item in items]
+
+
 def normalise(data) -> dict:
     """The recipe `data` checked and completed with its defaults, or RecipeError. Pure: it reads no file."""
     if not isinstance(data, dict):
@@ -248,8 +293,15 @@ def normalise(data) -> dict:
     recipe["checks"] = []
     for item in checks:
         recipe["checks"].append(_check(item, {c["name"] for c in recipe["checks"]}))
+    recipe["steps"] = _steps(data.get("steps", []), name)
     declared = {p["name"] for p in recipe["parameters"]}
-    texts = [recipe["goal"], recipe["instructions"], recipe["criteria"], *(c["command"] for c in recipe["checks"])]
+    texts = [
+        recipe["goal"],
+        recipe["instructions"],
+        recipe["criteria"],
+        *(c["command"] for c in recipe["checks"]),
+        *(v for st in recipe["steps"] for v in st["values"].values() if isinstance(v, str)),
+    ]
     used = {match for text in texts for match in PLACEHOLDER.findall(text)}
     if used - declared:
         raise RecipeError(
@@ -299,6 +351,7 @@ def save(data) -> dict:
     """Creates or replaces a recipe. Its version follows the saved one (the given `version` is ignored) and the text
     it replaces goes to `history/`. Returns the saved recipe."""
     recipe = normalise(data)
+    _check_graph(recipe["name"], recipe["steps"])
     base = folder()
     path = _path(recipe["name"])
     previous = None
@@ -321,6 +374,28 @@ def save(data) -> dict:
         (history / f"{recipe['name']}.v{previous['version']}.json").write_bytes(path.read_bytes())
     storage.write_atomic(path, json.dumps(recipe, ensure_ascii=False, indent=1))
     return recipe
+
+
+def _check_graph(name: str, steps: list) -> None:
+    """RecipeError when `name` with these steps would close a loop through the recipes saved so far, or nest deeper than
+    MAX_DEPTH. A step on a recipe that is not saved (or does not read) is left for the time it is used."""
+
+    def levels(names: list, chain: tuple) -> int:
+        deepest = 0
+        for sub in names:
+            if sub in chain:
+                raise RecipeError(
+                    "recipe_cycle", _t("La recette « {} » reviendrait sur elle-même par « {} ».").format(name, sub)
+                )
+            try:
+                inner = load(sub)["steps"]
+            except RecipeError:
+                inner = []
+            deepest = max(deepest, 1 + levels([st["recipe"] for st in inner], (*chain, sub)))
+        return deepest
+
+    if levels([st["recipe"] for st in steps], (name,)) > MAX_DEPTH:
+        raise RecipeError("too_deep", _t("Des recettes dans des recettes : {} niveaux au plus.").format(MAX_DEPTH))
 
 
 def delete(name: str) -> None:
@@ -382,8 +457,8 @@ def _replace(text: str, values: dict) -> str:
     return PLACEHOLDER.sub(lambda match: _shown(values[match.group(1)]), text)
 
 
-def fill(recipe: dict, values) -> dict:
-    """The recipe's texts and checks with the values of its parameters (typed, defaults applied), or RecipeError."""
+def _fill_one(recipe: dict, values) -> dict:
+    """One recipe's texts and checks with the values of its parameters (typed, defaults applied), or RecipeError."""
     values = _values(recipe, values)
     for check in recipe["checks"]:
         for name in PLACEHOLDER.findall(check["command"]):
@@ -403,15 +478,88 @@ def fill(recipe: dict, values) -> dict:
     }
 
 
+def _step_values(step: dict, outer: dict) -> dict:
+    """The values a step gives its sub-recipe: a whole placeholder is the outer value as it is (typed), a longer text is
+    interpolated."""
+    out = {}
+    for key, value in step["values"].items():
+        if isinstance(value, str):
+            whole = PLACEHOLDER.fullmatch(value.strip())
+            value = outer[whole.group(1)] if whole else _replace(value, outer)
+        out[key] = value
+    return out
+
+
+def _expand(recipe: dict, filled: dict, chain: tuple, label: str, found: list, depth: int) -> None:
+    """Appends to `found` the filled sub-recipes of `recipe`, in order, each followed by its own (depth first)."""
+    for number, step in enumerate(recipe["steps"], 1):
+        name = step["recipe"]
+        here = f"{label}{number}"
+        if name in chain:
+            raise RecipeError(
+                "recipe_cycle", _t("La recette « {} » reviendrait sur elle-même par « {} ».").format(chain[0], name)
+            )
+        if depth + 1 > MAX_DEPTH:
+            raise RecipeError("too_deep", _t("Des recettes dans des recettes : {} niveaux au plus.").format(MAX_DEPTH))
+        if len(found) >= MAX_EXPANDED:
+            raise RecipeError(
+                "too_many", _t("Trop de recettes à lancer dans celle-ci ({} au plus).").format(MAX_EXPANDED)
+            )
+        try:
+            inner = load(name)
+        except RecipeError as error:
+            if error.code == "not_found":
+                raise RecipeError(
+                    "not_found", _t("La recette « {} », que celle-ci lance, n'existe pas.").format(name)
+                ) from None
+            raise
+        part = _fill_one(inner, _step_values(step, filled["values"]))
+        found.append(
+            dict(part, recipe=name, version=inner["version"], title=inner["title"], label=here, skills=inner["skills"])
+        )
+        _expand(inner, part, (*chain, name), here + ".", found, depth + 1)
+
+
+def fill(recipe: dict, values) -> dict:
+    """The recipe's texts and checks with the values of its parameters (typed, defaults applied), or RecipeError.
+
+    With sub-recipes (`steps`): `steps` lists each filled sub-recipe (label, recipe, version, title, goal, instructions,
+    criteria, values, skills), the checks are theirs first (named after them) then the recipe's own, `skills` joins
+    all the lists, and `tools` is the outer recipe's."""
+    filled = _fill_one(recipe, values)
+    found: list = []
+    _expand(recipe, filled, (recipe["name"],), "", found, 0)
+    own = filled["checks"]
+    checks = [
+        dict(check, name=f"{part['label']}. {part['recipe']} / {check['name']}")
+        for part in found
+        for check in part["checks"]
+    ]
+    if len(checks) + len(own) > MAX_TOTAL_CHECKS:
+        raise RecipeError(
+            "too_many", _t("Trop de contrôles en tout ({} au plus), sous-recettes comprises.").format(MAX_TOTAL_CHECKS)
+        )
+    skills = list(dict.fromkeys([*recipe["skills"], *(skill for part in found for skill in part["skills"])]))
+    return dict(filled, checks=[*checks, *own], steps=found, skills=skills, tools=recipe["tools"])
+
+
 def brief(recipe: dict, filled: dict, checks: list) -> str:
-    """The mission's brief: the goal, then what the recipe adds, then the checks Lutin will run."""
+    """The mission's brief: the goal, then what the recipe adds (and its steps), then the checks Lutin will run."""
     parts = [filled["goal"]]
     if filled["instructions"]:
         parts.append(_t("Consignes :") + "\n" + filled["instructions"])
     if filled["criteria"]:
         parts.append(_t("Critères de réussite :") + "\n" + filled["criteria"])
-    if recipe["skills"]:
-        parts.append(_t("Skills à lire d'abord : {}.").format(", ".join(recipe["skills"])))
+    for step in filled.get("steps", []):
+        lines = [_t("Étape {} : {}").format(step["label"], step["title"]), step["goal"]]
+        if step["instructions"]:
+            lines.append(step["instructions"])
+        if step["criteria"]:
+            lines.append(_t("Critères de réussite :") + " " + step["criteria"])
+        parts.append("\n".join(lines))
+    skills = filled.get("skills", recipe["skills"])
+    if skills:
+        parts.append(_t("Skills à lire d'abord : {}.").format(", ".join(skills)))
     if checks:
         parts.append(
             _t(
@@ -444,14 +592,12 @@ def status(command: str, root) -> tuple[str, str]:
     return APPROVE, _t("une règle d'accord la demande") if decision.effect == command_safety.ASK else ""
 
 
-def start(name: str, values=None, project: str = "", *, approve: bool = False, hours=None, autonomous: bool = True):
-    """Creates the mission of a recipe in the project `project` and returns it.
+def _plan(name: str, values, project: str, autonomous: bool, approve: bool, approved):
+    """(recipe, filled, workspace entry, checks) for a task from the recipe `name`, or RecipeError.
 
-    In a dry run (`autonomous` False) nothing runs, the checks neither: they are only named in the brief. Otherwise a
-    refused check refuses the task (RecipeError `check_refused`), and the checks that need an approval refuse it
-    (`checks_need_approval`, with the list) until `approve` is True."""
-    from . import mission, tasks
-
+    In a dry run (`autonomous` False) the checks are not run: `checks` is empty. Otherwise a refused check refuses the
+    task (`check_refused`), and a check that needs an approval refuses it (`checks_need_approval`, with the list) unless
+    `approve` is True or its exact filled command is in `approved` (given when a scheduled task was created)."""
     recipe = load(name)
     filled = fill(recipe, values)
     entry = workspaces.by_id(_m.read_config(), str(project or ""))
@@ -466,15 +612,44 @@ def start(name: str, values=None, project: str = "", *, approve: bool = False, h
                 raise RecipeError(
                     "check_refused", _t("Le contrôle « {} » ne peut pas tourner : {}.").format(check["name"], reason)
                 )
-            if verdict == APPROVE:
+            granted = verdict == APPROVE and (approve or check["command"] in approved)
+            if verdict == APPROVE and not granted:
                 waiting.append({"name": check["name"], "command": check["command"], "reason": reason})
-            checks.append(dict(check, approved=verdict == APPROVE))
-        if waiting and not approve:
+            checks.append(dict(check, approved=granted))
+        if waiting:
             raise RecipeError(
                 "checks_need_approval",
                 _t("Ces contrôles lancent des commandes : lis-les, puis approuve-les pour démarrer la tâche."),
                 waiting,
             )
+    return recipe, filled, entry, checks
+
+
+def _recipe_mark(recipe: dict, filled: dict) -> dict:
+    mark = {"name": recipe["name"], "version": recipe["version"]}
+    if filled["steps"]:
+        mark["steps"] = [{"name": step["recipe"], "version": step["version"]} for step in filled["steps"]]
+    return mark
+
+
+def start(
+    name: str,
+    values=None,
+    project: str = "",
+    *,
+    approve: bool = False,
+    approved=(),
+    hours=None,
+    autonomous: bool = True,
+):
+    """Creates the mission of a recipe in the project `project` and returns it.
+
+    In a dry run (`autonomous` False) nothing runs, the checks neither: they are only named in the brief. Otherwise a
+    refused check refuses the task (RecipeError `check_refused`), and the checks that need an approval refuse it
+    (`checks_need_approval`, with the list) until `approve` is True (or each one is in `approved`)."""
+    from . import mission, tasks
+
+    recipe, filled, entry, checks = _plan(name, values, project, autonomous, approve, frozenset(approved))
     m = mission.create(
         recipe["title"],
         brief(recipe, filled, filled["checks"]),
@@ -482,7 +657,7 @@ def start(name: str, values=None, project: str = "", *, approve: bool = False, h
         recipe["hours"] if hours is None else hours,
         autonomous,
         extra={
-            "recette": {"name": recipe["name"], "version": recipe["version"]},
+            "recette": _recipe_mark(recipe, filled),
             "controles": checks,
             "criteres": filled["criteria"],
             "outils": recipe["tools"],
@@ -490,18 +665,34 @@ def start(name: str, values=None, project: str = "", *, approve: bool = False, h
             "tentatives_max": recipe["attempts"],
         },
     )
-    tasks.note(
-        "mission",
-        m["id"],
-        "recipe",
-        {
-            "name": recipe["name"],
-            "version": recipe["version"],
-            "values": filled["values"],
-            "checks": [{"name": c["name"], "command": c["command"], "approved": c["approved"]} for c in checks],
-        },
-    )
+    detail = {
+        "name": recipe["name"],
+        "version": recipe["version"],
+        "values": filled["values"],
+        "checks": [{"name": c["name"], "command": c["command"], "approved": c["approved"]} for c in checks],
+    }
+    if filled["steps"]:
+        detail["steps"] = _recipe_mark(recipe, filled)["steps"]
+    tasks.note("mission", m["id"], "recipe", detail)
     return m
+
+
+def prepare(name: str, values, project: str, *, autonomous: bool = False, approve: bool = False) -> dict:
+    """What a scheduled task keeps of a recipe, decided NOW (at the task's creation), or RecipeError.
+
+    Returns {name, version, values (typed, defaults applied), autonomous, approved (the exact commands the person
+    approved here), checks [{name, command, approved}]}. Nothing is started. A refused check refuses the task; a check
+    that needs an approval refuses it with the list until `approve` is True. The approval belongs to the task, never to
+    the recipe file."""
+    recipe, filled, _entry, checks = _plan(name, values, project, autonomous, approve, frozenset())
+    return {
+        "name": recipe["name"],
+        "version": recipe["version"],
+        "values": filled["values"],
+        "autonomous": bool(autonomous),
+        "approved": [c["command"] for c in checks if c["approved"]],
+        "checks": [{"name": c["name"], "command": c["command"], "approved": c["approved"]} for c in checks],
+    }
 
 
 # ---- running the checks ----

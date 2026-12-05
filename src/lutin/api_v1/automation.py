@@ -9,6 +9,7 @@ import threading
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import mission as _mission
 from .. import notifications as _notifications
+from .. import recipes as _recipes
 from .. import scheduled_tasks as _scheduled_tasks
 from ..i18n import t as _t
 from .routing import ApiError, CONFIGURATOR, SESSION, route
@@ -29,6 +30,21 @@ TASK_RUN_STATES = {
 }
 TRIGGER_NAMES = {"weekly": "semaine", "cron": "cron", "interval": "intervalle"}
 MISSED_NAMES = {"skip": "ignorer", "once": "une_fois"}
+
+
+def _recipe_of(task):
+    """The recipe a task runs: its name and version, the values, whether the mission is autonomous, and the checks with
+    what was approved when the task was created; None for a task without one."""
+    wanted = task.get("recette")
+    if not wanted:
+        return None
+    return {
+        "name": wanted["name"],
+        "version": wanted["version"],
+        "values": wanted["valeurs"],
+        "autonomous": bool(wanted.get("autonome")),
+        "checks": wanted.get("controles") or [],
+    }
 
 
 def _scheduled_view(task):
@@ -57,6 +73,8 @@ def _scheduled_view(task):
         "missed": {v: k for k, v in MISSED_NAMES.items()}[_scheduled_tasks.policy_of(task)],
         "retries": task.get("essais_max") or 0,
         "retry_at": task.get("essai_a") or "",
+        "recipe": _recipe_of(task),
+        "mission": task.get("derniere_mission") or "",
         "active": bool(task.get("actif")),
         "next_run": task.get("prochaine") or "",
         "running": bool(task.get("en_cours")),
@@ -98,7 +116,17 @@ SCHEDULED_FIELDS = {
 
 
 # What the task does at the moments and after them (LEARNING-010): the API says it in English, the file in French.
-SCHEDULED_SETTINGS = ("trigger", "cron", "interval_minutes", "missed", "retries")
+SCHEDULED_SETTINGS = ("trigger", "cron", "interval_minutes", "missed", "retries", "recipe")
+
+_RECIPE_STATUS = {"not_found": 404, "checks_need_approval": 409, "check_refused": 409, "too_many": 409}
+
+
+def recipe_failure(error):
+    """The answer for a refused recipe or value: the error, and the checks to read for an approval."""
+    body = {"error": {"code": error.code, "message": error.message}}
+    if error.checks:
+        body["error"]["checks"] = error.checks
+    return _RECIPE_STATUS.get(error.code, 400), body
 
 
 def _scheduled_settings(body):
@@ -118,6 +146,8 @@ def _scheduled_settings(body):
         settings["missed"] = MISSED_NAMES[body["missed"]]
     if "retries" in body:
         settings["retries"] = body["retries"]
+    if "recipe" in body:
+        settings["recipe"] = body["recipe"]  # None removes it; the shape is checked by `scheduled_tasks`
     return settings
 
 
@@ -128,7 +158,11 @@ def add_scheduled_task(request):
     `"cron": "30 8 * * 1-5"` (five fields, at most one run every five minutes) or `"trigger": "interval"` with
     `"interval_minutes"` (5 to 44640), neither takes `time` or `days`. `"missed"`: what to do with the runs that fell
     while Lutin was off, `"skip"` (the default: they are reported, not run) or `"once"` (one run catches up).
-    `"retries"` (0 to 5, default 0): retries of a failed run, after a wait that doubles from one minute to thirty."""
+    `"retries"` (0 to 5, default 0): retries of a failed run, after a wait that doubles from one minute to thirty.
+    `"recipe": {"name", "values", "autonomous", "approve_checks"}` runs a recipe's mission at each moment (`project`
+    is then required; `request` is optional): the checks are decided now, a refused one answers 409 `check_refused`,
+    one that needs an approval answers 409 `checks_need_approval` with `error.checks` until `approve_checks` is true;
+    the approved commands belong to the task. The mission is a dry run unless `autonomous` is true."""
     body = request.body
     unknown = sorted(set(body) - set(SCHEDULED_FIELDS) - set(SCHEDULED_SETTINGS))
     if unknown:
@@ -137,16 +171,19 @@ def add_scheduled_task(request):
             "invalid_request",
             _t("Champs acceptés : {}.").format(", ".join([*SCHEDULED_FIELDS, *SCHEDULED_SETTINGS])),
         )
-    task = _scheduled_tasks.add(
-        body.get("name"),
-        body.get("request"),
-        body.get("time"),
-        body.get("days"),
-        body.get("project", ""),
-        body.get("notify", ""),
-        body.get("date", ""),
-        **_scheduled_settings(body),
-    )
+    try:
+        task = _scheduled_tasks.add(
+            body.get("name"),
+            body.get("request"),
+            body.get("time"),
+            body.get("days"),
+            body.get("project", ""),
+            body.get("notify", ""),
+            body.get("date", ""),
+            **_scheduled_settings(body),
+        )
+    except _recipes.RecipeError as error:
+        return recipe_failure(error)
     return 201, _scheduled_view(_scheduled_one(task["id"]))
 
 
@@ -170,17 +207,20 @@ def change_scheduled_task(request):
     if set(body) - {"active"}:
         merged = {name: body.get(name, current.get(key)) for name, key in SCHEDULED_FIELDS.items()}
         settings = _scheduled_settings(body)
-        _scheduled_tasks.change(
-            identifier,
-            merged["name"],
-            merged["request"],
-            merged["time"],
-            merged["days"],
-            merged["project"],
-            merged["notify"],
-            merged["date"],
-            **settings,
-        )
+        try:
+            _scheduled_tasks.change(
+                identifier,
+                merged["name"],
+                merged["request"],
+                merged["time"],
+                merged["days"],
+                merged["project"],
+                merged["notify"],
+                merged["date"],
+                **settings,
+            )
+        except _recipes.RecipeError as error:
+            return recipe_failure(error)
     if "active" in body:
         _scheduled_tasks.modify(identifier, actif=body["active"])
     return _scheduled_view(_scheduled_one(identifier))

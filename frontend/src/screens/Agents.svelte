@@ -186,6 +186,7 @@
                 {#if !task.active}<span class="badge paused-badge">{t("tasks.paused")}</span>{/if}
               </p>
               <p class="when">{when(task)}{#if task.next_run} · {t("tasks.next", shownMoment(task.next_run))}{/if}</p>
+              {#if task.recipe}<p class="when">{t("tasks.recipe", task.recipe.name, task.recipe.version)}</p>{/if}
               {#if task.conversation}<p><a class="result" href={"#/chat/" + task.conversation}>{t("tasks.see_result")}</a></p>{/if}
               <p class="request">{task.request}</p>
               {#if task.last_state === "failed" && task.last_error}<p class="warn">{task.last_error}</p>{/if}
@@ -206,7 +207,7 @@
               {:else}
                 <button type="button" class="button primary" disabled={busy} onclick={() => run(task)}>{t("tasks.run")}</button>
               {/if}
-              {#if task.trigger === "weekly"}
+              {#if task.trigger === "weekly" && !task.recipe}
                 <button type="button" class="button" disabled={busy} onclick={() => edit(task)}>{t("tasks.edit")}</button>
               {/if}
               <button type="button" class="button" disabled={busy} onclick={() => pause(task)}>{task.active ? t("tasks.pause") : t("tasks.resume")}</button>

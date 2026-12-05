@@ -69,6 +69,24 @@ def _days() -> int:
         return 90
 
 
+def skills_named_by_tasks() -> set:
+    """The skills that the recipes of the scheduled tasks read first (`skills` of a recipe and of its sub-recipes)."""
+    from . import recipes, scheduled_tasks
+
+    found: set = set()
+    for task in scheduled_tasks.read():
+        wanted = (task.get("recette") or {}).get("name")
+        if not wanted:
+            continue
+        try:
+            recipe = recipes.load(wanted)
+            filled = recipes.fill(recipe, (task.get("recette") or {}).get("valeurs"))
+        except recipes.RecipeError:
+            continue  # a recipe that does not read names nothing; the task will say why at its run
+        found.update(filled["skills"])
+    return found
+
+
 def _named_by_a_task(name: str, tasks_text: str) -> bool:
     stem = name.lower().removesuffix(".md")
     return name.lower() in tasks_text or (len(stem) >= 4 and stem in tasks_text)
@@ -82,7 +100,9 @@ def candidates(now: datetime | None = None) -> tuple[list[dict], list[dict]]:
     now = now or datetime.now()
     days = _days()
     usage = _read().get("skills", {})
-    tasks_text = " ".join(str(task.get("prompt", "")) for task in scheduled_tasks.read()).lower()
+    tasks_text = " ".join(
+        [*(str(task.get("prompt", "")) for task in scheduled_tasks.read()), *skills_named_by_tasks()]
+    ).lower()
     waiting = (
         {p["target"].get("skill") for p in proposals.listing("proposed", kind=KIND)} if proposals.ready() else set()
     )

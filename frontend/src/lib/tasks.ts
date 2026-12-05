@@ -16,6 +16,8 @@ export interface ScheduledTask {
   missed: "skip" | "once";
   retries: number;
   retry_at: string;
+  recipe: { name: string; version: number; autonomous: boolean } | null; // a recipe task starts its mission at each moment
+  mission: string;
   project: string; // the work folder it runs in ("" for the current one)
   active: boolean;
   next_run: string;

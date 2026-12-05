@@ -11,6 +11,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+import unittest.mock
 
 import test_api_v1 as V  # its temporary folders, its server and its callers (imported as a module: its tests do not run here)
 
@@ -43,6 +44,8 @@ def recipe(**more):
 class Recipes(unittest.TestCase):
     def setUp(self):
         shutil.rmtree(recipes.folder(), ignore_errors=True)
+        for task in call("GET", "/api/v1/scheduled-tasks")[1]["tasks"]:
+            call("DELETE", "/api/v1/scheduled-tasks/" + task["id"])
         folder = tempfile.mkdtemp(prefix="lutin-recipe-folder-")
         self.addCleanup(lambda: shutil.rmtree(folder, ignore_errors=True))
         self.project = call("POST", "/api/v1/projects", {"path": folder, "name": "Recipe folder"})[1]["projects"][-1][
@@ -131,6 +134,81 @@ class Recipes(unittest.TestCase):
         finally:
             approval_rules.user_rules = real
         self.assertEqual((status, answer["error"]["code"]), (409, "check_refused"))
+
+    def test_a_recipe_with_a_step_is_listed_with_it_and_a_loop_is_refused(self):
+        call("POST", "/api/v1/recipes", {"name": "inner", "goal": "Inner."})
+        status, saved = call("POST", "/api/v1/recipes", recipe(steps=[{"recipe": "inner", "values": {}}]))
+        self.assertEqual((status, saved["steps"]), (201, [{"recipe": "inner", "values": {}}]))
+        listed = {item["name"]: item for item in call("GET", "/api/v1/recipes")[1]["recipes"]}
+        self.assertEqual(listed["release-notes"]["steps"], [{"recipe": "inner", "values": {}}])
+        status, answer = call(
+            "POST",
+            "/api/v1/recipes",
+            {"name": "inner", "goal": "Inner.", "steps": [{"recipe": "release-notes", "values": {"version": "1"}}]},
+        )
+        self.assertEqual((status, answer["error"]["code"]), (400, "recipe_cycle"))
+
+    def test_a_scheduled_task_runs_a_recipe_and_its_checks_are_approved_at_creation(self):
+        call("POST", "/api/v1/recipes", recipe())
+        body = {
+            "name": "Notes",
+            "request": "",
+            "time": "02:00",
+            "days": [0],
+            "project": self.project,
+            "recipe": {"name": "release-notes", "values": {"version": "2.0"}, "autonomous": True},
+        }
+        status, answer = call("POST", "/api/v1/scheduled-tasks", body)
+        self.assertEqual((status, answer["error"]["code"]), (409, "checks_need_approval"))
+        self.assertEqual([c["command"] for c in answer["error"]["checks"]], [CHECK + " 2.0"])
+        self.assertEqual(call("GET", "/api/v1/scheduled-tasks")[1], {"tasks": []}, "nothing stored")
+        body["recipe"]["approve_checks"] = True
+        status, task = call("POST", "/api/v1/scheduled-tasks", body)
+        self.addCleanup(lambda: call("DELETE", "/api/v1/scheduled-tasks/" + task["id"]))
+        self.assertEqual(status, 201)
+        self.assertEqual(
+            (task["recipe"]["name"], task["recipe"]["values"], task["recipe"]["autonomous"], task["recipe"]["checks"]),
+            (
+                "release-notes",
+                {"version": "2.0"},
+                True,
+                [{"name": "build", "command": CHECK + " 2.0", "approved": True}],
+            ),
+        )
+        self.assertEqual(task["mission"], "")
+        status, removed = call(
+            "PATCH", "/api/v1/scheduled-tasks/" + task["id"], {"recipe": None, "request": "Plain request"}
+        )
+        self.assertEqual((status, removed["recipe"]), (200, None))
+
+    def test_a_scheduled_recipe_that_is_refused_says_why(self):
+        call("POST", "/api/v1/recipes", recipe())
+        base = {"name": "Notes", "request": "", "time": "02:00", "days": [0], "project": self.project}
+        for recipe_arg, status, code in (
+            ({"name": "nope", "values": {}}, 404, "not_found"),
+            ({"name": "release-notes", "values": {}}, 400, "invalid_value"),
+        ):
+            answer = call("POST", "/api/v1/scheduled-tasks", dict(base, recipe=recipe_arg))
+            self.assertEqual((answer[0], answer[1]["error"]["code"]), (status, code))
+        with unittest.mock.patch.object(
+            approval_rules, "user_rules", lambda: [{"id": "d", "effect": "deny", "command": CHECK + " 1"}]
+        ):
+            answer = call(
+                "POST",
+                "/api/v1/scheduled-tasks",
+                dict(
+                    base,
+                    recipe={
+                        "name": "release-notes",
+                        "values": {"version": "1"},
+                        "autonomous": True,
+                        "approve_checks": True,
+                    },
+                ),
+            )
+        self.assertEqual((answer[0], answer[1]["error"]["code"]), (409, "check_refused"))
+        self.assertEqual(call("POST", "/api/v1/scheduled-tasks", dict(base, recipe="x"))[0], 400)
+        self.assertEqual(call("GET", "/api/v1/scheduled-tasks")[1], {"tasks": []})
 
     def test_a_device_without_the_configurator_right_reads_only(self):
         call("POST", "/api/v1/recipes", recipe())

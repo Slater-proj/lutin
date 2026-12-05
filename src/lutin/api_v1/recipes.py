@@ -11,18 +11,10 @@ from __future__ import annotations
 from .. import mission as _mission
 from .. import recipes as _recipes
 from ..i18n import t as _t
-from .automation import _mission_view
+from .automation import _mission_view, recipe_failure
 from .routing import CONFIGURATOR, ApiError, SESSION, route
 
-_STATUS = {"not_found": 404, "checks_need_approval": 409, "check_refused": 409, "too_many": 409}
-
-
-def _fail(error: _recipes.RecipeError):
-    """The answer for a refused recipe or value: the error, and the checks to read for an approval."""
-    body = {"error": {"code": error.code, "message": error.message}}
-    if error.checks:
-        body["error"]["checks"] = error.checks
-    return _STATUS.get(error.code, 400), body
+_fail = recipe_failure  # the answer for a refused recipe or value: the error, and the checks to read for an approval
 
 
 def _summary(recipe: dict) -> dict:
@@ -39,12 +31,13 @@ def _summary(recipe: dict) -> dict:
         "tools": recipe["tools"],
         "attempts": recipe["attempts"],
         "hours": recipe["hours"],
+        "steps": recipe["steps"],
     }
 
 
 @route("GET", "/recipes", SESSION)
 def recipe_list(request):
-    """{"recipes": [{name, title, version, goal (300 characters), parameters, checks, skills, tools, attempts, hours}]},
+    """{"recipes": [{name, title, version, goal (300 characters), parameters, checks, skills, tools, attempts, hours, steps}]},
     by name. A file that does not read is listed with its `error`."""
     return {"recipes": [_summary(recipe) for recipe in _recipes.listing()]}
 

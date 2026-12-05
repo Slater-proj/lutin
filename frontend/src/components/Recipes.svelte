@@ -8,7 +8,7 @@
 
   type Parameter = { name: string; type: "string" | "integer" | "number" | "boolean" | "choice"; description: string; required: boolean; default?: unknown; choices?: string[] };
   type Check = { name: string; command: string; timeout: number };
-  type Recipe = { name: string; title: string; version: number; goal: string; parameters: Parameter[]; checks: Check[]; skills: string[]; tools: string[]; attempts: number; hours: number; error?: string };
+  type Recipe = { name: string; title: string; version: number; goal: string; parameters: Parameter[]; checks: Check[]; skills: string[]; tools: string[]; attempts: number; hours: number; steps?: { recipe: string }[]; error?: string };
   type Waiting = { name: string; command: string; reason: string };
   type Projects = { projects: { id: string; name: string; usable: boolean }[]; current: string };
 
@@ -177,6 +177,9 @@
                 <span class="badge">{t("recipes.attempts", recipe.attempts)}</span>
               </div>
               <p class="muted">{recipe.goal}</p>
+              {#if recipe.steps?.length}
+                <p class="muted">{t("recipes.steps", recipe.steps.map((step) => step.recipe).join(", "))}</p>
+              {/if}
               {#if recipe.checks.length}
                 <div class="checks">
                   <span class="label">{t("recipes.checks")}</span>

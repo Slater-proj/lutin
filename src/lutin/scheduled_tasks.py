@@ -23,6 +23,13 @@ Only a start of Lutin counts as « off »: a task that waits for the machine to 
 A run that ends in an error can be retried (`essais_max`, 0 to 5, none by default): after a wait that doubles from one
 minute up to thirty (`backoff`), the task shows `nouvel_essai` meanwhile and nobody is notified until the last attempt.
 The states of a run are explicit: `TERMINAL_STATES` end a run, `OPEN_STATES` are still going on.
+
+A task can name a recipe (`recette`, LEARNING-011; see recipes.py): each run then starts the recipe's mission instead of
+a read-only turn. The checks were decided and, where needed, approved when the task was created; the exact approved
+commands are kept in the task (`approuvees`) and are the only ones the run lets through, so a recipe or a rule changed
+since stops the run (an error, retried like any other) instead of running what nobody read. The mission is a dry run
+unless the person asked for an autonomous one when creating the task. A run does not start while the mission of the run
+before is unfinished.
 """
 
 import re
@@ -122,11 +129,15 @@ def _validate(
     interval=0,
     missed=None,
     retries=0,
+    recipe_name="",
 ):
     """Checks the settings of a task and returns the fields to store. Raises ValueError with a message for the user.
 
-    `manquee` is returned only when `missed` is given (a change keeps what the task has)."""
+    `manquee` is returned only when `missed` is given (a change keeps what the task has). A task with a recipe may leave
+    the request empty: it then names the recipe."""
     name, prompt = " ".join(str(name or "").split())[:60], str(prompt or "").strip()
+    if recipe_name and not prompt:
+        prompt = _t("Recette « {} »").format(recipe_name)
     if not name or not prompt:
         raise ValueError(_t("Donne un nom et la demande à traiter."))
     if len(prompt) > 4000:
@@ -200,6 +211,38 @@ def _validate(
     return fields
 
 
+def _recipe_record(recipe, folder):
+    """What a task keeps of its recipe, decided now (`recipes.prepare`), or None when it names none."""
+    if recipe is None:
+        return None
+    from . import recipes
+
+    fields = {"name", "values", "autonomous", "approve_checks"}
+    if (
+        not isinstance(recipe, dict)
+        or set(recipe) - fields
+        or not isinstance(recipe.get("name"), str)
+        or not isinstance(recipe.get("autonomous", False), bool)
+        or not isinstance(recipe.get("approve_checks", False), bool)
+    ):
+        raise ValueError(_t("La recette d'une tâche : {}.").format(", ".join(sorted(fields))))
+    info = recipes.prepare(
+        recipe["name"],
+        recipe.get("values", {}),
+        str(folder or ""),
+        autonomous=recipe.get("autonomous", False),
+        approve=recipe.get("approve_checks", False),
+    )
+    return {
+        "name": info["name"],
+        "version": info["version"],
+        "valeurs": info["values"],
+        "autonome": info["autonomous"],
+        "approuvees": info["approved"],
+        "controles": info["checks"],
+    }
+
+
 def add(
     nom,
     prompt,
@@ -214,8 +257,13 @@ def add(
     interval=0,
     missed="ignorer",
     retries=0,
+    recipe=None,
 ):
-    """Creates a task and returns it. Raises ValueError when the list is full or the settings are wrong."""
+    """Creates a task and returns it. Raises ValueError when the list is full or the settings are wrong.
+
+    `recipe`: {"name", "values", "autonomous", "approve_checks"} to run a recipe (see `_recipe_record`); a RecipeError
+    (a ValueError) says what is refused, and `checks_need_approval` lists the commands to read."""
+    record = _recipe_record(recipe, travail)
     fields = _validate(
         nom,
         prompt,
@@ -229,7 +277,10 @@ def add(
         interval=interval,
         missed=missed,
         retries=retries,
+        recipe_name=record["name"] if record else "",
     )
+    if record:
+        fields["recette"] = record
     with LOCK:
         tasks = read()
         if len(tasks) >= MAX_TASKS:
@@ -271,12 +322,18 @@ def change(ident, nom, prompt, heure, jours, travail="", notifier="", date="", *
 
     If the moment changes, the task starts again from now: it does not "catch up" with an hour that has just passed.
     """
-    unknown = sorted(set(options) - {"trigger", "cron_text", "interval", "missed", "retries"})
+    unknown = sorted(set(options) - {"trigger", "cron_text", "interval", "missed", "retries", "recipe"})
     if unknown:
         raise ValueError(_t("Réglage inconnu : {}.").format(", ".join(unknown)))
     current = next((t for t in read() if t["id"] == ident), None)
     if current is None:
         raise ValueError(_t("Cette tâche planifiée n'existe plus."))
+    # The approval was given for a folder: a task that moves to another one gives its recipe again.
+    if current.get("recette") and "recipe" not in options and str(travail or "")[:80] != current.get("travail", ""):
+        raise ValueError(
+            _t("La tâche change de dossier de travail : donne sa recette de nouveau pour approuver ses contrôles.")
+        )
+    record = _recipe_record(options.pop("recipe"), travail) if "recipe" in options else current.get("recette")
     settings = {
         "trigger": trigger_of(current),
         "cron_text": current.get("cron", ""),
@@ -285,13 +342,19 @@ def change(ident, nom, prompt, heure, jours, travail="", notifier="", date="", *
         "retries": current.get("essais_max", 0),
     }
     settings.update(options)
-    fields = _validate(nom, prompt, heure, jours, travail, notifier, date, **settings)
+    fields = _validate(
+        nom, prompt, heure, jours, travail, notifier, date, recipe_name=record["name"] if record else "", **settings
+    )
     with LOCK:
         tasks = read()
         for t in tasks:
             if t["id"] == ident:
                 moment_changed = _moment(t) != _moment(fields)
                 t.update(fields)
+                if record:
+                    t["recette"] = record
+                else:
+                    t.pop("recette", None)
                 if moment_changed:
                     t["cree"] = _now().isoformat(timespec="seconds")
                     t["actif"] = True
@@ -548,6 +611,8 @@ def execute(ident, retry=False):
     with _m.TURNS_LOCK:
         if ident in RUNNING:
             raise ValueError(_t("Cette tâche travaille déjà."))
+    if task.get("recette"):
+        return _execute_recipe(task, retry)  # a mission is started: no reply seat needed
     if turn_runner.full():
         raise ValueError(_t("Une réponse est déjà en cours : la tâche attend."))
     conv, new = _conversation(task)
@@ -647,6 +712,13 @@ def execute(ident, retry=False):
     if stopped:
         final_state = "arretee"
     error_text = "" if final_state == "ok" else (result if final_state == "erreur" else "")
+    return _end_run(task, conv["id"], start, retries_done, final_state, result, error_text)
+
+
+def _end_run(task, conv_id, start, retries_done, final_state, result, error_text):
+    """What follows a run, whatever it was: a retry is planned when the failure has some left, the state and the entry
+    of the history are written, the channel is told (not for a stop, nor between two attempts). Returns `conv_id`."""
+    ident = task["id"]
     # A failure with retries left is not the end: the task says so, and waits the backoff.
     again = final_state == "erreur" and retries_done < int(task.get("essais_max") or 0)
     run_state = final_state  # what this run was, for its entry in the history
@@ -667,11 +739,100 @@ def execute(ident, retry=False):
         **({"actif": False} if task.get("date") and final_state not in ("arretee", "nouvel_essai") else {}),
     )
     if not exists:
-        return conv["id"]  # deleted while it ran: nothing to note, nobody to tell
+        return conv_id  # deleted while it ran: nothing to note, nobody to tell
     _record(ident, run_state, start, error_text)
     if final_state not in ("arretee", "nouvel_essai"):
         _notify(task, final_state, result)
-    return conv["id"]
+    return conv_id
+
+
+def _execute_recipe(task, retry):
+    """A run of a task with a recipe: starts the recipe's mission with the commands approved at the task's creation.
+
+    No model turn is asked here, the mission has its own. What happened is written in the task's conversation, like any
+    other run. Returns the id of that conversation."""
+    from . import mission, recipes
+
+    ident = task["id"]
+    with _m.TURNS_LOCK:
+        if ident in RUNNING:
+            raise ValueError(_t("Cette tâche travaille déjà."))
+        RUNNING[ident] = threading.Event()
+    start = _now()
+    retries_done = int(task.get("essais_faits") or 0) + 1 if retry else 0
+    conv, _new = _conversation(task)
+    _note(
+        ident,
+        derniere_exec=start.isoformat(timespec="seconds"),
+        derniere_conv=conv["id"],
+        derniere_etat="en_cours",
+        derniere_erreur="",
+        essai_a="",
+        essais_faits=retries_done,
+        manquees=0,
+    )
+    wanted = task["recette"]
+    final_state, text = "ok", ""
+    try:
+        before = mission.find(task.get("derniere_mission", "")) if task.get("derniere_mission") else None
+        if before is not None and before.get("etat") in ("en_cours", "pause", "bloquee"):
+            raise ValueError(_t("La mission du lancement précédent n'est pas finie : cette exécution n'a pas démarré."))
+        started = recipes.start(
+            wanted["name"],
+            wanted["valeurs"],
+            task.get("travail", ""),
+            approved=wanted.get("approuvees", ()),
+            autonomous=bool(wanted.get("autonome")),
+        )
+        _note(ident, derniere_mission=started["id"])
+        text = _t("Recette « {} » lancée : mission « {} ».").format(wanted["name"], started["nom"])
+        version = (started.get("recette") or {}).get("version")
+        if version != wanted.get("version"):
+            text += " " + _t(
+                "(La recette est passée de la version {} à la version {} depuis la création de la tâche.)"
+            ).format(wanted.get("version"), version)
+        _m.log_event("Tâche planifiée « {} » : {}".format(task["nom"], text))
+    except recipes.RecipeError as error:
+        final_state, text = "erreur", _recipe_refusal(error)
+    except ValueError as error:
+        final_state, text = "erreur", str(error)
+    finally:
+        with _m.TURNS_LOCK:
+            RUNNING.pop(ident, None)
+    if final_state == "erreur":
+        _m.log_event("Tâche planifiée « {} » en erreur : {}".format(task["nom"], text[:200]))
+    try:
+        final = _m.conv_read(conv["id"])
+        final["messages"] += [
+            {
+                "role": "user",
+                "content": _t("(Tâche planifiée « {} » lancée le {} à {}.)").format(
+                    task["nom"], start.strftime("%d/%m/%Y"), start.strftime("%H:%M")
+                )
+                + " "
+                + task["prompt"],
+                "ts": start.isoformat(timespec="seconds"),
+            },
+            {
+                "role": "assistant",
+                "content": text if final_state == "ok" else "⚠ " + text,
+                "ts": _now().isoformat(timespec="seconds"),
+            },
+        ]
+        _m.conv_write(final)
+    except (OSError, ValueError):
+        pass
+    return _end_run(task, conv["id"], start, retries_done, final_state, text, "" if final_state == "ok" else text)
+
+
+def _recipe_refusal(error):
+    """What a recipe that cannot start says, with the commands that were not approved."""
+    if error.code == "checks_need_approval":
+        commands = ", ".join(check["command"] for check in error.checks)
+        return _t(
+            "Le contrôle de la recette n'est plus celui que tu as approuvé : modifie la tâche pour l'approuver de nouveau ({})."
+        ).format(commands)
+    return error.message
 
 
 def _count_text(count):

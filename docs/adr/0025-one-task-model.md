@@ -108,9 +108,20 @@ Requirements: RUNTIME-007, RUNTIME-010, RUNTIME-014, RUNTIME-019, RUNTIME-020, R
     with the same and the owner is told; the owner's answer gives the attempts again. A refused check blocks at once (the
     model cannot change a rule). Each attempt is a `check` event (attempt, of, passed, each check's exit, time and reason,
     the failed check's name and tail); the creation is a `recipe` event (values, checks, approved).
-  - Not done: sub-recipes (LEARNING-011); a recipe for a scheduled task (scheduled runs are read-only, a check is a
-    command); retries reset to the first message, as Goose does (the next attempt keeps the mission's conversation and
-    reads what failed, which is the point of 5b).
+  - Sub-recipes and recipes for scheduled tasks (LEARNING-011): `steps` names recipes to run inside one, with the values of
+    their parameters (a whole `{{placeholder}}` keeps its type). The task stays ONE mission: each sub-recipe's goal,
+    instructions and criteria become a numbered step of the brief, its skills join the list and its checks come first, so
+    every check is decided and approved at the creation like any other. The outer recipe's `tools` govern, a sub-recipe
+    never widens them. A recipe cannot name itself nor close a loop (refused at save through the recipes saved so far,
+    and again when a task is created, for files edited by hand); nesting is at most 3 levels, an expansion at most 20
+    sub-recipes and 10 checks. A scheduled task names a recipe and its values; the checks are decided when the task is
+    created (`recipes.prepare`), the commands that needed an approval are approved there and kept IN THE TASK, never in
+    the recipe, and each run starts the recipe's mission with only those exact commands approved: a recipe or a rule
+    changed since stops the run with the command shown. The mission is a dry run unless the person asked for an autonomous
+    one at creation, so the rule that a scheduled run is read-only holds by default; a run does not start while the mission
+    of the run before is unfinished.
+  - Not done: retries reset to the first message, as Goose does (the next attempt keeps the mission's conversation and
+    reads what failed, which is the point of 5b); a form for recipe tasks in the interface (the API creates them).
   - Scheduler triggers (LEARNING-010): a scheduled task has a trigger, `semaine` (weekly or once on a date), `cron`
     (`cron.py`: five fields, ranges, steps, lists, names; never more often than every five minutes) or `intervalle`
     (5 to 44640 minutes from the last start). What happens to the runs that fell while Lutin was off is a policy of
