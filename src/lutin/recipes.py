@@ -347,11 +347,30 @@ def listing() -> list[dict]:
     return out
 
 
+def _refuse_secrets(value) -> None:
+    """A recipe never holds a secret (SECURITY-008): it names one, the value stays in the settings."""
+    from . import secret_detector
+
+    if isinstance(value, dict):
+        value = list(value.values())
+    if isinstance(value, (list, tuple)):
+        for item in value:
+            _refuse_secrets(item)
+    elif isinstance(value, str) and secret_detector.contains(value):
+        raise RecipeError(
+            "secret",
+            _t(
+                "Cette recette contient ce qui ressemble à une clé ou à un mot de passe : elle n'est pas gardée. Range le secret dans Réglages > Secrets et nomme-le seulement."
+            ),
+        )
+
+
 def save(data) -> dict:
     """Creates or replaces a recipe. Its version follows the saved one (the given `version` is ignored) and the text
     it replaces goes to `history/`. Returns the saved recipe."""
     recipe = normalise(data)
     _check_graph(recipe["name"], recipe["steps"])
+    _refuse_secrets(recipe)
     base = folder()
     path = _path(recipe["name"])
     previous = None

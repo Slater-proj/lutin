@@ -137,6 +137,16 @@ que portent les événements de l'appel et sa clé d'idempotence. La même écri
 que la première l'a laissé, n'est faite qu'une fois (l'issue dit « déjà fait » et nomme la première action) ; une commande n'est jamais
 sautée ainsi. Jamais le contenu des fichiers ni la sortie des commandes. Visible avec `lutin log` ou le menu « ⋯ > Journal des actions ». Il tourne à 5 Mo.
 
+## Secrets
+
+Une clé, un jeton ou un mot de passe se range dans Réglages > Secrets (ou les réglages de l'addon), jamais là où le modèle ou un journal écrit :
+
+- la **mémoire**, les **skills** et les **recettes** refusent un texte qui en contient un (la forme d'une clé de fournisseur, une clé privée, un JSON Web Token, un mot de passe dans une adresse ou une chaîne de connexion, un en-tête `Authorization`, une valeur donnée à un nom comme `password` ou `api_key`) ; elles peuvent **nommer** un secret, jamais le contenir ;
+- les **traces**, `lutin.log`, le **journal des actions** et l'**observatoire** gardent la ligne avec `[secret removed: <genre>]` à la place du secret ;
+- une **commande**, une tâche suivie, un **serveur MCP** et la vérification d'une page démarrent avec un environnement minimal : jamais les variables de Lutin ni un jeton ou une clé exportés sur la machine ; un serveur MCP ne reçoit que les variables que ses propres réglages nomment. Arrêter l'un d'eux arrête ses propres processus, jamais un autre.
+
+La détection se fait par la forme : un secret inventé sans forme connue, écrit en toutes lettres dans une phrase, peut passer. Un fichier du projet (un `.env` que tu as demandé) reste ton affaire et n'est pas refusé.
+
 ## Changer de niveau
 
 `lutin setup --level local|reseau|proxy` (avec `--url` et `--proxy-ip` pour le niveau 3). Repasser à un niveau plus fermé est toujours possible ; pour en ouvrir un plus large, lance la commande sur la machine elle-même.

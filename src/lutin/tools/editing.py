@@ -151,7 +151,7 @@ def edit_many_tool(path, remplacements, ctx):
             ) from error
         if note:
             notes.append((f"Remplacement {number} : " if len(remplacements) > 1 else "") + note)
-    with skill_versions.gate(f, ctx) as auto:
+    with skill_versions.gate(f, ctx, texte) as auto:
         agreed = ctx["accord"](
             "Modifier " + rel(f),
             f"Remplace {len(remplacements)} passage(s)." + ((" " + " ".join(notes)) if notes else "") + undo_note(f),

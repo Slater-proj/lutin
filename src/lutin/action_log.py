@@ -9,6 +9,7 @@ from datetime import datetime
 
 from . import app_context as _context
 from . import tool_table
+from . import secret_detector
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
 # Its own name: as a second LOG_MAX it replaced the limit of lutin.log (core.LOG_MAX, 1 MB).
@@ -43,8 +44,9 @@ def record_action(ctx, outil, args, issue):
             "conversation": (ctx.get("conv") or {}).get("id", ""),
             "dossier": str(_context.root()),
             "outil": outil,
-            "cible": target[:300],
-            "issue": issue[:200],
+            # SECURITY-008: a command line can carry a key (`curl -H "Authorization: ..."`): the log keeps its kind
+            "cible": secret_detector.redact(target)[:300],
+            "issue": secret_detector.redact(str(issue))[:200],
             "accord": ctx.pop("dernier_accord", "aucun"),
             "qui": ctx.get("identite", ""),
         }

@@ -135,6 +135,16 @@ Every file modified, every command run, every module installed is recorded in `j
 the call's events carry and its idempotency key. The same write sent twice in an answer, the file still as the first one left it, is
 done once (the outcome says « déjà fait » and names the first action); a command is never skipped this way. Never the contents of the files nor the output of the commands. Visible with `lutin log` or the « ⋯ > Action log » menu. It rotates at 5 MB.
 
+## Secrets
+
+A key, a token or a password is kept in Settings > Secrets (or the add-on settings), never anywhere the model or a log writes:
+
+- **memory**, **skills** and **recipes** refuse a text that holds one (the shape of a provider key, a private key, a JSON Web Token, a password in an address or a connection string, an `Authorization` header, a value given to a name such as `password` or `api_key`); they may **name** a secret, never contain it;
+- the **traces**, `lutin.log`, the **action log** and the **observatory** keep the line with `[secret removed: <kind>]` in place of the secret;
+- a **command**, a followed job, an **MCP server** and the page check start with a minimal environment: never Lutin's own variables nor a token or key exported on the machine; an MCP server receives only the variables its own settings name. Stopping one of them stops its own processes, never another.
+
+The detection is by shape: an invented secret with no known shape, written in plain prose, can get through. A project file (a `.env` you asked for) is your business and is not refused.
+
 ## Changing level
 
 `lutin setup --level local|reseau|proxy` (with `--url` and `--proxy-ip` for level 3). Going back to a more closed level is always possible; to open a wider one, run the command on the machine itself.

@@ -52,7 +52,7 @@ def write_tool(path, contenu, ctx):
             "",
             ("\r\n" if f.suffix.lower() in (".bat", ".cmd", ".ps1") else "\n"),
         )
-    with skill_versions.gate(f, ctx) as auto:
+    with skill_versions.gate(f, ctx, contenu) as auto:
         agreed = ctx["accord"](
             "Écrire " + rel(f),
             (
@@ -103,7 +103,7 @@ def document_tool(path, contenu, titre, ctx):
     if len(contenu) > documents.MAX_SIZE:
         raise _m.ToolError(_t("Contenu trop long ({} caractères au maximum).").format(documents.MAX_SIZE))
     document_bytes = builder(contenu, str(titre or "").strip()[:150])
-    with skill_versions.gate(f, ctx) as auto:
+    with skill_versions.gate(f, ctx, contenu) as auto:
         agreed = ctx["accord"](
             _t("Créer ") + rel(f),
             _t("{} ({} caractères de texte, {} Ko).").format(

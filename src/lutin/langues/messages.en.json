@@ -2870,5 +2870,7 @@
 "Un secret est resté dans l'export : rien n'est écrit.": "A secret was left in the export: nothing is written.",
 "Export introuvable.": "Export not found.",
 "L'anonymisation a laissé passer ce qui identifie cette machine ({}) : rien n'est écrit.": "The anonymisation let through what identifies this machine ({}): nothing is written.",
-"La conversation est trop grosse pour un export ({} Mo au plus).": "The conversation is too big to export ({} MB at most)."
+"La conversation est trop grosse pour un export ({} Mo au plus).": "The conversation is too big to export ({} MB at most).",
+"Cette skill contiendrait ce qui ressemble à une clé ou à un mot de passe : elle n'est pas écrite. Range le secret dans Réglages > Secrets et nomme-le seulement dans la skill.": "This skill would hold what looks like a key or a password: it is not written. Keep the secret in Settings > Secrets and only name it in the skill.",
+"Cette recette contient ce qui ressemble à une clé ou à un mot de passe : elle n'est pas gardée. Range le secret dans Réglages > Secrets et nomme-le seulement.": "This recipe holds what looks like a key or a password: it is not kept. Keep the secret in Settings > Secrets and only name it."
 }

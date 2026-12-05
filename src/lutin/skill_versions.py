@@ -6,6 +6,8 @@ does in the conversations to come. So the gate sits in the tools that write file
 - the model's write and edit tools never write a skill without asking, even when the person checked the automatic
   approval of writes; a mission (nobody to ask) does not write one;
 - a skill the person locked (setting `locked_skills`) is refused to the model, even with an approval;
+- a skill never holds a secret (SECURITY-008): a text the shared detector (`secret_detector`) finds a key or a password
+  in is refused, from the model and from the page alike; a skill names a secret, the secret stays in the settings;
 - after M-6 every change is a version in `skill_versions` (who wrote it: the model, the page, an undo; from where). The
   first change records the text it replaces as version 1, so the previous version can always be put back.
 
@@ -47,10 +49,21 @@ def locked(key: str) -> bool:
     return isinstance(chosen, list) and key in chosen
 
 
+def secret_refusal(text) -> str:
+    """The reason a skill text is refused when it holds a secret (SECURITY-008), or "" when it holds none."""
+    from . import secret_detector
+
+    if text and secret_detector.contains(str(text)):
+        return _t(
+            "Cette skill contiendrait ce qui ressemble à une clé ou à un mot de passe : elle n'est pas écrite. Range le secret dans Réglages > Secrets et nomme-le seulement dans la skill."
+        )
+    return ""
+
+
 @contextmanager
-def gate(f, ctx):
+def gate(f, ctx, text=None):
     """Around a tool's approval: yields whether it may be automatic. A skill is always asked (with the reason on the
-    card); a locked skill is refused before anything is asked."""
+    card); a locked skill, or a new `text` that holds a secret, is refused before anything is asked."""
     key = key_of(f)
     if key is None:
         yield bool(ctx.get("auto_ecriture"))
@@ -61,6 +74,8 @@ def gate(f, ctx):
                 "La skill {} est verrouillée : l'assistant ne la modifie pas. La personne la déverrouille dans Réglages › Outils et skills si elle veut la changer."
             ).format(key)
         )
+    if refusal := secret_refusal(text):
+        raise _m.ToolError(refusal)
     previous = ctx.get("sujet_accord")
     ctx["sujet_accord"] = {
         "raison": _t(

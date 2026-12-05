@@ -255,8 +255,13 @@ class TurnStopped(Exception):
 
 
 def log_event(text):
-    """Write to donnees/lutin.log (Ollama and tool errors...) so problems can be diagnosed afterwards. Never raises."""
+    """Write to donnees/lutin.log (Ollama and tool errors...) so problems can be diagnosed afterwards. Never raises.
+
+    A secret in the text is replaced by its kind (SECURITY-008): an error can quote a key or an address with a password."""
+    from . import secret_detector
+
     try:
+        text = secret_detector.redact(str(text))
         f = DATA / "lutin.log"
         f.parent.mkdir(parents=True, exist_ok=True)
         if f.is_file() and f.stat().st_size > LOG_MAX:
