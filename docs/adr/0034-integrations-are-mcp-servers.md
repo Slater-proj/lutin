@@ -48,6 +48,48 @@ through the tool table ».
 8. A third-party MCP server, once installed, keeps the 1.0 review (identity, declared tools, trust) and the invisible-character check
    (SECURITY-009). Each server is pinned to an exact version, as in the catalogue.
 
+## Trial plan (written 2026-12-05, before any trial code)
+
+**What runs on each path.** Lutin keeps, on both paths, what is a rule and not a service: the checks of the model's
+arguments, the request for approval, the choice of the ComfyUI model and workflow, the lifecycle (free the graphics
+memory, start ComfyUI, stop it after the job when `fermer_apres` is on) and the writing of the result into the
+conversation. The path is the part that talks to the service: on the add-on path Lutin's own HTTP code; on the MCP
+path a local MCP server (stdio) that Lutin starts on first use and stops when idle. The two servers are files of
+Lutin's (`src/lutin/mcp_servers/`), written with the standard library only and started with `python -I`, so they import
+nothing from Lutin and work in another MCP client. A public server can replace one later behind the same setting; none
+is taken for the trial because none was tested (point 8 would apply to it). A setting `chemin` in each add-on chooses
+the path (`addon` by default).
+
+**Fixed task set.** Ten requests per service, written in `tests/fixtures/integration_trial.json` before the first run:
+for ComfyUI eight images (two sizes, a seed given and not given, the model of the settings) and two failures the path
+must report (a workflow with a node that does not exist, a job past a one-second delay); for ACE-Step six instrumental
+pieces and two songs (10 s to 60 s, three formats) and two failures (the service stopped, a task past a one-second
+wait). `tools/integration_trial.py` plays the set once per path, the add-on path first, on the same machine, with the
+service already running; it chooses the path in its own process and never changes the saved setting.
+
+**What is recorded.** Each generation on either path writes one line in `donnees/integration_trial.jsonl`: service,
+path, ok or the error, seconds to the result (service start included), approvals asked, and on the MCP path the peak
+memory of the server process. Graphics memory is read from the engine's report before and after (`nvidia-smi` when
+present; otherwise « non mesuré »).
+
+**Thresholds.** The MCP path is kept for a service only if all six hold on the task set; otherwise the add-on is kept.
+
+| Criterion | Threshold for the MCP path |
+|---|---|
+| Success | at least as many of the ten requests complete as on the add-on path, and the two expected failures are reported as failures (not as a success, not as a hang) |
+| Memory | peak RAM of the server process at most 80 MB; peak graphics memory at most 3 % above the add-on path (same lifecycle, so the same model in memory) |
+| Time | median seconds to the result at most the add-on's plus 2 s on the first request (process start) and plus 0.5 s on the others |
+| Approvals | no request without approval, no request asked twice: exactly one approval per generation, as on the add-on path |
+| Maintenance | lines to keep (server plus Lutin's glue) at most those of the add-on's service code; no breakage after an upstream update during the trial that the add-on path did not also have |
+| Security | the same security tests pass on both paths (approval refused, address other than 127.0.0.1 refused, file from an unexpected path refused, key absent from every message, strict offline mode) |
+
+**Machines.** A modest machine (8 GB of graphics memory or less, or no graphics card for ACE-Step) and a larger one.
+A measure not taken on one of them is written « non mesuré », never estimated.
+
+**End date: 2027-03-31.** On that date the maintainer reads the records against the thresholds and one path per
+service is removed in the next release. Without records from both machines, the add-on path stays and the MCP path is
+removed: the trial does not run on.
+
 ## Consequences
 
 - During the trial, two paths are maintained for two services. The cost is known and capped by the end date.
