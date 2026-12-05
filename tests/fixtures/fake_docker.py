@@ -7,7 +7,8 @@ variables it received) in `<state folder>/calls.jsonl`. `<state folder>/behavior
 - `info`: "ok" (default), "daemon_down", "denied" or "hang";
 - `images`: the images `image inspect` knows (default `["workspace-test:1"]`);
 - `run`: "ok" (default) or "fail";
-- `containers`: containers that exist before the test starts, `{id: {"name": ..., "labels": {...}}}`.
+- `containers`: containers that exist before the test starts, `{id: {"name": ..., "labels": {...}}}` (and, for the
+  diagnostics' report, `state` and `size`).
 
 Commands: `info`, `image inspect IMAGE`, `run -d ...` (prints the container id), `container inspect --format F ID`,
 `ps -a [--filter label=K[=V]]... -q`, `rm -f ID...`, `exec ... ID command...`. An exec prints `ran: <command>`, exits 7
@@ -102,7 +103,19 @@ elif command == "ps":
     wanted = labels_filter(args)
     for ident, container in world["containers"].items():
         if matches(container, wanted):
-            print(ident)
+            if "--format" in args:  # the report of the diagnostics: id|workspace label|state|size
+                print(
+                    "|".join(
+                        [
+                            ident,
+                            container["labels"].get("lutin.workspace", ""),
+                            container.get("state", "running"),
+                            container.get("size", "0B (virtual 100MB)"),
+                        ]
+                    )
+                )
+            else:
+                print(ident)
 elif command == "rm":
     for ident in args[2:]:
         world["containers"].pop(ident, None)

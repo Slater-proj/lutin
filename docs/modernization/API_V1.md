@@ -356,6 +356,14 @@ Docker workspaces (V2 X-2, ADR 0026), optional: `GET /docker-workspaces` (sessio
 
 Followed jobs (V2 X-3, ADR 0026; contract in `tests/test_api_v1_followed_jobs.py`): the long commands the model started with `suivre`. `GET /jobs` (`session`) answers `{jobs: [state]}`, a state being `{id, command, folder, conversation, pid, started, ended, exit, reason, timeout, running, seconds}` (`reason` is `cancelled`, `timeout`, `log_full`, `lutin_stopped` or `lost`, else null); `GET /jobs/{id}` (`session`) answers the same state plus `output`, the end of what the job printed; `POST /jobs/{id}/cancel` (`configurator`, a JSON object as body, `{}` is enough) stops the job and its sub-processes, nothing else, and answers its state (a job already over is answered as it is). An id that is unknown or not shaped like `j-` and hex digits is `404 job_not_found`.
 
+Diagnostics of jobs and workspaces (OBS-004). `GET /diagnostics` (session) is read-only and answers `{jobs, ephemeral, docker, leftovers}`: for the followed jobs
+`{count, running, finished, lost, log_bytes, items: [{id, state, seconds, exit, reason, log_bytes}], leftovers}`; for the ephemeral workspaces `{count, bytes,
+items: [{id, kind, bytes, size_complete, age_days, original_present, work_present}], leftovers}`; for the Docker workspaces `{available, reason, count, items:
+[{id, source, folder_present, containers}], containers: [{id, workspace, state, size}] or null, leftovers}` (`null` when Docker does not answer). A leftover is
+`{kind, id}`: `lost` (Lutin stopped while the job ran), `log_without_state`, `unreadable_state` or `unreadable_record`, `original_gone`, `work_missing`,
+`folder_without_record`, `folder_gone`, `container_without_record`; `leftovers` is the total. Nothing is stopped, removed or repaired (the cleanup and the
+destruction stay their own routes), and no command, folder or label is reported. `lutin doctor` prints the same findings after the others.
+
 ## Documents, notes and the search by meaning
 
 `GET /documents` (session): `{folders, formats, files: [{name, passages}], errors, max}`; `GET /documents/search?q=`: `{passages: [{source,

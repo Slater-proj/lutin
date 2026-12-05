@@ -1,4 +1,5 @@
-"""/api/v1 observability: the replay of a stored conversation (OBS-002) and the local metrics (OBS-003).
+"""/api/v1 observability: the replay of a stored conversation (OBS-002), the local metrics (OBS-003) and the diagnostics
+of jobs and workspaces (OBS-004).
 
 Both read the events and traces the store keeps (ADR 0027) and change nothing: no tool is run, nothing is sent
 anywhere. What they show is what the trace level kept (metadata: lengths and counts, never the text).
@@ -8,7 +9,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from .. import metrics, replay, schema_migrations, traces
+from .. import metrics, replay, schema_migrations, traces, workspace_doctor
 from ..i18n import t as _t
 from .chat import _read
 from .routing import SESSION, ApiError, route
@@ -62,3 +63,17 @@ def local_metrics(request):
         _read(identifier)
     events = traces.read(identifier) if identifier else traces.read_all(since)
     return {**metrics.compute(events, since), **_stored()}
+
+
+@route("GET", "/diagnostics", SESSION)
+def diagnostics(request):
+    """What runs or waits outside the conversation, read-only: `{jobs, ephemeral, docker, leftovers}`. `jobs`: the followed
+    jobs (`count`, `running`, `finished`, `lost`, `log_bytes`, `items: [{id, state, seconds, exit, reason, log_bytes}]`);
+    `ephemeral`: the ephemeral workspaces (`count`, `bytes`, `items: [{id, kind, bytes, size_complete, age_days,
+    original_present, work_present}]`); `docker`: whether Docker answers (`available`, `reason`), the workspace records and,
+    when it answers, the containers that carry Lutin's labels (`containers: [{id, workspace, state, size}]`). Each group
+    has its `leftovers: [{kind, id}]` (a job whose state was never closed, an output without a state, an ephemeral workspace
+    whose original is gone or whose copy is missing, a Docker record whose folder is gone, a container without its
+    record, a damaged record); `leftovers` is their total. Nothing is stopped, removed or repaired, and no command, folder
+    or label is reported. Docker is asked only to list (never when there is neither a record nor a Docker program)."""
+    return workspace_doctor.diagnose()

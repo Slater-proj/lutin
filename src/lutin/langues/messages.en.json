@@ -2749,5 +2749,19 @@
 "Outil {} : {} appel(s), {} sans résultat, {} en échec, durée moyenne {} s.": "Tool {}: {} call(s), {} without a result, {} failed, mean duration {} s.",
 "Modèle {} : {} tour(s), {} appel(s) mesuré(s), {} jetons écrits.": "Model {}: {} turn(s), {} measured call(s), {} tokens written.",
 "Moteur {} : {} tour(s), {} en échec, {} réponse(s) après repli.": "Engine {}: {} turn(s), {} failed, {} answer(s) after a fallback.",
-"Échecs « {} » : {}.": "Failures \"{}\": {}."
+"Échecs « {} » : {}.": "Failures \"{}\": {}.",
+"Tâche suivie {} : Lutin s'est arrêté pendant qu'elle tournait (état jamais clos).": "Followed job {}: Lutin stopped while it was running (its state was never closed).",
+"Sortie {} sans état : reste d'une tâche suivie.": "Output {} without a state: left over from a followed job.",
+"État de la tâche suivie {} illisible.": "State of the followed job {} is unreadable.",
+"Espace éphémère {} : le dossier d'origine n'existe plus, rien ne peut y être reporté.": "Ephemeral workspace {}: the original folder no longer exists, nothing can be merged back.",
+"Espace éphémère {} : sa copie est introuvable.": "Ephemeral workspace {}: its copy cannot be found.",
+"Dossier {} dans les espaces éphémères sans fiche : reste d'une ouverture interrompue.": "Folder {} among the ephemeral workspaces has no record: left over from an interrupted opening.",
+"Espace Docker {} : son dossier n'existe plus.": "Docker workspace {}: its folder no longer exists.",
+"Conteneur {} aux étiquettes de Lutin sans fiche d'espace Docker.": "Container {} with Lutin's labels has no Docker workspace record.",
+"Fiche {} illisible.": "Record {} is unreadable.",
+"Tâches suivies : {} ({} en cours, {} finie(s), {} perdue(s)), {} Mo de sorties.": "Followed jobs: {} ({} running, {} finished, {} lost), {} MB of output.",
+"Espaces éphémères : {} ({} Mo), dont {} ouvert(s) depuis plus de {} jours.": "Ephemeral workspaces: {} ({} MB), {} of them open for more than {} days.",
+"Espaces Docker : {} ; Docker {}.": "Docker workspaces: {}; Docker {}.",
+"répond": "answers",
+"ne répond pas ({})": "does not answer ({})"
 }

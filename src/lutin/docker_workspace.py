@@ -63,6 +63,7 @@ CLIENT_VARS = ("DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CONFIG", "DOCKER_CERT_PA
 RE_IMAGE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,199}$")
 RE_IDENT = re.compile(r"^[0-9a-f]{12}$")
 RE_CONTAINER = re.compile(r"^[0-9a-f]{12,64}$")
+REPORT_FORMAT = '{{.ID}}|{{.Label "' + WORKSPACE_LABEL + '"}}|{{.State}}|{{.Size}}'
 
 CACHE = {}  # "detect" -> (time, docker program, status)
 RUNNING = {}  # workspace id -> id of the container this process made for it
@@ -374,6 +375,28 @@ def _remove(ids):
 def containers():
     """The containers that carry Lutin's labels, whatever the workspace: [{id}]."""
     return [{"id": ident} for ident in _labelled()]
+
+
+def container_report():
+    """The containers that carry Lutin's labels, for the diagnostics (read-only): [{id, workspace, state, size}]. `size`
+    is what Docker says ("0B (virtual 120MB)"), cut to 60 characters. Raises DockerError when Docker cannot list."""
+    code, out, _err = _docker(
+        ["ps", "-a", "-s", "--filter", "label=" + OWNER_LABEL, "--format", REPORT_FORMAT], COMMAND_TIMEOUT
+    )
+    if code == 127:
+        return []
+    if code != 0:
+        raise DockerError(_t("Docker n'a pas pu lister les conteneurs de Lutin."), "failed")
+    found = []
+    for line in out.splitlines():
+        ident, _, rest = line.strip().partition("|")
+        workspace, _, rest = rest.partition("|")
+        state, _, size = rest.partition("|")
+        if RE_CONTAINER.match(ident):
+            found.append(
+                {"id": ident, "workspace": workspace.strip(), "state": state.strip()[:20], "size": size.strip()[:60]}
+            )
+    return found
 
 
 def _is_running(container):
