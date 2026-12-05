@@ -1,6 +1,6 @@
 // The scheduled tasks as the Agents screen says them. Pure functions (tested in tasks.test.ts).
 
-export type RunState = "never" | "running" | "ok" | "failed" | "stopped" | "interrupted";
+export type RunState = "never" | "running" | "ok" | "failed" | "stopped" | "interrupted" | "missed" | "retrying";
 
 export interface ScheduledTask {
   id: string;
@@ -10,6 +10,12 @@ export interface ScheduledTask {
   days: number[];
   date: string;
   notify: string;
+  trigger: "weekly" | "cron" | "interval"; // weekly: time and days (or a date); the others have neither
+  cron: string;
+  interval_minutes: number;
+  missed: "skip" | "once";
+  retries: number;
+  retry_at: string;
   project: string; // the work folder it runs in ("" for the current one)
   active: boolean;
   next_run: string;

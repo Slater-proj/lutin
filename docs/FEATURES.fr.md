@@ -33,7 +33,11 @@ Agents › **Tâches planifiées** : une demande que Lutin traite tout seul à l
 Une tâche garde **une seule conversation** (chaque exécution y ajoute sa demande, datée, et sa réponse) ; un problème y est écrit au lieu d'un « rien fait » silencieux. Dans *Réglages › Général › Notifications*, ajoute un canal (Gotify, ntfy, Telegram, ou un webhook pour Discord, Slack, Mattermost ou un pont WhatsApp que tu héberges) et associe-le à une tâche : son résultat t'est envoyé quand elle a fini. Les jetons restent sur la machine et ne sont jamais réaffichés.
 
 - **Lecture seule** : personne n'est là pour accepter, la tâche tourne donc comme un essai à blanc : elle lit et cherche pour de vrai, chaque écriture ou commande est seulement montrée.
-- Ne démarre que si aucune réponse n'est en cours (une seule carte graphique) ; une tâche manquée parce que le PC était éteint se fait au démarrage de Lutin, le jour même seulement.
+- Ne démarre que si aucune réponse n'est en cours (une seule carte graphique).
+- **Trois façons de fixer l'heure** : les jours de la semaine à une heure (ou une seule fois à une date) ; une **règle cron** (cinq champs `minute heure jour mois jour-de-semaine`, avec intervalles, pas, listes et noms de jours et de mois, par exemple `30 8 * * mon-fri` ; jamais plus souvent que toutes les cinq minutes) ; ou **toutes les N minutes** (5 à 44640).
+- **Exécutions manquées pendant que Lutin était éteint** (un choix par tâche) : par défaut elles sont **ignorées et signalées** (une ligne dans l'historique, dans le journal et dans le canal de la tâche dit combien ; la suivante a lieu à son heure normale) ; ou **une seule exécution rattrape** et dit combien d'exécutions elle remplace. Une tâche créée avant ce choix continue de rattraper le jour même.
+- **Nouveaux essais** (de 0 à 5, aucun par défaut) : une exécution qui finit en erreur est retentée au bout d'une minute, puis deux, quatre, et ainsi de suite jusqu'à trente minutes. Entre-temps la tâche est « en nouvel essai » et personne n'est prévenu ; la notification part au dernier essai. Une tâche qui ne peut pas démarrer (son dossier a disparu) ou que tu as arrêtée n'est pas retentée.
+- Chaque exécution finit dans un état clair : terminée, échouée, arrêtée, interrompue (Lutin s'est arrêté pendant qu'elle travaillait) ou manquée.
 - Création, pause et suppression depuis cette machine seulement (comme les dossiers de travail). *Lancer maintenant* teste une tâche sans attendre.
 - Lutin doit tourner à l'heure dite (la page n'a pas besoin d'être ouverte).
 

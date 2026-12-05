@@ -115,6 +115,8 @@ def state_of(kind: str, record: dict, job_state: str | None = None) -> str:
     if kind == "scheduled":
         if record.get("derniere_etat") == "en_cours":
             return "running"
+        if record.get("derniere_etat") == "nouvel_essai" and record.get("actif", True):
+            return "retrying"  # a failed run waits for its retry (scheduled_tasks, LEARNING-010)
         return "pending" if record.get("actif", True) else "paused"
     raise ValueError(kind)
 

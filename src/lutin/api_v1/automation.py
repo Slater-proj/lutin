@@ -15,8 +15,8 @@ from .routing import ApiError, CONFIGURATOR, SESSION, route
 
 
 # ------------------------------------------------------------------------------------------------------ scheduled tasks
-# A request that Lutin carries out by itself at a time of the week (or once, on a date), in the same conversation each
-# time.
+# A request that Lutin carries out by itself at a time of the week (or once, on a date), on a cron rule or every N
+# minutes, in the same conversation each time.
 TASK_RUN_STATES = {
     "": "never",
     "ok": "ok",
@@ -24,7 +24,11 @@ TASK_RUN_STATES = {
     "arretee": "stopped",
     "en_cours": "running",
     "interrompue": "interrupted",
+    "manquee": "missed",
+    "nouvel_essai": "retrying",
 }
+TRIGGER_NAMES = {"weekly": "semaine", "cron": "cron", "interval": "intervalle"}
+MISSED_NAMES = {"skip": "ignorer", "once": "une_fois"}
 
 
 def _scheduled_view(task):
@@ -47,6 +51,12 @@ def _scheduled_view(task):
         "date": task.get("date") or "",
         "project": task.get("travail") or "",
         "notify": task.get("notifier") or "",
+        "trigger": {v: k for k, v in TRIGGER_NAMES.items()}[_scheduled_tasks.trigger_of(task)],
+        "cron": task.get("cron") or "",
+        "interval_minutes": task.get("intervalle") or 0,
+        "missed": {v: k for k, v in MISSED_NAMES.items()}[_scheduled_tasks.policy_of(task)],
+        "retries": task.get("essais_max") or 0,
+        "retry_at": task.get("essai_a") or "",
         "active": bool(task.get("actif")),
         "next_run": task.get("prochaine") or "",
         "running": bool(task.get("en_cours")),
@@ -87,14 +97,46 @@ SCHEDULED_FIELDS = {
 }
 
 
+# What the task does at the moments and after them (LEARNING-010): the API says it in English, the file in French.
+SCHEDULED_SETTINGS = ("trigger", "cron", "interval_minutes", "missed", "retries")
+
+
+def _scheduled_settings(body):
+    """The keyword arguments of `scheduled_tasks.add` and `change` that the body names (and only those)."""
+    settings = {}
+    if "trigger" in body:
+        if body["trigger"] not in TRIGGER_NAMES:
+            raise ApiError(400, "invalid_request", _t("Déclencheur : {}.").format(", ".join(TRIGGER_NAMES)))
+        settings["trigger"] = TRIGGER_NAMES[body["trigger"]]
+    if "cron" in body:
+        settings["cron_text"] = body["cron"]
+    if "interval_minutes" in body:
+        settings["interval"] = body["interval_minutes"]
+    if "missed" in body:
+        if body["missed"] not in MISSED_NAMES:
+            raise ApiError(400, "invalid_request", _t("Exécutions manquées : {}.").format(", ".join(MISSED_NAMES)))
+        settings["missed"] = MISSED_NAMES[body["missed"]]
+    if "retries" in body:
+        settings["retries"] = body["retries"]
+    return settings
+
+
 @route("POST", "/scheduled-tasks", CONFIGURATOR)
 def add_scheduled_task(request):
     """{"name", "request", "time": "08:30", "days": [0..6] (Monday is 0) or "date": "2026-12-31" for a single run,
-    "project" (optional), "notify" (optional channel)}."""
+    "project" (optional), "notify" (optional channel)}. Besides the weekly trigger: `"trigger": "cron"` with
+    `"cron": "30 8 * * 1-5"` (five fields, at most one run every five minutes) or `"trigger": "interval"` with
+    `"interval_minutes"` (5 to 44640), neither takes `time` or `days`. `"missed"`: what to do with the runs that fell
+    while Lutin was off, `"skip"` (the default: they are reported, not run) or `"once"` (one run catches up).
+    `"retries"` (0 to 5, default 0): retries of a failed run, after a wait that doubles from one minute to thirty."""
     body = request.body
-    unknown = sorted(set(body) - set(SCHEDULED_FIELDS))
+    unknown = sorted(set(body) - set(SCHEDULED_FIELDS) - set(SCHEDULED_SETTINGS))
     if unknown:
-        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format(", ".join(SCHEDULED_FIELDS)))
+        raise ApiError(
+            400,
+            "invalid_request",
+            _t("Champs acceptés : {}.").format(", ".join([*SCHEDULED_FIELDS, *SCHEDULED_SETTINGS])),
+        )
     task = _scheduled_tasks.add(
         body.get("name"),
         body.get("request"),
@@ -103,6 +145,7 @@ def add_scheduled_task(request):
         body.get("project", ""),
         body.get("notify", ""),
         body.get("date", ""),
+        **_scheduled_settings(body),
     )
     return 201, _scheduled_view(_scheduled_one(task["id"]))
 
@@ -112,10 +155,12 @@ def change_scheduled_task(request):
     """Any of the fields of the creation, and `active` (false pauses the task). Changing the moment starts the task
     again from now: it does not catch up an hour that has just passed."""
     body, identifier = request.body, request.params["id"]
-    unknown = sorted(set(body) - set(SCHEDULED_FIELDS) - {"active"})
+    unknown = sorted(set(body) - set(SCHEDULED_FIELDS) - set(SCHEDULED_SETTINGS) - {"active"})
     if unknown or not body:
         raise ApiError(
-            400, "invalid_request", _t("Champs acceptés : {}.").format(", ".join([*list(SCHEDULED_FIELDS), "active"]))
+            400,
+            "invalid_request",
+            _t("Champs acceptés : {}.").format(", ".join([*SCHEDULED_FIELDS, *SCHEDULED_SETTINGS, "active"])),
         )
     current = _scheduled_one(identifier)
     if "active" in body and not isinstance(body["active"], bool):
@@ -124,6 +169,7 @@ def change_scheduled_task(request):
         )
     if set(body) - {"active"}:
         merged = {name: body.get(name, current.get(key)) for name, key in SCHEDULED_FIELDS.items()}
+        settings = _scheduled_settings(body)
         _scheduled_tasks.change(
             identifier,
             merged["name"],
@@ -133,6 +179,7 @@ def change_scheduled_task(request):
             merged["project"],
             merged["notify"],
             merged["date"],
+            **settings,
         )
     if "active" in body:
         _scheduled_tasks.modify(identifier, actif=body["active"])

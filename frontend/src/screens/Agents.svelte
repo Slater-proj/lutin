@@ -132,6 +132,8 @@
     });
 
   function when(task: ScheduledTask): string {
+    if (task.trigger === "cron") return t("tasks.cron", task.cron);
+    if (task.trigger === "interval") return t("tasks.interval", task.interval_minutes);
     if (task.date) return t("tasks.once", task.date, task.time);
     return t("tasks.weekly", isEveryDay(task.days) ? t("tasks.every_day") : dayList(task.days, lang), task.time);
   }
@@ -204,7 +206,9 @@
               {:else}
                 <button type="button" class="button primary" disabled={busy} onclick={() => run(task)}>{t("tasks.run")}</button>
               {/if}
-              <button type="button" class="button" disabled={busy} onclick={() => edit(task)}>{t("tasks.edit")}</button>
+              {#if task.trigger === "weekly"}
+                <button type="button" class="button" disabled={busy} onclick={() => edit(task)}>{t("tasks.edit")}</button>
+              {/if}
               <button type="button" class="button" disabled={busy} onclick={() => pause(task)}>{task.active ? t("tasks.pause") : t("tasks.resume")}</button>
               {#if deleting === task.id}
                 <span class="confirm" role="group" aria-label={t("tasks.delete_confirm", task.name)}>
@@ -390,7 +394,8 @@
   }
 
   .badge.failed,
-  .badge.interrupted {
+  .badge.interrupted,
+  .badge.missed {
     background: var(--color-danger-soft);
     color: var(--color-danger);
   }

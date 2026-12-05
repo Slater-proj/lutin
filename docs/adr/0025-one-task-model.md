@@ -111,6 +111,16 @@ Requirements: RUNTIME-007, RUNTIME-010, RUNTIME-014, RUNTIME-019, RUNTIME-020, R
   - Not done: sub-recipes (LEARNING-011); a recipe for a scheduled task (scheduled runs are read-only, a check is a
     command); retries reset to the first message, as Goose does (the next attempt keeps the mission's conversation and
     reads what failed, which is the point of 5b).
+  - Scheduler triggers (LEARNING-010): a scheduled task has a trigger, `semaine` (weekly or once on a date), `cron`
+    (`cron.py`: five fields, ranges, steps, lists, names; never more often than every five minutes) or `intervalle`
+    (5 to 44640 minutes from the last start). What happens to the runs that fell while Lutin was off is a policy of
+    each task, checked once at start-up (`reconcile_missed`): `ignorer`, the default of a new task, reports ONE
+    `missed` entry (history, event, log, channel) and does not run; `une_fois` runs once and says how many it stands
+    for; a task stored before the policy keeps its old catch-up. A task that waits for a free machine is late, not
+    missed. Retries (`essais_max`, 0 to 5) wait 60 s doubled up to 1,800 s, the shared state is `retrying` between
+    attempts, the notification comes with the last one; a task that cannot start or was stopped is not retried.
+    End states are `ok`, `erreur`, `arretee`, `manquee`, `interrompue`; `en_cours` and `nouvel_essai` are open.
+    Webhooks are not built: they open an inbound surface (API-005 asks for a study of it first).
 - Left to the next tasks: the plan
   (L-4), the unattended « ask » that ends as `blocked` (L-8); goals, cards, dependencies and recipes come with the phases that use them
   (point 3 to 5). The dual write stops, and the files are renamed `.v1`, in the release after the one that carries M-3.

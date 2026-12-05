@@ -33,7 +33,11 @@ Agents › **Scheduled tasks**: a request Lutin handles by itself at a set time,
 A task keeps **one conversation** (each run adds its dated request and its answer); a problem is written into it instead of silently doing nothing. Under *Settings › General › Notifications* you can add a channel (Gotify, ntfy, Telegram, or a webhook for Discord, Slack, Mattermost or a WhatsApp bridge you host) and attach it to a task: its result is sent when it has finished. Tokens stay on the machine and are never shown again.
 
 - **Read-only**: nobody is there to approve anything, so the task runs like a dry run: it reads and searches for real, every write or command is only shown.
-- Starts only when no answer is in progress (one graphics card); a task missed because the PC was off runs when Lutin starts, the same day only.
+- Starts only when no answer is in progress (one graphics card).
+- **Three ways to set the time**: on the days of the week at a time (or once on a date); on a **cron rule** (five fields `minute hour day month weekday`, with ranges, steps, lists and the names of days and months, for example `30 8 * * mon-fri`; never more often than every five minutes); or **every N minutes** (5 to 44640).
+- **Runs missed while Lutin was off** (a choice per task): by default they are **skipped and reported** (one line in the history, in the log and in the task's channel says how many; the next run is at its normal time); or **one run catches up** and says how many runs it stands for. A task made before this choice existed keeps catching up the same day.
+- **Retries** (0 to 5, none by default): a run that ends in an error is tried again after one minute, then two, four, and so on up to thirty minutes. Meanwhile the task is « retrying » and nobody is notified; the notification comes with the last attempt. A task that cannot start (its folder is gone) or that you stopped is not retried.
+- Each run ends in a clear state: done, failed, stopped, interrupted (Lutin stopped while it worked) or missed.
 - Created, paused and deleted from this machine only (like workspace folders). *Run now* tests a task without waiting.
 - Lutin must be running at the set time (the page does not need to be open).
 
