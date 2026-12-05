@@ -88,6 +88,15 @@ class Compare(unittest.TestCase):
         self.assertEqual(regressions, [])
         self.assertIn("first", text.lower())
 
+    def test_the_first_report_still_fails_on_a_flaky_file_or_a_leak(self):
+        flaky = report(repeats={"times": 3, "files": {"test_events.py": 0}})
+        regressions, text = nightly.compare(None, flaky)
+        self.assertTrue(any("test_events.py" in r for r in regressions), regressions)
+        self.assertIn("test_events.py", text)
+        leak = report(memory=dict(report()["memory"], leaks=1))
+        regressions, _text = nightly.compare(None, leak)
+        self.assertTrue(any("leaks" in r for r in regressions), regressions)
+
     def test_another_schema_is_not_compared(self):
         regressions, text = nightly.compare(report(schema=nightly.SCHEMA - 1), report())
         self.assertEqual(regressions, [])

@@ -157,9 +157,19 @@ def compare(old, new):
         if _failed(new.get(key)):
             regressions.append(f"{key}: did not run")
             lines.append(f"- **{key} did not run**: {(new.get(key) or {}).get('error', 'missing')}")
+    # Failures that need no previous night: a heavy file that failed once, a leak.
+    if not _failed(new.get("repeats")):
+        times = new["repeats"]["times"]
+        for name, passed in sorted(new["repeats"]["files"].items()):
+            if passed < times:
+                regressions.append(f"repeats: {name} passed {passed} of {times} runs")
+        lines.append(f"- repeats: {len(new['repeats']['files'])} files x {times} runs")
+    if not _failed(new.get("memory")) and new["memory"].get("leaks", 0) > 0:
+        regressions.append(f"memory: leaks {new['memory']['leaks']} between projects")
     if old is None:
         lines.append("")
         lines.append("First report: nothing to compare with.")
+        lines += [f"- {r}" for r in regressions]
         return regressions, "\n".join(lines) + "\n"
     if old.get("schema") != new.get("schema"):
         lines.append("")
@@ -186,8 +196,6 @@ def compare(old, new):
             a, b = old["memory"].get(metric), new["memory"].get(metric)
             if a is not None and (b is None or b < a - 0.0005):
                 regressions.append(f"memory: {metric} {a} -> {b}")
-        if new["memory"].get("leaks", 0) > old["memory"].get("leaks", 0):
-            regressions.append(f"memory: leaks {old['memory'].get('leaks', 0)} -> {new['memory'].get('leaks')}")
         lines.append(
             "- memory: "
             + ", ".join(
@@ -195,12 +203,6 @@ def compare(old, new):
             )
             + f", leaks {new['memory'].get('leaks')}"
         )
-    if not _failed(new.get("repeats")):
-        times = new["repeats"]["times"]
-        for name, passed in sorted(new["repeats"]["files"].items()):
-            if passed < times:
-                regressions.append(f"repeats: {name} passed {passed} of {times} runs")
-        lines.append(f"- repeats: {len(new['repeats']['files'])} files x {times} runs")
     if not _failed(old.get("timing")) and not _failed(new.get("timing")):
         for metric, value in sorted(new["timing"].items()):
             before = old["timing"].get(metric)
