@@ -63,6 +63,8 @@ EVENTS = {
         },
     ),
     "contexte": ("context", {"id": "id", "modele": "model", "num_ctx": "window"}),
+    # another engine of the person's fallback chain answers this request (RUNTIME-012)
+    "fournisseur": ("provider", {"moteur": "engine", "modele": "model", "nom": "name"}),
     "fin": ("end", {"conversation": "conversation"}),
 }
 

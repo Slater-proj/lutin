@@ -56,6 +56,7 @@ export const FIELDS: readonly Field[] = [
   { name: "free_for_comfyui", group: "machine", kind: "boolean" },
   { name: "machine_advice", group: "machine", kind: "boolean" },
   { name: "routing", group: "machine", kind: "boolean" },
+  { name: "fallback_chain", group: "machine", kind: "strings", risky: true },
   { name: "num_thread", group: "machine", kind: "integer", min: 1, max: 256, nullable: true },
   { name: "keep_alive_min", group: "machine", kind: "integer", min: 0, max: 240, nullable: true },
 

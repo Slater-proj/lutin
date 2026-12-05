@@ -2682,5 +2682,13 @@
 "Ce fichier de mémoire a été modifié ou abîmé (son empreinte ne correspond pas) : il n'est pas importé.": "This memory file was changed or damaged (its hash does not match): it is not imported.",
 "« {} » doit être une date AAAA-MM-JJ.": "« {} » must be a date YYYY-MM-DD.",
 "« since » est après « until ».": "« since » is after « until ».",
-"Type de message inconnu : {}.": "Unknown message type: {}."
+"Type de message inconnu : {}.": "Unknown message type: {}.",
+"{} reçoit trop de demandes : je renvoie la même demande dans {:.1f} s.": "{} is getting too many requests: I send the same request again in {:.1f} s.",
+"{} refuse la connexion : je renvoie la même demande dans {:.1f} s.": "{} refuses the connection: I send the same request again in {:.1f} s.",
+"{} demande d'attendre : je renvoie la même demande dans {:.1f} s.": "{} asks to wait: I send the same request again in {:.1f} s.",
+"Repli vers « {} » écarté : {}.": "Fallback to \"{}\" skipped: {}.",
+"mode hors ligne strict, ce moteur est distant": "strict offline mode, this engine is remote",
+"ce moteur n'est pas configuré": "this engine is not configured",
+"écrire « moteur:modèle »": "write \"engine:model\"",
+"{} ne répond pas ({}) : {} répond à cette demande avec « {} », selon la chaîne de repli de tes réglages.": "{} does not answer ({}): {} answers this request with \"{}\", as your fallback chain says."
 }

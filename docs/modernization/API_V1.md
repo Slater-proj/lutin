@@ -42,6 +42,7 @@ routes disappear with the old page, in one deletion.
    | `info` | `notice` | a message for the user, not part of the answer |
    | `essai` | `dry_run` | what would have been done |
    | `erreur` | `error` | same shape as rule 3 |
+   | `fournisseur` | `provider` | another engine of the fallback chain answers this request (V2 RUNTIME-012) |
    | `fin` | `end` | the turn is over, with its figures |
 
    Implemented by `POST /api/v1/conversations/{id}/turns` (`api_v1.EVENTS`, contract in `tests/test_api_v1_turns.py`). Fields of each event, besides `type`:
@@ -65,6 +66,7 @@ routes disappear with the old page, in one deletion.
    | `context` | `id`, `model`, `window`: the context the turn compiled once (V2 P-6, MEMORY-011): system message, model, window, tools. The same `id` means the same start of request; a note or an instruction written during the turn applies from the next turn |
    | `plan_proposal` | `steps`: the plan a plan step proposes (ADR 0032) |
    | `approval_unavailable` | `title`, `detail`: an action needed an approval nobody can give (an unattended mission, V2 L-8) |
+   | `provider` | `engine`, `model`, `name`: the engine of the person's `fallback_chain` that answers from here, after a `notice` that says why |
    | `end` | `conversation`: `{"id", "title"}` |
 
    `tokens` and `speed` are the two events the first inventory missed (their fields come from a variable). The request body: `message` and, optionally,
@@ -92,7 +94,7 @@ routes disappear with the old page, in one deletion.
 `GET /api/v1/settings` gives every setting; `PATCH /api/v1/settings` changes the ones it names and answers with all of them as they now stand
 (`api_v1.SETTINGS`, contract in `tests/test_api_v1_settings.py`). Both ask for a session, as the French route does: a paired device may change them.
 
-- One English name and one kind per stored setting (50 today). Engine parameters keep the engines' own names (`num_ctx`, `num_predict`, `temperature`,
+- One English name and one kind per stored setting (59 today). Engine parameters keep the engines' own names (`num_ctx`, `num_predict`, `temperature`,
   `top_p`, `top_k`, `min_p`, `repeat_penalty`, `num_thread`). A kind is `boolean`, `integer`, `number`, `string`, `strings` (a list) or `object`;
   seven settings also accept `null`, which means « automatic ».
 - Five settings are a word, translated in both directions: `mode` (`general`, `technical`, `scenario`, `research`, `chat`), `thinking_steps`
@@ -102,6 +104,10 @@ routes disappear with the old page, in one deletion.
   empty by default, anything else dropped. A skill is never one of them.
 - `curator` (`boolean`, off by default) and `curator_days` (`integer`, 90; at least 7), V2 A-3: once a day, from the scheduler's loop and never
   during a turn, the curator proposes to archive the skills neither read by the model nor changed for that many days.
+- `fallback_chain` (`strings`, V2 RUNTIME-012): « engine:model » entries in order, at most eight, empty by default. When the engine stays out of
+  reach after its retries (refused, busy, too slow, failed by itself; never a refusal of the request), the next entry that is configured and allowed
+  answers the request, with a `notice` and a `provider` event; an entry skipped (not configured, a remote engine in offline mode) is told. Each entry
+  is tried once per turn.
 - `locked_skills` (`strings`, V2 A-2): the skills the model's tools refuse (`skills/name.md`, `.claude/skills/…`), set by `POST /skills/{name}/lock`.
 - A write is all or nothing: an unknown name or a value of the wrong kind answers `400 invalid_request` and nothing is stored. Values are then checked
   and bounded by the function the French route calls (a dangerous command in `commands_without_approval` is refused, `max_steps` is kept within 4-40…).

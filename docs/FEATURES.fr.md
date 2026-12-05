@@ -201,6 +201,8 @@ Lutin discute avec un moteur de modèles. Ils se règlent dans **Modèles › Mo
 - *Modèles* : Ollama garde sa bibliothèque (l'écran Modèles). Avec llama.cpp, l'écran Modèles liste les modèles GGUF, permet de chercher sur Hugging Face, de choisir un fichier (quantification : Q4_K_M est un bon équilibre) et de le télécharger, de l'utiliser ou de le supprimer. Avec un serveur externe, le serveur gère ses modèles et ils apparaissent simplement dans la liste.
 - *Démarrage* : llama.cpp démarre tout seul, avec le modèle et la taille de contexte choisis, quand tu discutes (et redémarre si tu changes de modèle). Donne-lui une adresse pour te connecter à un `llama-server` déjà lancé (par exemple dans un autre conteneur).
 - Changer de moteur retient le modèle que tu utilisais avec chacun.
+- *Quand le moteur ne répond pas* : une demande refusée avant tout travail (connexion refusée, « trop de demandes », « revenez plus tard ») est renvoyée après une courte pause qui grandit, trois fois au plus en vingt secondes ; la page le dit, et Arrêter coupe l'attente. Une demande que le moteur a pu commencer (délai dépassé, réponse coupée au milieu) n'est jamais renvoyée d'elle-même.
+- *Moteurs de repli* (Réglages › Machine, vide par défaut) : des lignes « moteur:modèle » dans l'ordre. Quand le moteur reste injoignable, le suivant de ta liste répond à cette demande, et la page dit lequel. Un moteur non configuré est écarté, de même qu'un moteur distant en mode hors ligne strict ; un moteur que tu n'as ni choisi ni listé n'est jamais utilisé.
 
 
 ### Mesurer chaque moteur sur ta machine

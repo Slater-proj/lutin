@@ -119,6 +119,8 @@ DEFAULT_SETTINGS = {
     "routage": False,
     "cluster": None,
     "moteur": "ollama",
+    # The fallback chain (RUNTIME-012): "engine:model" in order, tried when the engine stays out of reach. Empty: none.
+    "repli_fournisseurs": [],
     "machine": "",
     "modeles_par_moteur": {},
     "modele_annexe": "",
@@ -345,6 +347,13 @@ def settings():
     locked = r.get("competences_verrouillees")
     r["competences_verrouillees"] = (
         [item for item in locked if isinstance(item, str) and item] if isinstance(locked, list) else []
+    )
+    chain = r.get("repli_fournisseurs")
+    # at most eight entries, each "engine:model" (what is not is told and skipped when the chain is used)
+    r["repli_fournisseurs"] = (
+        [item.strip()[:200] for item in chain if isinstance(item, str) and item.strip()][:8]
+        if isinstance(chain, list)
+        else []
     )
     chosen = r.get("apprentissage_auto")
     r["apprentissage_auto"] = (

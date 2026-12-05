@@ -68,6 +68,7 @@ def status(request):
 SETTINGS = {
     "model": ("modele", "string"),
     "engine": ("moteur", "string"),
+    "fallback_chain": ("repli_fournisseurs", "strings"),
     "machine": ("machine", "string"),
     "models_by_engine": ("modeles_par_moteur", "object"),
     "auxiliary_model": ("modele_annexe", "string"),

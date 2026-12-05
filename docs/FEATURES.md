@@ -201,6 +201,8 @@ Lutin talks to a model engine. They are set in **Models › Engines**: **Ollama*
 - *Models*: Ollama keeps its library (the Models screen). With llama.cpp, the Models screen lists the GGUF models, lets you search Hugging Face, pick a file (quantisation: Q4_K_M is a good balance) and download it, use it or delete it. With an external server, the server manages its models and they simply appear in the list.
 - *Starting*: llama.cpp starts by itself, with the chosen model and context size, when you chat (and restarts if you change model). Give it an address to connect to a `llama-server` that is already running (for example in another container).
 - Changing engine remembers the model you used with each one.
+- *When the engine does not answer*: a request refused before anything was done (connection refused, « too many requests », « come back later ») is sent again after a short pause that grows, at most three times in twenty seconds; the page says so, and Stop ends the wait. A request the engine may have started (a timeout, an answer cut in the middle) is never sent again by itself.
+- *Fallback engines* (Settings › Machine, empty by default): « engine:model » lines in order. When the engine stays out of reach, the next one you listed answers this request, and the page says which. An engine that is not configured is skipped, and so is a remote engine in strict offline mode; an engine you did not choose or list is never used.
 
 
 ### Measuring each engine on your machine
