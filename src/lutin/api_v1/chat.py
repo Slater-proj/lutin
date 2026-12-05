@@ -77,15 +77,25 @@ def _not_running(identifier):
 def conversations(request):
     """Every conversation, pinned ones first, then the most recent. `?q=words` searches their titles and texts instead
     (accents ignored, every word needed, best first), each with an `extract` around what was found (ADR 0017: the
-    full-text index of the store)."""
+    full-text index of the store). `project` (an id, or `none`), `since` and `until` (YYYY-MM-DD: with activity in
+    those dates) narrow either list. To read the original messages themselves: `/message-search`."""
+    from .. import session_search
+
     query = request.query.get("q", "").strip()
+    filters = {key: request.query[key] for key in ("project", "since", "until") if key in request.query}
+    allowed = None
+    if filters:
+        try:
+            allowed = session_search.conversation_ids(**filters)
+        except ValueError as refused:
+            raise ApiError(400, "invalid_request", str(refused)) from refused
+    listed = {entry["id"]: entry for entry in _m.conv_list() if allowed is None or entry["id"] in allowed}
     if not query:
-        return {"conversations": [_summary(entry) for entry in _m.conv_list()]}
+        return {"conversations": [_summary(entry) for entry in listed.values()]}
     from .. import store
 
     if len(query) > 200:
         raise ApiError(400, "invalid_request", _t("Valeur invalide pour « {} » (attendu : {}).").format("q", "200"))
-    listed = {entry["id"]: entry for entry in _m.conv_list()}
     return {
         "query": query,
         "conversations": [
@@ -94,6 +104,38 @@ def conversations(request):
             if found["id"] in listed
         ],
     }
+
+
+@route("GET", "/message-search", SESSION)
+def message_search(request):
+    """The original messages that hold the words of `q` (no model is called): `?q=words&since=YYYY-MM-DD&until=YYYY-MM-DD&
+    project=<id or none>&type=user|assistant|tool_call|tool_result&limit=1-200`. Each hit is the message as it was stored
+    with its date (`date_source` says whether it is the message's own), its type and its place (`source`: conversation,
+    position, machine). Never a summary. There is no filter by agent yet: a conversation does not record one."""
+    from .. import session_search
+
+    query = request.query
+    if set(query) - {"q", "since", "until", "project", "type", "limit"}:
+        raise ApiError(
+            400, "invalid_request", _t("Champs acceptés : {}.").format("q, since, until, project, type, limit")
+        )
+    try:
+        limit = int(query.get("limit", session_search.LIMIT_DEFAULT))
+    except ValueError:
+        raise ApiError(
+            400, "invalid_request", _t("Valeur invalide pour « {} » (attendu : {}).").format("limit", "1-200")
+        ) from None
+    try:
+        return session_search.search(
+            query.get("q", ""),
+            since=query.get("since", ""),
+            until=query.get("until", ""),
+            project=query.get("project"),
+            type=query.get("type", ""),
+            limit=limit,
+        )
+    except ValueError as refused:
+        raise ApiError(400, "invalid_request", str(refused)) from refused
 
 
 @route("POST", "/conversations", SESSION)

@@ -2679,5 +2679,8 @@
 "Ce fichier n'est pas une mémoire exportée par Lutin.": "This file is not a memory exported by Lutin.",
 "Cette version de l'export de mémoire n'est pas connue ({}).": "This version of the memory export is not known ({}).",
 "Ce fichier de mémoire est incomplet.": "This memory file is incomplete.",
-"Ce fichier de mémoire a été modifié ou abîmé (son empreinte ne correspond pas) : il n'est pas importé.": "This memory file was changed or damaged (its hash does not match): it is not imported."
+"Ce fichier de mémoire a été modifié ou abîmé (son empreinte ne correspond pas) : il n'est pas importé.": "This memory file was changed or damaged (its hash does not match): it is not imported.",
+"« {} » doit être une date AAAA-MM-JJ.": "« {} » must be a date YYYY-MM-DD.",
+"« since » est après « until ».": "« since » is after « until ».",
+"Type de message inconnu : {}.": "Unknown message type: {}."
 }
