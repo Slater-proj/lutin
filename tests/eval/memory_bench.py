@@ -90,7 +90,7 @@ def fill(data: dict) -> dict:
                     "created": when,
                     "updated": when,
                 }
-                keys[memory_store.insert(connection, fields, "bench", "", "", when)] = note["key"]
+                keys[memory_store.insert(connection, fields, "import", "bench", "", when)] = note["key"]
             connection.execute("COMMIT")
         except BaseException:
             connection.execute("ROLLBACK")

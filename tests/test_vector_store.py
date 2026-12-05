@@ -47,7 +47,7 @@ class Meaning(P.Base):
             patch.start()
             self.addCleanup(patch.stop)
         for note in ("L'utilisateur est végétarien.", "La clé du garage est chez la voisine.", "Le chat dort."):
-            memory_store.add(note, author="user")
+            memory_store.add(note, author="user", source="test")
 
     def test_a_note_close_in_meaning_comes_up(self):
         found = [m["text"] for m in memory_core.recalled("Mange-t-il de la viande ?", "", 5)]
@@ -66,7 +66,7 @@ class Meaning(P.Base):
 
     def test_a_project_note_found_by_meaning_stays_in_its_project(self):
         self.add_site()
-        memory_store.add("Hugo publie le site.", author="user", scope="project", project="site")
+        memory_store.add("Hugo publie le site.", author="user", source="test", scope="project", project="site")
         self.assertIn("Hugo publie le site.", [m["text"] for m in memory_core.recalled("hugo", "site", 5)])
         self.assertNotIn("Hugo publie le site.", [m["text"] for m in memory_core.recalled("hugo", "principal", 5)])
 

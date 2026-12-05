@@ -21,12 +21,12 @@ import secrets
 import sqlite3
 from datetime import datetime
 
-from . import secret_detector
+from . import memory_metadata, secret_detector
 from .i18n import t as _t
 
-SCOPES = ("user", "project", "agent", "shared")
-KINDS = ("fact", "preference", "decision", "lesson", "procedure", "reference")
-AUTHORS = ("user", "model", "agent", "import")
+SCOPES = memory_metadata.SCOPES
+KINDS = memory_metadata.KINDS
+AUTHORS = memory_metadata.AUTHORS
 SNAPSHOT = ("text", "kind", "scope", "project", "status", "importance")
 
 
@@ -64,12 +64,21 @@ def _snapshot(fields: dict) -> str:
 
 def insert(connection: sqlite3.Connection, fields: dict, author: str, source: str, reason: str, now: str) -> str:
     """A new memory and its first version, inside the caller's transaction. Returns its id. The text is checked by
-    the caller (`secret_detector`)."""
+    the caller (`secret_detector`); the provenance (author, source) and the metadata are checked here
+    (`memory_metadata`, MEMORY-005): a memory without provenance is refused."""
+    memory_metadata.require_provenance(author, source)
     ident = secrets.token_hex(8)
     fields = dict(fields, id=ident, version=1)
+    fields["confidence"], fields["importance"] = memory_metadata.generated_values(
+        author, fields.get("confidence"), fields.get("importance")
+    )
+    for name, default in (("valid_until", ""), ("last_used", ""), ("owner", "")):
+        fields.setdefault(name, default)
+    memory_metadata.validate({key: fields[key] for key in memory_metadata.SCHEMA if key in fields})
     connection.execute(
-        "INSERT INTO memories (id, scope, project, kind, text, status, importance, created, updated, version)"
-        " VALUES (:id, :scope, :project, :kind, :text, :status, :importance, :created, :updated, :version)",
+        "INSERT INTO memories (id, scope, project, kind, text, status, confidence, importance, valid_until, last_used,"
+        " owner, created, updated, version) VALUES (:id, :scope, :project, :kind, :text, :status, :confidence,"
+        " :importance, :valid_until, :last_used, :owner, :created, :updated, :version)",
         fields,
     )
     connection.execute(
@@ -178,8 +187,9 @@ def _same(text: str) -> str:
     return " ".join(text.split()).lower()
 
 
-def _add(text, author, scope, project, kind, source, reason, created) -> str:
+def _add(text, author, scope, project, kind, source, reason, created, extra=None) -> str:
     _check(author, scope, kind)
+    memory_metadata.require_provenance(author, source)
     text = _clean(text)
 
     def work(connection):
@@ -198,6 +208,7 @@ def _add(text, author, scope, project, kind, source, reason, created) -> str:
             "importance": 0,
             "created": created or now,
             "updated": now,
+            **(extra or {}),
         }
         return insert(connection, fields, author, source, reason, now)
 
@@ -214,11 +225,19 @@ def add(
     source: str = "",
     reason: str = "",
     created: str = "",
+    confidence: float | None = None,
+    importance: int | None = None,
+    valid_until: str = "",
+    owner: str = "",
 ) -> dict:
     """A new memory (or the active one that already says the same, in the same scope), with its first version. Raises
-    ValueError for an empty text, a secret, or an unknown author, scope or kind."""
+    ValueError for an empty text, a secret, an unknown author, scope or kind, a source that is missing (a memory has a
+    provenance, MEMORY-005) or metadata the schema refuses. The confidence and the importance a model or an agent gives
+    are never kept as exact (`memory_metadata.generated_values`)."""
     absorb()
-    ident = _add(text, author, scope, project, kind, source, reason, created)
+    extra = {"valid_until": valid_until, "owner": owner}
+    extra.update({k: v for k, v in (("confidence", confidence), ("importance", importance)) if v is not None})
+    ident = _add(text, author, scope, project, kind, source, reason, created, extra)
     export_user()
     return get(ident)
 

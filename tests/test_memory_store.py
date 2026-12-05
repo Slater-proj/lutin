@@ -86,8 +86,8 @@ class Versions(Base):
 
     def test_a_secret_is_refused_and_nothing_is_written(self):
         with self.assertRaises(ValueError):
-            memory_store.add("la clé GitHub est " + KEY, author="model")
-        memory = memory_store.add("le jeton GitHub est dans les secrets, nom github", author="user")
+            memory_store.add("la clé GitHub est " + KEY, author="model", source="test")
+        memory = memory_store.add("le jeton GitHub est dans les secrets, nom github", author="user", source="test")
         with self.assertRaises(ValueError):
             memory_store.change(memory["id"], text="le jeton GitHub est " + KEY, author="model")
         self.assertNotIn(
@@ -97,8 +97,8 @@ class Versions(Base):
         self.assertEqual(len(memory_store.history(memory["id"])), 1)
 
     def test_the_same_note_twice_is_kept_once(self):
-        first = memory_store.add("Le projet utilise Python 3.14", author="model")
-        again = memory_store.add("  le projet utilise  python 3.14 ", author="model")
+        first = memory_store.add("Le projet utilise Python 3.14", author="model", source="test")
+        again = memory_store.add("  le projet utilise  python 3.14 ", author="model", source="test")
         self.assertEqual(again["id"], first["id"])
         self.assertEqual(len(memory_store.listing()), 1)
 
@@ -106,7 +106,7 @@ class Versions(Base):
         secret_like = "mon code de casier est " + "".join(
             random.Random(3).choice(string.ascii_lowercase) for _ in range(12)
         )
-        memory = memory_store.add(secret_like, author="user")
+        memory = memory_store.add(secret_like, author="user", source="test")
         memory_store.change(memory["id"], text=secret_like + " (bis)", author="user")
         memory_store.purge(memory["id"])
         self.assertEqual(self.rows("SELECT count(*) FROM memories"), [(0,)])
@@ -117,8 +117,8 @@ class Versions(Base):
         self.assertNotIn(secret_like[-12:], self.file())
 
     def test_the_word_index_finds_and_can_be_rebuilt_to_the_same(self):
-        memory_store.add("Le déploiement se fait avec Ansible", author="user")
-        memory_store.add("Les tests tournent avec unittest", author="user")
+        memory_store.add("Le déploiement se fait avec Ansible", author="user", source="test")
+        memory_store.add("Les tests tournent avec unittest", author="user", source="test")
         self.assertEqual(
             [m["text"] for m in memory_store.search("deploiement")], ["Le déploiement se fait avec Ansible"]
         )
@@ -130,7 +130,7 @@ class Versions(Base):
     def test_the_export_keeps_the_free_head_and_the_last_forty_notes(self):
         (self.memory / "MEMOIRE.md").write_text("# Ma mémoire\n\nDécisions : toujours en français.\n", encoding="utf-8")
         for n in range(45):
-            memory_store.add("note numéro %02d" % n, author="model")
+            memory_store.add("note numéro %02d" % n, author="model", source="test")
         text = self.file()
         self.assertTrue(
             text.startswith("# Ma mémoire\n\nDécisions : toujours en français.\n"), "the head is the person's"
@@ -151,8 +151,8 @@ class Notes(Base):
         self.addCleanup(A.save_settings, {"apprentissage_auto": []})
 
     def test_the_page_and_the_tool_add_list_and_delete_through_the_store(self):
-        storage.add_note("Le client veut un export PDF", author="user")
-        storage.add_note("Le build casse sans Node 26", author="model")
+        storage.add_note("Le client veut un export PDF", author="user", source="test")
+        storage.add_note("Le build casse sans Node 26", author="model", source="test")
         notes = storage.list_notes()
         self.assertEqual([n["texte"] for n in notes], ["Le client veut un export PDF", "Le build casse sans Node 26"])
         self.assertEqual(
@@ -164,11 +164,11 @@ class Notes(Base):
         with self.assertRaises(ValueError):
             storage.delete_note(notes[0]["ligne"])
         with self.assertRaises(A.ToolError):
-            storage.add_note("le jeton est " + KEY, author="model")
+            storage.add_note("le jeton est " + KEY, author="model", source="test")
 
     def test_an_edit_of_the_file_becomes_versions_and_keeps_the_head(self):
-        storage.add_note("première note", author="model")
-        storage.add_note("deuxième note", author="model")
+        storage.add_note("première note", author="model", source="test")
+        storage.add_note("deuxième note", author="model", source="test")
         text = self.file()
         head = text[: storage.notes_position(text)]
         edited = text.replace("# Mémoire de l'assistant", "# Ma mémoire, relue").replace(
@@ -184,13 +184,13 @@ class Notes(Base):
 
     def test_an_edit_made_outside_lutin_is_taken_before_the_next_write(self):
         """A text editor, or 1.x started again, changed MEMOIRE.md: nothing it did is lost at the next export."""
-        storage.add_note("gardée", author="model")
-        storage.add_note("retirée à la main", author="model")
+        storage.add_note("gardée", author="model", source="test")
+        storage.add_note("retirée à la main", author="model", source="test")
         text = self.file()
         removed = next(line for line in text.split("\n") if line.endswith("retirée à la main")) + "\n"
         outside = text.replace(removed, "") + "- 2026-11-30 : écrite par la 1.x\n- 2026-11-30 : sa clé " + KEY + "\n"
         (self.memory / "MEMOIRE.md").write_text(outside, encoding="utf-8")
-        storage.add_note("ajoutée ensuite", author="model")
+        storage.add_note("ajoutée ensuite", author="model", source="test")
         self.assertEqual([n["texte"] for n in storage.list_notes()], ["écrite par la 1.x", "gardée", "ajoutée ensuite"])
         gone = next(m for m in memory_store.listing("user", status="deleted"))
         self.assertEqual(
@@ -200,7 +200,7 @@ class Notes(Base):
         self.assertNotIn(KEY, repr(self.rows("SELECT * FROM memories")))
 
     def test_an_edit_in_the_page_with_a_key_is_refused_before_anything_is_written(self):
-        storage.add_note("une note", author="model")
+        storage.add_note("une note", author="model", source="test")
         before = self.file()
         with self.assertRaises(ValueError):
             storage.write_memory(
@@ -214,7 +214,7 @@ class Notes(Base):
         self.assertEqual(self.file(), "Aime le thé.", "no empty section added")
 
     def test_an_edit_without_the_notes_heading_keeps_every_memory(self):
-        storage.add_note("à garder", author="model")
+        storage.add_note("à garder", author="model", source="test")
         storage.write_memory("MEMOIRE.md", "# Tout réécrit à la main\n")
         self.assertEqual([m["text"] for m in memory_store.listing()], ["à garder"])
         self.assertIn("à garder", self.file(), "the notes section comes back, managed by Lutin")
@@ -239,7 +239,7 @@ class Before(unittest.TestCase):
             self.addCleanup(store.close)
             store.connection()
             self.assertFalse(schema_migrations.has("M-4"))
-            storage.add_note("note de la 1.x", author="model")
+            storage.add_note("note de la 1.x", author="model", source="test")
             self.assertIn("note de la 1.x", (data / "memoire" / "MEMOIRE.md").read_text(encoding="utf-8"))
             self.assertEqual([n["texte"] for n in storage.list_notes()], ["note de la 1.x"])
             tables = {name for (name,) in store.connection().execute("SELECT name FROM sqlite_master")}

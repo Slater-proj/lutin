@@ -5359,7 +5359,7 @@ class Assistant(unittest.TestCase):
             encoding="utf-8",
         )
         try:
-            A.add_note("toute dernière note", author="user")
+            A.add_note("toute dernière note", author="user", source="test")
             contenu = (MEMOIRE / "MEMOIRE.md").read_text(encoding="utf-8")
             self.assertIn("- fixe", contenu)
             self.assertIn("toute dernière note", contenu)

@@ -46,6 +46,7 @@ Requirements: MEMORY-001 to MEMORY-005, MEMORY-017, MEMORY-018, SECURITY-008.
 6. **Deleting for real** (a secret written by mistake, a request of the user) removes the rows and their versions, then runs `VACUUM`. The memory centre says that this cannot be undone.
 7. **Export:** one Markdown file per scope, each entry with a simple front matter (`key: value`, no YAML features). The user may commit it to Git; Lutin never needs Git. Import is a separate step whose entries arrive as proposals.
 8. **Secrets** are refused at write time by the same detector as the traces. A memory may refer to a secret id, never contain a secret.
+9. **Metadata is validated at the write path** (`memory_metadata`, MEMORY-005). The schema checks scope, kind, status, project, confidence (0 to 1), importance (whole number, 0 to 10), validity and last use (ISO dates or empty) and owner agent. The provenance of a memory (its author and its source) is the first row of `memory_versions`: a new memory without a known author and a source is refused with a clear error, before the duplicate check. Memories written before the rule with an empty source are reported (`without_provenance`), never rewritten. What a model or an agent says about its own memory is never taken as exact: its confidence is capped at 0.8 (0.8 when it gives none) and its importance is not kept, so a generated note never outranks the person's decisions in the core. A person's values are kept as given. No migration: every column already exists.
 
 ## Not chosen
 

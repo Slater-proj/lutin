@@ -59,7 +59,7 @@ class Together(P.Base):
             try:
                 n = 0
                 while time.monotonic() < stop:
-                    written.append(memory_store.add(f"Note écrite {n}", author="user")["id"])
+                    written.append(memory_store.add(f"Note écrite {n}", author="user", source="test")["id"])
                     n += 1
             except Exception as error:  # noqa: BLE001
                 errors.append(error)

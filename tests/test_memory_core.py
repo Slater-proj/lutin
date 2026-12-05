@@ -33,7 +33,7 @@ def fill(count, scope="user", project="", text="Note numéro {}"):
                 "created": when,
                 "updated": when,
             }
-            memory_store.insert(connection, fields, "test", "", "", when)
+            memory_store.insert(connection, fields, "user", "test", "", when)
         connection.execute("COMMIT")
 
 

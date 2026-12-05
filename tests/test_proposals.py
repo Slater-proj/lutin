@@ -61,7 +61,7 @@ class Cycle(P.Base):
 
     def test_a_project_note_becomes_a_project_proposal(self):
         self.add_site()
-        storage.add_note("Le site se publie avec Hugo", author="model", project="site")
+        storage.add_note("Le site se publie avec Hugo", author="model", source="test", project="site")
         (proposal,) = proposals.listing()
         proposals.accept(proposal["id"])
         self.assertEqual((texts(), texts("project", "site")), ([], ["Le site se publie avec Hugo"]))
@@ -80,7 +80,7 @@ class Rules(P.Base):
     def test_an_automatic_kind_is_written_at_once_and_stays_undoable(self):
         A.save_settings({"apprentissage_auto": ["fact"]})
         self.addCleanup(A.save_settings, {"apprentissage_auto": []})
-        answer = storage.add_note("Le chat s'appelle Moustache", author="model")
+        answer = storage.add_note("Le chat s'appelle Moustache", author="model", source="test")
         self.assertIn("Noté", answer)
         self.assertEqual(texts(), ["Le chat s'appelle Moustache"])
         (done,) = proposals.listing("validated")
@@ -92,7 +92,7 @@ class Rules(P.Base):
 
     def test_a_secret_never_becomes_a_proposal(self):
         with self.assertRaises(core.ToolError):
-            storage.add_note("Le jeton GitHub est " + KEY, author="model")
+            storage.add_note("Le jeton GitHub est " + KEY, author="model", source="test")
         with self.assertRaises(ValueError):
             proposals.propose("fact", {"scope": "user"}, {"text": "jeton " + KEY})
         self.assertEqual(proposals.listing(), [])
@@ -112,7 +112,7 @@ class Rules(P.Base):
 
     def test_before_m6_the_note_is_written_as_in_1x(self):
         with mock.patch.object(proposals, "ready", lambda: False):
-            storage.add_note("Écrite par le modèle", author="model")
+            storage.add_note("Écrite par le modèle", author="model", source="test")
         self.assertEqual(texts(), ["Écrite par le modèle"])
 
 
