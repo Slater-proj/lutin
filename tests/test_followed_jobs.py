@@ -3,6 +3,7 @@ and approval as any command; the turn goes on; its state and the end of its outp
 process tree and nothing else; a job past its timeout stops; a conversation cannot cancel another's job."""
 
 import os
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -34,6 +35,11 @@ def slow_command(seconds=60):
     """A command that prints a line every tenth of a second for `seconds`, on one line (cmd stops at a line break)."""
     code = f"import time; [(print('line', i, flush=True), time.sleep(0.1)) for i in range({seconds * 10})]"
     return [PY, "-c", code]
+
+
+def shell_line(argv):
+    """The command line a shell runs as `argv`: cmd on Windows, sh elsewhere (shlex quotes the code's own quotes)."""
+    return subprocess.list2cmdline(argv) if os.name == "nt" else shlex.join(argv)
 
 
 def wait_until(condition, timeout=20):
@@ -123,11 +129,7 @@ class FromTheModel(unittest.TestCase):
         }
 
     def command(self):
-        return (
-            subprocess.list2cmdline(slow_command(60))
-            if os.name == "nt"
-            else " ".join(f"'{part}'" for part in slow_command(60))
-        )
+        return shell_line(slow_command(60))
 
     def test_a_followed_command_asks_first_then_the_turn_goes_on(self):
         ctx = self.ctx()
@@ -170,8 +172,8 @@ class FromTheModel(unittest.TestCase):
         self.assertIn("suivre", whole["function"]["parameters"]["properties"], "the shared definition stays whole")
         ctx = dict(self.ctx(), outils_autorises={"executer", "lire"})
         before = len(followed_jobs.listing())
-        quick = [PY, "-c", "print('waited')"]
-        command = subprocess.list2cmdline(quick) if os.name == "nt" else " ".join(f"'{part}'" for part in quick)
+        quick = [PY, "-c", "print('wai' + 'ted')"]
+        command = shell_line(quick)
         answer = change_review._call_tool("executer", {"commande": command, "suivre": True}, ctx)
         self.assertIn("waited", answer)
         self.assertEqual(len(followed_jobs.listing()), before)
