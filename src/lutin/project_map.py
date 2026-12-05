@@ -1,6 +1,10 @@
 """The project map: the map of the files and of their functions, given to the model.
 
 The map is built in the background and cached: a file is read again only when its modification time or size changes.
+
+Ranked by references (V2 E-6, `code_map`): in each folder the files the others use most come first, and in each file the
+symbols the others use most; a file nobody uses keeps its place by name. When a folder does not fit its share of the
+budget, the cut keeps its most used files instead of the first ones by name.
 """
 
 from pathlib import Path
@@ -10,6 +14,7 @@ import re
 import threading
 import time
 from . import app_context as _context
+from . import code_map
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
 
@@ -24,10 +29,15 @@ PLAN_MAX = 6500  # characters at most in the prompt (about 2,000 tokens)
 PLAN_TIMEOUT = 300  # seconds before the map is rebuilt when nothing changed
 
 
-PLAN_EXT = {".py", ".js", ".html", ".md", ".bat", ".ps1", ".txt", ".json"}
+PLAN_EXT = {".py", ".js", ".html", ".md", ".bat", ".ps1", ".txt", ".json"} | set(code_map.LANGUAGES)
 
 
-PLAN_CACHE = {}  # path -> (mtime, size, summary): only the modified files are read again
+# path -> (mtime, size, summary, code): only the modified files are read again. `code` is (lines, definitions,
+# references) for a file `code_map` reads, else None.
+PLAN_CACHE = {}
+
+
+MAX_NAMES = 12  # symbols shown per file
 
 
 RE_SYM_PY = re.compile(r"^(?:async\s+)?def\s+(\w+)|^class\s+(\w+)", re.M)
@@ -69,9 +79,26 @@ def file_summary(path, size):
     return "{} l.".format(text.count("\n") + 1) + (" : " + ", ".join(names) if names else "")
 
 
+def _read(f, size):
+    """(summary, code) of a file, as PLAN_CACHE keeps them: `code` is (lines, definitions, references) for a file
+    `code_map` reads (the summary is then written once the project is ranked), else None."""
+    suffix = f.suffix.lower()
+    if suffix not in code_map.LANGUAGES or size > code_map.MAX_FILE:
+        return file_summary(f, size), None
+    try:
+        text = f.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return "", None
+    definitions, references, _how = code_map.read(suffix, text)
+    return "", (text.count("\n") + 1, definitions, references)
+
+
 def build_plan():
-    """Walks the project and returns {top-level folder: [lines]}. Files that did not change are not read again."""
-    sections = {}
+    """Walks the project and returns {top-level folder: [lines]}. Files that did not change are not read again.
+
+    The code files are ranked by the references between them (`code_map.rank`): in a folder, the files the others use
+    come first (the most used first), then the others by name; at most 25 files per folder."""
+    folders, code = [], {}
     for current, subfolders, names in os.walk(str(_context.root())):
         subfolders[:] = sorted(
             s
@@ -82,25 +109,39 @@ def build_plan():
         files = [n for n in sorted(names) if Path(n).suffix.lower() in PLAN_EXT and not n.startswith(".")]
         if not files:
             continue
-        relative = folder.relative_to(_context.root()).as_posix()
-        section = relative.split("/")[0] if relative != "." else "."
-        lines = sections.setdefault(section, [])
-        lines.append("" if relative == "." else relative + "/")
-        for n in files[:25]:
+        entries = []
+        for n in files:
             f = folder / n
             try:
                 st = f.stat()
             except OSError:
                 continue
             cached = PLAN_CACHE.get(str(f))
-            if cached and cached[0] == st.st_mtime_ns and cached[1] == st.st_size:
-                summary = cached[2]
-            else:
-                summary = file_summary(f, st.st_size)
-                PLAN_CACHE[str(f)] = (st.st_mtime_ns, st.st_size, summary)
+            if not (cached and cached[0] == st.st_mtime_ns and cached[1] == st.st_size):
+                cached = (st.st_mtime_ns, st.st_size, *_read(f, st.st_size))
+                PLAN_CACHE[str(f)] = cached
+            if cached[3] is not None:
+                code[str(f)] = (cached[3][1], cached[3][2])
+            entries.append((n, str(f), cached))
+        folders.append((folder.relative_to(_context.root()).as_posix(), entries, len(files)))
+    ranks, uses = code_map.rank(code)
+    sections = {}
+    for relative, entries, count in folders:
+        section = relative.split("/")[0] if relative != "." else "."
+        lines = sections.setdefault(section, [])
+        lines.append("" if relative == "." else relative + "/")
+
+        def used(entry):
+            return ranks[entry[1]] if uses.get(entry[1]) else 0.0
+
+        for n, path, cached in sorted(entries, key=lambda entry: (-used(entry), entry[0]))[:25]:
+            summary, found = cached[2], cached[3]
+            if found is not None:
+                names = code_map.ordered_symbols(found[1], uses.get(path, {}))[:MAX_NAMES]
+                summary = f"{found[0]} l." + (" : " + ", ".join(names) if names else "")
             lines.append(f"  {n} ({summary})" if summary else "  " + n)
-        if len(files) > 25:
-            lines.append(f"  ... +{len(files) - 25} autres fichiers")
+        if count > 25:
+            lines.append(f"  ... +{count - 25} autres fichiers")
     return sections
 
 
