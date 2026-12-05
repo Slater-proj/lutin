@@ -170,6 +170,8 @@ BY_CLASS = {
     "lutin.engine_catalog.CatalogueError": SECURITY,  # malformed or badly signed: refused
     "lutin.engine_replace.ReplacementError": PERSISTENCE,
     "lutin.ephemeral.EphemeralError": PERMISSION,  # `code` not_found: validation
+    "lutin.docker_workspace.DockerError": DEPENDENCY,  # Docker missing, stopped, refused, or no image
+    "lutin.memory_doctor.BackupFailed": PERSISTENCE,
     "lutin.followed_jobs.JobError": VALIDATION,
     "lutin.llamacpp_engine.common.EngineError": DEPENDENCY,
     "lutin.machines.state.UnknownMachine": VALIDATION,
@@ -250,6 +252,7 @@ ERROR_CODES = {
     "invalid_json": VALIDATION,
     "too_large": VALIDATION,
     "bad_files": VALIDATION,
+    "bad_source": VALIDATION,
     "not_found": VALIDATION,
     "method_not_allowed": VALIDATION,
     "exists": VALIDATION,
@@ -285,6 +288,7 @@ ERROR_CODES = {
     "not_chosen": VALIDATION,
     "not_lending": PERMISSION,
     "migration_refused": PERSISTENCE,
+    "backup_failed": PERSISTENCE,
     "confirmation_needed": VALIDATION,
     "nothing_to_undo": VALIDATION,
     "cannot_restart": DEPENDENCY,
