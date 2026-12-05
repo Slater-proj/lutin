@@ -123,7 +123,7 @@ class Handler(TransportMixin, GuardsMixin, PagesMixin, NodeMixin, RelayMixin, Ch
         return self._send(404, {"erreur": "introuvable"})
 
     def _api_v1_write(self, method):
-        """PATCH and DELETE only exist for the versioned API.
+        """PATCH and DELETE only exist for the versioned API; PUT exists for no route, but answers in its shape.
 
         Like everything that modifies, the request must come from Lutin's page (origin check).
         """
@@ -137,6 +137,20 @@ class Handler(TransportMixin, GuardsMixin, PagesMixin, NodeMixin, RelayMixin, Ch
 
     def do_PATCH(self):
         return self._api_v1_write("PATCH")
+
+    def do_PUT(self):
+        # No route takes PUT: the versioned API answers it with its 401 or 405 (its body read first) instead of the
+        # library's HTML 501.
+        return self._api_v1_write("PUT")
+
+    def do_OPTIONS(self):
+        # Nothing answers a preflight request (no other site may call Lutin): the same 401 or 405 in the shape of the API.
+        if not self._control(False):
+            return None
+        if not self.path.split("?")[0].startswith("/api/v1/"):
+            _api_v1.discard_body(self)
+            return self._send(404, {"erreur": "introuvable"})
+        return _api_v1.dispatch(self, "OPTIONS")
 
     def do_DELETE(self):
         return self._api_v1_write("DELETE")

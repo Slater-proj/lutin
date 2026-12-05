@@ -93,6 +93,12 @@
     "/api/chat"
    ],
    "prefix": []
+  },
+  "do_OPTIONS": {
+   "exact": [],
+   "prefix": [
+    "/api/v1/"
+   ]
   }
  },
  "rights": {
