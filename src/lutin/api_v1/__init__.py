@@ -41,6 +41,7 @@ from .files import *  # noqa: F403
 from .turns import *  # noqa: F403
 from .data_migrations import *  # noqa: F403
 from .memories import *  # noqa: F403
+from .memory_health import *  # noqa: F403
 from .proposals import *  # noqa: F403
 from .learning import *  # noqa: F403
 from .recipes import *  # noqa: F403

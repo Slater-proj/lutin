@@ -856,6 +856,21 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/memory-doctor",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/memory-doctor/apply",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/memory-doctor/rollback",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/missions",
   "right": "session"
  },

@@ -8,6 +8,8 @@ full: with 10,000 notes, only the core and the index are there (scenario S4-3).
 Before the data update M-4 there is no store: the core is the 1.x reading of MEMOIRE.md, with the same window bound.
 """
 
+import sqlite3
+
 from . import prompt_layout
 from .i18n import t as _t
 
@@ -73,13 +75,13 @@ def _bounded_head(head: str, room: int) -> str:
     return head[:useful] + marker.format(len(head) - useful)
 
 
-def user_block(text: str, num_ctx) -> str:
-    """The durable notes as the model reads them: `text` is MEMOIRE.md. '' when there is nothing."""
+def _user_choice(text: str, num_ctx) -> tuple[str, int, int]:
+    """The user's block, how many notes it shows and how many exist."""
     from . import memory_store, storage
 
     room = budget(num_ctx)
     if not _ready():
-        return storage.memory_text(text, room)
+        return storage.memory_text(text, room), 0, 0
     position = storage.notes_position(text)
     head = text if position < 0 else text[:position]
     memories = memory_store.listing("user")
@@ -87,9 +89,15 @@ def user_block(text: str, num_ctx) -> str:
     head = _bounded_head(head, head_room) if head.strip() else ""
     chosen = _chosen(memories, max(0, room - len(head) - 120))  # 120: the index line
     if not memories:
-        return head
+        return head, 0, 0
     marker = next((m for m in storage.NOTES_MARKERS if position >= 0 and text.startswith(m, position)), "")
-    return head + (marker + "\n" if marker else "") + _lines(chosen) + _index(len(memories), len(chosen))
+    block = head + (marker + "\n" if marker else "") + _lines(chosen) + _index(len(memories), len(chosen))
+    return block, len(chosen), len(memories)
+
+
+def user_block(text: str, num_ctx) -> str:
+    """The durable notes as the model reads them: `text` is MEMOIRE.md. '' when there is nothing."""
+    return _user_choice(text, num_ctx)[0]
 
 
 def project_block(ident: str, num_ctx) -> str:
@@ -118,8 +126,27 @@ def recalled(query: str, project: str, count: int) -> list[dict]:
         found = _fused(found, meaning)
     mine = [
         m for m in found if m["scope"] == "user" or (project and m["scope"] == "project" and m["project"] == project)
-    ]
-    return mine[:count]
+    ][:count]
+    try:
+        memory_store.touch([m["id"] for m in mine])  # the last use, for the memory doctor (MEMORY-016)
+    except sqlite3.Error:
+        pass  # a statistic never stops a recall
+    return mine
+
+
+def summary(num_ctx) -> dict:
+    """What the core costs, for the memory doctor: the characters and the tokens read at every request, the budget, and
+    how many of the user's notes fit."""
+    from . import storage
+
+    block, shown, total = _user_choice(storage.read_memory("MEMOIRE.md"), num_ctx)
+    return {
+        "characters": len(block),
+        "tokens": -(-len(block) // prompt_layout.CHARS_PER_TOKEN),
+        "budget_characters": budget(num_ctx),
+        "notes_shown": shown,
+        "notes_total": total,
+    }
 
 
 def _by_meaning(query: str, limit: int) -> list[dict]:

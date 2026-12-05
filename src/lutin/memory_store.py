@@ -321,7 +321,7 @@ def forget(ident: str, *, author: str, source: str = "", reason: str = "") -> di
     return change(ident, author=author, status="deleted", source=source, reason=reason)
 
 
-def restore(ident: str, version: int, *, author: str) -> dict:
+def restore(ident: str, version: int, *, author: str, source: str = "", reason: str = "") -> dict:
     """A new version equal to the state right after `version` (the history is never rewritten)."""
     found = get_version(ident, version)
     if found is None:
@@ -335,8 +335,24 @@ def restore(ident: str, version: int, *, author: str) -> dict:
         scope=state["scope"],
         project=state["project"],
         status=state["status"],
-        reason=_t("retour à la version {}").format(version),
+        source=source,
+        reason=reason or _t("retour à la version {}").format(version),
     )
+
+
+def touch(idents: list[str]) -> None:
+    """Records today as the last use of these memories (a note the model recalled). It is a usage statistic, not a change
+    of the memory: no version, and nothing written when the day is the same."""
+    today = datetime.now().strftime("%Y-%m-%d")
+
+    def work(connection):
+        for ident in idents:
+            connection.execute(
+                "UPDATE memories SET last_used = ? WHERE id = ? AND last_used != ?", (today, ident, today)
+            )
+
+    if idents:
+        _transaction(work)
 
 
 def purge(ident: str) -> None:

@@ -2665,5 +2665,14 @@
 "Deux notes se contredisent ({}) : lis-les et corrige celle qui est fausse.": "Two notes contradict each other ({}): read them and correct the wrong one.",
 "l'une nie l'autre": "one denies the other",
 "un nombre diffère": "a number differs",
-"une valeur diffère": "a value differs"
+"une valeur diffère": "a value differs",
+"Sauvegarde inconnue.": "Unknown backup.",
+"La sauvegarde de la mémoire n'a pas pu être écrite ({}) : rien n'a changé.": "The memory backup could not be written ({}): nothing changed.",
+"Cette sauvegarde ne se lit pas : {}": "This backup cannot be read: {}",
+"Cette sauvegarde est abîmée (son empreinte ne correspond pas) : elle n'est pas utilisée.": "This backup is damaged (its hash does not match): it is not used.",
+"Cette opération n'est pas dans le plan du docteur de la mémoire : {}": "This operation is not in the memory doctor's plan: {}",
+"docteur de la mémoire : {}": "memory doctor: {}",
+"doublon": "duplicate",
+"validité terminée": "validity ended",
+"retour à la sauvegarde": "back to the backup"
 }
