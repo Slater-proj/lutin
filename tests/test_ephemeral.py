@@ -102,6 +102,24 @@ class Base:
         self.assertEqual(ephemeral.merge(self.ws["id"], ["link.txt"])["refused"], ["link.txt"])
         self.assertEqual(outside.read_bytes(), b"keep\n")
 
+    def test_the_junction_check_before_python_3_12_works_outside_windows(self):
+        """Before 3.12 there is no Path.is_junction, and a stat result has Windows attributes only on Windows."""
+        from types import SimpleNamespace
+        from unittest import mock
+
+        folder = Path(tempfile.mkdtemp(prefix="lutin-junction-"))
+        self.addCleanup(shutil.rmtree, folder, True)
+        with (
+            mock.patch.object(Path, "is_junction", side_effect=AttributeError, create=True),
+            mock.patch.object(ephemeral.os, "lstat", return_value=SimpleNamespace(st_mode=0o040755)),
+        ):
+            self.assertFalse(ephemeral._is_junction(folder))
+        with (
+            mock.patch.object(Path, "is_junction", side_effect=AttributeError, create=True),
+            mock.patch.object(ephemeral.os, "lstat", return_value=SimpleNamespace(st_file_attributes=0x400)),
+        ):
+            self.assertTrue(ephemeral._is_junction(folder), "on Windows the attribute still says it")
+
     @unittest.skipUnless(os.name == "nt", "a junction is a Windows link")
     def test_a_junction_to_another_folder_is_neither_a_change_nor_merged(self):
         import _winapi

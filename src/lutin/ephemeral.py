@@ -250,8 +250,8 @@ def _inside(root, relative):
 def _is_junction(path):
     try:
         return path.is_junction()
-    except AttributeError:  # Python before 3.12
-        return bool(os.path.isdir(path) and os.lstat(path).st_file_attributes & 0x400)
+    except AttributeError:  # Python before 3.12; the attribute exists on Windows only, where junctions are
+        return bool(os.path.isdir(path) and getattr(os.lstat(path), "st_file_attributes", 0) & 0x400)
 
 
 def merge(ident, files=None):
