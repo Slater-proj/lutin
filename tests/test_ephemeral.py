@@ -124,7 +124,8 @@ class Base:
         for root in (work, work / "src"):
             decision = command_safety.decide("npm publish --tag next", root=str(root), confine=lambda p: p)
             self.assertEqual(decision.effect, command_safety.DENY, root)
-        self.assertEqual(ephemeral.original_of(work / "src"), str(self.original))
+        # the same folder, whatever its spelling (a Windows runner gives short 8.3 names in its temporary folder)
+        self.assertEqual(Path(ephemeral.original_of(work / "src")).resolve(), self.original.resolve())
         self.assertIsNone(ephemeral.original_of(self.original), "the original is not a workspace")
         self.assertIsNone(ephemeral.original_of(ephemeral.folder() / ws["id"]), "only the work folder and below")
         meta_file = ephemeral.folder() / ws["id"] / "meta.json"
