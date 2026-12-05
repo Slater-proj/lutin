@@ -73,6 +73,7 @@ STARTS = {
     "core.py::start_bench_series::run_series": WORK,
     "core.py::stop_conversation::_hand_back": WORK,
     "engine_bench.py::launch::work": WORK,
+    "followed_jobs.py::start::_watch": WORK,
     "engine_catalog.py::in_background::work": WORK,
     "engine_metrics.py::launch::work": WORK,
     "engine_updates.py::in_background::work": WORK,

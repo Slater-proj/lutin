@@ -39,6 +39,10 @@ LISTED = {
         1,
         "decided: called only by tools/commands.run_tool and recipes.run_check (a recipe's check), see below",
     ),
+    ("followed_jobs.py", "start"): (
+        1,
+        "decided: called only by tools/commands.run_tool (its launch) once the command is decided and approved, see below",
+    ),
     # Configured by the person.
     ("mcp.py", "Connection.ouvrir"): (1, "decided: command_safety.configured, see below"),
     # Fixed programs chosen by Lutin.
@@ -242,11 +246,26 @@ class CallSites(unittest.TestCase):
         }
         # the definition (tools/process.py, module level is its name) and the re-exports are not calls
         users -= {("tools/process.py", ""), ("tools/process.py", "start_process")}
-        self.assertEqual(users, {("tools/commands.py", "run_tool"), ("recipes.py", "run_check")})
+        # run_tool starts through its own `launch` (a command it waits for, or a followed job, V2 X-3)
+        self.assertEqual(users, {("tools/commands.py", "run_tool.launch"), ("recipes.py", "run_check")})
         for file, function in sorted(users):
-            decided = _call_lines(file, "decide")[function]
+            decided = _call_lines(file, "decide")[function.split(".")[0]]
             started = _call_lines(file, "start_process")[function]
             self.assertLess(max(decided), min(started), f"{file}: the decision comes before any process starts")
+        # a followed job is started from that same place only, after the same decision
+        starters = {
+            path.relative_to(SRC).as_posix()
+            for path in SRC.rglob("*.py")
+            if "followed_jobs.start(" in path.read_text(encoding="utf-8")
+        }
+        self.assertEqual(starters, {"tools/commands.py"})
+        source = (SRC / "tools" / "commands.py").read_text(encoding="utf-8")
+        self.assertEqual(source.count("followed_jobs.start("), 1)
+        decided = _call_lines("tools/commands.py", "decide")["run_tool"]
+        self.assertLess(max(decided), min(_call_lines("tools/commands.py", "start")["run_tool.launch"]))
+        # launch is used by run_tool and by _run_decided, which only run_tool calls
+        self.assertEqual(set(_call_lines("tools/commands.py", "launch")), {"run_tool", "_run_decided"})
+        self.assertEqual(set(_call_lines("tools/commands.py", "_run_decided")), {"run_tool"})
 
     def test_an_mcp_server_starts_only_after_the_check(self):
         checked = _call_lines("mcp.py", "configured")["Connection.ouvrir"]

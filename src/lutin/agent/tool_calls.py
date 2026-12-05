@@ -71,6 +71,9 @@ def mode_tools(r):
         # And for the music one.
         excluded.add("musique_generer")
     tools = [t for t in _m.TOOLS if t["function"]["name"] not in excluded]
+    if "commande_suivie" in excluded:
+        # No followed job the model could not read back (V2 X-3): the command is waited for, as before.
+        tools = [_without_follow(t) if t["function"]["name"] == "executer" else t for t in tools]
     if not modes.without_tools(r.get("mode")):
         try:
             # MCP connectors: only the tools allowed one by one (see mcp.py).
@@ -85,6 +88,15 @@ def mode_tools(r):
         except Exception as error:  # noqa: BLE001  (the tool stays usable with its general description)
             _m.log_event(f"Outil d'images : description adaptée impossible ({error!r}).")
     return tools
+
+
+def _without_follow(tool):
+    """`executer` without its `suivre` parameter (a copy: the shared definitions stay whole)."""
+    function = dict(tool["function"])
+    parameters = dict(function["parameters"])
+    parameters["properties"] = {k: v for k, v in parameters["properties"].items() if k != "suivre"}
+    function["parameters"] = parameters
+    return dict(tool, function=function)
 
 
 def _compact(text):
@@ -191,6 +203,7 @@ def grouped_reads(calls, prepare, execute, allowed):
 # Tools whose main argument is a string: a model sometimes sends it "bare", without an object around it.
 SINGLE_PARAMETER = {
     "executer": "commande",
+    "commande_suivie": "id",
     "memoriser": "note",
 }
 

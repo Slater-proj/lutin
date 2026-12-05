@@ -2638,5 +2638,21 @@
 "Espace éphémère inconnu.": "Unknown ephemeral workspace.",
 "Le dossier d'origine a changé pendant la suppression : vérifie-le.": "The original folder changed during the removal: check it.",
 "Ce dossier est trop gros pour un espace éphémère ({} fichiers, {} Go au plus).": "This folder is too big for an ephemeral workspace ({} files, {} GB at most).",
-"git n'a pas pu créer l'espace : {}": "git could not create the workspace: {}"
+"git n'a pas pu créer l'espace : {}": "git could not create the workspace: {}",
+"Cette tâche suivie appartient à une autre conversation.": "This followed job belongs to another conversation.",
+"(rien pour l'instant)": "(nothing yet)",
+"Tâche suivie {} annulée (elle et ses sous-processus).": "Followed job {} cancelled (it and its subprocesses).",
+"Tâche suivie {} : en cours depuis {} s.": "Followed job {}: running for {} s.",
+"Fin de sa sortie :": "End of its output:",
+"Tâche suivie inconnue : {}": "Unknown followed job: {}",
+"Déjà {} tâches suivies en cours : attends-en une ou annule-la.": "Already {} followed jobs running: wait for one or cancel it.",
+"Action inconnue « {} » : « etat » ou « annuler ».": "Unknown action « {} »: « etat » or « annuler ».",
+"Tâche suivie {} : arrêtée ({}) après {} s.": "Followed job {}: stopped ({}) after {} s.",
+"Tâche suivie {} : finie, code de sortie {}, en {} s.": "Followed job {}: finished, exit code {}, in {} s.",
+"Commande lancée en tâche suivie {} : elle tourne en arrière-plan, continue ton travail. Lis son état et la fin de sa sortie avec l'outil commande_suivie (action « etat »), arrête-la avec l'action « annuler ».": "Command started as followed job {}: it runs in the background, go on with your work. Read its state and the end of its output with the commande_suivie tool (action « etat »), stop it with the action « annuler ».",
+"annulée": "cancelled",
+"délai dépassé": "timed out",
+"sortie trop longue": "output too long",
+"Lutin s'est arrêté": "Lutin stopped",
+"Lutin a redémarré": "Lutin restarted"
 }

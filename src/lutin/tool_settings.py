@@ -38,6 +38,7 @@ LIMITS = {
 # which have their own settings).
 DISABLEABLE = (
     "executer",
+    "commande_suivie",
     "ecrire",
     "modifier",
     "modifier_plusieurs",

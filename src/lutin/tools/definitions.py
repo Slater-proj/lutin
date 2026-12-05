@@ -290,8 +290,27 @@ TOOLS = [
                         "type": "string",
                         "description": "« cmd » (défaut : le shell du système) ou « powershell ».",
                     },
+                    "suivre": {
+                        "type": "boolean",
+                        "description": "true pour une commande longue (compilation, tests longs, serveur de développement) : elle tourne en arrière-plan en tâche suivie et tu reçois son numéro tout de suite ; lis-la ensuite avec commande_suivie.",
+                    },
                 },
                 "required": ["commande"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "commande_suivie",
+            "description": "Lit l'état et la fin de la sortie d'une tâche suivie lancée par executer avec suivre (action « etat »), ou l'arrête avec ses sous-processus (action « annuler »).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string", "description": "Le numéro de la tâche suivie (j-...)."},
+                    "action": {"type": "string", "description": "« etat » (défaut) ou « annuler »."},
+                },
+                "required": ["id"],
             },
         },
     },

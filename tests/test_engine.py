@@ -616,6 +616,7 @@ class Assistant(unittest.TestCase):
                 "modifier_plusieurs",
                 "ecrire",
                 "executer",
+                "commande_suivie",
                 "memoriser",
                 "taches",
                 "web_chercher",

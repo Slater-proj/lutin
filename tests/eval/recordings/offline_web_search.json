@@ -24,7 +24,7 @@
   {
    "nom": "web_chercher",
    "seq": 4,
-   "texte": "Erreur : L'outil « web_chercher » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : apercu_page, calculer, chercher, creer_document, ecrire, executer, lire, lire_plusieurs, lister, memoriser, modifier, modifier_plusieurs, rappeler, taches, trouver.",
+   "texte": "Erreur : L'outil « web_chercher » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : apercu_page, calculer, chercher, commande_suivie, creer_document, ecrire, executer, lire, lire_plusieurs, lister, memoriser, modifier, modifier_plusieurs, rappeler, taches, trouver.",
    "type": "resultat"
   },
   {
@@ -66,7 +66,7 @@
    },
    "stream": true,
    "think": false,
-   "tools": "e8149b6461ee"
+   "tools": "7aa8af7921cd"
   },
   {
    "messages": [
@@ -93,7 +93,7 @@
      ]
     },
     {
-     "content": "Erreur : L'outil « web_chercher » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : apercu_page, calculer, chercher, creer_document, ecrire, executer, lire, lire_plusieurs, lister, memoriser, modifier, modifier_plusieurs, rappeler, taches, trouver.",
+     "content": "Erreur : L'outil « web_chercher » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : apercu_page, calculer, chercher, commande_suivie, creer_document, ecrire, executer, lire, lire_plusieurs, lister, memoriser, modifier, modifier_plusieurs, rappeler, taches, trouver.",
      "role": "tool",
      "tool_name": "web_chercher"
     }
@@ -105,7 +105,7 @@
    },
    "stream": true,
    "think": false,
-   "tools": "e8149b6461ee"
+   "tools": "7aa8af7921cd"
   }
  ],
  "saved": [
@@ -130,7 +130,7 @@
    "ts": "<TIME>"
   },
   {
-   "content": "Erreur : L'outil « web_chercher » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : apercu_page, calculer, chercher, creer_document, ecrire, executer, lire, lire_plusieurs, lister, memoriser, modifier, modifier_plusieurs, rappeler, taches, trouver.",
+   "content": "Erreur : L'outil « web_chercher » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : apercu_page, calculer, chercher, commande_suivie, creer_document, ecrire, executer, lire, lire_plusieurs, lister, memoriser, modifier, modifier_plusieurs, rappeler, taches, trouver.",
    "role": "tool",
    "tool_name": "web_chercher"
   },
@@ -142,7 +142,7 @@
  ],
  "task": "offline_web_search",
  "tools": {
-  "e8149b6461ee": [
+  "7aa8af7921cd": [
    {
     "function": {
      "description": "Liste le contenu d'un dossier du projet.",
@@ -410,10 +410,37 @@
        "shell": {
         "description": "« cmd » (défaut : le shell du système) ou « powershell ».",
         "type": "string"
+       },
+       "suivre": {
+        "description": "true pour une commande longue (compilation, tests longs, serveur de développement) : elle tourne en arrière-plan en tâche suivie et tu reçois son numéro tout de suite ; lis-la ensuite avec commande_suivie.",
+        "type": "boolean"
        }
       },
       "required": [
        "commande"
+      ],
+      "type": "object"
+     }
+    },
+    "type": "function"
+   },
+   {
+    "function": {
+     "description": "Lit l'état et la fin de la sortie d'une tâche suivie lancée par executer avec suivre (action « etat »), ou l'arrête avec ses sous-processus (action « annuler »).",
+     "name": "commande_suivie",
+     "parameters": {
+      "properties": {
+       "action": {
+        "description": "« etat » (défaut) ou « annuler ».",
+        "type": "string"
+       },
+       "id": {
+        "description": "Le numéro de la tâche suivie (j-...).",
+        "type": "string"
+       }
+      },
+      "required": [
+       "id"
       ],
       "type": "object"
      }

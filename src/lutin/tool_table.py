@@ -47,6 +47,7 @@ TABLE = {
     "modifier_plusieurs": Tool(FILES, True, False),
     "creer_document": Tool(FILES, True, False),
     "executer": Tool(COMMAND, True, False),
+    "commande_suivie": Tool(COMMAND, True, False),
     "apercu_page": Tool(EXTERNAL, True, True),
     "voix_parler": Tool(EXTERNAL, True, True),
     "voix_cloner": Tool(EXTERNAL, True, True),
@@ -73,7 +74,9 @@ SMALL_WINDOW = 8192
 # executer, rappeler, and memoriser, which nothing replaces. `executer` lists a folder or finds a file (dir or ls,
 # without approval) and computes (with approval); `ecrire` writes a Markdown, HTML or CSV document. Nothing replaces
 # the task list and the web: they are lost on such a window, and the documentation says so.
+# `commande_suivie` (V2 X-3): a long command runs as an ordinary one, waited for, and `executer` loses `suivre`.
 SPARE_ON_TINY_WINDOW = SPARE_ON_SMALL_WINDOW | {
+    "commande_suivie",
     "lister",
     "trouver",
     "calculer",

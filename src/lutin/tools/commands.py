@@ -68,10 +68,20 @@ def repair_unc(commande, demande):
     return commande
 
 
-def run_tool(commande, ctx, shell="cmd"):
+class _Followed(Exception):
+    """The command became a followed job (V2 X-3): its state."""
+
+    def __init__(self, state):
+        super().__init__(state["id"])
+        self.state = state
+
+
+def run_tool(commande, ctx, shell="cmd", follow=False):
     """Run a command in the project folder after the approval checks; return what the model reads.
 
     A safe read runs at once and without a shell; anything else asks the user (or follows an approval rule) first.
+    `follow` (V2 X-3): once decided and approved, the command runs as a followed job and the model gets its number at
+    once; a safe read is never a job (it is instant).
     """
     # Tolerate arguments that arrived as a raw string (some models)
     if isinstance(commande, dict):
@@ -137,6 +147,32 @@ def run_tool(commande, ctx, shell="cmd"):
             # what it did is not undone with the turn's files: undoing says so (ADR 0030)
             ctx["tour"].setdefault("commandes", []).append(commande[:300])
     stop = ctx.get("stop")
+
+    def launch(cmd, use_shell, cwd):
+        """The one place this tool starts a process: a followed job, or a command it waits for."""
+        if follow:
+            from .. import followed_jobs
+
+            try:
+                raise _Followed(
+                    followed_jobs.start(cmd, use_shell, cwd, conversation=str((ctx.get("conv") or {}).get("id") or ""))
+                )
+            except followed_jobs.JobError as error:
+                raise _m.ToolError(str(error)) from None
+        return process.start_process(
+            cmd, use_shell, cwd, stop, timeout=_m.COMMAND_TIMEOUT_S, limite_ram=ctx.get("limite_ram", 0)
+        )
+
+    try:
+        return _run_decided(commande, ctx, shell, plan, launch)
+    except _Followed as followed:
+        return _t(
+            "Commande lancée en tâche suivie {} : elle tourne en arrière-plan, continue ton travail. Lis son état et la fin de sa sortie avec l'outil commande_suivie (action « etat »), arrête-la avec l'action « annuler »."
+        ).format(followed.state["id"])
+
+
+def _run_decided(commande, ctx, shell, plan, launch):
+    """Run a command already decided and approved (or a safe read), through `launch`."""
     # a read without approval never uses a shell (nothing can be expanded or chained after the check)
     if plan is not None:
         if plan.kind == safe_commands.ECHO:
@@ -154,13 +190,10 @@ def run_tool(commande, ctx, shell="cmd"):
                 ),
             )
         try:
-            code, output, reason = process.start_process(
+            code, output, reason = launch(
                 list(plan.argv),
                 False,
                 str(_context.root()),
-                stop,
-                timeout=_m.COMMAND_TIMEOUT_S,
-                limite_ram=ctx.get("limite_ram", 0),
             )
         except OSError:
             raise _m.ToolError(_t("Programme introuvable : {}").format(plan.argv[0])) from None
@@ -172,34 +205,25 @@ def run_tool(commande, ctx, shell="cmd"):
         powershell_command = "Set-Location -LiteralPath '{}'; {}".format(
             str(_context.root()).replace("'", "''"), commande
         )
-        code, output, reason = process.start_process(
+        code, output, reason = launch(
             [powershell_exe, "-NoProfile", "-NonInteractive", "-Command", powershell_command],
             False,
             None,
-            stop,
-            timeout=_m.COMMAND_TIMEOUT_S,
-            limite_ram=ctx.get("limite_ram", 0),
         )
     else:
         # CMD.EXE cannot start in a UNC path (NAS): it falls back to C:\Windows. pushd then creates a temporary drive
         # letter, which solves the problem. (On Linux / macOS the default shell is sh.)
         if os.name == "nt" and "\\" in str(_context.root()):
-            code, output, reason = process.start_process(
+            code, output, reason = launch(
                 f'pushd "{_context.root()!s}" && {commande}',
                 True,
                 None,
-                stop,
-                timeout=_m.COMMAND_TIMEOUT_S,
-                limite_ram=ctx.get("limite_ram", 0),
             )
         else:
-            code, output, reason = process.start_process(
+            code, output, reason = launch(
                 commande,
                 True,
                 str(_context.root()),
-                stop,
-                timeout=_m.COMMAND_TIMEOUT_S,
-                limite_ram=ctx.get("limite_ram", 0),
             )
     if reason == "stop":
         raise _m.TurnStopped()

@@ -85,7 +85,7 @@
    },
    "stream": true,
    "think": false,
-   "tools": "91b32ed7b596"
+   "tools": "50520be2d92a"
   },
   {
    "messages": [
@@ -125,7 +125,7 @@
    },
    "stream": true,
    "think": false,
-   "tools": "91b32ed7b596"
+   "tools": "50520be2d92a"
   }
  ],
  "saved": [
@@ -163,7 +163,7 @@
  ],
  "task": "write_refused",
  "tools": {
-  "91b32ed7b596": [
+  "50520be2d92a": [
    {
     "function": {
      "description": "Liste le contenu d'un dossier du projet.",
@@ -431,10 +431,37 @@
        "shell": {
         "description": "« cmd » (défaut : le shell du système) ou « powershell ».",
         "type": "string"
+       },
+       "suivre": {
+        "description": "true pour une commande longue (compilation, tests longs, serveur de développement) : elle tourne en arrière-plan en tâche suivie et tu reçois son numéro tout de suite ; lis-la ensuite avec commande_suivie.",
+        "type": "boolean"
        }
       },
       "required": [
        "commande"
+      ],
+      "type": "object"
+     }
+    },
+    "type": "function"
+   },
+   {
+    "function": {
+     "description": "Lit l'état et la fin de la sortie d'une tâche suivie lancée par executer avec suivre (action « etat »), ou l'arrête avec ses sous-processus (action « annuler »).",
+     "name": "commande_suivie",
+     "parameters": {
+      "properties": {
+       "action": {
+        "description": "« etat » (défaut) ou « annuler ».",
+        "type": "string"
+       },
+       "id": {
+        "description": "Le numéro de la tâche suivie (j-...).",
+        "type": "string"
+       }
+      },
+      "required": [
+       "id"
       ],
       "type": "object"
      }

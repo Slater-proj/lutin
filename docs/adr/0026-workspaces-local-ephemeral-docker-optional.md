@@ -54,6 +54,7 @@ Requirements: EXECUTION-003, EXECUTION-004, EXECUTION-006, EXECUTION-007, EXECUT
 ## Implementation
 
 - **Ephemeral (V2 X-1, 2026-12-05).** `ephemeral.py` and `/api/v1/ephemeral-workspaces`: worktree or copy, diff with conflicts, merge file by file, destroy what Lutin made. The repository's hooks and fsmonitor program do not run in Lutin's git calls. Snapshots (point 6) and the Docker kind come later.
+- **Followed jobs (V2 X-3, 2026-12-05).** `followed_jobs.py`: `executer` with `suivre` runs a decided and approved command in the background; `commande_suivie` reads its state and output or cancels it, from its own conversation only; cancelling kills its own process tree; a timeout, an output limit and the stop of Lutin end it.
 
 ## Way back
 

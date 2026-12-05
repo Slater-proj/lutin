@@ -505,7 +505,14 @@ def _call_tool(name, args, ctx):
     if name == "ecrire":
         return _m.write_tool(args.get("chemin"), str(args.get("contenu", "")), ctx)
     if name == "executer":
-        return _m.run_tool(args.get("commande", ""), ctx, args.get("shell", "cmd"))
+        # a followed job only when the model can read it back (commande_suivie offered in this turn)
+        offered = ctx.get("outils_autorises")
+        follow = args.get("suivre") is True and (offered is None or "commande_suivie" in offered)
+        return _m.run_tool(args.get("commande", ""), ctx, args.get("shell", "cmd"), follow=follow)
+    if name == "commande_suivie":
+        from . import followed_jobs
+
+        return followed_jobs.tool(args.get("id"), args.get("action"), ctx)
     if name == "memoriser":
         from . import projects
 
