@@ -1322,7 +1322,13 @@ class Assistant(unittest.TestCase):
                 [{"content": "Noté."}],
             ],
         )
-        self.assertIn("préfère les épisodes courts", (MEMOIRE / "MEMOIRE.md").read_text(encoding="utf-8"))
+        # what the model learns is a proposal (ADR 0024): nothing is kept before the person accepts it
+        memoire = MEMOIRE / "MEMOIRE.md"
+        self.assertNotIn("épisodes courts", memoire.read_text(encoding="utf-8") if memoire.exists() else "")
+        attente = appel("GET", "/proposals")
+        self.assertEqual(attente["waiting"], 1)
+        appel("POST", "/proposals/%s/accept" % attente["proposals"][0]["id"], {})
+        self.assertIn("préfère les épisodes courts", memoire.read_text(encoding="utf-8"))
         chat("Autre conversation", reponses=[[{"content": "ok"}]])
         self.assertIn(
             "préfère les épisodes courts",
@@ -5352,7 +5358,7 @@ class Assistant(unittest.TestCase):
             encoding="utf-8",
         )
         try:
-            A.add_note("toute dernière note")
+            A.add_note("toute dernière note", author="user")
             contenu = (MEMOIRE / "MEMOIRE.md").read_text(encoding="utf-8")
             self.assertIn("- fixe", contenu)
             self.assertIn("toute dernière note", contenu)
@@ -5923,6 +5929,9 @@ class Assistant(unittest.TestCase):
             "# Mémoire\n\n## Décisions de l'utilisateur à respecter\n- toujours en français\n\n## Notes de l'assistant\n",
             encoding="utf-8",
         )
+        # the notes written without asking (setting `learning_auto`, ADR 0024): what is tested here is the list and the deletion
+        regler({"apprentissage_auto": ["fact"]})
+        self.addCleanup(regler, {"apprentissage_auto": []})
         try:
             chat(
                 "Retiens",

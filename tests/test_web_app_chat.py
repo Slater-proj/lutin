@@ -1369,7 +1369,7 @@ class Chat(unittest.TestCase):
         p.evaluer("document.querySelector('.data-migration .primary').click()")
         p.attendre("document.querySelector('.data-migration [role=status]')?.innerText.includes('avant-v2-M-2')", 15)
         self.assertEqual(len(list(data.glob("sauvegardes/avant-v2-M-2-*.zip"))), 1)
-        self.assertEqual(T.appel("GET", "/data-migrations")["version"], 5)  # M-2 to M-5
+        self.assertEqual(T.appel("GET", "/data-migrations")["version"], 6)  # M-2 to M-6
         self.assertEqual(p.erreurs, [])
         patch.stop()
         store.close()
@@ -2876,6 +2876,69 @@ class Chat(unittest.TestCase):
 
         self.assertEqual([m for m in memory_store.listing("user", status="deleted") if "tutoiement" in m["text"]], [])
         self.press("document.querySelector('.memory-centre .check input')")
+        self.assertEqual(p.erreurs, [])
+        p.evaluer("location.hash = '#/chat'")
+
+    def test_3zc2_what_lutin_learned_is_accepted_changed_refused_and_undone(self):
+        """A-1 (ADR 0024): the proposals at the top of the memory centre. Accept writes the memory, « Modifier » accepts it changed, refuse writes
+        nothing, an accepted one is undone, and a kind is switched to « without asking ». Hermetic: the proposals, the notes, MEMOIRE.md and the
+        setting are put back."""
+        p = self.page
+        from lutin import memory_store, proposals, store
+
+        memory = T.A.MEMORY / "MEMOIRE.md"
+        before = memory.read_bytes() if memory.is_file() else None
+        self.addCleanup(lambda: memory.write_bytes(before) if before is not None else memory.unlink(missing_ok=True))
+
+        def clean():
+            with store.LOCK:
+                store.connection().execute("DELETE FROM proposals")
+            for status in ("active", "deleted"):
+                for note in memory_store.listing("user", status=status):
+                    if "Proposition" in note["text"]:
+                        memory_store.purge(note["id"])
+            T.A.save_settings({"apprentissage_auto": []})
+
+        clean()
+        self.addCleanup(clean)
+        for text in (
+            "Proposition une : les tests lents sont à part",
+            "Proposition deux : le port est 8777",
+            "Proposition trois : à refuser",
+        ):
+            proposals.propose("fact", {"scope": "user"}, {"text": text})
+        p.evaluer("location.hash = '#/settings/knowledge'")
+        p.attendre("document.querySelectorAll('.proposals .items > li').length === 3")
+        notes = (
+            "[...document.querySelectorAll('.memory-centre .memories > li > .text')].map(e => e.innerText).join('|')"
+        )
+        count = "document.querySelectorAll('.proposals .items > li').length"
+        row = "[...document.querySelectorAll('.proposals .items > li')].find(li => li.innerText.includes(%r))"
+        button = "[..." + row + ".querySelectorAll('button')].find(b => b.innerText === %r)"
+        self.press(button % ("une", "Accepter"))
+        p.attendre(notes + ".includes('Proposition une')")
+        self.assertEqual(p.evaluer(count), 2)
+        self.press(button % ("deux", "Modifier"))
+        p.attendre("!!document.querySelector('.proposals input[id^=proposal-edit-]')")
+        p.evaluer(
+            "(() => { const box = document.querySelector('.proposals input[id^=proposal-edit-]'); box.value = 'Proposition deux : le port de développement est 8777'; box.dispatchEvent(new Event('input', {bubbles: true})); box.closest('form').requestSubmit(); })()"
+        )
+        p.attendre(notes + ".includes('port de développement')")
+        self.press(button % ("trois", "Refuser"))
+        p.attendre(count + " === 0")
+        self.assertNotIn("à refuser", p.evaluer(notes), "a refusal writes nothing")
+        if AXE.is_file():
+            self.axe("on the proposals")
+        self.press("document.querySelector('.proposals .pick input')")  # the accepted ones
+        p.attendre(count + " === 2")
+        self.press(button % ("une", "Défaire"))
+        p.attendre("!(" + notes + ").includes('Proposition une')")
+        self.assertEqual([m["text"] for m in memory_store.listing("user") if "Proposition une" in m["text"]], [])
+        self.press("document.querySelector('.proposals .auto input')")  # « fait » without asking
+        p.attendre(
+            "document.querySelector('.proposals .auto input').checked && !document.querySelector('.proposals .auto input').disabled"
+        )
+        self.assertEqual(T.A.settings()["apprentissage_auto"], ["fact"])
         self.assertEqual(p.erreurs, [])
         p.evaluer("location.hash = '#/chat'")
 

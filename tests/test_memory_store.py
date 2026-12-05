@@ -142,7 +142,13 @@ class Versions(Base):
 
 
 class Notes(Base):
-    """After M-4 the notes of 1.x (page, tool, editor) are memories."""
+    """After M-4 the notes of 1.x (page, tool, editor) are memories. The tool's notes are written here without asking (the
+    kind « fact » set to automatic): what a proposal does before it is accepted is tested in test_proposals.py."""
+
+    def setUp(self):
+        super().setUp()
+        A.save_settings({"apprentissage_auto": ["fact"]})
+        self.addCleanup(A.save_settings, {"apprentissage_auto": []})
 
     def test_the_page_and_the_tool_add_list_and_delete_through_the_store(self):
         storage.add_note("Le client veut un export PDF", author="user")

@@ -2,7 +2,7 @@
 
 V2 study 7, first draft, written on 2026-12-01 on `lutin/v2.0` (base `21858d5`). It says how the data of a 1.x installation becomes V2 data,
 how it is saved first, and how a person goes back to 1.x. Facts about 1.x name their file. Built so far: the framework (`schema_migrations`), M-2
-(V2 F-6, 2026-12-04), M-3 (V2 L-1, 2026-12-04), M-4 (V2 phase 3, 2026-12-04) and M-5 (V2 P-7, 2026-12-05); M-6 is not built.
+(V2 F-6, 2026-12-04), M-3 (V2 L-1, 2026-12-04), M-4 (V2 phase 3, 2026-12-04), M-5 (V2 P-7, 2026-12-05) and M-6 (V2 A-1, 2026-12-05).
 M-5 was planned for the skills of phase 4; the vectors of P-7 took the number on 2026-12-05 (a migration already built is never changed
 afterwards: a database at version 4 would never get a table added to M-4), and the skills migration became M-6.
 
@@ -44,7 +44,7 @@ One migration per phase, in the order of the phases, so that a release only carr
 | M-3 | 3 | 2 | `tasks`, `task_events` (the checkpoints of ADR 0030 stay files: `sauvegardes/<turn>/`) | `missions.json`, `planifie.json`, `travaux.json` | 0025, 0030 |
 | M-4 | 4 | 3 | `projects`, `project_folders`; `memories`, `memory_versions` and their FTS5 index; column `project` on `conversations` | work folders in `config.json`; notes of `MEMOIRE.md` (`CONTEXTE.md` stays the global instructions, read at run time). **Built** | 0023, 0029 |
 | M-5 | 5 | 3 | `vectors` (source, key, model, vector): the meaning search's vectors, one index for the conversations and the notes. **Built** | `donnees/embeddings/*.json` (read, never written or removed; in the backup) | 0023 |
-| M-6 | 6 | 4 | `proposals`, `skill_versions` | skills folder (a first version of each skill) | 0024 |
+| M-6 | 6 | 4 | `proposals` (kind, target, change, evidence, origin, confidence, job, status, who decided, result), `skill_versions` (skill, version, text, author, source, time). **Built** | nothing: a skill's first version is recorded the first time it changes through the gate (A-2), so the skills folder is not read at migration time | 0024 |
 
 Not migrated: progress sheets (they stay files, ADR 0032 keeps them as the plan), settings and secrets (JSON, unchanged), the action log and
 the observatory (their old files stay readable; new entries are events).

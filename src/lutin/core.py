@@ -141,6 +141,9 @@ DEFAULT_SETTINGS = {
     "plan_dabord": False,
     # The no-progress guard (RUNTIME-008): « strict », « normal » or « souple » (loop_detection.SENSITIVITY).
     "garde_boucles": "normal",
+    # The kinds of learning written without a validation (ADR 0024): none by default; « fact », « preference »,
+    # « decision », « lesson » may be chosen. Never a skill.
+    "apprentissage_auto": [],
 }
 # The re-exporting imports below are not at the top on purpose (E402): see the note before `_hardware` further down.
 from .settings_bounds import (  # noqa: F401, E402  (moved to settings_bounds.py: core re-exports its names)
@@ -326,6 +329,12 @@ def settings():
     r["plan_dabord"] = bool(r.get("plan_dabord"))
     if r.get("garde_boucles") not in ("strict", "normal", "souple"):
         r["garde_boucles"] = "normal"
+    chosen = r.get("apprentissage_auto")
+    r["apprentissage_auto"] = (
+        [kind for kind in ("fact", "preference", "decision", "lesson") if kind in chosen]
+        if isinstance(chosen, list)
+        else []
+    )
     for key, low, high, default in (("annulation_tours", 1, 50, 10), ("annulation_fichier_max_mo", 1, 2000, 50)):
         try:
             r[key] = max(low, min(high, int(r.get(key, default))))

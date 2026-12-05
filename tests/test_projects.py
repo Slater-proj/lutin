@@ -142,6 +142,9 @@ class Instructions(Base):
         self.assertEqual(projects.instructions_block("", self.main), "", "nothing to add")
 
     def test_a_note_written_in_a_project_stays_in_it(self):
+        # written without asking (the kind « fact » set to automatic); a project's proposal is in test_proposals.py
+        A.save_settings({"apprentissage_auto": ["fact"]})
+        self.addCleanup(A.save_settings, {"apprentissage_auto": []})
         self.add_site()
         storage.add_note("Le site se publie avec Hugo", author="model", project="site")
         storage.add_note("Alice préfère le tutoiement", author="model")

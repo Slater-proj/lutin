@@ -119,7 +119,22 @@ def _m5_files(folder: Path) -> list[str]:
     return vector_store.legacy_files(folder)
 
 
-_APPLY = {"M-2": _m2_events, "M-3": _m3_tasks, "M-4": _m4_memory_projects, "M-5": _m5_vectors}
+def _m6_proposals(connection: sqlite3.Connection) -> dict:
+    """M-6: learning through proposals (V2 A-1, ADR 0024): the proposals and the versions of the skills. Reads
+    nothing: a skill's first version is recorded the first time it changes through the gate (A-2)."""
+    from . import proposals
+
+    proposals.create_tables(connection)
+    return {}
+
+
+_APPLY = {
+    "M-2": _m2_events,
+    "M-3": _m3_tasks,
+    "M-4": _m4_memory_projects,
+    "M-5": _m5_vectors,
+    "M-6": _m6_proposals,
+}
 _AFTER = {"M-3": _m3_after}  # run after the commit: files are not part of the transaction
 _FILES = {"M-3": _m3_files, "M-5": _m5_files}  # the files a migration reads, saved with the database
 _OUTSIDE = {"M-4": _m4_outside}  # the same, outside the data folder: (path, name in the backup)
@@ -147,6 +162,12 @@ MIGRATIONS = (
         5,
         "les vecteurs de la recherche par le sens dans la base : un seul index pour les conversations et les notes",
         "les fichiers donnees/embeddings/*.json (gardés tels quels)",
+    ),
+    Migration(
+        "M-6",
+        6,
+        "les propositions : ce que Lutin apprend attend ta validation, et l'historique des versions des skills",
+        "",
     ),
 )
 LATEST = MIGRATIONS[-1].version

@@ -5,6 +5,7 @@
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { t, type MessageKey } from "../lib/messages";
+  import Proposals from "./Proposals.svelte";
 
   type Memory = { id: string; kind: string; text: string; status: string; created_at: string; version: number };
   type State = { text: string; status: string } | null;
@@ -101,6 +102,7 @@
   <h3 id="mcentre-title">{t("mcentre.title")}</h3>
   <p class="muted">{t("mcentre.help")}</p>
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+  <Proposals changed={reload} />
   <form class="row" onsubmit={find}>
     <label class="field" for="mcentre-search">{t("mcentre.search")}</label>
     <input id="mcentre-search" type="search" bind:value={words} />

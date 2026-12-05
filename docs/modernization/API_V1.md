@@ -98,6 +98,8 @@ routes disappear with the old page, in one deletion.
 - Five settings are a word, translated in both directions: `mode` (`general`, `technical`, `scenario`, `research`, `chat`), `thinking_steps`
   (`always`, `first`), `long_memory` (`summary`, `file`, `ask`: all accepted, all mean the progress sheet since ADR 0019, read back as `file`), `auto_recall` (`scenario`, `always`, `never`), `traces` (`metadata`, `content`, `off`: ADR 0027 item 5, see below). The mission mode is not a setting:
   it is chosen conversation by conversation. Tool names (`disabled_tools`) are what the models see and are not translated (ADR 0007).
+- `learning_auto` (`strings`, V2 A-1): the kinds of learning written without a validation, among `fact`, `preference`, `decision`, `lesson`;
+  empty by default, anything else dropped. A skill is never one of them.
 - A write is all or nothing: an unknown name or a value of the wrong kind answers `400 invalid_request` and nothing is stored. Values are then checked
   and bounded by the function the French route calls (a dangerous command in `commands_without_approval` is refused, `max_steps` is kept within 4-40…).
 - `commands_without_approval`, `disabled_tools`, `tool_command_timeout_s` and `auto_migrate` are read with the others but written only with
@@ -335,6 +337,21 @@ instruction, regular?, interval_hours?, trial?}` (configurator, 201), `POST /bac
 title, extract, conversation}]}`, `400` for vague words. `GET /notes`: `{notes: [{line, date, text}]}`; `POST /notes {text}` (201); `DELETE
 /notes?line=` (`404 not_found`). `GET /search-by-meaning`: `{active, model, installed, installation: {state, done_bytes, total_bytes, error}}`;
 `POST /search-by-meaning/install` (configurator, 202, `409 offline`).
+
+After the data update M-4 the notes are the memory centre (V2 P-3, ADR 0023), all routes `session`, `409 memory_not_migrated` before it:
+`GET /memories?scope=user|project&project=&status=active|deleted&q=` answers `{memories: [{id, scope, project, kind, text, status,
+importance, created_at, updated_at, version}]}` (`q` searches by words); `GET /memories/{id}` adds `history` (each version: `version`,
+`author`, `source`, `reason`, `time`, `before`, `after`); `POST /memories {text, kind?, scope?, project?}` (201); `PATCH /memories/{id}
+{text?, kind?}`; `DELETE /memories/{id}` forgets (a version, kept); `POST /memories/{id}/restore {version}`; `POST /memories/{id}/purge
+{confirm: true}` deletes for real, history included. A text holding a key is refused (`400`).
+
+After the data update M-6 what Lutin learns is a proposal the person validates (V2 A-1, ADR 0024), all routes `session`, `409
+proposals_not_migrated` before it: `GET /proposals?status=proposed|validated|refused|undone` answers `{proposals: [{id, kind, target, text,
+evidence, origin, confidence, job, status, created_at, decided_at, decided_by, memory_id}], waiting, automatic}` (`waiting` counts the
+proposed ones; `automatic` lists the kinds the setting `learning_auto` writes without asking, `decided_by` `auto` for them). `POST
+/proposals/{id}/accept {text?}` writes the memory (changed first when `text` is given; a key in it is refused with `400` and decides nothing),
+`POST /proposals/{id}/refuse` writes nothing, `POST /proposals/{id}/undo` forgets the memory of an accepted one. A proposal already decided
+answers `409 conflict`.
 
 ## Slash commands
 

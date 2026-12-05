@@ -222,12 +222,21 @@ def add_note(note, author="model", source="", project=""):
     if not note:
         raise _m.ToolError("Note vide.")
     if _memory_in_store():
-        from . import memory_store
+        from . import memory_store, proposals
 
+        target = {"scope": "project", "project": project} if project else {"scope": "user"}
         try:
-            memory_store.add(
-                note, author=author, source=source, scope="project" if project else "user", project=project
-            )
+            if author == "model" and proposals.ready():
+                # what the model learns is a proposal the person validates (ADR 0024), unless they made it automatic
+                done = proposals.propose(
+                    "fact", target, {"text": note}, evidence={"conversation": source} if source else {}
+                )
+                if done["status"] == "proposed":
+                    return _t(
+                        "Proposé : la personne valide cette note dans Réglages › Web et mémoire avant qu'elle soit retenue."
+                    )
+            else:
+                memory_store.add(note, author=author, source=source, scope=target["scope"], project=project)
         except ValueError as refused:
             raise _m.ToolError(str(refused)) from refused
         return _t("Noté dans memoire/MEMOIRE.md.")

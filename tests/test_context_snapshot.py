@@ -39,6 +39,9 @@ class Snapshot(unittest.TestCase):
         self.assertEqual(len(first), 1, "one context per turn")
         self.assertRegex(first[0], r"^[0-9a-f]{16}$")
         conversation = next(e["conversation"] for e in events if e["type"] == "debut")
+        # the model's note is a proposal (ADR 0024): the person accepts it between the two turns
+        (proposal,) = T.appel("GET", "/proposals")["proposals"]
+        T.appel("POST", "/proposals/%s/accept" % proposal["id"], {})
         T.RECUES.clear()
         events = T.chat("Et le port ?", conversation=conversation, reponses=[[{"content": "8777"}]])
         self.assertIn("Le port du serveur snapshot est 8777", T.RECUES[0]["messages"][0]["content"])

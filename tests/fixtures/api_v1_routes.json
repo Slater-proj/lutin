@@ -1096,6 +1096,26 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/proposals",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/proposals/{id}/accept",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/proposals/{id}/refuse",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/proposals/{id}/undo",
+  "right": "session"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/scheduled-tasks",
   "right": "session"
  },

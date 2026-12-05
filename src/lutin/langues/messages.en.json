@@ -2535,5 +2535,22 @@
 "[{} notes en tout, {} ici : « rappeler » retrouve les autres.]\n": "[{} notes in all, {} here: « rappeler » finds the others.]\n",
 "Notes durables :\n": "Durable notes:\n",
 "les vecteurs de la recherche par le sens dans la base : un seul index pour les conversations et les notes": "the vectors of the meaning search in the database: one index for the conversations and the notes",
-"les fichiers donnees/embeddings/*.json (gardés tels quels)": "the files donnees/embeddings/*.json (kept as they are)"
+"les fichiers donnees/embeddings/*.json (gardés tels quels)": "the files donnees/embeddings/*.json (kept as they are)",
+"Les propositions arrivent avec la mise à jour des données : accepte-la dans Réglages, puis reviens ici.": "Proposals come with the data update: accept it in Settings, then come back here.",
+"Le texte est vide.": "The text is empty.",
+"État inconnu : {}.": "Unknown state: {}.",
+"Ce texte contient ce qui ressemble à une clé : il ne devient pas une proposition (range-la dans les secrets).": "This text holds what looks like a key: it does not become a proposal (keep it in the secrets).",
+"Une proposition ne vise jamais les règles, les réglages ni le code de Lutin.": "A proposal never targets Lutin's rules, settings or code.",
+"Seule une proposition validée se défait.": "Only a validated proposal can be undone.",
+"proposée": "proposed",
+"validée": "validated",
+"refusée": "refused",
+"défaite": "undone",
+"automatique (réglage)": "automatic (setting)",
+"proposition défaite": "proposal undone",
+"Proposition : genre inconnu ({}).": "Proposal: unknown kind ({}).",
+"Proposition : origine inconnue ({}).": "Proposal: unknown origin ({}).",
+"Cette proposition est déjà {}.": "This proposal is already {}.",
+"Proposé : la personne valide cette note dans Réglages › Web et mémoire avant qu'elle soit retenue.": "Proposed: the person validates this note in Settings › Web and memory before it is kept.",
+"les propositions : ce que Lutin apprend attend ta validation, et l'historique des versions des skills": "proposals: what Lutin learns waits for your validation, and the version history of the skills"
 }
