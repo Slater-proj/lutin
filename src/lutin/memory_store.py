@@ -371,6 +371,14 @@ def listing(scope: str = "user", project: str = "", status: str = "active") -> l
         return [_as_dict(cursor, row) for row in cursor.fetchall()]
 
 
+def every_active() -> list[dict]:
+    """The active memories of every scope, oldest first (the meaning search turns them into vectors)."""
+    from . import store
+
+    cursor = store.connection().execute("SELECT * FROM memories WHERE status = 'active' ORDER BY created, rowid")
+    return [_as_dict(cursor, row) for row in cursor.fetchall()]
+
+
 def history(ident: str) -> list[dict]:
     """Every version of one memory, the first first; `before` and `after` are the fields (`before` null at creation)."""
     from . import store

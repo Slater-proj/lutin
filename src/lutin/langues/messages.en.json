@@ -2533,5 +2533,7 @@
 "Les réglages d'un projet arrivent avec la mise à jour des données : accepte-la dans Réglages.": "A project's settings come with the data update: accept it in Settings.",
 "\n[... début de MEMOIRE.md seulement : {} caractères non relus]\n": "\n[... start of MEMOIRE.md only: {} characters not read]\n",
 "[{} notes en tout, {} ici : « rappeler » retrouve les autres.]\n": "[{} notes in all, {} here: « rappeler » finds the others.]\n",
-"Notes durables :\n": "Durable notes:\n"
+"Notes durables :\n": "Durable notes:\n",
+"les vecteurs de la recherche par le sens dans la base : un seul index pour les conversations et les notes": "the vectors of the meaning search in the database: one index for the conversations and the notes",
+"les fichiers donnees/embeddings/*.json (gardés tels quels)": "the files donnees/embeddings/*.json (kept as they are)"
 }

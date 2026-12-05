@@ -113,7 +113,34 @@ def recalled(query: str, project: str, count: int) -> list[dict]:
     from . import memory_store
 
     found = memory_store.search(query, None, count * 4)
+    meaning = _by_meaning(query, count * 4)
+    if meaning:
+        found = _fused(found, meaning)
     mine = [
         m for m in found if m["scope"] == "user" or (project and m["scope"] == "project" and m["project"] == project)
     ]
     return mine[:count]
+
+
+def _by_meaning(query: str, limit: int) -> list[dict]:
+    """The notes close in meaning to `query` (P-7), when the meaning search is on and M-5 is done; [] otherwise. The
+    notes of every scope are turned into vectors once (source `memory`); the caller keeps those of its scope."""
+    from . import embeddings, memory_store, vector_store
+
+    if not embeddings.active() or not vector_store.ready():
+        return []
+    notes = memory_store.every_active()
+    sims = embeddings.similarities("", [{"texte": m["text"]} for m in notes], str(query)[:900], source="memory")
+    ranked = sorted(((s, i) for i, s in sims.items() if s >= embeddings.THRESHOLD), reverse=True)[:limit]
+    return [notes[i] for _, i in ranked]
+
+
+def _fused(*rankings: list[dict]) -> list[dict]:
+    """Rankings merged by reciprocal ranks, as `recall.thread_passages`: a note well ranked by the words OR by the
+    meaning comes up."""
+    scores, notes = {}, {}
+    for ranking in rankings:
+        for rank, memory in enumerate(ranking):
+            notes[memory["id"]] = memory
+            scores[memory["id"]] = scores.get(memory["id"], 0.0) + 1.0 / (60 + rank)
+    return [notes[ident] for ident in sorted(scores, key=lambda ident: -scores[ident])]

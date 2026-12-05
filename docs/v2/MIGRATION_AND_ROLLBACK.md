@@ -2,7 +2,9 @@
 
 V2 study 7, first draft, written on 2026-12-01 on `lutin/v2.0` (base `21858d5`). It says how the data of a 1.x installation becomes V2 data,
 how it is saved first, and how a person goes back to 1.x. Facts about 1.x name their file. Built so far: the framework (`schema_migrations`), M-2
-(V2 F-6, 2026-12-04), M-3 (V2 L-1, 2026-12-04) and M-4 (V2 phase 3, 2026-12-04); M-5 is not built.
+(V2 F-6, 2026-12-04), M-3 (V2 L-1, 2026-12-04), M-4 (V2 phase 3, 2026-12-04) and M-5 (V2 P-7, 2026-12-05); M-6 is not built.
+M-5 was planned for the skills of phase 4; the vectors of P-7 took the number on 2026-12-05 (a migration already built is never changed
+afterwards: a database at version 4 would never get a table added to M-4), and the skills migration became M-6.
 
 ## 1. Rules
 
@@ -41,7 +43,8 @@ One migration per phase, in the order of the phases, so that a release only carr
 | M-2 | 2 | 1 | `events` (id, type, version, time, conversation, seq, task, workspace, correlation, category, duration, level, payload); unique (conversation, seq). **Built** | nothing (events start empty) | 0027 |
 | M-3 | 3 | 2 | `tasks`, `task_events` (the checkpoints of ADR 0030 stay files: `sauvegardes/<turn>/`) | `missions.json`, `planifie.json`, `travaux.json` | 0025, 0030 |
 | M-4 | 4 | 3 | `projects`, `project_folders`; `memories`, `memory_versions` and their FTS5 index; column `project` on `conversations` | work folders in `config.json`; notes of `MEMOIRE.md` (`CONTEXTE.md` stays the global instructions, read at run time). **Built** | 0023, 0029 |
-| M-5 | 5 | 4 | `proposals`, `skill_versions` | skills folder (a first version of each skill) | 0024 |
+| M-5 | 5 | 3 | `vectors` (source, key, model, vector): the meaning search's vectors, one index for the conversations and the notes. **Built** | `donnees/embeddings/*.json` (read, never written or removed; in the backup) | 0023 |
+| M-6 | 6 | 4 | `proposals`, `skill_versions` | skills folder (a first version of each skill) | 0024 |
 
 Not migrated: progress sheets (they stay files, ADR 0032 keeps them as the plan), settings and secrets (JSON, unchanged), the action log and
 the observatory (their old files stay readable; new entries are events).
@@ -96,7 +99,8 @@ newer schema is refused by an older build with a clear message, instead of being
 | M-3 (dual-write release) | Install 1.x again | Missions, scheduled tasks and jobs are those of the JSON files, kept up to date by the dual write |
 | M-3 (later releases) | Restore `avant-v2-M3-*.zip`, or run a new `lutin migrate --export-v1` (to build: it writes the JSON files from the table) | Work done after the dual-write release appears only with the export |
 | M-4 | Install 1.x again | Notes: `MEMOIRE.md` is the export, current. Work folders unchanged in `config.json`. Projects, versions and scopes are not shown |
-| M-5 | Install 1.x again | Skills folder as last validated; proposals not shown |
+| M-5 | Install 1.x again | The meaning search reads its JSON files again, as M-5 left them: vectors computed since are computed again (a vector is a cache, never the only copy of anything) |
+| M-6 | Install 1.x again | Skills folder as last validated; proposals not shown |
 
 A 1.x build that meets a database of a newer V2 version therefore keeps working on what it knows. This must be **tested**: a test opens a
 migrated database with the 1.x code of the `v1.2.0` tag (checked out in a temporary folder) and reads conversations, missions and notes.
@@ -108,7 +112,7 @@ Each cell says how it is checked: **executed** (a test runs it), **simulated** (
 | Case | Windows | Linux | Docker | Notes |
 |---|---|---|---|---|
 | Fresh install of V2 | executed (local) | executed (CI) | executed (CI only) | |
-| 1.2.x → V2, migrations M-2 to M-5 | executed on fixtures | executed on fixtures (CI) | executed (CI only) | Real user data never used |
+| 1.2.x → V2, migrations M-2 to M-6 | executed on fixtures | executed on fixtures (CI) | executed (CI only) | Real user data never used |
 | V2 → 1.2.x after each migration | executed (test with the `v1.2.0` code) | executed (CI) | not available | |
 | Interrupted migration, then restart | simulated (killed process in a test) | simulated | not available | |
 | Data folder on a network share | executed (`on_network_share` tests) | executed | not available | Refused, never migrated |

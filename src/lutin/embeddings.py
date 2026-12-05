@@ -18,6 +18,7 @@ import base64
 import hashlib
 import json
 import math
+import operator
 import re
 import threading
 import time
@@ -25,6 +26,7 @@ import urllib.error
 import urllib.request
 
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
+from . import vector_store
 from . import app_context as _context
 
 DEFAULT_MODEL = "nomic-embed-text"
@@ -103,6 +105,8 @@ def _path(ident):
 
 
 def _load(ident, model):
+    if vector_store.ready():  # after M-5: the store (V2 P-7)
+        return vector_store.load("conversation:" + str(ident), model)
     raw = _m.read_json(_path(ident), {})
     if raw.get("modele") != model:
         # another embedding model: its vectors cannot be compared with these
@@ -120,12 +124,17 @@ def _load(ident, model):
 
 def _save(ident, model, cache, kept):
     """Writes the vectors of these passages only (those that no longer exist in the conversation are forgotten)."""
+    if vector_store.ready():
+        vector_store.save("conversation:" + str(ident), model, cache, kept)
+        return
     v = {h: base64.b64encode(cache[h].tobytes()).decode("ascii") for h in kept if h in cache}
     _m.write_atomic(_path(ident), json.dumps({"modele": model, "v": v}))
 
 
 def remove(ident):
     """Deletes the vector file of a conversation, without an error when it is already gone."""
+    if vector_store.ready():
+        vector_store.remove("conversation:" + str(ident))
     try:
         _path(ident).unlink(missing_ok=True)
     except OSError:
@@ -135,6 +144,10 @@ def remove(ident):
 def clean_orphans(existing_ids):
     """Deletes the vector files of the conversations that no longer exist; returns how many were deleted."""
     n = 0
+    if vector_store.ready():
+        for ident in vector_store.conversation_sources() - set(existing_ids):
+            vector_store.remove("conversation:" + ident)
+            n += 1
     try:
         for f in (_m.DATA / "embeddings").glob("*.json"):
             if f.stem not in existing_ids:
@@ -145,17 +158,20 @@ def clean_orphans(existing_ids):
     return n
 
 
-def similarities(ident, pieces, question, budget=8.0):
+def similarities(ident, pieces, question, budget=8.0, source=None):
     """{index of the piece: similarity with the question} for the pieces already turned into vectors. The missing pieces are
     turned into vectors while `budget` seconds have not passed (the rest at the following answers).
-    {} when the search by meaning is off, when the model is missing or when Ollama does not answer."""
+    {} when the search by meaning is off, when the model is missing or when Ollama does not answer.
+    `source`: another owner than a conversation (`memory`), kept in the store only (after M-5)."""
     if not active() or time.time() < FAILURE["jusqua"] or not pieces:
+        return {}
+    if source is not None and not vector_store.ready():
         return {}
     model = model_name()
     start = time.time()
     try:
         q = vectors([question], model)[0]
-        cache = _load(ident, model)
+        cache = _load(ident, model) if source is None else vector_store.load(source, model)
         missing = [(i, _key(m["texte"])) for i, m in enumerate(pieces) if _key(m["texte"]) not in cache]
         new = False
         for a in range(0, len(missing), BATCH):
@@ -166,7 +182,11 @@ def similarities(ident, pieces, question, budget=8.0):
                 cache[h] = v
             new = True
         if new:
-            _save(ident, model, cache, {_key(m["texte"]) for m in pieces})
+            kept = {_key(m["texte"]) for m in pieces}
+            if source is None:
+                _save(ident, model, cache, kept)
+            else:
+                vector_store.save(source, model, cache, kept)
         FAILURE["vu"] = False
     except (urllib.error.URLError, OSError, ValueError) as error:
         FAILURE["jusqua"] = time.time() + PAUSE_AFTER_FAILURE
@@ -178,7 +198,9 @@ def similarities(ident, pieces, question, budget=8.0):
     for i, m in enumerate(pieces):
         v = cache.get(_key(m["texte"]))
         if v is not None and len(v) == len(q):
-            sims[i] = sum(a * b for a, b in zip(q, v, strict=False))
+            sims[i] = sum(
+                map(operator.mul, q, v)
+            )  # the cosine (both are normalised); map is twice as fast as a generator
     return sims
 
 

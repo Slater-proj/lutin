@@ -104,9 +104,24 @@ def _m4_outside() -> list[tuple[Path, str]]:
     return found + ([(config, "config.json")] if config else [])
 
 
-_APPLY = {"M-2": _m2_events, "M-3": _m3_tasks, "M-4": _m4_memory_projects}
+def _m5_vectors(connection: sqlite3.Connection) -> dict:
+    """M-5: the vectors of the meaning search in the store (V2 P-7): one index for the conversations and the notes.
+    Reads the 1.x files donnees/embeddings/*.json, never writes or removes them."""
+    from . import vector_store
+
+    vector_store.create_tables(connection)
+    return vector_store.import_files(connection, store._data_folder())
+
+
+def _m5_files(folder: Path) -> list[str]:
+    from . import vector_store
+
+    return vector_store.legacy_files(folder)
+
+
+_APPLY = {"M-2": _m2_events, "M-3": _m3_tasks, "M-4": _m4_memory_projects, "M-5": _m5_vectors}
 _AFTER = {"M-3": _m3_after}  # run after the commit: files are not part of the transaction
-_FILES = {"M-3": _m3_files}  # the files a migration reads, saved with the database
+_FILES = {"M-3": _m3_files, "M-5": _m5_files}  # the files a migration reads, saved with the database
 _OUTSIDE = {"M-4": _m4_outside}  # the same, outside the data folder: (path, name in the backup)
 MIGRATIONS = (
     Migration(
@@ -126,6 +141,12 @@ MIGRATIONS = (
         4,
         "la mémoire durable avec l'historique de chaque note, et les projets (un par dossier de travail, avec ses conversations)",
         "les notes de memoire/MEMOIRE.md (le fichier reste, une note qui contient une clé n'est pas copiée) et les dossiers de travail de config.json (inchangé)",
+    ),
+    Migration(
+        "M-5",
+        5,
+        "les vecteurs de la recherche par le sens dans la base : un seul index pour les conversations et les notes",
+        "les fichiers donnees/embeddings/*.json (gardés tels quels)",
     ),
 )
 LATEST = MIGRATIONS[-1].version

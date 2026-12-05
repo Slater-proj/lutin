@@ -1,0 +1,136 @@
+"""The vectors of the meaning search in the store (V2 P-7, ADR 0023, `TECH_WATCH.md`).
+
+1.x kept one JSON file per conversation (`donnees/embeddings/<id>.json`): `{"modele": name, "v": {key: base64 of float32}}`.
+After the data update M-5 the vectors live in one table, `vectors`, one row per passage: `source` says whose passage it
+is (`conversation:<id>`, `memory`), `key` is the passage's digest (`embeddings._key`), `model` the embedding model (two
+models' vectors cannot be compared: a change of model starts again, the old rows stay until removed). The JSON files are
+read by M-5, never written or removed: a return to 1.x finds them as they were.
+
+A vector is a cache: it can always be computed again from its text. Nothing here is the only copy of anything.
+"""
+
+from __future__ import annotations
+
+import array
+import base64
+import json
+import sqlite3
+from pathlib import Path
+
+FOLDER = "embeddings"  # in the data folder, the 1.x files
+
+
+def create_tables(connection: sqlite3.Connection) -> None:
+    connection.execute(
+        "CREATE TABLE IF NOT EXISTS vectors (source TEXT NOT NULL, key TEXT NOT NULL, model TEXT NOT NULL,"
+        " vector BLOB NOT NULL, PRIMARY KEY (source, key, model))"
+    )
+
+
+def legacy_files(folder: Path) -> list[str]:
+    """The 1.x vector files (relative to the data folder), for M-5's backup."""
+    found = folder / FOLDER
+    return sorted(p.relative_to(folder).as_posix() for p in found.glob("*.json")) if found.is_dir() else []
+
+
+def import_files(connection: sqlite3.Connection, folder: Path) -> dict:
+    """The vectors of the 1.x files, inside M-5's transaction. A file that does not read, or a vector that does not
+    decode, is skipped and counted: the meaning search computes it again when it needs it."""
+    files = vectors = skipped = 0
+    for name in legacy_files(folder):
+        try:
+            raw = json.loads((folder / name).read_text(encoding="utf-8"))
+            model, found = str(raw["modele"]), raw["v"]
+            if not isinstance(found, dict):
+                raise TypeError(name)
+        except (OSError, ValueError, KeyError, TypeError):
+            skipped += 1
+            continue
+        files += 1
+        source = "conversation:" + Path(name).stem
+        for key, encoded in found.items():
+            try:
+                vector = base64.b64decode(encoded, validate=True)
+                if not vector or len(vector) % 4:
+                    raise ValueError(key)
+            except (ValueError, TypeError):
+                skipped += 1
+                continue
+            connection.execute(
+                "INSERT OR REPLACE INTO vectors (source, key, model, vector) VALUES (?, ?, ?, ?)",
+                (source, str(key), model, vector),
+            )
+            vectors += 1
+    return {"vector_files": files, "vectors": vectors, "vectors_skipped": skipped}
+
+
+def ready() -> bool:
+    from . import schema_migrations
+
+    return schema_migrations.has("M-5")
+
+
+def load(source: str, model: str) -> dict:
+    """{key: array of float32} of a source for one model."""
+    from . import store
+
+    with store.LOCK:  # one connection for every thread: a query at a time
+        rows = (
+            store.connection()
+            .execute("SELECT key, vector FROM vectors WHERE source = ? AND model = ?", (source, model))
+            .fetchall()
+        )
+    cache = {}
+    for key, blob in rows:
+        vector = array.array("f")
+        vector.frombytes(blob)
+        cache[key] = vector
+    return cache
+
+
+def save(source: str, model: str, cache: dict, kept: set) -> None:
+    """The vectors of these passages only: the rows of passages gone from the source are removed."""
+    from . import store
+
+    with store.LOCK:
+        connection = store.connection()
+        connection.execute("BEGIN IMMEDIATE")
+        try:
+            present = {
+                key
+                for (key,) in connection.execute(
+                    "SELECT key FROM vectors WHERE source = ? AND model = ?", (source, model)
+                )
+            }
+            gone = present - kept
+            connection.executemany(
+                "DELETE FROM vectors WHERE source = ? AND model = ? AND key = ?", [(source, model, key) for key in gone]
+            )
+            connection.executemany(
+                "INSERT OR REPLACE INTO vectors (source, key, model, vector) VALUES (?, ?, ?, ?)",
+                [(source, key, model, cache[key].tobytes()) for key in kept - present if key in cache],
+            )
+            connection.execute("COMMIT")
+        except BaseException:
+            connection.execute("ROLLBACK")
+            raise
+
+
+def remove(source: str) -> None:
+    from . import store
+
+    with store.LOCK:
+        store.connection().execute("DELETE FROM vectors WHERE source = ?", (source,))
+
+
+def conversation_sources() -> set[str]:
+    """The conversation ids that have vectors."""
+    from . import store
+
+    with store.LOCK:
+        rows = (
+            store.connection()
+            .execute("SELECT DISTINCT source FROM vectors WHERE source LIKE 'conversation:%'")
+            .fetchall()
+        )
+    return {source[len("conversation:") :] for (source,) in rows}

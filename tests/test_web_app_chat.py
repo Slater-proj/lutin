@@ -1369,7 +1369,7 @@ class Chat(unittest.TestCase):
         p.evaluer("document.querySelector('.data-migration .primary').click()")
         p.attendre("document.querySelector('.data-migration [role=status]')?.innerText.includes('avant-v2-M-2')", 15)
         self.assertEqual(len(list(data.glob("sauvegardes/avant-v2-M-2-*.zip"))), 1)
-        self.assertEqual(T.appel("GET", "/data-migrations")["version"], 4)  # M-2, M-3 and M-4
+        self.assertEqual(T.appel("GET", "/data-migrations")["version"], 5)  # M-2 to M-5
         self.assertEqual(p.erreurs, [])
         patch.stop()
         store.close()

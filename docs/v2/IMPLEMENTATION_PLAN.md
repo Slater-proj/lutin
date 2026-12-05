@@ -76,7 +76,7 @@ context recall and faithfulness on fixed fixtures (RAGAS's metrics, no model jud
 
 | Phase | Tasks | Release | Notes |
 |---|---|---|---|
-| 4 — Learning under control | A-1 proposals, A-2 versioned skills with the gate where files are written (N3+ review), A-3 curator, A-4 learning centre; M-5 | `2.0.0a4` | Bypass through the `ecrire` tool must fail |
+| 4 — Learning under control | A-1 proposals, A-2 versioned skills with the gate where files are written (N3+ review), A-3 curator, A-4 learning centre; M-6 (M-5 went to P-7's vectors) | `2.0.0a4` | Bypass through the `ecrire` tool must fail |
 | 5 — Open ecosystem | E-1 MCP trial for ComfyUI and ACE-Step (ADR 0034), E-2 one engine contract (D-3), E-3 recipes, E-4 invisible characters, E-5 llama.cpp: draft model, MoE offload, slot save and restore, quantisation advice (each kept when measured), E-6 code map: references ranked, Tree-sitter optional with the expressions as fallback (`TECH_WATCH.md`) | `2.0.0a5` | Add-ons are removed only after their server passes the trial |
 | 6 — Execution isolation | X-1 ephemeral workspaces, X-2 Docker optional (Linux CI only), X-3 followed jobs | `2.0.0b1` | |
 | 7 — Team mode | ADR 0028 (N3+ for the ADR), then build | in 2.0 only through the gate | Gate D-2 |

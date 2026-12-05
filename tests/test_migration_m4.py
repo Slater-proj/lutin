@@ -115,7 +115,7 @@ class M4(unittest.TestCase):
 
     def test_the_notes_become_memories_with_a_version_and_a_word_index(self):
         done = self.migrate()
-        self.assertEqual(done["version"], 4)
+        self.assertEqual((done["version"], "M-4" in done["done"]), (schema_migrations.LATEST, True))
         rows = self.query("SELECT scope, kind, text, status, version, created FROM memories ORDER BY created")
         self.assertEqual(
             rows,
@@ -202,7 +202,7 @@ class M4(unittest.TestCase):
         tables = {name for (name,) in self.query("SELECT name FROM sqlite_master WHERE type = 'table'")}
         self.assertNotIn("memories", tables)
         self.assertNotIn("project", [row[1] for row in self.query("PRAGMA table_info(conversations)")])
-        self.assertEqual(self.migrate()["done"], ["M-4"], "and it runs again")
+        self.assertEqual(self.migrate()["done"], ["M-4", "M-5"], "and it runs again, M-5 after it")
         self.assertEqual(self.query("SELECT count(*) FROM memories"), [(2,)])
 
 
