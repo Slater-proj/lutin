@@ -118,6 +118,10 @@ SETTINGS = {
     "extra_ignored_folders": ("dossiers_ignores_en_plus", "strings"),
     "traces": ("traces", "string"),
     "trace_retention_days": ("traces_jours", "integer"),
+    "otlp_export": ("export_otlp", "boolean"),
+    "otlp_endpoint": ("otlp_adresse", "string"),
+    "otlp_allow_remote": ("otlp_distant", "boolean"),
+    "otlp_content": ("otlp_contenu", "boolean"),
     "auto_migrate": ("migration_auto", "boolean"),
     "undo_turns": ("annulation_tours", "integer"),
     "undo_file_max_mb": ("annulation_fichier_max_mo", "integer"),
@@ -194,7 +198,17 @@ def settings(request):
 # 2026-11-24, review of 1.0).
 # The settings only whoever can configure Lutin changes: what the tools may do, and the agreement to migrate the data
 # at start (auto_migrate is the same agreement as POST /data-migrations).
-TOOL_SAFETY = ("commands_without_approval", "disabled_tools", "tool_command_timeout_s", "auto_migrate")
+TOOL_SAFETY = (
+    "commands_without_approval",
+    "disabled_tools",
+    "tool_command_timeout_s",
+    "auto_migrate",
+    # what leaves the machine (OBS-006): only whoever can configure Lutin turns the export on or points it somewhere
+    "otlp_export",
+    "otlp_endpoint",
+    "otlp_allow_remote",
+    "otlp_content",
+)
 
 
 @route("PATCH", "/settings", SESSION)

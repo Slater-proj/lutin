@@ -2763,5 +2763,10 @@
 "Espaces éphémères : {} ({} Mo), dont {} ouvert(s) depuis plus de {} jours.": "Ephemeral workspaces: {} ({} MB), {} of them open for more than {} days.",
 "Espaces Docker : {} ; Docker {}.": "Docker workspaces: {}; Docker {}.",
 "répond": "answers",
-"ne répond pas ({})": "does not answer ({})"
+"ne répond pas ({})": "does not answer ({})",
+"Le collecteur OTLP n'a pas reçu l'export ({}).": "The OTLP collector did not receive the export ({}).",
+"L'export OTLP est désactivé.": "The OTLP export is off.",
+"Mode hors ligne strict : l'export OTLP est refusé.": "Strict offline mode: the OTLP export is refused.",
+"L'adresse de l'export OTLP doit être http(s)://hôte[:port], sans identifiants.": "The OTLP export address must be http(s)://host[:port], without credentials.",
+"L'adresse de l'export OTLP n'est pas cette machine : autorise explicitement une adresse distante.": "The OTLP export address is not this machine: explicitly allow a remote address."
 }

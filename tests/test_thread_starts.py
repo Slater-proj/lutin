@@ -63,6 +63,8 @@ STARTS = {
     "scheduled_tasks.py::start::loop": SERVICE,
     # work: each ends with its job
     "access.py::update::work": WORK,
+    # sends the turn that just ended to the OTLP collector the person configured (one at a time, ends with the request)
+    "otlp_export.py::turn_ended::_send_last_turn": WORK,
     "addons_comfyui/download.py::start_download::_download": WORK,
     "agent/models.py::install_model::work": WORK,
     "agent/scribe.py::start_scribe::_background_scribe": WORK,

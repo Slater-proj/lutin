@@ -295,6 +295,11 @@
   "right": "session"
  },
  {
+  "method": "POST",
+  "path": "/api/v1/conversations/{id}/otlp-export",
+  "right": "configurator"
+ },
+ {
   "method": "GET",
   "path": "/api/v1/conversations/{id}/plan",
   "right": "session"

@@ -443,6 +443,15 @@ shared detector, brought back to metadata after `trace_retention_days`, 30 by de
 deleting a conversation deletes them. `GET /conversations/{id}/trace` (session): `{level, stored, notice, events: [{id, type, seq, time, task,
 workspace, correlation, category, duration, stage, level, payload}]}`, types under their v1 names; `stage` is the fixed stage of the runtime the event comes from (below); a row that no longer reads is `damaged` at its place.
 
+OTLP export (OBS-006, ADR 0027 item 7), optional and off. The settings `otlp_export` (boolean), `otlp_endpoint` (`http(s)://host[:port]`, no credentials),
+`otlp_allow_remote` and `otlp_content` (booleans) are read with the others and written by `PATCH /settings/tool-safety` (configurator): they decide what leaves
+the machine. With the export on, the turn that just ended is sent in the background to `<endpoint>/v1/traces` as OTLP/HTTP JSON (a span per turn, per run of one
+stage and per tool call; trace id made from the conversation and the turn's first `seq`, so a turn sent twice has the same ids). `POST
+/conversations/{id}/otlp-export` (configurator) `{turn?}` sends the turns now and answers `{spans, requests, turns}`; 409 `otlp_off`, `otlp_offline` (strict
+offline mode: never), `otlp_bad_endpoint`, `otlp_remote_not_allowed` (the address is not this machine and `otlp_allow_remote` is off); 502 `otlp_unreachable`.
+Redirections are not followed, no proxy is used, no header is added (an address that asks for a key is not supported). The text of messages is never sent unless
+`otlp_content` is on, and then only what the trace level kept.
+
 Replay (OBS-002). `GET /conversations/{id}/replay` (session) rebuilds from those stored events what the person saw: `{conversation, level,
 events, stored, notice, turns: [{turn, first_seq, last_seq, started, ended, duration, outcome, failure, never_completed, steps}]}`. A turn ends at
 its `end` event; `outcome` is `completed`, `failed`, `stopped` or `unfinished` (Lutin stopped before the end). A step is `{seq, time, kind, category,

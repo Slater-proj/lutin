@@ -190,6 +190,7 @@ BY_CLASS = {
     "lutin.net_guard.UnknownHost": TRANSPORT,
     "lutin.net_guard.TooManyRedirections": SECURITY,
     "lutin.offline.OfflineError": SECURITY,
+    "lutin.otlp_export.Refused": SECURITY,  # the export is not allowed now (by its code: off, offline, address)
     "lutin.ollama_client.OllamaError": DEPENDENCY,
     "lutin.ollama_registry.RegistryError": PROVIDER,
     "lutin.qr.TooLong": VALIDATION,
@@ -302,6 +303,12 @@ ERROR_CODES = {
     "projects_not_migrated": PERSISTENCE,
     "proposals_not_migrated": PERSISTENCE,
     "skill_versions_not_migrated": PERSISTENCE,
+    # the OTLP export (OBS-006): off, strict offline mode, an address that is not usable, a collector that does not answer
+    "otlp_off": PERMISSION,
+    "otlp_offline": SECURITY,
+    "otlp_bad_endpoint": VALIDATION,
+    "otlp_remote_not_allowed": SECURITY,
+    "otlp_unreachable": TRANSPORT,
     "internal": INTERNAL,
     "turn_failed": INTERNAL,  # the v1 form of an error event: its category is the event's
 }

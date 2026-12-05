@@ -49,6 +49,10 @@ Requirements: RUNTIME-005, RUNTIME-011, OBS-001 to OBS-003, OBS-006, API-002, AP
    - a `seq` is never reused, and a duplicate id is refused.
 6. **Replay** reads the recorded events of a turn and runs it on the fake engine (QUALITY-002). It never re-runs a command, a write or a network call.
 7. **An export in the OpenTelemetry format (OTLP)** is optional, off by default, sent only to an address the user typed, and refused in strict offline mode.
+   As built (OBS-006, `src/lutin/otlp_export.py`): OTLP/HTTP in JSON with the standard library; the settings are those of whoever can configure Lutin;
+   the address must be this machine unless a remote one is allowed by a setting of its own; the text of the messages is a third setting, and
+   only what the trace level kept is ever sent; redirections are not followed and no proxy is used; the turn that ended is sent in the background,
+   one export at a time, and a failure never reaches the turn.
 
 ## Not chosen
 

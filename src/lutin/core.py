@@ -138,6 +138,13 @@ DEFAULT_SETTINGS = {
     # (secrets removed, kept traces_jours days), "aucune".
     "traces": "metadonnees",
     "traces_jours": 30,
+    # The export of the traces in the OTLP format (ADR 0027 item 7, OBS-006): off, to an address the person types, this
+    # machine only unless a remote one is allowed, never the text of the messages unless they say so, never in strict
+    # offline mode (otlp_export.py).
+    "export_otlp": False,
+    "otlp_adresse": "",
+    "otlp_distant": False,
+    "otlp_contenu": False,
     # Run the data migrations that wait at start, without asking (a start without a screen: Docker).
     "migration_auto": False,
     # Undo a turn (ADR 0030): how many of the last turns of a conversation stay undoable, and the size of a file over
@@ -344,6 +351,10 @@ def settings():
         r["traces_jours"] = max(1, min(365, int(r.get("traces_jours", 30))))
     except (TypeError, ValueError):
         r["traces_jours"] = 30
+    r["export_otlp"] = bool(r.get("export_otlp"))
+    r["otlp_distant"] = bool(r.get("otlp_distant"))
+    r["otlp_contenu"] = bool(r.get("otlp_contenu"))
+    r["otlp_adresse"] = str(r.get("otlp_adresse") or "").strip()[:300]
     r["migration_auto"] = bool(r.get("migration_auto"))
     r["plan_dabord"] = bool(r.get("plan_dabord"))
     if r.get("garde_boucles") not in ("strict", "normal", "souple"):

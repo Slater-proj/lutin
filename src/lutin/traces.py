@@ -140,6 +140,10 @@ def record(envelope, settings: dict | None = None) -> None:
             full = len(_BUFFER) >= BATCH or envelope.type not in STREAMED
         if full:
             flush()
+        if envelope.type == "fin":
+            from . import otlp_export  # the export of the turn that just ended, when the person turned it on
+
+            otlp_export.turn_ended(envelope.conversation, settings)
     except Exception as error:  # noqa: BLE001 — a trace never stops a turn
         _log(error)
 
