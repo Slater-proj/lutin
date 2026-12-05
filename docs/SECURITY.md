@@ -131,7 +131,9 @@ Workspace folders, taking over another assistant's data or a Claude project, res
 
 ## Action log
 
-Every file modified, every command run, every module installed is recorded in `journal-actions.jsonl`: **when, which tool, on which target, in which folder, with which approval (manual, automatic, none for a simple read), for whom** (console, local, name given by the proxy, device) and the outcome (ok, refused, error, stopped). Never the contents of the files nor the output of the commands. Visible with `lutin log` or the « ⋯ > Action log » menu. It rotates at 5 MB.
+Every file modified, every command run, every module installed is recorded in `journal-actions.jsonl`: **when, which tool, on which target, in which folder, with which approval (manual, automatic, none for a simple read), for whom** (console, local, name given by the proxy, device) and the outcome (ok, refused, error, stopped), with the **action id** that
+the call's events carry and its idempotency key. The same write sent twice in an answer, the file still as the first one left it, is
+done once (the outcome says « déjà fait » and names the first action); a command is never skipped this way. Never the contents of the files nor the output of the commands. Visible with `lutin log` or the « ⋯ > Action log » menu. It rotates at 5 MB.
 
 ## Changing level
 

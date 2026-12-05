@@ -53,8 +53,8 @@ routes disappear with the old page, in one deletion.
    | `start` | `conversation_id` |
    | `queued` | `position` (1: the next to run) |
    | `text`, `thinking`, `status`, `notice` | `text` |
-   | `tool_call` | `name`, `arguments` — what the model wrote, not translated ([ADR 0007](../adr/0007-model-facing-language.md)) |
-   | `tool_result` | `name`, `text`; when the tool produced files: `media`, `media_files`, `attached_files` |
+   | `tool_call` | `name`, `arguments` — what the model wrote, not translated ([ADR 0007](../adr/0007-model-facing-language.md)); `action_id` when the tool changes files or the world (V2 EXECUTION-002) |
+   | `tool_result` | `name`, `text`; when the tool produced files: `media`, `media_files`, `attached_files`; `action_id`, the same as its call's; `repeat_of`, the action id of the same write already done in this turn (it was not done again) |
    | `approval_request` | `id` (answered with `POST /api/v1/approvals/{id}`), `title`, `detail`, `diff`, `reason`, `auto_approval_suspended` |
    | `auto_approval_suspended` | `reason` |
    | `auto_approval_restored` | — |

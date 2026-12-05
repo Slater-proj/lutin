@@ -132,7 +132,10 @@ Les dossiers de travail, la reprise des données d'un autre assistant ou d'un pr
 
 ## Journal des actions
 
-Chaque fichier modifié, chaque commande lancée, chaque module installé est inscrit dans `journal-actions.jsonl` : **quand, quel outil, sur quelle cible, dans quel dossier, avec quel accord (manuel, automatique, aucun pour une lecture simple), pour qui** (console, local, nom donné par le proxy, appareil) et l'issue (ok, refusé, erreur, arrêté). Jamais le contenu des fichiers ni la sortie des commandes. Visible avec `lutin log` ou le menu « ⋯ > Journal des actions ». Il tourne à 5 Mo.
+Chaque fichier modifié, chaque commande lancée, chaque module installé est inscrit dans `journal-actions.jsonl` : **quand, quel outil, sur quelle cible, dans quel dossier, avec quel accord (manuel, automatique, aucun pour une lecture simple), pour qui** (console, local, nom donné par le proxy, appareil) et l'issue (ok, refusé, erreur, arrêté), avec l'**identifiant d'action**
+que portent les événements de l'appel et sa clé d'idempotence. La même écriture envoyée deux fois dans une réponse, le fichier encore tel
+que la première l'a laissé, n'est faite qu'une fois (l'issue dit « déjà fait » et nomme la première action) ; une commande n'est jamais
+sautée ainsi. Jamais le contenu des fichiers ni la sortie des commandes. Visible avec `lutin log` ou le menu « ⋯ > Journal des actions ». Il tourne à 5 Mo.
 
 ## Changer de niveau
 

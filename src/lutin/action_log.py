@@ -8,11 +8,13 @@ import os
 from datetime import datetime
 
 from . import app_context as _context
+from . import tool_table
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
 # Its own name: as a second LOG_MAX it replaced the limit of lutin.log (core.LOG_MAX, 1 MB).
 ACTION_LOG_MAX = 5_000_000
-LOGGED_TOOLS = {"ecrire", "modifier", "modifier_plusieurs", "executer", "installer_module", "comfy_generer"}
+# Every tool that changes the person's files or the world (V2 EXECUTION-002: each call is an action, logged with its id).
+LOGGED_TOOLS = frozenset(tool_table.names(tool_table.FILES, tool_table.COMMAND, tool_table.EXTERNAL))
 
 
 def log_path():
@@ -27,7 +29,7 @@ def record_action(ctx, outil, args, issue):
     """
     try:
         target = ""
-        if outil in ("ecrire", "modifier", "modifier_plusieurs"):
+        if outil in ("ecrire", "modifier", "modifier_plusieurs", "creer_document"):
             target = str(args.get("chemin", ""))
         elif outil == "executer":
             target = str(args.get("commande", ""))
@@ -46,6 +48,12 @@ def record_action(ctx, outil, args, issue):
             "accord": ctx.pop("dernier_accord", "aucun"),
             "qui": ctx.get("identite", ""),
         }
+        if ctx.get("action_id"):
+            # the action id of the call (its events carry the same) and its idempotency key (V2 EXECUTION-002)
+            from . import actions
+
+            entry["action"] = ctx["action_id"]
+            entry["cle"] = actions.idempotency_key(outil, args)
         path = log_path()
         path.parent.mkdir(parents=True, exist_ok=True)
         if path.is_file() and path.stat().st_size > ACTION_LOG_MAX:

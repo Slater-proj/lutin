@@ -1,6 +1,7 @@
 """Tools and tool calls: the tools a mode offers, the calls written as text by models without native tools, the
 checking and repair of their arguments, and the run of one round of calls (grouped reads, bounded results)."""
 
+from .. import actions
 from .. import app_context as _context
 from .. import archive
 from .. import failures
@@ -422,14 +423,20 @@ def _run_calls(conv, r, emit, ctx, stop, calls, tools, guard):
         # A box checked or unchecked during the answer counts from this tool.
         _m.refresh_approvals(ctx)
         turn_state.phase(conv["id"], turn_state.TOOL, name)
+        # a call that can change something is an action with its id, in its events and in the action log (EXECUTION-002)
+        action_id = actions.new_id() if actions.changes(name) else ""
+        repeated = ""
         emit(
-            {
-                "type": "outil",
-                "nom": name,
-                "args": {
-                    k: (v if not isinstance(v, str) or len(v) < 300 else v[:300] + "...") for k, v in args.items()
+            dict(
+                {
+                    "type": "outil",
+                    "nom": name,
+                    "args": {
+                        k: (v if not isinstance(v, str) or len(v) < 300 else v[:300] + "...") for k, v in args.items()
+                    },
                 },
-            }
+                **({"action": action_id} if action_id else {}),
+            )
         )
         try:
             # The same call for the umpteenth time: we no longer execute, we say to move on.
@@ -455,9 +462,23 @@ def _run_calls(conv, r, emit, ctx, stop, calls, tools, guard):
             elif position in ahead:
                 # Read at the same time as the neighbouring reads; the order of the events stays that of the calls.
                 result = ahead[position].result()
+            elif action_id and (earlier := actions.repeat_of(ctx, name, args)) is not None:
+                # the same write again in this turn, the file still as it left it: not done twice
+                repeated = earlier["id"]
+                ctx["action_id"] = action_id
+                _m.record_action(ctx, name, args, "déjà fait (" + repeated + ")")
+                result = (
+                    _t(
+                        "Déjà fait dans ce tour (action {}) : rien n'a été refait. Résultat de la première fois :"
+                    ).format(repeated)
+                    + "\n"
+                    + str(earlier["result"])
+                )
             else:
+                ctx["action_id"] = action_id
                 result = launch(name, args)
         except _m.TurnStopped:
+            ctx.pop("action_id", None)
             for other in calls[position:]:
                 conv["messages"].append(
                     {
@@ -475,6 +496,9 @@ def _run_calls(conv, r, emit, ctx, stop, calls, tools, guard):
             result = "Erreur inattendue : " + str(error)[:300]
             category = failures.classify(error)
         category = ctx.pop("failure_category", None) or category
+        ctx.pop("action_id", None)
+        if action_id and not repeated:
+            actions.record(ctx, name, args, action_id, result, failed=bool(category) or bool(ctx.get("essai")))
         if repeats >= guard.seuils.call:
             guard.refuser(name, args)
         else:
@@ -525,6 +549,8 @@ def _run_calls(conv, r, emit, ctx, stop, calls, tools, guard):
                 {"type": "resultat", "nom": name, "texte": shown},
                 **extra,
                 **({"category": category} if category else {}),
+                **({"action": action_id} if action_id else {}),
+                **({"deja_fait": repeated} if repeated else {}),
             )
         )
         conv["messages"].append(

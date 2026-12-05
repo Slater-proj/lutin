@@ -121,8 +121,11 @@ class Stream(unittest.TestCase):
             approve=lambda event: asked.append(event) or False,
         )
         self.assertEqual(status, 200)
+        tool_call = of_type(events, "tool_call")[0]
+        action = tool_call.pop("action_id")  # a call that changes something is an action (V2 EXECUTION-002)
+        self.assertRegex(action, r"^a-[0-9a-f]{12}$")
         self.assertEqual(
-            of_type(events, "tool_call")[0],
+            tool_call,
             {
                 "type": "tool_call",
                 "name": "modifier",
@@ -136,6 +139,7 @@ class Stream(unittest.TestCase):
         )
         self.assertIn("return 2", asked[0]["diff"])
         result = of_type(events, "tool_result")[0]
+        self.assertEqual(result.pop("action_id"), action, "the observation carries the id of its action")
         self.assertEqual((sorted(result), result["name"]), (["name", "text", "type"], "modifier"))
         self.assertEqual(
             (T.PROJET / "appli" / "moteur" / "code.py").read_text(encoding="utf-8"),

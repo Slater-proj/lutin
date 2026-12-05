@@ -14,7 +14,7 @@ EVENTS = {
     "en_file": ("queued", {"position": "position"}),
     "texte": ("text", {"texte": "text"}),
     "pensee": ("thinking", {"texte": "text"}),
-    "outil": ("tool_call", {"nom": "name", "args": "arguments"}),
+    "outil": ("tool_call", {"nom": "name", "args": "arguments", "action": "action_id"}),
     "resultat": (
         "tool_result",
         {
@@ -24,6 +24,8 @@ EVENTS = {
             "medias_fichiers": "media_files",
             "fichiers_joints": "attached_files",
             "category": "category",
+            "action": "action_id",
+            "deja_fait": "repeat_of",
         },
     ),
     "approbation": (

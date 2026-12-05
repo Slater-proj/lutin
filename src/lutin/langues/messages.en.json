@@ -2781,5 +2781,6 @@
 "La commande a dépassé la limite de mémoire d'une commande (réglage « Limite de mémoire d'une commande ») et a été arrêtée avec ses sous-processus.": "The command went over the memory limit of a command (setting \"Memory limit of a command\") and was stopped with its subprocesses.",
 "La commande a lancé plus de processus que la limite (réglage « Nombre de processus d'une commande ») et a été arrêtée avec ses sous-processus.": "The command started more processes than the limit (setting \"Processes of a command\") and was stopped with its subprocesses.",
 "La commande a dépassé une limite de Lutin et a été arrêtée avec ses sous-processus.": "The command went over a limit of Lutin and was stopped with its subprocesses.",
-"limite de mémoire ou de processus atteinte": "memory or process limit reached"
+"limite de mémoire ou de processus atteinte": "memory or process limit reached",
+"Déjà fait dans ce tour (action {}) : rien n'a été refait. Résultat de la première fois :": "Already done in this turn (action {}): nothing was done again. Result of the first time:"
 }
