@@ -1,14 +1,21 @@
-"""Common conformance suite: the SAME series of checks is played on each engine adapter (Ollama, llama.cpp, external server) against a fake server.
+"""Common conformance suite: the SAME series of checks is played on each engine against a fake server: the five managed
+engines (Ollama, llama.cpp, ExLlamaV3, LM Studio, Colibri) and a connected OpenAI-compatible server (V2 E-2, D-3).
 
-Each engine declares a grid of capabilities (native / adapted / no / not tested). This suite checks each "native" or "adapted" box: the grid cannot promise what the adapter cannot do.
-The boxes that cannot be checked with a single fake server (several models, download, install) are listed in CHECKED_ELSEWHERE, with the test that does it instead."""
+Two parts. The contract (`engines.CONTRACT`, PROVIDER-001) holds for every engine whatever it declares: a server that
+refuses gives an HTTP error whose body holds its message, a silent one times out, an unreachable one says it is off and
+`models` does not raise. The grid: each engine declares its capabilities (native / adapted / no / not tested), and each
+"native" or "adapted" box is checked, so that the grid cannot promise what the adapter cannot do. The boxes that cannot
+be checked with a single fake server (several models, download, install) are listed in CHECKED_ELSEWHERE, with the test
+that does it instead."""
 
 import json
 import os
+import socket
 import tempfile
 import threading
 import time
 import unittest
+import urllib.error
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -44,6 +51,32 @@ CHECKED_ELSEWHERE = {
     "telechargement": "test_ollama_registry.py et test_ollama_sharing.py",
     "installation": "test_llamacpp_engine.py (installation)",
 }
+REFUSAL = "model exploded"  # what a fake server says when it refuses
+SILENCE = 3.0  # seconds a fake server waits before answering « SLOW »
+
+
+def refuse_or_wait(handler, last, payload):
+    """« ERROR »: an HTTP 500 with the server's message; « SLOW »: an answer that comes too late. True when handled."""
+    if last.get("content") == "SLOW":
+        time.sleep(SILENCE)
+    if last.get("content") not in ("ERROR", "SLOW"):
+        return False
+    data = json.dumps(payload).encode()
+    try:
+        handler.send_response(500)
+        handler.send_header("Content-Length", str(len(data)))
+        handler.end_headers()
+        handler.wfile.write(data)
+    except OSError:
+        pass  # the client gave up waiting: that is the point
+    return True
+
+
+def closed_port():
+    """A port nothing listens on."""
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        return probe.getsockname()[1]
 
 
 class FauxOpenAI(BaseHTTPRequestHandler):
@@ -70,6 +103,8 @@ class FauxOpenAI(BaseHTTPRequestHandler):
                 {"data": [{"index": i, "embedding": [float(len(t)), 1.0]} for i, t in enumerate(body["input"])]}
             )
         last = body["messages"][-1]
+        if refuse_or_wait(self, last, {"error": {"message": REFUSAL, "type": "server_error"}}):
+            return None
         if last.get("content") == "LONG":
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
@@ -152,6 +187,8 @@ class FakeOllama(BaseHTTPRequestHandler):
         if self.path == "/api/embed":
             return self._json({"embeddings": [[float(len(t)), 1.0] for t in body["input"]]})
         last = body["messages"][-1]
+        if refuse_or_wait(self, last, {"error": REFUSAL}):
+            return None
         if not body.get("stream", True):
             return self._json(
                 {
@@ -291,6 +328,55 @@ class Conformance:
                 )
                 verif()
 
+    # -- the contract (engines.CONTRACT): every engine, whatever its grid says
+    def aim(self, port):
+        """Points the engine at `port` on this machine (each adapter says how)."""
+        raise NotImplementedError
+
+    def test_the_contract_is_implemented(self):
+        for name in engines.CONTRACT:
+            with self.subTest(operation=name):
+                self.assertTrue(callable(getattr(self.engine, name, None)), name)
+                if name in engines.REQUIRED:
+                    self.assertIsNot(
+                        getattr(type(self.engine), name), getattr(engines.Engine, name), f"{name} is the engine's own"
+                    )
+
+    def test_a_refusal_is_an_http_error_that_holds_the_server_message(self):
+        for how in ("chat", "stream"):
+            with self.subTest(how=how), self.assertRaises(urllib.error.HTTPError) as caught:
+                if how == "chat":
+                    self.engine.chat(self.body([{"role": "user", "content": "ERROR"}], stream=False), timeout=5)
+                else:
+                    self.flux(self.body([{"role": "user", "content": "ERROR"}]))
+            with caught.exception as error:
+                self.assertEqual(error.code, 500)
+                self.assertIn(REFUSAL, error.read().decode("utf-8"), "the loop shows the server's own words")
+
+    def test_a_silent_engine_times_out(self):
+        for how in ("chat", "stream"):
+            began = time.time()
+            with self.subTest(how=how), self.assertRaises((TimeoutError, urllib.error.URLError)):
+                if how == "chat":
+                    self.engine.chat(self.body([{"role": "user", "content": "SLOW"}], stream=False), timeout=1)
+                else:
+                    with self.engine.chat_stream(self.body([{"role": "user", "content": "SLOW"}]), timeout=1) as f:
+                        list(f)
+            self.assertLess(time.time() - began, SILENCE - 0.5, f"{how}: the timeout is the caller's")
+
+    def test_an_unreachable_engine_says_it_is_off(self):
+        self.aim(closed_port())
+        try:
+            self.assertFalse(self.engine.is_active())
+            self.assertFalse(self.engine.models()["actif"])
+            with self.assertRaises(urllib.error.URLError):
+                self.engine.chat(self.body(stream=False), timeout=2)
+            with self.assertRaises(urllib.error.URLError):
+                self.flux(self.body())
+        finally:
+            self.aim(self.s.server_address[1])
+        self.assertTrue(self.engine.is_active(), "pointed back at the fake server")
+
     def test_undeclared_function_does_not_lie(self):
         """A function marked "no" or "not_tested" is never presented as acquired: the note explains it or the state says so."""
         for f, (etat, note) in self.engine.grid().items():
@@ -311,6 +397,9 @@ class OllamaAdapter(Conformance, unittest.TestCase):
         _m.OLLAMA = cls.ancien
         cls.s.shutdown()
 
+    def aim(self, port):
+        _m.OLLAMA = "http://127.0.0.1:%d" % port
+
 
 class OpenAIBase(Conformance):
     id = ""
@@ -321,13 +410,16 @@ class OpenAIBase(Conformance):
         cls.ancien = dict(engines.CONTEXT)
         cls.dossier = Path(tempfile.mkdtemp(dir=_TEMP))
         engines.CONTEXT.update(donnees=lambda: cls.dossier, en_docker=lambda: False, hors_ligne=lambda: False)
-        ml.configure(cls.id, adresse="http://127.0.0.1:%d" % cls.s.server_address[1])
         cls.engine = engines.ENGINES[cls.id]
+        cls.aim(cls, cls.s.server_address[1])
 
     @classmethod
     def tearDownClass(cls):
         engines.CONTEXT.update(cls.ancien)
         cls.s.shutdown()
+
+    def aim(self, port):
+        ml.configure(self.id, adresse="http://127.0.0.1:%d" % port)
 
 
 class LlamaCppAdapter(OpenAIBase, unittest.TestCase):
@@ -338,10 +430,37 @@ class ExternalServerAdapter(OpenAIBase, unittest.TestCase):
     id = "openai"
 
 
+class ManagedServerBase(OpenAIBase):
+    """A server Lutin installs and starts itself: its address is 127.0.0.1 and the port of its settings."""
+
+    def aim(self, port):
+        ml.configure(self.id, **{f"port_{self.id}": port})
+
+
+class ExLlamaV3Adapter(ManagedServerBase, unittest.TestCase):
+    id = "exllamav3"
+
+
+class LMStudioAdapter(ManagedServerBase, unittest.TestCase):
+    id = "lmstudio"
+
+
+class ColibriAdapter(ManagedServerBase, unittest.TestCase):
+    id = "colibri"
+
+
+ADAPTERS = (OllamaAdapter, LlamaCppAdapter, ExternalServerAdapter, ExLlamaV3Adapter, LMStudioAdapter, ColibriAdapter)
+
+
 class Guard(unittest.TestCase):
-    def test_three_adapters_and_each_declared_function_covered(self):
-        self.assertEqual({"ollama", "llamacpp", "openai"} <= set(engines.ENGINES), True)
-        for ident in ("ollama", "llamacpp", "openai"):
+    def test_every_engine_plays_the_suite(self):
+        """A new engine joins `engines.ENGINES` and this suite in the same change."""
+        played = {adapter.id if adapter is not OllamaAdapter else "ollama" for adapter in ADAPTERS}
+        self.assertEqual(played, set(engines.ENGINES))
+        self.assertEqual(len(played), 6, "five managed engines and the connected server (D-3)")
+
+    def test_each_declared_function_covered(self):
+        for ident in engines.ENGINES:
             for f in engines.FUNCTIONS:
                 etat = engines.ENGINES[ident].grid()[f][0]
                 if etat in ("natif", "adapte") and f not in CHECKED_ELSEWHERE:
