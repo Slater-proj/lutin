@@ -616,6 +616,21 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/jobs",
+  "right": "session"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/jobs/{id}",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/jobs/{id}/cancel",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/language",
   "right": "session"
  },
