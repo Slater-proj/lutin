@@ -11,12 +11,15 @@ function pageToken(): string {
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;
+  /** The other fields of the error, when a route gives more than its code and message (the checks to approve of a recipe). */
+  readonly details: Record<string, unknown>;
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, details: Record<string, unknown> = {}) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
+    this.details = details;
   }
 }
 
@@ -36,8 +39,13 @@ async function send(method: string, path: string, body: unknown, signal?: AbortS
 
 async function failure(response: Response): Promise<ApiError> {
   const answer: unknown = await response.json().catch(() => null);
-  const error = (answer as { error?: { code?: unknown; message?: unknown } } | null)?.error;
-  return new ApiError(response.status, typeof error?.code === "string" ? error.code : "unknown", typeof error?.message === "string" ? error.message : "");
+  const error = (answer as { error?: { code?: unknown; message?: unknown } & Record<string, unknown> } | null)?.error;
+  return new ApiError(
+    response.status,
+    typeof error?.code === "string" ? error.code : "unknown",
+    typeof error?.message === "string" ? error.message : "",
+    error && typeof error === "object" ? error : {},
+  );
 }
 
 /** Downloads a file a route answers (a backup): fetched with the page token, then handed to the browser to save under the name the server gives. */

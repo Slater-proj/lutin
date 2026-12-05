@@ -1126,6 +1126,31 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/recipes",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/recipes",
+  "right": "configurator"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/recipes/{name}",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/recipes/{name}",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/recipes/{name}/tasks",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/scheduled-tasks",
   "right": "session"
  },

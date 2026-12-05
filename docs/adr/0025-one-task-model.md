@@ -86,6 +86,31 @@ Requirements: RUNTIME-007, RUNTIME-010, RUNTIME-014, RUNTIME-019, RUNTIME-020, R
   by the stop stays « interrupted » (read-only, the next run comes at its time); a job does again the document it was on (a result
   is written only once complete). Each is a `recovered` event. The rule « paused at start-up » of point 2 was written before
   F-6a made an interrupted call detectable; asking only when the outside state is uncertain is what RUNTIME-009 requires.
+- E-3 (2026-12-05), recipes (points 5 and 5b): `src/lutin/recipes.py`. A recipe is a JSON file of the data folder
+  (`recipes/<name>.json`, `format` 1): goal, instructions, criteria, skills (named in the brief), tools (the others are
+  switched off for the mission's turns; its own tools always stay), typed parameters (`string`, `integer`, `number`,
+  `boolean`, `choice`; `{{name}}` in the texts and the checks), checks (`name`, `command`, `timeout`), attempts and hours.
+  Each save raises `version` and keeps the replaced text in `recipes/history/`. Creating a task from a recipe starts a
+  **mission** (the kind that already works alone with a sheet and budgets), which keeps the recipe's name, version, checks
+  and attempts in its record; the task row gets `criteria` and `attempts`.
+  - Approval: the decision is taken on the filled command, so it is taken when the task is created, not when the recipe is
+    saved (a parameter can change the command). A check refused by the rules (hardline, deny) refuses the task; one the
+    rules let run (allow, safe read) runs without asking; any other is shown and approved once (`approve_checks`), and the
+    mission keeps `approved` with that exact text. A value placed in a check has no space and no shell character. A
+    hardline check is refused when the recipe is saved already. The recipe file never holds an approval, so a recipe shared
+    with another installation is approved again there. Hidden characters (E-4) refuse a recipe.
+  - Running: `mission_terminer` on a mission with checks keeps the report and sets `verifier`; before any other turn the
+    loop runs the checks (`recipes.run_checks`, after a restart too), in order, each decided again by `command_safety` (a
+    rule added since wins; an unapproved check that a rule no longer allows is not run), with its timeout, through
+    `tools.process.start_process` (the second caller, listed by `tests/test_command_call_sites.py` with the decision
+    before the start). All pass: done, the report says which. One fails: the next turn's request carries its name, how it
+    ended and the end of its output (40 lines, 2,000 characters at most); after the last attempt the mission is blocked
+    with the same and the owner is told; the owner's answer gives the attempts again. A refused check blocks at once (the
+    model cannot change a rule). Each attempt is a `check` event (attempt, of, passed, each check's exit, time and reason,
+    the failed check's name and tail); the creation is a `recipe` event (values, checks, approved).
+  - Not done: sub-recipes (LEARNING-011); a recipe for a scheduled task (scheduled runs are read-only, a check is a
+    command); retries reset to the first message, as Goose does (the next attempt keeps the mission's conversation and
+    reads what failed, which is the point of 5b).
 - Left to the next tasks: the plan
   (L-4), the unattended « ask » that ends as `blocked` (L-8); goals, cards, dependencies and recipes come with the phases that use them
   (point 3 to 5). The dual write stops, and the files are renamed `.v1`, in the release after the one that carries M-3.

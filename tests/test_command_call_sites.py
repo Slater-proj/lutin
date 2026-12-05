@@ -35,7 +35,10 @@ LOOP_METHODS = {"subprocess_exec", "subprocess_shell"}
 LISTED = {
     # The command tool: the only path from the model's text to a process.
     ("tools/process.py", "kill_tree"): (1, "taskkill on the pid of a process Lutin started"),
-    ("tools/process.py", "start_process"): (1, "decided: called only by tools/commands.run_tool, see below"),
+    ("tools/process.py", "start_process"): (
+        1,
+        "decided: called only by tools/commands.run_tool and recipes.run_check (a recipe's check), see below",
+    ),
     # Configured by the person.
     ("mcp.py", "Connection.ouvrir"): (1, "decided: command_safety.configured, see below"),
     # Fixed programs chosen by Lutin.
@@ -234,10 +237,11 @@ class CallSites(unittest.TestCase):
         }
         # the definition (tools/process.py, module level is its name) and the re-exports are not calls
         users -= {("tools/process.py", ""), ("tools/process.py", "start_process")}
-        self.assertEqual(users, {("tools/commands.py", "run_tool")})
-        decided = _call_lines("tools/commands.py", "decide")["run_tool"]
-        started = _call_lines("tools/commands.py", "start_process")["run_tool"]
-        self.assertLess(max(decided), min(started), "the decision comes before any process starts")
+        self.assertEqual(users, {("tools/commands.py", "run_tool"), ("recipes.py", "run_check")})
+        for file, function in sorted(users):
+            decided = _call_lines(file, "decide")[function]
+            started = _call_lines(file, "start_process")[function]
+            self.assertLess(max(decided), min(started), f"{file}: the decision comes before any process starts")
 
     def test_an_mcp_server_starts_only_after_the_check(self):
         checked = _call_lines("mcp.py", "configured")["Connection.ouvrir"]

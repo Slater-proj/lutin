@@ -4892,6 +4892,81 @@ class Chat(unittest.TestCase):
         self.assertEqual(p.erreurs, [])
         p.evaluer("location.hash = '#/chat'")
 
+    def test_5q2_a_recipe_is_pasted_started_with_its_check_approved_and_deleted(self):
+        """V2 E-3: a recipe pasted as JSON is saved; starting it asks for its parameter, then shows the check's command and starts nothing
+        until it is approved; the mission names its recipe; the recipe is deleted."""
+        p = self.page
+        from lutin import mission, recipes
+
+        folder = tempfile.mkdtemp(prefix="lutin-recipe-folder-")
+        self.addCleanup(shutil.rmtree, folder, True)
+        root = T.A.ROOT
+        self.addCleanup(lambda: T.A.set_root(root))
+        configuration = Path(tempfile.mkdtemp(prefix="lutin-recipe-config-"))
+        self.addCleanup(shutil.rmtree, configuration, True)
+        (configuration / "config.json").write_text(
+            json.dumps({"emplacements": {"travail": str(root)}}), encoding="utf-8"
+        )
+        environment = mock.patch.dict(os.environ, {"LUTIN_CONFIG": str(configuration / "config.json")})
+        environment.start()
+        self.addCleanup(environment.stop)
+        T.A.add_work(folder, "Recipe folder")
+        shutil.rmtree(recipes.folder(), ignore_errors=True)
+        self.addCleanup(shutil.rmtree, recipes.folder(), True)
+        self.addCleanup(lambda: [mission.action("supprimer", {"id": entry["id"]}) for entry in mission.read()])
+        check = f'"{sys.executable}" -c "print(1)" {{{{version}}}}'
+        recipe = {
+            "name": "notes",
+            "title": "Release notes",
+            "goal": "Write the notes of {{version}}.",
+            "parameters": [{"name": "version", "type": "string", "description": "Version"}],
+            "checks": [{"name": "build", "command": check, "timeout": 30}],
+        }
+        p.evaluer("location.hash = '#/agents/missions'")
+        p.attendre("!!document.querySelector('#recipe-json') && !!document.querySelector('.recipes .empty')")
+        p.evaluer(
+            "(() => { const box = document.querySelector('#recipe-json'); box.value = %s; box.dispatchEvent(new Event('input', {bubbles: true})); document.querySelector('.recipes .add').requestSubmit(); })()"
+            % js(json.dumps(recipe))
+        )
+        p.attendre("[...document.querySelectorAll('.recipes .card strong')].some(e => e.innerText === 'Release notes')")
+        self.assertEqual(recipes.load("notes")["version"], 1)
+
+        def button(label):
+            return "[...document.querySelectorAll('.recipes .card .button')].find(b => b.innerText === %s)" % js(label)
+
+        def click(label):
+            p.attendre("(b => !!b && !b.disabled)(%s)" % button(label))
+            p.evaluer(button(label) + ".click()")
+
+        click("Lancer une tâche")
+        p.attendre(
+            "!!document.querySelector('#recipe-notes-version')"
+            " && document.querySelector('#recipe-notes-project').options.length > 0"
+        )
+        p.evaluer(
+            "(() => { const box = document.querySelector('#recipe-notes-version'); box.value = '2.0'; box.dispatchEvent(new Event('input', {bubbles: true})); document.querySelector('.recipes .use').requestSubmit(); })()"
+        )
+        p.attendre("!!document.querySelector('.recipes .approval')")
+        self.assertIn('-c "print(1)" 2.0', p.evaluer("document.querySelector('.recipes .approval').innerText"))
+        self.assertEqual(mission.read(), [], "nothing starts before the approval")
+        if AXE.is_file():
+            self.axe("on the recipes")
+        p.evaluer("document.querySelector('.recipes .approval .primary').click()")
+        self.eventually(
+            lambda: [m.get("recette", {}).get("name") for m in mission.read()] == ["notes"], "the mission starts"
+        )
+        self.assertTrue(mission.read()[0]["controles"][0]["approved"])
+        p.attendre(
+            "[...document.querySelectorAll('.missions .card .badge')].some(e => e.innerText === 'Recette notes v1')", 15
+        )
+        click("Supprimer")
+        p.attendre("!!document.querySelector('.recipes .confirm')")
+        p.evaluer("document.querySelector('.recipes .confirm .danger').click()")
+        p.attendre("!!document.querySelector('.recipes .empty')")
+        self.assertEqual(recipes.listing(), [])
+        self.assertEqual(p.erreurs, [])
+        p.evaluer("location.hash = '#/chat'")
+
     def test_5r_the_telegram_panel_shows_the_code_and_sends_or_drops_a_draft(self):
         p = self.page
         from lutin import addons, addons_telegram

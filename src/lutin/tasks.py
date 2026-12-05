@@ -146,6 +146,8 @@ def _fields(kind: str, record: dict) -> dict:
             "workspace": record.get("travail", ""),
             "conversation": record.get("conv", ""),
             "result": record.get("bilan", ""),
+            "criteria": record.get("criteres", ""),
+            "attempts": int(record.get("tentatives") or 0),
             "budget": {"hours": record.get("duree_h", 0)},
             "rights": {
                 "autonome": bool(record.get("autonome")),
@@ -185,7 +187,7 @@ def _upsert(connection, kind, record, state, position, reason="", time=None):
     """Writes the row of one record; returns its state before ('' when it is new)."""
     ident = task_id(kind, str(record["id"]))
     old = connection.execute("SELECT state FROM tasks WHERE id = ?", (ident,)).fetchone()
-    fields = _fields(kind, record)
+    fields = {"criteria": "", "attempts": 0, **_fields(kind, record)}
     now = time or _now()
     values = (
         fields["title"],
@@ -198,18 +200,21 @@ def _upsert(connection, kind, record, state, position, reason="", time=None):
         json.dumps(fields["rights"], ensure_ascii=False),
         json.dumps(record, ensure_ascii=False),
         position,
+        fields["criteria"],
+        fields["attempts"],
         now,
     )
     if old is None:
         connection.execute(
             "INSERT INTO tasks (title, goal, budget, state, workspace, conversation, result, rights, record, position,"
-            " updated, id, kind, ref, reason, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " criteria, attempts, updated, id, kind, ref, reason, created)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (*values, ident, kind, str(record["id"]), reason, now),
         )
         return ""
     connection.execute(
         "UPDATE tasks SET title = ?, goal = ?, budget = ?, state = ?, workspace = ?, conversation = ?, result = ?,"
-        " rights = ?, record = ?, position = ?, updated = ?"
+        " rights = ?, record = ?, position = ?, criteria = ?, attempts = ?, updated = ?"
         + (", reason = ''" if old[0] != state else "")
         + " WHERE id = ?",
         (*values, ident),

@@ -334,6 +334,15 @@ model}`, `503 engine_unreachable`. `GET …/folders` and `POST …/folders/open 
 instruction, regular?, interval_hours?, trial?}` (configurator, 201), `POST /background-jobs/{id}/{pause | resume | restart | validate}` and
 `DELETE /background-jobs/{id}` (configurator), `GET /background-jobs/{id}/report` (session): `{text}`.
 
+Recipes (V2 E-3, ADR 0025 points 5 and 5b): `GET /recipes` (session) answers `{recipes: [{name, title, version, goal, parameters, checks,
+skills, tools, attempts, hours}]}` (a file that does not read: `{name, error}`); `GET /recipes/{name}` (session) the whole recipe as it is
+shared (`format` 1, no approval in it). `POST /recipes` (configurator) saves one (`201` new, `200` replaced, the version follows the saved
+one; `400 invalid_recipe | hidden_characters | invalid_value`, `409 check_refused` for a hardline check); `DELETE /recipes/{name}`
+(configurator) answers the list. `POST /recipes/{name}/tasks {project, values?, hours?, autonomous?, approve_checks?}` (configurator, 201)
+starts the recipe's mission; without `approve_checks`, a check that needs an approval answers `409 checks_need_approval` with
+`error.checks: [{name, command, reason}]` and starts nothing; a check the rules refuse answers `409 check_refused`. A mission answers
+`recipe: null | {name, version, checks: [{name, command}], attempts, max_attempts, checking}`.
+
 ## Documents, notes and the search by meaning
 
 `GET /documents` (session): `{folders, formats, files: [{name, passages}], errors, max}`; `GET /documents/search?q=`: `{passages: [{source,

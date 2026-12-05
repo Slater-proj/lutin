@@ -57,6 +57,7 @@ class Missions(unittest.TestCase):
                 "name",
                 "project_path",
                 "question",
+                "recipe",
                 "report",
                 "started_at",
                 "state",

@@ -43,6 +43,7 @@ from .data_migrations import *  # noqa: F403
 from .memories import *  # noqa: F403
 from .proposals import *  # noqa: F403
 from .learning import *  # noqa: F403
+from .recipes import *  # noqa: F403
 
 # The private names other modules and tests read through the package (a star import leaves them out).
 from .engine_control import _engine_updates as _engine_updates

@@ -274,6 +274,21 @@ def _mission_view(entry):
         "question": entry.get("question") or "",
         "message": entry.get("message") or "",
         "log": list(entry.get("journal") or []),
+        "recipe": _recipe_view(entry),
+    }
+
+
+def _recipe_view(entry):
+    """The recipe a mission comes from (E-3), or None: its name and version, the checks, the attempts used."""
+    if not entry.get("recette"):
+        return None
+    return {
+        "name": entry["recette"].get("name", ""),
+        "version": entry["recette"].get("version", 0),
+        "checks": list(entry.get("controles") or []),
+        "attempts": entry.get("tentatives") or 0,
+        "max_attempts": entry.get("tentatives_max") or 0,
+        "checking": bool(entry.get("verifier")),
     }
 
 
