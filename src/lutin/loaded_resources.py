@@ -74,8 +74,8 @@ def address_comfy():
 # --------------------------------------------------------------------------- memory of one program, list of programs
 
 
-def memory_process(pid):
-    """Bytes of RAM (working set) used by this process, or None."""
+def memory_process(pid, peak=False):
+    """Bytes of RAM (working set) used by this process, or None. `peak`: the most it has used since it started."""
     try:
         if os.name == "nt":
 
@@ -104,11 +104,11 @@ def memory_process(pid):
                 ok = ctypes.windll.psapi.GetProcessMemoryInfo(
                     ctypes.c_void_p(handle), ctypes.byref(counters), counters.cb
                 )
-                return int(counters.WorkingSetSize) if ok else None
+                return int(counters.PeakWorkingSetSize if peak else counters.WorkingSetSize) if ok else None
             finally:
                 kernel.CloseHandle(ctypes.c_void_p(handle))
         for line in Path(f"/proc/{int(pid)}/status").read_text(errors="replace").splitlines():
-            if line.startswith("VmRSS:"):
+            if line.startswith("VmHWM:" if peak else "VmRSS:"):
                 return int(line.split()[1]) * 1024
     except (OSError, ValueError, AttributeError):
         pass

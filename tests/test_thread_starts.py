@@ -98,6 +98,9 @@ STARTS = {
     "workspaces.py::with_timeout::work": WORK,
     # the process itself: restart, shutdown, start-up checks, serving, tray
     "access.py::restart::os._exit": PROCESS,
+    # the trial's ComfyUI server is a program of its own (python -I, ADR 0034): each tool call answers from a thread of
+    # that process, so that « interrupt » is heard while « run_workflow » waits
+    "mcp_servers/comfyui.py::main::lambda m=message: _send(m, answer(m))": PROCESS,
     "access.py::work::restart": PROCESS,
     "power.py::schedule_shutdown::power_off": PROCESS,
     "serving.py::also_listen_locally::local.serve_forever": PROCESS,
@@ -168,7 +171,8 @@ class ThreadStarts(unittest.TestCase):
                 self.assertIn(module.__name__, closes, f"{key}: register(__name__, ..., close=...) in its module")
 
     def test_the_process_threads_stay_in_the_entry_points(self):
-        entry_points = {"access.py", "power.py", "serving.py", "startup.py", "tray.py"}
+        # mcp_servers/comfyui.py is the entry point of a program of its own (ADR 0034), never imported by Lutin
+        entry_points = {"access.py", "power.py", "serving.py", "startup.py", "tray.py", "mcp_servers/comfyui.py"}
         for key, kind in STARTS.items():
             if kind == PROCESS:
                 self.assertIn(key.split("::")[0], entry_points, f"{key}: a context of Lutin cannot stop it")

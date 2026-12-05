@@ -90,6 +90,12 @@ A measure not taken on one of them is written « non mesuré », never estimated
 service is removed in the next release. Without records from both machines, the add-on path stays and the MCP path is
 removed: the trial does not run on.
 
+## Implementation
+
+- **ACE-Step (2026-12-05).** `mcp_servers/acestep.py` (tools `health` and `compose`), `integration_trial.py` (path, server start through `mcp.Connection`, records, summary), the setting `chemin` of the add-on, and `tools/integration_trial.py`. Every case of `tests/test_acestep.py` runs on both paths. The trial has not run on a real ACE-Step yet: « non mesuré ».
+- **ComfyUI (2026-12-05).** `mcp_servers/comfyui.py` (tools `health`, `run_workflow`, `interrupt`); the add-on keeps the model choice, the workflow, the approval and the lifecycle, and only the submission and the wait go through the server. Every case of `tests/test_comfyui.py` runs on both paths. Not run on a real ComfyUI: « non mesuré ».
+- **How to run the trial.** With the service running and the add-on set up: `python tools/integration_trial.py acestep` (or `comfyui`), once on each machine. The script never changes the saved setting; the records stay in `integration_trial.jsonl` for the reading at the end date.
+
 ## Consequences
 
 - During the trial, two paths are maintained for two services. The cost is known and capped by the end date.

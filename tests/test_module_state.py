@@ -38,10 +38,17 @@ MUTATORS = frozenset(
     }
 )  # fmt: skip
 SKIPPED_MODULES = frozenset({"lutin.__main__", "lutin.cli.__main__"})  # they run Lutin when imported
+# Programs of their own (ADR 0034): Lutin starts them with `python -I` and never imports them, so their state belongs to
+# their process and no Lutin context can share it. The package itself (its docstring) is still read.
+OWN_PROGRAMS = "lutin.mcp_servers."
 
 
 def modules():
-    names = [info.name for info in pkgutil.walk_packages(lutin.__path__, "lutin.") if info.name not in SKIPPED_MODULES]
+    names = [
+        info.name
+        for info in pkgutil.walk_packages(lutin.__path__, "lutin.")
+        if info.name not in SKIPPED_MODULES and not info.name.startswith(OWN_PROGRAMS)
+    ]
     return [lutin, *(importlib.import_module(name) for name in names)]
 
 

@@ -1,0 +1,28 @@
+{
+ "format": 1,
+ "about": "The fixed task set of the integration trial (ADR 0034, Trial plan). Written before the first run; tools/integration_trial.py plays it once per path. `setup`: none, service_stopped (the path points at a closed port), short_wait (one-second wait), unknown_node (a workflow node that does not exist).",
+ "acestep": [
+  {"name": "instrumental-lofi-mp3", "args": {"description": "lofi hip hop, soft piano, vinyl crackle", "duree": 10, "format": "mp3"}, "expect": "ok"},
+  {"name": "instrumental-jazz-wav", "args": {"description": "slow jazz trio, brushed drums, upright bass", "duree": 20, "format": "wav"}, "expect": "ok"},
+  {"name": "instrumental-ambient-flac", "args": {"description": "ambient pads, slow evolving textures", "duree": 30, "format": "flac"}, "expect": "ok"},
+  {"name": "instrumental-rock-mp3", "args": {"description": "energetic rock, electric guitars, live drums", "duree": 30, "format": "mp3"}, "expect": "ok"},
+  {"name": "instrumental-classical-mp3", "args": {"description": "string quartet, calm, major key", "duree": 45, "format": "mp3"}, "expect": "ok"},
+  {"name": "instrumental-electro-wav", "args": {"description": "electronic, 120 bpm, warm synth bass", "duree": 60, "format": "wav"}, "expect": "ok"},
+  {"name": "song-english-mp3", "args": {"description": "acoustic pop, female voice, guitar", "paroles": "[Verse]\nMorning light on the window\n[Chorus]\nWe keep going", "duree": 30, "langue": "en", "format": "mp3"}, "expect": "ok"},
+  {"name": "song-french-mp3", "args": {"description": "chanson, piano, male voice", "paroles": "[Verse]\nLa pluie tombe sur la ville\n[Chorus]\nEt nous restons", "duree": 30, "langue": "fr", "format": "mp3"}, "expect": "ok"},
+  {"name": "failure-service-stopped", "args": {"description": "lofi", "duree": 10}, "setup": "service_stopped", "expect": "error"},
+  {"name": "failure-short-wait", "args": {"description": "lofi", "duree": 60}, "setup": "short_wait", "expect": "error"}
+ ],
+ "comfyui": [
+  {"name": "image-square-seed", "args": {"type": "image", "prompt": "a red fox in the snow, photo", "largeur": 1024, "hauteur": 1024, "graine": 42}, "expect": "ok"},
+  {"name": "image-square", "args": {"type": "image", "prompt": "a lighthouse at dusk, oil painting", "largeur": 1024, "hauteur": 1024}, "expect": "ok"},
+  {"name": "image-small-seed", "args": {"type": "image", "prompt": "a bowl of fruit, watercolour", "largeur": 512, "hauteur": 512, "graine": 7}, "expect": "ok"},
+  {"name": "image-small", "args": {"type": "image", "prompt": "a city street at night, neon", "largeur": 512, "hauteur": 512}, "expect": "ok"},
+  {"name": "image-wide-seed", "args": {"type": "image", "prompt": "mountains over a lake, morning mist", "largeur": 1024, "hauteur": 576, "graine": 1234}, "expect": "ok"},
+  {"name": "image-wide", "args": {"type": "image", "prompt": "a sailing boat on a calm sea", "largeur": 1024, "hauteur": 576}, "expect": "ok"},
+  {"name": "image-tall-seed", "args": {"type": "image", "prompt": "a portrait of an old sailor, charcoal", "largeur": 576, "hauteur": 1024, "graine": 99}, "expect": "ok"},
+  {"name": "image-tall", "args": {"type": "image", "prompt": "a tree in autumn, ink drawing", "largeur": 576, "hauteur": 1024}, "expect": "ok"},
+  {"name": "failure-unknown-node", "args": {"type": "image", "prompt": "a cat"}, "setup": "unknown_node", "expect": "error"},
+  {"name": "failure-short-wait", "args": {"type": "image", "prompt": "a cat", "largeur": 1024, "hauteur": 1024}, "setup": "short_wait", "expect": "error"}
+ ]
+}

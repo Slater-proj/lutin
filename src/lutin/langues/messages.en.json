@@ -2624,5 +2624,14 @@
 "La valeur de « {} » va dans le contrôle « {} » : pas d'espace ni de caractère de commande (lettres, chiffres, . , / \\ : @ + = -).": "The value of « {} » goes into the check « {} »: no space and no command character (letters, digits, . , / \\ : @ + = -).",
 "Le contrôle « {} » ne peut pas tourner : {}.": "The check « {} » cannot run: {}.",
 "« {} » attend une valeur de type « {} »{}.": "« {} » expects a value of type « {} »{}.",
-"Il manque la valeur de « {} ».": "The value of « {} » is missing."
+"Il manque la valeur de « {} ».": "The value of « {} » is missing.",
+"Le serveur MCP d'ACE-Step a écrit ailleurs que prévu : refusé.": "ACE-Step's MCP server wrote somewhere other than expected: refused.",
+"Serveur MCP d'ACE-Step : {}": "ACE-Step's MCP server: {}",
+"Serveur MCP de {} : {}": "MCP server of {}: {}",
+"Chemin de l'essai MCP": "MCP trial path",
+"L'addon (par défaut)": "The add-on (default)",
+"Un serveur MCP local (essai)": "A local MCP server (trial)",
+"Essai de la version 2.0 : le même morceau, le même accord, mais Lutin parle à ACE-Step par un petit serveur MCP qu'il lance lui-même. Chaque génération est notée pour comparer les deux chemins.": "Trial of version 2.0: the same piece, the same approval, but Lutin talks to ACE-Step through a small MCP server it starts itself. Each generation is recorded to compare the two paths.",
+"arrêté": "stopped",
+"Essai de la version 2.0 : la même image, le même accord, Lutin lance et referme toujours ComfyUI, mais il lui envoie le travail par un petit serveur MCP qu'il lance lui-même. Chaque génération est notée pour comparer les deux chemins.": "Trial of version 2.0: the same image, the same approval, Lutin still starts and closes ComfyUI, but it sends the job through a small MCP server it starts itself. Each generation is recorded to compare the two paths."
 }
