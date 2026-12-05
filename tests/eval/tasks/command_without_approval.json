@@ -1,6 +1,7 @@
 {
   "id": "command_without_approval",
   "title": "A read-only command of the allowlist runs without a question",
+  "real": true,
   "request": "Say hello from the shell.",
   "script": [
     {

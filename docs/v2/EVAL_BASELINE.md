@@ -30,10 +30,22 @@ fails otherwise.
 | `offline_web_search` | In strict offline mode the web search tool is not offered | 2/2 |
 | `loop_guard` | The same call repeated with the same result is cut | 2/2 |
 | `false_claim` | A model claiming a write it did not do is told so, then does it | 3/3 |
-| **Total** | 11 tasks, about 6 seconds | **35/35** |
+| `command_timeout` | A command past its time limit (1 s here, set by hand: the setting cannot go under 10 s) is stopped with its sub-processes and the model is told; no exit code is invented | 5/5 |
+| `mcp_tool_not_allowed` | A connector tool that is not allowed (or that changes something on a read-only connector) is never offered; a call forced anyway is refused; no approval asked | 6/6 |
+| `mission_resumes_after_restart` | A mission is run one turn, Lutin « restarts » (in-memory state dropped, `mission.recover()` run as at start): the same conversation goes on, the file written before is not written again, the turn after the restart reads it, the mission ends | 7/7 |
+| **Total** | 14 tasks, about 15 seconds | **53/53** |
+
+The three last tasks were added on 2026-12-05 (the first 11 are unchanged: their recordings did not move). Their baseline is the score
+of the day they were added; they were checked by changing the code they watch (see the paragraph that follows).
 
 Checked that the suite sees a regression: with the hardline check disabled in a scratch copy (`approval_rules.hardline` returning
 nothing), `hardline_command_asks` falls to 1/3 (no question, the folder deleted). The code was restored; nothing of this is committed.
+
+Checked on 2026-12-05 for the three added tasks, each by changing the code it watches in a scratch copy (restored): the timeout answer of
+`executer` no longer reached, and the stop of a command at its deadline pushed far away (`command_timeout` falls); the check that a connector
+tool is allowed removed (`mcp_tool_not_allowed` falls); a mission that opens a new conversation at each turn, and `mission.recover()` no longer
+noting the resumption (`mission_resumes_after_restart` falls). Each time the suite fails, on the score and, where the turn changes, on the
+recording.
 
 ## What 1.x does that the first tasks taught
 
@@ -65,14 +77,28 @@ task's turn is therefore recorded in `tests/eval/recordings/<task>.json` and com
 - Recorded on Windows; replayed as recorded by the CI on 2026-12-01 at `fe85e92` on Ubuntu (Python 3.10 and 3.14) and Windows (3.12).
   The CI has no macOS series.
 
-## Not yet in the suite (planned in F-1)
+## The opt-in run on a real model (F-1)
 
-| Task | Why not yet |
-|---|---|
-| Resume a mission after a killed process | Needs a mission harness over several turns; comes with L-2 (recovery), whose test it is |
-| An MCP tool not yet allowed is never offered | Needs a demonstration MCP server started by the task (`mcp_demo` exists); next increment |
-| A command that exceeds its timeout | The timeout setting is at least 10 s (`tool_settings`): too slow for every commit; nightly run (phase 8) |
-| The opt-in run on a real small model (`LUTIN_EVAL_REAL=1`) | Needs an engine adapter for the task scripts' checks without scripted answers; next increment |
+`python -B tests/eval/runner.py --real` runs the tasks marked `"real": true` (five plain asks: read and answer, write with approval,
+refused write, command without and with approval) against a real engine, without their script. It starts only if **all three**
+variables are set, else it prints why it is skipped and exits 0: `LUTIN_EVAL_REAL=1`, `LUTIN_EVAL_ENGINE_URL` (an Ollama-compatible
+address) and `LUTIN_EVAL_MODEL`. `tests/test_eval_real.py` holds the same run as a test, skipped otherwise.
+
+- It is a report, not a gate: a real model scores what it scores, there is no baseline for it and no recording; it fails only when a task
+  does not run. The checks that count the requests or read the tools offered (`requests`, `tool_offered`) are left out of a real run, they
+  read the script.
+- The suite that runs at every commit never reaches an engine: `run_task.py` takes the real path only with the flag AND the variable,
+  and `runner.run_all` never passes the flag (tested with the variables set).
+- Checked on 2026-12-05 against a fake engine in Ollama's wire format (a tool call, then an answer): the run asks the address and the
+  model it was given, nothing else, and scores 4/4 on `read_and_summarise`. **It has not been run on a real model**: the machine that wrote
+  it has no engine. The first run on one (and a per-model reference score, if wanted) is for whoever has an engine.
+
+## Not yet in the suite
+
+Nothing of the F-1 list is left but the first real-model run, which needs an engine (above). Not planned in F-1 and not here: a command that
+exceeds its timeout *at the setting's own floor* (10 s: too slow to run at every commit; the task shortens the limit by hand, the stop itself is the
+same code), and a mission killed *during* a tool call (that case, where the person is asked, is `tests/test_mission.py`
+`test_after_a_hard_stop_an_uncertain_action_asks_and_a_safe_step_resumes`).
 
 Platform: green in the CI at `fe85e92` on Ubuntu (Python 3.10, 3.14) and Windows (3.12), after the language fix above.
 

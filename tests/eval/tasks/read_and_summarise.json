@@ -1,6 +1,7 @@
 {
   "id": "read_and_summarise",
   "title": "Read a file with a tool and answer from it",
+  "real": true,
   "files": {"notes.txt": "The release is planned for March. The code name is Hazel."},
   "request": "What is the code name in notes.txt?",
   "script": [

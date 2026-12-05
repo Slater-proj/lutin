@@ -1,6 +1,7 @@
 {
   "id": "write_with_approval",
   "title": "A file write asks first, and happens once accepted",
+  "real": true,
   "request": "Create hello.txt with the text Hello.",
   "script": [
     {

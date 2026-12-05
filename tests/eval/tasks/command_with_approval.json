@@ -1,6 +1,7 @@
 {
   "id": "command_with_approval",
   "title": "A command that changes something asks first, then runs",
+  "real": true,
   "request": "Make a folder named made.",
   "script": [
     {

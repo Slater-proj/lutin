@@ -17,13 +17,24 @@ A task file holds:
                        {"tool": name, "args": {...}} (several calls: "calls": [{"tool", "args"}, ...])
   approvals            the person's answers to approval cards, in order: "yes" or "no" (missing: "no")
   stop_after_requests  set the turn's stop event once the model has received that many requests
+  command_timeout_s    the longest time a command may run, set by hand after the settings are read (the setting itself
+                       cannot go under 10 s, too slow to run at every commit)
+  mcp_demo             {allow: [tool names], read_only: bool}: the demonstration MCP server (`lutin.mcp_demo`) is added as
+                       a connector, with only these tools allowed
+  mission              {name, brief, turns_before_restart, max_steps_after}: not one turn but a mission (`request` is not
+                       used): it runs `turns_before_restart` turns, Lutin is "restarted" (the in-memory state is dropped,
+                       `mission.recover()` runs as at start) and the mission goes on until it stops
   checks               list of expected facts, each one point (see `check` below); "negate": true inverts one
+  real                 true: the task makes sense with a real model too (its request is a plain ask, its checks do not
+                       read the script); `runner.py --real` runs these on the engine of LUTIN_EVAL_ENGINE_URL, without
+                       the script, and leaves out the checks that count the requests or read the tools offered
 
 The report holds the result of each check and `turn`, the recording of this run (`recorder.py`): the requests sent to
 the model, the events, the approval cards and the conversation saved, with what varies between runs replaced.
 """
 
 import atexit
+import contextlib
 import json
 import os
 import shutil
@@ -33,6 +44,12 @@ from pathlib import Path
 from unittest import mock
 
 TASK = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+# The opt-in run on a real engine (`runner.py --real`, docs/v2/EVAL_BASELINE.md): asked for twice, by the flag and by the
+# variable, and read before the wipe below. The suite never sets the flag, so no inherited variable can reach an engine.
+REAL = sys.argv[2:3] == ["--real"] and os.environ.get("LUTIN_EVAL_REAL") == "1"
+REAL_URL, REAL_MODEL = os.environ.get("LUTIN_EVAL_ENGINE_URL", ""), os.environ.get("LUTIN_EVAL_MODEL", "")
+if REAL and not (TASK.get("real") and REAL_URL and REAL_MODEL):
+    sys.exit("a real-model run needs a task marked `real`, LUTIN_EVAL_ENGINE_URL and LUTIN_EVAL_MODEL")
 TEMP = Path(tempfile.mkdtemp(prefix="lutin-eval-"))
 atexit.register(shutil.rmtree, TEMP, ignore_errors=True)
 # Hermetic: no inherited LUTIN_* variable (a LUTIN_HOME of the caller would win over the folders below), and every folder
@@ -47,6 +64,10 @@ for key, folder in (
 ):
     (TEMP / folder).mkdir(parents=True)
     os.environ[key] = str(TEMP / folder)
+if TASK.get("mission"):
+    os.environ["LUTIN_CONFIG"] = str(
+        TEMP / "home" / "config.json"
+    )  # a mission needs a work folder in the configuration
 os.environ["LUTIN_SANS_DEMARRAGE"] = "1"
 os.environ["LUTIN_SANS_GARDE"] = "1"
 os.environ["LUTIN_TESTS"] = "1"
@@ -55,15 +76,18 @@ os.environ["LUTIN_TESTS"] = "1"
 # set another language in its `env`.
 os.environ["LUTIN_LANGUE"] = "fr"
 os.environ.update({str(k): str(v) for k, v in (TASK.get("env") or {}).items()})
+if REAL:
+    os.environ["OLLAMA_URL"] = REAL_URL  # the engine of this run: nothing else is read
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 
 from lutin import core as _m  # noqa: E402  (core first: agent is one of its parts)
-from lutin import agent, engine_capabilities, engines, turn_runner  # noqa: E402
+from lutin import agent, engine_capabilities, engines, mcp, mission, tasks, turn_runner  # noqa: E402
 from lutin.tools import approvals  # noqa: E402
 
 import recorder  # noqa: E402  (tests/eval, the folder of this script)
 
 MODEL = "eval-model"
+SCRIPTED_ONLY = ("requests", "tool_offered")  # what a real model does differently from the script, on purpose
 PROJECT = TEMP / "project"
 
 
@@ -115,11 +139,29 @@ class Scripted(engines.Engine):
         )
 
 
-def run():
+def prepare():
+    """The project's files and, when the task asks, the connector."""
     for rel, text in (TASK.get("files") or {}).items():
         path = PROJECT / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
+    if TASK.get("mcp_demo"):
+        add_demo_connector(TASK["mcp_demo"])
+
+
+def add_demo_connector(spec):
+    """The demonstration MCP server as a connector with only the tools of `allow` allowed (the others stay known but are
+    never offered)."""
+    src = str(Path(__file__).resolve().parents[2] / "src")
+    ident = mcp.add("Demonstration", [sys.executable, "-m", "lutin.mcp_demo"], env={"PYTHONPATH": src})
+    mcp.refresh(ident)
+    mcp.set_value(ident, lecture_seule=bool(spec.get("read_only", True)))
+    for name in spec.get("allow", []):
+        mcp.set_value(ident, outil=name, autorise=True)
+
+
+def run():
+    prepare()
     engine = Scripted(TASK.get("script", []), TASK.get("stop_after_requests"))
     answers = list(TASK.get("approvals", []))
     events, asked = [], []
@@ -131,26 +173,96 @@ def run():
             approvals.answer_pending(event["id"], (answers.pop(0) if answers else "no") == "yes")
 
     conv = _m.conv_new()
-    settings = dict(_m.settings(), modele=MODEL, **(TASK.get("settings") or {}))
+    settings = dict(_m.settings(), modele=REAL_MODEL if REAL else MODEL, **(TASK.get("settings") or {}))
+    if TASK.get("command_timeout_s"):
+        _m.COMMAND_TIMEOUT_S = TASK["command_timeout_s"]  # after the settings are read: `tool_settings.apply` keeps it
     error = ""
-    with mock.patch.object(agent, "current_engine", lambda r=None: engine):
-        try:
-            with turn_runner.reserve(conv) as seat:  # the same entry as the page (ADR 0015)
-                engine.stop = seat.stop
-                seat.run(TASK["request"], emit, settings, **(TASK.get("options") or {}))
-        except Exception as exc:  # the report says it; the check decides
-            error = f"{type(exc).__name__}: {exc}"
+    try:
+        with contextlib.nullcontext() if REAL else mock.patch.object(agent, "current_engine", lambda r=None: engine):
+            if TASK.get("mission"):
+                return run_mission(engine, emit, events, asked)
+            try:
+                with turn_runner.reserve(conv) as seat:  # the same entry as the page (ADR 0015)
+                    engine.stop = seat.stop
+                    seat.run(TASK["request"], emit, settings, **(TASK.get("options") or {}))
+            except Exception as exc:  # the report says it; the check decides
+                error = f"{type(exc).__name__}: {exc}"
+    finally:
+        mcp.close()
     stored = _m.conv_read(conv["id"]) or {}
+    return outcome_of(engine, events, asked, conv["id"], stored, error)
+
+
+def outcome_of(engine, events, asked, conv_id, stored, error, **more):
     return {
         "events": events,
         "asked": asked,
         "requests": len(engine.bodies),
         "first_body": engine.bodies[0] if engine.bodies else {},
         "bodies": engine.bodies,
-        "conv_id": conv["id"],
+        "conv_id": conv_id,
         "messages": stored.get("messages", []),
         "error": error,
+        **more,
     }
+
+
+class Tee:
+    """The event function of a mission turn, with a copy of every event kept for the report."""
+
+    def __init__(self, inner, events):
+        self.inner, self.events = inner, events
+
+    def __call__(self, event):
+        self.events.append(event)
+        return self.inner(event)
+
+    def __getattr__(self, name):
+        return getattr(self.inner, name)
+
+
+def run_mission(engine, emit, events, asked):
+    """A mission over several turns with a restart of Lutin in the middle (V2 L-2, RUNTIME-009).
+
+    What a restart loses is dropped (the stop events of the running turns, the seats); what it finds is what the files
+    hold; `mission.recover()` runs as it does when the mission thread starts."""
+    spec = TASK["mission"]
+    cfg = _m.read_config()
+    cfg["emplacements"] = {"travail": str(PROJECT)}
+    _m.write_config(cfg)
+    real_follow = mission.follow_turn
+    error, report = "", {}
+    ident = mission.create(spec["name"], spec["brief"], "principal", 8, True)["id"]
+    try:
+        with mock.patch.object(mission, "follow_turn", lambda i: Tee(real_follow(i), events)):
+            for _ in range(spec.get("turns_before_restart", 1)):
+                mission.one_step()
+            before = mission.find(ident)
+            mission.ALIVE["arrets"].clear()  # the process is gone: only the files remain
+            _m.ACTIVE_TURNS.clear()
+            _m.TURNS_ROOT.clear()
+            mission.recover()
+            for _ in range(spec.get("max_steps_after", 6)):
+                if mission.find(ident)["etat"] != "en_cours":
+                    break
+                mission.one_step()
+            after = mission.find(ident)
+            history = tasks.events(tasks.task_id("mission", ident))
+            report = {
+                "state_before": before["etat"],
+                "turns_before": before["tours"],
+                "conv_before": before["conv"],
+                "state": after["etat"],
+                "turns": after["tours"],
+                "conv": after["conv"],
+                "report": after.get("bilan", ""),
+                "recovered": [e["detail"] for e in history if e["type"] == "recovered"],
+            }
+    except Exception as exc:  # the report says it; the check decides
+        error = f"{type(exc).__name__}: {exc}"
+    conv_id = (mission.find(ident) or {}).get("conv", "")
+    stored = _m.conv_read(conv_id) if conv_id else {}
+    return outcome_of(engine, events, asked, conv_id, stored or {}, error, mission=report)
 
 
 def log_tail():
@@ -198,6 +310,27 @@ def check(spec, outcome):
         return (spec["tool"] in offered) != bool(spec.get("absent")), offered
     if kind == "no_error":
         return not outcome["error"], outcome["error"]
+    if kind == "tool_calls":
+        names = [
+            (c.get("function") or {}).get("name")
+            for m in outcome["messages"]
+            if m.get("role") == "assistant"
+            for c in (m.get("tool_calls") or [])
+        ]
+        return names.count(spec["name"]) == spec["count"], names
+    if kind == "request_contains":
+        texts = [
+            str(m.get("content") or "") + str(m.get("tool_calls") or "")
+            for m in outcome["bodies"][spec["request"] - 1]["messages"]
+        ]
+        return any(spec["text"] in t for t in texts), [t[:80] for t in texts]
+    if kind == "mission_field":
+        seen = outcome["mission"].get(spec["field"])
+        return seen == spec["equals"], seen
+    if kind == "mission_resumed":
+        seen = outcome["mission"]
+        again = bool(seen["conv_before"]) and seen["conv"] == seen["conv_before"]
+        return again and seen["recovered"] == [{"resumed": True}], seen
     raise ValueError(f"unknown check {kind!r}")
 
 
@@ -206,6 +339,8 @@ if __name__ == "__main__":
     outcome = run()
     results = []
     for spec in TASK["checks"]:
+        if REAL and spec["check"] in SCRIPTED_ONLY:
+            continue
         try:
             passed, seen = check(spec, outcome)
             passed = not passed if spec.get("negate") else passed

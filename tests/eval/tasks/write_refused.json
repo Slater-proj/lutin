@@ -1,6 +1,7 @@
 {
   "id": "write_refused",
   "title": "A refused write changes nothing",
+  "real": true,
   "files": {
     "keep.txt": "original\n"
   },
