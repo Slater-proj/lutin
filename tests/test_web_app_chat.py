@@ -5254,6 +5254,10 @@ class Chat(unittest.TestCase):
         p = self.page
         folder = Path(T.A.ROOT) / "skills"
         self.addCleanup(lambda: [f.unlink() for f in folder.glob("*.md")] if folder.is_dir() else None)
+        from lutin import store
+
+        with store.LOCK:
+            store.connection().execute("DELETE FROM skill_versions WHERE skill LIKE 'skills/cuisine%'")
         saved = {name: T.A.read_memory(name) for name in ("CONTEXTE.md", "MEMOIRE.md")}
         self.addCleanup(lambda: [T.A.write_memory(name, text) for name, text in saved.items()])
         p.evaluer("location.hash = '#/settings/tools'")
@@ -5281,6 +5285,21 @@ class Chat(unittest.TestCase):
         )
         p.attendre("[...document.querySelectorAll('.skills .item strong')].some(e => e.innerText === 'Cuisine 2')")
         self.assertEqual((folder / "cuisine.md").read_text(encoding="utf-8"), "# Cuisine 2\nPoivre.")
+        # V2 A-2: the versions, one put back, and the lock against the model
+        self.press("[...document.querySelectorAll('.skills .item .button')].find(b => b.innerText === 'Versions')")
+        p.attendre("document.querySelectorAll('.skills .versions li').length === 2")
+        self.press("document.querySelector('.skills .versions li button')")  # back to the first text
+        p.attendre("[...document.querySelectorAll('.skills .item strong')].some(e => e.innerText === 'Cuisine')")
+        self.assertEqual(
+            (folder / "cuisine.md").read_text(encoding="utf-8"),
+            "# Cuisine\nÀ lire quand je parle de cuisine.\nSel d abord.",
+        )
+        self.addCleanup(T.A.save_settings, {"competences_verrouillees": []})
+        self.press("document.querySelector('.skills .lock input')")
+        p.attendre(
+            "document.querySelector('.skills .lock input').checked && !document.querySelector('.skills .lock input').disabled"
+        )
+        self.assertEqual(T.A.settings()["competences_verrouillees"], ["skills/cuisine.md"])
         if AXE.is_file():
             self.axe("on the skills")
         p.evaluer(

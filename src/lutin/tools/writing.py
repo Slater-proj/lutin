@@ -2,6 +2,7 @@
 Word...), and the common back-up, write and check step."""
 
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
+from .. import skill_versions
 from ..i18n import t as _t
 from .approvals import difference, refusal
 from .backups import back_up, record_after, undo_note
@@ -51,17 +52,19 @@ def write_tool(path, contenu, ctx):
             "",
             ("\r\n" if f.suffix.lower() in (".bat", ".cmd", ".ps1") else "\n"),
         )
-    if not ctx["accord"](
-        "Écrire " + rel(f),
-        (
-            _t("Remplace tout le fichier ({} caractères).").format(len(contenu))
-            if before
-            else _t("Crée le fichier ({} caractères).").format(len(contenu))
+    with skill_versions.gate(f, ctx) as auto:
+        agreed = ctx["accord"](
+            "Écrire " + rel(f),
+            (
+                _t("Remplace tout le fichier ({} caractères).").format(len(contenu))
+                if before
+                else _t("Crée le fichier ({} caractères).").format(len(contenu))
+            )
+            + undo_note(f),
+            difference(before, contenu, rel(f)),
+            auto=auto,
         )
-        + undo_note(f),
-        difference(before, contenu, rel(f)),
-        auto=ctx["auto_ecriture"],
-    ):
+    if not agreed:
         return refusal(ctx, _t("Refusé par l'utilisateur : rien n'a été écrit."))
     return write_and_check(f, contenu, eol, ctx, _t("Écrit : {} ({} caractères).").format(rel(f), len(contenu)))
 
@@ -100,17 +103,19 @@ def document_tool(path, contenu, titre, ctx):
     if len(contenu) > documents.MAX_SIZE:
         raise _m.ToolError(_t("Contenu trop long ({} caractères au maximum).").format(documents.MAX_SIZE))
     document_bytes = builder(contenu, str(titre or "").strip()[:150])
-    if not ctx["accord"](
-        _t("Créer ") + rel(f),
-        _t("{} ({} caractères de texte, {} Ko).").format(
-            _t("Remplace le document") if f.is_file() else _t("Crée le document"),
-            len(contenu),
-            len(document_bytes) // 1024 + 1,
+    with skill_versions.gate(f, ctx) as auto:
+        agreed = ctx["accord"](
+            _t("Créer ") + rel(f),
+            _t("{} ({} caractères de texte, {} Ko).").format(
+                _t("Remplace le document") if f.is_file() else _t("Crée le document"),
+                len(contenu),
+                len(document_bytes) // 1024 + 1,
+            )
+            + undo_note(f),
+            "",
+            auto=auto,
         )
-        + undo_note(f),
-        "",
-        auto=ctx["auto_ecriture"],
-    ):
+    if not agreed:
         return refusal(ctx, _t("Refusé par l'utilisateur : rien n'a été écrit."))
     for written_folder in (f.parent, _m.DATA):
         space = _m.disk_space(written_folder)
@@ -155,8 +160,11 @@ def write_and_check(f, texte, eol, ctx, message):
             )
     backup_path = back_up(f, ctx)
     created = not f.exists()
+    skill_before = skill_versions.text_before(f)  # None: not a skill
     f.parent.mkdir(parents=True, exist_ok=True)
     write_exact(f, texte, eol)
+    conversation = ((ctx or {}).get("conv") or {}).get("id", "")
+    skill_versions.record(f, skill_before, texte, author="model", source=conversation)
     if created and ctx is not None and str(f) not in ctx.setdefault("fichiers_joints", []):
         # every created file is tracked (card under the message + Settings > Created files); a file that is only
         # modified existed already

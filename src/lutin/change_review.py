@@ -32,6 +32,9 @@ def restore_file(folder, path, e, force=False):
         return False, "trop gros pour être gardé"
     if not force and e.get("apres") and _m.file_sha(f) != e["apres"]:
         return False, "modifié depuis"
+    from . import skill_versions
+
+    skill_before = skill_versions.text_before(f)  # None: not a skill
     if e.get("avant"):
         source = folder / path
         if not source.is_file():
@@ -41,6 +44,7 @@ def restore_file(folder, path, e, force=False):
     elif f.is_file():
         # the request had created the file
         f.unlink()
+    skill_versions.record(f, skill_before, skill_versions.text_before(f) or "", author="user", source="undo")
     return True, ""
 
 

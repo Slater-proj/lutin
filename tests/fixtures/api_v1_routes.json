@@ -1205,6 +1205,21 @@
   "right": "configurator"
  },
  {
+  "method": "POST",
+  "path": "/api/v1/skills/{name}/lock",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/skills/{name}/restore",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/skills/{name}/versions",
+  "right": "session"
+ },
+ {
   "method": "GET",
   "path": "/api/v1/speed-test",
   "right": "session"

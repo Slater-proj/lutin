@@ -442,18 +442,29 @@ def read_skill(name):
     return _skill_file(name).read_text(encoding="utf-8-sig")
 
 
-def write_skill(name, text):
+def write_skill(name, text, source="page"):
+    """The person writes a skill (the page, or a version put back): a version after M-6 (A-2)."""
+    from . import skill_versions
+
     if len(text) > 60000:
         raise ValueError("Texte trop long (60 000 caractères au maximum).")
-    write_atomic(_skill_file(name), text)
+    f = _skill_file(name)
+    before = skill_versions.text_before(f)
+    write_atomic(f, text)
+    skill_versions.record(f, before, text, author="user", source=source)
     return {"ok": True}
 
 
 def delete_skill(name):
+    from . import skill_versions
+
     f = _skill_file(name)
     if not f.is_file():
         raise ValueError(_t("Skill introuvable : {}").format(name))
+    before = skill_versions.text_before(f)
     f.unlink()
+    # its last text stays a version: the skill can come back
+    skill_versions.record(f, before, "", author="user", source="page")
     return {"ok": True}
 
 

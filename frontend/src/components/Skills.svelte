@@ -1,11 +1,13 @@
 <script lang="ts">
   // The skills: sheets of your own saying how you want something done. The model sees only the title and the « read when… » line of each, and opens a sheet when it needs it.
   // Adding, changing and deleting are for the machine itself (the server refuses a paired device and says so).
+  // V2 A-2: each change is a version that can be put back, and a skill can be locked so that the model never changes it.
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { t } from "../lib/messages";
 
-  type Skill = { name: string; title: string; read_when: string };
+  type Skill = { name: string; title: string; read_when: string; locked: boolean };
+  type Version = { version: number; text: string; author: string; source: string; time: string };
 
   let skills = $state<Skill[] | null>(null);
   let problem = $state("");
@@ -15,6 +17,9 @@
   let editing = $state("");
   let name = $state("");
   let text = $state("");
+  // the skill whose versions are shown
+  let open = $state("");
+  let versions = $state<Version[]>([]);
 
   function explain(cause: unknown): string {
     if (cause instanceof ApiError) {
@@ -73,6 +78,31 @@
       if (editing === skill.name) reset();
     });
 
+  const showVersions = (skill: Skill): Promise<void> =>
+    act(async () => {
+      if (open === skill.name) {
+        open = "";
+        return;
+      }
+      versions = (await api<{ versions: Version[] }>("GET", sheet(skill.name) + "/versions")).versions;
+      open = skill.name;
+    });
+
+  const restore = (skill: Skill, version: number): Promise<void> =>
+    act(async () => {
+      await api("POST", sheet(skill.name) + "/restore", { version });
+      versions = (await api<{ versions: Version[] }>("GET", sheet(skill.name) + "/versions")).versions;
+      skills = (await api<{ skills: Skill[] }>("GET", "/skills")).skills;
+    });
+
+  const lock = (skill: Skill, locked: boolean): Promise<void> =>
+    act(async () => {
+      await api("POST", sheet(skill.name) + "/lock", { locked });
+      skills = (await api<{ skills: Skill[] }>("GET", "/skills")).skills;
+    });
+
+  const author = (name: string): string => (name === "model" ? t("mcentre.by.model") : name === "file" ? t("skills.by_file") : t("mcentre.by.user"));
+
   onMount(() => {
     void load();
   });
@@ -106,7 +136,22 @@
               {:else}
                 <button type="button" class="button" disabled={busy} onclick={() => (deleting = skill.name)}>{t("skills.delete")}</button>
               {/if}
+              <button type="button" class="button quiet" disabled={busy} aria-expanded={open === skill.name} onclick={() => showVersions(skill)}>{t("skills.versions")}</button>
+              <label class="lock"><input type="checkbox" checked={skill.locked} disabled={busy} onchange={(event) => lock(skill, event.currentTarget.checked)} /> {t("skills.locked")}</label>
             </div>
+            {#if open === skill.name}
+              <ol class="versions">
+                {#each versions as version, index (version.version)}
+                  <li>
+                    <span class="muted">{t("mcentre.version", version.version, version.time.replace("T", " "), author(version.author), version.source || "—")}</span>
+                    {#if !version.text}<span class="muted">{t("skills.deleted")}</span>{/if}
+                    {#if index > 0 && version.text}
+                      <button type="button" class="button quiet" disabled={busy} onclick={() => restore(skill, version.version)}>{t("mcentre.back_to")}</button>
+                    {/if}
+                  </li>
+                {/each}
+              </ol>
+            {/if}
           </li>
         {/each}
       </ul>
@@ -217,5 +262,26 @@
   .problem {
     color: var(--color-danger);
     font-size: var(--text-sm);
+  }
+
+  .lock {
+    display: inline-flex;
+    gap: var(--space-1);
+    align-items: center;
+  }
+
+  .versions {
+    margin: 0;
+    padding-left: var(--space-4);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+
+  .versions li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    align-items: baseline;
   }
 </style>

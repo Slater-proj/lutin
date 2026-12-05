@@ -2552,5 +2552,10 @@
 "Proposition : origine inconnue ({}).": "Proposal: unknown origin ({}).",
 "Cette proposition est déjà {}.": "This proposal is already {}.",
 "Proposé : la personne valide cette note dans Réglages › Web et mémoire avant qu'elle soit retenue.": "Proposed: the person validates this note in Settings › Web and memory before it is kept.",
-"les propositions : ce que Lutin apprend attend ta validation, et l'historique des versions des skills": "proposals: what Lutin learns waits for your validation, and the version history of the skills"
+"les propositions : ce que Lutin apprend attend ta validation, et l'historique des versions des skills": "proposals: what Lutin learns waits for your validation, and the version history of the skills",
+"Les versions des skills arrivent avec la mise à jour des données : accepte-la dans Réglages, puis reviens ici.": "Skill versions come with the data update: accept it in Settings, then come back here.",
+"Les versions des skills arrivent avec la mise à jour des données.": "Skill versions come with the data update.",
+"Cette version est la suppression de la skill : choisis une version avec un texte.": "This version is the deletion of the skill: choose a version with a text.",
+"Une skill change ce que Lutin fera dans les prochaines conversations : elle ne s'écrit jamais sans ton accord, même avec l'accord automatique des écritures.": "A skill changes what Lutin will do in the next conversations: it is never written without your approval, even with automatic approval of writes.",
+"La skill {} est verrouillée : l'assistant ne la modifie pas. La personne la déverrouille dans Réglages › Outils et skills si elle veut la changer.": "The skill {} is locked: the assistant does not change it. The person unlocks it in Settings › Tools and skills to change it."
 }

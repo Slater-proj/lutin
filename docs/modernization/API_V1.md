@@ -100,6 +100,7 @@ routes disappear with the old page, in one deletion.
   it is chosen conversation by conversation. Tool names (`disabled_tools`) are what the models see and are not translated (ADR 0007).
 - `learning_auto` (`strings`, V2 A-1): the kinds of learning written without a validation, among `fact`, `preference`, `decision`, `lesson`;
   empty by default, anything else dropped. A skill is never one of them.
+- `locked_skills` (`strings`, V2 A-2): the skills the model's tools refuse (`skills/name.md`, `.claude/skills/…`), set by `POST /skills/{name}/lock`.
 - A write is all or nothing: an unknown name or a value of the wrong kind answers `400 invalid_request` and nothing is stored. Values are then checked
   and bounded by the function the French route calls (a dangerous command in `commands_without_approval` is refused, `max_steps` is kept within 4-40…).
 - `commands_without_approval`, `disabled_tools`, `tool_command_timeout_s` and `auto_migrate` are read with the others but written only with
@@ -352,6 +353,19 @@ proposed ones; `automatic` lists the kinds the setting `learning_auto` writes wi
 /proposals/{id}/accept {text?}` writes the memory (changed first when `text` is given; a key in it is refused with `400` and decides nothing),
 `POST /proposals/{id}/refuse` writes nothing, `POST /proposals/{id}/undo` forgets the memory of an accepted one. A proposal already decided
 answers `409 conflict`.
+
+## Skills
+
+A skill is a sheet of the work folder (`skills/NAME.md`): the model sees its title and its « À lire quand… » line, and opens it when it needs it.
+`GET /skills` (session): `{skills: [{name, title, read_when, locked}]}`; `GET /skills/{name}`: `{name, text}`; `POST /skills {name, text}` (201,
+`409 exists`), `PATCH /skills/{name} {text}`, `DELETE /skills/{name}`: configurator (the machine itself). After the data update M-6 every change
+is a version (V2 A-2, ADR 0024): `GET /skills/{name}/versions` (session) answers `{name, versions: [{version, text, author, source, time}],
+locked}`, the newest first (`author` `file` is the text before the first change followed, then `user` or `model`; `source` a conversation,
+`page`, `undo` or `version N`; a deletion is a version with an empty text), `409 skill_versions_not_migrated` before M-6; `POST
+/skills/{name}/restore {version}` (configurator) writes that version's text again as a new version (a deleted skill comes back; the deletion
+itself `400`). `POST /skills/{name}/lock {locked}` (configurator) answers `{name, locked}`: a locked skill is refused to the model's tools, even
+with an approval; the page still changes it. Whatever the settings, the model's write and edit tools never write a skill (`skills/`,
+`.claude/skills/`) without asking.
 
 ## Slash commands
 

@@ -144,6 +144,8 @@ DEFAULT_SETTINGS = {
     # The kinds of learning written without a validation (ADR 0024): none by default; « fact », « preference »,
     # « decision », « lesson » may be chosen. Never a skill.
     "apprentissage_auto": [],
+    # the skills the model may not change, even with an approval (A-2): « skills/name.md », « .claude/skills/… »
+    "competences_verrouillees": [],
 }
 # The re-exporting imports below are not at the top on purpose (E402): see the note before `_hardware` further down.
 from .settings_bounds import (  # noqa: F401, E402  (moved to settings_bounds.py: core re-exports its names)
@@ -329,6 +331,10 @@ def settings():
     r["plan_dabord"] = bool(r.get("plan_dabord"))
     if r.get("garde_boucles") not in ("strict", "normal", "souple"):
         r["garde_boucles"] = "normal"
+    locked = r.get("competences_verrouillees")
+    r["competences_verrouillees"] = (
+        [item for item in locked if isinstance(item, str) and item] if isinstance(locked, list) else []
+    )
     chosen = r.get("apprentissage_auto")
     r["apprentissage_auto"] = (
         [kind for kind in ("fact", "preference", "decision", "lesson") if kind in chosen]
