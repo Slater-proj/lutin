@@ -51,6 +51,10 @@ Requirements: EXECUTION-003, EXECUTION-004, EXECUTION-006, EXECUTION-007, EXECUT
 - Docker, on a Linux runner only: no network by default, no write outside the mount, limits applied.
 - Strict offline mode: no pull and no network.
 
+## Implementation
+
+- **Ephemeral (V2 X-1, 2026-12-05).** `ephemeral.py` and `/api/v1/ephemeral-workspaces`: worktree or copy, diff with conflicts, merge file by file, destroy what Lutin made. The repository's hooks and fsmonitor program do not run in Lutin's git calls. Snapshots (point 6) and the Docker kind come later.
+
 ## Way back
 
 Local stays the default; the other kinds are off. A worktree is a branch that can be deleted, and a copy is a folder that can be deleted.

@@ -50,6 +50,11 @@ LISTED = {
     ("colibri.py", "catalogue"): (1, "default argument: the engine's list command"),
     ("colibri.py", "prepare"): (1, "default argument: the engine's install command"),
     ("colibri.py", "stop"): (1, "default argument: the engine's stop command"),
+    ("ephemeral.py", "_git"): (
+        1,
+        "git with Lutin's fixed arguments (worktree add/remove, branch -D of its own lutin/ephemeral-* branch, "
+        "rev-parse) on a project the person chose; hooks and fsmonitor off for the call",
+    ),
     ("core.py", "git"): (
         1,
         "git on the change review's own arguments (status, diff, add, commit of the files the person chose); "

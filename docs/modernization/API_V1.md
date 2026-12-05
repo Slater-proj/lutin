@@ -343,6 +343,8 @@ starts the recipe's mission; without `approve_checks`, a check that needs an app
 `error.checks: [{name, command, reason}]` and starts nothing; a check the rules refuse answers `409 check_refused`. A mission answers
 `recipe: null | {name, version, checks: [{name, command}], attempts, max_attempts, checking}`.
 
+Ephemeral workspaces (V2 X-1, ADR 0026): `GET /ephemeral-workspaces` lists them; `POST /ephemeral-workspaces` `{project, label?}` opens one from a project (201: `{id, kind, original, work, branch, label, opened}`, a `worktree` for a git repository, else a `copy`); `GET /ephemeral-workspaces/{id}/changes` gives `{added, changed, deleted, conflicts}`; `POST /ephemeral-workspaces/{id}/merge` `{files?}` writes them into the project and answers `{applied, conflicts, refused}`; `DELETE /ephemeral-workspaces/{id}` removes it. Reading is `session`, the rest `configurator`.
+
 ## Documents, notes and the search by meaning
 
 `GET /documents` (session): `{folders, formats, files: [{name, passages}], errors, max}`; `GET /documents/search?q=`: `{passages: [{source,

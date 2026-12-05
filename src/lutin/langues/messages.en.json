@@ -2633,5 +2633,10 @@
 "Un serveur MCP local (essai)": "A local MCP server (trial)",
 "Essai de la version 2.0 : le même morceau, le même accord, mais Lutin parle à ACE-Step par un petit serveur MCP qu'il lance lui-même. Chaque génération est notée pour comparer les deux chemins.": "Trial of version 2.0: the same piece, the same approval, but Lutin talks to ACE-Step through a small MCP server it starts itself. Each generation is recorded to compare the two paths.",
 "arrêté": "stopped",
-"Essai de la version 2.0 : la même image, le même accord, Lutin lance et referme toujours ComfyUI, mais il lui envoie le travail par un petit serveur MCP qu'il lance lui-même. Chaque génération est notée pour comparer les deux chemins.": "Trial of version 2.0: the same image, the same approval, Lutin still starts and closes ComfyUI, but it sends the job through a small MCP server it starts itself. Each generation is recorded to compare the two paths."
+"Essai de la version 2.0 : la même image, le même accord, Lutin lance et referme toujours ComfyUI, mais il lui envoie le travail par un petit serveur MCP qu'il lance lui-même. Chaque génération est notée pour comparer les deux chemins.": "Trial of version 2.0: the same image, the same approval, Lutin still starts and closes ComfyUI, but it sends the job through a small MCP server it starts itself. Each generation is recorded to compare the two paths.",
+"« files » est une liste de chemins.": "« files » is a list of paths.",
+"Espace éphémère inconnu.": "Unknown ephemeral workspace.",
+"Le dossier d'origine a changé pendant la suppression : vérifie-le.": "The original folder changed during the removal: check it.",
+"Ce dossier est trop gros pour un espace éphémère ({} fichiers, {} Go au plus).": "This folder is too big for an ephemeral workspace ({} files, {} GB at most).",
+"git n'a pas pu créer l'espace : {}": "git could not create the workspace: {}"
 }

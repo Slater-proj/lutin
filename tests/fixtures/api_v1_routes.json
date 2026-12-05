@@ -476,6 +476,31 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/ephemeral-workspaces",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/ephemeral-workspaces",
+  "right": "configurator"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/ephemeral-workspaces/{id}",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/ephemeral-workspaces/{id}/changes",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/ephemeral-workspaces/{id}/merge",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/git",
   "right": "session"
  },
