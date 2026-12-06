@@ -439,6 +439,26 @@ def third_party_skill_card(request):
     }
 
 
+def _skill_report(report):
+    if not report:
+        return None
+    return {
+        "severity": _skill_severity(report.get("gravite") or "aucune"),
+        "findings": [
+            {
+                "severity": item.get("gravite"),
+                "pattern": item.get("motif"),
+                "file": item.get("fichier"),
+                "line": item.get("ligne"),
+            }
+            for item in report.get("constats") or []
+        ],
+        "license": report.get("licence") or "",
+        "scripts": list(report.get("scripts") or []),
+        "analysed": report.get("analyses") or 0,
+    }
+
+
 def _installed_skill(skill):
     view = {
         "project": skill["travail"],
@@ -452,6 +472,12 @@ def _installed_skill(skill):
         "severity": _skill_severity(skill["gravite"] or "aucune"),
         "tokens": skill["jetons"],
         "description": skill["description"],
+        # SECURITY-010: `quarantine` (just installed or updated), `altered` (files changed since the analysis) or
+        # `validated`; the hash of its files and the report of its analysis
+        "state": skill["etat"] or "validated",
+        "hash": skill["hash"],
+        "validated_at": skill["valide"],
+        "report": _skill_report(skill["rapport"]),
     }
     if "maj" in skill:
         view.update(update=bool(skill["maj"]), gone=bool(skill["disparu"]), error=skill["erreur"])
@@ -540,6 +566,30 @@ def update_third_party_skill(request):
         nom=current["nom"],
     )
     return _skill_done(done, current["depot"], current["dir"])
+
+
+@route("POST", "/third-party-skills/installed/{name}/validate", CONFIGURATOR)
+def validate_third_party_skill(request):
+    """{"project": optional id (else the current one), "confirm": true}: the person read the report and lets the model
+    use the skill (out of quarantine). Refused when its files changed since the analysis: an update analyses it again.
+    Nothing is run. Answers the list of installed skills."""
+    body = request.body
+    _skill_body(body, ("project",), ("confirm",))
+    if not body.get("confirm"):
+        raise ApiError(
+            400,
+            "confirmation_required",
+            _t("Valider laisse l'assistant lire et suivre ce skill : confirme après avoir lu son rapport."),
+        )
+    project, root = _skill_project(body.get("project"))
+    if not any(skill["nom"] == request.params["name"] for skill in _skills.installed({project: root})):
+        raise ApiError(404, "not_found", _t("Ce skill n'a pas été installé par Lutin."))
+    try:
+        _skills.validate(root, request.params["name"])
+    except ValueError as refused:
+        raise ApiError(409, "skill_changed", str(refused)) from refused
+    _m.log_event(_t("Skill tiers validé : {}.").format(request.params["name"][:60]))
+    return installed_third_party_skills(request)
 
 
 @route("DELETE", "/third-party-skills/installed/{name}", CONFIGURATOR)

@@ -2881,5 +2881,10 @@
 "les rappels automatiques": "the automatic recalls",
 "⚠ Injection possible dans {} ({}) : traité comme une donnée, l'accord automatique est suspendu pour la suite de cette demande.": "⚠ Possible injection in {} ({}): treated as data, the automatic approval is suspended for the rest of this request.",
 "Injection possible dans {} : l'accord automatique est suspendu pour la suite de cette demande (il revient tout seul à la demande suivante), ta confirmation est demandée.": "Possible injection in {}: the automatic approval is suspended for the rest of this request (it comes back by itself at the next request), your confirmation is asked.",
-"Accord automatique suspendu : {} contient ce qui ressemble à une consigne piégée (injection possible).": "Automatic approval suspended: {} holds what looks like a booby-trapped instruction (possible injection)."
+"Accord automatique suspendu : {} contient ce qui ressemble à une consigne piégée (injection possible).": "Automatic approval suspended: {} holds what looks like a booby-trapped instruction (possible injection).",
+"La skill {} vient de {} : elle est verrouillée, l'assistant ne la modifie pas. Pour la changer, la personne la met à jour depuis son dépôt (elle est alors analysée à nouveau).": "The skill {} comes from {}: it is locked, the assistant does not change it. To change it, the person updates it from its repository (it is then analysed again).",
+"La skill {} est en quarantaine : elle a été installée ou modifiée depuis sa dernière validation. La personne la lit et la valide dans Réglages › Skills tiers avant que l'assistant s'en serve.": "The skill {} is in quarantine: it was installed or changed since its last validation. The person reads it and validates it in Settings › Third-party skills before the assistant uses it.",
+"Les fichiers de ce skill ont changé depuis son analyse : il reste en quarantaine. Mets-le à jour depuis son dépôt pour qu'il soit analysé à nouveau.": "The files of this skill changed since its analysis: it stays in quarantine. Update it from its repository to have it analysed again.",
+"Valider laisse l'assistant lire et suivre ce skill : confirme après avoir lu son rapport.": "Validating lets the assistant read and follow this skill: confirm after reading its report.",
+"Skill tiers validé : {}.": "Third-party skill validated: {}."
 }

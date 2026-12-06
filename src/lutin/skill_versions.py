@@ -68,6 +68,11 @@ def gate(f, ctx, text=None):
     if key is None:
         yield bool(ctx.get("auto_ecriture"))
         return
+    from . import skill_quarantine
+
+    # SECURITY-010: an installed third-party skill is locked as a whole folder; its update is a new install
+    if refusal := skill_quarantine.write_refusal(f):
+        raise _m.ToolError(refusal)
     if locked(key):
         raise _m.ToolError(
             _t(

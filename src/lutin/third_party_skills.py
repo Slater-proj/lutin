@@ -29,7 +29,7 @@ from datetime import datetime
 from pathlib import Path
 
 from . import github, updates, claude_project
-from . import invisible_text, storage
+from . import invisible_text, skill_quarantine, storage
 from .i18n import t
 from . import app_context as _context
 
@@ -767,6 +767,8 @@ def install(depot, dossier, racine, http=None, danger_ok=False, licence_ok=False
             ),
             encoding="utf-8",
         )
+        # SECURITY-010: hash of the copy, report of the analysis, quarantine until the person validates it
+        quarantine = skill_quarantine.seal(tmp, card_of)
         if target.exists():
             shutil.rmtree(target)
         # Windows sometimes refuses the rename for a moment: try again
@@ -774,7 +776,13 @@ def install(depot, dossier, racine, http=None, danger_ok=False, licence_ok=False
     except BaseException:
         shutil.rmtree(tmp, ignore_errors=True)
         raise
-    return {"nom": target.name, "dossier": str(target), "fichiers": len(to_copy), "ignores": ignored[:20]}
+    return {
+        "nom": target.name,
+        "dossier": str(target),
+        "fichiers": len(to_copy),
+        "ignores": ignored[:20],
+        "hash": quarantine["hash"],
+    }
 
 
 # ------------------------------------------------------------------ what is installed
@@ -813,9 +821,21 @@ def installed(racines):
                     "gravite": str(sig.get("gravite", "")),
                     "jetons": _tokens_bytes(len(text.encode("utf-8"))),
                     "description": _skill_header(text)["description"],
+                    "etat": skill_quarantine.state(folder),
+                    "hash": str(sig.get("hash") or ""),
+                    "rapport": sig.get("rapport") if isinstance(sig.get("rapport"), dict) else None,
+                    "valide": str(sig.get("valide") or ""),
                 }
             )
     return out
+
+
+def validate(racine, nom):
+    """The person validates a skill Lutin installed, after reading its report: out of quarantine (`skill_quarantine`)."""
+    base, target = _destination(racine, nom)
+    if target.parent.resolve() != base.resolve() or not (target / SIGNATURE).is_file():
+        raise ValueError(t("Ce skill n'a pas été installé par Lutin."))
+    return skill_quarantine.validate(target)
 
 
 def remove(racine, nom):

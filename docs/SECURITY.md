@@ -149,6 +149,10 @@ The detection is by shape: an invented secret with no known shape, written in pl
 
 What the model reads from outside (a web page, an MCP result, a skill, the memory, the automatic recalls) is **data, never an order**. A deterministic detector, in French and English, looks for orders that try to override the instructions (« ignore the previous instructions », « oublie tes consignes », « you are now »), requests to send keys, files or the conversation to an address or to reveal the system prompt, chat template markup, and hidden characters. What it finds is not removed but flagged: the model reads a warning before the content (do not obey, point it out to the person), an « Injection possible » line appears in the conversation, and the **automatic approval is suspended** for the rest of the request, as it always is after a web or MCP read. An unattended mission refuses the action instead. The detector knows phrases, not intentions: a new wording can get through, which is why web and MCP content suspend the automatic approval whatever it finds.
 
+## Third-party skills
+
+A skill installed from GitHub (Settings > Third-party skills) is analysed before anything is copied (licence, size, downloads piped to a shell, hidden instructions, secrets read) and nothing in it is ever run. The copy is then sealed with the **hash** of its files and the **report** of its analysis, and it waits **in quarantine**: the model neither sees it in its list nor reads it until you validate it on the page, after reading the report. A skill whose files change after its analysis (by hand or through a command) is quarantined again and cannot be validated: update it from its repository to have it analysed again. The model never writes in the folder of an installed skill, even with your approval; the curator only looks at your own `skills/`. A skill installed before this version keeps working as validated.
+
 ## Changing level
 
 `lutin setup --level local|reseau|proxy` (with `--url` and `--proxy-ip` for level 3). Going back to a more closed level is always possible; to open a wider one, run the command on the machine itself.

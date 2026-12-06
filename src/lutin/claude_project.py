@@ -77,6 +77,12 @@ def _md_files(folder):
         return []
 
 
+def _quarantined(folder) -> bool:
+    from . import skill_quarantine
+
+    return not skill_quarantine.usable(folder)
+
+
 def detect(root):
     """Return what the folder holds on the Claude side: {contexte, regles, skills, commandes, agents}.
 
@@ -96,6 +102,8 @@ def detect(root):
                         or d.name,
                         "description": _description(f),
                         "chemin": f.relative_to(root).as_posix(),
+                        # a third-party skill waiting for the person's validation (SECURITY-010)
+                        "quarantaine": _quarantined(d),
                     }
                 )
     except OSError:
@@ -206,7 +214,8 @@ def prompt_block(root, limit=CONTEXT_LIMIT, with_context=True):
     ctx = context_text(root, limit) if with_context else ""  # without: AGENTS.md comes first (ADR 0029)
     if ctx:
         texte += "\n" + ctx
-    texte += _list(_t("Skills (.claude/skills)"), d["skills"])
+    # a skill in quarantine is not offered to the model until the person validates it (SECURITY-010)
+    texte += _list(_t("Skills (.claude/skills)"), [s for s in d["skills"] if not s.get("quarantaine")])
     texte += _list(
         _t("Commandes (.claude/commands) : si l'utilisateur en nomme une, lis son fichier et applique-la"),
         d["commandes"],

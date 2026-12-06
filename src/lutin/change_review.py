@@ -588,8 +588,11 @@ def call_tool(name, args, ctx):
     """Runs a tool; the actions that change something (files, commands, modules) are written to the action log. What
     comes from outside (web, MCP, a skill, the memory) reaches the model with its hidden characters shown (E-4) and a
     warning first when it looks like an injection (SECURITY-009), which also suspends the automatic approval."""
-    from . import invisible_text, prompt_injection
+    from . import invisible_text, prompt_injection, skill_quarantine
 
+    # SECURITY-010: a third-party skill in quarantine is not read by the model until the person validates it
+    if refusal := skill_quarantine.check_tool(name, args):
+        raise _m.ToolError(refusal)
     raw = _logged_call(name, args, ctx)
     return prompt_injection.guard(name, args, raw, invisible_text.guard(name, args, raw), ctx)
 

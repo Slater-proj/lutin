@@ -12,7 +12,8 @@
   type Page = { sources: Source[]; github: { configured: boolean; source: string }; projects: { id: string; name: string }[]; current: string; indexing: Record<string, Indexing>; offline: boolean };
   type Hit = { repo: string; dir: string; name: string; files: number; bytes: number; scripts: boolean; description: string; license: string; tokens: number };
   type Found = { skills: Hit[]; total: number; page: number; more: boolean };
-  type Installed = { project: string; name: string; repo: string; dir: string; installed_at: string; license: string; severity: string; description: string; update?: boolean; gone?: boolean; error?: string };
+  type Installed = { project: string; name: string; repo: string; dir: string; installed_at: string; license: string; severity: string; description: string; update?: boolean; gone?: boolean; error?: string; state?: string; report?: Report | null };
+  type Report = { severity: string; findings: { severity: string; pattern: string; file: string; line: number }[]; license: string; scripts: string[] };
   type RepoHit = { repo: string; stars?: number; description?: string; citations?: number };
 
   const lang = language();
@@ -171,6 +172,12 @@
       checked = true;
     });
 
+  // SECURITY-010: a skill just installed waits in quarantine until the person read its report and validates it
+  const validate = (skill: Installed): Promise<void> =>
+    act(async () => {
+      installed = (await api<{ installed: Installed[] }>("POST", `${base}/installed/${encodeURIComponent(skill.name)}/validate`, { project: skill.project, confirm: true })).installed;
+    });
+
   const remove = (skill: Installed): Promise<void> =>
     act(async () => {
       installed = (await api<{ installed: Installed[] }>("DELETE", `${base}/installed/${encodeURIComponent(skill.name)}?project=${encodeURIComponent(skill.project)}`)).installed;
@@ -303,10 +310,31 @@
                 {#if checked && skill.update}<span class="badge warning">{t("tps.update_available")}</span>{/if}
                 {#if checked && skill.gone}<span class="badge bad">{t("tps.gone")}</span>{/if}
                 {#if checked && !skill.update && !skill.gone && !skill.error}<span class="badge ok">{t("tps.up_to_date")}</span>{/if}
+                {#if skill.state === "quarantine"}<span class="badge warning">{t("tps.quarantine")}</span>{/if}
+                {#if skill.state === "altered"}<span class="badge bad">{t("tps.altered")}</span>{/if}
               </div>
               {#if skill.description}<p class="muted">{skill.description}</p>{/if}
+              {#if skill.state === "quarantine" || skill.state === "altered"}
+                <p class="muted">{t(skill.state === "altered" ? "tps.altered_help" : "tps.quarantine_help")}</p>
+                {#if skill.report}
+                  <p class="muted">{t("tps.report", skill.report.findings.length, skill.report.scripts.length)}</p>
+                  {#if skill.report.findings.length}
+                    <ul class="list findings">
+                      {#each skill.report.findings as finding, index (index)}
+                        <li class="finding">
+                          <span class="badge {finding.severity === 'danger' ? 'bad' : 'warning'}">{finding.severity === "danger" ? t("tps.sev_danger") : t("tps.sev_attention")}</span>
+                          {finding.pattern} <span class="muted">({finding.file}:{finding.line})</span>
+                        </li>
+                      {/each}
+                    </ul>
+                  {/if}
+                {/if}
+              {/if}
               {#if skill.error}<p class="problem">{skill.error}</p>{/if}
               <div class="actions">
+                {#if skill.state === "quarantine"}
+                  <button type="button" class="button primary" disabled={busy} onclick={() => validate(skill)}>{t("tps.validate")}</button>
+                {/if}
                 {#if checked && skill.update}
                   <button type="button" class="button" disabled={busy || page.offline} onclick={() => { project = skill.project; void look(skill.repo, skill.dir, skill.name); }}>{t("tps.update")}</button>
                 {/if}

@@ -1490,6 +1490,11 @@
   "right": "configurator"
  },
  {
+  "method": "POST",
+  "path": "/api/v1/third-party-skills/installed/{name}/validate",
+  "right": "configurator"
+ },
+ {
   "method": "GET",
   "path": "/api/v1/third-party-skills/repos",
   "right": "configurator"
