@@ -131,6 +131,15 @@ class Engine:
         """{taille, vram} if the model is loaded, else None."""
         return
 
+    def window_limit(self, model):
+        """Tokens one request may hold on this engine, as the engine says it, or None when it does not say.
+
+        Ollama is sent the window with every request (`num_ctx`), so it has none of its own. A server started with its own
+        window (llama-server `-c`, a model LM Studio loaded with its default) does not read it: the turn fits itself to
+        this figure when it is smaller than the setting.
+        """
+        return
+
     def load_is_known(self):
         """True if `in_memory` can tell "loaded" from "not loaded".
 

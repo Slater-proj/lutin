@@ -140,6 +140,7 @@ TOLD = {
     "reduction": {},
     "rappel": {},
     "connecteurs": {},
+    "fenetre": {},
 }
 # A context reduction is told again only if it grew by at least this much (shortened results + removed messages).
 NO_NEW_NOTICE = 6

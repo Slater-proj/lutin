@@ -129,6 +129,7 @@ def _run_turn(conv, text, emit, settings, stop, replace_from, identity, read_onl
     # The plan step (ADR 0032): this turn plans, or carries out the plan the person approved.
     state.ctx["etape_plan"] = plan_step.starts(conv, state.r)
     state.ctx["plan_execute"] = conv.pop("plan_go", None)
+    _fit_window(state)
     _estimate_before_load(settings, state.emit)
     # The progress sheet keeps the thread of every conversation (ADR 0019, decision 1). The summary by the model and the
     # "sheet or summary?" question are gone: the old values ("resume", "demander") of a setting or a conversation still
@@ -142,6 +143,38 @@ def _run_turn(conv, text, emit, settings, stop, replace_from, identity, read_onl
     _age_task_list(state)
     _report_silence(state)
     _save_and_close(state, scribe_after)
+
+
+# Tokens: below this a window is not worth fitting a conversation to.
+WINDOW_FLOOR = 1024
+
+
+def _fit_window(state):
+    """Fit the turn to the window the engine really gives, when it is smaller than the setting.
+
+    A llama-server started with `-c 8192` or a model LM Studio loaded with its default 4,096 tokens does not read
+    `num_ctx`: Lutin fitted the conversation to 24,576 tokens and the server refused or cut the request. The person is told
+    once per conversation and per figure, with the way to a larger window.
+    """
+    r = state.r
+    try:
+        limit = getattr(agent.current_engine(r), "window_limit", lambda model: None)(r["modele"])
+    except Exception:  # noqa: BLE001  (the question must never prevent answering)
+        return
+    if not isinstance(limit, int) or limit <= 0 or limit >= int(r["num_ctx"]):
+        return
+    asked, r["num_ctx"] = int(r["num_ctx"]), max(WINDOW_FLOOR, limit)
+    ident = state.conv.get("id")
+    if agent.TOLD["fenetre"].get(ident) != limit:
+        agent.TOLD["fenetre"][ident] = limit
+        state.emit(
+            {
+                "type": "info",
+                "texte": _t(
+                    "Le moteur ne donne que {} jetons de contexte par demande (le réglage en demande {}) : j'ajuste la conversation à cette taille. Pour en avoir plus, relance le serveur avec une fenêtre plus grande (llama-server : -c ; LM Studio : longueur du contexte du modèle)."
+                ).format(limit, asked),
+            }
+        )
 
 
 def _emit_end(state):

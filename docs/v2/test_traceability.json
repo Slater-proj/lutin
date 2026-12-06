@@ -455,6 +455,9 @@
   "test_engine_trial": [
    "integration"
   ],
+  "test_engine_window": [
+   "integration"
+  ],
   "test_engine_updates": [
    "offline"
   ],

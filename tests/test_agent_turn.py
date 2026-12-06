@@ -607,5 +607,25 @@ class Sheet(Run):
         self.assertEqual(calls, [(self.conv["id"], "m1")])
 
 
+class EngineWindow(Run):
+    """The turn fits itself to the window the engine says it gives (agent.turn._fit_window)."""
+
+    def test_the_loop_gets_the_window_of_the_engine_when_it_is_smaller_than_the_setting(self):
+        import types
+
+        seen = []
+        engine = types.SimpleNamespace(window_limit=lambda model: 8192)
+
+        def loop(conv, r, emit, ctx, stop):
+            seen.append(r["num_ctx"])
+            emit({"type": "texte", "texte": "Done."})
+            conv["messages"].append({"role": "assistant", "content": "Done."})
+
+        with mock.patch.object(agent, "current_engine", lambda r=None: engine):
+            self.run_turn("Hi", loop, settings={"num_ctx": 24576})
+        self.assertEqual(seen, [8192])
+        self.assertTrue(any("8192" in (text or "") and "24576" in text for text in self.texts()))
+
+
 if __name__ == "__main__":
     unittest.main()

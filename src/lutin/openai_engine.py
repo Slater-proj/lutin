@@ -13,12 +13,17 @@ It knows nothing about installing a server: see llamacpp_engine.py. No dependenc
 import json
 import re
 import socket
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
 
 from . import engines
 from .i18n import t as _t
+
+
+# Seconds an answer about the window is kept.
+WINDOW_TTL = 30
 
 
 def image_type(base64_texte):
@@ -351,6 +356,66 @@ class OpenAIEngine(engines.Engine):
         ):
             raise ValueError(_t("Réponse d'embeddings inattendue."))
         return [item["embedding"] for item in data]
+
+    def _get_json(self, url, timeout=1.0):
+        """A JSON answer from an address of this server (not necessarily under /v1: llama-server and LM Studio keep their
+        own routes at the root)."""
+        if engines.CONTEXT["hors_ligne"]() and not engines.is_local(url):
+            raise urllib.error.URLError(_t("mode hors ligne : ce moteur distant n'est pas joint"))
+        headers = {"Authorization": "Bearer " + self.api_key()} if self.api_key() else {}
+        with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=timeout) as response:
+            return json.loads(response.read().decode("utf-8"))
+
+    def window_limit(self, model):
+        """The window this server gives a request, from what it says of itself (None when it does not say).
+
+        Four ways, tried in turn, each one answered only by the server that has it: llama-server (`/props`, the window of
+        a slot), LM Studio (`/api/v0/models`, the context a model was LOADED with: its maximum is not what a request gets),
+        vLLM (`max_model_len` in the model list) and TabbyAPI (`/v1/model`). Kept for WINDOW_TTL seconds: a server may be
+        started again with another window. Never raises: a server that does not answer gives None and the request goes as
+        before.
+        """
+        if not self._listening():
+            return None
+        cache = self.__dict__.setdefault("_window_cache", {})
+        now = time.monotonic()
+        kept = cache.get(model)
+        if kept and now - kept[0] < WINDOW_TTL:
+            return kept[1]
+        found = self._probe_window(model)
+        cache[model] = (now, found)
+        return found
+
+    def _probe_window(self, model):
+        base = self.address().rstrip("/")
+        root = base[:-3] if base.endswith("/v1") else base
+        for probe in (self._window_llama, self._window_lmstudio, self._window_listing, self._window_tabby):
+            try:
+                found = probe(root, base, model)
+            except (urllib.error.URLError, OSError, ValueError, AttributeError, TypeError):
+                continue
+            if isinstance(found, int) and not isinstance(found, bool) and found > 0:
+                return found
+        return None
+
+    def _window_llama(self, root, base, model):
+        settings = (self._get_json(root + "/props") or {}).get("default_generation_settings") or {}
+        return settings.get("n_ctx")
+
+    def _window_lmstudio(self, root, base, model):
+        for entry in (self._get_json(root + "/api/v0/models") or {}).get("data") or []:
+            if entry.get("id") == model and entry.get("state") == "loaded":
+                return entry.get("loaded_context_length")
+        return None
+
+    def _window_listing(self, root, base, model):
+        for entry in (self._get_json(base + "/models") or {}).get("data") or []:
+            if entry.get("id") == model:
+                return entry.get("max_model_len")
+        return None
+
+    def _window_tabby(self, root, base, model):
+        return ((self._get_json(base + "/model") or {}).get("parameters") or {}).get("max_seq_len")
 
     def _template(self):
         """A server on this machine takes `chat_template_kwargs`.
