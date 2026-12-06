@@ -8,7 +8,8 @@ const TOOL_MAX = 1200;
 /** The file name of the export: `conversation-<title>-<date>.md`, the title reduced to letters, digits and dashes. */
 export function exportName(title: string, date: Date): string {
   const clean = title.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).toLowerCase() || "conversation";
-  const day = date.toISOString().slice(0, 10);
+  const pad = (n: number): string => String(n).padStart(2, "0");
+  const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`; // the person's day, not the UTC one (after midnight east of Greenwich it differs)
   return `conversation-${clean}-${day}.md`;
 }
 

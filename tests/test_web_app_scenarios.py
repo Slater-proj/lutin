@@ -345,6 +345,145 @@ class Stories(unittest.TestCase):
         self.assertIn("arrêt", p.evaluer("document.querySelector('header select').innerText"))
         self.assertEqual(p.erreurs, [])
 
+    def test_05_an_answer_is_stopped_asked_again_and_the_message_edited(self):
+        """A person asks, sees the answer coming, stops it, and the server really stops (no turn left running, what was written is kept);
+        then asks again with « Answer again », and finally edits the first message: the conversation goes on from the edit and what followed
+        it is gone, in the page and in the stored conversation."""
+        p = self.page
+        self.new_conversation()
+        T.SCENARIO[:] = [[{"content": "Voici le début"}, {"attendre": 6}, {"content": " et la fin."}]]
+        self.write("Raconte une histoire")
+        p.evaluer("document.querySelector('.composer button[type=submit]').click()")
+        p.attendre("(document.querySelector('.thread')?.innerText ?? '').includes('Voici le début')")
+        p.attendre("!!document.querySelector('.composer .stop')")
+        self.press("document.querySelector('.composer .stop')")
+        self.finished_turn()
+        identifier = self.conversation_id()
+        self.eventually(lambda: identifier not in T.A.ACTIVE_TURNS, "the server stopped the turn")
+        text = self.text(".thread")
+        self.assertNotIn("et la fin.", text)
+        stored = T.A.conv_read(identifier)["messages"]
+        self.assertEqual(
+            [(m["role"], m["content"]) for m in stored],
+            [("user", "Raconte une histoire"), ("assistant", "Voici le début")],
+            "what was written before the stop is kept, not lost",
+        )
+        # asked again
+        T.SCENARIO[:] = [[{"content": "Une autre histoire."}]]
+        p.evaluer("document.querySelector('.thread .regenerate')?.click()")
+        p.attendre("(document.querySelector('.thread')?.innerText ?? '').includes('Une autre histoire.')", 20)
+        self.finished_turn()
+        text = self.text(".thread")
+        self.assertNotIn("Voici le début", text, "the new answer replaces the stopped one")
+        self.assertEqual(text.count("Raconte une histoire"), 1, "the request is not repeated")
+        self.assertEqual([m["role"] for m in T.A.conv_read(identifier)["messages"]], ["user", "assistant"])
+        # edit the first message: the answer that followed is gone, the conversation goes on from the edit
+        p.evaluer("document.querySelector('.thread .mine .edit').click()")
+        p.attendre("!!document.querySelector('.editing')")
+        self.assertEqual(p.evaluer("document.querySelector('#message').value"), "Raconte une histoire")
+        self.say("Raconte une blague", "Pourquoi les plongeurs plongent-ils en arrière ?")
+        text = self.text(".thread")
+        self.assertIn("Raconte une blague", text)
+        self.assertNotIn("Raconte une histoire", text)
+        self.assertNotIn("Une autre histoire.", text, "what followed the edited message is gone")
+        self.assertEqual(
+            [(m["role"], m["content"]) for m in T.A.conv_read(identifier)["messages"]],
+            [("user", "Raconte une blague"), ("assistant", "Pourquoi les plongeurs plongent-ils en arrière ?")],
+        )
+        self.assertEqual(p.erreurs, [])
+
+    def test_06_a_developer_picks_a_project_refuses_then_accepts_a_change_undoes_it_and_allows_a_command_for_good(self):
+        """A developer adds a working folder and makes it the current one. Lutin proposes a change to a file: the first time it is refused (the file
+        is untouched), the second time it is accepted, the page lists the change and puts the file back. A command is allowed « always » from the
+        card: the Settings list the rule, the same command is no longer asked, and removing the rule in the Settings brings the question back."""
+        from lutin import approval_rules
+
+        p = self.page
+        folder = Path(tempfile.mkdtemp(prefix="lutin-story-project-"))
+        self.addCleanup(shutil.rmtree, folder, True)
+        notes = folder / "notes.txt"
+        notes.write_text("version 1\n", encoding="utf-8")
+        root = T.A.ROOT
+        self.addCleanup(lambda: T.A.set_root(root))
+        self.addCleanup(lambda: approval_rules._path().unlink(missing_ok=True))
+        self.addCleanup(approval_rules._CHAT.clear)
+        # the folder is added and used from the Projects screen
+        self.open("#/projects")
+        p.attendre("!!document.querySelector('#project-path')")
+        self.fill("#project-path", str(folder))
+        self.fill("#project-name", "Mon projet")
+        p.evaluer("document.querySelector('.projects .add').requestSubmit()")
+        p.attendre("[...document.querySelectorAll('.projects .card strong')].some(e => e.innerText === 'Mon projet')")
+        p.evaluer(
+            "[...document.querySelectorAll('.projects .card')].find(c => c.innerText.includes('Mon projet')).querySelector('.button.primary').click()"
+        )
+        p.attendre("document.querySelector('.projects .card.current strong').innerText === 'Mon projet'")
+        self.assertEqual(
+            Path(T.A.ROOT).resolve(), folder.resolve(), "the folder of the next conversations is the chosen one"
+        )
+        # a change is proposed: refused first
+        self.new_conversation()
+        change = T.appel_outil("modifier", chemin="notes.txt", ancien="version 1", nouveau="version 2")
+        T.SCENARIO[:] = [[change], [{"content": "Laissé tel quel."}]]
+        self.write("Passe la note en version 2")
+        p.evaluer("document.querySelector('.composer button[type=submit]').click()")
+        p.attendre("!!document.querySelector('.card .button.danger')")
+        card = self.text(".card")
+        self.assertIn("notes.txt", card, "the card names the file")
+        self.assertIn("version 2", card, "and shows the change")
+        p.evaluer("document.querySelector('.card .button.danger').click()")
+        p.attendre("(document.querySelector('.thread')?.innerText ?? '').includes('Laissé tel quel.')")
+        self.finished_turn()
+        self.assertEqual(notes.read_text(encoding="utf-8"), "version 1\n", "refused: the file is untouched")
+        self.assertFalse(self.has(".changes"), "nothing changed, nothing to undo")
+        # accepted the second time
+        T.SCENARIO[:] = [[change], [{"content": "Fait."}]]
+        self.say("Réessaie")
+        p.attendre("!!document.querySelector('.card .button.primary')")
+        p.evaluer("document.querySelector('.card .button.primary').click()")
+        p.attendre("(document.querySelector('.thread')?.innerText ?? '').includes('Fait.')")
+        self.finished_turn()
+        self.assertEqual(notes.read_text(encoding="utf-8"), "version 2\n")
+        W.Chat.wait_for_changes_region(self)
+        # the change is undone from the page
+        p.evaluer("[...document.querySelectorAll('.changes button')].find(b => b.innerText === 'Les voir').click()")
+        p.attendre("!!document.querySelector('.changes .files button')")
+        p.evaluer(
+            "[...document.querySelectorAll('.changes .files button')].find(b => b.innerText.startsWith('Annuler ce fichier')).click()"
+        )
+        p.attendre("document.querySelector('.changes .notice')?.innerText.includes('remis')")
+        self.assertEqual(notes.read_text(encoding="utf-8"), "version 1\n", "the file is back as it was")
+        # a command is allowed for good from the card
+        T.SCENARIO[:] = [[T.appel_outil("executer", commande="hostname")], [{"content": "Premier nom."}]]
+        self.say("Quel est le nom de la machine ?")
+        p.attendre("!!document.querySelector('.card .button.danger')")
+        self.click_text(".card", "Toujours autoriser cette commande")
+        p.attendre("(document.querySelector('.thread')?.innerText ?? '').includes('Premier nom.')", 40)
+        self.finished_turn()
+        self.assertEqual([r["command"] for r in approval_rules.user_rules()], [approval_rules.normalise("hostname")])
+        # the Settings show the rule
+        self.go("#/settings/safety")
+        p.attendre("[...document.querySelectorAll('.rules .list code')].some(c => c.innerText.includes('hostname'))")
+        # and with the rule, the same command runs without a question
+        self.go("#/chat")
+        T.SCENARIO[:] = [[T.appel_outil("executer", commande="hostname")], [{"content": "Second nom."}]]
+        self.say("Encore le nom", None)
+        p.attendre("(document.querySelector('.thread')?.innerText ?? '').includes('Second nom.')", 40)
+        self.assertFalse(self.has(".card .button.danger"), "an allowed command is not asked again")
+        self.finished_turn()
+        # removing the rule in the Settings brings the question back
+        self.go("#/settings/safety")
+        p.attendre("[...document.querySelectorAll('.rules .list code')].some(c => c.innerText.includes('hostname'))")
+        p.evaluer("document.querySelector('.rules .list .button').click()")
+        p.attendre("![...document.querySelectorAll('.rules .list code')].some(c => c.innerText.includes('hostname'))")
+        self.go("#/chat")
+        T.SCENARIO[:] = [[T.appel_outil("executer", commande="hostname")], [{"content": "Troisième nom."}]]
+        self.say("Et encore", None)
+        p.attendre("!!document.querySelector('.card .button.danger')")
+        p.evaluer("document.querySelector('.card .button.danger').click()")
+        p.attendre("(document.querySelector('.thread')?.innerText ?? '').includes('Troisième nom.')", 40)
+        self.assertEqual(p.erreurs, [])
+
 
 if __name__ == "__main__":
     unittest.main()
