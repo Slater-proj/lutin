@@ -196,4 +196,23 @@
     align-items: center;
     gap: var(--space-2);
   }
+
+  /* Up to four buttons (use, other precisions, delete, details): compact, so that they stay on one row in a card of the grid, and wrap evenly
+     (never one alone on a second row) when the card is narrower. The buttons come from the screens that draw the card, hence :global. */
+  .actions :global(.button) {
+    padding-inline: var(--space-3);
+    font-size: var(--text-sm);
+  }
+
+  .actions > :global(*) {
+    flex: 0 1 auto;
+  }
+
+  @media (max-width: 520px) {
+    .actions > :global(*) {
+      flex: 1 1 8rem;
+      justify-content: center;
+      text-align: center;
+    }
+  }
 </style>

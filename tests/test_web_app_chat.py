@@ -6620,6 +6620,33 @@ class Chat(unittest.TestCase):
         self.assertGreaterEqual(long[1], 200, "at the edge of the list, not before")
         self.assertEqual(p.erreurs, [])
 
+    def test_6g_the_buttons_of_a_model_card_stay_on_one_row_or_wrap_evenly(self):
+        """Interface review 2: use, other precisions, delete and details wrapped with « Details » alone on a second row. On a wide screen they
+        share one row; on a phone they make two rows of two."""
+        p = self.page
+        rows = (
+            "(a => [new Set(a.map(b => Math.round(b.getBoundingClientRect().top))).size, a.length])"
+            "([...document.querySelector('.model-card .actions').children])"
+        )
+        try:
+            p.commande("Emulation.setDeviceMetricsOverride", width=1440, height=900, deviceScaleFactor=1, mobile=False)
+            p.aller(T.BASE + "/app/#/models/installed")
+            p.evaluer("location.reload()")
+            p.attendre("!!document.querySelector('.model-card .actions .button.danger')")
+            count_rows, buttons = p.evaluer(rows)
+            self.assertGreaterEqual(buttons, 3)
+            self.assertEqual(count_rows, 1, "on a wide screen the buttons of a card share one row")
+            p.commande("Emulation.setDeviceMetricsOverride", width=390, height=844, deviceScaleFactor=1, mobile=True)
+            p.evaluer("location.reload()")
+            p.attendre("!!document.querySelector('.model-card .actions .button.danger')")
+            count_rows, buttons = p.evaluer(rows)
+            self.assertEqual(count_rows, (buttons + 1) // 2, "on a phone they wrap two by two, none alone")
+            self.assertLessEqual(p.evaluer("document.documentElement.scrollWidth"), 390)
+            self.assertEqual(p.erreurs, [])
+        finally:
+            p.commande("Emulation.clearDeviceMetricsOverride")
+            p.evaluer("location.hash = '#/chat'")
+
 
 if __name__ == "__main__":
     unittest.main()
