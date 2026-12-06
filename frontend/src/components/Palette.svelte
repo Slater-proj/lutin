@@ -7,7 +7,7 @@
 
   type Entry = { label: string; group: string; hash: string };
 
-  const AGENTS = ["tasks", "missions", "jobs", "addons", "connectors"];
+  const AGENTS = ["tasks", "goals", "missions", "jobs", "addons", "connectors"];
   const ENTRIES: Entry[] = [
     { label: t("palette.new_conversation"), group: t("nav.chat"), hash: "#/chat" },
     ...(["chat", "agents", "projects", "models", "settings"] as const).map((area) => ({ label: t(("nav." + area) as MessageKey), group: t("palette.areas"), hash: "#/" + area })),

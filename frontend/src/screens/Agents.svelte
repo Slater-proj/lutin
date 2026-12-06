@@ -7,6 +7,7 @@
   import { pageOf } from "../lib/address";
   import Addons from "../components/Addons.svelte";
   import Connectors from "../components/Connectors.svelte";
+  import Goals from "../components/Goals.svelte";
   import Missions from "../components/Missions.svelte";
   import TaskCentre from "../components/TaskCentre.svelte";
   import Recipes from "../components/Recipes.svelte";
@@ -16,7 +17,7 @@
   import { chosenDays, dayList, dayName, isEveryDay, shownMoment, type ScheduledTask } from "../lib/tasks";
 
   const lang = language();
-  const TABS = ["overview", "tasks", "missions", "jobs", "addons", "connectors"] as const;
+  const TABS = ["overview", "tasks", "goals", "missions", "jobs", "addons", "connectors"] as const;
   let chosen = $state<(typeof TABS)[number] | null>(pageOf(location.hash, TABS)); // null: the first one on a wide screen, the list on a phone
   const tab = $derived(chosen ?? "overview");
   type Tasks = { tasks: ScheduledTask[] };
@@ -277,6 +278,8 @@
     <p class="muted">{t("tasks.loading")}</p>
   {/if}
   </section>
+  {:else if tab === "goals"}
+    <Goals />
   {:else if tab === "missions"}
     <Missions />
     <Recipes />

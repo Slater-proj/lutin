@@ -5,7 +5,13 @@ heartbeats panel of a conversation (RUNTIME-021), and the skills and learning an
 Each test reads live data from the routes and checks what is drawn, what the server kept, and axe-core on the page. Skipped without a build
 of the interface (frontend/: npm ci, npm run build) or without a browser (variable CHROME to name one)."""
 
+import json
+import os
+import shutil
+import tempfile
 import unittest
+from pathlib import Path
+from unittest import mock
 
 import test_web_app_chat as W  # the harness: the browser, the server and the helpers (imported as a module: its tests do not run here)
 
@@ -106,6 +112,152 @@ class Pages2(unittest.TestCase):
             progress_sheet.structure(progress_sheet.read(identifier))["steps"][0]["state"],
             "done",
             "an unchanged part keeps its marks",
+        )
+        self.assertEqual(p.erreurs, [])
+        self.assertEqual(p.evaluer("window.__violations"), [])
+        p.evaluer("location.hash = '#/chat'")
+
+    def fill(self, selector, value):
+        self.page.evaluer(
+            "(() => { const box = document.querySelector(%s); box.value = %s; box.dispatchEvent(new Event('input', {bubbles: true})); })()"
+            % (js(selector), js(value))
+        )
+
+    def click_text(self, scope, text, tag="button"):
+        """Click the control of `scope` whose text starts with `text` once it is enabled."""
+        self.press(
+            "[...document.querySelectorAll(%s)].find(b => b.innerText.startsWith(%s))"
+            % (js(scope + " " + tag), js(text))
+        )
+
+    def test_2_the_goals_page_creates_a_goal_and_steers_it(self):
+        """RUNTIME-014: goals are listed with state, criteria, journal, evidence and budget; a goal is created from the page (criteria
+        required), paused, continued with more budget, accepted or cancelled after a second click, and the server keeps each step."""
+        from lutin import goals, task_tree, tasks
+
+        p = self.page
+        for kind in ("task", "goal"):
+            tasks.save(kind, [])
+            self.addCleanup(tasks.save, kind, [])
+        configuration = Path(tempfile.mkdtemp(prefix="lutin-goals-config-"))
+        self.addCleanup(shutil.rmtree, configuration, True)
+        (configuration / "config.json").write_text(
+            json.dumps({"emplacements": {"travail": str(T.A.ROOT)}}), encoding="utf-8"
+        )
+        environment = mock.patch.dict(os.environ, {"LUTIN_CONFIG": str(configuration / "config.json")})
+        environment.start()
+        self.addCleanup(environment.stop)
+        listed = T.appel("GET", "/projects")
+        project = next(entry["id"] for entry in listed["projects"] if entry["usable"])
+        self.visit("#/agents/goals", "!!document.querySelector('.goals')")
+        p.attendre("document.querySelector('.goals').innerText.includes('Aucun objectif')")
+        if W.AXE.is_file():
+            self.axe("on the goals page, empty")
+        # create from the page: nothing is sent without a criterion
+        p.attendre("!!document.querySelector('#goal-goal')")
+        self.fill("#goal-goal", "Summarise the notes")
+        self.assertTrue(
+            p.evaluer("document.querySelector('.goals form.add button[type=submit]').disabled"), "no criterion, no goal"
+        )
+        self.fill("#goal-criteria", "1. A summary exists\n2. It is under a page")
+        self.fill("#goal-title", "Notes")
+        p.evaluer(
+            "(() => { const s = document.querySelector('#goal-project'); s.value = %s; s.dispatchEvent(new Event('change', {bubbles: true})); })()"
+            % js(project)
+        )
+        self.click_text(".goals form.add", "Lancer l'objectif")
+        p.attendre("document.querySelectorAll('.goals .cards .card').length === 1")
+        (goal,) = T.appel("GET", "/goals")["goals"]
+        self.assertEqual(
+            (
+                goal["title"],
+                goal["criteria"],
+                goal["autonomous"],
+                goal["state"],
+                goal["budget"],
+                goal["workspace"],
+            ),
+            (
+                "Notes",
+                ["A summary exists", "It is under a page"],
+                False,
+                "pending",
+                {"hours": 8, "cycles": 30},
+                project,
+            ),
+        )
+        said = p.evaluer("document.querySelector('.goals .card').innerText")
+        for text in (
+            "Notes",
+            "en attente de départ",
+            "lecture seule",
+            "A summary exists",
+            "0 cycles sur 30",
+            "Preuves gardées : 0",
+        ):
+            self.assertIn(text, said)
+        # a verdict journal and a question, read from the stored goal
+        task_tree.patch(
+            goal["id"],
+            journal=[
+                {"cycle": 1, "verdict": "CONTINUE", "reason": "No summary yet", "time": "2026-12-05T10:00:00"},
+                {
+                    "cycle": 2,
+                    "verdict": "NEEDS_REVIEW",
+                    "reason": "The judge could not read the file",
+                    "time": "2026-12-05T11:00:00",
+                    "claimed": "DONE",
+                },
+            ],
+            verdict="NEEDS_REVIEW",
+            cycles=2,
+            evidence=[{"id": 1}],
+        )
+        p.attendre("document.querySelector('.goals .card').innerText.includes('à revoir par toi')", 20)
+        p.evaluer("document.querySelector('.goals .card summary').click()")
+        said = p.evaluer("document.querySelector('.goals .card').innerText")
+        for text in (
+            "Cycle 2",
+            "The judge could not read the file",
+            "Le modèle disait que c'était fini",
+            "Cycle 1",
+            "No summary yet",
+            "Preuves gardées : 1",
+        ):
+            self.assertIn(text, said)
+        if W.AXE.is_file():
+            self.axe("on the goals page with a goal and its journal")
+        # pause, then continue with more budget
+        self.click_text(".goals .card", "Mettre en pause")
+        self.eventually(lambda: T.appel("GET", "/goals")["goals"][0]["state"] == "paused", "the goal is paused")
+        p.attendre("document.querySelector('.goals .card').innerText.includes('en pause')", 20)
+        self.click_text(".goals .card", "Continuer")
+        p.attendre("!!document.querySelector('.goals .ask textarea')")
+        self.fill(".goals .ask textarea", "Use the short notes")
+        p.evaluer(
+            "(() => { const [h, c] = document.querySelectorAll('.goals .ask input[type=number]'); h.value = '2'; h.dispatchEvent(new Event('input', {bubbles: true})); c.value = '10'; c.dispatchEvent(new Event('input', {bubbles: true})); })()"
+        )
+        if W.AXE.is_file():
+            self.axe("on the form to continue a goal")
+        self.click_text(".goals .ask", "Continuer")
+        self.eventually(
+            lambda: T.appel("GET", "/goals")["goals"][0]["budget"] == {"hours": 10, "cycles": 40}, "the budget grew"
+        )
+        self.assertEqual(goals.find(goal["id"])["note"], "Use the short notes")
+        # cancel needs a second click
+        self.click_text(".goals .card", "Annuler l'objectif")
+        p.attendre("!!document.querySelector('.goals .ask .danger')")
+        self.assertNotEqual(
+            T.appel("GET", "/goals")["goals"][0]["state"], "cancelled", "one click asks, it does not cancel"
+        )
+        self.click_text(".goals .ask", "Oui, l'annuler")
+        self.eventually(lambda: T.appel("GET", "/goals")["goals"][0]["state"] == "cancelled", "the goal is cancelled")
+        p.attendre("document.querySelector('.goals .card').innerText.includes('annulé')", 20)
+        self.assertFalse(
+            p.evaluer(
+                "!![...document.querySelectorAll('.goals .card button')].find(b => b.innerText.startsWith('Annuler'))"
+            ),
+            "nothing to do on a finished goal",
         )
         self.assertEqual(p.erreurs, [])
         self.assertEqual(p.evaluer("window.__violations"), [])
