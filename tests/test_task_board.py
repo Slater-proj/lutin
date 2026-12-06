@@ -106,6 +106,52 @@ class Columns(BoardCase):
         self.assertEqual([c for cards in self.columns().values() for c in cards], ["a card"])
 
 
+class TeamWorkers(BoardCase):
+    """A team's worker nodes are the team's (ADR 0028): an outside worker never takes, submits or reviews one."""
+
+    def make(self):
+        team = task_tree.create("A team", extra={"kind": "team"})
+        team_row = task_tree.row_id(team)
+        worker = task_tree.create("worker", parent=team_row, extra={"worker": "a"}, owner="agent")
+        below = task_tree.create("below", parent=task_tree.row_id(worker))
+        return task_tree.row_id(worker), task_tree.row_id(below)
+
+    def test_they_are_not_cards_and_cannot_be_claimed(self):
+        worker, below = self.make()
+        mine = card("mine")
+        self.assertEqual([c for cards in self.columns().values() for c in cards], ["mine"])
+        for row in (worker, below):
+            with self.assertRaises(Board) as refused:
+                task_board.claim("w1", row, now=T0)
+            self.assertEqual(refused.exception.code, "not_found", row)
+        taken = task_board.claim("w1", now=T0)
+        self.assertEqual(taken["id"], ident(mine), "only the board's own card is handed out")
+        self.assertIsNone(task_board.claim("w2", now=T0))
+        self.assertEqual(state(mine), "running")
+        self.assertEqual(task_tree.find(worker)["state"], "pending")
+
+    def test_a_claim_on_one_is_worth_nothing_and_it_is_not_reviewed_or_accepted(self):
+        worker, _ = self.make()
+        task_tree.start(worker)
+        task_tree.patch(worker, claim={"owner": "w1", "token": "tok", "expires": T0 + 100, "since": T0})
+        for call in (
+            lambda: task_board.heartbeat(worker, "tok", now=T0 + 1),
+            lambda: task_board.submit(worker, "tok", "x", now=T0 + 1),
+            lambda: task_board.fail(worker, "tok", "x", now=T0 + 1),
+        ):
+            with self.assertRaises(Board) as refused:
+                call()
+            self.assertEqual(refused.exception.code, "lost_claim")
+        task_tree.transition(worker, "waiting_approval", "x", counted=False)
+        for call in (lambda: task_board.review(worker, "other", True), lambda: task_board.accept(worker)):
+            with self.assertRaises(Board) as refused:
+                call()
+            self.assertEqual(refused.exception.code, "not_found")
+        self.assertEqual(task_tree.find(worker)["state"], "waiting_approval", "nothing moved")
+        self.assertEqual(task_board.reclaim_expired(T0 + 1000), [], "an expired claim on it is not taken back either")
+        self.assertEqual(task_tree.find(worker)["state"], "waiting_approval")
+
+
 class Claims(BoardCase):
     def test_a_worker_takes_the_first_ready_card_and_nothing_when_none_is_ready(self):
         self.assertIsNone(task_board.claim("w1", now=T0), "an empty board")

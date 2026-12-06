@@ -40,9 +40,31 @@ def _now(now):
     return time.time() if now is None else now
 
 
+def _team_owned(nodes, node):
+    """A node a team of workers owns (its worker nodes, and anything below a team): the team runs them in its own
+    workspaces and merges nothing but by the person (ADR 0028), so an outside worker never takes, submits or reviews one."""
+    by_id = {task_tree.row_id(n): n for n in nodes}
+    seen = set()
+    while node is not None and id(node) not in seen:
+        if node["kind"] == "team" or node.get("worker"):
+            return True
+        seen.add(id(node))
+        node = by_id.get(node.get("parent"))
+    return False
+
+
 def _cards():
-    """The cards: the tasks of the tree, but not the root of a workflow (it only holds its steps)."""
-    return [n for n in task_tree.read() if n["kind"] == "task" and not n.get("workflow_root")]
+    """The cards: the tasks of the tree, but not the root of a workflow (it only holds its steps), nor what a team of
+    workers owns."""
+    nodes = task_tree.read()
+    return [n for n in nodes if n["kind"] == "task" and not n.get("workflow_root") and not _team_owned(nodes, n)]
+
+
+def _find(ident):
+    """The card with this row id, or None (a node a team owns is not a card)."""
+    nodes = task_tree.read()
+    node = next((n for n in nodes if task_tree.row_id(n) == str(ident or "")), None)
+    return node if node is not None and node["kind"] == "task" and not _team_owned(nodes, node) else None
 
 
 def column(node, now=None):
@@ -113,8 +135,8 @@ def add(title, goal="", parent="", depends=(), budget=None, owner="person", tria
 
 def accept(ident):
     """The person accepts a card out of triage: it becomes ready (or waits for its dependencies)."""
-    node = task_tree.find(ident)
-    if node is None or node["kind"] != "task":
+    node = _find(ident)
+    if node is None:
         raise BoardError("not_found", _t("Cette carte n'existe plus."))
     if not node.get("triage"):
         raise BoardError("not_ready", _t("Cette carte n'est pas en tri."))
@@ -189,7 +211,7 @@ def claim(owner, ident=None, ttl=CLAIM_TTL_S, now=None):
 
 def _held(ident, token, now):
     """The node whose live claim carries `token`, or BoardError `lost_claim` (expired, taken back, or never theirs)."""
-    node = task_tree.find(ident)
+    node = _find(ident)
     claim = (node or {}).get("claim")
     if node is None or node["state"] != "running" or not claim or claim["token"] != token or claim["expires"] <= now:
         raise BoardError("lost_claim", _t("Cette prise n'est plus à toi : la carte a été reprise."))
@@ -234,8 +256,8 @@ def review(ident, reviewer, approve, note=""):
     completed; sent back, it is ready again with the reason (a worker takes it for another attempt)."""
     reviewer = " ".join(str(reviewer or "").split())[:60]
     with task_tree.LOCK:
-        node = task_tree.find(ident)
-        if node is None or node["kind"] != "task":
+        node = _find(ident)
+        if node is None:
             raise BoardError("not_found", _t("Cette carte n'existe plus."))
         if node["state"] != "waiting_approval" or node.get("checkpoint"):  # a checkpoint is the person's (workflows)
             raise BoardError("not_ready", _t("Cette carte n'attend pas de relecture."))
