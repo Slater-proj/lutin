@@ -16,6 +16,7 @@
    "type": "etat"
   },
   {
+   "action": "<ACTION>",
    "args": {
     "commande": "mkdir made"
    },
@@ -40,6 +41,7 @@
    "type": "info"
   },
   {
+   "action": "<ACTION>",
    "nom": "executer",
    "seq": 6,
    "texte": "Code de sortie 0.\n",

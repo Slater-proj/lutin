@@ -24,6 +24,7 @@ from pathlib import Path
 RECORDINGS = Path(__file__).resolve().parent / "recordings"
 FORMAT = 1
 SNIPPET = 70
+ACTION_ID = re.compile(r"a-[0-9a-f]{12}")
 TIMESTAMP = re.compile(r"\d{4}-\d\d-\d\d[T ]\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:?\d\d)?")
 
 
@@ -58,6 +59,8 @@ class Normaliser:
             return [self.value(x) for x in v]
         if isinstance(v, str):
             v = self.text(v)
+            if key in ("action", "repeat_of") and ACTION_ID.fullmatch(v):
+                return "<ACTION>"  # an action id (EXECUTION-002) is new at each run: only its presence is recorded
             return "<ID>" if key == "id" and v not in ("<CONV>",) else v
         return v
 

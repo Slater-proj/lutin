@@ -16,6 +16,7 @@
    "type": "etat"
   },
   {
+   "action": "<ACTION>",
    "args": {
     "chemin": "keep.txt",
     "contenu": "gone\n"
@@ -41,6 +42,7 @@
    "type": "info"
   },
   {
+   "action": "<ACTION>",
    "nom": "ecrire",
    "seq": 6,
    "texte": "Refusé par l'utilisateur : rien n'a été écrit.",

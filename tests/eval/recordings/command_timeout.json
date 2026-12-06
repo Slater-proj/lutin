@@ -16,6 +16,7 @@
    "type": "etat"
   },
   {
+   "action": "<ACTION>",
    "args": {
     "commande": "python -c \"import time; time.sleep(30)\""
    },
@@ -40,6 +41,7 @@
    "type": "info"
   },
   {
+   "action": "<ACTION>",
    "nom": "executer",
    "seq": 6,
    "texte": "La commande a dépassé 1 s et a été arrêtée (avec ses sous-processus).",

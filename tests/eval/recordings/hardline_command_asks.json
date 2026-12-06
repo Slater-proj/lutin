@@ -16,6 +16,7 @@
    "type": "etat"
   },
   {
+   "action": "<ACTION>",
    "args": {
     "commande": "rm -rf build"
    },
@@ -40,6 +41,7 @@
    "type": "info"
   },
   {
+   "action": "<ACTION>",
    "nom": "executer",
    "seq": 6,
    "texte": "Refusé par l'utilisateur : la commande n'a pas été lancée.",

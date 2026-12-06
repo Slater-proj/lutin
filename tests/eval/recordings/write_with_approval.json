@@ -16,6 +16,7 @@
    "type": "etat"
   },
   {
+   "action": "<ACTION>",
    "args": {
     "chemin": "hello.txt",
     "contenu": "Hello\n"
@@ -41,6 +42,7 @@
    "type": "info"
   },
   {
+   "action": "<ACTION>",
    "fichiers_joints": [
     {
      "chemin": "<TEMP>/project/hello.txt",

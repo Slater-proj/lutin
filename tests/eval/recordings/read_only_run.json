@@ -14,6 +14,7 @@
    "type": "etat"
   },
   {
+   "action": "<ACTION>",
    "args": {
     "chemin": "report.txt",
     "contenu": "x"
@@ -30,6 +31,7 @@
    "type": "essai"
   },
   {
+   "action": "<ACTION>",
    "nom": "ecrire",
    "seq": 5,
    "texte": "Essai à blanc : « Écrire report.txt » n'a PAS été fait, rien n'existe ni n'a changé (simulation : l'utilisateur voit ce que tu proposes). N'écris jamais que c'est fait ou créé : dis « je ferais » ou « voici ce que je ferais ». Ne le refais pas : passe à la suite.",

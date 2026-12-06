@@ -14,6 +14,7 @@
    "type": "etat"
   },
   {
+   "action": "<ACTION>",
    "args": {
     "a": 2,
     "b": 3
@@ -23,6 +24,7 @@
    "type": "outil"
   },
   {
+   "action": "<ACTION>",
    "nom": "mcp__demonstration__additionner",
    "seq": 4,
    "texte": "Erreur : L'outil « mcp__demonstration__additionner » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : apercu_page, calculer, chercher, commande_suivie, creer_document, ecrire, executer, lire, lire_plusieurs, lister, mcp__demonstration__heure, memoriser, modifier, modifier_plusieurs, rappeler, taches, trouver, web_chercher, web_lire.",

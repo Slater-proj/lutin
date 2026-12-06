@@ -31,6 +31,7 @@
    "type": "etat"
   },
   {
+   "action": "<ACTION>",
    "args": {
     "chemin": "notes.md",
     "contenu": "ok\n"
@@ -56,6 +57,7 @@
    "type": "info"
   },
   {
+   "action": "<ACTION>",
    "fichiers_joints": [
     {
      "chemin": "<TEMP>/project/notes.md",
