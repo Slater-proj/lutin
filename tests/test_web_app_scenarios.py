@@ -484,6 +484,22 @@ class Stories(unittest.TestCase):
         p.attendre("(document.querySelector('.thread')?.innerText ?? '').includes('Troisième nom.')", 40)
         self.assertEqual(p.erreurs, [])
 
+    def use_folder(self, folder, name):
+        """The person adds a working folder on the Projects screen and makes it the current one (the folder of the next conversations)."""
+        p = self.page
+        self.go("#/projects")
+        p.attendre("!!document.querySelector('#project-path')")
+        self.fill("#project-path", str(folder))
+        self.fill("#project-name", name)
+        p.evaluer("document.querySelector('.projects .add').requestSubmit()")
+        p.attendre("[...document.querySelectorAll('.projects .card strong')].some(e => e.innerText === %s)" % js(name))
+        p.evaluer(
+            "[...document.querySelectorAll('.projects .card')].find(c => c.innerText.includes(%s)).querySelector('.button.primary').click()"
+            % js(name)
+        )
+        p.attendre("document.querySelector('.projects .card.current strong').innerText === %s" % js(name))
+        self.assertEqual(Path(T.A.ROOT).resolve(), Path(folder).resolve())
+
     def system_text(self):
         """What the engine received as the instructions of the last request."""
         return chr(10).join(str(m.get("content")) for m in T.RECUES[-1]["messages"] if m.get("role") == "system")
@@ -714,6 +730,114 @@ class Stories(unittest.TestCase):
             % conversation
         )
         self.assertIn("Répondre de nouveau", self.text(".thread"))
+
+    def test_08_a_skill_is_written_and_a_project_command_is_run_from_the_chat(self):
+        """A person who works on a folder writes a skill in the Settings: the next conversation lists it for the model; a command of the folder
+        (/resume, a file of .claude/commands) is suggested while typing, runs as the message it stands for, and the model receives that text.
+        Deleting the skill takes it out of what the model is given."""
+        p = self.page
+        folder = Path(tempfile.mkdtemp(prefix="lutin-story-skills-"))
+        self.addCleanup(shutil.rmtree, folder, True)
+        (folder / ".claude" / "commands").mkdir(parents=True)
+        (folder / ".claude" / "commands" / "resume.md").write_text(
+            "---"
+            + chr(10)
+            + "description: Résume un sujet"
+            + chr(10)
+            + "---"
+            + chr(10)
+            + "Résume $ARGUMENTS en trois lignes.",
+            encoding="utf-8",
+        )
+        root = T.A.ROOT
+        self.addCleanup(lambda: T.A.set_root(root))
+        self.use_folder(folder, "Dossier des skills")
+        # the skill is written from the Settings
+        self.go("#/settings/tools")
+        p.attendre("!!document.querySelector('#skill-name')")
+        self.fill("#skill-name", "cuisine.md")
+        self.fill("#skill-text", "# Cuisine" + chr(10) + "À lire quand je parle de cuisine." + chr(10) + "Sel d abord.")
+        p.evaluer("document.querySelector('.skills .add').requestSubmit()")
+        p.attendre("[...document.querySelectorAll('.skills .item strong')].some(e => e.innerText === 'Cuisine')")
+        self.assertTrue((folder / "skills" / "cuisine.md").is_file(), "the sheet is in the folder of the project")
+        # the command is suggested, then run
+        self.new_conversation()
+        self.fill("#message", "/res")
+        p.attendre("[...document.querySelectorAll('.slash li')].some(li => li.innerText.includes('/resume'))")
+        T.SCENARIO[:] = [[{"content": "Trois lignes."}]]
+        self.fill("#message", "/resume le rapport annuel")
+        p.evaluer(
+            "document.querySelector('#message').dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}))"
+        )
+        p.attendre("(document.querySelector('.thread')?.innerText ?? '').includes('Trois lignes.')", 20)
+        self.finished_turn()
+        last_user = [m for m in T.RECUES[-1]["messages"] if m["role"] == "user"][-1]["content"]
+        self.assertEqual(
+            last_user, "Résume le rapport annuel en trois lignes.", "the model receives the text the command stands for"
+        )
+        self.assertIn(
+            "- skills/cuisine.md : Cuisine", self.system_text(), "the skill is listed for the model, with its title"
+        )
+        # deleting the skill takes it away
+        self.go("#/settings/tools")
+        p.attendre("[...document.querySelectorAll('.skills .item strong')].some(e => e.innerText === 'Cuisine')")
+        self.click_text(".skills .item", "Supprimer")
+        p.attendre("!!document.querySelector('.skills .confirm')")
+        p.evaluer("document.querySelector('.skills .confirm .danger').click()")
+        p.attendre("!!document.querySelector('.skills-empty')")
+        self.new_conversation()
+        self.say("Bonjour", "Bonjour.")
+        self.assertNotIn(
+            "- skills/cuisine.md",
+            self.system_text(),
+            "a deleted skill is no longer listed (the project map may be a few minutes late)",
+        )
+        self.assertEqual(p.erreurs, [])
+
+    def test_09_a_scheduled_task_is_created_run_and_its_result_is_found_in_the_chat(self):
+        """An expert automates a request: the task is created on the Agents screen, run at once, and what it did is where the person looks next: the
+        task says when it ran and how it ended, the overview counts it, and its conversation is in the Chat list with the answer in it."""
+        from lutin import scheduled_tasks
+
+        p = self.page
+        self.addCleanup(lambda: [scheduled_tasks.remove(task["id"]) for task in scheduled_tasks.read()])
+        self.go("#/agents/tasks")
+        p.attendre("!!document.querySelector('#task-name')")
+        self.fill("#task-name", "Notes du matin")
+        self.fill("#task-request", "Résume mes notes")
+        self.fill("#task-time", "07:45")
+        p.evaluer("document.querySelector('.add').requestSubmit()")
+        p.attendre("!!document.querySelector('.agents .tasks .card')")
+        T.SCENARIO[:] = [[{"content": "Voici le résumé de tes notes."}]]
+        self.click_text(".agents .tasks .card", "Lancer maintenant")
+        self.eventually(
+            lambda: scheduled_tasks.read()[0].get("derniere_etat") not in (None, "", "en_cours"), "the task ran", 40
+        )
+        task = scheduled_tasks.read()[0]
+        self.assertEqual(task["derniere_erreur"], "")
+        p.attendre("document.querySelector('.agents .tasks .card .badge')?.innerText === 'terminée'", 20)
+        # the overview names the task and its last run
+        self.go("#/agents/overview")
+        p.attendre("document.querySelector('main').innerText.includes('dernier passage')")
+        self.assertIn("Notes du matin", self.text("main"))
+        # the conversation of the task is in the Chat list and holds the answer
+        self.go("#/chat")
+        p.attendre(
+            "[...document.querySelectorAll('.list .entry .title')].some(e => e.innerText.includes('Notes du matin'))"
+        )
+        p.evaluer(
+            "[...document.querySelectorAll('.list .entry')].find(e => e.innerText.includes('Notes du matin')).click()"
+        )
+        p.attendre("(document.querySelector('.thread')?.innerText ?? '').includes('Voici le résumé de tes notes.')", 20)
+        self.assertEqual(p.evaluer("location.hash"), "#/chat/" + task["derniere_conv"])
+        self.assertIn("Résume mes notes", self.text(".thread"), "the request of the task is the first message")
+        # « See the result » of the task card leads to the same conversation
+        self.go("#/agents/tasks")
+        p.attendre("!!document.querySelector('.agents .tasks .card')")
+        self.click_text(".agents .tasks .card", "Voir le résultat", tag="a")
+        p.attendre("location.hash === '#/chat/%s'" % task["derniere_conv"])
+        p.attendre("(document.querySelector('.thread')?.innerText ?? '').includes('Voici le résumé de tes notes.')", 20)
+        self.assertEqual(p.erreurs, [])
 
 
 if __name__ == "__main__":
