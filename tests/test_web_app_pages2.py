@@ -324,6 +324,94 @@ class Pages2(unittest.TestCase):
         self.assertEqual(p.evaluer("window.__violations"), [])
         p.evaluer("location.hash = '#/chat'")
 
+    def test_4_the_heartbeat_panel_creates_it_off_turns_it_on_and_shows_the_missed_ticks(self):
+        """RUNTIME-021: in the tools of a conversation, a heartbeat is created turned off, turned on and changed by a session with the right,
+        and its history says how many missed ticks each line stands for. Nothing runs here: the beats are written by the test."""
+        from lutin import heartbeats, tasks
+
+        p = self.page
+        tasks.save("heartbeat", [])
+        self.addCleanup(tasks.save, "heartbeat", [])
+        identifier = self.conversation()
+        self.visit("#/chat/" + identifier, "!!document.querySelector('.tools-button')")
+        p.evaluer("document.querySelector('.tools-button').click()")
+        p.attendre("!!document.querySelector('.heartbeat')")
+        p.attendre("document.querySelector('.heartbeat').innerText.includes('pas de battement')")
+        self.assertIn("Désactivé par défaut", p.evaluer("document.querySelector('.heartbeat').innerText"))
+        if W.AXE.is_file():
+            self.axe("on the heartbeat panel, without a heartbeat")
+        self.assertTrue(
+            p.evaluer(
+                "!document.querySelector('#hb-every').disabled && document.querySelector('#hb-every').value === '30'"
+            ),
+            "the period starts at 30 minutes",
+        )
+        self.fill("#hb-checklist", "Check the open request")
+        self.click_text(".heartbeat form", "Le créer, désactivé")
+        p.attendre("document.querySelector('.heartbeat .tag')?.innerText === 'Désactivé'")
+        (made,) = T.appel("GET", "/heartbeats")["heartbeats"]
+        self.assertEqual(
+            (
+                made["conversation"],
+                made["enabled"],
+                made["state"],
+                made["every_minutes"],
+                made["idle_minutes"],
+                made["checklist"],
+            ),
+            (identifier, False, "paused", 30, 10, "Check the open request"),
+            "created off",
+        )
+        self.assertIn("Jamais vérifié", p.evaluer("document.querySelector('.heartbeat').innerText"))
+        # the history of a heartbeat that ticked: one line folds two missed ticks
+        record = heartbeats.find(made["id"])
+        record["history"] = [
+            {"time": "2026-12-05T10:00:00", "outcome": "ok", "missed": 0},
+            {"time": "2026-12-05T11:30:00", "outcome": "attention", "missed": 2, "text": "The invoice is due tomorrow"},
+        ]
+        record["last_run"], record["last_outcome"], record["runs"] = 1796000000, "attention", 2
+        items = heartbeats.read()
+        items[0] = record
+        heartbeats._write(items)
+        # turn on, from the page
+        self.click_text(".heartbeat", "Activer")
+        self.eventually(
+            lambda: T.appel("GET", "/heartbeats")["heartbeats"][0]["enabled"] is True, "the heartbeat is on"
+        )
+        p.attendre("document.querySelector('.heartbeat .tag')?.innerText.startsWith('Activé')")
+        p.evaluer("document.querySelector('.heartbeat summary').click()")
+        said = p.evaluer("document.querySelector('.heartbeat').innerText")
+        for text in (
+            "Prochaine vérification",
+            "demande ton attention",
+            "2 manqué(s), regroupé(s) dans celle-ci",
+            "The invoice is due tomorrow",
+            "rien à signaler",
+        ):
+            self.assertIn(text, said)
+        if W.AXE.is_file():
+            self.axe("on the heartbeat panel, on, with its history")
+        # change the period, then delete after a second step
+        self.click_text(".heartbeat", "Modifier")
+        p.attendre("!!document.querySelector('#hb-every')")
+        self.fill("#hb-every", "45")
+        if W.AXE.is_file():
+            self.axe("on the form of the heartbeat")
+        self.click_text(".heartbeat form", "Enregistrer")
+        self.eventually(
+            lambda: T.appel("GET", "/heartbeats")["heartbeats"][0]["every_minutes"] == 45, "the period is kept"
+        )
+        p.attendre("document.querySelector('.heartbeat').innerText.includes('Toutes les 45 min')")
+        self.click_text(".heartbeat", "Supprimer le battement")
+        p.attendre("!!document.querySelector('.heartbeat .danger:not(.quiet)')")
+        self.assertEqual(len(T.appel("GET", "/heartbeats")["heartbeats"]), 1, "one click asks, it does not delete")
+        self.click_text(".heartbeat", "Oui, le supprimer")
+        self.eventually(lambda: T.appel("GET", "/heartbeats")["heartbeats"] == [], "the heartbeat is deleted")
+        p.attendre("document.querySelector('.heartbeat').innerText.includes('pas de battement')")
+        self.assertEqual(p.erreurs, [])
+        self.assertEqual(p.evaluer("window.__violations"), [])
+        p.evaluer("location.hash = '#/chat'")
+
 
 if __name__ == "__main__":
     unittest.main()

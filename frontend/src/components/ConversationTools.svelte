@@ -11,6 +11,7 @@
   import { language, t } from "../lib/messages";
   import { imageUrl, producedFileUrl } from "../lib/place";
   import { replayLink } from "../lib/diagnostics";
+  import HeartbeatPanel from "./HeartbeatPanel.svelte";
 
   type Memory = { mode: string; own_mode: string | null; general_mode: string; text: string; measure: { lines: number; tokens: number; level: string; warning: string }; first_request: string | null };
 
@@ -217,6 +218,8 @@
       {/if}
     </div>
   {/if}
+
+  <HeartbeatPanel {conversation} {canConfigure} />
 
   <div class="part">
     <h3>{t("tools.export")}</h3>
