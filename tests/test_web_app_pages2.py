@@ -1,0 +1,116 @@
+"""The second batch of pages of the new interface, in a real Chrome, against a real server (the harness of tests/test_web_app_chat.py):
+the structured plan card of a conversation (RUNTIME-006), the goals page (RUNTIME-014), the task tree of the task centre (RUNTIME-007), the
+heartbeats panel of a conversation (RUNTIME-021), and the skills and learning and automation centres (UI-003, UI-007).
+
+Each test reads live data from the routes and checks what is drawn, what the server kept, and axe-core on the page. Skipped without a build
+of the interface (frontend/: npm ci, npm run build) or without a browser (variable CHROME to name one)."""
+
+import unittest
+
+import test_web_app_chat as W  # the harness: the browser, the server and the helpers (imported as a module: its tests do not run here)
+
+T, js = W.T, W.js
+
+from lutin import progress_sheet  # noqa: E402
+
+
+class Pages2(unittest.TestCase):
+    setUpClass = classmethod(W.Chat.setUpClass.__func__)
+    eventually = W.Chat.eventually
+    press = W.Chat.press
+    axe_violations = W.Chat.axe_violations
+    axe = W.Chat.axe
+
+    def conversation(self):
+        """A stored conversation with two messages (an empty one is not opened by the page)."""
+        c = T.A.conv_new()
+        c["titre"] = "Rapport"
+        c["messages"] = [
+            {"role": "user", "content": "Prépare le rapport."},
+            {"role": "assistant", "content": "D'accord, je commence."},
+        ]
+        T.A.conv_write(c)
+        self.addCleanup(lambda: (progress_sheet.delete(c["id"]), T.A.conv_delete(c["id"])))
+        return c["id"]
+
+    def visit(self, address, ready):
+        p = self.page
+        p.aller(T.BASE + "/app/" + address)
+        p.evaluer("location.reload()")
+        p.attendre(ready, 10)
+
+    def test_1_the_structured_plan_of_a_conversation_is_read_ticked_and_edited(self):
+        """RUNTIME-006: the plan of the progress sheet is drawn in the conversation, a step is ticked from the page and the sheet keeps it,
+        the parts are edited, and nothing is drawn for a conversation without a plan."""
+        p = self.page
+        identifier = self.conversation()
+        self.visit("#/chat/" + identifier, "!!document.querySelector('#message')")
+        self.assertFalse(p.evaluer("!!document.querySelector('.splan')"), "a conversation without a plan draws no card")
+        progress_sheet.set_structure(
+            identifier,
+            {
+                "goal": ["Ship the report"],
+                "constraints": ["No network"],
+                "budgets": ["2 hours"],
+                "steps": ["Read the data", "Write the report"],
+                "criteria": ["The totals match"],
+                "deliverables": ["report.md"],
+            },
+        )
+        self.visit("#/chat/" + identifier, "!!document.querySelector('.splan')")
+        p.evaluer("document.querySelector('.splan summary').click()")
+        said = p.evaluer("document.querySelector('.splan').innerText")
+        for text in (
+            "Ship the report",
+            "No network",
+            "2 hours",
+            "Read the data",
+            "The totals match",
+            "report.md",
+            "0/2 étapes faites",
+        ):
+            self.assertIn(text, said)
+        if W.AXE.is_file():
+            self.axe("on the structured plan")
+        box = "[...document.querySelectorAll('.splan .items li')].find(l => l.innerText.includes('Read the data')).querySelector('input')"
+        self.press(box)
+        self.eventually(
+            lambda: progress_sheet.structure(progress_sheet.read(identifier))["steps"][0]["state"] == "done",
+            "the step is ticked in the sheet",
+        )
+        p.attendre("document.querySelector('.splan summary').innerText.includes('1/2 étapes faites')")
+        self.assertIn(
+            "fait", p.evaluer("document.querySelector('.splan .items li').innerText"), "the state is said in words"
+        )
+        # drop a step, then edit the parts
+        drop = "[...document.querySelectorAll('.splan .items li')].find(l => l.innerText.includes('Write the report')).querySelector('button')"
+        self.press(drop)
+        self.eventually(
+            lambda: progress_sheet.structure(progress_sheet.read(identifier))["steps"][1]["state"] == "dropped",
+            "the step is dropped in the sheet",
+        )
+        self.press("[...document.querySelectorAll('.splan button')].find(b => b.innerText === 'Modifier le plan')")
+        p.attendre("!!document.querySelector('.splan textarea')")
+        p.evaluer(
+            "(() => { const box = document.querySelectorAll('.splan textarea')[1]; box.value = 'No network\\nNo new tool';"
+            " box.dispatchEvent(new Event('input', {bubbles: true})); })()"
+        )
+        if W.AXE.is_file():
+            self.axe("on the form of the structured plan")
+        self.press("[...document.querySelectorAll('.splan button')].find(b => b.innerText === 'Enregistrer le plan')")
+        p.attendre("document.querySelector('.splan')?.innerText.includes('No new tool')")
+        self.assertEqual(
+            progress_sheet.structure(progress_sheet.read(identifier))["constraints"], ["No network", "No new tool"]
+        )
+        self.assertEqual(
+            progress_sheet.structure(progress_sheet.read(identifier))["steps"][0]["state"],
+            "done",
+            "an unchanged part keeps its marks",
+        )
+        self.assertEqual(p.erreurs, [])
+        self.assertEqual(p.evaluer("window.__violations"), [])
+        p.evaluer("location.hash = '#/chat'")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -9,6 +9,7 @@
   import ConversationList from "../components/ConversationList.svelte";
   import Changes from "../components/Changes.svelte";
   import PlanCard from "../components/PlanCard.svelte";
+  import StructuredPlan from "../components/StructuredPlan.svelte";
   import { passMood } from "../lib/lutin_mood";
   import Options from "../components/Options.svelte";
   import { api, streamTurn } from "../lib/api";
@@ -492,6 +493,7 @@
       {:else}
         {#if conversation && !where}
           <PlanCard conversation={conversation.id} tick={changesTick} onapproved={carryOutPlan} />
+          <StructuredPlan conversation={conversation.id} tick={changesTick} canConfigure={!!status?.access.can_configure} />
           <Changes conversation={conversation.id} tick={changesTick} onundone={reloadConversation} />
         {/if}
         {#if options}<Options {options} offline={!!status?.offline} onchange={changeOptions} />{/if}
