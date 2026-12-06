@@ -20,6 +20,7 @@
     waitingNow,
     seen,
     busy,
+    readOnly,
     onnew,
     ontemporary,
     onclose,
@@ -37,6 +38,7 @@
     waitingNow: string[];
     seen: Record<string, string>;
     busy: boolean;
+    readOnly: boolean; // a device that only reads cannot start or delete a conversation
     onnew: () => void;
     ontemporary: () => void; // a chat that is not kept
     onclose: () => void;
@@ -48,8 +50,10 @@
 
 <aside class="list" aria-label={t("chat.conversations")}>
   <div class="list-head">
-    <button type="button" class="new" onclick={onnew}><Icon name="plus" size={18} /><span>{t("chat.new")}</span></button>
-    <button type="button" class="icon temporary" onclick={ontemporary} title={t("temporary.help")}><Icon name="private" size={18} /><span class="visually-hidden">{t("temporary.new")}</span></button>
+    {#if !readOnly}
+      <button type="button" class="new" onclick={onnew}><Icon name="plus" size={18} /><span>{t("chat.new")}</span></button>
+      <button type="button" class="icon temporary" onclick={ontemporary} title={t("temporary.help")}><Icon name="private" size={18} /><span class="visually-hidden">{t("temporary.new")}</span></button>
+    {/if}
     <button type="button" class="icon close" onclick={onclose}><Icon name="close" /><span class="visually-hidden">{t("chat.hide_list")}</span></button>
   </div>
   <label class="visually-hidden" for="conversation-search">{t("chat.search")}</label>
@@ -80,9 +84,9 @@
             {#if mark}<span class={"mark " + mark}>{t(("chat.mark." + mark) as "chat.mark.working")}</span>{/if}
             {#if entry.pinned}<span class="tag"><Icon name="pin" size={14} /><span class="visually-hidden">{t("chat.pinned")}</span></span>{/if}
           </button>
-          <button type="button" class="icon remove" onclick={() => onremove(entry)} disabled={busy && conversationId === entry.id && where === ""}>
+          {#if !readOnly}<button type="button" class="icon remove" onclick={() => onremove(entry)} disabled={busy && conversationId === entry.id && where === ""}>
             <Icon name="trash" size={16} /><span class="visually-hidden">{t("chat.delete")} : {entry.title || t("chat.untitled")}</span>
-          </button>
+          </button>{/if}
         </li>
       {/each}
     </ul>
@@ -95,9 +99,9 @@
           <button type="button" class="entry" aria-current={conversationId === entry.id && where === host.machine ? "true" : undefined} onclick={() => onopen(entry.id, host.machine)}>
             <span class="title" title={entry.title || undefined}>{entry.title || t("chat.untitled")}</span>
           </button>
-          <button type="button" class="icon remove" onclick={() => onremove(entry, host.machine)} disabled={busy && conversationId === entry.id && where === host.machine}>
+          {#if !readOnly}<button type="button" class="icon remove" onclick={() => onremove(entry, host.machine)} disabled={busy && conversationId === entry.id && where === host.machine}>
             <Icon name="trash" size={16} /><span class="visually-hidden">{t("chat.delete")} : {entry.title || t("chat.untitled")}</span>
-          </button>
+          </button>{/if}
         </li>
       {/each}
     </ul>

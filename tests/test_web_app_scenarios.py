@@ -839,6 +839,42 @@ class Stories(unittest.TestCase):
         p.attendre("(document.querySelector('.thread')?.innerText ?? '').includes('Voici le résumé de tes notes.')", 20)
         self.assertEqual(p.erreurs, [])
 
+    def test_12_a_read_only_device_follows_the_conversation_and_is_offered_nothing_it_cannot_do(self):
+        """A phone paired without the write right follows a conversation: it reads the answer, and nothing on the page invites a change that the
+        server would refuse (no composer, no rename, pin, delete, edit or retry), with the reason said where the composer would be."""
+        from unittest import mock
+
+        p = self.page
+        c = T.A.conv_new()
+        c["titre"] = "Lecture seule"
+        c["messages"] = [{"role": "user", "content": "Question"}, {"role": "assistant", "content": "Réponse"}]
+        T.A.conv_write(c)
+        self.addCleanup(lambda: T.A.conv_delete(c["id"]))
+        patch = mock.patch.object(T.A.Handler, "_read_only_device", lambda handler: True)
+        patch.start()
+        try:
+            self.open("#/chat/" + c["id"])
+            p.attendre("!!document.querySelector('.dock .read-only')")
+            self.assertIn("Appareils", self.text(".dock"))
+            self.assertIn("Réponse", self.text(".thread"), "the answer is readable")
+            self.assertFalse(self.has("#message"), "no composer")
+            offered = p.evaluer(
+                "[...document.querySelectorAll('.list button, header button, .thread button')].map(b => (b.className + ' ' + b.innerText).toLowerCase()).join('|')"
+            )
+            for write in (
+                "rename-button",
+                "pin-button",
+                "supprimer",
+                "modifier ce message",
+                "répondre de nouveau",
+                "nouvelle conversation",
+            ):
+                self.assertNotIn(write, offered, "a read-only device is not offered: " + write)
+        finally:
+            patch.stop()
+        self.open("#/chat")
+        self.assertEqual(p.erreurs, [])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -16,6 +16,7 @@
     toolsOpen = $bindable(),
     hostName,
     engineStopped,
+    readOnly,
     inMemory,
     choices,
     localByUse,
@@ -35,6 +36,7 @@
     toolsOpen: boolean;
     hostName: string; // the name of that machine, when it is another one
     engineStopped: boolean; // the engine of this machine does not run: its list of models is empty for that reason, not because none is installed
+    readOnly: boolean; // a device that only reads: nothing here changes the conversation
     inMemory: InMemory | null;
     choices: Selector | null;
     localByUse: { use: string; names: string[] }[];
@@ -57,10 +59,12 @@
   {:else}
     <h1>{conversation?.title || t("chat.untitled")}</h1>
     {#if conversation}
+      {#if !readOnly}
       <button type="button" class="icon rename-button" onclick={onstartrename} disabled={busy}><Icon name="pencil" size={18} /><span class="visually-hidden">{t("chat.rename")}</span></button>
       <button type="button" class="icon pin-button" aria-pressed={conversation.pinned} onclick={ontogglepin} disabled={busy}>
         <Icon name="pin" size={18} /><span class="visually-hidden">{t(conversation.pinned ? "chat.unpin" : "chat.pin")}</span>
       </button>
+      {/if}
       {#if !where}
         <button type="button" class="button quiet tools-button" aria-expanded={toolsOpen} title={t("tools.open_hint")} onclick={() => (toolsOpen = !toolsOpen)}>{t("tools.open")}<span class="visually-hidden"> {t("tools.title")}</span></button>
       {/if}

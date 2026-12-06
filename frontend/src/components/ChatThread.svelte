@@ -68,8 +68,8 @@
   {#if items.length === 0 && !shownPending && !shownLive}
     <ChatWelcome {onpick} />
   {:else}
-    <Thread {items} pending={shownPending} live={shownLive} onedit={busy ? undefined : onedit} onregenerate={busy ? undefined : onregenerate}
-      onpin={busy || where ? undefined : onpin} onverify={status?.offline ? undefined : onverify} onfork={busy || where ? undefined : onfork} machine={where} conversation={conversationId}
+    <Thread {items} pending={shownPending} live={shownLive} onedit={busy || status?.access.read_only ? undefined : onedit} onregenerate={busy || status?.access.read_only ? undefined : onregenerate}
+      onpin={busy || where || status?.access.read_only ? undefined : onpin} onverify={status?.offline ? undefined : onverify} onfork={busy || where || status?.access.read_only ? undefined : onfork} machine={where} conversation={conversationId}
       canOpen={!where && !!status?.can_open_files} canDelete={!where && !!status?.access.can_configure} {onproduced} modelLoaded={inMemory?.known ? inMemory.loaded : null} />
     {#if elsewhereNotice}<p class="elsewhere" role="status">{t(elsewhereNotice)}</p>{/if}
     {#if otherAnswer}<p class="elsewhere" role="status">{t("chat.answer_in_other")}</p>{/if}
