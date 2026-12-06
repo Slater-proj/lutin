@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Diff from "./Diff.svelte";
   import { toolAbout, toolLabel } from "../lib/tool_labels";
   import LutinFace from "./LutinFace.svelte";
   import { answerMood } from "../lib/lutin_mood";
@@ -103,7 +104,7 @@
       <details class="aside" open>
         <summary>{t("chat.dry_run", block.title)}</summary>
         {#if block.detail}<p class="text">{block.detail}</p>{/if}
-        {#if block.diff}<pre>{block.diff}</pre>{/if}
+        {#if block.diff}<pre><Diff text={block.diff} /></pre>{/if}
       </details>
     {:else if block.kind === "error"}
       <p class="error" role="alert">{block.message}</p>

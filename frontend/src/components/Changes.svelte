@@ -5,6 +5,7 @@
   // (a second click). Read again when `tick` moves (the end of a turn).
   import { api, ApiError } from "../lib/api";
   import { isLatest, turnTime, type Turn } from "../lib/changes";
+  import Diff from "./Diff.svelte";
   import { language, t } from "../lib/messages";
 
   let { conversation, tick, onundone }: { conversation: string; tick: number; onundone: () => void } = $props();
@@ -137,7 +138,7 @@
                 <button type="button" class="button quiet" disabled={busy} onclick={() => undo(file.path)}>{t("changes.undo_one")}<span class="visually-hidden"> {file.path}</span></button>
               {/if}
             </div>
-            {#if file.too_big}{:else if file.binary}<p class="muted">{t("changes.binary")}</p>{:else if file.diff}<pre>{file.diff}</pre>{/if}
+            {#if file.too_big}{:else if file.binary}<p class="muted">{t("changes.binary")}</p>{:else if file.diff}<pre><Diff text={file.diff} /></pre>{/if}
           </li>
         {/each}
       </ul>

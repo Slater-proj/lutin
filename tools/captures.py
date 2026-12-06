@@ -219,11 +219,20 @@ def serveur_demo(variables=None, niveau="local"):
             port = s.getsockname()[1]
         home = tmp / "home"
         language = (variables or {}).get("LUTIN_LANGUE", "fr")
+        # The server runs from the source tree, which would show "0.0.0+source" in the sidebar: a fake installation record (metadata only, in the
+        # temporary folder) gives it the version being prepared, from tools/release_channel.json. Nothing in the product is overridden.
+        target = json.loads((RACINE / "tools" / "release_channel.json").read_text(encoding="utf-8")).get("target", "")
+        if target:
+            record = tmp / "metadata" / ("lutin-%s.dist-info" % target)
+            record.mkdir(parents=True)
+            (record / "METADATA").write_text(
+                "Metadata-Version: 2.1\nName: lutin\nVersion: %s\n" % target, encoding="utf-8"
+            )
         env = dict(
             os.environ,
             LUTIN_HOME=str(home),
             OLLAMA_URL="http://127.0.0.1:%d" % ollama.server_address[1],
-            PYTHONPATH=str(SRC),
+            PYTHONPATH=os.pathsep.join([str(SRC), str(tmp / "metadata")]),
             LUTIN_SANS_GARDE="1",
             LUTIN_DEMO="1",
             PYTHONIOENCODING="utf-8",

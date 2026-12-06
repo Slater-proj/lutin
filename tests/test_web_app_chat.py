@@ -767,6 +767,13 @@ class Chat(unittest.TestCase):
         p.evaluer("document.querySelector('.composer button[type=submit]').click()")
         p.attendre("!!document.querySelector('.card .button.danger')")
         self.assertIn("return 2", p.evaluer("document.querySelector('.card').innerText"))
+        self.assertEqual(
+            p.evaluer(
+                "(c => [c('.card pre .del'), c('.card pre .add')])(s => getComputedStyle(document.querySelector(s)).backgroundColor)"
+            ).count("rgba(0, 0, 0, 0)"),
+            0,
+            "the removed and the added lines of the diff are tinted (the - and + signs say it too)",
+        )
         self.assertTrue(
             p.evaluer("!!document.querySelector('.composer .stop')"), "while Lutin works, the button stops the turn"
         )
