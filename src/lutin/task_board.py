@@ -21,7 +21,7 @@ from __future__ import annotations
 import secrets
 import time
 
-from . import task_tree, tasks
+from . import task_tree, tasks, workflows
 from .i18n import t as _t
 
 CLAIM_TTL_S = 300
@@ -41,7 +41,8 @@ def _now(now):
 
 
 def _cards():
-    return [n for n in task_tree.read() if n["kind"] == "task"]
+    """The cards: the tasks of the tree, but not the root of a workflow (it only holds its steps)."""
+    return [n for n in task_tree.read() if n["kind"] == "task" and not n.get("workflow_root")]
 
 
 def column(node, now=None):
@@ -152,6 +153,7 @@ def claim(owner, ident=None, ttl=CLAIM_TTL_S, now=None):
         raise BoardError("invalid_request", _t("Un travailleur a un nom."))
     with task_tree.LOCK:
         reclaim_expired(now)
+        workflows.advance()  # a condition may skip a step, a checkpoint may stop one: before a worker looks
         nodes = _cards()
         free = {task_tree.row_id(n) for n in task_tree.runnable()}
         ready = [n for n in nodes if not n.get("triage") and (task_tree.row_id(n) in free or n["state"] == "retrying")]
@@ -213,6 +215,7 @@ def submit(ident, token, result="", review=True, now=None):
             task_tree.transition(ident, "waiting_approval", _t("Le résultat attend une relecture."), counted=False)
         else:
             task_tree.complete(ident, str(result)[:4000])
+            workflows.advance()
         return shown(ident, now)
 
 
@@ -234,7 +237,7 @@ def review(ident, reviewer, approve, note=""):
         node = task_tree.find(ident)
         if node is None or node["kind"] != "task":
             raise BoardError("not_found", _t("Cette carte n'existe plus."))
-        if node["state"] != "waiting_approval":
+        if node["state"] != "waiting_approval" or node.get("checkpoint"):  # a checkpoint is the person's (workflows)
             raise BoardError("not_ready", _t("Cette carte n'attend pas de relecture."))
         if not reviewer or reviewer == node.get("submitted_by"):
             raise BoardError(
@@ -245,6 +248,7 @@ def review(ident, reviewer, approve, note=""):
         )
         if approve:
             task_tree.complete(ident, node.get("result", ""))
+            workflows.advance()
         else:
             task_tree.transition(ident, "pending", str(note)[:500] or _t("Renvoyée par la relecture."))
         return shown(ident)

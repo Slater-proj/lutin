@@ -308,6 +308,10 @@
    "integration",
    "API"
   ],
+  "test_api_v1_workflows": [
+   "integration",
+   "security"
+  ],
   "test_app_context": [
    "concurrency"
   ],
@@ -1048,6 +1052,10 @@
   ],
   "test_wheel_verification": [
    "security"
+  ],
+  "test_workflows": [
+   "integration",
+   "recovery"
   ],
   "test_workflows_python": [
    "unit"

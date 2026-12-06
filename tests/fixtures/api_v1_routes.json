@@ -1793,5 +1793,30 @@
   "method": "POST",
   "path": "/api/v1/web-search/test",
   "right": "session"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/workflows",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/workflows",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/workflows/{id}",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/workflows/{id}/steps/{step}/approve",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/workflows/{id}/steps/{step}/refuse",
+  "right": "configurator"
  }
 ]
