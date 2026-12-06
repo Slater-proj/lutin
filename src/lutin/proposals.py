@@ -13,6 +13,7 @@ Before M-6 there is no table: `ready()` is false and the memory tool writes as i
 from __future__ import annotations
 
 import json
+import re
 import secrets
 import sqlite3
 from datetime import datetime
@@ -114,7 +115,8 @@ def _check(kind: str, target: dict, change: dict, origin: str) -> None:
                 "Ce texte contient ce qui ressemble à une clé : il ne devient pas une proposition (range-la dans les secrets)."
             )
         )
-    if kind == SKILL_ARCHIVE and not str(target.get("skill", "")).startswith("skills/"):
+    skill = str(target.get("skill", ""))
+    if kind == SKILL_ARCHIVE and (not re.fullmatch(r"skills/[^/\\]+", skill) or ".." in skill):
         raise ValueError(_t("Seule une skill de skills/ s'archive."))
     if kind == SKILL_NEW:
         from . import storage

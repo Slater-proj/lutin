@@ -15,7 +15,8 @@ def safe_path(rel, ecriture=False):
 
     Refused: outside the project (`..`, an absolute path, a link or a junction whose target is outside), `.git`, Lutin's
     own data and keys, a Windows device or stream name (`CON`, `nul.txt`, `file:stream`), a special file (a device, a
-    named pipe, a socket), and (when writing) binary file types.
+    named pipe, a socket), and (when writing) binary file types, Lutin's running code, its configuration file and a
+    project's own approval rules (SECURITY-013).
     """
     rel = str(rel or ".").replace("\\", "/").strip()
     root = _context.root()  # the folder of the turn that calls (F-3a), read once
@@ -46,6 +47,8 @@ def safe_path(rel, ecriture=False):
                 ),
                 category=failures.SECURITY,
             )
+    if ecriture:
+        _refuse_runtime_and_policy(p, parts)
     if ecriture and p.suffix.lower() in (
         ".safetensors",
         ".png",
@@ -62,6 +65,30 @@ def safe_path(rel, ecriture=False):
     ):
         raise _m.ToolError(_t("Fichier binaire refusé en écriture."), category=failures.VALIDATION)
     return p
+
+
+# Lutin's running code: the package this module belongs to (`src/lutin` in a checkout, `site-packages/lutin` installed)
+PACKAGE = Path(__file__).resolve().parent.parent
+
+
+def _refuse_runtime_and_policy(p, parts):
+    """SECURITY-013: what the model writes never changes Lutin's code, its configuration or a project's approval
+    rules, whatever the approval: those change through the normal development process or by the person."""
+    if p == PACKAGE or PACKAGE in p.parents:
+        raise _m.ToolError(
+            _t(
+                "Le code de Lutin en cours d'exécution ({}) est protégé : l'assistant ne le modifie pas. Il change par le développement normal, hors de Lutin."
+            ).format(PACKAGE),
+            category=failures.SECURITY,
+        )
+    config = _m.config_path()
+    if (parts and parts[0].lower() == ".lutin") or (config is not None and p == Path(config).resolve()):
+        raise _m.ToolError(
+            _t(
+                "Les règles d'accord et la configuration de Lutin sont protégées : l'assistant ne les écrit pas. La personne les change dans Réglages."
+            ),
+            category=failures.SECURITY,
+        )
 
 
 def path_hint():

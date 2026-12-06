@@ -2886,5 +2886,7 @@
 "La skill {} est en quarantaine : elle a été installée ou modifiée depuis sa dernière validation. La personne la lit et la valide dans Réglages › Skills tiers avant que l'assistant s'en serve.": "The skill {} is in quarantine: it was installed or changed since its last validation. The person reads it and validates it in Settings › Third-party skills before the assistant uses it.",
 "Les fichiers de ce skill ont changé depuis son analyse : il reste en quarantaine. Mets-le à jour depuis son dépôt pour qu'il soit analysé à nouveau.": "The files of this skill changed since its analysis: it stays in quarantine. Update it from its repository to have it analysed again.",
 "Valider laisse l'assistant lire et suivre ce skill : confirme après avoir lu son rapport.": "Validating lets the assistant read and follow this skill: confirm after reading its report.",
-"Skill tiers validé : {}.": "Third-party skill validated: {}."
+"Skill tiers validé : {}.": "Third-party skill validated: {}.",
+"Le code de Lutin en cours d'exécution ({}) est protégé : l'assistant ne le modifie pas. Il change par le développement normal, hors de Lutin.": "The running code of Lutin ({}) is protected: the assistant does not change it. It changes through the normal development process, outside Lutin.",
+"Les règles d'accord et la configuration de Lutin sont protégées : l'assistant ne les écrit pas. La personne les change dans Réglages.": "Lutin's approval rules and configuration are protected: the assistant does not write them. The person changes them in Settings."
 }
