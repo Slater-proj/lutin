@@ -379,6 +379,17 @@ Differences from the plan above, and what is not built:
 - **Not built**: step 0 (the real-model harness) and step 10 (the gate runs): the decision D-2 has no measure yet. G-7 (secrets) and G-8
   (harness) are untouched. The optional review turn (EXECUTION-009), re-planning (only retry and drop exist), and the copy `before-merge/`
   (the undo is the snapshot `ephemeral.merge` already takes before it overwrites; its id is not returned) are not built.
+- **What the checks run, and what contains it.** A check is a command of the project run by Lutin, after the person approved its exact
+  text with the plan. It runs code the workers wrote (a test file, a script, the program itself) with the person's own rights, outside any
+  decision on that code: the approval covers the command, not what it executes. The protection of check files (`team.is_protected`: the
+  files and folders a check command names, the scripts it starts, in any case) keeps a worker from rewriting what the check reads, but it
+  cannot see what a script starts in turn. Docker is the only containment; without it the person should read what the workers wrote
+  before merging.
+- **Also not built**: the refusal of a cloud or non-local engine for workers (the rule of point 3 is written, not enforced: the worker uses
+  the engine in use) and the strict-offline test that goes with it; the removal of a stale merge lock at start-up (a lock is believed
+  stale after `LOCK_STALE_S` or when its process is gone, which is checked when the next merge waits for it); a lost machine putting its worker
+  back in the queue (it is a notice and an event, and the person decides); the `machines` budget shown on the plan card for approval; the id of the merge snapshot
+  returned to the page for the undo.
 - **Parallel on paired machines (step 9) is not built.** The `machines` budget is stored and validated, and a worker is placed on a paired
   machine when one is configured, but workers still run one after the other. `fallback=False` and `MachineLost` exist and are tested.
 - The commands a plan lists (`commands`) are validated and shown but not granted to the workers: the approval-free command list is
