@@ -3223,7 +3223,16 @@ class Chat(unittest.TestCase):
         self.assertEqual(mission.read()[0]["etat"], "bloquee", "asking is not stopping")
         self.press(stop)
         self.eventually(lambda: mission.read()[0]["etat"] == "terminee", "the mission is stopped by the server")
-        p.attendre("(%s).innerText.includes('terminée')" % (card % js("Build a site")), 15)
+        # stopped by the person: a state of its own (« arrêtée »), not « terminée » (maintainer's decision before 2.0.0rc1)
+        p.attendre("(%s).innerText.includes('arrêtée')" % (card % js("Build a site")), 15)
+        self.assertNotIn("terminée", p.evaluer((card % js("Build a site")) + ".innerText"))
+        self.assertFalse(
+            p.evaluer(
+                "[...(%s).querySelectorAll('button')].some(b => b.innerText.startsWith('Arrêter'))"
+                % (card % js("Build a site"))
+            ),
+            "an ended mission has no stop button",
+        )
         self.assertEqual(p.erreurs, [])
         p.evaluer("location.hash = '#/chat'")
 

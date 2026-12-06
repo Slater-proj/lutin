@@ -344,10 +344,15 @@ MISSION_STATES = {"en_cours": "running", "pause": "paused", "bloquee": "blocked"
 
 
 def _mission_state(entry):
-    """The state the page reads. A mission that ended by its budget or by an error did not finish its work: `failed`,
-    not `done` (`end_reason` says which). One the person stopped is `done`: it ended as they asked."""
-    if entry.get("etat") == "terminee" and _mission.end_reason(entry) in ("budget", "error"):
-        return "failed"
+    """The state the page reads. One state per way to end: `done` (the model finished its work), `stopped` (the person
+    stopped it: a state of its own since 2.0.0rc1, it used to read `done`) and `failed` (its budget or an error ended it
+    before it finished). `end_reason` says which in every case."""
+    if entry.get("etat") == "terminee":
+        reason = _mission.end_reason(entry)
+        if reason in ("budget", "error"):
+            return "failed"
+        if reason == "stopped":
+            return "stopped"
     return MISSION_STATES.get(entry.get("etat"), entry.get("etat"))
 
 
@@ -400,7 +405,8 @@ def _mission_one(identifier):
 @route("GET", "/missions", SESSION)
 def missions(request):
     """The missions with their state (`running`, `paused`, `blocked` = waits for an answer in `question`, `done` =
-    ended, with its `report`), turns, actions, the last lines of `log`, and the conversation they are written in.
+    finished, `stopped` = stopped by the person, `failed` = ended by its budget or an error; an ended one has its
+    `report`), turns, actions, the last lines of `log`, and the conversation they are written in.
     `brief` is cut at 300 characters."""
     return _missions_view()
 

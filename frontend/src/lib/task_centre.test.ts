@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { centreDelay, lastRun, missionSeconds, needsAttention, tally, type MissionSummary } from "./task_centre";
+import { centreDelay, lastRun, missionEnded, missionSeconds, needsAttention, tally, type MissionSummary } from "./task_centre";
 import type { ScheduledTask } from "./tasks";
 
 const mission = (fields: Partial<MissionSummary>): MissionSummary => ({
@@ -13,6 +13,13 @@ describe("missionSeconds", () => {
   it("counts up to now while it goes on and up to its end once done", () => {
     expect(missionSeconds(mission({}), 160)).toBe(60);
     expect(missionSeconds(mission({ state: "done", ended_at: 130 }), 999)).toBe(30);
+  });
+  it("a mission that ended, finished or not, stops counting at its end", () => {
+    for (const state of ["done", "stopped", "failed"] as const) {
+      expect(missionEnded(mission({ state }))).toBe(true);
+      expect(missionSeconds(mission({ state, ended_at: 130 }), 999)).toBe(30);
+    }
+    for (const state of ["running", "paused", "blocked"] as const) expect(missionEnded(mission({ state }))).toBe(false);
   });
   it("never invents a length", () => {
     expect(missionSeconds(mission({ started_at: 0 }), 160)).toBeNull();

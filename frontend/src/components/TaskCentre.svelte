@@ -9,7 +9,7 @@
   import { duration } from "../lib/diagnostics";
   import { language, t, type MessageKey } from "../lib/messages";
   import { canConfigure, explainError } from "../lib/session_rights";
-  import { centreDelay, lastRun, missionSeconds, needsAttention, tally, type MissionSummary } from "../lib/task_centre";
+  import { centreDelay, lastRun, missionEnded, missionSeconds, needsAttention, tally, type MissionSummary } from "../lib/task_centre";
   import { shownMoment, type ScheduledTask } from "../lib/tasks";
   import FollowedJobs from "./FollowedJobs.svelte";
   import TaskTree from "./TaskTree.svelte";
@@ -97,15 +97,15 @@
             <span class={"tag " + mission.state}>{t(("missions.state." + mission.state) as MessageKey)}</span>
           </p>
           <p class="muted">
-            {t("missions.progress", mission.turns, mission.actions, t("opt.hours", mission.hours))}{#if seconds !== null} · {mission.state === "done" ? t("centre.lasted", duration(seconds, lang)) : t("centre.for", duration(seconds, lang))}{/if}{#if mission.report} · {t("centre.report_ready")}{/if}
+            {t("missions.progress", mission.turns, mission.actions, t("opt.hours", mission.hours))}{#if seconds !== null} · {missionEnded(mission) ? t("centre.lasted", duration(seconds, lang)) : t("centre.for", duration(seconds, lang))}{/if}{#if mission.report} · {t("centre.report_ready")}{/if}
           </p>
-          {#if mission.message && mission.state !== "done"}<p class="muted">{mission.message}</p>{/if}
+          {#if mission.message && !missionEnded(mission)}<p class="muted">{mission.message}</p>{/if}
           {#if needsAttention(mission)}
             <p><strong>{t("missions.asks")}</strong> {mission.question} <a href="#/agents/missions">{t("centre.answer")}</a></p>
           {/if}
           <div class="line">
             {#if mission.conversation}<a class="button quiet" href={"#/chat/" + mission.conversation}>{t("centre.see_conversation")}<span class="visually-hidden"> {mission.name}</span></a>{/if}
-            {#if mission.state !== "done"}
+            {#if !missionEnded(mission)}
               {#if stopping === "mission:" + mission.id}
                 {@render confirm(t("missions.stop_confirm"), t("missions.stop_yes"), () => stopMission(mission))}
               {:else}

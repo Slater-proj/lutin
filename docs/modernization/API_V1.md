@@ -191,6 +191,14 @@ Not in v1 yet: the settings of an engine (address, key, folders, variant) and th
 `GET /api/v1/approval-rules` answers `{rules, project_rules, hardline}`; `POST` (`{"effect": "deny" | "ask" | "allow", "command"}`) and `DELETE /{id}` need the right `configurator`. See [ADR 0009](../adr/0009-approval-rules.md). The event `approval_request` carries `can_remember` for a command, and `POST /api/v1/approvals/{id}` takes `remember`: `once`, `chat` or `always` (`always` needs the right `configurator`).
 A page opened again while a card waits (a reload, another device) reads the cards of the conversation with `GET /api/v1/conversations/{id}/approvals`: `{approvals: [...]}`, each the `approval_request` event the stream sent, and answers them the same way.
 
+## Missions
+
+`GET /api/v1/missions` answers `{"missions": [...]}`; the `state` of a mission is `running`, `paused`, `blocked` (it waits for the answer in `question`), `done`
+(the model finished its work), `stopped` (the person stopped it) or `failed` (its budget or an error ended it before it finished); `end_reason` (`done`,
+`budget`, `stopped`, `error`) says why an ended mission ended. **Contract change before 2.0.0rc1, decided by the maintainer:** a stopped mission used to read
+`done`; it now reads `stopped`. The task table keeps its own words for the same mission (`cancelled` for a stopped one, `failed` for a budget or an error,
+`completed` for a finished one).
+
 ## Projects
 
 A project is a working folder. `GET /api/v1/projects` answers `{"projects": [{"id", "name", "path", "usable", "problem"}], "current"}` (`usable` is false, with the reason in `problem`, for a folder that cannot be used now). `POST /api/v1/projects/{id}/select` makes one the current folder (any session; an answer being written keeps its own folder). Adding (`POST /api/v1/projects` with `{"path", "name"}`) and removing (`DELETE /api/v1/projects/{id}`, nothing in the folder is deleted; `?clean=1` also removes the copies of conversations Lutin wrote there) need the right `configurator`: the machine itself. `GET /api/v1/projects/folders?path=` (`configurator`, it shows the disk) lists the sub-folders of a folder, never files: `{"path", "parent" (null at the starting points), "folders": [{"name", "path"}], "truncated"}`; without `path` it answers the starting points (home, documents, drives).

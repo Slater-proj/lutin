@@ -5,7 +5,7 @@ import type { ScheduledTask } from "./tasks";
 export interface MissionSummary {
   id: string;
   name: string;
-  state: "running" | "paused" | "blocked" | "done";
+  state: "running" | "paused" | "blocked" | "done" | "stopped" | "failed";
   conversation: string;
   turns: number;
   actions: number;
@@ -17,11 +17,16 @@ export interface MissionSummary {
   message: string;
 }
 
+/** A mission that ended, however it ended: finished (`done`), stopped by the person (`stopped`) or cut short by its budget or an error (`failed`). */
+export function missionEnded(mission: Pick<MissionSummary, "state">): boolean {
+  return mission.state === "done" || mission.state === "stopped" || mission.state === "failed";
+}
+
 /** How long a mission has lasted, in seconds: until its end, or until `now` while it goes on; null when it has not started or the times are
  *  not coherent (a mission never invents a length). */
 export function missionSeconds(mission: Pick<MissionSummary, "state" | "started_at" | "ended_at">, now: number): number | null {
   if (!mission.started_at) return null;
-  const end = mission.state === "done" ? mission.ended_at : now;
+  const end = missionEnded(mission) ? mission.ended_at : now;
   return end && end >= mission.started_at ? end - mission.started_at : null;
 }
 

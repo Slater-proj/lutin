@@ -4,6 +4,7 @@
   import { onDestroy, onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { t, type MessageKey } from "../lib/messages";
+  import { missionEnded } from "../lib/task_centre";
 
   type Mission = {
     id: string;
@@ -12,7 +13,7 @@
     project_path: string;
     hours: number;
     autonomous: boolean;
-    state: "running" | "paused" | "blocked" | "done" | "failed";
+    state: "running" | "paused" | "blocked" | "done" | "stopped" | "failed";
     conversation: string;
     turns: number;
     actions: number;
@@ -29,8 +30,8 @@
 
   const HOURS = [1, 2, 4, 8, 12, 24, 48, 72];
 
-  // a mission that ended, finished or not (`failed`: its budget or an error ended it)
-  const ended = (mission: Mission) => mission.state === "done" || mission.state === "failed";
+  // a mission that ended, finished or not (`stopped`: the person stopped it; `failed`: its budget or an error ended it)
+  const ended = (mission: Mission) => missionEnded(mission);
   let view = $state<Mission[] | null>(null);
   let projects = $state<{ id: string; name: string }[]>([]);
   let problem = $state("");
