@@ -117,6 +117,19 @@ class Pages2(unittest.TestCase):
         self.assertEqual(p.evaluer("window.__violations"), [])
         p.evaluer("location.hash = '#/chat'")
 
+    def project_id(self):
+        """The id of a usable working folder: a temporary configuration names the folder of the test server as the current one."""
+        configuration = Path(tempfile.mkdtemp(prefix="lutin-pages2-config-"))
+        self.addCleanup(shutil.rmtree, configuration, True)
+        (configuration / "config.json").write_text(
+            json.dumps({"emplacements": {"travail": str(T.A.ROOT)}}), encoding="utf-8"
+        )
+        environment = mock.patch.dict(os.environ, {"LUTIN_CONFIG": str(configuration / "config.json")})
+        environment.start()
+        self.addCleanup(environment.stop)
+        listed = T.appel("GET", "/projects")
+        return next(entry["id"] for entry in listed["projects"] if entry["usable"])
+
     def fill(self, selector, value):
         self.page.evaluer(
             "(() => { const box = document.querySelector(%s); box.value = %s; box.dispatchEvent(new Event('input', {bubbles: true})); })()"
@@ -139,16 +152,7 @@ class Pages2(unittest.TestCase):
         for kind in ("task", "goal"):
             tasks.save(kind, [])
             self.addCleanup(tasks.save, kind, [])
-        configuration = Path(tempfile.mkdtemp(prefix="lutin-goals-config-"))
-        self.addCleanup(shutil.rmtree, configuration, True)
-        (configuration / "config.json").write_text(
-            json.dumps({"emplacements": {"travail": str(T.A.ROOT)}}), encoding="utf-8"
-        )
-        environment = mock.patch.dict(os.environ, {"LUTIN_CONFIG": str(configuration / "config.json")})
-        environment.start()
-        self.addCleanup(environment.stop)
-        listed = T.appel("GET", "/projects")
-        project = next(entry["id"] for entry in listed["projects"] if entry["usable"])
+        project = self.project_id()
         self.visit("#/agents/goals", "!!document.querySelector('.goals')")
         p.attendre("document.querySelector('.goals').innerText.includes('Aucun objectif')")
         if W.AXE.is_file():
@@ -448,6 +452,129 @@ class Pages2(unittest.TestCase):
             "#/settings/knowledge",
             "the evaluation exports are in the knowledge section",
         )
+        self.assertEqual(p.erreurs, [])
+        self.assertEqual(p.evaluer("window.__violations"), [])
+        p.evaluer("location.hash = '#/chat'")
+
+    def test_6_the_automation_centre_summarises_and_makes_a_task_repeat_by_interval_cron_or_recipe(self):
+        """UI-007: scheduled tasks, goals and heartbeats in one place with links; a form makes a task run every N minutes, by a cron rule or
+        through a recipe, and the checks of a recipe are shown and approved before anything is created."""
+        from lutin import tasks
+
+        p = self.page
+        for kind in ("task", "goal", "heartbeat"):
+            tasks.save(kind, [])
+            self.addCleanup(tasks.save, kind, [])
+        project = self.project_id()
+        recipe = {
+            "name": "fix-tests",
+            "title": "Réparer les tests",
+            "goal": "Fais passer les tests du module {{module}}.",
+            "instructions": "Lis les tests qui échouent, corrige le code.",
+            "criteria": "Tous les tests passent.",
+            "parameters": [{"name": "module", "type": "string", "description": "Le module"}],
+            "checks": [{"name": "tests", "command": "python -m unittest", "timeout": 600}],
+            "attempts": 3,
+        }
+        T.appel("POST", "/recipes", recipe, attendu=201)
+        self.addCleanup(lambda: T.appel("DELETE", "/recipes/fix-tests"))
+        self.addCleanup(
+            lambda: [
+                T.appel("DELETE", "/scheduled-tasks/" + task["id"])
+                for task in T.appel("GET", "/scheduled-tasks")["tasks"]
+            ]
+        )
+        goal = T.appel(
+            "POST",
+            "/goals",
+            {"title": "Notes", "goal": "Read", "criteria": ["Read"], "project": project, "hours": 4, "cycles": 12},
+            attendu=201,
+        )
+        conversation = self.conversation()
+        T.appel("POST", "/heartbeats", {"conversation": conversation, "enabled": True}, attendu=201)
+        self.visit("#/agents/automation", "!!document.querySelector('.automation .summary')")
+        p.attendre(
+            "document.querySelector('.automation .summary').innerText.startsWith('0 tâches planifiées actives, 0 objectifs au travail, 1 battements')"
+        )
+        said = p.evaluer("document.querySelector('.automation').innerText")
+        for text in (
+            "Aucune tâche planifiée",
+            "Notes",
+            "en attente de départ",
+            "0 h travaillées sur 4, 0 cycles sur 12",
+            "Voir sa conversation",
+        ):
+            self.assertIn(text, said)
+        hrefs = p.evaluer("[...document.querySelectorAll('.automation a')].map(a => a.getAttribute('href'))")
+        for href in ("#/agents/tasks", "#/agents/goals", "#/chat/" + conversation):
+            self.assertIn(href, hrefs)
+        self.assertEqual(goal["state"], "pending")
+        if W.AXE.is_file():
+            self.axe("on the automation centre")
+        # every N minutes
+        p.evaluer("document.querySelector('.automation details.new > summary').click()")
+        p.attendre("!!document.querySelector('#auto-name')")
+        self.fill("#auto-name", "Digest")
+        self.fill("#auto-request", "Summarise the news")
+        self.fill("#auto-interval", "15")
+        if W.AXE.is_file():
+            self.axe("on the form of a repeated task")
+        self.click_text(".automation form", "Créer la tâche")
+        self.eventually(lambda: len(T.appel("GET", "/scheduled-tasks")["tasks"]) == 1, "the task is created")
+        (digest,) = T.appel("GET", "/scheduled-tasks")["tasks"]
+        self.assertEqual(
+            (digest["trigger"], digest["interval_minutes"], digest["days"], digest["missed"], digest["recipe"]),
+            ("interval", 15, [], "skip", None),
+        )
+        p.attendre("document.querySelector('.automation .items')?.innerText.includes('Toutes les 15 minutes')", 20)
+        # by cron, through a recipe: a rule with fewer than five fields keeps the button off
+        p.evaluer("document.querySelector('.automation details.new').open = true")
+        p.attendre("!!document.querySelector('#auto-name')")
+        self.fill("#auto-name", "Nightly fix")
+        self.click_text(".automation form", "Une recette", "label")
+        p.attendre("!!document.querySelector('#auto-recipe')")
+        self.click_text(".automation form", "Par une règle cron", "label")
+        p.attendre("!!document.querySelector('#auto-cron')")
+        self.fill("#auto-cron", "1 2 3")
+        self.assertTrue(
+            p.evaluer("document.querySelector('.automation form button[type=submit]').disabled"),
+            "three fields are not a cron rule",
+        )
+        self.fill("#auto-cron", "30 2 * * 1-5")
+        self.fill("#auto-p-module", "api")
+        self.press("document.querySelector('.automation form input[aria-describedby=auto-auto-help]')")
+        self.click_text(".automation form", "Plus d'options", "summary")
+        p.attendre("!!document.querySelector('#auto-retries')")
+        self.fill("#auto-retries", "2")
+        p.evaluer(
+            "(() => { const s = document.querySelector('#auto-missed'); s.value = 'once'; s.dispatchEvent(new Event('change', {bubbles: true})); })()"
+        )
+        self.click_text(".automation form", "Créer la tâche")
+        p.attendre("!!document.querySelector('.automation .approval')")
+        self.assertIn("python -m unittest", p.evaluer("document.querySelector('.automation .approval').innerText"))
+        self.assertEqual(
+            len(T.appel("GET", "/scheduled-tasks")["tasks"]), 1, "the checks are read before anything is created"
+        )
+        if W.AXE.is_file():
+            self.axe("on the approval of the checks of a recipe")
+        self.click_text(".automation .approval", "Approuver ces contrôles et créer la tâche")
+        self.eventually(
+            lambda: len(T.appel("GET", "/scheduled-tasks")["tasks"]) == 2, "the recipe task is created once approved"
+        )
+        nightly = next(task for task in T.appel("GET", "/scheduled-tasks")["tasks"] if task["name"] == "Nightly fix")
+        self.assertEqual(
+            (
+                nightly["trigger"],
+                nightly["cron"],
+                nightly["missed"],
+                nightly["retries"],
+                nightly["recipe"]["name"],
+                nightly["recipe"]["autonomous"],
+                nightly["project"],
+            ),
+            ("cron", "30 2 * * 1-5", "once", 2, "fix-tests", True, project),
+        )
+        p.attendre("document.querySelector('.automation .items')?.innerText.includes('Règle cron : 30 2 * * 1-5')", 20)
         self.assertEqual(p.erreurs, [])
         self.assertEqual(p.evaluer("window.__violations"), [])
         p.evaluer("location.hash = '#/chat'")
