@@ -387,5 +387,36 @@ class FromTheModel(unittest.TestCase):
         self.assertEqual(len(followed_jobs.listing()), before)
 
 
+class StateFile(unittest.TestCase):
+    def test_a_reader_never_sees_a_state_half_written(self):
+        """The watcher rewrites the state while the page reads it: a read gets the old state or the new one, never an
+        empty or cut file (a status read once failed with a JSON error in the middle of a write)."""
+        state = {"id": "j-0123456789", "state": "running", "tail": "x" * 20000}
+        followed_jobs._write(state)
+        self.addCleanup(lambda: followed_jobs._state_path(state["id"]).unlink(missing_ok=True))
+        stop = threading.Event()
+        errors = []
+
+        def writer():
+            n = 0
+            while not stop.is_set():
+                n += 1
+                followed_jobs._write(dict(state, n=n))
+
+        thread = threading.Thread(target=writer, daemon=True)
+        thread.start()
+        try:
+            deadline = time.monotonic() + 3
+            while time.monotonic() < deadline and not errors:
+                try:
+                    self.assertEqual(followed_jobs.read(state["id"])["state"], "running")
+                except ValueError as error:
+                    errors.append(error)
+        finally:
+            stop.set()
+            thread.join(10)
+        self.assertEqual(errors, [])
+
+
 if __name__ == "__main__":
     unittest.main()

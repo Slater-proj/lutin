@@ -59,16 +59,33 @@ def _state_path(ident):
 
 
 def read(ident):
-    try:
-        return json.loads(_state_path(ident).read_bytes().decode("utf-8"))
-    except OSError:
-        raise JobError(_t("Tâche suivie inconnue : {}").format(str(ident)[:40])) from None
+    path = _state_path(ident)
+    for attempt in range(20):
+        try:
+            return json.loads(path.read_bytes().decode("utf-8"))
+        except PermissionError:
+            # Windows: the file is being replaced by `_write` at this very instant; it is there a moment later
+            if attempt == 19:
+                break
+            time.sleep(0.01)
+        except OSError:
+            break
+    raise JobError(_t("Tâche suivie inconnue : {}").format(str(ident)[:40]))
 
 
 def _write(state):
+    """Written beside, then put in place in one step: the page reading the state while the watcher rewrites it gets
+    the old state or the new one, never an empty or cut file."""
+    from .config import replace_retrying
+
     path = _state_path(state["id"])
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(json.dumps(state, ensure_ascii=False, indent=1).encode("utf-8"))
+    tmp = path.with_name(f"{path.stem}.{threading.get_ident()}.tmp")
+    try:
+        tmp.write_bytes(json.dumps(state, ensure_ascii=False, indent=1).encode("utf-8"))
+        replace_retrying(tmp, path)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def running_count():
