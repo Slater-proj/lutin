@@ -268,3 +268,116 @@ Files: `openhands-sdk/openhands/sdk/conversation/event_store.py`, `persistence_c
 ### 5. Microsoft Agent Framework
 
 Not read: `github.com/microsoft/agent-framework` answers 404 on 2026-11-19, although Microsoft's documentation still links to it. Read its workflow checkpoints when the repository is reachable, or skip it: team mode (ADR 0028) does not depend on it.
+
+
+---
+
+## Local AI applications: where Lutin stands (2026-12-06)
+
+The nine projects above are agent frameworks. People who choose a local AI tool compare Lutin with **applications**: a window or a web page where
+they chat with models they run themselves. This section covers those, and the agentic coding assistants closest to Lutin's agent side.
+
+### Sources and their limits
+
+- Read on **2026-12-06**: the public GitHub pages (README, releases) of Open WebUI, Jan, AnythingLLM, GPT4All, LibreChat, Ollama (releases),
+  Cline and Continue; the documentation sites of Open WebUI, LM Studio, Jan, Msty and Goose; the Ollama download and docs pages; the home
+  pages of LM Studio and Msty. Page texts were summarised by a model, so **wording and numbers can be off**; each cell below is
+  **documented on the page named, not tried by running the product**.
+- **"not stated" is not "absent".** A page that does not mention web search does not prove the product has none. Where the pages were
+  silent, the cell says so, and the ranking below does not rely on them.
+- The **Lutin column** was checked against this repository at commit `6390aef` (code, `docs/FEATURES.md`), before the gaps below were worked on.
+- The home page of LM Studio, on that day, mostly presented a new agent product built on its runtime (Windows download only); the LM Studio
+  column therefore comes from its documentation pages, not from that page. Msty's home page described its newer Studio / Go / Nexus
+  products; its documentation (Msty Studio 3.x) was used.
+- Stars and releases (GitHub pages, 2026-12-06): Open WebUI 160k stars; GPT4All 77k (latest release listed v3.10.0, February, no newer one
+  shown: **it looks unmaintained, not verified**); AnythingLLM 69k; Cline 72k; LibreChat 48k; Jan 46k (v0.8.8, 28 October 2026);
+  Continue 37k (repository read-only, "no longer actively maintained"); Ollama v0.40.21 (4 December 2026).
+
+### Feature matrix
+
+Legend: **yes** documented; *part* partly or with a limit; `n/s` not stated on the pages read; **no** the page says it is not there. The
+last column is Lutin 2.0 at `6390aef`.
+
+| | Open WebUI | LM Studio | Jan | AnythingLLM | Msty Studio | GPT4All | LibreChat | Ollama app | Goose / Cline | **Lutin** |
+|---|---|---|---|---|---|---|---|---|---|---|
+| **Kind** | web app, self-host (Docker, pip) + desktop app | desktop app + CLI + headless | desktop app | desktop app + Docker | desktop app | desktop app | web app (Docker, Helm) | desktop app + CLI | Goose: desktop + CLI; Cline: VS Code | local server + browser page, terminal |
+| **Chat UX** | fork a chat, regenerate with versions, temporary chat, folders as projects, tags, share link | folders, duplicate a chat, split view (two chats) | assistants | n/s | split chats, personas | redesigned chat (3.0) | branching, presets, message search, reasoning display, artifacts | n/s | Cline: plan and act modes, checkpoints | regenerate, edit, pin a message, Ctrl+K, message search, compaction, progress sheet; *no fork, no versions* |
+| **Models: find and download** | connects Ollama and OpenAI-compatible servers; pull from the page n/s | in-app search and download (Hugging Face) | download from Hugging Face; cloud keys too | n/s (local and cloud providers) | local, import, online providers | model gallery | endpoints only | `ollama` CLI and library; cloud models (`:cloud`) | Goose runs local models itself | Ollama library with "fits your machine" per size, Hugging Face search for llama.cpp, role-based picks, updates, 6 engines |
+| **Documents (RAG)** | knowledge bases, 13 vector DBs, hybrid BM25 + vector, reranking | attach documents in a chat | n/s (attachments, embeddings in release notes) | core feature, citations, 9 vector DBs | Knowledge Stacks | LocalDocs | file search, separate RAG API | n/s | n/a | documents folder (PDF, Office, HTML), words + optional embeddings, page citations; *no upload-to-knowledge-base screen, no reranker* |
+| **Web search** | yes (cited) | n/s | via MCP | agents browse | add-on ("Real-Time Data") | n/s | yes (providers, scrapers, rerank) | cloud web search API | Cline: browser use | yes (built in, SearXNG compose) |
+| **Voice** | speech-to-text, text-to-speech, hands-free calls | speech transcription on its home page (not in the docs read) | n/s | text-to-speech (5 options), browser speech-to-text | n/s | n/s | speech-to-text, text-to-speech | n/s | n/a | **no voice input**; VoiceStudio add-on gives the model speak and transcribe tools |
+| **Image** | generation and editing (ComfyUI, GPT-Image...) | n/s | n/s | image input to multimodal models | n/s | n/s | text-to-image, image-to-image | image input (vision models) | n/a | image input; ComfyUI add-on for generation |
+| **Multi-user** | roles, groups, SSO, LDAP, SCIM | no | no | Docker version only | enterprise tier | no | OAuth2, LDAP, admin panel | no | no | no accounts: one person, paired devices with per-right grants |
+| **Plugins / MCP** | Python tools, functions, OpenAPI, MCP | MCP | MCP | MCP, agent skills | MCP toolbox | n/s | MCP, agents, skills | `launch` integrations | Goose: 70+ MCP extensions; Cline: MCP | MCP connectors (catalogue), add-ons, third-party skills in quarantine |
+| **Agents, automation** | agents through ACP, terminal | n/s | agent with subagents (v0.8.7) | agent builder, scheduled tasks | Agent Mode | no | no-code agents, marketplace | `launch` of coding agents | Goose: recipes (YAML), subagents; Cline: auto-approve | missions, goals, heartbeats, scheduled tasks, recipes, team mode, `lutin run`; approvals and undo throughout |
+| **Memory** | yes (facts across chats) | n/s | agent memory and skills | n/s | n/s | n/s | listed, no detail | n/s | n/s | durable store, readable and correctable: centre, check-up, versions, export and import |
+| **Local-first, privacy** | "runs entirely offline" option | local | "100% offline" | local embedder and vector DB by default | stored on the device | local, "no API calls" | self-host; cloud endpoints by default | local; cloud models need credits | Goose: 85+ cloud providers | strict offline mode, no telemetry, no account, three access levels |
+| **Install ease** | `docker run` / `pip` / desktop app | installer | installer, Store, Flathub | installer or Docker | installer | installer | Docker Compose | one command or installer | VS Code marketplace / installer | one command, or Docker; *no signed installer or native window* |
+| **Platforms** | Win, macOS, Linux (desktop app + Docker) | Win, macOS, Linux (Apple Silicon: MLX) | Win, macOS, Linux | Win, macOS, Linux, Android | desktop | Win (x64, ARM), macOS, Linux (x86-64) | any Docker host | Win, macOS, Linux | Goose: Win, macOS, Linux | Windows and Linux tested in CI; macOS not verified |
+
+Not in the matrix, found while reading: LM Studio ships an `lms` command line, a headless `llmster` and Python and TypeScript SDKs; Open WebUI
+has an evaluation arena (blind A/B with ELO), channels (shared human and AI rooms) and typed-variable prompt templates; AnythingLLM
+has an embeddable chat widget and advertises that its agent skill selection cuts tokens per query; Jan's v0.8.8 made server-side MCP
+execution opt-in and checks the origin of browser requests to its local API (the same concerns Lutin's token and origin rules answer).
+
+### What a person choosing a tool would miss, ranked
+
+The order follows how often the item is in the first screen of a comparison (the feature lists above), then how much its absence stops a person
+from trying Lutin, then the size of the work.
+
+| # | Gap | Who has it | Size | State |
+|---|---|---|---|---|
+| 1 | **A native installer and window** (signed `.exe` / `.dmg`, no browser tab, no terminal). Every desktop competitor has one; Lutin's route is a script or Docker. | LM Studio, Jan, AnythingLLM, GPT4All, Msty, Ollama | L (signing, notarisation, a shell around the page) | not built; `installateur/lutin.iss` exists for Windows |
+| 2 | **macOS verified.** Most of the field lists it first. | all desktop apps | M (a CI runner and the fixes it shows) | not built, said openly in the README |
+| 3 | **Voice**: dictate a question, hear the answer. Browser speech recognition sends audio to the browser vendor, which breaks "at home"; a local transcription server is needed. | Open WebUI, LibreChat, AnythingLLM | M | not built |
+| 4 | **Compare models side by side** in the same conversation. | Open WebUI (multi-model chat), Msty (split chats), LM Studio (split view), LibreChat | M to L | not built (Lutin measures engines, not answers) |
+| 5 | **Bring your history**: import conversations from ChatGPT or Claude exports. | LibreChat (ChatGPT, Chatbot UI), Open WebUI | S to M | built in this round |
+| 6 | **Fork a conversation** from a message, to try another way without losing the first. | Open WebUI, LibreChat (branching), LM Studio (duplicate) | S | built in this round |
+| 7 | **A prompt library**: saved prompts with a name, called with a slash. | Open WebUI, Msty, LM Studio (presets), LibreChat (presets) | S to M | built in this round |
+| 8 | **Multi-user accounts**, roles, SSO. | Open WebUI, LibreChat, AnythingLLM (Docker) | L | **by design not built**: Lutin is one person and their devices ; say so plainly |
+| 9 | **Documents: an upload screen per project, hybrid ranking with a reranker.** Lutin reads a folder and quotes pages; the others have a "knowledge base" page and tune the retrieval. | Open WebUI, AnythingLLM, Msty | M | not built |
+| 10 | **Share a conversation as one HTML file** (Markdown export exists). | Open WebUI (share link), LibreChat (screenshot, Markdown, JSON) | S | not built |
+| 11 | **Temporary chat** (nothing stored). | Open WebUI | S | not built |
+| 12 | **Code and page artifacts rendered in the chat**, a code interpreter. | LibreChat, Open WebUI | L | partly: page preview, commands with approval |
+
+Lutin has what the field has on: MCP, web search, images (add-on), cloud and local engines, an OpenAI-compatible endpoint, a model catalogue with
+download from the page, an update path, bilingual interface. Items 1 and 2 are the two that no amount of features hides.
+
+### What Lutin has that none of these pages describe
+
+"None of these pages describe" is the claim that was checked; it is weaker than "no competitor has it". Ordered by how much it sets Lutin apart:
+
+1. **It chooses for you, with a reason and a measure.** Per role (general, fast, code, creative, images) the best model that fits the memory
+   and the disk, with a sentence on why, then a benchmark of speed, tool use, code and instructions on this machine. LM Studio and Ollama list
+   models; none of the pages read ranks them for the machine and then measures them.
+2. **Six engines, managed.** Ollama, llama.cpp, ExLlamaV3, LM Studio, Colibri, any OpenAI-compatible server: installed, started, updated, measured
+   against each other. The others bundle one runtime or connect to a server you started.
+3. **Nothing happens without your approval, and you can go back.** Every file change and command waits, with the differences shown; the last
+   ten turns can be undone; ephemeral copies, snapshots, an optional Docker workspace; a log of every action. Cline has approvals and
+   checkpoints; the chat apps (Open WebUI, LibreChat, Jan) run tools with far less ceremony.
+4. **A memory you can read, correct and take away.** Each note has an author, a source and a history; a check-up finds duplicates and contradictions
+   without a model; export and import. Open WebUI and Jan mention memory, none describes a place to audit it.
+5. **Work that continues when you leave.** Scheduled tasks, goals checked with evidence, heartbeats, long missions, recovery after a crash, results
+   sent to your phone (Gotify, ntfy, Telegram). AnythingLLM has scheduled agent tasks and Goose has recipes; none of the pages says what
+   happens after a crash.
+6. **All your computers as one assistant.** Pair machines, use the big graphics card from the laptop, continue a conversation held elsewhere, wake
+   a machine; every right asked and accepted on the machine concerned.
+7. **A strict offline mode, no telemetry, no account, no dependency.** Python standard library only: the whole thing can be read, and the
+   installer changes nothing that already works. Open WebUI offers an offline option; the others rely on a bundled runtime and signed binaries.
+8. **It takes over your Claude Code project** (`CLAUDE.md`, `.claude/`, commands) and the data of another Lutin, one category at a time,
+   nothing overwritten. No other page read mentions it.
+
+### What was built from this analysis
+
+Three of the gaps above, each in its own commit on the branch `v2/compete`, each with tests (hermetic, in the usual test files) and its user documentation
+(`docs/FEATURES.md` and `.fr.md`):
+
+- **Gap 5, bring your history in.** Projects › "Bring your history in" reads a ChatGPT or Claude export (`conversations.json` or the `.zip`), says what it holds, then
+  writes the conversations with their dates. Only the person's messages and the answers are kept, importing twice adds nothing, nothing is overwritten. The two formats follow
+  their public description and were tested on made-up files of that shape, **not on a real export**.
+- **Gap 6, branch a conversation.** "Branch" under an answer opens a new conversation that starts as this one up to that answer, never cutting a tool call from its result.
+- **Gap 7, saved prompts.** `/prompt save recap Summarise: $ARGUMENTS` then `/recap the meeting`; they join the `/` list next to the commands of a Claude project, are kept in the
+  backup, and only the person at the machine writes them.
+
+What stays open, with the size of the work: gaps 1 and 2 (native installer, macOS) L and M, outside the code of the application; gap 3 (voice) M; gap 4 (side-by-side models) M to L;
+gap 9 (a documents screen per project, reranking) M; gaps 10 and 11 (HTML sharing, temporary chat) S each; gap 12 (artifacts, a code interpreter) L; gap 8 is a choice, not a gap.
