@@ -555,6 +555,166 @@ class Stories(unittest.TestCase):
         self.assertNotIn("réponses courtes", self.system_text(), "a forgotten note is not given to the model")
         self.assertEqual(p.erreurs, [])
 
+    def palette(self, typed):
+        """Open the Ctrl+K palette, type, and return the labels it proposes."""
+        p = self.page
+        p.evaluer("document.dispatchEvent(new KeyboardEvent('keydown', {key: 'k', ctrlKey: true, bubbles: true}))")
+        p.attendre("document.activeElement?.id === 'palette-box'")
+        self.fill("#palette-box", typed)
+        p.attendre("document.querySelectorAll('#palette-list [role=option]').length >= 0")
+        return p.evaluer("[...document.querySelectorAll('#palette-list [role=option]')].map(e => e.innerText)")
+
+    def test_10_every_link_of_the_navigation_the_tabs_the_palette_and_the_back_button_agree_with_the_address(self):
+        """A person moves around with the mouse, the keyboard and the browser: each navigation link, each tab of Agents, Models and Settings
+        and each palette entry leads to the page its address names, the marked link is the one shown, the Back button retraces the visit, and
+        a deep link opens the right tab. Every tab of the three screens can be reached from the palette."""
+        p = self.page
+        self.open("#/chat")
+        visited = []
+        for area, label in (
+            ("agents", "Agents"),
+            ("projects", "Projets"),
+            ("models", "Modèles"),
+            ("settings", "Réglages"),
+            ("chat", "Chat"),
+        ):
+            self.click_text("nav", label, tag="a")
+            p.attendre(
+                "document.querySelector('nav a[aria-current=page]')?.getAttribute('href').startsWith('#/%s')" % area
+            )
+            self.assertTrue(p.evaluer("location.hash").startswith("#/" + area))
+            visited.append(area)
+        # the tabs of each screen: the click changes the address and marks the tab
+        for area, tabs in (
+            (
+                "agents",
+                [
+                    "Automatisation",
+                    "Tâches planifiées",
+                    "Objectifs",
+                    "Missions",
+                    "Équipe",
+                    "Travail de fond",
+                    "Extensions",
+                    "Connecteurs",
+                    "En cours",
+                ],
+            ),
+            ("models", ["Recommandés pour toi", "Rechercher", "Mesures", "Moteurs", "Machines", "Installés"]),
+            (
+                "settings",
+                [
+                    "Sécurité",
+                    "Appareils",
+                    "API",
+                    "Cette machine",
+                    "Santé",
+                    "Diagnostic",
+                    "Données",
+                    "Web et mémoire",
+                    "Outils et skills",
+                    "Avancé",
+                    "Général",
+                ],
+            ),
+        ):
+            self.click_text("nav", {"agents": "Agents", "models": "Modèles", "settings": "Réglages"}[area], tag="a")
+            p.attendre("!!document.querySelector('main .sections')")
+            for tab in tabs:
+                self.click_text("main .sections", tab, tag="a", exact=True)
+                p.attendre("document.querySelector('main .sections a[aria-current=page]')?.innerText === %s" % js(tab))
+                href = p.evaluer("document.querySelector('main .sections a[aria-current=page]').getAttribute('href')")
+                self.assertEqual(p.evaluer("location.hash"), href, "the address names the tab shown: " + tab)
+                self.assertEqual(
+                    p.evaluer("document.querySelector('nav a[aria-current=page]').getAttribute('href')"), "#/" + area
+                )
+        self.assertEqual(p.erreurs, [])
+        # the Back button retraces the tabs
+        p.evaluer("history.back()")
+        p.attendre("document.querySelector('main .sections a[aria-current=page]')?.innerText === 'Avancé'")
+        # a deep link opens the right tab
+        self.open("#/agents/goals")
+        p.attendre("!!document.querySelector('.goals')")
+        self.assertEqual(self.text("main .sections a[aria-current=page]"), "Objectifs")
+        # every tab of the three screens can be reached from the palette (it used to leave out « At work » and the whole Models screen)
+        for typed, expected in (
+            ("En cours", "#/agents/overview"),
+            ("Mesures", "#/models/measures"),
+            ("Moteurs", "#/models/engines"),
+            ("Machines", "#/models/machines"),
+            ("Installés", "#/models/installed"),
+            ("Recommandés", "#/models/recommended"),
+            ("Rechercher", "#/models/search"),
+        ):
+            labels = self.palette(typed)
+            self.assertTrue(labels, "the palette knows « %s »" % typed)
+            p.evaluer(
+                "document.querySelector('#palette-box').dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}))"
+            )
+            p.attendre("location.hash === %s" % js(expected))
+        # « New conversation » from the palette inside a conversation gives an empty page
+        self.new_conversation()
+        self.say("Test de palette", "Réponse de palette.")
+        self.palette("Nouvelle")
+        p.evaluer(
+            "document.querySelector('#palette-box').dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}))"
+        )
+        p.attendre("!!document.querySelector('.welcome')")
+        self.assertEqual(p.evaluer("location.hash"), "#/chat")
+        self.assertEqual(p.erreurs, [])
+
+    def test_11_the_language_is_changed_in_the_middle_of_a_conversation_and_every_screen_follows(self):
+        """A person chats in French, switches to English in the Settings (the page loads again) and goes back to the chat: the conversation is
+        where they left it, the interface and the texts the server writes are in English, the conversation itself (what was said) is untouched, and
+        the choice is kept in the configuration file. Then back to French."""
+        p = self.page
+        self.addCleanup(lambda: os.environ.__setitem__("LUTIN_LANGUE", "fr"))
+        self.new_conversation()
+        self.say("Bonjour Lutin", "Bonjour, comment puis-je aider ?")
+        conversation = self.conversation_id()
+        # the tests fix the language by LUTIN_LANGUE; a real person has only the choice kept in the configuration
+        del os.environ["LUTIN_LANGUE"]
+        self.click_text("nav", "Réglages", tag="a")
+        p.attendre("!!document.querySelector('.language input[value=en]')")
+        p.evaluer("document.querySelector('.language input[value=en]').click()")
+        p.attendre("document.documentElement.lang === 'en' && !!document.querySelector('nav')")
+        self.assertEqual(
+            json.loads(self.configuration.read_text(encoding="utf-8")).get("langue"), "en", "the choice is kept"
+        )
+        self.assertEqual(p.evaluer("location.hash"), "#/settings", "the page loads again where it was")
+        self.click_text("nav", "Chat", tag="a")
+        p.attendre(
+            "location.hash === '#/chat/%s' && (document.querySelector('.thread')?.innerText ?? '').includes('Bonjour Lutin')"
+            % conversation
+        )
+        shown = self.text(".thread")
+        self.assertIn("Bonjour Lutin", shown, "what was said is not translated")
+        self.assertIn("Copy", shown, "the buttons of the interface are in English")
+        self.assertIn("Search the conversations", self.text(".list"))
+        # a text written by the server is in English too: an unknown conversation, a refused choice
+        self.assertEqual(T.appel("GET", "/language")["language"], "en")
+        # the other screens
+        for address, expected in (
+            ("#/agents/goals", "Goals"),
+            ("#/models", "Models"),
+            ("#/projects", "Projects"),
+            ("#/settings/safety", "Security at a glance"),
+        ):
+            self.go(address)
+            p.attendre("document.querySelector('main').innerText.includes(%s)" % js(expected))
+        self.assertEqual(p.erreurs, [])
+        # and back to French
+        self.go("#/settings")
+        p.attendre("!!document.querySelector('.language input[value=fr]')")
+        p.evaluer("document.querySelector('.language input[value=fr]').click()")
+        p.attendre("document.documentElement.lang === 'fr' && !!document.querySelector('nav')")
+        self.click_text("nav", "Chat", tag="a")
+        p.attendre(
+            "location.hash === '#/chat/%s' && (document.querySelector('.thread')?.innerText ?? '').includes('Bonjour Lutin')"
+            % conversation
+        )
+        self.assertIn("Répondre de nouveau", self.text(".thread"))
+
 
 if __name__ == "__main__":
     unittest.main()

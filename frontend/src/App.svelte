@@ -47,7 +47,15 @@
   const mood = $derived(moodOf({ engineRunning: status ? status.engine.running : null, activeTurns: status?.active_turns.length ?? 0, health: healthLevel, passing }));
   let problem = $state("");
   let setupNeeded = $state<boolean | null>(null); // null while the server is asked: the shell is not drawn first and replaced a moment later
-  let lastChat = $state<string | null>(null); // the conversation open in the Chat the last time: the « Chat » link comes back to it after a visit to another area
+  const KEPT_CHAT = "lutin.last-chat"; // kept for the tab (not sent anywhere): a reload, or the language changed in Settings, must not forget it
+  const keptChat = (): string | null => {
+    try {
+      return /^[0-9a-f]{8}$/.test(sessionStorage.getItem(KEPT_CHAT) ?? "") ? sessionStorage.getItem(KEPT_CHAT) : null;
+    } catch {
+      return null;
+    }
+  };
+  let lastChat = $state<string | null>(keptChat()); // the conversation open in the Chat the last time: the « Chat » link comes back to it after a visit to another area
   let nodeWaiting = $state(0); // rights requests and a shutdown asked by another machine: a badge on Settings, as on the old page (ADR 0016, stage 5)
 
   async function refreshNode(): Promise<void> {
@@ -93,6 +101,12 @@
     };
     const onChatOpen = (event: Event): void => {
       lastChat = (event as CustomEvent<string | null>).detail;
+      try {
+        if (lastChat) sessionStorage.setItem(KEPT_CHAT, lastChat);
+        else sessionStorage.removeItem(KEPT_CHAT);
+      } catch {
+        /* storage blocked: the link just does not remember */
+      }
     };
     addEventListener("hashchange", onHash);
     addEventListener("lutin-chat-open", onChatOpen);
