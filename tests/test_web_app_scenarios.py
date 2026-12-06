@@ -1,0 +1,350 @@
+"""Customer scenarios, in a real Chrome, against a real server and the fake engine (the harness of tests/test_web_app_chat.py).
+
+Each test is a short story told from the point of view of a person: a beginner who installs Lutin, a developer who works on a project, an
+expert who pairs a second machine and automates tasks. A story crosses several screens and checks that they agree with each other: what one
+screen did is what the next one shows, and what the server kept is what the person was told.
+The catalogue of the stories is docs/modernization/SCENARIOS.md.
+
+Hermetic: temporary folders, the fake engine, a temporary configuration file (nothing is written in the configuration of the person who runs the
+tests). Skipped without a build of the interface (frontend/: npm ci, npm run build) or without a browser (variable CHROME to name one)."""
+
+import json
+import os
+import shutil
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import test_web_app_chat as W  # the harness: the browser, the server and the helpers (imported as a module: its tests do not run here)
+
+T, js, cdp = W.T, W.js, W.cdp
+
+
+def flat(text):
+    return " | ".join(text.split(chr(10)))
+
+
+class Stories(unittest.TestCase):
+    eventually = W.Chat.eventually
+    press = W.Chat.press
+    write = W.Chat.write
+    first_launch = W.Chat.first_launch
+
+    @classmethod
+    def setUpClass(cls):
+        # a configuration file of its own: a choice made in a story (the language, a folder) must not reach the one of the person who runs the tests
+        configuration = Path(tempfile.mkdtemp(prefix="lutin-stories-config-"))
+        cls.addClassCleanup(shutil.rmtree, configuration, True)
+        (configuration / "config.json").write_text(
+            json.dumps({"emplacements": {"travail": str(T.A.ROOT)}}), encoding="utf-8"
+        )
+        environment = mock.patch.dict(os.environ, {"LUTIN_CONFIG": str(configuration / "config.json")})
+        environment.start()
+        cls.addClassCleanup(environment.stop)
+        cls.configuration = configuration / "config.json"
+        W.Chat.setUpClass.__func__(cls)
+
+    def setUp(self):
+        for stored in T.A.conv_list():  # every story starts from an empty list (the data folder is a temporary one)
+            T.A.conv_delete(stored["id"])
+        T.SCENARIO.clear()
+        T.RECUES.clear()
+        T.TITRE[0] = ""
+        self.addCleanup(T.SCENARIO.clear)
+        self.addCleanup(self.set_language, "fr")
+        self.addCleanup(lambda: self.page.evaluer("location.hash = '#/chat'"))
+
+    # -- what a person does -------------------------------------------------------------------------------------------------------------
+
+    def set_language(self, code):
+        """The language the server speaks: the tests fix it by LUTIN_LANGUE, which a person's choice in the settings never beats."""
+        os.environ["LUTIN_LANGUE"] = code
+
+    def open(self, address="#/chat"):
+        """Open the page at an address, as a person who types it or follows a bookmark (a real load, so the language and the lists are read again)."""
+        p = self.page
+        p.aller(T.BASE + "/app/")
+        p.evaluer("location.hash = %s" % js(address))
+        p.evaluer("window.__old = true; location.reload()")
+        p.attendre("!window.__old && (!!document.querySelector('nav') || !!document.querySelector('.setup h1'))")
+
+    def go(self, address):
+        """Click-less navigation inside the page (the address bar)."""
+        self.page.evaluer("location.hash = %s" % js(address))
+
+    def text(self, selector="main"):
+        return self.page.evaluer("document.querySelector(%s)?.innerText ?? ''" % js(selector))
+
+    def has(self, selector):
+        return self.page.evaluer("!!document.querySelector(%s)" % js(selector))
+
+    def fill(self, selector, value):
+        self.page.evaluer(
+            "(() => { const box = document.querySelector(%s); box.value = %s; box.dispatchEvent(new Event('input', {bubbles: true})); })()"
+            % (js(selector), js(value))
+        )
+
+    def click_text(self, scope, text, tag="button", exact=False):
+        """Click, once it is enabled, the control of `scope` whose text is (or starts with) `text`."""
+        test = "b.innerText === %s" if exact else "b.innerText.startsWith(%s)"
+        self.press("[...document.querySelectorAll(%s)].find(b => %s)" % (js(scope + " " + tag), test % js(text)))
+
+    def new_conversation(self):
+        p = self.page
+        self.go("#/chat")
+        p.attendre("!!document.querySelector('#message')")
+        p.evaluer("[...document.querySelectorAll('.list .new')].forEach(b => b.click())")
+        p.attendre("!!document.querySelector('.welcome')")
+
+    def finished_turn(self):
+        """The answer is written and the turn is over: the Send button is back."""
+        self.page.attendre("!!document.querySelector('.composer button[type=submit]')", 20)
+
+    def say(self, message, answer=None):
+        """Write a message and send it; with `answer`, the fake engine answers that and the story waits for it."""
+        p = self.page
+        if answer is not None:
+            T.SCENARIO[:] = [[{"content": answer}]]
+        self.write(message)
+        p.evaluer("document.querySelector('.composer button[type=submit]').click()")
+        if answer is not None:
+            p.attendre("(document.querySelector('.thread')?.innerText ?? '').includes(%s)" % js(answer), 20)
+            self.finished_turn()
+
+    def conversation_id(self):
+        return self.page.evaluer("location.hash").rsplit("/", 1)[-1]
+
+    # -- the beginner ---------------------------------------------------------------------------------------------------------------------
+
+    def test_01_a_beginner_installs_lutin_picks_english_skips_the_model_and_downloads_it_later(self):
+        """A person whose machine speaks English opens Lutin for the first time. The guide asks the language first. They have no model yet and
+        choose to decide later: the chat says plainly that no model is there and where to get one, the Models screen offers one, and once the
+        download ended the chat lists it and answers with it."""
+        p = self.page
+        flag = self.first_launch()
+        self.set_language("en")
+        self.open("#/chat")
+        p.attendre("!!document.querySelector('.setup h1')")
+        self.assertEqual(self.text(".setup h1"), "Welcome to Lutin")
+        self.assertFalse(self.has("nav"), "the guide replaces the shell")
+        self.click_text(".setup", "Let's start")
+        p.attendre("!!document.querySelector('.setup .card .state.on')")
+        self.click_text(".setup", "Continue", exact=True)
+        p.attendre("!!document.querySelector('.setup .guide .pick h3')")
+        self.click_text(".setup .actions", "Choose later", exact=True)
+        p.attendre("document.querySelector('.setup h1')?.innerText === 'Everything is ready'")
+        self.click_text(".setup", "Open the chat", exact=True)
+        p.attendre("!!document.querySelector('nav') && !!document.querySelector('#message')")
+        self.eventually(flag.exists, "the end of the guide was recorded")
+        self.assertEqual(p.evaluer("document.documentElement.lang"), "en")
+        p.attendre("!!document.querySelector('.thread-area .banner')")
+        self.assertIn(
+            "No model is installed yet",
+            self.text(".thread-area .banner"),
+            "the chat says what is missing, in the person's language",
+        )
+        self.assertIn("No model installed", self.text("header select") + self.text(".welcome") + self.text("header"))
+        self.click_text(".thread-area .banner", "Go to Models", tag="a")
+        p.attendre("!!document.querySelector('.models .engine') && !!document.querySelector('.models .model-card')")
+        shown = self.text(".models")
+        self.assertNotIn("milliards", shown, "the catalogue is shown in English, not in the language it is written in")
+        self.assertNotIn("Récent", shown)
+        self.assertIn("Ollama is running", shown)
+        self.click_text(".models .sections", "Search", tag="a", exact=True)
+        by_name = "document.querySelector('.engine-models input[placeholder=\"qwen3:8b\"]')"
+        p.attendre("!!" + by_name)
+        self.fill('.engine-models input[placeholder="qwen3:8b"]', "qwen3:8b")
+        p.attendre("!%s.closest('.line').querySelector('.button')?.disabled" % by_name)
+        p.evaluer("%s.closest('.line').querySelector('.button').click()" % by_name)
+        p.attendre("!!%s.closest('.line').querySelector('.button.primary')" % by_name)
+        self.assertEqual(T.INSTALLES, [], "asking is not downloading")
+        p.evaluer("%s.closest('.line').querySelector('.button.primary').click()" % by_name)
+        p.attendre("document.querySelector('.models .downloads .card')?.dataset.state === 'done'", 20)
+        self.assertEqual(T.INSTALLES, ["qwen3:8b"])
+        # back in the chat the person writes at once: the model is listed, the notice is gone, the answer comes from it
+        self.click_text("nav", "Chat", tag="a")
+        p.attendre("!!document.querySelector('#message')")
+        p.attendre("document.querySelector('header select')?.options[0]?.textContent === 'qwen3:8b'")
+        self.assertFalse(self.has(".thread-area .banner"), "no notice once a model is there")
+        self.say("Hello there", "Hello! How can I help?")
+        self.assertEqual(T.RECUES[-1]["model"], "qwen3:8b")
+        self.assertEqual(p.erreurs, [])
+
+    def test_02_conversations_are_created_found_renamed_pinned_exported_and_deleted(self):
+        """A person keeps two conversations: each is titled and listed, the words of one find it, a rename and a pin show in the list and survive a
+        reload, the export holds what was said, and deleting the open conversation leaves a clean page; the browser's back button and a bookmark
+        of a conversation that no longer exists end on a page that works."""
+        p = self.page
+        T.A.conv_list()
+        self.open("#/chat")
+        self.new_conversation()
+        T.TITRE[0] = "Menus de la semaine"
+        self.say("Prépare les menus de la semaine", "Voici sept dîners équilibrés.")
+        self.eventually(
+            lambda: any(c["title"] == "Menus de la semaine" for c in T.appel("GET", "/conversations")["conversations"]),
+            "titled",
+        )
+        first = self.conversation_id()
+        self.new_conversation()
+        self.assertEqual(
+            self.text(".list .entry[aria-current]"),
+            "",
+            "a new conversation is not in the list before its first message",
+        )
+        T.TITRE[0] = "Voyage à Lisbonne"
+        self.say("Quels quartiers visiter à Lisbonne ?", "Alfama et Belém, pour commencer.")
+        self.eventually(
+            lambda: any(c["title"] == "Voyage à Lisbonne" for c in T.appel("GET", "/conversations")["conversations"]),
+            "titled 2",
+        )
+        second = self.conversation_id()
+        self.assertNotEqual(first, second)
+        p.attendre("document.querySelectorAll('.list .entry').length === 2")
+        titles = p.evaluer("[...document.querySelectorAll('.list .entry .title')].map(e => e.innerText)")
+        self.assertEqual(titles, ["Voyage à Lisbonne", "Menus de la semaine"], "the newest conversation is first")
+        # the words of a message find the conversation, accents and capitals ignored
+        self.fill("#conversation-search", "dineRs equilibres")
+        p.attendre("document.querySelectorAll('.found .entry').length === 1")
+        self.assertIn("Menus de la semaine", self.text(".found"))
+        self.assertIn("sept", self.text(".found .extract"), "an extract shows where it was found")
+        self.fill("#conversation-search", "")
+        p.attendre("!document.querySelector('.found')")
+        # the browser's Back button goes to the conversation the address names, and the page shows it (it kept the other one on screen)
+        p.evaluer("history.back()")
+        p.attendre("location.hash === '#/chat/%s'" % first)
+        p.attendre("document.querySelector('header h1')?.innerText === 'Menus de la semaine'")
+        p.evaluer("history.forward()")
+        p.attendre("location.hash === '#/chat/%s'" % second)
+        p.attendre("document.querySelector('header h1')?.innerText === 'Voyage à Lisbonne'")
+        # a visit to another area and back: the conversation is still the one open (it used to come back as an empty page)
+        self.click_text("nav", "Réglages", tag="a")
+        p.attendre("location.hash === '#/settings'")
+        self.click_text("nav", "Chat", tag="a")
+        p.attendre("document.querySelector('header h1')?.innerText === 'Voyage à Lisbonne'")
+        self.assertEqual(p.evaluer("location.hash"), "#/chat/" + second)
+        # rename the open one from the header, pin the other one
+        self.assertEqual(p.evaluer("location.hash"), "#/chat/" + second)
+        p.evaluer("document.querySelector('.pin-button').click()")
+        p.attendre("document.querySelector('.pin-button').getAttribute('aria-pressed') === 'true'")
+        p.evaluer("document.querySelector('.list .entry:not([aria-current])').click()")
+        p.attendre("location.hash === '#/chat/%s'" % first)
+        p.evaluer("document.querySelector('.rename-button').click()")
+        p.attendre("document.activeElement && document.activeElement.id === 'title'")
+        self.fill("#title", "Menus du mois")
+        p.evaluer("document.querySelector('#title').form.requestSubmit()")
+        p.attendre("document.querySelector('header h1').innerText === 'Menus du mois'")
+        # go to the other one: nothing of what was just done by the person is « new »
+        p.evaluer("document.querySelector('.list .entry:not([aria-current])').click()")
+        p.attendre("location.hash === '#/chat/%s'" % second)
+        time.sleep(1)
+        self.assertEqual(
+            p.evaluer("document.querySelector('.list .entry .tag') !== null"), True, "the pin shows in the list"
+        )
+        self.assertEqual(
+            p.evaluer("document.querySelectorAll('.list .mark').length"), 0, "what the person did is not new to them"
+        )
+        # export
+        p.evaluer(
+            "window.__saved = []; const make = URL.createObjectURL.bind(URL); URL.createObjectURL = blob => { window.__blob = blob; return make(blob); };"
+            " HTMLAnchorElement.prototype.click = function () { window.__blob.text().then(text => window.__saved.push([this.download, text])); };"
+        )
+        p.evaluer("document.querySelector('.tools-button').click()")
+        p.attendre("!!document.querySelector('#tools-title')")
+        self.click_text("body", "Enregistrer la conversation en Markdown")
+        p.attendre("window.__saved.length === 1")
+        name, markdown = p.evaluer("window.__saved[0]")
+        self.assertEqual(name, "conversation-voyage-a-lisbonne-%s.md" % time.strftime("%Y-%m-%d"))
+        for said in ("# Voyage à Lisbonne", "Quels quartiers visiter à Lisbonne ?", "Alfama et Belém, pour commencer."):
+            self.assertIn(said, markdown, "the export holds what was said")
+        # delete the open one
+        self.click_text("body", "Fermer") if False else None
+        p.evaluer(
+            "[...document.querySelectorAll('.list li')].find(li => li.innerText.includes('Voyage')).querySelector('.remove').click()"
+        )
+        p.attendre("!!document.querySelector('.delete-conversation')")
+        self.press("document.querySelector('.delete-conversation .confirm-delete')")
+        self.eventually(lambda: second not in [c["id"] for c in T.A.conv_list()], "deleted")
+        time.sleep(1)
+        p.attendre("!!document.querySelector('.welcome')")
+        self.assertEqual(p.erreurs, [], "deleting the open conversation breaks nothing on the page")
+        self.assertEqual(
+            p.evaluer("location.hash"), "#/chat", "the address no longer names the conversation that is gone"
+        )
+        self.assertEqual(p.evaluer("document.querySelectorAll('.list .entry').length"), 1)
+        # a bookmark of the deleted conversation ends on a page that works
+        self.open("#/chat/" + second)
+        p.attendre("!!document.querySelector('.welcome')")
+        self.assertEqual(p.evaluer("location.hash"), "#/chat")
+        self.assertEqual(p.erreurs, [])
+
+    def with_models(self, installed, chosen):
+        """The fake engine holds `installed`, and `chosen` is the model the person's settings name."""
+        saved, model = list(T.INSTALLES), T.A.settings()["modele"]
+        self.addCleanup(lambda: (T.INSTALLES.__setitem__(slice(None), saved), T.A.save_settings({"modele": model})))
+        T.INSTALLES[:] = installed
+        T.A.save_settings({"modele": chosen})
+
+    def test_03_a_missing_model_is_said_before_the_message_and_the_installed_one_answers(self):
+        """The model the settings name is not on the machine (it was removed, or only another one was downloaded). The person is told when the
+        chat opens, not by an error after typing: the selector marks it, a notice says what to do and leads to the Models screen, and choosing
+        an installed model removes the notice and sends the next message to it."""
+        p = self.page
+        self.with_models(["qwen3.8:27b"], "fantome:7b")
+        self.open("#/chat")
+        p.attendre("document.querySelector('header select')?.options.length >= 2")
+        selected = p.evaluer("document.querySelector('header select').selectedOptions[0].textContent")
+        self.assertIn("fantome:7b", selected)
+        self.assertIn("pas installé", selected, "the selector says that the chosen model is not on this machine")
+        p.attendre("!!document.querySelector('.thread-area .banner')")
+        notice = self.text(".thread-area .banner")
+        self.assertIn("fantome:7b", notice)
+        self.assertEqual(
+            p.evaluer("document.querySelector('.thread-area .banner a')?.getAttribute('href')"), "#/models"
+        )
+        p.evaluer(
+            "(() => { const s = document.querySelector('header select'); s.value = '|qwen3.8:27b'; s.dispatchEvent(new Event('change', {bubbles: true})); })()"
+        )
+        self.eventually(lambda: T.A.settings()["modele"] == "qwen3.8:27b", "the choice was kept")
+        p.attendre("!document.querySelector('.thread-area .banner')")
+        self.assertNotIn(
+            "pas installé", p.evaluer("document.querySelector('header select').selectedOptions[0].textContent")
+        )
+        self.say("Bonjour", "Bonjour à toi.")
+        self.assertEqual(T.RECUES[-1]["model"], "qwen3.8:27b", "the message went to the model that is installed")
+        self.assertEqual(p.erreurs, [])
+
+    def test_04_with_no_model_at_all_the_chat_says_so_and_the_models_screen_is_one_click_away(self):
+        """A machine whose engine runs but holds no model: the chat does not look ready. It says there is no model and leads to the Models screen;
+        and with the engine stopped it says the engine is stopped (it used to say that no model was installed, which was not the cause)."""
+        p = self.page
+        self.with_models([], "qwen3:8b")
+        self.open("#/chat")
+        p.attendre("!!document.querySelector('.thread-area .banner')")
+        self.assertIn("Aucun modèle", self.text(".thread-area .banner"))
+        self.assertEqual(
+            p.evaluer("document.querySelector('.thread-area .banner a')?.getAttribute('href')"), "#/models"
+        )
+        self.click_text(".thread-area .banner", "Aller aux modèles", tag="a")
+        p.attendre("location.hash.startsWith('#/models') && !!document.querySelector('.models .engine')")
+        self.assertEqual(
+            p.evaluer("location.hash"),
+            "#/models/recommended",
+            "with nothing installed, the Models screen opens on what to download",
+        )
+        # the engine stops: the selector names the cause
+        real, auto = T.A.OLLAMA, T.A.AUTO_START
+        T.A.OLLAMA, T.A.AUTO_START = "http://127.0.0.1:9", False
+        self.addCleanup(lambda: (setattr(T.A, "OLLAMA", real), setattr(T.A, "AUTO_START", auto)))
+        self.open("#/chat")
+        p.attendre(
+            "!!document.querySelector('.thread-area .banner') && document.querySelector('.thread-area .banner').innerText.includes('ne tourne pas')"
+        )
+        self.assertNotIn("Aucun modèle installé", p.evaluer("document.querySelector('header select').innerText"))
+        self.assertIn("arrêt", p.evaluer("document.querySelector('header select').innerText"))
+        self.assertEqual(p.erreurs, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

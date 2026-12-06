@@ -109,8 +109,21 @@
     }
   }
 
+  /** Puts the open conversation in the address (a reload or a bookmark opens it again) and tells the shell, whose « Chat » link then comes back to it. */
+  function showAddress(id: string | null): void {
+    history.replaceState(null, "", id ? "#/chat/" + id : "#/chat");
+    dispatchEvent(new CustomEvent<string | null>("lutin-chat-open", { detail: id }));
+  }
+
   const modelList = createModels();
-  const listing = createListing(() => (live !== null && liveAt ? liveAt.id : null));
+  const listing = createListing(() => (live !== null && liveAt ? liveAt.id : null), () => (where === "" ? (conversation?.id ?? null) : null));
+  // The engine runs but the model to use is not on this machine: said in the thread before the person types (an error after sending is late).
+  const modelNotice = $derived.by(() => {
+    const choices = modelList.choices;
+    if (!choices || where || !status?.engine.running) return "";
+    if (choices.local.length === 0 && choices.groups.length === 0) return t("chat.no_model_notice");
+    return choices.missing && !choices.missing.off ? t("chat.model_missing_notice", choices.missing.model) : "";
+  });
   const hosts = $derived(byMachine(listing.remote));
   const hostName = $derived(listing.remote.find((entry) => entry.machine === where)?.machine_name ?? modelList.paired?.machines.find((entry) => entry.id === where)?.name ?? "");
 
@@ -144,7 +157,14 @@
   async function open(id: string, machine = ""): Promise<void> {
     const ticket = opening.begin();
     await guarded(async () => {
-      const read = await api<Conversation>("GET", conversationPath(machine, id));
+      let read: Conversation;
+      try {
+        read = await api<Conversation>("GET", conversationPath(machine, id));
+      } catch (cause) {
+        // A bookmark of a conversation that is gone: the page says so, and its address stops naming it (a reload would only say it again).
+        if (!machine && opening.current(ticket) && conversationOf(location.hash) === id) showAddress(null);
+        throw cause;
+      }
       if (!opening.current(ticket)) return; // another conversation was clicked since: its answer is the one to show
       if (conversation?.id !== read.id) discardTemporary();
       temporaryNext = false;
@@ -158,7 +178,7 @@
       listOpen = false;
       renaming = false;
       cancelEdit();
-      history.replaceState(null, "", machine ? "#/chat" : "#/chat/" + id); // a reload or a bookmark opens it again (one of another machine is not kept)
+      showAddress(machine ? null : id); // one of another machine is not kept in the address
       if (!machine && conversation) listing.seen = markSeen(id, conversation.updated_at);
       toolsOpen = false;
       mission = null;
@@ -191,7 +211,7 @@
     problem = "";
     toolsOpen = false;
     mission = null;
-    history.replaceState(null, "", "#/chat");
+    showAddress(null);
     listOpen = false;
     renaming = false;
     optionsToSend = {};
@@ -282,7 +302,7 @@
     await guarded(async () => {
       if (trash.length) await api("POST", `${conversationPath(machine, entry.id)}/delete`, { trash_files: trash });
       else await api("DELETE", conversationPath(machine, entry.id));
-      if (conversation?.id === entry.id && where === machine) (conversation = null), (where = "");
+      if (conversation?.id === entry.id && where === machine) startNew(); // the same clean page as « New conversation »: address, options, watching
       await listing.loadList();
     });
   }
@@ -302,7 +322,7 @@
         fresh = true;
         conversation = await api<Conversation>("POST", "/conversations", temporaryNext ? { temporary: true } : {});
         temporaryNext = false;
-        if (!conversation.temporary) history.replaceState(null, "", "#/chat/" + conversation.id); // the first message makes the conversation: its address too (a temporary chat has none: a reload starts afresh)
+        if (!conversation.temporary) showAddress(conversation.id); // the first message makes the conversation: its address too (a temporary chat has none: a reload starts afresh)
         if (Object.keys(optionsToSend).length) {
           options = await api<ConversationOptions>("PATCH", `/conversations/${encodeURIComponent(conversation.id)}/options`, optionsToSend);
           optionsToSend = {};
@@ -501,6 +521,12 @@
     });
     const named = conversationOf(location.hash);
     if (named) void open(named);
+    // The browser's Back and Forward buttons (or a link to a conversation) change the address: the page shows the conversation it names.
+    const onHash = (): void => {
+      const wanted = conversationOf(location.hash);
+      if (wanted && wanted !== conversation?.id) void open(wanted);
+    };
+    addEventListener("hashchange", onHash);
     void listing.followTurns();
     const back = (): void => {
       if (!document.hidden) listing.doneUnseen = false;
@@ -514,6 +540,7 @@
       removeEventListener("lutin-new-conversation", onNew);
       removeEventListener("pagehide", discardTemporary);
       discardTemporary(); // another screen: the chat is closed
+      removeEventListener("hashchange", onHash);
       document.removeEventListener("visibilitychange", back);
       document.title = listing.baseTitle;
       watching.stopWatching();
@@ -528,7 +555,7 @@
   <ConversationList conversations={listing.conversations} found={listing.found} {hosts} bind:query={listing.query} conversationId={conversation?.id ?? null} {where} activeNow={listing.activeNow} waitingNow={listing.waitingNow} seen={listing.seen} {busy} onnew={startNew} ontemporary={startTemporary} onclose={() => (listOpen = false)} onsearch={listing.onSearch} onopen={open} onremove={remove} />
 
   <section class="main">
-    <ChatHeader {conversation} {where} {busy} {renaming} bind:titleDraft bind:titleBox bind:toolsOpen {hostName} inMemory={modelList.inMemory} choices={modelList.choices} localByUse={modelList.localByUse} onopenlist={() => (listOpen = true)} onstartrename={startRename} onsaverename={saveRename} ontitlekey={onTitleKey} ontogglepin={togglePin} onchoose={chooseModel} />
+    <ChatHeader {conversation} {where} {busy} {renaming} bind:titleDraft bind:titleBox bind:toolsOpen {hostName} engineStopped={!!status && !status.engine.running} inMemory={modelList.inMemory} choices={modelList.choices} localByUse={modelList.localByUse} onopenlist={() => (listOpen = true)} onstartrename={startRename} onsaverename={saveRename} ontitlekey={onTitleKey} ontogglepin={togglePin} onchoose={chooseModel} />
     {#if temporary}
       <p class="temporary-banner" role="status" data-testid="temporary-banner"><strong>{t("temporary.title")}</strong> {t("temporary.banner")}</p>
     {/if}
@@ -539,7 +566,7 @@
       <p class="mission-banner" role="status">{t("tools.mission", mission.name, t(("missions.state." + mission.state) as "missions.state.running"))} <a href="#/agents">{t("tools.mission_open")}</a></p>
     {/if}
 
-    <ChatThread {status} {items} {shownPending} shownLive={shownLive ?? watching.rejoined} {busy} {where} conversationId={conversation?.id ?? ""} inMemory={modelList.inMemory} {follow} {starting} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn) : null} otherAnswer={live !== null && !liveHere} onstartengine={startEngine} onpick={suggest} onedit={startEdit} onregenerate={regenerate} onpin={pinMessage} onverify={verifyAnswer} onfork={forkConversation} onproduced={reloadConversation} />
+    <ChatThread {status} {items} {shownPending} shownLive={shownLive ?? watching.rejoined} {busy} {where} conversationId={conversation?.id ?? ""} inMemory={modelList.inMemory} {follow} {starting} {modelNotice} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn) : null} otherAnswer={live !== null && !liveHere} onstartengine={startEngine} onpick={suggest} onedit={startEdit} onregenerate={regenerate} onpin={pinMessage} onverify={verifyAnswer} onfork={forkConversation} onproduced={reloadConversation} />
 
     <div class="dock">
       {#if problem}<p class="problem" role="alert">{problem}</p>{/if}

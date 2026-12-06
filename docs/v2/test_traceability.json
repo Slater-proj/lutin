@@ -1065,6 +1065,9 @@
   "test_web_app_pages2": [
    "end to end"
   ],
+  "test_web_app_scenarios": [
+   "end to end"
+  ],
   "test_web_app_team": [
    "end to end"
   ],

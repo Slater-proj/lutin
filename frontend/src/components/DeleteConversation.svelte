@@ -19,10 +19,16 @@
 
   onMount(() => {
     cancelButton?.focus();
+    const id = entry.id; // read now: the page may close the dialog (and drop `entry`) before the answers below arrive
+    let open = true;
     void (async () => {
       allowed = await canConfigure();
-      files = (await api<{ files: DerivedFile[] }>("GET", `/conversations/${encodeURIComponent(entry.id)}/derived-files`).catch(() => ({ files: [] }))).files;
+      const read = (await api<{ files: DerivedFile[] }>("GET", `/conversations/${encodeURIComponent(id)}/derived-files`).catch(() => ({ files: [] }))).files;
+      if (open) files = read;
     })();
+    return () => {
+      open = false;
+    };
   });
 
   function onKey(event: KeyboardEvent): void {

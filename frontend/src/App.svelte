@@ -47,6 +47,7 @@
   const mood = $derived(moodOf({ engineRunning: status ? status.engine.running : null, activeTurns: status?.active_turns.length ?? 0, health: healthLevel, passing }));
   let problem = $state("");
   let setupNeeded = $state<boolean | null>(null); // null while the server is asked: the shell is not drawn first and replaced a moment later
+  let lastChat = $state<string | null>(null); // the conversation open in the Chat the last time: the « Chat » link comes back to it after a visit to another area
   let nodeWaiting = $state(0); // rights requests and a shutdown asked by another machine: a badge on Settings, as on the old page (ADR 0016, stage 5)
 
   async function refreshNode(): Promise<void> {
@@ -90,7 +91,11 @@
     const onNode = (event: Event): void => {
       nodeWaiting = (event as CustomEvent<number>).detail; // announced by the « Lend this machine » group after each of its readings
     };
+    const onChatOpen = (event: Event): void => {
+      lastChat = (event as CustomEvent<string | null>).detail;
+    };
     addEventListener("hashchange", onHash);
+    addEventListener("lutin-chat-open", onChatOpen);
     addEventListener("lutin-node", onNode);
     addEventListener("lutin-status", onStatus);
     void refreshStatus();
@@ -99,6 +104,7 @@
     api<{ needed: boolean }>("GET", "/setup").then((answer) => (setupNeeded = answer.needed), () => (setupNeeded = false)); // a server that does not answer must not trap the person in a guide
     return () => {
       removeEventListener("hashchange", onHash);
+      removeEventListener("lutin-chat-open", onChatOpen);
       removeEventListener("lutin-node", onNode);
       removeEventListener("lutin-status", onStatus);
       removeEventListener("lutin-mood", onMood);
@@ -122,7 +128,7 @@
     <ul>
       {#each AREAS as name (name)}
         <li>
-          <a href={"#/" + name} aria-current={area === name ? "page" : undefined}>
+          <a href={"#/" + name + (name === "chat" && lastChat ? "/" + lastChat : "")} aria-current={area === name ? "page" : undefined}>
             <Icon name={name as IconName} /><span>{t(("nav." + name) as MessageKey)}</span>
             {#if name === "settings" && nodeWaiting > 0}<span class="count" aria-hidden="true">{nodeWaiting}</span><span class="visually-hidden">{t("nav.waiting", nodeWaiting)}</span>{/if}
             <!-- The health light of the old page: the machine needs attention (memory, disk, graphics card), the details in Settings › Health. -->

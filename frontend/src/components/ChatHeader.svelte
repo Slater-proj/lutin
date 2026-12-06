@@ -15,6 +15,7 @@
     titleBox = $bindable(),
     toolsOpen = $bindable(),
     hostName,
+    engineStopped,
     inMemory,
     choices,
     localByUse,
@@ -33,6 +34,7 @@
     titleBox: HTMLInputElement | null;
     toolsOpen: boolean;
     hostName: string; // the name of that machine, when it is another one
+    engineStopped: boolean; // the engine of this machine does not run: its list of models is empty for that reason, not because none is installed
     inMemory: InMemory | null;
     choices: Selector | null;
     localByUse: { use: string; names: string[] }[];
@@ -78,10 +80,10 @@
     <span>{t("chat.model")}</span>
     <select onchange={onchoose} disabled={busy || !choices || (choices.local.length === 0 && choices.groups.length === 0)} title={choices?.missing?.off ? t("chat.machine_off_help", choices.missing.name) : undefined}>
       {#if !choices || (choices.local.length === 0 && choices.groups.length === 0)}
-        <option>{t("chat.no_model")}</option>
+        <option>{engineStopped ? t("chat.engine_off_model") : t("chat.no_model")}</option>
       {:else}
         {#if choices.missing}
-          <option value={choices.current} selected>{choices.missing.off ? t("chat.machine_off", choices.missing.model, choices.missing.name) : choices.missing.model}</option>
+          <option value={choices.current} selected>{choices.missing.off ? t("chat.machine_off", choices.missing.model, choices.missing.name) : t("chat.model_missing", choices.missing.model)}</option>
         {/if}
         {#snippet option(machine: string, name: string)}
           <option value={choiceValue(machine, name)} selected={choiceValue(machine, name) === choices!.current}>{name}</option>

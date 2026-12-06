@@ -1,12 +1,12 @@
 // The conversations listed beside the Chat, the search among them, and the marks that say which ones work, wait or were not read yet.
 import { api } from "./api";
-import { readSeen, tabTitle } from "./marks";
+import { markSeen, readSeen, tabTitle } from "./marks";
 import type { Listed } from "./place";
 import type { ConversationSummary, Status } from "./types";
 
 export type Found = ConversationSummary & { extract: string };
 
-export function createListing(liveId: () => string | null) {
+export function createListing(liveId: () => string | null, openId: () => string | null = () => null) {
   let conversations = $state<ConversationSummary[]>([]);
   let remote = $state<Listed[]>([]); // the conversations of the paired machines that grant « lead » (ADR 0016, stage 6)
   let query = $state(""); // what is searched in the conversations (titles and texts, GET /conversations?q=)
@@ -22,6 +22,10 @@ export function createListing(liveId: () => string | null) {
       api<{ conversations: { machine: string; machine_name: string; id: string; title: string }[] }>("GET", "/machines/conversations").catch(() => ({ conversations: [] })),
     ]);
     conversations = here.conversations;
+    // The conversation open on this page is being read: what changed in it (its title proposed after the first answer, a rename, a pin) was seen
+    // by the person, so leaving it must not leave a « new » mark behind.
+    const open = here.conversations.find((entry) => entry.id === openId());
+    if (open && seen[open.id] !== undefined && open.updated_at > seen[open.id]) seen = markSeen(open.id, open.updated_at);
     remote = others.conversations.map((entry) => ({ id: entry.id, title: entry.title, pinned: false, machine: entry.machine, machine_name: entry.machine_name }));
   }
 

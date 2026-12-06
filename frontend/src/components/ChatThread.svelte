@@ -19,6 +19,7 @@
     inMemory,
     follow,
     starting,
+    modelNotice,
     elsewhereNotice,
     otherAnswer,
     onstartengine,
@@ -40,6 +41,7 @@
     inMemory: InMemory | null;
     follow: ReturnType<typeof createFollow>;
     starting: boolean; // the engine asked to start from the banner
+    modelNotice: string; // the engine runs but the model to use is not there (none installed, or the chosen one is not): said before a message is typed
     elsewhereNotice: MessageKey | null; // an answer is written by another page of this conversation
     otherAnswer: boolean; // the answer being written belongs to another conversation
     onstartengine: () => Promise<void>;
@@ -59,6 +61,9 @@
     <p class="banner">{t("chat.engine_stopped", status.engine.name)}
       {#if status.access.can_configure}<button type="button" class="link" disabled={starting} onclick={onstartengine}>{starting ? t("chat.engine_starting") : t("chat.engine_start", status.engine.name)}</button>{/if}
       <a href="#/settings/health">{t("chat.engine_check")}</a></p>
+  {/if}
+  {#if modelNotice}
+    <p class="banner">{modelNotice} <a href="#/models">{t("chat.model_get")}</a></p>
   {/if}
   {#if items.length === 0 && !shownPending && !shownLive}
     <ChatWelcome {onpick} />
