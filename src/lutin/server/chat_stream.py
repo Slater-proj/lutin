@@ -14,6 +14,7 @@ from .. import images as _images
 from .. import machines as _machines
 from .. import mission as _mission
 from .. import modes as _modes
+from .. import projects as _projects
 from .. import turn_runner as _turns
 from ..i18n import t as _t
 
@@ -151,7 +152,8 @@ class ChatStreamMixin:
         stream_ended = threading.Event()
         page_gone = threading.Event()
         try:
-            r = _m.apply_options(_m.settings(), conv["id"])
+            # `seat` has just given the conversation its work folder: its project counts from this very first turn
+            r = _m.apply_options(_m.settings(), conv["id"], project=_projects.of_conversation(conv) or None)
             for k in ("modele", "reflexion", "mode"):
                 if k in data and (k == "modele" or not isinstance(data.get("options"), dict)):
                     r[k] = data[k]

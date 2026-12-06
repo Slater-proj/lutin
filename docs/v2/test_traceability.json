@@ -776,6 +776,9 @@
   "test_progress_guard": [
    "execution"
   ],
+  "test_project_first_turn": [
+   "integration"
+  ],
   "test_projects": [
    "integration",
    "memory"

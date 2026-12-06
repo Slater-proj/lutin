@@ -399,7 +399,7 @@ title, extract, conversation}]}`, `400` for vague words. `GET /notes`: `{notes: 
 `POST /search-by-meaning/install` (configurator, 202, `409 offline`).
 
 After the data update M-4 the notes are the memory centre (V2 P-3, ADR 0023), all routes `session`, `409 memory_not_migrated` before it:
-`GET /memories?scope=user|project&project=&status=active|deleted&q=` answers `{memories: [{id, scope, project, kind, text, status,
+`GET /memories?scope=user|project|all&project=&status=active|deleted&q=` answers `{memories: [{id, scope, project, kind, text, status,
 importance, created_at, updated_at, version}]}` (`q` searches by words); `GET /memories/{id}` adds `history` (each version: `version`,
 `author`, `source`, `reason`, `time`, `before`, `after`); `POST /memories {text, kind?, scope?, project?}` (201); `PATCH /memories/{id}
 {text?, kind?}`; `DELETE /memories/{id}` forgets (a version, kept); `POST /memories/{id}/restore {version}`; `POST /memories/{id}/purge

@@ -10,7 +10,7 @@
   import MemoryTransfer from "./MemoryTransfer.svelte";
   import MessageSearch from "./MessageSearch.svelte";
 
-  type Memory = { id: string; kind: string; text: string; status: string; created_at: string; version: number };
+  type Memory = { id: string; kind: string; text: string; status: string; created_at: string; version: number; scope: string; project: string };
   type State = { text: string; status: string } | null;
   type Version = { version: number; author: string; source: string; reason: string; time: string; before: State; after: State };
 
@@ -25,6 +25,9 @@
   let purging = $state("");
   let busy = $state(false);
   let problem = $state("");
+
+  /** The last part of a project's path: what the person calls the folder. */
+  const folderName = (path: string): string => path.replace(/[\/]+$/, "").split(/[\/]/).pop() || path;
 
   function explain(cause: unknown): string {
     if (cause instanceof ApiError) return cause.message || (cause.code === "unreachable" ? t("error.unreachable") : t("error.generic", cause.code));
@@ -43,7 +46,7 @@
   }
 
   async function reload(): Promise<void> {
-    const query = words.trim() ? "?q=" + encodeURIComponent(words.trim()) : forgotten ? "?status=deleted" : "";
+    const query = words.trim() ? "?scope=all&q=" + encodeURIComponent(words.trim()) : forgotten ? "?scope=all&status=deleted" : "?scope=all"; // the notes of the projects too: what the model keeps while a project is open
     list = (await api<{ memories: Memory[] }>("GET", "/memories" + query)).memories;
   }
 
@@ -126,7 +129,7 @@
             </form>
           {:else}
             <span class="text">{memory.text}</span>
-            <span class="muted">{kind(memory.kind)} · {memory.created_at.slice(0, 10)}</span>
+            <span class="muted">{kind(memory.kind)} · {memory.created_at.slice(0, 10)}{#if memory.scope === "project"} · {t("mcentre.project", folderName(memory.project))}{/if}</span>
             <span class="actions">
               {#if memory.status === "active"}
                 <button type="button" class="button quiet" disabled={busy} onclick={() => { editing = memory.id; draft = memory.text; }}>{t("mcentre.edit")}</button>

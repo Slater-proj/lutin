@@ -484,6 +484,77 @@ class Stories(unittest.TestCase):
         p.attendre("(document.querySelector('.thread')?.innerText ?? '').includes('Troisième nom.')", 40)
         self.assertEqual(p.erreurs, [])
 
+    def system_text(self):
+        """What the engine received as the instructions of the last request."""
+        return chr(10).join(str(m.get("content")) for m in T.RECUES[-1]["messages"] if m.get("role") == "system")
+
+    def test_07_a_fact_is_remembered_shown_corrected_used_in_the_next_conversation_and_forgotten(self):
+        """The model keeps a note about the person. It is listed in the Settings (knowledge), the person corrects its words, the next conversation
+        sends the corrected note to the model, and forgetting it takes it out of what the model is given. The person never typed it in a form."""
+        from lutin import memory_store
+
+        p = self.page
+        self.addCleanup(
+            lambda: [
+                memory_store.purge(m["id"])
+                for st in ("active", "deleted")
+                for m in memory_store.listing("user", status=st)
+            ]
+        )
+        self.new_conversation()
+        T.SCENARIO[:] = [
+            [T.appel_outil("memoriser", note="Marie préfère les réponses courtes")],
+            [{"content": "noté."}],
+        ]
+        self.say("Retiens que je préfère les réponses courtes")
+        p.attendre("(document.querySelector('.thread')?.innerText ?? '').includes('noté.')", 30)
+        self.finished_turn()
+        self.assertEqual(
+            [m["text"] for m in memory_store.listing("user")],
+            [],
+            "what the model learns waits for the person: nothing is kept yet",
+        )
+        # the chat says that a note waits, and where to decide (the model's own card only says « memoriser »)
+        p.attendre("!!document.querySelector('.memory-waiting')")
+        self.assertEqual(
+            p.evaluer("document.querySelector('.memory-waiting a').getAttribute('href')"), "#/settings/knowledge"
+        )
+        self.click_text(".memory-waiting", "Les voir", tag="a")
+        p.attendre("document.querySelectorAll('.proposals .items > li').length === 1")
+        self.press(
+            "[...document.querySelectorAll('.proposals .items > li button')].find(b => b.innerText === 'Accepter')"
+        )
+        p.attendre(
+            "[...document.querySelectorAll('.memory-centre .memories > li')].some(li => li.innerText.includes('réponses courtes'))"
+        )
+        row_text = p.evaluer(
+            "[...document.querySelectorAll('.memory-centre .memories > li')].find(li => li.innerText.includes('réponses courtes')).innerText"
+        )
+        self.assertIn("projet", row_text, "a note of the project says it belongs to the project")
+        # corrected from the page
+        row = "[...document.querySelectorAll('.memory-centre .memories > li')].find(li => li.innerText.includes('réponses courtes'))"
+        self.press("[..." + row + ".querySelectorAll('button')].find(b => b.innerText === 'Modifier')")
+        p.attendre("!!document.querySelector('input[id^=mcentre-edit-]')")
+        self.fill("input[id^=mcentre-edit-]", "Marie préfère les réponses courtes et en français")
+        p.evaluer("document.querySelector('input[id^=mcentre-edit-]').closest('form').requestSubmit()")
+        p.attendre("document.querySelector('.memory-centre .memories')?.innerText.includes('et en français')")
+        # the next conversation is given the corrected note
+        self.new_conversation()
+        self.say("Bonjour", "Bonjour Marie.")
+        given = self.system_text()
+        self.assertIn("et en français", given, "the corrected note reaches the model")
+        self.assertNotIn("courtes" + chr(10), given + chr(10), "not the old wording")
+        # forgotten: the model is no longer given it
+        self.go("#/settings/knowledge")
+        p.attendre("document.querySelector('.memory-centre .memories')?.innerText.includes('et en français')")
+        row = "[...document.querySelectorAll('.memory-centre .memories > li')].find(li => li.innerText.includes('et en français'))"
+        self.press("[..." + row + ".querySelectorAll('button')].find(b => b.innerText === 'Oublier')")
+        p.attendre("!(document.querySelector('.memory-centre .memories')?.innerText ?? '').includes('et en français')")
+        self.new_conversation()
+        self.say("Et maintenant ?", "Je ne sais rien de toi.")
+        self.assertNotIn("réponses courtes", self.system_text(), "a forgotten note is not given to the model")
+        self.assertEqual(p.erreurs, [])
+
 
 if __name__ == "__main__":
     unittest.main()

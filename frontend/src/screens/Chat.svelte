@@ -9,6 +9,7 @@
   import ConversationList from "../components/ConversationList.svelte";
   import Changes from "../components/Changes.svelte";
   import DeleteConversation from "../components/DeleteConversation.svelte";
+  import MemoryWaiting from "../components/MemoryWaiting.svelte";
   import PlanCard from "../components/PlanCard.svelte";
   import StructuredPlan from "../components/StructuredPlan.svelte";
   import { passMood } from "../lib/lutin_mood";
@@ -576,6 +577,7 @@
         <p class="read-only" role="note">{t("chat.read_only")}</p>
       {:else}
         {#if conversation && !where}
+          <MemoryWaiting tick={changesTick} />
           <PlanCard conversation={conversation.id} tick={changesTick} onapproved={carryOutPlan} />
           <StructuredPlan conversation={conversation.id} tick={changesTick} canConfigure={!!status?.access.can_configure} />
           <Changes conversation={conversation.id} tick={changesTick} onundone={reloadConversation} />

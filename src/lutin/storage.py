@@ -825,16 +825,18 @@ def options_write(ident, new_options):
     return current
 
 
-def apply_options(r, ident):
+def apply_options(r, ident, project=None):
     """The settings of an answer: the machine's, then the options of this conversation.
 
-    The automatic approvals come ONLY from the conversation (false without a choice on its part).
+    The automatic approvals come ONLY from the conversation (false without a choice on its part). `project`: the
+    project of the conversation when the caller knows it better than the store does (the first turn of a conversation
+    has just chosen its work folder, which the store only keeps once the turn writes the conversation).
     """
     from . import projects
 
     r = dict(r)
     # the project's preset (model, mode, window) under the conversation's own options (P-1)
-    r["_project"] = projects.of_conversation_id(ident)
+    r["_project"] = projects.of_conversation_id(ident) if project is None else project
     r["_conversation"] = ident
     projects.apply_preset(r, r["_project"])
     o = options_read(ident)
