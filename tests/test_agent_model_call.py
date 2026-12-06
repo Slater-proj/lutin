@@ -487,6 +487,20 @@ class Failures(Base):
         self.assertTrue(errors[0].startswith("Ollama ne répond pas : "), errors)
         self.assertIn("Clique sur « Démarrer Ollama »", errors[0])
 
+    def test_a_refused_connection_is_told_in_plain_words_not_as_a_python_error(self):
+        """The first-start story of tests/test_web_app_scenarios.py: with the engine stopped the chat showed « <urlopen error [WinError 10061] ... > »."""
+
+        class Down(Scripted):
+            id = engines.OLLAMA
+
+        engine = Down(
+            [urllib.error.URLError(ConnectionRefusedError(10061, "No connection could be made"))] * 10
+        )  # refused: tried again, then given up
+        _result, events, *_ = self.call(engine)
+        (error,) = self.kinds(events, "erreur")
+        self.assertEqual(error, "Ollama ne répond pas : la connexion est refusée. Clique sur « Démarrer Ollama ».")
+        self.assertNotIn("urlopen", error)
+
     def test_a_stopped_engine_that_cannot_start_ends_with_the_start_error(self):
         class Refusing(Scripted):
             def start_on_demand(self):

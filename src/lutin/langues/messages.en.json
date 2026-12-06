@@ -3159,5 +3159,6 @@
 "Trop de prompts ({} au plus) : supprime-en un d'abord.": "Too many prompts ({} at most): delete one first.",
 "Ce modèle a été entraîné pour {} jetons de contexte au plus (le réglage en demande {}) : au-delà il répond moins bien, j'ajuste la conversation à cette taille.": "This model was trained for {} tokens of context at most (the setting asks for {}): beyond that it answers worse, so I fit the conversation to that size.",
 "Trop de conversations temporaires ouvertes ({} au plus) : ferme-en une.": "Too many temporary chats are open ({} at most): close one.",
-"Cette conversation est temporaire : rien n'en est exporté.": "This chat is temporary: nothing of it is exported."
+"Cette conversation est temporaire : rien n'en est exporté.": "This chat is temporary: nothing of it is exported.",
+"la connexion est refusée": "the connection is refused"
 }

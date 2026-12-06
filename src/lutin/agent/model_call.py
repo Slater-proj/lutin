@@ -695,10 +695,18 @@ def _report_failure(call, kind, error, is_http, detail, engine_label):
     elif agent.current_engine(call.r).id != "ollama":
         text = _t(
             "{} ne répond pas : {}. Démarre-le (bouton « Démarrer » de la page Modèles, ou Réglages > Moteur)."
-        ).format(engine_label, detail)
+        ).format(engine_label, _plain_detail(error, detail))
     else:
-        text = _t("Ollama ne répond pas : {}. Clique sur « Démarrer Ollama ».").format(detail)
+        text = _t("Ollama ne répond pas : {}. Clique sur « Démarrer Ollama ».").format(_plain_detail(error, detail))
     call.emit({"type": "erreur", "texte": text, "category": failure_category(kind, error, is_http)})
+
+
+def _plain_detail(error, detail):
+    """What to tell a person about an engine that does not answer: a refused connection in plain words (the engine is stopped), not Python's
+    `<urlopen error [WinError 10061] ...>`; any other detail as it is."""
+    if isinstance(error, urllib.error.URLError) and isinstance(error.reason, ConnectionRefusedError):
+        return _t("la connexion est refusée")
+    return detail
 
 
 def failure_category(kind, error, is_http):
