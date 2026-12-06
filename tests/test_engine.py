@@ -350,6 +350,7 @@ os.environ.update(
 )
 sys.path.insert(0, str(ICI.parent / "src"))
 from lutin import core as A  # noqa: E402
+from lutin import git_safe  # noqa: E402
 from lutin import web as _web  # noqa: E402
 from lutin import api_v1 as V1  # noqa: E402
 
@@ -3454,23 +3455,25 @@ class Assistant(unittest.TestCase):
             A.ROOT = old_root
             shutil.rmtree(depot, ignore_errors=True)
 
-    def test_git_allows_folder_on_network_share(self):
-        """Regression: "dubious ownership" on a NAS made the Git screen unusable."""
+    def test_git_keeps_its_ownership_check_and_says_how_to_trust_a_network_share(self):
+        """ "dubious ownership" on a NAS: git's own check stays (review of 2.0: no safe.directory=*), and the Git screen says how
+        the person trusts the folder."""
         appels = []
-        vrai = A.subprocess.run
+        vrai = git_safe.subprocess.run
 
         class Resultat:
             returncode, stdout, stderr = 0, b"", b""
 
-        A.subprocess.run = lambda args, **kw: appels.append(args) or Resultat()
+        git_safe.subprocess.run = lambda args, **kw: appels.append(args) or Resultat()
         try:
             A.git(["status"])
         finally:
-            A.subprocess.run = vrai
-        self.assertIn("safe.directory=*", appels[0], "autorisé pour cet appel seulement")
-        self.assertEqual(appels[0][-1], "status")
-        self.assertNotIn("--global", appels[0], "aucune écriture dans la configuration git de l'utilisateur")
-        # help message if an old git refuses anyway
+            git_safe.subprocess.run = vrai
+        for appel in appels:
+            self.assertNotIn("safe.directory=*", appel, "git garde son contrôle du propriétaire")
+            self.assertNotIn("--global", appel, "aucune écriture dans la configuration git de l'utilisateur")
+        self.assertEqual(appels[-1][-1], "status")
+        # the message when git refuses the folder
         old_git = A.git
         A.git = lambda args, timeout=60: (128, "", "fatal: detected dubious ownership in repository at '//nas/x'")
         try:
@@ -3479,6 +3482,7 @@ class Assistant(unittest.TestCase):
             A.git = old_git
         self.assertFalse(etat["dispo"])
         self.assertIn("safe.directory", etat["raison"])
+        self.assertIn("ne contourne pas", etat["raison"])
 
     def test_pin_and_search_conversations(self):
         ident = next(

@@ -54,20 +54,17 @@ LISTED = {
     ("colibri.py", "catalogue"): (1, "default argument: the engine's list command"),
     ("colibri.py", "prepare"): (1, "default argument: the engine's install command"),
     ("colibri.py", "stop"): (1, "default argument: the engine's stop command"),
-    ("ephemeral.py", "_git"): (
-        1,
-        "git with Lutin's fixed arguments (worktree add/remove, branch -D of its own lutin/ephemeral-* branch, "
-        "rev-parse) on a project the person chose; hooks and fsmonitor off for the call",
-    ),
-    ("ephemeral.py", "_filter_drivers"): (
+    ("git_safe.py", "filter_drivers"): (
         1,
         "git config --name-only --get-regexp with fixed arguments: reads the names of the filter drivers so that "
-        "_git can turn them off; runs nothing of the repository",
+        "run can turn them off; runs nothing of the repository",
     ),
-    ("core.py", "git"): (
+    ("git_safe.py", "run"): (
         1,
-        "git on the change review's own arguments (status, diff, add, commit of the files the person chose); "
-        "residual: no core.fsmonitor=false here, the model cannot write .git/",
+        "git with the fixed arguments of its callers (the ephemeral workspaces: worktree add/remove, branch -D of its own "
+        "lutin/ephemeral-* branch, rev-parse; the change review: status, diff, add, commit of the files the person chose) "
+        "on a project the person chose; ownership check kept, minimal environment, no hook, fsmonitor program or filter "
+        "driver of the repository",
     ),
     ("docker_doctor.py", "check_host"): (1, "default argument: docker info"),
     ("docker_workspace.py", "_docker"): (

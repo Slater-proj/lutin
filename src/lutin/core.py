@@ -17,7 +17,6 @@ import json
 import os
 import re
 import secrets
-import subprocess
 import sys
 import threading
 import time
@@ -656,16 +655,13 @@ from .change_review import (  # noqa: F401, E402  (moved to change_review.py: co
 def git(args, timeout=60):
     """Run git in the project. Returns (code, output, error).
 
-    "-c safe.directory=*": on a network share (NAS), git otherwise refuses the folder ("dubious ownership"). The setting
-    only applies to this call, nothing is written to the git configuration.
+    Through `git_safe.run`: git keeps its check of who owns the folder (on a network share it may refuse: the Git screen
+    says how to trust the folder), a minimal environment, and no hook, fsmonitor program or filter driver of the
+    repository. Nothing is written to the git configuration.
     """
-    env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
-    r = subprocess.run(
-        ["git", "-c", "core.quotepath=false", "-c", "safe.directory=*", "-C", str(_context.root()), *args],
-        capture_output=True,
-        timeout=timeout,
-        env=env,
-    )
+    from . import git_safe
+
+    r = git_safe.run(args, _context.root(), DATA / "git-no-hooks", timeout, options=("core.quotepath=false",))
     return r.returncode, r.stdout.decode("utf-8", "replace"), r.stderr.decode("utf-8", "replace")
 
 

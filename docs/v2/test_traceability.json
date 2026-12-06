@@ -520,6 +520,10 @@
    "execution",
    "recovery"
   ],
+  "test_git_safe": [
+   "security",
+   "execution"
+  ],
   "test_goals": [
    "integration",
    "recovery",

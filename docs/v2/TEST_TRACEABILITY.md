@@ -18,7 +18,7 @@ of its section 5 (cross-cutting checks), numbered in table order.
 
 ## Areas
 
-297 test files. A file can carry several areas, so the counts add up to more than that.
+298 test files. A file can carry several areas, so the counts add up to more than that.
 
 | Area | Files | What it holds |
 |---|---|---|
@@ -26,10 +26,10 @@ of its section 5 (cross-cutting checks), numbered in table order.
 | integration | 149 | several modules together, on a fake engine, a fake server or the real HTTP server |
 | end to end | 14 | a whole run: a real `lutin serve`, a real Chrome, a real turn on the scripted engine |
 | concurrency | 17 | threads, queues, seats, one connection shared, two runs at once |
-| security | 53 | rights, approvals, command decisions, secrets, outbound guards, signatures |
+| security | 54 | rights, approvals, command decisions, secrets, outbound guards, signatures |
 | memory | 25 | notes, versions, recall, projects' notes, the context a turn is given |
 | learning | 13 | proposals, skills, versions of skills, the curator |
-| execution | 45 | tools, commands, followed jobs, missions, tasks, workspaces, undo |
+| execution | 46 | tools, commands, followed jobs, missions, tasks, workspaces, undo |
 | Docker | 5 | containers, Compose profiles, volumes, images |
 | API | 71 | the HTTP routes: contract, rights, errors, fields |
 | offline | 12 | strict offline mode and what never leaves the machine |
@@ -47,13 +47,13 @@ of its section 5 (cross-cutting checks), numbered in table order.
 
 **concurrency** (17): `test_app_context`, `test_engine_streams`, `test_ephemeral_merge`, `test_events`, `test_module_state`, `test_process_ownership`, `test_read_batches`, `test_stop_levels`, `test_storage_reads`, `test_store_threads`, `test_task_board`, `test_team`, `test_test_groups`, `test_thread_starts`, `test_turn_queue`, `test_turn_root`, `test_turn_runner`
 
-**security** (53): `test_access_page`, `test_addons`, `test_api_access`, `test_api_v1_access`, `test_api_v1_board`, `test_api_v1_connectors`, `test_api_v1_contract`, `test_api_v1_devices`, `test_api_v1_team`, `test_api_v1_trajectories`, `test_api_v1_workflows`, `test_approval_rules`, `test_child_env`, `test_command_call_sites`, `test_command_safety`, `test_docker_workspace`, `test_engine_catalog`, `test_external_tools`, `test_filesystem_guard`, `test_goals`, `test_heartbeats`, `test_invisible_text`, `test_local_listen`, `test_mcp`, `test_mcp_catalogue`, `test_net_guard`, `test_no_console`, `test_offline_v2`, `test_openai_endpoint`, `test_otlp_export`, `test_outbound`, `test_policy_and_unattended`, `test_process_limits`, `test_process_ownership`, `test_prompt_injection`, `test_read_only_device`, `test_robustness`, `test_safe_commands`, `test_secret_detector`, `test_secret_storage`, `test_security`, `test_server_security`, `test_skill_draft`, `test_skill_quarantine`, `test_skill_versions`, `test_team`, `test_team_turns`, `test_third_party_skills`, `test_thread_starts`, `test_tool_settings`, `test_traces`, `test_trajectory`, `test_wheel_verification`
+**security** (54): `test_access_page`, `test_addons`, `test_api_access`, `test_api_v1_access`, `test_api_v1_board`, `test_api_v1_connectors`, `test_api_v1_contract`, `test_api_v1_devices`, `test_api_v1_team`, `test_api_v1_trajectories`, `test_api_v1_workflows`, `test_approval_rules`, `test_child_env`, `test_command_call_sites`, `test_command_safety`, `test_docker_workspace`, `test_engine_catalog`, `test_external_tools`, `test_filesystem_guard`, `test_git_safe`, `test_goals`, `test_heartbeats`, `test_invisible_text`, `test_local_listen`, `test_mcp`, `test_mcp_catalogue`, `test_net_guard`, `test_no_console`, `test_offline_v2`, `test_openai_endpoint`, `test_otlp_export`, `test_outbound`, `test_policy_and_unattended`, `test_process_limits`, `test_process_ownership`, `test_prompt_injection`, `test_read_only_device`, `test_robustness`, `test_safe_commands`, `test_secret_detector`, `test_secret_storage`, `test_security`, `test_server_security`, `test_skill_draft`, `test_skill_quarantine`, `test_skill_versions`, `test_team`, `test_team_turns`, `test_third_party_skills`, `test_thread_starts`, `test_tool_settings`, `test_traces`, `test_trajectory`, `test_wheel_verification`
 
 **memory** (25): `test_api_v1_documents_notes`, `test_api_v1_memories`, `test_api_v1_memory_doctor`, `test_api_v1_memory_portability`, `test_code_map`, `test_context_snapshot`, `test_embeddings`, `test_evaluation`, `test_extraction`, `test_follow_up`, `test_memory_bench`, `test_memory_core`, `test_memory_doctor`, `test_memory_hygiene`, `test_memory_metadata`, `test_memory_portability`, `test_memory_store`, `test_migration_m4`, `test_migration_m5`, `test_projects`, `test_recall_measure`, `test_secret_storage`, `test_session_search`, `test_truncation`, `test_vector_store`
 
 **learning** (13): `test_api_v1_proposals`, `test_api_v1_recipes`, `test_curator`, `test_learning`, `test_proposals`, `test_recipes`, `test_recipes_steps`, `test_scheduled_recipes`, `test_skill_draft`, `test_skill_merge`, `test_skill_quarantine`, `test_skill_versions`, `test_trajectory`
 
-**execution** (45): `test_actions`, `test_agent_model_call`, `test_agent_turn`, `test_background_work`, `test_child_env`, `test_command_call_sites`, `test_command_safety`, `test_derived_files`, `test_docker_workspace`, `test_documents`, `test_engine`, `test_ephemeral`, `test_ephemeral_merge`, `test_false_claims`, `test_filesystem_guard`, `test_followed_jobs`, `test_interrupted_call`, `test_loops`, `test_mission`, `test_plan_step`, `test_process_limits`, `test_process_ownership`, `test_progress_guard`, `test_provider_retry`, `test_read_batches`, `test_run_command`, `test_safe_commands`, `test_scheduled_recipes`, `test_scheduled_tasks`, `test_scheduled_triggers`, `test_snapshots`, `test_stop_levels`, `test_tasks`, `test_team`, `test_tool_grammar`, `test_tool_settings`, `test_tool_table`, `test_tools`, `test_turn_queue`, `test_turn_root`, `test_turn_runner`, `test_turn_state`, `test_undo_turn`, `test_useful_tools`, `test_workspace_doctor`
+**execution** (46): `test_actions`, `test_agent_model_call`, `test_agent_turn`, `test_background_work`, `test_child_env`, `test_command_call_sites`, `test_command_safety`, `test_derived_files`, `test_docker_workspace`, `test_documents`, `test_engine`, `test_ephemeral`, `test_ephemeral_merge`, `test_false_claims`, `test_filesystem_guard`, `test_followed_jobs`, `test_git_safe`, `test_interrupted_call`, `test_loops`, `test_mission`, `test_plan_step`, `test_process_limits`, `test_process_ownership`, `test_progress_guard`, `test_provider_retry`, `test_read_batches`, `test_run_command`, `test_safe_commands`, `test_scheduled_recipes`, `test_scheduled_tasks`, `test_scheduled_triggers`, `test_snapshots`, `test_stop_levels`, `test_tasks`, `test_team`, `test_tool_grammar`, `test_tool_settings`, `test_tool_table`, `test_tools`, `test_turn_queue`, `test_turn_root`, `test_turn_runner`, `test_turn_state`, `test_undo_turn`, `test_useful_tools`, `test_workspace_doctor`
 
 **Docker** (5): `test_api_v1_docker`, `test_docker_engines`, `test_docker_help`, `test_docker_workspace`, `test_image_cleanup`
 

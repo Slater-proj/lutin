@@ -22,7 +22,7 @@ for key, value in {
     os.environ.setdefault(key, value)
 (_TEMP / "projet").mkdir(exist_ok=True)
 
-from lutin import ephemeral  # noqa: E402
+from lutin import ephemeral, git_safe  # noqa: E402
 
 GIT = shutil.which("git")
 
@@ -273,7 +273,7 @@ class HowGitIsRun(unittest.TestCase):
             return subprocess.CompletedProcess(command, 0, b"", b"")
 
         with (
-            mock.patch.object(ephemeral.subprocess, "run", fake),
+            mock.patch.object(git_safe.subprocess, "run", fake),
             mock.patch.dict(
                 os.environ, {"GIT_SSH_COMMAND": "evil", "GIT_EXTERNAL_DIFF": "evil", "LUTIN_TEST_SECRET": "x"}
             ),

@@ -15,13 +15,9 @@ beside it, then a replace) and keeps a journal until it is done: a crash in the 
 merge again finishes it, and a file already written with the task's bytes is never a conflict (ADR 0028, gap G-2). A
 workspace can be opened from another workspace's work folder (a worker from the integration workspace).
 
-git runs for Lutin with a minimal environment (`child_env.minimal`), no hook, no fsmonitor program and every filter driver
-turned off, and keeps its own check of who owns a repository: a folder git does not trust (`dubious ownership`, often a
-folder of a NAS) is copied instead and the person is told (`note`). What is NOT neutralised: the other programs a
-repository's `.git/config` can name (`core.sshCommand`, `credential.helper`, `diff.external`, `core.pager`, `gpg.program`)
-because the commands Lutin runs (`rev-parse`, `worktree add|remove|prune`, `branch -D`) reach none of them, and what an
-`include.path` of the configuration adds (read, not followed by Lutin). A new git command here must be checked against
-that list first.
+git runs through `git_safe` (minimal environment, no hook, fsmonitor program or filter driver of the repository, git's own
+ownership check kept; its docstring says what is not neutralised). A folder git does not trust (`dubious ownership`, often
+a folder of a NAS) is copied instead and the person is told (`note`).
 
 A copy holds at most MAX_FILES files and MAX_BYTES bytes; the usual heavy folders (dependencies, caches, builds) are left
 out of a copy (a worktree has what git tracks, plus the original's changes).
@@ -33,12 +29,11 @@ import json
 import os
 import secrets
 import shutil
-import subprocess
 import threading
 import time
 from pathlib import Path
 
-from . import child_env, fs_guard, trash
+from . import fs_guard, git_safe, trash
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
@@ -149,67 +144,12 @@ def listing():
     return out
 
 
-def _filter_drivers(exe, cwd, env):
-    """The names of the filter drivers git knows here (repository, user and system configuration): a driver is a command
-    that git runs when it writes a file the `.gitattributes` of the repository names. None when a name cannot be turned
-    off safely (it would not survive a `-c name=value` argument)."""
-    run = subprocess.run(
-        [exe, "config", "--name-only", "--get-regexp", "^filter" + chr(92) + "."],
-        cwd=str(cwd),
-        capture_output=True,
-        timeout=GIT_TIMEOUT,
-        stdin=subprocess.DEVNULL,
-        env=env,
-    )
-    names = set()
-    for line in run.stdout.decode("utf-8", "replace").splitlines():
-        prefix = line.strip().rsplit(".", 1)[0]
-        if not prefix.startswith("filter."):
-            continue
-        if any(c in prefix for c in "= " + chr(9)):
-            return None
-        names.add(prefix)
-    return sorted(names)
-
-
 def _git(args, cwd, timeout=GIT_TIMEOUT):
-    """git's answer (code, output). The command is git itself with fixed arguments: no shell, no user text as option."""
-    exe = shutil.which("git")
-    if not exe:
+    """git's answer (code, output): `git_safe.run` (ownership check kept, minimal environment, no hook, fsmonitor program or
+    filter driver of the repository), with git's own answers in English (the ownership refusal is told from its words)."""
+    if not shutil.which("git"):
         return 127, ""
-    # for this call only: no hook, no fsmonitor program and no filter driver of the repository (a worktree's checkout
-    # would run post-checkout, the fsmonitor and the smudge filter the repository's own configuration names), never a
-    # prompt for credentials, and git's own answers in English (the ownership refusal is told from its words). git keeps
-    # its check of who owns the repository: no `safe.directory` here
-    no_hooks = folder() / "no-hooks"
-    no_hooks.mkdir(parents=True, exist_ok=True)
-    env = child_env.minimal({"GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"})
-    drivers = _filter_drivers(exe, cwd, env)
-    if drivers is None:
-        return 126, "unsafe filter driver name in the git configuration"
-    off = []
-    for driver in drivers:
-        for setting in ("clean", "smudge", "process"):
-            off += ["-c", f"{driver}.{setting}="]
-        off += ["-c", f"{driver}.required=false"]
-    run = subprocess.run(
-        [
-            exe,
-            "-c",
-            "core.quotepath=off",
-            "-c",
-            "core.fsmonitor=false",
-            "-c",
-            f"core.hooksPath={no_hooks}",
-            *off,
-            *args,
-        ],
-        cwd=str(cwd),
-        capture_output=True,
-        timeout=timeout,
-        stdin=subprocess.DEVNULL,
-        env=env,
-    )
+    run = git_safe.run(args, cwd, folder() / "no-hooks", timeout, options=("core.quotepath=off",))
     return run.returncode, (run.stdout + run.stderr).decode("utf-8", "replace")
 
 
@@ -222,7 +162,7 @@ def _repository_state(path):
     code, out = _git(["rev-parse", "--show-toplevel"], path)
     if code == 0 and Path(out.strip()).resolve() == Path(path).resolve():
         return "repository", out
-    return ("dubious" if "dubious ownership" in out else "none"), out
+    return ("dubious" if git_safe.refused_for_ownership(out) else "none"), out
 
 
 def _fingerprint(path):

@@ -9,7 +9,7 @@ import secrets
 import shutil
 import subprocess
 import time
-from . import app_context as _context
+from . import app_context as _context, git_safe
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
 
@@ -235,11 +235,11 @@ def git_state():
     except (OSError, subprocess.TimeoutExpired) as e:
         return {"dispo": False, "raison": _t("git n'a pas répondu : {}").format(e)}
     if code != 0:
-        if "dubious ownership" in error or "safe.directory" in error:
+        if git_safe.refused_for_ownership(error) or "safe.directory" in error:
             return {
                 "dispo": False,
                 "raison": _t(
-                    'git refuse encore ce dossier (propriétaire différent, fréquent sur un partage réseau), malgré l\'autorisation donnée à chaque appel : ta version de git est peut-être trop ancienne. Mets git à jour, ou lance une fois dans un terminal : git config --global --add safe.directory "{}"'
+                    'git refuse ce dossier (propriétaire différent, fréquent sur un partage réseau). Lutin ne contourne pas ce contrôle de git. Si tu fais confiance à ce dossier, lance une fois dans un terminal : git config --global --add safe.directory "{}"'
                 ).format(str(_context.root()).replace("\\", "/")),
             }
         # the usual case, said plainly: git's own sentence (in English, with its path) said nothing more
@@ -291,11 +291,11 @@ def git_message_of(files, r=None):
     tracked = [f for f in files if f not in new_files]
     diff = ""
     if tracked:
-        c, stat, _ = _m.git(["diff", "HEAD", "--stat", "--", *tracked])
-        _c2, body, _ = _m.git(["diff", "HEAD", "-U1", "--", *tracked])
+        c, stat, _ = _m.git(["diff", "--no-ext-diff", "--no-textconv", "HEAD", "--stat", "--", *tracked])
+        _c2, body, _ = _m.git(["diff", "--no-ext-diff", "--no-textconv", "HEAD", "-U1", "--", *tracked])
         # repository without a commit: look at what is already added
         if c != 0:
-            stat, body = "", _m.git(["diff", "--cached", "-U1", "--", *tracked])[1]
+            stat, body = "", _m.git(["diff", "--no-ext-diff", "--no-textconv", "--cached", "-U1", "--", *tracked])[1]
         diff = stat + "\n" + body
     for n in new_files[:6]:
         p = _m.safe_path(n)
