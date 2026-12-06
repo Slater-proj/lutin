@@ -9,18 +9,18 @@ is never « validated »: it says what ran, not what is promised.
 
 | Case | Windows | Linux | macOS | Docker |
 |---|---|---|---|---|
-| Fresh install of V2 | executed (f3ad035, local Windows 11, Python 3.14.10, graphics: intel, nvidia, 2026-12-05) | not available | not available | not available |
-| 1.2.x to V2, migrations M-2 to M-6 on fixtures | executed (f3ad035, local Windows 11, Python 3.14.10, graphics: intel, nvidia, 2026-12-05) | not available | not available | not available |
-| V2 back to 1.2.x after the migrations | executed (f3ad035, local Windows 11, Python 3.14.10, graphics: intel, nvidia, 2026-12-05) | not available | not available | not available |
-| Interrupted migration, then restart | simulated (f3ad035, local Windows 11, Python 3.14.10, graphics: intel, nvidia, 2026-12-05) | not available | not available | not available |
-| Data folder on a network share (refused, never migrated) | executed (f3ad035, local Windows 11, Python 3.14.10, graphics: intel, nvidia, 2026-12-05) | not available | not available | not available |
-| Paired machines of different versions | simulated (f3ad035, local Windows 11, Python 3.14.10, graphics: intel, nvidia, 2026-12-05) | not available | not available | not available |
+| Fresh install of V2 | executed (3cd10e2, GitHub windows-latest, Python 3.12, 2026-12-06) | executed (3cd10e2, GitHub ubuntu-latest, Python 3.14; ubuntu-latest, Python 3.10, 2026-12-06) | not available | executed (3cd10e2, GitHub ubuntu-latest, 2026-12-06) |
+| 1.2.x to V2, migrations M-2 to M-6 on fixtures | executed (3cd10e2, GitHub windows-latest, Python 3.12, 2026-12-06) | executed (3cd10e2, GitHub ubuntu-latest, Python 3.14; ubuntu-latest, Python 3.10, 2026-12-06) | not available | not available |
+| V2 back to 1.2.x after the migrations | executed (3cd10e2, GitHub windows-latest, Python 3.12, 2026-12-06) | executed (3cd10e2, GitHub ubuntu-latest, Python 3.14; ubuntu-latest, Python 3.10, 2026-12-06) | not available | not available |
+| Interrupted migration, then restart | simulated (3cd10e2, GitHub windows-latest, Python 3.12, 2026-12-06) | simulated (3cd10e2, GitHub ubuntu-latest, Python 3.14; ubuntu-latest, Python 3.10, 2026-12-06) | not available | not available |
+| Data folder on a network share (refused, never migrated) | executed (3cd10e2, GitHub windows-latest, Python 3.12, 2026-12-06) | executed (3cd10e2, GitHub ubuntu-latest, Python 3.14; ubuntu-latest, Python 3.10, 2026-12-06) | not available | not available |
+| Paired machines of different versions | simulated (3cd10e2, GitHub windows-latest, Python 3.12, 2026-12-06) | simulated (3cd10e2, GitHub ubuntu-latest, Python 3.14; ubuntu-latest, Python 3.10, 2026-12-06) | not available | not available |
 
 ## Hardware
 
 | Hardware | Windows | Linux | macOS | Docker |
 |---|---|---|---|---|
-| Processor: the test suite and a model on the processor | not available | not available | not available | not available |
+| Processor: the test suite and a model on the processor | executed (3cd10e2, GitHub windows-latest, Python 3.12, 2026-12-06) | executed (3cd10e2, GitHub ubuntu-latest, Python 3.14; ubuntu-latest, Python 3.10, 2026-12-06) | not available | not available |
 | NVIDIA graphics: detection and memory reading | executed (f3ad035, local Windows 11, Python 3.14.10, graphics: intel, nvidia, 2026-12-05) | not available | not available | not available |
 | AMD graphics: detection and memory reading | not available | not available | not available | not available |
 | Intel graphics: detection and memory reading | executed (f3ad035, local Windows 11, Python 3.14.10, graphics: intel, nvidia, 2026-12-05) | not available | not available | not available |
