@@ -6,6 +6,10 @@
   "test_acestep": [
    "integration"
   ],
+  "test_actions": [
+   "execution",
+   "integration"
+  ],
   "test_addons": [
    "security"
   ],
@@ -253,6 +257,11 @@
    "integration",
    "API"
   ],
+  "test_api_v1_snapshots": [
+   "integration",
+   "API",
+   "recovery"
+  ],
   "test_api_v1_tasks": [
    "integration",
    "API"
@@ -260,6 +269,16 @@
   "test_api_v1_third_party_skills": [
    "integration",
    "API"
+  ],
+  "test_api_v1_trajectories": [
+   "integration",
+   "API",
+   "security"
+  ],
+  "test_api_v1_trash": [
+   "integration",
+   "API",
+   "recovery"
   ],
   "test_api_v1_turns": [
    "integration",
@@ -328,6 +347,9 @@
    "memory"
   ],
   "test_conversation_folder": [
+   "unit"
+  ],
+  "test_cron": [
    "unit"
   ],
   "test_curator": [
@@ -444,6 +466,10 @@
    "unit"
   ],
   "test_false_claims": [
+   "execution"
+  ],
+  "test_filesystem_guard": [
+   "security",
    "execution"
   ],
   "test_follow_up": [
@@ -652,6 +678,11 @@
   "test_power": [
    "integration"
   ],
+  "test_process_limits": [
+   "execution",
+   "security",
+   "stress"
+  ],
   "test_produced_files": [
    "integration"
   ],
@@ -689,6 +720,10 @@
   "test_recipes": [
    "learning"
   ],
+  "test_recipes_steps": [
+   "learning",
+   "unit"
+  ],
   "test_release_pages": [
    "unit"
   ],
@@ -718,7 +753,15 @@
    "security",
    "execution"
   ],
+  "test_scheduled_recipes": [
+   "learning",
+   "execution"
+  ],
   "test_scheduled_tasks": [
+   "execution",
+   "recovery"
+  ],
+  "test_scheduled_triggers": [
    "execution",
    "recovery"
   ],
@@ -746,9 +789,21 @@
    "memory",
    "offline"
   ],
+  "test_skill_draft": [
+   "learning",
+   "security"
+  ],
+  "test_skill_merge": [
+   "learning",
+   "recovery"
+  ],
   "test_skill_versions": [
    "security",
    "learning"
+  ],
+  "test_snapshots": [
+   "execution",
+   "recovery"
   ],
   "test_stages": [
    "unit"
@@ -809,6 +864,11 @@
   "test_traces": [
    "integration",
    "security"
+  ],
+  "test_trajectory": [
+   "learning",
+   "security",
+   "offline"
   ],
   "test_tray": [
    "unit"

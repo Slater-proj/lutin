@@ -172,6 +172,10 @@ BY_CLASS = {
     "lutin.ephemeral.EphemeralError": PERMISSION,  # `code` not_found: validation
     "lutin.docker_workspace.DockerError": DEPENDENCY,  # Docker missing, stopped, refused, or no image
     "lutin.memory_doctor.BackupFailed": PERSISTENCE,
+    "lutin.cron.CronError": VALIDATION,
+    "lutin.skill_draft.DraftError": VALIDATION,
+    "lutin.trajectory.ConsentRequired": PERMISSION,
+    "lutin.trajectory.Refused": SECURITY,
     "lutin.followed_jobs.JobError": VALIDATION,
     "lutin.llamacpp_engine.common.EngineError": DEPENDENCY,
     "lutin.machines.state.UnknownMachine": VALIDATION,
@@ -258,6 +262,7 @@ ERROR_CODES = {
     "bad_source": VALIDATION,
     "not_found": VALIDATION,
     "job_not_found": VALIDATION,
+    "consent_required": PERMISSION,
     "method_not_allowed": VALIDATION,
     "exists": VALIDATION,
     "conflict": VALIDATION,
