@@ -139,6 +139,16 @@ class Mission(unittest.TestCase):
         self.assertTrue(finished["conv"])
         self.assertTrue(_m.conv_read(finished["conv"])["titre"].startswith("🎯"))
 
+    def test_the_first_turn_starts_from_a_sheet_with_the_goal_and_the_budgets(self):
+        from lutin import progress_sheet
+
+        m = self.create_mission(nom="Jeu", duree_h=3)
+        self.assertTrue(mission.one_step())
+        sheet = progress_sheet.read(mission.find(m["id"])["conv"])
+        self.assertEqual(sheet["objectif"][:1], ["Jeu"])
+        self.assertEqual(sheet["budgets"][0], "durée maximale : 3 h")
+        self.assertEqual(len(sheet["budgets"]), 2)
+
     def test_the_progress_of_a_turn_is_visible_while_it_runs(self):
         """During a turn (minutes on a small machine), the banner says what the model does and keeps the last actions: no more mute "turn 1 running..."."""
         m = self.create_mission()

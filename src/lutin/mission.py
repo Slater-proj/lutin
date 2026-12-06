@@ -30,6 +30,7 @@ import threading
 import time
 
 from . import budgets
+from . import progress_sheet
 from . import storage
 from . import tasks
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
@@ -242,7 +243,7 @@ INSTRUCTION = (
     "# MISSION LONGUE\n"
     "Tu mènes une mission de plusieurs heures, seul : l'utilisateur ne répond pas pendant que tu travailles. Procède par étapes : écris d'abord un plan dans la fiche de suivi (outil suivi), puis exécute-le étape par étape "
     "avec tes outils (écrire les fichiers, lancer les tests et les commandes, versionner avec git si le dossier est un dépôt). Vérifie ce que tu fais (relance les tests, relis le résultat) avant de passer à la suite, "
-    "et mets la fiche à jour à chaque étape. Ne demande jamais de confirmation pour ce que ta mission couvre : fais-le. Reste dans le dossier de travail. "
+    "et mets la fiche à jour à chaque étape (coche l'étape faite : suivi, section plan, mode cocher). Ne demande jamais de confirmation pour ce que ta mission couvre : fais-le. Reste dans le dossier de travail. "
     "Si une décision t'appartient à l'utilisateur et que tu ne peux vraiment pas la prendre à sa place, appelle mission_bloquee avec UNE question précise. "
     "Quand tout est fait ET vérifié, appelle mission_terminer avec un bilan (ce qui a été fait, comment le lancer, ce qui reste imparfait)."
 )
@@ -350,6 +351,26 @@ def follow_turn(ident, now=time.time):
     return emit
 
 
+def _seed_sheet(m, conversation):
+    """The first turn of a mission starts from a sheet that already says the goal, the success criteria (a recipe's) and
+    the budgets (RUNTIME-006): the model completes the plan, the constraints and the deliverables, and ticks them."""
+    criteria = [x for x in str(m.get("criteres") or "").splitlines() if x.strip()]
+    try:
+        progress_sheet.seed(
+            conversation,
+            {
+                "objectif": [m["nom"]],
+                "criteres": criteria,
+                "budgets": [
+                    _t("durée maximale : {} h").format(m["duree_h"]),
+                    _t("tours automatiques au plus : {}").format(MAX_TURNS),
+                ],
+            },
+        )
+    except (ValueError, OSError) as error:
+        _m.log_event("Mission « {} » : fiche de suivi non préparée : {!r}".format(m["nom"], error))
+
+
 # --- The thread
 def _turn(m):
     """One turn of the mission.
@@ -377,6 +398,8 @@ def _turn(m):
             modify(m["id"], message=refusal.message[:200])
         return False
     stop = seat.stop
+    if m["tours"] == 0:
+        _seed_sheet(m, conv["id"])
     autonome = bool(m["autonome"])
     base = _m.settings()
     if m.get("lie"):

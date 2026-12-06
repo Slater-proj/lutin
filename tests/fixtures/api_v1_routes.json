@@ -310,6 +310,16 @@
   "right": "session"
  },
  {
+  "method": "POST",
+  "path": "/api/v1/conversations/{id}/plan/check",
+  "right": "configurator"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/v1/conversations/{id}/plan/structure",
+  "right": "configurator"
+ },
+ {
   "method": "GET",
   "path": "/api/v1/conversations/{id}/replay",
   "right": "session"

@@ -70,9 +70,11 @@ class PlanStep(unittest.TestCase):
             proposals, [{"type": "plan_proposal", "steps": ["Read the notes", "Write out.txt", "Check it"]}]
         )
         status, plan = api("GET", "/api/v1/conversations/%s/plan" % self.conversation)
+        structure = plan.pop("structure")
         self.assertEqual(
             (status, plan), (200, {"proposal": ["Read the notes", "Write out.txt", "Check it"], "approved": None})
         )
+        self.assertEqual(structure["steps"], [], "the proposal is not yet the plan of the sheet")
 
     def test_the_steps_can_come_from_the_task_list_tool(self):
         events = run(

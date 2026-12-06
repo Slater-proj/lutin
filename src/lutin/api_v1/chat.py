@@ -346,8 +346,77 @@ def undo_conversation_changes(request):
 
 @route("GET", "/conversations/{id}/plan", SESSION)
 def conversation_plan(request):
-    """`{proposal, approved}`: the steps waiting for a decision, and the plan approved last (null when none)."""
-    return _plan_step.view(_read(request.params["id"]))
+    """`{proposal, approved, structure}`: the steps waiting for a decision, the plan approved last (null when none), and the
+    plan of the progress sheet as a structure (RUNTIME-006): `goal`, `constraints`, `budgets`, `deliverables`, `criteria`
+    and `steps` (each `{index, text, state}`, state `todo`, `doing`, `done` or `dropped`), `current_step`, `progress`
+    (done and total of steps, criteria and deliverables) and `all_checked` (what the person or the model has ticked, not a
+    verdict)."""
+    from .. import progress_sheet
+
+    identifier = request.params["id"]
+    view = _plan_step.view(_read(identifier))
+    return dict(view, structure=progress_sheet.structure(progress_sheet.read(identifier)))
+
+
+@route("PUT", "/conversations/{id}/plan/structure", CONFIGURATOR)
+def change_plan_structure(request):
+    """Replaces parts of the plan: any of `goal` (a text), `constraints`, `deliverables`, `criteria`, `budgets` and
+    `steps` (lists of short texts, as many as the sheet keeps). A line whose text is unchanged keeps its state. Answers the
+    structure. 409 `turn_running` during an answer."""
+    from .. import progress_sheet as sheet
+
+    identifier, body = request.params["id"], request.body
+    allowed = sheet.STRUCTURE_SECTIONS
+    if not body or set(body) - set(allowed):
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format(", ".join(allowed)))
+    parts = {}
+    for name, value in body.items():
+        if name == "goal" and isinstance(value, str):
+            value = [line for line in value.splitlines() if line.strip()]
+        limit = sheet.MAX_LINES[allowed[name]]
+        if not isinstance(value, list) or not all(isinstance(line, str) for line in value) or len(value) > limit:
+            raise ApiError(
+                400,
+                "invalid_request",
+                _t("Valeur invalide pour « {} » (attendu : {}).").format(
+                    name, _t("{} textes courts au plus").format(limit)
+                ),
+            )
+        parts[name] = value
+    _read(identifier)
+    _not_running(identifier)
+    return {"structure": sheet.set_structure(identifier, parts)}
+
+
+@route("POST", "/conversations/{id}/plan/check", CONFIGURATOR)
+def check_plan_item(request):
+    """Ticks one line: `{"section": "steps" | "criteria" | "deliverables", "item": 1.., "state": "todo" | "doing" | "done"
+    | "dropped"}`. A step done joins « Fait » of the sheet. Answers the structure. 409 `turn_running` during an answer."""
+    from .. import progress_sheet as sheet
+
+    identifier, body = request.params["id"], request.body
+    names = {"steps": "plan", "criteria": "criteres", "deliverables": "livrables"}
+    item = body.get("item")
+    if (
+        set(body) != {"section", "item", "state"}
+        or body["section"] not in names
+        or body["state"] not in sheet.ITEM_STATES
+        or not isinstance(item, int)
+        or isinstance(item, bool)
+        or item < 1
+    ):
+        raise ApiError(
+            400,
+            "invalid_request",
+            _t("Attendu : {}.").format('{"section": "steps" | "criteria" | "deliverables", "item": 1.., "state": ...}'),
+        )
+    _read(identifier)
+    _not_running(identifier)
+    try:
+        sheet.set_item(identifier, names[body["section"]], str(item), body["state"])
+    except _m.ToolError as error:
+        raise ApiError(400, "invalid_request", str(error)) from None
+    return {"structure": sheet.structure(sheet.read(identifier))}
 
 
 @route("POST", "/conversations/{id}/plan", SESSION)
@@ -434,6 +503,10 @@ def project_command(request):
 # never a push) and the log of the actions that changed something are Lutin's.
 SHEET_KEYS = {
     "objectif": "objective",
+    "contraintes": "constraints",
+    "livrables": "deliverables",
+    "criteres": "criteria",
+    "budgets": "budgets",
     "decisions": "decisions",
     "plan": "plan",
     "etape": "current_step",

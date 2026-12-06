@@ -848,6 +848,11 @@
    "concurrency",
    "stress"
   ],
+  "test_structured_plan": [
+   "integration",
+   "API",
+   "recovery"
+  ],
   "test_takeover": [
    "migration"
   ],

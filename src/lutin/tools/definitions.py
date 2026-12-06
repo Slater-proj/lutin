@@ -376,7 +376,7 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "suivi",
-            "description": "Met à jour la FICHE DE SUIVI de la conversation (relue à chaque réponse, elle te fait retrouver où on en est). Sections : objectif, decisions, plan, etape (l'étape en cours), fait, ouvert (questions ouvertes), fichiers. Appelle-la quand l'objectif est clair, quand une décision est prise, quand un plan est validé, et à chaque étape terminée ; garde les lignes courtes.",
+            "description": "Met à jour la FICHE DE SUIVI de la conversation (relue à chaque réponse, elle te fait retrouver où on en est). Sections : objectif, contraintes, livrables, criteres (critères de réussite), budgets, decisions, plan, etape (l'étape en cours), fait, ouvert (questions ouvertes), fichiers. Appelle-la quand l'objectif est clair, quand une décision est prise, quand un plan est validé, et à chaque étape terminée ; garde les lignes courtes. Pour cocher une étape du plan, un critère ou un livrable, utilise le mode cocher avec son numéro.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -384,7 +384,7 @@ TOOLS = [
                     "texte": {"type": "string"},
                     "mode": {
                         "type": "string",
-                        "description": "remplacer (défaut pour objectif, plan, etape), ajouter (défaut pour les autres) ou retirer.",
+                        "description": "remplacer (défaut pour objectif, plan, etape, budgets), ajouter (défaut pour les autres), retirer, cocher (fait), encours, abandonner ou decocher : ces quatre derniers prennent le numéro ou un bout du texte de la ligne de plan, criteres ou livrables.",
                     },
                 },
                 "required": ["section", "texte"],

@@ -2888,5 +2888,16 @@
 "Valider laisse l'assistant lire et suivre ce skill : confirme après avoir lu son rapport.": "Validating lets the assistant read and follow this skill: confirm after reading its report.",
 "Skill tiers validé : {}.": "Third-party skill validated: {}.",
 "Le code de Lutin en cours d'exécution ({}) est protégé : l'assistant ne le modifie pas. Il change par le développement normal, hors de Lutin.": "The running code of Lutin ({}) is protected: the assistant does not change it. It changes through the normal development process, outside Lutin.",
-"Les règles d'accord et la configuration de Lutin sont protégées : l'assistant ne les écrit pas. La personne les change dans Réglages.": "Lutin's approval rules and configuration are protected: the assistant does not write them. The person changes them in Settings."
+"Les règles d'accord et la configuration de Lutin sont protégées : l'assistant ne les écrit pas. La personne les change dans Réglages.": "Lutin's approval rules and configuration are protected: the assistant does not write them. The person changes them in Settings.",
+"{} textes courts au plus": "{} short texts at most",
+"durée maximale : {} h": "maximum duration: {} h",
+"tours automatiques au plus : {}": "automatic turns at most: {}",
+"« {} » : la ligne {} est notée « {} ».": "\"{}\": line {} is marked \"{}\".",
+"Mode inconnu : « {} » (remplacer, ajouter, retirer, cocher, encours, abandonner ou decocher).": "Unknown mode: \"{}\" (remplacer, ajouter, retirer, cocher, encours, abandonner or decocher).",
+"« {} » est vide : rien à cocher.": "\"{}\" is empty: nothing to tick.",
+"« {} » ne se coche pas : seuls {} se cochent.": "\"{}\" cannot be ticked: only {} can.",
+"État inconnu : « {} » ({}).": "Unknown state: \"{}\" ({}).",
+"Il n'y a pas de ligne {} dans « {} » ({} lignes).": "There is no line {} in \"{}\" ({} lines).",
+"Aucune ligne de « {} » ne correspond à « {} ».": "No line of \"{}\" matches \"{}\".",
+"Plusieurs lignes de « {} » correspondent à « {} » : donne son numéro.": "Several lines of \"{}\" match \"{}\": give its number."
 }
