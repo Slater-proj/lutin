@@ -62,6 +62,10 @@ class H(BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
+        if os.environ.get("LUTIN_FAUX_BODIES"):
+            # every request body, one JSON line each, for the tests that look at what Lutin sent
+            with open(os.environ["LUTIN_FAUX_BODIES"], "a", encoding="utf-8") as bodies_log:
+                bodies_log.write(json.dumps(body) + chr(10))
         global model
         if ROUTEUR:
             if body.get("model") not in NAMES:

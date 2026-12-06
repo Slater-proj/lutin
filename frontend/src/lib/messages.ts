@@ -2128,6 +2128,8 @@ const en = {
   "aux.h.ranking": "Orders candidates, such as notes or results.",
   "aux.f.extraction": "Extraction",
   "aux.h.extraction": "Pulls facts out of a text.",
+  "settings.f.tool_grammar": "Constrained tool calls (experimental)",
+  "settings.h.tool_grammar": "With llama.cpp on this machine, the model can only write the call of one of the tools offered, with its arguments, or a text answer. For small models that fail their template; tools are then described in the instruction. Experimental: measure it with the bench before keeping it.",
 };
 
 const fr: Partial<Record<keyof typeof en, string>> = {
@@ -4258,6 +4260,8 @@ const fr: Partial<Record<keyof typeof en, string>> = {
   "aux.h.ranking": "Ordonne des candidats, comme des notes ou des résultats.",
   "aux.f.extraction": "Extraction",
   "aux.h.extraction": "Tire des faits d'un texte.",
+  "settings.f.tool_grammar": "Appels d'outils contraints (expérimental)",
+  "settings.h.tool_grammar": "Avec llama.cpp sur cette machine, le modèle ne peut écrire que l'appel d'un des outils proposés, avec ses arguments, ou une réponse en texte. Pour les petits modèles qui ratent leur gabarit ; les outils sont alors décrits dans la consigne. Expérimental : mesure-le avec le banc avant de le garder.",
 };
 
 export type MessageKey = keyof typeof en;

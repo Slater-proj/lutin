@@ -102,6 +102,9 @@ def to_openai(body, gabarit=False):
         result["max_tokens"] = int(options["num_predict"])
     if body.get("tools"):
         result["tools"] = body["tools"]
+    if isinstance(body.get("grammar"), str) and body["grammar"]:
+        # A GBNF grammar (llama-server reads it from the request: tools/server/README.md): the setting « tool grammar ».
+        result["grammar"] = body["grammar"]
     if body.get("format") == "json":
         result["response_format"] = {"type": "json_object"}
     elif isinstance(body.get("format"), dict):

@@ -51,6 +51,7 @@ RE_CRASH = re.compile(
 
 # An Ollama error about a conversation too long for the window: precise expressions. The word "prompt" or "context"
 # alone shows up in unrelated errors (template, unknown option...).
+RE_GRAMMAR = re.compile(r"grammar|gbnf", re.I)
 RE_CONTEXT = re.compile(
     r"no query found|context (length|window|size|limit)|(exceeds?|exceeded) .{0,40}(context|maximum|limit)|maximum context|n_ctx|too long|truncat(ed|ing) (the )?(prompt|input)|prompt .{0,30}(too long|exceed)|input .{0,30}too (long|large)",
     re.I,
@@ -467,6 +468,19 @@ def _handle_error(call, attempt, error):
             f"HTTP {error.code}" if is_http else type(error).__name__, attempt + 1, detail
         )
     )
+    if is_http and call.body.get("grammar") and RE_GRAMMAR.search(detail):
+        # The grammar is the experiment: a server that does not accept it must not stop the turn.
+        call.body = {k: v for k, v in call.body.items() if k != "grammar"}
+        emit(
+            {
+                "type": "info",
+                "texte": _t(
+                    "llama.cpp a refusé la grammaire des appels d'outils : je continue sans elle pour cette réponse. Tu peux désactiver ce réglage expérimental."
+                ),
+                "category": failures.MODEL,
+            }
+        )
+        return True
     kind = _error_kind(error, is_http, detail, call.flat)
     engine_label = engine_name(r)
     # The model does not fit with its conversation memory: say so clearly, without retrying for nothing.

@@ -9,6 +9,7 @@ from .. import images
 from .. import attachments
 from .. import plan_step
 from .. import progress_sheet
+from .. import tool_grammar
 from .. import turn_state
 from .. import prompt_layout
 from ..i18n import t as _t
@@ -288,7 +289,9 @@ def _prepare_request(conv, r, emit, ctx, msgs, tools, step_index, last_round, la
     # A model whose /api/show does not announce tools: they are described in its instruction and it calls them in
     # text (proposal 8, measured: see text_tools_block). Before, it answered in plain text, unable to read anything.
     # The request is flattened (no "tool" role for its template).
-    text_tools = bool(not last_round and tools and caps is not None and "tools" not in caps)
+    # With the setting on and llama.cpp, the same way plus a grammar that limits what the model can write (PROVIDER-007).
+    grammar = tool_grammar.build(tools) if not last_round and tool_grammar.applies(r, tools) else None
+    text_tools = bool(not last_round and tools and (grammar or (caps is not None and "tools" not in caps)))
     ctx["outils_texte"] = text_tools
     if text_tools and msgs and msgs[0].get("role") == "system":
         # In the step's list: new attempts keep it.
@@ -303,7 +306,18 @@ def _prepare_request(conv, r, emit, ctx, msgs, tools, step_index, last_round, la
     }
     # "Discussion" mode: no tools, so nothing to send or to report.
     if not last_round and tools:
-        if text_tools:
+        if grammar:
+            body["grammar"] = grammar
+            if step_index == 0:
+                emit(
+                    {
+                        "type": "info",
+                        "texte": _t(
+                            "Appels d'outils contraints par une grammaire (expérimental, llama.cpp) : le modèle ne peut écrire que l'appel d'un des outils proposés, avec ses arguments, ou une réponse."
+                        ),
+                    }
+                )
+        elif text_tools:
             if step_index == 0:
                 emit(
                     {

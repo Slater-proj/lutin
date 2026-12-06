@@ -114,6 +114,10 @@ routes disappear with the old page, in one deletion.
   and `extraction`; empty by default, other keys and invalid names dropped. A function without an entry uses `auxiliary_model`, then the model in use.
   The model in use answers too when the auxiliary one is not installed, its engine is not configured, it is a remote engine in strict offline mode
   (no auxiliary call leaves the machine) or it fails. Changing engine drops the entries that do not name an engine.
+- `tool_grammar` (`boolean`, off by default, experimental, V2 PROVIDER-007): with the local llama.cpp, a request that offers tools describes them in the
+  instruction (as for a model without announced tools) and carries a GBNF grammar built from the tools of that very request: the model can only
+  write `<tool_call>{"name": ..., "arguments": {...}}</tool_call>` for one of them, with the keys and types of its schema, or a text answer that
+  does not hold that tag. Other engines and lent machines are not concerned. A server that refuses the grammar is told and the answer goes on without it.
 - `locked_skills` (`strings`, V2 A-2): the skills the model's tools refuse (`skills/name.md`, `.claude/skills/…`), set by `POST /skills/{name}/lock`.
 - A write is all or nothing: an unknown name or a value of the wrong kind answers `400 invalid_request` and nothing is stored. Values are then checked
   and bounded by the function the French route calls (a dangerous command in `commands_without_approval` is refused, `max_steps` is kept within 4-40…).

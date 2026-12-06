@@ -911,6 +911,10 @@
    "concurrency",
    "security"
   ],
+  "test_tool_grammar": [
+   "integration",
+   "execution"
+  ],
   "test_tool_settings": [
    "security",
    "execution"

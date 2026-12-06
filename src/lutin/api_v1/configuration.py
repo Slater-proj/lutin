@@ -133,6 +133,7 @@ SETTINGS = {
     "undo_turns": ("annulation_tours", "integer"),
     "undo_file_max_mb": ("annulation_fichier_max_mo", "integer"),
     "plan_first": ("plan_dabord", "boolean"),
+    "tool_grammar": ("outils_grammaire", "boolean"),
     "loop_guard": ("garde_boucles", "string"),
     "learning_auto": ("apprentissage_auto", "strings"),
     "locked_skills": ("competences_verrouillees", "strings"),

@@ -165,6 +165,8 @@ DEFAULT_SETTINGS = {
     "annulation_fichier_max_mo": 50,
     # A request starts with a plan step the person approves (ADR 0032); each conversation can change it.
     "plan_dabord": False,
+    # Grammar-constrained tool calls on llama.cpp (PROVIDER-007): experimental, off by default.
+    "outils_grammaire": False,
     # The no-progress guard (RUNTIME-008): « strict », « normal » or « souple » (loop_detection.SENSITIVITY).
     "garde_boucles": "normal",
     # The kinds of learning written without a validation (ADR 0024): none by default; « fact », « preference »,
@@ -374,6 +376,7 @@ def settings():
     r["otlp_adresse"] = str(r.get("otlp_adresse") or "").strip()[:300]
     r["migration_auto"] = bool(r.get("migration_auto"))
     r["plan_dabord"] = bool(r.get("plan_dabord"))
+    r["outils_grammaire"] = bool(r.get("outils_grammaire"))
     if r.get("garde_boucles") not in ("strict", "normal", "souple"):
         r["garde_boucles"] = "normal"
     locked = r.get("competences_verrouillees")
