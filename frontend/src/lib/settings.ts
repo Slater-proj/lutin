@@ -91,6 +91,7 @@ export const TOOL_SAFETY: ReadonlySet<string> = new Set([
   "disabled_tools",
   "tool_command_timeout_s",
   "auto_migrate",
+  "team_mode",
   "otlp_export",
   "otlp_endpoint",
   "otlp_allow_remote",
