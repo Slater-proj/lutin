@@ -5,7 +5,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import config, hardware, updates, ollama_client, security, workspaces
+from . import config, hardware, openai_endpoint, updates, ollama_client, security, workspaces
 from .i18n import t
 
 
@@ -80,6 +80,7 @@ def start_server(cfg, folders, ouvrir_navigateur=True, writer=print):
     core.SECURITY = security.Security.depuis_dict(cfg["securite"])
     core.PORT = int(cfg["securite"]["port"])
     core.DEVICES = security.Devices(Path(folders["config"]) / "appareils.json")
+    core.API_TOKENS = openai_endpoint.Tokens(Path(folders["config"]) / "api_tokens.json")
 
     def check_on_demand(portee):
         """Buttons of the Models tab: the configuration is read again each time (proposals refused meanwhile count)."""

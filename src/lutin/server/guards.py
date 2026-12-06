@@ -152,6 +152,13 @@ class GuardsMixin:
         # The versioned API refuses in ITS form (a code, a message) and reads the body before answering.
         if self.path.split("?")[0].startswith("/api/v1/"):
             _api_v1.refuse(self, 403, code, message)
+        elif self.path.split("?")[0].startswith("/v1/"):
+            # The OpenAI-compatible endpoint: its shape, and the body read first (see lutin.server.openai_api).
+            _api_v1.discard_body(self)
+            self._openai_send(
+                403,
+                {"error": {"message": message, "type": "invalid_request_error", "param": None, "code": code}},
+            )
         else:
             self._send(403, {"erreur": message})
         return False

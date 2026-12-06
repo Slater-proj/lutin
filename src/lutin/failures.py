@@ -197,6 +197,8 @@ BY_CLASS = {
     "lutin.net_guard.TooManyRedirections": SECURITY,
     "lutin.offline.OfflineError": SECURITY,
     "lutin.otlp_export.Refused": SECURITY,  # the export is not allowed now (by its code: off, offline, address)
+    "lutin.openai_endpoint.Refused": VALIDATION,  # a request to the OpenAI-compatible endpoint, refused in OpenAI's shape
+    "lutin.server.openai_api._CallerGone": CANCEL,  # the caller of the endpoint closed its connection
     "lutin.ollama_client.OllamaError": DEPENDENCY,
     "lutin.ollama_registry.RegistryError": PROVIDER,
     "lutin.qr.TooLong": VALIDATION,

@@ -692,6 +692,11 @@
   "test_ollama_sharing": [
    "integration"
   ],
+  "test_openai_endpoint": [
+   "integration",
+   "security",
+   "API"
+  ],
   "test_openai_engine": [
    "integration"
   ],

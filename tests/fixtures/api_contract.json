@@ -16,7 +16,8 @@
    "/app/",
    "/fichier/",
    "/image/",
-   "/piece/"
+   "/piece/",
+   "/v1/"
   ]
  },
  "POST": {
@@ -42,7 +43,8 @@
   ],
   "prefix": [
    "/api/noeud/relais/",
-   "/api/v1/"
+   "/api/v1/",
+   "/v1/"
   ]
  },
  "dynamic": [],
@@ -77,8 +79,16 @@
   "_control": {
    "exact": [],
    "prefix": [
-    "/api/v1/"
+    "/api/v1/",
+    "/v1/"
    ]
+  },
+  "_openai": {
+   "exact": [
+    "/v1/chat/completions",
+    "/v1/models"
+   ],
+   "prefix": []
   },
   "_pwa_static": {
    "exact": [

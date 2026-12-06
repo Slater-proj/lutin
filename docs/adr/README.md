@@ -41,6 +41,7 @@ These records are technical documentation, written in English only (ADR 0001). T
 | [0032](0032-a-visible-plan-approved-before-long-work.md) | A visible plan, approved before long work | Accepted (V2) |
 | [0033](0033-one-command-safety-decision.md) | One command-safety decision for every path | Accepted (V2) |
 | [0034](0034-integrations-are-mcp-servers.md) | Integrations: MCP servers under a measured trial, outside the runtime | Proposed (V2) |
+| [0035](0035-an-openai-compatible-endpoint-off-by-default.md) | An OpenAI-compatible endpoint, off by default | Proposed (V2) |
 
 ADRs 0023 and later are the V2 proposals; the study behind them is in [../v2/](../v2/). Number 0028, team mode, was
 written on 2026-12-05 at level N3 because the N3+ model was not available: its N3+ validation is not done. A proposal becomes accepted only when the maintainer accepts it, one at a time.

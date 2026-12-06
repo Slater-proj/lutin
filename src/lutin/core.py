@@ -35,6 +35,7 @@ from . import model_catalog
 from . import config as _config
 from . import failures as _failures
 from . import auxiliary_models
+from . import openai_endpoint as _openai_endpoint
 from . import tool_settings
 from .i18n import t as _t
 from . import security as _sec
@@ -62,6 +63,8 @@ CONSOLE_TOKEN = secrets.token_hex(16)
 # Security: the launcher replaces these values before starting the server (see lutin.security).
 SECURITY = _sec.Security()
 DEVICES = _sec.Devices()
+# The switch and the tokens of the OpenAI-compatible endpoint (V2 API-006): the launcher gives them their file.
+API_TOKENS = _openai_endpoint.Tokens()
 PIN_LIMITER = _sec.RateLimiter(10, 60)
 IP_LAN = ""
 # function(scope) -> model proposals; provided by the launcher ("search" buttons of the Models tab).

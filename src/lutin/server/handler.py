@@ -23,12 +23,15 @@ from ..i18n import t as _t
 from .chat_stream import ChatStreamMixin
 from .guards import GuardsMixin
 from .node import NodeMixin
+from .openai_api import OpenAIMixin
 from .pages import PagesMixin
 from .relay import RelayMixin
 from .transport import TransportMixin
 
 
-class Handler(TransportMixin, GuardsMixin, PagesMixin, NodeMixin, RelayMixin, ChatStreamMixin, BaseHTTPRequestHandler):
+class Handler(
+    TransportMixin, GuardsMixin, PagesMixin, NodeMixin, RelayMixin, ChatStreamMixin, OpenAIMixin, BaseHTTPRequestHandler
+):
     server_version = "Lutin/" + _LUTIN_VERSION  # `core.VERSION`, read here without importing core at class creation
 
     # Seconds a read or a write may wait: an idle or trickling client no longer holds a thread forever (streams set
@@ -42,6 +45,9 @@ class Handler(TransportMixin, GuardsMixin, PagesMixin, NodeMixin, RelayMixin, Ch
         # The versioned API, in English (lutin.api_v1): rights declared in its table, errors with a code.
         if chemin.startswith("/api/v1/"):
             return _api_v1.dispatch(self, "GET")
+        # The OpenAI-compatible endpoint (V2 API-006): off by default, its own credentials (lutin.server.openai_api).
+        if chemin.startswith("/v1/"):
+            return self._openai("GET")
         # A paired machine leads a conversation HERE (right "piloter").
         if chemin.startswith("/api/noeud/relais/"):
             return self._relay("GET")
@@ -160,6 +166,8 @@ class Handler(TransportMixin, GuardsMixin, PagesMixin, NodeMixin, RelayMixin, Ch
             return None
         if self.path.split("?")[0].startswith("/api/v1/"):
             return _api_v1.dispatch(self, "POST")
+        if self.path.split("?")[0].startswith("/v1/"):
+            return self._openai("POST")
         if self.path.startswith("/api/noeud/relais/"):
             return self._relay("POST")
         if self.path == "/api/image" and self._via_relais:

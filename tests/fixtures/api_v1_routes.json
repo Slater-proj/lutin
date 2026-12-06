@@ -1241,6 +1241,31 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/openai-endpoint",
+  "right": "session"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/v1/openai-endpoint",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/openai-endpoint/tokens",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/openai-endpoint/tokens",
+  "right": "configurator"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/openai-endpoint/tokens/{id}",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/project-commands",
   "right": "session"
  },

@@ -54,6 +54,7 @@ from .goals import *  # noqa: F403
 from .heartbeats import *  # noqa: F403
 from .trash import *  # noqa: F403
 from .snapshots import *  # noqa: F403
+from .openai_endpoint import *  # noqa: F403
 
 # The private names other modules and tests read through the package (a star import leaves them out).
 from .engine_control import _engine_updates as _engine_updates

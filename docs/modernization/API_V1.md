@@ -503,6 +503,19 @@ with `"force": true`; a file over `undo_file_max_mb` has no copy (`too_big`) and
 `not_undone` (the commands of that request: never undone) to the changes of the last request. 409 `turn_running`, `nothing_to_undo`.
 Before M-2 it answers `stored: false` with a notice and no event.
 
+The OpenAI-compatible endpoint (API-006, ADR 0035). Off by default, outside `/api/v1`: `POST /v1/chat/completions` and `GET /v1/models`, answered by
+`lutin.server.openai_api`, in OpenAI's shapes (`{"error": {message, type, param, code}}`). While it is off every address under `/v1` answers 404. The
+caller is a token made for it (`Authorization: Bearer lutin-...`, good for these two routes only) or an authenticated session with the page token (never a
+device paired read-only); else 401 `no_session` or `invalid_api_key`, 429 after ten wrong tokens in a minute. It runs no tool and reads no file: a request
+that offers tools or holds tool calls, an image or a role `tool` is 400 (`tools_not_supported`, `unsupported_content`, `unsupported_role`); a model that is not
+installed is 404 `model_not_found`; at most two answers at once (429, `Retry-After`); a body over 2 MB is 413; every refusal reads the body first. `stream: true`
+answers with server-sent events and `[DONE]`.
+
+Its management, `/api/v1/openai-endpoint`: `GET` (session) `{enabled, base_url, routes, can_configure, limits}`; `PATCH` (configurator) `{enabled, understood}` (turning on
+needs `"understood": true`, else 400 `confirmation_required`); `GET /openai-endpoint/tokens` (configurator) `{tokens: [{id, name, created, expires, last_used, expired}]}`;
+`POST /openai-endpoint/tokens` `{name, days?}` (1 to 365, 30 by default) answers 201 with the token and its `secret`, shown this once (only a fingerprint is kept), 409
+`conflict` at 20 tokens; `DELETE /openai-endpoint/tokens/{id}` revokes at once (404 `not_found`).
+
 ## What v1 keeps
 
 - The security model, unchanged: Host and Origin checks, page token on every `/api/` request, session by PIN pairing, approvals.
