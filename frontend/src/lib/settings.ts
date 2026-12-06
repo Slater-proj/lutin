@@ -83,8 +83,40 @@ export const FIELDS: readonly Field[] = [
 
 export type Value = boolean | number | string | string[] | null;
 
-/** What may run without an approval is changed only by whoever can configure Lutin, on a route of its own (api_v1.TOOL_SAFETY). */
-const TOOL_SAFETY: ReadonlySet<string> = new Set(["commands_without_approval", "disabled_tools", "tool_command_timeout_s"]);
+/** What may run without an approval, what widens power (automatic approvals, workspace network, engine fallback, machines) and what destroys
+ *  data when lowered (trash, snapshots, undo, traces) are changed only by whoever can configure Lutin, on a route of their own. The list is
+ *  the one of api_v1.TOOL_SAFETY: a test of the server compares the two. */
+export const TOOL_SAFETY: ReadonlySet<string> = new Set([
+  "commands_without_approval",
+  "disabled_tools",
+  "tool_command_timeout_s",
+  "auto_migrate",
+  "otlp_export",
+  "otlp_endpoint",
+  "otlp_allow_remote",
+  "otlp_content",
+  "auto_approve_writes",
+  "auto_approve_commands",
+  "docker_network",
+  "docker_image",
+  "traces",
+  "trace_retention_days",
+  "trash_max_gb",
+  "trash_max_days",
+  "snapshot_max_gb",
+  "snapshots_per_folder",
+  "snapshots_total_gb",
+  "undo_turns",
+  "undo_file_max_mb",
+  "learning_auto",
+  "curator",
+  "curator_days",
+  "locked_skills",
+  "cluster",
+  "fallback_chain",
+  "command_ram_limit_gb",
+  "command_process_limit",
+]);
 
 export function settingsPath(name: string): "/settings" | "/settings/tool-safety" {
   return TOOL_SAFETY.has(name) ? "/settings/tool-safety" : "/settings";

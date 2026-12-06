@@ -205,8 +205,8 @@ def settings(request):
 # What may run without an approval, which tools exist and how long a command may run: a stronger « allow » than an
 # approval rule, so the same right (configurator) changes them, on a route of their own (decided by the maintainer on
 # 2026-11-24, review of 1.0).
-# The settings only whoever can configure Lutin changes: what the tools may do, and the agreement to migrate the data
-# at start (auto_migrate is the same agreement as POST /data-migrations).
+# The settings only whoever can configure Lutin changes: what the tools may do, the agreement to migrate the data
+# at start (auto_migrate is the same agreement as POST /data-migrations), and what widens power or destroys data.
 TOOL_SAFETY = (
     "commands_without_approval",
     "disabled_tools",
@@ -219,6 +219,33 @@ TOOL_SAFETY = (
     "otlp_endpoint",
     "otlp_allow_remote",
     "otlp_content",
+    # Review of 2.0: a paired device (session right) must not widen what Lutin may do on its own, open the network of the
+    # workspace, record message text, route a turn to another engine or lower a bound that purges data. The settings
+    # of the chat (model, engine, machine, mode, web, thinking...) stay with the session: they are chosen in a
+    # conversation and only change what that person sees. The per-conversation options (auto_approve_* in
+    # /conversations/{id}/options) are the documented way to let one conversation act alone; these two are the
+    # general defaults.
+    "auto_approve_writes",
+    "auto_approve_commands",
+    "docker_network",
+    "docker_image",
+    "traces",
+    "trace_retention_days",
+    "trash_max_gb",
+    "trash_max_days",
+    "snapshot_max_gb",
+    "snapshots_per_folder",
+    "snapshots_total_gb",
+    "undo_turns",
+    "undo_file_max_mb",
+    "learning_auto",
+    "curator",
+    "curator_days",
+    "locked_skills",
+    "cluster",
+    "fallback_chain",
+    "command_ram_limit_gb",
+    "command_process_limit",
 )
 
 

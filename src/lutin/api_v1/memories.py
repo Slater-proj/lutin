@@ -11,7 +11,7 @@ import re
 
 from .. import memory_store, storage
 from ..i18n import t as _t
-from .routing import ApiError, SESSION, route
+from .routing import ApiError, CONFIGURATOR, SESSION, route
 
 _FIELDS = ("text", "kind", "scope", "project")
 
@@ -137,10 +137,10 @@ def restore_memory(request):
     return _view(_write(lambda: memory_store.restore(found["id"], body["version"], author="user")))
 
 
-@route("POST", "/memories/{id}/purge", SESSION)
+@route("POST", "/memories/{id}/purge", CONFIGURATOR)
 def purge_memory(request):
-    """{"confirm": true}: deletes the memory and its whole history for real (a secret written by mistake). It cannot
-    be undone; without the confirmation nothing happens (400 `confirmation_needed`)."""
+    """{"confirm": true}: deletes the memory and its whole history for real (a secret written by mistake). Configurator
+    right: it erases history a paired device could not get back. It cannot be undone; without the confirmation nothing happens (400 `confirmation_needed`)."""
     found = _found(request)
     if request.body != {"confirm": True}:
         raise ApiError(

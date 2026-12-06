@@ -29,8 +29,8 @@ def stored_payloads(conversation):
 
 class Levels(unittest.TestCase):
     def set_level(self, word):
-        T.appel("PATCH", "/settings", {"traces": word})
-        self.addCleanup(lambda: T.appel("PATCH", "/settings", {"traces": "metadata"}))
+        T.appel("PATCH", "/settings/tool-safety", {"traces": word})
+        self.addCleanup(lambda: T.appel("PATCH", "/settings/tool-safety", {"traces": "metadata"}))
 
     def new_conversation(self):
         return T.appel("POST", "/conversations", {}, attendu=201)["id"]
@@ -64,7 +64,9 @@ class Levels(unittest.TestCase):
         self.assertEqual(stored_payloads(conv), [])
 
     def test_an_unknown_level_is_refused(self):
-        self.assertEqual(T.appel("PATCH", "/settings", {"traces": "loud"}, attendu=400)["code"], "invalid_request")
+        self.assertEqual(
+            T.appel("PATCH", "/settings/tool-safety", {"traces": "loud"}, attendu=400)["code"], "invalid_request"
+        )
 
 
 class Store(unittest.TestCase):

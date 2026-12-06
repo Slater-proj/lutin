@@ -56,9 +56,9 @@ class SnapshotRoutes(unittest.TestCase):
 
     def setting(self, **values):
         before = call("GET", "/api/v1/settings")[1]
-        status, answer = call("PATCH", "/api/v1/settings", values)
+        status, answer = call("PATCH", "/api/v1/settings/tool-safety", values)
         self.assertEqual(status, 200, answer)
-        self.addCleanup(call, "PATCH", "/api/v1/settings", {name: before[name] for name in values})
+        self.addCleanup(call, "PATCH", "/api/v1/settings/tool-safety", {name: before[name] for name in values})
 
     def test_the_size_settings_refuse_a_big_folder_and_drop_the_oldest_past_the_total(self):
         self.setting(snapshot_max_gb=0.05, snapshots_total_gb=0.05)

@@ -64,9 +64,9 @@ class UndoTurn(unittest.TestCase):
 
     def setting(self, **values):
         before = api("GET", "/api/v1/settings")[1]
-        status, answer = api("PATCH", "/api/v1/settings", values)
+        status, answer = api("PATCH", "/api/v1/settings/tool-safety", values)
         self.assertEqual(status, 200, answer)
-        self.addCleanup(api, "PATCH", "/api/v1/settings", {name: before[name] for name in values})
+        self.addCleanup(api, "PATCH", "/api/v1/settings/tool-safety", {name: before[name] for name in values})
 
     # ------------------------------------------------------------------------------------------- one test per write tool
     def test_every_write_tool_has_an_undo_test(self):

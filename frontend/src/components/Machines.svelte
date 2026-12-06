@@ -8,6 +8,7 @@
   import { formatBytes } from "../lib/format";
   import { actionsOf, rightsToAsk, RIGHTS, type MachineAction, type MachinesView, type PairedMachine, type Right } from "../lib/machines";
   import { language, t, type MessageKey } from "../lib/messages";
+  import { settingsPath } from "../lib/settings";
 
   let { onchanged }: { onchanged: () => void } = $props();
 
@@ -57,8 +58,8 @@
   }
 
   let turnedOnHere = false; // turned on during this visit: left with no machine paired, it is turned off again (the screen as it was)
-  const turnOn = (): Promise<void> => act(async () => ((turnedOnHere = true), await api("PATCH", "/settings", { cluster: true }), ""));
-  const turnOff = (): Promise<void> => act(async () => ((turnedOnHere = false), await api("PATCH", "/settings", { cluster: false }), ""));
+  const turnOn = (): Promise<void> => act(async () => ((turnedOnHere = true), await api("PATCH", settingsPath("cluster"), { cluster: true }), ""));
+  const turnOff = (): Promise<void> => act(async () => ((turnedOnHere = false), await api("PATCH", settingsPath("cluster"), { cluster: false }), ""));
 
   const answering = (event: Event): Promise<void> =>
     act(async () => (await api("PATCH", "/settings", { machine: (event.currentTarget as HTMLSelectElement).value }), ""));
@@ -114,7 +115,7 @@
     }, 4000);
     return () => {
       alive = false;
-      if (turnedOnHere && view?.enabled && view.machines.length === 0) void api("PATCH", "/settings", { cluster: false }).then(onchanged, () => undefined);
+      if (turnedOnHere && view?.enabled && view.machines.length === 0) void api("PATCH", settingsPath("cluster"), { cluster: false }).then(onchanged, () => undefined);
       clearInterval(timer);
     };
   });

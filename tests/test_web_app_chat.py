@@ -3973,7 +3973,7 @@ class Chat(unittest.TestCase):
     def test_5h_a_setting_is_changed_kept_by_the_server_and_refused_out_of_range(self):
         p = self.page
         before = T.A.settings()
-        keys = ("temperature", "web", "mode", "memoire_longue", "fiche_part", "fiche_scribe")
+        keys = ("temperature", "web", "mode", "memoire_longue", "fiche_part", "fiche_scribe", "corbeille_jours")
         self.addCleanup(lambda: T.A.save_settings({key: before[key] for key in keys}))
         p.evaluer("location.hash = '#/settings/general'")
         p.attendre("!!document.querySelector('#setting-temperature')")
@@ -4010,6 +4010,13 @@ class Chat(unittest.TestCase):
             ),
             "what removes a question is marked",
         )
+        # a setting that destroys data when lowered goes through the route that asks the right to configure (the browser of this machine has it)
+        p.attendre("!!document.querySelector('#setting-trash_max_days')")
+        p.evaluer(
+            "(() => { const box = document.querySelector('#setting-trash_max_days'); box.value = '45'; box.dispatchEvent(new Event('change', {bubbles: true})); })()"
+        )
+        self.eventually(lambda: T.A.settings()["corbeille_jours"] == 45, "a protected setting is kept from the screen")
+        self.assertEqual(p.erreurs, [])
         p.aller(T.BASE + "/app/")
         p.attendre("!!document.querySelector('#message')")
         p.evaluer("location.hash = '#/settings'")

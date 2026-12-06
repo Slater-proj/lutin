@@ -211,8 +211,8 @@ class DerivedFiles(unittest.TestCase):
 
     def test_the_checkpoints_older_than_the_undoable_turns_are_still_read(self):
         before = api("GET", "/api/v1/settings")[1]["undo_turns"]
-        self.assertEqual(api("PATCH", "/api/v1/settings", {"undo_turns": 1})[0], 200)
-        self.addCleanup(api, "PATCH", "/api/v1/settings", {"undo_turns": before})
+        self.assertEqual(api("PATCH", "/api/v1/settings/tool-safety", {"undo_turns": 1})[0], 200)
+        self.addCleanup(api, "PATCH", "/api/v1/settings/tool-safety", {"undo_turns": before})
         run(self.conversation, call("ecrire", chemin="derives/first.txt", contenu="1\n"))
         run(self.conversation, call("ecrire", chemin="derives/second.txt", contenu="2\n"))
         self.assertEqual(sorted(derived(self.conversation)), ["derives/first.txt", "derives/second.txt"])

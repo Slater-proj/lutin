@@ -53,9 +53,9 @@ class TrashRoutes(unittest.TestCase):
 
     def setting(self, **values):
         before = call("GET", "/api/v1/settings")[1]
-        status, answer = call("PATCH", "/api/v1/settings", values)
+        status, answer = call("PATCH", "/api/v1/settings/tool-safety", values)
         self.assertEqual(status, 200, answer)
-        self.addCleanup(call, "PATCH", "/api/v1/settings", {name: before[name] for name in values})
+        self.addCleanup(call, "PATCH", "/api/v1/settings/tool-safety", {name: before[name] for name in values})
 
     def test_the_bounds_are_settings(self):
         settings = call("GET", "/api/v1/settings")[1]

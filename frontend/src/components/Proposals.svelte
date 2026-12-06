@@ -6,6 +6,7 @@
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { t, type MessageKey } from "../lib/messages";
+  import { settingsPath } from "../lib/settings";
 
   let { changed, skills = false }: { changed: () => Promise<void>; skills?: boolean } = $props();
 
@@ -57,7 +58,7 @@
   const toggle = (kind: string, on: boolean): Promise<void> =>
     act(async () => {
       const chosen = on ? [...automatic, kind] : automatic.filter((item) => item !== kind);
-      await api("PATCH", "/settings", { learning_auto: KINDS.filter((item) => chosen.includes(item)) });
+      await api("PATCH", settingsPath("learning_auto"), { learning_auto: KINDS.filter((item) => chosen.includes(item)) });
     });
 
   const look = (): Promise<void> =>

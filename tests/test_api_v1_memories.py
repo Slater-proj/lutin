@@ -82,6 +82,10 @@ class Memories(unittest.TestCase):
 
     def test_a_real_deletion_needs_its_confirmation_and_leaves_nothing(self):
         ident = call("POST", "/api/v1/memories", {"text": "à effacer pour de vrai"})[1]["id"]
+        # a paired device writes notes but does not erase one with its history: the configurator right
+        status, answer = call("POST", f"/api/v1/memories/{ident}/purge", {"confirm": True}, who=V.DEVICE)
+        self.assertEqual((status, answer["error"]["code"]), (403, "configurator"))
+        self.assertIsNotNone(memory_store.get(ident), "the refused device erased nothing")
         for body in ({}, {"confirm": "yes"}, {"confirm": False}):
             status, answer = call("POST", f"/api/v1/memories/{ident}/purge", body)
             self.assertEqual((status, answer["error"]["code"]), (400, "confirmation_needed"), body)

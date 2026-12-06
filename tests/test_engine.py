@@ -433,7 +433,13 @@ def regler(body, token=True, attendu=200):
         nom = SETTING_V1[cle]
         words = V1.SETTING_WORDS.get(nom) or {}
         v1[nom] = words.get(valeur, valeur) if isinstance(valeur, str) else valeur
-    relu = appel("PATCH", "/settings", v1, token, attendu)
+    # the settings that widen power or destroy data go through the route that asks the configurator right
+    safe = {nom: v for nom, v in v1.items() if nom not in V1.TOOL_SAFETY}
+    guarded = {nom: v for nom, v in v1.items() if nom in V1.TOOL_SAFETY}
+    relu = None
+    for path, part in (("/settings", safe), ("/settings/tool-safety", guarded)):
+        if part or (relu is None and path == "/settings"):
+            relu = appel("PATCH", path, part, token, attendu)
     if attendu != 200:
         return relu
     stockes = {}

@@ -124,6 +124,11 @@ routes disappear with the old page, in one deletion.
 - `commands_without_approval`, `disabled_tools`, `tool_command_timeout_s` and `auto_migrate` are read with the others but written only with
   `PATCH /settings/tool-safety` (right `configurator`, like approval rules): what runs without an approval is a stronger « allow ». `PATCH /settings`
   refuses them with `400 invalid_request`.
+  The review of 2.0 added what widens power or destroys data when changed: `auto_approve_writes`, `auto_approve_commands`, `docker_network`,
+  `docker_image`, `traces`, `trace_retention_days`, `trash_max_gb`, `trash_max_days`, `snapshot_max_gb`, `snapshots_per_folder`, `snapshots_total_gb`,
+  `undo_turns`, `undo_file_max_mb`, `learning_auto`, `curator`, `curator_days`, `locked_skills`, `cluster`, `fallback_chain`, `command_ram_limit_gb`
+  and `command_process_limit` (`TOOL_SAFETY` in `api_v1/configuration.py` is the list). The chat settings (`model`, `engine`, `machine`, `mode`, `web`,
+  `thinking`...) stay with the session.
 
 ## Options of a conversation
 
@@ -389,7 +394,7 @@ After the data update M-4 the notes are the memory centre (V2 P-3, ADR 0023), al
 importance, created_at, updated_at, version}]}` (`q` searches by words); `GET /memories/{id}` adds `history` (each version: `version`,
 `author`, `source`, `reason`, `time`, `before`, `after`); `POST /memories {text, kind?, scope?, project?}` (201); `PATCH /memories/{id}
 {text?, kind?}`; `DELETE /memories/{id}` forgets (a version, kept); `POST /memories/{id}/restore {version}`; `POST /memories/{id}/purge
-{confirm: true}` deletes for real, history included. A text holding a key is refused (`400`).
+{confirm: true}` deletes for real, history included (right `configurator`). A text holding a key is refused (`400`).
 
 After the data update M-6 what Lutin learns is a proposal the person validates (V2 A-1, ADR 0024), all routes `session`, `409
 proposals_not_migrated` before it: `GET /proposals?status=proposed|validated|refused|undone` answers `{proposals: [{id, kind, target, text,

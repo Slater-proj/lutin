@@ -52,6 +52,12 @@ describe("where a setting is saved", () => {
   it("what runs without approval goes to the route that asks the right to configure Lutin", () => {
     for (const name of ["commands_without_approval", "disabled_tools", "tool_command_timeout_s"]) expect(settingsPath(name)).toBe("/settings/tool-safety");
     expect(settingsPath("temperature")).toBe("/settings");
-    expect(FIELDS.filter((field) => settingsPath(field.name) !== "/settings").map((field) => field.name).sort()).toEqual(["commands_without_approval", "disabled_tools", "tool_command_timeout_s"]);
+    // what widens power or destroys data, shown by the Settings screen, is saved by the route that asks the right
+    const protectedFields = FIELDS.filter((field) => settingsPath(field.name) !== "/settings").map((field) => field.name);
+    for (const name of ["auto_approve_writes", "auto_approve_commands", "docker_network", "docker_image", "traces", "trash_max_gb", "trash_max_days", "snapshot_max_gb", "snapshots_per_folder", "snapshots_total_gb", "learning_auto", "curator", "locked_skills", "fallback_chain"]) {
+      if (FIELDS.some((field) => field.name === name)) expect(protectedFields).toContain(name);
+      expect(settingsPath(name)).toBe("/settings/tool-safety");
+    }
+    for (const name of ["model", "engine", "machine", "web", "mode", "thinking"]) expect(settingsPath(name)).toBe("/settings");
   });
 });
