@@ -47,6 +47,7 @@ SETTINGS_SECTIONS = {
     "general": "#setting-temperature",
     "safety": "#rule-command",
     "devices": ".devices",
+    "api": ".api dl",
     "machine": "#setting-num_thread",
     "health": ".health .items",
     "diagnostics": ".workspaces .figures",
@@ -3347,6 +3348,72 @@ class Chat(unittest.TestCase):
             "only the comparison is offered: no restore, no emptying",
         )
         p.evaluer("window.fetch = window.__realFetch")
+        self.assertEqual(p.erreurs, [])
+        p.evaluer("location.hash = '#/chat'")
+
+    def test_3zj_the_api_centre_shows_the_server_and_makes_and_revokes_a_token_for_the_endpoint(self):
+        """V2 UI-008: the API centre says where Lutin listens, how a caller signs in, the devices and the engine; the OpenAI-compatible endpoint
+        is off until it is turned on after a confirmation; a token is shown once when it is made, works, and is refused after its revocation.
+        Hermetic: a store of tokens in memory, nothing reaches the network."""
+        from lutin import core, openai_endpoint
+
+        tokens = openai_endpoint.Tokens()
+        patch = mock.patch.object(core, "API_TOKENS", tokens)
+        patch.start()
+        self.addCleanup(patch.stop)
+        p = self.page
+        p.evaluer("location.hash = '#/settings/api'")
+        p.attendre("document.querySelector('.api')?.innerText.includes('Désactivé')", 10)
+        said = p.evaluer("document.querySelector('.api').innerText")
+        access = T.appel("GET", "/access")
+        self.assertIn(access["address"], said, "the address another device opens")
+        self.assertIn("Port %d" % access["port"], said)
+        self.assertIn("Sessions et appareils", said)
+        self.assertIn("Moteur :", said, "the health of the engine")
+        self.assertIn("Rien ne répond sur /v1", said)
+        self.assertFalse(tokens.enabled)
+
+        turn_on = "[...document.querySelectorAll('.api button')].find(b => b.innerText === %s)" % js("L'activer")
+        self.assertEqual(p.evaluer("(%s).disabled" % turn_on), True, "not before the confirmation is ticked")
+        p.evaluer("document.querySelector('#api-understood').click()")
+        self.press(turn_on)
+        p.attendre("document.querySelector('.api').innerText.includes('Activé, à')", 10)
+        self.assertTrue(tokens.enabled)
+
+        fill = "(() => { const set = (id, value) => { const box = document.querySelector(id); box.value = value; box.dispatchEvent(new Event('input', {bubbles: true})); }; set('#api-token-name', %s); set('#api-token-days', %s); document.querySelector('.api .form').requestSubmit(); })()"
+        p.evaluer(fill % (js(""), js("30")))
+        p.attendre("document.querySelector('.api .form .problem')?.innerText.includes('un nom')", 10)
+        p.evaluer(fill % (js("my editor"), js("0")))
+        p.attendre("document.querySelector('.api .form .problem')?.innerText.includes('1 à 365')", 10)
+        self.assertEqual(tokens.listing(), [], "nothing is made with a name or a duration that is wrong")
+        p.evaluer(fill % (js("my editor"), js("7")))
+        p.attendre("!!document.querySelector('.api .secret input')", 10)
+        secret = p.evaluer("document.querySelector('.api .secret input').value")
+        self.assertTrue(tokens.valid(secret), "the token shown works")
+        self.assertIn("qu'une fois", p.evaluer("document.querySelector('.api .secret').innerText"))
+        if AXE.is_file():
+            self.axe("on the API centre")
+        self.press(
+            "[...document.querySelectorAll('.api .secret button')].find(b => b.innerText === %s)" % js("Je l'ai copié")
+        )
+        p.attendre("!document.querySelector('.api .secret')", 10)
+        listed = p.evaluer("document.querySelector('.api [aria-label=Jetons]').innerText")
+        self.assertIn("my editor", listed)
+        self.assertIn("jamais utilisé", listed)
+        self.assertNotIn(
+            secret, p.evaluer("document.querySelector('.api').innerText"), "the secret is not kept in the page"
+        )
+
+        self.press("[...document.querySelectorAll('.api button')].find(b => b.innerText === %s)" % js("Révoquer"))
+        p.attendre("!!document.querySelector('.api .confirm')", 10)
+        self.assertTrue(tokens.valid(secret), "nothing is revoked before the confirmation")
+        self.press("document.querySelector('.api .confirm .button.danger')")
+        p.attendre("document.querySelector('.api').innerText.includes('Aucun jeton')", 10)
+        self.assertIsNone(tokens.valid(secret), "refused as soon as it is revoked")
+
+        self.press("[...document.querySelectorAll('.api button')].find(b => b.innerText === %s)" % js("Le désactiver"))
+        p.attendre("document.querySelector('.api').innerText.includes('Désactivé')", 10)
+        self.assertFalse(tokens.enabled)
         self.assertEqual(p.erreurs, [])
         p.evaluer("location.hash = '#/chat'")
 
