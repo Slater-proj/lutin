@@ -98,6 +98,10 @@ Les réponses sont vérifiées automatiquement ; **aucun code écrit par le mod�
 
 Notes mesurées (de 0 à 10) : *code* = 60 % code + 40 % outils ; *créatif* = 60 % français + 40 % consignes ; *polyvalent* = moyenne des quatre ; *rapide* = barème sur les jetons par seconde (plafonné à 4 si le modèle n'appelle pas les outils : inutilisable pour Lutin). Les formules sont dans `lutin/bench.py` : conteste-les.
 
+### Les capacités, pas seulement la vitesse
+
+`lutin bench --capabilities [--engine ollama|llamacpp|...] [--only schema,planning] [--speed] [modèle]` pose le même genre de questions fixes sur **huit capacités** et affiche une note sur 10 pour chacune, avec les tests ratés nommés : appels d'outils, **respect d'un schéma** (du JSON aux bons types, clés et valeurs, et des arguments d'outil du bon type), **planification** (remettre des étapes dans un ordre qui respecte ce qui dépend de quoi), code, **recherche** (chercher quand la réponse n'est pas connue, ne pas chercher quand elle l'est, garder le bon résultat parmi un presque pareil, ne pas inventer ce qui n'a pas été trouvé), français, consignes et **résistance aux boucles** (ne pas répéter un appel qui échoue, répondre quand le résultat est là). Elle tourne sur tout moteur configuré dans Lutin ; en mode hors ligne strict, un moteur distant n'est pas mesuré. La vitesse n'est mesurée qu'avec `--speed` et ne compte jamais dans la note d'ensemble. Les résultats sont gardés par moteur et par modèle dans le cache (`capabilities.json`) : on peut comparer un modèle à un autre, ou à lui-même sur un autre moteur. Mêmes limites que ci-dessus : une quarantaine de questions à température 0 sont un indicateur, pas un classement.
+
 ## Mises à jour
 
 Au lancement (au plus une fois par jour, jamais bloquant), puis à la demande avec les boutons de l'onglet Modèles ou `lutin update` :

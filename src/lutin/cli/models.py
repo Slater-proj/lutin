@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .. import (
     bench,
+    capability_bench,
     model_catalog,
     offline,
     setup_wizard,
@@ -199,6 +200,8 @@ def command_bench(args):
     if not targets or not targets[0]:
         print(_t("Aucun modèle installé à mesurer."), file=sys.stderr)
         return 1
+    if args.capacites:
+        return _bench_capabilities(backend, targets, installed, args, Path(folders["cache"]) / "capabilities.json")
     hardware_summary = hardware.detect().resume()
     code = 0
     for model in targets:
@@ -232,6 +235,44 @@ def command_bench(args):
             code = 1
         if args.exporter:
             print(bench.export(measure))
+    return code
+
+
+def _bench_capabilities(backend, targets, installed, args, path):
+    """`lutin bench --capabilities`: the capability bench (tool calls, schema, planning, code, search, French,
+    instructions, loops) of each model, kept in `path` and shown with its failed tests."""
+    chosen = [name.strip() for name in (args.seulement or "").split(",") if name.strip()]
+    unknown = [name for name in chosen if name not in capability_bench.CAPABILITIES]
+    if unknown:
+        print(
+            _t("Capacité inconnue : {} (choix : {}).").format(
+                ", ".join(unknown), ", ".join(capability_bench.CAPABILITIES)
+            ),
+            file=sys.stderr,
+        )
+        return 2
+    code = 0
+    for model in targets:
+        if model not in installed:
+            print(_t("✘ {} n'est pas installé.").format(model), file=sys.stderr)
+            code = 1
+            continue
+        print(_t("Mesure des capacités de {} (quelques minutes)…").format(model))
+        result = capability_bench.run(
+            backend,
+            model,
+            capabilities=chosen or None,
+            speed=args.vitesse,
+            engine=args.moteur,
+            progress=lambda name, i, n: print(f"  {name} ({i + 1}/{n})"),
+        )
+        capability_bench.save(path, result)
+        print(capability_bench.readable(result))
+        if result["errors"]:
+            print(_t("  ⚠ Mesure incomplète : ") + "; ".join(f"{k} : {v}" for k, v in result["errors"].items()))
+            code = 1
+        if args.exporter:
+            print(capability_bench.export(result))
     return code
 
 

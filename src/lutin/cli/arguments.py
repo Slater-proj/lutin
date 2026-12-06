@@ -281,6 +281,29 @@ def parser():
         action="store_true",
         help=_t("affiche le résultat en JSON, à coller dans une proposition de note au catalogue"),
     )
+    be.add_argument(
+        "--capabilities",
+        "--capacites",
+        dest="capacites",
+        action="store_true",
+        help=_t(
+            "mesure les capacités (outils, schéma, plan, code, recherche, français, consignes, boucles), pas seulement la vitesse"
+        ),
+    )
+    be.add_argument(
+        "--only",
+        "--seulement",
+        dest="seulement",
+        default="",
+        help=_t("avec --capabilities : les capacités à mesurer, séparées par des virgules"),
+    )
+    be.add_argument(
+        "--speed",
+        "--vitesse",
+        dest="vitesse",
+        action="store_true",
+        help=_t("avec --capabilities : mesure aussi la vitesse"),
+    )
     sa = command("backup", help=_t("exporter tes données dans un .zip"))
     sa.add_argument(
         "fichier", nargs="?", metavar="file", help=_t("fichier de destination (défaut : lutin-sauvegarde-<date>.zip)")

@@ -329,6 +329,10 @@
   "test_calibration": [
    "integration"
   ],
+  "test_capability_bench": [
+   "integration",
+   "offline"
+  ],
   "test_child_env": [
    "security",
    "execution"

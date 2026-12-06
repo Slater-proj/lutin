@@ -98,6 +98,10 @@ The answers are checked automatically; **no code written by the model is ever ex
 
 Measured ratings (0 to 10): *code* = 60 % code + 40 % tools; *creative* = 60 % French + 40 % instructions; *general* = average of the four; *fast* = scale on tokens per second (capped at 4 if the model does not call tools: unusable for Lutin). The formulas are in `lutin/bench.py`: challenge them.
 
+### Capabilities, not only speed
+
+`lutin bench --capabilities [--engine ollama|llamacpp|...] [--only schema,planning] [--speed] [model]` runs the same kind of fixed questions on **eight capabilities** and prints a score out of 10 for each, with the failed tests named: tool calls, **schema respect** (JSON with the right types, keys and values, and tool arguments of the right type), **planning** (putting steps in an order that respects what depends on what), code, **search** (searching when the answer is not known, not searching when it is, keeping the right result among a look-alike, not inventing what was not found), French, instructions and **loop resistance** (not repeating a failing call, answering once the result is in hand). It runs on any engine configured in Lutin; in strict offline mode a remote engine is not measured. The speed is only measured with `--speed` and is never part of the overall note. Results are kept per engine and model in the cache (`capabilities.json`), so a model can be compared with another, or with itself on another engine. Same limits as above: about forty questions at temperature 0 are an indicator, not a ranking.
+
 ## Updates
 
 At launch (at most once a day, never blocking), then on demand with the buttons of the Models tab or `lutin update`:
