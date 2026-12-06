@@ -12,6 +12,7 @@
   import { centreDelay, lastRun, missionSeconds, needsAttention, tally, type MissionSummary } from "../lib/task_centre";
   import { shownMoment, type ScheduledTask } from "../lib/tasks";
   import FollowedJobs from "./FollowedJobs.svelte";
+  import TaskTree from "./TaskTree.svelte";
 
   const lang = language();
   let missions = $state<MissionSummary[] | null>(null);
@@ -152,6 +153,8 @@
     </ul>
   {/if}
   <p><a href="#/agents/tasks">{t("centre.manage")} : {t("centre.tasks")}</a></p>
+
+  <TaskTree />
 
   <FollowedJobs compact />
 </section>

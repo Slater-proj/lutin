@@ -263,6 +263,67 @@ class Pages2(unittest.TestCase):
         self.assertEqual(p.evaluer("window.__violations"), [])
         p.evaluer("location.hash = '#/chat'")
 
+    def test_3_the_task_tree_of_the_task_centre_shows_nodes_dependencies_attempts_and_history(self):
+        """RUNTIME-007: the nodes of the tree are nested under their parent in the task centre, each with its state in words, its attempts
+        against its budget, what it waits for, and its history read when it is opened."""
+        from lutin import tasks
+
+        p = self.page
+        for kind in ("task", "goal"):
+            tasks.save(kind, [])
+            self.addCleanup(tasks.save, kind, [])
+        self.visit("#/agents/overview", "!!document.querySelector('.ttree')")
+        p.attendre("document.querySelector('.ttree').innerText.includes('Aucune tâche dans l')")
+        root = T.appel("POST", "/task-tree", {"title": "Release"}, attendu=201)
+        build = T.appel(
+            "POST", "/task-tree", {"title": "Build", "parent": root["id"], "budget": {"attempts": 3}}, attendu=201
+        )
+        T.appel("POST", "/task-tree", {"title": "Test", "parent": root["id"], "depends": [build["id"]]}, attendu=201)
+        T.appel("POST", "/task-tree/%s/state" % build["id"], {"state": "running"})
+        T.appel("POST", "/task-tree/%s/fail" % build["id"], {"error": "compile error"})
+        p.attendre("document.querySelectorAll('.ttree .node').length === 3", 20)
+        nodes = "[...document.querySelectorAll('.ttree .node')]"
+        said = p.evaluer("document.querySelector('.ttree').innerText")
+        for text in (
+            "3 dans l'arbre, 1 au travail",
+            "nouvel essai",
+            "Essais : 1 sur 3",
+            "attend une autre tâche",
+            "Attend : Build",
+        ):
+            self.assertIn(text, said)
+        self.assertEqual(
+            p.evaluer("document.querySelector('.ttree .root > .node > .tree').children.length"),
+            2,
+            "the two tasks are under Release",
+        )
+        self.assertEqual(
+            p.evaluer("document.querySelector('.ttree .root').children.length"), 1, "one root: the others are nested"
+        )
+        if W.AXE.is_file():
+            self.axe("on the task tree")
+        p.evaluer(
+            "%s.find(n => n.querySelector('strong').innerText === 'Build').querySelector('summary').click()" % nodes
+        )
+        p.attendre(
+            "!!%s.find(n => n.querySelector('strong').innerText === 'Build').querySelector('.events li')" % nodes
+        )
+        history = p.evaluer(
+            "%s.find(n => n.querySelector('strong').innerText === 'Build').querySelector('.events').innerText" % nodes
+        )
+        for text in (
+            "créé",
+            "essai 1 sur 3 commencé",
+            "essai 1 sur 3 échoué : compile error",
+            "au travail → nouvel essai",
+        ):
+            self.assertIn(text, history)
+        if W.AXE.is_file():
+            self.axe("on the task tree with a history open")
+        self.assertEqual(p.erreurs, [])
+        self.assertEqual(p.evaluer("window.__violations"), [])
+        p.evaluer("location.hash = '#/chat'")
+
 
 if __name__ == "__main__":
     unittest.main()
