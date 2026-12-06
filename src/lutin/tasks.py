@@ -72,9 +72,9 @@ TRANSITIONS = {
 }
 
 # The three kinds of 1.x, then the kinds V2 adds (`TREE_KINDS`): a task of the tree (RUNTIME-007, `task_tree`), a goal
-# (RUNTIME-014, `goals`) and a heartbeat (RUNTIME-021, `heartbeats`). These hold their own state, parent and dependencies in
+# (RUNTIME-014, `goals`), a team run (RUNTIME-016, `team`, ADR 0028 gap G-6) and a heartbeat (RUNTIME-021, `heartbeats`). These hold their own state, parent and dependencies in
 # their record: there is no 1.x file to keep in step, and no data to move.
-TREE_KINDS = ("task", "goal", "heartbeat")
+TREE_KINDS = ("task", "goal", "team", "heartbeat")
 KINDS = ("mission", "scheduled", "job", *TREE_KINDS)
 
 _MISSION = {"en_cours": "running", "pause": "paused", "bloquee": "blocked", "terminee": "completed"}
@@ -162,6 +162,7 @@ def _fields(kind: str, record: dict) -> dict:
             "criteria": record.get("criteres", ""),
             "attempts": int(record.get("tentatives") or 0),
             "budget": {"hours": record.get("duree_h", 0)},
+            "parent": record.get("parent", ""),  # the team task a worker mission belongs to (ADR 0028)
             "rights": {
                 "autonome": bool(record.get("autonome")),
                 "auto_ecriture": bool(record.get("auto_ecriture")),

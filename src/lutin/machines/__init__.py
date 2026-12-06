@@ -97,7 +97,7 @@ from .registry import (  # noqa: F401  (re-exported)
     view,
     wake_warnings,
 )
-from .routing import NodeStream, Routing, remote_model, remote_models, route  # noqa: F401  (re-exported)
+from .routing import MachineLost, NodeStream, Routing, remote_model, remote_models, route  # noqa: F401  (re-exported)
 from .sharing import (  # noqa: F401  (re-exported)
     CLEANED_COPIES,
     MEMORY_LIMIT,

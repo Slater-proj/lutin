@@ -169,6 +169,7 @@ BY_CLASS = {
     "lutin.engines.TaskCancelled": CANCEL,
     "lutin.engine_catalog.CatalogueError": SECURITY,  # malformed or badly signed: refused
     "lutin.engine_replace.ReplacementError": PERSISTENCE,
+    "lutin.machines.routing.MachineLost": TRANSPORT,  # a paired machine did not answer and nothing replaced it (team mode)
     "lutin.ephemeral.EphemeralError": PERMISSION,  # `code` not_found: validation
     "lutin.docker_workspace.DockerError": DEPENDENCY,  # Docker missing, stopped, refused, or no image
     "lutin.memory_doctor.BackupFailed": PERSISTENCE,

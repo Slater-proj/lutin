@@ -4,7 +4,7 @@ A node has an id, a title, a goal, acceptance criteria, a parent, dependencies, 
 Its state is one of the shared states of `tasks.STATES` (pending, planning, running, waiting_approval, waiting_dependency,
 paused, retrying, completed, failed, blocked, cancelled), and every change goes through the transition table.
 
-The tree holds two kinds of rows, `task` (this module) and `goal` (RUNTIME-014, `goals`); a node's parent and dependencies
+The tree holds three kinds of rows, `task` (this module), `goal` (RUNTIME-014, `goals`) and `team` (RUNTIME-016, `team`); a node's parent and dependencies
 are ROW ids (`task-1a2b3c4d`, `goal-...`) and may also name a row of another kind: a task can wait for a mission, a
 scheduled run or a background job to be completed (`mission-...`). Nothing here runs a node: a runner (a person, a goal,
 a mission) takes `runnable()` and moves the state; this module keeps the rules:
@@ -32,7 +32,7 @@ from datetime import datetime
 from . import budgets, tasks
 from .i18n import t as _t
 
-NODE_KINDS = ("task", "goal")
+NODE_KINDS = ("task", "goal", "team")
 MAX_NODES = 500
 MAX_CHILDREN = 50
 MAX_DEPTH = 6

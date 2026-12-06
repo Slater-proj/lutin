@@ -206,6 +206,74 @@ class Seats(Clean):
             self.assertFalse(turn_runner.full())
             self.assertEqual(set(turn_runner.active()), {b["id"]})
 
+    # --- ADR 0028 gap G-3: a seat in an ephemeral workspace, never the page's folder
+    def workspace(self):
+        from lutin import ephemeral
+
+        original = Path(tempfile.mkdtemp(dir=_TEMP))
+        (original / "app.txt").write_bytes(b"original\n")
+        workspace = ephemeral.open_workspace(original, "seat")
+        self.addCleanup(
+            lambda: Path(ephemeral.folder(), workspace["id"]).exists() and ephemeral.destroy(workspace["id"])
+        )
+        return original, workspace
+
+    def test_a_seat_in_an_ephemeral_workspace_works_there_and_leaves_the_page_alone(self):
+        _original, workspace = self.workspace()
+        page_before = _m.ROOT
+        conv = self.conv()
+        with mock.patch.object(_m, "activate_work", mock.Mock(side_effect=AssertionError("not a registered folder"))):
+            seat = turn_runner.reserve(conv, ephemeral=workspace["id"])
+        try:
+            self.assertEqual(Path(seat.root), Path(workspace["work"]).resolve())
+            self.assertEqual(Path(_m.TURNS_ROOT[conv["id"]]), Path(workspace["work"]).resolve())
+            self.assertEqual(_m.ROOT, page_before, "the folder the page shows does not change")
+            self.assertFalse(conv.get("travail"), "no registered folder is attached to the conversation")
+        finally:
+            seat.release()
+        self.assertEqual((_m.ACTIVE_TURNS, _m.TURNS_ROOT), ({}, {}))
+
+    def test_the_file_tools_of_a_turn_in_a_workspace_cannot_reach_the_original(self):
+        from lutin import app_context
+        from lutin.tools import paths
+
+        original, workspace = self.workspace()
+        work = Path(workspace["work"])
+        with app_context.turn_root(work):
+            self.assertEqual(paths.safe_path("app.txt"), (work / "app.txt").resolve())
+            for outside in ("../app.txt", str(original / "app.txt"), "src/../../app.txt"):
+                with self.assertRaises(_m.ToolError, msg=outside):
+                    paths.safe_path(outside, True)
+            try:
+                (work / "back").symlink_to(original, target_is_directory=True)
+            except OSError:
+                pass
+            else:
+                with self.assertRaises(_m.ToolError):
+                    paths.safe_path("back/app.txt", True)
+        # the exemption is for the turn's own workspace only: another folder of Lutin's data stays reserved
+        private = _m.DATA / "tokens-folder"
+        private.mkdir(parents=True, exist_ok=True)
+        with app_context.turn_root(private), self.assertRaises(_m.ToolError):
+            paths.safe_path("x.txt", True)
+        self.assertEqual((original / "app.txt").read_bytes(), b"original\n")
+
+    def test_an_unknown_workspace_or_both_a_folder_and_a_workspace_take_no_seat(self):
+        _original, workspace = self.workspace()
+        for options in ({"ephemeral": "nothere"}, {"ephemeral": "../x"}, {"ephemeral": workspace["id"], "work": "w"}):
+            with self.assertRaises(turn_runner.TurnRefused, msg=str(options)):
+                turn_runner.reserve(self.conv(), **options)
+        self.assertEqual((_m.ACTIVE_TURNS, _m.TURNS_ROOT), ({}, {}))
+
+    def test_a_workspace_whose_copy_is_gone_takes_no_seat(self):
+        import shutil
+
+        _original, workspace = self.workspace()
+        shutil.rmtree(workspace["work"])
+        with self.assertRaises(turn_runner.TurnRefused):
+            turn_runner.reserve(self.conv(), ephemeral=workspace["id"])
+        self.assertEqual(_m.ACTIVE_TURNS, {})
+
     def test_a_work_folder_that_cannot_be_used_takes_no_seat(self):
         a = self.conv()
         with (

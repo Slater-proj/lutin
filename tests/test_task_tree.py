@@ -337,6 +337,52 @@ class Tree(unittest.TestCase):
             self.assertEqual(task_tree.recover(), 0)
         self.assertEqual(task_tree.listing(), [])
 
+    # --- ADR 0028 gap G-6: a team is a node of the tree, its workers are nodes below it
+    def test_a_team_is_a_node_of_the_tree_and_its_workers_wait_for_each_other(self):
+        self.assertIn("team", tasks.KINDS)
+        self.assertIn("team", task_tree.NODE_KINDS)
+        team = task_tree.create("Team run", goal="Add three modules", extra={"kind": "team", "phase": "planning"})
+        team_id = task_tree.row_id(team)
+        self.assertTrue(team_id.startswith("team-"))
+        first = self.node("Worker 1", parent=team_id)
+        second = self.node("Worker 2", parent=team_id, depends=[task_tree.row_id(first)])
+        row = tasks.find(team_id)
+        self.assertEqual(
+            (row["kind"], row["state"], row["title"], row["goal"]), ("team", "pending", "Team run", "Add three modules")
+        )
+        self.assertEqual(tasks.find(task_tree.row_id(second))["parent"], team_id)
+        self.assertEqual(self.state(second), "waiting_dependency", "dependency gating holds for the workers of a team")
+        self.assertEqual(task_tree.find(team_id)["phase"], "planning", "the team's own record keeps its fields")
+        task_tree.start(team_id)
+        task_tree.start(task_tree.row_id(first))
+        task_tree.complete(task_tree.row_id(first))
+        self.assertEqual(self.state(second), "pending")
+        task_tree.start(task_tree.row_id(second))
+        with self.assertRaises(TreeError) as refused:
+            task_tree.complete(team_id)
+        self.assertEqual(refused.exception.code, "children_unfinished", "a team is done only when its workers are")
+        task_tree.complete(task_tree.row_id(second))
+        task_tree.complete(team_id, "merged")
+        self.assertEqual(task_tree.find(team_id)["state"], "completed")
+
+    def test_cancelling_a_team_cancels_its_workers_and_a_failed_worker_blocks_the_ones_after_it(self):
+        team = task_tree.create("Team run", extra={"kind": "team"})
+        team_id = task_tree.row_id(team)
+        first = self.node("Worker 1", parent=team_id)
+        second = self.node("Worker 2", parent=team_id, depends=[task_tree.row_id(first)])
+        task_tree.start(task_tree.row_id(first))
+        task_tree.transition(task_tree.row_id(first), "failed", "crashed")
+        self.assertEqual(self.state(second), "blocked")
+        task_tree.cancel(team_id, "stopped")
+        self.assertEqual((self.state(first), self.state(second)), ("failed", "cancelled"))
+        self.assertEqual(task_tree.find(team_id)["state"], "cancelled")
+
+    def test_a_mission_below_a_team_shows_its_parent_in_the_table(self):
+        team = task_tree.create("Team run", extra={"kind": "team"})
+        record = dict(a_mission_row("0000000c", "en_cours"), parent=task_tree.row_id(team))
+        tasks.save("mission", [record])
+        self.assertEqual(tasks.find("mission-0000000c")["parent"], task_tree.row_id(team))
+
     def test_the_start_of_the_server_recovers_the_tree(self):
         from pathlib import Path
 

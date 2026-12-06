@@ -107,10 +107,12 @@ class Seat:
         return False
 
 
-def reserve(conv, *, work=None, wait_s=0, give_up=None, poll_s=2, also=None):
+def reserve(conv, *, work=None, wait_s=0, give_up=None, poll_s=2, also=None, ephemeral=None):
     """Take a seat for a turn in `conv`, or raise TurnRefused.
 
     work: the work folder asked for (`core.activate_work`), or None for the folder in use (the process's).
+    ephemeral: the id of an ephemeral workspace (ADR 0028, gap G-3): the turn works in its copy, never in the page's
+    folder, and the folder the page shows does not change. Not together with `work`.
     wait_s: how long to wait for the conversation or a seat to be free, checking every `poll_s` seconds and giving up
     early when `give_up` (an event) is set.
     also(stop): called with the lock held once the seat is taken, for a launcher's own registry (a task at work, a
@@ -125,17 +127,35 @@ def reserve(conv, *, work=None, wait_s=0, give_up=None, poll_s=2, also=None):
             elif len(_m.ACTIVE_TURNS) >= _m.CONCURRENT_TURNS:
                 refused = TurnRefused(TOO_MANY_TURNS)
             else:
-                return _take(conv, work, also)
+                return _take(conv, work, also, ephemeral)
         if time.monotonic() >= deadline or (give_up is not None and give_up.is_set()):
             raise refused
         time.sleep(poll_s)
 
 
-def _take(conv, work, also):
+def _workspace_root(ident, work):
+    """The work folder of the ephemeral workspace `ident`, or TurnRefused (unknown, its copy gone, or a registered
+    folder asked for as well)."""
+    from . import ephemeral
+
+    if work is not None:
+        raise TurnRefused(WORKSPACE_CONFLICT, "a seat takes a registered folder or an ephemeral workspace, not both")
+    try:
+        root = Path(ephemeral.read(ident)["work"]).resolve()
+    except (ephemeral.EphemeralError, KeyError, OSError):
+        raise TurnRefused(WORKSPACE_CONFLICT, "unknown ephemeral workspace") from None
+    if not root.is_dir():
+        raise TurnRefused(WORKSPACE_CONFLICT, "the ephemeral workspace has no copy any more")
+    return root
+
+
+def _take(conv, work, also, ephemeral=None):
     """Take the seat of `conv` (TURNS_LOCK held, the conversation and a seat known to be free)."""
     ident, stop = conv["id"], threading.Event()
     root = _m.ROOT  # the process's folder
-    if work is not None:
+    if ephemeral is not None:
+        root = _workspace_root(ephemeral, work)
+    elif work is not None:
         try:
             entry = _m.activate_work(conv, work)
         except ValueError as error:

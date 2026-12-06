@@ -1,7 +1,8 @@
 """Routing a request to another machine.
 
 The models of the paired machines (to choose them like local ones), and the engine that sends a request to the chosen
-machine when it is operational, else lets the local engine answer, silently.
+machine when it is operational, else lets the local engine answer, silently. A team worker (ADR 0028, gap G-4) asks
+for `fallback=False`: it never gets another engine than the one it was given, the call fails with `MachineLost`.
 """
 
 import json
@@ -77,6 +78,16 @@ def remote_model(settings, installes_locaux):
     return machine if cached is None or model in cached["modeles"] else None
 
 
+class MachineLost(Exception):
+    """The paired machine meant for this request did not answer, and the local engine was not allowed to take its place
+    (`Routing(..., fallback=False)`). `reason` is `unreachable` (not operational, a failed request or a dropped answer) or
+    `busy` (it answers other requests)."""
+
+    def __init__(self, machine, model, reason="unreachable"):
+        super().__init__(f"{machine} / {model}: {reason}")
+        self.machine, self.model, self.reason = machine, model, reason
+
+
 class NodeStream:
     """The events of a streamed answer from a node (one JSON line per event, in Ollama's format).
 
@@ -114,8 +125,10 @@ class Routing:
     this Lutin.
     """
 
-    def __init__(self, local, machine, opener=None):
+    def __init__(self, local, machine, opener=None, fallback=True, on_lost=None):
         self.local, self.machine, self.ouvrir = local, machine, opener
+        self.fallback = fallback  # False: a request is never answered by the local engine in place of the machine
+        self.on_lost = on_lost  # called with machine, model and reason (keywords) before MachineLost is raised
 
     def __getattr__(self, nom):
         return getattr(self.local, nom)
@@ -145,11 +158,21 @@ class Routing:
         REMOTE_CAPABILITIES[key] = (time.monotonic(), caps)
         return caps
 
+    def _lost(self, body, reason):
+        """No fallback allowed (a team worker): say so, then fail the call."""
+        model = body.get("model", "")
+        name = self.machine.get("nom", "?")
+        if self.on_lost is not None:
+            self.on_lost(machine=name, model=model, reason=reason)
+        raise MachineLost(name, model, reason)
+
     def _fallback(self, body):
         """Let the local engine answer in place of the machine, silently.
 
         Except when the model exists only on the machine: a clear error beats a "model not found" from the local engine.
         """
+        if not self.fallback:
+            self._lost(body, "unreachable")
         model = body.get("model", "")
         known_there = next(
             (entry for entry in REMOTES["v"] if entry["id"] == self.machine["id"] and model in entry["modeles"]), None
@@ -166,6 +189,8 @@ class Routing:
 
         Never "unreachable".
         """
+        if not self.fallback:
+            self._lost(body, "busy")
         model = body.get("model", "")
         if not self._is_local_model(model):
             raise ValueError(
@@ -209,6 +234,8 @@ class Routing:
                 return json.loads(reply.read(20_000_000).decode("utf-8", "replace") or "{}")
         except (urllib.error.URLError, OSError, ValueError):
             report_failure(self.machine, body.get("model", ""))
+            if not self.fallback:
+                self._lost(body, "unreachable")
             return self.local.chat(body, timeout)
 
     def chat_stream(self, body, timeout=900):
@@ -219,13 +246,13 @@ class Routing:
         return NodeStream(reply)
 
 
-def route(local, settings, opener=None):
+def route(local, settings, opener=None, fallback=True, on_lost=None):
     """Return the engine to use for this request: `local`, or `local` behind the machine chosen in the settings.
 
-    A machine removed from the registry is ignored.
+    A machine removed from the registry is ignored. `fallback=False` is for a team worker (ADR 0028, gap G-4).
     """
     machine_id = str((settings or {}).get("machine") or "")
     if not machine_id:
         return local
     machine = find(machine_id)
-    return Routing(local, machine, opener) if machine else local
+    return Routing(local, machine, opener, fallback, on_lost) if machine else local

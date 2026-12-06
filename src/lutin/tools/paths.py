@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 
 from .. import app_context as _context
+from .. import ephemeral as _ephemeral
 from .. import failures, fs_guard
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from ..i18n import t as _t
@@ -38,8 +39,13 @@ def safe_path(rel, ecriture=False):
         )
     if parts and parts[0] == ".git":
         raise _m.ToolError(_t("Le dossier .git est protégé."), category=failures.SECURITY)
+    # the work folder of an ephemeral workspace lies in Lutin's data folder (ADR 0026): a turn that works in it may use its
+    # own folder and nothing above it (`p` is already known to be inside `root`)
+    own_workspace = _ephemeral.original_of(root) is not None
     for private_folder in (_m.DATA, Path.home() / ".lutin", Path.home() / ".lutin-signature"):
         private_folder = private_folder.resolve()
+        if own_workspace and private_folder == _m.DATA.resolve():
+            continue
         if p == private_folder or private_folder in p.parents:
             raise _m.ToolError(
                 _t(

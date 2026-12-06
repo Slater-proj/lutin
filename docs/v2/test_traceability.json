@@ -585,6 +585,10 @@
   "test_machine_load": [
    "integration"
   ],
+  "test_machine_no_fallback": [
+   "integration",
+   "recovery"
+  ],
   "test_machine_sharing": [
    "integration"
   ],
