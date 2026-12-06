@@ -778,7 +778,8 @@ def _launch(node, wid):
     )
     task_tree.start(info["node"])
     workers = dict(
-        node["workers"], **{wid: dict(info, mission=created["id"], workspace=workspace["id"], machine=machine)}
+        node["workers"],
+        **{wid: dict(info, mission=created["id"], workspace=workspace["id"], machine=machine, pending_merge=None)},
     )
     _patch(node, workers=workers)
     _note(node, "worker_started", worker=wid, mission=created["id"], workspace=workspace["id"], machine=machine)
@@ -788,7 +789,7 @@ def _launch(node, wid):
 def _worker_failed(node, wid, error):
     info = node["workers"][wid]
     row = task_tree.fail(info["node"], error)
-    _patch(node, workers=dict(node["workers"], **{wid: dict(info, error=error[:500], mission="")}))
+    _patch(node, workers=dict(node["workers"], **{wid: dict(info, error=error[:500], mission="", pending_merge=None)}))
     _note(node, "worker_failed", worker=wid, error=error[:500], will_retry=row["state"] == "retrying")
     if row["state"] != "retrying":
         _state(
@@ -839,14 +840,24 @@ def _worker_done(node, wid, m):
     changes = ephemeral.diff(info["workspace"])
     touched = changes["added"] + changes["changed"] + changes["deleted"]
     worker = next(w for w in plan["workers"] if w["id"] == wid)
-    if not touched:
+    before = info.get("pending_merge") or {"allowed": [], "held": {}}  # a merge a restart cut short (ADR 0028)
+    if not touched and not before["allowed"]:
         _worker_failed(node, wid, _t("il n'a changé aucun fichier."))
         return
     held = {p: "protected" if is_protected(p, plan) else "out_of_scope" for p in touched}
     held = {p: why for p, why in held.items() if why == "protected" or not _in_scope(p, worker["write_set"])}
-    allowed = [p for p in touched if p not in held]
+    held = dict(before["held"], **held)
+    allowed = sorted({p for p in touched if p not in held} | set(before["allowed"]))
+    # written before the merge: after a restart the files already merged no longer show as changes of the workspace
+    _patch(node, workers=dict(node["workers"], **{wid: dict(info, pending_merge={"allowed": allowed, "held": held})}))
     with LOCK:
         report = ephemeral.merge(info["workspace"], allowed)
+    done_before = [p for p in report["refused"] if p in before["allowed"]]
+    report = dict(
+        report,
+        applied=sorted(set(report["applied"]) | set(done_before)),
+        refused=[p for p in report["refused"] if p not in done_before],
+    )
     conflicts = report["conflicts"]
     if conflicts and task_tree.find(info["node"])["attempts"] < MAX_ATTEMPTS:
         _worker_failed(
@@ -857,13 +868,16 @@ def _worker_done(node, wid, m):
     log = {"worker": wid, "applied": report["applied"], "held": held, "refused": report["refused"]}
     fresh = _find(_row(node))
     workers = dict(
-        fresh["workers"], **{wid: dict(info, merged=report["applied"], held=sorted(held), held_why=held, error="")}
+        fresh["workers"],
+        **{wid: dict(fresh["workers"][wid], merged=report["applied"], held=sorted(held), held_why=held, error="")},
     )
     _patch(fresh, workers=workers, merge_log=[*fresh["merge_log"], log])
     _note(node, "worker_merged", worker=wid, applied=len(report["applied"]), held=len(held))
     if not _judge_in_integration(_find(_row(node)), wid):
         return
     task_tree.complete(info["node"], _t("{} fichier(s) fusionné(s).").format(len(report["applied"])))
+    fresh = _find(_row(node))  # done: what a restart would need to finish the merge is no longer needed
+    _patch(fresh, workers=dict(fresh["workers"], **{wid: dict(fresh["workers"][wid], pending_merge=None)}))
     if not held:
         try:
             ephemeral.destroy(info["workspace"])
@@ -1028,7 +1042,7 @@ def retry(ident, worker, hint=""):
     if row["state"] != "retrying":
         task_tree.transition(info["node"], "pending")
     hint = " ".join(str(hint or "").split())[:500]
-    _patch(node, workers=dict(node["workers"], **{str(worker): dict(info, hint=hint, mission="")}))
+    _patch(node, workers=dict(node["workers"], **{str(worker): dict(info, hint=hint, mission="", pending_merge=None)}))
     _state(_find(_row(node)), "running")
     _note(node, "worker_retry", worker=str(worker))
     return view(_row(node))
@@ -1209,7 +1223,10 @@ def recover():
         for info in (node.get("workers") or {}).values():
             row = task_tree.find(info["node"])
             m = mission.find(info["mission"]) if info.get("mission") else None
-            if row and row["state"] == "paused" and m is not None and m["etat"] == "en_cours":
+            if row and row["state"] == "paused" and m is not None:
+                # whatever the mission became (it goes on, it asks the person after the restart, it ended before the team
+                # read its end), the loop reads it from a running node: `_work_phase` finishes an ended mission with
+                # `_worker_done`, and a question reaches the person
                 task_tree.transition(info["node"], "running", counted=False)
         _note(node, "recovered", resumed=True)
         n += 1

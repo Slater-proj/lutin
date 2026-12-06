@@ -617,6 +617,60 @@ class Switch(TeamCase):
         team.merge(ident)
         self.assertTrue((self.folder / "mod1" / "new.py").exists())
 
+    def until_a_worker_mission_ended(self, ident, wid="w1"):
+        """Steps the team until the worker's mission ended and stops before the team has read it."""
+        for _ in range(40):
+            info = team._find(ident)["workers"][wid]
+            m = mission.find(info["mission"]) if info["mission"] else None
+            if m is not None and m["etat"] == "terminee":
+                return
+            self.assertTrue(team.step())
+        self.fail("the mission did not end")
+
+    def restart(self):
+        """What a restart does to the team's data: the tree pauses what was running, then the team recovers."""
+        task_tree.recover()
+        team.recover()
+
+    def test_a_restart_after_a_worker_mission_ended_finishes_that_worker_and_does_not_leave_it_paused(self):
+        SCRIPT["w1"] = {"mod1/new.py": "x\n"}
+        ident = self.approved(plan(worker("w1", ["mod1"])))
+        self.until_a_worker_mission_ended(ident)
+        row = team._find(ident)["workers"]["w1"]["node"]
+        self.restart()
+        self.assertEqual(task_tree.find(row)["state"], "running", "its mission ended: the node is not left paused")
+        view = self.run_all(ident)
+        self.assertEqual((view["phase"], view["state"]), ("waiting_merge", "waiting_approval"), view["reason"])
+        self.assertEqual(view["workers"][0]["state"], "completed")
+        self.assertEqual(view["result"]["diff"]["added"], ["mod1/new.py"])
+        self.assertFalse((self.folder / "mod1" / "new.py").exists(), "the original waits for the person")
+
+    def test_a_restart_after_the_worker_was_merged_but_before_it_was_marked_done_does_not_fail_it(self):
+        SCRIPT["w1"] = {"mod1/new.py": "x\n"}
+        ident = self.approved(plan(worker("w1", ["mod1"])))
+        self.until_a_worker_mission_ended(ident)
+        with (
+            mock.patch.object(task_tree, "complete", side_effect=KeyboardInterrupt),
+            self.assertRaises(KeyboardInterrupt),
+        ):
+            team.step()  # the merge into the integration workspace happened, the worker's node is still running
+        self.restart()
+        view = self.run_all(ident)
+        self.assertEqual((view["phase"], view["state"]), ("waiting_merge", "waiting_approval"), view["reason"])
+        self.assertEqual(view["workers"][0]["state"], "completed")
+        self.assertEqual(view["result"]["diff"]["added"], ["mod1/new.py"])
+
+    def test_a_restart_with_a_worker_blocked_on_a_question_asks_the_person_and_does_not_stall(self):
+        SCRIPT["w1"] = {"mod1/new.py": "x\n"}
+        ident = self.approved(plan(worker("w1", ["mod1"])))
+        team.step()
+        info = team._find(ident)["workers"]["w1"]
+        mission.modify(info["mission"], etat="bloquee", question="Which one?")
+        self.restart()
+        team.step()
+        view = team.view(ident)
+        self.assertEqual((view["state"], view["reason"]), ("blocked", "Which one?"))
+
     def test_a_machine_that_stops_answering_is_an_event_and_a_notice_not_a_fallback(self):
         SCRIPT["w1"] = {"mod1/new.py": "x\n"}
         ident = self.approved(plan(worker("w1", ["mod1"]), worker("w2", ["mod2"])))
