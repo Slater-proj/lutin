@@ -386,6 +386,32 @@ class Run(TeamCase):
             team.merge(ident)
         self.assertEqual(self.events(ident, "check")[-1]["passed"], False)
 
+    def test_a_worker_cannot_make_its_check_pass_by_editing_what_it_runs_or_by_renaming_the_rules(self):
+        (self.folder / "tests").mkdir(exist_ok=True)
+        (self.folder / "tests" / "test_a.py").write_bytes(b"old\n")
+        (self.folder / "AGENTS.md").write_bytes(b"rules\n")
+        SCRIPT["w1"] = {
+            "mod1/new.py": "fine\n",
+            "tests/test_a.py": "changed\n",
+            "tests/test_new.py": "added\n",
+            "AGENTS.md": None,
+            "agents.md": "no rules\n",
+        }
+        checks = [{"name": "ok", "command": "python -B check_ok.py tests", "timeout": 60}]
+        view = self.run_all(self.approved(plan(worker("w1", ["mod1", "tests"]), checks=checks)))
+        self.assertEqual(view["phase"], "waiting_merge", view["reason"])
+        held = view["workers"][0]["held"]
+        self.assertEqual(
+            held,
+            {
+                "AGENTS.md": "protected",
+                "agents.md": "protected",
+                "tests/test_a.py": "protected",
+                "tests/test_new.py": "protected",
+            },
+        )
+        self.assertEqual(sorted(view["result"]["diff"]["added"] + view["result"]["diff"]["changed"]), ["mod1/new.py"])
+
     def test_a_conflict_between_workers_is_retried_once_then_held_and_a_model_never_resolves_it(self):
         SCRIPT["w1"] = {"mod1/old.py": "first\n"}
         SCRIPT["w2"] = {"mod1/old.py": "second\n"}
@@ -405,6 +431,71 @@ class Run(TeamCase):
         self.assertEqual(view["state"], "blocked")
         self.assertEqual(view["workers"][0]["state"], "failed")
         self.assertIn("aucun fichier", view["workers"][0]["error"])
+
+
+class Protection(unittest.TestCase):
+    """What a worker never changes without the person (ADR 0028): rules, instructions, and what the checks run."""
+
+    def protected(self, path, *commands, check_files=()):
+        the_plan = {
+            "checks": [{"name": f"c{i}", "command": c, "timeout": 60} for i, c in enumerate(commands)],
+            "check_files": list(check_files),
+        }
+        return team.is_protected(path, the_plan)
+
+    def test_the_names_of_rules_and_instructions_are_protected_in_any_case_and_at_any_level(self):
+        for path in (
+            "AGENTS.md",
+            "agents.md",
+            "Claude.MD",
+            "sub/AGENTS.md",
+            "sub/deep/claude.md",
+            ".LUTIN/approvals.json",
+            ".Claude/skills/x.md",
+            "pkg/.lutin/approvals.json",
+            ".git/config",
+            "vendor/.GIT/hooks/pre-commit",
+            "AGENTS.md.",
+            "AGENTS.md ",
+        ):
+            self.assertTrue(self.protected(path), path)
+        for path in ("src/agents.py", "docs/claude.txt", "mod1/new.py", "README.md"):
+            self.assertFalse(self.protected(path), path)
+
+    def test_a_folder_a_check_names_is_protected_with_what_it_holds(self):
+        for command in (
+            "python -m unittest discover tests",
+            "python -m unittest discover tests/",
+            "python -m unittest discover ./tests",
+            "python -m unittest discover -s Tests",
+            "pytest tests/",
+            "pytest -q .\\tests\\",
+            "pytest --rootdir=tests",
+            'pytest "tests"',
+        ):
+            for path in ("tests/test_a.py", "tests/sub/test_b.py", "TESTS/test_c.py", "./tests/test_d.py"):
+                self.assertTrue(self.protected(path, command), (command, path))
+            self.assertFalse(self.protected("tests_extra/x.py", command), command)
+            self.assertFalse(self.protected("src/tests/x.py", command), "only that folder, not any folder of that name")
+
+    def test_the_script_a_check_runs_and_the_files_it_names_are_protected(self):
+        for command, path in (
+            ("./run.sh", "run.sh"),
+            ("run.sh", "RUN.sh"),
+            ("sh run.sh", "run.sh"),
+            ("python x.py", "x.py"),
+            ("python -B ./scripts/check.py --fast", "scripts/check.py"),
+            ("pytest tests/test_a.py::test_one", "tests/test_a.py"),
+            ("pytest tests/test_a.py::test_one", "TESTS/test_a.py"),
+        ):
+            self.assertTrue(self.protected(path, command), (command, path))
+        self.assertFalse(self.protected("mod1/new.py", "./run.sh", "python x.py"))
+        self.assertFalse(
+            self.protected("mod1/new.py", "python -m pytest ."), "the whole project is not a file to protect"
+        )
+        self.assertTrue(self.protected("Fixtures/data.json", check_files=["./fixtures"]))
+        self.assertTrue(self.protected("fixtures/a/b.json", check_files=["fixtures/"]))
+        self.assertFalse(self.protected("fixtures2/a.json", check_files=["fixtures"]))
 
 
 class Failures(TeamCase):

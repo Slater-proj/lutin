@@ -628,18 +628,39 @@ def _in_scope(path, write_set):
     return any(w == "." or path == w or path.startswith(w + "/") for w in write_set)
 
 
+def _normal(path):
+    """A path as compared for protection: `/` only, no `./`, no trailing `/`, case folded, and no trailing dots or
+    spaces in a part (Windows ignores them: `AGENTS.md.` is `AGENTS.md`)."""
+    parts = [part.rstrip(". ") or part for part in str(path).replace("\\", "/").split("/") if part not in ("", ".")]
+    return "/".join(parts).casefold()
+
+
 def _tokens(command):
-    return [t.strip("\"'") for t in str(command).replace("\\", "/").split()]
+    """The paths a check command may name: each word, the right side of `--option=value`, the file of a `file::test`
+    node id, quotes and `./` removed. A word that is not a path (`-q`, `.`) gives nothing a rule is built on."""
+    out = []
+    for word in str(command).split():
+        word = word.strip("\"'")
+        if word.startswith("-") and "=" in word:
+            word = word.split("=", 1)[1].strip("\"'")
+        word = _normal(word.split("::", 1)[0])
+        if word and not word.startswith("-") and word != ".":
+            out.append(word)
+    return out
 
 
 def is_protected(path, plan):
-    """A path no worker changes without the person: the project's rules, instructions and skills, and the files the checks
-    name (a worker could otherwise make a check pass by changing it)."""
-    if path.split("/")[0] in PROTECTED or path in PROTECTED:
+    """A path no worker changes without the person: the project's rules, instructions and skills (at any level, in any
+    case), and what the checks run or read (the files and folders they name, and the scripts they start): a worker could
+    otherwise make a check pass by changing it."""
+    normal = _normal(path)
+    protected = {name.casefold() for name in PROTECTED}
+    if any(part in protected for part in normal.split("/")):
         return True
-    if path in plan.get("check_files", []):
-        return True
-    return any(path in _tokens(c["command"]) for c in plan["checks"])
+    named = [_normal(f) for f in plan.get("check_files", [])]
+    for command in plan["checks"]:
+        named += _tokens(command["command"])
+    return any(normal == name or normal.startswith(name + "/") for name in named if name)
 
 
 def _spent(node):
