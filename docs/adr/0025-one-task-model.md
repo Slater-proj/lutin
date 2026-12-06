@@ -180,6 +180,25 @@ Requirements: RUNTIME-007, RUNTIME-010, RUNTIME-014, RUNTIME-019, RUNTIME-020, R
     call without its result: then it asks (the call is never run again), as a mission does.
   - Not done here: acceptance checks that Lutin runs itself (RUNTIME-015, the independent judge: tests, files, diffs; the goal's
     evidence is tool results only), an interface page, goals started from a conversation's message.
+- Heartbeats (RUNTIME-021, 2026-12-06): `src/lutin/heartbeats.py` and `/api/v1/heartbeats`. A heartbeat is a periodic check INSIDE one
+  existing conversation (rows of kind `heartbeat`, state `paused` while disabled, `pending`, `running`); it is neither a scheduled task
+  (a fresh run at a time), a goal (a result to reach) nor a mission (a job to finish). One per conversation, at most 10.
+  - OFF by default: created disabled, nothing runs for it. Enabling (or changing the period) arms the first tick one period away
+    (5 to 1440 minutes, 30 by default), so a heartbeat never runs the moment it is enabled.
+  - Only when the session is idle: no turn running in the conversation, no message waiting for it, and nothing written for `idle_minutes`
+    (1 to 1440, 10 by default). Otherwise it stays due and runs once, when the session is free; it never queues ahead of a message.
+  - Missed ticks coalesce: Lutin off for ten periods, or a session busy for an hour, make ONE heartbeat. Its history entry says how many
+    ticks it stands for (`missed`), and the next one is a full period after it, never a catch-up run.
+  - The person comes first: a message that arrives during the turn stops it and the exchange is taken out of the conversation again
+    (`yielded`); so is a turn longer than two minutes (`timeout`) or an engine error (`error`).
+  - The answer `HEARTBEAT_OK` (the token with a few words at most) means nothing needs attention: the exchange is taken out again and
+    leaves no trace but the history. Anything else stays in the conversation, is kept in the history (200 characters) and is sent to the
+    owners through Telegram when that add-on is on (`attention`).
+  - Unattended, so read-only whatever the conversation allows: `identity="heartbeat"`, `read_only=True` and no automatic writing or
+    commands (SECURITY-014: `heartbeats.py` is in the guard list of `test_policy_and_unattended`, and its thread in `test_thread_starts`).
+  - Survives a restart: the table holds everything. A tick cut by a stop goes back to `pending`, armed a full period away: being off
+    never makes a heartbeat run at once nor once per missed period. A deleted conversation switches its heartbeat off.
+  - Not done here: an interface page, a heartbeat that is created from a conversation's message, a checklist per tool.
 - Left to the next tasks: the plan
   (L-4), the unattended « ask » that ends as `blocked` (L-8); goals, cards, dependencies and recipes come with the phases that use them
   (point 3 to 5). The dual write stops, and the files are renamed `.v1`, in the release after the one that carries M-3.

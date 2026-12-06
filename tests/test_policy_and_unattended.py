@@ -217,6 +217,7 @@ class EveryUnattendedTrigger(unittest.TestCase):
                 "addons_telegram.py": "True",
                 "auto_reply.py": "True",
                 "chat_stream.py": "interactive",
+                "heartbeats.py": "True",  # RUNTIME-021: a periodic look in an idle session, never allowed to write or run
                 "goals.py": "not autonomous",  # RUNTIME-014: read-only unless the person made the goal autonomous, as a mission
                 "mission.py": "not autonome",
                 "scheduled_tasks.py": "True",

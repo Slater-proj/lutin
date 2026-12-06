@@ -2962,5 +2962,14 @@
 "Objectif atteint.": "Goal reached.",
 "J'ai besoin de toi pour continuer.": "I need you to continue.",
 "Annulée par toi.": "Cancelled by you.",
-"Le juge ne peut pas décider : à toi de voir.": "The judge cannot decide: it is up to you."
+"Le juge ne peut pas décider : à toi de voir.": "The judge cannot decide: it is up to you.",
+"Ce battement n'existe plus.": "This heartbeat no longer exists.",
+"Les battements attendent la mise à jour des données (M-3).": "Heartbeats are waiting for the data update (M-3).",
+"Regarde s'il y a quelque chose qui demande l'attention de la personne : ce qu'on attendait de toi dans cette conversation, un travail resté en suspens, une échéance. Tu peux lire, jamais écrire ni lancer de commande.": "Look for anything that needs the person's attention: what was expected of you in this conversation, work left pending, a deadline. You may read, never write or run a command.",
+"Les battements attendent la mise à jour des données (M-3) : rien n'a été changé.": "Heartbeats are waiting for the data update (M-3): nothing was changed.",
+"Cette conversation n'existe pas.": "This conversation does not exist.",
+"BATTEMENT : vérification périodique de cette conversation (personne n'a écrit depuis {} minutes au moins). {} Si rien ne demande l'attention de la personne, réponds seulement {}. Sinon, dis en quelques mots ce qui la demande.": "HEARTBEAT: periodic check of this conversation (nobody has written for at least {} minutes). {} If nothing needs the person's attention, answer only {}. Otherwise say in a few words what does.",
+"Cette conversation a déjà un battement.": "This conversation already has a heartbeat.",
+"La liste de vérifications est un texte de {} caractères au plus.": "The checklist is a text of at most {} characters.",
+"{} battements au plus.": "At most {} heartbeats."
 }

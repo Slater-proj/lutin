@@ -44,6 +44,7 @@ from lutin import (  # noqa: E402
     app_context,
     background_jobs,
     goals,
+    heartbeats,
     mcp,
     mission,
     scheduled_tasks,
@@ -61,6 +62,7 @@ STARTS = {
     "background_jobs.py::start::loop": SERVICE,
     "mcp.py::_watch::loop": SERVICE,
     "goals.py::start::loop": SERVICE,
+    "heartbeats.py::start::loop": SERVICE,
     "mission.py::start::loop": SERVICE,
     "scheduled_tasks.py::start::loop": SERVICE,
     # work: each ends with its job
@@ -131,6 +133,7 @@ SERVICE_MODULES = {
     "addons_x.py": addons_x,
     "background_jobs.py": background_jobs,
     "goals.py": goals,
+    "heartbeats.py": heartbeats,
     "mcp.py": mcp,
     "mission.py": mission,
     "scheduled_tasks.py": scheduled_tasks,
@@ -197,6 +200,7 @@ class CloseParts(unittest.TestCase):
             (addons_x, "read_mentions"): lambda: 0,
             (background_jobs, "one_step"): lambda: False,
             (goals, "one_step"): lambda: False,
+            (heartbeats, "one_step"): lambda: False,
             (mission, "one_step"): lambda: False,
             (scheduled_tasks, "run_first_due"): lambda: None,
             (addons, "read_state"): dict,  # start_active starts no add-on: each is started on its own here
@@ -209,7 +213,7 @@ class CloseParts(unittest.TestCase):
 
     def start_all(self):
         addons.start_active()
-        for module in (addons_mail, addons_telegram, addons_x, background_jobs, goals, mission):
+        for module in (addons_mail, addons_telegram, addons_x, background_jobs, goals, heartbeats, mission):
             module.start()
         scheduled_tasks.start()
         mcp._watch()
@@ -221,6 +225,7 @@ class CloseParts(unittest.TestCase):
             "jobs": background_jobs.ALIVE["fil"],
             "mission": mission.ALIVE["fil"],
             "goals": goals.ALIVE["fil"],
+            "heartbeats": heartbeats.ALIVE["fil"],
             "scheduler": scheduled_tasks.LOOP["fil"],
             "mcp": mcp.WATCHER[0],
         }

@@ -146,6 +146,10 @@
    "integration",
    "API"
   ],
+  "test_api_v1_heartbeats": [
+   "API",
+   "integration"
+  ],
   "test_api_v1_lutin": [
    "integration",
    "API"
@@ -497,6 +501,11 @@
   ],
   "test_health_texts": [
    "unit"
+  ],
+  "test_heartbeats": [
+   "integration",
+   "recovery",
+   "security"
   ],
   "test_image_cleanup": [
    "Docker"

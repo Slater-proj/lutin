@@ -646,6 +646,31 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/heartbeats",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/heartbeats",
+  "right": "configurator"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/heartbeats/{id}",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/heartbeats/{id}",
+  "right": "session"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/v1/heartbeats/{id}",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/helper-programs",
   "right": "session"
  },

@@ -164,6 +164,9 @@ def main():
     from . import goals
 
     goals.start()  # persistent goals (RUNTIME-014): cycles judged, recovered after a stop
+    from . import heartbeats
+
+    heartbeats.start()  # heartbeats (RUNTIME-021): none until a person enables one
     from . import addons
 
     addons.start_active()
