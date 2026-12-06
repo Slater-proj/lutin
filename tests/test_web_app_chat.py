@@ -778,9 +778,15 @@ class Chat(unittest.TestCase):
         self.assertFalse(p.evaluer("!!document.querySelector('.card')"))
         self.assertTrue(
             p.evaluer(
-                "[...document.querySelectorAll('.thread details summary')].some(s => s.innerText.includes('modifier'))"
+                "[...document.querySelectorAll('.thread details summary')].some(s => s.innerText.includes('Modifier un fichier') && s.innerText.includes('appli/moteur/code.py'))"
             ),
-            "the tool call stays visible in the stored conversation",
+            "the tool call stays visible in the stored conversation, called by what it does (not by its internal name) and about which file",
+        )
+        self.assertFalse(
+            p.evaluer(
+                "[...document.querySelectorAll('.thread details summary')].some(s => /\\bmodifier\\b/.test(s.innerText))"
+            ),
+            "the internal name of the tool is not shown to the person",
         )
         self.assertEqual(p.erreurs, [])
 
@@ -6430,6 +6436,115 @@ class Chat(unittest.TestCase):
             self.assertEqual(p.evaluer("window.__violations"), [])
         finally:
             p.commande("Emulation.clearDeviceMetricsOverride")
+
+    def test_6b_on_a_phone_the_list_waits_to_be_asked_and_the_title_stays_readable(self):
+        """Interface review: at 360 px the list of conversations was drawn above the open conversation (its rule to hide it had been lost) and
+        the header squeezed the title to nothing. The list now covers the screen only when asked and has a way to close it, and the header
+        keeps the title on a row of its own."""
+        p = self.page
+        c = T.A.conv_new()
+        c["titre"] = "A conversation with a rather long title to read"
+        c["messages"] = [{"role": "user", "content": "Hello"}, {"role": "assistant", "content": "Hi."}]
+        T.A.conv_write(c)
+        self.addCleanup(lambda: T.A.conv_delete(c["id"]) if (T.A.DATA / "conversations").exists() else None)
+        shown = "(s => { const e = document.querySelector(s); return !!e && getComputedStyle(e).display !== 'none' && e.getClientRects().length > 0; })"
+        p.commande("Emulation.setDeviceMetricsOverride", width=360, height=740, deviceScaleFactor=1, mobile=True)
+        try:
+            p.aller(T.BASE + "/app/#/chat/" + c["id"])
+            p.evaluer("location.reload()")
+            p.attendre("!!document.querySelector('.thread') && !!document.querySelector('header h1')")
+            self.assertFalse(p.evaluer(shown + "('.list')"), "the list does not take the top of the screen")
+            self.assertGreaterEqual(
+                p.evaluer("document.querySelector('header h1').getBoundingClientRect().width"),
+                100,
+                "the title keeps room to be read",
+            )
+            self.assertIn("A conversation", p.evaluer("document.querySelector('header h1').innerText"))
+            self.assertEqual(
+                p.evaluer(
+                    "[...document.querySelectorAll('header > *')].filter(e => e.getClientRects().length).every(e => e.getBoundingClientRect().right <= 360)"
+                ),
+                True,
+                "nothing of the header goes out of the screen",
+            )
+            p.attendre("!!document.querySelector('header select') && !document.querySelector('header select').disabled")
+            self.assertLessEqual(p.evaluer("document.documentElement.scrollWidth"), 360)
+            self.picture("6b-phone-conversation")
+            p.evaluer("document.querySelector('.open-list').click()")
+            p.attendre("!!document.querySelector('.chat.list-open')")
+            self.assertTrue(p.evaluer(shown + "('.list')"), "asked: the list is there")
+            self.assertTrue(p.evaluer(shown + "('.list .close')"), "and it can be closed")
+            self.assertFalse(p.evaluer(shown + "('.thread')"), "the conversation is behind it")
+            p.evaluer("document.querySelector('.list .close').click()")
+            p.attendre("!document.querySelector('.chat.list-open')")
+            self.assertFalse(p.evaluer(shown + "('.list')"))
+            self.axe("a conversation on a phone")
+            self.assertEqual(p.erreurs, [])
+        finally:
+            p.commande("Emulation.clearDeviceMetricsOverride")
+
+    def test_6c_the_menus_of_the_screens_are_grouped_under_headings(self):
+        """Interface review: Settings has eleven sections, Agents nine and Models six; a flat list does not say what is for whom. Each is cut into
+        groups under a heading (lib/menu_groups.ts), the first section stays the first, and every link still leads to its section."""
+        p = self.page
+        expected = {
+            "settings": ["Au quotidien", "Sécurité et accès", "Cette machine", "Pour aller plus loin"],
+            "agents": ["Vue d'ensemble", "Travail confié à Lutin", "Capacités"],
+            "models": ["Modèles", "Matériel et moteurs"],
+        }
+        first = {"settings": "#/settings/general", "agents": "#/agents/overview", "models": "#/models/installed"}
+        for screen, headings in expected.items():
+            p.evaluer("location.hash = '#/%s'" % screen)
+            p.attendre("!!document.querySelector('.sections .group-label')")
+            self.assertEqual(
+                p.evaluer(
+                    "[...document.querySelectorAll('.sections .group-label')].map(e => e.innerText.trim().toLowerCase())"
+                ),
+                [h.lower() for h in headings],
+                screen,
+            )
+            self.assertTrue(
+                p.evaluer(
+                    "[...document.querySelectorAll('.sections ul')].every(u => !!u.getAttribute('aria-labelledby') && !!document.getElementById(u.getAttribute('aria-labelledby')))"
+                ),
+                "each list is named by its heading",
+            )
+            links = p.evaluer("[...document.querySelectorAll('.sections a')].map(a => a.getAttribute('href'))")
+            self.assertEqual(len(links), len(set(links)), "no section twice")
+            self.assertEqual(links[0], first[screen], "the first section stays the first")
+        # What a person changes first comes first in a section, what an expert touches after.
+        p.evaluer("location.hash = '#/settings/machine'")
+        p.attendre("!!document.querySelector('#setting-num_thread')")
+        order = p.evaluer("[...document.querySelectorAll('.content h2')].map(h => h.innerText.trim())")
+        self.assertLess(
+            order.index("Cette machine"),
+            order.index("Prêter cette machine"),
+            "lending the machine comes after the machine",
+        )
+        p.evaluer("location.hash = '#/settings'")
+        p.attendre("!!document.querySelector('#setting-temperature')")
+        order = p.evaluer("[...document.querySelectorAll('.content h2')].map(h => h.innerText.trim())")
+        self.assertLess(order.index("Langue"), order.index("Version de Lutin"), "the language before the update")
+        self.axe("on a menu with headings")
+        self.assertEqual(p.erreurs, [])
+        p.evaluer("location.hash = '#/chat'")
+
+    def test_6d_an_empty_list_is_said_in_the_same_frame_on_every_agents_part(self):
+        """Interface review: three empty states looked three ways (a dashed frame, a plain line, nothing); they share one rule now."""
+        p = self.page
+        for part, ready in (
+            ("overview", ".centre"),
+            ("tasks", ".tasks-empty"),
+            ("goals", ".goals"),
+            ("missions", ".missions-empty"),
+        ):
+            p.evaluer("location.hash = '#/agents/%s'" % part)
+            p.attendre("!!document.querySelector('.content %s')" % ready)
+            p.attendre("!!document.querySelector('.content .empty')")
+            self.assertEqual(
+                p.evaluer("getComputedStyle(document.querySelector('.content .empty')).borderTopStyle"), "dashed", part
+            )
+        p.evaluer("location.hash = '#/chat'")
 
 
 if __name__ == "__main__":

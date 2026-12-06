@@ -260,7 +260,7 @@
             {/each}
           </ul>
         {:else}
-          <p class="muted">{t("tps.no_findings")}</p>
+          <p class="empty">{t("tps.no_findings")}</p>
         {/if}
         <details>
           <summary>{t("tps.files_show")}</summary>
@@ -448,6 +448,7 @@
 
   .muted {
     color: var(--color-text-muted);
+    font-size: var(--text-sm);
   }
 
   .panel {

@@ -227,6 +227,13 @@
   }
 
   /* With a mouse, the delete button appears when the line is pointed at or reached with the keyboard; on a touch screen it is always there. */
+  /* Narrow screens: the list covers the screen when asked (Chat.svelte hides it otherwise); the button to close it shows. */
+  @media (max-width: 900px) {
+    .close {
+      display: inline-flex;
+    }
+  }
+
   @media (hover: hover) {
     .remove {
       opacity: 0;

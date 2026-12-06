@@ -117,7 +117,7 @@
     {/if}
 
     {#if runs.length === 0}
-      <p class="muted">{t("team.none")}</p>
+      <p class="empty">{t("team.none")}</p>
     {/if}
     <ul class="cards" aria-label={t("team.title")}>
       {#each runs as run (run.id)}
@@ -150,7 +150,7 @@
                 <li>
                   <p class="line">
                     <strong>{worker.title}</strong>
-                    <span class="tag">{worker.state}</span>
+                    <span class={"tag " + worker.state}>{t(("tstate." + worker.state) as MessageKey)}</span>
                     <span class="muted">{t("team.worker_steps", worker.steps, worker.attempts)}{#if worker.machine} · {worker.machine}{/if}</span>
                   </p>
                   <p class="muted">{t("team.writes", worker.write_set.join(", "))}</p>
@@ -216,3 +216,150 @@
     </ul>
   {/if}
 </section>
+
+<style>
+  .team {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+  }
+
+  h2 {
+    font-size: var(--text-lg);
+  }
+
+  h3 {
+    font-size: var(--text-md);
+  }
+
+  .muted {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+  }
+
+  .problem {
+    color: var(--color-danger);
+  }
+
+  .cards,
+  .workers {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .card,
+  .start {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+  }
+
+  .workers li {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    padding: var(--space-2) var(--space-3);
+    border-left: 3px solid var(--color-border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--color-bg);
+  }
+
+  .card ul:not(.workers) {
+    margin: 0;
+    padding-left: var(--space-5);
+    font-size: var(--text-sm);
+  }
+
+  .line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .tag {
+    padding: 0 var(--space-2);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-pill);
+    font-size: var(--text-xs);
+    font-weight: 600;
+  }
+
+  .tag.running {
+    border-color: var(--color-accent);
+    color: var(--color-accent-text);
+  }
+
+  .tag.failed,
+  .tag.blocked {
+    border-color: var(--color-danger);
+    color: var(--color-danger);
+  }
+
+  .tag.attention {
+    border-color: var(--color-border-strong);
+    background: var(--color-warning-soft);
+  }
+
+  .warn {
+    padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-sm);
+    background: var(--color-warning-soft);
+    font-size: var(--text-sm);
+  }
+
+  .confirm {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  label {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    font-weight: 600;
+  }
+
+  input[type="text"],
+  input[type="number"],
+  select,
+  textarea {
+    max-width: 28rem;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-md);
+    background: var(--color-bg);
+    font-weight: 400;
+  }
+
+  textarea {
+    width: 100%;
+    max-width: 100%;
+    resize: vertical;
+  }
+
+  .button {
+    align-self: flex-start;
+  }
+
+  .line > .button,
+  .confirm .button {
+    align-self: auto;
+  }
+</style>

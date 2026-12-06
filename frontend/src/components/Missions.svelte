@@ -210,7 +210,7 @@
       <select id="mission-project" bind:value={project} required>
         {#each projects as entry (entry.id)}<option value={entry.id}>{entry.name}</option>{/each}
       </select>
-      {#if projects.length === 0}<p class="muted">{t("missions.no_project")}</p>{/if}
+      {#if projects.length === 0}<p class="empty">{t("missions.no_project")}</p>{/if}
       <label for="mission-hours">{t("missions.hours")}</label>
       <select id="mission-hours" bind:value={hours}>
         {#each HOURS as entry (entry)}<option value={entry}>{t("opt.hours", entry)}</option>{/each}
@@ -246,6 +246,7 @@
 
   .muted {
     color: var(--color-text-muted);
+    font-size: var(--text-sm);
   }
 
   .list {

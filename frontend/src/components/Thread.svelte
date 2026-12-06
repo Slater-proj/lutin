@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { toolAbout, toolLabel } from "../lib/tool_labels";
   import LutinFace from "./LutinFace.svelte";
   import { answerMood } from "../lib/lutin_mood";
   // The messages of a conversation: what is stored, then the message just sent and the answer being written.
@@ -85,7 +86,7 @@
       </details>
     {:else if block.kind === "tool"}
       <details class="aside">
-        <summary>{t("chat.tool", block.name)}{#if block.result === null}<span class="muted">{" · " + t("chat.tool_running")}</span>{/if}</summary>
+        <summary title={block.name}>{toolLabel(block.name)}{#if toolAbout(block.arguments)}<span class="muted about">{" · " + toolAbout(block.arguments)}</span>{/if}{#if block.result === null}<span class="muted">{" · " + t("chat.tool_running")}</span>{/if}</summary>
         {#if shown(block.arguments)}
           <p class="label">{t("chat.tool_arguments")}</p>
           <pre>{shown(block.arguments)}</pre>
@@ -309,6 +310,11 @@
   .aside summary {
     cursor: pointer;
     font-weight: 600;
+  }
+
+  .aside summary .about {
+    font-weight: 400;
+    overflow-wrap: anywhere;
   }
 
   pre {

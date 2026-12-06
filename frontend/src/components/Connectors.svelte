@@ -170,7 +170,7 @@
                 </ul>
               </details>
             {:else}
-              <p class="muted">{t("connectors.no_tools")}</p>
+              <p class="empty">{t("connectors.no_tools")}</p>
             {/if}
             <div class="actions">
               <button type="button" class="button" disabled={busy} onclick={() => refresh(connector)}>{t("connectors.refresh")}</button>
@@ -250,6 +250,7 @@
 
   .muted {
     color: var(--color-text-muted);
+    font-size: var(--text-sm);
   }
 
   .list,

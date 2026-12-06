@@ -1,0 +1,36 @@
+import { describe, expect, it } from "vitest";
+import { AGENTS_GROUPS, MODELS_GROUPS, SETTINGS_GROUPS, flatten } from "./menu_groups";
+import { SECTION_IDS } from "./settings";
+import { catalogue, type MessageKey } from "./messages";
+
+describe("the groups of the menus", () => {
+  it("name every section of Settings once, in no other order than the groups'", () => {
+    expect(flatten(SETTINGS_GROUPS).slice().sort()).toEqual([...SECTION_IDS].sort());
+  });
+
+  it("have a heading in both languages for each group and a label for each part", () => {
+    const prefixes: [string, readonly { id: string; ids: readonly string[] }[], (id: string) => string][] = [
+      ["settings", SETTINGS_GROUPS, (id) => "settings.s." + id],
+      ["agents", AGENTS_GROUPS, (id) => "agents.tab." + id],
+      ["models", MODELS_GROUPS, (id) => "models.tab_" + id],
+    ];
+    for (const [screen, groups, labelKey] of prefixes) {
+      for (const group of groups) {
+        for (const key of [screen + ".group." + group.id, ...group.ids.map(labelKey)]) {
+          expect(catalogue.en[key as MessageKey], key + " in English").toBeTruthy();
+          expect(catalogue.fr[key as MessageKey], key + " in French").toBeTruthy();
+        }
+      }
+    }
+  });
+
+  it("never repeat a part, and keep the first part of each screen first", () => {
+    for (const groups of [SETTINGS_GROUPS, AGENTS_GROUPS, MODELS_GROUPS]) {
+      const all = flatten(groups);
+      expect(new Set(all).size).toBe(all.length);
+    }
+    expect(flatten(SETTINGS_GROUPS)[0]).toBe("general");
+    expect(flatten(AGENTS_GROUPS)[0]).toBe("overview");
+    expect(flatten(MODELS_GROUPS)[0]).toBe("installed");
+  });
+});

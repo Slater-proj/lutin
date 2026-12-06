@@ -340,8 +340,8 @@ class Pages2(unittest.TestCase):
         self.visit("#/chat/" + identifier, "!!document.querySelector('.tools-button')")
         p.evaluer("document.querySelector('.tools-button').click()")
         p.attendre("!!document.querySelector('.heartbeat')")
-        p.attendre("document.querySelector('.heartbeat').innerText.includes('pas de battement')")
-        self.assertIn("Désactivé par défaut", p.evaluer("document.querySelector('.heartbeat').innerText"))
+        p.attendre("document.querySelector('.heartbeat').innerText.includes('pas de vérification périodique')")
+        self.assertIn("Désactivée par défaut", p.evaluer("document.querySelector('.heartbeat').innerText"))
         if W.AXE.is_file():
             self.axe("on the heartbeat panel, without a heartbeat")
         self.assertTrue(
@@ -406,12 +406,12 @@ class Pages2(unittest.TestCase):
             lambda: T.appel("GET", "/heartbeats")["heartbeats"][0]["every_minutes"] == 45, "the period is kept"
         )
         p.attendre("document.querySelector('.heartbeat').innerText.includes('Toutes les 45 min')")
-        self.click_text(".heartbeat", "Supprimer le battement")
+        self.click_text(".heartbeat", "Supprimer la vérification")
         p.attendre("!!document.querySelector('.heartbeat .danger:not(.quiet)')")
         self.assertEqual(len(T.appel("GET", "/heartbeats")["heartbeats"]), 1, "one click asks, it does not delete")
         self.click_text(".heartbeat", "Oui, le supprimer")
         self.eventually(lambda: T.appel("GET", "/heartbeats")["heartbeats"] == [], "the heartbeat is deleted")
-        p.attendre("document.querySelector('.heartbeat').innerText.includes('pas de battement')")
+        p.attendre("document.querySelector('.heartbeat').innerText.includes('pas de vérification périodique')")
         self.assertEqual(p.erreurs, [])
         self.assertEqual(p.evaluer("window.__violations"), [])
         p.evaluer("location.hash = '#/chat'")
@@ -445,7 +445,7 @@ class Pages2(unittest.TestCase):
         self.assertIn("0 à valider avant usage", figures[3])
         if W.AXE.is_file():
             self.axe("on the skills and learning centre")
-        self.click_text(".centre", "Aller à : Compétences")
+        self.click_text(".centre", "Aller à : Skills")
         self.assertEqual(p.evaluer("document.activeElement.id"), "skills-title", "the figure leads to its place")
         self.assertEqual(
             p.evaluer("document.querySelector('.centre a.button').getAttribute('href')"),
@@ -494,7 +494,7 @@ class Pages2(unittest.TestCase):
         T.appel("POST", "/heartbeats", {"conversation": conversation, "enabled": True}, attendu=201)
         self.visit("#/agents/automation", "!!document.querySelector('.automation .summary')")
         p.attendre(
-            "document.querySelector('.automation .summary').innerText.startsWith('0 tâches planifiées actives, 0 objectifs au travail, 1 battements')"
+            "document.querySelector('.automation .summary').innerText.startsWith('0 tâches planifiées actives, 0 objectifs au travail, 1 vérifications périodiques')"
         )
         said = p.evaluer("document.querySelector('.automation').innerText")
         for text in (

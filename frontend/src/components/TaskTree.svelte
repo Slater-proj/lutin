@@ -108,7 +108,7 @@
   {:else if !data.available && data.notice}
     <p class="muted" role="status">{data.notice}</p>
   {:else if data.nodes.length === 0}
-    <p class="muted">{t("ttree.none")}</p>
+    <p class="empty">{t("ttree.none")}</p>
   {:else}
     <p class="muted" role="status">{t("ttree.summary", total.total, total.working)}</p>
     <ul class="tree root" aria-label={t("ttree.title")}>

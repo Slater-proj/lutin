@@ -30,11 +30,12 @@
   import { parseChoice } from "../lib/machines";
   import { approvalPath, byMachine, conversationPath } from "../lib/place";
   import { t } from "../lib/messages";
+  import { batched } from "../lib/frame_batch";
     import { applyEvent, elsewhereNotice, newTurn, storedToItems, type Item, type LiveTurn, type Sent } from "../lib/turn";
   import ConversationTools from "../components/ConversationTools.svelte";
   import { parse, suggest as suggestCommands } from "../lib/slash";
   import { runSlashCommand, type SlashContext } from "../lib/slash_run";
-  import type { Conversation, ConversationOptions, SourceCheck, Status } from "../lib/types";
+  import type { Conversation, ConversationOptions, SourceCheck, Status, TurnEvent } from "../lib/types";
 
   let { status, onchanged }: { status: Status | null; onchanged: () => void } = $props();
 
@@ -301,11 +302,15 @@
       pending = { text: message, images: sent.filter((item) => item.kind === "image").map((item) => item.id), files: sent.filter((item) => item.kind === "document").map((item) => ({ id: item.id, name: item.name })) };
       live = newTurn();
       setTimeout(() => void modelList.readLoaded(), 1000); // the turn has started on the server: the pill says « loading » at once when the model is not there
+      // The pieces of the answer are drawn once per frame (lib/frame_batch.ts), not one by one.
+      const frames = batched<TurnEvent>((events) => {
+        if (live) live = events.reduce(applyEvent, live);
+      });
       try {
-        await streamTurn(conversationPath(at, id), { message, ...(from === null ? (at === "" ? { queue: true } : {}) : { replace_from: from }), ...turnFields(sent) }, (event) => {
-          if (live) live = applyEvent(live, event);
-        });
+        await streamTurn(conversationPath(at, id), { message, ...(from === null ? (at === "" ? { queue: true } : {}) : { replace_from: from }), ...turnFields(sent) }, frames.push);
+        frames.flush();
       } catch (cause) {
+        frames.flush();
         if (live !== null && live.blocks.length === 0) {
           draft = message; // refused before anything was written: the message is given back, with its files, still as an edit if it was one
           editing = from;
@@ -583,6 +588,11 @@
   @media (max-width: 900px) {
     .chat {
       grid-template-columns: minmax(0, 1fr);
+    }
+
+    .chat > :global(.list) {
+      display: none;
+      border-right: 0;
     }
 
     .chat.list-open > :global(.list) {

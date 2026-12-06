@@ -111,7 +111,7 @@
     <div class="block">
       <h3>{t("auto.tasks")}</h3>
       {#if !tasks || tasks.length === 0}
-        <p class="muted">{t("auto.tasks_none")}</p>
+        <p class="empty">{t("auto.tasks_none")}</p>
       {:else}
         <p class="muted">{t("auto.tasks_detail", schedule.automatic, schedule.recipes)}</p>
         <ul class="items" aria-label={t("auto.tasks")}>
@@ -132,7 +132,7 @@
     <div class="block">
       <h3>{t("auto.goals")}</h3>
       {#if !goals || goals.length === 0}
-        <p class="muted">{t("auto.goals_none")}</p>
+        <p class="empty">{t("auto.goals_none")}</p>
       {:else}
         <ul class="items" aria-label={t("auto.goals")}>
           {#each goals.slice(0, SHOWN) as goal (goal.id)}
@@ -151,7 +151,7 @@
     <div class="block">
       <h3>{t("auto.beats")}</h3>
       {#if !beats || beats.length === 0}
-        <p class="muted">{t("auto.beats_none")}</p>
+        <p class="empty">{t("auto.beats_none")}</p>
       {:else}
         <ul class="items" aria-label={t("auto.beats")}>
           {#each beats.slice(0, SHOWN) as beat (beat.id)}
@@ -181,7 +181,7 @@
           <label class="inline"><input type="radio" name="auto-what" checked={form.recipe === ""} onchange={() => chooseRecipe("")} /> {t("auto.what_request")}</label>
           <label class="inline"><input type="radio" name="auto-what" checked={form.recipe !== ""} disabled={recipes.length === 0} onchange={() => chooseRecipe(recipes[0]?.name ?? "")} /> {t("auto.what_recipe")}</label>
         </fieldset>
-        {#if recipes.length === 0}<p class="muted">{t("auto.no_recipe")}</p>{/if}
+        {#if recipes.length === 0}<p class="empty">{t("auto.no_recipe")}</p>{/if}
         {#if form.recipe}
           <label for="auto-recipe">{t("auto.f_recipe")}</label>
           <select id="auto-recipe" value={form.recipe} onchange={(event) => chooseRecipe(event.currentTarget.value)}>

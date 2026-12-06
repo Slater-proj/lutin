@@ -42,7 +42,7 @@ The deletion dialog lists the files the conversation created and offers to send 
 
 A **persistent goal** is judged by Lutin at every cycle and is never done without evidence. It has budgets, stays **read-only** unless you made it autonomous, and starts only from the page (Agents > Goals) or the API, never by itself. The tab shows the list, the journal, the evidence and the budget, and lets you create, pause, continue, accept and cancel (the last two after a second step). A goal can carry **check commands**: they are decided and approved when you create it, like a recipe's (never by a model); when the judge says done, Lutin runs each one in the goal's folder, and a failure sends the goal on with the check's name and output. Not done: the goal's « message » action, sub-goals, and editing a goal or its checks.
 
-**Heartbeats** are periodic checks inside an idle conversation, **off by default** and read-only; the panel is in the conversation tools. A reply that needs attention goes to the conversation, and to Telegram if that add-on is on.
+**Heartbeats** (called « periodic checks » in the interface) are periodic checks inside an idle conversation, **off by default** and read-only; the panel is in the conversation tools. A reply that needs attention goes to the conversation, and to Telegram if that add-on is on.
 
 The **task tree** gives a task a parent, dependencies (it waits for those it needs), budgets, attempts and a history; the task centre shows it, read-only. The **automation centre** gathers scheduled tasks, goals and heartbeats in one tab, with a form for interval, cron and recipe tasks (the checks of an autonomous recipe are approved before the task exists); the kanban view is not done, and a cron or interval task cannot be edited from the tasks tab yet. The **skills and learning centre** (Settings > Tools) shows five live figures (skills, proposals waiting, archive, skills from others to validate, evaluation exports), each leading to its place; there is no form for `/learn` yet. The **plan** of a conversation is a card whose steps you can tick and edit.
 
@@ -230,9 +230,9 @@ Safeguards: the sheet is capped (lines per section, line length, at most 10 % of
 
 **Update now** (the banner, or Settings › General › Lutin version, or the icon's right-click menu) downloads and installs the new version, restarts Lutin and reloads the page. The command line stays available: `lutin update` (add `--app` for Lutin only). In Docker, update by pulling the image.
 
-## Where things are: five screens, nine settings sections
+## Where things are: five screens, grouped sections
 
-Five screens: **Chat**, **Agents** (scheduled tasks, missions, background work, add-ons, connectors), **Projects** (the folders Lutin works in), **Models** (recommended, installed, search, engines, measures, machines) and **Settings**, in nine sections (General, Safety, Devices, This machine, Health, Data, Web and memory, Tools and skills, Advanced). The screen and the section are kept in the address; on a phone, the list of sections comes first.
+Five screens: **Chat**, **Agents** (overview, automation, scheduled tasks, goals, missions, team, background work, add-ons, connectors), **Projects** (the folders Lutin works in), **Models** (recommended, installed, search, engines, measures, machines) and **Settings**. Each of the three that have a menu on the left (Agents, Models, Settings) groups its sections under headings: Settings has *Everyday* (General, Web and memory, Tools and skills), *Safety and access* (Safety, Devices), *This machine* (This machine, Health, Data) and *For experts* (API, Diagnostics, Advanced). The screen and the section are kept in the address; on a phone, the list of sections comes first. Ctrl+K opens a palette to jump to any of them.
 
 ## Ollama models folder
 

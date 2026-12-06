@@ -13,6 +13,7 @@
   import { api, ApiError } from "../lib/api";
   import { formatBytes, percent } from "../lib/format";
   import { pageOf } from "../lib/address";
+  import { MODELS_GROUPS, flatten, type ModelsTab } from "../lib/menu_groups";
   import { language, t, type MessageKey } from "../lib/messages";
   import type { Models, Status } from "../lib/types";
 
@@ -25,8 +26,8 @@
   let refresh = $state(0); // bumped when a download starts: the engine cards are read again and show its progress
   // The parts of the screen, laid out like Settings and Agents (a list on the left, each part an address `#/models/<part>`; maintainer, 2026-11-22:
   // one presentation everywhere). With no part in the address, a wide screen opens the installed models, or the recommended ones when none is installed.
-  const TABS = ["installed", "recommended", "search", "measures", "engines", "machines"] as const;
-  type Tab = (typeof TABS)[number];
+  const TABS: readonly ModelsTab[] = flatten(MODELS_GROUPS);
+  type Tab = ModelsTab;
   const LABELS: Record<Tab, MessageKey> = {
     installed: "models.tab_installed", recommended: "models.tab_recommended", search: "models.tab_search",
     measures: "models.tab_measures", engines: "models.tab_engines", machines: "models.tab_machines",
@@ -124,7 +125,7 @@
     </ul>
   {/if}
 
-  <Sections ids={TABS} label={(id) => t(LABELS[id as Tab])} base="#/models" navLabel={t("models.tabs")} backLabel={t("models.back")} {chosen}>
+  <Sections ids={TABS} groups={MODELS_GROUPS} groupLabel={(id) => t(("models.group." + id) as MessageKey)} label={(id) => t(LABELS[id as Tab])} base="#/models" navLabel={t("models.tabs")} backLabel={t("models.back")} {chosen}>
   {#if tab === "recommended"}
     <EngineModels {engine} {engineName} part="recommended" {canConfigure} onchanged={changed} onstarted={() => void guarded(load)} />
   {:else if tab === "engines"}

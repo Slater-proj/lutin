@@ -81,7 +81,7 @@
   {#if jobs === null}
     {#if !problem}<p class="muted">{t("diag.loading")}</p>{/if}
   {:else if jobs.length === 0}
-    <p class="muted">{t("diag.jobs_none")}</p>
+    <p class="empty">{t("diag.jobs_none")}</p>
   {:else}
     <ul class="cards" aria-label={t("diag.jobs_title")}>
       {#each jobs as job (job.id)}

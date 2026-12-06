@@ -230,7 +230,7 @@
                   <select id={`recipe-${recipe.name}-project`} bind:value={project} required>
                     {#each projects as entry (entry.id)}<option value={entry.id}>{entry.name}</option>{/each}
                   </select>
-                  {#if projects.length === 0}<p class="muted">{t("missions.no_project")}</p>{/if}
+                  {#if projects.length === 0}<p class="empty">{t("missions.no_project")}</p>{/if}
                   <label class="inline"><input type="checkbox" bind:checked={autonomous} /> {t("recipes.autonomous")}</label>
                   {#if waiting.length}
                     <div class="approval" role="group" aria-label={t("recipes.approve_title")}>
@@ -297,6 +297,7 @@
 
   .muted {
     color: var(--color-text-muted);
+    font-size: var(--text-sm);
   }
 
   .list {

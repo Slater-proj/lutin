@@ -59,7 +59,7 @@
   <p class="muted">{t("jobs.intro")}</p>
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   {#if jobs}
-    {#if jobs.length === 0}<p class="muted">{t("jobs.none")}</p>{/if}
+    {#if jobs.length === 0}<p class="empty">{t("jobs.none")}</p>{/if}
     <ul class="cards">
       {#each jobs as job (job.id)}
         {@const share = percent(job.done, job.total)}

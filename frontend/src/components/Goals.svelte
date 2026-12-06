@@ -152,7 +152,7 @@
             <details>
               <summary>{t("goals.journal")} ({goal.journal.length})</summary>
               {#if goal.journal.length === 0}
-                <p class="muted">{t("goals.journal_none")}</p>
+                <p class="empty">{t("goals.journal_none")}</p>
               {:else}
                 <ol class="journal">
                   {#each [...goal.journal].reverse() as entry, index (index)}
@@ -227,7 +227,7 @@
             {#each projects as entry (entry.id)}<option value={entry.id}>{entry.name}</option>{/each}
           </select>
         {:else}
-          <p class="muted">{t("goals.no_project")}</p>
+          <p class="empty">{t("goals.no_project")}</p>
         {/if}
         <label for="goal-hours">{t("goals.f_hours")}</label>
         <input id="goal-hours" type="number" min={HOURS_RANGE.min} max={HOURS_RANGE.max} bind:value={hours} />

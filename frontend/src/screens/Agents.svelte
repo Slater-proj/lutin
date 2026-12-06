@@ -5,6 +5,7 @@
   import { onMount } from "svelte";
   import Sections from "../components/Sections.svelte";
   import { pageOf } from "../lib/address";
+  import { AGENTS_GROUPS, flatten, type AgentsTab } from "../lib/menu_groups";
   import Addons from "../components/Addons.svelte";
   import Connectors from "../components/Connectors.svelte";
   import AutomationCentre from "../components/AutomationCentre.svelte";
@@ -20,8 +21,8 @@
   import { chosenDays, dayList, dayName, isEveryDay, shownMoment, type ScheduledTask } from "../lib/tasks";
 
   const lang = language();
-  const TABS = ["overview", "automation", "tasks", "goals", "missions", "team", "jobs", "addons", "connectors"] as const;
-  let chosen = $state<(typeof TABS)[number] | null>(pageOf(location.hash, TABS)); // null: the first one on a wide screen, the list on a phone
+  const TABS: readonly AgentsTab[] = flatten(AGENTS_GROUPS);
+  let chosen = $state<AgentsTab | null>(pageOf(location.hash, TABS)); // null: the first one on a wide screen, the list on a phone
   const tab = $derived(chosen ?? "overview");
   type Tasks = { tasks: ScheduledTask[] };
   type Channels = { channels: { id: string; name: string }[] };
@@ -172,7 +173,7 @@
     <p class="muted">{t("agents.intro")}</p>
   </header>
 
-  <Sections ids={TABS} label={(id) => t(("agents.tab." + id) as MessageKey)} base="#/agents" navLabel={t("agents.tabs")} backLabel={t("agents.back")} {chosen}>
+  <Sections ids={TABS} groups={AGENTS_GROUPS} groupLabel={(id) => t(("agents.group." + id) as MessageKey)} label={(id) => t(("agents.tab." + id) as MessageKey)} base="#/agents" navLabel={t("agents.tabs")} backLabel={t("agents.back")} {chosen}>
   {#if tab === "overview"}
     <TaskCentre />
   {:else if tab === "tasks"}
@@ -349,6 +350,11 @@
 
   .muted {
     color: var(--color-text-muted);
+    font-size: var(--text-sm);
+  }
+
+  header .muted {
+    font-size: var(--text-md); /* the line under the title of the screen reads larger than the help lines inside */
   }
 
   .list {

@@ -146,6 +146,7 @@
   .muted {
     font-weight: 400;
     color: var(--color-text-muted);
+    font-size: var(--text-sm);
   }
 
   .path {

@@ -57,6 +57,15 @@ a {
   background: var(--color-bg);
 }
 
+/* An empty list says so in a dashed frame (a component that draws its own keeps it). The words say what to do next, never just « nothing ». */
+.empty {
+  padding: var(--space-4);
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+
 pre,
 code {
   font-family: var(--font-mono);

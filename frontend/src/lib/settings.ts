@@ -131,19 +131,20 @@ export function fieldsOf(group: GroupId): Field[] {
 }
 
 // The sections of the Settings screen, one shown at a time (docs/modernization/INTERFACE.md, « Layout and widths »). A part is a group of fields or
-// a component of its own; the screen draws them in this order.
+// a component of its own; the screen draws them in this order: what a person changes first at the top, what only an expert touches (the
+// lending of the machine, the limits of the tools, the model that searches by meaning) after.
 export type Part = GroupId | "language" | "notifications" | "approval_rules" | "devices" | "lending" | "health" | "backup" | "lutin_version" | "offline" | "access" | "github" | "tuning" | "documents" | "storage" | "helpers" | "web_search" | "memory" | "skills" | "third_party_skills" | "followed_jobs" | "workspaces" | "metrics" | "replay" | "security_overview" | "trajectory_exports" | "auxiliary_models" | "api_centre";
 export const SECTIONS = {
-  general: ["lutin_version", "language", "answers", "auxiliary_models", "notifications", "github"],
+  general: ["language", "answers", "lutin_version", "notifications", "github", "auxiliary_models"],
   safety: ["security_overview", "offline", "safety", "approval_rules"],
   devices: ["access", "devices"],
   api: ["api_centre"],
-  machine: ["lending", "machine", "tuning"],
+  machine: ["machine", "tuning", "lending"],
   health: ["health"],
   diagnostics: ["followed_jobs", "workspaces", "metrics", "replay"],
   data: ["backup", "storage"],
   knowledge: ["knowledge", "web_search", "memory", "documents", "trajectory_exports"],
-  tools: ["tools", "skills", "third_party_skills", "helpers"],
+  tools: ["skills", "third_party_skills", "tools", "helpers"],
   advanced: ["sampling"],
 } as const satisfies Record<string, readonly Part[]>;
 export type SectionId = keyof typeof SECTIONS;

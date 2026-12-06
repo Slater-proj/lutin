@@ -72,7 +72,7 @@
     {@const loadedGb = (inMemory.loading_bytes ?? 0) / 1e9}
     <span class="memory" class:loaded={inMemory.loaded} class:loading role="status"
       title={loading ? t("chat.memory_loading_help") : inMemory.loaded ? t("chat.memory_in_help") : t("chat.memory_out_help")}><span class="dot" aria-hidden="true"></span
-      >{loading ? (loadedGb >= 0.1 ? t("chat.memory_loading_gb", loadedGb.toLocaleString(undefined, { maximumFractionDigits: 1 })) : t("chat.memory_loading")) : inMemory.loaded ? t("chat.memory_in") : t("chat.memory_out")}</span>
+      ><span class="memory-text">{loading ? (loadedGb >= 0.1 ? t("chat.memory_loading_gb", loadedGb.toLocaleString(undefined, { maximumFractionDigits: 1 })) : t("chat.memory_loading")) : inMemory.loaded ? t("chat.memory_in") : t("chat.memory_out")}</span></span>
   {/if}
   <label class="model">
     <span>{t("chat.model")}</span>
@@ -267,6 +267,35 @@
       display: inline-flex;
     }
 
+    /* Two rows: the title with its buttons, then the tools, the state of the model and the model (before, everything was on one row and the title
+       was squeezed to nothing). The title's basis leaves room for the three buttons beside it only, so what follows wraps. */
+    header {
+      flex-wrap: wrap;
+      row-gap: var(--space-1);
+    }
+
+    h1 {
+      flex: 1 1 calc(100% - 12rem);
+    }
+
+    .rename {
+      flex: 1 1 calc(100% - 12rem);
+    }
+
+    .tools-button {
+      order: 10;
+    }
+
+    .memory {
+      order: 11;
+    }
+
+    .model {
+      order: 12;
+      flex: 1 1 6rem;
+      min-width: 0;
+    }
+
     /* The label of the model list is hidden from the eyes but kept for screen readers (display: none would remove the name of the list). */
     .model span {
       position: absolute;
@@ -278,13 +307,25 @@
     }
 
     select {
-      max-width: 9rem;
+      flex: 1;
+      min-width: 0;
+      max-width: none;
     }
   }
 
   @media (max-width: 520px) {
     header {
       padding: var(--space-2);
+    }
+
+    /* The words of the state stay for a screen reader and in the tooltip; the dot says it to the eyes. */
+    .memory-text {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
     }
   }
 </style>

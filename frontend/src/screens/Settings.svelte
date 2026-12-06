@@ -18,6 +18,7 @@
   import HelperPrograms from "../components/HelperPrograms.svelte";
   import WebSearch from "../components/WebSearch.svelte";
   import Sections from "../components/Sections.svelte";
+  import { SETTINGS_GROUPS, flatten } from "../lib/menu_groups";
   import Memory from "../components/Memory.svelte";
   import LearningCentre from "../components/LearningCentre.svelte";
   import Skills from "../components/Skills.svelte";
@@ -219,7 +220,7 @@
   {#if !values}
     {#if !problem}<p class="muted">{t("settings.loading")}</p>{/if}
   {:else}
-    <Sections ids={SECTION_IDS} label={(id) => t(("settings.s." + id) as MessageKey)} base="#/settings" navLabel={t("settings.sections")} backLabel={t("settings.back")} chosen={section}>
+    <Sections ids={flatten(SETTINGS_GROUPS)} groups={SETTINGS_GROUPS} groupLabel={(id) => t(("settings.group." + id) as MessageKey)} label={(id) => t(("settings.s." + id) as MessageKey)} base="#/settings" navLabel={t("settings.sections")} backLabel={t("settings.back")} chosen={section}>
       {#each SECTIONS[current] as name (name)}{@render part(name)}{/each}
     </Sections>
   {/if}

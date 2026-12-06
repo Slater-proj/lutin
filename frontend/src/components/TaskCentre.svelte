@@ -86,7 +86,7 @@
   {#if missions === null}
     <p class="muted">{t("diag.loading")}</p>
   {:else if missions.length === 0}
-    <p class="muted">{t("centre.none_missions")}</p>
+    <p class="empty">{t("centre.none_missions")}</p>
   {:else}
     <ul class="cards" aria-label={t("centre.missions")}>
       {#each missions as mission (mission.id)}
@@ -123,7 +123,7 @@
   {#if tasks === null}
     <p class="muted">{t("diag.loading")}</p>
   {:else if tasks.length === 0}
-    <p class="muted">{t("centre.none_tasks")}</p>
+    <p class="empty">{t("centre.none_tasks")}</p>
   {:else}
     <ul class="cards" aria-label={t("centre.tasks")}>
       {#each tasks as task (task.id)}

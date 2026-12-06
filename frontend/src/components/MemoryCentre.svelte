@@ -113,7 +113,7 @@
   </form>
   <label class="check"><input type="checkbox" bind:checked={forgotten} disabled={busy} onchange={load} /> {t("mcentre.show_forgotten")}</label>
   {#if list}
-    {#if list.length === 0}<p class="muted">{t("mcentre.none")}</p>{/if}
+    {#if list.length === 0}<p class="empty">{t("mcentre.none")}</p>{/if}
     <ul class="memories">
       {#each list as memory (memory.id)}
         <li>
@@ -187,6 +187,7 @@
 
   .muted {
     color: var(--color-text-muted);
+    font-size: var(--text-sm);
   }
 
   .row {

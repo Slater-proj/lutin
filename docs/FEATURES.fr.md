@@ -230,9 +230,9 @@ Garde-fous : la fiche est bornée (lignes par section, longueur des lignes, 10 %
 
 **Mettre à jour maintenant** (la bannière, Réglages › Général › Version de Lutin, ou le menu du clic droit de l'icône) télécharge et installe la nouvelle version, redémarre Lutin et recharge la page. La ligne de commande reste disponible : `lutin update` (avec `--app` pour Lutin seul). Dans Docker, on met à jour en récupérant l'image.
 
-## Où est quoi : cinq écrans, neuf rubriques de réglages
+## Où est quoi : cinq écrans, des rubriques regroupées
 
-Cinq écrans : **Chat**, **Agents** (tâches planifiées, missions, travail de fond, extensions, connecteurs), **Projets** (les dossiers où Lutin travaille), **Modèles** (recommandés, installés, recherche, moteurs, mesures, machines) et **Réglages**, en neuf rubriques (Général, Sécurité, Appareils, Cette machine, Santé, Données, Web et mémoire, Outils et skills, Avancé). L'écran et la rubrique sont gardés dans l'adresse ; sur un téléphone, la liste des rubriques vient d'abord.
+Cinq écrans : **Chat**, **Agents** (en cours, automatisation, tâches planifiées, objectifs, missions, équipe, travail de fond, extensions, connecteurs), **Projets** (les dossiers où Lutin travaille), **Modèles** (recommandés, installés, recherche, moteurs, mesures, machines) et **Réglages**. Les trois écrans qui ont un menu à gauche (Agents, Modèles, Réglages) regroupent leurs rubriques sous des titres : les Réglages ont *Au quotidien* (Général, Web et mémoire, Outils et skills), *Sécurité et accès* (Sécurité, Appareils), *Cette machine* (Cette machine, Santé, Données) et *Pour aller plus loin* (API, Diagnostic, Avancé). L'écran et la rubrique sont gardés dans l'adresse ; sur un téléphone, la liste des rubriques vient d'abord. Ctrl+K ouvre une palette pour aller à n'importe laquelle.
 
 ## Dossier des modèles d'Ollama
 

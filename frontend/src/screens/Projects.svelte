@@ -155,7 +155,7 @@
               {#if listing.path}<button type="button" class="button primary" onclick={useFolder}>{t("projects.use_folder")}</button>{/if}
             </div>
             {#if listing.folders.length === 0}
-              <p class="muted">{t("projects.no_subfolder")}</p>
+              <p class="empty">{t("projects.no_subfolder")}</p>
             {:else}
               <ul class="folders">
                 {#each listing.folders as folder (folder.path)}
@@ -215,6 +215,11 @@
 
   .muted {
     color: var(--color-text-muted);
+    font-size: var(--text-sm);
+  }
+
+  header .muted {
+    font-size: var(--text-md); /* the line under the title of the screen reads larger than the help lines inside */
   }
 
   .list {
