@@ -4,9 +4,11 @@ A child that allocates more than the memory limit, or starts more processes than
 the reason `limit`, its whole tree with it; the model reads which limit, with the category `permission`. The amounts
 stay small (a 100 MB limit, a limit of 3 processes).
 
-Windows uses a job object, POSIX `setrlimit` in the child. Skipped where the system has no such facility: the memory
-case on macOS (it does not enforce RLIMIT_AS), the process case without /proc (the count of the user's processes is
-read there) or as root (the system exempts root from RLIMIT_NPROC).
+Windows uses a job object. POSIX: `setrlimit(RLIMIT_AS)` in the child for the memory, and Lutin's own count of the
+processes of the command's session (read in /proc, while the loop that watches the command calls `hit`) for the process
+number: `RLIMIT_NPROC` cannot give a per-command count (the kernel counts tasks this /proc does not show), so it stays
+only as a backstop with a large margin. Skipped where the system has no such facility: the memory case on macOS (it
+does not enforce RLIMIT_AS), the process case without /proc.
 """
 
 import os
@@ -37,19 +39,24 @@ from lutin.tools import commands, process  # noqa: E402
 PY = sys.executable
 MB = 1024**2
 ALLOCATE = "b = bytearray(400 * 1024 * 1024); print('ALLOC' + '-DONE')"
-# starts 6 sleeping children, printing the pid of each as it goes; with a limit of 3 the third start fails
+# starts up to 100 sleeping children, one every 50 ms, printing the pid of each as it goes; with a limit of 3 the
+# command is stopped (POSIX: seen by the watching loop within a second; Windows: the fourth start fails) long before
+# the hundredth
+FORK_COUNT = 100
 FORK = (
-    "import subprocess, sys\n"
-    "for i in range(6):\n"
+    "import subprocess, sys, time\n"
+    f"for i in range({FORK_COUNT}):\n"
     "    p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'],"
     " stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n"
     "    print('child', p.pid, flush=True)\n"
+    "    time.sleep(0.05)\n"
 )
+# a command that starts `n` sleeping children (the pids are not printed) and then sleeps itself, or ends at once
+HOLD = "import subprocess, sys, time\n[subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(30)']) for i in range({n})]\n"
 
 MEMORY_ENFORCED = os.name == "nt" or (sys.platform.startswith("linux"))
-PROCESSES_ENFORCED = os.name == "nt" or (
-    os.path.isdir("/proc") and hasattr(os, "geteuid") and os.geteuid() != 0 and sys.platform.startswith("linux")
-)
+PROCESSES_ENFORCED = os.name == "nt" or (os.path.isdir("/proc") and sys.platform.startswith("linux"))
+LINUX = sys.platform.startswith("linux")
 
 
 def alive(pid):
@@ -128,13 +135,13 @@ class CommandLimits(unittest.TestCase):
         code, output, reason = process.start_process([PY, "-c", ALLOCATE], False, None, timeout=60, limits=limits)
         self.assertEqual((code, reason, limits.hit()), (0, None, None), output[-500:])
 
-    @unittest.skipUnless(PROCESSES_ENFORCED, "no per-command process count here (no /proc, or root)")
+    @unittest.skipUnless(PROCESSES_ENFORCED, "no per-command process count here (no /proc)")
     def test_a_command_that_starts_too_many_processes_is_stopped_with_its_tree(self):
         limits = process_limits.Limits(processes=3)
         code, output, reason = process.start_process([PY, "-c", FORK], False, None, timeout=60, limits=limits)
         self.assertEqual((code, reason, limits.hit()), (None, "limit", process_limits.PROCESSES), output[-800:])
         started = children(output)
-        self.assertTrue(0 < len(started) < 6, output[-800:])
+        self.assertTrue(0 < len(started) < FORK_COUNT, output[-800:])
         self.assertEqual(wait_dead(started), [], "the children it started stop with it")
 
     def test_a_normal_end_leaves_alone_what_the_command_opened(self):
@@ -161,6 +168,104 @@ class CommandLimits(unittest.TestCase):
         self.assertTrue(limits.attach(p), "kill on close is set even without a limit")
         limits.close(kill=True)
         self.assertEqual(wait_dead([p.pid]), [])
+
+    def hold(self, children, wait=True):
+        """A command in a session of its own that starts `children` sleeping processes; with `wait` it sleeps too."""
+        code = HOLD.format(n=children) + ("time.sleep(30)" if wait else "")
+        leader = subprocess.Popen([PY, "-c", code], start_new_session=True)
+        self.addCleanup(self.stop_group, leader)
+        return leader
+
+    @staticmethod
+    def stop_group(leader):
+        try:
+            os.killpg(leader.pid, 9)
+        except OSError:
+            pass  # nothing left in the group
+        leader.wait()
+
+    def wait_count(self, leader, at_least):
+        deadline = time.time() + 10
+        while time.time() < deadline and (process_limits.session_process_count(leader.pid) or 0) < at_least:
+            time.sleep(0.05)
+
+    @unittest.skipUnless(LINUX, "the POSIX count reads /proc")
+    def test_the_count_is_the_live_processes_of_the_session_of_the_command(self):
+        leader = self.hold(2)
+        self.wait_count(leader, 3)
+        self.assertEqual(process_limits.session_process_count(leader.pid), 3, "the leader and its two children")
+        self.assertEqual(process_limits.session_process_count(os.getsid(0) + 10**7), 0, "another session: none")
+        os.killpg(leader.pid, 9)
+        leader.wait()
+        deadline = time.time() + 5
+        while time.time() < deadline and process_limits.session_process_count(leader.pid):
+            time.sleep(0.05)
+        self.assertEqual(process_limits.session_process_count(leader.pid), 0, "the dead are not counted")
+
+    @unittest.skipUnless(LINUX, "the POSIX count reads /proc")
+    def test_a_finished_child_nobody_reaped_is_not_a_running_process(self):
+        code = "import subprocess, sys, time\nsubprocess.Popen([sys.executable, '-c', 'pass'])\ntime.sleep(30)"
+        leader = subprocess.Popen([PY, "-c", code], start_new_session=True)
+        self.addCleanup(self.stop_group, leader)
+        self.wait_count(leader, 2)  # the child shows, then ends and stays a zombie of the leader
+        deadline = time.time() + 10
+        while time.time() < deadline and process_limits.session_process_count(leader.pid) != 1:
+            time.sleep(0.05)
+        self.assertEqual(process_limits.session_process_count(leader.pid), 1, "only the leader runs")
+
+    @unittest.skipUnless(LINUX, "the POSIX count reads /proc")
+    def test_a_child_in_a_group_of_its_own_is_still_in_the_session(self):
+        """A shell with job control puts what it starts in groups of their own: they belong to the command still."""
+        child = "import os, time\nos.setpgid(0, 0)\ntime.sleep(30)"
+        code = f"import subprocess, sys, time\nsubprocess.Popen([sys.executable, '-c', {child!r}])\ntime.sleep(30)"
+        leader = subprocess.Popen([PY, "-c", code], start_new_session=True)
+        self.addCleanup(self.stop_group, leader)
+        self.wait_count(leader, 2)
+        self.assertEqual(process_limits.session_process_count(leader.pid), 2)
+
+    @unittest.skipUnless(LINUX, "the POSIX count reads /proc")
+    def test_hit_counts_while_the_command_runs_and_names_the_processes(self):
+        leader = self.hold(3)
+        generous, tight = process_limits.Limits(processes=50), process_limits.Limits(processes=3)
+        for limits in (generous, tight):
+            limits.attach(leader)
+        self.wait_count(leader, 4)
+        self.assertEqual(tight.hit(), process_limits.PROCESSES, "4 processes over a limit of 3")
+        self.assertIsNone(generous.hit(), "4 processes under a limit of 50")
+        self.assertEqual(tight.hit(), process_limits.PROCESSES, "a hit is kept")
+        exactly = process_limits.Limits(processes=4)
+        exactly.attach(leader)
+        self.assertIsNone(exactly.hit(), "4 processes are within a limit of 4")
+
+    @unittest.skipUnless(LINUX, "the POSIX count reads /proc")
+    def test_hit_does_not_count_once_the_command_has_ended(self):
+        leader = self.hold(3, wait=False)
+        leader.wait()
+        self.wait_count(leader, 3)
+        self.assertGreaterEqual(process_limits.session_process_count(leader.pid), 3, "the children outlive the leader")
+        limits = process_limits.Limits(processes=1)
+        limits.attach(leader)
+        self.assertIsNone(limits.hit(), "what a finished command left running is not a limit")
+
+    @unittest.skipUnless(LINUX, "RLIMIT_NPROC is POSIX")
+    def test_the_kernel_limit_is_only_a_backstop_far_above_the_setting(self):
+        import resource
+
+        limits = process_limits.Limits(processes=7)
+        original, original_count = process_limits.resource.setrlimit, process_limits._user_process_count
+        seen = []
+        process_limits.resource.setrlimit = lambda kind, pair: seen.append((kind, pair))
+        process_limits._user_process_count = lambda: 100
+        try:
+            limits.popen_kwargs()["preexec_fn"]()
+        finally:
+            process_limits.resource.setrlimit = original
+            process_limits._user_process_count = original_count
+        (wanted,) = [pair for kind, pair in seen if kind == resource.RLIMIT_NPROC]
+        top = 100 + 7 + process_limits.BACKSTOP_MARGIN
+        hard = resource.getrlimit(resource.RLIMIT_NPROC)[1]
+        self.assertEqual(wanted[0], top if hard == resource.RLIM_INFINITY else min(top, hard))
+        self.assertGreaterEqual(process_limits.BACKSTOP_MARGIN, 1000)
 
     def test_the_model_reads_which_limit_with_its_category(self):
         for which, words in (("memory", "mémoire"), ("processes", "processus"), (None, "limite")):
@@ -235,7 +340,7 @@ class JobLimits(unittest.TestCase):
         self.assertEqual(state["reason"], "limit")
         self.assertLess(time.monotonic() - start, 10)
 
-    @unittest.skipUnless(PROCESSES_ENFORCED, "no per-command process count here (no /proc, or root)")
+    @unittest.skipUnless(PROCESSES_ENFORCED, "no per-command process count here (no /proc)")
     def test_a_followed_job_that_starts_too_many_processes_stops_with_its_tree(self):
         state = followed_jobs.start([PY, "-c", FORK], False, None, limits=process_limits.Limits(processes=3))
         state = self.wait(state["id"])

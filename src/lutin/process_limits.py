@@ -8,14 +8,22 @@ Two settings give them: `limite_ram_commande_go` (memory of one process, 0: none
   completion port, read by `hit`. The job kills its whole tree when it is closed with `kill=True` (a stop, a timeout, a
   limit) or when Lutin dies (kill on close); after a normal end it is closed without killing, so a program the command
   opened on purpose (an editor, a browser) stays open.
-- POSIX: `popen_kwargs` gives a `preexec_fn` that sets `RLIMIT_AS` (memory) and `RLIMIT_NPROC` in the child before
-  the command runs. `RLIMIT_NPROC` counts every process of the user, so the limit is the processes the user has now
-  plus the setting (read from /proc; without /proc, as on macOS, no process limit). macOS does not enforce `RLIMIT_AS`.
-  The system says nothing when a limit is hit: `hit` reads the end of the command's output for the allocation and fork
-  failures (MemoryError, ENOMEM, EAGAIN).
+- POSIX memory: `popen_kwargs` gives a `preexec_fn` that sets `RLIMIT_AS` in the child before the command runs
+  (macOS does not enforce it). The system says nothing when it is hit: `hit` reads the end of the output of a command
+  that failed for the allocation failures (MemoryError, ENOMEM).
+- POSIX processes: Lutin counts them itself. `attach` remembers the command's leader, which the callers start in a
+  session of its own; each `hit` call, made while the command runs by the loop that watches it, counts the live
+  processes of that session (read in /proc, zombies left out, the leader included, as the Windows job does) and the
+  limit is hit when there are more than the setting. The caller then kills the whole group. This is per command and
+  exact: `RLIMIT_NPROC` is not, because the kernel counts every task of the user, including tasks this /proc cannot
+  see (another WSL distribution, a container of the same uid), so "processes now + setting" is refused too early.
+  `RLIMIT_NPROC` stays only as a fork-bomb backstop with a large margin (`BACKSTOP_MARGIN`), for what spreads faster
+  than the watching loop; hitting it shows in the output (EAGAIN), which `hit` also reads. The count is made at the
+  pace of the loop (0.2 s for a command, 0.5 s for a followed job), so a command may start a few processes over the
+  limit before it is stopped. A process that leaves the session (a daemon that calls setsid) is not counted. Without
+  /proc (macOS) there is no process limit; a command started by root is watched like any other.
 
-A command started by root is not held by `RLIMIT_NPROC` (the system exempts it). CPU time is bounded by the command's
-timeout, not here.
+CPU time is bounded by the command's timeout, not here.
 """
 
 import ctypes
@@ -24,6 +32,7 @@ import os
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
 DEFAULT_PROCESSES = 512
+BACKSTOP_MARGIN = 4096  # processes over the user's count at the start that the kernel allows (RLIMIT_NPROC, a backstop)
 MEMORY = "memory"
 PROCESSES = "processes"
 
@@ -47,6 +56,7 @@ class Limits:
         self.processes = max(0, int(processes or 0))
         self.job = None
         self.port = None
+        self.leader = None  # POSIX: the command's first process, which leads the session `hit` counts
         self._hit = None
 
     @classmethod
@@ -72,7 +82,7 @@ class Limits:
         if self.processes and hasattr(resource, "RLIMIT_NPROC"):
             count = _user_process_count()
             if count is not None:
-                settings.append((resource.RLIMIT_NPROC, count + self.processes))
+                settings.append((resource.RLIMIT_NPROC, count + self.processes + BACKSTOP_MARGIN))
         applied = []
         for kind, wanted in settings:
             _soft, hard = resource.getrlimit(kind)
@@ -91,8 +101,10 @@ class Limits:
     def attach(self, process):
         """Windows: put the process (and what it starts from now on) in a job with the limits. Kill on close is set
         even without a limit: Lutin's death takes the command's tree with it. False when the job could not be made
-        (the command then runs without it, which is logged)."""
+        (the command then runs without it, which is logged). POSIX: remembers the process, whose session `hit` counts
+        (the caller started it in a session of its own); False, there is no job."""
         if os.name != "nt":
+            self.leader = process
             return False
         try:
             self.job, self.port = _windows_job(process, self.memory, self.processes)
@@ -102,10 +114,13 @@ class Limits:
             return False
 
     def hit(self, output=b"", code=None):
-        """The limit the command hit (MEMORY or PROCESSES), or None. Windows: what the job reported. POSIX: read from
-        the end of the output of a command that failed, when a limit was set."""
+        """The limit the command hit (MEMORY or PROCESSES), or None. Windows: what the job reported. POSIX: the
+        processes of the command's session counted now, while it runs; the memory (and a fork backstop) read from the
+        end of the output of a command that failed, when a limit was set."""
         if self._hit is None and self.port is not None:
             self._hit = _windows_messages(self.port)
+        if self._hit is None and self._too_many_processes():
+            self._hit = PROCESSES
         if self._hit is None and os.name != "nt" and self.active() and code not in (0, None):
             text = bytes(output[-20000:]).decode("utf-8", "replace")
             for kind, markers in _POSIX_MARKERS:
@@ -115,6 +130,14 @@ class Limits:
                     self._hit = kind
                     break
         return self._hit
+
+    def _too_many_processes(self):
+        """POSIX: more live processes in the command's session than the setting, while its leader runs."""
+        leader = self.leader
+        if not self.processes or leader is None or os.name == "nt" or leader.poll() is not None:
+            return False
+        count = session_process_count(leader.pid)
+        return count is not None and count > self.processes
 
     def close(self, kill=False):
         """Close the job: with `kill`, every process still in it stops; without, they go on (no limit is lost: a
@@ -137,6 +160,25 @@ def _user_process_count():
         return sum(1 for entry in os.scandir("/proc") if entry.name.isdigit() and _owner(entry) == uid)
     except (OSError, AttributeError):
         return None
+
+
+def session_process_count(session):
+    """The live processes (zombies left out) of the session `session` in /proc, or None where /proc cannot be read."""
+    try:
+        entries = [entry.name for entry in os.scandir("/proc") if entry.name.isdigit()]
+    except OSError:
+        return None
+    count = 0
+    for name in entries:
+        try:
+            with open(f"/proc/{name}/stat", "rb") as handle:
+                # pid (comm) state ppid pgrp session ...: comm may hold spaces and parentheses, so cut after the last ")"
+                fields = handle.read().rpartition(b")")[2].split()
+            if fields[0] != b"Z" and int(fields[3]) == session:
+                count += 1
+        except (OSError, ValueError, IndexError):
+            continue  # it ended meanwhile
+    return count
 
 
 def _owner(entry):
