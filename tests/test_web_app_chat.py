@@ -6494,6 +6494,7 @@ class Chat(unittest.TestCase):
         """Interface review: Settings has eleven sections, Agents nine and Models six; a flat list does not say what is for whom. Each is cut into
         groups under a heading (lib/menu_groups.ts), the first section stays the first, and every link still leads to its section."""
         p = self.page
+        self.set_advanced(True)
         expected = {
             "settings": ["Au quotidien", "Sécurité et accès", "Cette machine", "Pour aller plus loin"],
             "agents": ["Vue d'ensemble", "Travail confié à Lutin", "Capacités"],
@@ -6551,6 +6552,39 @@ class Chat(unittest.TestCase):
             self.assertEqual(
                 p.evaluer("getComputedStyle(document.querySelector('.content .empty')).borderTopStyle"), "dashed", part
             )
+        p.evaluer("location.hash = '#/chat'")
+
+    def set_advanced(self, value):
+        """Advanced mode, set through the API for the test and put back as it was when the test ends."""
+        before = T.appel("GET", "/settings").get("advanced", False)
+        T.appel("PATCH", "/settings", {"advanced": value})
+        self.addCleanup(T.appel, "PATCH", "/settings", {"advanced": before})
+
+    def test_6e_the_experts_group_of_the_settings_shows_only_in_advanced_mode(self):
+        """Interface review 2: API, Diagnostics and Advanced are for experts; the group is out of the menu until « Mode avancé » is on, and a
+        page being read (an address, a link) is never hidden from the person on it."""
+        p = self.page
+        self.set_advanced(False)
+        headings = "[...document.querySelectorAll('.sections .group-label')].map(e => e.innerText.trim())"
+        p.evaluer("location.hash = '#/chat'")
+        p.evaluer("location.hash = '#/settings'")
+        p.attendre("!!document.querySelector('#setting-advanced')")
+        self.assertEqual(p.evaluer(headings), ["AU QUOTIDIEN", "SÉCURITÉ ET ACCÈS", "CETTE MACHINE"])
+        self.assertFalse(p.evaluer("!!document.querySelector('.sections a[href=\"#/settings/api\"]')"))
+        # An address to an expert's page still opens it, and keeps its group in the menu.
+        p.evaluer("location.hash = '#/settings/api'")
+        p.attendre("!!document.querySelector('.api')")
+        self.assertTrue(p.evaluer("!!document.querySelector('.sections a[href=\"#/settings/api\"]')"))
+        # Ticking the mode brings the group in, for good.
+        p.evaluer("location.hash = '#/settings/general'")
+        p.attendre("!!document.querySelector('#setting-advanced')")
+        self.assertFalse(p.evaluer("!!document.querySelector('.sections a[href=\"#/settings/advanced\"]')"))
+        self.press("document.querySelector('#setting-advanced')")
+        p.attendre("!!document.querySelector('.sections a[href=\"#/settings/advanced\"]')")
+        self.assertEqual(len(p.evaluer(headings)), 4)
+        self.eventually(lambda: T.appel("GET", "/settings")["advanced"] is True, "the mode is kept by the server")
+        self.axe("on the menu with the experts' group")
+        self.assertEqual(p.erreurs, [])
         p.evaluer("location.hash = '#/chat'")
 
 

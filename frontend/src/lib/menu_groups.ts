@@ -2,6 +2,9 @@
 // order of the menu and of the parts: a part named here exists, and each one is in exactly one group (menu_groups.test.ts). The heading of a group
 // is the message `<screen>.group.<id>`. The first part of the first group is the one a wide screen opens.
 
+/** The id of the group only experts need (Settings): hidden while advanced mode is off. */
+export const EXPERT = "expert";
+
 export type MenuGroup<T extends string = string> = { readonly id: string; readonly ids: readonly T[] };
 
 /** Settings: what a person changes every day first, what only an expert touches last. */
@@ -28,6 +31,12 @@ export const MODELS_GROUPS = [
 export type SettingsSection = (typeof SETTINGS_GROUPS)[number]["ids"][number];
 export type AgentsTab = (typeof AGENTS_GROUPS)[number]["ids"][number];
 export type ModelsTab = (typeof MODELS_GROUPS)[number]["ids"][number];
+
+/** The groups to show in a menu: the group of experts is left out while advanced mode is off, unless the part being read is in it (an address, a
+ *  link from another screen: nobody is shut out of a page they are on). */
+export function visibleGroups<T extends string>(groups: readonly MenuGroup<T>[], advanced: boolean, current: string | null): readonly MenuGroup<T>[] {
+  return groups.filter((group) => group.id !== EXPERT || advanced || (current !== null && (group.ids as readonly string[]).includes(current)));
+}
 
 /** Every part of the groups, in the order of the menu. */
 export function flatten<T extends string>(groups: readonly MenuGroup<T>[]): T[] {

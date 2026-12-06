@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AGENTS_GROUPS, MODELS_GROUPS, SETTINGS_GROUPS, flatten } from "./menu_groups";
+import { AGENTS_GROUPS, MODELS_GROUPS, SETTINGS_GROUPS, flatten, visibleGroups } from "./menu_groups";
 import { SECTION_IDS } from "./settings";
 import { catalogue, type MessageKey } from "./messages";
 
@@ -32,5 +32,15 @@ describe("the groups of the menus", () => {
     expect(flatten(SETTINGS_GROUPS)[0]).toBe("general");
     expect(flatten(AGENTS_GROUPS)[0]).toBe("overview");
     expect(flatten(MODELS_GROUPS)[0]).toBe("installed");
+  });
+
+  it("leaves the experts' group out until advanced mode is on, except for a part being read", () => {
+    const ids = (advanced: boolean, current: string | null): string[] => visibleGroups(SETTINGS_GROUPS, advanced, current).map((group) => group.id);
+    expect(ids(false, null)).toEqual(["daily", "safety", "machine"]);
+    expect(ids(false, "general")).toEqual(["daily", "safety", "machine"]);
+    expect(ids(true, "general")).toEqual(["daily", "safety", "machine", "expert"]);
+    expect(ids(false, "api")).toEqual(["daily", "safety", "machine", "expert"]); // an address or a link to it: not shut out
+    expect(visibleGroups(AGENTS_GROUPS, false, null)).toHaveLength(AGENTS_GROUPS.length); // only Settings has experts' parts
+    expect(visibleGroups(MODELS_GROUPS, false, null)).toHaveLength(MODELS_GROUPS.length);
   });
 });
