@@ -1042,7 +1042,14 @@ def retry(ident, worker, hint=""):
     if row["state"] != "retrying":
         task_tree.transition(info["node"], "pending")
     hint = " ".join(str(hint or "").split())[:500]
-    _patch(node, workers=dict(node["workers"], **{str(worker): dict(info, hint=hint, mission="", pending_merge=None)}))
+    # a check that failed at the final judgement is a failure of the parts together: the team goes back to work, and
+    # the worker the person named does its part again (its workspace opens on what the integration workspace holds)
+    again = {"phase": "working"} if node.get("phase") == "judging" else {}
+    _patch(
+        node,
+        workers=dict(node["workers"], **{str(worker): dict(info, hint=hint, mission="", pending_merge=None)}),
+        **again,
+    )
     _state(_find(_row(node)), "running")
     _note(node, "worker_retry", worker=str(worker))
     return view(_row(node))

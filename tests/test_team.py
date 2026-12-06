@@ -660,6 +660,26 @@ class Switch(TeamCase):
         self.assertEqual(view["workers"][0]["state"], "completed")
         self.assertEqual(view["result"]["diff"]["added"], ["mod1/new.py"])
 
+    def test_a_check_that_fails_at_the_final_judgement_is_not_a_dead_end(self):
+        SCRIPT["w1"] = {"mod1/new.py": "x\n"}
+        ident = self.approved(plan(worker("w1", ["mod1", "bad.txt"])))
+        for _ in range(40):
+            if team._find(ident)["phase"] == "judging":
+                break
+            self.assertTrue(team.step())
+        integration = Path(ephemeral.read(team._find(ident)["integration"])["work"])
+        (integration / "bad.txt").write_bytes(b"made the check fail\n")  # something the judgement finds
+        team.step()
+        view = team.view(ident)
+        self.assertEqual((view["phase"], view["state"]), ("judging", "blocked"), view["reason"])
+        SCRIPT["w1"] = {"bad.txt": None, "mod1/more.py": "y\n"}
+        view = team.retry(ident, "w1", "Remove bad.txt.")
+        self.assertEqual((view["phase"], view["state"]), ("working", "running"), view["reason"])
+        self.assertEqual(view["workers"][0]["state"], "pending")
+        view = self.run_all(ident)
+        self.assertEqual((view["phase"], view["state"]), ("waiting_merge", "waiting_approval"), view["reason"])
+        self.assertEqual(view["result"]["diff"]["added"], ["mod1/more.py", "mod1/new.py"])
+
     def test_a_restart_with_a_worker_blocked_on_a_question_asks_the_person_and_does_not_stall(self):
         SCRIPT["w1"] = {"mod1/new.py": "x\n"}
         ident = self.approved(plan(worker("w1", ["mod1"])))
