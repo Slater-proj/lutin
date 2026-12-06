@@ -235,6 +235,10 @@
    "integration",
    "API"
   ],
+  "test_api_v1_prompts": [
+   "integration",
+   "API"
+  ],
   "test_api_v1_proposals": [
    "integration",
    "learning",

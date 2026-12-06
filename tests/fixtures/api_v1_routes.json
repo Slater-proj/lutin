@@ -1396,6 +1396,21 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/prompts",
+  "right": "session"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/prompts/{name}",
+  "right": "configurator"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/v1/prompts/{name}",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/proposals",
   "right": "session"
  },

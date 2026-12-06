@@ -3151,5 +3151,10 @@
 "[La suite de cette conversation n'a pas été importée.]": "[The rest of this conversation was not imported.]",
 "Conversation importée": "Imported conversation",
 "Le fichier est vide.": "The file is empty.",
-"{} (copie)": "{} (copy)"
+"{} (copie)": "{} (copy)",
+"Nom invalide : lettres minuscules, chiffres, - et _ (40 au plus).": "Invalid name: lower-case letters, digits, - and _ (40 at most).",
+"Le texte du prompt est vide.": "The prompt text is empty.",
+"Prompt inconnu : {}": "Unknown prompt: {}",
+"Le texte du prompt est trop long ({} caractères au plus).": "The prompt text is too long ({} characters at most).",
+"Trop de prompts ({} au plus) : supprime-en un d'abord.": "Too many prompts ({} at most): delete one first."
 }

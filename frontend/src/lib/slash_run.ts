@@ -1,6 +1,7 @@
 // What each « / » command does in the Chat: the commands that change the screen go through `ctx`, the others call the server and say what happened.
 import { api, ApiError } from "./api";
 import { t, type MessageKey } from "./messages";
+import { isCommandName, PROMPT_NAME, promptRequest } from "./prompts";
 import { MODE_NAMES, onOff, type Parsed } from "./slash";
 import type { Conversation, ConversationOptions, Models } from "./types";
 
@@ -31,6 +32,7 @@ export interface SlashContext {
   reloadConversation(): Promise<void>;
   changeOptions(patch: Partial<ConversationOptions>): Promise<void>;
   onchanged(): void;
+  refreshCommands(): Promise<void>; // the commands of the project and the saved prompts, read again
 }
 
 export async function runSlashCommand(parsed: Parsed, ctx: SlashContext): Promise<void> {
@@ -168,6 +170,30 @@ export async function runSlashCommand(parsed: Parsed, ctx: SlashContext): Promis
         }
       });
       return;
+    case "prompt": {
+      const request = promptRequest(arg);
+      if (request.kind === "invalid") return done(t("slash.expected", t("slash.d.prompt")));
+      if (request.kind === "list") {
+        await ctx.guarded(async () => {
+          const found = await api<{ prompts: { name: string; description: string }[] }>("GET", "/prompts");
+          done(found.prompts.length ? found.prompts.map((prompt) => "/" + prompt.name + " — " + prompt.description).join("\n") : t("prompt.none"));
+        });
+        return;
+      }
+      if (!PROMPT_NAME.test(request.name)) return done(t("prompt.bad_name"));
+      if (request.kind === "save" && isCommandName(request.name)) return done(t("prompt.reserved", request.name));
+      await ctx.guarded(async () => {
+        if (request.kind === "save") {
+          await api("PUT", `/prompts/${encodeURIComponent(request.name)}`, { text: request.text });
+          done(t("prompt.saved", request.name));
+        } else {
+          await api("DELETE", `/prompts/${encodeURIComponent(request.name)}`);
+          done(t("prompt.deleted", request.name));
+        }
+        await ctx.refreshCommands();
+      });
+      return;
+    }
     case "plan":
       await ctx.guarded(async () => {
         await api("POST", "/projects/map/refresh", {});

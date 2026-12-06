@@ -439,6 +439,11 @@
     }
   });
 
+  /** The commands of the Claude project in the work folder and the saved prompts, for the « / » list. */
+  async function refreshCommands(): Promise<void> {
+    await api<{ commands: { name: string; description: string }[] }>("GET", "/project-commands").then((answer) => (projectCommands = answer.commands), () => undefined);
+  }
+
   // What the « / » commands read and change of this screen (lib/slash_run.ts).
   const slashContext: SlashContext = {
     get commandNotice() { return commandNotice; }, set commandNotice(value) { commandNotice = value; },
@@ -453,6 +458,7 @@
     get meterContext() { return meterContext; }, get meterSpeed() { return meterSpeed; },
     guarded, send, startNew, stop, regenerate, startRename, saveRename, togglePin, remove, reloadConversation, changeOptions,
     onchanged: () => onchanged(),
+    refreshCommands,
   };
 
   $effect(() => {
@@ -464,7 +470,7 @@
   onMount(() => {
     const onNew = (): void => startNew(); // « New conversation » of the Ctrl+K palette while the Chat is open
     addEventListener("lutin-new-conversation", onNew);
-    api<{ commands: { name: string; description: string }[] }>("GET", "/project-commands").then((answer) => (projectCommands = answer.commands), () => undefined);
+    void refreshCommands();
     void guarded(async () => {
       await Promise.all([listing.loadList(), modelList.loadModels()]);
       options = await newConversationOptions();

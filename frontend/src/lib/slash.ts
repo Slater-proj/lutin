@@ -5,7 +5,7 @@
 export type CommandName =
   | "help" | "new" | "compact" | "stop" | "retry" | "git" | "health" | "model" | "mode" | "think" | "web" | "files" | "commands"
   | "dryrun" | "rename" | "pin" | "delete" | "undo" | "changes" | "export" | "handover" | "recall" | "plan" | "context" | "test" | "vram" | "speed"
-  | "access" | "memory" | "settings" | "models" | "learn";
+  | "access" | "memory" | "settings" | "models" | "learn" | "prompt";
 
 export type Command = { name: CommandName; aliases: readonly string[]; arg?: string; soft?: boolean };
 
@@ -44,6 +44,7 @@ export const COMMANDS: readonly Command[] = [
   { name: "settings", aliases: ["reglages"], soft: true },
   { name: "models", aliases: ["modeles"], soft: true },
   { name: "learn", aliases: ["apprendre"], arg: "file", soft: true },
+  { name: "prompt", aliases: ["prompts"], arg: "save|delete name text" },
 ];
 
 /** The French mode names of the old page, and the v1 ones. */

@@ -14,6 +14,7 @@ from ..core_proxy import lazy_core as _m  # core imports this module back: see c
 from .. import mission
 from .. import operations
 from .. import plan_step as _plan_step
+from .. import prompt_library
 from .. import produced_files
 from .. import storage
 from ..i18n import t as _t
@@ -573,26 +574,29 @@ def compact_conversation(request):
 
 @route("GET", "/project-commands", SESSION)
 def project_commands(request):
-    """The commands of the Claude project in the work folder: `{commands: [{name, description}]}` (empty without a
-    `.claude/commands` folder)."""
+    """What the Chat can call with a slash besides its own commands: `{commands: [{name, description}]}`. The commands of
+    the Claude project in the work folder, then the prompts of the library (a project command keeps its name)."""
     found = claude_project.detect(_context.root())
-    return {
-        "commands": [{"name": c["nom"], "description": c.get("description", "")} for c in found.get("commandes") or []]
-    }
+    commands = [{"name": c["nom"], "description": c.get("description", "")} for c in found.get("commandes") or []]
+    taken = {c["name"] for c in commands}
+    commands += [
+        {"name": p["name"], "description": p["description"]} for p in prompt_library.listing() if p["name"] not in taken
+    ]
+    return {"commands": commands}
 
 
 @route("GET", "/project-commands/{name}", SESSION)
 def project_command(request):
-    """`?args=`: the message the command makes, its $ARGUMENTS and $1, $2… replaced: `{text}`. 404 for a command the
-    project does not have."""
+    """`?args=`: the message the command makes, its $ARGUMENTS and $1, $2… replaced: `{text}`. The command of the project
+    first, else the prompt of the library with that name. 404 for a name that neither has."""
+    name, arguments = request.params["name"], request.query.get("args", "")[:2000]
     try:
-        return {
-            "text": claude_project.command(
-                _context.root(), request.params["name"], request.query.get("args", "")[:2000]
-            )
-        }
+        return {"text": claude_project.command(_context.root(), name, arguments)}
     except ValueError as missing:
-        raise ApiError(404, "not_found", str(missing)) from None
+        try:
+            return {"text": prompt_library.render(name, arguments)}
+        except ValueError:
+            raise ApiError(404, "not_found", str(missing)) from None
 
 
 # --------------------------------------------------------------------------------------------------- conversation tools

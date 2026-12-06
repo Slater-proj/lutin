@@ -24,8 +24,8 @@ ROOTS = {
     "memoire": None,
 }  # None = the whole folder
 SUBFOLDERS = {
-    "donnees": ("conversations", "options")
-}  # the conversations and their options, as the files of 0.x (ADR 0017)
+    "donnees": ("conversations", "options", "prompts")
+}  # the conversations and their options (files of 0.x, ADR 0017), and the prompt library
 MANIFEST = "manifeste.json"
 
 
