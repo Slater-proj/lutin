@@ -202,10 +202,18 @@ def read_text(ident):
     except OSError:
         pass
     text = _extract_when_readable(f)
+    # written beside, then put in place in one step: a second send of the same file reading the copy meanwhile gets
+    # nothing (and extracts the text itself) or the whole text, never an empty file it would call unreadable
+    from .config import replace_retrying
+
+    tmp = cache.with_name(f"{cache.name}.{secrets.token_hex(4)}.tmp")
     try:
-        cache.write_text(text, encoding="utf-8")
+        tmp.write_text(text, encoding="utf-8")
+        replace_retrying(tmp, cache)
     except OSError:
         pass
+    finally:
+        tmp.unlink(missing_ok=True)
     return text
 
 
