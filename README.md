@@ -61,6 +61,14 @@ Everything here is written down, with its tests, in [docs/v2/PROGRESS.md](docs/v
   optional Docker workspace. Third-party skills wait in quarantine; content read from outside is checked for hidden instructions.
 - **Diagnostics**: replay of a stored conversation, local metrics, a view of followed jobs and workspaces, and an optional trace export
   (off by default, to your own collector). Nothing leaves your machine unless you turn it on.
+- **Goals and heartbeats**: a persistent goal is checked at every cycle and is never called done without evidence (it can also run your
+  check commands); it is read-only unless you make it autonomous, and starts only from the page. Heartbeats are periodic read-only checks in an
+  idle conversation, off by default; what needs attention shows in the conversation (and on Telegram if that add-on is on).
+- **More control over models and files**: a different model per function (summaries, search, vision, memory…), an experimental tool grammar
+  for llama.cpp (off by default), a capability bench, and a deletion dialog that offers to trash the files a conversation created (only
+  unchanged ones, each ticked by you). Followed jobs are re-attached after a crash, but closing Lutin cleanly still stops them all.
+- **An API centre and an OpenAI-compatible endpoint**: Settings > API gathers address, access level and tokens. The endpoint is off by
+  default, has its own tokens and is a plain door to the models, with no tools, memory, files or thinking.
 - **A paired device only reads** unless its owner gave it the write right.
 
 Moving to 2.0: [MIGRATION](docs/v2/MIGRATION_AND_ROLLBACK.md) (what changes in your data, how to go back) and the

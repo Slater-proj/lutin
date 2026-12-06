@@ -65,6 +65,16 @@ Tout est écrit, avec ses tests, dans [docs/v2/PROGRESS.md](docs/v2/PROGRESS.md)
   l'extérieur est examiné à la recherche de consignes cachées.
 - **Diagnostic** : rejeu d'une conversation enregistrée, mesures locales, une vue des tâches suivies et des espaces de travail, et un export
   des traces facultatif (désactivé par défaut, vers ton propre collecteur). Rien ne quitte ta machine sans que tu l'actives.
+- **Objectifs et pouls** : un objectif durable est jugé à chaque cycle et n'est jamais déclaré atteint sans preuve (il peut aussi lancer tes
+  commandes de vérification) ; il reste en lecture seule tant que tu ne le rends pas autonome, et ne démarre que depuis la page. Les pouls sont
+  des vérifications périodiques en lecture seule dans une conversation inactive, désactivées par défaut ; ce qui demande ton attention
+  s'affiche dans la conversation (et sur Telegram si cette extension est active).
+- **Plus de maîtrise sur les modèles et les fichiers** : un modèle différent par fonction (résumés, recherche, vision, mémoire…), une
+  grammaire d'outils expérimentale pour llama.cpp (désactivée par défaut), un banc de capacités, et une fenêtre de suppression qui propose
+  de mettre à la corbeille les fichiers créés par une conversation (seulement ceux qui n'ont pas changé, chacun coché par toi). Les tâches
+  suivies sont rattachées de nouveau après un plantage, mais fermer Lutin proprement les arrête toutes.
+- **Un centre de l'API et un point d'accès compatible OpenAI** : Réglages > API réunit l'adresse, le niveau d'accès et les jetons. Le point
+  d'accès est désactivé par défaut, a ses propres jetons et n'est qu'une porte simple vers les modèles, sans outils, mémoire, fichiers ni réflexion.
 - **Un appareil jumelé ne fait que lire** tant que son propriétaire ne lui a pas donné le droit d'écrire.
 
 Passer à la 2.0 : [MIGRATION](docs/v2/MIGRATION_AND_ROLLBACK.md) (ce qui change dans tes données, comment revenir en arrière ; en anglais) et le
