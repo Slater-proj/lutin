@@ -10,16 +10,23 @@ a file the original changed since the opening is a conflict and is not written; 
 an absolute path, a link) is refused. `destroy` removes only what Lutin made (the work folder, the worktree and its
 branch), never a file of the original.
 
+A merge takes a lock (one writer at a time in a folder, across processes), places each file atomically (a temporary name
+beside it, then a replace) and keeps a journal until it is done: a crash in the middle leaves the journal, running the
+merge again finishes it, and a file already written with the task's bytes is never a conflict (ADR 0028, gap G-2). A
+workspace can be opened from another workspace's work folder (a worker from the integration workspace).
+
 A copy holds at most MAX_FILES files and MAX_BYTES bytes; the usual heavy folders (dependencies, caches, builds) are left
 out of a copy (a worktree has what git tracks, plus the original's changes).
 """
 
+import contextlib
 import hashlib
 import json
 import os
 import secrets
 import shutil
 import subprocess
+import threading
 import time
 from pathlib import Path
 
@@ -46,6 +53,12 @@ SKIPPED = {
 }
 BRANCH = "lutin/ephemeral-"
 GIT_TIMEOUT = 120
+LOCK_WAIT_S = 60  # how long a merge waits for another one in the same folder
+LOCK_STALE_S = 900  # a lock older than this is not believed (a merge is short; a process id may be reused)
+TMP_SUFFIX = ".lutin-merge"
+HEADROOM_BYTES = 64_000_000  # free space kept beyond the copy itself
+GROWTH = 1.2
+_PROCESS_LOCK = threading.Lock()
 
 
 class EphemeralError(ValueError):
@@ -102,7 +115,19 @@ def original_of(path):
 def _write(meta):
     path = _meta_path(meta["id"])
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(json.dumps(meta, ensure_ascii=False, indent=1).encode("utf-8"))
+    _write_atomic(path, json.dumps(meta, ensure_ascii=False, indent=1).encode("utf-8"))
+
+
+def _write_atomic(path, data):
+    """Write `data` under a temporary name beside `path`, then replace it: a crash leaves the old file or the new one."""
+    tmp = path.with_name(path.name + ".tmp")
+    try:
+        tmp.write_bytes(data)
+        os.replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            tmp.unlink()
+        raise
 
 
 def listing():
@@ -186,6 +211,24 @@ def _files(root):
     return out
 
 
+def _check_free_space(original, fingerprints):
+    """Refuse the opening when the disk cannot hold the copy (and its growth), with the numbers (ADR 0028, disk full)."""
+    size = 0
+    for relative in fingerprints:
+        with contextlib.suppress(OSError):
+            size += (original / relative).stat().st_size
+    needed = int(size * GROWTH) + HEADROOM_BYTES
+    base = folder()
+    base.mkdir(parents=True, exist_ok=True)
+    free = shutil.disk_usage(base).free
+    if free < needed:
+        raise EphemeralError(
+            _t("Pas assez de place pour une copie de travail : {} Mo libres, {} Mo nécessaires.").format(
+                f"{free / 1e6:.1f}", f"{needed / 1e6:.1f}"
+            )
+        )
+
+
 def open_workspace(original, label=""):
     """Make the ephemeral copy of `original`: its description {id, kind, original, work, branch, opened, label}."""
     original = Path(original).resolve()
@@ -196,6 +239,7 @@ def open_workspace(original, label=""):
     work = base / "work"
     base.mkdir(parents=True, exist_ok=False)
     fingerprints = _files(original)
+    _check_free_space(original, fingerprints)
     meta = {
         "id": ident,
         "original": str(original),
@@ -239,18 +283,26 @@ def describe(meta):
     return {k: meta[k] for k in ("id", "kind", "original", "work", "branch", "label", "opened")}
 
 
-def diff(ident):
-    """What the task changed: {added, changed, deleted} (relative paths), and the original's own changes since the
-    opening as `conflicts` among them."""
-    meta = read(ident)
+def _compare(meta):
+    """(changes, already): what the task changed and the paths where the original already holds exactly that (a merge
+    that was cut short wrote them): those are not conflicts."""
     before = meta["fingerprints"]
     now = _files(meta["work"])
     original_now = _files(meta["original"])
     added = sorted(p for p in now if p not in before)
     changed = sorted(p for p in now if p in before and now[p] != before[p])
     deleted = sorted(p for p in before if p not in now)
-    conflicts = sorted(p for p in added + changed + deleted if original_now.get(p) != before.get(p))
-    return {"id": meta["id"], "added": added, "changed": changed, "deleted": deleted, "conflicts": conflicts}
+    touched = added + changed + deleted
+    already = {p for p in touched if original_now.get(p) == now.get(p)}
+    conflicts = sorted(p for p in touched if original_now.get(p) != before.get(p) and p not in already)
+    changes = {"id": meta["id"], "added": added, "changed": changed, "deleted": deleted, "conflicts": conflicts}
+    return changes, already
+
+
+def diff(ident):
+    """What the task changed: {added, changed, deleted} (relative paths), and the original's own changes since the
+    opening as `conflicts` among them. A path the original already holds with the task's bytes is no conflict."""
+    return _compare(read(ident))[0]
 
 
 # Kept under these names for the callers and the tests of this module (the checks moved to `fs_guard`, V2 SECURITY-004).
@@ -258,15 +310,105 @@ _inside = fs_guard.inside
 _is_junction = fs_guard.is_junction
 
 
+def _lock_path(original):
+    key = hashlib.sha256(os.path.normcase(str(Path(original).resolve())).encode("utf-8")).hexdigest()
+    return folder() / "locks" / f"{key}.lock"
+
+
+def _mtime(path):
+    try:
+        return path.stat().st_mtime
+    except OSError:
+        return time.time()
+
+
+def _lock_is_stale(path):
+    """A lock whose process is gone, or that is too old, or that nobody could read for a while, is not held."""
+    from . import workspace_doctor
+
+    try:
+        holder = json.loads(path.read_bytes().decode("utf-8"))
+        pid = holder["pid"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return time.time() - _mtime(path) > 5  # being written by its holder, or damaged
+    return time.time() - _mtime(path) > LOCK_STALE_S or not workspace_doctor.process_alive(pid)
+
+
+@contextlib.contextmanager
+def _merge_lock(original):
+    """One merge at a time in a folder: a lock for the threads of this process, then a file for the others (created
+    exclusively, holding the process id). Waits at most LOCK_WAIT_S, then refuses (`busy`)."""
+    busy = EphemeralError(_t("Une autre fusion est en cours dans ce dossier : réessaie dans un instant."), "busy")
+    if not _PROCESS_LOCK.acquire(timeout=LOCK_WAIT_S):
+        raise busy
+    try:
+        path = _lock_path(original)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        deadline = time.monotonic() + LOCK_WAIT_S
+        while True:
+            try:
+                fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+            except FileExistsError:
+                if _lock_is_stale(path):
+                    with contextlib.suppress(OSError):
+                        path.unlink()
+                    continue
+                if time.monotonic() >= deadline:
+                    raise busy from None
+                time.sleep(0.05)
+                continue
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(json.dumps({"pid": os.getpid(), "started": time.time()}).encode("utf-8"))
+            break
+        try:
+            yield
+        finally:
+            with contextlib.suppress(OSError):
+                path.unlink()
+    finally:
+        _PROCESS_LOCK.release()
+
+
+def _place(source, target):
+    """Put `source` at `target` whole or not at all: a temporary name beside the target, then a replace."""
+    tmp = target.with_name(f".{target.name}{TMP_SUFFIX}")
+    shutil.copy2(source, tmp)
+    os.replace(tmp, target)
+
+
+def _journal_path(ident):
+    return folder() / ident / "merge.journal"
+
+
+def _journal_files(ident):
+    try:
+        return set(json.loads(_journal_path(ident).read_bytes().decode("utf-8"))["files"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return set()
+
+
 def merge(ident, files=None):
     """Write the task's changes into the original, file by file: {applied, conflicts, refused}. Without `files`, every
-    change; a conflict or a path that leaves the folder is never written."""
+    change; a conflict or a path that leaves the folder is never written.
+
+    One merge at a time in the original's folder. A journal lists the files being written; a crash leaves it, and the
+    next merge of this workspace finishes those files too (`resumed` in the answer). A file the original already holds
+    with the task's bytes counts as applied, so running a merge twice gives the same answer."""
+    with _merge_lock(read(ident)["original"]):
+        return _merge_locked(ident, files)
+
+
+def _merge_locked(ident, files):
     meta = read(ident)
-    changes = diff(ident)
-    wanted = set(files) if files is not None else set(changes["added"] + changes["changed"] + changes["deleted"])
+    changes, already = _compare(meta)
     known = set(changes["added"] + changes["changed"] + changes["deleted"])
+    wanted = set(files) if files is not None else set(known)
+    journal = _journal_path(ident)
+    pending = _journal_files(ident) if journal.is_file() else set()
+    wanted |= pending
     applied, refused = [], sorted(str(p) for p in wanted - known)
-    writing = [relative for relative in sorted(wanted & known) if relative not in changes["conflicts"]]
+    chosen = [relative for relative in sorted(wanted & known) if relative not in changes["conflicts"]]
+    writing = [relative for relative in chosen if relative not in already]
     if writing:
         # a snapshot of what the merge is about to write, so that it can be undone (V2 EXECUTION-007); a merge whose
         # snapshot cannot be taken is not done
@@ -276,15 +418,21 @@ def merge(ident, files=None):
             snapshots.take(meta["original"], label=meta.get("label") or meta["id"], reason="merge", only=writing)
         except snapshots.SnapshotError as error:
             raise EphemeralError(str(error)) from None
-    for relative in sorted(wanted & known):
-        if relative in changes["conflicts"]:
-            continue
+        _write_atomic(journal, json.dumps({"files": sorted(set(writing) | pending)}).encode("utf-8"))
+    for relative in pending:  # the temporary name a killed merge may have left
+        target = _inside(meta["original"], relative)
+        if target is not None:
+            with contextlib.suppress(OSError):
+                target.with_name(f".{target.name}{TMP_SUFFIX}").unlink(missing_ok=True)
+    for relative in chosen:
         source = _inside(meta["work"], relative)
         target = _inside(meta["original"], relative)
         if target is None or (relative not in changes["deleted"] and source is None):
             refused.append(relative)
             continue
-        if relative in changes["deleted"]:
+        if relative in already:
+            pass  # the original holds exactly this: a merge that was cut short wrote it
+        elif relative in changes["deleted"]:
             if target.is_file():
                 try:
                     # into Lutin's trash, never deleted for good (V2 SECURITY-004)
@@ -294,12 +442,17 @@ def merge(ident, files=None):
                     continue
         else:
             target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(source, target)
+            _place(source, target)
         applied.append(relative)
         meta["fingerprints"][relative] = None if relative in changes["deleted"] else _fingerprint(target)
     meta["fingerprints"] = {k: v for k, v in meta["fingerprints"].items() if v is not None}
     _write(meta)
-    return {"applied": applied, "conflicts": sorted(set(changes["conflicts"]) & wanted), "refused": sorted(refused)}
+    with contextlib.suppress(OSError):
+        journal.unlink()
+    report = {"applied": applied, "conflicts": sorted(set(changes["conflicts"]) & wanted), "refused": sorted(refused)}
+    if pending:
+        report["resumed"] = True
+    return report
 
 
 def _remove_lutin_parts(meta):
