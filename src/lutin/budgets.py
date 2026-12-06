@@ -3,7 +3,8 @@
 Each budget is declared once here, in `BUDGETS`: its name, the kind of task it bounds, and its effect when reached:
 - `stop`: the task ends (completed) with a report of what was done;
 - `pause`: the task waits for the person (errors in a row: the machine, the model or the folder has a problem);
-- `block`: the task asks the person a question (it no longer moves forward).
+- `block`: the task asks the person a question (it no longer moves forward);
+- `fail`: the task ends failed (a node of the task tree): a spent budget never ends a task as done.
 In every case new work stops, the state is kept, and the task's history gets a `budget` event with what was used, the
 limit and the effect (`report`). The decision of whether a budget is spent is `exceeded`, here; the limits are given by
 the module that owns the task (the mission's hours are set by the person, the other limits are the module's constants),
@@ -34,6 +35,13 @@ BUDGETS = (
     Budget("errors", "mission", "pause"),
     Budget("idle_turns", "mission", "block"),
     Budget("errors", "job", "pause"),
+    # a node of the task tree (RUNTIME-007): a spent budget fails it, it never completes it
+    Budget("attempts", "task", "fail"),
+    Budget("hours", "task", "fail"),
+    # a goal (RUNTIME-014): a spent budget blocks it and asks the person, it never completes it
+    Budget("hours", "goal", "block"),
+    Budget("cycles", "goal", "block"),
+    Budget("errors", "goal", "pause"),
 )
 
 

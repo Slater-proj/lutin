@@ -132,6 +132,27 @@ Requirements: RUNTIME-007, RUNTIME-010, RUNTIME-014, RUNTIME-019, RUNTIME-020, R
     attempts, the notification comes with the last one; a task that cannot start or was stopped is not retried.
     End states are `ok`, `erreur`, `arretee`, `manquee`, `interrompue`; `en_cours` and `nouvel_essai` are open.
     Webhooks are not built: they open an inbound surface (API-005 asks for a study of it first).
+- The task tree (RUNTIME-007, 2026-12-06): `src/lutin/task_tree.py` and `/api/v1/task-tree`. A node is a row of kind `task` in the table
+  (or `goal`, RUNTIME-014) with its parent and dependencies as ROW ids (`task-1a2b3c4d`; a dependency may also name a `mission-...`,
+  `scheduled-...` or `job-...` row: a task can wait for a mission to be completed), a budget (`attempts` 1 to 10, `hours` up to 72),
+  attempts, a result and a history. No column was added: the table already had `parent`, `depends`, `criteria`, `budget`, `attempts`,
+  `result` and `reason`; the writer now fills `parent`, `depends`, `owner` and `reason` for the kinds that have them and
+  `listing` shows `parent`, `depends` and `criteria`. So there is no schema change and no migration step: the rows exist after M-3, and
+  before it every change refuses (`tasks_not_migrated`) and writes nothing.
+  - Gating: a node with dependencies not completed is `waiting_dependency` and cannot start (`dependency_not_met`); it becomes `pending`
+    when they are completed (the table is read again at each change and by `refresh`, so a mission that ended frees a task); a dependency
+    that failed, was cancelled or has gone makes it `blocked` with the reason naming it. A task cannot wait for itself, for a loop, for its
+    parent or for what it contains. Nothing below a paused, blocked, failed or cancelled node can start.
+  - A parent is completed only when its children are completed or cancelled (`children_unfinished`); cancelling a node cancels what is
+    left below it. Depth 6, 50 children, 500 nodes at most.
+  - Attempts and budget: `start` counts an attempt and moves the node to `running`; a budget already spent (attempts made, hours since the
+    first start) fails the node and writes a `budget` event with the effect `fail`: a spent budget never completes a task. A failed attempt
+    leaves the node `retrying` while attempts remain, `failed` after the last; each attempt (with its error), edit, budget and recovery
+    is a task event.
+  - Restart: the tree is in the table. At start-up (`serving`) a node that was running is paused with the reason and a `recovered` event
+    (nothing runs again by itself); its attempts are kept. The runners (a person, a goal, a mission) take `runnable()`.
+  - The routes: `GET /task-tree` (session), `GET /task-tree/{id}` (session, with the history), and `POST /task-tree`, `PATCH`,
+    `POST .../state`, `POST .../fail`, `DELETE` (configurator).
 - Left to the next tasks: the plan
   (L-4), the unattended « ask » that ends as `blocked` (L-8); goals, cards, dependencies and recipes come with the phases that use them
   (point 3 to 5). The dual write stops, and the files are renamed `.v1`, in the release after the one that carries M-3.

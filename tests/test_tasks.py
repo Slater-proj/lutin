@@ -146,7 +146,9 @@ class BudgetTable(unittest.TestCase):
         self.assertEqual((later.budget.name, later.budget.effect), ("errors", "pause"))
         self.assertIsNone(budgets.exceeded("job", {"hours": 99}, {"hours": 1}), "a job has no budget of hours")
         self.assertEqual(budgets.exceeded("job", {"errors": 5}, {"errors": 5}).budget.effect, "pause")
-        self.assertTrue(all(b.effect in ("stop", "pause", "block") for b in budgets.BUDGETS))
+        self.assertTrue(
+            all(b.effect in ("stop", "pause", "block", "fail") for b in budgets.BUDGETS)
+        )  # `fail`: the task tree
         self.assertTrue(all(b.kind in tasks.KINDS for b in budgets.BUDGETS))
 
 

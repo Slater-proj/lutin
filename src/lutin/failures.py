@@ -200,6 +200,7 @@ BY_CLASS = {
     "lutin.qr.TooLong": VALIDATION,
     "lutin.recipes.RecipeError": VALIDATION,
     "lutin.schema_migrations.Refused": PERSISTENCE,
+    "lutin.task_tree.TreeError": VALIDATION,  # by its code: see `ERROR_CODES` (`tasks_not_migrated` is persistence)
     "lutin.snapshots.SnapshotError": VALIDATION,  # `code` refused: a folder not allowed, answered `path_refused`
     "lutin.text_extraction.ExtractionError": VALIDATION,
     "lutin.text_extraction.Suspect": SECURITY,  # a document that decompresses into too much: everything stops
@@ -311,6 +312,10 @@ ERROR_CODES = {
     "memory_not_migrated": PERSISTENCE,  # the store is not migrated yet: the data stays where it was
     "projects_not_migrated": PERSISTENCE,
     "proposals_not_migrated": PERSISTENCE,
+    "tasks_not_migrated": PERSISTENCE,  # the task table (M-3) is not there yet: nothing is written
+    "transition_refused": VALIDATION,  # the transition table does not allow it (task tree, goals)
+    "dependency_not_met": VALIDATION,
+    "children_unfinished": VALIDATION,
     "skill_versions_not_migrated": PERSISTENCE,
     # the OTLP export (OBS-006): off, strict offline mode, an address that is not usable, a collector that does not answer
     "otlp_off": PERMISSION,

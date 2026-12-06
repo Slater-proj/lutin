@@ -158,6 +158,9 @@ def main():
 
     background_jobs.start()
     mission.start()
+    from . import task_tree
+
+    task_tree.recover()  # a task of the tree that was running when Lutin stopped is paused with its reason (RUNTIME-007)
     from . import addons
 
     addons.start_active()

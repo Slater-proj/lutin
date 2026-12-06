@@ -71,7 +71,11 @@ TRANSITIONS = {
     "cancelled": frozenset(),
 }
 
-KINDS = ("mission", "scheduled", "job")
+# The three kinds of 1.x, then the kinds V2 adds (`TREE_KINDS`): a task of the tree (RUNTIME-007, `task_tree`), a goal
+# (RUNTIME-014, `goals`) and a heartbeat (RUNTIME-021, `heartbeats`). These hold their own state, parent and dependencies in
+# their record: there is no 1.x file to keep in step, and no data to move.
+TREE_KINDS = ("task", "goal", "heartbeat")
+KINDS = ("mission", "scheduled", "job", *TREE_KINDS)
 
 _MISSION = {"en_cours": "running", "pause": "paused", "bloquee": "blocked", "terminee": "completed"}
 _JOB = {
@@ -112,6 +116,9 @@ def state_of(kind: str, record: dict, job_state: str | None = None) -> str:
         if record.get("pause") and state not in ("completed", "failed"):
             return "paused"
         return state
+    if kind in TREE_KINDS:
+        state = record.get("state")
+        return state if state in STATES else "paused"  # an unknown value is never `running`
     if kind == "scheduled":
         if record.get("derniere_etat") == "en_cours":
             return "running"
@@ -157,6 +164,23 @@ def _fields(kind: str, record: dict) -> dict:
                 "auto_commandes": bool(record.get("auto_commandes")),
             },
         }
+    if kind in TREE_KINDS:
+        criteria = record.get("criteria") or ""
+        return {
+            "title": record.get("title", ""),
+            "goal": record.get("goal", ""),
+            "workspace": record.get("workspace", ""),
+            "conversation": record.get("conversation", ""),
+            "result": record.get("result", ""),
+            "criteria": "\n".join(criteria) if isinstance(criteria, list) else str(criteria),
+            "attempts": int(record.get("attempts") or 0),
+            "budget": record.get("budget") or {},
+            "rights": record.get("rights") or {},
+            "parent": record.get("parent", ""),
+            "depends": list(record.get("depends") or []),
+            "owner": record.get("owner") or "person",
+            "reason": record.get("reason", ""),
+        }
     if kind == "scheduled":
         return {
             "title": record.get("nom", ""),
@@ -189,7 +213,8 @@ def _upsert(connection, kind, record, state, position, reason="", time=None):
     """Writes the row of one record; returns its state before ('' when it is new)."""
     ident = task_id(kind, str(record["id"]))
     old = connection.execute("SELECT state FROM tasks WHERE id = ?", (ident,)).fetchone()
-    fields = {"criteria": "", "attempts": 0, **_fields(kind, record)}
+    fields = {"criteria": "", "attempts": 0, "parent": "", "depends": [], "owner": "person", **_fields(kind, record)}
+    reason = fields.get("reason", reason)  # a task of V2 says why itself; the kinds of 1.x clear it with the state
     now = time or _now()
     values = (
         fields["title"],
@@ -205,21 +230,26 @@ def _upsert(connection, kind, record, state, position, reason="", time=None):
         fields["criteria"],
         fields["attempts"],
         now,
+        fields["parent"],
+        json.dumps(fields["depends"], ensure_ascii=False),
+        fields["owner"],
     )
     if old is None:
         connection.execute(
             "INSERT INTO tasks (title, goal, budget, state, workspace, conversation, result, rights, record, position,"
-            " criteria, attempts, updated, id, kind, ref, reason, created)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " criteria, attempts, updated, parent, depends, owner, id, kind, ref, reason, created)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (*values, ident, kind, str(record["id"]), reason, now),
         )
         return ""
+    clearing = (
+        ", reason = ''" if "reason" not in fields and old[0] != state else ", reason = ?" if "reason" in fields else ""
+    )
     connection.execute(
         "UPDATE tasks SET title = ?, goal = ?, budget = ?, state = ?, workspace = ?, conversation = ?, result = ?,"
-        " rights = ?, record = ?, position = ?, criteria = ?, attempts = ?, updated = ?"
-        + (", reason = ''" if old[0] != state else "")
-        + " WHERE id = ?",
-        (*values, ident),
+        " rights = ?, record = ?, position = ?, criteria = ?, attempts = ?, updated = ?, parent = ?, depends = ?,"
+        " owner = ?" + clearing + " WHERE id = ?",
+        (*values, *((reason,) if "reason" in fields else ()), ident),
     )
     return old[0]
 
@@ -347,6 +377,8 @@ _PUBLIC = (
     "conversation",
     "result",
     "attempts",
+    "criteria",
+    "parent",
     "created",
     "updated",
 )
@@ -359,13 +391,14 @@ def listing() -> list[dict]:
         if not available(connection):
             return []
         rows = connection.execute(
-            "SELECT %s, budget, rights FROM tasks ORDER BY kind, position, created" % ", ".join(_PUBLIC)
+            "SELECT %s, budget, rights, depends FROM tasks ORDER BY kind, position, created" % ", ".join(_PUBLIC)
         ).fetchall()
     out = []
     for row in rows:
         item = {name: row[name] for name in _PUBLIC}
         item["budget"] = json.loads(row["budget"] or "{}")
         item["rights"] = json.loads(row["rights"] or "{}")
+        item["depends"] = json.loads(row["depends"] or "[]")
         out.append(item)
     return out
 

@@ -262,6 +262,10 @@
    "API",
    "recovery"
   ],
+  "test_api_v1_task_tree": [
+   "API",
+   "integration"
+  ],
   "test_api_v1_tasks": [
    "integration",
    "API"
@@ -855,6 +859,10 @@
   ],
   "test_takeover": [
    "migration"
+  ],
+  "test_task_tree": [
+   "integration",
+   "recovery"
   ],
   "test_tasks": [
    "execution",

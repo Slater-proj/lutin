@@ -1456,6 +1456,41 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/task-tree",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/task-tree",
+  "right": "configurator"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/task-tree/{id}",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/task-tree/{id}",
+  "right": "session"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/v1/task-tree/{id}",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/task-tree/{id}/fail",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/task-tree/{id}/state",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/tasks",
   "right": "session"
  },
