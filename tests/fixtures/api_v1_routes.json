@@ -665,6 +665,26 @@
   "right": "session"
  },
  {
+  "method": "DELETE",
+  "path": "/api/v1/learning/trajectories",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/learning/trajectories",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/learning/trajectories",
+  "right": "configurator"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/learning/trajectories/{name}",
+  "right": "configurator"
+ },
+ {
   "method": "GET",
   "path": "/api/v1/locations",
   "right": "configurator"

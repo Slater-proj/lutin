@@ -1,5 +1,6 @@
-"""/api/v1/learning/timeline and /api/v1/skill-archive: what Lutin learned, and the skills the curator archived (V2 A-4,
-UI-003, ADR 0024).
+"""/api/v1/learning/timeline, /api/v1/skill-archive and /api/v1/learning/trajectories: what Lutin learned, the skills the
+curator archived (V2 A-4, UI-003, ADR 0024) and the local, anonymised exports of conversations for evaluations
+(LEARNING-015, `trajectory.py`).
 
 The timeline reads the store after the data update M-6 (409 `proposals_not_migrated` before it). The archive is the
 folder `skills/archive/` of the work folder: it needs no data update.
@@ -7,7 +8,7 @@ folder `skills/archive/` of the work folder: it needs no data update.
 
 from __future__ import annotations
 
-from .. import learning, proposals
+from .. import learning, proposals, trajectory
 from ..i18n import t as _t
 from .routing import CONFIGURATOR, ApiError, SESSION, route
 
@@ -53,3 +54,45 @@ def restore_archived_skill(request):
     except ValueError as refused:
         raise ApiError(409, "conflict", str(refused)) from refused
     return {"skills": learning.archived()}
+
+
+# ------------------------------------------------------------------------------------------------ trajectory exports
+@route("GET", "/learning/trajectories", SESSION)
+def trajectory_list(request):
+    """The exported trajectories (files of this machine): `{trajectories: [{name, size, created}], folder}`."""
+    return {"trajectories": trajectory.listing(), "folder": str(trajectory.folder())}
+
+
+@route("POST", "/learning/trajectories", CONFIGURATOR)
+def trajectory_export(request):
+    """LEARNING-015: writes the trajectory of a conversation of this machine, anonymised and without secrets, in a local
+    file for evaluations (never sent). `{"conversation": id, "consent": true}`: without the explicit `consent` flag the
+    answer is 400 `consent_required` and nothing is done. Answers 201 `{file, path, size, turns, messages, events,
+    removed: {kind: count}}`; 404 for an unknown conversation; 409 `leak`, `secret` or `too_big` (nothing written)."""
+    body = request.body
+    if set(body) - {"conversation", "consent"} or not isinstance(body.get("conversation"), str):
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("conversation, consent"))
+    try:
+        return 201, trajectory.export(body["conversation"], consent=body.get("consent") is True)
+    except trajectory.ConsentRequired as refused:
+        raise ApiError(400, "consent_required", str(refused)) from refused
+    except LookupError as missing:
+        raise ApiError(404, "not_found", str(missing)) from missing
+    except trajectory.Refused as refused:
+        raise ApiError(409, refused.code, refused.message) from refused
+
+
+@route("DELETE", "/learning/trajectories/{name}", CONFIGURATOR)
+def trajectory_delete(request):
+    """Deletes one exported file. 404 when there is none of that name."""
+    try:
+        trajectory.delete(request.params["name"])
+    except LookupError as missing:
+        raise ApiError(404, "not_found", str(missing)) from missing
+    return {"trajectories": trajectory.listing(), "folder": str(trajectory.folder())}
+
+
+@route("DELETE", "/learning/trajectories", CONFIGURATOR)
+def trajectory_delete_all(request):
+    """Deletes every exported file (only the exports of this folder): `{deleted: n}`."""
+    return {"deleted": trajectory.delete_all()}

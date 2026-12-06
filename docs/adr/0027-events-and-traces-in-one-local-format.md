@@ -54,6 +54,10 @@ Requirements: RUNTIME-005, RUNTIME-011, OBS-001 to OBS-003, OBS-006, API-002, AP
    only what the trace level kept is ever sent; redirections are not followed and no proxy is used; the turn that ended is sent in the background,
    one export at a time, and a failure never reaches the turn.
 
+## Implementation notes
+
+- **Trajectory export** (LEARNING-015, `trajectory.py`): a conversation of this machine can be exported, on an explicit confirmation, as a local file in the shape of a recording of the evaluation suite (`tests/eval/recorder.py`: `format`, `task`, `requests`, `tools`, `approvals`, `events`, `saved`; the recorder is a test tool and is not imported) built from the saved messages and from the events of the store. Secrets go through the shared detector, then paths, user and machine names, e-mail addresses, IP addresses and long numbers or tokens are replaced, and a last pass refuses the export when anything of the machine's identity or a secret is left. The file is never sent (the module imports nothing that reaches a network), is listed, and is deleted by the person; it is not part of the OTLP export of item 7.
+
 ## Not chosen
 
 - **FastAPI, Pydantic, WebSocket and an OpenTelemetry SDK:** runtime dependencies (ADR 0005).

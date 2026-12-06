@@ -2865,5 +2865,10 @@
 "{} fichier(s) repris.": "{} file(s) brought over.",
 "La skill {} est verrouillée : le curateur ne la fusionne pas.": "The skill {} is locked: the curator does not merge it.",
 "Le fichier {} existe dans les deux skills avec un contenu différent.": "The file {} exists in both skills with different content.",
-"Le fichier {} a changé depuis la fusion : rien n'est défait.": "The file {} changed since the merge: nothing is undone."
+"Le fichier {} a changé depuis la fusion : rien n'est défait.": "The file {} changed since the merge: nothing is undone.",
+"Exporter une conversation écrit sur cette machine un fichier anonymisé pour évaluer Lutin ; il n'est jamais envoyé. Confirme avec « consent »: true.": "Exporting a conversation writes an anonymised file on this machine to evaluate Lutin; it is never sent. Confirm with \"consent\": true.",
+"Un secret est resté dans l'export : rien n'est écrit.": "A secret was left in the export: nothing is written.",
+"Export introuvable.": "Export not found.",
+"L'anonymisation a laissé passer ce qui identifie cette machine ({}) : rien n'est écrit.": "The anonymisation let through what identifies this machine ({}): nothing is written.",
+"La conversation est trop grosse pour un export ({} Mo au plus).": "The conversation is too big to export ({} MB at most)."
 }
