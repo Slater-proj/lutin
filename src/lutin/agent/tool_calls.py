@@ -76,7 +76,7 @@ def mode_tools(r):
     if "commande_suivie" in excluded:
         # No followed job the model could not read back (V2 X-3): the command is waited for, as before.
         tools = [_without_follow(t) if t["function"]["name"] == "executer" else t for t in tools]
-    if not modes.without_tools(r.get("mode")):
+    if not r.get("_sans_mcp") and not modes.without_tools(r.get("mode")):
         try:
             # MCP connectors: only the tools allowed one by one (see mcp.py).
             tools += mcp.exposed_tools(modes.read_only(r.get("mode")))

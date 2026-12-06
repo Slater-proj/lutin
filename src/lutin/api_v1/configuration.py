@@ -125,6 +125,7 @@ SETTINGS = {
     "extra_ignored_folders": ("dossiers_ignores_en_plus", "strings"),
     "traces": ("traces", "string"),
     "trace_retention_days": ("traces_jours", "integer"),
+    "team_mode": ("mode_equipe", "boolean"),
     "otlp_export": ("export_otlp", "boolean"),
     "otlp_endpoint": ("otlp_adresse", "string"),
     "otlp_allow_remote": ("otlp_distant", "boolean"),
@@ -211,6 +212,8 @@ TOOL_SAFETY = (
     "disabled_tools",
     "tool_command_timeout_s",
     "auto_migrate",
+    # team mode starts workers that write files and run checks on their own (ADR 0028)
+    "team_mode",
     # what leaves the machine (OBS-006): only whoever can configure Lutin turns the export on or points it somewhere
     "otlp_export",
     "otlp_endpoint",

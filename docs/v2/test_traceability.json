@@ -278,6 +278,10 @@
    "integration",
    "API"
   ],
+  "test_api_v1_team": [
+   "API",
+   "security"
+  ],
   "test_api_v1_third_party_skills": [
    "integration",
    "API"
@@ -913,6 +917,16 @@
    "migration",
    "recovery"
   ],
+  "test_team": [
+   "execution",
+   "concurrency",
+   "recovery",
+   "security"
+  ],
+  "test_team_turns": [
+   "integration",
+   "security"
+  ],
   "test_telegram": [
    "integration"
   ],
@@ -1065,9 +1079,12 @@
    "id": "S2-3",
    "short": "Four workers, merge without loss",
    "tests": [
-    "test_ephemeral::Base::test_a_file_the_original_changed_meanwhile_is_a_conflict_and_is_not_written"
+    "test_ephemeral::Base::test_a_file_the_original_changed_meanwhile_is_a_conflict_and_is_not_written",
+    "test_ephemeral_merge::MergeSafety::test_a_merge_killed_between_two_files_is_finished_by_running_it_again",
+    "test_ephemeral_merge::MergeSafety::test_two_merges_into_one_folder_never_interleave",
+    "test_team::Run::test_four_workers_merge_without_loss_and_the_original_waits_for_the_person"
    ],
-   "gap": "Workers do not exist (team mode, ADR 0028, proposed); only the merge of one ephemeral workspace is tested."
+   "gap": "The four workers' turns are scripted (a fake mission step writes their files; the checks that decide are real); no real model and no parallel run on paired machines."
   },
   {
    "id": "S2-4",
@@ -1075,9 +1092,10 @@
    "tests": [
     "test_progress_guard::Searches::test_searches_without_reading_or_acting_are_warned_then_stopped",
     "test_loops::Boucles::test_le_meme_outil_qui_echoue_encore_et_encore",
-    "test_mission::Mission::test_errors_in_a_row_pause_and_idle_turns_block_with_their_report"
+    "test_mission::Mission::test_errors_in_a_row_pause_and_idle_turns_block_with_their_report",
+    "test_team::Failures::test_a_worker_stopped_by_its_budget_is_tried_once_more_then_the_team_asks_no_loop"
    ],
-   "gap": "No workers: the guards are tested per turn and per mission, not per worker."
+   "gap": "The failing worker is scripted (its mission ends by its budget); a worker stuck in a model loop is covered by the per-turn guards only."
   },
   {
    "id": "S2-5",

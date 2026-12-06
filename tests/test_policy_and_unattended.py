@@ -219,9 +219,12 @@ class EveryUnattendedTrigger(unittest.TestCase):
                 "chat_stream.py": "interactive",
                 "heartbeats.py": "True",  # RUNTIME-021: a periodic look in an idle session, never allowed to write or run
                 "goals.py": "not autonomous",  # RUNTIME-014: read-only unless the person made the goal autonomous, as a mission
-                "mission.py": "not autonome",
+                # a team's worker (ADR 0028) writes without asking, but only in its own ephemeral workspace; its commands are never
+                # approved for it (an ask is refused and the worker waits), and the original is written by the person alone
+                "mission.py": "not (autonome or worker)",
                 "scheduled_tasks.py": "True",
                 "skill_draft.py": "True",  # `/learn` drafts in a turn without tools; the draft is only a proposal
+                "team.py": "True",  # RUNTIME-016: the planner reads the project and answers a plan; it never edits
             },
             "a new unattended trigger: hold it read-only (or justify it in SECURITY-014) and list it here",
         )

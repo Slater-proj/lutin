@@ -43,6 +43,11 @@ BUDGETS = (
     Budget("hours", "goal", "block"),
     Budget("cycles", "goal", "block"),
     Budget("errors", "goal", "pause"),
+    # a team run (RUNTIME-016, ADR 0028): a spent budget blocks it and asks the person, it never completes it. `machines` is
+    # checked when the plan is approved (paired machines used at once); hours and steps before every step.
+    Budget("hours", "team", "block"),
+    Budget("steps", "team", "block"),
+    Budget("machines", "team", "block"),
 )
 
 

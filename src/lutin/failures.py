@@ -170,6 +170,7 @@ BY_CLASS = {
     "lutin.engine_catalog.CatalogueError": SECURITY,  # malformed or badly signed: refused
     "lutin.engine_replace.ReplacementError": PERSISTENCE,
     "lutin.machines.routing.MachineLost": TRANSPORT,  # a paired machine did not answer and nothing replaced it (team mode)
+    "lutin.team.TeamError": VALIDATION,  # `code`: team_mode_off, invalid_plan, plan_refused, wrong_phase, team_running...
     "lutin.ephemeral.EphemeralError": PERMISSION,  # `code` not_found: validation
     "lutin.docker_workspace.DockerError": DEPENDENCY,  # Docker missing, stopped, refused, or no image
     "lutin.memory_doctor.BackupFailed": PERSISTENCE,
@@ -318,6 +319,13 @@ ERROR_CODES = {
     "projects_not_migrated": PERSISTENCE,
     "proposals_not_migrated": PERSISTENCE,
     "tasks_not_migrated": PERSISTENCE,  # the task table (M-3) is not there yet: nothing is written
+    # team mode (ADR 0028): the switch is off, a plan that is not valid or that the rules refuse, a step that does not fit the
+    # phase of the run, a run already going
+    "team_mode_off": PERMISSION,
+    "invalid_plan": VALIDATION,
+    "plan_refused": PERMISSION,
+    "wrong_phase": VALIDATION,
+    "team_running": RATE_LIMIT,
     "transition_refused": VALIDATION,  # the transition table does not allow it (task tree, goals)
     "dependency_not_met": VALIDATION,
     "children_unfinished": VALIDATION,

@@ -156,6 +156,8 @@ DEFAULT_SETTINGS = {
     # The export of the traces in the OTLP format (ADR 0027 item 7, OBS-006): off, to an address the person types, this
     # machine only unless a remote one is allowed, never the text of the messages unless they say so, never in strict
     # offline mode (otlp_export.py).
+    # Team mode (ADR 0028, RUNTIME-016): off. Turned on by whoever configures Lutin, after reading the plan card.
+    "mode_equipe": False,
     "export_otlp": False,
     "otlp_adresse": "",
     "otlp_distant": False,
@@ -373,6 +375,7 @@ def settings():
         r["traces_jours"] = max(1, min(365, int(r.get("traces_jours", 30))))
     except (TypeError, ValueError):
         r["traces_jours"] = 30
+    r["mode_equipe"] = bool(r.get("mode_equipe"))
     r["export_otlp"] = bool(r.get("export_otlp"))
     r["otlp_distant"] = bool(r.get("otlp_distant"))
     r["otlp_contenu"] = bool(r.get("otlp_contenu"))

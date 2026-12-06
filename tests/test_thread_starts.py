@@ -48,6 +48,7 @@ from lutin import (  # noqa: E402
     mcp,
     mission,
     scheduled_tasks,
+    team,
 )
 
 SRC = Path(lutin.__file__).resolve().parent
@@ -63,6 +64,7 @@ STARTS = {
     "mcp.py::_watch::loop": SERVICE,
     "goals.py::start::loop": SERVICE,
     "heartbeats.py::start::loop": SERVICE,
+    "team.py::ensure_loop::loop": SERVICE,  # team mode (ADR 0028): started when its switch is on, closed with the context
     "mission.py::start::loop": SERVICE,
     "scheduled_tasks.py::start::loop": SERVICE,
     # work: each ends with its job
@@ -137,6 +139,7 @@ SERVICE_MODULES = {
     "heartbeats.py": heartbeats,
     "mcp.py": mcp,
     "mission.py": mission,
+    "team.py": team,
     "scheduled_tasks.py": scheduled_tasks,
 }
 
@@ -203,6 +206,7 @@ class CloseParts(unittest.TestCase):
             (goals, "one_step"): lambda: False,
             (heartbeats, "one_step"): lambda: False,
             (mission, "one_step"): lambda: False,
+            (team, "step"): lambda: False,
             (scheduled_tasks, "run_first_due"): lambda: None,
             (addons, "read_state"): dict,  # start_active starts no add-on: each is started on its own here
         }
@@ -216,6 +220,7 @@ class CloseParts(unittest.TestCase):
         addons.start_active()
         for module in (addons_mail, addons_telegram, addons_x, background_jobs, goals, heartbeats, mission):
             module.start()
+        team.ensure_loop()
         scheduled_tasks.start()
         mcp._watch()
         return {
@@ -227,6 +232,7 @@ class CloseParts(unittest.TestCase):
             "mission": mission.ALIVE["fil"],
             "goals": goals.ALIVE["fil"],
             "heartbeats": heartbeats.ALIVE["fil"],
+            "team": team.ALIVE["fil"],
             "scheduler": scheduled_tasks.LOOP["fil"],
             "mcp": mcp.WATCHER[0],
         }

@@ -170,6 +170,9 @@ def main():
     from . import heartbeats
 
     heartbeats.start()  # heartbeats (RUNTIME-021): none until a person enables one
+    from . import team
+
+    team.start_loop()  # team mode (RUNTIME-016, ADR 0028): only when its switch is on; a run in progress is recovered
     from . import addons
 
     addons.start_active()

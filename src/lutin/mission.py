@@ -123,7 +123,10 @@ def create(nom, cahier, travail, duree_h=DURATION_DEFAULT_H, autonome=True, conv
         raise ValueError(_t("Choisis un de tes dossiers de travail (onglet Dossiers de travail)."))
     with LOCK:
         missions = read()
-        if sum(1 for m in missions if m["etat"] in ("en_cours", "pause", "bloquee")) >= MAX_MISSIONS:
+        if (
+            sum(1 for m in missions if m["etat"] in ("en_cours", "pause", "bloquee") and not m.get("equipe"))
+            >= MAX_MISSIONS
+        ):
             raise ValueError(_t("{} missions non terminées au plus : termine ou supprime-en une.").format(MAX_MISSIONS))
         m = {
             "id": secrets.token_hex(4),
@@ -398,11 +401,11 @@ def _turn(m):
         conv = _m.conv_new()
         conv["titre"] = "🎯 " + m["nom"]
         conv["travail"] = m["travail"]
+    # a team worker works in its ephemeral workspace, never in a registered folder (ADR 0028, G-3)
+    where = {"ephemeral": m["espace"]} if m.get("espace") else {"work": m["travail"]}
     try:
         # A conversation where someone is typing waits (ADR 0015).
-        seat = turn_runner.reserve(
-            conv, work=m["travail"], also=lambda stop: ALIVE["arrets"].__setitem__(m["id"], stop)
-        )
+        seat = turn_runner.reserve(conv, also=lambda stop: ALIVE["arrets"].__setitem__(m["id"], stop), **where)
     except turn_runner.TurnRefused as refusal:
         if new:
             storage.conv_delete(conv["id"])
@@ -422,15 +425,23 @@ def _turn(m):
         base = storage.apply_options(base, m["conv"])
         if autonome != bool(m["autonome"]):
             modify(m["id"], autonome=autonome)
+    worker = bool(m.get("equipe"))
+    if worker:
+        # a worker of a team (ADR 0028): its files are written without asking (they are in its own workspace), its
+        # commands are never approved for it (an ask is refused and the worker waits, L-8), no web, no connector, and
+        # a machine that stops answering is never replaced by this one
+        autonome = False
     r = dict(
         base,
         mode="technique",
         memoire_longue="fichier",
         fiche_scribe=True,
-        auto_ecriture=autonome,
+        auto_ecriture=autonome or worker,
         auto_commandes=autonome,
         _mission=m["id"],
     )
+    if worker:
+        r.update(web=False, _sans_mcp=True, _equipe=True, machine=m.get("machine") or "")
     if m.get("outils"):
         # a recipe's tools (E-3): the others are switched off for this turn, the mission's own tools always stay
         from . import recipes
@@ -444,7 +455,7 @@ def _turn(m):
     failure = None
     follower = follow_turn(m["id"])
     try:
-        seat.run(turn_prompt(m), follower, r, identity="mission", read_only=not autonome)
+        seat.run(turn_prompt(m), follower, r, identity="mission", read_only=not (autonome or worker))
     except Exception as error:  # noqa: BLE001
         failure = error
         _m.log_event("Mission « {} » : tour en erreur : {!r}".format(m["nom"], error))
@@ -575,35 +586,46 @@ def _verify(m):
         notify(modify(m["id"], **fields), _t("ses contrôles échouent encore et elle a besoin de toi."))
 
 
+STOPPED = "stopped"  # what `advance` answers when the mission's budget ended it
+
+
+def advance(m):
+    """One step of the running mission `m`: its budget (which ends it), its checks, or one turn. Returns True when a turn or
+    the checks ran, STOPPED when a budget ended the mission, False when nothing could run (no seat, a busy folder). The
+    missions loop and the team loop (ADR 0028: the workers carry `equipe`) both move a mission through here."""
+    spent = budgets.exceeded(
+        "mission",
+        {"hours": (time.time() - m["debut"]) / 3600, "turns": m["tours"]},
+        {"hours": m["duree_h"], "turns": MAX_TURNS},
+    )
+    if spent is not None:
+        budgets.report("mission", m["id"], spent)
+        report_text = m.get("bilan") or _t(
+            "Arrêtée : la durée ou le nombre de tours maximal est atteint. Le travail déjà fait est dans le dossier ; relis la conversation « 🎯 » pour l'état exact."
+        )
+        if m.get("verifier"):
+            report_text += "\n\n" + _t("Les contrôles n'ont pas été lancés : la limite est atteinte avant.")
+        finished = modify(
+            m["id"], etat="terminee", end_reason="budget", fin=int(time.time()), verifier=False, bilan=report_text
+        )
+        notify(finished, _t("arrêtée : la durée ou le nombre de tours maximal est atteint."))
+        return STOPPED
+    if m.get("verifier"):
+        # the model said it is done: the checks run before anything else (after a restart too)
+        _verify(m)
+        return True
+    return _turn(m)
+
+
 def one_step():
     """Moves the first running mission forward by one turn. Returns True if a turn took place."""
     for m in read():
-        if m["etat"] != "en_cours":
-            continue
-        spent = budgets.exceeded(
-            "mission",
-            {"hours": (time.time() - m["debut"]) / 3600, "turns": m["tours"]},
-            {"hours": m["duree_h"], "turns": MAX_TURNS},
-        )
-        if spent is not None:
-            budgets.report("mission", m["id"], spent)
-            report_text = m.get("bilan") or _t(
-                "Arrêtée : la durée ou le nombre de tours maximal est atteint. Le travail déjà fait est dans le dossier ; relis la conversation « 🎯 » pour l'état exact."
-            )
-            if m.get("verifier"):
-                report_text += "\n\n" + _t("Les contrôles n'ont pas été lancés : la limite est atteinte avant.")
-            finished = modify(
-                m["id"], etat="terminee", end_reason="budget", fin=int(time.time()), verifier=False, bilan=report_text
-            )
-            notify(finished, _t("arrêtée : la durée ou le nombre de tours maximal est atteint."))
-            continue
-        if m.get("verifier"):
-            # the model said it is done: the checks run before anything else (after a restart too)
-            _verify(m)
+        if m["etat"] != "en_cours" or m.get("equipe"):
+            continue  # (a team's worker is moved by the team loop, ADR 0028)
+        moved = advance(m)
+        if moved is True:
             return True
-        if _turn(m):
-            return True
-        if len(_m.ACTIVE_TURNS) >= _m.CONCURRENT_TURNS:
+        if moved is False and len(_m.ACTIVE_TURNS) >= _m.CONCURRENT_TURNS:
             return False  # nobody has a seat: the loop waits instead of spinning
     return False  # (a busy folder does not stop it from trying the next mission)
 

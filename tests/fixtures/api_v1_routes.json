@@ -1591,6 +1591,66 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/team",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/team",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/team/{id}",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/team/{id}/answer",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/team/{id}/approve",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/team/{id}/discard",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/team/{id}/drop",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/team/{id}/limits",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/team/{id}/merge",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/team/{id}/refuse",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/team/{id}/retry",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/team/{id}/stop",
+  "right": "session"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/third-party-skills",
   "right": "session"
  },

@@ -256,6 +256,11 @@ def current_engine(r=None):
     if r.get("machine"):
         from .. import machines
 
+        # a team worker (ADR 0028, G-4) is never answered by this engine in the machine's place
+        if r.get("_equipe"):
+            from .. import team
+
+            return machines.route(local, r, fallback=False, on_lost=team.machine_lost_hook(r.get("_mission", "")))
         return machines.route(local, r)
     return local
 
