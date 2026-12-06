@@ -164,3 +164,7 @@ In the container, « this machine only » does not exist (the port is published 
 ## Reporting a vulnerability
 
 See [../SECURITY.md](../SECURITY.md).
+
+## What the assistant never changes
+
+Whatever you approve, the file tools never write Lutin's running code, its configuration file, its data folder or a project's approval rules (`.lutin/approvals.json`): those change through the normal development process, or by you in Settings. A learned memory, skill or proposal never targets them either. A mission or a scheduled task never gets more rights than it was given: an action nobody can approve is refused at once and said, never left waiting nor approved on its own, and a scheduled task, a Telegram or e-mail reply only simulates what it would write or run.

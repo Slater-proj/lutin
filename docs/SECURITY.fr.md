@@ -166,3 +166,7 @@ Dans le conteneur, « cette machine seulement » n'existe pas (le port est publi
 ## Signaler une faille
 
 Voir [../SECURITY.md](../SECURITY.md).
+
+## Ce que l'assistant ne change jamais
+
+Quoi que tu approuves, les outils de fichiers n'écrivent jamais le code de Lutin en cours d'exécution, son fichier de configuration, son dossier de données ni les règles d'accord d'un projet (`.lutin/approvals.json`) : ils changent par le développement normal, ou par toi dans Réglages. Une mémoire, une skill ou une proposition apprise ne les vise jamais non plus. Une mission ou une tâche planifiée n'a jamais plus de droits que ceux qu'elle a reçus : une action que personne ne peut approuver est refusée tout de suite et dite, jamais laissée en attente ni approuvée toute seule, et une tâche planifiée, une réponse Telegram ou e-mail ne fait que simuler ce qu'elle écrirait ou lancerait.
