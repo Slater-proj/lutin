@@ -15,6 +15,7 @@
   let form = $state<Form>(timingForm(task));
   let busy = $state(false);
   let problem = $state("");
+  // svelte-ignore state_referenced_locally
   const id = "timing-" + task.id;
 
   async function save(event: SubmitEvent): Promise<void> {
