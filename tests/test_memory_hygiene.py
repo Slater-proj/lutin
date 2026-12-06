@@ -88,7 +88,9 @@ class Detection(unittest.TestCase):
         whatever their random ids say."""
         for weaker, stronger in (("a1", "a2"), ("a2", "a1")):
             found = memory_hygiene.findings(
-                memories({"a1": {"created": "2026-01-01"}, "a2": {"created": "2026-01-01"}, weaker: {"confidence": 0.8}})
+                memories(
+                    {"a1": {"created": "2026-01-01"}, "a2": {"created": "2026-01-01"}, weaker: {"confidence": 0.8}}
+                )
             )
             (finding,) = [f for f in found if f["type"] == "duplicate" and "a1" in f["memories"]]
             self.assertEqual(finding["keep"], stronger, weaker)
