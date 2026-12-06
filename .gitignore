@@ -29,3 +29,15 @@ src/lutin/web/app/
 frontend/node_modules/
 # Coverage data (measured in CI, QUALITY-005)
 .coverage-data/
+
+# Tools and editors
+.pytest_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+*.bak
+.DS_Store
+Thumbs.db
+.claude/settings.local.json
+frontend/.svelte-kit/
+frontend/dist/
