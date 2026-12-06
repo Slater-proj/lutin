@@ -178,8 +178,17 @@ Requirements: RUNTIME-007, RUNTIME-010, RUNTIME-014, RUNTIME-019, RUNTIME-020, R
     `continue`) is read by the next cycle before anything else, once. An action nobody could approve blocks the goal with the action named.
   - At start-up (`goals.start`): a goal that was running goes back to `pending` and cycles again, unless its last turn left a tool
     call without its result: then it asks (the call is never run again), as a mission does.
-  - Not done here: acceptance checks that Lutin runs itself (RUNTIME-015, the independent judge: tests, files, diffs; the goal's
-    evidence is tool results only), an interface page, goals started from a conversation's message.
+  - Checks (RUNTIME-015, decided by the maintainer: a goal may carry them): `checks` ([{name, command, timeout}], 5 at most, given
+    when the goal is created) are decided then by the rules of a recipe's checks (`recipes.decide_checks`: a hardline or denied one
+    refuses the goal, `check_refused`; one that needs an approval needs the person's, `checks_need_approval` until
+    `approve_checks` is true) and stored with `approved`; a model never approves one, and they cannot be edited afterwards (create
+    the goal again). When the judge says `DONE`, Lutin runs every check itself in the goal's folder (`recipes.run_checks`: a
+    timeout each, the output kept to its end, through `tools/process.py`), after deciding each again. All pass: the goal is done
+    (the reason names them). One fails or times out: the verdict becomes `CONTINUE` (the history says it claimed `DONE`) and the next
+    cycle is given the check's name, how it ended and the end of its output; every run is a `check` event. A check refused when it
+    runs (a rule added since) blocks the goal and asks. Pausing or cancelling stops the running check and nothing is decided. A goal
+    without checks is judged on its evidence alone, as before.
+  - Not done here: an interface page, goals started from a conversation's message, checks that read a diff.
 - Heartbeats (RUNTIME-021, 2026-12-06): `src/lutin/heartbeats.py` and `/api/v1/heartbeats`. A heartbeat is a periodic check INSIDE one
   existing conversation (rows of kind `heartbeat`, state `paused` while disabled, `pending`, `running`); it is neither a scheduled task
   (a fresh run at a time), a goal (a result to reach) nor a mission (a job to finish). One per conversation, at most 10.

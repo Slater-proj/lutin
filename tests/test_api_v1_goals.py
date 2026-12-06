@@ -7,6 +7,7 @@ required); a goal is also a row of the task tree and of the one task list; the p
 data migration the list is empty with a notice and nothing is written."""
 
 import shutil
+import sys
 import tempfile
 import unittest
 from unittest import mock
@@ -14,6 +15,8 @@ from unittest import mock
 import test_api_v1 as V  # its temporary folders, its server and its callers (imported as a module: its tests do not run here)
 
 from lutin import tasks  # noqa: E402
+
+PYTHON = f'"{sys.executable}"'
 
 
 def setUpModule():
@@ -78,6 +81,29 @@ class Goals(unittest.TestCase):
         status, removed = call("DELETE", "/api/v1/goals/" + goal["id"])
         self.assertEqual((status, removed), (200, {"removed": [goal["id"]]}))
         self.assertEqual(call("GET", "/api/v1/goals")[1]["goals"], [])
+
+    def test_the_checks_are_decided_and_approved_when_the_goal_is_created(self):
+        """RUNTIME-015: 409 `checks_need_approval` lists the commands to read; `approve_checks` is the person's approval;
+        a hardline command is refused whatever is said; a goal that is refused is not created."""
+        command = PYTHON + ' -c "print(1)"'
+        checks = [{"name": "prints", "command": command, "timeout": 30}]
+        full = {"title": "T", "goal": "G", "criteria": ["C"], "project": self.project}
+        status, asked = call("POST", "/api/v1/goals", dict(full, checks=checks))
+        self.assertEqual((status, asked["error"]["code"]), (409, "checks_need_approval"))
+        self.assertEqual([c["command"] for c in asked["error"]["checks"]], [command])
+        status, refused = call(
+            "POST", "/api/v1/goals", dict(full, checks=[{"name": "wipe", "command": "rm -rf /"}], approve_checks=True)
+        )
+        self.assertEqual((status, refused["error"]["code"]), (409, "check_refused"))
+        status, invalid = call("POST", "/api/v1/goals", dict(full, checks=[{"name": "x"}]))
+        self.assertEqual((status, invalid["error"]["code"]), (400, "invalid_recipe"))
+        self.assertEqual(call("GET", "/api/v1/goals")[1]["goals"], [], "nothing was created")
+        goal = self.make(checks=checks, approve_checks=True)
+        self.assertEqual(goal["checks"], [{"name": "prints", "command": command, "timeout": 30, "approved": True}])
+        self.assertEqual(call("GET", "/api/v1/goals/" + goal["id"])[1]["checks"], goal["checks"])
+        self.assertEqual(self.make(title="Plain")["checks"], [])
+        status, noted = call("PATCH", "/api/v1/goals/" + goal["id"], {"checks": []})
+        self.assertEqual((status, noted["error"]["code"]), (400, "invalid_request"), "checks are fixed at creation")
 
     def test_the_criteria_are_required_and_the_body_is_checked(self):
         folder = self.project

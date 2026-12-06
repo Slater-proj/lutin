@@ -25,7 +25,14 @@ The rules that keep the judge honest are in code, not in the judge's prompt:
   stops itself when a message arrives; a turn is read-only unless the person made the goal autonomous (as for missions).
 
 The judge is the same model as the small tasks of Lutin (the scribe's), asked for a structured answer; `_ask_model` is
-the only call to a model here. RUNTIME-015 (a judge that runs the tests itself) is a separate requirement.
+the only call to a model here.
+
+RUNTIME-015, the checks: a goal may carry check commands, given when it is created and decided then by the rules of the
+recipes' checks (`recipes.decide_checks`: a refused one refuses the goal, one that needs an approval needs the person's,
+given with the creation and stored with the goal; a model never approves one). When the judge says DONE, Lutin runs every
+check itself in the goal's folder (bounded time and output, `recipes.run_checks`): all must pass, or the verdict becomes
+CONTINUE and the next cycle is told the check's name, how it ended and the end of its output. A check that is refused when
+it runs (a rule added since) blocks the goal and asks. A goal without checks is judged on its evidence alone.
 """
 
 from __future__ import annotations
@@ -134,6 +141,10 @@ def view(goal):
         journal=list(goal.get("journal") or []),
         evidence=len(goal.get("evidence") or []),
         conversation=goal.get("conversation", ""),
+        checks=[
+            {"name": c["name"], "command": c["command"], "timeout": c["timeout"], "approved": bool(c.get("approved"))}
+            for c in goal.get("checks") or []
+        ],
     )
     return own
 
@@ -167,6 +178,15 @@ def _limit(value, name, low, high, default):
     return value
 
 
+def _decided_checks(checks, root, approve):
+    """The checks of a new goal, validated and decided in `root` (RecipeError when one cannot be kept)."""
+    if checks is None or checks == []:
+        return []
+    from . import recipes
+
+    return recipes.decide_checks(recipes.normalize_checks(checks), root, approve is True)
+
+
 def create(
     title,
     goal,
@@ -178,9 +198,15 @@ def create(
     parent="",
     depends=(),
     conversation="",
+    checks=None,
+    approve_checks=False,
 ):
     """A new goal; returns its record. `workspace` is one of the person's working folders (the turns run there); the
-    turns are read-only unless `autonomous`. It starts `pending` (or waits for its dependencies)."""
+    turns are read-only unless `autonomous`. It starts `pending` (or waits for its dependencies).
+
+    `checks` ([{name, command, timeout?}]) are commands Lutin runs when the judge says DONE (RUNTIME-015). They are decided
+    now, in the goal's folder: a RecipeError says one is refused (`check_refused`) or needs an approval
+    (`checks_need_approval`, with the list) unless `approve_checks` is True: the person's approval is given here, once."""
     if not isinstance(goal, str) or not goal.strip():
         raise task_tree.TreeError("invalid", _t("Donne l'objectif à atteindre."))
     criteria = _criteria(criteria)
@@ -191,6 +217,7 @@ def create(
     folder = workspaces.by_id(_m.read_config(), str(workspace or ""))
     if folder is None:
         raise task_tree.TreeError("invalid", _t("Choisis un de tes dossiers de travail (onglet Dossiers de travail)."))
+    decided = _decided_checks(checks, folder["chemin"], approve_checks)
     if sum(1 for g in read() if g["state"] not in task_tree.FINISHED) >= MAX_GOALS:
         raise task_tree.TreeError(
             "invalid", _t("{} objectifs non terminés au plus : termine ou annule-en un.").format(MAX_GOALS)
@@ -208,6 +235,7 @@ def create(
             "criteria": criteria,
             "budget": budget,
             "autonome": bool(autonomous),
+            "checks": decided,
             "conversation": str(conversation or ""),
             "cycles": 0,
             "worked_s": 0,
@@ -286,6 +314,12 @@ def cycle_prompt(goal):
             criteria
         ),
     ]
+    if goal.get("checks"):
+        parts.append(
+            _t(
+                "Quand tu auras terminé, Lutin lancera lui-même ces contrôles dans le dossier de travail ; ils doivent tous passer :\n{}"
+            ).format("\n".join(f"- {c['name']} : {c['command']}" for c in goal["checks"]))
+        )
     if goal.get("hint"):
         parts.append(_t("Ce qui manque d'après le juge au dernier cycle : {}").format(goal["hint"]))
     if goal.get("note"):
@@ -437,6 +471,63 @@ def decide(text, criteria, known):
             reason=reason or _t("Le juge a dit « fini » sans preuve de chaque critère."),
         )
     return dict(out, cited=cited)
+
+
+def run_checks(ident, goal, decision):
+    """RUNTIME-015: a DONE of the judge stands only if every check of the goal passes, run here by Lutin in the goal's
+    folder. Returns the decision to apply, and whether the person stopped the goal while a check ran (nothing is decided
+    then). A failing check gives CONTINUE (the next cycle gets the check's name and the end of its output); a check that is
+    refused when it runs (a rule added since, an approval it never had) gives BLOCKED; a folder that is gone, NEEDS_REVIEW."""
+    checks = goal.get("checks") or []
+    if decision["verdict"] != "DONE" or not checks:
+        return decision, False
+    from . import recipes
+
+    entry = workspaces.by_id(_m.read_config(), str(goal.get("workspace") or ""))
+    if entry is None:
+        return _needs_review(
+            _t("Le dossier de travail de l'objectif n'existe plus : les contrôles n'ont pas pu tourner.")
+        ), False
+    stop = threading.Event()
+    ALIVE["stops"][ident] = stop
+    try:
+        results = recipes.run_checks(checks, entry["chemin"], stop)
+    finally:
+        ALIVE["stops"].pop(ident, None)
+    if any(r["reason"] == "stop" for r in results):
+        return decision, True
+    failed = next((r for r in results if not r["ok"]), None)
+    detail = {
+        "passed": failed is None,
+        "checks": [{k: r[k] for k in ("name", "ok", "exit", "seconds", "reason")} for r in results],
+    }
+    if failed is not None:
+        detail.update(failed=failed["name"], tail=failed["tail"])
+    tasks.note("goal", goal["id"], "check", detail)
+    if failed is None:
+        names = ", ".join(r["name"] for r in results)
+        return dict(
+            decision, reason=(decision["reason"] + " " + _t("Contrôles passés : {}.").format(names)).strip()
+        ), False
+    if failed["reason"] == "refused":
+        question = _t(
+            "Le contrôle « {} » n'a pas été lancé : {}. Change la règle d'accord ou crée l'objectif de nouveau, puis dis-lui de continuer."
+        ).format(failed["name"], failed["tail"])
+        return {"verdict": "BLOCKED", "reason": question, "next": "", "wait_minutes": 0, "cited": []}, False
+    how = recipes.how(failed)
+    return (
+        dict(
+            decision,
+            verdict="CONTINUE",
+            downgraded=True,
+            cited=[],
+            reason=_t("Le contrôle « {} » a échoué ({}) : le travail n'est pas fini.").format(failed["name"], how),
+            next=_t(
+                "Le contrôle « {} », lancé par Lutin, a échoué ({}). Fin de sa sortie :\n```\n{}\n```\nCorrige la cause : Lutin relancera les contrôles quand tu auras fini."
+            ).format(failed["name"], how, failed["tail"] or _t("(rien)")),
+        ),
+        False,
+    )
 
 
 def judge(goal, evidence, final_text):
@@ -667,6 +758,11 @@ def _after_cycle(ident, goal, conversation, before, state, failure, stop, second
         pass
     merged = dict(goal, **fields)
     decision = judge(merged, evidence, final)
+    decision, stopped = run_checks(ident, merged, decision)
+    if stopped:
+        # the person paused or cancelled the goal while a check ran: what the cycle saw is kept, nothing is decided
+        task_tree.patch(ident, **fields)
+        return True
     new_state = apply_verdict(ident, merged, dict(decision), fields)
     if new_state == "completed":
         _notify(goal, _t("objectif atteint. {}").format(decision["reason"][:300]))

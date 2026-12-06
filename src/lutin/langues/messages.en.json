@@ -3029,5 +3029,10 @@
 "Le moteur ne connaît pas ce modèle.": "The engine does not know this model.",
 "Jeton inconnu, révoqué ou expiré.": "Unknown, revoked or expired token.",
 "Le moteur n'a pas pu répondre ({}).": "The engine could not answer ({}).",
-"Le moteur ne répond pas ({}).": "The engine is not answering ({})."
+"Le moteur ne répond pas ({}).": "The engine is not answering ({}).",
+"Le dossier de travail de l'objectif n'existe plus : les contrôles n'ont pas pu tourner.": "The goal's working folder no longer exists: the checks could not run.",
+"Le contrôle « {} » n'a pas été lancé : {}. Change la règle d'accord ou crée l'objectif de nouveau, puis dis-lui de continuer.": "The check “{}” was not run: {}. Change the approval rule or create the goal again, then tell it to continue.",
+"Quand tu auras terminé, Lutin lancera lui-même ces contrôles dans le dossier de travail ; ils doivent tous passer :\n{}": "When you are done, Lutin will run these checks itself in the working folder; they must all pass:\n{}",
+"Le contrôle « {} » a échoué ({}) : le travail n'est pas fini.": "The check “{}” failed ({}): the work is not finished.",
+"Le contrôle « {} », lancé par Lutin, a échoué ({}). Fin de sa sortie :\n```\n{}\n```\nCorrige la cause : Lutin relancera les contrôles quand tu auras fini.": "The check “{}”, run by Lutin, failed ({}). End of its output:\n```\n{}\n```\nFix the cause: Lutin will run the checks again when you are done."
 }

@@ -8,13 +8,27 @@ the data migration M-3 the list is empty with a notice and a change answers 409 
 from __future__ import annotations
 
 from .. import goals as _goals
+from .. import recipes as _recipes
 from .. import task_tree as _tree
 from .. import tasks as _tasks
 from ..i18n import t as _t
+from .automation import recipe_failure
 from .routing import CONFIGURATOR, SESSION, ApiError, route
 from .task_tree import failure
 
-CREATE_FIELDS = ("title", "goal", "criteria", "project", "hours", "cycles", "autonomous", "parent", "depends")
+CREATE_FIELDS = (
+    "title",
+    "goal",
+    "criteria",
+    "project",
+    "hours",
+    "cycles",
+    "autonomous",
+    "parent",
+    "depends",
+    "checks",
+    "approve_checks",
+)
 ACTIONS = ("pause", "resume", "continue", "accept", "cancel", "message")
 
 
@@ -54,7 +68,14 @@ def goals_create(request):
     """`{title, goal, criteria: [1 to 10 texts], project, hours?: 1-72 (8), cycles?: 1-200 (30), autonomous?: false, parent?,
     depends?}`: a persistent goal. `project` is one of the person's working folders; its turns are read-only unless
     `autonomous` is true. `parent` makes it a sub-goal of another goal (or a task of the tree). The criteria are required: a
-    goal with none could never be proved done."""
+    goal with none could never be proved done.
+
+    `checks` ([{name, command, timeout?: seconds}], 5 at most) are commands Lutin runs itself in the project's folder when
+    the judge says done (RUNTIME-015): a goal is done only when they all pass; a failing one sends the goal on with its
+    name and the end of its output. They are decided now, by the rules of the recipes' checks: a refused one answers 409
+    `check_refused`; one that needs an approval answers 409 `checks_need_approval` with `error.checks` to read, until
+    `approve_checks` is true (the person's approval, given once, here: a model never gives it). The goal lists its
+    `checks` with `approved`."""
     body = _fields(request.body, CREATE_FIELDS)
     try:
         goal = _goals.create(
@@ -67,7 +88,11 @@ def goals_create(request):
             body.get("autonomous", False) is True,
             body.get("parent", ""),
             body.get("depends", ()),
+            checks=body.get("checks"),
+            approve_checks=body.get("approve_checks", False),
         )
+    except _recipes.RecipeError as error:
+        return recipe_failure(error)
     except _tree.TreeError as error:
         raise failure(error) from None
     return 201, _goals.view(_goals.find(_tree.row_id(goal)))

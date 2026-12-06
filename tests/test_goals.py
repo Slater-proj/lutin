@@ -13,11 +13,17 @@ What is fixed here:
   without counting or judging it;
 - the goal survives a restart (criteria, evidence, cycles are in the table; a running goal resumes or asks), a lost conversation
   (the next cycle makes one and gives the criteria again) and the actions of the person (pause, continue, accept, cancel);
-- the turns are read-only unless the person made the goal autonomous.
+- the turns are read-only unless the person made the goal autonomous;
+- RUNTIME-015, the checks: a goal's check commands are decided and approved when it is created (never by a model); a DONE
+  stands only when Lutin has run every check in the goal's folder and all passed; a failing check (exit code, time) gives
+  CONTINUE with its name and the end of its output for the next cycle; a check refused when it runs blocks the goal and
+  asks; nothing is decided when the person stopped the goal during a check; a goal without checks is judged on its
+  evidence alone.
 """
 
 import json
 import os
+import sys
 import tempfile
 import threading
 import unittest
@@ -39,10 +45,13 @@ for key, value in {
 (_TEMP / "projet").mkdir(exist_ok=True)
 
 from lutin import core as _m  # noqa: E402
-from lutin import goals, progress_sheet, storage, store, task_tree, tasks, turn_runner  # noqa: E402
+from lutin import goals, progress_sheet, recipes, storage, store, task_tree, tasks, turn_runner  # noqa: E402
 
 WORKER, JUDGED, JUDGE = [], [], {"v": None}
 TOOL = {"v": "lire"}
+PYTHON = f'"{sys.executable}"'
+# A check that passes only once `ok.flag` exists in the folder it runs in, and says so on its output.
+NEEDS_FLAG = PYTHON + " -c \"import os,sys; print('missing ok.flag'); sys.exit(0 if os.path.exists('ok.flag') else 3)\""
 
 
 def tool_call(name, **args):
@@ -161,6 +170,8 @@ class Goals(unittest.TestCase):
             kw.get("cycles"),
             kw.get("autonomous", False),
             kw.get("parent", ""),
+            checks=kw.get("checks"),
+            approve_checks=kw.get("approve", True),
         )
         return task_tree.row_id(record)
 
@@ -562,6 +573,123 @@ class Goals(unittest.TestCase):
             with self.assertRaises(task_tree.TreeError) as refused:
                 self.goal()
             self.assertEqual(refused.exception.code, "tasks_not_migrated")
+
+    # --- RUNTIME-015: the checks
+    def flag_check(self, **extra):
+        return [dict({"name": "flag", "command": NEEDS_FLAG, "timeout": 60}, **extra)]
+
+    def test_the_checks_are_decided_when_the_goal_is_created_never_by_the_model(self):
+        with self.assertRaises(recipes.RecipeError) as ask:
+            self.goal(checks=self.flag_check(), approve=False)
+        self.assertEqual(ask.exception.code, "checks_need_approval")
+        self.assertEqual([c["command"] for c in ask.exception.checks], [NEEDS_FLAG])
+        self.assertEqual(goals.read(), [], "a goal whose checks are not approved is not created")
+        with self.assertRaises(recipes.RecipeError) as refused:
+            self.goal(checks=[{"name": "wipe", "command": "rm -rf /"}], approve=True)
+        self.assertEqual(refused.exception.code, "check_refused", "approving does not lift a hardline refusal")
+        with self.assertRaises(recipes.RecipeError) as invalid:
+            self.goal(checks=[{"name": "x", "command": "echo 1", "shell": True}])
+        self.assertEqual(invalid.exception.code, "invalid_recipe")
+        self.assertEqual(goals.read(), [])
+        ident = self.goal(checks=self.flag_check())
+        stored = self.get(ident)["checks"]
+        self.assertEqual([(c["name"], c["approved"]) for c in stored], [("flag", True)])
+        shown = goals.view(self.get(ident))["checks"]
+        self.assertEqual(shown, [{"name": "flag", "command": NEEDS_FLAG, "timeout": 60, "approved": True}])
+        self.assertEqual(goals.view(self.get(self.goal(title="Plain")))["checks"], [])
+        self.assertIn(
+            "- flag : " + NEEDS_FLAG, goals.cycle_prompt(self.get(ident)), "the worker is told what will be run"
+        )
+
+    def test_a_done_stands_only_when_every_check_passes_in_the_goals_folder(self):
+        (self.folder / "ok.flag").write_text("1", encoding="utf-8")
+        where = PYTHON + " -c \"import os; open('where.txt','w').write(os.getcwd())\""
+        ident = self.goal(checks=[*self.flag_check(), {"name": "where", "command": where}])
+        self.assertTrue(goals.one_step())
+        done = self.get(ident)
+        self.assertEqual((done["state"], done["verdict"]), ("completed", "DONE"))
+        self.assertIn("Contrôles passés : flag, where.", done["result"])
+        ran = (self.folder / "where.txt").read_text(encoding="utf-8")
+        self.assertEqual(os.path.normcase(os.path.realpath(ran)), os.path.normcase(os.path.realpath(self.folder)))
+        event = self.events(ident, "check")[0]["detail"]
+        self.assertEqual((event["passed"], [c["name"] for c in event["checks"]]), (True, ["flag", "where"]))
+
+    def test_a_failing_check_turns_done_into_continue_and_the_next_cycle_is_told_why(self):
+        ident = self.goal(checks=self.flag_check())
+        self.assertTrue(goals.one_step())
+        after = self.get(ident)
+        self.assertEqual(
+            (after["state"], after["verdict"]), ("pending", "CONTINUE"), "the judge said DONE; the check did not"
+        )
+        self.assertIn("flag", after["hint"])
+        self.assertIn("missing ok.flag", after["hint"], "the end of the check's output is given")
+        self.assertIn("code de sortie 3", after["hint"])
+        failed = self.events(ident, "check")[0]["detail"]
+        self.assertEqual((failed["passed"], failed["failed"]), (False, "flag"))
+        verdict_event = self.events(ident, "verdict")[-1]["detail"]
+        self.assertEqual((verdict_event["verdict"], verdict_event["claimed"]), ("CONTINUE", "DONE"))
+        self.assertTrue(goals.one_step())
+        self.assertIn("missing ok.flag", WORKER[-1], "the next cycle reads what failed")
+        self.assertEqual(self.get(ident)["state"], "pending", "still failing: still not done")
+        (self.folder / "ok.flag").write_text("1", encoding="utf-8")
+        self.assertTrue(goals.one_step())
+        done = self.get(ident)
+        self.assertEqual((done["state"], done["verdict"], done["cycles"]), ("completed", "DONE", 3))
+
+    def test_a_check_that_runs_out_of_time_or_prints_a_lot_fails_with_a_bounded_tail(self):
+        slow = PYTHON + ' -c "import time; time.sleep(60)"'
+        ident = self.goal(checks=[{"name": "slow", "command": slow, "timeout": 1}])
+        goals.one_step()
+        after = self.get(ident)
+        self.assertEqual((after["state"], after["verdict"]), ("pending", "CONTINUE"))
+        self.assertIn("délai de 1 s", after["hint"])
+        tasks.save("goal", [])
+        loud = PYTHON + " -c \"print('x' * 200000); import sys; sys.exit(1)\""
+        ident = self.goal(checks=[{"name": "loud", "command": loud, "timeout": 60}])
+        goals.one_step()
+        self.assertEqual(self.get(ident)["verdict"], "CONTINUE")
+        self.assertLess(len(self.get(ident)["hint"]), recipes.TAIL_CHARS + 600, "the output given on is bounded")
+
+    def test_the_checks_run_only_when_the_judge_says_done(self):
+        JUDGE["v"] = verdict("CONTINUE", reason="more to do", next="Read it again")
+        marker = PYTHON + " -c \"open('ran.txt','w').write('1')\""
+        ident = self.goal(checks=[{"name": "marker", "command": marker}])
+        goals.one_step()
+        self.assertEqual(self.get(ident)["verdict"], "CONTINUE")
+        self.assertFalse((self.folder / "ran.txt").exists())
+        self.assertEqual(self.events(ident, "check"), [])
+
+    def test_a_check_refused_when_it_runs_blocks_the_goal_and_asks(self):
+        marker = PYTHON + " -c \"open('ran.txt','w').write('1')\""
+        ident = self.goal(checks=[{"name": "marker", "command": marker}])
+        stored = [dict(c, approved=False) for c in self.get(ident)["checks"]]
+        task_tree.patch(ident, checks=stored)  # an approval that is not there (or a rule added since)
+        goals.one_step()
+        blocked = self.get(ident)
+        self.assertEqual((blocked["state"], blocked["verdict"]), ("blocked", "BLOCKED"))
+        self.assertIn("marker", blocked["question"])
+        self.assertFalse((self.folder / "ran.txt").exists(), "nothing runs without the approval given at creation")
+
+    def test_a_goal_stopped_during_a_check_is_not_decided(self):
+        ident = self.goal(checks=self.flag_check())
+
+        def pause_then_stop(checks, root, stop=None):
+            goals.action(ident, "pause")
+            self.assertTrue(stop.is_set(), "pausing stops the check that runs")
+            return [{"name": "flag", "ok": False, "exit": None, "seconds": 0.1, "reason": "stop", "tail": ""}]
+
+        with mock.patch.object(recipes, "run_checks", side_effect=pause_then_stop):
+            goals.one_step()
+        after = self.get(ident)
+        self.assertEqual(after["state"], "paused", "a paused goal is not put back to work by a check that was stopped")
+        self.assertEqual(self.events(ident, "check"), [])
+
+    def test_a_goal_without_checks_is_judged_on_its_evidence_alone(self):
+        ident = self.goal()
+        self.assertEqual(self.get(ident)["checks"], [])
+        goals.one_step()
+        self.assertEqual(self.get(ident)["state"], "completed")
+        self.assertEqual(self.events(ident, "check"), [])
 
     def test_decide_is_held_to_the_rules_without_a_model(self):
         known = {"E1", "E2"}

@@ -611,6 +611,42 @@ def status(command: str, root) -> tuple[str, str]:
     return APPROVE, _t("une règle d'accord la demande") if decision.effect == command_safety.ASK else ""
 
 
+def normalize_checks(items) -> list[dict]:
+    """Checks given as a list of {name, command, timeout}, validated like a recipe's own (RecipeError). Pure."""
+    if not isinstance(items, list) or len(items) > MAX_CHECKS:
+        raise RecipeError("invalid_recipe", _t("« checks » : une liste de {} contrôles au plus.").format(MAX_CHECKS))
+    out: list[dict] = []
+    for item in items:
+        out.append(_check(item, {c["name"] for c in out}))
+    return out
+
+
+def decide_checks(checks: list, root, approve: bool = False, approved=()) -> list[dict]:
+    """Decides each check in the folder `root` by the rules in force, when something is created (a task, a goal).
+
+    A refused check refuses the creation (RecipeError `check_refused`); one that needs an approval refuses it
+    (`checks_need_approval`, with the list to read) unless `approve` is True or its exact command is in `approved`.
+    Returns the checks, each with `approved`: the approval is stored by the creator and read again when it runs."""
+    out, waiting = [], []
+    for check in checks:
+        verdict, reason = status(check["command"], root)
+        if verdict == REFUSED:
+            raise RecipeError(
+                "check_refused", _t("Le contrôle « {} » ne peut pas tourner : {}.").format(check["name"], reason)
+            )
+        granted = verdict == APPROVE and (approve or check["command"] in approved)
+        if verdict == APPROVE and not granted:
+            waiting.append({"name": check["name"], "command": check["command"], "reason": reason})
+        out.append(dict(check, approved=granted))
+    if waiting:
+        raise RecipeError(
+            "checks_need_approval",
+            _t("Ces contrôles lancent des commandes : lis-les, puis approuve-les pour démarrer la tâche."),
+            waiting,
+        )
+    return out
+
+
 def _plan(name: str, values, project: str, autonomous: bool, approve: bool, approved):
     """(recipe, filled, workspace entry, checks) for a task from the recipe `name`, or RecipeError.
 
@@ -622,25 +658,7 @@ def _plan(name: str, values, project: str, autonomous: bool, approve: bool, appr
     entry = workspaces.by_id(_m.read_config(), str(project or ""))
     if entry is None:
         raise RecipeError("invalid_value", _t("Choisis un de tes dossiers de travail (onglet Dossiers de travail)."))
-    checks = []
-    if autonomous:
-        waiting = []
-        for check in filled["checks"]:
-            verdict, reason = status(check["command"], entry["chemin"])
-            if verdict == REFUSED:
-                raise RecipeError(
-                    "check_refused", _t("Le contrôle « {} » ne peut pas tourner : {}.").format(check["name"], reason)
-                )
-            granted = verdict == APPROVE and (approve or check["command"] in approved)
-            if verdict == APPROVE and not granted:
-                waiting.append({"name": check["name"], "command": check["command"], "reason": reason})
-            checks.append(dict(check, approved=granted))
-        if waiting:
-            raise RecipeError(
-                "checks_need_approval",
-                _t("Ces contrôles lancent des commandes : lis-les, puis approuve-les pour démarrer la tâche."),
-                waiting,
-            )
+    checks = decide_checks(filled["checks"], entry["chemin"], approve, approved) if autonomous else []
     return recipe, filled, entry, checks
 
 
