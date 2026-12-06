@@ -790,7 +790,7 @@ def apply_options(r, ident):
 def refresh_approvals(ctx):
     """A box ticked or unticked DURING an answer counts from the next tool: read the conversation options again (only if
     it has any)."""
-    if ctx.get("mission") or ctx.get("identite") == "planifié":
+    if ctx.get("mission") or ctx.get("identite") in ("planifié", "goal", "heartbeat"):
         return
     try:
         conv_id = ctx["conv"]["id"]

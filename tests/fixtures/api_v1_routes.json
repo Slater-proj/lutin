@@ -576,6 +576,36 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/goals",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/goals",
+  "right": "configurator"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/goals/{id}",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/goals/{id}",
+  "right": "session"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/v1/goals/{id}",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/goals/{id}/action",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/health",
   "right": "session"
  },

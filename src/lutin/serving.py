@@ -161,6 +161,9 @@ def main():
     from . import task_tree
 
     task_tree.recover()  # a task of the tree that was running when Lutin stopped is paused with its reason (RUNTIME-007)
+    from . import goals
+
+    goals.start()  # persistent goals (RUNTIME-014): cycles judged, recovered after a stop
     from . import addons
 
     addons.start_active()

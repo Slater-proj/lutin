@@ -153,6 +153,33 @@ Requirements: RUNTIME-007, RUNTIME-010, RUNTIME-014, RUNTIME-019, RUNTIME-020, R
     (nothing runs again by itself); its attempts are kept. The runners (a person, a goal, a mission) take `runnable()`.
   - The routes: `GET /task-tree` (session), `GET /task-tree/{id}` (session, with the history), and `POST /task-tree`, `PATCH`,
     `POST .../state`, `POST .../fail`, `DELETE` (configurator).
+- Persistent goals (RUNTIME-014, 2026-12-06): `src/lutin/goals.py` and `/api/v1/goals`. A goal is a node of the tree of kind `goal`
+  (it can have sub-goals and dependencies) with 1 to 10 success criteria (required: without them nothing could prove it done), a budget
+  (hours worked 1 to 72, cycles 1 to 200) and a conversation of its own; its turns are read-only unless the person made it autonomous, as
+  for a mission (SECURITY-014: `goals.py` is in the guard list of `test_policy_and_unattended`). Everything it needs to go on is in the
+  table (criteria, evidence, cycles, hint, journal), not in the conversation: a restart, a deleted conversation (the next cycle makes one
+  and seeds its progress sheet from the goal) or a cut of the context loses nothing, and every cycle states the goal and the criteria
+  again.
+  - A cycle is one working turn, then one judgment. The verdict moves the goal through the transition table: `DONE` completes it,
+    `CONTINUE` goes back to `pending` with what is missing (given to the next cycle), `BLOCKED` blocks it with a question, `WAIT` sleeps it
+    (`waiting_dependency`, a bounded 1 to 120 minutes, then it wakes), `NEEDS_REVIEW` puts it in `waiting_approval` for the person. Each is
+    a `verdict` event; the last twenty are in the goal.
+  - The judge is held to rules in code, not in its prompt. Evidence is what Lutin saw: the tool results of the goal's cycles (30 kept,
+    600 characters each, ids E1, E2... that never repeat). What the working model says is shown to the judge apart, labelled as not
+    evidence. `DONE` is accepted only when EVERY criterion has a `met` entry citing evidence ids that exist; otherwise the goal
+    continues, told which criteria lack proof, and the history says it claimed done (`claimed`). A judge that fails (engine down, timeout,
+    bad JSON, an unknown verdict, no criteria) gives `NEEDS_REVIEW`, never success. The call goes through the model of the small tasks
+    (the scribe's), with the engine's schema when it has one.
+  - A spent budget blocks the goal and asks (effect `block`, a `budget` event); it is never `completed`, and the judge is not asked to say
+    yes at the limit. The person extends it (`continue` with `add_hours` or `add_cycles`), accepts the goal themselves (`accept`, the
+    way out of a review or a budget: `ACCEPTED`, an `accepted` event) or cancels. Errors in a row pause it.
+  - The person comes first: a cycle starts only when its conversation has no turn running and no message waiting; a message that
+    arrives during a cycle stops it, and that cycle is not counted nor judged. A message written to the goal (`message`, or the note of
+    `continue`) is read by the next cycle before anything else, once. An action nobody could approve blocks the goal with the action named.
+  - At start-up (`goals.start`): a goal that was running goes back to `pending` and cycles again, unless its last turn left a tool
+    call without its result: then it asks (the call is never run again), as a mission does.
+  - Not done here: acceptance checks that Lutin runs itself (RUNTIME-015, the independent judge: tests, files, diffs; the goal's
+    evidence is tool results only), an interface page, goals started from a conversation's message.
 - Left to the next tasks: the plan
   (L-4), the unattended « ask » that ends as `blocked` (L-8); goals, cards, dependencies and recipes come with the phases that use them
   (point 3 to 5). The dual write stops, and the files are renamed `.v1`, in the release after the one that carries M-3.

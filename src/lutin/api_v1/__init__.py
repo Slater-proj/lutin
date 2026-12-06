@@ -50,6 +50,7 @@ from .ephemeral import *  # noqa: F403
 from .docker_workspaces import *  # noqa: F403
 from .followed_jobs import *  # noqa: F403
 from .task_tree import *  # noqa: F403
+from .goals import *  # noqa: F403
 from .trash import *  # noqa: F403
 from .snapshots import *  # noqa: F403
 

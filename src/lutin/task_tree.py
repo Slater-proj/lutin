@@ -402,13 +402,15 @@ def _gate(nodes, node, state, foreign):
             )
 
 
-def transition(ident, state, reason="", result=None):
+def transition(ident, state, reason="", result=None, fields=None, counted=True):
     """Moves a node to `state` when the table allows it and the rules hold (dependencies completed to start, children
-    completed to complete); cancelling cancels what is left below. `result` is kept when given. Returns the record."""
+    completed to complete); cancelling cancels what is left below. `result` is kept when given. `fields` are fields of the
+    record written in the same change (a goal keeps its cycles and evidence there). `counted=False` is for a kind that
+    counts its own cycles: a move to `running` is then not an attempt. Returns the record."""
     _need_table()
     if state not in tasks.STATES:
         raise TreeError("invalid", _t("État inconnu : « {} » ({}).").format(state, ", ".join(tasks.STATES)))
-    if state == "running":
+    if state == "running" and counted:
         return start(ident)  # an attempt: counted, and held to the budget
     with LOCK:
         nodes = _load()
@@ -426,6 +428,7 @@ def transition(ident, state, reason="", result=None):
             **({} if result is None else {"result": _text(result, "result", MAX_TEXT)}),
         )
         node.pop("wait_until", None)
+        node.update(fields or {})
         if state == "cancelled":
             for below in _descendants(nodes, ident):
                 child = _by_id(nodes)[below]
@@ -434,6 +437,18 @@ def transition(ident, state, reason="", result=None):
         _refresh(nodes)
         _save(nodes)
         return dict(_node(nodes, ident))
+
+
+def patch(ident, **fields):
+    """Writes fields of the record of a node without changing its state (a goal's evidence, its note): for the modules
+    built on the tree, not for the page (`update` checks what a person may edit). Returns the record."""
+    _need_table()
+    with LOCK:
+        nodes = _load()
+        node = _node(nodes, ident)
+        node.update(fields, updated=_now())
+        _save(nodes)
+        return dict(node)
 
 
 def start(ident):

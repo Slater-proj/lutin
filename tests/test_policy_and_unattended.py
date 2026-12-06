@@ -193,7 +193,7 @@ class ScheduledTask(AT.Run):
 class EveryUnattendedTrigger(unittest.TestCase):
     """A new way to start a turn with nobody present cannot be added without saying how it is held back: every turn
     started with an `identity` (a mission, a scheduled task, Telegram, an e-mail or a channel reply) states
-    `read_only` (but the page's own interactive message), and only the mission may leave it open, and then only when the person chose an autonomous mission."""
+    `read_only` (but the page's own interactive message), and only the mission and the goal may leave it open, and then only when the person chose an autonomous one."""
 
     def test_every_turn_started_with_an_identity_states_read_only(self):
         found = {}
@@ -217,6 +217,7 @@ class EveryUnattendedTrigger(unittest.TestCase):
                 "addons_telegram.py": "True",
                 "auto_reply.py": "True",
                 "chat_stream.py": "interactive",
+                "goals.py": "not autonomous",  # RUNTIME-014: read-only unless the person made the goal autonomous, as a mission
                 "mission.py": "not autonome",
                 "scheduled_tasks.py": "True",
                 "skill_draft.py": "True",  # `/learn` drafts in a turn without tools; the draft is only a proposal

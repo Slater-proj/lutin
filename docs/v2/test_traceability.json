@@ -134,6 +134,10 @@
    "integration",
    "API"
   ],
+  "test_api_v1_goals": [
+   "API",
+   "integration"
+  ],
   "test_api_v1_guide": [
    "integration",
    "API"
@@ -482,6 +486,11 @@
   "test_followed_jobs": [
    "execution",
    "recovery"
+  ],
+  "test_goals": [
+   "integration",
+   "recovery",
+   "security"
   ],
   "test_guided_news": [
    "unit"
