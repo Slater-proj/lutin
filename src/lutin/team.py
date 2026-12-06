@@ -32,6 +32,7 @@ run a team. Before the data migration M-3 nothing is written (`tasks_not_migrate
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import re
@@ -294,6 +295,18 @@ def fallback_plan(goal, checks, project_root):
 FINISHED = ("completed", "failed", "cancelled")
 
 
+def _serialised(function):
+    """A decision of the person (API thread) runs under the team lock, and reads the record again under it: the loop
+    thread and another request never change it between the read and the write."""
+
+    @functools.wraps(function)
+    def run(*args, **kwargs):
+        with LOCK:
+            return function(*args, **kwargs)
+
+    return run
+
+
 def _teams():
     return [n for n in task_tree.read() if n["kind"] == "team"]
 
@@ -371,8 +384,6 @@ def start(project, goal, *, checks=None, plan=None, hours=None, steps=None, mach
     if not goal or len(goal) > 4000:
         raise TeamError("invalid_request", _t("Décris le travail à faire (4 000 caractères au plus)."))
     limits = _limits(hours, steps, machines)
-    if any(n["state"] not in FINISHED for n in _teams()):
-        raise TeamError("team_running", _t("Une équipe travaille déjà : arrête-la ou attends sa fin."))
     checks = _checks(checks)
     proposed = None
     if plan is not None:
@@ -380,7 +391,9 @@ def start(project, goal, *, checks=None, plan=None, hours=None, steps=None, mach
         if isinstance(plan, dict) and not plan.get("checks"):
             plan["checks"] = checks
         proposed = normalise_plan(plan, minimum=1)
-    with LOCK:
+    with LOCK:  # the check and the creation are one step: two requests at once never make two teams
+        if any(n["state"] not in FINISHED for n in _teams()):
+            raise TeamError("team_running", _t("Une équipe travaille déjà : arrête-la ou attends sa fin."))
         node = task_tree.create(
             goal[:80],
             goal=goal,
@@ -757,6 +770,7 @@ def _launch(node, wid):
     hours = max(1, int(node["limits"]["hours"] - used + 0.999))
     machine = _place(node, wid)
     brief = _brief(node, wid)
+    task_tree.start(info["node"])  # first: a node that cannot start leaves no mission running
     created = mission.create(
         worker["title"],
         brief,
@@ -776,12 +790,15 @@ def _launch(node, wid):
             "parent": _row(node),
         },
     )
-    task_tree.start(info["node"])
     workers = dict(
         node["workers"],
         **{wid: dict(info, mission=created["id"], workspace=workspace["id"], machine=machine, pending_merge=None)},
     )
-    _patch(node, workers=workers)
+    try:
+        _patch(node, workers=workers)
+    except BaseException:
+        mission.modify(created["id"], etat="terminee", end_reason="stopped", fin=int(time.time()), verifier=False)
+        raise
     _note(node, "worker_started", worker=wid, mission=created["id"], workspace=workspace["id"], machine=machine)
     return True
 
@@ -992,6 +1009,7 @@ def _workspaces(node):
     return ids + ([node["integration"]] if node.get("integration") else [])
 
 
+@_serialised
 def stop(ident):
     """Stop: every worker is stopped, its followed jobs cancelled, nothing is merged; the workspaces stay until `discard`."""
     node = _find(ident)
@@ -1003,6 +1021,7 @@ def stop(ident):
     return view(_row(node))
 
 
+@_serialised
 def discard(ident):
     """Throws the run away: stops it if needed and removes its workspaces. The original was never written."""
     node = _find(ident)
@@ -1017,6 +1036,7 @@ def discard(ident):
     return view(_row(node))
 
 
+@_serialised
 def answer(ident, text):
     """The answer to the question of a blocked worker: the mission goes on and the team runs again."""
     node = _find(ident)
@@ -1031,6 +1051,7 @@ def answer(ident, text):
     return view(_row(node))
 
 
+@_serialised
 def retry(ident, worker, hint=""):
     """A worker that failed gets new attempts, with the person's hint in its brief."""
     node = _find(ident)
@@ -1055,6 +1076,7 @@ def retry(ident, worker, hint=""):
     return view(_row(node))
 
 
+@_serialised
 def drop(ident, worker):
     """The person removes a worker: its node is cancelled, what waits for it is blocked."""
     node = _find(ident)
@@ -1066,6 +1088,7 @@ def drop(ident, worker):
     return view(_row(node))
 
 
+@_serialised
 def set_limits(ident, hours=None, steps=None):
     """Raise (or lower) the budget of a run, then it goes on."""
     node = _find(ident)
@@ -1084,6 +1107,7 @@ def set_limits(ident, hours=None, steps=None):
     return view(_row(node))
 
 
+@_serialised
 def merge(ident, files=None, worker=None):
     """The person merges the result into the original, all or chosen files (`files`), or, with `worker`, the files a worker's
     workspace held back into the integration workspace. Only here is the original written (`ephemeral.merge` takes the

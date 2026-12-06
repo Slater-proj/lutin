@@ -14,6 +14,7 @@ import hashlib
 import json
 import os
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -679,6 +680,66 @@ class Switch(TeamCase):
         view = self.run_all(ident)
         self.assertEqual((view["phase"], view["state"]), ("waiting_merge", "waiting_approval"), view["reason"])
         self.assertEqual(view["result"]["diff"]["added"], ["mod1/more.py", "mod1/new.py"])
+
+    def test_two_threads_starting_a_team_at_once_make_only_one(self):
+        barrier = threading.Barrier(2, timeout=20)
+        real = team._checks
+
+        def meeting(items):  # both calls have passed everything before this point when they leave it together
+            barrier.wait()
+            return real(items)
+
+        outcomes = []
+
+        def go():
+            try:
+                outcomes.append(team.start("principal", "a goal", plan=plan(worker("w1", ["mod1"])), checks=CHECKS))
+            except team.TeamError as error:
+                outcomes.append(error)
+
+        with mock.patch.object(team, "_checks", meeting):
+            threads = [threading.Thread(target=go) for _ in range(2)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(60)
+        self.assertEqual(len(outcomes), 2)
+        self.assertEqual(sorted(type(o).__name__ for o in outcomes), ["TeamError", "dict"], outcomes)
+        self.assertEqual(len(team._teams()), 1)
+
+    def test_what_the_person_changes_is_read_and_written_under_the_team_lock(self):
+        ident = self.approved(plan(worker("w1", ["mod1"])))
+        owned = []
+        real = team._find
+
+        def watching(value):
+            owned.append(team.LOCK._is_owned())
+            return real(value)
+
+        calls = {
+            "retry": lambda: team.retry(ident, "w1"),
+            "drop": lambda: team.drop(ident, "w1"),
+            "answer": lambda: team.answer(ident, "yes"),
+            "set_limits": lambda: team.set_limits(ident, hours=2),
+            "merge": lambda: team.merge(ident),
+            "stop": lambda: team.stop(ident),
+        }
+        with mock.patch.object(team, "_find", watching):
+            for name, call in calls.items():
+                owned.clear()
+                try:
+                    call()
+                except (team.TeamError, task_tree.TreeError):
+                    pass
+                self.assertTrue(owned and owned[0], f"{name} reads the record under the lock")
+
+    def test_a_worker_whose_node_cannot_start_leaves_no_running_mission_behind(self):
+        SCRIPT["w1"] = {"mod1/new.py": "x\n"}
+        ident = self.approved(plan(worker("w1", ["mod1"])))
+        with mock.patch.object(task_tree, "start", side_effect=task_tree.TreeError("invalid", "refused")):
+            team.step()
+        self.assertEqual([m for m in mission.read() if m.get("equipe") and m["etat"] == "en_cours"], [])
+        self.assertEqual(team._find(ident)["workers"]["w1"]["mission"], "")
 
     def test_a_restart_with_a_worker_blocked_on_a_question_asks_the_person_and_does_not_stall(self):
         SCRIPT["w1"] = {"mod1/new.py": "x\n"}
