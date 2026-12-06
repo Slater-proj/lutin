@@ -1,6 +1,7 @@
 """One conversation turn: the user's message, the agent loop, then the saving of the conversation and the background
 scribe."""
 
+from .. import app_context as _context
 from .. import failures
 from .. import loop_detection
 from .. import plan_step
@@ -185,6 +186,7 @@ def _make_context(state, identity):
         "tour": {
             "id": datetime.now().strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(2),
             "conversation": conv["id"],
+            "dossier": str(_context.root()),  # the folder the turn works in: its files are relative to it
             "fichiers": {},
         },
     }

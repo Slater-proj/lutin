@@ -6246,6 +6246,99 @@ class Chat(unittest.TestCase):
             self.axe("on the memory mark")
         self.assertEqual(p.erreurs, [])
 
+    def test_3o_deleting_a_conversation_offers_the_files_it_created_and_trashes_only_the_ticked_ones(self):
+        """The deletion dialog lists the files the conversation created (from its turn checkpoints, ADR 0030): none is ticked by default, a file
+        changed since has no box, cancelling deletes nothing, pressing Delete with no tick keeps every file, and a ticked file goes to the trash."""
+        import hashlib
+
+        from lutin import trash
+
+        p = self.page
+        folder = T.PROJET / "ui-derives"
+        folder.mkdir(exist_ok=True)
+        self.addCleanup(shutil.rmtree, folder, True)
+        turns = T.A.DATA / "sauvegardes"
+
+        def conversation_with_files(title, turn, names):
+            c = T.A.conv_new()
+            c["titre"] = title
+            c["messages"] = [{"role": "user", "content": "Write some files."}]
+            T.A.conv_write(c)
+            self.addCleanup(lambda: T.A.conv_delete(c["id"]) if (T.A.DATA / "conversations").exists() else None)
+            files = {}
+            for name in names:
+                (folder / name).write_text("written by " + title, encoding="utf-8")
+                files["ui-derives/" + name] = {
+                    "avant": False,
+                    "apres": hashlib.sha1((folder / name).read_bytes()).hexdigest(),
+                }
+            (turns / turn).mkdir(parents=True, exist_ok=True)
+            self.addCleanup(shutil.rmtree, turns / turn, True)
+            (turns / turn / "_tour.json").write_bytes(
+                json.dumps(
+                    {"id": turn, "conversation": c["id"], "dossier": str(T.PROJET), "fichiers": files, "annule": False}
+                ).encode("utf-8")
+            )
+            return c["id"]
+
+        first = conversation_with_files("Atelier un", "20260101-000001-aaaa", ["made.txt", "edited.txt"])
+        (folder / "edited.txt").write_text("edited by hand afterwards", encoding="utf-8")
+        before = {item["id"] for item in trash.listing()}
+        p.evaluer("location.hash = '#/chat'; window.__old = true; location.reload()")
+        p.attendre(
+            "!window.__old && [...document.querySelectorAll('.list .entry')].some(e => e.innerText.includes('Atelier un'))"
+        )
+        remove = "[...document.querySelectorAll('.list li')].find(li => li.innerText.includes(%s) && li.querySelector('.remove')).querySelector('.remove')"
+        self.press(remove % js("Atelier un"))
+        p.attendre("document.querySelectorAll('.delete-conversation .derived li').length === 2")
+        self.assertEqual(p.evaluer("document.querySelectorAll('.delete-conversation input[type=checkbox]').length"), 1)
+        self.assertEqual(
+            p.evaluer("document.querySelectorAll('.delete-conversation input[type=checkbox]:checked').length"),
+            0,
+            "nothing is ticked by default",
+        )
+        listed = p.evaluer("document.querySelector('.delete-conversation .derived').innerText")
+        self.assertIn("made.txt", listed)
+        self.assertIn("edited.txt", listed)
+        self.assertIn("modifié depuis", listed, "a file changed since is listed, without a box")
+        if AXE.is_file():
+            self.axe("on the deletion dialog of a conversation")
+        self.assertEqual(
+            p.evaluer("document.querySelector('.delete-conversation .confirm-delete').innerText.includes('corbeille')"),
+            False,
+        )
+        p.evaluer(
+            "[...document.querySelectorAll('.delete-conversation .button')].find(b => b.innerText === 'Annuler').click()"
+        )
+        p.attendre("!document.querySelector('.delete-conversation')")
+        self.assertIn(first, [entry["id"] for entry in T.A.conv_list()], "cancelling deletes nothing")
+        # Delete with no tick: the conversation goes, every file stays
+        self.press(remove % js("Atelier un"))
+        p.attendre("document.querySelectorAll('.delete-conversation .derived li').length === 2")
+        self.press("document.querySelector('.delete-conversation .confirm-delete')")
+        self.eventually(lambda: first not in [entry["id"] for entry in T.A.conv_list()], "deleted")
+        self.assertTrue((folder / "made.txt").is_file() and (folder / "edited.txt").is_file())
+        self.assertEqual({item["id"] for item in trash.listing()}, before, "nothing went to the trash")
+        # A ticked file goes to the trash, with the conversation
+        second = conversation_with_files("Atelier deux", "20260101-000002-bbbb", ["kept.txt", "trashed.txt"])
+        p.evaluer("window.__old = true; location.reload()")
+        p.attendre(
+            "!window.__old && [...document.querySelectorAll('.list .entry')].some(e => e.innerText.includes('Atelier deux'))"
+        )
+        self.press(remove % js("Atelier deux"))
+        p.attendre("document.querySelectorAll('.delete-conversation input[type=checkbox]').length === 2")
+        p.evaluer(
+            "[...document.querySelectorAll('.delete-conversation label')].find(l => l.innerText.includes('trashed.txt')).querySelector('input').click()"
+        )
+        p.attendre("document.querySelector('.delete-conversation .confirm-delete').innerText.includes('1')")
+        self.press("document.querySelector('.delete-conversation .confirm-delete')")
+        self.eventually(lambda: second not in [entry["id"] for entry in T.A.conv_list()], "deleted with its file")
+        self.assertFalse((folder / "trashed.txt").exists(), "the ticked file was sent to the trash")
+        self.assertTrue((folder / "kept.txt").is_file(), "the other file was not touched")
+        new = [item for item in trash.listing() if item["id"] not in before]
+        self.assertEqual([item["relative"] for item in new], ["ui-derives/trashed.txt"])
+        self.assertEqual(p.erreurs, [])
+
     def test_5xa_a_thread_at_its_end_stays_there_when_it_changes_size_without_a_new_message(self):
         """test_5x failed 3 times in 5 runs of this file: the opened thread was left above its end. Its size changed after the move to the end,
         with no new message to move it again; and the scroll event of that move, a frame later, took content grown in between for the person going up."""

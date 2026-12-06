@@ -6,6 +6,7 @@ from __future__ import annotations
 import urllib.error
 
 from .. import claude_project
+from .. import derived_files
 from .. import app_context as _context
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import mission
@@ -238,17 +239,63 @@ def update_conversation_options(request):
     return _options_view(identifier)
 
 
-@route("DELETE", "/conversations/{id}", SESSION)
-def delete_conversation(request):
-    identifier = request.params["id"]
-    conversation = _read(identifier)
-    _not_running(identifier)
+def _remove_conversation(identifier, conversation):
     with operations.track(
         "conversation", conversation.get("titre") or identifier, "remove"
     ):  # seen by the activity bar of every screen
         mission.forget_conversation(identifier)  # its mission, if any, ends with it
         _m.conv_delete(identifier)
+
+
+@route("DELETE", "/conversations/{id}", SESSION)
+def delete_conversation(request):
+    """Deletes the conversation and what Lutin keeps for it. The files it created in the person's folders are NOT touched:
+    `GET .../derived-files` lists them and `POST .../delete` can send the ones the person ticks to the trash."""
+    identifier = request.params["id"]
+    conversation = _read(identifier)
+    _not_running(identifier)
+    _remove_conversation(identifier, conversation)
     return {"deleted": True}
+
+
+@route("GET", "/conversations/{id}/derived-files", SESSION)
+def conversation_derived_files(request):
+    """The files the conversation created that still exist (from the checkpoints of its turns, ADR 0030), to offer them to
+    the trash when it is deleted: `{files: [{path, state, offered, size}]}`. `path` is relative to the working folder of
+    the turn; `state` is `unchanged` (as the conversation left it: `offered`), `changed` (changed since: listed, never
+    offered) or `outside` (leaves its folder, protected, not a plain file: listed, never offered). Nothing is deleted."""
+    identifier = request.params["id"]
+    _read(identifier)
+    return {
+        "files": [
+            {key: entry[key] for key in ("path", "state", "offered", "size")}
+            for entry in derived_files.listing(identifier)
+        ]
+    }
+
+
+@route("POST", "/conversations/{id}/delete", CONFIGURATOR)
+def delete_conversation_with_files(request):
+    """`{trash_files: [paths]}`: sends the files the person ticked (paths as `derived-files` shows them) to Lutin's trash,
+    then deletes the conversation: `{deleted, trashed: [paths], skipped: [{path, reason}]}`. A path that is not offered at
+    this moment (changed since, outside the folder, not created by this conversation, gone, in two folders) is skipped
+    and stays where it is; nothing is trashed that the body does not name. The trash keeps them (they can be restored).
+    409 `turn_running` during an answer."""
+    identifier, body = request.params["id"], request.body
+    wanted = body.get("trash_files") if isinstance(body, dict) else None
+    if (
+        not isinstance(body, dict)
+        or set(body) - {"trash_files"}
+        or not isinstance(wanted, list)
+        or len(wanted) > 500
+        or not all(isinstance(path, str) and path for path in wanted)
+    ):
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("trash_files (une liste de chemins)"))
+    conversation = _read(identifier)
+    _not_running(identifier)
+    moved = derived_files.trash_files(identifier, list(dict.fromkeys(wanted)))
+    _remove_conversation(identifier, conversation)
+    return dict(moved, deleted=True)
 
 
 @route("POST", "/conversations/{id}/stop", SESSION)

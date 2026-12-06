@@ -74,7 +74,13 @@ def record_after(ctx, f):
     _m.write_atomic(
         _m.DATA / "sauvegardes" / turn["id"] / "_tour.json",
         json.dumps(
-            {"id": turn["id"], "conversation": turn["conversation"], "fichiers": turn["fichiers"], "annule": False},
+            {
+                "id": turn["id"],
+                "conversation": turn["conversation"],
+                "dossier": turn.get("dossier", ""),
+                "fichiers": turn["fichiers"],
+                "annule": False,
+            },
             ensure_ascii=False,
             indent=1,
         ),

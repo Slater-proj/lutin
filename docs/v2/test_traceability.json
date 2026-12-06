@@ -375,6 +375,10 @@
   "test_curator": [
    "learning"
   ],
+  "test_derived_files": [
+   "end to end",
+   "execution"
+  ],
   "test_docker_engines": [
    "Docker"
   ],

@@ -8,6 +8,7 @@
   import ChatHeader from "../components/ChatHeader.svelte";
   import ConversationList from "../components/ConversationList.svelte";
   import Changes from "../components/Changes.svelte";
+  import DeleteConversation from "../components/DeleteConversation.svelte";
   import PlanCard from "../components/PlanCard.svelte";
   import StructuredPlan from "../components/StructuredPlan.svelte";
   import { passMood } from "../lib/lutin_mood";
@@ -238,10 +239,20 @@
     editing = null;
   }
 
-  async function remove(entry: { id: string; title: string }, machine = ""): Promise<void> {
-    if (!confirm(t("chat.delete_confirm", entry.title || t("chat.untitled")))) return;
+  let deleting = $state<{ id: string; title: string } | null>(null); // the conversation whose deletion dialog is open (this machine's own)
+
+  function remove(entry: { id: string; title: string }, machine = ""): void {
+    // A conversation of this machine opens a dialog that also offers the files it created; one of another machine keeps the plain question.
+    if (machine === "") deleting = entry;
+    else if (confirm(t("chat.delete_confirm", entry.title || t("chat.untitled")))) void erase(entry, machine, []);
+  }
+
+  /** Deletes the conversation; `trash` are the files the person ticked in the dialog (empty: no file is touched). */
+  async function erase(entry: { id: string; title: string }, machine: string, trash: string[]): Promise<void> {
+    deleting = null;
     await guarded(async () => {
-      await api("DELETE", conversationPath(machine, entry.id));
+      if (trash.length) await api("POST", `${conversationPath(machine, entry.id)}/delete`, { trash_files: trash });
+      else await api("DELETE", conversationPath(machine, entry.id));
       if (conversation?.id === entry.id && where === machine) (conversation = null), (where = "");
       await listing.loadList();
     });
@@ -503,6 +514,10 @@
     </div>
   </section>
 </div>
+
+{#if deleting}
+  <DeleteConversation entry={deleting} oncancel={() => (deleting = null)} onconfirm={(trash) => erase(deleting!, "", trash)} />
+{/if}
 
 <style>
   .read-only {

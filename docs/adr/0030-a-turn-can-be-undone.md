@@ -48,6 +48,18 @@ Checkpoints are files in the data folder; switching the feature off stops writin
   when several turns are undoable.
 - Item 5 (a task checkpoints each step): a mission step is a turn of its conversation, so each step is an undoable turn within the same
   limits. Rolling a failed step back automatically before a new attempt is not done: the person decides.
+- Deleting a conversation and the files it created (maintainer's decision: « propose to delete the derived files too »): the checkpoints
+  are also what says which files a conversation created. `derived_files.py` reads every `_tour.json` of the conversation (not only its
+  undoable turns), oldest first; a file with `avant` false is a creation, its last `apres` is the SHA-1 the conversation left, and an
+  entry marked `annule` counts for nothing. The manifest now also records `dossier`, the working folder of the turn, since the paths are
+  relative to it (older manifests fall back to the process's folder, as the undo does). The action log is not used: it names a target
+  but not whether it was created, and holds no hash. `GET /conversations/{id}/derived-files` (session) lists the files still there:
+  `unchanged` (offered), `changed` or `outside` (listed, never offered). `POST /conversations/{id}/delete` (configurator) with
+  `trash_files` sends the named ones to the trash (`trash.put`, restorable) after deciding each again, then deletes the conversation; a
+  path that is not offered at that moment is skipped. `DELETE /conversations/{id}` stays as it was and never touches a file. The
+  dialog of the Chat lists the files, none ticked, with a box only for the offered ones and only for a session that may configure.
+  Limits: a conversation of another machine keeps the plain question; media of the ComfyUI folder and anything a command wrote are not
+  known to the checkpoints.
 
 ## Alternatives
 

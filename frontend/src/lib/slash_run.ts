@@ -27,7 +27,7 @@ export interface SlashContext {
   startRename(): void;
   saveRename(): Promise<void>;
   togglePin(): Promise<void>;
-  remove(entry: { id: string; title: string }, machine?: string): Promise<void>;
+  remove(entry: { id: string; title: string }, machine?: string): void | Promise<void>;
   reloadConversation(): Promise<void>;
   changeOptions(patch: Partial<ConversationOptions>): Promise<void>;
   onchanged(): void;

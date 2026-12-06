@@ -220,6 +220,16 @@
   "right": "session"
  },
  {
+  "method": "POST",
+  "path": "/api/v1/conversations/{id}/delete",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/conversations/{id}/derived-files",
+  "right": "session"
+ },
+ {
   "method": "GET",
   "path": "/api/v1/conversations/{id}/events",
   "right": "session"
