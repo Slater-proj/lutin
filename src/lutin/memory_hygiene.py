@@ -7,7 +7,7 @@ rewritten here. What the person decides afterwards is an ordinary versioned chan
 - A **duplicate** is a group of notes of the same scope and project that say the same thing: the same words once
   punctuation, case, accents and small words are set aside (« exact »), or content words that overlap by at least 80%
   with the same numbers and the same negation (« near »). The finding names the note to keep: the most important, then the
-  oldest.
+  most certain, then the oldest.
 - A **contradiction** is a pair of notes about the same thing that cannot both be true. Three simple patterns: one
   says it and the other negates it (« negation »), the same sentence with other numbers (« number »: a port, a
   date, a version), the same subject with a different value for a single-valued verb (« value »: lives in, is
@@ -218,9 +218,16 @@ def _contradiction_reason(left: _Note, right: _Note) -> str:
 
 
 def _order(notes: list[_Note]) -> list[_Note]:
-    """The note to keep first: the most important, then the oldest."""
+    """The note to keep first: the most important, then the most certain (the person's note is 1; a model's is 0.8 at
+    most), then the oldest. Copies written in the same second would otherwise be told apart by their random ids."""
     return sorted(
-        notes, key=lambda n: (-int(n.memory.get("importance") or 0), str(n.memory.get("created", "")), n.memory["id"])
+        notes,
+        key=lambda n: (
+            -int(n.memory.get("importance") or 0),
+            -float(1.0 if n.memory.get("confidence") is None else n.memory["confidence"]),
+            str(n.memory.get("created", "")),
+            n.memory["id"],
+        ),
     )
 
 

@@ -83,6 +83,16 @@ class Detection(unittest.TestCase):
         (other,) = [f for f in self.found if f["type"] == "duplicate" and "a1" in f["memories"]]
         self.assertEqual(other["keep"], "a1", "without importance the oldest stays")
 
+    def test_at_the_same_age_the_more_certain_note_stays(self):
+        """Two copies written in the same second: the person's note (confidence 1) stays, not the model's (0.8 at most),
+        whatever their random ids say."""
+        for weaker, stronger in (("a1", "a2"), ("a2", "a1")):
+            found = memory_hygiene.findings(
+                memories({"a1": {"created": "2026-01-01"}, "a2": {"created": "2026-01-01"}, weaker: {"confidence": 0.8}})
+            )
+            (finding,) = [f for f in found if f["type"] == "duplicate" and "a1" in f["memories"]]
+            self.assertEqual(finding["keep"], stronger, weaker)
+
     def test_the_same_input_gives_the_same_findings_with_the_same_ids(self):
         again = memory_hygiene.findings(list(reversed(memories())))
         self.assertEqual(sorted(f["id"] for f in again), sorted(f["id"] for f in self.found))
