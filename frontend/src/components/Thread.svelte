@@ -9,11 +9,12 @@
   import { attachmentUrl, imageUrl } from "../lib/place";
   import type { Block, Item, LiveTurn, Sent } from "../lib/turn";
   import { copyText } from "../lib/clipboard";
+  import { forkPoint } from "../lib/fork";
 
   // `machine`: the paired machine that holds the conversation ("" for this one): its images and documents are read from it.
   // `onregenerate`: answer again from the last request (shown on the last answer only, when nothing runs).
   // `conversation`, `canOpen`, `canDelete`, `onproduced`: what a tool produced, opened or deleted from the thread (components/Produced.svelte).
-  let { items, pending, live, onedit, onregenerate, onpin, onverify, machine = "", conversation = "", canOpen = false, canDelete = false, onproduced, modelLoaded = null }: {
+  let { items, pending, live, onedit, onregenerate, onpin, onverify, onfork, machine = "", conversation = "", canOpen = false, canDelete = false, onproduced, modelLoaded = null }: {
     items: Item[];
     pending: ({ text: string } & Sent) | null;
     live: LiveTurn | null;
@@ -21,6 +22,7 @@
     onedit?: (item: Extract<Item, { role: "user" }>) => void;
     onregenerate?: () => void;
     onpin?: (index: number, pinned: boolean) => void; // a request pinned: always in front of the model
+    onfork?: (upto: number | null) => void; // « Branch »: a new conversation that starts as this one, up to the end of this answer
     onverify?: (question: string) => void; // « Verify »: the raw web results for the question that this answer answers
     machine?: string;
     conversation?: string;
@@ -133,6 +135,7 @@
           <div class="answer-actions">
             <button type="button" class="quiet-action copy" onclick={() => copy(item.blocks, index)}>{copied === index ? t("chat.copied") : t("chat.copy")}</button>
             {#if onregenerate && index === lastAnswer && !pending && !live}<button type="button" class="quiet-action regenerate" onclick={onregenerate}>{t("chat.regenerate")}</button>{/if}
+            {#if onfork && !pending && !live}<button type="button" class="quiet-action fork" onclick={() => onfork(forkPoint(items, index))}>{t("thread.fork")}</button>{/if}
             {#if onverify && questionOf(index)}<button type="button" class="quiet-action verify" onclick={() => onverify(questionOf(index))}>{t("thread.verify")}</button>{/if}
             {#if item.at}<time class="when" datetime={item.at}>{when(item.at)}</time>{/if}
           </div>

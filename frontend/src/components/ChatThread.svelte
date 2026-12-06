@@ -27,6 +27,7 @@
     onregenerate,
     onpin,
     onverify,
+    onfork,
     onproduced,
   }: {
     status: Status | null;
@@ -47,6 +48,7 @@
     onregenerate: ComponentProps<typeof Thread>["onregenerate"];
     onpin: ComponentProps<typeof Thread>["onpin"];
     onverify: ComponentProps<typeof Thread>["onverify"];
+    onfork: ComponentProps<typeof Thread>["onfork"];
     onproduced: () => Promise<void>;
   } = $props();
 </script>
@@ -62,7 +64,7 @@
     <ChatWelcome {onpick} />
   {:else}
     <Thread {items} pending={shownPending} live={shownLive} onedit={busy ? undefined : onedit} onregenerate={busy ? undefined : onregenerate}
-      onpin={busy || where ? undefined : onpin} onverify={status?.offline ? undefined : onverify} machine={where} conversation={conversationId}
+      onpin={busy || where ? undefined : onpin} onverify={status?.offline ? undefined : onverify} onfork={busy || where ? undefined : onfork} machine={where} conversation={conversationId}
       canOpen={!where && !!status?.can_open_files} canDelete={!where && !!status?.access.can_configure} {onproduced} modelLoaded={inMemory?.known ? inMemory.loaded : null} />
     {#if elsewhereNotice}<p class="elsewhere" role="status">{t(elsewhereNotice)}</p>{/if}
     {#if otherAnswer}<p class="elsewhere" role="status">{t("chat.answer_in_other")}</p>{/if}

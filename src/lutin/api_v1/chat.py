@@ -3,6 +3,7 @@ progress sheet, the title, the folders, the project's Git and the actions log, a
 
 from __future__ import annotations
 
+import copy
 import urllib.error
 
 from .. import claude_project
@@ -164,6 +165,35 @@ def import_conversations(request):
         return 201, conversation_import.import_export(request.raw, store, newest)
     except ValueError as refused:  # ImportRefused is one; so is a bad `newest`
         raise ApiError(400, "invalid_request", str(refused)) from refused
+
+
+@route("POST", "/conversations/{id}/fork", SESSION)
+def fork_conversation(request):
+    """A new conversation that starts as this one: `{"upto": n}` keeps the messages 0..n (all when absent), and never
+    cuts between a tool call and its results. The original is not changed; the copy keeps the work folder, not the
+    options (a new conversation asks for its approvals again). The summary of the start is kept only for a complete copy,
+    since a summary written for a longer conversation would mislead. 409 `turn_running`."""
+    identifier = request.params["id"]
+    source = _read(identifier)
+    _not_running(identifier)
+    if set(request.body) - {"upto"}:
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("upto"))
+    messages = source.get("messages") or []
+    upto = request.body.get("upto", len(messages) - 1)
+    if isinstance(upto, bool) or not isinstance(upto, int) or not 0 <= upto < max(len(messages), 1):
+        raise ApiError(400, "invalid_request", _t("Message inconnu."))
+    end = upto + 1
+    while end < len(messages) and messages[end].get("role") == "tool":  # the results of a call stay with it
+        end += 1
+    created = _m.conv_new()
+    created["titre"] = _t("{} (copie)").format(source.get("titre") or _t("Conversation sans titre"))
+    created["messages"] = copy.deepcopy(messages[:end])
+    if end == len(messages) and source.get("resume"):
+        created["resume"] = source["resume"]
+    if source.get("travail"):
+        created["travail"] = source["travail"]
+    _m.conv_write(created)
+    return 201, {"id": created["id"], "title": created["titre"], "message_count": len(created["messages"])}
 
 
 @route("GET", "/conversations/{id}", SESSION)

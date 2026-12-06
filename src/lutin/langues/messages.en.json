@@ -3150,5 +3150,6 @@
 "Aucune conversation reconnue : les exports de ChatGPT et de Claude sont lus.": "No conversation recognised: ChatGPT and Claude exports are read.",
 "[La suite de cette conversation n'a pas été importée.]": "[The rest of this conversation was not imported.]",
 "Conversation importée": "Imported conversation",
-"Le fichier est vide.": "The file is empty."
+"Le fichier est vide.": "The file is empty.",
+"{} (copie)": "{} (copy)"
 }

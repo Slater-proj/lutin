@@ -7,6 +7,7 @@ import io
 import json
 import unittest
 import zipfile
+from unittest import mock
 
 import test_api_v1 as V  # its temporary folders, its server and its callers (imported as a module: its tests do not run here)
 
@@ -218,6 +219,79 @@ class Import(unittest.TestCase):
 
         rights = {(r.method, r.template): r.right for r in routing.ROUTES}
         self.assertEqual(rights[("POST", "/conversations/import")], routing.SESSION)
+        self.assertEqual(rights[("POST", "/conversations/{id}/fork")], routing.SESSION)
+
+
+class Fork(unittest.TestCase):
+    def setUp(self):
+        conversation = A.conv_new()
+        conversation["titre"] = "Réécrire la facturation"
+        conversation["messages"] = [
+            {"role": "user", "content": "Lis le fichier."},
+            {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [{"function": {"name": "lire", "arguments": {"chemin": "a.py"}}}],
+            },
+            {"role": "tool", "tool_name": "lire", "content": "contenu de a.py"},
+            {"role": "assistant", "content": "Voici le fichier."},
+            {"role": "user", "content": "Change la taxe."},
+            {"role": "assistant", "content": "Fait."},
+        ]
+        conversation["resume"] = "Résumé du début."
+        A.conv_write(conversation)
+        self.id = conversation["id"]
+        self.addCleanup(A.conv_delete, self.id)
+        self.forks = []
+        self.addCleanup(lambda: [A.conv_delete(f) for f in self.forks])
+        self.base = "/api/v1/conversations/%s/fork" % self.id
+
+    def fork(self, body):
+        status, answer = V.call("POST", self.base, V.DEVICE, body)
+        if status == 201:
+            self.forks.append(answer["id"])
+        return status, answer
+
+    def test_a_fork_keeps_the_messages_up_to_the_chosen_one_and_the_original_is_untouched(self):
+        status, answer = self.fork({"upto": 3})
+        self.assertEqual(status, 201, answer)
+        self.assertNotEqual(answer["id"], self.id)
+        copy = A.conv_read(answer["id"])
+        self.assertEqual(len(copy["messages"]), 4)
+        self.assertEqual(copy["messages"][-1]["content"], "Voici le fichier.")
+        self.assertEqual(copy["titre"], answer["title"])
+        self.assertIn("Réécrire la facturation", copy["titre"])
+        self.assertNotEqual(copy["titre"], "Réécrire la facturation", "the copy is told apart in the list")
+        self.assertEqual(len(A.conv_read(self.id)["messages"]), 6, "the original keeps everything")
+
+    def test_a_fork_never_cuts_between_a_tool_call_and_its_result(self):
+        _, answer = self.fork({"upto": 1})
+        copy = A.conv_read(answer["id"])
+        self.assertEqual([m["role"] for m in copy["messages"]], ["user", "assistant", "tool"])
+
+    def test_a_fork_at_the_end_keeps_the_summary_a_shorter_one_does_not(self):
+        full = self.fork({"upto": 5})[1]
+        self.assertEqual(A.conv_read(full["id"])["resume"], "Résumé du début.")
+        short = self.fork({"upto": 0})[1]
+        self.assertEqual(A.conv_read(short["id"]).get("resume", ""), "", "a summary of later messages would mislead")
+
+    def test_without_upto_the_whole_conversation_is_copied(self):
+        status, answer = self.fork({})
+        self.assertEqual((status, answer["message_count"]), (201, 6), answer)
+
+    def test_a_bad_request_is_refused_and_writes_nothing(self):
+        before = len(A.conv_list())
+        for body in ({"upto": 99}, {"upto": -1}, {"upto": "last"}, {"upto": True}, {"other": 1}):
+            status, answer = self.fork(body)
+            self.assertEqual((status, answer["error"]["code"]), (400, "invalid_request"), body)
+        status, answer = V.call("POST", "/api/v1/conversations/0123456789ab/fork", V.DEVICE, {})
+        self.assertEqual(status, 404)
+        self.assertEqual(len(A.conv_list()), before)
+
+    def test_nothing_is_copied_during_an_answer(self):
+        with mock.patch.dict(A.ACTIVE_TURNS, {self.id: object()}):
+            status, answer = self.fork({"upto": 3})
+        self.assertEqual((status, answer["error"]["code"]), (409, "turn_running"))
 
 
 if __name__ == "__main__":

@@ -231,6 +231,17 @@
     void send();
   }
 
+  /** « Branch »: a new conversation that starts as this one, up to the end of the answer (`upto`, null: to the end); it opens at once, the first one is untouched. */
+  async function forkConversation(upto: number | null): Promise<void> {
+    const id = conversation?.id;
+    if (!id || busy || where) return;
+    await guarded(async () => {
+      const made = await api<{ id: string }>("POST", `/conversations/${encodeURIComponent(id)}/fork`, upto === null ? {} : { upto });
+      await listing.loadList();
+      await open(made.id);
+    });
+  }
+
   function cancelEdit(): void {
     if (editing !== null) {
       draft = "";
@@ -493,7 +504,7 @@
       <p class="mission-banner" role="status">{t("tools.mission", mission.name, t(("missions.state." + mission.state) as "missions.state.running"))} <a href="#/agents">{t("tools.mission_open")}</a></p>
     {/if}
 
-    <ChatThread {status} {items} {shownPending} shownLive={shownLive ?? watching.rejoined} {busy} {where} conversationId={conversation?.id ?? ""} inMemory={modelList.inMemory} {follow} {starting} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn) : null} otherAnswer={live !== null && !liveHere} onstartengine={startEngine} onpick={suggest} onedit={startEdit} onregenerate={regenerate} onpin={pinMessage} onverify={verifyAnswer} onproduced={reloadConversation} />
+    <ChatThread {status} {items} {shownPending} shownLive={shownLive ?? watching.rejoined} {busy} {where} conversationId={conversation?.id ?? ""} inMemory={modelList.inMemory} {follow} {starting} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn) : null} otherAnswer={live !== null && !liveHere} onstartengine={startEngine} onpick={suggest} onedit={startEdit} onregenerate={regenerate} onpin={pinMessage} onverify={verifyAnswer} onfork={forkConversation} onproduced={reloadConversation} />
 
     <div class="dock">
       {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
