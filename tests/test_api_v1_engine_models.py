@@ -255,6 +255,29 @@ class Ollama(InUse):
         self.assertEqual([m["id"] for m in answer["models"]], ["qwen3:14b", "qwen3:4b"])
         self.assertEqual(answer["models"][0]["fit"], {"level": "good", "text": "Fits."})
 
+    def test_the_recommended_models_are_described_in_the_language_of_the_person(self):
+        """The catalogue is written in French: the card of a recommended model must not stay in French in English (first-start story of
+        tests/test_web_app_scenarios.py)."""
+        import os
+
+        french = {
+            "id": "qwen3.6:35b",
+            "nom": "Qwen 3.6 · 35 milliards (experts)",
+            "go": 22.6,
+            "phrase": "Récent, rapide et polyvalent, il voit aussi les images : sur une carte de 12 à 16 Go, ses experts attendent en mémoire vive.",
+        }
+        roles = {"polyvalent": mock.Mock(id="qwen3.6:35b", modele=french)}
+        with (
+            mock.patch.object(model_fit, "ready_profile", lambda *a: mock.Mock()),
+            mock.patch.object(model_fit, "judge", lambda *a, **k: GOOD),
+            mock.patch.object(model_compat, "roles_for", lambda *a: roles),
+            mock.patch.dict(os.environ, {"LUTIN_LANGUE": "en"}),
+        ):
+            _status, answer = get("/engines/ollama/models/recommended")
+        (shown,) = answer["models"]
+        self.assertEqual(shown["name"], "Qwen 3.6 · 35 billion (experts)")
+        self.assertTrue(shown["summary"].startswith("Recent, fast and versatile"), shown["summary"])
+
 
 class LlamaCpp(InUse):
     def setUp(self):

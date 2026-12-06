@@ -251,11 +251,11 @@ class CatalogueSource(ModelSource):
                 out.append(
                     entry(
                         model["id"],
-                        model["nom"],
+                        _t(model["nom"]),
                         size_gb=model["go"],
                         fit=fit,
                         installed=model["id"] in installed,
-                        summary=model.get("phrase", ""),
+                        summary=_t(model.get("phrase", "")),
                         strengths=strengths_of(model),
                         can=self.engine.downloadable(),
                     )
@@ -281,11 +281,11 @@ class CatalogueSource(ModelSource):
                 found.append(
                     entry(
                         model["id"],
-                        model["nom"],
+                        _t(model["nom"]),
                         size_gb=model["go"],
                         fit=fit,
                         installed=model["id"] in installed,
-                        summary=model.get("phrase", ""),
+                        summary=_t(model.get("phrase", "")),
                         strengths=strengths_of(model),
                         can=can,
                         has_variants=self.engine.id == engines.OLLAMA,

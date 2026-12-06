@@ -165,7 +165,7 @@ def _proposals_view(found):
                 "replaces": p.get("ancien") or None,
                 "replaced_by": p.get("remplace_par") or None,
                 "size_gb": p.get("go") or None,
-                "summary": p.get("phrase") or "",
+                "summary": _t(p.get("phrase") or ""),
                 "reason": str(p.get("raison", "")),
             }
             for p in found.get("propositions", [])
@@ -422,8 +422,8 @@ def _catalog_entry(model, profile, engine, installed):
     compatibility = _model_compat.evaluate(model, engine, installed)
     return {
         "id": model["id"],
-        "name": model["nom"],
-        "summary": model["phrase"],
+        "name": _t(model["nom"]),  # the catalogue is written in French: its texts have an English entry, like the rest
+        "summary": _t(model["phrase"]),
         "size_gb": model["go"],
         "parameters_b": model["params_b"],
         "active_parameters_b": model["actifs_b"],
@@ -432,7 +432,7 @@ def _catalog_entry(model, profile, engine, installed):
         "licence": model["licence"],
         "roles": {ROLES_V1.get(role, role): note for role, note in (model.get("notes") or {}).items()},
         "advanced": bool(model.get("avance")),
-        "warning": model.get("avertissement", ""),
+        "warning": _t(model.get("avertissement", "")),
         "installed": model["id"] in installed,
         "fit": None if fit is None else {"level": FIT_LEVELS.get(fit["niveau"], fit["niveau"]), "text": fit["texte"]},
         "compatibility": {
