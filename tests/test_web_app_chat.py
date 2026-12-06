@@ -3091,6 +3091,82 @@ class Chat(unittest.TestCase):
         self.assertEqual(p.erreurs, [])
         p.evaluer("location.hash = '#/chat'")
 
+    def test_3zg_the_task_centre_shows_missions_tasks_and_followed_jobs_and_stops_a_mission_after_a_second_click(self):
+        """V2 UI-001: the first tab of the Agents screen reads the missions, the scheduled tasks and the followed jobs from their routes, says what
+        waits for a person (a question, a failed run with its error), and stops a mission after a second click. Hermetic: the folder, the
+        configuration, the mission, the task and the job are removed afterwards."""
+        from lutin import followed_jobs, mission, scheduled_tasks
+
+        p = self.page
+        folder = tempfile.mkdtemp(prefix="lutin-centre-folder-")
+        self.addCleanup(shutil.rmtree, folder, True)
+        root = T.A.ROOT
+        self.addCleanup(lambda: T.A.set_root(root))
+        configuration = Path(tempfile.mkdtemp(prefix="lutin-centre-config-"))
+        self.addCleanup(shutil.rmtree, configuration, True)
+        (configuration / "config.json").write_text(
+            json.dumps({"emplacements": {"travail": str(root)}}), encoding="utf-8"
+        )
+        environment = mock.patch.dict(os.environ, {"LUTIN_CONFIG": str(configuration / "config.json")})
+        environment.start()
+        self.addCleanup(environment.stop)
+        T.A.add_work(folder, "Centre folder")
+        self.addCleanup(lambda: [mission.action("supprimer", {"id": entry["id"]}) for entry in mission.read()])
+        self.addCleanup(lambda: [scheduled_tasks.remove(task["id"]) for task in scheduled_tasks.read()])
+        self.addCleanup(followed_jobs.stop_all)
+        waiting = mission.create("Build a site", "Write the pages", "centre-folder")
+        mission.modify(waiting["id"], etat="bloquee", question="Which colour?", debut=int(time.time()) - 90)
+        task = scheduled_tasks.add("Morning notes", "Summarise the night", "07:45", [0, 1, 2, 3, 4])
+        scheduled_tasks.modify(
+            task["id"],
+            derniere_etat="erreur",
+            derniere_erreur="the engine did not answer",
+            derniere_exec="2026-12-05T07:45:00",
+            historique=[
+                {"date": "2026-12-05T07:45:00", "etat": "erreur", "duree_s": 12, "erreur": "the engine did not answer"}
+            ],
+        )
+        code = "import time; time.sleep(60)"
+        job = followed_jobs.start([sys.executable, "-c", code], False, None, conversation="")
+
+        p.evaluer("location.hash = '#/agents'")
+        p.attendre("document.querySelector('.centre .summary')?.innerText.includes('qui t')", 10)
+        self.assertIn(
+            "0 au travail, 2 qui t'attendent", p.evaluer("document.querySelector('.centre .summary').innerText")
+        )
+        card = "[...document.querySelectorAll('.centre .cards .card')].find(c => c.innerText.includes(%s))"
+        said = p.evaluer((card % js("Build a site")) + ".innerText")
+        self.assertIn("attend ta réponse", said, "the state, in words")
+        self.assertIn("Which colour?", said)
+        self.assertIn("1 min", said, "how long it has lasted")
+        said = p.evaluer((card % js("Morning notes")) + ".innerText")
+        self.assertIn("échouée", said)
+        self.assertIn("Erreur : the engine did not answer", said)
+        self.assertIn("a pris 12 s", said)
+        p.attendre(
+            "[...document.querySelectorAll('.centre .followed .card')].some(c => c.innerText.includes(%s))"
+            % js(job["id"]),
+            10,
+        )
+        self.assertEqual(
+            p.evaluer("document.querySelector('.agents .sections a[aria-current]').getAttribute('href')"),
+            "#/agents/overview",
+        )
+        if AXE.is_file():
+            self.axe("on the task centre")
+        stop = (card % js("Build a site")) + ".querySelector('.button.danger')"
+        self.press(
+            "[...(%s).querySelectorAll('button')].find(b => b.innerText.startsWith('Arrêter'))"
+            % (card % js("Build a site"))
+        )
+        p.attendre("!!(%s)" % stop)
+        self.assertEqual(mission.read()[0]["etat"], "bloquee", "asking is not stopping")
+        self.press(stop)
+        self.eventually(lambda: mission.read()[0]["etat"] == "terminee", "the mission is stopped by the server")
+        p.attendre("(%s).innerText.includes('terminée')" % (card % js("Build a site")), 15)
+        self.assertEqual(p.erreurs, [])
+        p.evaluer("location.hash = '#/chat'")
+
     def test_3zd_commands_are_suggested_and_run_a_message_waits_its_turn_and_the_palette_goes_anywhere(self):
         """PARITY.md item 15: " / " commands (suggested, carried out, listed), a message typed during an answer sent after it, and the Ctrl+K palette.
         Hermetic: the fake engine answers; the first answer pauses a moment so a second message can be typed meanwhile."""

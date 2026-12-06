@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The Agents screen: what Lutin does by itself, in four tabs kept in the address (#/agents/<tab>): the scheduled tasks (a request carried out at a
+  // The Agents screen: what Lutin does by itself, in tabs kept in the address (#/agents/<tab>): an overview of what is at work now (the task centre, UI-001), the scheduled tasks (a request carried out at a
   // time of the week, or once on a date, always in the same conversation), the missions, the add-ons and the connectors. Managing them is for the
   // machine itself (the server refuses a paired device and says so). Nothing runs because a form was opened.
   import { onMount } from "svelte";
@@ -8,6 +8,7 @@
   import Addons from "../components/Addons.svelte";
   import Connectors from "../components/Connectors.svelte";
   import Missions from "../components/Missions.svelte";
+  import TaskCentre from "../components/TaskCentre.svelte";
   import Recipes from "../components/Recipes.svelte";
   import BackgroundJobs from "../components/BackgroundJobs.svelte";
   import { api, ApiError } from "../lib/api";
@@ -15,9 +16,9 @@
   import { chosenDays, dayList, dayName, isEveryDay, shownMoment, type ScheduledTask } from "../lib/tasks";
 
   const lang = language();
-  const TABS = ["tasks", "missions", "jobs", "addons", "connectors"] as const;
+  const TABS = ["overview", "tasks", "missions", "jobs", "addons", "connectors"] as const;
   let chosen = $state<(typeof TABS)[number] | null>(pageOf(location.hash, TABS)); // null: the first one on a wide screen, the list on a phone
-  const tab = $derived(chosen ?? "tasks");
+  const tab = $derived(chosen ?? "overview");
   type Tasks = { tasks: ScheduledTask[] };
   type Channels = { channels: { id: string; name: string }[] };
 
@@ -166,7 +167,9 @@
   </header>
 
   <Sections ids={TABS} label={(id) => t(("agents.tab." + id) as MessageKey)} base="#/agents" navLabel={t("agents.tabs")} backLabel={t("agents.back")} {chosen}>
-  {#if tab === "tasks"}
+  {#if tab === "overview"}
+    <TaskCentre />
+  {:else if tab === "tasks"}
   <section class="part" aria-labelledby="tasks-title">
   <h2 id="tasks-title">{t("tasks.title")}</h2>
   <p class="muted">{t("tasks.intro")}</p>
