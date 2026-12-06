@@ -27,6 +27,7 @@
   import Workspaces from "../components/Workspaces.svelte";
   import LocalMetrics from "../components/LocalMetrics.svelte";
   import Replay from "../components/Replay.svelte";
+  import SecurityCentre from "../components/SecurityCentre.svelte";
   import { api, ApiError } from "../lib/api";
   import { t, type MessageKey } from "../lib/messages";
   import { fieldsOf, parseTyped, SECTION_IDS, SECTIONS, sectionOf, settingsPath, shown, type Field, type GroupId, type Part, type SectionId, type Value } from "../lib/settings";
@@ -174,6 +175,8 @@
     <div class="group"><Skills /></div>
   {:else if name === "third_party_skills"}
     <div class="group"><ThirdPartySkills /></div>
+  {:else if name === "security_overview"}
+    <div class="group"><SecurityCentre /></div>
   {:else if name === "followed_jobs"}
     <div class="group"><FollowedJobs /></div>
   {:else if name === "workspaces"}

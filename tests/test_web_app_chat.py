@@ -3167,6 +3167,52 @@ class Chat(unittest.TestCase):
         self.assertEqual(p.erreurs, [])
         p.evaluer("location.hash = '#/chat'")
 
+    def test_3zh_the_security_overview_reads_access_offline_rules_and_connectors_and_says_what_is_missing(self):
+        """V2 UI-005: the first part of Settings > Safety puts in words what the routes say: who can reach Lutin, the offline mode, the approval
+        rules, each connector with the tools the model may call and those among them that can write. What this version lacks (the trash, the
+        snapshots, the history of approvals) is said as missing. Hermetic: the rule and the connector are removed afterwards."""
+        from lutin import mcp
+
+        p = self.page
+        self.addCleanup(lambda: [mcp.remove(identifier) for identifier in list(mcp.read()["serveurs"])])
+        mcp.add("Demo files", "python -m demo_server")
+        config = mcp.read()
+        (identifier,) = config["serveurs"]
+        config["serveurs"][identifier]["outils"] = {
+            "read_file": {"description": "", "lecture": True, "autorise": True},
+            "write_file": {"description": "", "lecture": False, "autorise": True},
+            "delete_file": {"description": "", "lecture": False, "autorise": False},
+        }
+        mcp.write(config)
+        rule = T.appel("POST", "/approval-rules", {"effect": "deny", "command": "rm -rf demo"}, attendu=201)
+        self.addCleanup(
+            lambda: [
+                T.appel("DELETE", "/approval-rules/" + entry["id"])
+                for entry in rule["rules"]
+                if entry["command"] == "rm -rf demo"
+            ]
+        )
+        access = T.appel("GET", "/access")
+        level = next(entry["title"] for entry in access["levels"] if entry["id"] == access["level"])
+
+        p.evaluer("location.hash = '#/settings/safety'")
+        p.attendre("document.querySelector('.security')?.innerText.includes('Demo files')", 10)
+        said = p.evaluer("document.querySelector('.security').innerText")
+        self.assertIn(level, said, "who can reach Lutin, as the server words it")
+        self.assertIn("Seule cette machine configure Lutin", said)
+        self.assertIn("1 refusent", said, "the rule just added")
+        self.assertIn("2 outil(s) autorisé(s) sur 3", said)
+        self.assertIn("Autorisés : read_file, write_file", said)
+        self.assertIn("Peuvent modifier des choses : write_file", said, "an allowed tool that can write is named")
+        self.assertIn("non connecté", said, "a connector that was never started is not shown as connected")
+        for missing in ("La corbeille", "Les instantanés", "L'historique des approbations"):
+            self.assertIn(missing, said)
+        self.assertEqual(p.evaluer("!!document.querySelector('#rule-command')"), True, "the rules form is still below")
+        if AXE.is_file():
+            self.axe("on the security overview")
+        self.assertEqual(p.erreurs, [])
+        p.evaluer("location.hash = '#/chat'")
+
     def test_3zd_commands_are_suggested_and_run_a_message_waits_its_turn_and_the_palette_goes_anywhere(self):
         """PARITY.md item 15: " / " commands (suggested, carried out, listed), a message typed during an answer sent after it, and the Ctrl+K palette.
         Hermetic: the fake engine answers; the first answer pauses a moment so a second message can be typed meanwhile."""
