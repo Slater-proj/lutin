@@ -92,7 +92,7 @@ def archived() -> list[dict]:
 def put_back(name: str, by: str = "user") -> None:
     """An archived skill comes back to `skills/`. Raises LookupError when it is not in the archive, ValueError when a
     skill of that name is there already."""
-    from . import curator, proposals, skill_versions
+    from . import curator, proposals, skill_merge, skill_versions
 
     if not any(item["name"] == name for item in archived()):
         raise LookupError(_t("Cette skill n'est pas dans l'archive."))
@@ -104,4 +104,11 @@ def put_back(name: str, by: str = "user") -> None:
             if proposal["target"].get("skill") == key:
                 proposals.undo(proposal["id"], by=by)
                 return
+        for proposal in proposals.listing("validated", kind=skill_merge.KIND):
+            if proposal["target"].get("other") == key:
+                try:
+                    proposals.undo(proposal["id"], by=by)
+                    return
+                except ValueError:
+                    break  # the kept skill changed since: the archived one still comes back, the merged text stays
     curator.unarchive(key)

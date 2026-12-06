@@ -301,5 +301,61 @@ class Learn(unittest.TestCase):
         self.assertEqual(call("POST", "/api/v1/learn", {"text": "steps"}, who=phone)[0], 403)
 
 
+class MergeDuplicates(unittest.TestCase):
+    """LEARNING-007: the curator's merge proposals go through the same routes, kept apart by `kind`."""
+
+    def setUp(self):
+        with store.LOCK:
+            store.connection().execute("DELETE FROM proposals")
+        self.folder = Path(A.ROOT) / "skills"
+        self.folder.mkdir(exist_ok=True)
+        self.keep, self.other = self.folder / "twin.md", self.folder / "twin-v2.md"
+        body = "# Twin\n\n" + "\n\n".join(
+            f"Step {n}: do the part {n} of the job, then check part {n}." for n in range(9)
+        )
+        self.keep.write_text(body, encoding="utf-8")
+        self.other.write_text(body + "\n\nPitfall: never skip the last check.\n", encoding="utf-8")
+        old = time.time() - 200 * 86400
+        os.utime(self.other, (old, old))
+        self.addCleanup(lambda: [f.unlink() for f in self.folder.rglob("twin*.md")])
+
+    def test_a_dry_run_lists_the_pair_then_the_merge_is_accepted_and_undone(self):
+        status, answer = call("POST", "/api/v1/curator/run", {"dry_run": True})
+        (pair,) = answer["duplicates"]
+        self.assertEqual(
+            (status, pair["keep"], pair["other"], pair["reasons"], answer["proposals"], answer["refused"]),
+            (200, "skills/twin.md", "skills/twin-v2.md", ["name", "text"], [], []),
+        )
+        self.assertNotIn("_keep", pair, "what the server read from the disk is not in the answer")
+        (ident,) = call("POST", "/api/v1/curator/run", {})[1]["proposals"]
+        listed = call("GET", "/api/v1/proposals?kind=skill_merge")[1]
+        (found,) = listed["proposals"]
+        self.assertEqual((found["id"], found["kind"], listed["waiting"]), (ident, "skill_merge", 1))
+        self.assertIn("never skip the last check", found["draft"], "the person reads the merged text")
+        self.assertEqual(call("GET", "/api/v1/proposals?kind=fact")[1]["waiting"], 0)
+        self.assertEqual(call("POST", f"/api/v1/proposals/{ident}/accept", {})[0], 200)
+        self.assertIn("never skip the last check", self.keep.read_text(encoding="utf-8"))
+        self.assertTrue((self.folder / "archive" / "twin-v2.md").is_file())
+        self.assertEqual(call("POST", f"/api/v1/proposals/{ident}/undo", {})[0], 200)
+        self.assertNotIn("never skip the last check", self.keep.read_text(encoding="utf-8"))
+        self.assertTrue(self.other.is_file())
+
+    def test_a_skill_changed_since_the_proposal_answers_a_conflict_and_nothing_moves(self):
+        (ident,) = call("POST", "/api/v1/curator/run", {})[1]["proposals"]
+        self.other.write_text("# Twin\n\nChanged.\n", encoding="utf-8")
+        status, answer = call("POST", f"/api/v1/proposals/{ident}/accept", {})
+        self.assertEqual((status, answer["error"]["code"]), (409, "conflict"))
+        self.assertTrue(self.keep.is_file() and self.other.is_file())
+        self.assertFalse((self.folder / "archive" / "twin-v2.md").exists())
+
+    def test_the_text_edited_before_accepting_and_a_key_in_it(self):
+        (ident,) = call("POST", "/api/v1/curator/run", {})[1]["proposals"]
+        status, answer = call("POST", f"/api/v1/proposals/{ident}/accept", {"text": "key " + KEY})
+        self.assertEqual((status, answer["error"]["code"]), (400, "invalid_request"))
+        self.assertTrue(self.other.is_file())
+        self.assertEqual(call("POST", f"/api/v1/proposals/{ident}/accept", {"text": "# Twin\n\nMine.\n"})[0], 200)
+        self.assertEqual(self.keep.read_text(encoding="utf-8").strip(), "# Twin\n\nMine.")
+
+
 if __name__ == "__main__":
     unittest.main()

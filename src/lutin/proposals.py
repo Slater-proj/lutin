@@ -23,7 +23,8 @@ from .i18n import t as _t
 MEMORY_KINDS = ("fact", "preference", "decision", "lesson")
 SKILL_ARCHIVE = "skill_archive"  # the curator's (A-3): move a skill nobody uses out of the model's list
 SKILL_NEW = "skill_new"  # `/learn` (LEARNING-004): a skill drafted from a document, written when the person accepts
-KINDS = (*MEMORY_KINDS, SKILL_ARCHIVE, SKILL_NEW)
+SKILL_MERGE = "skill_merge"  # the curator's (LEARNING-007): two duplicate skills made one, the other archived
+KINDS = (*MEMORY_KINDS, SKILL_ARCHIVE, SKILL_NEW, SKILL_MERGE)
 AUTOMATIC = MEMORY_KINDS  # the kinds the person may switch to « automatic » (never a skill)
 STATES = ("proposed", "validated", "refused", "undone")
 ORIGINS = ("observed", "inferred", "correction")
@@ -124,6 +125,10 @@ def _check(kind: str, target: dict, change: dict, origin: str) -> None:
             raise ValueError(_t("Une nouvelle skill s'écrit dans skills/, sous un nom de skill valide."))
         if not isinstance(skill_text, str) or not skill_text.strip() or len(skill_text) > 60000:
             raise ValueError(_t("Le texte de la skill est vide ou trop long (60 000 caractères au plus)."))
+    if kind == SKILL_MERGE:
+        from . import skill_merge
+
+        skill_merge.check_proposal(target, change)
     path = str(target.get("path", "")).replace("\\", "/").lower()
     if path and any(part in path for part in FORBIDDEN_PATHS):
         raise ValueError(_t("Une proposition ne vise jamais les règles, les réglages ni le code de Lutin."))
@@ -236,6 +241,12 @@ def accept(ident: str, *, by: str = "user", text: str | None = None) -> dict:
         if by != "user":
             raise ValueError(_t("Une skill n'est jamais écrite sans ton accord."))
         return _decide(ident, "proposed", "validated", by, skill_draft.adopt(found, text))
+    if found["kind"] == SKILL_MERGE:
+        from . import skill_merge
+
+        if by != "user":
+            raise ValueError(_t("Une skill n'est jamais écrite sans ton accord."))
+        return _decide(ident, "proposed", "validated", by, skill_merge.merge(found, text))
     change = dict(found["change"])
     if text is not None:
         _check(found["kind"], found["target"], {"text": text}, found["origin"])
@@ -276,6 +287,11 @@ def undo(ident: str, *, by: str = "user") -> dict:
         from . import skill_draft
 
         skill_draft.withdraw(found)
+        return _decide(ident, "validated", "undone", by, found["result"])
+    if found["kind"] == SKILL_MERGE:
+        from . import skill_merge
+
+        skill_merge.unmerge(found)
         return _decide(ident, "validated", "undone", by, found["result"])
     memory = found["result"].get("memory")
     if memory and (memory_store.get(memory) or {}).get("status") == "active":

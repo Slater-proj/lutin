@@ -1,9 +1,11 @@
-"""The curator: it finds the skills nobody uses and proposes to archive them (V2 A-3, ADR 0024 items 4 and 6, LEARNING-007).
+"""The curator: it finds the skills nobody uses and proposes to archive them, and the duplicate skills and proposes to
+merge them (V2 A-3, ADR 0024 items 4 and 6, LEARNING-007; the merge is `skill_merge.py`).
 
 Deterministic, no model: a skill of `skills/` that the model has neither read nor anyone changed for `curator_days` days
 gets an archive proposal. The person accepts it (the file moves to `skills/archive/`, out of the list the model sees),
 refuses it, or undoes it once accepted (the file comes back). Never proposed: a locked skill, a skill a scheduled task
-names, a skill with a proposal waiting already. An archive is never automatic.
+names, a skill with a proposal waiting already, a skill a merge proposes to consolidate. An archive and a merge are
+never automatic.
 
 Off by default (setting `curator`). When on, it looks at most once a day, from the scheduler's loop, and never while a
 turn runs. A dry run says what it would propose and changes nothing.
@@ -87,6 +89,15 @@ def skills_named_by_tasks() -> set:
     return found
 
 
+def tasks_text() -> str:
+    """What the scheduled tasks say or read, lower case: their prompts and the skills their recipes name."""
+    from . import scheduled_tasks
+
+    return " ".join(
+        [*(str(task.get("prompt", "")) for task in scheduled_tasks.read()), *skills_named_by_tasks()]
+    ).lower()
+
+
 def _named_by_a_task(name: str, tasks_text: str) -> bool:
     stem = name.lower().removesuffix(".md")
     return name.lower() in tasks_text or (len(stem) >= 4 and stem in tasks_text)
@@ -95,17 +106,15 @@ def _named_by_a_task(name: str, tasks_text: str) -> bool:
 def candidates(now: datetime | None = None) -> tuple[list[dict], list[dict]]:
     """The skills to propose (`skill`, `name`, `title`, `idle_days`, `last_used`), and those skipped with their
     `reason` (`locked`, `scheduled`, `waiting`, `recent`)."""
-    from . import proposals, scheduled_tasks, storage
+    from . import proposals, skill_merge, storage
 
     now = now or datetime.now()
     days = _days()
     usage = _read().get("skills", {})
-    tasks_text = " ".join(
-        [*(str(task.get("prompt", "")) for task in scheduled_tasks.read()), *skills_named_by_tasks()]
-    ).lower()
+    named = tasks_text()
     waiting = (
         {p["target"].get("skill") for p in proposals.listing("proposed", kind=KIND)} if proposals.ready() else set()
-    )
+    ) | skill_merge.waiting()
     folder = Path(_context.root()) / "skills"
     found, skipped = [], []
     for name, title in storage.list_skills():
@@ -117,7 +126,7 @@ def candidates(now: datetime | None = None) -> tuple[list[dict], list[dict]]:
             "locked"
             if skill_versions.locked(key)
             else "scheduled"
-            if _named_by_a_task(name, tasks_text)
+            if _named_by_a_task(name, named)
             else "waiting"
             if key in waiting
             else ""
@@ -143,10 +152,18 @@ def candidates(now: datetime | None = None) -> tuple[list[dict], list[dict]]:
 
 
 def run(dry_run: bool = False, now: datetime | None = None) -> dict:
-    """Look once: the proposals made (none in a dry run, none before M-6), what was found and what was skipped."""
-    from . import proposals
+    """Look once: the proposals made (none in a dry run, none before M-6), what was found and what was skipped, the
+    duplicate skills (`duplicates`, to merge) and the pairs that cannot be merged (`refused`). A skill a merge is proposed
+    for is not proposed for an archive too."""
+    from . import proposals, skill_merge
 
+    merging = skill_merge.plan(_read().get("skills", {}))
+    in_merge = {key for pair in merging["pairs"] for key in (pair["keep"], pair["other"])}
     found, skipped = candidates(now)
+    skipped += [{"skill": item["skill"], "reason": "merging"} for item in found if item["skill"] in in_merge]
+    found = [item for item in found if item["skill"] not in in_merge]
+    seen = {item["skill"] for item in skipped}
+    skipped += [item for item in merging["skipped"] if item["skill"] not in seen]
     made = []
     if not dry_run and proposals.ready():
         made = [
@@ -165,7 +182,21 @@ def run(dry_run: bool = False, now: datetime | None = None) -> dict:
             )
             for item in found
         ]
-    return {"dry_run": dry_run, "found": found, "skipped": skipped, "proposals": [p["id"] for p in made]}
+        for pair in merging["pairs"]:
+            try:
+                made.append(skill_merge.propose(pair))
+            except ValueError:  # a secret in the text: it does not become a proposal
+                merging["refused"].append(
+                    {"keep": pair["keep"], "other": pair["other"], "reason": "unsafe", "files": []}
+                )
+    return {
+        "dry_run": dry_run,
+        "found": found,
+        "skipped": skipped,
+        "proposals": [p["id"] for p in made],
+        "duplicates": [skill_merge.public(pair) for pair in merging["pairs"]],
+        "refused": merging["refused"],
+    }
 
 
 def daily(now: datetime | None = None) -> dict | None:
