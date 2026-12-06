@@ -22,6 +22,9 @@ Plan: [docs/v2/IMPLEMENTATION_PLAN.md](docs/v2/IMPLEMENTATION_PLAN.md). What is 
 - **A command is limited to 512 processes** by default (setting `limite_processus_commande`; the memory limit stays off unless you set it).
 - **After the memory migration**, a note the model writes is a **proposal** you accept or refuse (you can allow some kinds without asking),
   and the memory file `MEMOIRE.md` becomes an export of the store.
+- **Missions API**: a mission you stop now has the state `stopped` (it was `done`); `failed` stays for a mission ended by its budget or an error, and `end_reason` is unchanged. A script that read `done` to find ended missions no longer sees the stopped ones.
+- **Settings that widen power or remove recovery** (automatic approval, the Docker network and image, the fallback chain, traces, the trash, snapshot and undo bounds, automatic learning, command limits, the resource guard, the loop guard, the conversation backup, team mode) are written only through `PATCH /settings/tool-safety`, with the configurator right; `PATCH /settings` answers `400` for them and a device with only the write right gets `403`.
+- **A commit made from Lutin's Git screen no longer runs the project's git hooks** (pre-commit and the like), and git keeps its check of who owns a repository: commit from a terminal to run the hooks.
 
 ### Security
 
@@ -123,6 +126,7 @@ Plan: [docs/v2/IMPLEMENTATION_PLAN.md](docs/v2/IMPLEMENTATION_PLAN.md). What is 
   accept, cancel), the task tree in the task centre (read-only), and a heartbeat panel in the conversation tools.
 - **Skills and learning centre** (partial): five live figures at the top of Settings > Tools, an archive with one-click restore and a learning
   timeline. **Automation centre** (partial): scheduled tasks, goals and heartbeats in one tab, and a form for interval, cron and recipe tasks.
+- The tasks tab changes the rule, interval, missed-run policy and retries of a cron or interval task (the recipe of a recipe task is still changed by recreating it).
 
 ### Not done, so not promised
 
