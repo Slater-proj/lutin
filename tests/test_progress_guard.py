@@ -122,13 +122,13 @@ class InATurn(unittest.TestCase):
 class Setting(unittest.TestCase):
     def setUp(self):
         before = api("GET", "/api/v1/settings")[1]["loop_guard"]
-        self.addCleanup(api, "PATCH", "/api/v1/settings", {"loop_guard": before})
+        self.addCleanup(api, "PATCH", "/api/v1/settings/tool-safety", {"loop_guard": before})
 
     def test_the_setting_is_a_word_and_the_turn_uses_it(self):
         self.assertEqual(api("GET", "/api/v1/settings")[1]["loop_guard"], "normal")
-        self.assertEqual(api("PATCH", "/api/v1/settings", {"loop_guard": "strict"})[0], 200)
+        self.assertEqual(api("PATCH", "/api/v1/settings/tool-safety", {"loop_guard": "strict"})[0], 200)
         self.assertEqual(A.settings()["garde_boucles"], "strict")
-        self.assertEqual(api("PATCH", "/api/v1/settings", {"loop_guard": "never"})[0], 400)
+        self.assertEqual(api("PATCH", "/api/v1/settings/tool-safety", {"loop_guard": "never"})[0], 400)
         conversation = U.new_conversation()
         # no web: the guided web search of a « search » request is another path
         self.assertEqual(api("PATCH", "/api/v1/conversations/%s/options" % conversation, {"web": False})[0], 200)

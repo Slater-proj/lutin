@@ -117,6 +117,9 @@ export const TOOL_SAFETY: ReadonlySet<string> = new Set([
   "fallback_chain",
   "command_ram_limit_gb",
   "command_process_limit",
+  "resource_guard",
+  "loop_guard",
+  "conversation_backup",
 ]);
 
 export function settingsPath(name: string): "/settings" | "/settings/tool-safety" {

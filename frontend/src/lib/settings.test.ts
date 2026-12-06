@@ -54,7 +54,7 @@ describe("where a setting is saved", () => {
     expect(settingsPath("temperature")).toBe("/settings");
     // what widens power or destroys data, shown by the Settings screen, is saved by the route that asks the right
     const protectedFields = FIELDS.filter((field) => settingsPath(field.name) !== "/settings").map((field) => field.name);
-    for (const name of ["auto_approve_writes", "auto_approve_commands", "docker_network", "docker_image", "traces", "trash_max_gb", "trash_max_days", "snapshot_max_gb", "snapshots_per_folder", "snapshots_total_gb", "learning_auto", "curator", "locked_skills", "fallback_chain"]) {
+    for (const name of ["auto_approve_writes", "auto_approve_commands", "docker_network", "docker_image", "traces", "trash_max_gb", "trash_max_days", "snapshot_max_gb", "snapshots_per_folder", "snapshots_total_gb", "learning_auto", "curator", "locked_skills", "fallback_chain", "resource_guard", "loop_guard", "conversation_backup"]) {
       if (FIELDS.some((field) => field.name === name)) expect(protectedFields).toContain(name);
       expect(settingsPath(name)).toBe("/settings/tool-safety");
     }

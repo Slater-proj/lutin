@@ -127,7 +127,8 @@ routes disappear with the old page, in one deletion.
   The review of 2.0 added what widens power or destroys data when changed: `auto_approve_writes`, `auto_approve_commands`, `docker_network`,
   `docker_image`, `traces`, `trace_retention_days`, `trash_max_gb`, `trash_max_days`, `snapshot_max_gb`, `snapshots_per_folder`, `snapshots_total_gb`,
   `undo_turns`, `undo_file_max_mb`, `learning_auto`, `curator`, `curator_days`, `locked_skills`, `cluster`, `fallback_chain`, `command_ram_limit_gb`
-  and `command_process_limit` (`TOOL_SAFETY` in `api_v1/configuration.py` is the list). The chat settings (`model`, `engine`, `machine`, `mode`, `web`,
+  and `command_process_limit`, then, before 2.0.0rc1, the three safeguards whose turning off needs the same right: `resource_guard`, `loop_guard` and
+  `conversation_backup` (`TOOL_SAFETY` in `api_v1/configuration.py` is the list). The chat settings (`model`, `engine`, `machine`, `mode`, `web`,
   `thinking`...) stay with the session.
 
 ## Options of a conversation

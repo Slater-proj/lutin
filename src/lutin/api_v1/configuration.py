@@ -246,6 +246,11 @@ TOOL_SAFETY = (
     "fallback_chain",
     "command_ram_limit_gb",
     "command_process_limit",
+    # Turning off a safeguard needs the same right as widening power (decided by the maintainer before 2.0.0rc1): the
+    # guard of the machine resources, the guard against a model that loops, and the copy of the conversations.
+    "resource_guard",
+    "loop_guard",
+    "conversation_backup",
 )
 
 

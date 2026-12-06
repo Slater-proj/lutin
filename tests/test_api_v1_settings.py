@@ -221,7 +221,9 @@ class Settings(unittest.TestCase):
 
     def test_the_settings_that_widen_power_or_destroy_data_need_the_configurator_right(self):
         """Review of 2.0: a paired device (session, no configurator right) turned on autonomy, the network of the Docker
-        workspace, traces with content or a purge by lowering a bound. Each of these keys goes through the route that
+        workspace, traces with content or a purge by lowering a bound. Turning off a safeguard (the resource guard, the
+        loop guard, the backup of the conversations) is the same kind of change (decided by the maintainer before 2.0.0rc1).
+        Each of these keys goes through the route that
         needs the right, and the session route refuses it whoever calls."""
         keys = (
             "auto_approve_writes",
@@ -245,6 +247,9 @@ class Settings(unittest.TestCase):
             "fallback_chain",
             "command_ram_limit_gb",
             "command_process_limit",
+            "resource_guard",
+            "loop_guard",
+            "conversation_backup",
         )
         self.assertEqual(set(keys) - set(api_v1.TOOL_SAFETY), set(), "a key of this list is not protected")
         for name in keys:
