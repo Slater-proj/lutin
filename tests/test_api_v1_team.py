@@ -115,6 +115,25 @@ class Team(unittest.TestCase):
         self.assertEqual(call("POST", f"/api/v1/team/{ident}/discard", {})[0], 200)
         self.assertEqual(ephemeral.listing(), [])
 
+    def test_turning_the_switch_off_pauses_a_running_team_and_turning_it_on_goes_on(self):
+        self.switch(True)
+        ident = self.start()["id"]
+        call("POST", f"/api/v1/team/{ident}/approve", {})
+        self.assertEqual(task_tree.find(ident)["state"], "running")
+        status, answer = call("PATCH", "/api/v1/settings/tool-safety", {"team_mode": False})
+        self.assertEqual(status, 200, answer)
+        node = task_tree.find(ident)
+        self.assertEqual(node["state"], "paused", "the loop is idle while the switch is off: say so")
+        self.assertIn("désactivé", node["reason"])
+        self.assertFalse(team.step(), "nothing moves while it is off")
+        self.assertEqual(call("PATCH", "/api/v1/settings/tool-safety", {"team_mode": True})[0], 200)
+        self.assertEqual(task_tree.find(ident)["state"], "running", "turned on again, it goes on (recover)")
+        self.assertEqual(call("GET", f"/api/v1/team/{ident}")[1]["state"], "running")
+        self.assertEqual(
+            [e["type"] for e in tasks.events(ident) if e["type"] in ("switched_off", "recovered")],
+            ["switched_off", "recovered"],
+        )
+
     def test_each_route_declares_its_right_and_a_device_may_follow_and_steer_but_not_approve_or_merge(self):
         self.switch(True)
         ident = self.start()["id"]

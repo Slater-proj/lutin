@@ -91,6 +91,14 @@ class Missions(unittest.TestCase):
         self.assertTrue(answer["missions"][0]["report"])
         self.assertEqual(call("DELETE", "/api/v1/missions/" + identifier)[1], {"missions": []})
 
+    def test_a_mission_that_ran_out_of_budget_or_failed_is_not_reported_as_done(self):
+        for reason, expected in (("done", "done"), ("stopped", "done"), ("budget", "failed"), ("error", "failed")):
+            identifier = self.start()["id"]
+            mission.modify(identifier, etat="terminee", end_reason=reason, bilan="Report.")
+            listed = next(m for m in call("GET", "/api/v1/missions")[1]["missions"] if m["id"] == identifier)
+            self.assertEqual((listed["state"], listed["end_reason"]), (expected, reason))
+            call("DELETE", "/api/v1/missions/" + identifier)
+
     def test_refused_requests_say_why(self):
         self.assertEqual(call("POST", "/api/v1/missions/nope/pause", {})[0], 404)
         self.assertEqual(call("DELETE", "/api/v1/missions/nope")[0], 404)

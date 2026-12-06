@@ -1264,6 +1264,21 @@ def recover():
     return n
 
 
+def switch_changed(on):
+    """The person turned the switch on or off while Lutin runs. Off: a running team is paused with the reason (its loop
+    does nothing while the switch is off, so it must not look as if it worked); the workers' workspaces stay. On: the
+    teams the switch had paused go on, as after a restart (`recover`), and the loop starts."""
+    if on:
+        recover()
+        ensure_loop()
+        return
+    with LOCK:
+        for node in _teams():
+            if node["state"] == "running":
+                _state(node, "paused", _t("Le mode équipe a été désactivé (Réglages) : l'équipe est en pause."))
+                _note(node, "switched_off")
+
+
 def ensure_loop():
     """Starts the team loop unless it runs. The loop does nothing while the switch is off or no team runs."""
     if ALIVE["fil"] and ALIVE["fil"].is_alive():

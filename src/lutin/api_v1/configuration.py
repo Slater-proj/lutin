@@ -295,6 +295,10 @@ def _patch_settings(body):
             )
         changed[key] = words[value] if words else value
     stored = _m.save_settings(changed)
+    if "mode_equipe" in changed:  # a running team is paused, or goes on, now rather than at the next start
+        from .. import team
+
+        team.switch_changed(bool(stored.get("mode_equipe")))
     if changed.get("cluster") is False:
         # Multi-machine mode switched off: no model and no conversation of another machine is kept.
         machine_registry.clear_lists()

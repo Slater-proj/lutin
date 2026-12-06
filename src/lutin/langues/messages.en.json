@@ -3135,5 +3135,6 @@
 " (regroupement)": " (join)",
 "Regroupe les résultats de « {} ».": "Joins the results of \"{}\".",
 "git ne fait pas confiance à ce dossier (il appartient à un autre utilisateur) : une copie simple a été faite à la place d'un worktree.": "git does not trust this folder (another user owns it): a plain copy was made instead of a worktree.",
-"git refuse ce dossier (propriétaire différent, fréquent sur un partage réseau). Lutin ne contourne pas ce contrôle de git. Si tu fais confiance à ce dossier, lance une fois dans un terminal : git config --global --add safe.directory \"{}\"": "git refuses this folder (a different owner, common on a network share). Lutin does not override this check of git. If you trust this folder, run once in a terminal: git config --global --add safe.directory \"{}\""
+"git refuse ce dossier (propriétaire différent, fréquent sur un partage réseau). Lutin ne contourne pas ce contrôle de git. Si tu fais confiance à ce dossier, lance une fois dans un terminal : git config --global --add safe.directory \"{}\"": "git refuses this folder (a different owner, common on a network share). Lutin does not override this check of git. If you trust this folder, run once in a terminal: git config --global --add safe.directory \"{}\"",
+"Le mode équipe a été désactivé (Réglages) : l'équipe est en pause.": "Team mode was turned off (Settings): the team is paused."
 }

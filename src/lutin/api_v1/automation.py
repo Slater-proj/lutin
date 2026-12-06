@@ -343,6 +343,14 @@ def test_notification_channel(request):
 MISSION_STATES = {"en_cours": "running", "pause": "paused", "bloquee": "blocked", "terminee": "done"}
 
 
+def _mission_state(entry):
+    """The state the page reads. A mission that ended by its budget or by an error did not finish its work: `failed`,
+    not `done` (`end_reason` says which). One the person stopped is `done`: it ended as they asked."""
+    if entry.get("etat") == "terminee" and _mission.end_reason(entry) in ("budget", "error"):
+        return "failed"
+    return MISSION_STATES.get(entry.get("etat"), entry.get("etat"))
+
+
 def _mission_view(entry):
     return {
         "id": entry["id"],
@@ -351,7 +359,7 @@ def _mission_view(entry):
         "project_path": entry.get("dossier") or "",
         "hours": entry.get("duree_h"),
         "autonomous": bool(entry.get("autonome")),
-        "state": MISSION_STATES.get(entry.get("etat"), entry.get("etat")),
+        "state": _mission_state(entry),
         "conversation": entry.get("conv") or "",
         "turns": entry.get("tours") or 0,
         "actions": entry.get("actions") or 0,

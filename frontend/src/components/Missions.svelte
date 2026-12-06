@@ -12,7 +12,7 @@
     project_path: string;
     hours: number;
     autonomous: boolean;
-    state: "running" | "paused" | "blocked" | "done";
+    state: "running" | "paused" | "blocked" | "done" | "failed";
     conversation: string;
     turns: number;
     actions: number;
@@ -29,6 +29,8 @@
 
   const HOURS = [1, 2, 4, 8, 12, 24, 48, 72];
 
+  // a mission that ended, finished or not (`failed`: its budget or an error ended it)
+  const ended = (mission: Mission) => mission.state === "done" || mission.state === "failed";
   let view = $state<Mission[] | null>(null);
   let projects = $state<{ id: string; name: string }[]>([]);
   let problem = $state("");
@@ -146,7 +148,7 @@
             {/if}
             <p class="muted">{t("missions.progress", mission.turns, mission.actions, t("opt.hours", mission.hours))}</p>
             <p class="where">{mission.project_path}</p>
-            {#if mission.message && mission.state !== "done"}<p class="muted">{mission.message}</p>{/if}
+            {#if mission.message && !ended(mission)}<p class="muted">{mission.message}</p>{/if}
             {#if mission.state === "blocked" && mission.question}
               <form class="question" onsubmit={(event) => reply(mission, event)}>
                 <p><strong>{t("missions.asks")}</strong> {mission.question}</p>
@@ -155,14 +157,14 @@
                 <div class="actions"><button type="submit" class="button primary" disabled={busy || !(answers[mission.id] ?? "").trim()}>{t("missions.send")}</button></div>
               </form>
             {/if}
-            {#if mission.log.length && mission.state !== "done"}
+            {#if mission.log.length && !ended(mission)}
               <details>
                 <summary>{t("missions.activity")}</summary>
                 <pre>{mission.log.join("\n")}</pre>
               </details>
             {/if}
             {#if mission.report}
-              <details open={mission.state === "done"}>
+              <details open={ended(mission)}>
                 <summary>{t("missions.report")}</summary>
                 <pre>{mission.report}</pre>
               </details>
@@ -170,7 +172,7 @@
             <div class="actions">
               {#if mission.state === "running"}<button type="button" class="button" disabled={busy} onclick={() => steer(mission, "pause")}>{t("missions.pause")}</button>{/if}
               {#if mission.state === "paused"}<button type="button" class="button primary" disabled={busy} onclick={() => steer(mission, "resume")}>{t("missions.resume")}</button>{/if}
-              {#if mission.state !== "done"}
+              {#if !ended(mission)}
                 {#if stopping === mission.id}
                   <span class="confirm" role="group" aria-label={t("missions.stop_confirm")}>
                     <span>{t("missions.stop_confirm")}</span>
