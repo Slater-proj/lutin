@@ -3812,6 +3812,7 @@ class Chat(unittest.TestCase):
             for tab, ready in (
                 ("tasks", "#task-name"),
                 ("missions", "#mission-name"),
+                ("team", ".team .muted"),
                 ("jobs", ".jobs form.add"),
                 ("addons", ".addons .card"),
                 ("connectors", "#connector-name"),
