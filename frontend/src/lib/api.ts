@@ -23,12 +23,12 @@ export class ApiError extends Error {
   }
 }
 
-async function send(method: string, path: string, body: unknown, signal?: AbortSignal): Promise<Response> {
+async function send(method: string, path: string, body: unknown, signal?: AbortSignal, raw = false): Promise<Response> {
   const headers: Record<string, string> = { "X-Token": pageToken() };
   if (body !== undefined) headers["Content-Type"] = "application/json";
   let response: Response;
   try {
-    response = await fetch(PREFIX + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), credentials: "same-origin", signal });
+    response = await fetch(PREFIX + path, { method, headers, body: body === undefined ? undefined : raw ? String(body) : JSON.stringify(body), credentials: "same-origin", signal });
   } catch (cause) {
     if (cause instanceof DOMException && cause.name === "AbortError") throw cause;
     throw new ApiError(0, "unreachable", "");
@@ -79,6 +79,12 @@ export async function upload<T>(path: string, file: File, name?: string): Promis
 
 export async function api<T>(method: "GET" | "POST" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<T> {
   return (await (await send(method, path, body)).json()) as T;
+}
+
+/** Like `api`, for a file whose hash covers its exact numbers (a memory export: a 1.0 must stay 1.0, which a round trip through JSON.parse and
+ *  JSON.stringify would lose): `bodyText` is ready-made JSON, sent as it is, and the answer comes back as the text the server wrote. */
+export async function apiRaw(method: "GET" | "POST", path: string, bodyText?: string): Promise<string> {
+  return await (await send(method, path, bodyText, undefined, true)).text();
 }
 
 /** Sends a message and calls `onEvent` for each event of the answer, until the stream ends. A refusal before the stream throws an ApiError.

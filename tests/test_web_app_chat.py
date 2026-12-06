@@ -2990,6 +2990,107 @@ class Chat(unittest.TestCase):
         self.assertEqual(p.erreurs, [])
         p.evaluer("location.hash = '#/chat'")
 
+    def test_3zc3_the_memory_is_checked_up_exported_imported_and_the_messages_searched(self):
+        """V2 UI-002: under the notes of the memory centre, the check-up (preview, then a second click, a backup, the way back), the export and the
+        import (a dry run first, a conflict shown), and the search of the original messages. Hermetic: the notes, the backups and the conversation
+        are removed afterwards."""
+        from lutin import memory_store, store
+
+        p = self.page
+        first = memory_store.add("Le serveur zéphyr écoute sur le port 8080", author="user", source="page")
+        copy = memory_store.add("Le serveur zéphyr écoute sur le port 8080 !", author="model", source="tool")
+        self.addCleanup(lambda: [memory_store.purge(m["id"]) for m in memory_store.listing("user", status="deleted")])
+        self.addCleanup(lambda: [memory_store.purge(i["id"]) for i in (first, copy) if memory_store.get(i["id"])])
+        conversation = T.A.conv_new()
+        conversation["titre"], conversation["date"], conversation["maj"] = (
+            "Un sujet quelconque",
+            "2026-11-10T09:00:00",
+            "2026-11-10T09:00:00",
+        )
+        conversation["messages"] = [
+            {"role": "user", "content": "Où est le trésor du boulanger ?", "ts": "2026-11-10T09:00:00"}
+        ]
+        store.write(conversation)
+        self.addCleanup(T.A.conv_delete, conversation["id"])
+
+        p.evaluer("location.hash = '#/settings/knowledge'")
+        p.attendre("!!document.querySelector('#mcentre-text') && !!document.querySelector('.doctor')")
+        # the check-up: what it offers is read, the preview changes nothing, the real run asks a second click
+        self.press("document.querySelector('.doctor summary')")
+        p.attendre("document.querySelector('.doctor')?.innerText.includes('zéphyr')", 10)
+        self.press(
+            "[...document.querySelectorAll('.doctor ul[aria-label] li')].find(li => li.innerText.includes('zéphyr')).querySelector('input')"
+        )
+        self.press(
+            "[...document.querySelectorAll('.doctor button')].find(b => b.innerText.startsWith('Voir ce qui changerait'))"
+        )
+        p.attendre("document.querySelector('.doctor')?.innerText.includes('Oubliée')")
+        self.assertEqual(memory_store.get(copy["id"])["status"], "active", "a preview changes nothing")
+        self.press(
+            "[...document.querySelectorAll('.doctor button')].find(b => b.innerText.startsWith('Oublier ces 1'))"
+        )
+        p.attendre("!!document.querySelector('.doctor .confirm')")
+        self.assertEqual(memory_store.get(copy["id"])["status"], "active", "asking is not forgetting")
+        if AXE.is_file():
+            self.axe("on the memory check-up, a plan asked to be applied")
+        self.press("document.querySelector('.doctor .confirm .danger')")
+        p.attendre(
+            "document.querySelector('.doctor [role=status]')?.innerText.includes('forgotten') || document.querySelector('.doctor [role=status]')?.innerText.includes('oubliée')",
+            10,
+        )
+        self.assertEqual(memory_store.get(copy["id"])["status"], "deleted")
+        p.attendre(
+            "document.querySelectorAll('.doctor button').length > 0 && [...document.querySelectorAll('.doctor button')].some(b => b.innerText.startsWith('Revenir'))"
+        )
+        self.press("[...document.querySelectorAll('.doctor button')].find(b => b.innerText.startsWith('Revenir'))")
+        self.press("document.querySelector('.doctor .confirm .danger')")
+        p.attendre("document.querySelector('.doctor [role=status]')?.innerText.includes('remise')", 10)
+        self.assertEqual(memory_store.get(copy["id"])["status"], "active", "the way back")
+
+        # export: the file is made by the server and the page says how many notes and how many left out
+        self.press("document.querySelector('.transfer summary')")
+        self.press("[...document.querySelectorAll('.transfer button')].find(b => b.innerText === 'Exporter')")
+        p.attendre("document.querySelector('.transfer [role=status]')?.innerText.includes('exportée')", 10)
+        bundle = T.appel("GET", "/memory-export")
+        # import: one note went missing here and another moved on; the dry run says so before anything is written
+        memory_store.purge(first["id"])
+        memory_store.change(copy["id"], text="Le serveur zéphyr écoute sur le port 9090", author="user", source="page")
+        p.evaluer(
+            "(() => { const box = document.querySelector('#mtools-import-file'); const files = new DataTransfer(); files.items.add(new File([%s], 'memory.json', {type: 'application/json'})); box.files = files.files; box.dispatchEvent(new Event('change', {bubbles: true})); })()"
+            % js(json.dumps(bundle))
+        )
+        self.press(
+            "[...document.querySelectorAll('.transfer button')].find(b => b.innerText.startsWith('Voir ce qui entrerait'))"
+        )
+        p.attendre("document.querySelector('.transfer')?.innerText.includes('En conflit')", 10)
+        said = p.evaluer("document.querySelector('.transfer').innerText")
+        self.assertIn("la note d'ici est plus récente", said)
+        self.assertIsNone(memory_store.get(first["id"]), "a dry run writes nothing")
+        self.press(
+            "[...document.querySelectorAll('.transfer button')].find(b => b.innerText.startsWith('Faire entrer'))"
+        )
+        p.attendre("!!document.querySelector('.transfer .confirm')")
+        self.assertIsNone(memory_store.get(first["id"]), "asking is not importing")
+        self.press("document.querySelector('.transfer .confirm .danger')")
+        p.attendre("document.querySelector('.transfer [role=status]')?.innerText.includes('entrée')", 10)
+        self.assertEqual(memory_store.get(first["id"])["status"], "active")
+        self.assertIn("9090", memory_store.get(copy["id"])["text"], "a conflict is never overwritten")
+
+        # the search of the original messages, with its link to the conversation
+        self.press("document.querySelector('.search summary')")
+        p.evaluer(
+            "(() => { const box = document.querySelector('#mtools-words'); box.value = 'trésor boulanger'; box.dispatchEvent(new Event('input', {bubbles: true})); })()"
+        )
+        self.press("document.querySelector('.search form button')")
+        p.attendre("document.querySelector('.search .hits')?.innerText.includes('trésor du boulanger')", 10)
+        self.assertEqual(
+            p.evaluer("document.querySelector('.search .hits a').getAttribute('href')"), "#/chat/" + conversation["id"]
+        )
+        if AXE.is_file():
+            self.axe("on the memory tools: the check-up, the import report and the search results open")
+        self.assertEqual(p.erreurs, [])
+        p.evaluer("location.hash = '#/chat'")
+
     def test_3zd_commands_are_suggested_and_run_a_message_waits_its_turn_and_the_palette_goes_anywhere(self):
         """PARITY.md item 15: " / " commands (suggested, carried out, listed), a message typed during an answer sent after it, and the Ctrl+K palette.
         Hermetic: the fake engine answers; the first answer pauses a moment so a second message can be typed meanwhile."""

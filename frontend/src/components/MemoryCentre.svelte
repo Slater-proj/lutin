@@ -6,6 +6,9 @@
   import { api, ApiError } from "../lib/api";
   import { t, type MessageKey } from "../lib/messages";
   import Proposals from "./Proposals.svelte";
+  import MemoryDoctor from "./MemoryDoctor.svelte";
+  import MemoryTransfer from "./MemoryTransfer.svelte";
+  import MessageSearch from "./MessageSearch.svelte";
 
   type Memory = { id: string; kind: string; text: string; status: string; created_at: string; version: number };
   type State = { text: string; status: string } | null;
@@ -165,6 +168,9 @@
     <input id="mcentre-text" type="text" maxlength="600" bind:value={text} />
     <button type="submit" class="button" disabled={busy || !text.trim()}>{t("notes.keep")}</button>
   </form>
+  <MemoryDoctor changed={reload} />
+  <MemoryTransfer changed={reload} />
+  <MessageSearch />
 </section>
 
 <style>
