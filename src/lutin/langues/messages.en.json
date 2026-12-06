@@ -3141,5 +3141,14 @@
 "\n[... coupé : {} caractères non relus (limite : {}).]": "\n[... cut: {} characters not read (limit: {}).]",
 "[{} en tout, {} ici.]": "[{} in all, {} here.]",
 "{} outil(s) de connecteur laissé(s) de côté pour tenir dans la fenêtre de contexte ({} jetons). Une fenêtre plus grande (Réglages > Conversation) les rend tous disponibles.": "{} connector tool(s) left out to fit the context window ({} tokens). A larger window (Settings > Conversation) makes them all available.",
-"Le moteur ne donne que {} jetons de contexte par demande (le réglage en demande {}) : j'ajuste la conversation à cette taille. Pour en avoir plus, relance le serveur avec une fenêtre plus grande (llama-server : -c ; LM Studio : longueur du contexte du modèle).": "The engine only gives {} tokens of context per request (the setting asks for {}): I fit the conversation to that size. To have more, start the server again with a larger window (llama-server: -c; LM Studio: the model's context length)."
+"Le moteur ne donne que {} jetons de contexte par demande (le réglage en demande {}) : j'ajuste la conversation à cette taille. Pour en avoir plus, relance le serveur avec une fenêtre plus grande (llama-server : -c ; LM Studio : longueur du contexte du modèle).": "The engine only gives {} tokens of context per request (the setting asks for {}): I fit the conversation to that size. To have more, start the server again with a larger window (llama-server: -c; LM Studio: the model's context length).",
+"Cette archive .zip est illisible.": "This .zip archive cannot be read.",
+"Aucun fichier conversations.json dans cette archive.": "No conversations.json file in this archive.",
+"Un fichier de l'archive est trop gros pour être lu.": "A file in the archive is too big to be read.",
+"Ce fichier n'est pas du JSON : choisis conversations.json de l'export.": "This file is not JSON: choose the export's conversations.json.",
+"Ce fichier n'est pas un export de conversations.": "This file is not a conversations export.",
+"Aucune conversation reconnue : les exports de ChatGPT et de Claude sont lus.": "No conversation recognised: ChatGPT and Claude exports are read.",
+"[La suite de cette conversation n'a pas été importée.]": "[The rest of this conversation was not imported.]",
+"Conversation importée": "Imported conversation",
+"Le fichier est vide.": "The file is empty."
 }

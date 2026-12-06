@@ -225,6 +225,11 @@
   "right": "session"
  },
  {
+  "method": "POST",
+  "path": "/api/v1/conversations/import",
+  "right": "session"
+ },
+ {
   "method": "DELETE",
   "path": "/api/v1/conversations/{id}",
   "right": "session"

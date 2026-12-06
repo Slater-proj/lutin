@@ -87,6 +87,10 @@
    "API",
    "security"
   ],
+  "test_api_v1_conversation_import_fork": [
+   "integration",
+   "API"
+  ],
   "test_api_v1_conversation_tools": [
    "integration",
    "API"

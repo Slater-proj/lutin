@@ -9,6 +9,7 @@
   import ProjectGit from "../components/ProjectGit.svelte";
   import ProjectSettings from "../components/ProjectSettings.svelte";
   import Takeover from "../components/Takeover.svelte";
+  import ConversationImport from "../components/ConversationImport.svelte";
 
   import type { Project, Projects } from "../lib/types";
 
@@ -173,6 +174,7 @@
       <div class="actions"><button type="submit" class="button primary" disabled={busy || !path.trim()}>{t("projects.add")}</button></div>
     </form>
     <ClaudeImport onimported={(answer) => (data = { projects: answer.projects as Project[], current: answer.current })} />
+    <ConversationImport />
     <ProjectGit canConfigure={canConfigure} />
     {#if canConfigure}
       <section class="add" aria-labelledby="takeover-title">

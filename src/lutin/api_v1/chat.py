@@ -6,6 +6,7 @@ from __future__ import annotations
 import urllib.error
 
 from .. import claude_project
+from .. import conversation_import
 from .. import derived_files
 from .. import app_context as _context
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
@@ -142,6 +143,27 @@ def message_search(request):
 @route("POST", "/conversations", SESSION)
 def create_conversation(request):
     return 201, _conversation(_m.conv_new())
+
+
+@route("POST", "/conversations/import", SESSION, raw=True, limit=conversation_import.MAX_FILE)
+def import_conversations(request):
+    """The conversations of a ChatGPT or Claude data export: the bytes of its `conversations.json` (or of the `.zip`) as the
+    body. `?preview=1` only says what the file holds `{sources, conversations, messages, empty, oldest, newest}` and
+    writes nothing. Otherwise the conversations that are not there yet are written (`?newest=N` keeps the N latest) and
+    the answer is `{imported, already, empty, cut, sources}`. 400 `invalid_request` with why when the file is not an export."""
+    from .. import store
+
+    if not request.raw:
+        raise ApiError(400, "invalid_request", _t("Le fichier est vide."))
+    try:
+        if request.query.get("preview"):
+            return conversation_import.preview(request.raw)
+        newest = int(request.query.get("newest", "0") or 0)
+        if newest < 0:
+            raise ValueError(_t("Valeur invalide pour « {} » (attendu : {}).").format("newest", ">= 0"))
+        return 201, conversation_import.import_export(request.raw, store, newest)
+    except ValueError as refused:  # ImportRefused is one; so is a bad `newest`
+        raise ApiError(400, "invalid_request", str(refused)) from refused
 
 
 @route("GET", "/conversations/{id}", SESSION)

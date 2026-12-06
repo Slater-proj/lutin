@@ -194,6 +194,7 @@ BY_CLASS = {
     "lutin.migrate.MigrationError": PERSISTENCE,
     "lutin.model_catalog.CatalogError": VALIDATION,
     "lutin.model_sources.Unsupported": DEPENDENCY,
+    "lutin.conversation_import.ImportRefused": VALIDATION,  # an export that holds no conversation of a known shape
     "lutin.net_guard.ForbiddenAddress": SECURITY,
     "lutin.net_guard.UnknownHost": TRANSPORT,
     "lutin.net_guard.TooManyRedirections": SECURITY,
