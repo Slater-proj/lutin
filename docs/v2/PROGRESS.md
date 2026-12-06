@@ -2,9 +2,9 @@
 
 Real state only. Nothing below claims a feature or a test that was not run.
 
-**State on 2026-12-01.** The 1.x line is released (`v1.2.0`). V2 started on the branch `lutin/v2.0`, created from `main` at `21858d5`
-(prompt v3, case B). The study moved from the maintainer's untracked folder to `docs/v2/`, the ADR proposals to `docs/adr/`. No V2 code
-exists in `src/`: the work so far is documents, read-only scripts, the evaluation suite (tests) and a CI step.
+**State on 2026-12-06.** V2.0 is built on the branch `lutin/v2.0` (from `main` at `21858d5`): every requirement of the plan is done, partial or decided otherwise by the maintainer, as each row below says with its limits; the end-of-version review and the team mode review are done (by Sonnet high, Opus not being available), their findings fixed. The release candidate `2.0.0rc1` is prepared (channel `rc`), not published: the maintainer publishes it.
+
+*Earlier, on 2026-12-01:* the 1.x line was released (`v1.2.0`), the study moved to `docs/v2/` and the ADR proposals to `docs/adr/`; no V2 code existed in `src/` yet.
 
 | Step | Work | State | Output |
 |---|---|---|---|
