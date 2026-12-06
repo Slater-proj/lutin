@@ -2,9 +2,28 @@
 
 The following versions are published automatically (generated notes on the Releases page); this file keeps the first versions and the main changes. / Les versions suivantes sont publiées automatiquement (notes générées sur la page des Releases) ; ce fichier garde les premières versions et les changements principaux.
 
-## 2.0.0 (in progress on the `lutin/v2.0` branch)
+## 2.0.0 (release candidate: `2.0.0rc1` on the pre-release channel)
 
-Changes a user will notice, gathered as the V2 phases land (plan: [docs/v2/IMPLEMENTATION_PLAN.md](docs/v2/IMPLEMENTATION_PLAN.md)).
+Plan: [docs/v2/IMPLEMENTATION_PLAN.md](docs/v2/IMPLEMENTATION_PLAN.md). What is done, how it was tested and what is not done:
+[docs/v2/PROGRESS.md](docs/v2/PROGRESS.md). Compatibility actually run: [docs/v2/COMPATIBILITY.md](docs/v2/COMPATIBILITY.md).
+
+### Moving from 1.x: read this first
+
+- **Your data is migrated only when you agree**, after a backup (a zip) that is checked, in additive steps (schema versions 2 to 6): events,
+  tasks, memory and projects, vectors, proposals and skill versions. A headless start migrates only with `--migrate` or the setting. Going back
+  to 1.2.x opens the same data (1.x ignores the new tables); the steps and the way back: [docs/v2/MIGRATION_AND_ROLLBACK.md](docs/v2/MIGRATION_AND_ROLLBACK.md).
+  The migration was run on fixtures and in CI, never on anyone's real data by the project.
+- **Missions, scheduled tasks and jobs** move to one task table; `missions.json`, `planifie.json` and the jobs' files are still written for one more
+  release. What was running when you migrate is paused, never resumed alone.
+- **A device paired from elsewhere only reads** (`403 read_only_device` on any change) unless its owner gave it the write right when pairing or
+  later; sessions stored before 2.0 keep writing.
+- **Commands are decided differently** (see the first item of Security below): some commands that were asked, or run on automatic approval, are now
+  refused or asked.
+- **A command is limited to 512 processes** by default (setting `limite_processus_commande`; the memory limit stays off unless you set it).
+- **After the memory migration**, a note the model writes is a **proposal** you accept or refuse (you can allow some kinds without asking),
+  and the memory file `MEMOIRE.md` becomes an export of the store.
+
+### Security
 
 - **One decision for every command** (ADR 0033): a refusal or a question by beginning (`git push *`) now also covers a command chained after
   another one (`echo x && git push`, `| git push`, `$(git push)`), behind a redirection or a prefix (`git push>nul`, `call git push`,
@@ -12,6 +31,79 @@ Changes a user will notice, gathered as the V2 phases land (plan: [docs/v2/IMPLE
   hardline list sees through those escapes too. Such commands were asked before (or run with the conversation's automatic approval) and are
   now refused or asked as the rule says; a refusal can now also catch its words inside quotes (`git commit -m "... git push ..."`). An MCP
   server started through a shell (or a program like `rm`) with a command on the hardline list is no longer started.
+- **Files**: the file tools refuse Windows device and stream names, pipes, sockets and special files, do not follow a folder link or a
+  junction, and send what they delete to a trash; they never write Lutin's own code, its configuration or a project's rules, whatever the approval.
+- **Secrets**: no secret is stored in skills, recipes or notes (they are refused); the log, the action log and the observatory keep a line with
+  the secret replaced by its kind; what Lutin starts (commands, followed jobs, MCP servers, the page check) gets a minimal environment.
+- **Content from outside** (web, MCP, skills, memory) is checked for hidden characters and for instructions aimed at the model; a finding
+  warns, and suspends automatic approval for the rest of the request. Hidden characters are shown.
+- **Third-party skills** wait in quarantine, sealed by a hash, until you validate them; a change puts them back in quarantine.
+- **Processes**: a stop, a time limit or a cancel leaves no process behind (tested on real process trees); Lutin never kills its own process.
+- **Offline**: with strict offline mode on, the new features reach nothing outside the machine (a test refuses every connection).
+
+### Memory
+
+- **One durable memory** with an author, a source and a history for each note; a memory centre (search, change, go back to a version, forget,
+  delete for real after a confirmation); a core read at each request, sized to the window, the rest reached by recall; the meaning search's
+  vectors in the store.
+- **A memory check-up** (duplicates, contradictions, broken references, notes with no provenance; a plan, a dry run, a rollback), export and
+  import of a project's memory with a hash, and a search through past messages.
+- **Projects** carry their instructions, a model preset and their own memory.
+
+### Learning
+
+- **What Lutin learns waits for you**: notes and skill changes are proposals; skills are versioned and can be locked; the files that hold a skill
+  are written only after your approval, even with automatic approval of writes.
+- **A curator** (deterministic, no model) proposes to archive skills nobody uses and to merge near copies, never by itself.
+- **`/learn`** drafts a skill from a document, as a proposal, after checks.
+- **Recipes**: saved tasks with typed parameters and checks, which can call other recipes and run as scheduled tasks.
+- **Scheduled tasks** accept cron rules and intervals (never more often than every 5 minutes), report what was missed while Lutin was off, and retry.
+- **Trajectory export**: a conversation exported as an anonymised local file for evaluations, only on request; the file is deleted with its conversation.
+
+### Execution
+
+- **Undo any of the last ten turns** (setting `undo_turns`); commands that ran are named as not undone.
+- **Plan first** (off by default): the plan is shown on a card and approved before the work.
+- **Followed jobs**: a long command in the background with its state, output and a cancel; limits on processes and (optionally) memory.
+- **Ephemeral workspaces** (a git worktree or a copy) merged file by file, **snapshots** compared and restored, and an optional **Docker workspace**
+  (no network, no capability, bounded). A real Docker daemon is tested on the Linux CI only.
+- **Recovery**: a call that had started when Lutin stopped is shown as interrupted and never re-run by itself; budgets in one place; a guard
+  against going round in circles (`loop_guard`); an unattended mission blocks on an action nobody can approve.
+- **`lutin run "task"`** runs one task from the terminal, with JSON events and an exit code.
+- **Queue**: a message sent while a conversation answers waits its turn (up to four) instead of being refused.
+- **Action ids**: every call that changes something has an id, and a write sent twice is done once.
+
+### Observability
+
+- **Events in one local format** with a stage, a category and a sequence number per conversation; **replay** of a stored conversation without
+  running anything (`lutin replay`); **local metrics** (`lutin metrics`); a diagnostics report for jobs and workspaces (`lutin doctor`).
+- **OTLP export of the traces**: off by default, to an address you type, loopback only unless you allow more, never in strict offline mode.
+- **Nightly report** and a **compatibility matrix** that say what ran, where and on which commit.
+
+### API
+
+- New routes under `/api/v1` for tasks, memories, proposals, skill versions, projects, followed jobs, snapshots, replay, metrics and diagnostics;
+  every route declares its right in the table, and a contract test reads the whole table (no route answers before its checks, the body is read to
+  its end). `409 memory_not_migrated` until the memory migration is agreed.
+
+### Providers
+
+- **One contract for the six engines** (Ollama, llama.cpp, ExLlamaV3, LM Studio, Colibri, an OpenAI-compatible server), played by a conformance
+  test on each; one failure taxonomy with a strategy per category; bounded retries (connection refused, 429, 503 with Retry-After, and only
+  before the first byte); an explicit **fallback chain** (setting `fallback_chain`, never a remote engine in offline mode, always with a notice).
+- A tool that measures llama.cpp's options is provided; **none was measured here, so none is enabled**. An MCP trial for ComfyUI and
+  ACE-Step is ready and **has not been run**.
+
+### Interface
+
+- A memory centre with check-up, transfer and message search; a task centre (tab « En cours » of Agents); a security overview at the top of
+  Settings > Safety; Settings > Diagnostic (followed jobs, workspaces, measures, replay); a card for the plan and a chooser for undo; a notice
+  instead of the composer on a read-only device. Texts in French and English; checked with axe.
+
+### Not done, so not promised
+
+Webhooks as scheduler triggers; team mode; costs and rights per run in the task centre; real-Docker tests outside the Linux CI; macOS and
+the AMD and Intel cards are not verified. The full list: [docs/v2/PROGRESS.md](docs/v2/PROGRESS.md).
 
 ## 1.2.0: the long functions cut, the server split, the texts translated
 
