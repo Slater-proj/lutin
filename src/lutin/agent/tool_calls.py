@@ -536,11 +536,13 @@ def _run_calls(conv, r, emit, ctx, stop, calls, tools, guard):
             )
         except Exception as error:  # noqa: BLE001  (housekeeping registry: never hinder an answer)
             _m.log_event(f"Registre des fichiers créés : {error!r}")
-        # Web search is for the assistant, not to fill the conversation: it is up to it to draw the answer.
+        # Web search is for the assistant, not to fill the conversation: it is up to it to draw the answer. Its marker
+        # can come after the warning lines of hidden characters and of a possible injection (E-4, SECURITY-009).
+        heads = [line[:60] for line in result.split("\n", 3)[:3]]
         shown = (
             _t("(résultat transmis à l'assistant, non affiché)")
             if (name in INTERNAL_TOOLS or mcp.is_tool(name))
-            and ("CONTENU WEB NON FIABLE" in result[:60] or mcp.MARKER in result[:60])
+            and any("CONTENU WEB NON FIABLE" in head or mcp.MARKER in head for head in heads)
             else result[:1500]
         )
         # The category travels to the event's envelope (events.Log), not to the page.

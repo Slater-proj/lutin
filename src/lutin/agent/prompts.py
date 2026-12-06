@@ -131,6 +131,19 @@ def context_limit(num_ctx):
     return max(MIN_CONTEXT, min(_m.CONTEXT_LIMIT, int(num_ctx * CONTEXT_SHARE * prompt_layout.CHARS_PER_TOKEN)))
 
 
+def _flagged(r, block, source):
+    """A block of retrieved text (durable notes, the skill list) with a warning first when it holds an injection; the
+    request then keeps no automatic approval (SECURITY-009, `agent/turn._ask_approval`)."""
+    from .. import prompt_injection
+
+    if not block:
+        return block
+    block, found = prompt_injection.flag_block(block, source)
+    if found:
+        r["_injection_lue"] = prompt_injection.source_name(source)
+    return block
+
+
 def system_instructions(r):
     """The system message: persona, mode, project context, durable notes, skills and the engine line."""
     context, notes = _m.read_memory("CONTEXTE.md"), _m.read_memory("MEMOIRE.md")
@@ -149,6 +162,7 @@ def system_instructions(r):
                 for name, title in skills
             )
         )[0]
+        lines = _flagged(r, lines, "skill")
         skills_block = (
             _t(
                 "\n\n# SKILLS (fiches du projet, à lire avec l'outil « lire » quand le sujet t'est demandé)\n"
@@ -166,7 +180,7 @@ def system_instructions(r):
         + _t("\n\n# CONTEXTE DU PROJET (memoire/CONTEXTE.md)\n")
         + _m.bound_context(context, context_limit(r.get("num_ctx") or 0))
         + _t("\n\n# NOTES DURABLES (memoire/MEMOIRE.md)\n")
-        + (memory_core.user_block(notes, r.get("num_ctx")) or _t("(aucune pour l'instant)"))
+        + (_flagged(r, memory_core.user_block(notes, r.get("num_ctx")), "memory") or _t("(aucune pour l'instant)"))
         + skills_block
         + (mission.instruction_system() if r.get("_mission") else "")
         + (
@@ -191,7 +205,7 @@ def system_instructions(r):
             else ""
         )
         + projects.instructions_block(r.get("_project", ""), _context.root())
-        + memory_core.project_block(r.get("_project", ""), r.get("num_ctx"))
+        + _flagged(r, memory_core.project_block(r.get("_project", ""), r.get("num_ctx")), "memory")
         + projects.claude_block(_context.root())
         + plan_block(r)
         + _t("\n\nDate : ")

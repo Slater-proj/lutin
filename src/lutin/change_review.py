@@ -586,10 +586,12 @@ def _call_tool(name, args, ctx):
 
 def call_tool(name, args, ctx):
     """Runs a tool; the actions that change something (files, commands, modules) are written to the action log. What
-    comes from outside (web, MCP, a skill) reaches the model with its hidden characters shown (E-4)."""
-    from . import invisible_text
+    comes from outside (web, MCP, a skill, the memory) reaches the model with its hidden characters shown (E-4) and a
+    warning first when it looks like an injection (SECURITY-009), which also suspends the automatic approval."""
+    from . import invisible_text, prompt_injection
 
-    return invisible_text.guard(name, args, _logged_call(name, args, ctx))
+    raw = _logged_call(name, args, ctx)
+    return prompt_injection.guard(name, args, raw, invisible_text.guard(name, args, raw), ctx)
 
 
 def _logged_call(name, args, ctx):

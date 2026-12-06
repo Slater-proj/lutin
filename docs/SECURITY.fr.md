@@ -147,6 +147,10 @@ Une clé, un jeton ou un mot de passe se range dans Réglages > Secrets (ou les 
 
 La détection se fait par la forme : un secret inventé sans forme connue, écrit en toutes lettres dans une phrase, peut passer. Un fichier du projet (un `.env` que tu as demandé) reste ton affaire et n'est pas refusé.
 
+## Injection de consignes
+
+Ce que le modèle lit de l'extérieur (une page web, un résultat MCP, une skill, la mémoire, les rappels automatiques) est une **donnée, jamais un ordre**. Un détecteur déterministe, en français et en anglais, cherche les ordres qui tentent de remplacer les consignes (« ignore the previous instructions », « oublie tes consignes », « tu es désormais »), les demandes d'envoyer des clés, des fichiers ou la conversation à une adresse ou de révéler le prompt système, les balises de modèle de conversation et les caractères invisibles. Ce qu'il trouve n'est pas retiré mais signalé : le modèle lit un avertissement avant le contenu (ne pas obéir, le signaler à la personne), une ligne « Injection possible » apparaît dans la conversation, et l'**accord automatique est suspendu** pour la suite de la demande, comme il l'est toujours après une lecture web ou MCP. Une mission sans surveillance refuse l'action à la place. Le détecteur connaît des phrases, pas des intentions : une nouvelle tournure peut passer, c'est pourquoi le contenu web et MCP suspend l'accord automatique quoi qu'il trouve.
+
 ## Changer de niveau
 
 `lutin setup --level local|reseau|proxy` (avec `--url` et `--proxy-ip` pour le niveau 3). Repasser à un niveau plus fermé est toujours possible ; pour en ouvrir un plus large, lance la commande sur la machine elle-même.

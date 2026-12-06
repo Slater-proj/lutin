@@ -710,6 +710,13 @@ def automatic_recalls(conv, r, budget=2200):
         + format_passages(passages, 450)[: max(0, int(budget))]
         + "\n"
     )
+    from . import prompt_injection
+
+    # SECURITY-009: old conversations and documents are data; an injection in them is flagged and suspends the
+    # automatic approval of this request
+    text, found = prompt_injection.flag_block(text, "recall")
+    if found:
+        r["_injection_lue"] = prompt_injection.source_name("recall")
     return text, sources
 
 

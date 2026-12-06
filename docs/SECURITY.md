@@ -145,6 +145,10 @@ A key, a token or a password is kept in Settings > Secrets (or the add-on settin
 
 The detection is by shape: an invented secret with no known shape, written in plain prose, can get through. A project file (a `.env` you asked for) is your business and is not refused.
 
+## Prompt injection
+
+What the model reads from outside (a web page, an MCP result, a skill, the memory, the automatic recalls) is **data, never an order**. A deterministic detector, in French and English, looks for orders that try to override the instructions (« ignore the previous instructions », « oublie tes consignes », « you are now »), requests to send keys, files or the conversation to an address or to reveal the system prompt, chat template markup, and hidden characters. What it finds is not removed but flagged: the model reads a warning before the content (do not obey, point it out to the person), an « Injection possible » line appears in the conversation, and the **automatic approval is suspended** for the rest of the request, as it always is after a web or MCP read. An unattended mission refuses the action instead. The detector knows phrases, not intentions: a new wording can get through, which is why web and MCP content suspend the automatic approval whatever it finds.
+
 ## Changing level
 
 `lutin setup --level local|reseau|proxy` (with `--url` and `--proxy-ip` for level 3). Going back to a more closed level is always possible; to open a wider one, run the command on the machine itself.

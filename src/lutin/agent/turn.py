@@ -213,7 +213,9 @@ def _ask_approval(state, title, detail, diff, auto=False):
             or _t("La case d'accord automatique correspondante n'est pas cochée pour cette conversation.")
         )
     )
-    if auto and ctx.get("web_lu") and not ctx.get("web_confiance"):
+    # SECURITY-009: web or MCP content, or an injection found in a skill or the memory, suspends the automatic approval
+    suspicious = ctx.get("injection_lue") or state.r.get("_injection_lue")
+    if auto and (ctx.get("web_lu") or suspicious) and not ctx.get("web_confiance"):
         reason = _suspend_automatic_approval(state)
         auto = False
     if auto:
@@ -236,17 +238,23 @@ def _suspend_automatic_approval(state):
     ctx = state.ctx
     # Safeguard: text from the internet was read during this turn, it could contain a booby-trapped
     # instruction. No more automatic approval until the end of the turn.
-    state.emit(
-        {
-            "type": "info",
-            "texte": _t(
-                "Du contenu web a été lu : l'accord automatique est suspendu pour la suite de cette demande (il revient tout seul à la demande suivante), ta confirmation est demandée."
-            ),
-        }
-    )
-    reason = _t(
-        "Accord automatique suspendu : du contenu web a été lu pendant cette demande, il pourrait contenir une consigne piégée."
-    )
+    if ctx.get("web_lu"):
+        said = _t(
+            "Du contenu web a été lu : l'accord automatique est suspendu pour la suite de cette demande (il revient tout seul à la demande suivante), ta confirmation est demandée."
+        )
+        reason = _t(
+            "Accord automatique suspendu : du contenu web a été lu pendant cette demande, il pourrait contenir une consigne piégée."
+        )
+    else:
+        # SECURITY-009: no web read, but a skill or the memory holds what looks like an injection
+        source = ctx.get("injection_lue") or state.r.get("_injection_lue")
+        said = _t(
+            "Injection possible dans {} : l'accord automatique est suspendu pour la suite de cette demande (il revient tout seul à la demande suivante), ta confirmation est demandée."
+        ).format(source)
+        reason = _t(
+            "Accord automatique suspendu : {} contient ce qui ressemble à une consigne piégée (injection possible)."
+        ).format(source)
+    state.emit({"type": "info", "texte": said})
     if not ctx.get("suspension_signalee"):
         ctx["suspension_signalee"] = True
         # The page marks the boxes: checked, but suspended until the end of THIS request only.
