@@ -33,6 +33,8 @@
   let busy = $state(false);
   let notice = $state("");
   let problem = $state("");
+  let evaluation = $state<"" | "asking">(""); // the consent of the export for evaluation
+  let exported = $state<{ path: string; turns: number; messages: number } | null>(null);
 
   const base = $derived("/conversations/" + encodeURIComponent(conversation));
 
@@ -94,6 +96,11 @@
       await api("POST", "/created-files/" + encodeURIComponent(id) + "/open-folder", {});
       notice = t("tools.folder_opened");
     }, "files");
+  const exportForEvaluation = (): Promise<void> =>
+    act(async () => {
+      exported = await api<{ path: string; turns: number; messages: number }>("POST", "/learning/trajectories", { conversation, consent: true });
+      evaluation = "";
+    }, "evaluation");
   const loadFiles = async (): Promise<void> => {
     files = (await api<{ files: Created[] }>("GET", "/created-files?conversation=" + encodeURIComponent(conversation))).files;
   };
@@ -219,6 +226,31 @@
     </div>
   </div>
 
+  {#if canConfigure}
+    <div class="part" data-testid="evaluation-export">
+      <h3>{t("tools.evaluation")}</h3>
+      <p class="muted">{t("tools.evaluation_help")}</p>
+      {#if evaluation === "asking"}
+        <div class="consent" role="group" aria-label={t("tools.evaluation")}>
+          <p>{t("tools.evaluation_consent")}</p>
+          <div class="actions">
+            <button type="button" class="button primary" disabled={busy} onclick={exportForEvaluation}>{t("tools.evaluation_agree")}</button>
+            <button type="button" class="button" onclick={() => (evaluation = "")}>{t("chat.cancel")}</button>
+          </div>
+        </div>
+      {:else}
+        <div class="actions">
+          <button type="button" class="button" disabled={busy || !messages.length} onclick={() => ((evaluation = "asking"), (exported = null))}>{t("tools.evaluation_button")}</button>
+        </div>
+      {/if}
+      {#if exported}
+        <p class="notice" role="status">{t("tools.evaluation_done", exported.path, exported.turns)}</p>
+        <p class="muted"><a href="#/settings/knowledge">{t("tools.evaluation_list")}</a></p>
+      {/if}
+      {@render said("evaluation")}
+    </div>
+  {/if}
+
   <div class="part">
     <h3>{t("tools.handover")}</h3>
     <p class="muted">{t("tools.handover_help")}</p>
@@ -289,6 +321,12 @@
     color: var(--color-text-muted);
     font-size: var(--text-sm);
     overflow-wrap: anywhere;
+  }
+
+  .consent {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
   }
 
   .notice:empty {

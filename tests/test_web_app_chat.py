@@ -2709,6 +2709,65 @@ class Chat(unittest.TestCase):
         self.assertEqual(p.erreurs, [])
         p.evaluer("location.hash = '#/chat'")
 
+    def test_3zaj_a_conversation_is_exported_for_evaluation_after_a_consent_and_the_export_is_listed_and_deleted(self):
+        """LEARNING-015 in the interface: the tools of a conversation have « Exporter pour évaluation », which asks the explicit consent
+        before writing anything, says where the file is, and Settings > Web et mémoire lists the exports and deletes one. Hermetic: the
+        exports go to the data folder of the test and are removed afterwards."""
+        from lutin import trajectory
+
+        p = self.page
+        trajectory.folder().mkdir(parents=True, exist_ok=True)
+        for leftover in trajectory.folder().glob("*"):
+            leftover.unlink()
+        self.addCleanup(lambda: [f.unlink() for f in trajectory.folder().glob("*") if f.is_file()])
+        c = T.A.conv_new()
+        c["titre"] = "Évaluation"
+        c["messages"] = [
+            {"role": "user", "content": "Écris une fonction qui additionne deux nombres."},
+            {"role": "assistant", "content": "Voici la fonction."},
+        ]
+        T.A.conv_write(c)
+        self.addCleanup(lambda: T.A.conv_delete(c["id"]))
+        p.evaluer("location.hash = '#/chat/%s'; window.__old = true; location.reload()" % c["id"])
+        p.attendre("!window.__old && !!document.querySelector('.tools-button')")
+        self.press("document.querySelector('.tools-button')")
+        button = (
+            "[...document.querySelectorAll('[data-testid=evaluation-export] .button')].find(b => b.innerText === %s)"
+        )
+        p.attendre("!!(%s)" % (button % js("Exporter pour évaluation")))
+        self.press(button % js("Exporter pour évaluation"))
+        p.attendre("!!document.querySelector('[data-testid=evaluation-export] .consent')")
+        asked = p.evaluer("document.querySelector('[data-testid=evaluation-export] .consent').innerText")
+        self.assertIn("jamais envoyé", asked, "the consent says the file stays here")
+        self.assertEqual(trajectory.listing(), [], "nothing is written before the consent")
+        self.press(button % js("Annuler"))
+        p.attendre("!document.querySelector('[data-testid=evaluation-export] .consent')")
+        self.assertEqual(trajectory.listing(), [], "cancelling writes nothing")
+        self.press(button % js("Exporter pour évaluation"))
+        self.press(button % js("Oui, exporter"))
+        p.attendre(
+            "document.querySelector('[data-testid=evaluation-export] .notice')?.innerText.includes('Exporté dans')", 10
+        )
+        (item,) = trajectory.listing()
+        said = p.evaluer("document.querySelector('[data-testid=evaluation-export]').innerText")
+        self.assertIn(item["name"], said, "the answer says where the file is")
+        self.assertIn(str(trajectory.folder()), said)
+        if AXE.is_file():
+            self.axe("on the export for evaluation")
+
+        p.evaluer("location.hash = '#/settings/knowledge'")
+        p.attendre("document.querySelectorAll('.exports li').length === 1", 10)
+        self.assertIn(item["name"], p.evaluer("document.querySelector('.exports').innerText"))
+        delete = "[...document.querySelectorAll('.exports .button')].find(b => b.innerText.includes(%s))"
+        self.press(delete % js(item["name"]))
+        p.attendre("!!document.querySelector('.exports .button.danger:not(.quiet)')")
+        self.assertEqual(len(trajectory.listing()), 1, "nothing is deleted before the second click")
+        self.press("document.querySelector('.exports .button.danger:not(.quiet)')")
+        p.attendre("document.querySelector('.exports')?.innerText.includes('Aucun export')", 10)
+        self.assertEqual(trajectory.listing(), [])
+        self.assertEqual(p.erreurs, [])
+        p.evaluer("location.hash = '#/chat'")
+
     def test_3zab_the_project_files_are_ticked_at_once_and_the_proposal_says_it_is_being_written(self):
         """Maintainer's report (2026-11-20): no way to tick every changed file at once, and " Propose a message " seemed to do nothing (the model may take
         a while, and an error was shown at the top of the section, far from the button)."""

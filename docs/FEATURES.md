@@ -32,7 +32,7 @@ When the curator is on (Settings › Tools and skills), it also looks for **two 
 
 ## Exporting a conversation to evaluate Lutin
 
-A conversation can be exported as a **local file** (the `trajectories` folder of Lutin's data) to measure how Lutin does on your own work. It is only done when you ask, with an explicit confirmation, and the file is **never sent anywhere** (nor used to train anything). Before it is written, secrets are removed, then what identifies you or this machine: your folders and paths, your user name, the names and addresses of this machine and of the paired ones, e-mail addresses, IP addresses, long numbers. If anything of that is still there at the end, nothing is written. Pictures are not exported. You list the exported files and **delete** one or all of them at any time.
+A conversation can be exported as a **local file** (the `trajectories` folder of Lutin's data) to measure how Lutin does on your own work. It is only done when you ask, with an explicit confirmation, and the file is **never sent anywhere** (nor used to train anything). Before it is written, secrets are removed, then what identifies you or this machine: your folders and paths, your user name, the names and addresses of this machine and of the paired ones, e-mail addresses, IP addresses, long numbers. If anything of that is still there at the end, nothing is written. Pictures are not exported. The button « Export for evaluation » is in the tools of a conversation: it asks your consent, then says where the file is. You list the exported files in Settings > Web and memory and **delete** one or all of them at any time; deleting a conversation deletes its exports too.
 
 ## Documents (PDF, Word, LibreOffice text, PowerPoint, Excel…)
 
