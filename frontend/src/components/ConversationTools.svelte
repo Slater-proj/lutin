@@ -7,6 +7,7 @@
   import { api, ApiError } from "../lib/api";
   import { copyText } from "../lib/clipboard";
   import { exportName, toMarkdown, type ExportedMessage } from "../lib/export";
+  import { exportHtmlName, toHtml } from "../lib/export_html";
   import { formatBytes } from "../lib/format";
   import { language, t } from "../lib/messages";
   import { imageUrl, producedFileUrl } from "../lib/place";
@@ -62,9 +63,9 @@
     sheet = answer.text;
   }
 
-  function save(name: string, text: string): void {
+  function save(name: string, text: string, type = "text/markdown"): void {
     const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([text], { type: "text/markdown;charset=utf-8" }));
+    link.href = URL.createObjectURL(new Blob([text], { type: type + ";charset=utf-8" }));
     link.download = name;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
@@ -226,6 +227,7 @@
     <p class="muted">{t("tools.export_help")}</p>
     <div class="actions">
       <button type="button" class="button" disabled={!messages.length} onclick={() => save(exportName(title, new Date()), toMarkdown(title, messages, { you: t("tools.you"), lutin: "Lutin", tool: t("tools.tool") }))}>{t("tools.export_md")}</button>
+      <button type="button" class="button" data-testid="export-html" disabled={!messages.length} onclick={() => save(exportHtmlName(title, new Date()), toHtml(title, messages, { you: t("tools.you"), lutin: "Lutin", tool: t("tools.tool"), images: t("tools.html_images", "{}") }, language()), "text/html")}>{t("tools.export_html")}</button>
     </div>
   </div>
 
