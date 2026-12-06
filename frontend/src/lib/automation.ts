@@ -74,6 +74,33 @@ export function scheduleBody(form: Form, parameters: Parameter[], approve: boole
   return body;
 }
 
+/** The form of the timing edit (tasks tab) for a cron or interval task: what it has now; the other fields of the form are not changed there. */
+export function timingForm(task: ScheduledTask): Form {
+  const trigger: Trigger = task.trigger === "interval" ? "interval" : "cron";
+  return {
+    name: task.name, request: task.request, trigger, interval: task.interval_minutes || INTERVAL_RANGE.start, cron: task.cron,
+    missed: task.missed, retries: task.retries, project: "", notify: "", recipe: "", values: {}, autonomous: false,
+  };
+}
+
+/** Whether the timing edit can be sent: the same bounds as the creation. A recipe task may have no request (its mission is the work). */
+export function timingSendable(form: Form, recipeTask: boolean): boolean {
+  const moment = form.trigger === "cron" ? cronLooksRight(form.cron) : whole(form.interval, INTERVAL_RANGE.min, INTERVAL_RANGE.max);
+  return form.name.trim() !== "" && moment && (recipeTask || form.request.trim() !== "") && whole(form.retries, 0, RETRIES_MAX);
+}
+
+/** The body of PATCH /scheduled-tasks/{id} for the timing edit: the name and request, the trigger with its moment, what to do with the missed runs and the retries
+ *  (zero too, to remove them). Never the recipe (its checks were approved at creation: a recipe is changed by creating the task again) nor the work folder. */
+export function timingBody(form: Form): Record<string, unknown> {
+  const body: Record<string, unknown> = { name: form.name.trim(), trigger: form.trigger };
+  if (form.trigger === "cron") body.cron = form.cron.trim();
+  else body.interval_minutes = form.interval;
+  body.missed = form.missed;
+  body.retries = form.retries;
+  body.request = form.request.trim();
+  return body;
+}
+
 /** The scheduled tasks by what sets them off, and how many are on (not paused) or run a recipe. */
 export function scheduleCounts(tasks: Pick<ScheduledTask, "trigger" | "active" | "recipe">[]): { total: number; active: number; automatic: number; recipes: number } {
   return {

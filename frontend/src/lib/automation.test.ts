@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { beatCounts, cronLooksRight, filledValues, scheduleBody, scheduleCounts, sendable, startValues, type Form, type Parameter } from "./automation";
+import { beatCounts, cronLooksRight, filledValues, scheduleBody, scheduleCounts, sendable, startValues, timingBody, timingForm, timingSendable, type Form, type Parameter } from "./automation";
+import type { ScheduledTask } from "./tasks";
 
 const form = (extra: Partial<Form> = {}): Form => ({ name: " Digest ", request: " Summarise the news ", trigger: "interval", interval: 60, cron: "30 8 * * 1-5", missed: "skip", retries: 0, project: "", notify: "", recipe: "", values: {}, autonomous: false, ...extra });
 const parameters: Parameter[] = [
@@ -70,5 +71,37 @@ describe("counts", () => {
   });
   it("counts the heartbeats that are on", () => {
     expect(beatCounts([{ enabled: true }, { enabled: false }])).toEqual({ total: 2, on: 1 });
+  });
+});
+
+const stored = (extra: Partial<ScheduledTask> = {}): ScheduledTask => ({ id: "t1", name: "Digest", request: "Summarise", time: "", days: [], date: "", notify: "", trigger: "cron", cron: "30 8 * * 1-5", interval_minutes: 0, missed: "once", retries: 2, retry_at: "", recipe: null, mission: "", project: "", active: true, next_run: "", running: false, last_run_at: "", last_state: "never", last_error: "", conversation: "", history: [], ...extra });
+
+describe("editing the timing of a task", () => {
+  it("starts from what the task has, with the start interval when it had none", () => {
+    expect(timingForm(stored())).toMatchObject({ trigger: "cron", cron: "30 8 * * 1-5", interval: 60, missed: "once", retries: 2, request: "Summarise" });
+    expect(timingForm(stored({ trigger: "interval", cron: "", interval_minutes: 90 }))).toMatchObject({ trigger: "interval", interval: 90, cron: "" });
+  });
+
+  it("sends only the moment of the chosen trigger, the policy, the retries (zero too) and the request", () => {
+    expect(timingBody(timingForm(stored({ retries: 0 })))).toEqual({ name: "Digest", trigger: "cron", cron: "30 8 * * 1-5", missed: "once", retries: 0, request: "Summarise" });
+    expect(timingBody({ ...timingForm(stored()), trigger: "interval", interval: 15 })).toEqual({ name: "Digest", trigger: "interval", interval_minutes: 15, missed: "once", retries: 2, request: "Summarise" });
+  });
+
+  it("never sends the recipe: it is changed by creating the task again", () => {
+    const body = timingBody(timingForm(stored({ recipe: { name: "notes", version: 1, autonomous: true } })));
+    expect(body).not.toHaveProperty("recipe");
+    expect(body).not.toHaveProperty("project");
+  });
+
+  it("is sendable with the same bounds as the creation; a recipe task may have no request", () => {
+    expect(timingSendable(timingForm(stored()), false)).toBe(true);
+    expect(timingSendable({ ...timingForm(stored()), cron: "1 2" }, false)).toBe(false);
+    expect(timingSendable({ ...timingForm(stored()), trigger: "interval", interval: 4 }, false)).toBe(false);
+    expect(timingSendable({ ...timingForm(stored()), trigger: "interval", interval: 44641 }, false)).toBe(false);
+    expect(timingSendable({ ...timingForm(stored()), trigger: "interval", interval: 44640 }, false)).toBe(true);
+    expect(timingSendable({ ...timingForm(stored()), retries: 6 }, false)).toBe(false);
+    expect(timingSendable({ ...timingForm(stored()), name: " " }, false)).toBe(false);
+    expect(timingSendable({ ...timingForm(stored()), request: "" }, false)).toBe(false);
+    expect(timingSendable({ ...timingForm(stored()), request: "" }, true)).toBe(true);
   });
 });

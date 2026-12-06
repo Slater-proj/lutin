@@ -176,6 +176,15 @@ class Recipes(unittest.TestCase):
             ),
         )
         self.assertEqual(task["mission"], "")
+        status, moved = call(
+            "PATCH",
+            "/api/v1/scheduled-tasks/" + task["id"],
+            {"trigger": "interval", "interval_minutes": 120, "missed": "once"},
+        )
+        self.assertEqual(
+            (status, moved["trigger"], moved["interval_minutes"], moved["missed"]), (200, "interval", 120, "once")
+        )
+        self.assertEqual(moved["recipe"], task["recipe"], "editing the timing keeps the recipe and its approved checks")
         status, removed = call(
             "PATCH", "/api/v1/scheduled-tasks/" + task["id"], {"recipe": None, "request": "Plain request"}
         )

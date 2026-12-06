@@ -579,6 +579,69 @@ class Pages2(unittest.TestCase):
         self.assertEqual(p.evaluer("window.__violations"), [])
         p.evaluer("location.hash = '#/chat'")
 
+    def test_7_the_tasks_tab_edits_the_timing_of_a_cron_or_interval_task(self):
+        """LEARNING-010: a cron or interval task is changed from the tasks tab (its rule, its interval, the missed runs, the retries); a rule the
+        server refuses is told and writes nothing, and a weekly task has no timing form."""
+        from lutin import tasks
+
+        p = self.page
+        tasks.save("task", [])
+        self.addCleanup(tasks.save, "task", [])
+        self.addCleanup(
+            lambda: [
+                T.appel("DELETE", "/scheduled-tasks/" + task["id"])
+                for task in T.appel("GET", "/scheduled-tasks")["tasks"]
+            ]
+        )
+        made = T.appel(
+            "POST",
+            "/scheduled-tasks",
+            {"name": "Rule", "request": "Look", "trigger": "cron", "cron": "30 8 * * 1-5"},
+            attendu=201,
+        )
+        T.appel(
+            "POST", "/scheduled-tasks", {"name": "Weekly", "request": "Look", "time": "08:00", "days": [1]}, attendu=201
+        )
+        self.visit("#/agents/tasks", "document.querySelectorAll('.tasks li').length === 2")
+        said = p.evaluer("[...document.querySelectorAll('.tasks li')].map(li => li.innerText)")
+        weekly = next(text for text in said if "Weekly" in text)
+        self.assertNotIn("Modifier le rythme", weekly)
+        self.press(
+            "[...document.querySelectorAll('.tasks li')].find(li => li.innerText.includes('Rule'))"
+            ".querySelector('button[aria-expanded]')"
+        )
+        p.attendre("!!document.querySelector('.timing')")
+        self.assertEqual(p.evaluer("document.querySelector('#timing-%s-cron').value" % made["id"]), "30 8 * * 1-5")
+        if W.AXE.is_file():
+            self.axe("on the timing form of a cron task")
+        self.fill("#timing-%s-cron" % made["id"], "1 2")
+        self.assertTrue(p.evaluer("document.querySelector('.timing button[type=submit]').disabled"), "two fields")
+        self.fill("#timing-%s-cron" % made["id"], "*/2 * * * *")
+        self.press("document.querySelector('.timing button[type=submit]')")
+        p.attendre("!!document.querySelector('.timing [role=alert]')")
+        self.assertEqual(T.appel("GET", "/scheduled-tasks")["tasks"][0]["cron"], "30 8 * * 1-5", "nothing was written")
+        self.fill("#timing-%s-cron" % made["id"], "0 9 * * *")
+        self.fill("#timing-%s-retries" % made["id"], "2")
+        p.evaluer(
+            "(() => { const s = document.querySelector('#timing-%s-missed'); s.value = 'once'; "
+            "s.dispatchEvent(new Event('change', {bubbles: true})); })()" % made["id"]
+        )
+        self.press("document.querySelector('.timing button[type=submit]')")
+        self.eventually(
+            lambda: (
+                next(t for t in T.appel("GET", "/scheduled-tasks")["tasks"] if t["id"] == made["id"])["cron"]
+                == "0 9 * * *"
+            ),
+            "the rule is changed",
+        )
+        edited = next(t for t in T.appel("GET", "/scheduled-tasks")["tasks"] if t["id"] == made["id"])
+        self.assertEqual((edited["missed"], edited["retries"], edited["trigger"]), ("once", 2, "cron"))
+        p.attendre("!document.querySelector('.timing')")
+        p.attendre("document.querySelector('.tasks').innerText.includes('0 9 * * *')", 20)
+        self.assertEqual(p.erreurs, [])
+        self.assertEqual(p.evaluer("window.__violations"), [])
+        p.evaluer("location.hash = '#/chat'")
+
 
 if __name__ == "__main__":
     unittest.main()

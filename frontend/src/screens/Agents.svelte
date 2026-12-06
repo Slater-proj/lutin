@@ -11,6 +11,7 @@
   import Goals from "../components/Goals.svelte";
   import Missions from "../components/Missions.svelte";
   import TaskCentre from "../components/TaskCentre.svelte";
+  import TaskTimingForm from "../components/TaskTimingForm.svelte";
   import Team from "../components/Team.svelte";
   import Recipes from "../components/Recipes.svelte";
   import BackgroundJobs from "../components/BackgroundJobs.svelte";
@@ -37,6 +38,8 @@
   let checked = $state([true, true, true, true, true, false, false]);
   // The id of the task being changed: the form below then saves it instead of adding a new one.
   let editing = $state("");
+  // The id of the cron or interval task whose timing is being changed (its own form opens under it).
+  let timing = $state("");
   // The channel a finished task writes to (empty: none). The channels are set up in the Settings; a failure to read them only hides the choice.
   let notify = $state("");
   let project = $state(""); // the work folder of the task ("" : the current one)
@@ -216,6 +219,9 @@
               {#if task.trigger === "weekly" && !task.recipe}
                 <button type="button" class="button" disabled={busy} onclick={() => edit(task)}>{t("tasks.edit")}</button>
               {/if}
+              {#if task.trigger !== "weekly"}
+                <button type="button" class="button" disabled={busy} aria-expanded={timing === task.id} onclick={() => (timing = timing === task.id ? "" : task.id)}>{t("tasks.edit_timing")}</button>
+              {/if}
               <button type="button" class="button" disabled={busy} onclick={() => pause(task)}>{task.active ? t("tasks.pause") : t("tasks.resume")}</button>
               {#if deleting === task.id}
                 <span class="confirm" role="group" aria-label={t("tasks.delete_confirm", task.name)}>
@@ -227,6 +233,11 @@
                 <button type="button" class="button" disabled={busy} onclick={() => (deleting = task.id)}>{t("tasks.delete")}</button>
               {/if}
             </div>
+            {#if timing === task.id}
+              {#key task.id}
+                <TaskTimingForm {task} oncancel={() => (timing = "")} onsaved={async () => { timing = ""; await reload(); }} />
+              {/key}
+            {/if}
           </li>
         {/each}
       </ul>

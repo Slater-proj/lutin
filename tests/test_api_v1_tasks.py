@@ -193,6 +193,52 @@ class Tasks(unittest.TestCase):
                 (shown, shown, "2030-01-01T08:00:00"),
             )
 
+    def test_the_timing_of_a_cron_or_interval_task_is_edited_in_place(self):
+        """The tasks tab edits the timing of a cron or interval task (trigger, rule, interval, missed, retries, request)."""
+        cron = call(
+            "POST",
+            "/api/v1/scheduled-tasks",
+            {"name": "Cron", "request": "Look", "trigger": "cron", "cron": "30 8 * * 1-5"},
+        )[1]
+        path = "/api/v1/scheduled-tasks/" + cron["id"]
+        status, changed = call(
+            "PATCH", path, {"cron": "0 */2 * * *", "missed": "once", "retries": 3, "request": "Look again"}
+        )
+        self.assertEqual(
+            (status, changed["trigger"], changed["cron"], changed["missed"], changed["retries"], changed["request"]),
+            (200, "cron", "0 */2 * * *", "once", 3, "Look again"),
+        )
+        self.assertEqual((changed["name"], changed["days"], changed["time"]), ("Cron", [], changed["time"]))
+        status, every = call("PATCH", path, {"trigger": "interval", "interval_minutes": 5})
+        self.assertEqual((status, every["trigger"], every["interval_minutes"], every["cron"]), (200, "interval", 5, ""))
+        status, every = call("PATCH", path, {"interval_minutes": 44640})
+        self.assertEqual((status, every["interval_minutes"]), (200, 44640))
+        before = call("GET", "/api/v1/scheduled-tasks")[1]
+        for body in (
+            {"interval_minutes": 4},
+            {"interval_minutes": 44641},
+            {"interval_minutes": "soon"},
+            {"trigger": "cron", "cron": "* * * *"},
+            {"trigger": "cron", "cron": "* * * * *"},
+            {"trigger": "cron", "cron": "*/2 * * * *"},
+            {"trigger": "cron", "cron": "61 * * * *"},
+            {"retries": 6},
+            {"missed": "catch_up"},
+        ):
+            status, answer = call("PATCH", path, body)
+            self.assertEqual((status, answer["error"]["code"]), (400, "invalid_request"), body)
+            self.assertEqual(call("GET", "/api/v1/scheduled-tasks")[1], before, "a refusal writes nothing: %s" % body)
+
+    def test_a_paired_device_may_not_edit_the_timing(self):
+        task = call(
+            "POST",
+            "/api/v1/scheduled-tasks",
+            {"name": "Cron", "request": "Look", "trigger": "cron", "cron": "30 8 * * *"},
+        )[1]
+        status, answer = call("PATCH", "/api/v1/scheduled-tasks/" + task["id"], {"cron": "0 9 * * *"}, who=V.DEVICE)
+        self.assertEqual((status, answer["error"]["code"]), (403, "configurator"))
+        self.assertEqual(call("GET", "/api/v1/scheduled-tasks")[1]["tasks"][0]["cron"], "30 8 * * *")
+
     def test_a_paired_device_may_read_but_not_manage(self):
         self.assertEqual(call("GET", "/api/v1/scheduled-tasks", who=V.DEVICE)[0], 200)
         self.assertEqual(call("POST", "/api/v1/scheduled-tasks", NEW, who=V.DEVICE)[1]["error"]["code"], "configurator")
