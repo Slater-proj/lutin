@@ -8,8 +8,8 @@ import json
 import threading
 import urllib.request
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
-from .. import agent  # names that tests replace on lutin.agent are read through it at call time
-from .engine import side_model
+from .. import auxiliary_models
+from .engine import side_choices
 from .. import app_context as _context
 
 
@@ -239,41 +239,55 @@ def _scribe_call(r, ident, exchange):
         "fait (ce qui vient d'être terminé), ouvert (NOUVELLES questions restées sans réponse), resolu (questions de la fiche qui ont maintenant une réponse, recopiées telles quelles). "
         "N'invente rien : ne note que ce qui est dit dans les échanges. Liste vide si rien à ajouter."
     )
-    try:
-        engine = agent.current_engine(r)
-        # Ollama and llama.cpp constrain the output with a schema (ADR 0019, decision 4).
-        schema = engine_capabilities.of(engine).grammar == engine_capabilities.YES
-        scribe_body = {
-            "model": side_model(r),
-            "stream": False,
-            "think": False,
-            "format": SCHEMA_SCRIBE if schema else "json",
-            "options": _m.model_options(r, 0.1),
-            "messages": [
-                {"role": "system", "content": instruction},
-                {
-                    "role": "user",
-                    "content": "FICHE ACTUELLE :\n"
-                    + progress_sheet.serialize(ident, sections)
-                    + "\n\nDERNIERS ÉCHANGES :\n"
-                    + exchange,
-                },
-            ],
-        }
-        # Shown in the page's status bar.
-        with _m.background_task("fiche:" + str(ident), _t("Mise à jour de la fiche de suivi")):
-            try:
-                reply = engine.chat(scribe_body, 300)
-            except urllib.error.HTTPError:
-                if not schema:
-                    raise
-                # An engine that refuses the schema (old Ollama, compatible server): free JSON, as before.
-                reply = engine.chat(dict(scribe_body, format="json"), 300)
-        ops = json.loads((reply.get("message", {}).get("content") or "{}").strip() or "{}")
-    except (urllib.error.URLError, OSError, ValueError) as error:
-        _m.log_event(f"Scribe : fiche non mise à jour (conversation {ident}) : {error!r}")
-        return None
+    # The auxiliary model of the compression function first, the main model when it cannot answer (PROVIDER-003).
+    choices = side_choices(r, auxiliary_models.COMPRESSION)
+    for index, choice in enumerate(choices):
+        try:
+            ops = _scribe_attempt(r, ident, instruction, sections, exchange, choice)
+        except (urllib.error.URLError, OSError, ValueError) as error:
+            if index == len(choices) - 1:
+                _m.log_event(f"Scribe : fiche non mise à jour (conversation {ident}) : {error!r}")
+                return None
+            _m.log_event(
+                f"Scribe : le modèle annexe « {choice.model} » ne répond pas ({error!r}), le principal le remplace."
+            )
+        else:
+            break
     return ops if isinstance(ops, dict) else {}
+
+
+def _scribe_attempt(r, ident, instruction, sections, exchange, choice):
+    """One try with one candidate (engine and model): the instructions it answered, as a value read from its JSON."""
+    engine = choice.engine
+    # Ollama and llama.cpp constrain the output with a schema (ADR 0019, decision 4).
+    schema = engine_capabilities.of(engine).grammar == engine_capabilities.YES
+    scribe_body = {
+        "model": choice.model,
+        "stream": False,
+        "think": False,
+        "format": SCHEMA_SCRIBE if schema else "json",
+        "options": _m.model_options(r, 0.1),
+        "messages": [
+            {"role": "system", "content": instruction},
+            {
+                "role": "user",
+                "content": "FICHE ACTUELLE :\n"
+                + progress_sheet.serialize(ident, sections)
+                + "\n\nDERNIERS ÉCHANGES :\n"
+                + exchange,
+            },
+        ],
+    }
+    # Shown in the page's status bar.
+    with _m.background_task("fiche:" + str(ident), _t("Mise à jour de la fiche de suivi")):
+        try:
+            reply = engine.chat(scribe_body, 300)
+        except urllib.error.HTTPError:
+            if not schema:
+                raise
+            # An engine that refuses the schema (old Ollama, compatible server): free JSON, as before.
+            reply = engine.chat(dict(scribe_body, format="json"), 300)
+    return json.loads((reply.get("message", {}).get("content") or "{}").strip() or "{}")
 
 
 def _scribe_apply(ident, ops):

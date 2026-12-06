@@ -29,6 +29,7 @@
   import Replay from "../components/Replay.svelte";
   import SecurityCentre from "../components/SecurityCentre.svelte";
   import TrajectoryExports from "../components/TrajectoryExports.svelte";
+  import AuxiliaryModels from "../components/AuxiliaryModels.svelte";
   import { api, ApiError } from "../lib/api";
   import { t, type MessageKey } from "../lib/messages";
   import { fieldsOf, parseTyped, SECTION_IDS, SECTIONS, sectionOf, settingsPath, shown, type Field, type GroupId, type Part, type SectionId, type Value } from "../lib/settings";
@@ -178,6 +179,8 @@
     <div class="group"><ThirdPartySkills /></div>
   {:else if name === "trajectory_exports"}
     <div class="group"><TrajectoryExports /></div>
+  {:else if name === "auxiliary_models"}
+    <div class="group"><AuxiliaryModels /></div>
   {:else if name === "security_overview"}
     <div class="group"><SecurityCentre /></div>
   {:else if name === "followed_jobs"}

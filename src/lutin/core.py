@@ -34,6 +34,7 @@ from . import bench as _bench
 from . import model_catalog
 from . import config as _config
 from . import failures as _failures
+from . import auxiliary_models
 from . import tool_settings
 from .i18n import t as _t
 from . import security as _sec
@@ -136,6 +137,9 @@ DEFAULT_SETTINGS = {
     "machine": "",
     "modeles_par_moteur": {},
     "modele_annexe": "",
+    # An auxiliary model per function (PROVIDER-003): {function: model or "engine:model"}. Empty: the general one above, then
+    # the main model.
+    "modeles_annexes": {},
     "reflexion_tours": "toujours",
     "memoire_longue": "fichier",
     "fiche_part": 10,
@@ -376,6 +380,7 @@ def settings():
     r["competences_verrouillees"] = (
         [item for item in locked if isinstance(item, str) and item] if isinstance(locked, list) else []
     )
+    r["modeles_annexes"] = auxiliary_models.clean(r.get("modeles_annexes"))
     chain = r.get("repli_fournisseurs")
     # at most eight entries, each "engine:model" (what is not is told and skipped when the chain is used)
     r["repli_fournisseurs"] = (

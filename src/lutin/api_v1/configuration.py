@@ -72,6 +72,7 @@ SETTINGS = {
     "machine": ("machine", "string"),
     "models_by_engine": ("modeles_par_moteur", "object"),
     "auxiliary_model": ("modele_annexe", "string"),
+    "auxiliary_models": ("modeles_annexes", "object"),
     "embedding_model": ("modele_embeddings", "string"),
     "mode": ("mode", "string"),
     "advanced": ("avance", "boolean"),

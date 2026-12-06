@@ -222,6 +222,7 @@ Lutin talks to a model engine. They are set in **Models › Engines**: **Ollama*
 - *When the engine does not answer*: a request refused before anything was done (connection refused, « too many requests », « come back later ») is sent again after a short pause that grows, at most three times in twenty seconds; the page says so, and Stop ends the wait. A request the engine may have started (a timeout, an answer cut in the middle) is never sent again by itself.
 - *Fallback engines* (Settings › Machine, empty by default): « engine:model » lines in order. When the engine stays out of reach, the next one you listed answers this request, and the page says which. An engine that is not configured is skipped, and so is a remote engine in strict offline mode; an engine you did not choose or list is never used.
 
+- *Models for side tasks* (Settings › General, empty by default): a smaller or a local model for the progress sheet, titles and summaries, the web query, images, and the jobs that will use a model (memory consolidation, curation, judging, ranking, extraction). A name alone is a model of the engine in use; « engine:model » names another engine, a local one when the main engine is remote. The model in use answers when the other one is not installed, its engine is not configured, it is a remote engine in strict offline mode (no side call leaves the machine) or it fails.
 
 ### Measuring each engine on your machine
 

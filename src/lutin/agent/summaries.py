@@ -8,7 +8,8 @@ import re
 import urllib.request
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import agent  # names that tests replace on lutin.agent are read through it at call time
-from .engine import side_model
+from .. import auxiliary_models
+from .engine import side_chat
 from .context import PRUNE_THRESHOLD, context_gauge, estimate, history_room
 from .scribe import cancel_scribe, scribe, unread_messages
 
@@ -20,9 +21,10 @@ def rephrase_search(text, r):
     '' if the model does not answer: the caller then cleans the request itself.
     """
     try:
-        reply = agent.current_engine(r).chat(
+        reply = side_chat(
+            r,
+            auxiliary_models.SEARCH,
             {
-                "model": side_model(r),
                 "stream": False,
                 "think": False,
                 "options": _m.model_options(r, 0.1),
@@ -116,9 +118,10 @@ def proposed_title(conv, r):
         )
         + "\n".join(pieces)[:6000]
     )
-    reply = agent.current_engine(r).chat(
+    reply = side_chat(
+        r,
+        auxiliary_models.SUMMARIES,
         {
-            "model": side_model(r),
             "stream": False,
             "think": False,
             "messages": [{"role": "user", "content": instruction}],

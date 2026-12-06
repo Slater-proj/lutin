@@ -259,7 +259,7 @@ def _prepare_request(conv, r, emit, ctx, msgs, tools, step_index, last_round, la
     if step_index == 0 and any(m.get("images") for m in conv["messages"][-images.RECENT :]):
         sees = caps is None or "vision" in caps
         if not sees:
-            other = vision_model(r["modele"])
+            other = vision_model(r["modele"], r)
             if other:
                 emit(
                     {

@@ -53,6 +53,8 @@ from .ollama import (  # noqa: F401
 )
 from .engine import (  # noqa: F401
     side_model,
+    side_choices,
+    side_chat,
     CARD_WARNED,
     CARD_WARNING_DELAY,
     has_graphics_card,

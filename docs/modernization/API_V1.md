@@ -109,6 +109,11 @@ routes disappear with the old page, in one deletion.
   reach after its retries (refused, busy, too slow, failed by itself; never a refusal of the request), the next entry that is configured and allowed
   answers the request, with a `notice` and a `provider` event; an entry skipped (not configured, a remote engine in offline mode) is told. Each entry
   is tried once per turn.
+- `auxiliary_models` (`object`, V2 PROVIDER-003): a model per small function, `{function: model}` or `{function: "engine:model"}`, among
+  `compression` (the progress sheet), `summaries` (titles and summaries), `search` (the web query), `vision`, `memory`, `curation`, `judge`, `ranking`
+  and `extraction`; empty by default, other keys and invalid names dropped. A function without an entry uses `auxiliary_model`, then the model in use.
+  The model in use answers too when the auxiliary one is not installed, its engine is not configured, it is a remote engine in strict offline mode
+  (no auxiliary call leaves the machine) or it fails. Changing engine drops the entries that do not name an engine.
 - `locked_skills` (`strings`, V2 A-2): the skills the model's tools refuse (`skills/name.md`, `.claude/skills/…`), set by `POST /skills/{name}/lock`.
 - A write is all or nothing: an unknown name or a value of the wrong kind answers `400 invalid_request` and nothing is stored. Values are then checked
   and bounded by the function the French route calls (a dangerous command in `commands_without_approval` is refused, `max_steps` is kept within 4-40…).

@@ -222,6 +222,7 @@ Lutin discute avec un moteur de modèles. Ils se règlent dans **Modèles › Mo
 - *Quand le moteur ne répond pas* : une demande refusée avant tout travail (connexion refusée, « trop de demandes », « revenez plus tard ») est renvoyée après une courte pause qui grandit, trois fois au plus en vingt secondes ; la page le dit, et Arrêter coupe l'attente. Une demande que le moteur a pu commencer (délai dépassé, réponse coupée au milieu) n'est jamais renvoyée d'elle-même.
 - *Moteurs de repli* (Réglages › Machine, vide par défaut) : des lignes « moteur:modèle » dans l'ordre. Quand le moteur reste injoignable, le suivant de ta liste répond à cette demande, et la page dit lequel. Un moteur non configuré est écarté, de même qu'un moteur distant en mode hors ligne strict ; un moteur que tu n'as ni choisi ni listé n'est jamais utilisé.
 
+- *Modèles des tâches annexes* (Réglages › Général, vide par défaut) : un modèle plus petit ou local pour la fiche de suivi, les titres et résumés, la requête web, les images, et les travaux qui utiliseront un modèle (consolidation de la mémoire, curation, jugement, classement, extraction). Un nom seul est un modèle du moteur utilisé ; « moteur:modèle » désigne un autre moteur, local quand le moteur principal est distant. Le modèle utilisé répond quand l'autre n'est pas installé, que son moteur n'est pas configuré, que c'est un moteur distant en mode hors ligne strict (aucun appel annexe ne sort de la machine) ou qu'il échoue.
 
 ### Mesurer chaque moteur sur ta machine
 

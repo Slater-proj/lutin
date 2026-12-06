@@ -309,6 +309,10 @@
   "test_arguments": [
    "unit"
   ],
+  "test_auxiliary_models": [
+   "integration",
+   "offline"
+  ],
   "test_background_work": [
    "execution",
    "recovery"

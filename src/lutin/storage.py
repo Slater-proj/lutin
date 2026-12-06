@@ -10,7 +10,7 @@ import secrets
 import threading
 import time
 import unicodedata
-from . import modes
+from . import auxiliary_models, modes
 from . import app_context as _context
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
@@ -121,6 +121,12 @@ def _save_settings(new_settings):
     if r["moteur"] != engine_before:
         per_engine[engine_before] = model_before
         r["modele_annexe"] = ""
+        # the names without an engine are the previous engine's models; an entry that names its engine stays valid
+        r["modeles_annexes"] = {
+            function: entry
+            for function, entry in auxiliary_models.clean(r.get("modeles_annexes")).items()
+            if auxiliary_models.split_entry(entry, engines.valid)[0]
+        }
         if "modele" not in new_settings:
             try:
                 installed = engines.by_id(r["moteur"]).models()["installes"]
