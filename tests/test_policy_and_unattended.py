@@ -219,6 +219,7 @@ class EveryUnattendedTrigger(unittest.TestCase):
                 "chat_stream.py": "interactive",
                 "mission.py": "not autonome",
                 "scheduled_tasks.py": "True",
+                "skill_draft.py": "True",  # `/learn` drafts in a turn without tools; the draft is only a proposal
             },
             "a new unattended trigger: hold it read-only (or justify it in SECURITY-014) and list it here",
         )
