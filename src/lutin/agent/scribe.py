@@ -50,6 +50,10 @@ SCHEMA_SCRIBE = {
 }
 
 
+# Tokens the scribe writes at most in one call: seven short lists (the schema bounds their length, not their sentences);
+# a model that goes round in circles inside a string would otherwise run to the 300 s timeout. A cut answer is not JSON:
+# the batch is read again at the next pass.
+SCRIBE_TOKENS = 1500
 # Characters of exchanges given to the scribe in one call.
 SCRIBE_BATCH = 7000
 # Calls at most per pass (normal turn); a requested pruning (/compact) makes more: nothing must disappear without
@@ -266,7 +270,7 @@ def _scribe_attempt(r, ident, instruction, sections, exchange, choice):
         "stream": False,
         "think": False,
         "format": SCHEMA_SCRIBE if schema else "json",
-        "options": _m.model_options(r, 0.1),
+        "options": _m.model_options(r, 0.1, num_predict=SCRIBE_TOKENS),
         "messages": [
             {"role": "system", "content": instruction},
             {

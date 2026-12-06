@@ -233,7 +233,7 @@ class TheCallSites(Base):
     def test_the_web_query_is_rephrased_by_the_model_of_the_search_function(self):
         self.main.text = "meteo paris"
         settings = self.settings(modeles_annexes={"search": "tiny:1b", "summaries": "vision:7b"})
-        with mock.patch.object(_m, "model_options", lambda r, t: {}):
+        with mock.patch.object(_m, "model_options", lambda r, t, **extra: dict(extra)):
             self.assertEqual(summaries.rephrase_search("quel temps à paris ?", settings), "meteo paris")
         self.assertEqual([b["model"] for b in self.main.bodies], ["tiny:1b"])
 
@@ -241,7 +241,7 @@ class TheCallSites(Base):
         self.main.text = "Un titre"
         settings = self.settings(modeles_annexes={"summaries": "tiny:1b", "search": "vision:7b"})
         conv = {"messages": [{"role": "user", "content": "bonjour"}, {"role": "assistant", "content": "salut"}]}
-        with mock.patch.object(_m, "model_options", lambda r, t: {}):
+        with mock.patch.object(_m, "model_options", lambda r, t, **extra: dict(extra)):
             self.assertEqual(summaries.proposed_title(conv, settings), "Un titre")
         self.assertEqual([b["model"] for b in self.main.bodies], ["tiny:1b"])
 
@@ -250,7 +250,7 @@ class TheCallSites(Base):
 
         self.main.text = json.dumps({"decisions": ["Le code est 4711"]})
         settings = self.settings(modeles_annexes={"compression": "tiny:1b", "summaries": "vision:7b"})
-        with mock.patch.object(_m, "model_options", lambda r, t: {}):
+        with mock.patch.object(_m, "model_options", lambda r, t, **extra: dict(extra)):
             ops = scribe._scribe_call(settings, "c-aux", "[Utilisateur] Le code est 4711")
         self.assertEqual(ops, {"decisions": ["Le code est 4711"]})
         self.assertEqual([b["model"] for b in self.main.bodies], ["tiny:1b"])
@@ -263,7 +263,7 @@ class TheCallSites(Base):
         engines.ENGINES[Chatty.id] = failing
         self.main.text = json.dumps({"fait": ["fini"]})
         settings = self.settings(modeles_annexes={"compression": "aux-local:small:1b"})
-        with mock.patch.object(_m, "model_options", lambda r, t: {}):
+        with mock.patch.object(_m, "model_options", lambda r, t, **extra: dict(extra)):
             ops = scribe._scribe_call(settings, "c-aux2", "[Utilisateur] x")
         self.assertEqual(ops, {"fait": ["fini"]})
         self.assertEqual(len(failing.bodies), 1)

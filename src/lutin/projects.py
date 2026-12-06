@@ -18,7 +18,7 @@ import sqlite3
 from datetime import datetime
 from pathlib import Path
 
-from . import workspaces
+from . import prompt_layout, workspaces
 from .i18n import t as _t
 
 
@@ -247,21 +247,34 @@ def apply_preset(settings: dict, ident: str) -> dict:
     return settings
 
 
-def _agents_text(root) -> str:
+def _bounded(text: str, limit: int) -> str:
+    """`text` or its start with a line saying how much is not read (never cut in silence)."""
+    if len(text) <= limit:
+        return text
+    return text[:limit] + _t("\n[... coupé : {} caractères non relus (limite : {}).]").format(len(text) - limit, limit)
+
+
+def _agents_text(root, limit: int = AGENTS_MAX) -> str:
     path = Path(root) / "AGENTS.md"
     try:
-        return path.read_text(encoding="utf-8-sig", errors="ignore").strip()[:AGENTS_MAX] if path.is_file() else ""
+        return _bounded(path.read_text(encoding="utf-8-sig", errors="ignore").strip(), limit) if path.is_file() else ""
     except OSError:
         return ""
 
 
-def instructions_block(ident: str, root) -> str:
+def instructions_block(ident: str, root, num_ctx=None) -> str:
     """What the model reads of the project: its instructions, then the AGENTS.md of the folder. Data in the stable
     prefix (ADR 0013): they shape the work, they grant nothing (no tool, no approval, no rule changed: those are decided
     by the code). '' when there is nothing."""
     found = get(ident)
-    own = (found or {}).get("instructions", "")
-    agents = _agents_text(root)
+    # On a small window each takes its share (AGENTS.md of a repository is often long); no window given: the whole text.
+    own_limit = min(
+        INSTRUCTIONS_MAX, prompt_layout.share_budget(num_ctx, prompt_layout.INSTRUCTIONS_SHARE, 600, INSTRUCTIONS_MAX)
+    )
+    own = _bounded((found or {}).get("instructions", ""), own_limit)
+    agents = _agents_text(
+        root, min(AGENTS_MAX, prompt_layout.share_budget(num_ctx, prompt_layout.INSTRUCTIONS_SHARE, 600, AGENTS_MAX))
+    )
     if not own and not agents:
         return ""
     text = _t(
@@ -275,9 +288,9 @@ def instructions_block(ident: str, root) -> str:
     return text
 
 
-def claude_block(root) -> str:
+def claude_block(root, num_ctx=None) -> str:
     """The Claude project of the folder (CLAUDE.md, .claude/): its CLAUDE.md text only when there is no AGENTS.md,
     which comes first (ADR 0029); its skills, commands and agents always."""
     from . import claude_project
 
-    return claude_project.prompt_block(root, with_context=not (Path(root) / "AGENTS.md").is_file())
+    return claude_project.prompt_block(root, with_context=not (Path(root) / "AGENTS.md").is_file(), num_ctx=num_ctx)

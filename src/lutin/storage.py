@@ -783,6 +783,7 @@ def apply_options(r, ident):
     r = dict(r)
     # the project's preset (model, mode, window) under the conversation's own options (P-1)
     r["_project"] = projects.of_conversation_id(ident)
+    r["_conversation"] = ident
     projects.apply_preset(r, r["_project"])
     o = options_read(ident)
     r["auto_ecriture"] = bool(o.get("auto_ecriture", False))

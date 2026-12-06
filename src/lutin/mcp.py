@@ -642,9 +642,14 @@ def limit_tools(mode_lecture_seulement=False):
     return {"max": MAX_TOOLS, "exposables": total, "ecartes": max(0, total - MAX_TOOLS)}
 
 
-def exposed_tools(mode_lecture_seulement=False, sans_limite=False):
+def exposed_tools(mode_lecture_seulement=False, sans_limite=False, budget=None):
     """Return the tools in Ollama's format that the model receives: allowed one by one, and only those that change
-    nothing when the connector is read-only (or when the mode requires it)."""
+    nothing when the connector is read-only (or when the mode requires it).
+
+    budget: the characters the tools may take together (their JSON form; None: no bound). The first tools that fit are
+    kept, in the same order: a tool too big for what is left is skipped, the following ones still get their turn. The
+    result depends on nothing but the connectors and the budget, so the start of the request stays the same
+    (ADR 0013)."""
     out = []
     for ident, s in read()["serveurs"].items():
         if not s.get("actif", True):
@@ -667,7 +672,24 @@ def exposed_tools(mode_lecture_seulement=False, sans_limite=False):
                     },
                 }
             )
-    return out if sans_limite else out[:MAX_TOOLS]
+    out = out if sans_limite else out[:MAX_TOOLS]
+    if budget is None:
+        return out
+    kept, used = [], 0
+    for tool in out:
+        size = len(json.dumps(tool, ensure_ascii=False))
+        if used + size <= budget:
+            kept.append(tool)
+            used += size
+    return kept
+
+
+def left_out_for_budget(mode_lecture_seulement=False, budget=None):
+    """How many of the tools the model would receive are left out because they do not fit `budget` (the window's share
+    for connectors). 0 without a budget."""
+    if budget is None:
+        return 0
+    return len(exposed_tools(mode_lecture_seulement)) - len(exposed_tools(mode_lecture_seulement, budget=budget))
 
 
 def text_of_result(result):

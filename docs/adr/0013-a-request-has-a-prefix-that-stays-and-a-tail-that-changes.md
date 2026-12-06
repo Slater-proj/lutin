@@ -85,6 +85,23 @@ the conversation, since it was all of it each time.
   it less often; that belongs with moving the map, in the review of step 7.
 - Nothing is measured on a real engine: the prompt tokens actually read again on llama.cpp and Ollama belong to plan step 6, item 2.
 
+## Review before 2.0 (2026-12-06): the map no longer follows every edit, and what a project adds is sized to the window
+
+- **The map in the system message is kept per conversation while the same files are there** (`project_map.conversation_sections`). After one edit of one file
+  the system message differed from the previous turn's from the map on (measured: the common start went from the whole message to 1,441 of 1,807 characters,
+  and everything after the message, the whole history, is read again). An edit changes a line count or a function name, not the set of files: the
+  conversation keeps the map it has until a file appears or disappears; the model made the edit and has it in front of it, and the map already says it may be
+  late. A new conversation reads the current map. A task with no conversation reads the live map, as before. This is a smaller answer than moving the map
+  after the history (which would read about 2,000 tokens at every turn to save them when files change).
+- **What a project adds is bound to the window**: the skill list (6 %, the sheets that say when to read them first, a line saying how many exist), the
+  project instructions and `AGENTS.md` (8 % each), the lists of a Claude project (5 % together), the connectors' tools (15 %, in their order, a tool too big
+  for what is left skipped; the person is told how many were left out). On a project with forty skills, a long `AGENTS.md` and twenty-five connector tools
+  (`tools/measure_prompt_budget.py`) the system message and the tools took 298 % of a 4,096-token window, 173 % of an 8,192-token one and 60 % of the default
+  one; they now take 66 %, 72 % and 46 %. Each bound is a function of the window alone, so the start of the request stays the same between turns. A large
+  window (the ceilings of before) keeps everything.
+- **The small tasks have a ceiling** (`num_predict`): the search query, the title, the hand-over document and the progress sheet update. A model that went
+  round in circles on a one-line answer ran to the timeout with the card taken.
+
 ## Way back
 
 One commit; the saved conversations are not concerned (neither the list nor the recalls were ever stored in the messages).

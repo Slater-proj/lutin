@@ -173,6 +173,41 @@ def refresh_plan(force=False):
     threading.Thread(target=_context.carry(work), daemon=True).start()
 
 
+# (folder, conversation) -> (names, sections): the map a conversation started with, kept while the files stay the same
+# (see `conversation_sections`). Oldest dropped beyond STICKY_MAX.
+STICKY = {}
+STICKY_MAX = 64
+
+
+def _names(sections):
+    """The files and folders of a map without what is said of them (lines, functions): what makes it a different map."""
+    return tuple(
+        (name, tuple(re.sub(r" \(.*\)$", "", line) for line in lines)) for name, lines in sorted(sections.items())
+    )
+
+
+def conversation_sections(conversation):
+    """The map to show in a conversation: the one it already has while the same files are there, else the current one.
+
+    An edit changes a line count or a function name in the map; it sits in the system message, so the engine would read the
+    whole conversation again at the next turn (ADR 0013). The model made the edit and has it in front of it, and the map
+    already says it may be late: so the map of the conversation changes when a file appears or disappears, not when one
+    is edited. Without a conversation (a task with no history), the current map."""
+    current = PLAN["sections"]
+    if not conversation:
+        return current
+    key = (str(_context.root()), str(conversation))
+    names = _names(current)
+    kept = STICKY.get(key)
+    if kept and kept[0] == names:
+        return kept[1]
+    STICKY.pop(key, None)
+    STICKY[key] = (names, current)
+    while len(STICKY) > STICKY_MAX:
+        del STICKY[next(iter(STICKY))]
+    return current
+
+
 def plan_text(budget, cut_note=None, sections=None):
     """The map, shared out equally between the top-level folders so that it fits in `budget` characters.
 
@@ -199,3 +234,4 @@ def plan_text(budget, cut_note=None, sections=None):
 
 # The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
 _context.register(__name__, PLAN_CACHE)
+_context.register(__name__, STICKY)

@@ -78,8 +78,8 @@ def mode_tools(r):
         tools = [_without_follow(t) if t["function"]["name"] == "executer" else t for t in tools]
     if not r.get("_sans_mcp") and not modes.without_tools(r.get("mode")):
         try:
-            # MCP connectors: only the tools allowed one by one (see mcp.py).
-            tools += mcp.exposed_tools(modes.read_only(r.get("mode")))
+            # MCP connectors: only the tools allowed one by one (see mcp.py), within their share of the window.
+            tools += mcp.exposed_tools(modes.read_only(r.get("mode")), budget=connector_budget(r))
         except Exception as error:  # noqa: BLE001  (a broken connector must not prevent answering)
             _m.log_event(f"Connecteurs MCP : liste impossible ({error!r}).")
     if any(t["function"]["name"] == "comfy_generer" for t in tools):
@@ -90,6 +90,37 @@ def mode_tools(r):
         except Exception as error:  # noqa: BLE001  (the tool stays usable with its general description)
             _m.log_event(f"Outil d'images : description adaptée impossible ({error!r}).")
     return tools
+
+
+def connector_budget(r):
+    """The characters the connectors' tools may take in the request: a share of the window (None when it is not known).
+
+    Ten connector tools are about 3,000 tokens: a third of an 8,192-token window, and without this bound forty of them
+    took more than a 4,096-token window had."""
+    if not r.get("num_ctx"):
+        return None
+    return prompt_layout.share_budget(r["num_ctx"], prompt_layout.CONNECTOR_SHARE, 1500, 10**9)
+
+
+def announce_connector_tools(r, emit, conversation):
+    """Tell the person, once per conversation and per count, that some connector tools did not fit the window."""
+    from .context import TOLD
+
+    try:
+        left = mcp.left_out_for_budget(modes.read_only(r.get("mode")), connector_budget(r))
+    except Exception:  # noqa: BLE001  (a broken connector list must not prevent answering)
+        return
+    if not left or TOLD["connecteurs"].get(conversation) == left:
+        return
+    TOLD["connecteurs"][conversation] = left
+    emit(
+        {
+            "type": "info",
+            "texte": _t(
+                "{} outil(s) de connecteur laissé(s) de côté pour tenir dans la fenêtre de contexte ({} jetons). Une fenêtre plus grande (Réglages > Conversation) les rend tous disponibles."
+            ).format(left, r["num_ctx"]),
+        }
+    )
 
 
 def _without_follow(tool):

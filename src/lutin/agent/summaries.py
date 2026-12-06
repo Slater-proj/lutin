@@ -14,6 +14,13 @@ from .context import PRUNE_THRESHOLD, context_gauge, estimate, history_room
 from .scribe import cancel_scribe, scribe, unread_messages
 
 
+# Tokens a small task may write at most (a model that goes round in circles runs to the timeout with the card taken):
+# a search query, a title (room left for a model that thinks aloud despite think=false), a hand-over document.
+SEARCH_TOKENS = 60
+TITLE_TOKENS = 240
+HANDOVER_TOKENS = 3000
+
+
 def rephrase_search(text, r):
     """The user's request turned into a web search query (3 to 8 keywords, typos fixed) by a short call to the side
     model.
@@ -27,7 +34,8 @@ def rephrase_search(text, r):
             {
                 "stream": False,
                 "think": False,
-                "options": _m.model_options(r, 0.1),
+                # 3 to 8 keywords: a model that goes on is cut, the caller then cleans the request itself
+                "options": _m.model_options(r, 0.1, num_predict=SEARCH_TOKENS),
                 "messages": [
                     {
                         "role": "system",
@@ -87,7 +95,7 @@ def handover_document(conv, r):
             "model": r["modele"],
             "stream": False,
             "messages": [{"role": "user", "content": instruction}],
-            "options": _m.model_options(r, 0.3),
+            "options": _m.model_options(r, 0.3, num_predict=HANDOVER_TOKENS),
         },
         300,
     )
@@ -125,7 +133,7 @@ def proposed_title(conv, r):
             "stream": False,
             "think": False,
             "messages": [{"role": "user", "content": instruction}],
-            "options": _m.model_options(r, 0.4),
+            "options": _m.model_options(r, 0.4, num_predict=TITLE_TOKENS),
         },
         120,
     )

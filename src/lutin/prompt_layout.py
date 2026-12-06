@@ -32,10 +32,31 @@ RESULT_WRAPPER = 120
 # Characters: below this, a result says nothing useful.
 RESULT_MIN = 600
 
+# Of the window, for what a project adds to the system message: the skill list, AGENTS.md, the project's instructions
+# (each), the lists of a Claude project, and the connectors' tools (a tool is a schema: a fifth of a small window was
+# gone with ten of them).
+SKILLS_SHARE = 0.06
+INSTRUCTIONS_SHARE = 0.08
+CLAUDE_LISTS_SHARE = 0.05
+CONNECTOR_SHARE = 0.15
+
 # Private key of a message: text to write at its end once the request fits the window.
 TAIL = "tail"
 # Private key of a message: part of the block of the turn, never removed to make room.
 KEPT = "kept"
+
+
+def share_budget(num_ctx, share, minimum, maximum):
+    """Characters a block of the system message may take: `share` of the window, between `minimum` and `maximum`.
+
+    `maximum` when the window is not known: the block is then what it was before the window counted."""
+    try:
+        num_ctx = int(num_ctx or 0)
+    except (TypeError, ValueError):
+        num_ctx = 0
+    if num_ctx <= 0:
+        return maximum
+    return max(minimum, min(maximum, int(num_ctx * share * CHARS_PER_TOKEN)))
 
 
 def recall_budget(num_ctx):

@@ -773,6 +773,10 @@
    "security",
    "end to end"
   ],
+  "test_prompt_budget": [
+   "unit",
+   "memory"
+  ],
   "test_prompt_layout": [
    "unit"
   ],

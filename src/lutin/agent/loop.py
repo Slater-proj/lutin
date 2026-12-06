@@ -18,7 +18,7 @@ from ..core_proxy import lazy_core as _m  # core imports this module back: see c
 from .. import agent  # names that tests replace on lutin.agent are read through it at call time
 from .prompts import flatten_without_tools, known_templates, system_instructions, text_tools_block
 from .engine import route_request, vision_model
-from .tool_calls import _run_calls, extract_text_calls, mode_tools, removed_result_line
+from .tool_calls import _run_calls, announce_connector_tools, extract_text_calls, mode_tools, removed_result_line
 from .context import (
     ADDED,
     CUTS_TOLD,
@@ -46,6 +46,7 @@ def _prepare_loop(conv, r, emit, ctx):
     # Only the tools useful in this mode: fewer tokens, less confusion.
     tools = mode_tools(r)
     ctx["outils_autorises"] = {t["function"]["name"] for t in tools}
+    announce_connector_tools(r, emit, conv.get("id"))
     # The system message, compiled ONCE for the turn (MEMORY-011): a note, an instruction or a skill written during the
     # turn applies from the next turn, never in the middle of this one. Its identifier goes with the turn's events.
     system = system_instructions(r) + produced_files.instruction_folder(conv)

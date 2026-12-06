@@ -95,6 +95,7 @@ from .tool_calls import (  # noqa: F401
     WEB_TOOLS,
     INTERNAL_TOOLS,
     mode_tools,
+    announce_connector_tools,
     extract_text_calls,
     READS_TOGETHER,
     grouped_reads,

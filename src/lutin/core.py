@@ -532,6 +532,7 @@ from .project_map import (  # noqa: F401, E402  (moved to project_map.py: core r
     RE_SYM_PY,
     build_plan,
     refresh_plan,
+    conversation_sections,
     file_summary,
     plan_text,
 )

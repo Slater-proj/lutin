@@ -144,33 +144,65 @@ def _flagged(r, block, source):
     return block
 
 
+SKILL_TITLE_MAX = 100
+SKILLS_MIN, SKILLS_MAX = 500, 9000
+
+
+def _skill_lines(skills, room):
+    """The skill lines that fit `room` characters, and how many skills there are in all.
+
+    The skills that say when to read them come first (the person wrote that sentence for the model), then the others, in
+    the order of their names; what is chosen is shown in the order of the names, so the text stays the same from one
+    request to the next while nothing changes (ADR 0013)."""
+    lines = [
+        (
+            "- skills/{} : {}{}".format(
+                name, title[:SKILL_TITLE_MAX], (_t(" — à lire quand ") + d) if (d := _m.skill_description(name)) else ""
+            ),
+            bool(d),
+        )
+        for name, title in skills
+    ]
+    order = sorted(range(len(lines)), key=lambda i: (not lines[i][1], i))
+    kept, used = set(), 0
+    for i in order:
+        size = len(lines[i][0]) + 1
+        if used + size > room:
+            break
+        kept.add(i)
+        used += size
+    return [lines[i][0] for i in sorted(kept)], len(lines)
+
+
+def _skills_block(r):
+    """The skill list of the system message: the titles only, within a share of the window."""
+    skills = _m.list_skills()
+    if not skills:
+        return ""
+    from .. import invisible_text
+
+    room = prompt_layout.share_budget(r.get("num_ctx"), prompt_layout.SKILLS_SHARE, SKILLS_MIN, SKILLS_MAX)
+    shown, total = _skill_lines(skills, room)
+    # a title or a « read when » line is read by the model in every conversation: its hidden characters are shown (E-4)
+    lines = invisible_text.reveal("\n".join(shown))[0]
+    lines = _flagged(r, lines, "skill")
+    if len(shown) < total:
+        lines += "\n" + _t("[{} fiches en tout, {} ici : « rappeler » retrouve les autres.]").format(total, len(shown))
+    return (
+        _t(
+            "\n\n# SKILLS (fiches du projet, à lire avec l'outil « lire » quand le sujet t'est demandé)\n"
+            "Ces fiches décrivent le projet de l'utilisateur (univers, règles, outil). Lis-les au moment où tu en as besoin, pas avant.\n"
+        )
+        + lines
+        + "\n"
+    )
+
+
 def system_instructions(r):
     """The system message: persona, mode, project context, durable notes, skills and the engine line."""
     context, notes = _m.read_memory("CONTEXTE.md"), _m.read_memory("MEMOIRE.md")
     mode = modes.instruction(r["mode"])
-    skills = _m.list_skills()
-    skills_block = ""
-    if skills:
-        from .. import invisible_text
-
-        # a title or a « read when » line is read by the model in every conversation: its hidden characters are shown (E-4)
-        lines = invisible_text.reveal(
-            "\n".join(
-                "- skills/{} : {}{}".format(
-                    name, title, (_t(" — à lire quand ") + d) if (d := _m.skill_description(name)) else ""
-                )
-                for name, title in skills
-            )
-        )[0]
-        lines = _flagged(r, lines, "skill")
-        skills_block = (
-            _t(
-                "\n\n# SKILLS (fiches du projet, à lire avec l'outil « lire » quand le sujet t'est demandé)\n"
-                "Ces fiches décrivent le projet de l'utilisateur (univers, règles, outil). Lis-les au moment où tu en as besoin, pas avant.\n"
-            )
-            + lines
-            + "\n"
-        )
+    skills_block = _skills_block(r)
     return (
         _t(
             "Tu es Lutin, l'assistant local de l'utilisateur. Tu réponds dans la langue de l'utilisateur, de façon directe et concise. Tu disposes d'outils pour lire et modifier le projet : utilise-les plutôt que de deviner. "
@@ -204,9 +236,9 @@ def system_instructions(r):
             if r.get("rappel_ici")
             else ""
         )
-        + projects.instructions_block(r.get("_project", ""), _context.root())
+        + projects.instructions_block(r.get("_project", ""), _context.root(), r.get("num_ctx"))
         + _flagged(r, memory_core.project_block(r.get("_project", ""), r.get("num_ctx")), "memory")
-        + projects.claude_block(_context.root())
+        + projects.claude_block(_context.root(), r.get("num_ctx"))
         + plan_block(r)
         + _t("\n\nDate : ")
         + datetime.now().strftime("%Y-%m-%d")
@@ -242,7 +274,10 @@ def plan_block(r):
     # The map is taken once per turn (`r` is the turn's own copy of the settings): a background rebuild that lands
     # between two steps must not change the system message, or the engine reads the whole conversation again (ADR 0013).
     # The background thread replaces the sections, it never edits them in place, so holding them is enough.
-    sections = r.setdefault("_plan_sections", _m.PLAN["sections"])
+    sections = r.get("_plan_sections")
+    if sections is None:
+        # Kept per conversation while the files stay the same: an edit must not move the start of the request.
+        sections = r["_plan_sections"] = _m.conversation_sections(r.get("_conversation"))
     plan = _m.plan_text(
         min(_m.PLAN_MAX, int(r["num_ctx"] * 0.25)),
         "  ... (suite : « executer » avec dir ou ls)" if without_listing else None,
