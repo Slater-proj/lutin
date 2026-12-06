@@ -23,6 +23,7 @@ from lutin import failures, replay, traces  # noqa: E402
 
 FIXTURE = Path(__file__).resolve().parent / "fixtures" / "replay_stored_events.json"
 RECORDINGS = Path(__file__).resolve().parent / "eval" / "recordings"
+TASKS = RECORDINGS.parent / "tasks"
 
 
 def stored():
@@ -128,16 +129,21 @@ class Levels(unittest.TestCase):
 class Recordings(unittest.TestCase):
     """The recordings of the evaluation suite are events as the page received them: they replay too."""
 
-    def test_every_recording_replays_into_one_turn_with_its_tool_calls_completed(self):
+    def test_every_recording_replays_into_its_turns_with_its_tool_calls_completed(self):
         names = sorted(RECORDINGS.glob("*.json"))
         self.assertTrue(names)
         for path in names:
             recorded = json.loads(path.read_text(encoding="utf-8"))
+            task = json.loads((TASKS / path.name).read_text(encoding="utf-8"))
+            # a task runs one turn; a mission task runs its turns before the restart, then one after it
+            expected = task["mission"]["turns_before_restart"] + 1 if "mission" in task else 1
             built = replay.build(recorded["events"], path.stem)
-            self.assertEqual(len(built["turns"]), 1, path.stem)
+            self.assertEqual(len(built["turns"]), expected, path.stem)
             self.assertEqual(built["events"], len(recorded["events"]), path.stem)
+            # every turn of a recording reached its end event (a failure is an outcome, not an unfinished turn)
+            self.assertNotIn("unfinished", [t["outcome"] for t in built["turns"]], path.stem)
             calls = [e for e in recorded["events"] if e["type"] == "outil"]
-            steps = [s for s in built["turns"][0]["steps"] if s["kind"] == "tool_call"]
+            steps = [s for t in built["turns"] for s in t["steps"] if s["kind"] == "tool_call"]
             self.assertEqual(len(steps), len(calls), path.stem)
 
     def test_a_recorded_turn_replays_the_way_the_page_saw_it(self):
