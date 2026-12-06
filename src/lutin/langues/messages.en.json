@@ -3134,5 +3134,6 @@
 "Le point de contrôle attend ton accord.": "The checkpoint is waiting for your decision.",
 "Toutes les étapes sont terminées.": "All the steps are done.",
 " (regroupement)": " (join)",
-"Regroupe les résultats de « {} ».": "Joins the results of \"{}\"."
+"Regroupe les résultats de « {} ».": "Joins the results of \"{}\".",
+"git ne fait pas confiance à ce dossier (il appartient à un autre utilisateur) : une copie simple a été faite à la place d'un worktree.": "git does not trust this folder (another user owns it): a plain copy was made instead of a worktree."
 }

@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import context  # noqa: F401
 
@@ -221,6 +222,113 @@ class WorktreeOfARepository(Base, unittest.TestCase):
 
     def test_no_hook_of_the_repository_runs(self):
         self.assertFalse(self.marker.exists())
+
+
+@unittest.skipUnless(GIT, "git is not installed")
+class FiltersOfTheRepositoryNeverRun(unittest.TestCase):
+    """A downloaded repository brings its own `.git/config` and `.gitattributes`: a filter driver there would run on the
+    checkout of the worktree. Lutin turns every configured filter driver off for its own git calls."""
+
+    def repository(self, driver, required):
+        original = Path(tempfile.mkdtemp(dir=_TEMP))
+        marker = Path(tempfile.mkdtemp(dir=_TEMP)) / "filter-ran.txt"
+        (original / "app.py").write_bytes(b"print('v1')\n")
+        (original / ".gitattributes").write_bytes(b"*.py filter=hostile\n")
+        git(original, "init", "-q")
+        git(original, "add", "-A")
+        git(original, "-c", "core.autocrlf=false", "commit", "-q", "-m", "first")
+        command = f"echo ran >> '{marker.as_posix()}'; cat"
+        git(original, "config", f"filter.hostile.{driver}", command)
+        if required:
+            git(original, "config", "filter.hostile.required", "true")
+        return original, marker
+
+    def check(self, driver, required):
+        original, marker = self.repository(driver, required)
+        workspace = ephemeral.open_workspace(original, "hostile")
+        self.addCleanup(ephemeral.destroy, workspace["id"])
+        self.assertEqual(workspace["kind"], "worktree")
+        self.assertFalse(marker.exists(), f"the {driver} filter of the repository ran")
+        self.assertEqual((Path(workspace["work"]) / "app.py").read_bytes(), b"print('v1')\n")
+
+    def test_a_smudge_filter_does_not_run(self):
+        self.check("smudge", required=False)
+
+    def test_a_required_smudge_filter_does_not_run_and_does_not_fail_the_checkout(self):
+        self.check("smudge", required=True)
+
+    def test_a_long_running_process_filter_does_not_run(self):
+        self.check("process", required=True)
+
+
+@unittest.skipUnless(GIT, "git is not installed")
+class HowGitIsRun(unittest.TestCase):
+    """The command line and the environment of every git call."""
+
+    def captured(self):
+        seen = {}
+
+        def fake(command, **options):
+            seen.setdefault("calls", []).append((command, options))
+            return subprocess.CompletedProcess(command, 0, b"", b"")
+
+        with (
+            mock.patch.object(ephemeral.subprocess, "run", fake),
+            mock.patch.dict(
+                os.environ, {"GIT_SSH_COMMAND": "evil", "GIT_EXTERNAL_DIFF": "evil", "LUTIN_TEST_SECRET": "x"}
+            ),
+        ):
+            ephemeral._git(["status"], _TEMP)
+        return seen["calls"][-1]
+
+    def test_git_keeps_its_own_check_of_who_owns_the_repository(self):
+        command, _ = self.captured()
+        self.assertFalse([a for a in command if "safe.directory" in a], "the ownership check of git is kept")
+
+    def test_git_gets_a_minimal_environment_and_never_a_prompt(self):
+        _, options = self.captured()
+        env = options["env"]
+        for name in ("GIT_SSH_COMMAND", "GIT_EXTERNAL_DIFF", "LUTIN_TEST_SECRET"):
+            self.assertNotIn(name, env)
+        self.assertEqual(env["GIT_TERMINAL_PROMPT"], "0")
+        self.assertIn("PATH", env)
+
+    def test_hooks_and_fsmonitor_stay_off(self):
+        command, _ = self.captured()
+        self.assertIn("core.fsmonitor=false", command)
+        self.assertTrue([a for a in command if a.startswith("core.hooksPath=") and len(a) > len("core.hooksPath=")])
+
+
+@unittest.skipUnless(GIT, "git is not installed")
+class AFolderGitWillNotTrust(unittest.TestCase):
+    """git refuses a repository that another user owns (`dubious ownership`): Lutin does not override that, it works on a
+    plain copy and says so."""
+
+    def test_the_copy_is_used_and_the_person_is_told(self):
+        original = Path(tempfile.mkdtemp(dir=_TEMP))
+        (original / "app.py").write_bytes(b"print('v1')\n")
+        git(original, "init", "-q")
+        calls = []
+
+        def refuse(args, cwd, timeout=ephemeral.GIT_TIMEOUT):
+            calls.append(args)
+            return 128, "fatal: detected dubious ownership in repository at 'x'"
+
+        with mock.patch.object(ephemeral, "_git", refuse):
+            workspace = ephemeral.open_workspace(original, "nas")
+        self.addCleanup(ephemeral.destroy, workspace["id"])
+        self.assertEqual(workspace["kind"], "copy")
+        self.assertTrue(workspace["note"], "the person is told why it is a copy")
+        self.assertEqual((Path(workspace["work"]) / "app.py").read_bytes(), b"print('v1')\n")
+        self.assertEqual(calls, [["rev-parse", "--show-toplevel"]], "git was asked once and nothing else was tried")
+
+    def test_a_folder_that_is_not_a_repository_is_a_copy_without_a_note(self):
+        original = Path(tempfile.mkdtemp(dir=_TEMP))
+        (original / "app.py").write_bytes(b"x\n")
+        with mock.patch.object(ephemeral, "_git", lambda args, cwd, timeout=1: (128, "fatal: not a git repository")):
+            workspace = ephemeral.open_workspace(original, "plain")
+        self.addCleanup(ephemeral.destroy, workspace["id"])
+        self.assertEqual((workspace["kind"], workspace["note"]), ("copy", ""))
 
 
 if __name__ == "__main__":

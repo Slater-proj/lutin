@@ -15,6 +15,14 @@ beside it, then a replace) and keeps a journal until it is done: a crash in the 
 merge again finishes it, and a file already written with the task's bytes is never a conflict (ADR 0028, gap G-2). A
 workspace can be opened from another workspace's work folder (a worker from the integration workspace).
 
+git runs for Lutin with a minimal environment (`child_env.minimal`), no hook, no fsmonitor program and every filter driver
+turned off, and keeps its own check of who owns a repository: a folder git does not trust (`dubious ownership`, often a
+folder of a NAS) is copied instead and the person is told (`note`). What is NOT neutralised: the other programs a
+repository's `.git/config` can name (`core.sshCommand`, `credential.helper`, `diff.external`, `core.pager`, `gpg.program`)
+because the commands Lutin runs (`rev-parse`, `worktree add|remove|prune`, `branch -D`) reach none of them, and what an
+`include.path` of the configuration adds (read, not followed by Lutin). A new git command here must be checked against
+that list first.
+
 A copy holds at most MAX_FILES files and MAX_BYTES bytes; the usual heavy folders (dependencies, caches, builds) are left
 out of a copy (a worktree has what git tracks, plus the original's changes).
 """
@@ -30,7 +38,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import fs_guard, trash
+from . import child_env, fs_guard, trash
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
@@ -141,40 +149,80 @@ def listing():
     return out
 
 
+def _filter_drivers(exe, cwd, env):
+    """The names of the filter drivers git knows here (repository, user and system configuration): a driver is a command
+    that git runs when it writes a file the `.gitattributes` of the repository names. None when a name cannot be turned
+    off safely (it would not survive a `-c name=value` argument)."""
+    run = subprocess.run(
+        [exe, "config", "--name-only", "--get-regexp", "^filter" + chr(92) + "."],
+        cwd=str(cwd),
+        capture_output=True,
+        timeout=GIT_TIMEOUT,
+        stdin=subprocess.DEVNULL,
+        env=env,
+    )
+    names = set()
+    for line in run.stdout.decode("utf-8", "replace").splitlines():
+        prefix = line.strip().rsplit(".", 1)[0]
+        if not prefix.startswith("filter."):
+            continue
+        if any(c in prefix for c in "= " + chr(9)):
+            return None
+        names.add(prefix)
+    return sorted(names)
+
+
 def _git(args, cwd, timeout=GIT_TIMEOUT):
     """git's answer (code, output). The command is git itself with fixed arguments: no shell, no user text as option."""
     exe = shutil.which("git")
     if not exe:
         return 127, ""
-    # for this call only: safe.directory (a folder on a NAS), no hook and no fsmonitor program of the repository (a
-    # worktree's checkout would run post-checkout), never a prompt for credentials
+    # for this call only: no hook, no fsmonitor program and no filter driver of the repository (a worktree's checkout
+    # would run post-checkout, the fsmonitor and the smudge filter the repository's own configuration names), never a
+    # prompt for credentials, and git's own answers in English (the ownership refusal is told from its words). git keeps
+    # its check of who owns the repository: no `safe.directory` here
     no_hooks = folder() / "no-hooks"
     no_hooks.mkdir(parents=True, exist_ok=True)
+    env = child_env.minimal({"GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"})
+    drivers = _filter_drivers(exe, cwd, env)
+    if drivers is None:
+        return 126, "unsafe filter driver name in the git configuration"
+    off = []
+    for driver in drivers:
+        for setting in ("clean", "smudge", "process"):
+            off += ["-c", f"{driver}.{setting}="]
+        off += ["-c", f"{driver}.required=false"]
     run = subprocess.run(
         [
             exe,
             "-c",
             "core.quotepath=off",
             "-c",
-            "safe.directory=*",
-            "-c",
             "core.fsmonitor=false",
             "-c",
             f"core.hooksPath={no_hooks}",
+            *off,
             *args,
         ],
         cwd=str(cwd),
         capture_output=True,
         timeout=timeout,
         stdin=subprocess.DEVNULL,
-        env=dict(os.environ, GIT_TERMINAL_PROMPT="0"),
+        env=env,
     )
     return run.returncode, (run.stdout + run.stderr).decode("utf-8", "replace")
 
 
 def _is_repository(path):
+    return _repository_state(path)[0] == "repository"
+
+
+def _repository_state(path):
+    """("repository" | "dubious" | "none", output): `dubious` is git refusing a repository another user owns."""
     code, out = _git(["rev-parse", "--show-toplevel"], path)
-    return code == 0 and Path(out.strip()).resolve() == Path(path).resolve()
+    if code == 0 and Path(out.strip()).resolve() == Path(path).resolve():
+        return "repository", out
+    return ("dubious" if "dubious ownership" in out else "none"), out
 
 
 def _fingerprint(path):
@@ -249,9 +297,16 @@ def open_workspace(original, label=""):
         "fingerprints": fingerprints,
         "kind": "copy",
         "branch": "",
+        "note": "",
     }
     try:
-        if _is_repository(original):
+        state, _ = _repository_state(original)
+        if state == "dubious":
+            # git does not trust this folder (another user owns it, a NAS): Lutin keeps git's refusal and copies instead
+            meta["note"] = _t(
+                "git ne fait pas confiance à ce dossier (il appartient à un autre utilisateur) : une copie simple a été faite à la place d'un worktree."
+            )
+        if state == "repository":
             branch = BRANCH + ident
             code, out = _git(["worktree", "add", "-b", branch, str(work), "HEAD"], original)
             if code != 0:
@@ -280,7 +335,9 @@ def open_workspace(original, label=""):
 
 
 def describe(meta):
-    return {k: meta[k] for k in ("id", "kind", "original", "work", "branch", "label", "opened")}
+    shown = {k: meta[k] for k in ("id", "kind", "original", "work", "branch", "label", "opened")}
+    shown["note"] = meta.get("note", "")
+    return shown
 
 
 def _compare(meta):
