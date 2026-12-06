@@ -61,7 +61,7 @@
         {#each found as entry (entry.id)}
           <li>
             <button type="button" class="entry" onclick={() => onopen(entry.id)}>
-              <span class="title">{entry.title || t("chat.untitled")}</span>
+              <span class="title" title={entry.title || undefined}>{entry.title || t("chat.untitled")}</span>
               {#if entry.extract}<span class="extract">{entry.extract}</span>{/if}
             </button>
           </li>
@@ -76,7 +76,7 @@
         {@const mark = markOf(entry.id, entry.updated_at, activeNow, waitingNow, seen, where === "" ? conversationId : null)}
         <li>
           <button type="button" class="entry" aria-current={conversationId === entry.id && where === "" ? "true" : undefined} onclick={() => onopen(entry.id)}>
-            <span class="title">{entry.title || t("chat.untitled")}</span>
+            <span class="title" title={entry.title || undefined}>{entry.title || t("chat.untitled")}</span>
             {#if mark}<span class={"mark " + mark}>{t(("chat.mark." + mark) as "chat.mark.working")}</span>{/if}
             {#if entry.pinned}<span class="tag"><Icon name="pin" size={14} /><span class="visually-hidden">{t("chat.pinned")}</span></span>{/if}
           </button>
@@ -93,7 +93,7 @@
       {#each host.conversations as entry (entry.id)}
         <li>
           <button type="button" class="entry" aria-current={conversationId === entry.id && where === host.machine ? "true" : undefined} onclick={() => onopen(entry.id, host.machine)}>
-            <span class="title">{entry.title || t("chat.untitled")}</span>
+            <span class="title" title={entry.title || undefined}>{entry.title || t("chat.untitled")}</span>
           </button>
           <button type="button" class="icon remove" onclick={() => onremove(entry, host.machine)} disabled={busy && conversationId === entry.id && where === host.machine}>
             <Icon name="trash" size={16} /><span class="visually-hidden">{t("chat.delete")} : {entry.title || t("chat.untitled")}</span>
@@ -238,7 +238,16 @@
   }
 
   @media (hover: hover) {
+    /* The delete button does not take room from the title: it lies over the end of the line when the line is pointed at, so a title is cut
+       only at the real edge of the list (before, the 44 px of the hidden button cut every title about six letters early). */
+    .list li {
+      position: relative;
+    }
+
     .remove {
+      position: absolute;
+      right: 0;
+      background: inherit;
       opacity: 0;
     }
 

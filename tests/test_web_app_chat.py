@@ -6587,6 +6587,39 @@ class Chat(unittest.TestCase):
         self.assertEqual(p.erreurs, [])
         p.evaluer("location.hash = '#/chat'")
 
+    def test_6f_a_title_in_the_list_is_cut_only_at_the_real_edge(self):
+        """Interface review 2: the hidden delete button kept its 44 px, so every title was cut about six letters early. It lies over the end of the
+        line now: a title of a normal length shows whole, a very long one is cut at the edge of the list, and the full title is in the tooltip."""
+        p = self.page
+        made = []
+        for title in (
+            "Idée de nom pour le projet",
+            "A title so long that it can only be cut at the edge of the list, whatever the room",
+        ):
+            c = T.A.conv_new()
+            c["titre"] = title
+            c["messages"] = [{"role": "user", "content": "Hello"}, {"role": "assistant", "content": "Hi."}]
+            T.A.conv_write(c)
+            made.append(c["id"])
+            self.addCleanup(lambda i=c["id"]: T.A.conv_delete(i) if (T.A.DATA / "conversations").exists() else None)
+        p.aller(T.BASE + "/app/#/chat")
+        p.evaluer("location.reload()")
+        p.attendre(
+            "[...document.querySelectorAll('.list .entry .title')].some(e => e.innerText.startsWith('A title so long'))"
+        )
+        measure = (
+            "(t => { const e = [...document.querySelectorAll('.list .entry .title')].find(e => e.innerText.startsWith(t));"
+            " return [e.scrollWidth, e.clientWidth, e.title, getComputedStyle(e.closest('li').querySelector('.remove')).position]; })(%s)"
+        )
+        short = p.evaluer(measure % js("Idée de nom"))
+        self.assertLessEqual(short[0], short[1], "a title of a normal length is shown whole")
+        self.assertEqual(short[2], "Idée de nom pour le projet", "the tooltip has the full title")
+        self.assertEqual(short[3], "absolute", "the delete button takes no room from the title")
+        long = p.evaluer(measure % js("A title so long"))
+        self.assertGreater(long[0], long[1], "a very long title is cut")
+        self.assertGreaterEqual(long[1], 200, "at the edge of the list, not before")
+        self.assertEqual(p.erreurs, [])
+
 
 if __name__ == "__main__":
     unittest.main()
