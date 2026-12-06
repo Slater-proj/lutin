@@ -368,7 +368,18 @@ class Conversations(unittest.TestCase):
         self.assertEqual(status, 201)
         self.assertEqual(
             sorted(created),
-            ["context", "created_at", "id", "messages", "pinned", "speed", "summary", "title", "updated_at"],
+            [
+                "context",
+                "created_at",
+                "id",
+                "messages",
+                "pinned",
+                "speed",
+                "summary",
+                "temporary",
+                "title",
+                "updated_at",
+            ],
         )
         self.assertEqual(
             (created["messages"], created["pinned"], created["summary"], created["context"], created["speed"]),

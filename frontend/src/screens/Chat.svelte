@@ -13,7 +13,7 @@
   import StructuredPlan from "../components/StructuredPlan.svelte";
   import { passMood } from "../lib/lutin_mood";
   import Options from "../components/Options.svelte";
-  import { api, streamTurn } from "../lib/api";
+  import { api, forget, streamTurn } from "../lib/api";
   import { fromStored, turnFields, uploading } from "../lib/attachments";
   import { conversationOf } from "../lib/address";
   import { latestOnly } from "../lib/latest";
@@ -146,6 +146,8 @@
     await guarded(async () => {
       const read = await api<Conversation>("GET", conversationPath(machine, id));
       if (!opening.current(ticket)) return; // another conversation was clicked since: its answer is the one to show
+      if (conversation?.id !== read.id) discardTemporary();
+      temporaryNext = false;
       conversation = read;
       where = machine;
       const readOptions = machine ? null : await api<ConversationOptions>("GET", `/conversations/${encodeURIComponent(id)}/options`);
@@ -166,7 +168,22 @@
     });
   }
 
+  let temporaryNext = $state(false); // the next conversation is a temporary chat: made at the first message, kept in memory only
+  const temporary = $derived(temporaryNext || !!conversation?.temporary);
+
+  /** A temporary chat that is left is deleted at once (the server also forgets it when it restarts). */
+  function discardTemporary(): void {
+    if (conversation?.temporary) forget(`/conversations/${encodeURIComponent(conversation.id)}`);
+  }
+
+  function startTemporary(): void {
+    startNew();
+    temporaryNext = true;
+  }
+
   function startNew(): void {
+    discardTemporary();
+    temporaryNext = false;
     opening.begin(); // a conversation still loading does not come back over the new one
     watching.stopWatching();
     conversation = null;
@@ -283,8 +300,9 @@
       let fresh = false; // this message makes the conversation: once answered, it is named from what it says
       if (conversation === null) {
         fresh = true;
-        conversation = await api<Conversation>("POST", "/conversations", {});
-        history.replaceState(null, "", "#/chat/" + conversation.id); // the first message makes the conversation: its address too
+        conversation = await api<Conversation>("POST", "/conversations", temporaryNext ? { temporary: true } : {});
+        temporaryNext = false;
+        if (!conversation.temporary) history.replaceState(null, "", "#/chat/" + conversation.id); // the first message makes the conversation: its address too (a temporary chat has none: a reload starts afresh)
         if (Object.keys(optionsToSend).length) {
           options = await api<ConversationOptions>("PATCH", `/conversations/${encodeURIComponent(conversation.id)}/options`, optionsToSend);
           optionsToSend = {};
@@ -325,7 +343,7 @@
         const stored = await api<Conversation>("GET", conversationPath(at, id)).catch(() => null);
         if (stored && where === at && conversation?.id === id) conversation = stored;          // the person may be reading another conversation now
         if (stored && !at) listing.seen = markSeen(id, stored.updated_at);
-        if (fresh && stored && !at && !failure) void nameConversation(id);
+        if (fresh && stored && !at && !failure && !stored.temporary) void nameConversation(id);
         cut = null;
         pending = null;
         live = null;
@@ -475,6 +493,7 @@
   onMount(() => {
     const onNew = (): void => startNew(); // « New conversation » of the Ctrl+K palette while the Chat is open
     addEventListener("lutin-new-conversation", onNew);
+    addEventListener("pagehide", discardTemporary); // the tab is closed or reloaded: a temporary chat goes with it
     void refreshCommands();
     void guarded(async () => {
       await Promise.all([listing.loadList(), modelList.loadModels()]);
@@ -493,6 +512,8 @@
     }, 5000);
     return () => {
       removeEventListener("lutin-new-conversation", onNew);
+      removeEventListener("pagehide", discardTemporary);
+      discardTemporary(); // another screen: the chat is closed
       document.removeEventListener("visibilitychange", back);
       document.title = listing.baseTitle;
       watching.stopWatching();
@@ -504,12 +525,15 @@
 
 
 <div class="chat" class:list-open={listOpen}>
-  <ConversationList conversations={listing.conversations} found={listing.found} {hosts} bind:query={listing.query} conversationId={conversation?.id ?? null} {where} activeNow={listing.activeNow} waitingNow={listing.waitingNow} seen={listing.seen} {busy} onnew={startNew} onclose={() => (listOpen = false)} onsearch={listing.onSearch} onopen={open} onremove={remove} />
+  <ConversationList conversations={listing.conversations} found={listing.found} {hosts} bind:query={listing.query} conversationId={conversation?.id ?? null} {where} activeNow={listing.activeNow} waitingNow={listing.waitingNow} seen={listing.seen} {busy} onnew={startNew} ontemporary={startTemporary} onclose={() => (listOpen = false)} onsearch={listing.onSearch} onopen={open} onremove={remove} />
 
   <section class="main">
     <ChatHeader {conversation} {where} {busy} {renaming} bind:titleDraft bind:titleBox bind:toolsOpen {hostName} inMemory={modelList.inMemory} choices={modelList.choices} localByUse={modelList.localByUse} onopenlist={() => (listOpen = true)} onstartrename={startRename} onsaverename={saveRename} ontitlekey={onTitleKey} ontogglepin={togglePin} onchoose={chooseModel} />
+    {#if temporary}
+      <p class="temporary-banner" role="status" data-testid="temporary-banner"><strong>{t("temporary.title")}</strong> {t("temporary.banner")}</p>
+    {/if}
     {#if toolsOpen && conversation && !where}
-      <ConversationTools conversation={conversation.id} title={conversation.title || t("chat.untitled")} messages={conversation.messages} canConfigure={!!status?.access.can_configure} onchanged={reloadConversation} />
+      <ConversationTools temporary={!!conversation.temporary} conversation={conversation.id} title={conversation.title || t("chat.untitled")} messages={conversation.messages} canConfigure={!!status?.access.can_configure} onchanged={reloadConversation} />
     {/if}
     {#if mission}
       <p class="mission-banner" role="status">{t("tools.mission", mission.name, t(("missions.state." + mission.state) as "missions.state.running"))} <a href="#/agents">{t("tools.mission_open")}</a></p>
@@ -603,6 +627,14 @@
       display: none;
     }
 
+  }
+
+  .temporary-banner {
+    margin: 0;
+    padding: var(--space-2) var(--space-4);
+    background: var(--color-warning-soft, var(--color-accent-soft));
+    color: var(--color-text);
+    font-size: var(--text-sm);
   }
 
   .mission-banner {

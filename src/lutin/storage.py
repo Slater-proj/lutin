@@ -3,6 +3,7 @@
 from pathlib import Path
 from .i18n import t as _t
 from datetime import datetime
+import copy
 import json
 import os
 import re
@@ -494,12 +495,39 @@ def conv_path(ident):
     return _m.DATA / "conversations" / (ident + ".json")
 
 
+# Temporary chats: conversations that are never kept. They live here, in the memory of the running process, and nowhere else:
+# not in the store (so not listed, not searched, not in a backup, not seen by anything that scans the store), not in a file.
+# `{id: {"conv": the conversation, "options": its options}}`. A restart empties it; closing a chat deletes its entry.
+TEMPORARY = {}
+TEMPORARY_LOCK = threading.Lock()
+MAX_TEMPORARY = 20
+# What the model is not offered in a temporary chat: the tools that keep something beyond the conversation.
+TEMPORARY_WITHOUT_TOOLS = ("memoriser", "suivi", "taches")
+
+
+def is_temporary(ident):
+    """True for a temporary chat that this process holds."""
+    return ident in TEMPORARY
+
+
+def _keep_temporary(c):
+    """Updates a temporary chat in memory. A write for one that is gone (closed while an answer was still being written)
+    is dropped: it must never reach the store."""
+    with TEMPORARY_LOCK:
+        if c["id"] in TEMPORARY:
+            TEMPORARY[c["id"]]["conv"] = copy.deepcopy(c)
+
+
 def conv_read(ident):
     """The stored conversation (lutin.store, ADR 0017).
 
-    ValueError when the identifier is malformed or no conversation has it.
+    ValueError when the identifier is malformed or no conversation has it. A temporary chat is a copy of the one in memory.
     """
     conv_path(ident)  # checks the identifier
+    if ident in TEMPORARY:
+        with TEMPORARY_LOCK:
+            if ident in TEMPORARY:
+                return copy.deepcopy(TEMPORARY[ident]["conv"])
     from . import store
 
     c = store.read(ident)
@@ -511,7 +539,7 @@ def conv_read(ident):
 def conv_exists(ident):
     from . import store
 
-    return bool(RE_CONV.match(ident or "")) and store.exists(ident)
+    return bool(RE_CONV.match(ident or "")) and (ident in TEMPORARY or store.exists(ident))
 
 
 def conv_write_as_is(c):
@@ -520,6 +548,9 @@ def conv_write_as_is(c):
     from . import store
 
     conv_path(c["id"])
+    if c.get("temporaire"):
+        _keep_temporary(c)
+        return
     store.write(c)
 
 
@@ -578,7 +609,8 @@ def repair_conversation(conv):
     return repaired
 
 
-def conv_new():
+def conv_new(temporary=False):
+    """A new conversation. `temporary=True`: kept in memory only (see TEMPORARY); ValueError when too many are open."""
     ident = secrets.token_hex(4)
     c = {
         "id": ident,
@@ -587,6 +619,15 @@ def conv_new():
         "messages": [],
         "resume": "",
     }
+    if temporary:
+        c["temporaire"] = True
+        with TEMPORARY_LOCK:
+            if len(TEMPORARY) >= MAX_TEMPORARY:
+                raise ValueError(
+                    _t("Trop de conversations temporaires ouvertes ({} au plus) : ferme-en une.").format(MAX_TEMPORARY)
+                )
+            TEMPORARY[ident] = {"conv": copy.deepcopy(c), "options": {}}
+        return c
     conv_write(c)
     return c
 
@@ -599,6 +640,9 @@ def conv_write(c):
     # to the millisecond: two conversations written in the same second stay in order
     c["maj"] = datetime.now().isoformat(timespec="milliseconds")
     conv_path(c["id"])
+    if c.get("temporaire"):  # a temporary chat: in memory only, never the store, never the work folder
+        _keep_temporary(c)
+        return
     from . import store
 
     store.write(c)  # one transaction: a reader never sees half of it (ADR 0017)
@@ -755,6 +799,8 @@ def options_read(ident):
         options_path(ident)
     except ValueError:
         return {}
+    if ident in TEMPORARY:
+        return clean_options(TEMPORARY[ident]["options"])
     from . import store
 
     return clean_options(store.options_read(ident))
@@ -764,6 +810,12 @@ def options_write(ident, new_options):
     """Merge these options into those of the conversation (the ones not mentioned do not change). Returns the options in
     force."""
     options_path(ident)
+    if ident in TEMPORARY:
+        with OPTIONS_LOCK:
+            current = clean_options(TEMPORARY[ident]["options"])
+            current.update(clean_options(new_options))
+            TEMPORARY[ident]["options"] = current
+        return current
     from . import store
 
     with OPTIONS_LOCK:
@@ -791,6 +843,9 @@ def apply_options(r, ident):
     for k in ("mode", "reflexion", "essai_a_blanc", "web", "num_predict", "plan_dabord"):
         if k in o:
             r[k] = o[k]
+    if is_temporary(ident):
+        # a temporary chat keeps nothing beyond itself: the model is not offered what would (memory notes, progress sheet, tasks)
+        r["outils_desactives"] = sorted(set(r.get("outils_desactives") or []) | set(TEMPORARY_WITHOUT_TOOLS))
     return r
 
 
@@ -825,6 +880,9 @@ def options_clean_orphans(ids):
 def conv_delete(ident):
     conv_path(ident)
     _m.cancel_scribe(ident)  # the background scribe must not rebuild the sheet of a deleted conversation
+    with TEMPORARY_LOCK:
+        if TEMPORARY.pop(ident, None) is not None:
+            return  # a temporary chat left nothing anywhere else
     from . import store
 
     store.delete(ident)  # its options with it
@@ -849,3 +907,4 @@ def conv_rename(ident, title):
 
 # The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
 _context.register(__name__, CUTS)
+_context.register(__name__, TEMPORARY)

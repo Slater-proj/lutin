@@ -21,6 +21,7 @@
     seen,
     busy,
     onnew,
+    ontemporary,
     onclose,
     onsearch,
     onopen,
@@ -37,6 +38,7 @@
     seen: Record<string, string>;
     busy: boolean;
     onnew: () => void;
+    ontemporary: () => void; // a chat that is not kept
     onclose: () => void;
     onsearch: () => void;
     onopen: (id: string, machine?: string) => void;
@@ -47,6 +49,7 @@
 <aside class="list" aria-label={t("chat.conversations")}>
   <div class="list-head">
     <button type="button" class="new" onclick={onnew}><Icon name="plus" size={18} /><span>{t("chat.new")}</span></button>
+    <button type="button" class="icon temporary" onclick={ontemporary} title={t("temporary.help")}><Icon name="private" size={18} /><span class="visually-hidden">{t("temporary.new")}</span></button>
     <button type="button" class="icon close" onclick={onclose}><Icon name="close" /><span class="visually-hidden">{t("chat.hide_list")}</span></button>
   </div>
   <label class="visually-hidden" for="conversation-search">{t("chat.search")}</label>

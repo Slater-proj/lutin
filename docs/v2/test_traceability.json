@@ -971,6 +971,15 @@
   "test_third_party_skills": [
    "security"
   ],
+  "test_temporary_chat": [
+   "integration",
+   "security",
+   "API"
+  ],
+  "test_temporary_turn": [
+   "integration",
+   "execution"
+  ],
   "test_thread_starts": [
    "concurrency",
    "security"
@@ -1057,6 +1066,9 @@
    "end to end"
   ],
   "test_web_app_team": [
+   "end to end"
+  ],
+  "test_web_temporary_chat": [
    "end to end"
   ],
   "test_web_javascript": [

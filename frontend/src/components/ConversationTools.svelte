@@ -18,7 +18,7 @@
 
   type Created = { id: string; kind: string; name: string; path: string; size_bytes: number; date: number };
 
-  let { conversation, title, messages, canConfigure, onchanged }: { conversation: string; title: string; messages: ExportedMessage[]; canConfigure: boolean; onchanged?: () => void } = $props();
+  let { conversation, title, messages, canConfigure, temporary = false, onchanged }: { conversation: string; title: string; messages: ExportedMessage[]; canConfigure: boolean; temporary?: boolean; onchanged?: () => void } = $props(); // temporary: a chat that is not kept (nothing is exported for evaluation)
 
   const lang = language();
   let files = $state<Created[] | null>(null);
@@ -231,7 +231,7 @@
     </div>
   </div>
 
-  {#if canConfigure}
+  {#if canConfigure && !temporary}
     <div class="part" data-testid="evaluation-export">
       <h3>{t("tools.evaluation")}</h3>
       <p class="muted">{t("tools.evaluation_help")}</p>

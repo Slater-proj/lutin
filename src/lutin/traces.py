@@ -118,7 +118,9 @@ def record(envelope, settings: dict | None = None) -> None:
     cannot be written must not stop a turn."""
     try:
         chosen = level(settings)
-        if chosen == "aucune":
+        from . import storage
+
+        if chosen == "aucune" or storage.is_temporary(envelope.conversation):  # a temporary chat leaves no trace
             return
         row = (
             envelope.id,

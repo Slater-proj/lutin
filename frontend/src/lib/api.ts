@@ -77,6 +77,11 @@ export async function upload<T>(path: string, file: File, name?: string): Promis
   return (await response.json()) as T;
 }
 
+/** Deletes something as the page goes away (a temporary chat that is closed): `keepalive` lets the request finish after the page has gone. Never throws. */
+export function forget(path: string): void {
+  void fetch(PREFIX + path, { method: "DELETE", headers: { "X-Token": pageToken() }, credentials: "same-origin", keepalive: true }).catch(() => undefined);
+}
+
 export async function api<T>(method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE", path: string, body?: unknown): Promise<T> {
   return (await (await send(method, path, body)).json()) as T;
 }

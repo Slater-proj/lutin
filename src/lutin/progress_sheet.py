@@ -275,6 +275,10 @@ def write(ident, sections):
     """Store a conversation's sheet. An empty sheet deletes the file. Return the sections as stored."""
     f = path(ident)
     sections = clamp(sections)
+    from . import storage
+
+    if storage.is_temporary(ident):  # a temporary chat keeps nothing on disk
+        return sections
     if not any(sections.values()):
         delete(ident)
         return sections

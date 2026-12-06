@@ -70,6 +70,7 @@ export interface Conversation {
   created_at: string;
   updated_at: string;
   pinned: boolean;
+  temporary?: boolean; // a temporary chat: kept in the server's memory only, gone when closed
   summary: string;
   messages: StoredMessage[];
   /** The figures of its last answer, as the engine gave them; null before the first, or when the engine does not give them. */

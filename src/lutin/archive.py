@@ -30,7 +30,12 @@ def add(ident, messages):
     """Add messages to the archive. Return the number of messages kept.
 
     Returns 0 when the archive is full or unreadable: a conversation is never blocked by its archive.
+    A temporary chat has no archive (it keeps nothing on disk): 0.
     """
+    from . import storage
+
+    if storage.is_temporary(ident):
+        return 0
     lines = []
     for m in messages:
         role, content = m.get("role"), (m.get("content") or "").strip()

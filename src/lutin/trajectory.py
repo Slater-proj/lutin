@@ -288,6 +288,8 @@ def export(
                 "Exporter une conversation écrit sur cette machine un fichier anonymisé pour évaluer Lutin ; il n'est jamais envoyé. Confirme avec « consent »: true."
             )
         )
+    if storage.is_temporary(conversation_id):
+        raise LookupError(_t("Cette conversation est temporaire : rien n'en est exporté."))
     try:
         conversation = storage.conv_read(conversation_id)
     except ValueError as missing:

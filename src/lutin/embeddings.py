@@ -124,6 +124,10 @@ def _load(ident, model):
 
 def _save(ident, model, cache, kept):
     """Writes the vectors of these passages only (those that no longer exist in the conversation are forgotten)."""
+    from . import storage
+
+    if storage.is_temporary(ident):  # a temporary chat keeps nothing on disk
+        return
     if vector_store.ready():
         vector_store.save("conversation:" + str(ident), model, cache, kept)
         return

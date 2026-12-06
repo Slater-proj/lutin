@@ -46,6 +46,7 @@ def _conversation(stored):
         "created_at": stored.get("date", ""),
         "updated_at": stored.get("maj", stored.get("date", "")),
         "pinned": bool(stored.get("epingle")),
+        "temporary": bool(stored.get("temporaire")),
         "summary": stored.get("resume", ""),
         "messages": stored.get("messages", []),
         "context": {"used": int(tokens["utilise"]), "total": int(tokens.get("total") or 0)}
@@ -144,7 +145,14 @@ def message_search(request):
 
 @route("POST", "/conversations", SESSION)
 def create_conversation(request):
-    return 201, _conversation(_m.conv_new())
+    """A new conversation. `{"temporary": true}` makes a temporary chat: kept in memory only, not listed, not searched,
+    not exported, gone when it is closed (DELETE) or when Lutin restarts. 400 when too many are open."""
+    if set(request.body) - {"temporary"} or not isinstance(request.body.get("temporary", False), bool):
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("temporary"))
+    try:
+        return 201, _conversation(_m.conv_new(temporary=request.body.get("temporary", False)))
+    except ValueError as refused:
+        raise ApiError(400, "invalid_request", str(refused)) from refused
 
 
 @route("POST", "/conversations/import", SESSION, raw=True, limit=conversation_import.MAX_FILE)
