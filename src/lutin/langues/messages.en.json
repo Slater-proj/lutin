@@ -3034,5 +3034,6 @@
 "Le contrôle « {} » n'a pas été lancé : {}. Change la règle d'accord ou crée l'objectif de nouveau, puis dis-lui de continuer.": "The check “{}” was not run: {}. Change the approval rule or create the goal again, then tell it to continue.",
 "Quand tu auras terminé, Lutin lancera lui-même ces contrôles dans le dossier de travail ; ils doivent tous passer :\n{}": "When you are done, Lutin will run these checks itself in the working folder; they must all pass:\n{}",
 "Le contrôle « {} » a échoué ({}) : le travail n'est pas fini.": "The check “{}” failed ({}): the work is not finished.",
-"Le contrôle « {} », lancé par Lutin, a échoué ({}). Fin de sa sortie :\n```\n{}\n```\nCorrige la cause : Lutin relancera les contrôles quand tu auras fini.": "The check “{}”, run by Lutin, failed ({}). End of its output:\n```\n{}\n```\nFix the cause: Lutin will run the checks again when you are done."
+"Le contrôle « {} », lancé par Lutin, a échoué ({}). Fin de sa sortie :\n```\n{}\n```\nCorrige la cause : Lutin relancera les contrôles quand tu auras fini.": "The check “{}”, run by Lutin, failed ({}). End of its output:\n```\n{}\n```\nFix the cause: Lutin will run the checks again when you are done.",
+"Tâche suivie {} : terminée pendant que Lutin ne la suivait plus (code de sortie inconnu), après {} s.": "Followed job {}: finished while Lutin was no longer following it (exit code unknown), after {} s."
 }

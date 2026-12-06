@@ -8,6 +8,17 @@ conversation. Cancelling kills the job's process tree, never another process (SE
 process id, and only that tree is killed). At most MAX_RUNNING jobs at once; a job past its timeout is stopped; when
 Lutin stops, every running job is stopped with it. A job has the memory and process-count limits of any command
 (`process_limits`, V2 EXECUTION-005): a limit hit stops its tree, with the reason `limit`.
+
+A job survives a restart of Lutin that does not stop it (a crash, a kill; a clean stop still stops the jobs, and on
+Windows the job object ends the tree when Lutin dies). What the next start needs is in the state file: command,
+folder, conversation, process id, start, log path, and `token`, the start time the system gave the process
+(`tools.process.start_token`). `recover` runs at start-up: a job whose process is gone, or is not verifiably the
+job's (another start time behind the same id, no token in an older record), is marked `lost` with its log kept
+readable and its process, if any, left alone; a job whose process still runs with the same start time is
+re-attached (`ADOPTED`): status, tail and cancel work, and its timeout and log cap are kept. It is not Lutin's child
+any more, so its exit code is unknown (it ends as `lost`, with `adopted` true) and its memory and process-count
+limits are no longer watched. Before every kill of a re-attached job the start time is read again: a process id
+that another program took meanwhile is never killed (SECURITY-011).
 """
 
 import json
@@ -28,6 +39,7 @@ TAIL_CHARS = 4000
 DEFAULT_TIMEOUT_S = 3600
 MAX_TIMEOUT_S = 6 * 3600
 RUNNING = {}  # id -> Popen, for the jobs of this process
+ADOPTED = {}  # id -> start token, for the jobs re-attached after a restart (no Popen: not this process's child)
 JOB_LIMITS = {}  # id -> process_limits.Limits of a running job (its Windows job object)
 LOCK = threading.Lock()
 
@@ -96,6 +108,8 @@ def start(command, shell, cwd, conversation="", timeout=DEFAULT_TIMEOUT_S, limit
         "folder": str(cwd or ""),
         "conversation": str(conversation or ""),
         "pid": process.pid,
+        "token": process_module().start_token(process.pid),  # tells it from another process that reuses the id
+        "log": str(log_path),
         "started": time.time(),
         "ended": None,
         "exit": None,
@@ -108,6 +122,34 @@ def start(command, shell, cwd, conversation="", timeout=DEFAULT_TIMEOUT_S, limit
         JOB_LIMITS[ident] = limits
     threading.Thread(target=_watch, args=(ident, process, timeout), daemon=True, name="job-" + ident).start()
     return state
+
+
+def process_module():
+    from .tools import process
+
+    return process
+
+
+def _same(pid, token):
+    """Whether the process `pid` is still the one whose start time is `token`."""
+    return isinstance(token, str) and bool(token) and process_module().start_token(pid) == token
+
+
+def _kill_verified(pid, token):
+    """Kills the tree of `pid` only when it is still the process recorded for the job (read again now). True when it was."""
+    if not _same(pid, token):
+        return False
+    _kill_pid(pid)
+    return True
+
+
+def _kill_pid(pid):
+    from .tools import kill_tree
+
+    try:
+        kill_tree(pid)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 def _watch(ident, process, timeout):
@@ -181,7 +223,10 @@ def status(ident):
     state = read(ident)
     with LOCK:
         process = RUNNING.get(ident)
-    state["running"] = state.get("ended") is None and process is not None and process.poll() is None
+        token = ADOPTED.get(ident)
+    state["running"] = state.get("ended") is None and (
+        (process is not None and process.poll() is None) or (token is not None and _same(state.get("pid"), token))
+    )
     if state.get("ended") is None and not state["running"]:
         state["reason"] = state.get("reason") or "lost"  # Lutin restarted: the job was stopped with it
     state["seconds"] = round((state.get("ended") or time.time()) - state["started"], 1)
@@ -207,6 +252,9 @@ def cancel(ident, conversation=""):
         raise JobError(_t("Cette tâche suivie appartient à une autre conversation."))
     with LOCK:
         process = RUNNING.get(ident)
+        token = ADOPTED.get(ident)
+    if process is None and token is not None:
+        return _cancel_adopted(state, token)
     if process is None or process.poll() is not None:
         return status(ident)
     state["reason"] = "cancelled"
@@ -218,6 +266,100 @@ def cancel(ident, conversation=""):
         pass
     _finish(ident, process.returncode, "cancelled")
     return status(ident)
+
+
+def _cancel_adopted(state, token):
+    """Stops a re-attached job: only when its process is still the recorded one (else the job is lost, nothing is killed)."""
+    ident, pid = state["id"], state.get("pid")
+    if _same(pid, token):
+        state["reason"] = "cancelled"
+        _write(state)
+        _kill_verified(pid, token)
+        _wait_gone(pid, token)
+        _finish_adopted(ident, "cancelled")
+    else:
+        _finish_adopted(ident, None)
+    return status(ident)
+
+
+def _wait_gone(pid, token, seconds=10):
+    end = time.time() + seconds
+    while _same(pid, token) and time.time() < end:
+        time.sleep(0.1)
+
+
+def _finish_adopted(ident, reason):
+    """The end of a re-attached job: its exit code is not known (it was not Lutin's child), so `lost` unless a reason was
+    given or written before (cancelled, timeout...)."""
+    with LOCK:
+        ADOPTED.pop(ident, None)
+    try:
+        state = read(ident)
+    except (JobError, ValueError):
+        return
+    if state.get("ended") is None:
+        state.update(ended=time.time(), exit=None, reason=state.get("reason") or reason or "lost", adopted=True)
+        _write(state)
+
+
+def _watch_adopted(ident, pid, token, deadline):
+    """Watches a re-attached job as `_watch` watches a job of this process, minus the memory and process limits (they
+    needed the job object or the session this process no longer holds)."""
+    reason = None
+    log_path = folder() / f"{ident}.log"
+    while _same(pid, token):
+        with LOCK:
+            if ident not in ADOPTED:
+                return  # cancelled or stopped by someone else: they finish it
+        if time.time() > deadline:
+            reason = "timeout"
+        elif log_path.exists() and log_path.stat().st_size > LOG_MAX:
+            reason = "log_full"
+        if reason:
+            _kill_verified(pid, token)
+            _wait_gone(pid, token)
+            break
+        time.sleep(0.5)
+    _finish_adopted(ident, reason)
+
+
+def recover():
+    """At start-up: what became of the jobs an earlier Lutin left (see the module's text). Returns the ids re-attached.
+    A job of this process, an ended one and one already re-attached are left as they are; a state file that cannot be read
+    is skipped."""
+    adopted = []
+    base = folder()
+    for path in sorted(base.glob("j-*.json")) if base.is_dir() else []:
+        try:
+            state = read(path.stem)
+            ident, pid, token = str(state["id"]), state.get("pid"), state.get("token")
+            if ident != path.stem or state.get("ended") is not None:
+                continue
+            with LOCK:
+                if ident in RUNNING or ident in ADOPTED:
+                    continue
+            if _same(pid, token):
+                deadline = float(state["started"]) + int(state.get("timeout") or DEFAULT_TIMEOUT_S)
+                with LOCK:
+                    ADOPTED[ident] = token
+                threading.Thread(
+                    target=_watch_adopted, args=(ident, pid, token, deadline), daemon=True, name="job-" + ident
+                ).start()
+                adopted.append(ident)
+            else:
+                log = path.with_suffix(".log")
+                started = float(state["started"])
+                try:
+                    seen = log.stat().st_mtime  # the last sign of life the job left
+                except OSError:
+                    seen = started
+                state.update(
+                    ended=min(time.time(), max(started, seen)), exit=None, reason=state.get("reason") or "lost"
+                )
+                _write(state)
+        except (JobError, ValueError, KeyError, TypeError, OSError):
+            continue
+    return adopted
 
 
 def listing(conversation=""):
@@ -241,6 +383,15 @@ def stop_all():
         if process.poll() is None:
             _kill(process)
             _finish(ident, None, "lutin_stopped")
+    with LOCK:
+        adopted = list(ADOPTED.items())
+    for ident, token in adopted:
+        try:
+            pid = read(ident).get("pid")
+        except (JobError, ValueError):
+            continue
+        _kill_verified(pid, token)  # only a process that is still the job's
+        _finish_adopted(ident, "lutin_stopped")
 
 
 def tool(ident, action, ctx):
@@ -262,7 +413,11 @@ def tool(ident, action, ctx):
     if action != "etat":
         raise ToolError(_t("Action inconnue « {} » : « etat » ou « annuler ».").format(action[:20]))
     state = status(state["id"])
-    if state["running"]:
+    if state.get("adopted") and state.get("reason") == "lost":
+        head = _t(
+            "Tâche suivie {} : terminée pendant que Lutin ne la suivait plus (code de sortie inconnu), après {} s."
+        ).format(state["id"], int(state["seconds"]))
+    elif state["running"]:
         head = _t("Tâche suivie {} : en cours depuis {} s.").format(state["id"], int(state["seconds"]))
     elif state.get("reason") in ("cancelled", "timeout", "log_full", "limit", "lutin_stopped", "lost"):
         head = _t("Tâche suivie {} : arrêtée ({}) après {} s.").format(
@@ -287,4 +442,4 @@ def _reason(code):
     }.get(code, code)
 
 
-_context.register(__name__, RUNNING, JOB_LIMITS, close=stop_all)
+_context.register(__name__, RUNNING, JOB_LIMITS, ADOPTED, close=stop_all)

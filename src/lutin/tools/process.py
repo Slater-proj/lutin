@@ -31,6 +31,53 @@ def kill_tree(pid):
         kill_posix_tree(pid)
 
 
+def start_token(pid):
+    """What tells the process `pid` from any other process that will reuse the id: its start time as the system keeps it
+    (Windows: the creation time; Linux: the start tick in /proc), as text. None when the process is gone (a zombie too),
+    when `pid` is not an id, or where the system gives no way to read it (then a process can never be told apart: callers
+    must treat it as unverifiable and leave it alone). Read-only: it never signals the process."""
+    if isinstance(pid, bool) or not isinstance(pid, int) or pid <= 0:
+        return None
+    if os.name == "nt":
+        return _windows_start_token(pid)
+    try:
+        with open(f"/proc/{pid}/stat", "rb") as handle:
+            # pid (comm) state ppid pgrp session ...: comm may hold spaces and parentheses, so cut after the last ")"
+            fields = handle.read().rpartition(b")")[2].split()
+        if fields[0] == b"Z":
+            return None
+        return "proc:" + fields[19].decode("ascii")  # the 22nd field of the line: the start time, in ticks since boot
+    except (OSError, IndexError, ValueError):
+        return None
+
+
+def _windows_start_token(pid):
+    import ctypes
+    from ctypes import wintypes
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+    kernel.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
+    handle = kernel.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return None
+    try:
+        code = wintypes.DWORD()
+        if not kernel.GetExitCodeProcess(handle, ctypes.byref(code)) or code.value != 259:  # 259: still active
+            return None
+        created, exited, kernel_time, user_time = (wintypes.FILETIME() for _ in range(4))
+        if not kernel.GetProcessTimes(
+            handle, ctypes.byref(created), ctypes.byref(exited), ctypes.byref(kernel_time), ctypes.byref(user_time)
+        ):
+            return None
+        return "win:%d" % ((created.dwHighDateTime << 32) | created.dwLowDateTime)
+    finally:
+        kernel.CloseHandle(handle)
+
+
 def kill_posix_tree(pid):
     """The group of `pid` when it leads one of its own (start_process gives it one), else `pid` alone: a process that
     sits in Lutin's group or in a stranger's never takes that group down with it (SECURITY-011)."""

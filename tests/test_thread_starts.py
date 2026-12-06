@@ -80,6 +80,7 @@ STARTS = {
     "core.py::stop_conversation::_hand_back": WORK,
     "engine_bench.py::launch::work": WORK,
     "followed_jobs.py::start::_watch": WORK,
+    "followed_jobs.py::recover::_watch_adopted": WORK,  # a job re-attached after a restart: one watcher each, ends with the process
     "engine_catalog.py::in_background::work": WORK,
     "engine_metrics.py::launch::work": WORK,
     "engine_updates.py::in_background::work": WORK,
