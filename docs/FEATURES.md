@@ -46,6 +46,14 @@ A **persistent goal** is judged by Lutin at every cycle and is never done withou
 
 The **task tree** gives a task a parent, dependencies (it waits for those it needs), budgets, attempts and a history; the task centre shows it, read-only. The **automation centre** gathers scheduled tasks, goals and heartbeats in one tab, with a form for interval, cron and recipe tasks (the checks of an autonomous recipe are approved before the task exists); the kanban view is not done, and a cron or interval task cannot be edited from the tasks tab yet. The **skills and learning centre** (Settings > Tools) shows five live figures (skills, proposals waiting, archive, skills from others to validate, evaluation exports), each leading to its place; there is no form for `/learn` yet. The **plan** of a conversation is a card whose steps you can tick and edit.
 
+## Team mode (experimental, off by default)
+
+For a big task that splits into independent parts. Whoever can configure Lutin turns it on (Agents > Team). A **planner** reads the project and proposes a plan, never writing anything; you approve the plan and its check commands exactly as written. **Workers** then each write in an ephemeral workspace of their own, one after the other, with no memory, web, connector or command autonomy. The project's **checks** judge their work. Nothing reaches your project before you **merge**; what the merge replaces is saved first. Hours and steps budgets stop the run as blocked, never as done.
+
+The **task board** shows the tasks by column; a worker claims a card for a while and keeps it alive, a card whose worker crashed is taken back as a failed attempt, and a result is reviewed by someone other than its worker. **Workflows** are written as dependencies of the task tree: in sequence, in parallel, fan-out and fan-in, conditions and checkpoints that wait for you.
+
+Not done: workers in parallel on paired machines, a review turn, replanning, secrets per worker; no measure yet that a team does better than one agent.
+
 ## Diagnostics: replay and measures
 
 Settings > **Diagnostic** shows the followed jobs, the workspaces, local measures (turns, tools, models, failures, timings, computed from what is stored) and the **replay** of a conversation: what you saw, turn by turn, without running anything again. `lutin replay`, `lutin metrics` and `lutin doctor` give the same in the terminal. Exporting traces to your own OpenTelemetry collector is off by default (see [PRIVACY.md](PRIVACY.md)).

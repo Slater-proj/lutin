@@ -84,6 +84,7 @@ Plan: [docs/v2/IMPLEMENTATION_PLAN.md](docs/v2/IMPLEMENTATION_PLAN.md). What is 
   maxima), shown in Settings > Safety with a page each for the trash and the snapshots.
 - **Queue**: a message sent while a conversation answers waits its turn (up to four) instead of being refused.
 - **Action ids**: every call that changes something has an id, and a write sent twice is done once.
+- **Team mode** (experimental, **off by default**, turned on by whoever can configure Lutin): a planner that never writes proposes a plan you approve with its check commands; workers each write in an ephemeral workspace of their own, one after the other; the project's checks judge the work; nothing reaches your project before you merge, and what the merge replaces is saved first. A spent budget blocks the run, never completes it. With it, a **durable task board** (claims with expiry, reclaimed after a crash, a review by someone other than the worker) and **workflows** written as dependencies of the task tree (sequential, parallel, fan-out, conditions, checkpoints). Not measured against a single agent; workers do not run in parallel on paired machines yet.
 
 ### Observability
 
@@ -125,7 +126,7 @@ Plan: [docs/v2/IMPLEMENTATION_PLAN.md](docs/v2/IMPLEMENTATION_PLAN.md). What is 
 
 ### Not done, so not promised
 
-Webhooks as scheduler triggers; team mode; the goal's « message » action, sub-goals and editing a goal (or its checks); the kanban view;
+Webhooks as scheduler triggers; team mode in parallel on paired machines, its review turn and replanning, and a measure of it against a single agent; secrets given per worker; the goal's « message » action, sub-goals and editing a goal (or its checks); the kanban view;
 a form for `/learn`; costs and rights per run in the task centre; real-Docker tests outside the Linux CI; macOS and
 the AMD and Intel cards are not verified. The full list: [docs/v2/PROGRESS.md](docs/v2/PROGRESS.md).
 

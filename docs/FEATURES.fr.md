@@ -46,6 +46,14 @@ Les **pouls** sont des vérifications périodiques dans une conversation inactiv
 
 L'**arbre des tâches** donne à une tâche un parent, des dépendances (elle attend celles dont elle a besoin), des budgets, des essais et un historique ; le centre des tâches l'affiche, en lecture seule. Le **centre d'automatisation** réunit tâches planifiées, objectifs et pouls dans un onglet, avec un formulaire pour les tâches à intervalle, cron et recette (les vérifications d'une recette autonome sont approuvées avant que la tâche existe) ; la vue kanban n'est pas faite, et une tâche cron ou à intervalle ne se modifie pas encore depuis l'onglet des tâches. Le **centre des skills et de l'apprentissage** (Réglages > Outils) affiche cinq chiffres en direct (skills, propositions en attente, archive, skills d'autrui à valider, exports d'évaluation), chacun menant à son endroit ; il n'y a pas encore de formulaire pour `/learn`. Le **plan** d'une conversation est une carte dont tu peux cocher et modifier les étapes.
 
+## Mode équipe (expérimental, désactivé par défaut)
+
+Pour une grosse tâche qui se découpe en parties indépendantes. Celui qui peut configurer Lutin l'active (Agents > Équipe). Un **planificateur** lit le projet et propose un plan, sans jamais rien écrire ; tu approuves le plan et ses commandes de contrôle telles qu'elles sont écrites. Des **agents** écrivent ensuite chacun dans un espace de travail éphémère à part, l'un après l'autre, sans mémoire, web, connecteur ni commande en autonomie. Les **contrôles** du projet jugent leur travail. Rien n'arrive dans ton projet avant que tu **fusionnes** ; ce que la fusion remplace est sauvegardé d'abord. Les budgets en heures et en étapes arrêtent l'équipe comme bloquée, jamais comme terminée.
+
+Le **tableau des tâches** range les tâches par colonne ; un agent prend une carte pour un temps et la garde en vie, une carte dont l'agent a planté est reprise comme un essai échoué, et un résultat est relu par quelqu'un d'autre que son agent. Les **workflows** s'écrivent comme des dépendances de l'arbre des tâches : en séquence, en parallèle, en éventail et regroupement, avec des conditions et des points d'arrêt qui t'attendent.
+
+Pas fait : des agents en parallèle sur les machines appairées, un tour de relecture, un nouveau plan, des secrets par agent ; aucune mesure pour l'instant qu'une équipe fait mieux qu'un seul agent.
+
 ## Diagnostic : rejeu et mesures
 
 Réglages > **Diagnostic** montre les tâches suivies, les espaces de travail, des mesures locales (tours, outils, modèles, échecs, durées, calculées depuis ce qui est enregistré) et le **rejeu** d'une conversation : ce que tu as vu, tour par tour, sans rien relancer. `lutin replay`, `lutin metrics` et `lutin doctor` donnent la même chose dans le terminal. L'export des traces vers ton propre collecteur OpenTelemetry est désactivé par défaut (voir [PRIVACY.fr.md](PRIVACY.fr.md)).
