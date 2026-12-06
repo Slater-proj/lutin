@@ -29,9 +29,9 @@ def snapshot_list(request):
     return {
         "snapshots": _snapshots.listing(),
         "max_files": _snapshots.MAX_FILES,
-        "max_bytes": _snapshots.MAX_BYTES,
-        "max_per_folder": _snapshots.MAX_PER_FOLDER,
-        "max_total_bytes": _snapshots.MAX_TOTAL,
+        "max_bytes": _snapshots.max_bytes(),
+        "max_per_folder": _snapshots.max_per_folder(),
+        "max_total_bytes": _snapshots.max_total(),
     }
 
 

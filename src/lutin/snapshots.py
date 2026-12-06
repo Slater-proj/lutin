@@ -3,8 +3,8 @@
 A snapshot keeps every regular file of a folder (a project or an ephemeral workspace) in `<data>/snapshots/<id>/`:
 `snapshot.json` (the folder, when, why, and for each relative path its SHA-256 and size) and `blobs/<sha256>`, one copy
 per content. The folders an ephemeral copy leaves out (`ephemeral.SKIPPED`: .git, dependencies, caches, builds), links,
-Windows junctions and special files are neither kept nor touched. A snapshot holds MAX_FILES files and MAX_BYTES bytes
-at most (a bigger folder is refused, nothing is kept); past MAX_PER_FOLDER snapshots of a folder or MAX_TOTAL bytes in
+Windows junctions and special files are neither kept nor touched. A snapshot holds MAX_FILES files and `max_bytes()` bytes
+at most (a bigger folder is refused, nothing is kept); past `max_per_folder()` snapshots of a folder or `max_total()` bytes in
 all, the oldest go first. Lutin's data folder (or a folder holding it) is never a snapshot.
 
 A partial snapshot keeps chosen files only, and notes which of them did not exist: merging an ephemeral workspace takes
@@ -31,9 +31,6 @@ from .ephemeral import _fingerprint as fingerprint  # the same SHA-256 of a file
 from .i18n import t as _t
 
 MAX_FILES = 20_000
-MAX_BYTES = 1_000_000_000
-MAX_PER_FOLDER = 20
-MAX_TOTAL = 5_000_000_000
 _RECORD = "snapshot.json"
 
 
@@ -43,6 +40,21 @@ class SnapshotError(ValueError):
     def __init__(self, message, code="refused"):
         super().__init__(message)
         self.code = code
+
+
+def max_bytes():
+    """The most bytes one snapshot holds (setting `instantane_max_go`, in GB: 1 by default)."""
+    return int(float(_m.settings().get("instantane_max_go", 1.0)) * 1_000_000_000)
+
+
+def max_per_folder():
+    """The most snapshots kept of one folder (setting `instantanes_par_dossier`: 20 by default)."""
+    return int(_m.settings().get("instantanes_par_dossier", 20))
+
+
+def max_total():
+    """The most bytes all the snapshots hold (setting `instantanes_total_go`, in GB: 5 by default)."""
+    return int(float(_m.settings().get("instantanes_total_go", 5.0)) * 1_000_000_000)
 
 
 def folder():
@@ -99,8 +111,8 @@ def _check_folder(path):
 
 def _walk(root):
     """{relative posix path: path} of the regular files under `root`: skipped folders, links, junctions and special
-    files left out. Bounded: SnapshotError `too_large` past MAX_FILES files or MAX_BYTES bytes."""
-    out, total = {}, 0
+    files left out. Bounded: SnapshotError `too_large` past MAX_FILES files or `max_bytes()` bytes."""
+    out, total, limit = {}, 0, max_bytes()
     for current, dirs, names in os.walk(root, followlinks=False):
         dirs[:] = [d for d in dirs if d not in SKIPPED and not fs_guard.is_link(Path(current, d))]
         for name in names:
@@ -108,10 +120,10 @@ def _walk(root):
             if name == ".git" or fs_guard.is_link(path) or not path.is_file() or fs_guard.is_special(path):
                 continue
             total += path.stat().st_size
-            if len(out) >= MAX_FILES or total > MAX_BYTES:
+            if len(out) >= MAX_FILES or total > limit:
                 raise SnapshotError(
                     _t("Ce dossier est trop gros pour un instantané ({} fichiers, {} Mo au plus).").format(
-                        MAX_FILES, MAX_BYTES // 1_000_000
+                        MAX_FILES, limit // 1_000_000
                     ),
                     "too_large",
                 )
@@ -131,7 +143,7 @@ def take(path, label="", reason="manual", only=None):
             target = fs_guard.inside(root, relative)
             if target is not None:
                 found[target.relative_to(root).as_posix()] = target
-        if sum(p.stat().st_size for p in found.values() if p.is_file()) > MAX_BYTES or len(found) > MAX_FILES:
+        if sum(p.stat().st_size for p in found.values() if p.is_file()) > max_bytes() or len(found) > MAX_FILES:
             raise SnapshotError(_t("Ces fichiers sont trop gros pour un instantané."), "too_large")
     ident = "s-" + secrets.token_hex(6)
     base = folder() / ident
@@ -255,20 +267,21 @@ def restore(ident, files=None):
 
 
 def purge(keep=""):
-    """Keep the snapshots in their bounds: per folder MAX_PER_FOLDER at most, MAX_TOTAL bytes in all; the oldest go
+    """Keep the snapshots in their bounds: per folder `max_per_folder()` at most, `max_total()` bytes in all; the oldest go
     first, never `keep`. How many went."""
+    per_folder, limit = max_per_folder(), max_total()
     metas = sorted(_all(), key=lambda m: float(m.get("taken") or 0))
     removed = set()
     by_folder = {}
     for meta in metas:
         by_folder.setdefault(meta.get("folder"), []).append(meta)
     for group in by_folder.values():
-        for meta in group[: max(0, len(group) - MAX_PER_FOLDER)]:
+        for meta in group[: max(0, len(group) - per_folder)]:
             if meta["id"] != keep:
                 removed.add(meta["id"])
     total = sum(describe(m)["bytes"] for m in metas if m["id"] not in removed)
     for meta in metas:
-        if total <= MAX_TOTAL:
+        if total <= limit:
             break
         if meta["id"] in removed or meta["id"] == keep:
             continue

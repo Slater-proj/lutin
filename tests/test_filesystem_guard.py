@@ -294,7 +294,7 @@ class Trash(Project):
         self.assertTrue((self.outside / "secret.txt").exists(), "a file outside its folder is never moved")
 
     def test_a_file_bigger_than_the_trash_stays_where_it_is(self):
-        with mock.patch.object(trash, "MAX_BYTES", 10), self.assertRaises(trash.TrashError) as caught:
+        with mock.patch.object(trash, "max_bytes", return_value=10), self.assertRaises(trash.TrashError) as caught:
             self.put("big.txt", b"x" * 11)
         self.assertEqual(caught.exception.code, "too_large")
         self.assertTrue((self.project / "big.txt").exists())
@@ -303,14 +303,14 @@ class Trash(Project):
         old = self.put("old.txt")
         meta_path = trash.folder() / old["id"] / "item.json"
         meta = json.loads(meta_path.read_bytes())
-        meta["deleted"] = time.time() - (trash.MAX_DAYS + 1) * 86400
+        meta["deleted"] = time.time() - (trash.max_days() + 1) * 86400
         meta_path.write_bytes(json.dumps(meta).encode())
         self.assertEqual(trash.purge(), 1)
         self.assertEqual(trash.listing(), [])
         first = self.put("1.txt", b"a" * 6)
         time.sleep(0.01)
         second = self.put("2.txt", b"b" * 6)
-        with mock.patch.object(trash, "MAX_BYTES", 10):
+        with mock.patch.object(trash, "max_bytes", return_value=10):
             third = self.put("3.txt", b"c" * 6)
             self.assertEqual([e["id"] for e in trash.listing()], [third["id"]], "the oldest go first")
         self.assertNotIn(first["id"], [e["id"] for e in trash.listing()])

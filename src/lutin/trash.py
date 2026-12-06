@@ -3,8 +3,8 @@
 Undoing a turn that created a file, merging a deletion from an ephemeral workspace, restoring a snapshot: each moves the
 file to `<data>/trash/<id>/file`, with `item.json` beside it (the folder it was in, its path relative to that folder,
 its size, when, why). The trash is listed, an item restored to its place (never over a file that is there now, never
-through a link or a junction, never into Lutin's data), or the whole trash emptied. It keeps at most MAX_BYTES bytes and
-MAX_DAYS days: past them the oldest items go first; a file bigger than the whole trash is not deleted at all.
+through a link or a junction, never into Lutin's data), or the whole trash emptied. It keeps at most `max_bytes()` bytes and
+`max_days()` days (settings `corbeille_go` and `corbeille_jours`): past them the oldest items go first; a file bigger than the whole trash is not deleted at all.
 """
 
 import json
@@ -18,8 +18,6 @@ from . import fs_guard
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
-MAX_BYTES = 1_000_000_000
-MAX_DAYS = 30
 _RECORD = "item.json"
 _FILE = "file"
 
@@ -30,6 +28,16 @@ class TrashError(ValueError):
     def __init__(self, message, code="refused"):
         super().__init__(message)
         self.code = code
+
+
+def max_bytes():
+    """The most bytes the trash keeps (setting `corbeille_go`, in GB: 1 by default)."""
+    return int(float(_m.settings().get("corbeille_go", 1.0)) * 1_000_000_000)
+
+
+def max_days():
+    """The most days an item stays (setting `corbeille_jours`: 30 by default)."""
+    return int(_m.settings().get("corbeille_jours", 30))
 
 
 def folder():
@@ -74,10 +82,11 @@ def put(path, root, reason="", conversation=""):
         raise TrashError(_t("Ce fichier n'est pas dans son dossier : il reste où il est."))
     path = path.resolve()
     size = path.stat().st_size
-    if size > MAX_BYTES:
+    limit = max_bytes()
+    if size > limit:
         raise TrashError(
             _t("« {} » ({} Mo) est plus gros que la corbeille ({} Mo) : il n'est pas supprimé.").format(
-                path.name, round(size / 1024**2, 1), MAX_BYTES // 1024**2
+                path.name, round(size / 1024**2, 1), limit // 1024**2
             ),
             "too_large",
         )
@@ -171,14 +180,15 @@ def empty():
 
 
 def purge(keep=""):
-    """Keep the trash in its bounds: items older than MAX_DAYS go, then the oldest until it holds MAX_BYTES at most
+    """Keep the trash in its bounds: items older than `max_days()` go, then the oldest until it holds `max_bytes()` at most
     (never `keep`, the item just put). How many went."""
     entries = sorted(_entries(), key=lambda m: float(m.get("deleted") or 0))
-    cutoff = time.time() - MAX_DAYS * 86400
+    cutoff = time.time() - max_days() * 86400
+    limit = max_bytes()
     removed, total = 0, sum(int(m.get("size") or 0) for m in entries)
     for meta in entries:
         too_old = float(meta.get("deleted") or 0) < cutoff
-        if meta["id"] == keep or not (too_old or total > MAX_BYTES):
+        if meta["id"] == keep or not (too_old or total > limit):
             continue
         shutil.rmtree(folder() / meta["id"], ignore_errors=True)
         total -= int(meta.get("size") or 0)

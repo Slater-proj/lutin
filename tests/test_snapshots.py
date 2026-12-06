@@ -142,15 +142,15 @@ class Snapshots(unittest.TestCase):
         with mock.patch.object(snapshots, "MAX_FILES", 2), self.assertRaises(snapshots.SnapshotError) as caught:
             snapshots.take(self.folder)
         self.assertEqual(caught.exception.code, "too_large")
-        with mock.patch.object(snapshots, "MAX_BYTES", 10), self.assertRaises(snapshots.SnapshotError):
+        with mock.patch.object(snapshots, "max_bytes", return_value=10), self.assertRaises(snapshots.SnapshotError):
             snapshots.take(self.folder)
         self.assertEqual(snapshots.listing(), [], "nothing is kept of a snapshot refused")
         first = snapshots.take(self.folder)
         second = snapshots.take(self.folder)
-        with mock.patch.object(snapshots, "MAX_PER_FOLDER", 2):
+        with mock.patch.object(snapshots, "max_per_folder", return_value=2):
             third = snapshots.take(self.folder)
         self.assertEqual([s["id"] for s in snapshots.listing()], [third["id"], second["id"]], "the oldest go first")
-        with mock.patch.object(snapshots, "MAX_TOTAL", 1):
+        with mock.patch.object(snapshots, "max_total", return_value=1):
             fourth = snapshots.take(self.folder)
         self.assertEqual([s["id"] for s in snapshots.listing()], [fourth["id"]])
         self.assertNotIn(first["id"], os.listdir(snapshots.folder()))

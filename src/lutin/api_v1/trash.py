@@ -21,7 +21,7 @@ def _fail(error):
 @route("GET", "/trash", SESSION)
 def trash_list(request):
     """{"items": [{id, path, root, relative, size, deleted, reason, conversation, occupied}], max_bytes, max_days}."""
-    return {"items": _trash.listing(), "max_bytes": _trash.MAX_BYTES, "max_days": _trash.MAX_DAYS}
+    return {"items": _trash.listing(), "max_bytes": _trash.max_bytes(), "max_days": _trash.max_days()}
 
 
 @route("POST", "/trash/{id}/restore", CONFIGURATOR)

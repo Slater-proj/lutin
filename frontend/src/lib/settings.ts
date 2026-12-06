@@ -36,6 +36,11 @@ export const FIELDS: readonly Field[] = [
   { name: "dry_run", group: "safety", kind: "boolean" },
   { name: "undo_turns", group: "safety", kind: "integer", min: 1, max: 50 },
   { name: "undo_file_max_mb", group: "safety", kind: "integer", min: 1, max: 2000 },
+  { name: "trash_max_gb", group: "safety", kind: "number", min: 0.01, max: 100, step: 0.01 },
+  { name: "trash_max_days", group: "safety", kind: "integer", min: 1, max: 3650 },
+  { name: "snapshot_max_gb", group: "safety", kind: "number", min: 0.01, max: 50, step: 0.01 },
+  { name: "snapshots_per_folder", group: "safety", kind: "integer", min: 1, max: 200 },
+  { name: "snapshots_total_gb", group: "safety", kind: "number", min: 0.05, max: 500, step: 0.05 },
   { name: "commands_without_approval", group: "safety", kind: "strings", risky: true },
   { name: "disabled_tools", group: "safety", kind: "strings" },
 

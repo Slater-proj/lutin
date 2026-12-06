@@ -2,12 +2,14 @@
   // The security overview (V2 UI-005), first part of the section « Safety » of Settings: network access (GET /access), strict offline mode
   // (GET /offline), the approval rules (GET /approval-rules) and the connectors with the tools the model may call (GET /mcp-connectors), read
   // together and put in words. It only shows: each line says where the setting is changed (the components that change them are unchanged, nothing
-  // is duplicated). What this version does not have (the trash, the snapshots of a project, the history of approvals) is said as missing, never
-  // drawn as a state. A route that cannot be read says so on its own line; the others still show.
+  // is duplicated). The trash and the snapshots are listed with their restore (the configurator right only; V2 SECURITY-004, EXECUTION-007). What this
+  // version does not have (the history of approvals) is said as missing, never drawn as a state. A route that cannot be read says so on its own line; the others still show.
   import { onMount } from "svelte";
   import { api } from "../lib/api";
   import { t, type MessageKey } from "../lib/messages";
-  import { explainError } from "../lib/session_rights";
+  import { canConfigure, explainError } from "../lib/session_rights";
+  import SecurityTrash from "./SecurityTrash.svelte";
+  import SecuritySnapshots from "./SecuritySnapshots.svelte";
   import { connectorState, ruleCounts, toolSummary, type ConnectorView, type Rule } from "../lib/security_centre";
 
   type Access = { level: string; saved: { level: string }; restart_needed: boolean; remote_admin: { active: boolean }; levels: { id: string; title: string }[] };
@@ -20,11 +22,13 @@
   let rules = $state<Rules | null>(null);
   let connectors = $state<Connectors | null>(null);
   let problems = $state<string[]>([]);
+  let configure = $state(false);
 
   const counts = $derived(rules ? ruleCounts(rules.rules) : null);
 
   onMount(() => {
     const failed: string[] = [];
+    void canConfigure().then((allowed) => (configure = allowed));
     const read = <T,>(path: string, keep: (answer: T) => void): Promise<void> =>
       api<T>("GET", path).then(keep, (cause) => void failed.push(explainError(cause)));
     void Promise.all([
@@ -101,11 +105,17 @@
       </div>
     {/if}
     <div class="row">
+      <dt>{t("sec.trash")}</dt>
+      <dd><SecurityTrash {configure} /></dd>
+    </div>
+    <div class="row">
+      <dt>{t("sec.snapshots")}</dt>
+      <dd><SecuritySnapshots {configure} /></dd>
+    </div>
+    <div class="row">
       <dt>{t("sec.missing")}</dt>
       <dd>
         <ul class="plain">
-          <li>{t("sec.missing_trash")}</li>
-          <li>{t("sec.missing_snapshots")}</li>
           <li>{t("sec.missing_history")}</li>
         </ul>
       </dd>

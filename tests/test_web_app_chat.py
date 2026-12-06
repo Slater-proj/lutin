@@ -3169,8 +3169,8 @@ class Chat(unittest.TestCase):
 
     def test_3zh_the_security_overview_reads_access_offline_rules_and_connectors_and_says_what_is_missing(self):
         """V2 UI-005: the first part of Settings > Safety puts in words what the routes say: who can reach Lutin, the offline mode, the approval
-        rules, each connector with the tools the model may call and those among them that can write. What this version lacks (the trash, the
-        snapshots, the history of approvals) is said as missing. Hermetic: the rule and the connector are removed afterwards."""
+        rules, each connector with the tools the model may call and those among them that can write. What this version lacks (the history of
+        approvals) is said as missing; the trash and the snapshots have their own sections (test_3zi). Hermetic: the rule and the connector are removed afterwards."""
         from lutin import mcp
 
         p = self.page
@@ -3205,11 +3205,89 @@ class Chat(unittest.TestCase):
         self.assertIn("Autorisés : read_file, write_file", said)
         self.assertIn("Peuvent modifier des choses : write_file", said, "an allowed tool that can write is named")
         self.assertIn("non connecté", said, "a connector that was never started is not shown as connected")
-        for missing in ("La corbeille", "Les instantanés", "L'historique des approbations"):
-            self.assertIn(missing, said)
+        self.assertIn("L'historique des approbations", said)
+        self.assertNotIn("La corbeille des fichiers supprimés, avec restauration", said, "the trash exists now")
+        self.assertNotIn("Les instantanés d'un projet avant un changement", said, "the snapshots exist now")
         self.assertEqual(p.evaluer("!!document.querySelector('#rule-command')"), True, "the rules form is still below")
         if AXE.is_file():
             self.axe("on the security overview")
+        self.assertEqual(p.erreurs, [])
+        p.evaluer("location.hash = '#/chat'")
+
+    def test_3zi_the_trash_and_the_snapshots_are_listed_restored_and_emptied_after_a_confirmation(self):
+        """V2 SECURITY-004 and EXECUTION-007 in the security overview: a deleted file is listed and put back, the trash is emptied only after
+        a confirmation, a snapshot shows what changed since and restores the folder after a confirmation. A session without the configurator
+        right sees the lists and no restore button. Hermetic: a temporary folder, the trash and snapshots of the test data."""
+        from lutin import snapshots, trash
+
+        p = self.page
+        folder = Path(tempfile.mkdtemp(prefix="lutin-recovery-page-")).resolve()
+        self.addCleanup(shutil.rmtree, folder, True)
+        self.addCleanup(trash.empty)
+        self.addCleanup(lambda: shutil.rmtree(snapshots.folder(), ignore_errors=True))
+        trash.empty()
+        shutil.rmtree(snapshots.folder(), ignore_errors=True)
+        (folder / "gone.txt").write_bytes(b"gone\n")
+        (folder / "other.txt").write_bytes(b"other\n")
+        trash.put(folder / "gone.txt", folder, reason="undo")
+        trash.put(folder / "other.txt", folder, reason="undo")
+        (folder / "kept.txt").write_bytes(b"one\n")
+        snapshots.take(folder, label="Before the page test")
+        (folder / "kept.txt").write_bytes(b"two\n")
+
+        p.evaluer("location.hash = '#/settings/safety'")
+        p.attendre("document.querySelectorAll('[data-testid=trash] li').length === 2", 10)
+        said = p.evaluer("document.querySelector('.security').innerText")
+        self.assertIn(str(folder / "gone.txt"), said)
+        self.assertIn("mis de côté par une annulation", said)
+        self.assertIn("Before the page test", said)
+        self.assertIn(str(folder), said, "the snapshots are grouped under their folder")
+        if AXE.is_file():
+            self.axe("on the trash and the snapshots")
+        button = "[...document.querySelectorAll('[data-testid=trash] button')].find(b => b.innerText === %s)"
+        p.evaluer("(%s).click()" % (button % js("Remettre")))
+        p.attendre("document.querySelectorAll('[data-testid=trash] li').length === 1", 10)
+        self.assertEqual(
+            (folder / "other.txt").read_bytes(), b"other\n", "the most recent item is put back in its place"
+        )
+        p.evaluer("(%s).click()" % (button % js("Vider la corbeille")))
+        p.attendre("!!document.querySelector('[data-testid=trash] .confirm')")
+        self.assertEqual(len(trash.listing()), 1, "nothing is removed before the confirmation")
+        p.evaluer("document.querySelector('[data-testid=trash] .confirm .button.danger').click()")
+        p.attendre("document.querySelector('[data-testid=trash]').innerText.includes('La corbeille est vide')", 10)
+        self.assertEqual(trash.listing(), [])
+
+        snap = "[...document.querySelectorAll('[data-testid=snapshots] button')].find(b => b.innerText === %s)"
+        p.evaluer("(%s).click()" % (snap % js("Voir ce qui a changé")))
+        p.attendre("document.querySelector('[data-testid=snapshots] .compared')?.innerText.includes('kept.txt')", 10)
+        p.evaluer("(%s).click()" % (snap % js("Restaurer le dossier")))
+        p.attendre("!!document.querySelector('[data-testid=snapshots] .confirm')")
+        self.assertEqual((folder / "kept.txt").read_bytes(), b"two\n", "nothing is restored before the confirmation")
+        p.evaluer("document.querySelector('[data-testid=snapshots] .confirm .button.danger').click()")
+        p.attendre("document.querySelector('[data-testid=snapshots]').innerText.includes('Restauré')", 10)
+        self.assertEqual((folder / "kept.txt").read_bytes(), b"one\n")
+
+        # A session without the configurator right: the lists show, the buttons that change things are not drawn.
+        self.assertGreaterEqual(len(trash.listing()), 1, "what the restore replaced went to the trash first")
+        trash.empty()
+        trash.put(folder / "kept.txt", folder, reason="undo")
+        p.evaluer(
+            "window.__realFetch = window.__realFetch || window.fetch;"
+            "window.fetch = (url, init) => String(url).endsWith('/status')"
+            " ? window.__realFetch(url, init).then(r => r.json()).then(s => { s.access.can_configure = false;"
+            " return new Response(JSON.stringify(s), {status: 200, headers: {'Content-Type': 'application/json'}}); })"
+            " : window.__realFetch(url, init);"
+            "location.hash = '#/chat'"
+        )
+        p.evaluer("location.hash = '#/settings/safety'")
+        p.attendre("document.querySelectorAll('[data-testid=trash] li').length === 1", 10)
+        p.attendre("document.querySelector('[data-testid=trash]').innerText.includes('droit de configurer')", 10)
+        self.assertEqual(
+            p.evaluer("document.querySelectorAll('[data-testid=trash] button, [data-testid=snapshots] button').length"),
+            1,
+            "only the comparison is offered: no restore, no emptying",
+        )
+        p.evaluer("window.fetch = window.__realFetch")
         self.assertEqual(p.erreurs, [])
         p.evaluer("location.hash = '#/chat'")
 

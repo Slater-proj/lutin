@@ -111,6 +111,12 @@ DEFAULT_SETTINGS = {
     "seuil_disque_go": 10.0,
     "plafond_donnees_go": 2.0,
     "limite_ram_commande_go": 0.0,
+    # Bounds of the trash and of the snapshots (V2 SECURITY-004, EXECUTION-007): GB and days, snapped by clean_settings.
+    "corbeille_go": 1.0,
+    "corbeille_jours": 30,
+    "instantane_max_go": 1.0,
+    "instantanes_par_dossier": 20,
+    "instantanes_total_go": 5.0,
     # Processes a command may run at once, its children included (V2 EXECUTION-005; 0: no limit).
     "limite_processus_commande": 512,
     # budget_go: the memory the machine's maintainer accepts to fill with a model (0 = computed from the machine).
@@ -387,9 +393,21 @@ def settings():
         ("annulation_tours", 1, 50, 10),
         ("annulation_fichier_max_mo", 1, 2000, 50),
         ("limite_processus_commande", 0, 100_000, 512),
+        ("corbeille_jours", 1, 3650, 30),
+        ("instantanes_par_dossier", 1, 200, 20),
     ):
         try:
             r[key] = max(low, min(high, int(r.get(key, default))))
+        except (TypeError, ValueError):
+            r[key] = default
+    for key, low, high, default in (
+        ("corbeille_go", 0.01, 100.0, 1.0),
+        ("instantane_max_go", 0.01, 50.0, 1.0),
+        ("instantanes_total_go", 0.05, 500.0, 5.0),
+    ):
+        try:
+            value = float(r.get(key, default))
+            r[key] = max(low, min(high, value)) if value == value else default
         except (TypeError, ValueError):
             r[key] = default
     if not re.match(r"^[A-Za-z0-9_./:-]{1,100}$", str(r.get("modele_embeddings") or "")):

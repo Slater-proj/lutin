@@ -54,6 +54,48 @@ class SnapshotRoutes(unittest.TestCase):
         self.assertEqual((status, report["restored"]), (200, ["a.txt"]))
         self.assertEqual((self.folder / "a.txt").read_bytes(), b"one\n")
 
+    def setting(self, **values):
+        before = call("GET", "/api/v1/settings")[1]
+        status, answer = call("PATCH", "/api/v1/settings", values)
+        self.assertEqual(status, 200, answer)
+        self.addCleanup(call, "PATCH", "/api/v1/settings", {name: before[name] for name in values})
+
+    def test_the_size_settings_refuse_a_big_folder_and_drop_the_oldest_past_the_total(self):
+        self.setting(snapshot_max_gb=0.05, snapshots_total_gb=0.05)
+        big = self.folder / "big.bin"
+        big.write_bytes(b"a" * 30_000_000)
+        first = call("POST", "/api/v1/snapshots", {"project": self.project})
+        self.assertEqual(first[0], 201, first)
+        big.write_bytes(b"b" * 30_000_000)
+        second = call("POST", "/api/v1/snapshots", {"project": self.project})
+        self.assertEqual(second[0], 201, second)
+        kept = [s["id"] for s in call("GET", "/api/v1/snapshots")[1]["snapshots"]]
+        self.assertEqual(kept, [second[1]["id"]], "60 MB do not fit in the 50 MB of the total")
+        self.setting(snapshot_max_gb=0.01)
+        status, answer = call("POST", "/api/v1/snapshots", {"project": self.project})
+        self.assertEqual(
+            (status, answer["error"]["code"]), (413, "too_large"), "30 MB are over the 10 MB of one snapshot"
+        )
+
+    def test_the_bounds_are_settings(self):
+        settings = call("GET", "/api/v1/settings")[1]
+        self.assertEqual(
+            (settings["snapshot_max_gb"], settings["snapshots_per_folder"], settings["snapshots_total_gb"]),
+            (1.0, 20, 5.0),
+            "the defaults of 1.x",
+        )
+        self.setting(snapshot_max_gb=0.25, snapshots_per_folder=2, snapshots_total_gb=0.5)
+        listed = call("GET", "/api/v1/snapshots")[1]
+        self.assertEqual(
+            (listed["max_bytes"], listed["max_per_folder"], listed["max_total_bytes"]), (250_000_000, 2, 500_000_000)
+        )
+        ids = [call("POST", "/api/v1/snapshots", {"project": self.project})[1]["id"] for _ in range(3)]
+        kept = [s["id"] for s in call("GET", "/api/v1/snapshots")[1]["snapshots"]]
+        self.assertEqual(sorted(kept), sorted(ids[1:]), "the oldest of a folder goes past the setting")
+        self.setting(snapshots_per_folder=1000, snapshots_total_gb=0)
+        settings = call("GET", "/api/v1/settings")[1]
+        self.assertEqual((settings["snapshots_per_folder"], settings["snapshots_total_gb"]), (200, 0.05))
+
     def test_an_ephemeral_workspace_can_be_a_snapshot(self):
         ws = call("POST", "/api/v1/ephemeral-workspaces", {"project": self.project})[1]
         self.addCleanup(lambda: call("DELETE", f"/api/v1/ephemeral-workspaces/{ws['id']}"))
