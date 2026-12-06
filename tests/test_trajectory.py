@@ -408,6 +408,41 @@ class Deleting(P.Base):
         self.assertTrue((trajectory.folder() / "notes.txt").is_file())
         self.assertEqual(trajectory.delete_all(), 0)
 
+    def other_conversation(self):
+        other = A.conv_new()
+        other["messages"] = [{"role": "user", "content": "hello"}, {"role": "assistant", "content": "hi"}]
+        A.conv_write(other)
+        return other["id"], trajectory.export(other["id"], consent=True, who=WHO, now=datetime(2026, 12, 5, 11, 0, 0))
+
+    def test_deleting_a_conversation_deletes_its_exports_and_only_those(self):
+        other, kept = self.other_conversation()
+        self.addCleanup(lambda: A.conv_delete(other))
+        self.assertEqual(
+            sorted(trajectory.for_conversation(self.ident)), sorted([self.first["file"], self.second["file"]])
+        )
+        A.conv_delete(self.ident)
+        self.assertEqual([item["name"] for item in trajectory.listing()], [kept["file"]], "the other export stays")
+        self.assertTrue((trajectory.folder() / "notes.txt").is_file(), "a file that is not an export stays")
+
+    def test_the_link_is_read_from_the_files_so_it_survives_a_restart(self):
+        # Nothing is kept in memory: the exports found are read from the folder, so a new process finds them too.
+        self.assertEqual(len(trajectory.for_conversation(self.ident)), 2)
+        with mock.patch.object(trajectory, "_unique_path", side_effect=AssertionError("no export is made here")):
+            self.assertEqual(trajectory.delete_for_conversation(self.ident), 2)
+        self.assertEqual(trajectory.listing(), [])
+
+    def test_an_unknown_conversation_deletes_no_export(self):
+        self.assertEqual(trajectory.delete_for_conversation("another-conversation"), 0)
+        self.assertEqual(len(trajectory.listing()), 2, "an unknown conversation deletes nothing")
+        self.assertEqual(trajectory.delete_for_conversation(""), 0, "an empty identifier matches nothing")
+        self.assertEqual(len(trajectory.listing()), 2)
+
+    def test_a_conversation_without_exports_is_deleted_as_before(self):
+        conv = A.conv_new()
+        A.conv_write(conv)
+        A.conv_delete(conv["id"])
+        self.assertEqual(len(trajectory.listing()), 2)
+
     def test_a_folder_that_does_not_exist_is_an_empty_list(self):
         for leftover in trajectory.folder().glob("*"):
             leftover.unlink()

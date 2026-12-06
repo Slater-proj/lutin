@@ -53,6 +53,21 @@ class Trajectories(unittest.TestCase):
         self.assertEqual(list(trajectory.folder().glob("*")), [])
         self.assertEqual(call("GET", "/api/v1/learning/trajectories")[1]["trajectories"], [])
 
+    def test_deleting_the_conversation_deletes_its_exports(self):
+        status, done = call("POST", "/api/v1/learning/trajectories", {"conversation": self.ident, "consent": True})
+        self.assertEqual(status, 201)
+        other = A.conv_new()
+        A.conv_write(other)
+        self.addCleanup(lambda: A.conv_delete(other["id"]))
+        kept = call("POST", "/api/v1/learning/trajectories", {"conversation": other["id"], "consent": True})[1]
+        status, answer = call("DELETE", f"/api/v1/conversations/{self.ident}")
+        self.assertEqual((status, answer), (200, {"deleted": True}))
+        listed = call("GET", "/api/v1/learning/trajectories")[1]["trajectories"]
+        self.assertEqual(
+            [item["name"] for item in listed], [kept["file"]], "only the export of the deleted conversation"
+        )
+        self.assertNotIn(done["file"], [item["name"] for item in listed])
+
     def test_an_export_then_the_list_then_the_deletion(self):
         status, done = call("POST", "/api/v1/learning/trajectories", {"conversation": self.ident, "consent": True})
         self.assertEqual(status, 201)

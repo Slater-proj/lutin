@@ -18,6 +18,8 @@ Four rules, each of them tested:
 - **Local only.** The file is written in `trajectories/` of the data folder. This module imports nothing that
   reaches a network (a test reads its imports); there is no route that sends or downloads it.
 - **Deletable.** The person lists the exported files and deletes one or all; nothing else is touched in the folder.
+  Deleting a conversation deletes its exports too: the name of an export carries the digest of the conversation it
+  came from (`digest`), so the link needs no other record, survives a restart and also covers the older exports.
 
 Images are not exported (only their count). A conversation that gives more than `MAX_BYTES` is refused.
 """
@@ -107,6 +109,12 @@ def identity() -> dict:
             host = re.match(r"\w+://([^/:\s]+)", str(entry.get("adresse", "")))
             machines.add(host.group(1) if host else "")
     return {"roots": roots, "users": sorted(users), "machines": sorted(machines)}
+
+
+def digest(conversation_id: str) -> str:
+    """The twelve hexadecimal characters that stand for a conversation in the name of its exports (a one-way digest of
+    its identifier: the exported file never says which conversation it is)."""
+    return hashlib.sha256(str(conversation_id or "").encode("utf-8")).hexdigest()[:12]
 
 
 def _forms(path: str) -> set:
@@ -242,11 +250,11 @@ def build(conversation: dict, stored_events: list, anonymiser: Anonymiser) -> di
         }
         for event in stored_events
     ]
-    digest = hashlib.sha256(str(conversation.get("id", "")).encode("utf-8")).hexdigest()[:12]
+    stamp = digest(conversation.get("id", ""))
     return {
         "format": FORMAT,
         "kind": "trajectory",
-        "task": "trajectory-" + digest,
+        "task": "trajectory-" + stamp,
         "requests": [],
         "tools": {},
         "approvals": [],
@@ -256,8 +264,8 @@ def build(conversation: dict, stored_events: list, anonymiser: Anonymiser) -> di
     }
 
 
-def _unique_path(digest: str, now: datetime) -> Path:
-    base = f"trajectory-{digest}-{now:%Y%m%d-%H%M%S}"
+def _unique_path(stamp: str, now: datetime) -> Path:
+    base = f"trajectory-{stamp}-{now:%Y%m%d-%H%M%S}"
     path = folder() / (base + ".json")
     number = 0
     while path.exists():
@@ -351,6 +359,25 @@ def delete(name: str) -> None:
     if not path.is_file():
         raise LookupError(_t("Export introuvable."))
     path.unlink()
+
+
+def for_conversation(conversation_id: str) -> list[str]:
+    """The names of the exported files that came from this conversation, read from the digest in their names."""
+    prefix = f"trajectory-{digest(conversation_id)}-"
+    return [item["name"] for item in listing() if item["name"].startswith(prefix)]
+
+
+def delete_for_conversation(conversation_id: str) -> int:
+    """Deletes the exports of a conversation that is being deleted (and only those); returns how many. A file that
+    cannot be removed is left (the deletion of the conversation goes on) and not counted."""
+    count = 0
+    for name in for_conversation(conversation_id):
+        try:
+            delete(name)
+            count += 1
+        except (LookupError, OSError):
+            pass
+    return count
 
 
 def delete_all() -> int:

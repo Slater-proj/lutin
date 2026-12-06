@@ -828,6 +828,9 @@ def conv_delete(ident):
 
     archive.remove(ident)  # and the beginning archived by the summary
     embeddings.remove(ident)  # and its meaning-search vectors
+    from . import trajectory
+
+    trajectory.delete_for_conversation(ident)  # and the files exported for evaluation (LEARNING-015)
 
 
 def conv_rename(ident, title):
