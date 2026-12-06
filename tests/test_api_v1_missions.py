@@ -49,6 +49,7 @@ class Missions(unittest.TestCase):
                 "autonomous",
                 "brief",
                 "conversation",
+                "end_reason",
                 "ended_at",
                 "hours",
                 "id",
@@ -86,6 +87,7 @@ class Missions(unittest.TestCase):
         self.assertEqual((state(answer), answer["missions"][0]["question"]), ("running", ""))
         answer = call("POST", "/api/v1/missions/%s/stop" % identifier, {})[1]
         self.assertEqual(state(answer), "done")
+        self.assertEqual(answer["missions"][0]["end_reason"], "stopped")
         self.assertTrue(answer["missions"][0]["report"])
         self.assertEqual(call("DELETE", "/api/v1/missions/" + identifier)[1], {"missions": []})
 

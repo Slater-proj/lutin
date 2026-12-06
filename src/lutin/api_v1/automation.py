@@ -357,6 +357,7 @@ def _mission_view(entry):
         "actions": entry.get("actions") or 0,
         "started_at": entry.get("debut") or 0,
         "ended_at": entry.get("fin") or 0,
+        "end_reason": _mission.end_reason(entry),
         "report": entry.get("bilan") or "",
         "question": entry.get("question") or "",
         "message": entry.get("message") or "",

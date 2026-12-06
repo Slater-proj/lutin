@@ -47,6 +47,9 @@ MAX_CONSECUTIVE_ERRORS = 3
 MAX_IDLE_TURNS = 3  # replies in a row with no tool call at all, before asking for help
 PERIOD = 5
 MAX_NOTEBOOK = 12000
+# Why a mission that ended ended (ADR 0028, gap G-5): `etat` stays `terminee` for the page, `end_reason` says whether it
+# is a success. The shared task state follows it (`tasks.state_of`): a spent budget is `failed`, never `completed`.
+END_REASONS = ("done", "budget", "stopped", "error")
 RE_ID = re.compile(r"^[a-f0-9]{8}$")
 LOCK = threading.Lock()
 # "fil": the thread; "stop": the event of the loop; "arrets": the stop event of each running turn.
@@ -180,6 +183,14 @@ def notify(m, text):
         _m.log_event("Mission « {} » : notification impossible ({!r}).".format(m.get("nom", "?"), error))
 
 
+def end_reason(m):
+    """Why the mission ended: one of END_REASONS, or "" while it has not ended. A record written before the field
+    existed (or holding a value nobody knows) that ended reads as `done`."""
+    if m.get("etat") != "terminee":
+        return ""
+    return m["end_reason"] if m.get("end_reason") in END_REASONS else "done"
+
+
 def summary(m):
     """What the page sees (without the full brief)."""
     return {
@@ -200,6 +211,7 @@ def summary(m):
             "question",
             "message",
             "actions",
+            "end_reason",
             "journal",
             "recette",
             "tentatives",
@@ -229,7 +241,7 @@ def report(ident, new_state, text):
             "Noté. Lutin lance maintenant les contrôles de la mission ({}) : s'ils passent, elle est terminée ; sinon, tu en auras le résultat au tour suivant. Termine ce tour."
         ).format(", ".join(c["name"] for c in current["controles"]))
     if new_state == "terminee":
-        m = modify(ident, etat="terminee", bilan=str(text)[:4000], fin=int(time.time()), message="")
+        m = modify(ident, etat="terminee", end_reason="done", bilan=str(text)[:4000], fin=int(time.time()), message="")
         notify(m, _t("terminée. {}").format(str(text)[:300]))
     else:
         m = modify(ident, etat="bloquee", question=str(text)[:2000], message="")
@@ -534,6 +546,7 @@ def _verify(m):
     if failed is None:
         fields.update(
             etat="terminee",
+            end_reason="done",
             fin=int(time.time()),
             bilan=(current.get("bilan") or "")
             + "\n\n"
@@ -579,7 +592,9 @@ def one_step():
             )
             if m.get("verifier"):
                 report_text += "\n\n" + _t("Les contrôles n'ont pas été lancés : la limite est atteinte avant.")
-            finished = modify(m["id"], etat="terminee", fin=int(time.time()), verifier=False, bilan=report_text)
+            finished = modify(
+                m["id"], etat="terminee", end_reason="budget", fin=int(time.time()), verifier=False, bilan=report_text
+            )
             notify(finished, _t("arrêtée : la durée ou le nombre de tours maximal est atteint."))
             continue
         if m.get("verifier"):
@@ -687,7 +702,13 @@ def action(nom, data):
             **again,
         )
     elif nom == "arreter":
-        modify(ident, etat="terminee", fin=int(time.time()), bilan=m.get("bilan") or _t("Arrêtée par toi."))
+        modify(
+            ident,
+            etat="terminee",
+            end_reason="stopped",
+            fin=int(time.time()),
+            bilan=m.get("bilan") or _t("Arrêtée par toi."),
+        )
         if ident in ALIVE["arrets"]:
             ALIVE["arrets"][ident].set()
     elif nom == "supprimer":

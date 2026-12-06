@@ -387,6 +387,46 @@ class Mission(unittest.TestCase):
         self.assertEqual(mission.find(m["id"])["conv"], before, "même conversation")
         self.assertEqual(mission.find(m["id"])["etat"], "terminee")
 
+    # --- ADR 0028 gap G-5: a mission that ended is not "completed" whatever ended it
+    def task_state(self, ident):
+        return tasks.find(tasks.task_id("mission", ident))["state"]
+
+    def test_a_mission_stopped_by_its_budget_does_not_end_like_a_success(self):
+        hours = self.create_mission(nom="Budget heures", duree_h=2)
+        mission.modify(hours["id"], debut=0)
+        mission.one_step()
+        stopped = mission.find(hours["id"])
+        self.assertEqual((stopped["etat"], stopped["end_reason"]), ("terminee", "budget"))
+        self.assertEqual(mission.end_reason(stopped), "budget")
+        self.assertEqual(self.task_state(hours["id"]), "failed", "a spent budget is never `completed`")
+        self.assertEqual(mission.summary(stopped)["end_reason"], "budget")
+        turns = self.create_mission(nom="Budget tours")
+        mission.modify(turns["id"], tours=mission.MAX_TURNS)
+        mission.one_step()
+        self.assertEqual(mission.find(turns["id"])["end_reason"], "budget")
+        self.assertEqual(self.task_state(turns["id"]), "failed")
+
+    def test_a_mission_that_says_it_is_done_ends_done_and_a_stop_by_the_person_ends_stopped(self):
+        m = self.create_mission(nom="Fini")
+        mission.one_step()
+        mission.one_step()
+        finished = mission.find(m["id"])
+        self.assertEqual((finished["etat"], finished["end_reason"]), ("terminee", "done"))
+        self.assertEqual(self.task_state(m["id"]), "completed")
+        other = self.create_mission(nom="Arrêtée")
+        mission.action("arreter", {"id": other["id"]})
+        self.assertEqual(mission.find(other["id"])["end_reason"], "stopped")
+        self.assertEqual(self.task_state(other["id"]), "cancelled")
+
+    def test_end_reason_of_older_records_and_of_missions_still_running(self):
+        self.assertEqual(mission.end_reason({"etat": "en_cours"}), "")
+        self.assertEqual(mission.end_reason({"etat": "pause"}), "")
+        self.assertEqual(mission.end_reason({"etat": "terminee"}), "done", "a record written before the field existed")
+        self.assertEqual(mission.end_reason({"etat": "terminee", "end_reason": "nonsense"}), "done")
+        self.assertEqual(tasks.state_of("mission", {"etat": "terminee"}), "completed")
+        self.assertEqual(tasks.state_of("mission", {"etat": "terminee", "end_reason": "error"}), "failed")
+        self.assertEqual(mission.END_REASONS, ("done", "budget", "stopped", "error"))
+
     # --- V2 L-2: budgets in one place and recovery after a hard stop (ADR 0025 points 2 and 6, RUNTIME-009, -010)
     def budget_events(self, ident):
         return [e["detail"] for e in tasks.events(tasks.task_id("mission", ident)) if e["type"] == "budget"]

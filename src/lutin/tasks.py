@@ -78,6 +78,8 @@ TREE_KINDS = ("task", "goal", "heartbeat")
 KINDS = ("mission", "scheduled", "job", *TREE_KINDS)
 
 _MISSION = {"en_cours": "running", "pause": "paused", "bloquee": "blocked", "terminee": "completed"}
+# A mission that ended for another reason than success (`mission.end_reason`, ADR 0028 gap G-5).
+_MISSION_ENDED = {"budget": "failed", "error": "failed", "stopped": "cancelled"}
 _JOB = {
     "attente": "pending",
     "en_cours": "running",
@@ -110,6 +112,8 @@ def state_of(kind: str, record: dict, job_state: str | None = None) -> str:
     """The shared state of a 1.x record. A background job keeps its progress apart (`fond/<id>/etat.json`): its
     `etat` is given as `job_state`. An unknown value is never `running`: it reads as paused."""
     if kind == "mission":
+        if record.get("etat") == "terminee":
+            return _MISSION_ENDED.get(record.get("end_reason"), "completed")
         return _MISSION.get(record.get("etat"), "paused")
     if kind == "job":
         state = _JOB.get(job_state or "attente", "paused")

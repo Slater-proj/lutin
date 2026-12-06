@@ -342,7 +342,8 @@ class AfterMigration(Data):
             if e["type"] == "state_unexpected"
         ]
         self.assertEqual(unexpected, [])
-        self.assertEqual(self.rows()["mission-0000000a"]["state"], "completed")
+        # stopped by the person: cancelled, not completed (ADR 0028, G-5: how a mission ended is part of its state)
+        self.assertEqual(self.rows()["mission-0000000a"]["state"], "cancelled")
         self.assertEqual(self.rows()["job-000000f1"]["state"], "failed")
 
     def test_a_transition_out_of_the_table_is_applied_and_recorded_as_unexpected(self):

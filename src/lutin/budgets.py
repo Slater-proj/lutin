@@ -1,7 +1,8 @@
 """Budgets in one place (V2 L-2, ADR 0025 point 6, RUNTIME-010): what a task may spend, and what happens when it is spent.
 
 Each budget is declared once here, in `BUDGETS`: its name, the kind of task it bounds, and its effect when reached:
-- `stop`: the task ends (completed) with a report of what was done;
+- `stop`: the task ends with a report of what was done, and says why (a mission: `end_reason` `budget`, shared state `failed`,
+  never `completed`: ADR 0028, G-5);
 - `pause`: the task waits for the person (errors in a row: the machine, the model or the folder has a problem);
 - `block`: the task asks the person a question (it no longer moves forward);
 - `fail`: the task ends failed (a node of the task tree): a spent budget never ends a task as done.
