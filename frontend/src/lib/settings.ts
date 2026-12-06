@@ -90,13 +90,14 @@ export function fieldsOf(group: GroupId): Field[] {
 
 // The sections of the Settings screen, one shown at a time (docs/modernization/INTERFACE.md, « Layout and widths »). A part is a group of fields or
 // a component of its own; the screen draws them in this order.
-export type Part = GroupId | "language" | "notifications" | "approval_rules" | "devices" | "lending" | "health" | "backup" | "lutin_version" | "offline" | "access" | "github" | "tuning" | "documents" | "storage" | "helpers" | "web_search" | "memory" | "skills" | "third_party_skills";
+export type Part = GroupId | "language" | "notifications" | "approval_rules" | "devices" | "lending" | "health" | "backup" | "lutin_version" | "offline" | "access" | "github" | "tuning" | "documents" | "storage" | "helpers" | "web_search" | "memory" | "skills" | "third_party_skills" | "followed_jobs" | "workspaces" | "metrics" | "replay";
 export const SECTIONS = {
   general: ["lutin_version", "language", "answers", "notifications", "github"],
   safety: ["offline", "safety", "approval_rules"],
   devices: ["access", "devices"],
   machine: ["lending", "machine", "tuning"],
   health: ["health"],
+  diagnostics: ["followed_jobs", "workspaces", "metrics", "replay"],
   data: ["backup", "storage"],
   knowledge: ["knowledge", "web_search", "memory", "documents"],
   tools: ["tools", "skills", "third_party_skills", "helpers"],

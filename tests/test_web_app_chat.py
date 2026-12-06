@@ -49,6 +49,7 @@ SETTINGS_SECTIONS = {
     "devices": ".devices",
     "machine": "#setting-num_thread",
     "health": ".health .items",
+    "diagnostics": ".workspaces .figures",
     "data": ".backup dl",
     "knowledge": "#memory-context",
     "tools": "#tps-query",
@@ -81,6 +82,12 @@ class Chat(unittest.TestCase):
         )
         disk.start()
         cls.addClassCleanup(disk.stop)
+        # And no Docker: the diagnostics of the Settings ask whether Docker answers, which must not depend on the machine of the tests.
+        from lutin import docker_workspace
+
+        no_docker = mock.patch.object(docker_workspace, "docker_exe", return_value=None)
+        no_docker.start()
+        cls.addClassCleanup(no_docker.stop)
         profile = tempfile.mkdtemp(prefix="lutin-chrome-")
         cls.addClassCleanup(
             shutil.rmtree, profile, True
@@ -503,6 +510,47 @@ class Chat(unittest.TestCase):
         self.assertIn("Moteur", p.evaluer("document.querySelector('.health .checks').innerText"))
         if AXE.is_file():
             self.axe("on the health of the machine")
+        self.assertEqual(p.erreurs, [])
+        p.evaluer("location.hash = '#/chat'")
+
+    def test_3q_the_diagnostics_show_a_followed_job_its_output_stop_it_and_replay_a_conversation(self):
+        """V2 UI-006: the section " Diagnostic " of Settings lists the followed jobs (GET /jobs), shows the end of a job's output, stops it
+        after a second click (POST /jobs/{id}/cancel), says what the workspaces and the measures are from their routes, and replays the
+        conversation the address names (the link of the panel " This conversation ")."""
+        from lutin import followed_jobs
+
+        p = self.page
+        code = "import time; [(print('ligne', i, flush=True), time.sleep(0.1)) for i in range(600)]"
+        job = followed_jobs.start([sys.executable, "-c", code], False, None, conversation="")
+        self.addCleanup(followed_jobs.stop_all)
+        p.evaluer("location.hash = '#/settings/diagnostics'")
+        card = "[...document.querySelectorAll('.followed .card')].find(c => c.innerText.includes(%s))" % js(job["id"])
+        p.attendre("!!%s" % card, 10)
+        self.assertIn("en cours", p.evaluer(card + ".innerText"), "the state the server gives, in words")
+        p.attendre("document.querySelector('.workspaces .figures')?.innerText.includes('en cours')")
+        self.assertIn("Docker : indisponible", p.evaluer("document.querySelector('.workspaces').innerText"))
+        p.attendre("!!document.querySelector('#metrics-period')")
+        self.press("[...(%s).querySelectorAll('button')].find(b => b.innerText.startsWith('Voir la sortie'))" % card)
+        p.attendre("(%s)?.querySelector('pre')?.innerText.includes('ligne 2')" % card, 10)
+        self.press("[...(%s).querySelectorAll('button')].find(b => b.innerText.startsWith('Arrêter'))" % card)
+        p.attendre("!!(%s)?.querySelector('.confirm')" % card)
+        self.assertTrue(followed_jobs.status(job["id"])["running"], "asking is not stopping")
+        if AXE.is_file():
+            self.axe("on the diagnostics, a job's output open and its stop asked")
+        self.press("(%s).querySelector('.confirm .danger')" % card)
+        p.attendre("(%s)?.querySelector('.tag')?.innerText === 'arrêtée'" % card, 15)
+        self.assertEqual(followed_jobs.status(job["id"])["reason"], "cancelled")
+
+        conversation = T.appel("POST", "/conversations", {}, attendu=201)["id"]
+        expected = T.appel("GET", "/conversations/%s/replay" % conversation)
+        p.evaluer(
+            "location.hash = '#/chat'"
+        )  # the link comes from the Chat: the section is drawn anew, with the address
+        p.attendre("!!document.querySelector('#message')")
+        p.evaluer("location.hash = %s" % js("#/settings/diagnostics/" + conversation))
+        p.attendre("document.querySelector('#replay-conversation')?.value === %s" % js(conversation))
+        said = expected["notice"] if not expected["stored"] else "Rien d'enregistré"
+        p.attendre("document.querySelector('.replay').innerText.includes(%s)" % js(said), 10)
         self.assertEqual(p.erreurs, [])
         p.evaluer("location.hash = '#/chat'")
 

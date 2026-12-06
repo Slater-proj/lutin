@@ -10,6 +10,7 @@
   import { formatBytes } from "../lib/format";
   import { language, t } from "../lib/messages";
   import { imageUrl, producedFileUrl } from "../lib/place";
+  import { replayLink } from "../lib/diagnostics";
 
   type Memory = { mode: string; own_mode: string | null; general_mode: string; text: string; measure: { lines: number; tokens: number; level: string; warning: string }; first_request: string | null };
 
@@ -229,6 +230,12 @@
       {/if}
     </div>
     {#if handover}<pre class="sheet">{handover}</pre>{/if}
+  </div>
+
+  <div class="part">
+    <h3>{t("tools.replay")}</h3>
+    <p class="muted">{t("tools.replay_help")}</p>
+    <div class="actions"><a class="button" href={replayLink(conversation)}>{t("tools.replay_open")}</a></div>
   </div>
 
 </section>

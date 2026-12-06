@@ -27,7 +27,7 @@ every screen stopped at 46rem (736 px), under a third of such a screen.
   one column on a phone, two to three on a wide screen; a group that holds a list or an editor spans the whole row.
 - **Settings has sections**, listed in a column on the left (`<nav>` with links, the current one marked `aria-current`), one section shown at a time,
   kept in the address (`#/settings/<section>`, `#/settings` opens the first one). Sections: `general` (language, answers, notifications), `safety`
-  (safety, approval rules), `devices` (paired devices), `machine` (this machine; « Lend this machine » joins it at stage 5 of ADR 0016), `knowledge`
+  (safety, approval rules), `devices` (paired devices), `machine` (this machine; « Lend this machine » joins it at stage 5 of ADR 0016), `diagnostics` (followed jobs, workspaces, local measures, replay of a conversation: UI-006; the replay opens at `#/settings/diagnostics/<conversation>`), `knowledge`
   (web and memory, the memory given to models), `tools` (tools, skills, third-party skills), `advanced` (sampling).
 - **On a phone** (720 px and less, the breakpoint of the shell): `#/settings` shows the list of sections; a section shows its groups and a link back
   to the list. The other screens get one column, as before.

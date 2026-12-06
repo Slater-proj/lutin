@@ -23,6 +23,10 @@
   import ThirdPartySkills from "../components/ThirdPartySkills.svelte";
   import Notifications from "../components/Notifications.svelte";
   import LanguageChoice from "../components/LanguageChoice.svelte";
+  import FollowedJobs from "../components/FollowedJobs.svelte";
+  import Workspaces from "../components/Workspaces.svelte";
+  import LocalMetrics from "../components/LocalMetrics.svelte";
+  import Replay from "../components/Replay.svelte";
   import { api, ApiError } from "../lib/api";
   import { t, type MessageKey } from "../lib/messages";
   import { fieldsOf, parseTyped, SECTION_IDS, SECTIONS, sectionOf, settingsPath, shown, type Field, type GroupId, type Part, type SectionId, type Value } from "../lib/settings";
@@ -170,6 +174,14 @@
     <div class="group"><Skills /></div>
   {:else if name === "third_party_skills"}
     <div class="group"><ThirdPartySkills /></div>
+  {:else if name === "followed_jobs"}
+    <div class="group"><FollowedJobs /></div>
+  {:else if name === "workspaces"}
+    <div class="group"><Workspaces /></div>
+  {:else if name === "metrics"}
+    <div class="group"><LocalMetrics /></div>
+  {:else if name === "replay"}
+    <div class="group"><Replay /></div>
   {:else}
     <section class="group" aria-labelledby={"g-" + name}>
       <h2 id={"g-" + name}>{t(("settings.g." + name) as MessageKey)}</h2>
