@@ -1,6 +1,7 @@
 """Ephemeral workspaces (ADR 0026, V2 X-1): a worktree or a copy; the original is untouched until the merge, a change
 of the original is a conflict, a path that leaves the folder is refused, destroying removes only what Lutin made."""
 
+import json
 import os
 import shutil
 import subprocess
@@ -133,6 +134,19 @@ class Base:
         meta = json.loads(meta_file.read_bytes().decode("utf-8"))
         meta_file.write_bytes(json.dumps(dict(meta, work=str(self.original))).encode("utf-8"))
         self.assertIsNone(ephemeral.original_of(work), "a meta.json that does not describe this folder is not believed")
+        meta_file.write_bytes(json.dumps(meta).encode("utf-8"))
+
+    def test_a_chain_of_workspaces_leads_to_the_first_original_that_is_not_one(self):
+        first = ephemeral.open_workspace(self.original, "first")
+        second = ephemeral.open_workspace(first["work"], "second")
+        self.addCleanup(ephemeral.destroy, first["id"])
+        self.addCleanup(ephemeral.destroy, second["id"])
+        self.assertEqual(Path(ephemeral.original_of(second["work"])).resolve(), self.original.resolve())
+        # a loop (damage or tampering) believes nothing: no original, so no right is read from it
+        meta_file = ephemeral.folder() / first["id"] / "meta.json"
+        meta = json.loads(meta_file.read_bytes().decode("utf-8"))
+        meta_file.write_bytes(json.dumps(dict(meta, original=second["work"])).encode("utf-8"))
+        self.assertIsNone(ephemeral.original_of(second["work"]))
         meta_file.write_bytes(json.dumps(meta).encode("utf-8"))
 
     def test_the_junction_check_before_python_3_12_works_outside_windows(self):

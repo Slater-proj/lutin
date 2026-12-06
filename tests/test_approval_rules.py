@@ -102,6 +102,21 @@ class Project(Base):
         self.project([{"effect": "ask", "command": "git commit *"}])
         self.assertEqual(R.decide("git commit -m x", root=A.ROOT)[0], "ask")
 
+    def test_a_rule_added_to_the_project_during_a_run_holds_in_a_nested_workspace(self):
+        """A worker's workspace is a copy of the integration workspace, itself a copy of the project (ADR 0028)."""
+        from lutin import ephemeral
+
+        self.project([{"effect": "deny", "command": "rm *"}])
+        integration = ephemeral.open_workspace(A.ROOT, "integration")
+        worker = ephemeral.open_workspace(integration["work"], "worker")
+        self.addCleanup(ephemeral.destroy, integration["id"])
+        self.addCleanup(ephemeral.destroy, worker["id"])
+        self.assertEqual(ephemeral.original_of(worker["work"]), str(Path(A.ROOT).resolve()))
+        self.assertEqual(ephemeral.original_of(integration["work"]), str(Path(A.ROOT).resolve()))
+        self.project([{"effect": "deny", "command": "rm *"}, {"effect": "deny", "command": "curl *"}])
+        self.assertEqual(R.decide("curl http://x", root=worker["work"]), ("deny", "project"))
+        self.assertEqual(R.decide("curl http://x", root=integration["work"]), ("deny", "project"))
+
     def test_a_broken_or_huge_file_gives_no_rule_and_no_error(self):
         self.project_file.parent.mkdir(exist_ok=True)
         self.project_file.write_text("{not json", encoding="utf-8")

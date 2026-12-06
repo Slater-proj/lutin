@@ -61,6 +61,7 @@ LOCK_STALE_S = 900  # a lock older than this is not believed (a merge is short; 
 TMP_SUFFIX = ".lutin-merge"
 HEADROOM_BYTES = 64_000_000  # free space kept beyond the copy itself
 GROWTH = 1.2
+MAX_NESTING = 8  # workspaces opened on workspaces: a team needs two levels
 _PROCESS_LOCK = threading.Lock()
 
 
@@ -94,11 +95,8 @@ def read(ident):
         raise EphemeralError(_t("Espace éphémère inconnu."), "not_found") from None
 
 
-def original_of(path):
-    """The original project of the ephemeral workspace whose work folder holds `path`, or None.
-
-    Read from the workspace's meta.json, which lies beside the work folder: a task's file tools, confined to the work
-    folder, cannot reach it (ADR 0028, gap G-1)."""
+def _direct_original(path):
+    """The `original` recorded for the ephemeral workspace whose work folder holds `path`, or None."""
     try:
         target, base = Path(path).resolve(), folder().resolve()
         parts = target.relative_to(base).parts
@@ -113,6 +111,24 @@ def original_of(path):
         return str(meta["original"])
     except (EphemeralError, KeyError, OSError, TypeError):
         return None
+
+
+def original_of(path):
+    """The original project of the ephemeral workspace whose work folder holds `path`, or None.
+
+    A workspace opened on another workspace (the integration workspace of a team, a worker's copy of it) leads to the
+    first original that is not ephemeral: the person's project, whose approval rules hold whatever the nesting (ADR
+    0028). Read from the workspace's meta.json, which lies beside the work folder: a task's file tools, confined to the
+    work folder, cannot reach it (gap G-1)."""
+    current = _direct_original(path)
+    for _ in range(MAX_NESTING):
+        if current is None:
+            return None
+        parent = _direct_original(current)
+        if parent is None:
+            return current
+        current = parent
+    return None  # a chain this long is a loop or damage: no original is believed
 
 
 def _write(meta):
