@@ -36,6 +36,7 @@ the model, the events, the approval cards and the conversation saved, with what 
 import atexit
 import contextlib
 import json
+import time
 import os
 import shutil
 import sys
@@ -221,6 +222,25 @@ class Tee:
         return getattr(self.inner, name)
 
 
+def rebuild_plan(seconds=30):
+    """A restart of Lutin as the project map sees it: the map in memory is lost and built again, and the run waits for it.
+
+    The map is built by a background thread that a turn starts. Whether it has walked the folder before or after the
+    first turn wrote its file depends on the thread scheduling of the machine and of the Python version, and so does
+    the system message of the next turn (a map with the file, or none): a recording made on one machine then drifted on
+    another. Here the map is settled the way the server start settles it (`serving` forces a build)."""
+    state = _m.PLAN.state()
+    deadline = time.time() + seconds
+    while state["en_cours"] and time.time() < deadline:  # the build the first turn started
+        time.sleep(0.01)
+    state.update(sections={}, date=0.0, valide=False)
+    _m.refresh_plan(force=True)
+    while not (state["valide"] and not state["en_cours"]) and time.time() < deadline:
+        time.sleep(0.01)
+    if not state["valide"]:
+        raise RuntimeError("the project map was not rebuilt")
+
+
 def run_mission(engine, emit, events, asked):
     """A mission over several turns with a restart of Lutin in the middle (V2 L-2, RUNTIME-009).
 
@@ -241,6 +261,7 @@ def run_mission(engine, emit, events, asked):
             mission.ALIVE["arrets"].clear()  # the process is gone: only the files remain
             _m.ACTIVE_TURNS.clear()
             _m.TURNS_ROOT.clear()
+            rebuild_plan()  # the project map is memory too: the server start builds it again
             mission.recover()
             for _ in range(spec.get("max_steps_after", 6)):
                 if mission.find(ident)["etat"] != "en_cours":
