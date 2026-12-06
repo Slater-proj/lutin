@@ -11,6 +11,9 @@ bundle that carries its whole history and an integrity hash, and comes back iden
   memory here that differs is a *conflict*, reported with who is newer and **never overwritten**; the rest comes in with
   its versions as they were written, in one transaction. The same text under another id is flagged (`same_text`), not
   merged: the memory doctor shows it. A dry run (the default) writes nothing.
+- The hash does not depend on how a number is written: a file saved through JavaScript turns `1.0` into `1`, so integral
+  floats are hashed as integers (`seal`). A bundle sealed before that (every number written as Python wrote it) is still
+  accepted (`_legacy_seal`).
 - Nothing is sent anywhere and nothing is synchronised: the bundle is a file the person carries and chooses to import.
 """
 
@@ -30,10 +33,37 @@ MAX_MEMORIES = 100_000
 _HASH_SKIPS = ("sha256", "exported")  # the hash covers the memory, not the moment of the export
 
 
-def seal(bundle: dict) -> str:
-    """The SHA-256 of the bundle without its hash and its export time."""
-    body = {key: value for key, value in bundle.items() if key not in _HASH_SKIPS}
+def _canonical(value):
+    """The value with every integral float written as an integer, whatever its depth: 1.0 and 1 are one number.
+
+    JSON has one kind of number; Python keeps 1.0 and 1 apart, and JavaScript writes 1.0 as 1, so a hash over the Python
+    text of a bundle that went through a JavaScript save would not match. Anything else is left as it is."""
+    if isinstance(value, float):
+        return int(value) if value.is_integer() else value
+    if isinstance(value, dict):
+        return {key: _canonical(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_canonical(item) for item in value]
+    return value
+
+
+def _digest(body) -> str:
     return hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
+def _body(bundle: dict) -> dict:
+    return {key: value for key, value in bundle.items() if key not in _HASH_SKIPS}
+
+
+def seal(bundle: dict) -> str:
+    """The SHA-256 of the bundle without its hash and its export time, numbers in their canonical form (1.0 is 1)."""
+    return _digest(_canonical(_body(bundle)))
+
+
+def _legacy_seal(bundle: dict) -> str:
+    """The hash as it was made before the numbers were canonical (the text Python wrote, 1.0 kept): bundles exported by
+    an earlier Lutin carry it and must still be imported."""
+    return _digest(_body(bundle))
 
 
 def _loads(text):
@@ -122,7 +152,7 @@ def _check_bundle(bundle) -> None:
         or not isinstance(bundle.get("project"), str)
     ):
         raise ValueError(_t("Ce fichier de mémoire est incomplet."))
-    if bundle.get("sha256") != seal(bundle):
+    if bundle.get("sha256") not in (seal(bundle), _legacy_seal(bundle)):
         raise ValueError(
             _t("Ce fichier de mémoire a été modifié ou abîmé (son empreinte ne correspond pas) : il n'est pas importé.")
         )

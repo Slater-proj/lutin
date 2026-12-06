@@ -10,6 +10,7 @@ exported and never imported; a memory without provenance is refused; nothing is 
 person carries.
 """
 
+import hashlib
 import json
 import shutil
 import sqlite3
@@ -179,6 +180,53 @@ class Portability(Base):
         bundle = json.loads(json.dumps(self.bundle()))
         bundle["exported"] = "2020-01-01T00:00:00"
         self.assertEqual(memory_portability.import_bundle(bundle)["refused"], [])
+
+    @staticmethod
+    def sealed_the_old_way(bundle):
+        """The hash of a bundle as Lutin wrote it before the numbers were made canonical (a copy of that formula)."""
+        body = {key: value for key, value in bundle.items() if key not in ("sha256", "exported")}
+        return hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+
+    def test_the_hash_does_not_depend_on_how_a_number_is_written(self):
+        bundle = json.loads(json.dumps(self.bundle()))
+        self.assertIn('"confidence": 1.0', json.dumps(bundle), "the export holds numbers written with a decimal point")
+        # what a pass through JavaScript does: 1.0 is written 1
+        through_javascript = json.loads(json.dumps(bundle).replace('"confidence": 1.0', '"confidence": 1'))
+        self.assertNotEqual(json.dumps(through_javascript), json.dumps(bundle), "the text did change")
+        self.assertEqual(memory_portability.seal(through_javascript), bundle["sha256"])
+        self.assertEqual(memory_portability.seal(bundle), bundle["sha256"])
+        nested = dict(bundle, extra={"list": [1.0, {"deep": 2.0}]})
+        flat = dict(bundle, extra={"list": [1, {"deep": 2}]})
+        self.assertEqual(memory_portability.seal(nested), memory_portability.seal(flat), "numbers in lists and objects")
+
+    def test_a_number_that_changes_still_changes_the_hash(self):
+        bundle = json.loads(json.dumps(self.bundle()))
+        before = memory_portability.seal(bundle)
+        for value in (0.5, 2, 1.5, 0):
+            changed = json.loads(json.dumps(bundle))
+            changed["memories"][0]["confidence"] = value
+            if changed["memories"][0]["confidence"] != bundle["memories"][0]["confidence"]:
+                self.assertNotEqual(memory_portability.seal(changed), before, value)
+
+    def test_a_bundle_saved_through_javascript_is_imported(self):
+        bundle = json.loads(json.dumps(self.bundle()))
+        text = json.dumps(bundle).replace('"confidence": 1.0', '"confidence": 1')
+        self.assertNotIn('"confidence": 1.0', text)
+        wanted = [row for row in table("memories") if row["project"] == "site"]
+        self.another_machine()
+        report = memory_portability.import_bundle(json.loads(text), dry_run=False)
+        self.assertEqual((report["imported"], report["refused"], report["conflicts"]), (3, [], []))
+        self.assertEqual(table("memories"), wanted, "every column of every memory, the numbers as they were")
+
+    def test_a_bundle_sealed_the_old_way_is_still_accepted_and_one_altered_is_not(self):
+        bundle = json.loads(json.dumps(self.bundle()))
+        bundle["sha256"] = self.sealed_the_old_way(bundle)
+        self.assertNotEqual(bundle["sha256"], memory_portability.seal(bundle), "the two ways differ on this bundle")
+        self.assertEqual(memory_portability.import_bundle(bundle)["refused"], [])
+        altered = json.loads(json.dumps(bundle))
+        altered["memories"][0]["text"] = "something else"
+        with self.assertRaises(ValueError):
+            memory_portability.import_bundle(altered)
 
     def test_a_memory_of_another_project_in_the_bundle_is_refused(self):
         bundle = json.loads(json.dumps(self.bundle()))
