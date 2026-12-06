@@ -2782,5 +2782,10 @@
 "La commande a lancé plus de processus que la limite (réglage « Nombre de processus d'une commande ») et a été arrêtée avec ses sous-processus.": "The command started more processes than the limit (setting \"Processes of a command\") and was stopped with its subprocesses.",
 "La commande a dépassé une limite de Lutin et a été arrêtée avec ses sous-processus.": "The command went over a limit of Lutin and was stopped with its subprocesses.",
 "limite de mémoire ou de processus atteinte": "memory or process limit reached",
-"Déjà fait dans ce tour (action {}) : rien n'a été refait. Résultat de la première fois :": "Already done in this turn (action {}): nothing was done again. Result of the first time:"
+"Déjà fait dans ce tour (action {}) : rien n'a été refait. Résultat de la première fois :": "Already done in this turn (action {}): nothing was done again. Result of the first time:",
+"Ce dossier est trop gros pour un instantané ({} fichiers, {} Mo au plus).": "This folder is too big for a snapshot ({} files, {} MB at most).",
+"Ces fichiers sont trop gros pour un instantané.": "These files are too big for a snapshot.",
+"Instantané inconnu.": "Unknown snapshot.",
+"Le dossier de cet instantané n'existe plus.": "The folder of this snapshot no longer exists.",
+"Le dossier des données de Lutin n'est jamais pris en instantané.": "Lutin's data folder is never taken in a snapshot."
 }

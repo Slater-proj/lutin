@@ -1376,6 +1376,26 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/snapshots",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/snapshots",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/snapshots/{id}/changes",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/snapshots/{id}/restore",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/speed-test",
   "right": "session"
  },

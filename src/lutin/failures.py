@@ -196,6 +196,7 @@ BY_CLASS = {
     "lutin.qr.TooLong": VALIDATION,
     "lutin.recipes.RecipeError": VALIDATION,
     "lutin.schema_migrations.Refused": PERSISTENCE,
+    "lutin.snapshots.SnapshotError": VALIDATION,  # `code` refused: a folder not allowed, answered `path_refused`
     "lutin.text_extraction.ExtractionError": VALIDATION,
     "lutin.text_extraction.Suspect": SECURITY,  # a document that decompresses into too much: everything stops
     "lutin.tools.commands._Followed": TOOL,  # not a failure: the command became a followed job (never shown as one)

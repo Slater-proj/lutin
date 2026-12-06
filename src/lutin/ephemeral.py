@@ -266,6 +266,16 @@ def merge(ident, files=None):
     wanted = set(files) if files is not None else set(changes["added"] + changes["changed"] + changes["deleted"])
     known = set(changes["added"] + changes["changed"] + changes["deleted"])
     applied, refused = [], sorted(str(p) for p in wanted - known)
+    writing = [relative for relative in sorted(wanted & known) if relative not in changes["conflicts"]]
+    if writing:
+        # a snapshot of what the merge is about to write, so that it can be undone (V2 EXECUTION-007); a merge whose
+        # snapshot cannot be taken is not done
+        from . import snapshots
+
+        try:
+            snapshots.take(meta["original"], label=meta.get("label") or meta["id"], reason="merge", only=writing)
+        except snapshots.SnapshotError as error:
+            raise EphemeralError(str(error)) from None
     for relative in sorted(wanted & known):
         if relative in changes["conflicts"]:
             continue
