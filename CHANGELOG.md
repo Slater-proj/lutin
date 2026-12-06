@@ -58,6 +58,11 @@ Plan: [docs/v2/IMPLEMENTATION_PLAN.md](docs/v2/IMPLEMENTATION_PLAN.md). What is 
 - **`/learn`** drafts a skill from a document, as a proposal, after checks.
 - **Recipes**: saved tasks with typed parameters and checks, which can call other recipes and run as scheduled tasks.
 - **Scheduled tasks** accept cron rules and intervals (never more often than every 5 minutes), report what was missed while Lutin was off, and retry.
+- **Persistent goals**: a goal is judged at every cycle and is never done without evidence; it has budgets, stays read-only unless you made it
+  autonomous, and starts only from the page or the API. A goal can carry **check commands**, decided and approved at creation like a recipe's
+  (never by a model): when the judge says done, Lutin runs each one and a failure sends the goal on with the check's name and output.
+- **Heartbeats**: periodic checks inside an idle conversation, off by default and read-only; a reply that needs attention goes to the
+  conversation, and to Telegram if that add-on is on.
 - **Trajectory export**: a conversation exported as an anonymised local file for evaluations, only on request; the file is deleted with its conversation.
 
 ### Execution
@@ -70,6 +75,13 @@ Plan: [docs/v2/IMPLEMENTATION_PLAN.md](docs/v2/IMPLEMENTATION_PLAN.md). What is 
 - **Recovery**: a call that had started when Lutin stopped is shown as interrupted and never re-run by itself; budgets in one place; a guard
   against going round in circles (`loop_guard`); an unattended mission blocks on an action nobody can approve.
 - **`lutin run "task"`** runs one task from the terminal, with JSON events and an exit code.
+- **A task tree**: tasks with parents, dependencies (a task waits for those it needs), budgets, attempts and a history, in the one task table.
+- **Followed jobs survive a crash of Lutin**: a job is re-attached at start-up only when it is verifiably the same process, otherwise it is
+  marked lost and its log is kept. A clean stop of Lutin still stops every job: nothing stays running on the host.
+- **Files of a deleted conversation**: the deletion dialog lists the files the conversation created and offers to send to the trash only the
+  unchanged ones, each ticked by you, none by default. Deleting alone never touches a file.
+- **Trash and snapshot bounds are settings** (trash 1 GB and 30 days; snapshots 1 GB each, 20 per folder, 5 GB in all, with bounded
+  maxima), shown in Settings > Safety with a page each for the trash and the snapshots.
 - **Queue**: a message sent while a conversation answers waits its turn (up to four) instead of being refused.
 - **Action ids**: every call that changes something has an id, and a write sent twice is done once.
 
@@ -85,12 +97,18 @@ Plan: [docs/v2/IMPLEMENTATION_PLAN.md](docs/v2/IMPLEMENTATION_PLAN.md). What is 
 - New routes under `/api/v1` for tasks, memories, proposals, skill versions, projects, followed jobs, snapshots, replay, metrics and diagnostics;
   every route declares its right in the table, and a contract test reads the whole table (no route answers before its checks, the body is read to
   its end). `409 memory_not_migrated` until the memory migration is agreed.
+- **An OpenAI-compatible endpoint** (`/v1/chat/completions`, `/v1/models`), **off by default**, with its own tokens: a plain door to the
+  models, with no tools, memory, files or thinking. Once enabled it stays on across restarts. There is no command-line tool for its tokens.
 
 ### Providers
 
 - **One contract for the six engines** (Ollama, llama.cpp, ExLlamaV3, LM Studio, Colibri, an OpenAI-compatible server), played by a conformance
   test on each; one failure taxonomy with a strategy per category; bounded retries (connection refused, 429, 503 with Retry-After, and only
   before the first byte); an explicit **fallback chain** (setting `fallback_chain`, never a remote engine in offline mode, always with a notice).
+- **Auxiliary models**: each function (compression, summaries, search, vision, memory, curation, judge, ranking, extraction) can have its own
+  model; the main model is the fallback.
+- **Tool grammar** (experimental, off by default): on a local llama.cpp, a grammar built from the tools of the very request.
+- **A capability bench**: fourteen deterministic tasks, each with its own checking function; no model judges another.
 - A tool that measures llama.cpp's options is provided; **none was measured here, so none is enabled**. An MCP trial for ComfyUI and
   ACE-Step is ready and **has not been run**.
 
@@ -99,10 +117,16 @@ Plan: [docs/v2/IMPLEMENTATION_PLAN.md](docs/v2/IMPLEMENTATION_PLAN.md). What is 
 - A memory centre with check-up, transfer and message search; a task centre (tab « En cours » of Agents); a security overview at the top of
   Settings > Safety; Settings > Diagnostic (followed jobs, workspaces, measures, replay); a card for the plan and a chooser for undo; a notice
   instead of the composer on a read-only device. Texts in French and English; checked with axe.
+- **Settings > API**: address, access level, tokens and the endpoint switch in one place, linking to the existing editors.
+- **Runtime pages**: a structured plan card (tick and edit), a goals tab in Agents (list, journal, evidence, budget, create, pause, continue,
+  accept, cancel), the task tree in the task centre (read-only), and a heartbeat panel in the conversation tools.
+- **Skills and learning centre** (partial): five live figures at the top of Settings > Tools, an archive with one-click restore and a learning
+  timeline. **Automation centre** (partial): scheduled tasks, goals and heartbeats in one tab, and a form for interval, cron and recipe tasks.
 
 ### Not done, so not promised
 
-Webhooks as scheduler triggers; team mode; costs and rights per run in the task centre; real-Docker tests outside the Linux CI; macOS and
+Webhooks as scheduler triggers; team mode; the goal's « message » action, sub-goals and editing a goal (or its checks); the kanban view;
+a form for `/learn`; costs and rights per run in the task centre; real-Docker tests outside the Linux CI; macOS and
 the AMD and Intel cards are not verified. The full list: [docs/v2/PROGRESS.md](docs/v2/PROGRESS.md).
 
 ## 1.2.0: the long functions cut, the server split, the texts translated
