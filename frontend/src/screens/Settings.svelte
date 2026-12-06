@@ -19,6 +19,7 @@
   import WebSearch from "../components/WebSearch.svelte";
   import Sections from "../components/Sections.svelte";
   import Memory from "../components/Memory.svelte";
+  import LearningCentre from "../components/LearningCentre.svelte";
   import Skills from "../components/Skills.svelte";
   import ThirdPartySkills from "../components/ThirdPartySkills.svelte";
   import Notifications from "../components/Notifications.svelte";
@@ -175,6 +176,7 @@
   {:else if name === "memory"}
     <div class="group"><Memory /></div>
   {:else if name === "skills"}
+    <div class="group"><LearningCentre /></div>
     <div class="group"><Skills /></div>
   {:else if name === "third_party_skills"}
     <div class="group"><ThirdPartySkills /></div>

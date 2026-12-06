@@ -412,6 +412,46 @@ class Pages2(unittest.TestCase):
         self.assertEqual(p.evaluer("window.__violations"), [])
         p.evaluer("location.hash = '#/chat'")
 
+    def test_5_the_skills_and_learning_centre_gathers_the_figures_and_leads_to_their_place(self):
+        """UI-003: at the top of Settings > Tools, live figures of the skills, the proposals about skills (new, merge, archive), the archive,
+        the skills from others and the evaluation exports; each one leads to the place that handles it. Nothing is decided there."""
+        from lutin import proposals
+
+        p = self.page
+        for name in ("alpha.md", "beta.md"):
+            T.appel("POST", "/skills", {"name": name, "text": "# " + name}, attendu=201)
+            self.addCleanup(lambda name=name: T.appel("DELETE", "/skills/" + name))
+        T.appel("POST", "/skills/alpha.md/lock", {"locked": True})
+        made = [
+            proposals.propose("skill_new", {"skill": "skills/draft.md"}, {"skill_text": "# Draft"}),
+            proposals.propose("skill_archive", {"skill": "skills/beta.md"}, {}),
+        ]
+        self.addCleanup(lambda: [T.appel("POST", "/proposals/%s/refuse" % item["id"], {}) for item in made])
+        self.visit("#/settings/tools", "!!document.querySelector('.centre .figures')")
+        skills = T.appel("GET", "/skills")["skills"]
+        kinds = "skill_new,skill_merge,skill_archive"
+        waiting = T.appel("GET", "/proposals?kind=" + kinds)["proposals"]
+        self.assertGreaterEqual(len(waiting), 2)
+        figures = p.evaluer("[...document.querySelectorAll('.centre .figures li')].map(li => li.innerText)")
+        self.assertEqual(len(figures), 5)
+        self.assertTrue(figures[0].startswith(str(len(skills))), figures[0])
+        self.assertIn("1 verrouillées", figures[0])
+        self.assertTrue(figures[1].startswith(str(len(waiting))), figures[1])
+        self.assertIn("1 nouvelle(s), 0 à fusionner, 1 à ranger", figures[1])
+        self.assertIn("0 à valider avant usage", figures[3])
+        if W.AXE.is_file():
+            self.axe("on the skills and learning centre")
+        self.click_text(".centre", "Aller à : Compétences")
+        self.assertEqual(p.evaluer("document.activeElement.id"), "skills-title", "the figure leads to its place")
+        self.assertEqual(
+            p.evaluer("document.querySelector('.centre a.button').getAttribute('href')"),
+            "#/settings/knowledge",
+            "the evaluation exports are in the knowledge section",
+        )
+        self.assertEqual(p.erreurs, [])
+        self.assertEqual(p.evaluer("window.__violations"), [])
+        p.evaluer("location.hash = '#/chat'")
+
 
 if __name__ == "__main__":
     unittest.main()
