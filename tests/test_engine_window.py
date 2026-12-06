@@ -30,7 +30,7 @@ for folder in ("project", "donnees", "memoire"):
     (_TEMP / folder).mkdir()
 
 from lutin import core as _core  # noqa: E402, F401  (core first: agent is one of its parts)
-from lutin import agent, engines, openai_engine  # noqa: E402
+from lutin import agent, engines, model_info, openai_engine  # noqa: E402
 
 # `lutin.agent` re-exports a function named like its module (`turn`): take the module from sys.modules.
 turn_module = sys.modules["lutin.agent.turn"]
@@ -172,6 +172,76 @@ class Turn(unittest.TestCase):
         with mock.patch.object(agent, "current_engine", lambda r=None: types.SimpleNamespace()):
             turn_module._fit_window(state)
         self.assertEqual(state.r["num_ctx"], 24576)
+
+
+class Trained(unittest.TestCase):
+    """The window is also bounded by what the model was trained for (Ollama is sent `num_ctx` and honours any value, past
+    the model's own length it only answers worse), and the gauge shows the window really used."""
+
+    def setUp(self):
+        agent.TOLD["fenetre"].clear()
+
+    @staticmethod
+    def ollama(limit=None):
+        return types.SimpleNamespace(kind="ollama", window_limit=lambda model: limit)
+
+    def fit(self, engine, infos, num_ctx=24576, conversation="t-1"):
+        events = []
+        state = types.SimpleNamespace(
+            r={"modele": "m", "num_ctx": num_ctx}, emit=events.append, conv={"id": conversation}
+        )
+        with (
+            mock.patch.object(agent, "current_engine", lambda r=None: engine),
+            mock.patch.object(model_info, "already_known", lambda model, data: infos),
+        ):
+            turn_module._fit_window(state)
+        return state.r["num_ctx"], events
+
+    def test_a_model_trained_for_less_than_the_setting_takes_its_own_length(self):
+        num_ctx, events = self.fit(self.ollama(), {"ctx_max": 8192})
+        self.assertEqual(num_ctx, 8192)
+        self.assertEqual(len(events), 1)
+        self.assertIn("8192", events[0]["texte"])
+        self.assertIn("24576", events[0]["texte"])
+        self.assertIn("entraîn", events[0]["texte"], "it says the model is the reason, not the engine")
+
+    def test_the_smaller_of_the_engine_and_the_model_wins(self):
+        self.assertEqual(self.fit(self.ollama(4096), {"ctx_max": 8192})[0], 4096)
+        self.assertEqual(self.fit(self.ollama(16384), {"ctx_max": 8192})[0], 8192)
+
+    def test_a_model_trained_for_more_changes_nothing(self):
+        self.assertEqual(self.fit(self.ollama(), {"ctx_max": 131072}), (24576, []))
+
+    def test_an_unknown_length_changes_nothing(self):
+        for infos in (None, {}, {"ctx_max": 0}, {"ctx_max": "big"}):
+            self.assertEqual(self.fit(self.ollama(), infos), (24576, []), repr(infos))
+
+    def test_the_length_read_for_an_ollama_model_is_not_applied_to_another_engine(self):
+        """model_info reads Ollama's /api/show: another engine may have a model of the same name."""
+        other = types.SimpleNamespace(kind="openai", window_limit=lambda model: None)
+        self.assertEqual(self.fit(other, {"ctx_max": 8192}), (24576, []))
+
+    def test_it_is_said_once_per_conversation(self):
+        self.fit(self.ollama(), {"ctx_max": 8192})
+        self.assertEqual(self.fit(self.ollama(), {"ctx_max": 8192})[1], [])
+
+    def test_the_gauge_shows_the_window_really_used(self):
+        conv = {"id": None, "messages": []}
+        r = dict(_core.settings(), num_ctx=24576, modele="m")
+        with (
+            mock.patch.object(agent, "current_engine", lambda r=None: self.ollama(16384)),
+            mock.patch.object(model_info, "already_known", lambda model, data: {"ctx_max": 8192}),
+        ):
+            self.assertEqual(agent.context_gauge(conv, r)["total"], 8192)
+        with mock.patch.object(agent, "current_engine", lambda r=None: self.ollama(None)):
+            self.assertEqual(agent.context_gauge(conv, r)["total"], 24576, "nothing known: the setting")
+
+    def test_the_gauge_of_a_real_answer_keeps_the_window_that_answer_had(self):
+        conv = {"id": None, "messages": [], "jetons": {"utilise": 1200, "total": 8192}}
+        r = dict(_core.settings(), num_ctx=24576, modele="m")
+        with mock.patch.object(agent, "current_engine", lambda r=None: self.ollama(None)):
+            gauge = agent.context_gauge(conv, r)
+        self.assertEqual((gauge["utilise"], gauge["total"], gauge["reel"]), (1200, 8192, True))
 
 
 if __name__ == "__main__":

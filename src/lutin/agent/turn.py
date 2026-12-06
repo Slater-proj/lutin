@@ -17,7 +17,7 @@ import time
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import agent  # names that tests replace on lutin.agent are read through it at call time
 from .engine import _estimate_before_load
-from .context import history_room, overflows
+from .context import effective_window, history_room, overflows
 from .scribe import SCRIBE_MESSAGES, _signature, cancel_scribe, scribe, start_scribe, unread_messages
 from .summaries import prune
 
@@ -145,36 +145,31 @@ def _run_turn(conv, text, emit, settings, stop, replace_from, identity, read_onl
     _save_and_close(state, scribe_after)
 
 
-# Tokens: below this a window is not worth fitting a conversation to.
-WINDOW_FLOOR = 1024
-
-
 def _fit_window(state):
-    """Fit the turn to the window the engine really gives, when it is smaller than the setting.
+    """Fit the turn to the window really available, when it is smaller than the setting (`context.effective_window`).
 
     A llama-server started with `-c 8192` or a model LM Studio loaded with its default 4,096 tokens does not read
-    `num_ctx`: Lutin fitted the conversation to 24,576 tokens and the server refused or cut the request. The person is told
-    once per conversation and per figure, with the way to a larger window.
+    `num_ctx`: Lutin fitted the conversation to 24,576 tokens and the server refused or cut the request. An Ollama model
+    trained for 8,192 tokens is sent 24,576 and answers worse past its own length. The person is told once per
+    conversation and per figure, with the way to a larger window.
     """
     r = state.r
-    try:
-        limit = getattr(agent.current_engine(r), "window_limit", lambda model: None)(r["modele"])
-    except Exception:  # noqa: BLE001  (the question must never prevent answering)
+    window, source = effective_window(r)
+    if not source:
         return
-    if not isinstance(limit, int) or limit <= 0 or limit >= int(r["num_ctx"]):
-        return
-    asked, r["num_ctx"] = int(r["num_ctx"]), max(WINDOW_FLOOR, limit)
+    asked, r["num_ctx"] = int(r["num_ctx"]), window
     ident = state.conv.get("id")
-    if agent.TOLD["fenetre"].get(ident) != limit:
-        agent.TOLD["fenetre"][ident] = limit
-        state.emit(
-            {
-                "type": "info",
-                "texte": _t(
-                    "Le moteur ne donne que {} jetons de contexte par demande (le réglage en demande {}) : j'ajuste la conversation à cette taille. Pour en avoir plus, relance le serveur avec une fenêtre plus grande (llama-server : -c ; LM Studio : longueur du contexte du modèle)."
-                ).format(limit, asked),
-            }
-        )
+    if agent.TOLD["fenetre"].get(ident) != window:
+        agent.TOLD["fenetre"][ident] = window
+        if source == "modele":
+            text = _t(
+                "Ce modèle a été entraîné pour {} jetons de contexte au plus (le réglage en demande {}) : au-delà il répond moins bien, j'ajuste la conversation à cette taille."
+            )
+        else:
+            text = _t(
+                "Le moteur ne donne que {} jetons de contexte par demande (le réglage en demande {}) : j'ajuste la conversation à cette taille. Pour en avoir plus, relance le serveur avec une fenêtre plus grande (llama-server : -c ; LM Studio : longueur du contexte du modèle)."
+            )
+        state.emit({"type": "info", "texte": text.format(window, asked)})
 
 
 def _emit_end(state):

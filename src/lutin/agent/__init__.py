@@ -117,6 +117,7 @@ from .context import (  # noqa: F401
     estimate,
     compute_speed,
     context_gauge,
+    effective_window,
     CUTS_TOLD,
     TOLD,
     NO_NEW_NOTICE,

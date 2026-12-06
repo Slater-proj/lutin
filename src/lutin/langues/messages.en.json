@@ -3156,5 +3156,6 @@
 "Le texte du prompt est vide.": "The prompt text is empty.",
 "Prompt inconnu : {}": "Unknown prompt: {}",
 "Le texte du prompt est trop long ({} caractères au plus).": "The prompt text is too long ({} characters at most).",
-"Trop de prompts ({} au plus) : supprime-en un d'abord.": "Too many prompts ({} at most): delete one first."
+"Trop de prompts ({} au plus) : supprime-en un d'abord.": "Too many prompts ({} at most): delete one first.",
+"Ce modèle a été entraîné pour {} jetons de contexte au plus (le réglage en demande {}) : au-delà il répond moins bien, j'ajuste la conversation à cette taille.": "This model was trained for {} tokens of context at most (the setting asks for {}): beyond that it answers worse, so I fit the conversation to that size."
 }
