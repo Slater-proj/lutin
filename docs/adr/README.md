@@ -34,7 +34,7 @@ These records are technical documentation, written in English only (ADR 0001). T
 | [0025](0025-one-task-model.md) | One task model for missions, goals, scheduled runs, cards and background jobs | Accepted (V2) |
 | [0026](0026-workspaces-local-ephemeral-docker-optional.md) | Workspaces: local by default, ephemeral when needed, Docker optional | Proposed (V2) |
 | [0027](0027-events-and-traces-in-one-local-format.md) | Events and traces: one local format, a sequence to catch up, nothing recorded by default | Accepted (V2) |
-| [0028](0028-team-mode.md) | Team mode: a planner that never edits, workers in ephemeral workspaces, the project's checks as judge | Proposed (V2); N3+ validation not done |
+| [0028](0028-team-mode.md) | Team mode: a planner that never edits, workers in ephemeral workspaces, the project's checks as judge | Proposed (V2); first implementation on `v2/team`, N3+ validation not done (review pending (Opus)) |
 | [0029](0029-projects-are-the-unit-of-work.md) | Projects are the unit of work | Proposed (V2) |
 | [0030](0030-a-turn-can-be-undone.md) | A turn can be undone | Accepted (V2) |
 | [0031](0031-engines-in-two-tiers.md) | Engines in two tiers: managed and connected | Withdrawn on 2026-11-24, kept for the record |

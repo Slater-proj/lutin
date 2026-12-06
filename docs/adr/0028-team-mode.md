@@ -1,9 +1,10 @@
 # ADR 0028 — Team mode: a planner that never edits, workers in ephemeral workspaces, the project's checks as judge
 
 Status: **proposed** (V2). Written on 2026-12-05 at level N3 (Opus 5.5), because the N3+ model the plan names for this ADR (Fable 5.2,
-`MODEL_AND_BUDGET.md`, phase 7) was not available. **The N3+ architecture validation is not done.** No team-mode code is built before that
-validation and before the maintainer accepts this ADR. Decided in principle by the maintainer: team mode is V2 (2026-11-17, C-22), designed in
-V2 and shipped in V2.0 only if measured better than one agent (D-2, 2026-11-24).
+`MODEL_AND_BUDGET.md`, phase 7) was not available. **The N3+ architecture validation is not done: review pending (Opus).** On the branch
+`v2/team` the code of steps 1 to 7 below is built, behind a switch that is off by default (see "Implementation" at the end); nothing of it
+is merged or released, and the maintainer has not accepted this ADR. Decided in principle by the maintainer: team mode is V2 (2026-11-17,
+C-22), designed in V2 and shipped in V2.0 only if measured better than one agent (D-2, 2026-11-24): that measure (steps 0 and 10) is not done.
 Requirements: RUNTIME-015, RUNTIME-016, RUNTIME-017, RUNTIME-018, RUNTIME-004, RUNTIME-010, EXECUTION-006, EXECUTION-009, SECURITY-001,
 SECURITY-007, SECURITY-008, SECURITY-011, QUALITY-001, UI-004 (minimal), PROVIDER-006 (local part only). Conflicts: C-09, C-10, C-22, C-27.
 Builds on: ADR 0016 (paired machines), 0025 (tasks), 0026 (workspaces), 0027 (events), 0030 (undo), 0032 (plan), 0033 (command safety).
@@ -355,4 +356,38 @@ was not available in this session. What that validation should read with the mos
 - the gate's statistics: whether 40 runs per arm can show a 10-point difference on these tasks, or the number must grow;
 - whether « only the model call goes to the paired machine » holds for every tool (none may read a file on the node).
 
-Until it is done and recorded here, this ADR stays **proposed** and no team-mode code is written.
+Until it is done and recorded here, this ADR stays **proposed**: the code below is a first implementation to be reviewed, not an accepted
+one.
+
+## Implementation (branch `v2/team`, review pending (Opus))
+
+Built, in commits of their own with their tests and mutation checks (a rule is tested by making it wrong and seeing a test fail). Step 2 (G-1)
+was fixed before (`approval_rules.project_rules`). The step numbers are those of the table in point 9:
+
+| Step | What exists | Where |
+|---|---|---|
+| 1 (G-2) | `ephemeral.merge` takes a lock, is idempotent (a path equal on both sides is not a conflict) and survives a kill between two files | `ephemeral.py`, `tests/test_ephemeral_merge.py`, `tests/fixtures/crash_merge.py` |
+| 4 (G-5) | `end_reason` on missions (`budget`, `stopped`, `error`, none); a budget stop is no longer a success in the task table | `mission.py`, `tasks.py` |
+| 3 and 4 (G-3, G-4, G-6) | `Routing(fallback=False)` and `MachineLost`; kind `team` in the task tree; a seat in an ephemeral workspace (`reserve(ephemeral=id)`) | `machines/routing.py`, `task_tree.py`, `turn_runner.py`, `tools/paths.py` |
+| 4 to 8 | The team run: read-only planner, plan card and approval, workers as missions in their own ephemeral workspaces opened from an integration workspace, the project's checks as judge, budgets (hours, steps, machines) that block and never complete, merge only through the person, stop, retry, drop, limits | `team.py`, `api_v1/team.py` (`/api/v1/team`), setting `team_mode` (off by default) |
+| RUNTIME-020 | Durable task board: columns, claims with expiry, heartbeat, reclaim after a crash, no double execution, independent review | `task_board.py`, `api_v1/board.py` |
+| RUNTIME-019 | Workflows as dependencies of the task tree: sequential, parallel, fan-out and fan-in, conditions, checkpoints; no separate engine | `workflows.py`, `api_v1/workflows.py` |
+| 6 (S2-3) | Four scripted workers, merge without loss, the original untouched until the person merges | `tests/test_team.py` |
+
+Differences from the plan above, and what is not built:
+
+- **Not built**: step 0 (the real-model harness) and step 10 (the gate runs): the decision D-2 has no measure yet. G-7 (secrets) and G-8
+  (harness) are untouched. The optional review turn (EXECUTION-009), re-planning (only retry and drop exist), and the copy `before-merge/`
+  (the undo is the snapshot `ephemeral.merge` already takes before it overwrites; its id is not returned) are not built.
+- **Parallel on paired machines (step 9) is not built.** The `machines` budget is stored and validated, and a worker is placed on a paired
+  machine when one is configured, but workers still run one after the other. `fallback=False` and `MachineLost` exist and are tested.
+- The commands a plan lists (`commands`) are validated and shown but not granted to the workers: the approval-free command list is
+  process-wide, so a worker's unapproved command makes it wait for the person (S2-5 holds: nothing runs without a decision).
+- The `steps` budget counts worker turns; the planner's turn is not counted. The free-space check is made when a workspace is opened,
+  not with the formula of point 2.
+- The board's claims are atomic inside one server process (the tree's lock). Two Lutin processes writing the same data folder are not
+  protected from each other; Lutin runs one server per data folder.
+- A workflow's condition reads the result text of an earlier step (`contains` or `equals`); a skipped step's result is `skipped`.
+
+None of the open questions below is answered by this code: the gate thresholds, the policy when a project has no check, command
+autonomy of workers, remote workspaces, cloud seats and the counting of seats for remote models stay with the maintainer.
