@@ -198,6 +198,47 @@ class SpecialNames(Project):
 
 
 # ----------------------------------------------------------------------------------------------------------- the trash
+class DefaultDataLayout(unittest.TestCase):
+    """With the default layout the data folder lies in `~/.lutin`: a turn in its own ephemeral workspace may use that
+    folder and nothing above it (ADR 0028)."""
+
+    def setUp(self):
+        self.home = Path(tempfile.mkdtemp(dir=_TEMP)).resolve()
+        self.data = self.home / ".lutin" / "donnees"
+        self.data.mkdir(parents=True)
+        (self.home / ".lutin" / "token.txt").write_bytes(b"SECRET-TOKEN\n")
+        (self.data / "secret.txt").write_bytes(b"SECRET-DATA\n")
+        self.project = self.home / "project"
+        self.project.mkdir()
+        (self.project / "a.txt").write_bytes(b"a\n")
+        for patcher in (mock.patch.object(_m, "DATA", self.data), mock.patch.object(Path, "home", lambda: self.home)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.ws = ephemeral.open_workspace(self.project, "test")
+        self.work = Path(self.ws["work"]).resolve()
+
+    def test_a_worker_uses_its_own_folder(self):
+        with app_context.turn_root(self.work):
+            self.assertEqual(tools.safe_path("b.txt", True), self.work / "b.txt")
+            self.assertEqual(tools.safe_path("a.txt"), self.work / "a.txt")
+
+    def test_it_reaches_nothing_above_its_folder(self):
+        with app_context.turn_root(self.work):
+            for path in ("../../../../token.txt", "../../../secret.txt", "../meta.json", "../.."):
+                with self.assertRaises(_m.ToolError, msg=path):
+                    tools.safe_path(path)
+
+    def test_a_project_under_the_private_folders_is_still_refused(self):
+        inside = self.home / ".lutin" / "project"
+        inside.mkdir()
+        with app_context.turn_root(inside), self.assertRaises(_m.ToolError):
+            tools.safe_path("x.txt", True)
+
+    def test_a_turn_outside_any_workspace_is_refused_in_the_data_folder(self):
+        with app_context.turn_root(self.data / "elsewhere"), self.assertRaises(_m.ToolError):
+            tools.safe_path("x.txt", True)
+
+
 class Trash(Project):
     def setUp(self):
         super().setUp()

@@ -39,12 +39,13 @@ def safe_path(rel, ecriture=False):
         )
     if parts and parts[0] == ".git":
         raise _m.ToolError(_t("Le dossier .git est protégé."), category=failures.SECURITY)
-    # the work folder of an ephemeral workspace lies in Lutin's data folder (ADR 0026): a turn that works in it may use its
-    # own folder and nothing above it (`p` is already known to be inside `root`)
+    # the work folder of an ephemeral workspace lies in Lutin's data folder (ADR 0026), and with the default layout that
+    # folder lies in `~/.lutin`: a turn whose root is its own workspace may use its own folder, whichever private
+    # folder holds it, and nothing above it (`p` is already known to be inside `root`)
     own_workspace = _ephemeral.original_of(root) is not None
     for private_folder in (_m.DATA, Path.home() / ".lutin", Path.home() / ".lutin-signature"):
         private_folder = private_folder.resolve()
-        if own_workspace and private_folder == _m.DATA.resolve():
+        if own_workspace and private_folder in root.parents:
             continue
         if p == private_folder or private_folder in p.parents:
             raise _m.ToolError(
