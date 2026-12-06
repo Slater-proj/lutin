@@ -22,10 +22,12 @@ ligne de commande.
   <img src="assets/capture-app-chat.fr.png" alt="Le Chat de Lutin : une conversation où il a lu un fichier, corrigé une faute et propose d'annuler" width="94%">
 </p>
 
-> **La version 1.0 est en préparation.** La nouvelle interface est celle par défaut, à `/` : les cinq espaces ci-dessous, sur une API
-> versionnée (`/api/v1`), dans les deux langues, vérifiés dans un vrai navigateur et par des contrôles d'accessibilité automatiques. L'ancienne
-> page et ses routes sont retirées ([ADR 0022](docs/adr/0022-the-old-page-goes-at-1.0.md)). Testé sous Windows et Linux ; macOS et les cartes AMD et
-> Intel ne sont pas encore vérifiés : [ce qui est vérifié et ce qui ne l'est pas](docs/DECISIONS.fr.md#connu-mais-pas-vérifié).
+> **La version 2.0 est en préparation** (préversions sur le canal `next` ; le canal stable reste en 1.x jusqu'à sa publication). Elle ajoute une
+> mémoire durable que tu peux lire et corriger, un travail qui survit à un plantage et qui s'annule, une exécution plus sûre et une vue de
+> diagnostic ; voir [Nouveautés de la 2.0](#nouveautés-de-la-20). Tes données ne sont migrées que si tu es d'accord, avec une sauvegarde, et
+> peuvent revenir en 1.x ([ROLLBACK](docs/ROLLBACK.fr.md)). Testé sous Windows et Linux en CI ; macOS et les cartes AMD et Intel ne sont pas
+> encore vérifiés : [ce qui est vérifié et ce qui ne l'est pas](docs/DECISIONS.fr.md#connu-mais-pas-vérifié) et
+> [la matrice de compatibilité](docs/v2/COMPATIBILITY.md).
 
 **Démarrage rapide.** Windows (PowerShell) : `irm https://raw.githubusercontent.com/Slater-proj/lutin/main/installateur/install.ps1 | iex` ·
 Linux / macOS : `curl -fsSL https://raw.githubusercontent.com/Slater-proj/lutin/main/installateur/install.sh | bash` · Docker : [plus bas](#installation).
@@ -44,6 +46,29 @@ Ensuite, `lutin` ouvre http://127.0.0.1:8777/ dans ton navigateur.
 | **Extensible, sans risque** | Connecteurs MCP, extensions (Telegram, mail, ComfyUI…) et skills tiers sont coupés tant que tu ne les actives pas, ne joignent que les sites qu'ils déclarent, et sont examinés avant que quoi que ce soit soit copié. |
 | **Ton contexte, gardé** | Reprends un projet Claude Code (`CLAUDE.md`, `.claude/`) ou les données d'un autre assistant, une catégorie à la fois, sans rien écraser. |
 | **Facile à installer** | Une commande sous Windows, une sous Linux, ou une image Docker (Lutin seul ; la page installe le moteur). Aucune dépendance Python ; relancer l'installation ne casse rien de ce qui marche. |
+
+## Nouveautés de la 2.0
+
+Tout est écrit, avec ses tests, dans [docs/v2/PROGRESS.md](docs/v2/PROGRESS.md) (en anglais) ; ce qui n'est pas fait y est aussi.
+
+- **Une mémoire que tu peux lire et corriger** : un seul magasin durable, chaque note avec son auteur, sa source et son historique ; un centre
+  de la mémoire (chercher, modifier, revenir à une version, oublier, supprimer pour de bon), un bilan qui trouve doublons et contradictions sans
+  modèle, l'export et l'import de la mémoire d'un projet, et une recherche dans les anciens messages. Ce que Lutin apprend (notes, skills)
+  attend ta validation. Les projets portent leurs consignes, leur modèle et leur mémoire.
+- **Un travail qui dure** : les dix derniers tours d'une conversation peuvent être annulés, une étape facultative « plan d'abord » montre le
+  plan avant le travail, missions et tâches planifiées partagent un modèle de tâche avec budgets et reprise après un plantage, les tâches
+  planifiées acceptent des règles cron, les recettes sont des tâches enregistrées avec paramètres et vérifications, et `lutin run "tâche"` en
+  lance une depuis le terminal.
+- **Une exécution plus sûre** : une seule décision pour chaque commande, un environnement minimal pour ce que Lutin démarre, des limites de
+  mémoire et de processus, les commandes longues suivies en arrière-plan (sortie, annulation), des copies éphémères d'un projet fusionnées
+  fichier par fichier, des instantanés, et un espace Docker facultatif. Les skills tierces attendent en quarantaine ; ce qui vient de
+  l'extérieur est examiné à la recherche de consignes cachées.
+- **Diagnostic** : rejeu d'une conversation enregistrée, mesures locales, une vue des tâches suivies et des espaces de travail, et un export
+  des traces facultatif (désactivé par défaut, vers ton propre collecteur). Rien ne quitte ta machine sans que tu l'actives.
+- **Un appareil jumelé ne fait que lire** tant que son propriétaire ne lui a pas donné le droit d'écrire.
+
+Passer à la 2.0 : [MIGRATION](docs/v2/MIGRATION_AND_ROLLBACK.md) (ce qui change dans tes données, comment revenir en arrière ; en anglais) et le
+[CHANGELOG](CHANGELOG.md) (ce qui change pour toi).
 
 ## Un aperçu de la nouvelle interface
 

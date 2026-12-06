@@ -22,6 +22,22 @@ Tick **Dry run** under the message box (or `/essai on`). Lutin works normally bu
 
 Settings › Web and memory › **Memory**: what Lutin decided to remember, to read, correct or delete. A wrong or outdated note no longer needs a manual edit of the file (that stays possible under « Edit the file by hand »).
 
+## Memory centre, check-up and search
+
+Settings > Web and memory > **Memory** is a centre: search by words, change a note in place, see its **history** (who wrote each version and from where), go back to a version, **forget** a note (it can be put back) or **delete it for real** after a confirmation that says it cannot be undone. The **check-up** looks, without any model, for duplicates, contradictions, broken references and notes with no provenance, shows a plan and a dry-run difference, and applies it only after a second click; a rollback is kept. **Export** writes a project's memory (or yours) as one file with a hash; **import** is a dry run first and shows the conflicts. **Message search** finds an old message by words, date, project or type, as it was stored. At each request Lutin reads a small **core** of the memory (a share of the window) and finds the rest with the recall tool.
+
+## Undo a turn, plan first, and what survives a crash
+
+The last ten turns of a conversation can be undone (setting `undo_turns`): the card of changes has a chooser of the request; a file changed since is left alone unless you force it; commands that were run are named as **not undone**. The option **plan first** (in the settings or per conversation; off by default) makes Lutin read and propose a plan on a card before touching anything: you approve, edit or refuse it. A **guard against going round in circles** (`loop_guard`: strict, normal, lenient) stops a model that repeats itself. Missions, scheduled tasks and jobs share one task model with budgets (hours, turns, errors in a row); after a crash a call that had started is shown as « interrupted » and is never run again by itself. **Recipes** are saved tasks with typed parameters and checks; a scheduled task accepts cron rules or an interval (never more often than every 5 minutes) and says once what it missed while Lutin was off. From the terminal: `lutin run "task"`.
+
+## Long commands, work copies, snapshots and Docker
+
+A long command can be **followed**: it runs in the background after the same approval as any command, and Settings > Diagnostic shows its state and the end of its output, with a stop button. A project can be worked on in an **ephemeral copy** (a git worktree, or a plain copy): you see what was added, changed and deleted, and the merge writes the files you choose, never one the original changed meanwhile. A **snapshot** of a work folder can be compared and restored in full or in part (what is replaced goes to the trash first); it is reachable through the API for now. An optional **Docker workspace** runs the commands of a folder in a container with no network, no capability and bounded memory and processes; it needs Docker, and a real Docker daemon is only tested on the Linux CI. Every command gets a limit on processes and (if you set one) on memory.
+
+## Diagnostics: replay and measures
+
+Settings > **Diagnostic** shows the followed jobs, the workspaces, local measures (turns, tools, models, failures, timings, computed from what is stored) and the **replay** of a conversation: what you saw, turn by turn, without running anything again. `lutin replay`, `lutin metrics` and `lutin doctor` give the same in the terminal. Exporting traces to your own OpenTelemetry collector is off by default (see [PRIVACY.md](PRIVACY.md)).
+
 ## Learning a skill from a document: /learn
 
 In the chat, `/learn path/of/a/file.md` (or `/learn` followed by a pasted text) asks the engine to draft a skill from that document: title, then **When to use, Requirements, Procedure, Pitfalls, Security, Verification, Examples**. The draft is a **proposal** (Settings › Web and memory › Proposals): nothing is written until you accept it, and you can edit it first. Lutin checks the draft before showing it and refuses it if a section is missing or empty, if it holds a key or an invisible character, or if it names a command that does not exist on this machine (the list is given back, so you can install the tool or fix the document).

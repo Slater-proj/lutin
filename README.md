@@ -21,10 +21,11 @@ folder you choose, **always with your approval**. In English and French, from th
   <img src="assets/capture-app-chat.png" alt="The Chat of Lutin: a conversation in which it read a file, fixed a typo and offers to undo" width="94%">
 </p>
 
-> **Version 1.0 is in preparation.** The new interface is the default at `/`: the five areas below, on a versioned API (`/api/v1`), in
-> both languages, checked in a real browser and by automatic accessibility tests. The previous page and its routes are gone
-> ([ADR 0022](docs/adr/0022-the-old-page-goes-at-1.0.md)). Tested on Windows and Linux; macOS, AMD and Intel cards are not verified yet:
-> [what is verified and what is not](docs/DECISIONS.md#known-but-not-verified).
+> **Version 2.0 is in preparation** (pre-releases on the `next` channel; the stable channel stays on 1.x until it is published). It adds a
+> durable memory you can read and correct, work that survives a crash and can be undone, safer execution and a diagnostics view; see
+> [What's new in 2.0](#whats-new-in-20). Your data is migrated only when you agree, with a backup, and can go back to 1.x
+> ([ROLLBACK](docs/ROLLBACK.md)). Tested on Windows and Linux in CI; macOS, AMD and Intel cards are not verified yet:
+> [what is verified and what is not](docs/DECISIONS.md#known-but-not-verified) and [the compatibility matrix](docs/v2/COMPATIBILITY.md).
 
 **Quick start.** Windows (PowerShell): `irm https://raw.githubusercontent.com/Slater-proj/lutin/main/installateur/install.ps1 | iex` ·
 Linux / macOS: `curl -fsSL https://raw.githubusercontent.com/Slater-proj/lutin/main/installateur/install.sh | bash` · Docker: [below](#installation).
@@ -43,6 +44,27 @@ Then `lutin` opens http://127.0.0.1:8777/ in your browser.
 | **Extensible, safely** | MCP connectors, add-ons (Telegram, mail, ComfyUI…) and third-party skills are off until you turn them on, reach only the sites they declare, and are looked into before anything is copied. |
 | **Your context, kept** | Take over a Claude Code project (`CLAUDE.md`, `.claude/`) or the data of another assistant, one category at a time, nothing overwritten. |
 | **Easy to install** | One command on Windows, one on Linux, or one Docker image (Lutin alone; the page installs the engine). No Python dependency; running the installer again changes nothing that works. |
+
+## What's new in 2.0
+
+Everything here is written down, with its tests, in [docs/v2/PROGRESS.md](docs/v2/PROGRESS.md); what is not done is listed there too.
+
+- **Memory you can read and correct**: one durable store, each note with its author, source and history; a memory centre (search, change, go
+  back to a version, forget, delete for real), a check-up that finds duplicates and contradictions without a model, export and import of a
+  project's memory, and a search through past messages. What Lutin learns (notes, skills) waits for your validation. Projects carry their own
+  instructions, model and memory.
+- **Work that lasts**: the last ten turns of a conversation can be undone, an optional « plan first » step shows the plan before the work,
+  missions and scheduled tasks share one task model with budgets and recovery after a crash, scheduled tasks accept cron rules, recipes are
+  saved tasks with parameters and checks, and `lutin run "task"` runs one from the terminal.
+- **Safer execution**: one decision for every command, a minimal environment for what Lutin starts, limits on memory and processes, long
+  commands followed in the background with their output and a cancel, ephemeral copies of a project merged file by file, snapshots, and an
+  optional Docker workspace. Third-party skills wait in quarantine; content read from outside is checked for hidden instructions.
+- **Diagnostics**: replay of a stored conversation, local metrics, a view of followed jobs and workspaces, and an optional trace export
+  (off by default, to your own collector). Nothing leaves your machine unless you turn it on.
+- **A paired device only reads** unless its owner gave it the write right.
+
+Moving to 2.0: [MIGRATION](docs/v2/MIGRATION_AND_ROLLBACK.md) (what changes in your data, how to go back) and the
+[CHANGELOG](CHANGELOG.md) (what changed for you).
 
 ## A look at the new interface
 
