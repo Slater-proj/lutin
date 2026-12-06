@@ -22,6 +22,7 @@
   import Memory from "../components/Memory.svelte";
   import LearningCentre from "../components/LearningCentre.svelte";
   import Skills from "../components/Skills.svelte";
+  import SavedPrompts from "../components/SavedPrompts.svelte";
   import ThirdPartySkills from "../components/ThirdPartySkills.svelte";
   import Notifications from "../components/Notifications.svelte";
   import LanguageChoice from "../components/LanguageChoice.svelte";
@@ -179,6 +180,8 @@
   {:else if name === "skills"}
     <div class="group"><LearningCentre /></div>
     <div class="group"><Skills /></div>
+  {:else if name === "saved_prompts"}
+    <div class="group"><SavedPrompts /></div>
   {:else if name === "third_party_skills"}
     <div class="group"><ThirdPartySkills /></div>
   {:else if name === "trajectory_exports"}
