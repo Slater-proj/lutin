@@ -97,6 +97,7 @@
           <label class="field">{t("git.message")}<textarea rows="3" bind:value={message}></textarea></label>
           <div class="actions"><button type="button" class="button primary" disabled={busy || !chosen.length || !message.trim()} onclick={commit}>{t("git.commit", chosen.length)}</button></div>
           <p class="muted">{t("git.no_push")}</p>
+          <p class="muted">{t("git.no_hooks")}</p>
         {/if}
       {:else}
         <p class="muted">{t("git.clean")}</p>
