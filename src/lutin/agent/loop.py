@@ -16,7 +16,7 @@ from ..i18n import t as _t
 import types
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import agent  # names that tests replace on lutin.agent are read through it at call time
-from .prompts import flatten_without_tools, known_templates, system_instructions, text_tools_block
+from .prompts import engine_line, flatten_without_tools, known_templates, system_instructions, text_tools_block
 from .engine import route_request, vision_model
 from .tool_calls import _run_calls, announce_connector_tools, extract_text_calls, mode_tools, removed_result_line
 from .context import (
@@ -159,6 +159,8 @@ def _prepare_loop(conv, r, emit, ctx):
         max_rounds=max_rounds,
         tools=tools,
         system=system,
+        # The line of `system` that names the model, kept to find it again if the model changes (see `_step_messages`).
+        engine_line=engine_line(r),
         context=context,
         recall_text=recall_text,
         sheet=sheet,
@@ -181,7 +183,14 @@ def _step_messages(conv, r, emit, p, step_index, last_round, false_claim):
     ADR 0013). `p` is what `_prepare_loop` read.
     """
     recall_text, directive, sheet, excerpts = p.recall_text, p.directive, p.sheet, p.excerpts
-    msgs = [{"role": "system", "content": p.system}]  # compiled once in _prepare_loop (MEMORY-011)
+    system = p.system  # compiled once in _prepare_loop (MEMORY-011)
+    # The router, the vision fallback or a recovery may have changed the model (and the machine) since: the line that
+    # names the model says the one that really answers. It is the last line of the stable part and the only one that
+    # moves; without the router the model never changes, so nothing does (ADR 0013).
+    line = engine_line(r)
+    if line != p.engine_line and p.engine_line and p.engine_line in system:
+        system = system.replace(p.engine_line, line, 1)
+    msgs = [{"role": "system", "content": system}]
     if step_index == 0:
         # A memory file longer than what the model re-reads: you know it, instead of discovering it later.
         for cut_name, (cut_size, read_size) in sorted(_m.CUTS.items()):

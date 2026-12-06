@@ -33,7 +33,7 @@ PROJECT = _TEMP / "project"
 
 
 def settings(num_ctx, **extra):
-    return dict(_core.settings(), num_ctx=num_ctx, modele="m", mode="polyvalent", **extra)
+    return dict(dict(_core.settings(), num_ctx=num_ctx, modele="m", mode="polyvalent"), **extra)
 
 
 def write(path, text):
@@ -413,6 +413,51 @@ class SmallCalls(unittest.TestCase):
         options = engine.bodies[0]["options"]
         self.assertLessEqual(options["num_predict"], 2000)
         self.assertEqual(options["num_ctx"], 8192, "the same window as the conversation: the model is not loaded again")
+
+
+class EngineLine(unittest.TestCase):
+    """The line that says which model answers follows the model the router really chose for the turn, and nothing else of
+    the system message moves (the start of the request stays the same: without the router the line never changes)."""
+
+    @staticmethod
+    def step_system(conv, r, p):
+        from lutin.agent import loop
+
+        return loop._step_messages(conv, r, lambda event: None, p, 1, False, None)[0]["content"]
+
+    def prepared(self, r):
+        from lutin.agent import loop
+
+        conv = _core.conv_new()
+        conv["messages"] = [{"role": "user", "content": "bonjour"}]
+        return conv, loop._prepare_loop(conv, r, lambda event: None, {})
+
+    def test_the_turn_remembers_the_line_it_compiled(self):
+        r = settings(24576, modele="petit-modele")
+        _, p = self.prepared(r)
+        self.assertIn("petit-modele", p.engine_line)
+        self.assertIn(p.engine_line, p.system)
+
+    def test_without_a_change_of_model_the_system_message_is_the_compiled_one(self):
+        r = settings(24576, modele="petit-modele")
+        conv, p = self.prepared(r)
+        self.assertEqual(self.step_system(conv, r, p), p.system)
+
+    def test_a_model_chosen_after_the_system_message_was_compiled_is_the_one_named(self):
+        r = settings(24576, modele="petit-modele")
+        conv, p = self.prepared(r)
+        r["modele"] = "gros-modele"  # what the router (or the vision fallback) does at the first step
+        system = self.step_system(conv, r, p)
+        self.assertIn("gros-modele", system)
+        self.assertNotIn("petit-modele", system)
+        self.assertEqual(
+            system.replace("gros-modele", "petit-modele"), p.system, "only that line changed: the rest is identical"
+        )
+
+    def test_the_engine_line_is_the_last_of_the_stable_part(self):
+        """The model name sits after everything else of the system message that follows the project."""
+        system = agent.system_instructions(settings(24576, modele="petit-modele"))
+        self.assertTrue(system.rstrip().endswith("ne le déduis pas du code ni des processus de la machine."))
 
 
 if __name__ == "__main__":
