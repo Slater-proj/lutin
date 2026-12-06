@@ -1,5 +1,7 @@
 # The new interface: state
 
+> **Historical page (1.0 to 1.2).** Written while 1.x was built; kept as written. For the present state read [../v2/PROGRESS.md](../v2/PROGRESS.md) and the code.
+
 Plan step 4 ([PLAN.md](PLAN.md), [ADR 0002](../adr/0002-frontend-svelte-typescript-vite.md)). Sources in `frontend/`, served under `/app/`; the present page at `/` stays the default.
 This page says what exists, what was verified and how, and what is missing. It is updated with each screen.
 

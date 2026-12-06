@@ -1,5 +1,7 @@
 # Lutin V2 — architecture
 
+> **Study page, written before the build.** Dates and wording are those of the study; what was built, and what was not, is in [PROGRESS.md](PROGRESS.md).
+
 V2 study 7, first draft, written on 2026-12-01 on `lutin/v2.0` (base `21858d5`, release 1.2.0). It replaces the summary of `V2_PLAN.md` §5,
 whose diagram still showed engines in two tiers (ADR 0031, withdrawn). It is a proposal for the validation point: nothing here is built.
 

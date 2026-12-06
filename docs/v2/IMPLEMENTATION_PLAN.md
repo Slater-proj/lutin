@@ -1,5 +1,7 @@
 # Lutin V2 — implementation plan
 
+> **Study page, written before the build.** Dates and wording are those of the study; what was built, and what was not, is in [PROGRESS.md](PROGRESS.md).
+
 V2 study 9, first draft, written on 2026-12-01 on `lutin/v2.0` (base `21858d5`). It turns `V2_PLAN.md` §6 into tasks, corrected by the
 code check of 2026-12-01 (`BASELINE_AND_FEATURE_MAPPING.md`, `MASTER_REQUIREMENTS.md`). No date is given: a phase ends on its exit
 criteria (`TEST_AND_SECURITY_PLAN.md` §3), not on a calendar. **Validated by the maintainer on 2026-12-01** (step 8), with its corrections and the order of phase 1.

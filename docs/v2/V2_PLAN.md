@@ -1,5 +1,7 @@
 # Lutin V2.0 — objective and plan
 
+> **Study page, written before the build.** Dates and wording are those of the study; what was built, and what was not, is in [PROGRESS.md](PROGRESS.md).
+
 Written on 2026-11-24 from the study of 2026-11-19 (`MASTER_REQUIREMENTS.md`, `CONFLICTS_AND_DECISIONS.md`, `COMPETITIVE_ANALYSIS.md`), the audit of
 1.0 (`AUDIT_1_0.md`) and a wider look at similar applications (section 4). It is a **proposal**: nothing here is decided until the maintainer says so,
 and the decisions of 2026-11-19 stand unless section 3 gives a new argument. No date is given; phases end on exit criteria.

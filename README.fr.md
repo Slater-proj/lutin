@@ -29,11 +29,16 @@ ligne de commande.
 > encore vérifiés : [ce qui est vérifié et ce qui ne l'est pas](docs/DECISIONS.fr.md#connu-mais-pas-vérifié) et
 > [la matrice de compatibilité](docs/v2/COMPATIBILITY.md).
 
-**Démarrage rapide.** Windows (PowerShell) : `irm https://raw.githubusercontent.com/Slater-proj/lutin/main/installateur/install.ps1 | iex` ·
-Linux / macOS : `curl -fsSL https://raw.githubusercontent.com/Slater-proj/lutin/main/installateur/install.sh | bash` · Docker : [plus bas](#installation).
-Ensuite, `lutin` ouvre http://127.0.0.1:8777/ dans ton navigateur.
+**Démarrage rapide**, en trois étapes :
+
+1. **Installer.** Windows (PowerShell) : `irm https://raw.githubusercontent.com/Slater-proj/lutin/main/installateur/install.ps1 | iex` ·
+   Linux / macOS : `curl -fsSL https://raw.githubusercontent.com/Slater-proj/lutin/main/installateur/install.sh | bash` · Docker : [plus bas](#installation).
+2. **Lancer `lutin`.** Il ouvre http://127.0.0.1:8777/ dans ton navigateur et démarre l'assistant de premier lancement : il regarde ta machine et propose les modèles et le moteur qui lui conviennent.
+3. **Lui parler.** Choisis un dossier de travail, demande quelque chose ; chaque modification de fichier ou commande attend ton accord.
 
 ## Pourquoi Lutin
+
+<!-- WHY-LUTIN : tableau des différences. Chaque ligne doit rester vraie et liée à ce que PROGRESS.md marque comme fait. -->
 
 | | |
 |---|---|
@@ -88,7 +93,7 @@ Cinq espaces : **Chat**, **Agents**, **Projets**, **Modèles** et **Réglages**,
   <img src="assets/capture-app-models.fr.png" alt="L'écran Modèles : les modèles installés en grille, celui en service, et les onglets Recommandés, Catalogue, Installés, Moteurs et Machines" width="94%">
 </p>
 
-**Modèles** : un guide qui recommande un modèle selon ce que tu veux faire, tout le **catalogue** (à quoi sert chaque modèle, comment il tient sur ta machine, ce qu'il fait bien ou moins bien), ce qui est installé, les moteurs, et l'onglet **Machines** : les autres ordinateurs appairés, leur
+**Modèles** : un guide qui recommande un modèle selon ce que tu veux faire, tout le **catalogue** (à quoi sert chaque modèle, comment il tient sur ta machine, ce qu'il fait bien ou moins bien), ce qui est installé, la recherche et les mesures, les moteurs, et l'onglet **Machines** : les autres ordinateurs appairés, leur
 état, leur séquence de réveil et les droits qu'ils accordent.
 
 <p align="center">
@@ -196,8 +201,8 @@ cd frontend && npm ci --ignore-scripts && npm run check && npm test && npm run b
 python tools/captures.py                            # les captures de cette page, depuis un serveur de démonstration sans aucune donnée réelle
 ```
 
-Le chemin vers la 1.0 est écrit : [le plan de modernisation](docs/modernization/PLAN.md), [la nouvelle interface](docs/modernization/INTERFACE.md),
-[l'API versionnée](docs/modernization/API_V1.md) et [les décisions](docs/adr/README.md) (en anglais, comme tout le dépôt à partir de la 1.0). Chaque
+La construction est écrite : [l'architecture de la 2.0](docs/v2/ARCHITECTURE.md), [l'API versionnée](docs/modernization/API_V1.md),
+[les décisions](docs/adr/README.md) et l'[histoire de la 1.x](docs/modernization/PLAN.md) (en anglais, comme tout le dépôt à partir de la 1.0). Chaque
 fusion dans `main` publie une version (étiquette, GitHub Release, images Docker) : [docs/PUBLISHING.fr.md](docs/PUBLISHING.fr.md). Les
 contributions en français ou en anglais sont bienvenues : [CONTRIBUTING.fr.md](CONTRIBUTING.fr.md).
 

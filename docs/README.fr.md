@@ -4,6 +4,8 @@
 
 Un sujet, une page. Si deux pages semblent dire la même chose, l'une ne fait que renvoyer à l'autre.
 
+Installer : [le README](../README.fr.md#installation). Tout ce qui suit est classé par ce que tu veux faire.
+
 ## J'utilise Lutin
 
 | Je veux… | Lire |
@@ -30,11 +32,32 @@ Un sujet, une page. Si deux pages semblent dire la même chose, l'une ne fait qu
 
 [SECURITY.fr.md](SECURITY.fr.md) (niveaux, proxy) · [SECURITY_AUDIT.fr.md](SECURITY_AUDIT.fr.md) (ce qui a été revu, ce qui reste ouvert) · [PRIVACY.fr.md](PRIVACY.fr.md) (ce que Lutin peut contacter)
 
-## Je contribue
+## Passer à la 2.0
 
 | Je veux… | Lire |
 |---|---|
-| Savoir où va le projet et ce qui est vérifié | [modernization/PLAN.md](modernization/PLAN.md) · [DECISIONS.fr.md](DECISIONS.fr.md) (avant les ADR) · [adr/](adr/README.md) · [VALIDATION.fr.md](VALIDATION.fr.md) (vérifications sur du vrai matériel) |
+| Savoir ce qui change en 2.0 | [../README.fr.md](../README.fr.md#nouveautés-de-la-20) · [../CHANGELOG.md](../CHANGELOG.md) (en anglais) |
+| Voir comment mes données passent en 2.0 (sauvegarde d'abord, rien de destructif) et comment revenir | [v2/MIGRATION_AND_ROLLBACK.md](v2/MIGRATION_AND_ROLLBACK.md) (en anglais) · [ROLLBACK.fr.md](ROLLBACK.fr.md) |
+| Vérifier ce qui a été testé sur quel système | [v2/COMPATIBILITY.md](v2/COMPATIBILITY.md) (en anglais) |
+| Voir ce qui est fait et ce qui ne l'est pas, avec les tests | [v2/PROGRESS.md](v2/PROGRESS.md) (en anglais) |
+
+## Je contribue
+
+Les pages ci-dessous sont en anglais (le dépôt l'est depuis la 1.0), sauf mention.
+
+| Je veux… | Lire |
+|---|---|
+| Installer l'environnement, tester, contribuer | [../CONTRIBUTING.fr.md](../CONTRIBUTING.fr.md) · [CODING_STYLE.fr.md](CODING_STYLE.fr.md) |
+| Comprendre la construction de la 2.0 | [v2/ARCHITECTURE.md](v2/ARCHITECTURE.md) · [adr/](adr/README.md) (une décision par page) · [DECISIONS.fr.md](DECISIONS.fr.md) (les plus anciennes) |
+| Utiliser l'API HTTP ou les variables d'environnement | [modernization/API_V1.md](modernization/API_V1.md) · [modernization/ENVIRONMENT.md](modernization/ENVIRONMENT.md) |
 | Ajouter un moteur, modifier le catalogue signé | [ENGINE_DEVELOPMENT.fr.md](ENGINE_DEVELOPMENT.fr.md) · [ENGINE_CATALOG.fr.md](ENGINE_CATALOG.fr.md) · [EXPERIMENTAL_ENGINES.fr.md](EXPERIMENTAL_ENGINES.fr.md) |
-| Contribuer : variables d'environnement, l'API HTTP | [modernization/ENVIRONMENT.md](modernization/ENVIRONMENT.md) · [modernization/API_V1.md](modernization/API_V1.md) (en anglais) |
-| Publier une version | [PUBLISHING.fr.md](PUBLISHING.fr.md) · [../CONTRIBUTING.fr.md](../CONTRIBUTING.fr.md) |
+| Savoir quels tests couvrent quel domaine | [v2/TEST_TRACEABILITY.md](v2/TEST_TRACEABILITY.md) · [v2/TEST_AND_SECURITY_PLAN.md](v2/TEST_AND_SECURITY_PLAN.md) |
+| Vérifier sur du vrai matériel | [VALIDATION.fr.md](VALIDATION.fr.md) |
+| Publier une version | [PUBLISHING.fr.md](PUBLISHING.fr.md) |
+
+## Études de conception et histoire
+
+Ces pages disent comment le projet est arrivé là. Elles sont datées, gardées telles qu'écrites, et le code fait foi quand elles divergent.
+
+- **Étude de la 2.0** ([v2/](v2/V2_PLAN.md)) : [V2_PLAN](v2/V2_PLAN.md) (objectif), [MASTER_REQUIREMENTS](v2/MASTER_REQUIREMENTS.md), [CONFLICTS_AND_DECISIONS](v2/CONFLICTS_AND_DECISIONS.md), [COMPETITIVE_ANALYSIS](v2/COMPETITIVE_ANALYSIS.md), [TECH_WATCH](v2/TECH_WATCH.md), [IMPLEMENTATION_PLAN](v2/IMPLEMENTATION_PLAN.md), [BASELINE_AND_FEATURE_MAPPING](v2/BASELINE_AND_FEATURE_MAPPING.md), [AUDIT_1_0](v2/AUDIT_1_0.md), [EVAL_BASELINE](v2/EVAL_BASELINE.md), [MODEL_AND_BUDGET](v2/MODEL_AND_BUDGET.md).
+- **Le chemin de la 1.0 à la 1.2** ([modernization/](modernization/PLAN.md)) : [PLAN](modernization/PLAN.md), [BASELINE](modernization/BASELINE.md), [INTERFACE](modernization/INTERFACE.md), [GUIDED_SETUP](modernization/GUIDED_SETUP.md), [PARITY](modernization/PARITY.md), [GLOSSARY](modernization/GLOSSARY.md), [CONTEXT_RESEARCH](modernization/CONTEXT_RESEARCH.md), [LARGE_MODELS](modernization/LARGE_MODELS.md), [ATOMIC_AGENT](modernization/ATOMIC_AGENT.md), bilans [1.0](modernization/REVIEW_1_0.md), [1.1](modernization/REVIEW_1_1.md), [1.2](modernization/REVIEW_1_2.md).

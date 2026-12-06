@@ -27,11 +27,16 @@ folder you choose, **always with your approval**. In English and French, from th
 > ([ROLLBACK](docs/ROLLBACK.md)). Tested on Windows and Linux in CI; macOS, AMD and Intel cards are not verified yet:
 > [what is verified and what is not](docs/DECISIONS.md#known-but-not-verified) and [the compatibility matrix](docs/v2/COMPATIBILITY.md).
 
-**Quick start.** Windows (PowerShell): `irm https://raw.githubusercontent.com/Slater-proj/lutin/main/installateur/install.ps1 | iex` ·
-Linux / macOS: `curl -fsSL https://raw.githubusercontent.com/Slater-proj/lutin/main/installateur/install.sh | bash` · Docker: [below](#installation).
-Then `lutin` opens http://127.0.0.1:8777/ in your browser.
+**Quick start**, three steps:
+
+1. **Install.** Windows (PowerShell): `irm https://raw.githubusercontent.com/Slater-proj/lutin/main/installateur/install.ps1 | iex` ·
+   Linux / macOS: `curl -fsSL https://raw.githubusercontent.com/Slater-proj/lutin/main/installateur/install.sh | bash` · Docker: [below](#installation).
+2. **Run `lutin`.** It opens http://127.0.0.1:8777/ in your browser and starts the guided setup: it looks at your machine and offers the models and the engine that fit.
+3. **Talk to it.** Pick a folder to work in, ask for something; every file change or command waits for your approval.
 
 ## Why Lutin
+
+<!-- WHY-LUTIN: differentiators table. Keep every row true and tied to something PROGRESS.md marks as done. -->
 
 | | |
 |---|---|
@@ -82,7 +87,7 @@ Five areas: **Chat**, **Agents**, **Projects**, **Models** and **Settings**, lai
   <img src="assets/capture-app-models.png" alt="The Models screen: the installed models in a grid, the one in use, and the tabs Recommended, Catalogue, Installed, Engines and Machines" width="94%">
 </p>
 
-**Models**: a guide that recommends a model for what you want to do, the whole **catalogue** (what each model is for, how it fits your machine, what it is good and less good at), what is installed, the engines, and the **Machines** tab: the other computers you paired, their state, their
+**Models**: a guide that recommends a model for what you want to do, the whole **catalogue** (what each model is for, how it fits your machine, what it is good and less good at), what is installed, the search and the measures, the engines, and the **Machines** tab: the other computers you paired, their state, their
 wake-up sequence, and the rights they grant.
 
 <p align="center">
@@ -191,8 +196,8 @@ cd frontend && npm ci --ignore-scripts && npm run check && npm test && npm run b
 python tools/captures.py                            # the screenshots of this page, from a demonstration server with no real data
 ```
 
-The way to 1.0 is written down: [the modernization plan](docs/modernization/PLAN.md), [the new interface](docs/modernization/INTERFACE.md),
-[the versioned API](docs/modernization/API_V1.md) and [the decision records](docs/adr/README.md). Every merge into `main` publishes a version (tag,
+How it is built is written down: [the architecture of 2.0](docs/v2/ARCHITECTURE.md), [the versioned API](docs/modernization/API_V1.md),
+[the decision records](docs/adr/README.md), and the [history of 1.x](docs/modernization/PLAN.md). Every merge into `main` publishes a version (tag,
 GitHub Release, Docker images): [docs/PUBLISHING.md](docs/PUBLISHING.md). Contributions in English or French are welcome:
 [CONTRIBUTING.md](CONTRIBUTING.md).
 
