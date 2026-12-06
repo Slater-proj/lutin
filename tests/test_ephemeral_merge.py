@@ -152,6 +152,40 @@ class MergeSafety(unittest.TestCase):
         self.assertEqual(len(report["applied"]), 7)
         self.assertFalse(lock.exists(), "the lock is released after the merge")
 
+    def test_a_merge_removes_only_its_own_lock(self):
+        lock = ephemeral._lock_path(self.original)
+        real = ephemeral._place
+        calls = []
+
+        def meanwhile(source, target):
+            if not calls:  # our lock was judged stale and another process took the place
+                lock.write_bytes(json.dumps({"pid": os.getpid(), "started": time.time(), "token": "theirs"}).encode())
+            calls.append(target)
+            return real(source, target)
+
+        self.patch("_place", meanwhile)
+        self.addCleanup(lambda: lock.exists() and lock.unlink())
+        ephemeral.merge(self.ws["id"])
+        self.assertTrue(lock.exists(), "the other holder's lock is not ours to remove")
+        self.assertEqual(json.loads(lock.read_bytes())["token"], "theirs")
+
+    def test_a_long_merge_keeps_its_lock_fresh(self):
+        lock = ephemeral._lock_path(self.original)
+        real = ephemeral._place
+        stale = []
+
+        def slow(source, target):
+            if lock.exists():
+                stale.append(ephemeral._lock_is_stale(lock))
+                old = time.time() - ephemeral.LOCK_STALE_S - 60
+                os.utime(lock, (old, old))  # the time the merge has taken so far
+            return real(source, target)
+
+        self.patch("_place", slow)
+        ephemeral.merge(self.ws["id"])
+        self.assertGreater(len(stale), 3)
+        self.assertEqual(set(stale), {False}, "the lock is touched between two files: it never ages during a merge")
+
     def test_the_lock_is_released_when_the_merge_fails(self):
         def broken(source, target):
             raise OSError(28, "No space left on device")

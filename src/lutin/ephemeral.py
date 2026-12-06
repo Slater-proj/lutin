@@ -357,6 +357,7 @@ def _merge_lock(original):
     try:
         path = _lock_path(original)
         path.parent.mkdir(parents=True, exist_ok=True)
+        token = secrets.token_hex(8)
         deadline = time.monotonic() + LOCK_WAIT_S
         while True:
             try:
@@ -371,13 +372,21 @@ def _merge_lock(original):
                 time.sleep(0.05)
                 continue
             with os.fdopen(fd, "wb") as handle:
-                handle.write(json.dumps({"pid": os.getpid(), "started": time.time()}).encode("utf-8"))
+                handle.write(json.dumps({"pid": os.getpid(), "started": time.time(), "token": token}).encode("utf-8"))
             break
-        try:
-            yield
-        finally:
+
+        def refresh():
+            """Called between two files: the lock of a long merge never ages into a stale one."""
             with contextlib.suppress(OSError):
-                path.unlink()
+                os.utime(path)
+
+        try:
+            yield refresh
+        finally:
+            # a lock judged stale may have been taken by another merge meanwhile: remove ours only
+            with contextlib.suppress(OSError, ValueError, KeyError, TypeError):
+                if json.loads(path.read_bytes().decode("utf-8")).get("token") == token:
+                    path.unlink()
     finally:
         _PROCESS_LOCK.release()
 
@@ -407,11 +416,11 @@ def merge(ident, files=None):
     One merge at a time in the original's folder. A journal lists the files being written; a crash leaves it, and the
     next merge of this workspace finishes those files too (`resumed` in the answer). A file the original already holds
     with the task's bytes counts as applied, so running a merge twice gives the same answer."""
-    with _merge_lock(read(ident)["original"]):
-        return _merge_locked(ident, files)
+    with _merge_lock(read(ident)["original"]) as refresh:
+        return _merge_locked(ident, files, refresh)
 
 
-def _merge_locked(ident, files):
+def _merge_locked(ident, files, refresh=lambda: None):
     meta = read(ident)
     changes, already = _compare(meta)
     known = set(changes["added"] + changes["changed"] + changes["deleted"])
@@ -438,6 +447,7 @@ def _merge_locked(ident, files):
             with contextlib.suppress(OSError):
                 target.with_name(f".{target.name}{TMP_SUFFIX}").unlink(missing_ok=True)
     for relative in chosen:
+        refresh()
         source = _inside(meta["work"], relative)
         target = _inside(meta["original"], relative)
         if target is None or (relative not in changes["deleted"] and source is None):
