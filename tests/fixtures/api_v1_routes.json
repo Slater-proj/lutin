@@ -150,6 +150,51 @@
   "right": "session"
  },
  {
+  "method": "GET",
+  "path": "/api/v1/board",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/board/cards",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/board/cards/{id}/accept",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/board/cards/{id}/fail",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/board/cards/{id}/heartbeat",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/board/cards/{id}/review",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/board/cards/{id}/submit",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/board/claim",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/board/reclaim",
+  "right": "configurator"
+ },
+ {
   "method": "DELETE",
   "path": "/api/v1/calibration",
   "right": "configurator"

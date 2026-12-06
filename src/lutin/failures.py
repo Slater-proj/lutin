@@ -206,6 +206,7 @@ BY_CLASS = {
     "lutin.qr.TooLong": VALIDATION,
     "lutin.recipes.RecipeError": VALIDATION,
     "lutin.schema_migrations.Refused": PERSISTENCE,
+    "lutin.task_board.BoardError": VALIDATION,  # by its code: `claimed`, `not_ready`, `lost_claim`, `not_independent`
     "lutin.task_tree.TreeError": VALIDATION,  # by its code: see `ERROR_CODES` (`tasks_not_migrated` is persistence)
     "lutin.snapshots.SnapshotError": VALIDATION,  # `code` refused: a folder not allowed, answered `path_refused`
     "lutin.text_extraction.ExtractionError": VALIDATION,
@@ -263,6 +264,10 @@ HTTP = {
 # `tests/test_failures.py` reads every code the code writes and fails on one missing here.
 ERROR_CODES = {
     "invalid_request": VALIDATION,
+    "claimed": VALIDATION,  # a card of the task board that another worker holds
+    "not_ready": VALIDATION,
+    "lost_claim": VALIDATION,  # the board took the card back: the worker's token is worth nothing
+    "not_independent": VALIDATION,  # a review made by the worker who did the work
     "invalid_json": VALIDATION,
     "too_large": VALIDATION,
     "bad_files": VALIDATION,

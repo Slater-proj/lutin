@@ -65,6 +65,10 @@
    "integration",
    "API"
   ],
+  "test_api_v1_board": [
+   "integration",
+   "security"
+  ],
   "test_api_v1_changes": [
    "integration",
    "API"
@@ -907,6 +911,11 @@
   ],
   "test_takeover": [
    "migration"
+  ],
+  "test_task_board": [
+   "integration",
+   "concurrency",
+   "recovery"
   ],
   "test_task_tree": [
    "integration",

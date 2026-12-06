@@ -634,7 +634,11 @@ def recover(kinds=("task",)):
         return 0
     with LOCK:
         nodes = _load()
-        paused = [n for n in nodes if n["kind"] in kinds and n["state"] in ("running", "planning")]
+        # a card of the task board that a worker holds (`claim`) is not paused: its claim runs out when the worker is gone
+        # and the board takes it back (`task_board.reclaim_expired`), which counts the attempt and lets it go on
+        paused = [
+            n for n in nodes if n["kind"] in kinds and n["state"] in ("running", "planning") and not n.get("claim")
+        ]
         for node in paused:
             _set(node, "paused", _t("Lutin s'est arrêté pendant qu'elle tournait : reprends-la pour continuer."))
         if paused:

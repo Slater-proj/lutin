@@ -3101,5 +3101,19 @@
 "La machine « {} » ne répond plus ({}) : le modèle « {} » n'est pas repris par cette machine.": "The machine \"{}\" no longer answers ({}): the model \"{}\" is not taken over by this machine.",
 "L'agent « {} » attend ta réponse.": "Agent \"{}\" is waiting for your answer.",
 "Erreur : {}": "Error: {}",
-"Les agents « {} » et « {} » peuvent tourner ensemble mais écrivent au même endroit ({}).": "Agents \"{}\" and \"{}\" may run together but write in the same place ({})."
+"Les agents « {} » et « {} » peuvent tourner ensemble mais écrivent au même endroit ({}).": "Agents \"{}\" and \"{}\" may run together but write in the same place ({}).",
+"Cette carte n'existe plus.": "This card no longer exists.",
+"Cette carte n'est pas en tri.": "This card is not in triage.",
+"Un travailleur a un nom.": "A worker has a name.",
+"Cette prise n'est plus à toi : la carte a été reprise.": "This claim is no longer yours: the card was taken back.",
+"Le résultat attend une relecture.": "The result is waiting for a review.",
+"Cette carte n'attend pas de relecture.": "This card is not waiting for a review.",
+"La relecture ne peut pas être faite par celui qui a fait le travail.": "The review cannot be made by the one who did the work.",
+"Cette carte n'est pas prête.": "This card is not ready.",
+"Renvoyée par la relecture.": "Sent back by the review.",
+"Le travailleur « {} » n'a plus donné de nouvelles : sa prise a expiré.": "The worker \"{}\" has not given news any more: its claim ran out.",
+"Cette carte est déjà prise par « {} ».": "This card is already taken by \"{}\".",
+"« ttl » est un nombre de secondes entre 10 et 3600.": "\"ttl\" is a number of seconds between 10 and 3600.",
+"« depends » est une liste d'identifiants.": "\"depends\" is a list of identifiers.",
+"« approve » est vrai ou faux.": "\"approve\" is true or false."
 }
