@@ -271,7 +271,6 @@ class SyntaxCheck(Planted):
         self.assert_minimal(seen["env"])
 
 
-@unittest.skipUnless(shutil.which("git") or shutil.which("node") or sys.executable, "no program to try")
 class AllowedPrograms(unittest.TestCase):
     """git, python and node behave the same with the minimal environment (the plan's acceptance)."""
 

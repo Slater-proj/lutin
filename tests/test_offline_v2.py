@@ -20,7 +20,6 @@ The OTLP and trajectory classes run when those modules are present (they come fr
 and are tested here once the branches are merged).
 """
 
-import importlib.util
 import json
 import os
 import random
@@ -45,10 +44,6 @@ ONLINE = {"LUTIN_HORS_LIGNE": "non"}
 
 
 WHO = {"roots": [], "users": ["zelda-user"], "machines": ["NEBULA-PC"]}
-
-
-def present(module):
-    return importlib.util.find_spec("lutin." + module) is not None
 
 
 class TheBlockItself(unittest.TestCase):
@@ -276,7 +271,6 @@ class MemoryPortability(P.Base):
 
 
 # ------------------------------------------------------------------------------------------------ OTLP export
-@unittest.skipUnless(present("otlp_export"), "lutin.otlp_export comes with the observability batch")
 class OtlpExport(P.Base):
     EVENTS = Path(__file__).resolve().parent / "fixtures" / "replay_stored_events.json"
 
@@ -336,7 +330,6 @@ class OtlpExport(P.Base):
 
 
 # ------------------------------------------------------------------------------------------------ trajectory export
-@unittest.skipUnless(present("trajectory"), "lutin.trajectory comes with the learning batch")
 class TrajectoryExport(P.Base):
     def setUp(self):
         super().setUp()

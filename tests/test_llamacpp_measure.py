@@ -4,6 +4,7 @@ depend on the options: the tool's logic is tested here, the real measures are ta
 
 import importlib.util
 import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -18,7 +19,9 @@ spec.loader.exec_module(tool)
 
 class Measure(unittest.TestCase):
     def setUp(self):
-        self.model = Path(tempfile.mkdtemp()) / "model.gguf"
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, True)
+        self.model = folder / "model.gguf"
         self.model.write_bytes(b"x")
         for name in ("LUTIN_FAUX_DRAFT_SPEED", "LUTIN_FAUX_DRAFT_TEXT", "LUTIN_FAUX_MOE_ONLY"):
             self.addCleanup(os.environ.pop, name, None)
