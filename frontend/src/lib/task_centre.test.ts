@@ -6,7 +6,7 @@ const mission = (fields: Partial<MissionSummary>): MissionSummary => ({
   id: "m", name: "M", state: "running", conversation: "", turns: 0, actions: 0, hours: 8, started_at: 100, ended_at: 0, report: "", question: "", message: "", ...fields,
 });
 const task = (fields: Partial<ScheduledTask>): ScheduledTask => ({
-  id: "t", name: "T", request: "", time: "08:00", days: [], date: "", notify: "", project: "", active: true, next_run: "", running: false, last_run_at: "", last_state: "never", last_error: "", conversation: "", history: [], ...fields,
+  id: "t", name: "T", trigger: "weekly", cron: "", interval_minutes: 0, missed: "skip", retries: 0, retry_at: "", recipe: null, mission: "", request: "", time: "08:00", days: [], date: "", notify: "", project: "", active: true, next_run: "", running: false, last_run_at: "", last_state: "never", last_error: "", conversation: "", history: [], ...fields,
 });
 
 describe("missionSeconds", () => {
