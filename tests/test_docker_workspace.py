@@ -645,10 +645,14 @@ class RealDocker(unittest.TestCase):
     def test_only_the_workspace_folder_comes_from_the_host(self):
         _code, output, _reason = self.run_inside("test ! -e /var/run/docker.sock && echo no-socket")
         self.assertIn(b"no-socket", output)
-        _code, output, _reason = self.run_inside("awk 'substr($1,1,1)==\"/\" {print $2}' /proc/mounts")
-        mounted = set(output.decode().split())
+        _code, output, _reason = self.run_inside("awk 'substr($1,1,1)==\"/\" {print $2, $4}' /proc/mounts")
+        mounted = dict(line.split(" ", 1) for line in output.decode().splitlines() if " " in line)
         self.assertIn("/work", mounted)
-        self.assertEqual(mounted - {"/work", "/etc/resolv.conf", "/etc/hostname", "/etc/hosts"}, set(), output)
+        # `--init` makes Docker mount its own small init program; it must be read-only, and it is the only other file
+        allowed = {"/work", "/etc/resolv.conf", "/etc/hostname", "/etc/hosts", "/sbin/docker-init"}
+        self.assertEqual(set(mounted) - allowed, set(), output)
+        if "/sbin/docker-init" in mounted:
+            self.assertIn("ro", mounted["/sbin/docker-init"].split(","), output)
 
     def test_a_timeout_leaves_nothing_running(self):
         _code, _output, reason = self.run_inside("sleep 300", timeout=3)
