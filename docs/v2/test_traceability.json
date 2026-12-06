@@ -1037,6 +1037,9 @@
   "test_web_app_pages2": [
    "end to end"
   ],
+  "test_web_app_team": [
+   "end to end"
+  ],
   "test_web_javascript": [
    "end to end"
   ],
