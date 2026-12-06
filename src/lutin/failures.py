@@ -263,6 +263,7 @@ ERROR_CODES = {
     "not_found": VALIDATION,
     "job_not_found": VALIDATION,
     "consent_required": PERMISSION,
+    "skill_changed": SECURITY,  # a third-party skill changed since its analysis: validation refused
     "method_not_allowed": VALIDATION,
     "exists": VALIDATION,
     "conflict": VALIDATION,

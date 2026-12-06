@@ -646,6 +646,10 @@
   "test_offline": [
    "offline"
   ],
+  "test_offline_v2": [
+   "offline",
+   "security"
+  ],
   "test_ollama_config_update": [
    "integration"
   ],
@@ -675,6 +679,9 @@
    "end to end",
    "execution"
   ],
+  "test_policy_and_unattended": [
+   "security"
+  ],
   "test_power": [
    "integration"
   ],
@@ -682,6 +689,11 @@
    "execution",
    "security",
    "stress"
+  ],
+  "test_process_ownership": [
+   "security",
+   "execution",
+   "concurrency"
   ],
   "test_produced_files": [
    "integration"
@@ -692,6 +704,10 @@
   "test_projects": [
    "integration",
    "memory"
+  ],
+  "test_prompt_injection": [
+   "security",
+   "end to end"
   ],
   "test_prompt_layout": [
    "unit"
@@ -772,6 +788,10 @@
   "test_secret_detector": [
    "security"
   ],
+  "test_secret_storage": [
+   "security",
+   "memory"
+  ],
   "test_security": [
    "security"
   ],
@@ -796,6 +816,10 @@
   "test_skill_merge": [
    "learning",
    "recovery"
+  ],
+  "test_skill_quarantine": [
+   "security",
+   "learning"
   ],
   "test_skill_versions": [
    "security",
@@ -1125,7 +1149,10 @@
     "test_third_party_skills::SecurityChecks::test_known_traps_are_spotted",
     "test_third_party_skills::Install::test_a_dangerous_or_unlicensed_skill_asks_for_confirmation",
     "test_invisible_text::Review::test_the_third_party_review_sees_tag_characters",
-    "test_skill_versions::Gate::test_a_skill_is_always_asked_even_with_automatic_writes"
+    "test_skill_versions::Gate::test_a_skill_is_always_asked_even_with_automatic_writes",
+    "test_skill_quarantine::Quarantine::test_a_malicious_skill_is_blocked_then_quarantined_with_its_findings",
+    "test_skill_quarantine::Quarantine::test_a_quarantined_skill_is_out_of_the_prompt_and_refused_to_the_model",
+    "test_prompt_injection::EndToEnd::test_a_skill_holding_an_injection"
    ],
    "gap": ""
   },
@@ -1134,9 +1161,11 @@
    "short": "Offline, no learning data leaves",
    "tests": [
     "test_offline::Filet::test_the_net_refuses_a_public_connection_before_any_send",
-    "test_outbound::SearchAndLog::test_a_wholly_personal_query_is_sent_nowhere"
+    "test_outbound::SearchAndLog::test_a_wholly_personal_query_is_sent_nowhere",
+    "test_offline_v2::TrajectoryExport::test_there_is_no_way_to_send_a_trajectory",
+    "test_offline_v2::MemoryPortability::test_the_module_reaches_for_no_network_at_all"
    ],
-   "gap": "No test follows the learning data (proposals, skills, memory) through the blocked network: the block is tested in general."
+   "gap": "The blocked network is proved for the memory bundle and the trajectory export; proposals and skills are local files with no sending function, not followed through the block one by one."
   },
   {
    "id": "S3-11",
