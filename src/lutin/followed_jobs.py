@@ -398,6 +398,14 @@ def stop_all():
         jobs = list(RUNNING.items())
     for ident, process in jobs:
         if process.poll() is None:
+            # the reason first (as cancel does): the watcher sees the process end as soon as it is killed and would
+            # write the state without it
+            try:
+                state = read(ident)
+                state["reason"] = "lutin_stopped"
+                _write(state)
+            except JobError:
+                pass
             _kill(process)
             _finish(ident, None, "lutin_stopped")
     with LOCK:

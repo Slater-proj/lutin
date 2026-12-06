@@ -12,6 +12,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import context  # noqa: F401
 
@@ -113,6 +114,20 @@ class Jobs(unittest.TestCase):
         followed_jobs.stop_all()
         status = followed_jobs.status(state["id"])
         self.assertEqual((status["running"], status["reason"]), (False, "lutin_stopped"))
+
+    def test_the_stop_reason_is_written_before_the_job_is_killed(self):
+        # the watcher sees the process end as soon as it is killed and writes the state itself: the reason must already
+        # be in the state, or the job reads as ended for no reason (seen on a loaded machine)
+        state = followed_jobs.start(slow_command(60), False, None)
+        seen, kill = [], followed_jobs._kill
+
+        def recording_kill(process):
+            seen.append(followed_jobs.read(state["id"]).get("reason"))
+            kill(process)
+
+        with mock.patch.object(followed_jobs, "_kill", recording_kill):
+            followed_jobs.stop_all()
+        self.assertEqual(seen, ["lutin_stopped"])
 
 
 class Restart(unittest.TestCase):
