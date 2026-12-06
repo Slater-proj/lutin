@@ -217,7 +217,8 @@ class Trash(Project):
         self.assertEqual([e["id"] for e in listed], [entry["id"]])
         self.assertEqual(listed[0]["path"], str(self.project / "sub" / "a.txt"))
         self.assertEqual((listed[0]["size"], listed[0]["reason"], listed[0]["occupied"]), (6, "test", False))
-        self.assertTrue(str(trash.item_path(entry["id"])).startswith(str(trash.folder().resolve())))
+        # both sides resolved: a Windows runner gives short 8.3 names in its temporary folder
+        self.assertTrue(Path(trash.item_path(entry["id"])).resolve().is_relative_to(trash.folder().resolve()))
         restored = trash.restore(entry["id"])
         self.assertEqual(restored["path"], str(self.project / "sub" / "a.txt"))
         self.assertEqual((self.project / "sub" / "a.txt").read_bytes(), b"hello\n")
