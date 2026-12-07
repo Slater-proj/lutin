@@ -690,6 +690,11 @@
   "right": "session"
  },
  {
+  "method": "POST",
+  "path": "/api/v1/health/git-init",
+  "right": "configurator"
+ },
+ {
   "method": "DELETE",
   "path": "/api/v1/health/outbound",
   "right": "configurator"

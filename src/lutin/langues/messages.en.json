@@ -3174,5 +3174,13 @@
 "fenêtre pleine": "window full",
 "moteur occupé": "engine busy",
 "élément manquant": "something missing",
-"inattendue": "unexpected"
+"inattendue": "unexpected",
+"Ce dossier de travail n'est pas suivi par git (facultatif).": "This work folder is not followed by git (optional).",
+"git n'est pas installé sur cette machine (facultatif).": "git is not installed on this machine (optional).",
+"C'est la racine d'un disque : y activer git suivrait tout le disque. Choisis un dossier de projet.": "This is the root of a drive: turning git on there would follow the whole drive. Choose a project folder.",
+"C'est ton dossier personnel (ou un dossier qui le contient) : y activer git suivrait tout ce qu'il contient. Choisis un dossier de projet.": "This is your home folder (or a folder that holds it): turning git on there would follow everything in it. Choose a project folder.",
+"C'est le dossier où Lutin garde ses propres données : il n'a pas à être suivi par git.": "This is the folder where Lutin keeps its own data: git has no business following it.",
+"Ce n'est plus le dossier de travail actuel : recommence depuis la page.": "This is no longer the current work folder: start again from the page.",
+"Ce dossier est déjà suivi par git.": "This folder is already followed by git.",
+"git init a échoué : {}": "git init failed: {}"
 }

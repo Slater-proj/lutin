@@ -26,7 +26,15 @@ def js(value):
     return json.dumps(value)
 
 
-class HealthPage(unittest.TestCase):
+class Browser(unittest.TestCase):
+    """A Chrome on the Health screen; what the screen reads is the `patches()` of the subclass."""
+
+    __test__ = False
+
+    @classmethod
+    def patches(cls):
+        return []
+
     @classmethod
     def setUpClass(cls):
         if not web_app.built():
@@ -34,9 +42,7 @@ class HealthPage(unittest.TestCase):
         if not CHROME:
             raise unittest.SkipTest("no browser found (variable CHROME to name one)")
         cls.checks = {"result": health_demo.selftest}
-        selftest = mock.patch.object(T.A, "run_selftest", lambda profond=False: cls.checks["result"](profond))
-        patches = [*health_demo.patches(T.A), selftest]
-        for patch in patches:
+        for patch in cls.patches():
             patch.start()
             cls.addClassCleanup(patch.stop)
         profile = tempfile.mkdtemp(prefix="lutin-chrome-")
@@ -61,12 +67,37 @@ class HealthPage(unittest.TestCase):
         p.attendre("!!document.querySelector('.health .items .item')")
         p.attendre("!!document.querySelector('.health .chart')")
 
-    def picture(self, name):
+    def picture(self, name, element=None):
         folder = os.environ.get("LUTIN_SCREENSHOTS")
         if folder:
+            if element:
+                self.page.evaluer("(%s).scrollIntoView({block: 'center'})" % element)
             Path(folder).mkdir(parents=True, exist_ok=True)
             (Path(folder) / (name + ".png")).write_bytes(
                 base64.b64decode(self.page.commande("Page.captureScreenshot", format="png")["data"])
+            )
+
+    def press(self, element):
+        """Click a control once the page has finished its previous action (it disables its controls meanwhile)."""
+        self.page.attendre("(e => !!e && !e.disabled)(%s)" % element)
+        self.page.evaluer("(%s).click()" % element)
+
+    def axe_in_both_themes(self):
+        """axe-core (a development dependency of frontend/) on the Health section, WCAG 2.0, 2.1 and 2.2 levels A and AA, contrast included."""
+        p = self.page
+        for theme in ("light", "dark"):
+            p.evaluer("document.documentElement.setAttribute('data-theme', %s)" % js(theme))
+            if not p.evaluer("typeof axe === 'object'"):
+                p.evaluer(AXE.read_text(encoding="utf-8"))
+            found = json.loads(
+                p.evaluer(
+                    "axe.run(document.querySelector('.health'), {runOnly: {type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']}}).then(r => JSON.stringify(r.violations.map(v => ({id: v.id, help: v.help, nodes: v.nodes.slice(0, 3).map(n => n.target.join(' ') + ' :: ' + (n.failureSummary || '').split(String.fromCharCode(10)).slice(0, 3).join(' | '))}))))"
+                )
+            )
+            self.assertEqual(
+                found,
+                [],
+                "accessibility violations (%s): %s" % (theme, json.dumps(found, indent=1, ensure_ascii=False)),
             )
 
     def quick_check(self):
@@ -75,6 +106,15 @@ class HealthPage(unittest.TestCase):
         p.attendre("!%s?.disabled" % button)
         p.evaluer(button + ".click()")
         p.attendre("!!document.querySelector('.health .checks li')")
+
+
+class HealthPage(Browser):
+    __test__ = True
+
+    @classmethod
+    def patches(cls):
+        selftest = mock.patch.object(T.A, "run_selftest", lambda profond=False: cls.checks["result"](profond))
+        return [*health_demo.patches(T.A), selftest]
 
     def test_the_overview_and_the_gauges_are_drawn_from_the_measures(self):
         p = self.page
@@ -204,23 +244,115 @@ class HealthPage(unittest.TestCase):
 
     @unittest.skipUnless(AXE.is_file(), "axe-core is not installed")
     def test_axe_finds_nothing_in_either_theme(self):
-        p = self.page
         self.open()
         self.quick_check()
-        for theme in ("light", "dark"):
-            p.evaluer("document.documentElement.setAttribute('data-theme', %s)" % js(theme))
-            if not p.evaluer("typeof axe === 'object'"):
-                p.evaluer(AXE.read_text(encoding="utf-8"))
-            found = json.loads(
-                p.evaluer(
-                    "axe.run(document.querySelector('.health'), {runOnly: {type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']}}).then(r => JSON.stringify(r.violations.map(v => ({id: v.id, help: v.help, nodes: v.nodes.slice(0, 3).map(n => n.target.join(' ') + ' :: ' + (n.failureSummary || '').split(String.fromCharCode(10)).slice(0, 3).join(' | '))}))))"
-                )
-            )
-            self.assertEqual(
-                found,
-                [],
-                "accessibility violations (%s): %s" % (theme, json.dumps(found, indent=1, ensure_ascii=False)),
-            )
+        self.axe_in_both_themes()
+
+
+class GitFollowing(Browser):
+    """The check of a work folder that git does not follow, on the real checks (what reads the computer is replaced), in a temporary folder."""
+
+    __test__ = True
+
+    @classmethod
+    def patches(cls):
+        return [
+            mock.patch.object(T.A, "engine_state", return_value={"actif": True, "installes": ["m1"]}),
+            mock.patch.object(T.A, "capabilities", return_value=None),
+            mock.patch.object(T.A, "tool_web_search", return_value="resultats"),
+            mock.patch.object(T.A, "system_measures", return_value=health_demo.measures(ram_free=20 * health_demo.GB)),
+            mock.patch.object(T.A, "model_ps", return_value=None),
+            mock.patch.object(T.A, "settings", return_value=dict(T.A.settings(), modele="m1")),
+            *health_demo.patches(T.A)[1:],
+        ]
+
+    def setUp(self):
+        super().setUp()
+        base = Path(tempfile.mkdtemp(prefix="lutin-git-page-")).resolve()
+        self.addCleanup(shutil.rmtree, base, True)
+        self.home = base / "home"
+        self.folder = self.home / "work"
+        self.folder.mkdir(parents=True)
+        (self.folder / "notes.txt").write_bytes(b"keep me\n")
+        for patch in (
+            mock.patch.object(Path, "home", return_value=self.home),
+            mock.patch.object(T.A, "ROOT", self.folder),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def git_row(self):
+        self.open()
+        self.quick_check()
+        self.page.attendre(
+            "[...document.querySelectorAll('.health .checks li')].some(li => li.innerText.includes('Git'))"
+        )
+        return "[...document.querySelectorAll('.health .checks li')].find(li => li.innerText.includes('Git'))"
+
+    def button(self, row, text):
+        return "[...(%s).querySelectorAll('button')].find(b => b.innerText === %s)" % (row, js(text))
+
+    @unittest.skipUnless(shutil.which("git"), "git is not installed")
+    def test_it_says_what_git_is_for_and_turns_it_on_after_a_confirmation_that_names_the_folder(self):
+        p = self.page
+        row = self.git_row()
+        self.assertEqual(p.evaluer("(%s).classList[0]" % row), "info", "information, not a failure")
+        text = p.evaluer("(%s).innerText" % row)
+        for said in (
+            "chaque dossier de travail",
+            "pas pour une conversation",
+            "code ou de documents",
+            "Projets",
+            "rien n'est jamais poussé",
+        ):
+            self.assertIn(said, text)
+        self.picture("health-git-info", row)
+        if AXE.is_file():
+            self.axe_in_both_themes()
+        # asking names the folder and creates nothing; cancelling leaves things as they were
+        self.press(self.button(row, "Activer le suivi (git init) dans ce dossier"))
+        p.attendre("!!(%s).querySelector('.confirm')" % row)
+        self.assertIn(str(self.folder), p.evaluer("(%s).querySelector('.confirm').innerText" % row))
+        self.picture("health-git-confirm", row)
+        if AXE.is_file():
+            self.axe_in_both_themes()
+        self.assertFalse((self.folder / ".git").exists())
+        self.press(self.button(row, "Annuler"))
+        p.attendre("!(%s).querySelector('.confirm')" % row)
+        self.assertFalse((self.folder / ".git").exists())
+        # confirming runs git init there, and the check runs again and finds a repository
+        self.press(self.button(row, "Activer le suivi (git init) dans ce dossier"))
+        p.attendre("!!(%s).querySelector('.confirm')" % row)
+        self.press(self.button(row, "Oui, activer le suivi"))
+        p.attendre("(%s).classList[0] === 'ok'" % row, 30)
+        self.assertIn("branche", p.evaluer("(%s).innerText" % row))
+        self.assertIn("Le suivi est activé", p.evaluer("document.querySelector('.health .notice').innerText"))
+        self.assertTrue((self.folder / ".git").is_dir())
+        self.assertEqual(sorted(path.name for path in self.folder.iterdir()), [".git", "notes.txt"])
+        self.assertEqual((self.folder / "notes.txt").read_bytes(), b"keep me\n")
+        self.picture("health-git-on", row)
+        self.assertEqual(p.erreurs, [])
+
+    @unittest.skipUnless(shutil.which("git"), "git is not installed")
+    def test_the_home_folder_is_not_offered(self):
+        with mock.patch.object(T.A, "ROOT", self.home):
+            row = self.git_row()
+            self.assertEqual(self.page.evaluer("(%s).classList[0]" % row), "info")
+            self.assertIn("dossier personnel", self.page.evaluer("(%s).innerText" % row))
+            self.assertEqual(self.page.evaluer("(%s).querySelectorAll('button').length" % row), 0)
+
+    def test_without_git_it_says_how_to_install_it_and_offers_no_button(self):
+        real = shutil.which
+        with mock.patch("shutil.which", lambda name, *a, **k: None if name == "git" else real(name, *a, **k)):
+            row = self.git_row()
+        p = self.page
+        self.assertEqual(p.evaluer("(%s).classList[0]" % row), "info")
+        text = p.evaluer("(%s).innerText" % row)
+        self.assertIn("git n'est pas installé", text)
+        self.assertIn("git-scm.com", text)
+        self.assertEqual(p.evaluer("(%s).querySelectorAll('button').length" % row), 0)
+        self.assertEqual(p.evaluer("(%s).querySelector('a').href" % row), "https://git-scm.com/downloads")
+        self.assertEqual(p.evaluer("(%s).querySelector('a').rel" % row), "noopener noreferrer")
 
 
 if __name__ == "__main__":

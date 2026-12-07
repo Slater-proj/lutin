@@ -11,6 +11,7 @@ import os
 import secrets
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import urllib.request
@@ -601,6 +602,15 @@ def watch_loop():
         time.sleep(3)
 
 
+class _Information(Exception):
+    """What a check says when nothing is wrong but the person should know: shown as information, never as a failure. `extra`
+    is a dict of more fields for the page (what it needs to offer an action)."""
+
+    def __init__(self, text, extra=None):
+        super().__init__(text)
+        self.extra = extra or {}
+
+
 def run_selftest(profond=False):
     """A series of end-to-end checks. profond=True also gets the real model to answer (it loads it into memory, which can
     take a minute)."""
@@ -609,9 +619,12 @@ def run_selftest(profond=False):
 
     def attempt(name, func, important=True):
         start = time.time()
+        extra = {}
         try:
             detail = func()
             ok = True
+        except _Information as note:
+            ok, detail, extra = True, str(note), dict(note.extra, info=True)
         except Exception as e:  # noqa: BLE001
             ok, detail = False, str(e)[:300] or type(e).__name__
         results.append(
@@ -621,6 +634,7 @@ def run_selftest(profond=False):
                 "important": important,
                 "detail": detail if isinstance(detail, str) else "",
                 "duree": round(time.time() - start, 1),
+                **extra,
             }
         )
 
@@ -686,6 +700,25 @@ def run_selftest(profond=False):
     def git_ok():
         g = _m.git_state()
         if not g["dispo"]:
+            if g.get("code") in ("no_git", "not_repo"):
+                # not a failure: git is optional, and a work folder is followed only when the person wants it
+                from . import change_review
+
+                folder = str(_context.root())
+                repository = g["code"] == "not_repo"
+                raise _Information(
+                    _t("Ce dossier de travail n'est pas suivi par git (facultatif).")
+                    if repository
+                    else _t("git n'est pas installé sur cette machine (facultatif)."),
+                    {
+                        "git": {
+                            "state": g["code"],
+                            "folder": folder,
+                            "refusal": change_review.git_init_refusal(folder) if repository else "",
+                            "platform": {"win32": "windows", "darwin": "mac"}.get(sys.platform, "linux"),
+                        }
+                    },
+                )
             raise RuntimeError(g["raison"])
         return _t("branche {}, {} changement(s) en attente").format(g["branche"], g["total"])
 

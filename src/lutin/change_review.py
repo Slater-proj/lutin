@@ -227,17 +227,20 @@ GIT_STATES = {
 
 
 def git_state():
-    """The changes waiting in the project's repository, for the Git screen."""
+    """The changes waiting in the project's repository, for the Git screen. When there is nothing to show, `code` says
+    why: `no_git` (git is not installed), `not_repo` (the work folder is not a repository), `refused` (git does not trust the
+    folder), `no_answer` or `failed`."""
     if not shutil.which("git"):
-        return {"dispo": False, "raison": _t("git n'est pas installé sur cette machine.")}
+        return {"dispo": False, "code": "no_git", "raison": _t("git n'est pas installé sur cette machine.")}
     try:
         code, out, error = _m.git(["status", "--porcelain=v1"])
     except (OSError, subprocess.TimeoutExpired) as e:
-        return {"dispo": False, "raison": _t("git n'a pas répondu : {}").format(e)}
+        return {"dispo": False, "code": "no_answer", "raison": _t("git n'a pas répondu : {}").format(e)}
     if code != 0:
         if git_safe.refused_for_ownership(error) or "safe.directory" in error:
             return {
                 "dispo": False,
+                "code": "refused",
                 "raison": _t(
                     'git refuse ce dossier (propriétaire différent, fréquent sur un partage réseau). Lutin ne contourne pas ce contrôle de git. Si tu fais confiance à ce dossier, lance une fois dans un terminal : git config --global --add safe.directory "{}"'
                 ).format(str(_context.root()).replace("\\", "/")),
@@ -246,9 +249,10 @@ def git_state():
         if "not a git repository" in error:
             return {
                 "dispo": False,
+                "code": "not_repo",
                 "raison": _t("Le dossier de travail n'est pas un dépôt git : il n'y a rien à montrer ici."),
             }
-        return {"dispo": False, "raison": _t("git a échoué : {}").format(error.strip()[:200])}
+        return {"dispo": False, "code": "failed", "raison": _t("git a échoué : {}").format(error.strip()[:200])}
     modified = []
     for line in out.splitlines():
         if len(line) < 4:
@@ -267,6 +271,46 @@ def git_state():
         "modifies": modified[:400],
         "total": len(modified),
     }
+
+
+def git_init_refusal(folder):
+    """Why `git init` is not offered in `folder`, in words ("" when it is): the person's home folder (or a folder that
+    holds it), the root of a drive or of the file system, and Lutin's own data folder (or a folder that holds it)."""
+    path = Path(folder).resolve()
+    if path.parent == path:
+        return _t("C'est la racine d'un disque : y activer git suivrait tout le disque. Choisis un dossier de projet.")
+    home = Path.home().resolve()
+    if path == home or path in home.parents:
+        return _t(
+            "C'est ton dossier personnel (ou un dossier qui le contient) : y activer git suivrait tout ce qu'il contient. Choisis un dossier de projet."
+        )
+    data = Path(_m.DATA).resolve()
+    if path == data or path in data.parents or data in path.parents:
+        return _t("C'est le dossier où Lutin garde ses propres données : il n'a pas à être suivi par git.")
+    return ""
+
+
+def git_init(folder):
+    """`git init` in the current work folder, once the person confirmed it by naming it (`folder` must be that folder: a
+    page left open on another project does not start one elsewhere). Nothing is committed and no file is touched: git
+    only creates its `.git` folder. Returns the folder; raises ValueError with the reason when it is not done."""
+    root = Path(_context.root()).resolve()
+    if not isinstance(folder, str) or Path(folder).resolve() != root:
+        raise ValueError(_t("Ce n'est plus le dossier de travail actuel : recommence depuis la page."))
+    state = git_state()
+    if state.get("dispo"):
+        raise ValueError(_t("Ce dossier est déjà suivi par git."))
+    if state.get("code") == "no_git":
+        raise ValueError(state["raison"])
+    if state.get("code") != "not_repo":
+        raise ValueError(state.get("raison") or _t("git a échoué : {}").format(""))
+    refusal = git_init_refusal(root)
+    if refusal:
+        raise ValueError(refusal)
+    code, out, error = _m.git(["init"])
+    if code != 0:
+        raise ValueError(_t("git init a échoué : {}").format((error or out).strip()[:400]))
+    return str(root)
 
 
 def git_paths(files):

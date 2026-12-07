@@ -117,7 +117,8 @@ def health_free_graphics_memory(request):
 def health_self_test(request):
     """Checks end to end that everything works: {"deep": true} also makes the real model answer (it loads it: up to a
     minute). Each check says its `kind`: `ok`, `failed`, or `info` (nothing is wrong but the person should know, as a work
-    folder that git does not follow: it never makes the report fail)."""
+    folder that git does not follow: it never makes the report fail). An `info` check may carry `git: {state, folder,
+    refusal, platform}`: what the page needs to offer `POST /health/git-init` (`refusal` is empty when it may)."""
     if set(request.body) - {"deep"} or not isinstance(request.body.get("deep", False), bool):
         raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("deep"))
     done = _m.run_selftest(request.body.get("deep", False))
@@ -137,7 +138,27 @@ def _check(r):
         "detail": r["detail"],
         "seconds": r["duree"],
     }
+    if r.get("git"):
+        check["git"] = r["git"]
     return check
+
+
+@route("POST", "/health/git-init", CONFIGURATOR)
+def health_git_init(request):
+    """{"folder": "<the work folder>"}: `git init` in the current work folder, after the person confirmed it by name. The
+    folder must be the current one (409 `not_current` otherwise), not the home folder, a drive or file-system root, nor
+    Lutin's data folder (409 `refused`), git must be installed and the folder not already a repository (409). Nothing is
+    committed and no file is touched. For whoever may configure Lutin (as `/git/commit`: it writes in the project).
+    Answers `{folder}`; the page then runs the check again."""
+    if set(request.body) != {"folder"} or not isinstance(request.body["folder"], str):
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("folder"))
+    from .. import change_review
+
+    try:
+        folder = change_review.git_init(request.body["folder"])
+    except ValueError as refused:
+        raise ApiError(409, "git_init_refused", str(refused)) from None
+    return {"folder": folder}
 
 
 @route("GET", "/health/activity", SESSION)

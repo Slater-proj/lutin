@@ -10,6 +10,7 @@
   import { language, t, type MessageKey } from "../lib/messages";
   import BarList from "./BarList.svelte";
   import Gauge from "./Gauge.svelte";
+  import HealthGit from "./HealthGit.svelte";
   import ShareBar from "./ShareBar.svelte";
   import Sparkline from "./Sparkline.svelte";
   import StatusStrip from "./StatusStrip.svelte";
@@ -19,7 +20,8 @@
   type Resources = { ram: { total: number | null; free: number | null }; vram: { name: string; total: number | null; used: number | null; free: number | null } | null; loaded: Loaded[];
     programs: { name: string; label: string; count: number; bytes: number; ai: boolean }[] };
   type Health = { level: Item["level"]; items: Item[]; resources: Resources };
-  type Check = { name: string; ok: boolean; kind?: "ok" | "info" | "failed"; important: boolean; detail: string; seconds: number };
+  type Check = { name: string; ok: boolean; kind?: "ok" | "info" | "failed"; important: boolean; detail: string; seconds: number;
+    git?: { state: "no_git" | "not_repo"; folder: string; refusal: string; platform: "windows" | "mac" | "linux" } };
   type Activity = { models: { model: string; machine: string; turns: number; tokens: number; tokens_per_s: number | null }[]; tools: { tool: string; calls: number; failures: number; duration_ms: number }[];
     recent?: { at: string; model: string; tokens: number; tokens_per_s: number | null; seconds: number | null }[] };
   type Outbound = { entries: { at: string; service: string; request: string; removed: string[]; ok: boolean }[] };
@@ -100,6 +102,23 @@
       checks = await api<{ ok: boolean; deep: boolean; checks: Check[] }>("POST", "/health/self-test", { deep });
       return checks.ok ? t("health.selftest_ok") : t("health.selftest_bad");
     });
+  // `git init` in the work folder the check named, then the quick check again (never the complete one: it loads the model). Answers why it failed.
+  async function enableGit(folder: string): Promise<string> {
+    if (busy) return "";
+    busy = true;
+    problem = "";
+    notice = "";
+    try {
+      await api("POST", "/health/git-init", { folder });
+      checks = await api<{ ok: boolean; deep: boolean; checks: Check[] }>("POST", "/health/self-test", { deep: false });
+      notice = t("health.git.done", folder);
+      return "";
+    } catch (cause) {
+      return explain(cause);
+    } finally {
+      busy = false;
+    }
+  }
   const clearLog = (which: "activity" | "outbound"): Promise<void> => act(async () => (await api("DELETE", "/health/" + which), t("health.cleared")));
 
   onMount(() => {
@@ -174,7 +193,10 @@
             {@const tone = checkTone(check)}
             <li class={tone}>
               <span class="mark" aria-hidden="true">{tone === "ok" ? "✓" : tone === "info" ? "i" : tone === "warning" ? "!" : "✕"}</span>
-              <span><span class="visually-hidden">{t(("health.check." + tone) as MessageKey)} : </span><strong>{check.name}</strong> <span class="muted">{check.detail} · {check.seconds} s</span></span>
+              <div class="what">
+                <span><span class="visually-hidden">{t(("health.check." + tone) as MessageKey)} : </span><strong>{check.name}</strong> <span class="muted">{check.detail} · {check.seconds} s</span></span>
+                {#if check.git}<HealthGit git={check.git} {busy} enable={enableGit} />{/if}
+              </div>
             </li>
           {/each}
         </ul>
@@ -364,6 +386,10 @@
   .checks li {
     display: flex;
     gap: var(--space-2);
+  }
+
+  .what {
+    min-width: 0;
   }
 
   .mark {
