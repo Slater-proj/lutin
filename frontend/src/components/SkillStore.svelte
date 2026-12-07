@@ -265,7 +265,7 @@
               {:else}
                 <p class="muted">{t("store.sk.no_description")}</p>
               {/if}
-              <p class="muted">{t("tps.files", hit.files)} · {t("tps.tokens", hit.tokens)}{#if hit.scripts} · <span class="badge warning">{t("tps.scripts")}</span>{/if}</p>
+              <p class="muted">{t("tps.files", hit.files)} · {t("tps.tokens", hit.tokens)}{#if hit.scripts}{" "}· <span class="badge warning">{t("tps.scripts")}</span>{/if}</p>
               <div class="actions"><button type="button" class="button" disabled={busy || offline} onclick={() => look(hit.repo, hit.dir)}>{t("store.sk.look")}</button></div>
             </li>
           {/each}
