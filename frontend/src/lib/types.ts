@@ -29,6 +29,8 @@ export interface TurnState {
   elapsed_s: number;
   idle_s: number;
   messages_from?: number | null; // where this turn's messages begin among the stored ones (V2 F-6)
+  holder?: "conversation" | "task" | "mission"; // what the turn is, and its name: the title of the conversation, the name of the task or mission
+  name?: string;
 }
 
 export interface ConversationSummary {

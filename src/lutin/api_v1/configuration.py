@@ -5,6 +5,7 @@ the model)."""
 from __future__ import annotations
 
 import os
+import sqlite3
 from pathlib import Path
 
 from .. import app_context as _context
@@ -20,6 +21,37 @@ from .lutin_version import _new_version
 
 
 # --------------------------------------------------------------------------------------------------------------- status
+def _turns_view():
+    """`turn_state.snapshot()`, each turn also saying what it is: `holder` is "task" (a scheduled task at work),
+    "mission" or "conversation" (an answer, whoever asked for it), and `name` the name of the task or mission, or the
+    title of the conversation. A page that waits for the engine tells the person what it waits for."""
+    from .. import mission, scheduled_tasks, store
+
+    turns = turn_state.snapshot()
+    if not turns:
+        return turns
+    working = dict(scheduled_tasks.RUNNING)
+    tasks = {
+        task["derniere_conv"]: task
+        for task in scheduled_tasks.read()
+        if task["id"] in working and task.get("derniere_conv")
+    }
+    missions = {entry["conv"]: entry for entry in mission.read() if entry.get("lie") and entry.get("conv")}
+    for turn in turns:
+        ident = turn["conversation"]
+        if ident in tasks:
+            turn["holder"], turn["name"] = "task", str(tasks[ident].get("nom") or "")
+        elif ident in missions:
+            turn["holder"], turn["name"] = "mission", str(missions[ident].get("nom") or "")
+        else:
+            try:
+                summary = store.summary(ident)
+            except sqlite3.Error:  # the title is a courtesy: the status never fails for it
+                summary = None
+            turn["holder"], turn["name"] = "conversation", str((summary or {}).get("titre") or "")
+    return turns
+
+
 @route("GET", "/status", SESSION)
 def status(request):
     """What the page needs to draw itself: who is asking, which engine and model answer, what is running. Deliberately
@@ -55,7 +87,7 @@ def status(request):
         "active_turns": sorted(_m.ACTIVE_TURNS),
         # Where each running turn is: running, waiting_approval, stalled or cancelled, and in which part of the loop
         # (turn_state.py).
-        "turns": turn_state.snapshot(),
+        "turns": _turns_view(),
         "pending_approvals": sorted({a.conv for a in _m.PendingApproval.PENDING.values() if a.conv}),
     }
 

@@ -81,7 +81,7 @@ routes disappear with the old page, in one deletion.
    Lutin still holds, the last 20,000 events per conversation, in memory while it runs) and gets exactly what it missed, under the same names, then the
    events of the turn in progress as they come, until its `end`; NDJSON with an empty line as a heartbeat. `since=turn` starts at the first event of
    the turn in progress (or of the last one): a page reloaded during an answer rejoins it, and each entry of `GET /status` `turns` gives
-   `messages_from`, where that turn's messages begin among the stored ones. `400 invalid_request` for another `since` that is not a whole number,
+   `messages_from`, where that turn's messages begin among the stored ones, and `holder` (`conversation`, `task` for a scheduled task at work, `mission`) with its `name` (the title of the conversation, the name of the task or of the mission): what a page that waits for the engine tells the person it waits for. `400 invalid_request` for another `since` that is not a whole number,
    `404` for an unknown conversation. The page takes a cut stream up from its last `seq`, and follows live an answer it did not start.
 7. **Versioning.** `/api/v1` only ever gains optional fields and new routes. A change that breaks a client is `/api/v2`. The page and the server ship together,
    so the page never talks to a server of another version; the rule protects scripts and paired machines.

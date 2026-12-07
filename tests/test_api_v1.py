@@ -341,7 +341,20 @@ class Status(unittest.TestCase):
         shown = call("GET", "/api/v1/status", OWNER)[1]["turns"]
         self.assertEqual(
             [sorted(one) for one in shown],
-            [["conversation", "detail", "elapsed_s", "idle_s", "messages_from", "phase", "state", "step"]],
+            [
+                [
+                    "conversation",
+                    "detail",
+                    "elapsed_s",
+                    "holder",
+                    "idle_s",
+                    "messages_from",
+                    "name",
+                    "phase",
+                    "state",
+                    "step",
+                ]
+            ],
         )
         self.assertEqual(
             [(one["conversation"], one["state"], one["phase"], one["step"], one["detail"]) for one in shown],
@@ -354,6 +367,48 @@ class Status(unittest.TestCase):
         self.assertEqual(call("GET", "/api/v1/status", OWNER)[1]["turns"][0]["state"], "cancelled")
         turn_state.end(turn)
         self.assertEqual(call("GET", "/api/v1/status", OWNER)[1]["turns"], [])
+
+    def test_the_status_names_what_holds_each_running_turn(self):
+        """Maintainer, 2.0.0rc1: a new conversation said « Lutin works... » while another answer, a task or a mission had the engine. Each running turn
+        says what it is (`holder`: conversation, task or mission) and its name, so that the page can say it and link to it."""
+        from lutin import mission, scheduled_tasks, turn_state
+
+        chat = A.conv_new()
+        A.conv_rename(chat["id"], "Question du matin")
+        job = A.conv_new()
+        project = A.conv_new()
+        stops = {name: threading.Event() for name in ("chat", "job", "project", "gone")}
+        ids = {"chat": chat["id"], "job": job["id"], "project": project["id"], "gone": "0123abcd"}
+        for name, stop in stops.items():
+            turn = turn_state.begin(ids[name], stop)
+            self.addCleanup(turn_state.end, turn)
+        task = {"id": "t1", "nom": "Revue du soir", "derniere_conv": job["id"]}
+        recorded = {"id": "m1", "nom": "Ranger les notes", "lie": True, "conv": project["id"], "etat": "en_cours"}
+        with (
+            mock.patch.object(scheduled_tasks, "read", return_value=[task]),
+            mock.patch.dict(scheduled_tasks.RUNNING, {"t1": threading.Event()}),
+            mock.patch.object(mission, "read", return_value=[recorded]),
+        ):
+            shown = {
+                one["conversation"]: (one["holder"], one["name"])
+                for one in call("GET", "/api/v1/status", OWNER)[1]["turns"]
+            }
+        self.assertEqual(
+            shown,
+            {
+                chat["id"]: ("conversation", "Question du matin"),
+                job["id"]: ("task", "Revue du soir"),
+                project["id"]: ("mission", "Ranger les notes"),
+                "0123abcd": ("conversation", ""),
+            },
+        )
+        # a task that does not work now does not hold anything: its conversation is an ordinary one
+        with (
+            mock.patch.object(scheduled_tasks, "read", return_value=[task]),
+            mock.patch.object(mission, "read", return_value=[]),
+        ):
+            shown = {one["conversation"]: one["holder"] for one in call("GET", "/api/v1/status", OWNER)[1]["turns"]}
+        self.assertEqual(shown[job["id"]], "conversation")
 
     def test_a_paired_device_reads_the_status_and_learns_it_cannot_configure(self):
         status, answer = call("GET", "/api/v1/status", DEVICE)

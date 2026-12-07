@@ -7,6 +7,7 @@
   import type { createFollow } from "../lib/chat_follow.svelte";
   import { t, type MessageKey } from "../lib/messages";
   import type { InMemory, Status } from "../lib/types";
+  import type { WaitingFor } from "../lib/waiting_for";
 
   let {
     status,
@@ -22,6 +23,7 @@
     modelNotice,
     elsewhereNotice,
     otherAnswer,
+    waiting = null,
     onstartengine,
     onpick,
     onedit,
@@ -44,6 +46,7 @@
     modelNotice: string; // the engine runs but the model to use is not there (none installed, or the chosen one is not): said before a message is typed
     elsewhereNotice: MessageKey | null; // an answer is written by another page of this conversation
     otherAnswer: boolean; // the answer being written belongs to another conversation
+    waiting?: WaitingFor | null; // what holds the engine while the answer being written has nothing to show yet
     onstartengine: () => Promise<void>;
     onpick: (text: string) => void;
     onedit: ComponentProps<typeof Thread>["onedit"];
@@ -70,7 +73,7 @@
   {:else}
     <Thread {items} pending={shownPending} live={shownLive} onedit={busy || status?.access.read_only ? undefined : onedit} onregenerate={busy || status?.access.read_only ? undefined : onregenerate}
       onpin={busy || where || status?.access.read_only ? undefined : onpin} onverify={status?.offline ? undefined : onverify} onfork={busy || where || status?.access.read_only ? undefined : onfork} machine={where} conversation={conversationId}
-      canOpen={!where && !!status?.can_open_files} canDelete={!where && !!status?.access.can_configure} {onproduced} modelLoaded={inMemory?.known ? inMemory.loaded : null} />
+      canOpen={!where && !!status?.can_open_files} canDelete={!where && !!status?.access.can_configure} {onproduced} modelLoaded={inMemory?.known ? inMemory.loaded : null} {waiting} />
     {#if elsewhereNotice}<p class="elsewhere" role="status">{t(elsewhereNotice)}</p>{/if}
     {#if otherAnswer}<p class="elsewhere" role="status">{t("chat.answer_in_other")}</p>{/if}
   {/if}

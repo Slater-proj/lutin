@@ -1358,6 +1358,65 @@ class Chat(unittest.TestCase):
         self.assertEqual(p.erreurs, [])
         p.evaluer("location.hash = %r" % back)
 
+    def test_3ge_a_new_conversation_says_what_holds_the_engine_instead_of_working(self):
+        """Maintainer, 2.0.0rc1: a new conversation started while another one answered said « Lutin travaille… ». It now says what it waits for (the
+        conversation that answers first, with a link to it) and goes back to the plain words when nothing else runs."""
+        p = self.page
+        back = p.evaluer("location.hash")
+        first = T.appel("POST", "/conversations", {}, attendu=201)["id"]
+        T.A.conv_rename(first, "Réponse longue 3ge")
+        slow = threading.Event()
+
+        def answer(body):
+            text = json.dumps(body.get("messages", [])[-1:], ensure_ascii=False)
+            if "Question A 3ge" in text:
+                slow.set()
+                return [{"content": "Début de A. "}, {"attendre": 12}, {"content": "Fin de A."}]
+            return [{"attendre": 4}, {"content": "Réponse de B."}]
+
+        T.REPONDEUR[:] = [answer]
+        self.addCleanup(T.REPONDEUR.clear)
+        # the model is in memory (as it is once an answer has been written): the engine says nothing about loading it
+        model = T.A.settings()["modele"]
+        T.PS[:] = [{"name": model, "model": model, "size": 5_000_000_000, "size_vram": 5_000_000_000}]
+        self.addCleanup(T.PS.clear)
+        sender = threading.Thread(target=lambda: T.chat("Question A 3ge", first), daemon=True)
+        sender.start()
+        self.assertTrue(slow.wait(20))
+        p.evaluer("location.hash = '#/chat'; window.__old = true; location.reload()")
+        p.attendre("!window.__old && !!document.querySelector('#message')")
+        p.evaluer("[...document.querySelectorAll('.list .new')].forEach(b => b.click())")
+        p.attendre("!!document.querySelector('.welcome')")
+        self.write("Question B 3ge")
+        p.evaluer("document.querySelector('.composer button[type=submit]').click()")
+        status = "(document.querySelector('.thread .status')?.innerText || '')"
+        p.attendre(status + ".includes('Réponse longue 3ge')", 10)
+        self.assertIn("Lutin répond d'abord dans « Réponse longue 3ge »", p.evaluer(status))
+        self.assertNotIn("Lutin travaille", p.evaluer(status))
+        self.assertEqual(
+            p.evaluer("document.querySelector('.thread .status a').getAttribute('href')"),
+            "#/chat/" + first,
+            "a link opens the conversation that answers first",
+        )
+        if AXE.is_file():
+            self.axe("while a new conversation waits for another answer")
+        p.evaluer("document.querySelector('.thread .status a').click()")
+        p.attendre("location.hash === '#/chat/%s'" % first)
+        p.attendre("document.querySelector('.list .entry[aria-current]')?.innerText.includes('Réponse longue 3ge')", 10)
+        sender.join(40)
+        # nothing else runs now: a new conversation only works (or loads its model), and says so
+        T.REPONDEUR[:] = [lambda body: [{"attendre": 4}, {"content": "Réponse de C."}]]
+        p.attendre("!!document.querySelector('.composer button[type=submit]')", 20)
+        p.evaluer("[...document.querySelectorAll('.list .new')].forEach(b => b.click())")
+        p.attendre("!!document.querySelector('.welcome')")
+        self.write("Question C 3ge")
+        p.evaluer("document.querySelector('.composer button[type=submit]').click()")
+        p.attendre(status + ".includes('Lutin travaille')", 10)
+        self.assertNotIn("d'abord", p.evaluer(status))
+        p.attendre("document.querySelector('.thread')?.innerText.includes('Réponse de C.')", 20)
+        self.assertEqual(p.erreurs, [])
+        p.evaluer("location.hash = %r" % back)
+
     def test_3g_an_answer_still_being_written_elsewhere_is_waited_for_after_a_reload(self):
         p = self.page
         conversation = T.appel("GET", "/conversations")["conversations"][0]["id"]

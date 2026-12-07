@@ -12,11 +12,12 @@
   import type { Block, Item, LiveTurn, Sent } from "../lib/turn";
   import { copyText } from "../lib/clipboard";
   import { forkPoint } from "../lib/fork";
+  import type { WaitingFor } from "../lib/waiting_for";
 
   // `machine`: the paired machine that holds the conversation ("" for this one): its images and documents are read from it.
   // `onregenerate`: answer again from the last request (shown on the last answer only, when nothing runs).
   // `conversation`, `canOpen`, `canDelete`, `onproduced`: what a tool produced, opened or deleted from the thread (components/Produced.svelte).
-  let { items, pending, live, onedit, onregenerate, onpin, onverify, onfork, machine = "", conversation = "", canOpen = false, canDelete = false, onproduced, modelLoaded = null }: {
+  let { items, pending, live, onedit, onregenerate, onpin, onverify, onfork, machine = "", conversation = "", canOpen = false, canDelete = false, onproduced, modelLoaded = null, waiting = null }: {
     items: Item[];
     pending: ({ text: string } & Sent) | null;
     live: LiveTurn | null;
@@ -31,6 +32,7 @@
     canOpen?: boolean;
     canDelete?: boolean;
     onproduced?: (kind: "media" | "files", id: string) => void;
+    waiting?: WaitingFor | null; // what holds the engine while this answer has nothing to show yet (another answer, a task, a mission)
   } = $props();
   let copied = $state(-1);
 
@@ -171,7 +173,7 @@
           </ul>
         </div>
       {/if}
-      <p class="status" aria-live="polite">{#if !live.done}<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>{live.status || t("chat.working")}{/if}</p>
+      <p class="status" aria-live="polite">{#if !live.done}<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>{#if !live.status && !live.blocks.length && waiting}<span>{t(waiting.key, waiting.name || t("chat.untitled"))}{#if waiting.more} {t("chat.waits.more", waiting.more)}{/if} <a href={waiting.href}>{t(waiting.link)}</a></span>{:else}{live.status || t("chat.working")}{/if}{/if}</p>
     </li>
   {/if}
 </ol>
