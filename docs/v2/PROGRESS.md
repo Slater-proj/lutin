@@ -2,7 +2,7 @@
 
 Real state only. Nothing below claims a feature or a test that was not run.
 
-**State on 2026-12-07.** V2.0 is built on the branch `lutin/v2.0` (from `main` at `21858d5`): every requirement of the plan is done, partial or decided otherwise by the maintainer, as each row below says with its limits; the end-of-version review and the team mode review are done (by Sonnet high, Opus not being available), their findings fixed. A global review followed (repository, models and tokens, competitors, interface, twelve customer scenarios); its rows are below, with what it left open. The release candidate `2.0.0rc1` is prepared (channel `rc`), not published: the maintainer publishes it.
+**State on 2026-12-07.** V2.0 is built on the branch `lutin/v2.0` (from `main` at `21858d5`): every requirement of the plan is done, partial or decided otherwise by the maintainer, as each row below says with its limits; the end-of-version review and the team mode review are done (by Sonnet high, Opus not being available), their findings fixed. A global review followed (repository, models and tokens, competitors, interface, twelve customer scenarios); its rows are below, with what it left open. The release candidate `2.0.0rc1` was published by the maintainer; two defects met on it are fixed for `2.0.0rc2` (a multi-token prediction head offered as a model, the list of precisions squeezed), which the maintainer publishes.
 
 *Earlier, on 2026-12-01:* the 1.x line was released (`v1.2.0`), the study moved to `docs/v2/` and the ADR proposals to `docs/adr/`; no V2 code existed in `src/` yet.
 
@@ -218,8 +218,8 @@ An inventory on 2026-12-05 found that the requirements outside the core had no t
 
 ## Next
 
-1. The maintainer publishes `2.0.0rc1` with the manual `release` workflow (pre-release channel); Lutin's agents prepare, they never
-   publish.
+1. The maintainer publishes `2.0.0rc2` with the manual `release` workflow (pre-release channel; rc1 is published); Lutin's agents
+   prepare, they never publish.
 2. Open after the review, each listed with its size in the rows above: a side-by-side comparison of two models, voice (2.1: a local
    transcription server), a read-only device outside the Chat, the trained length of a model the router picks, real-engine measures
    of the prompt budget, more customer stories (goals, heartbeats, pairing, update, phone), a native signed installer and macOS (2.1).

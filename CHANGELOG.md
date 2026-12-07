@@ -2,10 +2,18 @@
 
 The following versions are published automatically (generated notes on the Releases page); this file keeps the first versions and the main changes. / Les versions suivantes sont publiées automatiquement (notes générées sur la page des Releases) ; ce fichier garde les premières versions et les changements principaux.
 
-## 2.0.0 (release candidate: `2.0.0rc1` on the pre-release channel)
+## 2.0.0 (release candidates on the pre-release channel: `2.0.0rc1`, then `2.0.0rc2`)
 
 Plan: [docs/v2/IMPLEMENTATION_PLAN.md](docs/v2/IMPLEMENTATION_PLAN.md). What is done, how it was tested and what is not done:
 [docs/v2/PROGRESS.md](docs/v2/PROGRESS.md). Compatibility actually run: [docs/v2/COMPATIBILITY.md](docs/v2/COMPATIBILITY.md).
+
+### Since 2.0.0rc1
+
+- **Fixed**: the head of multi-token prediction of a model (`mtp-…`, a small part a model uses to go faster, which cannot run
+  alone) is no longer offered as a precision to download nor listed as an installed model. On a machine where no real precision
+  fitted, rc1 advised it as « the one that fits » and llama-server refused to start on it. A head already downloaded stays on disk.
+- **Fixed**: the precisions to download read as a list again, across the card and from the left (rc1 squeezed them into narrow
+  centred columns); each is a line with its name, size, verdict and button, and the question before downloading under it.
 
 ### Moving from 1.x: read this first
 
