@@ -138,8 +138,24 @@ class Catalog(unittest.TestCase):
         for entry in entries:
             self.assertEqual(
                 sorted(entry),
-                ["category", "description", "fields", "id", "installed", "name", "prerequisite", "runner", "version"],
+                [
+                    "category",
+                    "description",
+                    "fields",
+                    "id",
+                    "installed",
+                    "name",
+                    "online",
+                    "popular",
+                    "prerequisite",
+                    "runner",
+                    "source",
+                    "version",
+                ],
             )
+            self.assertIsInstance(entry["popular"], bool)
+            self.assertIsInstance(entry["online"], bool)
+            self.assertRegex(entry["source"], r"^https://", "where the server is published: a link, never a script")
             for field in entry["fields"]:
                 self.assertIn(field["type"], ("folder", "file", "url", "secret"), entry["id"])
                 self.assertEqual(sorted(field), ["example", "key", "label", "multiple", "required", "type"])

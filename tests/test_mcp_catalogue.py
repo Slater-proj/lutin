@@ -46,6 +46,11 @@ class Catalogue(unittest.TestCase):
             self.assertIn(e["execution"], ("npx", "uvx", "http"), e["id"])
             for text in ("nom", "description"):
                 self.assertTrue(e[text].get("fr") and e[text].get("en"), (e["id"], text, "les deux langues"))
+            self.assertRegex(
+                e["source"], r"^https://[^\s\"'<>]+$", "the link of the card is https and nothing else: " + e["id"]
+            )
+            self.assertIsInstance(e["populaire"], bool)
+            self.assertIsInstance(e["en_ligne"], bool)
             for c in e.get("champs", []):
                 self.assertTrue(c["libelle"].get("fr") and c["libelle"].get("en"), (e["id"], c["cle"]))
                 self.assertIn(c["type"], ("dossier", "fichier", "url", "secret"))

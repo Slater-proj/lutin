@@ -313,6 +313,15 @@ L'écran Modèles a trois façons de suivre ce qui sort, sans attendre une nouve
 - **Commandes lancées sans demander** : ajoute des commandes *sûres*, une par ligne (par exemple `git fetch`, `pytest -q`). Elles sont strictement validées : pas d'enchaînement, pas de chemin hors du projet, pas de programme qui efface, installe, télécharge ou ouvre un shell. Les lectures d'origine (`git status`, `ls`…) restent.
 - **Lecture et recherche dans les fichiers** : taille d'une lecture, durée d'une recherche, et dossiers que les outils ne parcourent jamais (en plus de `.git`, `node_modules`…).
 
+## La boutique : skills et connecteurs
+
+**Agents › Boutique** est l'endroit où tu donnes de nouvelles capacités à ton modèle. Deux côtés, gardés dans l'adresse (`#/agents/store`, `#/agents/store/connectors`).
+
+- **Skills.** Les thèmes (développement, documents et bureautique, rédaction, données, recherche et web, design, productivité, skills et agents) sont des recherches prêtes : un clic cherche dans les sources que tu as réglées (voir *Skills tiers* plus haut), et une sélection de skills du dépôt d'Anthropic est montrée sans rien lire sur le réseau. Une carte donne le nom, la provenance, la description, la taille et la présence de scripts. *Examiner et installer* ouvre le même examen que les Réglages : ce que l'analyse a trouvé, la licence, chaque risque accepté à part, un second appui pour copier, puis la copie attend en quarantaine que tu la valides. Rien n'est lu sur GitHub avant que tu cherches ou ouvres un skill.
+- **Connecteurs.** Les serveurs prêts à brancher en cartes : une recherche, une catégorie (fichiers, développement, web et navigateur, données, notes…), une marque *Populaire* sur ceux par lesquels la plupart commencent, une marque *Service en ligne* sur ceux qui parlent à un service sur internet, ce que chacun demande (un dossier, un jeton…) et un lien vers sa publication. Le configurer demande ses valeurs, l'essaie, et n'autorise d'abord que ses outils en lecture seule.
+
+La page des skills tiers des Réglages et l'onglet Connecteurs continuent de gérer ce qui est déjà installé et renvoient vers la boutique.
+
 ## Connecteurs MCP
 
 Un connecteur branche un serveur d'outils (Home Assistant, GitHub, fichiers…) sur l'assistant, depuis **Agents › Connecteurs**. C'est un programme que Lutin lance (commande) ou une adresse qu'il appelle (https). Seule la machine elle-même, ou un administrateur déclaré, peut en ajouter : c'est lancer un programme.

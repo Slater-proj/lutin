@@ -5,7 +5,7 @@
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { t } from "../lib/messages";
-  import ConnectorCatalog from "./ConnectorCatalog.svelte";
+  import StoreBanner from "./StoreBanner.svelte";
 
   type Tool = { name: string; description: string; read_only: boolean; allowed: boolean };
   type Connector = {
@@ -129,6 +129,7 @@
 <section class="connectors" aria-labelledby="connectors-title">
   <h2 id="connectors-title">{t("connectors.title")}</h2>
   <p class="muted">{t("connectors.intro")}</p>
+  <StoreBanner mode="connectors" />
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   {#if done}<p class="done" role="status">{done}</p>{/if}
 
@@ -197,8 +198,6 @@
         {/each}
       </ul>
     {/if}
-
-    <ConnectorCatalog onchange={load} />
 
     <div class="actions"><button type="button" class="button" disabled={busy} onclick={addDemo}>{t("connectors.demo")}</button></div>
     <form class="add" onsubmit={add}>

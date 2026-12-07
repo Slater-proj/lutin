@@ -313,6 +313,15 @@ The Models screen has three ways to follow what comes out, none of which needs a
 - **Commands run without asking**: add *safe* commands, one per line (for example `git fetch`, `pytest -q`). They are strictly validated: no chaining, no path outside the project, no program that deletes, installs, downloads or opens a shell. The built-in reads (`git status`, `ls`…) stay.
 - **Reading and searching files**: size of a read, duration of a search, and folders the tools never walk through (besides `.git`, `node_modules`…).
 
+## The store: skills and connectors
+
+**Agents › Store** is where you give your model new abilities. Two sides, kept in the address (`#/agents/store`, `#/agents/store/connectors`).
+
+- **Skills.** Themes (development, documents and office, writing, data, research and web, design, productivity, skills and agents) are pre-made searches: clicking one searches the sources you set up (see *Third-party skills* above), and a list of skills picked from Anthropic's repository is shown without reading anything from the network. A card shows the name, where it comes from, its description, its size and whether it has scripts. *Review and install* opens the same review as the Settings: what the analysis found, the licence, each risk accepted on its own, a second press to copy, then the copy waits in quarantine until you validate it. Nothing is read from GitHub until you search or open a skill.
+- **Connectors.** The ready-to-plug servers as cards: a search box, a category (files, development, web and browser, data, notes...), a *Popular* mark on the ones most people start with, an *Online service* mark on the ones that talk to a service on the internet, what each one asks for (a folder, a token...), and a link to where it is published. Setting one up asks for its values, tries it, and allows only its read-only tools at first.
+
+The Settings page of third-party skills and the Connectors tab keep managing what is already installed and point to the store.
+
 ## MCP connectors
 
 A connector plugs a tool server (Home Assistant, GitHub, files…) into the assistant, from **Agents › Connectors**. It is a program Lutin launches (command) or an address it calls (https). Only the machine itself, or a declared administrator, can add one: it launches a program.

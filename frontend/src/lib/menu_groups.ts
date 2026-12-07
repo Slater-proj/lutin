@@ -19,7 +19,7 @@ export const SETTINGS_GROUPS = [
 export const AGENTS_GROUPS = [
   { id: "overview", ids: ["overview", "automation"] },
   { id: "work", ids: ["tasks", "goals", "missions", "team", "jobs"] },
-  { id: "abilities", ids: ["addons", "connectors"] },
+  { id: "abilities", ids: ["store", "addons", "connectors"] },
 ] as const satisfies readonly MenuGroup[];
 
 /** Models: the models themselves, then what they run on. */

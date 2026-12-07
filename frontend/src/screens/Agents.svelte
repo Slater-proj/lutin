@@ -9,6 +9,7 @@
   import { AGENTS_GROUPS, flatten, type AgentsTab } from "../lib/menu_groups";
   import Addons from "../components/Addons.svelte";
   import Connectors from "../components/Connectors.svelte";
+  import Store from "../components/Store.svelte";
   import AutomationCentre from "../components/AutomationCentre.svelte";
   import Goals from "../components/Goals.svelte";
   import Missions from "../components/Missions.svelte";
@@ -306,6 +307,8 @@
     <Team />
   {:else if tab === "jobs"}
     <BackgroundJobs />
+  {:else if tab === "store"}
+    <Store />
   {:else if tab === "addons"}
     <Addons />
   {:else}

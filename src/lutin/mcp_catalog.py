@@ -89,6 +89,9 @@ def entries(lookup=shutil.which):
                 "nom": _text(e["nom"]),
                 "description": _text(e["description"]),
                 "categorie": e.get("categorie", ""),
+                "populaire": bool(e.get("populaire")),  # picked by hand: the connectors most people start with
+                "en_ligne": bool(e.get("en_ligne")),  # it talks to a service on the internet to do its job
+                "source": e.get("source", ""),  # where the server is published (shown as a link, never fetched)
                 "execution": e["execution"],
                 "version": e.get("version", ""),
                 "installe": e["id"] in installed,

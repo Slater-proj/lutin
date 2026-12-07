@@ -5,8 +5,10 @@
   import { onDestroy, onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { formatBytes } from "../lib/format";
+  import SkillReview from "./SkillReview.svelte";
+  import StoreBanner from "./StoreBanner.svelte";
   import { language, t } from "../lib/messages";
-  import { canInstall, indexingProgress, installBody, lacksLicense, searchPath, type Indexing, type SkillCard } from "../lib/thirdskills";
+  import { indexingProgress, searchPath, type Indexing, type SkillCard } from "../lib/thirdskills";
 
   type Source = { repo: string; name: string; default: boolean };
   type Page = { sources: Source[]; github: { configured: boolean; source: string }; projects: { id: string; name: string }[]; current: string; indexing: Record<string, Indexing>; offline: boolean };
@@ -33,13 +35,10 @@
   let removingSource = $state("");
   let removing = $state("");
 
-  // The card being looked at, and what to do with it: install it, or replace the copy named `updating`.
+  // The card being looked at, and what to do with it: install it, or replace the copy named `updating`. The review itself (risks, acceptance, second press) is SkillReview.
   let card = $state<SkillCard | null>(null);
   let updating = $state("");
   let project = $state("");
-  let acceptDanger = $state(false);
-  let acceptNoLicense = $state(false);
-  let confirming = $state(false);
 
   let timer: ReturnType<typeof setInterval> | undefined;
   const progress = $derived(indexingProgress(page?.indexing ?? {}));
@@ -130,9 +129,6 @@
   function close(): void {
     card = null;
     updating = "";
-    acceptDanger = false;
-    acceptNoLicense = false;
-    confirming = false;
   }
 
   const look = (repo: string, dir: string, replacing = ""): Promise<void> =>
@@ -142,29 +138,11 @@
       updating = replacing;
     });
 
-  // The first press only asks; the files are copied on the second, once the page has said what is about to happen.
-  const install = (event: SubmitEvent): Promise<void> => {
-    event.preventDefault();
-    if (!card) return Promise.resolve();
-    if (!confirming) {
-      confirming = true;
-      return Promise.resolve();
-    }
-    const shown = card;
-    return act(async () => {
-      const body = installBody(shown, project, { danger: acceptDanger, noLicense: acceptNoLicense }, true);
-      const where = updating ? `${base}/installed/${encodeURIComponent(updating)}/update` : base + "/install";
-      if (updating) {
-        delete body.repo;
-        delete body.dir;
-      }
-      const answer = await api<{ name: string }>("POST", where, body);
-      const replaced = updating !== "";
-      close();
-      await refreshInstalled();
-      done = t(replaced ? "tps.updated" : "tps.installed_done", answer.name, projectName(project));
-    });
-  };
+  async function installed_done(name: string, where: string, replaced: boolean): Promise<void> {
+    close();
+    await refreshInstalled();
+    done = t(replaced ? "tps.updated" : "tps.installed_done", name, projectName(where));
+  }
 
   const checkUpdates = (): Promise<void> =>
     act(async () => {
@@ -198,6 +176,7 @@
 <section class="tps" aria-labelledby="tps-title">
   <h2 id="tps-title">{t("tps.title")}</h2>
   <p class="muted">{t("tps.intro")}</p>
+  <StoreBanner mode="skills" />
   {#if page?.offline}<p class="warn" role="status">{t("tps.offline")}</p>{/if}
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   {#if done}<p class="done" role="status">{done}</p>{/if}
@@ -241,59 +220,9 @@
     </div>
 
     {#if card}
-      <div class="panel cardpanel" role="region" aria-labelledby="tps-card-title">
-        <h3 id="tps-card-title">{updating ? t("tps.card_update", card.name) : t("tps.card_title", card.name)}</h3>
-        <p class="muted">{card.repo}{card.dir ? "/" + card.dir : ""}</p>
-        {#if card.description}<p>{card.description}</p>{/if}
-        <p class="muted">{lacksLicense(card) ? t("tps.no_license") : t("tps.license", card.license || t("tps.license_elsewhere"))} · {t("tps.files", card.file_count)} · {formatBytes(card.bytes, lang)} · {t("tps.tokens", card.tokens)}</p>
-        {#if card.heavy}<p class="warn">{t("tps.heavy")}</p>{/if}
-        {#if !card.installable}<p class="problem">{t("tps.too_big")}</p>{/if}
-        {#if card.findings.length > 0}
-          <h4>{t("tps.findings")}</h4>
-          <ul class="list findings">
-            {#each card.findings as finding, index (index)}
-              <li class="finding">
-                <span class="badge {finding.severity === 'danger' ? 'bad' : 'warning'}">{finding.severity === "danger" ? t("tps.sev_danger") : t("tps.sev_attention")}</span>
-                {finding.explanation} <span class="muted">({finding.file}:{finding.line})</span>
-                <code class="excerpt">{finding.excerpt}</code>
-              </li>
-            {/each}
-          </ul>
-        {:else}
-          <p class="empty">{t("tps.no_findings")}</p>
-        {/if}
-        <details>
-          <summary>{t("tps.files_show")}</summary>
-          <ul class="plain">{#each card.files as file (file.path)}<li>{file.path} <span class="muted">{formatBytes(file.bytes, lang)}</span></li>{/each}</ul>
-        </details>
-        <details>
-          <summary>{t("tps.text_show")}</summary>
-          <textarea class="text" readonly rows="12" aria-label={t("tps.text_show")} value={card.text}></textarea>
-          {#if card.text_truncated}<p class="muted">{t("tps.text_cut")}</p>{/if}
-        </details>
-
-        <form class="install" onsubmit={install}>
-          {#if !updating && page.projects.length > 0}
-            <label for="tps-project">{t("tps.project")}</label>
-            <select id="tps-project" bind:value={project} onchange={() => (confirming = false)}>
-              {#each page.projects as entry (entry.id)}<option value={entry.id}>{entry.name}</option>{/each}
-            </select>
-          {/if}
-          {#if card.severity === "danger"}
-            <label class="check"><input type="checkbox" bind:checked={acceptDanger} onchange={() => (confirming = false)} /> {t("tps.accept_danger")}</label>
-          {/if}
-          {#if lacksLicense(card)}
-            <label class="check"><input type="checkbox" bind:checked={acceptNoLicense} onchange={() => (confirming = false)} /> {t("tps.accept_license")}</label>
-          {/if}
-          {#if confirming}<p class="warn" role="status">{t("tps.install_confirm", card.file_count, card.name, projectName(project))}</p>{/if}
-          <div class="actions">
-            <button type="submit" class="button primary" disabled={busy || page.offline || !project || !canInstall(card, { danger: acceptDanger, noLicense: acceptNoLicense })}>
-              {confirming ? t("tps.install_yes") : updating ? t("tps.update") : t("tps.install")}
-            </button>
-            <button type="button" class="button" onclick={close}>{t("chat.cancel")}</button>
-          </div>
-        </form>
-      </div>
+      {#key card.repo + "/" + card.dir + "/" + updating}
+        <SkillReview {card} {updating} projects={page.projects} {project} offline={page.offline} onclose={close} ondone={installed_done} />
+      {/key}
     {/if}
 
     <div class="panel">
@@ -465,8 +394,7 @@
     cursor: pointer;
   }
 
-  .list,
-  .plain {
+  .list {
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
@@ -494,19 +422,6 @@
     gap: var(--space-2);
   }
 
-  .install {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-  }
-
-  .check {
-    display: flex;
-    align-items: flex-start;
-    gap: var(--space-2);
-    font-weight: 400;
-  }
-
   .empty {
     padding: var(--space-3);
     border: 1px dashed var(--color-border-strong);
@@ -518,8 +433,7 @@
     font-weight: 600;
   }
 
-  input[type="text"],
-  select {
+  input[type="text"] {
     max-width: 24rem;
     min-height: var(--target);
     padding: var(--space-2) var(--space-3);
@@ -554,25 +468,6 @@
     align-items: baseline;
     gap: var(--space-2);
     font-size: var(--text-sm);
-  }
-
-  .excerpt {
-    flex-basis: 100%;
-    overflow-wrap: anywhere;
-    color: var(--color-text-muted);
-  }
-
-  .text {
-    box-sizing: border-box;
-    width: 100%;
-    padding: var(--space-3);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    background: var(--color-bg);
-    color: var(--color-text);
-    font: inherit;
-    font-size: var(--text-sm);
-    resize: vertical;
   }
 
   .danger {
