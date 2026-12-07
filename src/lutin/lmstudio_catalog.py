@@ -10,6 +10,7 @@ import re
 import urllib.parse
 
 from . import exllamav3_catalog as base
+from . import gguf_parts
 from . import updates
 from .i18n import t as _t
 
@@ -26,7 +27,7 @@ def search(q="", tri="recent", communaute=False, page=1, http=updates.http_get):
 def quantizations(depot, http=updates.http_get):
     """The GGUF files of a repository grouped by quantization, from the lightest to the heaviest.
 
-    Returns [{revision (the quantization), go, fichiers}]. Image projectors (mmproj) are not models.
+    Returns [{revision (the quantization), go, fichiers}]. The parts of a model (image projector, importance matrix, multi-token prediction head) are not models.
     """
     if not base.RE_REPO.match(str(depot)):
         raise ValueError(_t("Nom de dépôt invalide : écris « propriétaire/modèle » (Hugging Face)."))
@@ -34,14 +35,9 @@ def quantizations(depot, http=updates.http_get):
     groups = {}
     for entry in files if isinstance(files, list) else []:
         name = str(entry.get("path", ""))
-        if (
-            entry.get("type") != "file"
-            or not name.lower().endswith(".gguf")
-            or "mmproj" in name.lower()
-            or "imatrix" in name.lower()
-        ):
-            # Neither the image projectors, nor the importance matrix (".imatrix.gguf") of the i1 repositories:
-            # they are not models.
+        if entry.get("type") != "file" or not name.lower().endswith(".gguf") or not gguf_parts.is_model_file(name):
+            # Neither the image projectors, nor the importance matrix of the i1 repositories, nor the head of
+            # multi-token prediction: they are not models (gguf_parts).
             continue
         match = RE_QUANT.search(name)
         quant = match.group(1).upper() if match else name[:-5]

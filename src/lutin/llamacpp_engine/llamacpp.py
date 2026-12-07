@@ -11,7 +11,7 @@ import time
 import urllib.error
 from pathlib import Path
 
-from .. import engine_capabilities, engines
+from .. import engine_capabilities, engines, gguf_parts
 from ..i18n import t as _t
 from ..openai_engine import OpenAIEngine
 from . import command_line, common
@@ -260,8 +260,8 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
         names, sizes = [], {}
         if folder.is_dir():
             for path in sorted(folder.rglob("*.gguf")):
-                if "mmproj" in path.name.lower():
-                    continue
+                if not gguf_parts.is_model_file(path.name):
+                    continue  # an image projector or a multi-token prediction head: a part of a model (gguf_parts)
                 name = path.relative_to(folder).with_suffix("").as_posix()
                 names.append(name)
                 sizes[name] = path.stat().st_size

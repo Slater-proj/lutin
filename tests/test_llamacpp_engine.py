@@ -348,9 +348,12 @@ class Modeles(Base):
         d.mkdir(parents=True)
         (d / "a.gguf").write_bytes(b"x" * 10)
         (d / "mmproj-b.gguf").write_bytes(b"x")
+        (d / "mtp-a-Q8_0.gguf").write_bytes(b"x")
         r = self.m.models()
         self.assertEqual(
-            (r["installes"], r["tailles"]), (["a"], {"a": 10}), "les projecteurs d'images ne sont pas des modèles"
+            (r["installes"], r["tailles"]),
+            (["a"], {"a": 10}),
+            "les projecteurs d'images et les têtes de prédiction multi-jetons ne sont pas des modèles",
         )
         with self.assertRaises(ml.EngineError):
             self.m.delete_model("../../etc/passwd")
@@ -374,6 +377,8 @@ class Modeles(Base):
             {"type": "file", "path": "mmproj-F16.gguf", "size": 5},
             {"type": "file", "path": "gros-00001-of-00002.gguf", "size": 9},
             {"type": "file", "path": "Qwen3-4B.imatrix.gguf", "size": 4},
+            # the head of multi-token prediction: 2 GB beside a 35B model, it cannot run alone (llama-server refused it in 2.0.0rc1)
+            {"type": "file", "path": "mtp-Qwen3-4B-Q8_0.gguf", "size": 3_000_000_000},
             {"type": "file", "path": "README.md", "size": 1},
             {"type": "directory", "path": "x"},
         ]
