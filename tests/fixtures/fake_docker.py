@@ -133,7 +133,13 @@ elif command == "exec":
         sys.exit(0)  # the kill script: only recorded
     if "FAKE_HANG" in text:
         while True:
-            (state / "exec.beat").write_text(str(time.time()), encoding="utf-8")
+            # written aside then moved in one step: a test reading it never sees an emptied file (it failed under load)
+            aside = state / "exec.beat.tmp"
+            aside.write_bytes(str(time.time()).encode("utf-8"))
+            try:
+                os.replace(aside, state / "exec.beat")
+            except PermissionError:
+                pass  # Windows: the test is reading it at this instant; the next beat comes in a fifth of a second
             time.sleep(0.2)
     print("ran: " + text)
     sys.exit(7 if "FAKE_FAIL7" in text else 0)
