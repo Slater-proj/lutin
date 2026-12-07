@@ -15,7 +15,7 @@ from pathlib import Path
 from unittest import mock
 
 import test_engine as T  # the fake engine and a server at the " this machine " level (imported as a module: its tests do not run here)
-from fake_github import FauxGithub, depot_type
+from fake_github import SKILL, FauxGithub, depot_type
 
 import cdp  # noqa: E402
 from lutin import core as _m  # noqa: E402
@@ -120,6 +120,7 @@ class StorePage(unittest.TestCase):
         )
         self.assertEqual(self.overflow(), 0)
         self.axe("on the skills of the store")
+        self.use_sources()
         self.press(".skills .chips", "Documents et bureautique")
         p.attendre(
             "!!document.querySelector('.skills .group h3') && document.querySelectorAll('.skills .cards').length === 2"
@@ -142,6 +143,7 @@ class StorePage(unittest.TestCase):
         pdf = Path(self.folder, ".claude", "skills", "pdf")
         p.aller(T.BASE + "/app/?again=2#/agents/store")
         p.attendre("document.querySelectorAll('.skills .cards .card').length >= 10")
+        self.use_sources()
         p.evaluer(
             "(() => { const box = document.querySelector('#store-sk-query'); box.value = 'pdf'; box.dispatchEvent(new Event('input', {bubbles: true})); document.querySelector('.skills form.search').requestSubmit(); })()"
         )
@@ -231,10 +233,15 @@ class StorePage(unittest.TestCase):
         finally:
             p.commande("Emulation.clearDeviceMetricsOverride")
 
+    def use_sources(self):
+        """Search the repositories of the sources (the page opens on the directory)."""
+        self.page.evaluer("document.querySelector('.skills input[value=sources]').click()")
+
     def search_pdf(self, again):
         p = self.page
         p.aller(T.BASE + "/app/?again=%s#/agents/store" % again)
         p.attendre("document.querySelectorAll('.skills .cards .card').length >= 10")
+        self.use_sources()
         p.evaluer(
             "(() => { const box = document.querySelector('#store-sk-query'); box.value = 'pdf'; box.dispatchEvent(new Event('input', {bubbles: true})); document.querySelector('.skills form.search').requestSubmit(); })()"
         )
@@ -343,6 +350,142 @@ class StorePage(unittest.TestCase):
             ),
             "the picks are written in the language of the interface",
         )
+
+    def fake_directory(self, *hits, failing=None):
+        """skills.sh replaced by a fake that answers `hits` (or the status `failing`) and keeps what it was asked; everything else goes to the fake GitHub."""
+        skills.CACHE.clear()  # a search made a minute ago is kept: this one must reach the fake
+        asked = []
+
+        def http(url, headers=None):
+            if url.startswith(skills.DIRECTORY):
+                asked.append((url, dict(headers or {})))
+                if failing:
+                    return failing, {}, b""
+                return 200, {}, json.dumps({"skills": list(hits), "count": len(hits)}).encode("utf-8")
+            return self.github(url, headers)
+
+        patch = mock.patch.object(skills, "default_http", http)
+        patch.start()
+        self.addCleanup(patch.stop)
+        return asked
+
+    def search_directory(self, again, words):
+        p = self.page
+        p.aller(T.BASE + "/app/?again=%s#/agents/store" % again)
+        p.attendre("document.querySelectorAll('.skills .cards .card').length >= 10")
+        p.evaluer(
+            "(() => { const box = document.querySelector('#store-sk-query'); box.value = %s; box.dispatchEvent(new Event('input', {bubbles: true})); document.querySelector('.skills form.search').requestSubmit(); })()"
+            % js(words)
+        )
+
+    def test_91_the_directory_is_asked_only_on_the_search_and_a_hit_goes_through_the_same_review(self):
+        p = self.page
+        stranger = "someone/else"
+        self.github.depots[stranger] = {
+            "tools/forms/SKILL.md": SKILL.format(nom="forms", desc="Remplir des formulaires"),
+            "README.md": "# Dépôt",
+        }
+        self.addCleanup(lambda: self.github.depots.pop(stranger, None))
+        self.addCleanup(
+            lambda: skills.remove_source(stranger) if stranger in [s["depot"] for s in skills.sources()] else None
+        )
+        asked = self.fake_directory(
+            {"source": "anthropics/skills", "skillId": "pdf", "name": "pdf", "installs": 245736},
+            {"source": stranger, "skillId": "forms", "name": "forms", "installs": 3100},
+            {"source": stranger, "skillId": "gone", "name": "gone", "installs": 12},
+        )
+        before = len(self.github.appels)
+        sources_before = [entry["depot"] for entry in skills.sources()]
+        p.aller(T.BASE + "/app/?again=91#/agents/store")
+        p.attendre("document.querySelectorAll('.skills .cards .card').length >= 10")
+        text = p.evaluer("document.querySelector('.skills').innerText")
+        self.assertIn("skills.sh", text, "the page says where the words go before anything is typed")
+        self.assertIn("rien d'autre", text)
+        self.assertEqual(
+            p.evaluer(
+                "document.getElementById(document.querySelector('#store-sk-query').getAttribute('aria-describedby')).innerText.includes('skills.sh')"
+            ),
+            True,
+            "the search box is tied to the line that says where the words go",
+        )
+        self.assertEqual(asked, [], "opening the store asks the directory nothing")
+        self.assertEqual(len(self.github.appels), before)
+        self.search_directory("91b", "pdf")
+        p.attendre("document.querySelectorAll('.skills .cards').length === 2")
+        self.assertEqual(len(asked), 1)
+        self.assertEqual(asked[0][0], "https://skills.sh/api/search?q=pdf&limit=30")
+        self.assertNotIn("Authorization", asked[0][1], "the GitHub account never goes to the directory")
+        names = p.evaluer(
+            "[...document.querySelectorAll('.skills .cards')[0].querySelectorAll('.card strong')].map(e => e.innerText)"
+        )
+        self.assertEqual(names, ["pdf", "forms", "gone"], "the most installed first")
+        first = p.evaluer("document.querySelector('.skills .cards .card').innerText")
+        self.assertIn("246k installations", first)
+        self.assertIn("Dans tes sources", first)
+        self.assertEqual(
+            p.evaluer("document.querySelector('.skills .cards .card a').getAttribute('href')"),
+            "https://skills.sh/anthropics/skills/pdf",
+        )
+        self.assertFalse(
+            p.evaluer(
+                "[...document.querySelectorAll('.skills .cards')[0].querySelectorAll('.card')].slice(1).some(c => c.innerText.includes('Dans tes sources'))"
+            )
+        )
+        self.assertIn(
+            "n'est pas encore dans tes sources",
+            p.evaluer("document.querySelectorAll('.skills .cards')[0].querySelectorAll('.card')[1].innerText"),
+            "a hit of an unknown repository says that clicking adds a source",
+        )
+        self.axe("on the results of the directory")
+        self.picture("store-skills-directory")
+        self.assertEqual([entry["depot"] for entry in skills.sources()], sources_before, "asking changes no source")
+        self.assertFalse([url for url in self.github.appels[before:] if stranger in url], "nothing read from a hit")
+        # a hit of a repository that is already a source opens the card at once
+        p.evaluer(
+            "[...document.querySelectorAll('.skills .cards')[0].querySelectorAll('.card')][0].querySelector('button').click()"
+        )
+        p.attendre("!!document.querySelector('.skills .cardpanel')")
+        self.assertIn(
+            "Travailler avec des fichiers PDF", p.evaluer("document.querySelector('.skills .cardpanel').innerText")
+        )
+        self.assertFalse(Path(self.folder, ".claude", "skills", "pdf").exists(), "looking is not installing")
+        self.press(".skills .cardpanel", "Annuler")
+        # a hit of an unknown repository: one click adds the source, then the usual review
+        self.press(".skills .cards .card:nth-child(2)", "Ajouter la source et examiner")
+        p.attendre("!!document.querySelector('.skills .cardpanel')")
+        self.assertIn(stranger, [entry["depot"] for entry in skills.sources()])
+        self.assertIn("Remplir des formulaires", p.evaluer("document.querySelector('.skills .cardpanel').innerText"))
+        self.assertIn(stranger, p.evaluer("document.querySelector('.skills .done').innerText"))
+        self.assertFalse(Path(self.folder, ".claude", "skills", "forms").exists(), "adding the source copies nothing")
+        self.press(".skills .cardpanel", "Installer")
+        p.attendre("!!document.querySelector('.skills .cardpanel .warn')")
+        self.assertFalse(
+            Path(self.folder, ".claude", "skills", "forms").exists(), "the first press only asks: the same checks"
+        )
+        # a hit that is no longer in its repository: the source added for it does not stay behind
+        skills.remove_source(stranger)
+        p.aller(T.BASE + "/app/?again=91c#/agents/store")
+        self.search_directory("91d", "gone")
+        p.attendre("document.querySelectorAll('.skills .cards').length === 2")
+        self.press(".skills .cards .card:nth-child(3)", "Ajouter la source et examiner")
+        p.attendre("!!document.querySelector('.skills .problem')")
+        self.assertIn("plus dans son dépôt", p.evaluer("document.querySelector('.skills .problem').innerText"))
+        self.assertNotIn(
+            stranger,
+            [entry["depot"] for entry in skills.sources()],
+            "a source added only to read a missing skill is taken away",
+        )
+
+    def test_92_a_directory_that_fails_is_said_and_the_sources_search_still_works(self):
+        p = self.page
+        self.fake_directory(failing=503)
+        self.search_directory("92", "pdf")
+        p.attendre("!!document.querySelector('.skills .problem')")
+        self.assertIn("annuaire", p.evaluer("document.querySelector('.skills .problem').innerText"))
+        self.use_sources()
+        p.evaluer("document.querySelector('.skills form.search').requestSubmit()")
+        p.attendre("document.querySelectorAll('.skills .cards').length === 2")
+        self.assertIn("pdf", p.evaluer("document.querySelector('.skills .cards .card').innerText"))
 
 
 if __name__ == "__main__":

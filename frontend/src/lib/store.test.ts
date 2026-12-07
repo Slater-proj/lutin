@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CatalogEntry } from "./catalog";
-import { POPULAR, SKILL_PICKS, SKILL_THEMES, connectorCategories, filterConnectors, formatInstalls, mergeHits, needsOf, picksFor, safeLink, searchTerms, sortConnectors, type Hit } from "./store";
+import { POPULAR, SKILL_PICKS, SKILL_THEMES, connectorCategories, directoryPath, filterConnectors, formatInstalls, mergeDirectory, mergeHits, needsOf, picksFor, safeLink, searchTerms, sortConnectors, type DirectoryHit, type Hit } from "./store";
 
 function entry(id: string, over: Partial<CatalogEntry> = {}): CatalogEntry {
   return { id, name: id, description: "", category: "web", popular: false, online: false, source: "", runner: "npx", version: "1.0.0", installed: false, prerequisite: "", fields: [], ...over };
@@ -89,5 +89,30 @@ describe("safeLink", () => {
   it("only lets an https address through", () => {
     expect(safeLink("https://github.com/modelcontextprotocol/servers")).toBe("https://github.com/modelcontextprotocol/servers");
     for (const bad of ["javascript:alert(1)", "http://example.org", "file:///etc/passwd", "https://a b", "", 'https://x"onmouseover="y']) expect(safeLink(bad), bad).toBe("");
+  });
+});
+
+function found(repo: string, skill: string, installs: number): DirectoryHit {
+  return { repo, skill, name: skill, installs, url: "https://skills.sh/" + repo + "/" + skill, listed: false };
+}
+
+describe("the directory", () => {
+  it("puts the answers of several searches together, once each, the most installed first", () => {
+    const merged = mergeDirectory([
+      [found("a/b", "pdf", 50), found("c/d", "sql", 900)],
+      [found("A/B", "PDF", 50), found("e/f", "tests", 50), found("g/h", "docs", 10)],
+    ]);
+    expect(merged.map((hit) => hit.skill)).toEqual(["sql", "pdf", "tests", "docs"]);
+  });
+  it("keeps the order of the directory among skills installed as often", () => {
+    const merged = mergeDirectory([[found("a/b", "z", 5), found("a/b", "a", 5), found("a/b", "m", 5)]]);
+    expect(merged.map((hit) => hit.skill)).toEqual(["z", "a", "m"]);
+  });
+  it("asks nothing for fewer than two letters and sends the words clean otherwise", () => {
+    expect(directoryPath("")).toBeNull();
+    expect(directoryPath(" a ")).toBeNull();
+    expect(directoryPath("  pdf   forms ")).toBe("/third-party-skills/directory?q=pdf%20forms");
+    expect(directoryPath("a&b=c")).toBe("/third-party-skills/directory?q=a%26b%3Dc");
+    expect(directoryPath("x".repeat(300))!.length).toBeLessThan(160);
   });
 });

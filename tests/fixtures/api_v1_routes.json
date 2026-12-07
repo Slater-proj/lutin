@@ -1735,6 +1735,11 @@
   "right": "configurator"
  },
  {
+  "method": "GET",
+  "path": "/api/v1/third-party-skills/directory",
+  "right": "configurator"
+ },
+ {
   "method": "POST",
   "path": "/api/v1/third-party-skills/index",
   "right": "configurator"
@@ -1767,6 +1772,11 @@
  {
   "method": "GET",
   "path": "/api/v1/third-party-skills/repos",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/third-party-skills/resolve",
   "right": "configurator"
  },
  {

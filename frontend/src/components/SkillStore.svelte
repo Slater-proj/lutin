@@ -1,11 +1,13 @@
 <script lang="ts">
   // The skills side of the store: themes (pre-made searches), skills picked by hand, a search box, and a card for each skill with one button that opens the review. The review
   // (SkillReview) is the same as in the Settings: what the server found in the files, each risk accepted on its own, a second press to copy. Nothing is read from the network
-  // until the person searches or looks at a skill.
+  // until the person searches or looks at a skill. A search goes either to the skills.sh directory (the most installed first; the words typed are sent to skills.sh, and the page says
+  // so before the search) or to the repositories of the sources. A hit of the directory is only a name and a repository: its repository is added to the sources by a click when it
+  // is not there, then the card is read from the repository and reviewed like any other, so no check is skipped.
   import { onMount, tick } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { language, t, type MessageKey } from "../lib/messages";
-  import { picksFor, SKILL_THEMES, mergeHits, searchTerms, type Hit, type SkillPick } from "../lib/store";
+  import { directoryPath, formatInstalls, mergeDirectory, picksFor, safeLink, SKILL_THEMES, mergeHits, searchTerms, type DirectoryHit, type Hit, type SkillPick } from "../lib/store";
   import { searchPath, type SkillCard } from "../lib/thirdskills";
   import Described from "./Described.svelte";
   import SkillReview from "./SkillReview.svelte";
@@ -18,7 +20,9 @@
   let page = $state<Page | null>(null);
   let query = $state("");
   let theme = $state<string | null>(null);
+  let where = $state<"directory" | "sources">("directory");
   let hits = $state<Hit[] | null>(null);
+  let directory = $state<DirectoryHit[] | null>(null);
   let searched = $state(""); // what the results are for, shown in their title
   let more = $state(false);
   let current = $state(1); // the page of results last read
@@ -59,10 +63,26 @@
     const terms = searchTerms(query, themeOf);
     if (terms.length === 0) {
       hits = null;
+      directory = null;
       return;
     }
     done = "";
     searching = true;
+    if (where === "directory") {
+      await act(async () => {
+        const lists: DirectoryHit[][] = [];
+        for (const term of terms) {
+          const path = directoryPath(term);
+          if (path === null) continue;
+          lists.push((await api<{ skills: DirectoryHit[] }>("GET", path)).skills);
+        }
+        directory = mergeDirectory(lists);
+        more = false;
+        searched = terms.length === 1 ? terms[0] : t(("store.theme." + theme) as MessageKey);
+      });
+      searching = false;
+      return;
+    }
     await act(async () => {
       const lists: Hit[][] = [];
       const wanted = next ? current + 1 : 1;
@@ -84,6 +104,7 @@
     theme = theme === id ? null : id;
     query = "";
     hits = null;
+    directory = null;
     if (theme) void run();
   }
 
@@ -93,14 +114,51 @@
     void run();
   }
 
-  async function look(repo: string, dir: string): Promise<void> {
-    await act(async () => {
-      card = null;
-      done = "";
-      card = await api<SkillCard>("GET", `/third-party-skills/card?repo=${encodeURIComponent(repo)}&dir=${encodeURIComponent(dir)}`);
-    });
+  async function readCard(repo: string, dir: string): Promise<void> {
+    card = null;
+    done = "";
+    card = await api<SkillCard>("GET", `/third-party-skills/card?repo=${encodeURIComponent(repo)}&dir=${encodeURIComponent(dir)}`);
+  }
+
+  async function reveal(): Promise<void> {
     await tick();
     review?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  async function look(repo: string, dir: string): Promise<void> {
+    await act(() => readCard(repo, dir));
+    await reveal();
+  }
+
+  function markListed(repo: string, listed: boolean): void {
+    if (directory) directory = directory.map((other) => (other.repo === repo ? { ...other, listed } : other));
+  }
+
+  /** From a hit of the directory to the card: the repository joins the sources when the person clicked for it (the card only reads a repository of the sources), the folder of the skill is looked up in it, then the usual card. */
+  async function reviewHit(hit: DirectoryHit): Promise<void> {
+    await act(async () => {
+      let added = false;
+      if (!hit.listed) {
+        const answer = await api<{ sources: { repo: string; name: string; default: boolean }[] }>("POST", "/third-party-skills/sources", { repo: hit.repo });
+        added = true;
+        if (page) page.sources = answer.sources;
+        markListed(hit.repo, true);
+      }
+      try {
+        const found = await api<{ repo: string; dir: string }>("GET", `/third-party-skills/resolve?repo=${encodeURIComponent(hit.repo)}&skill=${encodeURIComponent(hit.skill)}`);
+        await readCard(found.repo, found.dir);
+      } catch (cause) {
+        if (added) {
+          // The source was only added to read this skill: when it cannot be read, the source does not stay behind.
+          await api("DELETE", `/third-party-skills/sources?repo=${encodeURIComponent(hit.repo)}`).catch(() => undefined);
+          markListed(hit.repo, false);
+          if (page) page.sources = page.sources.filter((source) => source.repo !== hit.repo);
+        }
+        throw cause;
+      }
+      if (added) done = t("store.sk.dir_added", hit.repo);
+    });
+    await reveal();
   }
 
   function installed(name: string, project: string): void {
@@ -127,10 +185,17 @@
     <p class="done" role="status">{done} <a href="#/settings/tools">{t("store.sk.validate_link")}</a></p>
   {/if}
 
+  <fieldset class="where">
+    <legend>{t("store.sk.where")}</legend>
+    <label><input type="radio" name="store-sk-where" value="directory" bind:group={where} onchange={() => { hits = null; directory = null; }} /> {t("store.sk.where_directory")}</label>
+    <label><input type="radio" name="store-sk-where" value="sources" bind:group={where} onchange={() => { hits = null; directory = null; }} /> {t("store.sk.where_sources")}</label>
+  </fieldset>
+  <p class="muted" id="store-sk-note">{where === "directory" ? t("store.sk.directory_note") : t("store.sk.sources_note")}</p>
+
   <form class="search" role="search" onsubmit={submit}>
     <label for="store-sk-query" class="visually-hidden">{t("store.sk.search_label")}</label>
-    <input id="store-sk-query" type="search" bind:value={query} placeholder={t("store.sk.search_ph")} autocomplete="off" spellcheck="false" />
-    <button type="submit" class="button primary" disabled={busy || offline || !query.trim()}>{t("store.sk.search_go")}</button>
+    <input id="store-sk-query" type="search" aria-describedby="store-sk-note" bind:value={query} placeholder={t("store.sk.search_ph")} autocomplete="off" spellcheck="false" />
+    <button type="submit" class="button primary" disabled={busy || offline || query.trim().length < (where === "directory" ? 2 : 1)}>{t("store.sk.search_go")}</button>
   </form>
 
   <div class="chips" role="group" aria-label={t("store.themes")}>
@@ -148,8 +213,38 @@
   {/if}
 
   {#if searching}
-    <p class="muted" role="status">{t("store.sk.searching")}</p>
-  {:else if hits !== null}
+    <p class="muted" role="status">{where === "directory" ? t("store.sk.dir_searching") : t("store.sk.searching")}</p>
+  {:else if where === "directory" && directory !== null}
+    <div class="group">
+      <h3>{t("store.sk.results", directory.length, searched)}</h3>
+      {#if directory.length === 0}
+        <p class="empty">{t("store.sk.dir_none", searched)}</p>
+      {:else}
+        <ul class="cards" aria-label={t("store.sk.results", directory.length, searched)}>
+          {#each directory as hit (hit.repo + "/" + hit.skill)}
+            <li class="card">
+              <div class="head">
+                <span class="avatar" aria-hidden="true">{initial(hit.name)}</span>
+                <div class="who">
+                  <strong>{hit.name}</strong>
+                  <span class="muted">{t("store.sk.from", hit.repo)}</span>
+                </div>
+              </div>
+              <p class="muted">
+                <span class="badge info">{t("store.sk.dir_installs", formatInstalls(hit.installs))}</span>
+                {#if hit.listed}<span class="badge">{t("store.sk.dir_in_sources")}</span>{/if}
+              </p>
+              {#if !hit.listed}<p class="muted">{t("store.sk.dir_add_help", hit.repo)}</p>{/if}
+              <div class="actions">
+                <button type="button" class="button" disabled={busy || offline} onclick={() => reviewHit(hit)}>{hit.listed ? t("store.sk.look") : t("store.sk.dir_add")}</button>
+                {#if safeLink(hit.url)}<a href={safeLink(hit.url)} target="_blank" rel="noopener noreferrer">{t("store.sk.dir_view")}</a>{/if}
+              </div>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </div>
+  {:else if where === "sources" && hits !== null}
     <div class="group">
       <h3>{t("store.sk.results", hits.length, searched)}</h3>
       {#if hits.length === 0}
@@ -244,6 +339,28 @@
     background: var(--color-surface);
     color: var(--color-text);
     font: inherit;
+  }
+
+  .where {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2) var(--space-4);
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+
+  .where legend {
+    padding: 0;
+    margin-bottom: var(--space-1);
+    font-weight: 600;
+  }
+
+  .where label {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--target);
   }
 
   .chips {
@@ -352,6 +469,11 @@
     color: var(--color-text);
     font-size: var(--text-xs);
     font-weight: 600;
+  }
+
+  .badge.info {
+    background: var(--color-accent-soft);
+    color: var(--color-accent-text);
   }
 
   .empty {

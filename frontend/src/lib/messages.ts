@@ -2702,6 +2702,19 @@ const en = {
   "store.tr.model_help": "Asks the model used for small tasks: the text is sent to it. Your browser can also translate the page by itself.",
   "store.tr.device_failed": "Your browser could not translate it. You can ask the model instead.",
   "store.tr.failed": "The translation did not work: {}",
+  "store.sk.where": "Search in",
+  "store.sk.where_directory": "The skills.sh directory (most installed first)",
+  "store.sk.where_sources": "My sources (GitHub)",
+  "store.sk.directory_note": "The directory ranks public skills by how many times they were installed. What you type is sent to skills.sh, and nothing else (no account, no file, no conversation). Nothing is installed from it: a skill is always read from its repository and reviewed first.",
+  "store.sk.sources_note": "Looks in the repositories of your sources, on GitHub. Your GitHub account is used if you set one in the Settings.",
+  "store.sk.dir_searching": "Searching the directory...",
+  "store.sk.dir_none": "The directory has nothing for \u00ab {} \u00bb. Try another word or a theme.",
+  "store.sk.dir_installs": "{} installs",
+  "store.sk.dir_view": "View on skills.sh",
+  "store.sk.dir_add": "Add the source and review",
+  "store.sk.dir_add_help": "{} is not one of your sources yet. Adding it only lets Lutin read it: you still read the review and confirm before anything is copied.",
+  "store.sk.dir_in_sources": "In your sources",
+  "store.sk.dir_added": "\u00ab {} \u00bb was added to your sources. You can remove it in the Settings.",
 };
 
 const fr: Partial<Record<keyof typeof en, string>> = {
@@ -5406,6 +5419,19 @@ const fr: Partial<Record<keyof typeof en, string>> = {
   "store.tr.model_help": "Interroge le modèle des petites tâches : le texte lui est envoyé. Ton navigateur peut aussi traduire la page tout seul.",
   "store.tr.device_failed": "Ton navigateur n'a pas pu le traduire. Tu peux le demander au modèle.",
   "store.tr.failed": "La traduction n'a pas marché : {}",
+  "store.sk.where": "Chercher dans",
+  "store.sk.where_directory": "L'annuaire skills.sh (les plus installés d'abord)",
+  "store.sk.where_sources": "Mes sources (GitHub)",
+  "store.sk.directory_note": "L'annuaire classe les skills publics selon le nombre de fois où ils ont été installés. Ce que tu tapes est envoyé à skills.sh, et rien d'autre (ni compte, ni fichier, ni conversation). Rien n'est installé depuis lui : un skill est toujours lu dans son dépôt et examiné d'abord.",
+  "store.sk.sources_note": "Cherche dans les dépôts de tes sources, sur GitHub. Ton compte GitHub est utilisé si tu en as réglé un dans les Réglages.",
+  "store.sk.dir_searching": "Recherche dans l'annuaire…",
+  "store.sk.dir_none": "L'annuaire n'a rien pour « {} ». Essaie un autre mot ou un thème.",
+  "store.sk.dir_installs": "{} installations",
+  "store.sk.dir_view": "Voir sur skills.sh",
+  "store.sk.dir_add": "Ajouter la source et examiner",
+  "store.sk.dir_add_help": "{} n'est pas encore dans tes sources. L'ajouter permet seulement à Lutin de la lire : tu lis encore l'examen et tu confirmes avant toute copie.",
+  "store.sk.dir_in_sources": "Dans tes sources",
+  "store.sk.dir_added": "« {} » a été ajouté à tes sources. Tu peux le retirer dans les Réglages.",
 };
 
 export type MessageKey = keyof typeof en;

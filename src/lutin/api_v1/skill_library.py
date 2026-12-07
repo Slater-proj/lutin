@@ -406,6 +406,48 @@ def find_skill_repositories(request):
     }
 
 
+@route("GET", "/third-party-skills/directory", CONFIGURATOR)
+def search_skill_directory(request):
+    """`?q=words`: the skills of the public directory skills.sh that match, in its order (the most installed first),
+    `{"skills": [{repo, skill, name, installs, url, listed}], "directory"}`. Only the skills published on GitHub are kept.
+    The words searched are sent to skills.sh and nothing else (not the GitHub account); that is why the page says so before
+    it asks. `listed` says the repository is already in the sources: when it is not, the page adds it (a click) before it reads
+    anything from it. Nothing is read from a repository here, and nothing is installed."""
+    _require_online(_t("chercher dans l'annuaire des skills"))
+    try:
+        found = _skills.directory_search(request.query.get("q", ""))
+    except ValueError as failed:
+        raise ApiError(502, "directory_failed", str(failed)) from None
+    listed = {source["depot"].lower() for source in _skills.sources()}
+    return {
+        "skills": [
+            {
+                "repo": item["depot"],
+                "skill": item["skill"],
+                "name": item["nom"],
+                "installs": item["installs"],
+                "url": _skills.DIRECTORY_PAGE + item["depot"] + "/" + item["skill"],
+                "listed": item["depot"].lower() in listed,
+            }
+            for item in found
+        ],
+        "directory": _skills.DIRECTORY_PAGE,
+    }
+
+
+@route("GET", "/third-party-skills/resolve", CONFIGURATOR)
+def resolve_directory_skill(request):
+    """`?repo=owner/name&skill=name`: the folder of a repository of the sources where the skill of that name is (the
+    directory gives a name, the card needs a folder). `{"repo", "dir"}`; 404 `not_found` when the repository has no
+    such skill any more. The repository must be in the sources: the same gate as the card."""
+    _require_online(_t("chercher un skill dans son dépôt"))
+    repo = _skill_repo(request.query.get("repo", ""))
+    try:
+        return {"repo": repo, "dir": _skills.resolve_skill_dir(repo, request.query.get("skill", ""))}
+    except ValueError as failed:
+        raise ApiError(404, "not_found", str(failed)) from None
+
+
 @route("POST", "/third-party-skills/index", CONFIGURATOR)
 def index_skill_repository(request):
     """{"repo"}: reads the description of every skill of a source in the background, so that a search also looks in them

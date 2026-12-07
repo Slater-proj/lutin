@@ -80,6 +80,38 @@ export function mergeHits(lists: readonly Hit[][]): Hit[] {
   return out;
 }
 
+/** What the skills.sh directory answers to one search: a name and a repository (the files are only read from the repository, when the person opens the review). */
+export interface DirectoryHit {
+  repo: string;
+  skill: string;
+  name: string;
+  installs: number;
+  url: string;
+  /** Whether the repository is already one of the sources: if not, it is added by a click before anything is read from it. */
+  listed: boolean;
+}
+
+/** The answers of several directory searches as one list: a skill found twice is shown once, the most installed first (the order of the directory is kept among equals). */
+export function mergeDirectory(lists: readonly DirectoryHit[][]): DirectoryHit[] {
+  const seen = new Set<string>();
+  const out: DirectoryHit[] = [];
+  for (const list of lists) {
+    for (const hit of list) {
+      const key = (hit.repo + "/" + hit.skill).toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      out.push(hit);
+    }
+  }
+  return out.map((hit, index) => ({ hit, index })).sort((a, b) => b.hit.installs - a.hit.installs || a.index - b.index).map((entry) => entry.hit);
+}
+
+/** The path that asks the directory. Fewer than two letters is not asked: the directory itself refuses it. */
+export function directoryPath(query: string): string | null {
+  const words = query.trim().replace(/\s+/g, " ");
+  return words.length < 2 ? null : "/third-party-skills/directory?q=" + encodeURIComponent(words.slice(0, 100));
+}
+
 /** The words to search for a typed query or a theme: what the person typed as one search, or the words of the theme, one search each. */
 export function searchTerms(query: string, theme: SkillTheme | null): string[] {
   const typed = query.trim();

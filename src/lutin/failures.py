@@ -300,6 +300,7 @@ ERROR_CODES = {
     "unreachable": TRANSPORT,
     "engine_unreachable": TRANSPORT,
     "engine_failed": PROVIDER,
+    "directory_failed": PROVIDER,
     "machine_error": PROVIDER,
     "busy": RATE_LIMIT,
     "turn_running": RATE_LIMIT,
