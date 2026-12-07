@@ -147,7 +147,9 @@ Plan: [docs/v2/IMPLEMENTATION_PLAN.md](docs/v2/IMPLEMENTATION_PLAN.md). What is 
   a stopped engine said before sending; page and address stay in step across delete, bookmarks, Back and Forward and Settings; the
   export is named with the local day; a project's notes are read from the first message and listed in the memory centre, notes
   waiting are announced; the palette reaches every tab; a read-only device is no longer offered changes in the Chat.
-- **Fixed**: a followed job or an attachment's text is never read half written; a job stopped with Lutin says so.
+- **Fixed**: a followed job or an attachment's text is never read half written; a job stopped with Lutin says so; on a slow Windows
+  machine the page no longer misses a style sheet or a screen (the server queues a burst of connections instead of refusing it); the
+  buttons of a model card wrap two by two with any font.
 
 ### Not done, so not promised
 
