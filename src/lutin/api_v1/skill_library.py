@@ -4,6 +4,7 @@ update and removal."""
 from __future__ import annotations
 
 import threading
+import urllib.error
 
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import github as _github
@@ -238,6 +239,9 @@ def _github_view():
     }
 
 
+_TRANSLATED_MAX = 3000
+
+
 def _skill_page(value, default=1):
     try:
         return max(1, int(value))
@@ -284,6 +288,27 @@ def third_party_skills(request):
         },
         "offline": bool(_offline.is_active()),
     }
+
+
+@route("POST", "/translate", SESSION)
+def translate_text(request):
+    """{"text", "target": "fr" or "en"}: the text translated by the model of the small tasks, on the person's click (a
+    description in a language other than the one of the page, when the browser cannot translate it itself). 3000
+    characters at most. Answers `{text, model}`; the model is the main one unless the setting of the small tasks names
+    another."""
+    _skill_body(request.body, ("text", "target"), ())
+    text, target = request.body.get("text", ""), request.body.get("target", "")
+    if not text.strip() or len(text) > _TRANSLATED_MAX or target not in ("fr", "en"):
+        raise ApiError(
+            400, "invalid_request", _t("Champs acceptés : {}.").format("text (3000 caractères), target (fr, en)")
+        )
+    settings = _m.settings()
+    try:
+        return {"text": _m.translate_text(text, target, settings), "model": settings["modele"]}
+    except ValueError as failed:
+        raise ApiError(502, "engine_failed", str(failed)) from None
+    except (OSError, urllib.error.URLError) as failed:
+        raise ApiError(503, "engine_unreachable", str(failed)) from None
 
 
 @route("POST", "/third-party-skills/sources", CONFIGURATOR)

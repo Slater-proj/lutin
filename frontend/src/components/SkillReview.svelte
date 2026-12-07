@@ -2,6 +2,7 @@
   // The review of a third-party skill before it is copied into a project, shared by the Settings page and the store: what the server found in it (hidden orders, downloads, scripts), each risk
   // accepted on its own, and a second press to really copy it. A skill is text the model follows; nothing is ever run. Both ways to install (the store and the Settings) go through here, so the checks are the same.
   import { api, ApiError } from "../lib/api";
+  import Described from "./Described.svelte";
   import { formatBytes } from "../lib/format";
   import { language, t } from "../lib/messages";
   import { canInstall, installBody, lacksLicense, type SkillCard } from "../lib/thirdskills";
@@ -70,7 +71,7 @@
 <div class="panel cardpanel" role="region" aria-labelledby="tps-card-title">
   <h3 id="tps-card-title">{updating ? t("tps.card_update", card.name) : t("tps.card_title", card.name)}</h3>
   <p class="muted">{card.repo}{card.dir ? "/" + card.dir : ""}</p>
-  {#if card.description}<p>{card.description}</p>{/if}
+  {#if card.description}<Described text={card.description} lang="en" lines={6} />{/if}
   <p class="muted">{lacksLicense(card) ? t("tps.no_license") : t("tps.license", card.license || t("tps.license_elsewhere"))} · {t("tps.files", card.file_count)} · {formatBytes(card.bytes, lang)} · {t("tps.tokens", card.tokens)}</p>
   {#if card.heavy}<p class="warn">{t("tps.heavy")}</p>{/if}
   {#if !card.installable}<p class="problem">{t("tps.too_big")}</p>{/if}

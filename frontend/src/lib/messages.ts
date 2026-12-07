@@ -2690,6 +2690,18 @@ const en = {
   "store.pick.webapp-testing": "Test a local web application with a browser: screenshots, logs, interactions.",
   "store.pick.mcp-builder": "A guide to build good MCP servers (connectors).",
   "store.pick.skill-creator": "Create, improve and test new skills.",
+  "store.tr.translate": "Translate",
+  "store.tr.translate_download": "Translate (fetches a language pack once)",
+  "store.tr.translate_model": "Translate with the model",
+  "store.tr.working": "Translating...",
+  "store.tr.original": "Show the original",
+  "store.tr.show_translation": "Show the translation",
+  "store.tr.by_device": "Translated by your browser, on this device.",
+  "store.tr.by_model": "Translated by the model: this text was sent to it.",
+  "store.tr.device_help": "Done by your browser on this device: the text is not sent anywhere.",
+  "store.tr.model_help": "Asks the model used for small tasks: the text is sent to it. Your browser can also translate the page by itself.",
+  "store.tr.device_failed": "Your browser could not translate it. You can ask the model instead.",
+  "store.tr.failed": "The translation did not work: {}",
 };
 
 const fr: Partial<Record<keyof typeof en, string>> = {
@@ -5382,6 +5394,18 @@ const fr: Partial<Record<keyof typeof en, string>> = {
   "store.pick.webapp-testing": "Tester une application web locale avec un navigateur : captures, journaux, interactions.",
   "store.pick.mcp-builder": "Un guide pour construire de bons serveurs MCP (connecteurs).",
   "store.pick.skill-creator": "Créer, améliorer et tester de nouveaux skills.",
+  "store.tr.translate": "Traduire",
+  "store.tr.translate_download": "Traduire (récupère un pack de langue, une fois)",
+  "store.tr.translate_model": "Traduire avec le modèle",
+  "store.tr.working": "Traduction…",
+  "store.tr.original": "Voir l'original",
+  "store.tr.show_translation": "Voir la traduction",
+  "store.tr.by_device": "Traduit par ton navigateur, sur cet appareil.",
+  "store.tr.by_model": "Traduit par le modèle : ce texte lui a été envoyé.",
+  "store.tr.device_help": "Fait par ton navigateur sur cet appareil : le texte n'est envoyé nulle part.",
+  "store.tr.model_help": "Interroge le modèle des petites tâches : le texte lui est envoyé. Ton navigateur peut aussi traduire la page tout seul.",
+  "store.tr.device_failed": "Ton navigateur n'a pas pu le traduire. Tu peux le demander au modèle.",
+  "store.tr.failed": "La traduction n'a pas marché : {}",
 };
 
 export type MessageKey = keyof typeof en;

@@ -683,6 +683,7 @@ from .agent import (  # noqa: F401, E402  (moved to agent.py: core re-exports it
     adjust_context,
     handover_document,
     proposed_title,
+    translate_text,
     overflows,
     with_keep_alive,
     plan_block,

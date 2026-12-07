@@ -18,6 +18,7 @@ import test_engine as T  # the fake engine and a server at the " this machine " 
 from fake_github import FauxGithub, depot_type
 
 import cdp  # noqa: E402
+from lutin import core as _m  # noqa: E402
 from lutin import third_party_skills as skills  # noqa: E402
 from lutin import web_app  # noqa: E402
 from test_web_app_chat import AXE, CHROME, WATCH  # noqa: E402  # the browser lookup and the policy watcher of the Chat page test
@@ -229,6 +230,119 @@ class StorePage(unittest.TestCase):
                 self.picture("store-phone-" + address.rsplit("/", 1)[-1])
         finally:
             p.commande("Emulation.clearDeviceMetricsOverride")
+
+    def search_pdf(self, again):
+        p = self.page
+        p.aller(T.BASE + "/app/?again=%s#/agents/store" % again)
+        p.attendre("document.querySelectorAll('.skills .cards .card').length >= 10")
+        p.evaluer(
+            "(() => { const box = document.querySelector('#store-sk-query'); box.value = 'pdf'; box.dispatchEvent(new Event('input', {bubbles: true})); document.querySelector('.skills form.search').requestSubmit(); })()"
+        )
+        p.attendre("document.querySelectorAll('.skills .cards').length === 2")
+
+    def with_browser_translator(self, script, check):
+        """Run `check` on pages that start with `script` (what the browser would offer as `Translator`), then take the script away."""
+        p = self.page
+        added = p.commande("Page.addScriptToEvaluateOnNewDocument", source=script)["identifier"]
+        try:
+            check()
+        finally:
+            p.commande("Page.removeScriptToEvaluateOnNewDocument", identifier=added)
+
+    def test_6_a_description_is_translated_on_the_device_when_the_browser_can_and_nothing_is_sent(self):
+        p = self.page
+        asked = []
+        with mock.patch.object(_m, "translate_text", lambda *args: asked.append(args) or "never"):
+
+            def check():
+                self.search_pdf("t1")
+                button = "document.querySelector('.skills .cards .card .row button:not([aria-expanded])')"
+                p.attendre("!!%s && %s.innerText.startsWith('Traduire')" % (button, button))
+                self.assertEqual(
+                    p.evaluer("document.querySelector('.skills .cards .card .text').getAttribute('lang')"),
+                    "en",
+                    "the text says its language: a browser that translates pages can offer it",
+                )
+                p.evaluer("%s.click()" % button)
+                p.attendre("document.querySelector('.skills .cards .card .text').innerText.startsWith('FR:')")
+                self.assertEqual(
+                    p.evaluer("document.querySelector('.skills .cards .card .text').getAttribute('lang')"), "fr"
+                )
+                self.assertIn(
+                    "sur cet appareil", p.evaluer("document.querySelector('.skills .cards .card .row').innerText")
+                )
+                self.axe("on a translated description")
+                self.press(".skills .cards .card .row", "Voir l'original")
+                p.attendre("document.querySelector('.skills .cards .card .text').innerText.startsWith('Travailler')")
+
+            self.with_browser_translator(
+                "window.__made = []; window.Translator = {availability: async () => 'available', create: async (o) => (window.__made.push(o), {translate: async (t) => 'FR:' + t})};",
+                check,
+            )
+        self.assertEqual(asked, [], "the model was not asked: the browser did it")
+        self.assertEqual(p.evaluer("window.__made"), [{"sourceLanguage": "en", "targetLanguage": "fr"}])
+
+    def test_7_without_a_browser_translator_the_model_translates_only_on_the_click(self):
+        p = self.page
+        asked = []
+
+        def fake(text, target, settings):
+            asked.append((text, target))
+            return "TRADUIT"
+
+        with mock.patch.object(_m, "translate_text", fake):
+
+            def check():
+                self.search_pdf("t2")
+                button = "document.querySelector('.skills .cards .card .row button:not([aria-expanded])')"
+                p.attendre("!!%s && %s.innerText === 'Traduire avec le modèle'" % (button, button))
+                self.assertEqual(asked, [], "listing a description asks nothing")
+                self.assertIn("modèle", p.evaluer("%s.title" % button))
+                p.evaluer("%s.click()" % button)
+                p.attendre("document.querySelector('.skills .cards .card .text').innerText === 'TRADUIT'")
+                self.assertEqual(asked, [("Travailler avec des fichiers PDF", "fr")])
+                self.assertIn("envoyé", p.evaluer("document.querySelector('.skills .cards .card .row').innerText"))
+
+            self.with_browser_translator("Object.defineProperty(window, 'Translator', {value: undefined});", check)
+
+    def test_8_a_pair_the_browser_refuses_goes_to_the_model_and_a_failing_model_is_said(self):
+        p = self.page
+
+        def fails(text, target, settings):
+            raise ValueError("no answer")
+
+        with mock.patch.object(_m, "translate_text", fails):
+
+            def check():
+                self.search_pdf("t3")
+                button = "document.querySelector('.skills .cards .card .row button:not([aria-expanded])')"
+                p.attendre("!!%s && %s.innerText === 'Traduire avec le modèle'" % (button, button))
+                p.evaluer("%s.click()" % button)
+                p.attendre("!!document.querySelector('.skills .cards .card .problem')")
+                self.assertIn(
+                    "n'a pas marché", p.evaluer("document.querySelector('.skills .cards .card .problem').innerText")
+                )
+                self.assertEqual(
+                    p.evaluer("document.querySelector('.skills .cards .card .text').innerText"),
+                    "Travailler avec des fichiers PDF",
+                    "the original stays",
+                )
+
+            self.with_browser_translator(
+                "window.Translator = {availability: async () => 'unavailable', create: async () => { throw new Error('no'); }};",
+                check,
+            )
+
+    def test_9_the_text_of_the_interface_is_not_offered_a_translation(self):
+        p = self.page
+        p.aller(T.BASE + "/app/?again=t4#/agents/store")
+        p.attendre("document.querySelectorAll('.skills .cards .card').length >= 10")
+        self.assertFalse(
+            p.evaluer(
+                "[...document.querySelectorAll('.skills .cards .card button')].some(b => b.innerText.startsWith('Traduire'))"
+            ),
+            "the picks are written in the language of the interface",
+        )
 
 
 if __name__ == "__main__":

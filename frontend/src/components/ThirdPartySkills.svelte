@@ -5,6 +5,7 @@
   import { onDestroy, onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { formatBytes } from "../lib/format";
+  import Described from "./Described.svelte";
   import SkillReview from "./SkillReview.svelte";
   import StoreBanner from "./StoreBanner.svelte";
   import { language, t } from "../lib/messages";
@@ -208,7 +209,7 @@
                   <span class="muted">{hit.repo}{hit.dir ? "/" + hit.dir : ""}</span>
                   {#if hit.scripts}<span class="badge warning">{t("tps.scripts")}</span>{/if}
                 </div>
-                {#if hit.description}<p>{hit.description}</p>{/if}
+                {#if hit.description}<Described text={hit.description} lang="en" />{/if}
                 <p class="muted">{t("tps.files", hit.files)} · {formatBytes(hit.bytes, lang)} · {t("tps.tokens", hit.tokens)}</p>
                 <div class="actions"><button type="button" class="button" disabled={busy} onclick={() => look(hit.repo, hit.dir)}>{t("tps.look")}</button></div>
               </li>
@@ -242,7 +243,7 @@
                 {#if skill.state === "quarantine"}<span class="badge warning">{t("tps.quarantine")}</span>{/if}
                 {#if skill.state === "altered"}<span class="badge bad">{t("tps.altered")}</span>{/if}
               </div>
-              {#if skill.description}<p class="muted">{skill.description}</p>{/if}
+              {#if skill.description}<Described text={skill.description} lang="en" />{/if}
               {#if skill.state === "quarantine" || skill.state === "altered"}
                 <p class="muted">{t(skill.state === "altered" ? "tps.altered_help" : "tps.quarantine_help")}</p>
                 {#if skill.report}

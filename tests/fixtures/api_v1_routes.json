@@ -1790,6 +1790,11 @@
   "right": "configurator"
  },
  {
+  "method": "POST",
+  "path": "/api/v1/translate",
+  "right": "session"
+ },
+ {
   "method": "DELETE",
   "path": "/api/v1/trash",
   "right": "configurator"

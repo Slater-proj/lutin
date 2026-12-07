@@ -153,6 +153,7 @@ from .summaries import (  # noqa: F401
     rephrase_search,
     handover_document,
     proposed_title,
+    translate_text,
     MAX_START,
     keep_start,
     FULL_THRESHOLD,
