@@ -117,6 +117,31 @@ class Refusals(unittest.TestCase):
             self.assertEqual(change_review.git_init_refusal(self.home / "projects" / "mine"), "")
 
 
+class ProjectGitScreen(unittest.TestCase):
+    """Projects › Git said only « not a repository »: it gives the same explanation and action as the Health check."""
+
+    def test_a_folder_without_git_offers_to_set_it_up(self):
+        with mock.patch.object(
+            A, "git_state", return_value={"dispo": False, "code": "not_repo", "raison": "pas un dépôt"}
+        ):
+            answer = call("GET", "/api/v1/git")[1]
+        self.assertFalse(answer["available"])
+        self.assertEqual(answer["setup"]["state"], "not_repo")
+        self.assertEqual(answer["setup"]["folder"], str(A._context.root()))
+        self.assertIn(answer["setup"]["platform"], ("windows", "mac", "linux"))
+        self.assertIn("refusal", answer["setup"])
+
+    def test_git_missing_says_how_to_install_it(self):
+        with mock.patch.object(A, "git_state", return_value={"dispo": False, "code": "no_git", "raison": "git absent"}):
+            answer = call("GET", "/api/v1/git")[1]
+        self.assertEqual((answer["setup"]["state"], answer["setup"]["refusal"]), ("no_git", ""))
+
+    def test_a_real_git_error_offers_nothing(self):
+        with mock.patch.object(A, "git_state", return_value={"dispo": False, "code": "failed", "raison": "boom"}):
+            answer = call("GET", "/api/v1/git")[1]
+        self.assertEqual((answer["reason"], answer["setup"]), ("boom", None))
+
+
 @unittest.skipUnless(HAS_GIT, "git is not installed")
 class GitInit(unittest.TestCase):
     def setUp(self):

@@ -34,7 +34,7 @@ Plan: [docs/v2/IMPLEMENTATION_PLAN.md](docs/v2/IMPLEMENTATION_PLAN.md). What is 
   machine), or by the model on a click.
 - **New**: the model can suggest a connector that would help, as a card in the conversation; it never installs anything.
 - **New**: the Health screen draws its figures (overview, gauges, turns of the week, answer speed, tools); a work folder
-  without git is information, with what git brings and a confirmed « git init » for that folder only.
+  without git is information, with what git brings and a confirmed « git init » for that folder only, also offered on Projects › Git.
 - **Fixed**: the self-test says « Tout marche » only when every check passed.
 - **Changed**: the help of « Essai à blanc » and « Plan d'abord » says how they differ (what would be done, against the steps,
   then done for real).

@@ -773,15 +773,25 @@ GIT_STATES = {"M": "modified", "A": "added", "D": "deleted", "R": "renamed", "??
 
 @route("GET", "/git", SESSION)
 def git_state(request):
-    """The pending changes of the project's repository: `{available, reason, branch, files: [{path, state}], total}`."""
-    from .. import change_review
+    """The pending changes of the project's repository: `{available, reason, setup, branch, files: [{path, state}], total}`.
+    `setup` (git missing, or a folder git does not follow): what the page needs to explain git and offer `git init`
+    (health.git_setup), else null."""
+    from .. import health
 
-    seen = change_review.git_state()
+    seen = _m.git_state()
     if not seen.get("dispo"):
-        return {"available": False, "reason": seen.get("raison", ""), "branch": "", "files": [], "total": 0}
+        return {
+            "available": False,
+            "reason": seen.get("raison", ""),
+            "setup": health.git_setup(seen),
+            "branch": "",
+            "files": [],
+            "total": 0,
+        }
     return {
         "available": True,
         "reason": "",
+        "setup": None,
         "branch": seen["branche"],
         "total": seen["total"],
         "files": [

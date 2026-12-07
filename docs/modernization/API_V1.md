@@ -354,7 +354,8 @@ models_kept, cpu_moe_layers, pinned_version, install_folder, models_folder, serv
 `GET /conversations/{id}/memory` (session): `{mode, own_mode, general_mode, sections, text, measure, first_request}` (`mode` and `general_mode` always `sheet`, `own_mode` null since ADR 0019).
 `PATCH …/memory` `{mode?: summary | sheet | null, sheet?: text}` (`mode` accepted and without effect since ADR 0019); `DELETE …/memory/sheet`; `409 turn_running`. `POST …/handover`: `{text,
 model}`, `503 engine_unreachable`. `GET …/folders` and `POST …/folders/open {path}` (configurator, `409 cannot_open`). `GET /git` (session):
-`{available, reason, branch, files: [{path, state}], total}`; `POST /git/message {files}` (session); `POST /git/commit {message, files}`
+`{available, reason, setup, branch, files: [{path, state}], total}` (`setup`: git missing or a folder it does not follow, `{state, folder,
+refusal, platform}` to offer `POST /health/git-init`, else null); `POST /git/message {files}` (session); `POST /git/commit {message, files}`
 (configurator; never a push). `GET /actions-log?n=` (session): `{entries: [{at, conversation, folder, tool, target, outcome, approval, who}]}`.
 
 ## Background work

@@ -602,6 +602,23 @@ def watch_loop():
         time.sleep(3)
 
 
+def git_setup(g):
+    """What the page needs to offer git in the work folder, from a `git_state()` that is not available: `{state, folder,
+    refusal, platform}`, or None when it is a real error (git refused or failed) and not a choice (no git, not a repository).
+    The Health check and Projects › Git both show it."""
+    if g.get("code") not in ("no_git", "not_repo"):
+        return None
+    from . import change_review
+
+    folder = str(_context.root())
+    return {
+        "state": g["code"],
+        "folder": folder,
+        "refusal": change_review.git_init_refusal(folder) if g["code"] == "not_repo" else "",
+        "platform": {"win32": "windows", "darwin": "mac"}.get(sys.platform, "linux"),
+    }
+
+
 class _Information(Exception):
     """What a check says when nothing is wrong but the person should know: shown as information, never as a failure. `extra`
     is a dict of more fields for the page (what it needs to offer an action)."""
@@ -702,22 +719,11 @@ def run_selftest(profond=False):
         if not g["dispo"]:
             if g.get("code") in ("no_git", "not_repo"):
                 # not a failure: git is optional, and a work folder is followed only when the person wants it
-                from . import change_review
-
-                folder = str(_context.root())
-                repository = g["code"] == "not_repo"
                 raise _Information(
                     _t("Ce dossier de travail n'est pas suivi par git (facultatif).")
-                    if repository
+                    if g["code"] == "not_repo"
                     else _t("git n'est pas installé sur cette machine (facultatif)."),
-                    {
-                        "git": {
-                            "state": g["code"],
-                            "folder": folder,
-                            "refusal": change_review.git_init_refusal(folder) if repository else "",
-                            "platform": {"win32": "windows", "darwin": "mac"}.get(sys.platform, "linux"),
-                        }
-                    },
+                    {"git": git_setup(g)},
                 )
             raise RuntimeError(g["raison"])
         return _t("branche {}, {} changement(s) en attente").format(g["branche"], g["total"])

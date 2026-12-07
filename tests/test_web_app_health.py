@@ -82,7 +82,7 @@ class Browser(unittest.TestCase):
         self.page.attendre("(e => !!e && !e.disabled)(%s)" % element)
         self.page.evaluer("(%s).click()" % element)
 
-    def axe_in_both_themes(self):
+    def axe_in_both_themes(self, where=".health"):
         """axe-core (a development dependency of frontend/) on the Health section, WCAG 2.0, 2.1 and 2.2 levels A and AA, contrast included."""
         p = self.page
         for theme in ("light", "dark"):
@@ -91,7 +91,9 @@ class Browser(unittest.TestCase):
                 p.evaluer(AXE.read_text(encoding="utf-8"))
             found = json.loads(
                 p.evaluer(
-                    "axe.run(document.querySelector('.health'), {runOnly: {type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']}}).then(r => JSON.stringify(r.violations.map(v => ({id: v.id, help: v.help, nodes: v.nodes.slice(0, 3).map(n => n.target.join(' ') + ' :: ' + (n.failureSummary || '').split(String.fromCharCode(10)).slice(0, 3).join(' | '))}))))"
+                    "axe.run(document.querySelector("
+                    + js(where)
+                    + "), {runOnly: {type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']}}).then(r => JSON.stringify(r.violations.map(v => ({id: v.id, help: v.help, nodes: v.nodes.slice(0, 3).map(n => n.target.join(' ') + ' :: ' + (n.failureSummary || '').split(String.fromCharCode(10)).slice(0, 3).join(' | '))}))))"
                 )
             )
             self.assertEqual(
@@ -331,6 +333,27 @@ class GitFollowing(Browser):
         self.assertEqual(sorted(path.name for path in self.folder.iterdir()), [".git", "notes.txt"])
         self.assertEqual((self.folder / "notes.txt").read_bytes(), b"keep me\n")
         self.picture("health-git-on", row)
+        self.assertEqual(p.erreurs, [])
+
+    @unittest.skipUnless(shutil.which("git"), "git is not installed")
+    def test_projects_git_offers_the_same_set_up(self):
+        """Projects › Git said only « not a repository »: it explains git and turns it on the same way."""
+        p = self.page
+        p.evaluer("location.hash = '#/projects'")
+        p.attendre("!!document.querySelector('.project-git .git')")
+        box = "document.querySelector('.project-git')"
+        self.assertIn("chaque dossier de travail", p.evaluer("%s.innerText" % box))
+        if AXE.is_file():
+            self.axe_in_both_themes(".project-git")
+        self.press(self.button(box, "Activer le suivi (git init) dans ce dossier"))
+        p.attendre("!!%s.querySelector('.confirm')" % box)
+        self.assertIn(str(self.folder), p.evaluer("%s.querySelector('.confirm').innerText" % box))
+        self.press(self.button(box, "Oui, activer le suivi"))
+        p.attendre("!%s.querySelector('.git') && %s.innerText.includes('Le suivi est activé')" % (box, box), 30)
+        self.assertTrue((self.folder / ".git").is_dir())
+        self.assertEqual(sorted(path.name for path in self.folder.iterdir()), [".git", "notes.txt"])
+        if AXE.is_file():
+            self.axe_in_both_themes(".project-git")
         self.assertEqual(p.erreurs, [])
 
     @unittest.skipUnless(shutil.which("git"), "git is not installed")
