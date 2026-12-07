@@ -269,9 +269,11 @@ class TheCallSites(Base):
                 summaries.translate_text(text, target, settings)
         self.assertEqual(len(self.main.bodies), before)
         self.main.text = "<think>never closed"
-        with mock.patch.object(_m, "model_options", lambda r, t, **extra: dict(extra)):
-            with self.assertRaises(ValueError):
-                summaries.translate_text("Hello", "fr", settings)
+        with (
+            mock.patch.object(_m, "model_options", lambda r, t, **extra: dict(extra)),
+            self.assertRaises(ValueError),
+        ):
+            summaries.translate_text("Hello", "fr", settings)
 
     def test_a_title_cut_inside_the_reflection_is_no_title(self):
         """2.0.0rc1: a model that thinks despite think=false ran out of tokens inside its <think>, and the conversation
