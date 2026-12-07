@@ -27,6 +27,7 @@ CONVERSATION_FIELDS = [
     "pinned",
     "speed",
     "summary",
+    "temporary",
     "title",
     "updated_at",
 ]
