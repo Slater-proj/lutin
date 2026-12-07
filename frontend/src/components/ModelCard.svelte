@@ -197,22 +197,22 @@
     gap: var(--space-2);
   }
 
-  /* Up to four buttons (use, other precisions, delete, details): compact, so that they stay on one row in a card of the grid, and wrap evenly
-     (never one alone on a second row) when the card is narrower. The buttons come from the screens that draw the card, hence :global. */
+  /* Up to four buttons (use, other precisions, delete, details): on one row when the row is wide enough for them in any font (30rem), two
+     by two below, never one alone on a second row. The switch is made by the width of the row itself, not by the width of the screen
+     (the « albatross » rule): the basis is 0 above 30rem, so they share the row, and huge below, so each takes its half (max-width). Before,
+     a free wrap left « Details » alone as soon as the font was wider than Segoe UI (Linux). The buttons come from the screens that draw the
+     card, hence :global. */
   .actions :global(.button) {
     padding-inline: var(--space-3);
     font-size: var(--text-sm);
   }
 
   .actions > :global(*) {
-    flex: 0 1 auto;
-  }
-
-  @media (max-width: 520px) {
-    .actions > :global(*) {
-      flex: 1 1 8rem;
-      justify-content: center;
-      text-align: center;
-    }
+    flex: 1 1 calc((30rem - 100%) * 999);
+    max-width: calc(50% - var(--space-2) / 2);
+    min-width: 0; /* a long label goes on two lines rather than push its button alone onto a row */
+    white-space: normal;
+    justify-content: center;
+    text-align: center;
   }
 </style>

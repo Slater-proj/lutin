@@ -6614,12 +6614,22 @@ class Chat(unittest.TestCase):
         p.attendre(
             "[...document.querySelectorAll('.list .entry .title')].some(e => e.innerText.startsWith('A title so long'))"
         )
+        # measured against the room of the line, not against a width in pixels: the fonts differ from one system to another (a title that
+        # fits with Segoe UI may not with the wider fonts of Linux), the room the delete button used to take does not
         measure = (
             "(t => { const e = [...document.querySelectorAll('.list .entry .title')].find(e => e.innerText.startsWith(t));"
-            " return [e.scrollWidth, e.clientWidth, e.title, getComputedStyle(e.closest('li').querySelector('.remove')).position]; })(%s)"
+            " const entry = e.closest('.entry'), s = getComputedStyle(entry);"
+            " const room = entry.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight);"
+            " return [e.scrollWidth, e.clientWidth, e.title, getComputedStyle(e.closest('li').querySelector('.remove')).position,"
+            " room, e.closest('li').clientWidth - entry.offsetWidth]; })(%s)"
         )
         short = p.evaluer(measure % js("Idée de nom"))
-        self.assertLessEqual(short[0], short[1], "a title of a normal length is shown whole")
+        self.assertLessEqual(
+            short[5], 1, "the line of the conversation spans the list: the delete button keeps no room of its own"
+        )
+        self.assertGreaterEqual(short[1], short[4] - 1, "the title has the whole room of its line")
+        if short[0] <= short[4]:
+            self.assertLessEqual(short[0], short[1], "a title that fits in its line is shown whole")
         self.assertEqual(short[2], "Idée de nom pour le projet", "the tooltip has the full title")
         self.assertEqual(short[3], "absolute", "the delete button takes no room from the title")
         long = p.evaluer(measure % js("A title so long"))
@@ -6628,27 +6638,41 @@ class Chat(unittest.TestCase):
         self.assertEqual(p.erreurs, [])
 
     def test_6g_the_buttons_of_a_model_card_stay_on_one_row_or_wrap_evenly(self):
-        """Interface review 2: use, other precisions, delete and details wrapped with « Details » alone on a second row. On a wide screen they
-        share one row; on a phone they make two rows of two."""
+        """Interface review 2: use, other precisions, delete and details wrapped with « Details » alone on a second row. A wide card keeps
+        them on one row; a narrower one (two cards side by side, a phone) puts them two by two. The switch follows the width of the row, not
+        the font: with the wider fonts of Linux a free wrap left one button alone again."""
         p = self.page
+        # a row starts where a button comes back to the left of the one before it (the tops differ within a row when a label takes two
+        # lines and the buttons are centred)
         rows = (
-            "(a => [new Set(a.map(b => Math.round(b.getBoundingClientRect().top))).size, a.length])"
+            "(a => { const sizes = [0]; let left = -1;"
+            " a.forEach(b => { const x = Math.round(b.getBoundingClientRect().left); if (x <= left) sizes.push(0); sizes[sizes.length - 1]++; left = x; });"
+            " return [sizes.length, a.length, Math.max(...sizes)]; })"
             "([...document.querySelector('.model-card .actions').children])"
         )
         try:
-            p.commande("Emulation.setDeviceMetricsOverride", width=1440, height=900, deviceScaleFactor=1, mobile=False)
-            p.aller(T.BASE + "/app/#/models/installed")
-            p.evaluer("location.reload()")
-            p.attendre("!!document.querySelector('.model-card .actions .button.danger')")
-            count_rows, buttons = p.evaluer(rows)
-            self.assertGreaterEqual(buttons, 3)
-            self.assertEqual(count_rows, 1, "on a wide screen the buttons of a card share one row")
-            p.commande("Emulation.setDeviceMetricsOverride", width=390, height=844, deviceScaleFactor=1, mobile=True)
-            p.evaluer("location.reload()")
-            p.attendre("!!document.querySelector('.model-card .actions .button.danger')")
-            count_rows, buttons = p.evaluer(rows)
-            self.assertEqual(count_rows, (buttons + 1) // 2, "on a phone they wrap two by two, none alone")
-            self.assertLessEqual(p.evaluer("document.documentElement.scrollWidth"), 390)
+            for width, height, mobile, wide in (
+                (1280, 900, False, True),
+                (1440, 900, False, False),
+                (390, 844, True, False),
+            ):
+                p.commande(
+                    "Emulation.setDeviceMetricsOverride", width=width, height=height, deviceScaleFactor=1, mobile=mobile
+                )
+                p.aller(T.BASE + "/app/#/models/installed")
+                p.evaluer("location.reload()")
+                p.attendre("!!document.querySelector('.model-card .actions .button.danger')")
+                count_rows, buttons, most = p.evaluer(rows)
+                self.assertGreaterEqual(buttons, 3)
+                room = p.evaluer("document.querySelector('.model-card .actions').clientWidth")
+                if wide:
+                    self.assertGreaterEqual(room, 480, "a card of a wide screen has the room of one row")
+                    self.assertEqual(count_rows, 1, "%d px: a wide card keeps its buttons on one row" % width)
+                else:
+                    self.assertLess(room, 480, "%d px: a narrower card" % width)
+                    self.assertEqual(count_rows, (buttons + 1) // 2, "%d px: two by two, none alone" % width)
+                    self.assertLessEqual(most, 2, "%d px: two buttons on a row at most" % width)
+                self.assertLessEqual(p.evaluer("document.documentElement.scrollWidth"), width)
             self.assertEqual(p.erreurs, [])
         finally:
             p.commande("Emulation.clearDeviceMetricsOverride")
