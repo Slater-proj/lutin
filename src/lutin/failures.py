@@ -172,7 +172,8 @@ BY_CLASS = {
     "lutin.machines.routing.MachineLost": TRANSPORT,  # a paired machine did not answer and nothing replaced it (team mode)
     "lutin.team.TeamError": VALIDATION,  # `code`: team_mode_off, invalid_plan, plan_refused, wrong_phase, team_running...
     "lutin.ephemeral.EphemeralError": PERMISSION,  # `code` not_found: validation
-    "lutin.docker_workspace.DockerError": DEPENDENCY,  # Docker missing, stopped, refused, or no image
+    "lutin.docker_workspace.DockerError": DEPENDENCY,
+    "lutin.health._Information": DEPENDENCY,  # an optional tool absent or off (git): shown as information, never as a failure  # Docker missing, stopped, refused, or no image
     "lutin.memory_doctor.BackupFailed": PERSISTENCE,
     "lutin.cron.CronError": VALIDATION,
     "lutin.skill_draft.DraftError": VALIDATION,
@@ -288,6 +289,7 @@ ERROR_CODES = {
     "no_plan": VALIDATION,
     "no_pending_choice": VALIDATION,
     "workspace_conflict": VALIDATION,
+    "git_init_refused": VALIDATION,  # git init in a folder it must not touch (home, a root, Lutin's data) or already a repository
     "path_refused": SECURITY,  # a path that leaves its folder (a link or a junction on the way, `..`): never followed
     "cannot_open": DEPENDENCY,
     "local_only": SECURITY,
