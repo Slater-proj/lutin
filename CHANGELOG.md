@@ -14,6 +14,22 @@ Plan: [docs/v2/IMPLEMENTATION_PLAN.md](docs/v2/IMPLEMENTATION_PLAN.md). What is 
   fitted, rc1 advised it as « the one that fits » and llama-server refused to start on it. A head already downloaded stays on disk.
 - **Fixed**: the precisions to download read as a list again, across the card and from the left (rc1 squeezed them into narrow
   centred columns); each is a line with its name, size, verdict and button, and the question before downloading under it.
+- **Fixed**: llama-server is never started on a part of a model: settings written by rc1 can still name the head it advised, and
+  every message ended on the raw log. The page now says it is a part, to choose another model and that the file can be deleted;
+  a model file that fails to load is explained in plain words.
+- **Fixed**: a conversation is no longer named after the model's unfinished reflection (« `<think> Okay, the user wants…` »); the
+  title is asked in the language of the conversation.
+- **Fixed**: ↑ in an empty message box brings back the last message of the open conversation, also after a reload.
+- **Fixed**: the working mark of the browser tab (⏳) stays on every screen while a model works, not only on the Chat.
+- **Fixed**: a conversation that waits for another answer, a task or a mission says what it waits for, with a link, instead of
+  « Lutin travaille… ».
+- **Fixed**: the replay says in words what a failure was and what to do (rc1 showed « Erreur (dependency).what is missing… »).
+- **Fixed**: one shared, framed box for every « are you sure » question, the question above the buttons; the conversation delete
+  box keeps each file on one row and says its sentence in two lines.
+- **Fixed**: spaces dropped at the start of a template block (« 07:45· prochaine ») are kept, in 27 places; a test refuses the
+  pattern.
+- **Changed**: the help of « Essai à blanc » and « Plan d'abord » says how they differ (what would be done, against the steps,
+  then done for real).
 
 ### Moving from 1.x: read this first
 
