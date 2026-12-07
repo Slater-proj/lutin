@@ -19,6 +19,7 @@ from fake_github import SKILL, FauxGithub, depot_type
 
 import cdp  # noqa: E402
 from lutin import core as _m  # noqa: E402
+from lutin import mcp  # noqa: E402
 from lutin import third_party_skills as skills  # noqa: E402
 from lutin import web_app  # noqa: E402
 from test_web_app_chat import AXE, CHROME, WATCH  # noqa: E402  # the browser lookup and the policy watcher of the Chat page test
@@ -486,6 +487,82 @@ class StorePage(unittest.TestCase):
         p.evaluer("document.querySelector('.skills form.search').requestSubmit()")
         p.attendre("document.querySelectorAll('.skills .cards').length === 2")
         self.assertIn("pdf", p.evaluer("document.querySelector('.skills .cards .card').innerText"))
+
+    def assert_no_card(self, seconds=2.5):
+        """No suggestion card appears: the card is drawn once the catalogue is read, a moment after the answer, so absence is watched for a while."""
+        end = time.time() + seconds
+        while time.time() < end:
+            self.assertFalse(
+                self.page.evaluer("!!document.querySelector('.thread-area .suggestion')"), "a card appeared"
+            )
+            time.sleep(0.1)
+
+    def suggest_in_conversation(self, message, connector, reason):
+        conversation = T.appel("POST", "/conversations", {}, attendu=201)["id"]
+        T.chat(
+            message,
+            conversation,
+            reponses=[
+                [T.appel_outil("suggerer_connecteur", connecteur=connector, raison=reason)],
+                [{"content": "Voila."}],
+            ],
+        )
+        return conversation
+
+    def test_93_a_connector_suggested_by_the_model_is_a_card_that_leads_to_the_usual_setup(self):
+        p = self.page
+        before = dict(mcp.read()["serveurs"])
+        conversation = self.suggest_in_conversation(
+            "Regarde mes tickets", "github", "to read the open issues <b>now</b>"
+        )
+        p.aller(T.BASE + "/app/?again=93#/chat/%s" % conversation)
+        p.attendre("!!document.querySelector('.thread-area .suggestion')")
+        card = p.evaluer("document.querySelector('.thread-area .suggestion').innerText")
+        self.assertIn("GitHub", card)
+        self.assertIn("Suggéré par le modèle", card)
+        self.assertIn(
+            "to read the open issues <b>now</b>", card, "what the model wrote is shown as text, not as markup"
+        )
+        self.assertFalse(p.evaluer("!!document.querySelector('.thread-area .suggestion b')"))
+        self.assertEqual(
+            p.evaluer("document.querySelector('.thread-area .suggestion a.button').getAttribute('href')"),
+            "#/agents/store/connectors/github",
+        )
+        self.assertEqual(dict(mcp.read()["serveurs"]), before, "a suggestion plugs nothing in")
+        self.axe("on the suggestion of a connector")
+        self.picture("store-suggestion")
+        p.evaluer("document.querySelector('.thread-area .suggestion a.button').click()")
+        p.attendre("!!document.querySelector('#catalog-card-github form')")
+        self.assertIn("GitHub", p.evaluer("document.querySelector('#catalog-card-github').innerText"))
+        self.assertEqual(dict(mcp.read()["serveurs"]), before, "the set-up is open, and still nothing is plugged in")
+
+    def test_94_a_connector_that_does_not_exist_gets_no_card(self):
+        p = self.page
+        conversation = self.suggest_in_conversation("Autre chose", "zzz-inconnu", "no such thing")
+        p.aller(T.BASE + "/app/?again=94#/chat/%s" % conversation)
+        p.attendre(
+            "!!document.querySelector('.thread-area') && document.querySelector('.thread-area').innerText.includes('Voila.')"
+        )
+        self.assert_no_card()
+
+    def test_95_a_connector_already_plugged_in_gets_no_card(self):
+        from lutin import mcp_catalog
+
+        p = self.page
+        real = mcp_catalog.entries
+        patch = mock.patch.object(
+            mcp_catalog,
+            "entries",
+            lambda *args, **kwargs: [dict(entry, installe=entry["id"] == "github") for entry in real(*args, **kwargs)],
+        )
+        patch.start()
+        self.addCleanup(patch.stop)
+        conversation = self.suggest_in_conversation("Encore", "github", "already there")
+        p.aller(T.BASE + "/app/?again=95#/chat/%s" % conversation)
+        p.attendre(
+            "!!document.querySelector('.thread-area') && document.querySelector('.thread-area').innerText.includes('Voila.')"
+        )
+        self.assert_no_card()
 
 
 if __name__ == "__main__":

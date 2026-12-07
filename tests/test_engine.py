@@ -635,6 +635,7 @@ class Assistant(unittest.TestCase):
                 "installer_module",
                 "creer_document",
                 "apercu_page",
+                "suggerer_connecteur",
             },
         )
         # the conversation goes on with its history
@@ -5020,7 +5021,8 @@ class Assistant(unittest.TestCase):
 
         grand = {t["function"]["name"] for t in A.mode_tools(dict(A.settings(), num_ctx=16384, mode="technique"))}
         petit = {t["function"]["name"] for t in A.mode_tools(dict(A.settings(), num_ctx=8192, mode="technique"))}
-        self.assertEqual(grand - petit, set(tool_table.SPARE_ON_SMALL_WINDOW) & grand)
+        # the suggestion of a connector (about 130 tokens) is not sent either: it has no cover, it is only a convenience
+        self.assertEqual(grand - petit, (set(tool_table.SPARE_ON_SMALL_WINDOW) & grand) | {"suggerer_connecteur"})
         self.assertIn("lire_plusieurs", grand - petit)
         self.assertLessEqual({"lire", "modifier", "chercher", "web_lire"}, petit)
 

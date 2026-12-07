@@ -518,4 +518,19 @@ TOOLS = [
             "parameters": {"type": "object", "properties": {"module": {"type": "string"}}, "required": ["module"]},
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "suggerer_connecteur",
+            "description": "Propose à l'utilisateur de brancher un connecteur quand la tâche en demande un que tu n'as pas (il décide, tu n'installes rien). connecteur parmi : fichiers, pages-web, git, heure, memoire-graphe, raisonnement, sqlite, home-assistant, n8n, github, playwright, context7, chrome-devtools, brave-search, notion, figma, excel, duckdb, postgres, wikipedia, arxiv, obsidian.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "connecteur": {"type": "string"},
+                    "raison": {"type": "string", "description": "Pourquoi, en une phrase."},
+                },
+                "required": ["connecteur"],
+            },
+        },
+    },
 ]

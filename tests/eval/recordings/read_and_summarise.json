@@ -66,7 +66,7 @@
    },
    "stream": true,
    "think": false,
-   "tools": "17adbc743599"
+   "tools": "1cd9931d8c78"
   },
   {
    "messages": [
@@ -105,7 +105,7 @@
    },
    "stream": true,
    "think": false,
-   "tools": "17adbc743599"
+   "tools": "1cd9931d8c78"
   }
  ],
  "saved": [
@@ -142,7 +142,7 @@
  ],
  "task": "read_and_summarise",
  "tools": {
-  "17adbc743599": [
+  "1cd9931d8c78": [
    {
     "function": {
      "description": "Liste le contenu d'un dossier du projet.",
@@ -612,6 +612,28 @@
       },
       "required": [
        "chemin"
+      ],
+      "type": "object"
+     }
+    },
+    "type": "function"
+   },
+   {
+    "function": {
+     "description": "Propose à l'utilisateur de brancher un connecteur quand la tâche en demande un que tu n'as pas (il décide, tu n'installes rien). connecteur parmi : fichiers, pages-web, git, heure, memoire-graphe, raisonnement, sqlite, home-assistant, n8n, github, playwright, context7, chrome-devtools, brave-search, notion, figma, excel, duckdb, postgres, wikipedia, arxiv, obsidian.",
+     "name": "suggerer_connecteur",
+     "parameters": {
+      "properties": {
+       "connecteur": {
+        "type": "string"
+       },
+       "raison": {
+        "description": "Pourquoi, en une phrase.",
+        "type": "string"
+       }
+      },
+      "required": [
+       "connecteur"
       ],
       "type": "object"
      }

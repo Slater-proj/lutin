@@ -137,7 +137,7 @@
    },
    "stream": true,
    "think": false,
-   "tools": "2845c81b4a9d"
+   "tools": "caeec228e4e5"
   },
   {
    "messages": [
@@ -188,7 +188,7 @@
    },
    "stream": true,
    "think": false,
-   "tools": "2845c81b4a9d"
+   "tools": "caeec228e4e5"
   },
   {
    "messages": [
@@ -247,7 +247,7 @@
    },
    "stream": true,
    "think": false,
-   "tools": "2845c81b4a9d"
+   "tools": "caeec228e4e5"
   },
   {
    "messages": [
@@ -325,7 +325,7 @@
    },
    "stream": true,
    "think": false,
-   "tools": "2845c81b4a9d"
+   "tools": "caeec228e4e5"
   }
  ],
  "saved": [
@@ -401,7 +401,7 @@
  ],
  "task": "mission_resumes_after_restart",
  "tools": {
-  "2845c81b4a9d": [
+  "caeec228e4e5": [
    {
     "function": {
      "description": "Liste le contenu d'un dossier du projet.",
@@ -954,6 +954,28 @@
       },
       "required": [
        "question"
+      ],
+      "type": "object"
+     }
+    },
+    "type": "function"
+   },
+   {
+    "function": {
+     "description": "Propose à l'utilisateur de brancher un connecteur quand la tâche en demande un que tu n'as pas (il décide, tu n'installes rien). connecteur parmi : fichiers, pages-web, git, heure, memoire-graphe, raisonnement, sqlite, home-assistant, n8n, github, playwright, context7, chrome-devtools, brave-search, notion, figma, excel, duckdb, postgres, wikipedia, arxiv, obsidian.",
+     "name": "suggerer_connecteur",
+     "parameters": {
+      "properties": {
+       "connecteur": {
+        "type": "string"
+       },
+       "raison": {
+        "description": "Pourquoi, en une phrase.",
+        "type": "string"
+       }
+      },
+      "required": [
+       "connecteur"
       ],
       "type": "object"
      }

@@ -621,6 +621,10 @@ def _call_tool(name, args, ctx):
         from . import addons_acestep
 
         return addons_acestep.acestep_tool(name, args, ctx)
+    if name == "suggerer_connecteur":
+        from . import connector_suggestion
+
+        return connector_suggestion.suggest(args.get("connecteur", ""), ctx, _m.ToolError)
     if name == "etat_outil":
         return _m.state_tool()
     if name == "installer_module":

@@ -24,7 +24,7 @@
   {
    "nom": "web_chercher",
    "seq": 4,
-   "texte": "Erreur : L'outil « web_chercher » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : apercu_page, calculer, chercher, commande_suivie, creer_document, ecrire, executer, lire, lire_plusieurs, lister, memoriser, modifier, modifier_plusieurs, rappeler, taches, trouver.",
+   "texte": "Erreur : L'outil « web_chercher » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : apercu_page, calculer, chercher, commande_suivie, creer_document, ecrire, executer, lire, lire_plusieurs, lister, memoriser, modifier, modifier_plusieurs, rappeler, suggerer_connecteur, taches, trouver.",
    "type": "resultat"
   },
   {
@@ -66,7 +66,7 @@
    },
    "stream": true,
    "think": false,
-   "tools": "7aa8af7921cd"
+   "tools": "ade3416865cd"
   },
   {
    "messages": [
@@ -93,7 +93,7 @@
      ]
     },
     {
-     "content": "Erreur : L'outil « web_chercher » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : apercu_page, calculer, chercher, commande_suivie, creer_document, ecrire, executer, lire, lire_plusieurs, lister, memoriser, modifier, modifier_plusieurs, rappeler, taches, trouver.",
+     "content": "Erreur : L'outil « web_chercher » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : apercu_page, calculer, chercher, commande_suivie, creer_document, ecrire, executer, lire, lire_plusieurs, lister, memoriser, modifier, modifier_plusieurs, rappeler, suggerer_connecteur, taches, trouver.",
      "role": "tool",
      "tool_name": "web_chercher"
     }
@@ -105,7 +105,7 @@
    },
    "stream": true,
    "think": false,
-   "tools": "7aa8af7921cd"
+   "tools": "ade3416865cd"
   }
  ],
  "saved": [
@@ -130,7 +130,7 @@
    "ts": "<TIME>"
   },
   {
-   "content": "Erreur : L'outil « web_chercher » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : apercu_page, calculer, chercher, commande_suivie, creer_document, ecrire, executer, lire, lire_plusieurs, lister, memoriser, modifier, modifier_plusieurs, rappeler, taches, trouver.",
+   "content": "Erreur : L'outil « web_chercher » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : apercu_page, calculer, chercher, commande_suivie, creer_document, ecrire, executer, lire, lire_plusieurs, lister, memoriser, modifier, modifier_plusieurs, rappeler, suggerer_connecteur, taches, trouver.",
    "role": "tool",
    "tool_name": "web_chercher"
   },
@@ -142,7 +142,7 @@
  ],
  "task": "offline_web_search",
  "tools": {
-  "7aa8af7921cd": [
+  "ade3416865cd": [
    {
     "function": {
      "description": "Liste le contenu d'un dossier du projet.",
@@ -548,6 +548,28 @@
       },
       "required": [
        "chemin"
+      ],
+      "type": "object"
+     }
+    },
+    "type": "function"
+   },
+   {
+    "function": {
+     "description": "Propose à l'utilisateur de brancher un connecteur quand la tâche en demande un que tu n'as pas (il décide, tu n'installes rien). connecteur parmi : fichiers, pages-web, git, heure, memoire-graphe, raisonnement, sqlite, home-assistant, n8n, github, playwright, context7, chrome-devtools, brave-search, notion, figma, excel, duckdb, postgres, wikipedia, arxiv, obsidian.",
+     "name": "suggerer_connecteur",
+     "parameters": {
+      "properties": {
+       "connecteur": {
+        "type": "string"
+       },
+       "raison": {
+        "description": "Pourquoi, en une phrase.",
+        "type": "string"
+       }
+      },
+      "required": [
+       "connecteur"
       ],
       "type": "object"
      }

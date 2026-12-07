@@ -27,7 +27,7 @@
    "action": "<ACTION>",
    "nom": "mcp__demonstration__additionner",
    "seq": 4,
-   "texte": "Erreur : L'outil « mcp__demonstration__additionner » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : apercu_page, calculer, chercher, commande_suivie, creer_document, ecrire, executer, lire, lire_plusieurs, lister, mcp__demonstration__heure, memoriser, modifier, modifier_plusieurs, rappeler, taches, trouver, web_chercher, web_lire.",
+   "texte": "Erreur : L'outil « mcp__demonstration__additionner » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : apercu_page, calculer, chercher, commande_suivie, creer_document, ecrire, executer, lire, lire_plusieurs, lister, mcp__demonstration__heure, memoriser, modifier, modifier_plusieurs, rappeler, suggerer_connecteur, taches, trouver, web_chercher, web_lire.",
    "type": "resultat"
   },
   {
@@ -69,7 +69,7 @@
    },
    "stream": true,
    "think": false,
-   "tools": "f53742eab89b"
+   "tools": "7cb49d15f35f"
   },
   {
    "messages": [
@@ -97,7 +97,7 @@
      ]
     },
     {
-     "content": "Erreur : L'outil « mcp__demonstration__additionner » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : apercu_page, calculer, chercher, commande_suivie, creer_document, ecrire, executer, lire, lire_plusieurs, lister, mcp__demonstration__heure, memoriser, modifier, modifier_plusieurs, rappeler, taches, trouver, web_chercher, web_lire.",
+     "content": "Erreur : L'outil « mcp__demonstration__additionner » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : apercu_page, calculer, chercher, commande_suivie, creer_document, ecrire, executer, lire, lire_plusieurs, lister, mcp__demonstration__heure, memoriser, modifier, modifier_plusieurs, rappeler, suggerer_connecteur, taches, trouver, web_chercher, web_lire.",
      "role": "tool",
      "tool_name": "mcp__demonstration__additionner"
     }
@@ -109,7 +109,7 @@
    },
    "stream": true,
    "think": false,
-   "tools": "f53742eab89b"
+   "tools": "7cb49d15f35f"
   }
  ],
  "saved": [
@@ -135,7 +135,7 @@
    "ts": "<TIME>"
   },
   {
-   "content": "Erreur : L'outil « mcp__demonstration__additionner » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : apercu_page, calculer, chercher, commande_suivie, creer_document, ecrire, executer, lire, lire_plusieurs, lister, mcp__demonstration__heure, memoriser, modifier, modifier_plusieurs, rappeler, taches, trouver, web_chercher, web_lire.",
+   "content": "Erreur : L'outil « mcp__demonstration__additionner » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : apercu_page, calculer, chercher, commande_suivie, creer_document, ecrire, executer, lire, lire_plusieurs, lister, mcp__demonstration__heure, memoriser, modifier, modifier_plusieurs, rappeler, suggerer_connecteur, taches, trouver, web_chercher, web_lire.",
    "role": "tool",
    "tool_name": "mcp__demonstration__additionner"
   },
@@ -147,7 +147,7 @@
  ],
  "task": "mcp_tool_not_allowed",
  "tools": {
-  "f53742eab89b": [
+  "7cb49d15f35f": [
    {
     "function": {
      "description": "Liste le contenu d'un dossier du projet.",
@@ -617,6 +617,28 @@
       },
       "required": [
        "chemin"
+      ],
+      "type": "object"
+     }
+    },
+    "type": "function"
+   },
+   {
+    "function": {
+     "description": "Propose à l'utilisateur de brancher un connecteur quand la tâche en demande un que tu n'as pas (il décide, tu n'installes rien). connecteur parmi : fichiers, pages-web, git, heure, memoire-graphe, raisonnement, sqlite, home-assistant, n8n, github, playwright, context7, chrome-devtools, brave-search, notion, figma, excel, duckdb, postgres, wikipedia, arxiv, obsidian.",
+     "name": "suggerer_connecteur",
+     "parameters": {
+      "properties": {
+       "connecteur": {
+        "type": "string"
+       },
+       "raison": {
+        "description": "Pourquoi, en une phrase.",
+        "type": "string"
+       }
+      },
+      "required": [
+       "connecteur"
       ],
       "type": "object"
      }

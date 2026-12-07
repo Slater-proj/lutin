@@ -51,6 +51,9 @@ def mode_tools(r):
     excluded |= tool_table.spare_tools(r.get("num_ctx"))
     if not _m.TOOL_URL:
         excluded |= modes.IMAGE_TOOLS
+    if int(r.get("num_ctx") or 0) and int(r["num_ctx"]) <= tool_table.SMALL_WINDOW:
+        # The suggestion of a connector comes after the conversation on a small window (about 130 tokens of its definition).
+        excluded.add("suggerer_connecteur")
     if not r.get("fiche_active"):
         # Short conversation: no progress sheet yet (fiche_active).
         excluded.add("suivi")

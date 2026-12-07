@@ -2,11 +2,12 @@
   // The connectors shipped with Lutin, as a store: known servers pinned to an exact version, with a search, categories and a card each (what it does, what it needs, where it is published),
   // plugged in with a few values. Installing one starts a program, so it is for the machine itself. If the program that runs the server is missing, Lutin downloads it first: the page says
   // so and waits for a click before it does.
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { installInput, readyToInstall, type CatalogEntry } from "../lib/catalog";
-  import { t, type MessageKey } from "../lib/messages";
+  import { catalogue, t, type MessageKey } from "../lib/messages";
   import { connectorCategories, filterConnectors, needsOf, POPULAR, safeLink } from "../lib/store";
+  import { connectorOf } from "../lib/suggestion";
   import Described from "./Described.svelte";
 
   let { onchange }: { onchange?: () => void } = $props();
@@ -23,6 +24,12 @@
 
   const shown = $derived(entries ? filterConnectors(entries, query, category) : []);
   const categories = $derived(entries ? connectorCategories(entries) : []);
+
+  /** The name of a category: written for the ones of the catalogue, the identifier itself for one that is not (a button must never be empty). */
+  function categoryName(id: string): string {
+    const key = "store.cn.cat." + id;
+    return key in catalogue.en ? t(key as MessageKey) : id;
+  }
 
   function explain(cause: unknown): string {
     if (cause instanceof ApiError) {
@@ -79,8 +86,23 @@
     });
   };
 
+  /** The address names a connector (a card in a conversation, or a link): its set-up opens, on the whole list. */
+  async function openNamed(): Promise<void> {
+    const id = connectorOf(location.hash);
+    const entry = entries?.find((candidate) => candidate.id === id);
+    if (!entry || entry.installed) return;
+    query = "";
+    category = null;
+    if (opened !== entry.id) open(entry);
+    await tick();
+    document.getElementById("catalog-card-" + entry.id)?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
   onMount(() => {
-    void load();
+    void load().then(openNamed);
+    const onHash = (): void => void openNamed();
+    addEventListener("hashchange", onHash);
+    return () => removeEventListener("hashchange", onHash);
   });
 </script>
 
@@ -98,7 +120,7 @@
       <button type="button" class="chip" aria-pressed={category === null} onclick={() => (category = null)}>{t("store.theme_all")}</button>
       <button type="button" class="chip" aria-pressed={category === POPULAR} onclick={() => (category = category === POPULAR ? null : POPULAR)}>{t("store.cn.popular")}</button>
       {#each categories as entry (entry)}
-        <button type="button" class="chip" aria-pressed={category === entry} onclick={() => (category = category === entry ? null : entry)}>{t(("store.cn.cat." + entry) as MessageKey)}</button>
+        <button type="button" class="chip" aria-pressed={category === entry} onclick={() => (category = category === entry ? null : entry)}>{categoryName(entry)}</button>
       {/each}
     </div>
 
@@ -107,12 +129,12 @@
     {:else}
       <ul class="cards" aria-label={t("catalog.title")}>
         {#each shown as entry (entry.id)}
-          <li class="entry-card" class:open={opened === entry.id}>
+          <li class="entry-card" id={"catalog-card-" + entry.id} class:open={opened === entry.id}>
             <div class="head">
               <span class="avatar" aria-hidden="true">{(entry.name.trim()[0] ?? "?").toUpperCase()}</span>
               <div class="who">
                 <strong>{entry.name}</strong>
-                <span class="muted">{t(("store.cn.cat." + entry.category) as MessageKey)}</span>
+                <span class="muted">{categoryName(entry.category)}</span>
               </div>
             </div>
             <div class="badges">

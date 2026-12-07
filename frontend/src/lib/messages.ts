@@ -2715,6 +2715,11 @@ const en = {
   "store.sk.dir_add_help": "{} is not one of your sources yet. Adding it only lets Lutin read it: you still read the review and confirm before anything is copied.",
   "store.sk.dir_in_sources": "In your sources",
   "store.sk.dir_added": "\u00ab {} \u00bb was added to your sources. You can remove it in the Settings.",
+  "store.sg.title": "Suggested by the model",
+  "store.sg.reason": "Its reason:",
+  "store.sg.open": "Set up in the store",
+  "store.sg.note": "Nothing is plugged in until you set it up there, and you can ignore this.",
+  "tool.name.suggerer_connecteur": "Suggest a connector",
 };
 
 const fr: Partial<Record<keyof typeof en, string>> = {
@@ -5432,6 +5437,11 @@ const fr: Partial<Record<keyof typeof en, string>> = {
   "store.sk.dir_add_help": "{} n'est pas encore dans tes sources. L'ajouter permet seulement à Lutin de la lire : tu lis encore l'examen et tu confirmes avant toute copie.",
   "store.sk.dir_in_sources": "Dans tes sources",
   "store.sk.dir_added": "« {} » a été ajouté à tes sources. Tu peux le retirer dans les Réglages.",
+  "store.sg.title": "Suggéré par le modèle",
+  "store.sg.reason": "Sa raison :",
+  "store.sg.open": "Le brancher dans la boutique",
+  "store.sg.note": "Rien n'est branché tant que tu ne le fais pas là-bas, et tu peux ignorer cette suggestion.",
+  "tool.name.suggerer_connecteur": "Suggérer un connecteur",
 };
 
 export type MessageKey = keyof typeof en;

@@ -8,6 +8,8 @@
   import Icon from "./Icon.svelte";
   import Markdown from "./Markdown.svelte";
   import Produced from "./Produced.svelte";
+  import ConnectorSuggestion from "./ConnectorSuggestion.svelte";
+  import { suggestionOf } from "../lib/suggestion";
   import { attachmentUrl, imageUrl } from "../lib/place";
   import type { Block, Item, LiveTurn, Sent } from "../lib/turn";
   import { copyText } from "../lib/clipboard";
@@ -99,6 +101,7 @@
           <pre>{block.result}</pre>
         {/if}
       </details>
+      {#if block.result !== null && suggestionOf(block.name, block.arguments)}<ConnectorSuggestion suggestion={suggestionOf(block.name, block.arguments)!} />{/if}
       {#if conversation}<Produced produced={block.produced} {conversation} {machine} {canOpen} canDelete={canDelete && settled} ondeleted={onproduced} />{/if}
     {:else if block.kind === "notice"}
       <p class="notice">{block.text}</p>

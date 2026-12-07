@@ -54,6 +54,7 @@ TABLE = {
     "musique_generer": Tool(EXTERNAL, True, True),
     "comfy_generer": Tool(EXTERNAL, True, True),
     "installer_module": Tool(EXTERNAL, True, True),
+    "suggerer_connecteur": Tool(READ, False, False),
     "etat_outil": Tool(READ, False, True),
     "mission_terminer": Tool(CONTROL, False, False),
     "mission_bloquee": Tool(CONTROL, False, False),
@@ -113,8 +114,9 @@ def research_tools():
     """What the research mode keeps: reading, and Lutin's own notes.
 
     Nothing that touches a file of the person, runs a command or drives another program."""
-    # The state of the image tool belongs to the optional image extension (modes.IMAGE_TOOLS).
-    return names(READ, NOTES) - {"etat_outil"}
+    # The state of the image tool belongs to the optional image extension (modes.IMAGE_TOOLS); suggesting a connector is
+    # for a person who is about to do something with it, not for one who only reads.
+    return names(READ, NOTES) - {"etat_outil", "suggerer_connecteur"}
 
 
 def batchable():

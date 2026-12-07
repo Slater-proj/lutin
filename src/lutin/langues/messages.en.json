@@ -3192,5 +3192,9 @@
 "Ce skill n'est plus dans son dépôt (renommé ou retiré). Cherche-le dans les sources.": "This skill is no longer in its repository (renamed or removed). Look for it in your sources.",
 "Réponse illisible de l'annuaire des skills.": "The skills directory sent an unreadable answer.",
 "L'annuaire des skills a répondu une erreur (HTTP {}). Réessaie plus tard.": "The skills directory answered an error (HTTP {}). Try again later.",
-"L'annuaire des skills ne répond pas ({}). Vérifie ta connexion.": "The skills directory is not answering ({}). Check your connection."
+"L'annuaire des skills ne répond pas ({}). Vérifie ta connexion.": "The skills directory is not answering ({}). Check your connection.",
+"Proposition montrée à l'utilisateur : « {} ». Il décide dans Agents > Boutique > Connecteurs ; rien n'est installé. Continue sans ce connecteur et ne dis pas qu'il est branché.": "Suggestion shown to the user: « {} ». They decide in Agents > Store > Connectors; nothing is installed. Carry on without this connector and do not say it is plugged in.",
+"« {} » est déjà branché : utilise ses outils s'ils sont autorisés.": "« {} » is already plugged in: use its tools if they are allowed.",
+"« {} » a déjà été proposé pendant ce tour : n'insiste pas.": "« {} » was already suggested during this turn: do not insist.",
+"Connecteur inconnu. Ceux du catalogue : {}.": "Unknown connector. The ones in the catalogue: {}."
 }

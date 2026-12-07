@@ -303,6 +303,10 @@
    "API",
    "security"
   ],
+  "test_api_v1_translate": [
+   "integration",
+   "API"
+  ],
   "test_api_v1_trash": [
    "integration",
    "API",
@@ -382,6 +386,10 @@
   ],
   "test_compat_matrix": [
    "unit"
+  ],
+  "test_connector_suggestion": [
+   "unit",
+   "security"
   ],
   "test_context_snapshot": [
    "memory"
@@ -645,6 +653,9 @@
   "test_mcp_catalogue": [
    "security"
   ],
+  "test_mcp_catalogue_entries": [
+   "security"
+  ],
   "test_memory_bench": [
    "memory",
    "stress"
@@ -899,6 +910,10 @@
    "memory",
    "offline"
   ],
+  "test_skill_directory": [
+   "unit",
+   "security"
+  ],
   "test_skill_draft": [
    "learning",
    "security"
@@ -1080,6 +1095,9 @@
    "end to end"
   ],
   "test_web_app_scenarios": [
+   "end to end"
+  ],
+  "test_web_app_store": [
    "end to end"
   ],
   "test_web_app_team": [
