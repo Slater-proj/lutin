@@ -7,6 +7,7 @@
   // Lutin, grouped by family, is given as `children` and shown in the search until words are searched.
   import { untrack, type Snippet } from "svelte";
   import { api, ApiError } from "../lib/api";
+  import { readName } from "../lib/model_card";
   import { bestVariant, canDownload, checkPath, downloadBody, downloadLabel, downloadPath, entryKey, installedPath, libraryQuery, recommendedPath, removePath, searchPath, sizesShown, variantsPath, type Entry } from "../lib/library";
   import { language, t, type MessageKey } from "../lib/messages";
   import { byUse } from "../lib/model_card";
@@ -231,7 +232,7 @@
 {#snippet precisionsOf(entry: Entry, prefix: string, primary: boolean)}
   {@const list = variants[entryKey(entry)]}
   {#if list}
-    {@const advised = bestVariant(list)}
+    {@const advised = bestVariant(list, readName(entry.name + " " + entry.id, "").paramsB)}
     {#if list.length === 0}<p class="muted">{t("emodels.no_variants")}</p>{:else}<p class="muted">{t("emodels.choose_precision")}</p>{/if}
     <ul class="precisions" aria-label={t("emodels.variants_of", entry.name)}>
       {#each advised ? [advised, ...list.filter((variant) => variant !== advised)] : list as variant (entryKey(variant))}
