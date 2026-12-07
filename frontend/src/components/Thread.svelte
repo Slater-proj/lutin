@@ -173,7 +173,7 @@
           </ul>
         </div>
       {/if}
-      <p class="status" aria-live="polite">{#if !live.done}<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>{#if !live.status && !live.blocks.length && waiting}<span>{t(waiting.key, waiting.name || t("chat.untitled"))}{#if waiting.more} {t("chat.waits.more", waiting.more)}{/if} <a href={waiting.href}>{t(waiting.link)}</a></span>{:else}{live.status || t("chat.working")}{/if}{/if}</p>
+      <p class="status" aria-live="polite">{#if !live.done}<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>{#if !live.status && !live.blocks.length && waiting}<span>{t(waiting.key, waiting.name || t("chat.untitled"))}{#if waiting.more}{" "}{t("chat.waits.more", waiting.more)}{/if} <a href={waiting.href}>{t(waiting.link)}</a></span>{:else}{live.status || t("chat.working")}{/if}{/if}</p>
     </li>
   {/if}
 </ol>
