@@ -28,6 +28,14 @@ Plan: [docs/v2/IMPLEMENTATION_PLAN.md](docs/v2/IMPLEMENTATION_PLAN.md). What is 
   box keeps each file on one row and says its sentence in two lines.
 - **Fixed**: spaces dropped at the start of a template block (« 07:45· prochaine ») are kept, in 27 places; a test refuses the
   pattern.
+- **New**: Agents › Store, for skills and connectors: themes, picks, a search of your sources or of the skills.sh directory
+  (only the words you type go there), and the usual review before anything is installed; 13 more ready-to-plug connectors (22).
+- **New**: a description in another language can be translated on the device (the browser's translator, nothing leaves the
+  machine), or by the model on a click.
+- **New**: the model can suggest a connector that would help, as a card in the conversation; it never installs anything.
+- **New**: the Health screen draws its figures (overview, gauges, turns of the week, answer speed, tools); a work folder
+  without git is information, with what git brings and a confirmed « git init » for that folder only.
+- **Fixed**: the self-test says « Tout marche » only when every check passed.
 - **Changed**: the help of « Essai à blanc » and « Plan d'abord » says how they differ (what would be done, against the steps,
   then done for real).
 
