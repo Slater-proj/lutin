@@ -214,8 +214,7 @@
     background: var(--color-bg);
   }
 
-  .line,
-  .confirm {
+  .line {
     display: flex;
     flex-wrap: wrap;
     align-items: center;

@@ -198,13 +198,6 @@
     background: var(--color-warning-soft);
   }
 
-  .confirm {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
-  }
-
   .output {
     margin: 0;
     padding: var(--space-2);

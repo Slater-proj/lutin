@@ -487,7 +487,6 @@
 
   .line,
   .actions,
-  .confirm,
   .row {
     display: flex;
     flex-wrap: wrap;

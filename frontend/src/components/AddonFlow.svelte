@@ -159,8 +159,7 @@
     font-size: var(--text-sm);
   }
 
-  .actions,
-  .confirm {
+  .actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;

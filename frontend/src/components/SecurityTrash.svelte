@@ -144,12 +144,6 @@
     list-style: none;
   }
 
-  .confirm {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-  }
-
   .actions {
     display: flex;
     flex-wrap: wrap;

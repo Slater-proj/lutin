@@ -457,8 +457,7 @@
     color: var(--color-text-muted);
   }
 
-  .actions,
-  .confirm {
+  .actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;

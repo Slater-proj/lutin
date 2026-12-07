@@ -155,12 +155,14 @@
     overflow-wrap: anywhere;
   }
 
-  .actions,
-  .confirm {
+  .actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);
+  }
+
+  .confirm {
     font-size: var(--text-sm);
   }
 

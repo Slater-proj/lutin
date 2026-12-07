@@ -316,13 +316,6 @@
     font-size: var(--text-sm);
   }
 
-  .confirm {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
-  }
-
   form {
     display: flex;
     flex-direction: column;

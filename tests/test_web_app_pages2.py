@@ -758,6 +758,56 @@ class Pages2(unittest.TestCase):
             p.evaluer("document.querySelector('.delete-conversation .button').click()")
             p.attendre("!document.querySelector('.delete-conversation')")
 
+    def test_9c_the_inline_question_before_deleting_is_a_box_with_its_buttons_under_the_text(self):
+        """The shared « are you sure » box (frontend/src/styles/base.css, .confirm), seen on the scheduled tasks: tinted as a box, the question
+        first and on three lines at most, the buttons under it on one row, and inside the screen on a phone. Both themes (contrast checked)."""
+        from lutin import scheduled_tasks
+
+        p = self.page
+        self.addCleanup(lambda: [scheduled_tasks.remove(task["id"]) for task in scheduled_tasks.read()])
+        scheduled_tasks.add("Morning notes", "Summarise the night", "07:45", [0, 1, 2, 3, 4])
+        for width, height in ((1280, 800), (390, 844)):
+            self.viewport(width, height)
+            self.visit("#/agents/tasks", "!!document.querySelector('.agents .tasks .card')")
+            self.press(
+                "[...document.querySelectorAll('.agents .tasks .card .button')].find(b => b.innerText === 'Supprimer')"
+            )
+            p.attendre("!!document.querySelector('.agents .tasks .confirm')")
+            box = "document.querySelector('.agents .tasks .confirm')"
+            where = "at %d px" % width
+            rem = p.evaluer("parseFloat(getComputedStyle(document.documentElement).fontSize)")
+            self.assertGreaterEqual(p.evaluer(box + ".getBoundingClientRect().width"), 18 * rem, "room " + where)
+            self.assertNotIn(
+                p.evaluer("getComputedStyle(%s).backgroundColor" % box),
+                ("rgba(0, 0, 0, 0)", "transparent"),
+                "the question stands out as a box " + where,
+            )
+            question = p.evaluer(self.LINES + "(%s.firstElementChild)" % box)
+            self.assertLessEqual(question, 3, "the question takes few lines " + where)
+            buttons = p.evaluer(
+                "[...%s.querySelectorAll('.button')].map(b => Math.round(b.getBoundingClientRect().top))" % box
+            )
+            self.assertEqual(len(set(buttons)), 1, "the buttons are on one row " + where)
+            self.assertGreaterEqual(
+                buttons[0],
+                p.evaluer("Math.round(%s.firstElementChild.getBoundingClientRect().bottom)" % box),
+                "the buttons are under the question " + where,
+            )
+            edges = p.evaluer(
+                "(() => { const r = %s.getBoundingClientRect(); return [r.left, r.right, innerWidth, document.documentElement.scrollWidth]; })()"
+                % box
+            )
+            self.assertGreaterEqual(edges[0], 0)
+            self.assertLessEqual(edges[1], edges[2], "inside the screen " + where)
+            self.assertLessEqual(edges[3], edges[2], "no sideways scroll " + where)
+            if AXE.is_file():
+                for theme in ("light", "dark"):
+                    p.evaluer("document.documentElement.setAttribute('data-theme', %s)" % js(theme))
+                    self.axe("on the confirmation box of a task (%s, %s)" % (theme, where))
+                p.evaluer("document.documentElement.removeAttribute('data-theme')")
+        self.assertEqual(p.erreurs, [])
+        p.evaluer("location.hash = '#/chat'")
+
 
 if __name__ == "__main__":
     unittest.main()

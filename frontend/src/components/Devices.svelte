@@ -193,7 +193,6 @@
     min-width: 0;
   }
 
-  .confirm,
   .actions {
     display: flex;
     flex-wrap: wrap;

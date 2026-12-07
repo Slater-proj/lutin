@@ -343,8 +343,7 @@
     letter-spacing: 0.08em;
   }
 
-  .actions,
-  .confirm {
+  .actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;

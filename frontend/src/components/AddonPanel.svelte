@@ -249,8 +249,7 @@
   }
 
   .devices li,
-  .actions,
-  .confirm {
+  .actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;

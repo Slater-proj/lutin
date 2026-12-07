@@ -160,7 +160,6 @@
   }
 
   .actions,
-  .confirm,
   .line {
     display: flex;
     flex-wrap: wrap;

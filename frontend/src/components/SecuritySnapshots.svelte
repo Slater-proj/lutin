@@ -166,8 +166,7 @@
     overflow-wrap: anywhere;
   }
 
-  .compared,
-  .confirm {
+  .compared {
     display: flex;
     flex-direction: column;
     gap: var(--space-1);

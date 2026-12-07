@@ -142,6 +142,29 @@ a.button {
   background: var(--color-accent-soft);
 }
 
+/* The question asked before something that cannot be undone, drawn in place (« Supprimer X ? »). One box for every screen: the question on its
+   own line, then the buttons on one line, and room to read it. It takes the width of its row (up to 40rem) instead of the width its text happens to
+   need, so it is never squeezed into a few words per line beside the buttons. A screen that wants another look overrides it in its own rules. */
+.confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  flex-basis: 100%;
+  box-sizing: border-box;
+  min-width: min(100%, 18rem);
+  max-width: min(100%, 40rem);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-md);
+  background: var(--color-warning-soft);
+}
+
+.confirm > :first-child:not(.button) {
+  flex: 1 1 100%;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
