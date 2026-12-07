@@ -78,6 +78,7 @@ class Health(unittest.TestCase):
                 "level": "critical",
                 "value": "plein",
                 "advice": "Décharge un modèle.",
+                "numbers": None,
             },
         )
         resources = answer["resources"]
@@ -128,7 +129,14 @@ class Health(unittest.TestCase):
                         "ok": False,
                         "deep": True,
                         "checks": [
-                            {"name": "Moteur", "ok": False, "important": True, "detail": "arrêté", "seconds": 0.1}
+                            {
+                                "name": "Moteur",
+                                "ok": False,
+                                "kind": "failed",
+                                "important": True,
+                                "detail": "arrêté",
+                                "seconds": 0.1,
+                            }
                         ],
                     },
                 ),
@@ -139,7 +147,7 @@ class Health(unittest.TestCase):
 
     def test_activity_and_outbound_logs_are_read_by_a_session_and_cleared_by_a_configurator(self):
         status, activity = call("GET", "/api/v1/health/activity", who=V.DEVICE)
-        self.assertEqual((status, sorted(activity)), (200, ["models", "retries", "routed", "tools"]))
+        self.assertEqual((status, sorted(activity)), (200, ["models", "recent", "retries", "routed", "tools"]))
         status, sent = call("GET", "/api/v1/health/outbound", who=V.DEVICE)
         self.assertEqual((status, sorted(sent)), (200, ["entries"]))
         cleared = []

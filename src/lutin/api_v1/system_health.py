@@ -14,16 +14,20 @@ from .routing import ApiError, CONFIGURATOR, SESSION, route
 # What the old Health page showed (docs/modernization/PARITY.md, item 2): the state of memory, graphics card and disk,
 # what is loaded and what occupies the machine, the self-test, what the models and tools did, and what left this
 # machine. Reading and unloading are `session`, as the old routes; clearing a log is `configurator`, as there.
+RECENT_TURNS = 40  # how many latest answers `/health/activity` lists
 HEALTH_LEVELS = {"ok": "ok", "attention": "warning", "alerte": "warning", "critique": "critical"}
 
 
 def _health_item(item):
+    numbers = item.get("nombres")
     return {
         "id": item.get("id", ""),
         "name": item.get("nom", ""),
         "level": HEALTH_LEVELS.get(item.get("niveau"), item.get("niveau", "")),
         "value": item.get("valeur", ""),
         "advice": item.get("conseil", ""),
+        # bytes used out of bytes, for the gauge of the page (the ceiling for the data folder); null when not measured
+        "numbers": {"used": numbers["utilise"], "total": numbers["total"]} if numbers else None,
     }
 
 
@@ -73,8 +77,8 @@ def _resources():
 
 @route("GET", "/health", SESSION)
 def health(request):
-    """The state of this machine for the models (memory, graphics card, disk, each with a level and advice), what is
-    loaded, and the programs that occupy the most memory."""
+    """The state of this machine for the models (memory, graphics card, disk, each with a level, advice and, when
+    measured, `numbers: {used, total}` in bytes), what is loaded, and the programs that occupy the most memory."""
     with concurrent.futures.ThreadPoolExecutor(
         max_workers=2
     ) as pool:  # each waits on programs (nvidia-smi, the list of processes): side by side
@@ -112,34 +116,51 @@ def health_free_graphics_memory(request):
 @route("POST", "/health/self-test", SESSION)
 def health_self_test(request):
     """Checks end to end that everything works: {"deep": true} also makes the real model answer (it loads it: up to a
-    minute)."""
+    minute). Each check says its `kind`: `ok`, `failed`, or `info` (nothing is wrong but the person should know, as a work
+    folder that git does not follow: it never makes the report fail)."""
     if set(request.body) - {"deep"} or not isinstance(request.body.get("deep", False), bool):
         raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("deep"))
     done = _m.run_selftest(request.body.get("deep", False))
     return {
         "ok": bool(done["ok"]),
         "deep": bool(done["profond"]),
-        "checks": [
-            {
-                "name": r["nom"],
-                "ok": bool(r["ok"]),
-                "important": bool(r["important"]),
-                "detail": r["detail"],
-                "seconds": r["duree"],
-            }
-            for r in done["resultats"]
-        ],
+        "checks": [_check(r) for r in done["resultats"]],
     }
+
+
+def _check(r):
+    check = {
+        "name": r["nom"],
+        "ok": bool(r["ok"]),
+        "kind": "info" if r.get("info") else "ok" if r["ok"] else "failed",
+        "important": bool(r["important"]),
+        "detail": r["detail"],
+        "seconds": r["duree"],
+    }
+    return check
 
 
 @route("GET", "/health/activity", SESSION)
 def health_activity(request):
-    """What the models and the tools did here (names, durations, counts; never the text of a message)."""
+    """What the models and the tools did here (names, durations, counts; never the text of a message), and `recent`:
+    the latest answers (up to 40, oldest first) as `{at, model, tokens, tokens_per_s, seconds}`."""
     from .. import observatory
 
     events = observatory.read(400)
     summary = observatory.summary(events)
+    turns = [e for e in events if e["type"] == "tour"][:RECENT_TURNS][::-1]  # the latest ones, oldest first
     return {
+        # the latest answers in order, for the speed curve: when, which model, how many tokens, how fast and how long
+        "recent": [
+            {
+                "at": e.get("quand", ""),
+                "model": str(e.get("modele", "")),
+                "tokens": int(e.get("jetons") or 0),
+                "tokens_per_s": e.get("tok_s"),
+                "seconds": e.get("duree_s"),
+            }
+            for e in turns
+        ],
         "models": [
             {
                 "model": m.get("modele", ""),

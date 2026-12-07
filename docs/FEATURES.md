@@ -60,6 +60,10 @@ Not done: workers in parallel on paired machines, a review turn, replanning, sec
 
 Settings > **Diagnostic** shows the followed jobs, the workspaces, local measures (turns, tools, models, failures, timings, computed from what is stored) and the **replay** of a conversation: what you saw, turn by turn, without running anything again. `lutin replay`, `lutin metrics` and `lutin doctor` give the same in the terminal. Exporting traces to your own OpenTelemetry collector is off by default (see [PRIVACY.md](PRIVACY.md)).
 
+## Health of this machine
+
+Settings > **Health** shows the state of the machine for the models, and draws it. At the top, an **overview** counts the lines that are fine, to watch or in trouble. Memory, graphics memory, each disk and the data folder have a **gauge** (the colour is the level Lutin gave, the words and the percentage are beside it). Below, what is loaded (with a button to unload it), the **quick check** and the complete one (which also makes the model answer), and what the models and tools did: the **turns of the last 7 days** by outcome (completed, failed, stopped), a **curve of the speed** of the last 30 answers in tokens per second, and the calls of each tool with how many failed. Every drawing has its text: a sentence for a screen reader, and the figures next to it. The curves and the turns need that answers were measured and, for the turns, the stored events; without them the part is simply not shown. Nothing here is sent anywhere.
+
 ## Learning a skill from a document: /learn
 
 In the chat, `/learn path/of/a/file.md` (or `/learn` followed by a pasted text) asks the engine to draft a skill from that document: title, then **When to use, Requirements, Procedure, Pitfalls, Security, Verification, Examples**. The draft is a **proposal** (Settings › Web and memory › Proposals): nothing is written until you accept it, and you can edit it first. Lutin checks the draft before showing it and refuses it if a section is missing or empty, if it holds a key or an invisible character, or if it names a command that does not exist on this machine (the list is given back, so you can install the tool or fix the document).

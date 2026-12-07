@@ -222,8 +222,12 @@ def assess_health(m, r, model_need=0, charge=None, partial_possible=False):
     by itself (llama.cpp), so a model a bit too big is not a blockage."""
     items = []
 
-    def add(item_id, name, level, value, advice=""):
-        items.append({"id": item_id, "nom": name, "niveau": level, "valeur": value, "conseil": advice})
+    def add(item_id, name, level, value, advice="", used=None, total=None):
+        item = {"id": item_id, "nom": name, "niveau": level, "valeur": value, "conseil": advice}
+        if total:
+            # what the gauge of the page draws: bytes used out of bytes (the ceiling, for the data folder)
+            item["nombres"] = {"utilise": max(0, int(used or 0)), "total": int(total)}
+        items.append(item)
 
     ram_threshold, disk_threshold = r["seuil_ram_go"] * GB, r["seuil_disque_go"] * GB
     if m.get("ram"):
@@ -237,6 +241,8 @@ def assess_health(m, r, model_need=0, charge=None, partial_possible=False):
             ""
             if n == "ok"
             else "Ferme des programmes (navigateur, ComfyUI...) avant de continuer : Windows ferme des applications quand la mémoire est épuisée.",
+            used=m["ram"]["total"] - free,
+            total=m["ram"]["total"],
         )
         commit = m["ram"]["engagement_libre"]
         n = threshold_level(commit, ram_threshold * 2, ram_threshold)
@@ -271,6 +277,8 @@ def assess_health(m, r, model_need=0, charge=None, partial_possible=False):
                 _t(
                     "{} libres sur {} ({} déjà pris) ; modèle chargé (sa part sur la carte est dans la liste ci-dessous)"
                 ).format(gb(v["libre"]), gb(v["total"]), gb(v["utilise"])),
+                used=v["utilise"],
+                total=v["total"],
             )
         elif charge:
             partial = charge["taille"] and charge["vram"] < 0.9 * charge["taille"]
@@ -286,6 +294,8 @@ def assess_health(m, r, model_need=0, charge=None, partial_possible=False):
                 "Une partie du modèle tourne sur le processeur (lent) : ferme ComfyUI ou baisse la fenêtre de contexte."
                 if partial
                 else "",
+                used=v["utilise"],
+                total=v["total"],
             )
         else:
             n = (
@@ -314,7 +324,7 @@ def assess_health(m, r, model_need=0, charge=None, partial_possible=False):
                 advice = _t(
                     "Le modèle ne tiendra pas (ou juste) sur la carte, il manque environ {} : ferme les programmes qui l'utilisent (liste ci-dessous), ou clique sur « 🧹 VRAM »."
                 ).format(gb(missing))
-            add("vram", "Mémoire vidéo ({})".format(v["nom"]), n, text, advice)
+            add("vram", "Mémoire vidéo ({})".format(v["nom"]), n, text, advice, used=v["utilise"], total=v["total"])
     c = m.get("comfy") or {}
     if c.get("actif"):
         busy = c.get("en_cours", 0) > 0
@@ -341,6 +351,8 @@ def assess_health(m, r, model_need=0, charge=None, partial_possible=False):
                 n,
                 "{} libres sur {} ({})".format(gb(d["libre"]), gb(d["total"]), d["racine"]),
                 "" if n == "ok" else "Fais de la place sur ce disque.",
+                used=d["total"] - d["libre"],
+                total=d["total"],
             )
         else:
             add(
@@ -361,6 +373,8 @@ def assess_health(m, r, model_need=0, charge=None, partial_possible=False):
         ""
         if n == "ok"
         else "Les plus anciennes sauvegardes de fichiers sont supprimées automatiquement ; vérifie aussi les conversations.",
+        used=size,
+        total=ceiling,
     )
     order = {"ok": 0, "attention": 1, "critique": 2}
     return {"niveau": max((i["niveau"] for i in items), key=lambda x: order[x], default="ok"), "items": items}
