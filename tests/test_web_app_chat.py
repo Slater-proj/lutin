@@ -6624,17 +6624,31 @@ class Chat(unittest.TestCase):
             " room, e.closest('li').clientWidth - entry.offsetWidth]; })(%s)"
         )
         short = p.evaluer(measure % js("Idée de nom"))
-        self.assertLessEqual(
-            short[5], 1, "the line of the conversation spans the list: the delete button keeps no room of its own"
-        )
         self.assertGreaterEqual(short[1], short[4] - 1, "the title has the whole room of its line")
         if short[0] <= short[4]:
             self.assertLessEqual(short[0], short[1], "a title that fits in its line is shown whole")
         self.assertEqual(short[2], "Idée de nom pour le projet", "the tooltip has the full title")
-        self.assertEqual(short[3], "absolute", "the delete button takes no room from the title")
+        # the device the browser says it is: Chrome does not emulate `hover`, and the headless one of Linux has none, so each system
+        # checks its own layout (the CI runs both)
+        if p.evaluer("matchMedia('(hover: hover)').matches"):
+            # a mouse: the button lies over the end of the line when pointed at, and takes no room from the title
+            self.assertEqual(short[3], "absolute", "the delete button takes no room from the title")
+            self.assertLessEqual(
+                short[5], 1, "the line of the conversation spans the list: the delete button keeps no room"
+            )
+        else:
+            # a touch screen: no pointing, so the button is always there and keeps its room, on purpose
+            self.assertNotEqual(short[3], "absolute", "on a touch screen the delete button is in the line")
+            self.assertEqual(
+                p.evaluer("getComputedStyle(document.querySelector('.list li .remove')).opacity"),
+                "1",
+                "and always shown",
+            )
         long = p.evaluer(measure % js("A title so long"))
         self.assertGreater(long[0], long[1], "a very long title is cut")
-        self.assertGreaterEqual(long[1], 200, "at the edge of the list, not before")
+        self.assertGreaterEqual(long[1], long[4] - 1, "at the edge of its line, not before")
+        if p.evaluer("matchMedia('(hover: hover)').matches"):
+            self.assertGreaterEqual(long[1], 200, "with a mouse, at the edge of the list")
         self.assertEqual(p.erreurs, [])
 
     def test_6g_the_buttons_of_a_model_card_stay_on_one_row_or_wrap_evenly(self):
