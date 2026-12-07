@@ -620,6 +620,17 @@ class Stories(unittest.TestCase):
             )
             self.assertTrue(p.evaluer("location.hash").startswith("#/" + area))
             visited.append(area)
+        # the experts' sections of Settings (API, Diagnostic, Avancé) are offered only in « Mode avancé »: off (the default), the menu
+        # leaves them out; the person ticks the mode, as a person who wants them does, and every tab is then within reach
+        p.evaluer("location.hash = '#/settings/general'")
+        p.attendre("!!document.querySelector('#setting-advanced')")
+        for expert in ("api", "diagnostics", "advanced"):
+            self.assertFalse(
+                p.evaluer("!!document.querySelector('main .sections a[href=\"#/settings/%s\"]')" % expert),
+                "not offered before « Mode avancé »: " + expert,
+            )
+        self.press("document.querySelector('#setting-advanced')")
+        p.attendre("!!document.querySelector('main .sections a[href=\"#/settings/api\"]')")
         # the tabs of each screen: the click changes the address and marks the tab
         for area, tabs in (
             (
