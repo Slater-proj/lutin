@@ -202,6 +202,13 @@ An inventory on 2026-12-05 found that the requirements outside the core had no t
 - Also at night: the Automation tab stays second in Agents; a commit from the Git screen keeps not running the project's hooks, and the screen says so; the sub-agents' local worktrees and branches are removed once rc1 is ready, after checking each commit is in `lutin/v2.0`.
 - 2.0 is published only once V2.0 is finished.
 
+## Decided by the maintainer on 2026-12-07
+
+- Voice comes after rc1 (2.1), through a local transcription server compatible with the OpenAI API that Lutin installs and manages
+  like an engine; no speech recognition of the browser (its audio may leave the machine).
+- 2.0 ships with the current installers (one command per system, the Docker image); a signed native installer and macOS are planned
+  for 2.1 (they need a signing certificate and a Mac to test on).
+
 ## Decided by the maintainer on 2026-12-01 (validation point, step 8)
 
 - `IMPLEMENTATION_PLAN.md` validated as written, with its corrections (§0) and the order of phase 1: F-1 first, then F-3a.
@@ -213,9 +220,9 @@ An inventory on 2026-12-05 found that the requirements outside the core had no t
 
 1. The maintainer publishes `2.0.0rc1` with the manual `release` workflow (pre-release channel); Lutin's agents prepare, they never
    publish.
-2. Open after the review, each listed with its size in the rows above: a side-by-side comparison of two models, voice (a local
+2. Open after the review, each listed with its size in the rows above: a side-by-side comparison of two models, voice (2.1: a local
    transcription server), a read-only device outside the Chat, the trained length of a model the router picks, real-engine measures
-   of the prompt budget, more customer stories (goals, heartbeats, pairing, update, phone), a native signed installer and macOS.
+   of the prompt budget, more customer stories (goals, heartbeats, pairing, update, phone), a native signed installer and macOS (2.1).
 
 ## Known limits
 
