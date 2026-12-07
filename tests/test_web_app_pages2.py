@@ -777,6 +777,9 @@ class Pages2(unittest.TestCase):
             where = "at %d px" % width
             rem = p.evaluer("parseFloat(getComputedStyle(document.documentElement).fontSize)")
             self.assertGreaterEqual(p.evaluer(box + ".getBoundingClientRect().width"), 18 * rem, "room " + where)
+            self.assertLessEqual(
+                p.evaluer(box + ".getBoundingClientRect().width"), 40 * rem + 1, "not stretched over the row " + where
+            )
             self.assertNotIn(
                 p.evaluer("getComputedStyle(%s).backgroundColor" % box),
                 ("rgba(0, 0, 0, 0)", "transparent"),
