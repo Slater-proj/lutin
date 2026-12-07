@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { catalogue } from "./messages";
-import { countOf, duration, jobOutcome, LEFTOVER_KINDS, OUTCOMES, pollDelay, ranked, replayLink, replayTarget, sinceIso, startedAt, textOr, TURN_OUTCOMES, type FollowedJob } from "./diagnostics";
+import { countOf, duration, FAILURE_CATEGORIES, jobOutcome, LEFTOVER_KINDS, OUTCOMES, pollDelay, ranked, replayLink, replayTarget, sinceIso, startedAt, textOr, TURN_OUTCOMES, type FollowedJob } from "./diagnostics";
 
 const job = (fields: Partial<FollowedJob>): FollowedJob => ({
   id: "j-0123456789",
@@ -145,6 +145,15 @@ describe("turn outcomes", () => {
     for (const outcome of TURN_OUTCOMES) {
       expect(catalogue.en, outcome).toHaveProperty("diag.turn." + outcome);
       expect(catalogue.fr, outcome).toHaveProperty("diag.turn." + outcome);
+    }
+  });
+});
+
+describe("failure categories", () => {
+  it("each say what happened in both languages, never the code alone", () => {
+    for (const category of FAILURE_CATEGORIES) {
+      expect(catalogue.en, category).toHaveProperty("diag.failure." + category);
+      expect(catalogue.fr, category).toHaveProperty("diag.failure." + category);
     }
   });
 });

@@ -71,6 +71,25 @@ class Turns(unittest.TestCase):
         )
         self.assertIsNone(self.turns[0]["failure"])
 
+    def test_an_error_step_names_its_kind_in_words(self):
+        """2.0.0rc1 showed « Erreur (dependency) » to the person: the code of the category, not what it means."""
+        events = stored()
+        events[9]["category"] = "dependency"
+        summary = next(s for s in replay.build(events)["turns"][1]["steps"] if s["kind"] == "error")["summary"]
+        self.assertIn("élément manquant", summary)
+        self.assertNotIn("dependency", summary)
+
+    def test_the_page_knows_every_category(self):
+        """The page has a sentence per category (diagnostics.ts FAILURE_CATEGORIES): a new one must be added there."""
+        import re
+        from pathlib import Path
+
+        source = (Path(__file__).resolve().parents[1] / "frontend" / "src" / "lib" / "diagnostics.ts").read_text(
+            encoding="utf-8"
+        )
+        listed = re.search(r"FAILURE_CATEGORIES = \[([^\]]*)\]", source).group(1)
+        self.assertEqual(tuple(re.findall(r'"([a-z_]+)"', listed)), tuple(failures.CATEGORIES))
+
     def test_an_error_without_a_known_category_is_internal(self):
         events = stored()
         events[9]["category"] = "no-such-category"

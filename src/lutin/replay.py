@@ -100,7 +100,9 @@ def _summary(kind, data, step):
     if kind == "notice":
         return _t("Information affichée ({} caractères).").format(n)
     if kind == "error":
-        return _t("Erreur ({}) : {} caractères de message.").format(step.get("category") or "internal", n)
+        return _t("Erreur ({}) : {} caractères de message.").format(
+            _category_name(step.get("category") or "internal"), n
+        )
     if kind == "tokens":
         return _t("Jetons : {} sur {}.").format(data.get("utilise", 0), data.get("total", 0))
     if kind == "speed":
@@ -163,6 +165,27 @@ def _turn_steps(events):
     for step in steps:
         step["summary"] = _summary(step["kind"], step["data"], step)
     return steps
+
+
+def _category_name(category):
+    """The kind of an error in words for the page (2.0.0rc1 showed the code « dependency »)."""
+    names = {
+        failures.TRANSPORT: _t("connexion"),
+        failures.PROVIDER: _t("moteur"),
+        failures.MODEL: _t("réponse du modèle"),
+        failures.TOOL: _t("outil"),
+        failures.VALIDATION: _t("demande invalide"),
+        failures.PERMISSION: _t("refus"),
+        failures.SECURITY: _t("sécurité"),
+        failures.TIMEOUT: _t("délai dépassé"),
+        failures.CANCEL: _t("arrêt"),
+        failures.PERSISTENCE: _t("enregistrement"),
+        failures.CONTEXT_OVERFLOW: _t("fenêtre pleine"),
+        failures.RATE_LIMIT: _t("moteur occupé"),
+        failures.DEPENDENCY: _t("élément manquant"),
+        failures.INTERNAL: _t("inattendue"),
+    }
+    return names.get(category, category)
 
 
 def _failure(steps):

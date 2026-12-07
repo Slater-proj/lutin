@@ -99,6 +99,9 @@ export function sinceIso(days: number, now: Date): string {
 /** What a turn of the replay or the metrics came to (OBS-002). Another value is shown as the server wrote it. */
 export const TURN_OUTCOMES = ["completed", "failed", "stopped", "unfinished"] as const;
 
+/** The categories of a failure (failures.CATEGORIES on the server, checked by tests/test_replay.py); each has its sentence in messages.ts. */
+export const FAILURE_CATEGORIES = ["transport", "provider", "model", "tool", "validation", "permission", "security", "timeout", "cancel", "persistence", "context_overflow", "rate_limit", "dependency", "internal"] as const;
+
 /** The kinds of leftovers GET /diagnostics reports (OBS-004); each has its sentence in messages.ts. */
 export const LEFTOVER_KINDS = [
   "lost",
@@ -158,7 +161,7 @@ export interface ReplayTurn {
   ended: string;
   duration: number | null;
   outcome: string;
-  failure: { category: string; person: string } | null;
+  failure: { seq: number; category: string } | null;
   never_completed: number[];
   stages: string[];
   steps: ReplayStep[];

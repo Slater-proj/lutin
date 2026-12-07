@@ -77,7 +77,7 @@
               <summary>
                 {t("diag.replay_turn", turn.turn)} · {textOr("diag.turn.", turn.outcome)}{#if turn.duration !== null} · {duration(turn.duration, lang)}{/if} · {t("diag.replay_steps", turn.steps.length)}
               </summary>
-              {#if turn.failure}<p class="warn">{t("diag.replay_failure", turn.failure.category)}{#if turn.failure.person} {turn.failure.person}{/if}</p>{/if}
+              {#if turn.failure}<p class="warn">{t("diag.replay_failure", turn.failure.seq, textOr("diag.failure.", turn.failure.category))}</p>{/if}
               {#if turn.never_completed.length}<p class="warn">{t("diag.replay_never", turn.never_completed.length)}</p>{/if}
               <ol class="steps">
                 {#each turn.steps as step (step.seq)}
