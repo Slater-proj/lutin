@@ -69,6 +69,13 @@ DEBIAN_PACKAGES = {
 
 def library_help(text):
     """Return a hint for a server answer "error while loading shared libraries: X": the Debian/Ubuntu package providing it, when known."""
+    if "failed to load model" in str(text):
+        # The raw log said only « srv load_model: failed to load model » (2.0.0rc1).
+        return _t(
+            " Le fichier du modèle n'a pas pu être chargé : il est incomplet, trop grand pour la mémoire, d'un format que"
+            " cette version de llama.cpp ne lit pas, ou ce n'est pas un modèle complet. Choisis un autre modèle (Modèles"
+            " › Installés), ou mets llama.cpp à jour (Réglages › Moteur)."
+        )
     match = re.search(r"error while loading shared libraries: (\S+?):", str(text))
     if not match:
         return ""

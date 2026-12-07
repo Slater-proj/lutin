@@ -653,6 +653,15 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
         path = (folder / (str(model) + ".gguf")).resolve()
         if folder.resolve() not in path.parents or not path.is_file():
             raise EngineError(_t("Modèle introuvable dans {} : « {} ».").format(folder, model))
+        if not gguf_parts.is_model_file(path.name):
+            # No longer listed, but settings written by 2.0.0rc1 may still name one: llama-server would refuse it.
+            raise EngineError(
+                _t(
+                    "« {} » n'est pas un modèle mais une pièce d'un modèle (projecteur d'images ou tête de prédiction) :"
+                    " llama-server ne peut pas la lancer seule. Choisis un autre modèle (Modèles › Installés) ; ce"
+                    " fichier peut être supprimé de {}."
+                ).format(model, folder)
+            )
         return path
 
     # -- what the page can do

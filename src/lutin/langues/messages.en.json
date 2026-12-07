@@ -3160,5 +3160,7 @@
 "Ce modèle a été entraîné pour {} jetons de contexte au plus (le réglage en demande {}) : au-delà il répond moins bien, j'ajuste la conversation à cette taille.": "This model was trained for {} tokens of context at most (the setting asks for {}): beyond that it answers worse, so I fit the conversation to that size.",
 "Trop de conversations temporaires ouvertes ({} au plus) : ferme-en une.": "Too many temporary chats are open ({} at most): close one.",
 "Cette conversation est temporaire : rien n'en est exporté.": "This chat is temporary: nothing of it is exported.",
-"la connexion est refusée": "the connection is refused"
+"la connexion est refusée": "the connection is refused",
+" Le fichier du modèle n'a pas pu être chargé : il est incomplet, trop grand pour la mémoire, d'un format que cette version de llama.cpp ne lit pas, ou ce n'est pas un modèle complet. Choisis un autre modèle (Modèles › Installés), ou mets llama.cpp à jour (Réglages › Moteur).": " The model file could not be loaded: it is incomplete, too large for the memory, in a format this version of llama.cpp does not read, or not a whole model. Choose another model (Models › Installed), or update llama.cpp (Settings › Engine).",
+"« {} » n'est pas un modèle mais une pièce d'un modèle (projecteur d'images ou tête de prédiction) : llama-server ne peut pas la lancer seule. Choisis un autre modèle (Modèles › Installés) ; ce fichier peut être supprimé de {}.": "“{}” is not a model but a part of one (an image projector or a prediction head): llama-server cannot run it alone. Choose another model (Models › Installed); this file can be deleted from {}."
 }

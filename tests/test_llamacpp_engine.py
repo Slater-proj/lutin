@@ -170,6 +170,12 @@ class Bibliotheques(unittest.TestCase):
         )
         self.assertEqual(ml.library_help("tout va bien"), "")
 
+    def test_a_model_file_that_does_not_load_is_said_in_plain_words(self):
+        """2.0.0rc1: the person saw only the raw log of llama-server (« srv load_model: failed to load model »)."""
+        aide = ml.library_help("0.00.335.823 E srv load_model: failed to load model, '/models/gguf/x.gguf'")
+        self.assertIn("n'a pas pu être chargé", aide)
+        self.assertIn("Modèles", aide)
+
 
 class Dossier(Base):
     """Where llama.cpp is installed: next to Ollama (same disk) if the latter was moved, otherwise in Lutin's folder; the user can choose elsewhere."""
@@ -359,6 +365,18 @@ class Modeles(Base):
             self.m.delete_model("../../etc/passwd")
         self.m.delete_model("a")
         self.assertEqual(self.m.models()["installes"], [])
+
+    def test_a_part_of_a_model_is_never_started(self):
+        """2.0.0rc1 advised and downloaded the 2 GB head of a 35B model; the person chose it, and every message ended
+        on « llama-server s'est arrêté au démarrage ». It is no longer listed, but the settings may still name it: the
+        server is not started on it, and the person is told what to do."""
+        d = self.m.models_folder()
+        d.mkdir(parents=True)
+        (d / "mtp-Qwen4-35B-A3B-Q8_0.gguf").write_bytes(b"x")
+        with self.assertRaises(ml.EngineError) as e:
+            self.m._model_file("mtp-Qwen4-35B-A3B-Q8_0")
+        self.assertIn("pièce", str(e.exception))
+        self.assertIn("Modèles", str(e.exception))
 
     def test_hugging_face_search_and_files(self):
         trouves = self.m.search_models(
