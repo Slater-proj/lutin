@@ -3869,6 +3869,15 @@ class Chat(unittest.TestCase):
         self.addCleanup(
             lambda: (p.aller(T.BASE + "/app/"), p.attendre("!!document.querySelector('#message')"))
         )  # registered first: runs once the first launch is undone
+        # the room on the disk is that of the demonstration machine, not of the computer running the tests: on a CI runner short of
+        # space the guide rightly refused the download (no confirmation) and the test failed now and then
+        from lutin import health
+
+        room = mock.patch.object(
+            health, "disk_space", return_value={"total": 931 * 1024**3, "libre": 412 * 1024**3, "racine": "C:\\"}
+        )
+        room.start()
+        self.addCleanup(room.stop)
         self.first_launch()
         p.aller(T.BASE + "/app/")
         p.attendre("!!document.querySelector('.setup h1')")
