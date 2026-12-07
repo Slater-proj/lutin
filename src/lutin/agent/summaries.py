@@ -105,6 +105,16 @@ def handover_document(conv, r):
     return output
 
 
+def _clean_title(output):
+    """The title in what the model wrote: its reflection removed, even one cut by the token limit (2.0.0rc1 named a
+    conversation « <think> Okay, the user wants a title… »), and the tags, quotes and « Titre : » around it."""
+    output = re.sub(r"(?s)<think>.*?</think>", "", output)
+    output = re.sub(r"(?s)<think>.*", "", output)  # a reflection never closed: nothing after it is a title
+    output = re.sub(r"<[^>]{0,40}>", "", output)
+    output = re.sub(r"^\s*(?:titre|title)\s*:\s*", "", output, flags=re.IGNORECASE)
+    return " ".join(output.strip().strip('"«»*').strip().split())[:60]
+
+
 def proposed_title(conv, r):
     """A short title (3 to 6 words) written by the side model, through the current engine.
 
@@ -120,7 +130,7 @@ def proposed_title(conv, r):
             pieces.append(("[U] " if m.get("role") == "user" else "[A] ") + content[:500])
     instruction = (
         _t(
-            "Donne un TITRE de 3 à 6 mots (en français) qui résume l'objet principal de cette conversation. "
+            "Donne un TITRE de 3 à 6 mots, dans la langue de la conversation, qui résume son objet principal. "
             "Pas de ponctuation finale, pas de guillemets, pas de préambule. Réponds UNIQUEMENT avec le titre.\n\n"
             "CONVERSATION :\n"
         )
@@ -137,9 +147,7 @@ def proposed_title(conv, r):
         },
         120,
     )
-    # A model that thinks out loud despite think=false.
-    output = re.sub(r"(?s)<think>.*?</think>", "", reply.get("message", {}).get("content") or "")
-    title = " ".join(output.strip().strip('"«»').strip().split())[:60]
+    title = _clean_title(reply.get("message", {}).get("content") or "")
     if not title:
         raise ValueError(_t("Le modèle n'a pas répondu."))
     return title

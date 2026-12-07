@@ -245,6 +245,31 @@ class TheCallSites(Base):
             self.assertEqual(summaries.proposed_title(conv, settings), "Un titre")
         self.assertEqual([b["model"] for b in self.main.bodies], ["tiny:1b"])
 
+    def test_a_title_cut_inside_the_reflection_is_no_title(self):
+        """2.0.0rc1: a model that thinks despite think=false ran out of tokens inside its <think>, and the conversation
+        was named « <think> Okay, the user wants a title between 3 to 6 words in »."""
+        settings = self.settings(modeles_annexes={"summaries": "tiny:1b"})
+        conv = {"messages": [{"role": "user", "content": "bonjour"}, {"role": "assistant", "content": "salut"}]}
+        with mock.patch.object(_m, "model_options", lambda r, t, **extra: dict(extra)):
+            self.main.text = "<think> Okay, the user wants a title between 3 to 6 words in"
+            with self.assertRaises(ValueError):
+                summaries.proposed_title(conv, settings)
+            self.main.text = "<think>Short.</think>\n\n« Voyage à Lisbonne »"
+            self.assertEqual(summaries.proposed_title(conv, settings), "Voyage à Lisbonne")
+            self.main.text = "Titre : <b>Voyage</b> à Lisbonne"
+            self.assertEqual(summaries.proposed_title(conv, settings), "Voyage à Lisbonne")
+
+    def test_the_title_is_asked_in_the_language_of_the_conversation(self):
+        """The title follows what the person writes, not the language of the interface."""
+        self.main.text = "Un titre"
+        settings = self.settings(modeles_annexes={"summaries": "tiny:1b"})
+        conv = {"messages": [{"role": "user", "content": "bonjour"}]}
+        with mock.patch.object(_m, "model_options", lambda r, t, **extra: dict(extra)):
+            summaries.proposed_title(conv, settings)
+        asked = self.main.bodies[-1]["messages"][0]["content"]
+        self.assertIn("langue de la conversation", asked)
+        self.assertNotIn("(en français)", asked)
+
     def test_the_progress_sheet_is_kept_by_the_model_of_the_compression_function(self):
         scribe = importlib.import_module("lutin.agent.scribe")
 
