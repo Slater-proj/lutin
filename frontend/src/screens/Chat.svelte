@@ -110,9 +110,12 @@
     }
   }
 
+  let gone = false; // the screen was left
+
   /** Puts the open conversation in the address (a reload or a bookmark opens it again) and tells the shell, whose « Chat » link then comes back to it. */
   function showAddress(id: string | null): void {
-    history.replaceState(null, "", id ? "#/chat/" + id : "#/chat");
+    // a conversation still being read when the person leaves the Chat must not pull the address back to it: another screen would stay open under a chat address
+    if (!gone) history.replaceState(null, "", id ? "#/chat/" + id : "#/chat");
     dispatchEvent(new CustomEvent<string | null>("lutin-chat-open", { detail: id }));
   }
 
@@ -538,6 +541,7 @@
       void modelList.readLoaded();
     }, 5000);
     return () => {
+      gone = true;
       removeEventListener("lutin-new-conversation", onNew);
       removeEventListener("pagehide", discardTemporary);
       discardTemporary(); // another screen: the chat is closed

@@ -44,9 +44,13 @@ class Stories(unittest.TestCase):
         environment.start()
         cls.addClassCleanup(environment.stop)
         cls.configuration = configuration / "config.json"
+        cls.root = T.A.ROOT
         W.Chat.setUpClass.__func__(cls)
 
     def setUp(self):
+        # a story that added a working folder (a temporary one, deleted afterwards) must not leave it as the folder of the next story
+        self.configuration.write_text(json.dumps({"emplacements": {"travail": str(self.root)}}), encoding="utf-8")
+        T.A.set_root(self.root)
         for stored in T.A.conv_list():  # every story starts from an empty list (the data folder is a temporary one)
             T.A.conv_delete(stored["id"])
         T.SCENARIO.clear()
@@ -217,6 +221,22 @@ class Stories(unittest.TestCase):
         p.attendre("document.querySelector('header h1')?.innerText === 'Menus de la semaine'")
         p.evaluer("history.forward()")
         p.attendre("location.hash === '#/chat/%s'" % second)
+        p.attendre("document.querySelector('header h1')?.innerText === 'Voyage à Lisbonne'")
+        # leaving the Chat while a conversation is still being read must not pull the address back to it (the Settings stayed on screen under a
+        # chat address, and the « Chat » link, pointing at that very address, did nothing)
+        p.attendre("document.querySelectorAll('.list .entry').length === 2")
+        p.evaluer(
+            "(() => { [...document.querySelectorAll('.list .entry')].find(e => e.innerText.includes('Menus de la semaine')).click();"
+            " [...document.querySelectorAll('nav a')].find(a => a.innerText.includes('Réglages')).click(); })()"
+        )
+        time.sleep(1.5)
+        self.assertEqual(p.evaluer("location.hash"), "#/settings", "the address says where the person went")
+        self.assertIn("Un changement est gardé", self.text("main"))
+        self.click_text("nav", "Chat", tag="a")
+        p.attendre("document.querySelectorAll('.list .entry').length === 2")
+        p.evaluer(
+            "[...document.querySelectorAll('.list .entry')].find(e => e.innerText.includes('Voyage à Lisbonne')).click()"
+        )
         p.attendre("document.querySelector('header h1')?.innerText === 'Voyage à Lisbonne'")
         # a visit to another area and back: the conversation is still the one open (it used to come back as an empty page)
         self.click_text("nav", "Réglages", tag="a")
