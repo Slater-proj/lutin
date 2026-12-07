@@ -18,6 +18,8 @@ Modèles › **Mesures** (ou `/speed`, aussi `/pc`, dans la conversation). Lutin
 
 Coche **Essai à blanc** sous la zone de message (ou `/essai on`). Lutin travaille normalement mais **n'écrit rien et ne lance rien** : chaque fichier qu'il écrirait et chaque commande qu'il lancerait est montré (avec la différence pour les fichiers) au lieu de demander un accord, et le modèle sait qu'il s'agit d'une simulation. La lecture et la recherche fonctionnent pour de vrai, donc la proposition s'appuie sur tes vrais fichiers. Sert à voir ce que Lutin compte faire avant de le laisser faire : tu décoches, tu redemandes, cette fois pour de bon.
 
+**Essai à blanc ou plan d'abord ?** L'essai à blanc montre **quoi** : le texte exact des fichiers et les commandes, puis s'arrête ; rien n'est fait. Le plan d'abord montre **comment** : une liste d'étapes que tu approuves, modifies ou refuses, puis Lutin les exécute pour de vrai, avec les accords habituels.
+
 ## Notes de l'assistant
 
 Réglages › Web et mémoire › **Mémoire** : ce que Lutin a décidé de retenir, à lire, corriger ou supprimer. Une note fausse ou dépassée ne demande plus de modifier le fichier à la main (ce qui reste possible sous « Modifier le fichier à la main »).

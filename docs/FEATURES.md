@@ -18,6 +18,8 @@ Models › **Measures** (or `/speed`, also `/pc`, in the chat). Lutin measures t
 
 Tick **Dry run** under the message box (or `/essai on`). Lutin works normally but **writes nothing and runs nothing**: each file it would write and each command it would run is shown (with the diff for files) instead of asking for approval, and the model is told it is only a simulation. Reading and searching still work for real, so the proposal is based on your actual files. Use it to see what Lutin intends to do before letting it do it: turn it off and ask again, this time for real.
 
+**Dry run or plan first?** A dry run shows **what**: the exact text of the files and the commands, then stops; nothing is done. Plan first shows **how**: a list of steps you approve, change or refuse, then Lutin carries them out for real, with the usual approvals.
+
 ## Memory notes
 
 Settings › Web and memory › **Memory**: what Lutin decided to remember, to read, correct or delete. A wrong or outdated note no longer needs a manual edit of the file (that stays possible under « Edit the file by hand »).
