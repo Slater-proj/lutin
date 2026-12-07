@@ -196,7 +196,7 @@
                 <span class={"badge " + task.last_state}>{t(("tasks.state." + task.last_state) as MessageKey)}</span>
                 {#if !task.active}<span class="badge paused-badge">{t("tasks.paused")}</span>{/if}
               </p>
-              <p class="when">{when(task)}{#if task.next_run} · {t("tasks.next", shownMoment(task.next_run))}{/if}</p>
+              <p class="when">{when(task)}{#if task.next_run}{" "}· {t("tasks.next", shownMoment(task.next_run))}{/if}</p>
               {#if task.recipe}<p class="when">{t("tasks.recipe", task.recipe.name, task.recipe.version)}</p>{/if}
               {#if task.conversation}<p><a class="result" href={"#/chat/" + task.conversation}>{t("tasks.see_result")}</a></p>{/if}
               <p class="request">{task.request}</p>

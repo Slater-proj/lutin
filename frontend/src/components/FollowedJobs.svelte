@@ -89,7 +89,7 @@
         <li class="card">
           <p class="line"><code class="command">{job.command}</code><span class={"tag " + outcome}>{t(("diag.outcome." + outcome) as MessageKey)}</span></p>
           <p class="muted">
-            {job.id} · {t("diag.started", startedAt(job.started))} · {job.running ? t("diag.running_for", duration(job.seconds, lang)) : t("diag.lasted", duration(job.seconds, lang))}{#if job.exit !== null && job.exit !== undefined} · {t("diag.exit", job.exit)}{/if}
+            {job.id} · {t("diag.started", startedAt(job.started))} · {job.running ? t("diag.running_for", duration(job.seconds, lang)) : t("diag.lasted", duration(job.seconds, lang))}{#if job.exit !== null && job.exit !== undefined}{" "}· {t("diag.exit", job.exit)}{/if}
           </p>
           <p class="muted folder">{job.folder}</p>
           <div class="line">

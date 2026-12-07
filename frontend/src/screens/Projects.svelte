@@ -114,7 +114,7 @@
         {#each data.projects as project (project.id)}
           <li class="card" class:current={project.id === data.current}>
             <div class="what">
-              <p class="line"><strong>{project.name}</strong>{#if project.id === data.current} <span class="badge">{t("projects.current")}</span>{/if}</p>
+              <p class="line"><strong>{project.name}</strong>{#if project.id === data.current}{" "}<span class="badge">{t("projects.current")}</span>{/if}</p>
               <p class="path">{project.path}</p>
               {#if !project.usable}<p class="warn">{project.problem}</p>{/if}
             </div>

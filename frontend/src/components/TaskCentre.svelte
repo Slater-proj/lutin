@@ -97,7 +97,7 @@
             <span class={"tag " + mission.state}>{t(("missions.state." + mission.state) as MessageKey)}</span>
           </p>
           <p class="muted">
-            {t("missions.progress", mission.turns, mission.actions, t("opt.hours", mission.hours))}{#if seconds !== null} · {missionEnded(mission) ? t("centre.lasted", duration(seconds, lang)) : t("centre.for", duration(seconds, lang))}{/if}{#if mission.report} · {t("centre.report_ready")}{/if}
+            {t("missions.progress", mission.turns, mission.actions, t("opt.hours", mission.hours))}{#if seconds !== null}{" "}· {missionEnded(mission) ? t("centre.lasted", duration(seconds, lang)) : t("centre.for", duration(seconds, lang))}{/if}{#if mission.report}{" "}· {t("centre.report_ready")}{/if}
           </p>
           {#if mission.message && !missionEnded(mission)}<p class="muted">{mission.message}</p>{/if}
           {#if needsAttention(mission)}
@@ -135,7 +135,7 @@
             {#if !task.active}<span class="tag">{t("centre.paused")}</span>{/if}
           </p>
           <p class="muted">
-            {#if task.next_run && task.active}{t("centre.next", shownMoment(task.next_run))}{/if}{#if task.last_run_at} · {t("centre.last_run", shownMoment(task.last_run_at))}{/if}{#if run && run.seconds && !task.running} · {t("centre.last_took", duration(run.seconds, lang))}{/if}
+            {#if task.next_run && task.active}{t("centre.next", shownMoment(task.next_run))}{/if}{#if task.last_run_at}{" "}· {t("centre.last_run", shownMoment(task.last_run_at))}{/if}{#if run && run.seconds && !task.running}{" "}· {t("centre.last_took", duration(run.seconds, lang))}{/if}
           </p>
           {#if task.last_error && needsAttention(task)}<p class="problem">{t("centre.error", task.last_error)}</p>{/if}
           <div class="line">

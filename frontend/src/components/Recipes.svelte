@@ -237,7 +237,7 @@
                     <div class="approval" role="group" aria-label={t("recipes.approve_title")}>
                       <p><strong>{t("recipes.approve_title")}</strong></p>
                       <ul>
-                        {#each waiting as check (check.name)}<li><span>{check.name}</span> <code>{check.command}</code>{#if check.reason} <span class="muted">({check.reason})</span>{/if}</li>{/each}
+                        {#each waiting as check (check.name)}<li><span>{check.name}</span> <code>{check.command}</code>{#if check.reason}{" "}<span class="muted">({check.reason})</span>{/if}</li>{/each}
                       </ul>
                       <div class="actions">
                         <button type="button" class="button primary" disabled={busy || !project} onclick={() => begin(recipe, true)}>{t("recipes.approve")}</button>

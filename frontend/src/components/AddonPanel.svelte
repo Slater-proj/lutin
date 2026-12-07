@@ -98,7 +98,7 @@
   <ul class="drafts">
     {#each items as draft (draft.id)}
       <li class="draft">
-        <p><strong>{draft.from}</strong>{#if draft.subject} · {draft.subject}{/if} <span class="muted">{stamp(draft.at)}</span></p>
+        <p><strong>{draft.from}</strong>{#if draft.subject}{" "}· {draft.subject}{/if} <span class="muted">{stamp(draft.at)}</span></p>
         {#if draft.request || draft.excerpt}<p class="quote">{draft.request ?? draft.excerpt}</p>{/if}
         <label for={"draft-" + id + "-" + draft.id}>{t("panel.reply")}</label>
         <textarea id={"draft-" + id + "-" + draft.id} rows="3" value={textOf(draft)} oninput={(event) => (edits[draft.id] = event.currentTarget.value)}></textarea>

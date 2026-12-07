@@ -75,7 +75,7 @@
       {#if data?.runnable.includes(node.id)}<span class="tag">{t("ttree.runnable")}</span>{/if}
     </p>
     <p class="muted">
-      {#if attempts.of !== null}{t("ttree.attempts", attempts.made, attempts.of)}{:else}{t("ttree.attempts_alone", attempts.made)}{/if}{#if node.budget.hours} · {t("ttree.hours", node.budget.hours)}{/if}{#if node.progress.total} · {t("ttree.progress", node.progress.done, node.progress.total)}{/if}
+      {#if attempts.of !== null}{t("ttree.attempts", attempts.made, attempts.of)}{:else}{t("ttree.attempts_alone", attempts.made)}{/if}{#if node.budget.hours}{" "}· {t("ttree.hours", node.budget.hours)}{/if}{#if node.progress.total}{" "}· {t("ttree.progress", node.progress.done, node.progress.total)}{/if}
     </p>
     {#if node.waiting_for.length}<p class="muted">{t("ttree.waits_for", names(node.waiting_for))}</p>{:else if node.depends.length}<p class="muted">{t("ttree.depends_met", names(node.depends))}</p>{/if}
     {#if node.reason}<p class="muted">{node.reason}</p>{/if}

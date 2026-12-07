@@ -120,7 +120,7 @@
               <strong>{task.name}</strong>
               <span class="tag">{t(("tasks.state." + task.last_state) as MessageKey)}</span>
               {#if !task.active}<span class="tag">{t("tasks.paused")}</span>{/if}
-              <span class="muted">{trigger(task)}{#if task.next_run && task.active} · {t("tasks.next", shownMoment(task.next_run))}{/if}{#if task.recipe} · {t("tasks.recipe", task.recipe.name, task.recipe.version)}{/if}</span>
+              <span class="muted">{trigger(task)}{#if task.next_run && task.active}{" "}· {t("tasks.next", shownMoment(task.next_run))}{/if}{#if task.recipe}{" "}· {t("tasks.recipe", task.recipe.name, task.recipe.version)}{/if}</span>
             </li>
           {/each}
         </ul>
@@ -158,7 +158,7 @@
             <li>
               <strong>{beat.title || beat.conversation}</strong>
               <span class="tag">{beatState(beat)}</span>
-              <span class="muted">{t("hb.every", beat.every_minutes, beat.idle_minutes)}{#if beat.next_tick} · {t("hb.next", shownMoment(beat.next_tick))}{/if}</span>
+              <span class="muted">{t("hb.every", beat.every_minutes, beat.idle_minutes)}{#if beat.next_tick}{" "}· {t("hb.next", shownMoment(beat.next_tick))}{/if}</span>
               <a href={"#/chat/" + beat.conversation}>{t("goals.see_conversation")}<span class="visually-hidden"> : {beat.title || beat.conversation}</span></a>
             </li>
           {/each}
@@ -250,7 +250,7 @@
           <div class="approval" role="group" aria-label={t("recipes.approve_title")}>
             <p><strong>{t("recipes.approve_title")}</strong></p>
             <ul>
-              {#each waiting as check (check.name)}<li><span>{check.name}</span> <code>{check.command}</code>{#if check.reason} <span class="muted">({check.reason})</span>{/if}</li>{/each}
+              {#each waiting as check (check.name)}<li><span>{check.name}</span> <code>{check.command}</code>{#if check.reason}{" "}<span class="muted">({check.reason})</span>{/if}</li>{/each}
             </ul>
             <div class="actions">
               <button type="button" class="button primary" disabled={busy || !sendable(form)} onclick={() => create(true)}>{t("auto.approve")}</button>

@@ -151,7 +151,7 @@
                   <p class="line">
                     <strong>{worker.title}</strong>
                     <span class={"tag " + worker.state}>{t(("tstate." + worker.state) as MessageKey)}</span>
-                    <span class="muted">{t("team.worker_steps", worker.steps, worker.attempts)}{#if worker.machine} · {worker.machine}{/if}</span>
+                    <span class="muted">{t("team.worker_steps", worker.steps, worker.attempts)}{#if worker.machine}{" "}· {worker.machine}{/if}</span>
                   </p>
                   <p class="muted">{t("team.writes", worker.write_set.join(", "))}</p>
                   {#each heldLines(worker) as line (line)}<p class="warn">{t("team.held", line)}</p>{/each}

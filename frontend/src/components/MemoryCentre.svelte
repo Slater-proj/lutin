@@ -129,7 +129,7 @@
             </form>
           {:else}
             <span class="text">{memory.text}</span>
-            <span class="muted">{kind(memory.kind)} · {memory.created_at.slice(0, 10)}{#if memory.scope === "project"} · {t("mcentre.project", folderName(memory.project))}{/if}</span>
+            <span class="muted">{kind(memory.kind)} · {memory.created_at.slice(0, 10)}{#if memory.scope === "project"}{" "}· {t("mcentre.project", folderName(memory.project))}{/if}</span>
             <span class="actions">
               {#if memory.status === "active"}
                 <button type="button" class="button quiet" disabled={busy} onclick={() => { editing = memory.id; draft = memory.text; }}>{t("mcentre.edit")}</button>

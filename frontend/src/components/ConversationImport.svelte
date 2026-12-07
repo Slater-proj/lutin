@@ -71,7 +71,7 @@
     </div>
   {/if}
   {#if done}
-    <p class="history-done" role="status">{t("history.done", done.imported, done.already)}{#if done.cut} {t("history.cut", done.cut)}{/if} <a href="#/chat">{t("history.open")}</a></p>
+    <p class="history-done" role="status">{t("history.done", done.imported, done.already)}{#if done.cut}{" "}{t("history.cut", done.cut)}{/if} <a href="#/chat">{t("history.open")}</a></p>
   {/if}
 </section>
 

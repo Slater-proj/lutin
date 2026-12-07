@@ -162,7 +162,7 @@
                     <li>
                       <label class="inline">
                         <input type="checkbox" checked={tool.allowed} disabled={busy} onchange={() => change(connector, { tool: tool.name, allowed: !tool.allowed })} />
-                        <span><strong>{tool.name}</strong>{#if tool.read_only} <span class="muted">({t("connectors.reads_only")})</span>{/if}</span>
+                        <span><strong>{tool.name}</strong>{#if tool.read_only}{" "}<span class="muted">({t("connectors.reads_only")})</span>{/if}</span>
                       </label>
                       {#if tool.description}<p class="muted">{tool.description}</p>{/if}
                     </li>

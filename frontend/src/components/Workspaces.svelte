@@ -158,7 +158,7 @@
       {#each ephemeral as item (item.id)}
         <li class="card">
           <p class="line"><strong>{item.label || item.id}</strong><span class="tag">{t(item.kind === "worktree" ? "diag.kind_worktree" : "diag.kind_copy")}</span></p>
-          <p class="muted path">{t("diag.from", item.original)}{#if item.branch} · {t("diag.branch", item.branch)}{/if} · {t("diag.opened", item.opened.replace("T", " ").slice(0, 16))}</p>
+          <p class="muted path">{t("diag.from", item.original)}{#if item.branch}{" "}· {t("diag.branch", item.branch)}{/if} · {t("diag.opened", item.opened.replace("T", " ").slice(0, 16))}</p>
           <div class="line">
             <button type="button" class="button" aria-expanded={changes?.id === item.id} disabled={busy} onclick={() => showChanges(item)}>{changes?.id === item.id ? t("diag.changes_hide") : t("diag.changes_show")}<span class="visually-hidden"> {item.label || item.id}</span></button>
             {#if canConfigure && confirming !== "merge:" + item.id && confirming !== "delete:" + item.id}
@@ -176,7 +176,7 @@
               <ul class="plain files">
                 {#each [["added", files.added], ["changed", files.changed], ["deleted", files.deleted]] as [kind, list] (kind)}
                   {#each list as file (file)}
-                    <li><span class="what">{t(("diag.change." + kind) as MessageKey)}</span> <code>{file}</code>{#if files.conflicts.includes(file as string)} <strong>{t("diag.conflict")}</strong>{/if}</li>
+                    <li><span class="what">{t(("diag.change." + kind) as MessageKey)}</span> <code>{file}</code>{#if files.conflicts.includes(file as string)}{" "}<strong>{t("diag.conflict")}</strong>{/if}</li>
                   {/each}
                 {/each}
               </ul>
@@ -193,7 +193,7 @@
     {#if docker.docker.available}
       <p class="muted">{t("diag.docker_on", docker.docker.version || "?", docker.image)} · {docker.network ? t("diag.docker_network_on") : t("diag.docker_network_off")}</p>
     {:else}
-      <p class="muted">{t("diag.docker_off")}{#if docker.docker.message} {docker.docker.message}{/if}</p>
+      <p class="muted">{t("diag.docker_off")}{#if docker.docker.message}{" "}{docker.docker.message}{/if}</p>
     {/if}
     {#if docker.workspaces.length === 0}
       <p class="muted">{t("diag.docker_none")}</p>

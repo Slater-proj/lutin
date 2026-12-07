@@ -123,7 +123,7 @@
       <span class="tag">{t(("hb.state." + baseState) as MessageKey)}</span>
       {#if beat.last_outcome && needsAttention(beat)}<span class="tag">{t(("hb.outcome." + beat.last_outcome) as MessageKey)}</span>{/if}
     </p>
-    <p class="muted">{t("hb.every", beat.every_minutes, beat.idle_minutes)}{#if beat.next_tick} · {t("hb.next", shownMoment(beat.next_tick))}{/if}</p>
+    <p class="muted">{t("hb.every", beat.every_minutes, beat.idle_minutes)}{#if beat.next_tick}{" "}· {t("hb.next", shownMoment(beat.next_tick))}{/if}</p>
     <p class="muted">
       {#if beat.last_tick && beat.last_outcome}{t("hb.last", shownMoment(beat.last_tick), t(("hb.outcome." + beat.last_outcome) as MessageKey), beat.runs)}{:else}{t("hb.never")}{/if}
     </p>
@@ -153,7 +153,7 @@
         <ol class="history">
           {#each [...beat.history].reverse() as tick, index (index)}
             <li>
-              {shownMoment(tick.time)} · <strong>{t(("hb.outcome." + tick.outcome) as MessageKey)}</strong>{#if missedOf(tick)} · {t("hb.missed", missedOf(tick))}{/if}
+              {shownMoment(tick.time)} · <strong>{t(("hb.outcome." + tick.outcome) as MessageKey)}</strong>{#if missedOf(tick)}{" "}· {t("hb.missed", missedOf(tick))}{/if}
               {#if tick.text}<br /><span class="muted">{tick.text}</span>{/if}
             </li>
           {/each}

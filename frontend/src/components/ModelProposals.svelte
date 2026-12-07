@@ -101,7 +101,7 @@
           <li class="card" data-kind={proposal.kind}>
             <p class="line"><strong>{title(proposal)}</strong>{#if proposal.size_gb}<span class="muted">{t("upkeep.size", gb(proposal.size_gb))}</span>{/if}</p>
             {#if proposal.summary}<p>{proposal.summary}</p>{/if}
-            <p class="muted">{proposal.reason}{#if proposal.replaces} {t("upkeep.replaces", proposal.replaces)}{/if}</p>
+            <p class="muted">{proposal.reason}{#if proposal.replaces}{" "}{t("upkeep.replaces", proposal.replaces)}{/if}</p>
             <div class="actions">
               {#if proposal.kind === "obsolete"}
                 {#if deleting === proposal.key}
