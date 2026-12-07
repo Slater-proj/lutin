@@ -3,6 +3,7 @@
   // words, its criteria, the journal of the verdicts of the judge, how much evidence it keeps and what is left of its budget. Creating a goal, pausing,
   // continuing (with more budget), accepting and cancelling are for a session with the configurator right (the controls are not drawn otherwise). A goal
   // starts only here or through the API, never because the model decided it. Read again every 3 s while one is at work, every 15 s otherwise.
+  import NewForm from "./NewForm.svelte";
   import { onDestroy, onMount } from "svelte";
   import { api } from "../lib/api";
   import {
@@ -212,6 +213,7 @@
     {/if}
 
     {#if allowed}
+      <NewForm title={t("goals.new")} empty={data.goals.length === 0}>
       <form class="add" onsubmit={create}>
         <h3>{t("goals.new")}</h3>
         <label for="goal-title">{t("goals.f_title")}</label>
@@ -237,6 +239,7 @@
         <p class="muted" id="goal-auto-help">{t("goals.f_auto_help")}</p>
         <div class="line"><button type="submit" class="button primary" disabled={busy || !creatable(form)}>{t("goals.create")}</button></div>
       </form>
+      </NewForm>
     {/if}
   {/if}
 </section>

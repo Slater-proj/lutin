@@ -1,6 +1,7 @@
 <script lang="ts">
   // The missions: a long job given to Lutin, carried on by itself in a conversation of its own, in a project. Following one, pausing it, answering its question and stopping it
   // are open to any paired device; starting one (it writes in a project) and deleting one are for the machine itself (the server refuses a paired device and says so).
+  import NewForm from "./NewForm.svelte";
   import { onDestroy, onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { t, type MessageKey } from "../lib/messages";
@@ -199,6 +200,7 @@
       </ul>
     {/if}
 
+    <NewForm title={t("missions.add_title")} empty={view.length === 0}>
     <form class="add" onsubmit={start}>
       <h3>{t("missions.add_title")}</h3>
       <label for="mission-name">{t("missions.name")}</label>
@@ -218,6 +220,7 @@
       <label class="inline"><input type="checkbox" bind:checked={autonomous} /> {t("missions.autonomous_help")}</label>
       <div class="actions"><button type="submit" class="button primary" disabled={busy || !name.trim() || !brief.trim() || !project}>{t("missions.start")}</button></div>
     </form>
+    </NewForm>
   {:else if !problem}
     <p class="muted">{t("missions.loading")}</p>
   {/if}

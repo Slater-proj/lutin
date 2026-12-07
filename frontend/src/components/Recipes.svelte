@@ -2,6 +2,7 @@
   // Recipes (V2 E-3): saved tasks with typed parameters and checks. Starting one creates a mission; a check that runs a command is shown here and
   // approved once before the mission starts (the server answers 409 `checks_need_approval` with the commands). A recipe is shared as its JSON: pasting
   // one from another Lutin saves it, and its checks are approved again here. Saving, deleting and starting are for the machine itself.
+  import NewForm from "./NewForm.svelte";
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { t } from "../lib/messages";
@@ -254,6 +255,7 @@
       </ul>
     {/if}
 
+    <NewForm title={t("recipes.import_title")} empty={(view ?? []).length === 0}>
     <form class="card add" onsubmit={save}>
       <h3>{t("recipes.import_title")}</h3>
       <label for="recipe-json">{t("recipes.json")}</label>
@@ -264,6 +266,7 @@
         <button type="button" class="button" disabled={busy} onclick={() => (draft = JSON.stringify(EXAMPLE, null, 2))}>{t("recipes.example")}</button>
       </div>
     </form>
+    </NewForm>
   {/if}
 </section>
 

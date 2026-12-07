@@ -4,6 +4,7 @@
   // machine itself (the server refuses a paired device and says so). Nothing runs because a form was opened.
   import { onMount } from "svelte";
   import Sections from "../components/Sections.svelte";
+  import NewForm from "../components/NewForm.svelte";
   import { pageOf } from "../lib/address";
   import { AGENTS_GROUPS, flatten, type AgentsTab } from "../lib/menu_groups";
   import Addons from "../components/Addons.svelte";
@@ -244,6 +245,7 @@
       </ul>
     {/if}
 
+    <NewForm title={editing ? t("tasks.edit_title") : t("tasks.add_title")} empty={data.tasks.length === 0} forceOpen={!!editing}>
     <form class="add" onsubmit={create}>
       <h3>{editing ? t("tasks.edit_title") : t("tasks.add_title")}</h3>
       <label for="task-name">{t("tasks.name")}</label>
@@ -288,6 +290,7 @@
         {#if editing}<button type="button" class="button" disabled={busy} onclick={resetForm}>{t("chat.cancel")}</button>{/if}
       </div>
     </form>
+    </NewForm>
   {:else if !problem}
     <p class="muted">{t("tasks.loading")}</p>
   {/if}

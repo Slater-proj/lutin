@@ -4763,6 +4763,8 @@ class Chat(unittest.TestCase):
             p.evaluer("!!document.querySelector('.agents .tasks-empty')"),
             "no task yet: the page says so and shows the form",
         )
+        newform = "document.querySelector('.agents details.newform').open"
+        self.assertTrue(p.evaluer(newform), "with no task the form is open: it is the one thing to do")
         fill = "(() => { const set = (id, value) => { const box = document.querySelector(id); box.value = value; box.dispatchEvent(new Event('input', {bubbles: true})); }; set('#task-name', 'Morning notes'); set('#task-request', 'Summarise my notes'); set('#task-time', '07:45'); document.querySelector('.add').requestSubmit(); })()"
         p.evaluer(fill)
         p.attendre("!!document.querySelector('.agents .tasks .card')")
@@ -4771,12 +4773,17 @@ class Chat(unittest.TestCase):
         self.assertIn("07:45", p.evaluer(card + ".querySelector('.when').innerText"))
         self.assertEqual(p.evaluer(card + ".querySelector('.badge').innerText"), "pas encore lancée")
         self.assertEqual([task["heure"] for task in scheduled_tasks.read()], ["07:45"], "the server holds the task")
+        self.assertFalse(p.evaluer(newform), "once the list has a task, the form folds behind its title")
+        p.evaluer("document.querySelector('.agents details.newform > summary').click()")
+        self.assertTrue(p.evaluer(newform), "and the title opens it again")
+        p.evaluer("document.querySelector('.agents details.newform > summary').click()")
         if AXE.is_file():
             self.axe("on the Agents screen with a task")
         p.evaluer(
             "[...document.querySelectorAll('.agents .tasks .card .button')].find(b => b.innerText === 'Modifier').click()"
         )
         p.attendre("document.querySelector('#task-name').value === 'Morning notes'")
+        self.assertTrue(p.evaluer(newform), "editing a task opens the form")
         self.assertEqual(
             p.evaluer("document.querySelector('#task-time').value"), "07:45", "the form is filled with the task"
         )
