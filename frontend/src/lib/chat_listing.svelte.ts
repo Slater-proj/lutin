@@ -1,12 +1,12 @@
 // The conversations listed beside the Chat, the search among them, and the marks that say which ones work, wait or were not read yet.
 import { api } from "./api";
-import { markSeen, readSeen, tabTitle } from "./marks";
+import { markSeen, readSeen } from "./marks";
 import type { Listed } from "./place";
 import type { ConversationSummary, Status } from "./types";
 
 export type Found = ConversationSummary & { extract: string };
 
-export function createListing(liveId: () => string | null, openId: () => string | null = () => null) {
+export function createListing(openId: () => string | null = () => null) {
   let conversations = $state<ConversationSummary[]>([]);
   let remote = $state<Listed[]>([]); // the conversations of the paired machines that grant « lead » (ADR 0016, stage 6)
   let query = $state(""); // what is searched in the conversations (titles and texts, GET /conversations?q=)
@@ -42,19 +42,10 @@ export function createListing(liveId: () => string | null, openId: () => string 
     }, 250);
   }
 
-  /** The turns running and the approvals waiting, for the marks of the list; a turn that ended reads the list again (its date changed). */
-  let doneUnseen = $state(false); // an answer ended while the tab was hidden: the tab says so until the person comes back
-  const baseTitle = document.title || "Lutin";
-  $effect(() => {
-    const id = liveId();
-    document.title = tabTitle(baseTitle, id !== null ? [...new Set([...activeNow, id])] : activeNow, waitingNow, doneUnseen);
-  });
-
-  async function followTurns(): Promise<void> {
-    const now = await api<Status>("GET", "/status").catch(() => null);
-    if (!now) return;
+  /** The turns running and the approvals waiting, for the marks of the list, from what the shell read of /status (the tab mark is the shell's: App.svelte);
+   * a turn that ended reads the list again (its date changed). */
+  async function followTurns(now: Pick<Status, "active_turns" | "pending_approvals">): Promise<void> {
     const ended = activeNow.some((id) => !now.active_turns.includes(id));
-    if (ended && document.hidden) doneUnseen = true;
     activeNow = now.active_turns;
     waitingNow = now.pending_approvals;
     if (ended) await loadList().catch(() => undefined);
@@ -70,9 +61,6 @@ export function createListing(liveId: () => string | null, openId: () => string 
     set seen(value: Record<string, string>) { seen = value; },
     get activeNow() { return activeNow; },
     get waitingNow() { return waitingNow; },
-    get doneUnseen() { return doneUnseen; },
-    set doneUnseen(value: boolean) { doneUnseen = value; },
-    baseTitle,
     loadList,
     onSearch,
     followTurns,

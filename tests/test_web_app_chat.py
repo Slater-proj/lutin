@@ -1305,6 +1305,59 @@ class Chat(unittest.TestCase):
         p.attendre(TEXT + ".includes('End of the long answer.')")
         self.assertEqual(p.erreurs, [])
 
+    def test_3gd_the_tab_says_that_lutin_works_on_every_screen_for_as_long_as_something_runs(self):
+        """Maintainer, 2.0.0rc1: the hourglass of the tab went away when the person left the Chat. The mark belongs to the shell: it follows what the
+        server says runs on this machine (any conversation's turn, started here or elsewhere), whichever screen or conversation is open."""
+        p = self.page
+        back = p.evaluer("location.hash")
+        other = T.A.conv_new()
+        T.A.conv_rename(other["id"], "Autre 3gd")
+        self.addCleanup(lambda: T.A.conv_delete(other["id"]))
+        p.aller(T.BASE + "/app/#/chat")
+        p.evaluer("window.__old = true; location.reload()")
+        p.attendre("!window.__old && !!document.querySelector('#message')")
+        p.attendre("[...document.querySelectorAll('.list .entry')].some(e => e.innerText.includes('Autre 3gd'))")
+        p.evaluer("[...document.querySelectorAll('.list .new')].forEach(b => b.click())")
+        p.attendre("!!document.querySelector('.welcome')")
+        T.SCENARIO[:] = [[{"content": "Start 3gd. "}, {"attendre": 13}, {"content": "End 3gd."}]]
+        self.addCleanup(T.SCENARIO.clear)
+        self.write("Write slowly 3gd")
+        p.evaluer("document.querySelector('.composer button[type=submit]').click()")
+        p.attendre("document.title.startsWith('⏳')", 10)
+        # another screen: the mark stays, at once and after the shell has read what runs again
+        p.evaluer("location.hash = '#/settings'")
+        p.attendre("!document.querySelector('#message')")
+        self.assertTrue(p.evaluer("document.title.startsWith('⏳')"), "the mark stays when the Chat is left")
+        time.sleep(6.5)
+        self.assertTrue(p.evaluer("document.title.startsWith('⏳')"), "and after the shell has read what runs")
+        # another conversation, and the Agents screen
+        p.evaluer("location.hash = '#/agents'")
+        time.sleep(0.5)
+        self.assertTrue(p.evaluer("document.title.startsWith('⏳')"))
+        p.evaluer("location.hash = '#/chat/%s'" % other["id"])
+        p.attendre("!!document.querySelector('#message')")
+        self.assertTrue(p.evaluer("document.title.startsWith('⏳')"), "another conversation: the turn is not its own")
+        # the turn ends: the mark goes
+        p.attendre("!document.title.startsWith('⏳')", 25)
+        self.assertEqual(p.evaluer("document.title"), "Lutin", "nothing runs: the title is the plain one")
+        # a turn started from another client shows on a screen that is not the Chat
+        conversation = T.appel("POST", "/conversations", {}, attendu=201)["id"]
+        started = threading.Event()
+        T.REPONDEUR[:] = [
+            lambda body: (started.set(), [{"content": "Part. "}, {"attendre": 9}, {"content": "End."}])[1]
+        ]
+        self.addCleanup(T.REPONDEUR.clear)
+        p.evaluer("location.hash = '#/settings'")
+        p.attendre("!document.querySelector('#message')")
+        sender = threading.Thread(target=lambda: T.chat("Question 3gd", conversation), daemon=True)
+        sender.start()
+        self.assertTrue(started.wait(20))
+        p.attendre("document.title.startsWith('⏳')", 10)
+        sender.join(30)
+        p.attendre("!document.title.startsWith('⏳')", 15)
+        self.assertEqual(p.erreurs, [])
+        p.evaluer("location.hash = %r" % back)
+
     def test_3g_an_answer_still_being_written_elsewhere_is_waited_for_after_a_reload(self):
         p = self.page
         conversation = T.appel("GET", "/conversations")["conversations"][0]["id"]

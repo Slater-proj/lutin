@@ -5,6 +5,8 @@
   import Icon, { type IconName } from "./components/Icon.svelte";
   import LutinFace, { type Mood } from "./components/LutinFace.svelte";
   import { moodOf } from "./lib/lutin_mood";
+  import { tabTitle } from "./lib/marks";
+  import { tabMark } from "./lib/tab_mark.svelte";
   import LutinBanners from "./components/LutinBanners.svelte";
   import DataMigrationBanner from "./components/DataMigrationBanner.svelte";
   import Palette from "./components/Palette.svelte";
@@ -62,9 +64,20 @@
     nodeWaiting = waiting(await api<NodeView>("GET", "/node").catch(() => null));
   }
 
+  // The mark of the tab (« ⏳ » while an answer is written or a task works, « ✋ » when one waits for an approval, « ✅ » when one ended while the tab was
+  // hidden) belongs to the shell, so that it stays on every screen and in every conversation: it follows what the server says runs on this machine, not
+  // the Chat being open.
+  const baseTitle = document.title || "Lutin";
+  $effect(() => {
+    const running = tabMark.writing === null ? (status?.active_turns ?? []) : [...new Set([...(status?.active_turns ?? []), tabMark.writing])];
+    document.title = tabTitle(baseTitle, running, status?.pending_approvals ?? [], tabMark.doneUnseen);
+  });
+
   async function refreshStatus(): Promise<void> {
     try {
-      status = await api<Status>("GET", "/status");
+      const now = await api<Status>("GET", "/status");
+      if (document.hidden && status?.active_turns.some((id) => !now.active_turns.includes(id))) tabMark.doneUnseen = true; // something ended while nobody looked
+      status = now;
       problem = "";
     } catch (cause) {
       problem = cause instanceof ApiError && cause.message ? cause.message : t("error.unreachable");
@@ -92,10 +105,12 @@
     };
     addEventListener("lutin-mood", onMood);
     readHealth();
-    const lively = setInterval(() => {
-      void refreshStatus();
-      readHealth();
-    }, 15000);
+    const lively = setInterval(() => readHealth(), 15000);
+    const running = setInterval(() => void refreshStatus(), 5000); // what runs: the tab, the marks of the conversations (the same reading every screen uses)
+    const onVisible = (): void => {
+      if (!document.hidden) tabMark.doneUnseen = false;
+    };
+    document.addEventListener("visibilitychange", onVisible);
     const onNode = (event: Event): void => {
       nodeWaiting = (event as CustomEvent<number>).detail; // announced by the « Lend this machine » group after each of its readings
     };
@@ -123,6 +138,8 @@
       removeEventListener("lutin-status", onStatus);
       removeEventListener("lutin-mood", onMood);
       clearInterval(lively);
+      clearInterval(running);
+      document.removeEventListener("visibilitychange", onVisible);
       clearTimeout(passingTimer);
       clearInterval(timer);
     };

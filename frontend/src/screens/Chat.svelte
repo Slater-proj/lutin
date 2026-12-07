@@ -1,6 +1,6 @@
 <script lang="ts">
   // The Chat screen: the conversations, the one that is open, the answer as it is written, and what Lutin asks before it acts.
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import ChatThread from "../components/ChatThread.svelte";
   import Composer from "../components/Composer.svelte";
   import ComposerPanels from "../components/ComposerPanels.svelte";
@@ -19,6 +19,7 @@
   import { conversationOf } from "../lib/address";
   import { latestOnly } from "../lib/latest";
   import { markSeen } from "../lib/marks";
+  import { tabMark } from "../lib/tab_mark.svelte";
   import { startEngineAndWait } from "../lib/engine_start";
   import { explain } from "../lib/explain";
   import { newConversationOptions } from "../lib/new_options";
@@ -121,7 +122,16 @@
   }
 
   const modelList = createModels();
-  const listing = createListing(() => (live !== null && liveAt ? liveAt.id : null), () => (where === "" ? (conversation?.id ?? null) : null));
+  const listing = createListing(() => (where === "" ? (conversation?.id ?? null) : null));
+  // The marks of the list follow what the shell read of /status; the mark of the tab is the shell's, which only needs to know what this page writes.
+  $effect(() => {
+    const now = status;
+    if (now) untrack(() => void listing.followTurns(now));
+  });
+  $effect(() => {
+    tabMark.writing = live !== null && liveAt ? liveAt.id : null;
+    return () => (tabMark.writing = null);
+  });
   // The engine runs but the model to use is not on this machine: said in the thread before the person types (an error after sending is late).
   const modelNotice = $derived.by(() => {
     const choices = modelList.choices;
@@ -350,7 +360,10 @@
         if (live) live = events.reduce(applyEvent, live);
       });
       try {
-        await streamTurn(conversationPath(at, id), { message, ...(from === null ? (at === "" ? { queue: true } : {}) : { replace_from: from }), ...turnFields(sent) }, frames.push);
+        await streamTurn(conversationPath(at, id), { message, ...(from === null ? (at === "" ? { queue: true } : {}) : { replace_from: from }), ...turnFields(sent) }, (event) => {
+          if (event.type === "start") dispatchEvent(new Event("lutin-status")); // the server runs it now: the shell reads what runs, so that its mark outlives this screen
+          frames.push(event);
+        });
         frames.flush();
       } catch (cause) {
         frames.flush();
@@ -373,7 +386,7 @@
         pending = null;
         live = null;
         liveAt = null;
-        if (document.hidden) listing.doneUnseen = true; // ended while the person was in another tab
+        if (document.hidden) tabMark.doneUnseen = true; // ended while the person was in another tab
         if (failure && conversation?.id === id) problem = failure;
         passMood(failure ? "angry" : "happy"); // the logo is glad for a moment, or cross when the engine failed
         changesTick += 1;
@@ -537,23 +550,13 @@
       if (wanted && wanted !== conversation?.id) void open(wanted);
     };
     addEventListener("hashchange", onHash);
-    void listing.followTurns();
-    const back = (): void => {
-      if (!document.hidden) listing.doneUnseen = false;
-    };
-    document.addEventListener("visibilitychange", back);
-    const marks = setInterval(() => {
-      void listing.followTurns();
-      void modelList.readLoaded();
-    }, 5000);
+    const marks = setInterval(() => void modelList.readLoaded(), 5000);
     return () => {
       gone = true;
       removeEventListener("lutin-new-conversation", onNew);
       removeEventListener("pagehide", discardTemporary);
       discardTemporary(); // another screen: the chat is closed
       removeEventListener("hashchange", onHash);
-      document.removeEventListener("visibilitychange", back);
-      document.title = listing.baseTitle;
       watching.stopWatching();
       clearInterval(marks);
       listing.dispose();
