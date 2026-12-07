@@ -296,7 +296,8 @@ class Stories(unittest.TestCase):
         # a bookmark of the deleted conversation ends on a page that works
         self.open("#/chat/" + second)
         p.attendre("!!document.querySelector('.welcome')")
-        self.assertEqual(p.evaluer("location.hash"), "#/chat")
+        # the welcome shows while the conversation is still asked for: the address is rewritten when the server says it is gone
+        p.attendre("location.hash === '#/chat'")
         self.assertEqual(p.erreurs, [])
 
     def with_models(self, installed, chosen):
