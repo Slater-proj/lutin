@@ -207,12 +207,20 @@
     font-size: var(--text-sm);
   }
 
-  .actions > :global(*) {
+  .actions > :global(.button) {
     flex: 1 1 calc((30rem - 100%) * 999);
     max-width: calc(50% - var(--space-2) / 2);
     min-width: 0; /* a long label goes on two lines rather than push its button alone onto a row */
     white-space: normal;
     justify-content: center;
     text-align: center;
+  }
+
+  /* What a screen puts there besides its buttons (the list of precisions to download, a reason, a confirmation): a row of its own, read
+     from the left. 2.0.0rc1 gave them the buttons' rule, and the list of precisions became a centred column of half the card. */
+  .actions > :global(:not(.button)) {
+    flex: 1 1 100%;
+    max-width: 100%;
+    text-align: start;
   }
 </style>

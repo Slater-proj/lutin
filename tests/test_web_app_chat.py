@@ -2132,6 +2132,19 @@ class Chat(unittest.TestCase):
             "[...document.querySelectorAll('.engine-models .button')].find(b => b.innerText.startsWith('Télécharger…'))"
         )  # one " Download " on every card: it shows the precisions first
         p.attendre("document.querySelectorAll('.engine-models .precisions li').length === 2")
+        # the list is read like a list: across the card, from the left (2.0.0rc1 squeezed it into a centred column of half the card)
+        self.assertGreaterEqual(
+            p.evaluer(
+                "(l => l.getBoundingClientRect().width / l.closest('.actions').clientWidth)(document.querySelector('.engine-models .precisions'))"
+            ),
+            0.95,
+            "the precisions take the width of the card",
+        )
+        self.assertIn(
+            p.evaluer("getComputedStyle(document.querySelector('.engine-models .precisions li')).textAlign"),
+            ("start", "left"),
+            "and are read from the left",
+        )
         first = p.evaluer("document.querySelector('.engine-models .precisions li').innerText")
         self.assertIn("Q8_0", first, "the advised precision first: the heaviest that runs well here")
         self.assertIn("Conseillée", first)

@@ -500,8 +500,27 @@
   }
 
   .precisions li {
-    padding: var(--space-1) var(--space-2);
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--color-border);
     border-radius: var(--radius-md);
+  }
+
+  /* one precision per line: its name takes the room (a long file name wraps), then its size and verdict, the button at the end; the
+     reason it cannot run goes under it */
+  .precisions li > .size {
+    flex: 1 1 16rem;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .precisions li > :global(.button) {
+    margin-inline-start: auto;
+  }
+
+  /* the reason it cannot run, or the question before downloading it, on a row of its own under it */
+  .precisions li > .reason,
+  .precisions li > .line {
+    flex-basis: 100%;
   }
 
   .precisions li.advised {
