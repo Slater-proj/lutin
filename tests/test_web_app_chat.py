@@ -3515,6 +3515,100 @@ class Chat(unittest.TestCase):
         self.assertEqual(p.erreurs, [])
         p.evaluer("location.hash = '#/chat'")
 
+    def test_3zd2_arrow_up_in_an_empty_box_brings_back_what_was_sent_in_this_conversation(self):
+        """Maintainer, 2.0.0rc1: " the arrow-up shortcut that puts the last prompt back does not work ". The history was only what the page had sent
+        since it was opened (empty after a reload or another conversation); it is now the messages the person sent in the open conversation."""
+        p = self.page
+        back = p.evaluer("location.hash")
+        conversation = T.appel("POST", "/conversations", {}, attendu=201)["id"]
+        T.chat("Premier rappel", conversation, reponses=[[{"content": "Réponse un."}]])
+        T.chat("Second rappel\navec deux lignes", conversation, reponses=[[{"content": "Réponse deux."}]])
+        p.evaluer("location.hash = '#/chat/%s'; window.__old = true; location.reload()" % conversation)
+        p.attendre(
+            "!window.__old && !!document.querySelector('#message') && document.querySelector('.thread')?.innerText.includes('Réponse deux.')"
+        )
+
+        def key(name, shift=False):
+            return p.evaluer(
+                "(() => { const box = document.querySelector('#message');"
+                " const event = new KeyboardEvent('keydown', {key: %s, shiftKey: %s, bubbles: true, cancelable: true});"
+                " box.dispatchEvent(event);"
+                " return event.defaultPrevented; })()" % (js(name), "true" if shift else "false")
+            )
+
+        def state():
+            return p.evaluer(
+                "(() => { const box = document.querySelector('#message'); return [box.value, box.selectionStart, box.selectionEnd]; })()"
+            )
+
+        def settle():
+            time.sleep(0.15)  # the page draws the new value after the key
+
+        def put(text, caret=None):
+            p.evaluer(
+                "(() => { const box = document.querySelector('#message'); box.focus(); box.value = %s; box.dispatchEvent(new Event('input', {bubbles: true}));"
+                " const at = %s; box.setSelectionRange(at, at); })()"
+                % (js(text), "box.value.length" if caret is None else caret)
+            )
+            settle()
+
+        last = "Second rappel\navec deux lignes"
+        p.evaluer("document.querySelector('#message').focus()")
+        self.assertTrue(key("ArrowUp"), "taken in an empty box")
+        settle()
+        self.assertEqual(
+            state(), [last, len(last), len(last)], "the last message of this conversation, the caret at its end"
+        )
+        # inside a message of several lines the arrow moves the caret: it is not taken until the caret is on the first line
+        self.assertFalse(key("ArrowUp"), "the caret is on the second line: the arrow is left to the field")
+        p.evaluer("document.querySelector('#message').setSelectionRange(4, 4)")
+        self.assertTrue(key("ArrowUp"))
+        settle()
+        self.assertEqual(state()[0], "Premier rappel", "an older one")
+        self.assertTrue(key("ArrowUp"))
+        settle()
+        self.assertEqual(state()[0], "Premier rappel", "the oldest stays")
+        self.assertTrue(key("ArrowDown"))
+        settle()
+        self.assertEqual(state(), [last, len(last), len(last)], "ArrowDown comes back")
+        self.assertTrue(key("ArrowDown"))
+        settle()
+        self.assertEqual(state()[0], "", "and back to an empty box")
+        # typing anything leaves the mode
+        self.assertTrue(key("ArrowUp"))
+        settle()
+        p.evaluer("document.querySelector('#message').setSelectionRange(0, 0)")
+        key("x")  # a key that edits ends the recall, even before the field has changed
+        self.assertFalse(key("ArrowUp"), "a box with text is not given a message")
+        put(state()[0] + "x")
+        self.assertFalse(key("ArrowUp"), "nor after the text has changed")
+        # text on several lines typed by the person: the arrow moves in it
+        put("a\nb")
+        self.assertFalse(key("ArrowUp"))
+        self.assertEqual(state()[0], "a\nb")
+        # a Shift+arrow selects: not taken
+        put("")
+        self.assertFalse(key("ArrowUp", shift=True))
+        # a menu of commands open: the arrow is not taken
+        put("/co")
+        p.attendre("document.querySelectorAll('.slash li').length > 0")
+        self.assertFalse(key("ArrowUp"))
+        put("")
+        # a message sent from this page is the newest
+        T.SCENARIO[:] = [[{"content": "Réponse trois."}]]
+        self.addCleanup(T.SCENARIO.clear)
+        self.write("Troisième rappel")
+        p.evaluer("document.querySelector('.composer button[type=submit]').click()")
+        p.attendre(
+            "document.querySelector('.thread')?.innerText.includes('Réponse trois.') && !!document.querySelector('.composer button[type=submit]')"
+        )
+        self.assertTrue(key("ArrowUp"))
+        settle()
+        self.assertEqual(state()[0], "Troisième rappel")
+        self.assertEqual(p.erreurs, [])
+        p.evaluer("location.hash = %r; window.__old = true; location.reload()" % back)
+        p.attendre("!window.__old && location.hash === %r && !!document.querySelector('#message')" % back)
+
     def test_3ze_the_locations_are_measured_and_created_files_cleaned_after_a_second_click(self):
         """PARITY.md item 17: " Files and locations " in Settings › Data. Hermetic: the list of locations and the registry of created files are
         replaced; nothing is deleted from the disk."""

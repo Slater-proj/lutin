@@ -1,6 +1,6 @@
 <script lang="ts">
   // The Chat screen: the conversations, the one that is open, the answer as it is written, and what Lutin asks before it acts.
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import ChatThread from "../components/ChatThread.svelte";
   import Composer from "../components/Composer.svelte";
   import ComposerPanels from "../components/ComposerPanels.svelte";
@@ -25,6 +25,7 @@
   import { createAttachments } from "../lib/chat_attachments.svelte";
   import { createElsewhere } from "../lib/chat_elsewhere.svelte";
   import { rejoinCut } from "../lib/resume";
+  import { leavesRecall, sentHistory, takesArrow } from "../lib/recall";
   import { createFollow } from "../lib/chat_follow.svelte";
   import { createModels } from "../lib/chat_models.svelte";
   import { createListing } from "../lib/chat_listing.svelte";
@@ -49,8 +50,8 @@
   let toolsOpen = $state(false);
   let starting = $state(false); // the engine asked to start from the banner
   let verify = $state<SourceCheck | null>(null);
-  let sentBefore = $state<string[]>([]); // what was sent from this page, for ↑ in an empty box
-  let recallAt = -1; // the tools of the open conversation (memory, handover, export, folders)
+  let sentHere = $state<string[]>([]); // the « / » commands typed here (a conversation does not store them), for ↑ in an empty box
+  let recallAt = -1; // which sent message the box shows: 0 is the last one, -1 none (ArrowUp, ArrowDown)
   let mission = $state<{ name: string; state: string } | null>(null); // the mission written in the open conversation, if any
   let live = $state<LiveTurn | null>(null);
   let pending = $state<({ text: string } & Sent) | null>(null);
@@ -436,14 +437,19 @@
   }
 
   function onKey(event: KeyboardEvent): void {
-    if ((event.key === "ArrowUp" || event.key === "ArrowDown") && !event.shiftKey && sentBefore.length && (draft === "" || recallAt >= 0)) {
-      // ↑ in an empty box brings back what was sent before, ↓ goes forward again (as a terminal does)
+    // ↑ in an empty box brings back what was sent in this conversation, ↓ goes forward again (as a terminal does); typing leaves that
+    const sent = sentHistory(conversation?.messages ?? [], sentHere);
+    if (recallAt >= 0 && draft !== sent[sent.length - 1 - recallAt]) recallAt = -1; // the text was changed another way (paste, drop)
+    const field = event.currentTarget as HTMLTextAreaElement;
+    const modified = event.shiftKey || event.altKey || event.ctrlKey || event.metaKey;
+    if (takesArrow(event.key, modified, { value: field.value, start: field.selectionStart, end: field.selectionEnd }, recallAt >= 0, sent.length)) {
       event.preventDefault();
-      recallAt = event.key === "ArrowUp" ? Math.min(recallAt + 1, sentBefore.length - 1) : recallAt - 1;
-      draft = recallAt >= 0 ? sentBefore[sentBefore.length - 1 - recallAt] : "";
+      recallAt = event.key === "ArrowUp" ? Math.min(recallAt + 1, sent.length - 1) : recallAt - 1;
+      draft = recallAt >= 0 ? sent[sent.length - 1 - recallAt] : "";
+      void tick().then(() => field.setSelectionRange(field.value.length, field.value.length)); // the caret at the end of what came back
       return;
     }
-    recallAt = -1;
+    if (leavesRecall(event.key)) recallAt = -1;
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
       submitDraft();
@@ -459,10 +465,10 @@
   function submitDraft(): void {
     const typed = draft.trim();
     if (!typed) return;
-    sentBefore = [...sentBefore.filter((text) => text !== typed), typed].slice(-50);
     recallAt = -1;
     const parsed = parse(typed, projectCommands.map((command) => command.name));
     if (parsed) {
+      sentHere = [...sentHere.filter((text) => text !== typed), typed].slice(-50); // a command is not stored in the conversation: ↑ can bring it back
       void runSlashCommand(parsed, slashContext);
       return;
     }
