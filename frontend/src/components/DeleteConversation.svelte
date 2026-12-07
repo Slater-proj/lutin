@@ -41,7 +41,8 @@
 <div class="backdrop" role="presentation" onclick={oncancel}></div>
 <div class="dialog delete-conversation" role="alertdialog" aria-modal="true" aria-labelledby="delete-title" aria-describedby="delete-text">
   <h2 id="delete-title">{t("chat.delete_title")}</h2>
-  <p id="delete-text">{t("chat.delete_confirm", entry.title || t("chat.untitled"))}</p>
+  <p class="name" title={entry.title || undefined}>{"« " + (entry.title || t("chat.untitled")) + " »"}</p>
+  <p id="delete-text">{t("chat.delete_text")}</p>
   {#if files.length}
     <section class="derived" aria-labelledby="derived-title">
       <h3 id="derived-title">{t("chat.derived_title", files.length)}</h3>
@@ -50,7 +51,7 @@
         {#each files as file (file.path)}
           <li>
             {#if file.offered && allowed}
-              <label>
+              <label class="file">
                 <input type="checkbox" checked={ticked.includes(file.path)} onchange={(event) => (ticked = toggled(files, ticked, file.path, event.currentTarget.checked))} />
                 <code>{file.path}</code>
                 <span class="muted">{formatBytes(file.size, language())}</span>
@@ -91,7 +92,7 @@
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
-    width: min(36rem, calc(100% - 2 * var(--space-4)));
+    width: min(34rem, calc(100% - 2 * var(--space-4)));
     max-height: 76vh;
     transform: translateX(-50%);
     padding: var(--space-4);
@@ -124,12 +125,26 @@
     list-style: none;
   }
 
-  label,
+  /* A file on one row: the box, the path (which breaks anywhere when it is long) and the size; never the box alone on a line. */
+  .file {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: var(--space-2);
+  }
+
   .left {
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
-    gap: var(--space-2);
+    align-items: baseline;
+    gap: var(--space-1) var(--space-2);
+  }
+
+  .name {
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   code {

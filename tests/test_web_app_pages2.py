@@ -16,6 +16,7 @@ from unittest import mock
 import test_web_app_chat as W  # the harness: the browser, the server and the helpers (imported as a module: its tests do not run here)
 
 T, js = W.T, W.js
+AXE = W.AXE
 
 from lutin import progress_sheet  # noqa: E402
 
@@ -641,6 +642,121 @@ class Pages2(unittest.TestCase):
         self.assertEqual(p.erreurs, [])
         self.assertEqual(p.evaluer("window.__violations"), [])
         p.evaluer("location.hash = '#/chat'")
+
+    # --- The boxes that ask before something that cannot be undone: room to read, text on a few lines, the buttons below on one row. ---
+    # Measured in lines (height / line height) and in rem, never in pixels of a font: CI runs on Linux and on Windows, with other fonts.
+
+    LINES = "(el => { const r = el.getBoundingClientRect(); return Math.round(r.height / parseFloat(getComputedStyle(el).lineHeight) * 10) / 10; })"
+
+    def viewport(self, width, height):
+        """Fix the size of the page for the rest of the test (put back when it ends)."""
+        self.page.commande(
+            "Emulation.setDeviceMetricsOverride", width=width, height=height, deviceScaleFactor=1, mobile=width < 600
+        )
+        self.addCleanup(self.page.commande, "Emulation.clearDeviceMetricsOverride")
+
+    def conversation_with_files(self, title, names):
+        """A stored conversation that created `names` (from its turn checkpoints), as in the deletion test of test_web_app_chat."""
+        import hashlib
+
+        folder = T.PROJET / "ui-derives"
+        folder.mkdir(exist_ok=True)
+        self.addCleanup(shutil.rmtree, folder, True)
+        c = T.A.conv_new()
+        c["titre"] = title
+        c["messages"] = [{"role": "user", "content": "Write some files."}]
+        T.A.conv_write(c)
+        self.addCleanup(lambda: T.A.conv_delete(c["id"]) if (T.A.DATA / "conversations").exists() else None)
+        files = {}
+        for name in names:
+            (folder / name).write_text("written", encoding="utf-8")
+            files["ui-derives/" + name] = {
+                "avant": False,
+                "apres": hashlib.sha1((folder / name).read_bytes()).hexdigest(),
+            }
+        turn = "20260102-000001-dddd"
+        folder_turn = T.A.DATA / "sauvegardes" / turn
+        folder_turn.mkdir(parents=True, exist_ok=True)
+        self.addCleanup(shutil.rmtree, folder_turn, True)
+        (folder_turn / "_tour.json").write_bytes(
+            json.dumps(
+                {"id": turn, "conversation": c["id"], "dossier": str(T.PROJET), "fichiers": files, "annule": False}
+            ).encode("utf-8")
+        )
+        return c["id"]
+
+    def open_deletion(self, title):
+        p = self.page
+        p.evaluer("location.hash = '#/chat'; window.__old = true; location.reload()")
+        p.attendre(
+            "!window.__old && [...document.querySelectorAll('.list .entry')].some(e => e.innerText.includes(%s))"
+            % js(title)
+        )
+        self.press(
+            "[...document.querySelectorAll('.list li')].find(li => li.innerText.includes(%s) && li.querySelector('.remove')).querySelector('.remove')"
+            % js(title)
+        )
+        p.attendre("!!document.querySelector('.delete-conversation')")
+
+    def test_9a_the_deletion_box_of_a_conversation_has_room_few_lines_and_its_buttons_on_one_row(self):
+        """The box that asks before a conversation goes: wide enough (20 rem at least), its sentences on three lines at most, a long title
+        on one line (cut, not wrapped), the two buttons on one row under the text, and nothing past the edge of a phone."""
+        p = self.page
+        title = "Rapport trimestriel sur les ventes de la région nord et ses suites à donner avant l'été"
+        self.conversation_with_files(title, ["made.txt"])
+        for width, height in ((1280, 800), (390, 844)):
+            self.viewport(width, height)
+            self.open_deletion(title)
+            p.attendre("document.querySelectorAll('.delete-conversation .derived li').length === 1")
+            box = "document.querySelector('.delete-conversation')"
+            rem = p.evaluer("parseFloat(getComputedStyle(document.documentElement).fontSize)")
+            where = "at %d px" % width
+            self.assertGreaterEqual(
+                p.evaluer(box + ".getBoundingClientRect().width"), 20 * rem, "the box has room " + where
+            )
+            for selector, most in (("h2", 3), ("#delete-text", 3), (".name", 1.2)):
+                lines = p.evaluer(self.LINES + "(%s.querySelector(%s))" % (box, js(selector)))
+                self.assertLessEqual(lines, most, "%s takes few lines %s" % (selector, where))
+            buttons = p.evaluer(
+                "[...%s.querySelectorAll('.actions .button')].map(b => Math.round(b.getBoundingClientRect().top))" % box
+            )
+            self.assertEqual(len(buttons), 2)
+            self.assertEqual(len(set(buttons)), 1, "the buttons are on one row " + where)
+            self.assertGreater(
+                buttons[0],
+                p.evaluer(box + ".querySelector('#delete-text').getBoundingClientRect().bottom"),
+                "the buttons are below the text " + where,
+            )
+            edges = p.evaluer(
+                "(() => { const r = %s.getBoundingClientRect(); return [r.left, r.right, innerWidth, document.documentElement.scrollWidth]; })()"
+                % box
+            )
+            self.assertGreaterEqual(edges[0], 0, "nothing past the left edge " + where)
+            self.assertLessEqual(edges[1], edges[2], "nothing past the right edge " + where)
+            self.assertLessEqual(edges[3], edges[2], "the page does not scroll sideways " + where)
+            p.evaluer("document.querySelector('.delete-conversation .button').click()")
+            p.attendre("!document.querySelector('.delete-conversation')")
+        self.assertEqual(p.erreurs, [])
+
+    def test_9b_a_file_of_the_deletion_box_is_one_row_with_its_box_to_tick(self):
+        """A file the conversation created: the tick box, the path and the size on one row, even when the path is long, never the tick box
+        alone on a line with its path under it."""
+        p = self.page
+        long_name = "un-nom-de-fichier-assez-long-pour-voir-le-retour-a-la-ligne-dans-la-boite.md"
+        self.conversation_with_files("Atelier trois", ["made.txt", long_name])
+        for width, height in ((1280, 800), (390, 844)):
+            self.viewport(width, height)
+            self.open_deletion("Atelier trois")
+            p.attendre("document.querySelectorAll('.delete-conversation input[type=checkbox]').length === 2")
+            for row in range(2):
+                gap = p.evaluer(
+                    "(() => { const label = document.querySelectorAll('.delete-conversation li label')[%d];"
+                    " const box = label.querySelector('input').getBoundingClientRect(), path = label.querySelector('code').getBoundingClientRect();"
+                    " return path.top - box.top; })()" % row
+                )
+                self.assertLess(gap, 12, "the tick box is on the row of its path (row %d at %d px)" % (row, width))
+            p.evaluer("document.querySelector('.delete-conversation .button').click()")
+            p.attendre("!document.querySelector('.delete-conversation')")
 
 
 if __name__ == "__main__":
