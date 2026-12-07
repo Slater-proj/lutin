@@ -39,7 +39,7 @@ class Catalogue(unittest.TestCase):
 
     def test_every_entry_is_complete_and_pinned(self):
         entries = mcp_catalog.load()
-        self.assertGreaterEqual(len(entries), 8)
+        self.assertGreaterEqual(len(entries), 20)
         ids = [e["id"] for e in entries]
         self.assertEqual(len(ids), len(set(ids)), "pas de doublon")
         for e in entries:
@@ -58,7 +58,10 @@ class Catalogue(unittest.TestCase):
                 self.assertRegex(e["version"], r"^\d+(\.\d+)+$", "une version exacte, jamais « latest » : " + e["id"])
                 self.assertTrue(e["paquet"])
             else:
-                self.assertTrue(e["url"].startswith("{"))
+                self.assertTrue(
+                    e["url"].startswith("{") or e["url"].startswith("https://"),
+                    "an address typed by the person, or one fixed by the entry and secured: " + e["id"],
+                )
 
     def test_the_command_carries_the_exact_version_and_the_full_path(self):
         folder = str(_TEMP)

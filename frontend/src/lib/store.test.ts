@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { CatalogEntry } from "./catalog";
-import { SKILL_PICKS, SKILL_THEMES, connectorCategories, filterConnectors, formatInstalls, mergeHits, needsOf, picksFor, safeLink, searchTerms, sortConnectors, type Hit } from "./store";
+import { POPULAR, SKILL_PICKS, SKILL_THEMES, connectorCategories, filterConnectors, formatInstalls, mergeHits, needsOf, picksFor, safeLink, searchTerms, sortConnectors, type Hit } from "./store";
 
 function entry(id: string, over: Partial<CatalogEntry> = {}): CatalogEntry {
   return { id, name: id, description: "", category: "web", popular: false, online: false, source: "", runner: "npx", version: "1.0.0", installed: false, prerequisite: "", fields: [], ...over };
@@ -77,6 +77,7 @@ describe("the connectors", () => {
     expect(filterConnectors(entries, "QUERY database", null).map((item) => item.id)).toEqual(["sql"]);
     expect(filterConnectors(entries, "database page", null)).toEqual([]);
     expect(filterConnectors(entries, "code", null).map((item) => item.id)).toEqual(["git"]);
+    expect(filterConnectors([entry("a", { popular: true }), entry("b")], "", POPULAR).map((item) => item.id)).toEqual(["a"]);
   });
   it("list the categories in the order the popular ones give", () => {
     const entries = [entry("a", { category: "tools" }), entry("b", { category: "code", popular: true }), entry("c", { category: "web" }), entry("d", { category: "code" })];

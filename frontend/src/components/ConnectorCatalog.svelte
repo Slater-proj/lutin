@@ -6,7 +6,7 @@
   import { api, ApiError } from "../lib/api";
   import { installInput, readyToInstall, type CatalogEntry } from "../lib/catalog";
   import { t, type MessageKey } from "../lib/messages";
-  import { connectorCategories, filterConnectors, needsOf, safeLink } from "../lib/store";
+  import { connectorCategories, filterConnectors, needsOf, POPULAR, safeLink } from "../lib/store";
   import Described from "./Described.svelte";
 
   let { onchange }: { onchange?: () => void } = $props();
@@ -96,6 +96,7 @@
     </div>
     <div class="chips" role="group" aria-label={t("store.themes")}>
       <button type="button" class="chip" aria-pressed={category === null} onclick={() => (category = null)}>{t("store.theme_all")}</button>
+      <button type="button" class="chip" aria-pressed={category === POPULAR} onclick={() => (category = category === POPULAR ? null : POPULAR)}>{t("store.cn.popular")}</button>
       {#each categories as entry (entry)}
         <button type="button" class="chip" aria-pressed={category === entry} onclick={() => (category = category === entry ? null : entry)}>{t(("store.cn.cat." + entry) as MessageKey)}</button>
       {/each}

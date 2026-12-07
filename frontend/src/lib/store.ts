@@ -118,11 +118,14 @@ export function sortConnectors(entries: readonly CatalogEntry[]): CatalogEntry[]
   return [...entries].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
 }
 
-/** The connectors that answer a query (every word in the name, the description or the category) and a category; sorted for display. */
+/** The « category » that keeps only the connectors picked by hand. */
+export const POPULAR = "*popular";
+
+/** The connectors that answer a query (every word in the name, the description or the category) and a category (or POPULAR); sorted for display. */
 export function filterConnectors(entries: readonly CatalogEntry[], query: string, category: string | null): CatalogEntry[] {
   const words = query.toLowerCase().split(/\s+/).filter((word) => word !== "");
   return sortConnectors(entries).filter((entry) => {
-    if (category !== null && entry.category !== category) return false;
+    if (category === POPULAR ? !entry.popular : category !== null && entry.category !== category) return false;
     const text = (entry.name + " " + entry.description + " " + entry.category).toLowerCase();
     return words.every((word) => text.includes(word));
   });

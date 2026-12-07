@@ -187,7 +187,7 @@ class StorePage(unittest.TestCase):
         self.assertNotIn("Dépôt Git", shown)
         self.press(".catalog .chips", "Tous")
         p.evaluer(
-            "(() => { const box = document.querySelector('#catalog-query'); box.value = 'git'; box.dispatchEvent(new Event('input', {bubbles: true})); })()"
+            "(() => { const box = document.querySelector('#catalog-query'); box.value = 'historique'; box.dispatchEvent(new Event('input', {bubbles: true})); })()"
         )
         p.attendre("document.querySelectorAll('.catalog .entry-card').length === 1")
         self.assertIn("Dépôt Git", p.evaluer("document.querySelector('.catalog .entry-card').innerText"))
