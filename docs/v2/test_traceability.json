@@ -543,6 +543,14 @@
   "test_guided_news": [
    "unit"
   ],
+  "test_health_git_init": [
+   "integration",
+   "security"
+  ],
+  "test_health_screen": [
+   "unit",
+   "API"
+  ],
   "test_health_texts": [
    "unit"
   ],
@@ -1063,6 +1071,9 @@
    "API"
   ],
   "test_web_app_chat": [
+   "end to end"
+  ],
+  "test_web_app_health": [
    "end to end"
   ],
   "test_web_app_pages2": [
