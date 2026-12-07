@@ -5353,7 +5353,9 @@ class Chat(unittest.TestCase):
         self.addCleanup(restore)
         self.addCleanup(lambda: [mcp.remove(identifier) for identifier in list(mcp.read()["serveurs"])])
         self.addCleanup(mcp.close)
-        p.evaluer("location.hash = '#/agents/connectors'")
+        p.evaluer(
+            "location.hash = '#/agents/store/connectors'"
+        )  # the catalogue lives in the store; the Connectors page lists what is plugged in
         p.attendre("!!document.querySelector('.catalog .entry-card')")
         self.assertIn("Démo du catalogue", p.evaluer("document.querySelector('.catalog .entry-card').innerText"))
         p.evaluer("[...document.querySelectorAll('.catalog .button')].find(b => b.innerText === 'Configurer').click()")
@@ -5376,13 +5378,14 @@ class Chat(unittest.TestCase):
         p.evaluer("[...document.querySelectorAll('.catalog .button')].find(b => b.innerText === 'Installer').click()")
         p.attendre("!!document.querySelector('.catalog .done')")
         self.assertEqual([server.get("catalogue") for server in mcp.read()["serveurs"].values()], ["demo"])
-        p.attendre(
-            "[...document.querySelectorAll('.connectors .card strong')].some(e => e.innerText === 'Démo du catalogue')"
-        )
         self.assertTrue(p.evaluer("!!document.querySelector('.catalog .badge.ok')"), "the entry says it is installed")
         self.assertFalse(
             p.evaluer("[...document.querySelectorAll('.catalog .button')].some(b => b.innerText === 'Configurer')"),
             "and cannot be set up twice",
+        )
+        p.evaluer("location.hash = '#/agents/connectors'")
+        p.attendre(
+            "[...document.querySelectorAll('.connectors .card strong')].some(e => e.innerText === 'Démo du catalogue')"
         )
         self.assertEqual(p.erreurs, [])
         p.evaluer("location.hash = '#/chat'")
