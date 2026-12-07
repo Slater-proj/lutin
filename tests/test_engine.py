@@ -360,7 +360,10 @@ _web.AUTO_READ = (
 from lutin import store  # noqa: E402
 from lutin.storage import COPIES_FOLDER  # noqa: E402
 
-S_ASSISTANT = lancer(A.Handler)
+S_ASSISTANT = A.LutinServer(
+    ("127.0.0.1", 0), A.Handler
+)  # the server class Lutin runs, with its queue of waiting connections
+threading.Thread(target=S_ASSISTANT.serve_forever, daemon=True).start()
 BASE = "http://127.0.0.1:%d" % S_ASSISTANT.server_address[1]
 
 

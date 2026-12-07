@@ -44,6 +44,10 @@ class LutinServer(ThreadingHTTPServer):
     """
 
     allow_reuse_address = os.name != "nt"
+    # The page opens one connection per request (HTTP/1.0) and its first load asks for a dozen files and calls at once. Python's queue of
+    # 5 made Windows refuse the rest whenever the server was slow to accept (a small or busy machine): the page then missed a style sheet
+    # or a screen. Waiting connections are cheap; refused ones break the page.
+    request_queue_size = 128
 
 
 def bind_port(host, essais=6, pause=0.5, sleeper=time.sleep):

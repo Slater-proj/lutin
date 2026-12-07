@@ -181,6 +181,21 @@ class DemarrageSansDoublon(unittest.TestCase):
         self.assertIn("déjà pris", str(e.exception), "message clair, pas une trace")
         self.assertEqual(lances, [], "rien (surveillance, missions, tâches planifiées) n'est lancé par un second Lutin")
 
+    def test_a_burst_of_connections_waits_its_turn_instead_of_being_refused(self):
+        # the page opens a connection per request (HTTP/1.0): its first load asks for a dozen files and calls at once. With Python's
+        # queue of 5, Windows refuses the rest on a slow machine and the page misses a style sheet or a screen ("Unable to preload CSS")
+        self.assertGreaterEqual(_m.LutinServer.request_queue_size, 64)
+        server = _m.LutinServer(("127.0.0.1", 0), _m.Handler)
+        try:
+            waiting = [socket.create_connection(server.server_address, timeout=5) for _ in range(40)]
+            self.assertEqual(
+                len(waiting), 40, "every connection is queued, none refused, while the server has not accepted any"
+            )
+            for c in waiting:
+                c.close()
+        finally:
+            server.server_close()
+
     def test_port_is_exclusive_under_windows_and_restarts_absorbed(self):
         if os.name == "nt":
             self.assertFalse(_m.LutinServer.allow_reuse_address, "sinon deux Lutin peuvent écouter sur le même port")
