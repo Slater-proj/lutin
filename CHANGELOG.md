@@ -128,11 +128,32 @@ Plan: [docs/v2/IMPLEMENTATION_PLAN.md](docs/v2/IMPLEMENTATION_PLAN.md). What is 
   timeline. **Automation centre** (partial): scheduled tasks, goals and heartbeats in one tab, and a form for interval, cron and recipe tasks.
 - The tasks tab changes the rule, interval, missed-run policy and retries of a cron or interval task (the recipe of a recipe task is still changed by recreating it).
 
+### Global review before publication
+
+- **Bring your context**: a ChatGPT or Claude history comes in from Projects (original dates kept, nothing overwritten); « Branch »
+  under an answer opens a copy of the conversation up to there; saved prompts (`/prompt save name text`, then `/name`), kept in the
+  backup and managed in Settings > Tools.
+- **A temporary chat** kept in memory only: not listed, searched, backed up, exported or learned from, deleted when closed or at a
+  restart, and labelled as such. **Share a conversation** as one self-contained HTML file (no script, nothing fetched from outside).
+- **Tokens**: the skill list, project instructions, `AGENTS.md` and connector tools each take a share of the window, so a small
+  window no longer overflows (Lutin says what it left out); the project map no longer changes the start of the request at every
+  edit; the turn never asks an Ollama model for more context than it was trained for, nor an engine for more than it gives, and says
+  so; the gauge shows the window really used; when the automatic choice switches models, the assistant is told which one answers;
+  the web search tool is described in about 100 tokens fewer.
+- **Interface**: menus grouped under headings, the experts group of Settings shown in « Mode avancé »; tool calls named by what they
+  do; « Vérification périodique » instead of heartbeat; tinted diffs; the phone chat list no longer covers the conversation; titles
+  cut at the real edge; tidy model cards; folded add forms in Agents; long answers drawn once per frame.
+- **Fixed from customer scenarios**: the model catalogue in English; a refused engine connection in plain words; a missing model or
+  a stopped engine said before sending; page and address stay in step across delete, bookmarks, Back and Forward and Settings; the
+  export is named with the local day; a project's notes are read from the first message and listed in the memory centre, notes
+  waiting are announced; the palette reaches every tab; a read-only device is no longer offered changes in the Chat.
+- **Fixed**: a followed job or an attachment's text is never read half written; a job stopped with Lutin says so.
+
 ### Not done, so not promised
 
 Webhooks as scheduler triggers; team mode in parallel on paired machines, its review turn and replanning, and a measure of it against a single agent; secrets given per worker; the goal's « message » action, sub-goals and editing a goal (or its checks); the kanban view;
 a form for `/learn`; costs and rights per run in the task centre; real-Docker tests outside the Linux CI; macOS and
-the AMD and Intel cards are not verified. The full list: [docs/v2/PROGRESS.md](docs/v2/PROGRESS.md).
+the AMD and Intel cards are not verified; a side-by-side comparison of two models, voice, and a read-only device told so on screens other than the Chat. The full list: [docs/v2/PROGRESS.md](docs/v2/PROGRESS.md).
 
 ## 1.2.0: the long functions cut, the server split, the texts translated
 

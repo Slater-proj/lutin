@@ -42,12 +42,14 @@ folder you choose, **always with your approval**. In English and French, from th
 |---|---|
 | **It chooses for you** | For each role (general, fast, creative, code, images), the best model that fits in your memory, with one sentence on why. A built-in benchmark measures speed, tool use, code and instructions **on your machine** instead of guessing. |
 | **Your engine, your choice** | Ollama, llama.cpp, LM Studio, ExLlamaV3, Colibri or any OpenAI-compatible server: Lutin installs, starts, updates and compares them, and offers only those that can run here. |
-| **You stay in control** | Every file change and every command waits for your approval, with the differences shown. Undo, an action log, rules for what may run without asking, one-click backups. |
+| **You stay in control** | Every file change and every command waits for your approval, with the differences shown. The last ten turns can be undone, with snapshots, an action log, rules for what may run without asking, one-click backups. |
+| **A memory you can read and correct** | Each note has its author, its source and its history; a check-up finds duplicates and contradictions without a model; export and import. What Lutin learns waits for your validation. |
 | **At home, really** | Three access levels (this machine only, your local network with a pairing code, behind your proxy), strict offline mode, no telemetry, no account. |
 | **All your computers, one assistant** | Pair your PCs: use the models of the one with the big graphics card from your laptop, continue a conversation it holds, wake it up and switch it off. Nothing is granted from afar: each right is asked, then accepted on the machine concerned. |
-| **It works while you are away** | Scheduled tasks and long missions carried out alone, with the result sent to Gotify, ntfy, Telegram or a webhook. |
+| **It works while you are away** | Scheduled tasks (cron rules too), long missions carried out alone, goals never called done without evidence, recovery after a crash, and the result sent to Gotify, ntfy, Telegram or a webhook. |
 | **Extensible, safely** | MCP connectors, add-ons (Telegram, mail, ComfyUI…) and third-party skills are off until you turn them on, reach only the sites they declare, and are looked into before anything is copied. |
-| **Your context, kept** | Take over a Claude Code project (`CLAUDE.md`, `.claude/`) or the data of another assistant, one category at a time, nothing overwritten. |
+| **Your context, kept** | Bring your ChatGPT or Claude history in, take over a Claude Code project (`CLAUDE.md`, `.claude/`) or the data of another assistant, one category at a time, nothing overwritten; keep your prompts under `/name`. |
+| **Private when you want it** | A temporary chat that is never stored, and a conversation shared as one self-contained HTML file: no script, nothing fetched from outside. |
 | **Easy to install** | One command on Windows, one on Linux, or one Docker image (Lutin alone; the page installs the engine). No Python dependency; running the installer again changes nothing that works. |
 
 ## What's new in 2.0

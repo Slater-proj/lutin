@@ -44,12 +44,14 @@ ligne de commande.
 |---|---|
 | **Il choisit pour toi** | Pour chaque rôle (polyvalent, rapide, créatif, code, images), le meilleur modèle qui tient dans ta mémoire, avec une phrase pour dire pourquoi. Un banc d'essai intégré mesure la vitesse, les outils, le code et le respect des consignes **sur ta machine**, au lieu de deviner. |
 | **Ton moteur, ton choix** | Ollama, llama.cpp, LM Studio, ExLlamaV3, Colibri ou tout serveur compatible OpenAI : Lutin les installe, les démarre, les met à jour et les compare, et ne propose que ceux qui peuvent tourner ici. |
-| **Tu gardes la main** | Chaque modification de fichier et chaque commande attend ton accord, avec les différences sous les yeux. Annulation, journal des actions, règles pour ce qui peut tourner sans demander, sauvegarde en un clic. |
+| **Tu gardes la main** | Chaque modification de fichier et chaque commande attend ton accord, avec les différences sous les yeux. Les dix derniers tours s'annulent, avec instantanés, journal des actions, règles pour ce qui peut tourner sans demander, sauvegarde en un clic. |
+| **Une mémoire que tu lis et corriges** | Chaque note a son auteur, sa source et son historique ; un bilan trouve doublons et contradictions sans modèle ; export et import. Ce que Lutin apprend attend ta validation. |
 | **Chez toi, vraiment** | Trois niveaux d'accès (cette machine seulement, ton réseau local avec un code d'appairage, derrière ton proxy), mode hors ligne strict, aucune télémétrie, aucun compte. |
 | **Tous tes ordinateurs, un seul assistant** | Appaire tes PC : utilise depuis ton portable les modèles de celui qui a la grosse carte graphique, reprends une conversation qu'il tient, réveille-le et éteins-le. Rien n'est accordé à distance : chaque droit est demandé, puis accepté sur la machine concernée. |
-| **Il travaille pendant ton absence** | Tâches planifiées et longues missions menées seul, avec le résultat envoyé sur Gotify, ntfy, Telegram ou un webhook. |
+| **Il travaille pendant ton absence** | Tâches planifiées (règles cron comprises), longues missions menées seul, objectifs jamais déclarés atteints sans preuve, reprise après un plantage, et le résultat envoyé sur Gotify, ntfy, Telegram ou un webhook. |
 | **Extensible, sans risque** | Connecteurs MCP, extensions (Telegram, mail, ComfyUI…) et skills tiers sont coupés tant que tu ne les actives pas, ne joignent que les sites qu'ils déclarent, et sont examinés avant que quoi que ce soit soit copié. |
-| **Ton contexte, gardé** | Reprends un projet Claude Code (`CLAUDE.md`, `.claude/`) ou les données d'un autre assistant, une catégorie à la fois, sans rien écraser. |
+| **Ton contexte, gardé** | Reprends ton historique ChatGPT ou Claude, un projet Claude Code (`CLAUDE.md`, `.claude/`) ou les données d'un autre assistant, une catégorie à la fois, sans rien écraser ; garde tes prompts sous `/nom`. |
+| **Discret quand tu le veux** | Une conversation temporaire jamais enregistrée, et une conversation partagée en un seul fichier HTML autonome : aucun script, rien chargé de l'extérieur. |
 | **Facile à installer** | Une commande sous Windows, une sous Linux, ou une image Docker (Lutin seul ; la page installe le moteur). Aucune dépendance Python ; relancer l'installation ne casse rien de ce qui marche. |
 
 ## Nouveautés de la 2.0
