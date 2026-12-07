@@ -122,7 +122,7 @@ class ProjectGitScreen(unittest.TestCase):
 
     def test_a_folder_without_git_offers_to_set_it_up(self):
         with mock.patch.object(
-            A, "git_state", return_value={"dispo": False, "code": "not_repo", "raison": "pas un dépôt"}
+            change_review, "git_state", return_value={"dispo": False, "code": "not_repo", "raison": "pas un dépôt"}
         ):
             answer = call("GET", "/api/v1/git")[1]
         self.assertFalse(answer["available"])
@@ -132,12 +132,16 @@ class ProjectGitScreen(unittest.TestCase):
         self.assertIn("refusal", answer["setup"])
 
     def test_git_missing_says_how_to_install_it(self):
-        with mock.patch.object(A, "git_state", return_value={"dispo": False, "code": "no_git", "raison": "git absent"}):
+        with mock.patch.object(
+            change_review, "git_state", return_value={"dispo": False, "code": "no_git", "raison": "git absent"}
+        ):
             answer = call("GET", "/api/v1/git")[1]
         self.assertEqual((answer["setup"]["state"], answer["setup"]["refusal"]), ("no_git", ""))
 
     def test_a_real_git_error_offers_nothing(self):
-        with mock.patch.object(A, "git_state", return_value={"dispo": False, "code": "failed", "raison": "boom"}):
+        with mock.patch.object(
+            change_review, "git_state", return_value={"dispo": False, "code": "failed", "raison": "boom"}
+        ):
             answer = call("GET", "/api/v1/git")[1]
         self.assertEqual((answer["reason"], answer["setup"]), ("boom", None))
 

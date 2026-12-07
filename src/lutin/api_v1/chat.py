@@ -776,9 +776,9 @@ def git_state(request):
     """The pending changes of the project's repository: `{available, reason, setup, branch, files: [{path, state}], total}`.
     `setup` (git missing, or a folder git does not follow): what the page needs to explain git and offer `git init`
     (health.git_setup), else null."""
-    from .. import health
+    from .. import change_review, health
 
-    seen = _m.git_state()
+    seen = change_review.git_state()
     if not seen.get("dispo"):
         return {
             "available": False,
