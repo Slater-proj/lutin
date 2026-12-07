@@ -4,7 +4,7 @@
   // left this machine. Read again every 10 s while it is shown.
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
-  import { checkTone, decimal, itemTally, outcomeSegments, summary, TONE_ORDER, type Tone } from "../lib/charts";
+  import { checkTone, decimal, itemTally, selfTestVerdict, outcomeSegments, summary, TONE_ORDER, type Tone } from "../lib/charts";
   import { sinceIso, textOr, type Metrics } from "../lib/diagnostics";
   import { formatBytes } from "../lib/format";
   import { language, t, type MessageKey } from "../lib/messages";
@@ -100,7 +100,8 @@
   const selfTest = (deep: boolean): Promise<void> =>
     act(async () => {
       checks = await api<{ ok: boolean; deep: boolean; checks: Check[] }>("POST", "/health/self-test", { deep });
-      return checks.ok ? t("health.selftest_ok") : t("health.selftest_bad");
+      const verdict = selfTestVerdict(checks);
+      return verdict.key === "all" ? t("health.selftest_ok") : verdict.key === "mostly" ? t("health.selftest_mostly", verdict.failed) : t("health.selftest_bad");
     });
   // `git init` in the work folder the check named, then the quick check again (never the complete one: it loads the model). Answers why it failed.
   async function enableGit(folder: string): Promise<string> {

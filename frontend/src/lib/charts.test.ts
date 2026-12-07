@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkTone, decimal, gaugeShare, itemTally, linear, outcomeSegments, sparkline, summary, TONE_ORDER } from "./charts";
+import { checkTone, decimal, selfTestVerdict, gaugeShare, itemTally, linear, outcomeSegments, sparkline, summary, TONE_ORDER } from "./charts";
 
 describe("linear", () => {
   it("maps the domain onto the range, and clamps nothing by itself", () => {
@@ -133,5 +133,13 @@ describe("checkTone", () => {
   });
   it("has a fixed order for the overview", () => {
     expect(TONE_ORDER).toEqual(["ok", "info", "warning", "critical"]);
+  });
+});
+
+describe("selfTestVerdict", () => {
+  it("says all works only when no check failed", () => {
+    expect(selfTestVerdict({ ok: true, checks: [{ kind: "ok", ok: true }, { kind: "info", ok: true }] })).toEqual({ key: "all", failed: 0 });
+    expect(selfTestVerdict({ ok: true, checks: [{ kind: "ok", ok: true }, { kind: "failed", ok: false }] })).toEqual({ key: "mostly", failed: 1 });
+    expect(selfTestVerdict({ ok: false, checks: [{ kind: "failed", ok: false }, { ok: false }] })).toEqual({ key: "bad", failed: 2 });
   });
 });

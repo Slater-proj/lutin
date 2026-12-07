@@ -152,3 +152,11 @@ export function checkTone(check: { kind?: string; ok: boolean }): Tone {
   if (check.kind === "failed") return "critical";
   return "warning";
 }
+
+/** The sentence above the self-test: « all works » only when every check passed. The overall `ok` of the server counts the important
+ *  checks only, and rc1 said « Tout marche. » above a failed web search. */
+export function selfTestVerdict(result: { ok: boolean; checks: readonly { kind?: string; ok: boolean }[] }): { key: "all" | "mostly" | "bad"; failed: number } {
+  const failed = result.checks.filter((check) => checkTone(check) === "critical").length;
+  if (!result.ok) return { key: "bad", failed };
+  return failed ? { key: "mostly", failed } : { key: "all", failed: 0 };
+}
