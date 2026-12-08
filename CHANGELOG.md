@@ -13,6 +13,8 @@ The following versions are published automatically (generated notes on the Relea
   placements of the experts on this machine and proposes the fastest; nothing changes until you apply it.
 - **Fixed**: a model the router picks (or the image fallback, a recovery with a bigger model, a fallback model) is fitted to its own
   window, not to the one of the model the turn started with: its trained length or the engine's limit bounds the request, said once.
+- **Changed**: a device that only reads is told so on every screen (a note at the top, as the Chat already did where its composer
+  would be), and a change the server refuses from it reads as that reason, with the way to allow writing, instead of a bare failure.
 - **Tooling**: `tools/llamacpp_measure.py` also measures pinning a conversation to a llama-server slot (does a side request
   make the next turn read everything again?) and n-gram speculation (`--spec-type`, no draft model). Neither is used by
   Lutin until measured on a real machine.

@@ -31,6 +31,8 @@ class Stories(unittest.TestCase):
     press = W.Chat.press
     write = W.Chat.write
     first_launch = W.Chat.first_launch
+    axe = W.Chat.axe
+    axe_violations = W.Chat.axe_violations
 
     @classmethod
     def setUpClass(cls):
@@ -905,6 +907,51 @@ class Stories(unittest.TestCase):
         finally:
             patch.stop()
         self.open("#/chat")
+        self.assertEqual(p.erreurs, [])
+
+    def test_13_a_read_only_device_is_told_on_every_screen_and_a_refused_change_says_why(self):
+        """The Chat says a device paired without the write right only reads; the other screens say it too, once and up front, and a change the
+        server refuses reads as that reason, not as a failure of the screen."""
+        from unittest import mock
+
+        from lutin import approval_rules
+
+        p = self.page
+        self.addCleanup(lambda: approval_rules._path().unlink(missing_ok=True))
+        notes = "document.querySelectorAll('.read-only-note').length"
+        patch = mock.patch.object(T.A.Handler, "_read_only_device", lambda handler: True)
+        patch.start()
+        try:
+            self.open("#/settings/safety")
+            p.attendre("!!document.querySelector('#rule-command') && %s > 0" % notes)
+            for area in ("agents", "projects", "models", "settings/safety"):
+                self.go("#/" + area)
+                p.attendre(
+                    "document.querySelector('main').innerText.length > 0 && location.hash === %s" % js("#/" + area)
+                )
+                self.assertEqual(p.evaluer(notes), 1, "said once on " + area)
+                self.assertIn("Réglages > Appareils", self.text(".read-only-note"))
+            # a change the server refuses: the page says why, in words
+            p.attendre("!!document.querySelector('#rule-command')")
+            self.fill("#rule-command", "npm publish *")
+            p.evaluer("document.querySelector('.rules .add').requestSubmit()")
+            p.attendre("!!document.querySelector('.rules .problem')")
+            problem = self.text(".rules .problem")
+            self.assertIn("ne fait que lire", problem)
+            self.assertIn("Refusé", problem)
+            self.assertEqual(approval_rules.user_rules(), [], "and nothing was written")
+            if W.AXE.is_file():
+                self.axe("on a screen with the note of a device that only reads")
+            # the Chat says it where its composer would be: one note, not two
+            self.go("#/chat")
+            p.attendre("!!document.querySelector('.dock .read-only')")
+            self.assertEqual(p.evaluer("document.querySelectorAll('.read-only, .read-only-note').length"), 1)
+        finally:
+            patch.stop()
+        # a device that writes is told nothing
+        self.open("#/settings/safety")
+        p.attendre("!!document.querySelector('#rule-command')")
+        self.assertEqual(p.evaluer(notes), 0)
         self.assertEqual(p.erreurs, [])
 
 
