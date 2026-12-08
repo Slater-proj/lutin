@@ -14,6 +14,7 @@
     box = $bindable(),
     meterContext,
     meterSpeed,
+    meterCached = null,
     onsubmit,
     ondrop,
     onkeydown,
@@ -29,6 +30,7 @@
     box: HTMLTextAreaElement | null;
     meterContext: { used: number; total: number } | null;
     meterSpeed: number | null;
+    meterCached?: number | null;
     onsubmit: (event: SubmitEvent) => void;
     ondrop: (event: DragEvent) => void;
     onkeydown: (event: KeyboardEvent) => void;
@@ -56,7 +58,7 @@
     {#if meterContext.total > 0}<progress class="context-gauge" max={meterContext.total} value={Math.min(meterContext.used, meterContext.total)} aria-hidden="true"></progress>{/if}
     {t("chat.tokens", meterContext.used, meterContext.total)}{meterContext.total > 0 ? " (" + Math.round((100 * meterContext.used) / meterContext.total) + " %)" : ""}{meterSpeed
       ? " · " + t("chat.speed", meterSpeed)
-      : ""}
+      : ""}{meterCached ? " · " + t("chat.cached", meterCached) : ""}
   {:else if meterSpeed}{t("chat.speed", meterSpeed)}{:else}{t("chat.keys")}{/if}
 </p>
 

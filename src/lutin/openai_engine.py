@@ -160,6 +160,13 @@ def counts(usage, timings):
         result["prompt_eval_duration"] = int(float(timings["prompt_ms"]) * 1e6)
     if result.get("eval_duration") or result.get("prompt_eval_duration"):
         result["total_duration"] = result.get("eval_duration", 0) + result.get("prompt_eval_duration", 0)
+    # The start of the request the engine did not read again (2.1): llama.cpp's `cache_n`, or the OpenAI
+    # `prompt_tokens_details.cached_tokens` (vLLM, LM Studio...). Absent when the engine does not say.
+    cached = timings.get("cache_n")
+    if cached is None:
+        cached = (usage.get("prompt_tokens_details") or {}).get("cached_tokens")
+    if isinstance(cached, (int, float)) and cached >= 0:
+        result["prompt_cached_count"] = int(cached)
     return result
 
 

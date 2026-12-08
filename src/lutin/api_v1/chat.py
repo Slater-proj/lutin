@@ -59,6 +59,8 @@ def _conversation(stored):
             "load_s": speed.get("chargement"),
             "total_s": speed.get("total"),
             "tokens": speed.get("jetons"),
+            # only when the engine says it (2.1): the shape stays the same for the others
+            **({"cached_tokens": speed["repris"]} if "repris" in speed else {}),
         }
         if speed.get("ecriture")
         else None,

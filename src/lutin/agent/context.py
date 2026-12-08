@@ -92,13 +92,20 @@ def compute_speed(stats):
     )
     if written < 5 or write_seconds <= 0:
         return None
-    return {
+    # The reading time only covers what the engine read: the tokens taken from its cache are not in it (2.1).
+    cached = int(stats.get("prompt_cached_count") or 0)
+    read = max(0, read - cached) if 0 < cached <= read else read
+    speed = {
         "ecriture": round(written / write_seconds, 1),
         "lecture": round(read / read_seconds) if read_seconds > 0 and read >= 50 else None,
         "chargement": round((stats.get("load_duration") or 0) / 1e9, 1),
         "total": round((stats.get("total_duration") or 0) / 1e9, 1),
         "jetons": written,
     }
+    if "prompt_cached_count" in stats:
+        # Tokens of the request taken from the engine's cache (2.1): only when the engine says so (not Ollama).
+        speed["repris"] = int(stats["prompt_cached_count"])
+    return speed
 
 
 # Tokens: below this a window is not worth fitting a conversation to.

@@ -63,6 +63,7 @@ EVENTS = {
             "chargement": "load_s",
             "total": "total_s",
             "jetons": "tokens",
+            "repris": "cached_tokens",
         },
     ),
     "contexte": ("context", {"id": "id", "modele": "model", "num_ctx": "window"}),

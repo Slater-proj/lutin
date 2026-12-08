@@ -66,6 +66,7 @@
   // Under the field, as LM Studio does: the figures of the answer being written, otherwise those of the last answer of this conversation.
   const meterContext = $derived(shownLive ? shownLive.tokens : (conversation?.context ?? null));
   const meterSpeed = $derived(shownLive ? shownLive.tokensPerSecond : (conversation?.speed?.write_tokens_per_s ?? null));
+  const meterCached = $derived(shownLive ? null : (conversation?.speed?.cached_tokens ?? null)); // what the engine did not read again (2.1)
   const shownPending = $derived(liveHere ? pending : null);
   // What holds the engine while the answer being written has nothing to show yet: another answer, a scheduled task, a mission (GET /status).
   const waiting = $derived(shownLive ? waitingFor(status?.turns, liveAt?.id ?? null) : null);
@@ -608,7 +609,7 @@
         {/if}
         {#if options}<Options {options} offline={!!status?.offline} onchange={changeOptions} />{/if}
         <ComposerPanels {editing} {suggested} {projectCommands} bind:showHelp {commandNotice} bind:queue oncancel={cancelEdit} onpick={suggest} />
-        <Composer attachments={attached.list} {busy} {where} bind:draft bind:box {meterContext} {meterSpeed} onsubmit={onSubmit} ondrop={attached.onDrop} onkeydown={onKey} onpaste={attached.onPaste} onadd={attached.addFiles} onremove={attached.remove} onstop={stop} />
+        <Composer attachments={attached.list} {busy} {where} bind:draft bind:box {meterContext} {meterSpeed} {meterCached} onsubmit={onSubmit} ondrop={attached.onDrop} onkeydown={onKey} onpaste={attached.onPaste} onadd={attached.addFiles} onremove={attached.remove} onstop={stop} />
       {/if}
     </div>
   </section>

@@ -63,7 +63,7 @@ routes disappear with the old page, in one deletion.
    | `dry_run` | `title`, `detail`, `diff` |
    | `error` | `error`: `{"code": "turn_failed", "message"}` |
    | `tokens` | `used`, `total`, `measured` |
-   | `speed` | `write_tokens_per_s`, `read_tokens_per_s` (may be null), `load_s`, `total_s`, `tokens` |
+   | `speed` | `write_tokens_per_s`, `read_tokens_per_s` (may be null), `load_s`, `total_s`, `tokens`, and `cached_tokens` when the engine says how many tokens of the request it took from its cache (llama.cpp `cache_n`, OpenAI `cached_tokens`; 2.1) |
    | `context` | `id`, `model`, `window`: the context the turn compiled once (V2 P-6, MEMORY-011): system message, model, window, tools. The same `id` means the same start of request; a note or an instruction written during the turn applies from the next turn |
    | `plan_proposal` | `steps`: the plan a plan step proposes (ADR 0032) |
    | `form_request` | `id`, `title`, `questions` (how many): the model put a form to the person; the turn ends there (2.1) |
