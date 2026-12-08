@@ -11,6 +11,8 @@ The following versions are published automatically (generated notes on the Relea
   servers that say it); the reading speed no longer counts them as read. Ollama does not give the figure: nothing is shown.
 - **New**: *Find the best setting* for a llama.cpp model with experts (Models › Engines › llama.cpp, advanced): Lutin measures a few
   placements of the experts on this machine and proposes the fastest; nothing changes until you apply it.
+- **Fixed**: a model the router picks (or the image fallback, a recovery with a bigger model, a fallback model) is fitted to its own
+  window, not to the one of the model the turn started with: its trained length or the engine's limit bounds the request, said once.
 - **Tooling**: `tools/llamacpp_measure.py` also measures pinning a conversation to a llama-server slot (does a side request
   make the next turn read everything again?) and n-gram speculation (`--spec-type`, no draft model). Neither is used by
   Lutin until measured on a real machine.

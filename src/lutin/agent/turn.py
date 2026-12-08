@@ -18,7 +18,7 @@ import time
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import agent  # names that tests replace on lutin.agent are read through it at call time
 from .engine import _estimate_before_load
-from .context import effective_window, history_room, overflows
+from .context import fit_window, history_room, overflows
 from .scribe import SCRIBE_MESSAGES, _signature, cancel_scribe, scribe, start_scribe, unread_messages
 from .summaries import prune
 
@@ -157,23 +157,7 @@ def _fit_window(state):
     trained for 8,192 tokens is sent 24,576 and answers worse past its own length. The person is told once per
     conversation and per figure, with the way to a larger window.
     """
-    r = state.r
-    window, source = effective_window(r)
-    if not source:
-        return
-    asked, r["num_ctx"] = int(r["num_ctx"]), window
-    ident = state.conv.get("id")
-    if agent.TOLD["fenetre"].get(ident) != window:
-        agent.TOLD["fenetre"][ident] = window
-        if source == "modele":
-            text = _t(
-                "Ce modèle a été entraîné pour {} jetons de contexte au plus (le réglage en demande {}) : au-delà il répond moins bien, j'ajuste la conversation à cette taille."
-            )
-        else:
-            text = _t(
-                "Le moteur ne donne que {} jetons de contexte par demande (le réglage en demande {}) : j'ajuste la conversation à cette taille. Pour en avoir plus, relance le serveur avec une fenêtre plus grande (llama-server : -c ; LM Studio : longueur du contexte du modèle)."
-            )
-        state.emit({"type": "info", "texte": text.format(window, asked)})
+    fit_window(state.r, state.emit, state.conv.get("id"))
 
 
 def _emit_end(state):

@@ -26,6 +26,8 @@ from .context import (
     TOLD,
     adjust_context,
     announce_reduction,
+    apply_window,
+    fit_window,
     reminders_room,
     start_block,
     what_the_model_sees,
@@ -33,6 +35,51 @@ from .context import (
 from .summaries import rephrase_search
 from .turn import timestamp
 from .model_call import _call_model
+
+
+def _last_request(conv):
+    """The text of the person's last message."""
+    return next((m.get("content") or "" for m in reversed(conv["messages"]) if m.get("role") == "user"), "")
+
+
+def _choose_model(conv, r, emit, last_request):
+    """The model that answers this request: a model that sees when it carries an image and the one answering does
+    not, then the router's choice (the "routage" setting). May change `r["modele"]`, and the window with it.
+
+    It comes BEFORE `_prepare_loop`: everything that module reads is sized by the window (the system message's blocks,
+    the tools kept, the progress sheet, the recalled passages, the ceiling of a tool result), and the window is the
+    chosen model's own (its trained length, the engine's limit), not the one of the model the turn started with.
+    """
+    with_images = any(m.get("images") for m in conv["messages"][-images.RECENT :])
+    changed = False
+    if with_images:
+        caps = agent.current_engine(r).model_capabilities(r["modele"])
+        if not (caps is None or "vision" in caps):
+            other = vision_model(r["modele"], r)
+            if other:
+                emit(
+                    {
+                        "type": "info",
+                        "texte": _t(
+                            "Ce modèle ne voit pas les images : je passe sur « {} » pour cette demande."
+                        ).format(other),
+                    }
+                )
+                r["modele"] = other
+                changed = True
+            else:
+                emit(
+                    {
+                        "type": "info",
+                        "texte": _t(
+                            "Ce modèle ne voit pas les images et aucun modèle « Images » n'est installé : elles sont ignorées. Onglet Modèles pour en installer un."
+                        ),
+                    }
+                )
+    if route_request(r, last_request, with_images, emit, conv["id"]):
+        changed = True
+    if changed:
+        fit_window(r, emit, conv.get("id"))
 
 
 def _prepare_loop(conv, r, emit, ctx):
@@ -53,10 +100,7 @@ def _prepare_loop(conv, r, emit, ctx):
     system = system_instructions(r) + produced_files.instruction_folder(conv)
     context = prompt_layout.context_id(system, r, tools)
     emit({"type": "contexte", "id": context, "modele": r.get("modele", ""), "num_ctx": r.get("num_ctx")})
-    # A tool result takes at most a tenth of the window (ADR 0019).
-    ctx["plafond_resultat"] = prompt_layout.result_budget(r["num_ctx"], _m.READ_MAX + 2000)
-    # "lire" stops before it, and says where to resume: its header and its last line fit in the ceiling.
-    ctx["plafond_lecture"] = ctx["plafond_resultat"] - 200
+    apply_window(ctx, r)
     # Long conversation: the results of finished requests are only one line (ADR 0019).
     mask = agent.active_sheet(conv, r)
     sheet, directive = "", ""
@@ -69,7 +113,7 @@ def _prepare_loop(conv, r, emit, ctx):
         sheet = ""
     excerpts = ""
     room = reminders_room(conv, r, tools, sheet)
-    last_request = next((m.get("content") or "" for m in reversed(conv["messages"]) if m.get("role") == "user"), "")
+    last_request = _last_request(conv)
     if sheet and progress_sheet.is_state_question(last_request):
         # "Where are we?": the sheet answers (ADR 0019, decision 6); a passage sharing "where" or "left" would only
         # blur it.
@@ -245,12 +289,12 @@ def _step_messages(conv, r, emit, p, step_index, last_round, false_claim):
     return prompt_layout.attach_tail(msgs, _m.text_tasks(conv))
 
 
-def _prepare_request(conv, r, emit, ctx, msgs, tools, step_index, last_round, last_request):
-    """The request of a step: options, what the model can do (thinking, images, tools), the model chosen by the
-    router, the context fitted to the window.
+def _prepare_request(conv, r, emit, ctx, msgs, tools, step_index, last_round):
+    """The request of a step: options, what the model can do (thinking, images, tools), the context fitted to the
+    window.
 
-    May change `r["modele"]` (a model that sees, the router's choice). Returns (body, caps, flat): the request, the
-    model's capabilities, and whether its template refuses tools.
+    The model is already chosen (`_choose_model`). Returns (body, caps, flat): the request, the model's capabilities,
+    and whether its template refuses tools.
     """
     options = _m.model_options(r, r["temperature"])
     if r.get("num_predict", 0) > 0:
@@ -268,35 +312,6 @@ def _prepare_request(conv, r, emit, ctx, msgs, tools, step_index, last_round, la
                 }
             )
     options.update(_m.sampling_options(r, thinks))
-    if step_index == 0 and any(m.get("images") for m in conv["messages"][-images.RECENT :]):
-        sees = caps is None or "vision" in caps
-        if not sees:
-            other = vision_model(r["modele"], r)
-            if other:
-                emit(
-                    {
-                        "type": "info",
-                        "texte": _t(
-                            "Ce modèle ne voit pas les images : je passe sur « {} » pour cette demande."
-                        ).format(other),
-                    }
-                )
-                r["modele"] = other
-                caps = agent.current_engine(r).model_capabilities(other)
-            else:
-                emit(
-                    {
-                        "type": "info",
-                        "texte": _t(
-                            "Ce modèle ne voit pas les images et aucun modèle « Images » n'est installé : elles sont ignorées. Onglet Modèles pour en installer un."
-                        ),
-                    }
-                )
-    if step_index == 0 and route_request(
-        r, last_request, any(m.get("images") for m in conv["messages"][-images.RECENT :]), emit, conv["id"]
-    ):
-        caps = agent.current_engine(r).model_capabilities(r["modele"])
-        thinks = thinks and (caps is None or "thinking" in caps)
     # A model whose /api/show does not announce tools: they are described in its instruction and it calls them in
     # text (proposal 8, measured: see text_tools_block). Before, it answered in plain text, unable to read anything.
     # The request is flattened (no "tool" role for its template).
@@ -372,6 +387,7 @@ def agent_loop(conv, r, emit, ctx, stop):
     Its parts: `_prepare_loop` (the turn's context), then at each step `_step_messages`, `_prepare_request`,
     `_call_model` and `_run_calls`; what remains here is the decision: continue, retry, conclude, keep the answer.
     """
+    _choose_model(conv, r, emit, _last_request(conv))
     p = _prepare_loop(conv, r, emit, ctx)
     max_rounds, tools, last_request, guard, force_end = (
         p.max_rounds,
@@ -388,7 +404,7 @@ def agent_loop(conv, r, emit, ctx, stop):
         last_round = step_index == max_rounds - 1 or force_end
         msgs = _step_messages(conv, r, emit, p, step_index, last_round, false_claim)
         false_claim = None
-        body, caps, flat = _prepare_request(conv, r, emit, ctx, msgs, tools, step_index, last_round, last_request)
+        body, caps, flat = _prepare_request(conv, r, emit, ctx, msgs, tools, step_index, last_round)
         turn_state.phase(conv["id"], turn_state.MODEL, r["modele"])
         finished, fallback_requested, content, reasoning, calls = _call_model(
             conv, r, emit, ctx, stop, body, msgs, tools, caps, flat

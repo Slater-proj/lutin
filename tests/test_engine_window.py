@@ -6,9 +6,12 @@ none of them reads `num_ctx`. Lutin fitted the conversation to 24,576 tokens and
 could not hold. Now the engine is asked, and the turn fits itself to what it answers. Hermetic: no server is reached.
 """
 
+import contextlib
+import json
 import os
 import sys
 import tempfile
+import threading
 import types
 import unittest
 import urllib.error
@@ -242,6 +245,190 @@ class Trained(unittest.TestCase):
         with mock.patch.object(agent, "current_engine", lambda r=None: self.ollama(None)):
             gauge = agent.context_gauge(conv, r)
         self.assertEqual((gauge["utilise"], gauge["total"], gauge["reel"]), (1200, 8192, True))
+
+
+CATALOGUE = [
+    {"id": "qwen3:8b", "role": "polyvalent", "go": 5.2, "capacites": ["outils", "reflexion"]},
+    {"id": "qwen3-coder:30b", "role": "code", "go": 18.0, "capacites": ["outils"]},
+]
+INSTALLED = ["qwen3:8b", "qwen3-coder:30b"]
+ASK = "écris une fonction python"  # the router sends this request to the coder model
+
+
+class Routed(unittest.TestCase):
+    """A model the router (or the vision fallback) picks has its own length: the request is fitted to it, not to the
+    window of the model the turn started with."""
+
+    def setUp(self):
+        agent.TOLD["fenetre"].clear()
+        self.events, self.bodies = [], []
+
+    @staticmethod
+    def ollama():
+        """An Ollama stub: the models can use tools, and "seeing" can also see."""
+        return types.SimpleNamespace(
+            kind="ollama",
+            window_limit=lambda model: None,
+            model_capabilities=lambda model: ["tools", "vision"] if model == "seeing" else ["tools"],
+            in_memory=lambda model: {},
+        )
+
+    def run_loop(self, trained, start="qwen3:8b", history=0, images=False, vision=None, **settings):
+        """Run the agent loop with a scripted model; `trained`: model -> tokens it was trained for."""
+        from lutin.agent import loop
+
+        r = dict(_core.settings(), modele=start, num_ctx=24576, routage=True, reflexion=False, tours_max=4)
+        r.update(settings)
+        messages = []
+        for i in range(history):
+            messages += [
+                {"role": "user", "content": "question %d " % i + "mot " * 60},
+                {"role": "assistant", "content": "réponse %d " % i + "mot " * 60},
+            ]
+        last = {"role": "user", "content": ASK}
+        if images:
+            last["images"] = ["a.png"]
+        conv = {"id": "routed-1", "messages": [*messages, last]}
+        ctx = {"conv": conv}
+        engine = self.ollama()
+
+        def call_model(conv, r, emit, ctx, stop, body, msgs, tools, caps, flat):
+            self.bodies.append((r["modele"], r["num_ctx"], body))
+            conv["messages"].append({"role": "assistant", "content": "Done."})
+            return True, False, "Done.", "", []
+
+        # The turn first fits the window of the model it starts with (`_run_turn`), then runs the loop.
+        state = types.SimpleNamespace(r=r, emit=self.events.append, conv=conv)
+        with (
+            mock.patch.object(agent, "current_engine", lambda r=None: engine),
+            mock.patch.object(model_info, "already_known", lambda model, data: {"ctx_max": trained.get(model)}),
+            mock.patch.object(agent, "routing_context", lambda: (INSTALLED, set(), [])),
+            mock.patch.object(_core, "MODELS", CATALOGUE),
+            mock.patch.object(loop, "_call_model", call_model),
+            mock.patch.object(loop, "vision_model", lambda model, r: vision),
+        ):
+            turn_module._fit_window(state)
+            loop.agent_loop(conv, r, self.events.append, ctx, threading.Event())
+        self.r, self.ctx = r, ctx
+        return r
+
+    def notices(self):
+        return [e["texte"] for e in self.events if e.get("type") == "info"]
+
+    def test_a_model_trained_for_less_takes_its_own_length_in_the_request(self):
+        r = self.run_loop({"qwen3:8b": 131072, "qwen3-coder:30b": 8192})
+        self.assertEqual(r["modele"], "qwen3-coder:30b", "the router picked the coder model")
+        model, num_ctx, body = self.bodies[0]
+        self.assertEqual((model, num_ctx), ("qwen3-coder:30b", 8192))
+        self.assertEqual(body["options"]["num_ctx"], 8192, "the request carries the window of the model it goes to")
+        self.assertEqual(body["model"], "qwen3-coder:30b")
+
+    def test_it_is_said_once_with_the_notice_of_the_start_of_the_turn(self):
+        self.run_loop({"qwen3:8b": 131072, "qwen3-coder:30b": 8192})
+        said = [text for text in self.notices() if "entraîn" in text]
+        self.assertEqual(len(said), 1)
+        self.assertIn("8192", said[0])
+        self.assertIn("24576", said[0], "the figure the setting asks for, not the first model's window")
+
+    def test_the_window_the_turn_started_with_is_not_kept_for_a_bigger_model(self):
+        """The first model was trained for 4,096 tokens: the routed one is not held to it."""
+        r = self.run_loop({"qwen3:8b": 4096, "qwen3-coder:30b": 131072})
+        self.assertEqual(self.bodies[0][1], 24576)
+        self.assertEqual(r["num_ctx"], 24576)
+
+    def test_the_same_model_changes_nothing_more(self):
+        self.run_loop({"qwen3:8b": 8192, "qwen3-coder:30b": 8192})
+        self.assertEqual(self.bodies[0][1], 8192)
+        self.assertEqual(len([text for text in self.notices() if "entraîn" in text]), 1, "said once for both")
+
+    def test_the_messages_of_the_step_fit_the_smaller_window(self):
+        from lutin.agent import context as agent_context
+
+        self.run_loop({"qwen3:8b": 131072, "qwen3-coder:30b": 4096}, history=40)
+        body = self.bodies[0][2]
+        # The long history fitted 24,576 tokens: it must not be sent whole to a model that holds 4,096.
+        weight = agent_context.estimate(body["messages"]) + len(json.dumps(body.get("tools", []))) // 3
+        self.assertLessEqual(weight, int(4096 * agent_context.MAX_SHARE))
+        self.assertIn(ASK, body["messages"][-1]["content"], "the question is kept")
+
+    def test_the_tool_results_ceiling_follows_the_window(self):
+        from lutin import prompt_layout
+
+        self.run_loop({"qwen3:8b": 131072, "qwen3-coder:30b": 8192})
+        self.assertEqual(self.ctx["plafond_resultat"], prompt_layout.result_budget(8192, _core.READ_MAX + 2000))
+        self.assertEqual(self.ctx["plafond_lecture"], self.ctx["plafond_resultat"] - 200)
+
+    def test_the_page_is_told_the_window_of_the_model_that_answers(self):
+        self.run_loop({"qwen3:8b": 131072, "qwen3-coder:30b": 8192})
+        contexts = [e for e in self.events if e.get("type") == "contexte"]
+        self.assertEqual([(e["modele"], e["num_ctx"]) for e in contexts], [("qwen3-coder:30b", 8192)])
+
+    def test_the_vision_fallback_is_fitted_too(self):
+        self.run_loop({"qwen3:8b": 131072, "seeing": 8192}, images=True, vision="seeing", routage=False)
+        self.assertEqual(self.bodies[0][:2], ("seeing", 8192))
+        self.assertEqual(self.bodies[0][2]["options"]["num_ctx"], 8192)
+
+
+class Recovery(unittest.TestCase):
+    """A model the turn moves to in the middle of a step (a recovery with a bigger model, a fallback) is fitted the same
+    way."""
+
+    def setUp(self):
+        agent.TOLD["fenetre"].clear()
+
+    @staticmethod
+    def engine(trained):
+        return (
+            mock.patch.object(agent, "current_engine", lambda r=None: types.SimpleNamespace(kind="ollama")),
+            mock.patch.object(model_info, "already_known", lambda model, data: {"ctx_max": trained.get(model)}),
+            mock.patch.object(agent, "routing_context", lambda: (INSTALLED, set(), [])),
+            mock.patch.object(_core, "MODELS", CATALOGUE),
+        )
+
+    def test_the_bigger_model_of_a_recovery_gets_its_own_window(self):
+        r = {"modele": "qwen3:8b", "machine": "", "routage": True, "num_ctx": 24576}
+        body = {"model": "qwen3:8b", "options": {"num_ctx": 24576}}
+        events = []
+        with contextlib.ExitStack() as stack:
+            for patch in self.engine({"qwen3-coder:30b": 8192}):
+                stack.enter_context(patch)
+            self.assertTrue(agent.step_up(r, body, events.append, "c1", "le modèle n'a rien écrit"))
+        self.assertEqual((r["modele"], body["model"]), ("qwen3-coder:30b", "qwen3-coder:30b"))
+        self.assertEqual((r["num_ctx"], body["options"]["num_ctx"]), (8192, 8192))
+        self.assertEqual(len([e for e in events if "entraîn" in e.get("texte", "")]), 1)
+
+    def test_a_recovery_that_does_not_happen_changes_no_window(self):
+        r = {"modele": "qwen3:8b", "machine": "", "routage": False, "num_ctx": 24576}
+        body = {"model": "qwen3:8b", "options": {"num_ctx": 24576}}
+        self.assertFalse(agent.step_up(r, body, lambda e: None, "c1", "x"))
+        self.assertEqual((r["num_ctx"], body["options"]["num_ctx"]), (24576, 24576))
+
+    def test_the_tool_results_ceiling_follows_a_recovery(self):
+        from lutin import prompt_layout
+        from lutin.agent import model_call
+
+        r = {"modele": "qwen3:8b", "machine": "", "routage": True, "num_ctx": 24576}
+        ctx = {"plafond_resultat": 99999}
+        call = types.SimpleNamespace(
+            r=r, body={"model": "qwen3:8b", "options": {}}, emit=lambda e: None, conv={"id": "c1"}, ctx=ctx
+        )
+        with contextlib.ExitStack() as stack:
+            for patch in self.engine({"qwen3-coder:30b": 8192}):
+                stack.enter_context(patch)
+            model_call._step_up(call, "x")
+        self.assertEqual(ctx["plafond_resultat"], prompt_layout.result_budget(8192, _core.READ_MAX + 2000))
+
+    def test_a_fallback_model_gets_its_own_window(self):
+        from lutin.agent import model_call
+
+        r = {"modele": "qwen3:8b", "machine": "", "num_ctx": 24576}
+        call = types.SimpleNamespace(r=r, body={}, emit=lambda e: None, conv={"id": "c1"}, ctx={})
+        with contextlib.ExitStack() as stack:
+            for patch in self.engine({"qwen3-coder:30b": 8192}):
+                stack.enter_context(patch)
+            stack.enter_context(mock.patch.object(model_call, "fallback_model", lambda model, kind: "qwen3-coder:30b"))
+            self.assertTrue(model_call._fall_back(call, "outil"))
+        self.assertEqual((r["modele"], r["num_ctx"]), ("qwen3-coder:30b", 8192))
 
 
 if __name__ == "__main__":
