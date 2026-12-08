@@ -2,7 +2,7 @@
 
 The following versions are published automatically (generated notes on the Releases page); this file keeps the first versions and the main changes. / Les versions suivantes sont publiées automatiquement (notes générées sur la page des Releases) ; ce fichier garde les premières versions et les changements principaux.
 
-## 2.0.0 (release candidates on the pre-release channel: `2.0.0rc1`, then `2.0.0rc2`)
+## 2.0.0 (stable, 2026-12-08, after the release candidates `2.0.0rc1` and `2.0.0rc2`)
 
 Plan: [docs/v2/IMPLEMENTATION_PLAN.md](docs/v2/IMPLEMENTATION_PLAN.md). What is done, how it was tested and what is not done:
 [docs/v2/PROGRESS.md](docs/v2/PROGRESS.md). Compatibility actually run: [docs/v2/COMPATIBILITY.md](docs/v2/COMPATIBILITY.md).
