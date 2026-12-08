@@ -27,6 +27,7 @@ from . import model_fit
 from . import offline
 from .i18n import t as _t
 from .managed_models import NotChosen  # one error for « not the engine in use », whoever raises it
+from . import app_context as _context
 
 FIT_LEVELS = {"ideal": "comfortable", "bien": "good", "limite": "tight", "trop_gros": "too_big"}
 # The orders of a search, as the page names them -> as managed_models names them.
@@ -250,11 +251,11 @@ class CatalogueSource(ModelSource):
                 out.append(
                     entry(
                         model["id"],
-                        model["nom"],
+                        _t(model["nom"]),
                         size_gb=model["go"],
                         fit=fit,
                         installed=model["id"] in installed,
-                        summary=model.get("phrase", ""),
+                        summary=_t(model.get("phrase", "")),
                         strengths=strengths_of(model),
                         can=self.engine.downloadable(),
                     )
@@ -280,11 +281,11 @@ class CatalogueSource(ModelSource):
                 found.append(
                     entry(
                         model["id"],
-                        model["nom"],
+                        _t(model["nom"]),
                         size_gb=model["go"],
                         fit=fit,
                         installed=model["id"] in installed,
-                        summary=model.get("phrase", ""),
+                        summary=_t(model.get("phrase", "")),
                         strengths=strengths_of(model),
                         can=can,
                         has_variants=self.engine.id == engines.OLLAMA,
@@ -549,3 +550,7 @@ def source_of(engine):
     if engine.id in engines.MANAGED_SERVERS:
         return ManagedSource(engine)
     return ExternalSource(engine)
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, CAPABILITIES, keep="a read-only table (the CAPABILITIES changed is agent.ollama's)")

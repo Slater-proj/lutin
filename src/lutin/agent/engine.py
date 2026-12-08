@@ -7,30 +7,102 @@ from .. import model_router
 from .. import llamacpp_engine
 from .. import engines
 from .. import offline
+from .. import auxiliary_models
+from .. import provider_retry
 from ..i18n import t as _t
 import os
 import re
 import time
+import urllib.error
+from dataclasses import dataclass, field
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import agent  # names that tests replace on lutin.agent are read through it at call time
 from .ollama import OllamaEngine
+from .. import app_context as _context
 
 
-def side_model(r):
+@dataclass
+class SideChoice:
+    """Who answers one small task: an engine and a model, where the choice came from (function, general or main), and the
+    entries that were left aside with the reason."""
+
+    function: str
+    engine: object
+    engine_id: str
+    model: str
+    source: str
+    skipped: list = field(default_factory=list)
+
+
+def side_choices(r, function, offline_active=None):
+    """The ordered candidates for a small task of this function: the auxiliary model the person set for it (or the general
+    one) when it can be used, then always the main model, which is the fallback (V2 PROVIDER-003).
+
+    An entry is left aside, with the reason noted in `skipped` of the main choice, when its engine is not configured, is
+    a remote one in strict offline mode (no auxiliary call leaves the machine), or does not have the model installed.
+    """
+    main_id = r.get("moteur") or engines.OLLAMA
+    main = SideChoice(function, agent.current_engine(r), main_id, r["modele"], auxiliary_models.FROM_MAIN, [])
+    entry, source = auxiliary_models.entry_for(r, function)
+    if not entry:
+        return [main]
+    engine_id, model = auxiliary_models.split_entry(entry, engines.valid)
+    if offline_active is None:
+        offline_active = bool(engines.CONTEXT["hors_ligne"]())
+    if engine_id and engine_id != main_id:
+        engine = provider_retry.configured(engine_id)
+        if engine is None:
+            main.skipped.append((entry, auxiliary_models.NOT_CONFIGURED))
+            return [main]
+        if not provider_retry.allowed(engine, offline_active):
+            main.skipped.append((entry, auxiliary_models.OFFLINE))
+            return [main]
+        installed = _installed(engine.models)
+    else:
+        engine_id, engine = main_id, main.engine
+        if model == r["modele"]:
+            return [main]
+        installed = _installed(agent.engine_state)
+    if model not in installed:
+        main.skipped.append((entry, auxiliary_models.MISSING))
+        return [main]
+    return [SideChoice(function, engine, engine_id, model, source), main]
+
+
+def _installed(read):
+    """The installed models an engine lists, or nothing when it does not answer (the main model then serves)."""
+    try:
+        return list(read()["installes"])
+    except (KeyError, OSError, ValueError, TypeError, urllib.error.URLError):
+        return []
+
+
+def side_model(r, function=None):
     """The model for small tasks that need no reasoning (sheet update, summaries, titles).
 
-    The one chosen in Settings if it is installed, else the conversation's model. A small model is faster there, but
-    two loaded models need memory (and Ollama reloads one at every change if OLLAMA_MAX_LOADED_MODELS is 1): it is a
-    choice, never a default.
+    The one set for this function, else the general one chosen in Settings, if it is installed on the main engine, else the
+    conversation's model. A small model is faster there, but two loaded models need memory (and Ollama reloads one at
+    every change if OLLAMA_MAX_LOADED_MODELS is 1): it is a choice, never a default.
     """
-    chosen = str(r.get("modele_annexe") or "").strip()
-    if chosen and chosen != r["modele"]:
+    first = side_choices(r, function or "")[0]
+    same_engine = first.engine_id == (r.get("moteur") or engines.OLLAMA)
+    return first.model if same_engine else r["modele"]
+
+
+def side_chat(r, function, body, timeout):
+    """One non-streaming request for a small task, answered by the auxiliary model of its function, and by the main model
+    when that one cannot answer (an engine that is down, a model that fails). Raises what the last candidate raised."""
+    choices = side_choices(r, function)
+    for choice in choices[:-1]:
         try:
-            if chosen in agent.engine_state()["installes"]:
-                return chosen
-        except (KeyError, OSError, ValueError):
-            pass
-    return r["modele"]
+            return choice.engine.chat(dict(body, model=choice.model), timeout)
+        except (urllib.error.URLError, OSError, ValueError) as error:
+            _m.log_event(
+                f"Modèle annexe « {choice.model} » ({choice.engine_id}) hors d'atteinte pour {function} : {error!r}. "
+                "Le modèle principal répond."
+            )
+    last = choices[-1]
+    return last.engine.chat(dict(body, model=last.model), timeout)
 
 
 # Model -> time of the last "it does not fit on the graphics card" warning.
@@ -91,8 +163,15 @@ def _warn_once(model, now=time.time):
     return True
 
 
-def vision_model(current):
-    """An already installed model that understands images (the catalogue's "vision" role first), or None."""
+def vision_model(current, settings=None):
+    """An already installed model that understands images, or None: the one the person set for the vision function
+    first (when it is on the main engine), then the catalogue's "vision" role."""
+    if settings is not None:
+        chosen = side_choices(settings, auxiliary_models.VISION)[0]
+        if chosen.source != auxiliary_models.FROM_MAIN and chosen.engine_id == (
+            settings.get("moteur") or engines.OLLAMA
+        ):
+            return chosen.model if chosen.model != current else None
     installed = agent.engine_state()["installes"]
     candidates = [m["id"] for m in _m.MODELS if m["id"] in installed and "vision" in (m.get("capacites") or [])]
     candidates.sort(key=lambda i: next((0 for m in _m.MODELS if m["id"] == i and m["role"] == "vision"), 1))
@@ -177,6 +256,11 @@ def current_engine(r=None):
     if r.get("machine"):
         from .. import machines
 
+        # a team worker (ADR 0028, G-4) is never answered by this engine in the machine's place
+        if r.get("_equipe"):
+            from .. import team
+
+            return machines.route(local, r, fallback=False, on_lost=team.machine_lost_hook(r.get("_mission", "")))
         return machines.route(local, r)
     return local
 
@@ -284,3 +368,7 @@ def step_up(r, body, emit, conv_id, reason):
     except Exception as error:  # noqa: BLE001
         _m.log_event(f"Routeur de modèles (reprise) : {error!r}")
         return False
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, CARD_WARNED)

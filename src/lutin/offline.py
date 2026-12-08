@@ -19,6 +19,7 @@ import threading
 from pathlib import Path
 from urllib.parse import urlparse
 from .i18n import t as _t
+from . import app_context as _context
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1", "[::1]"}
 _cache = {"chemin": "", "mtime": None, "taille": None, "valeur": False}
@@ -180,3 +181,7 @@ def install_net():
     if not _NET["installed"]:
         sys.addaudithook(_audit)
         _NET["installed"] = True
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, _NET, _cache, initial=True)

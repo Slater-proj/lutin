@@ -14,6 +14,7 @@ import re
 import threading
 import time
 
+from . import secret_detector
 from . import storage as _storage
 from .i18n import t as _t
 
@@ -64,6 +65,10 @@ def clean_query(requete):
 
         text = pattern.sub(replace, text)
 
+    # the shared detector first (V2 F-8): an address with a password holds an @ the e-mail rule would cut in two
+    if secret_detector.contains(text):
+        text = secret_detector.redact(text, " ")
+        removed.append(_t("clé ou jeton secret"))
     strip(_EMAIL, _t("adresse e-mail"))
     strip(_KEYS, _t("clé ou jeton secret"))
     strip(_PATH, _t("chemin contenant un nom d'utilisateur"))

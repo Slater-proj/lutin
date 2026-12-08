@@ -10,6 +10,7 @@ the unit of the catalog (`kv_mo_1k`: MB per 1,000 tokens, keys and values at 16 
 import json
 import threading
 from pathlib import Path
+from . import app_context as _context
 
 _lock = threading.Lock()
 _folders = {}  # str(folder) -> (mtime of its config.json, value)
@@ -60,3 +61,7 @@ def of_folder(folder):
     with _lock:
         _folders[str(folder)] = (mtime, value)
     return value
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, _folders)

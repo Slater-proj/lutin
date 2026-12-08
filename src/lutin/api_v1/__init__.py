@@ -35,10 +35,30 @@ from .automation import *  # noqa: F403
 from .extensions import *  # noqa: F403
 from .skill_library import *  # noqa: F403
 from .chat import *  # noqa: F403
+from .prompts import *  # noqa: F403
 from .lutin_version import *  # noqa: F403
 from .system_health import *  # noqa: F403
 from .files import *  # noqa: F403
 from .turns import *  # noqa: F403
+from .data_migrations import *  # noqa: F403
+from .observability import *  # noqa: F403
+from .memories import *  # noqa: F403
+from .memory_health import *  # noqa: F403
+from .proposals import *  # noqa: F403
+from .learning import *  # noqa: F403
+from .recipes import *  # noqa: F403
+from .ephemeral import *  # noqa: F403
+from .docker_workspaces import *  # noqa: F403
+from .followed_jobs import *  # noqa: F403
+from .task_tree import *  # noqa: F403
+from .goals import *  # noqa: F403
+from .heartbeats import *  # noqa: F403
+from .trash import *  # noqa: F403
+from .snapshots import *  # noqa: F403
+from .openai_endpoint import *  # noqa: F403
+from .team import *  # noqa: F403
+from .board import *  # noqa: F403
+from .workflows import *  # noqa: F403
 
 # The private names other modules and tests read through the package (a star import leaves them out).
 from .engine_control import _engine_updates as _engine_updates

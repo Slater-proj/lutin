@@ -150,6 +150,51 @@
   "right": "session"
  },
  {
+  "method": "GET",
+  "path": "/api/v1/board",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/board/cards",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/board/cards/{id}/accept",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/board/cards/{id}/fail",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/board/cards/{id}/heartbeat",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/board/cards/{id}/review",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/board/cards/{id}/submit",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/board/claim",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/board/reclaim",
+  "right": "configurator"
+ },
+ {
   "method": "DELETE",
   "path": "/api/v1/calibration",
   "right": "configurator"
@@ -177,6 +222,11 @@
  {
   "method": "POST",
   "path": "/api/v1/conversations",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/conversations/import",
   "right": "session"
  },
  {
@@ -220,6 +270,21 @@
   "right": "session"
  },
  {
+  "method": "POST",
+  "path": "/api/v1/conversations/{id}/delete",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/conversations/{id}/derived-files",
+  "right": "session"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/conversations/{id}/events",
+  "right": "session"
+ },
+ {
   "method": "DELETE",
   "path": "/api/v1/conversations/{id}/files/{file}",
   "right": "configurator"
@@ -243,6 +308,11 @@
   "method": "POST",
   "path": "/api/v1/conversations/{id}/folders/open",
   "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/conversations/{id}/fork",
+  "right": "session"
  },
  {
   "method": "POST",
@@ -291,7 +361,42 @@
  },
  {
   "method": "POST",
+  "path": "/api/v1/conversations/{id}/otlp-export",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/conversations/{id}/plan",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/conversations/{id}/plan",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/conversations/{id}/plan/check",
+  "right": "configurator"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/v1/conversations/{id}/plan/structure",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/conversations/{id}/replay",
+  "right": "session"
+ },
+ {
+  "method": "POST",
   "path": "/api/v1/conversations/{id}/stop",
+  "right": "session"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/conversations/{id}/trace",
   "right": "session"
  },
  {
@@ -315,6 +420,21 @@
   "right": "configurator"
  },
  {
+  "method": "POST",
+  "path": "/api/v1/curator/run",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/data-migrations",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/data-migrations",
+  "right": "configurator"
+ },
+ {
   "method": "DELETE",
   "path": "/api/v1/devices",
   "right": "configurator"
@@ -332,6 +452,36 @@
  {
   "method": "DELETE",
   "path": "/api/v1/devices/{id}",
+  "right": "configurator"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/v1/devices/{id}",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/diagnostics",
+  "right": "session"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/docker-workspaces",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/docker-workspaces",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/docker-workspaces/cleanup",
+  "right": "configurator"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/docker-workspaces/{id}",
   "right": "configurator"
  },
  {
@@ -436,6 +586,31 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/ephemeral-workspaces",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/ephemeral-workspaces",
+  "right": "configurator"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/ephemeral-workspaces/{id}",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/ephemeral-workspaces/{id}/changes",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/ephemeral-workspaces/{id}/merge",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/git",
   "right": "session"
  },
@@ -466,6 +641,36 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/goals",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/goals",
+  "right": "configurator"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/goals/{id}",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/goals/{id}",
+  "right": "session"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/v1/goals/{id}",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/goals/{id}/action",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/health",
   "right": "session"
  },
@@ -483,6 +688,11 @@
   "method": "POST",
   "path": "/api/v1/health/free-graphics-memory",
   "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/health/git-init",
+  "right": "configurator"
  },
  {
   "method": "DELETE",
@@ -503,6 +713,31 @@
   "method": "POST",
   "path": "/api/v1/health/unload",
   "right": "session"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/heartbeats",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/heartbeats",
+  "right": "configurator"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/heartbeats/{id}",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/heartbeats/{id}",
+  "right": "session"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/v1/heartbeats/{id}",
+  "right": "configurator"
  },
  {
   "method": "GET",
@@ -531,6 +766,21 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/jobs",
+  "right": "session"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/jobs/{id}",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/jobs/{id}/cancel",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/language",
   "right": "session"
  },
@@ -538,6 +788,36 @@
   "method": "PATCH",
   "path": "/api/v1/language",
   "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/learn",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/learning/timeline",
+  "right": "session"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/learning/trajectories",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/learning/trajectories",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/learning/trajectories",
+  "right": "configurator"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/learning/trajectories/{name}",
+  "right": "configurator"
  },
  {
   "method": "GET",
@@ -741,6 +1021,41 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/memories",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/memories",
+  "right": "session"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/memories/{id}",
+  "right": "session"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/memories/{id}",
+  "right": "session"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/v1/memories/{id}",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/memories/{id}/purge",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/memories/{id}/restore",
+  "right": "session"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/memory",
   "right": "session"
  },
@@ -748,6 +1063,41 @@
   "method": "PATCH",
   "path": "/api/v1/memory",
   "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/memory-doctor",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/memory-doctor/apply",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/memory-doctor/rollback",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/memory-export",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/memory-import",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/message-search",
+  "right": "session"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/metrics",
+  "right": "session"
  },
  {
   "method": "GET",
@@ -961,6 +1311,31 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/openai-endpoint",
+  "right": "session"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/v1/openai-endpoint",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/openai-endpoint/tokens",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/openai-endpoint/tokens",
+  "right": "configurator"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/openai-endpoint/tokens/{id}",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/project-commands",
   "right": "session"
  },
@@ -1023,6 +1398,66 @@
   "method": "POST",
   "path": "/api/v1/projects/{id}/select",
   "right": "session"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/prompts",
+  "right": "session"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/prompts/{name}",
+  "right": "configurator"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/v1/prompts/{name}",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/proposals",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/proposals/{id}/accept",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/proposals/{id}/refuse",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/proposals/{id}/undo",
+  "right": "session"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/recipes",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/recipes",
+  "right": "configurator"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/recipes/{name}",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/recipes/{name}",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/recipes/{name}/tasks",
+  "right": "configurator"
  },
  {
   "method": "GET",
@@ -1091,6 +1526,16 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/skill-archive",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/skill-archive/{name}/restore",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/skills",
   "right": "session"
  },
@@ -1112,6 +1557,41 @@
  {
   "method": "PATCH",
   "path": "/api/v1/skills/{name}",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/skills/{name}/lock",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/skills/{name}/restore",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/skills/{name}/versions",
+  "right": "session"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/snapshots",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/snapshots",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/snapshots/{id}/changes",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/snapshots/{id}/restore",
   "right": "configurator"
  },
  {
@@ -1141,12 +1621,122 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/task-tree",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/task-tree",
+  "right": "configurator"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/task-tree/{id}",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/task-tree/{id}",
+  "right": "session"
+ },
+ {
+  "method": "PATCH",
+  "path": "/api/v1/task-tree/{id}",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/task-tree/{id}/fail",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/task-tree/{id}/state",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/tasks",
+  "right": "session"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/tasks/{id}/events",
+  "right": "session"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/team",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/team",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/team/{id}",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/team/{id}/answer",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/team/{id}/approve",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/team/{id}/discard",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/team/{id}/drop",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/team/{id}/limits",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/team/{id}/merge",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/team/{id}/refuse",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/team/{id}/retry",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/team/{id}/stop",
+  "right": "session"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/third-party-skills",
   "right": "session"
  },
  {
   "method": "GET",
   "path": "/api/v1/third-party-skills/card",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/third-party-skills/directory",
   "right": "configurator"
  },
  {
@@ -1175,8 +1765,18 @@
   "right": "configurator"
  },
  {
+  "method": "POST",
+  "path": "/api/v1/third-party-skills/installed/{name}/validate",
+  "right": "configurator"
+ },
+ {
   "method": "GET",
   "path": "/api/v1/third-party-skills/repos",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/third-party-skills/resolve",
   "right": "configurator"
  },
  {
@@ -1200,6 +1800,26 @@
   "right": "configurator"
  },
  {
+  "method": "POST",
+  "path": "/api/v1/translate",
+  "right": "session"
+ },
+ {
+  "method": "DELETE",
+  "path": "/api/v1/trash",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/trash",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/trash/{id}/restore",
+  "right": "configurator"
+ },
+ {
   "method": "GET",
   "path": "/api/v1/web-search",
   "right": "session"
@@ -1218,5 +1838,30 @@
   "method": "POST",
   "path": "/api/v1/web-search/test",
   "right": "session"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/workflows",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/workflows",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/workflows/{id}",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/workflows/{id}/steps/{step}/approve",
+  "right": "configurator"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/workflows/{id}/steps/{step}/refuse",
+  "right": "configurator"
  }
 ]

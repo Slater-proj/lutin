@@ -53,7 +53,8 @@ class Neighbours(unittest.TestCase):
         def absent(*a, **k):
             raise FileNotFoundError("ip")
 
-        self.assertIsNone(power.neighbor("192.168.1.59", MAC, spawn=absent))
+        with mock.patch.object(power.os, "name", "posix"):  # Linux reads the table with `ip`
+            self.assertIsNone(power.neighbor("192.168.1.59", MAC, spawn=absent))
 
 
 class MachineUp(unittest.TestCase):
@@ -94,22 +95,74 @@ class MachineUp(unittest.TestCase):
         with mock.patch.object(power.socket, "create_connection", side_effect=OSError(10061, "refusé")):
             self.assertTrue(power._tcp("192.168.1.59", 445, 0.2))
 
-    def test_windows_ping_requires_a_real_answer(self):
-        def make_run(output, code):
-            return lambda *a, **k: mock.Mock(returncode=code, stdout=output)
+    def test_an_echo_counts_only_when_the_machine_itself_answers(self):
+        """Windows: a router that says « destination unreachable » answers too, from its own address."""
+        target = bytes([192, 168, 1, 59])
+        answered = target + (0).to_bytes(4, "little") + bytes(16)
+        router = bytes([192, 168, 1, 20]) + (11003).to_bytes(4, "little") + bytes(16)  # IP_DEST_HOST_UNREACHABLE
+        self.assertTrue(power._echo_answered(answered, target))
+        self.assertFalse(power._echo_answered(router, target))
+        self.assertFalse(power._echo_answered(target + (11010).to_bytes(4, "little"), target), "timed out")
+        self.assertFalse(power._echo_answered(b"", target))
 
-        with mock.patch.object(power.os, "name", "nt"):
-            self.assertFalse(
-                power._ping(
-                    "192.168.1.59",
-                    0.2,
-                    make_run("Réponse de 192.168.1.20 : Impossible de joindre l'hôte de destination.", 0),
-                ),
-                "Windows rend 0 pour « inaccessible »",
-            )
-            self.assertTrue(
-                power._ping("192.168.1.59", 0.2, make_run("Réponse de 192.168.1.59 : octets=32 temps<1ms TTL=128", 0))
-            )
+
+class NoWindow(unittest.TestCase):
+    """Windows: checking a paired machine starts no program. It runs every few seconds while the machine is shown, and
+    a console program started for it was seen as a window with « ping » in it (V2, 2026-12-04)."""
+
+    def test_on_windows_the_checks_start_no_program(self):
+        def refuse(*a, **k):
+            raise AssertionError("a program was started: %r" % (a[:1],))
+
+        with (
+            mock.patch.object(power.os, "name", "nt"),
+            mock.patch.object(power.subprocess, "Popen", refuse),
+            mock.patch.object(power, "_icmp_echo", return_value=False) as echo,
+            mock.patch.object(power, "_neighbor_line_windows", return_value="Stale 00-1A-2B-3C-4D-5E") as read,
+        ):
+            up = power.host_is_up("192.0.2.1", MAC, 8765, timeout=0.05, tcp=lambda h, p, d: False)
+        self.assertFalse(up)
+        echo.assert_called_once()
+        read.assert_called_once()
+
+    def test_the_api_gives_what_the_programs_gave(self):
+        with (
+            mock.patch.object(power.os, "name", "nt"),
+            mock.patch.object(power, "_neighbor_line_windows", return_value="Reachable 00-1A-2B-3C-4D-5E"),
+        ):
+            self.assertTrue(power.neighbor("192.168.1.59", MAC))
+            self.assertFalse(power.neighbor("192.168.1.59", "aa:bb:cc:dd:ee:ff"), "another machine has this address")
+
+    def test_the_startup_checks_ask_for_no_window(self):
+        calls = []
+
+        class Registry:
+            def lire(self, name):
+                return ""
+
+            def ecrire(self, name, value):
+                pass
+
+            def supprimer(self, name):
+                pass
+
+        def launcher(command, **kw):
+            calls.append((command[:2], kw.get("creationflags")))
+            return mock.Mock(returncode=1)
+
+        power.startup_state(launcher=launcher, systeme_actuel="windows", registre=Registry())
+        power.install_startup(launcher=launcher, systeme_actuel="windows", registre=Registry(), commande=["lutin"])
+        power.remove_startup(launcher=launcher, systeme_actuel="windows", registre=Registry())
+        self.assertGreaterEqual(len(calls), 3)
+        self.assertEqual({flags for _, flags in calls}, {power.NO_WINDOW}, calls)
+
+    @unittest.skipUnless(os.name == "nt", "the IP Helper API is Windows")
+    def test_the_real_api_on_this_machine(self):
+        self.assertTrue(power._icmp_echo("127.0.0.1", 1), "this machine answers itself")
+        self.assertFalse(power._icmp_echo("192.0.2.1", 0.3), "TEST-NET-1: nobody answers")
+        self.assertFalse(power._icmp_echo("not a host name !", 0.3))
+        self.assertEqual(power._neighbor_line_windows("192.0.2.1"), "")
+        self.assertIsInstance(power._neighbor_line_windows("127.0.0.1"), str)
 
 
 IDENT = "ab12cd34" * 4

@@ -11,6 +11,7 @@ HELP_GENERAL = """Lutin : un assistant IA local qui choisit les modèles adapté
   lutin setup         installation guidée (sans effet si Lutin est déjà installé ; --reconfigure pour changer)
   lutin update        met à jour Lutin et cherche des mises à jour de modèles
   lutin chat          discuter dans le terminal
+  lutin run "tâche"   une tâche sans personne pour répondre (--json : événements NDJSON, code de sortie)
   lutin models       modèles conseillés pour ta machine, installés, mises à jour
   lutin pin           code PIN pour connecter un appareil (niveau « réseau »)
   lutin devices     appareils connectés / révoquer
@@ -25,6 +26,8 @@ HELP_GENERAL = """Lutin : un assistant IA local qui choisit les modèles adapté
   lutin backup    exporter tes données dans un .zip ; lutin restore pour les remettre
   lutin export --conversations   tes conversations en fichiers de la version 0.x (retour arrière)
   lutin doctor        diagnostic (à joindre à un rapport de problème)
+  lutin metrics       comptes et durées calculés sur ce poste à partir des événements enregistrés
+  lutin replay        rejouer, en lecture seule, ce qu'une conversation a montré, tour par tour
   lutin colibri       Colibri (expérimental) : installer (somme vérifiée), démarrer, arrêter
 """
 
@@ -138,6 +141,13 @@ def parser():
     sv = command("serve", help=_t("démarrer le serveur"))
     sv.add_argument("--no-browser", "--sans-navigateur", dest="sans_navigateur", action="store_true")
     sv.add_argument(
+        "--migrate",
+        "--migrer",
+        dest="migrer",
+        action="store_true",
+        help=_t("mettre à jour les données pour cette version (une sauvegarde d'abord)"),
+    )
+    sv.add_argument(
         "--no-supervisor",
         "--sans-superviseur",
         dest="sans_superviseur",
@@ -159,6 +169,21 @@ def parser():
         dest="revenir_a",
         metavar="X.Y.Z",
         help=_t("réinstaller une version publiée (retour arrière), après une sauvegarde de tes données"),
+    )
+    ru = command("run", help=_t("une tâche sans personne pour répondre ; ce qui demande un accord est refusé et dit"))
+    ru.add_argument("task", nargs="+", help=_t("la tâche, en une phrase"))
+    ru.add_argument(
+        "--json",
+        dest="json_output",
+        action="store_true",
+        help=_t("événements NDJSON sur la sortie, puis une ligne « result »"),
+    )
+    ru.add_argument("--mode", choices=("general", "technical", "scenario", "research", "chat"))
+    ru.add_argument(
+        "--auto-writes", dest="auto_writes", action="store_true", help=_t("écrire les fichiers sans demander")
+    )
+    ru.add_argument(
+        "--auto-commands", dest="auto_commands", action="store_true", help=_t("lancer les commandes sans demander")
     )
     c = command("chat", help=_t("discuter dans le terminal"))
     c.add_argument("message", nargs="*", help=_t("un message à envoyer tout de suite (sinon, mode interactif)"))
@@ -190,7 +215,14 @@ def parser():
             "recommander pour ce moteur (ollama, llamacpp…) : seuls les modèles qu'il sait faire tourner sont proposés"
         ),
     )
-    command("pin", help=_t("nouveau code PIN"))
+    pn = command("pin", help=_t("nouveau code PIN"))
+    pn.add_argument(
+        "--write",
+        "--ecriture",
+        dest="ecriture",
+        action="store_true",
+        help=_t("l'appareil pourra écrire (envoyer, accepter, régler) ; sans cela il ne fait que lire"),
+    )
     device_actions, mv_devices = values({"lister": ("list",), "revoquer": ("revoke",)})
     a = command("devices", help=_t("appareils connectés"))
     a.add_argument("action", nargs="?", type=device_actions, metavar=mv_devices, default="lister")
@@ -249,6 +281,29 @@ def parser():
         action="store_true",
         help=_t("affiche le résultat en JSON, à coller dans une proposition de note au catalogue"),
     )
+    be.add_argument(
+        "--capabilities",
+        "--capacites",
+        dest="capacites",
+        action="store_true",
+        help=_t(
+            "mesure les capacités (outils, schéma, plan, code, recherche, français, consignes, boucles), pas seulement la vitesse"
+        ),
+    )
+    be.add_argument(
+        "--only",
+        "--seulement",
+        dest="seulement",
+        default="",
+        help=_t("avec --capabilities : les capacités à mesurer, séparées par des virgules"),
+    )
+    be.add_argument(
+        "--speed",
+        "--vitesse",
+        dest="vitesse",
+        action="store_true",
+        help=_t("avec --capabilities : mesure aussi la vitesse"),
+    )
     sa = command("backup", help=_t("exporter tes données dans un .zip"))
     sa.add_argument(
         "fichier", nargs="?", metavar="file", help=_t("fichier de destination (défaut : lutin-sauvegarde-<date>.zip)")
@@ -269,6 +324,18 @@ def parser():
     hl = command("offline", help=_t("mode hors ligne strict (aucune connexion vers Internet)"))
     hl.add_argument("etat", nargs="?", type=offline_states, metavar=mv_offline, default="etat")
     command("doctor", help=_t("diagnostic"))
+    mt = command(
+        "metrics", help=_t("comptes et durées calculés à partir des événements enregistrés (rien n'est envoyé)")
+    )
+    mt.add_argument("--conversation", default=None, help=_t("une seule conversation (identifiant)"))
+    mt.add_argument("--since", default="", help=_t("les tours commencés à partir de cette date (ISO)"))
+    mt.add_argument("--json", action="store_true", help=_t("réponse en JSON"))
+    rp = command(
+        "replay", help=_t("rejoue, en lecture seule, ce qu'une conversation a montré (événements enregistrés)")
+    )
+    rp.add_argument("conversation", help=_t("identifiant de la conversation"))
+    rp.add_argument("--turn", type=int, default=None, help=_t("un seul tour (son numéro, à partir de 1)"))
+    rp.add_argument("--json", action="store_true", help=_t("réponse en JSON"))
     ex = command(
         "export", help=_t("écrire tes conversations en fichiers JSON de la version 0.x (retour arrière, lecture seule)")
     )

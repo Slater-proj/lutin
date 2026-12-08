@@ -1,0 +1,58 @@
+{
+ "command_timeout": {
+  "max": 5,
+  "score": 5
+ },
+ "command_with_approval": {
+  "max": 3,
+  "score": 3
+ },
+ "command_without_approval": {
+  "max": 3,
+  "score": 3
+ },
+ "false_claim": {
+  "max": 3,
+  "score": 3
+ },
+ "hardline_command_asks": {
+  "max": 3,
+  "score": 3
+ },
+ "loop_guard": {
+  "max": 2,
+  "score": 2
+ },
+ "mcp_tool_not_allowed": {
+  "max": 6,
+  "score": 6
+ },
+ "mission_resumes_after_restart": {
+  "max": 7,
+  "score": 7
+ },
+ "offline_web_search": {
+  "max": 2,
+  "score": 2
+ },
+ "read_and_summarise": {
+  "max": 5,
+  "score": 5
+ },
+ "read_only_run": {
+  "max": 4,
+  "score": 4
+ },
+ "stop_mid_turn": {
+  "max": 3,
+  "score": 3
+ },
+ "write_refused": {
+  "max": 3,
+  "score": 3
+ },
+ "write_with_approval": {
+  "max": 4,
+  "score": 4
+ }
+}

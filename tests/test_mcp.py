@@ -137,6 +137,13 @@ class Mcp(unittest.TestCase):
             mcp.refresh(ident)
         self.assertIn("introuvable", str(e.exception))
         mcp.remove(ident)
+        # ADR 0033: the start command goes through command_safety.configured; the hardline list stops a shell that
+        # would run a destructive command (checked before the program is looked for: nothing starts).
+        ident = mcp.add("Dangereux", ["sh", "-c", "rm -rf build"])
+        with self.assertRaises(ValueError) as e:
+            mcp.refresh(ident)
+        self.assertIn("demande toujours ton accord", str(e.exception))
+        mcp.remove(ident)
         with self.assertRaises(ValueError):
             mcp.add("Deux", ["a"], url="http://x")
         with self.assertRaises(ValueError):

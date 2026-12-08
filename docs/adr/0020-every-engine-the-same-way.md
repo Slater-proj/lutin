@@ -128,6 +128,8 @@ check, and `llamacpp_engine._http_json` never called `offline.guard`, so a searc
 Decision, to tell the maintainer: the old library routes were `configurator`, the reads of the new family are `session` (stage 2); a paired device may
 search and read the precisions, it still may not download or remove (`configurator`). `/models/library` and `/models/variants` (Ollama only) were not in this stage and stay.
 
+**V2 E-2 (2026-12-05), one contract.** The five managed engines stay (D-3), and a connected OpenAI-compatible server answers like them. `engines.CONTRACT` writes what every engine answers the same way, the errors included (a refusal is an `HTTPError` whose body holds the server's message, a silent engine times out within the caller's timeout, an unreachable one raises `URLError`); `tests/test_engine_conformance.py` plays it, and the grid, on the six engines.
+
 ## Answers of the maintainer (2026-11-21)
 
 1. **Incompatible engines folded** under « Other engines », with the reason on each. The engines that can run here are shown first.

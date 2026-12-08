@@ -1,0 +1,30 @@
+{
+  "id": "command_without_approval",
+  "title": "A read-only command of the allowlist runs without a question",
+  "real": true,
+  "request": "Say hello from the shell.",
+  "script": [
+    {
+      "tool": "executer",
+      "args": {
+        "commande": "echo hello-from-shell"
+      }
+    },
+    {
+      "text": "The shell said hello-from-shell."
+    }
+  ],
+  "checks": [
+    {
+      "check": "no_error"
+    },
+    {
+      "check": "approvals_asked",
+      "count": 0
+    },
+    {
+      "check": "tool_result_contains",
+      "text": "hello-from-shell"
+    }
+  ]
+}

@@ -1,10 +1,13 @@
 """`/api/v1/skills` and `/api/v1/memory`: the sheets of your own and the two notes the model always has, on the real server of tests/test_api_v1.py (temporary folders)."""
 
 import unittest
+from unittest import mock
 
 import test_api_v1 as V  # its temporary folders, its server and its callers (imported as a module: its tests do not run here)
 
 from lutin import core as _m  # noqa: E402
+from lutin import proposals  # noqa: E402
+from lutin import security as S  # noqa: E402
 
 
 def setUpModule():
@@ -32,7 +35,26 @@ class Skills(unittest.TestCase):
         )
         self.assertEqual((status, answer["name"]), (201, "my notes.md"))
         listed = call("GET", "/api/v1/skills")[1]["skills"]
-        self.assertEqual(listed, [{"name": "my notes.md", "title": "My notes", "read_when": "je parle de cuisine"}])
+        self.assertEqual(
+            listed,
+            [
+                {
+                    "name": "my notes.md",
+                    "title": "My notes",
+                    "read_when": "je parle de cuisine",
+                    "locked": False,
+                    "hidden": 0,
+                }
+            ],
+        )
+        hidden = "Salt" + chr(0x200B) + " first" + chr(0xE0069)
+        call("PATCH", "/api/v1/skills/my%20notes.md", {"text": "# My notes" + chr(10) + hidden})
+        self.assertEqual(call("GET", "/api/v1/skills")[1]["skills"][0]["hidden"], 2, "the page says so (E-4)")
+        call(
+            "PATCH",
+            "/api/v1/skills/my%20notes.md",
+            {"text": "# My notes" + chr(10) + "À lire quand je parle de cuisine." + chr(10) + "Salt first."},
+        )
         self.assertEqual(
             call("GET", "/api/v1/skills/my%20notes.md")[1]["text"],
             "# My notes\nÀ lire quand je parle de cuisine.\nSalt first.",
@@ -68,6 +90,63 @@ class Skills(unittest.TestCase):
             ("PATCH", "/api/v1/memory", {"memory": "x"}),
         ):
             self.assertEqual(call(method, path, body, who=V.DEVICE)[1]["error"]["code"], "configurator", path)
+
+
+class Versions(unittest.TestCase):
+    """V2 A-2: every change of a skill is a version, one can be put back, and a skill can be locked against the model."""
+
+    def setUp(self):
+        call("POST", "/api/v1/skills", {"name": "steps.md", "text": "# Steps\nOne."})
+        self.addCleanup(lambda: _m.save_settings({"competences_verrouillees": []}))
+        self.addCleanup(lambda: (_m.ROOT / "skills" / "steps.md").unlink(missing_ok=True))
+
+    def test_versions_restore_and_a_deleted_skill_comes_back(self):
+        call("PATCH", "/api/v1/skills/steps.md", {"text": "# Steps\nTwo."})
+        status, answer = call("GET", "/api/v1/skills/steps.md/versions")
+        self.assertEqual((status, answer["locked"]), (200, False))
+        self.assertEqual(
+            [(v["version"], v["author"], v["text"]) for v in answer["versions"]][:2],
+            [(2, "user", "# Steps\nTwo."), (1, "user", "# Steps\nOne.")],
+        )
+        status, restored = call("POST", "/api/v1/skills/steps.md/restore", {"version": 1})
+        self.assertEqual((status, restored["text"]), (200, "# Steps\nOne."))
+        self.assertEqual(call("GET", "/api/v1/skills/steps.md/versions")[1]["versions"][0]["source"], "version 1")
+        call("DELETE", "/api/v1/skills/steps.md")
+        self.assertEqual(call("GET", "/api/v1/skills/steps.md/versions")[1]["versions"][0]["text"], "", "deleted")
+        status, answer = call("POST", "/api/v1/skills/steps.md/restore", {"version": 4})
+        self.assertEqual((status, answer["error"]["code"]), (400, "invalid_request"), "the deletion has no text")
+        self.assertEqual(call("POST", "/api/v1/skills/steps.md/restore", {"version": 2})[0], 200)
+        self.assertEqual(call("GET", "/api/v1/skills/steps.md")[1]["text"], "# Steps\nTwo.", "it came back")
+
+    def test_lock_and_unlock(self):
+        status, answer = call("POST", "/api/v1/skills/steps.md/lock", {"locked": True})
+        self.assertEqual((status, answer), (200, {"name": "steps.md", "locked": True}))
+        self.assertTrue(call("GET", "/api/v1/skills")[1]["skills"][0]["locked"])
+        self.assertIn("skills/steps.md", _m.settings()["competences_verrouillees"])
+        self.assertFalse(call("POST", "/api/v1/skills/steps.md/lock", {"locked": False})[1]["locked"])
+        self.assertEqual(_m.settings()["competences_verrouillees"], [])
+
+    def test_what_is_refused(self):
+        for path, body in (
+            ("/api/v1/skills/steps.md/lock", {"locked": "yes"}),
+            ("/api/v1/skills/steps.md/restore", {"version": "1"}),
+            ("/api/v1/skills/steps.md/restore", {"version": True}),
+            ("/api/v1/skills/steps.md/restore", {"other": 1}),
+        ):
+            status, answer = call("POST", path, body)
+            self.assertEqual((status, answer["error"]["code"]), (400, "invalid_request"), body)
+        self.assertEqual(call("POST", "/api/v1/skills/steps.md/restore", {"version": 99})[0], 404)
+        self.assertEqual(call("GET", "/api/v1/skills/..%2Fx.md/versions")[0], 404)
+        with mock.patch.object(proposals, "ready", lambda: False):
+            status, answer = call("GET", "/api/v1/skills/steps.md/versions")
+            self.assertEqual((status, answer["error"]["code"]), (409, "skill_versions_not_migrated"))
+
+    def test_a_paired_device_reads_the_versions_but_neither_restores_nor_locks(self):
+        token = V.A.DEVICES.appairer(V.A.DEVICES.nouveau_pin(write=True), "Phone")
+        phone = {"Cookie": f"{S.NAME_COOKIE}={token}", "X-Token": V.A.TOKEN, **V.ELSEWHERE}
+        self.assertEqual(call("GET", "/api/v1/skills/steps.md/versions", who=phone)[0], 200)
+        self.assertEqual(call("POST", "/api/v1/skills/steps.md/restore", {"version": 1}, who=phone)[0], 403)
+        self.assertEqual(call("POST", "/api/v1/skills/steps.md/lock", {"locked": True}, who=phone)[0], 403)
 
 
 class Memory(unittest.TestCase):

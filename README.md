@@ -21,28 +21,65 @@ folder you choose, **always with your approval**. In English and French, from th
   <img src="assets/capture-app-chat.png" alt="The Chat of Lutin: a conversation in which it read a file, fixed a typo and offers to undo" width="94%">
 </p>
 
-> **Version 1.0 is in preparation.** The new interface is the default at `/`: the five areas below, on a versioned API (`/api/v1`), in
-> both languages, checked in a real browser and by automatic accessibility tests. The previous page and its routes are gone
-> ([ADR 0022](docs/adr/0022-the-old-page-goes-at-1.0.md)). Tested on Windows and Linux; macOS, AMD and Intel cards are not verified yet:
-> [what is verified and what is not](docs/DECISIONS.md#known-but-not-verified).
+> **Version 2.0 is in preparation** (pre-releases on the `next` channel; the stable channel stays on 1.x until it is published). It adds a
+> durable memory you can read and correct, work that survives a crash and can be undone, safer execution and a diagnostics view; see
+> [What's new in 2.0](#whats-new-in-20). Your data is migrated only when you agree, with a backup, and can go back to 1.x
+> ([ROLLBACK](docs/ROLLBACK.md)). Tested on Windows and Linux in CI; macOS, AMD and Intel cards are not verified yet:
+> [what is verified and what is not](docs/DECISIONS.md#known-but-not-verified) and [the compatibility matrix](docs/v2/COMPATIBILITY.md).
 
-**Quick start.** Windows (PowerShell): `irm https://raw.githubusercontent.com/Slater-proj/lutin/main/installateur/install.ps1 | iex` ·
-Linux / macOS: `curl -fsSL https://raw.githubusercontent.com/Slater-proj/lutin/main/installateur/install.sh | bash` · Docker: [below](#installation).
-Then `lutin` opens http://127.0.0.1:8777/ in your browser.
+**Quick start**, three steps:
+
+1. **Install.** Windows (PowerShell): `irm https://raw.githubusercontent.com/Slater-proj/lutin/main/installateur/install.ps1 | iex` ·
+   Linux / macOS: `curl -fsSL https://raw.githubusercontent.com/Slater-proj/lutin/main/installateur/install.sh | bash` · Docker: [below](#installation).
+2. **Run `lutin`.** It opens http://127.0.0.1:8777/ in your browser and starts the guided setup: it looks at your machine and offers the models and the engine that fit.
+3. **Talk to it.** Pick a folder to work in, ask for something; every file change or command waits for your approval.
 
 ## Why Lutin
+
+<!-- WHY-LUTIN: differentiators table. Keep every row true and tied to something PROGRESS.md marks as done. -->
 
 | | |
 |---|---|
 | **It chooses for you** | For each role (general, fast, creative, code, images), the best model that fits in your memory, with one sentence on why. A built-in benchmark measures speed, tool use, code and instructions **on your machine** instead of guessing. |
 | **Your engine, your choice** | Ollama, llama.cpp, LM Studio, ExLlamaV3, Colibri or any OpenAI-compatible server: Lutin installs, starts, updates and compares them, and offers only those that can run here. |
-| **You stay in control** | Every file change and every command waits for your approval, with the differences shown. Undo, an action log, rules for what may run without asking, one-click backups. |
+| **You stay in control** | Every file change and every command waits for your approval, with the differences shown. The last ten turns can be undone, with snapshots, an action log, rules for what may run without asking, one-click backups. |
+| **A memory you can read and correct** | Each note has its author, its source and its history; a check-up finds duplicates and contradictions without a model; export and import. What Lutin learns waits for your validation. |
 | **At home, really** | Three access levels (this machine only, your local network with a pairing code, behind your proxy), strict offline mode, no telemetry, no account. |
 | **All your computers, one assistant** | Pair your PCs: use the models of the one with the big graphics card from your laptop, continue a conversation it holds, wake it up and switch it off. Nothing is granted from afar: each right is asked, then accepted on the machine concerned. |
-| **It works while you are away** | Scheduled tasks and long missions carried out alone, with the result sent to Gotify, ntfy, Telegram or a webhook. |
+| **It works while you are away** | Scheduled tasks (cron rules too), long missions carried out alone, goals never called done without evidence, recovery after a crash, and the result sent to Gotify, ntfy, Telegram or a webhook. |
 | **Extensible, safely** | MCP connectors, add-ons (Telegram, mail, ComfyUI…) and third-party skills are off until you turn them on, reach only the sites they declare, and are looked into before anything is copied. |
-| **Your context, kept** | Take over a Claude Code project (`CLAUDE.md`, `.claude/`) or the data of another assistant, one category at a time, nothing overwritten. |
+| **Your context, kept** | Bring your ChatGPT or Claude history in, take over a Claude Code project (`CLAUDE.md`, `.claude/`) or the data of another assistant, one category at a time, nothing overwritten; keep your prompts under `/name`. |
+| **Private when you want it** | A temporary chat that is never stored, and a conversation shared as one self-contained HTML file: no script, nothing fetched from outside. |
 | **Easy to install** | One command on Windows, one on Linux, or one Docker image (Lutin alone; the page installs the engine). No Python dependency; running the installer again changes nothing that works. |
+
+## What's new in 2.0
+
+Everything here is written down, with its tests, in [docs/v2/PROGRESS.md](docs/v2/PROGRESS.md); what is not done is listed there too.
+
+- **Memory you can read and correct**: one durable store, each note with its author, source and history; a memory centre (search, change, go
+  back to a version, forget, delete for real), a check-up that finds duplicates and contradictions without a model, export and import of a
+  project's memory, and a search through past messages. What Lutin learns (notes, skills) waits for your validation. Projects carry their own
+  instructions, model and memory.
+- **Work that lasts**: the last ten turns of a conversation can be undone, an optional « plan first » step shows the plan before the work,
+  missions and scheduled tasks share one task model with budgets and recovery after a crash, scheduled tasks accept cron rules, recipes are
+  saved tasks with parameters and checks, and `lutin run "task"` runs one from the terminal.
+- **Safer execution**: one decision for every command, a minimal environment for what Lutin starts, limits on memory and processes, long
+  commands followed in the background with their output and a cancel, ephemeral copies of a project merged file by file, snapshots, and an
+  optional Docker workspace. Third-party skills wait in quarantine; content read from outside is checked for hidden instructions.
+- **Diagnostics**: replay of a stored conversation, local metrics, a view of followed jobs and workspaces, and an optional trace export
+  (off by default, to your own collector). Nothing leaves your machine unless you turn it on.
+- **Goals and heartbeats**: a persistent goal is checked at every cycle and is never called done without evidence (it can also run your
+  check commands); it is read-only unless you make it autonomous, and starts only from the page. Heartbeats are periodic read-only checks in an
+  idle conversation, off by default; what needs attention shows in the conversation (and on Telegram if that add-on is on).
+- **More control over models and files**: a different model per function (summaries, search, vision, memory…), an experimental tool grammar
+  for llama.cpp (off by default), a capability bench, and a deletion dialog that offers to trash the files a conversation created (only
+  unchanged ones, each ticked by you). Followed jobs are re-attached after a crash, but closing Lutin cleanly still stops them all.
+- **An API centre and an OpenAI-compatible endpoint**: Settings > API gathers address, access level and tokens. The endpoint is off by
+  default, has its own tokens and is a plain door to the models, with no tools, memory, files or thinking.
+- **A paired device only reads** unless its owner gave it the write right.
+
+Moving to 2.0: [MIGRATION](docs/v2/MIGRATION_AND_ROLLBACK.md) (what changes in your data, how to go back) and the
+[CHANGELOG](CHANGELOG.md) (what changed for you).
 
 ## A look at the new interface
 
@@ -52,7 +89,7 @@ Five areas: **Chat**, **Agents**, **Projects**, **Models** and **Settings**, lai
   <img src="assets/capture-app-models.png" alt="The Models screen: the installed models in a grid, the one in use, and the tabs Recommended, Catalogue, Installed, Engines and Machines" width="94%">
 </p>
 
-**Models**: a guide that recommends a model for what you want to do, the whole **catalogue** (what each model is for, how it fits your machine, what it is good and less good at), what is installed, the engines, and the **Machines** tab: the other computers you paired, their state, their
+**Models**: a guide that recommends a model for what you want to do, the whole **catalogue** (what each model is for, how it fits your machine, what it is good and less good at), what is installed, the search and the measures, the engines, and the **Machines** tab: the other computers you paired, their state, their
 wake-up sequence, and the rights they grant.
 
 <p align="center">
@@ -109,6 +146,7 @@ to date, it changes nothing; otherwise it updates without touching your settings
 |---|---|
 | `lutin` | starts Lutin and opens it in the browser |
 | `lutin chat` | chat in the terminal; `lutin chat "question"` for a direct answer |
+| `lutin run "task"` | one task with nobody to answer: what asks for an approval is refused and said; `--json` prints the events (NDJSON) then a `result` line; exit code 0 done, 1 failed, 2 Lutin not running, 3 something was refused; `--auto-writes`, `--auto-commands` to allow them |
 | `lutin models` | the models recommended for your machine, install, remove, update |
 | `lutin bench [model]` | measure a model here: speed, tools, code, French, instructions |
 | `lutin update` | update Lutin and look for model updates |
@@ -160,8 +198,8 @@ cd frontend && npm ci --ignore-scripts && npm run check && npm test && npm run b
 python tools/captures.py                            # the screenshots of this page, from a demonstration server with no real data
 ```
 
-The way to 1.0 is written down: [the modernization plan](docs/modernization/PLAN.md), [the new interface](docs/modernization/INTERFACE.md),
-[the versioned API](docs/modernization/API_V1.md) and [the decision records](docs/adr/README.md). Every merge into `main` publishes a version (tag,
+How it is built is written down: [the architecture of 2.0](docs/v2/ARCHITECTURE.md), [the versioned API](docs/modernization/API_V1.md),
+[the decision records](docs/adr/README.md), and the [history of 1.x](docs/modernization/PLAN.md). Every merge into `main` publishes a version (tag,
 GitHub Release, Docker images): [docs/PUBLISHING.md](docs/PUBLISHING.md). Contributions in English or French are welcome:
 [CONTRIBUTING.md](CONTRIBUTING.md).
 

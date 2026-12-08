@@ -10,6 +10,7 @@ import re
 import threading
 import time
 from pathlib import Path
+from .. import app_context as _context
 
 STATES = ("injoignable", "reveil_envoye", "joignable", "operationnel")
 CODE_TTL_S = 300
@@ -154,3 +155,24 @@ def read_log(n=30):
 
 
 CONVERSATIONS = {"t": 0.0, "v": [], "en_cours": False}
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(
+    __name__,
+    ANSWERED,
+    CODES,
+    HAS_ANSWERED,
+    INFO_RUNNING,
+    LAST_STATE,
+    NODE_INFO,
+    ON_SINCE,
+    POWERED_ON,
+    PROBES,
+    REMOTE_CAPABILITIES,
+    REMOTE_UPDATE,
+    SHUTDOWN,
+    SYNC,
+    WAKE_FAILED,
+    WAKING,
+)
+_context.register(__name__, CONVERSATIONS, REMOTES, _WAKES_RESUMED, initial=True)

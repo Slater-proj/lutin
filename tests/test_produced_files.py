@@ -177,6 +177,41 @@ class Files(unittest.TestCase):
                     "pas de fichier temporaire laissé",
                 )
 
+    def test_a_reader_never_sees_the_text_of_an_attachment_half_written(self):
+        """The text extracted from an attachment is kept beside it. A second send of the same file read that copy while the
+        first was writing it, found it empty, called the file unreadable and deleted it (seen on Linux CI). The copy is
+        written beside and put in place in one step: a reader gets nothing (and extracts itself) or the whole text."""
+        import threading
+        from lutin import attachments
+
+        ident, _name, _ = attachments.save(b"# Titre\nun contenu lisible", "lecture.md")
+        cache = attachments.folder() / (ident + ".texte")
+        cache.unlink()
+        started, read_done, seen = threading.Event(), threading.Event(), []
+        real_write_text = Path.write_text
+
+        def slow_write_text(path, data, *args, real=real_write_text, **kwargs):
+            if ".texte" in path.name and not started.is_set():
+                real(path, "", *args, **kwargs)  # the file exists, still empty, as during a real write
+                started.set()
+                read_done.wait(5)
+            return real(path, data, *args, **kwargs)
+
+        def reader():
+            started.wait(5)
+            seen.append(attachments.read_text(ident))
+            read_done.set()
+
+        with mock.patch.object(Path, "write_text", slow_write_text):
+            other = threading.Thread(target=reader)
+            other.start()
+            first = attachments.read_text(ident)
+            other.join(10)
+        self.assertIn("un contenu lisible", first)
+        self.assertEqual(len(seen), 1)
+        self.assertIn("un contenu lisible", seen[0], "the reader never takes a copy being written for the text")
+        self.assertEqual([f.name for f in attachments.folder().iterdir() if f.name.endswith(".tmp")], [])
+
     def test_an_attachment_is_downloaded_again_under_its_real_name(self):
         from lutin import attachments
 

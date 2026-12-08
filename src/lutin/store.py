@@ -25,6 +25,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .i18n import t as _t
+from . import app_context as _context
 
 SCHEMA_VERSION = 1
 LOCK = (
@@ -268,6 +269,10 @@ def _schema(connection: sqlite3.Connection) -> None:
         except sqlite3.OperationalError:
             pass  # a Python built without FTS5: the search falls back to a plain scan
         connection.execute("PRAGMA user_version = %d" % SCHEMA_VERSION)
+    if version == 0:  # created just now: nothing to protect, the V2 migrations at once (schema_migrations)
+        from . import schema_migrations
+
+        schema_migrations.new_database(connection)
     _STATE["fts"] = _has_fts(connection)
 
 
@@ -342,6 +347,12 @@ def _write(con: sqlite3.Connection, c: dict) -> None:
         " nb_messages = excluded.nb_messages, memoire = excluded.memoire, origine = excluded.origine",
         (c["id"], json.dumps(fields, ensure_ascii=False), *_summary_row(c)),
     )
+    if con.execute("SELECT 1 FROM sqlite_master WHERE name = 'projects'").fetchone():
+        # after M-4: the project of the conversation is the one of the work folder it kept ('' : none, or a folder gone)
+        con.execute(
+            "UPDATE conversations SET project = COALESCE((SELECT id FROM projects WHERE id = ?), '') WHERE id = ?",
+            (str(c.get("travail") or ""), c["id"]),
+        )
     con.execute("DELETE FROM messages WHERE conversation = ?", (c["id"],))
     con.executemany(
         "INSERT INTO messages (conversation, position, body) VALUES (?, ?, ?)",
@@ -399,6 +410,8 @@ def delete(ident: str) -> bool:
             con.execute("DELETE FROM options WHERE conversation = ?", (ident,))
             if _STATE["fts"]:
                 con.execute("DELETE FROM search WHERE conversation = ?", (ident,))
+            if con.execute("SELECT 1 FROM sqlite_master WHERE name = 'events'").fetchone():  # migration M-2
+                con.execute("DELETE FROM events WHERE conversation = ?", (ident,))
             con.execute("COMMIT")
         except BaseException:
             con.execute("ROLLBACK")
@@ -649,3 +662,7 @@ def export_files(target: Path) -> int:
     of ADR 0017). Returns the count."""
     ready()
     return export_database(target)
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, _STATE, initial=True)

@@ -5,7 +5,10 @@
   import Icon, { type IconName } from "./components/Icon.svelte";
   import LutinFace, { type Mood } from "./components/LutinFace.svelte";
   import { moodOf } from "./lib/lutin_mood";
+  import { tabTitle } from "./lib/marks";
+  import { tabMark } from "./lib/tab_mark.svelte";
   import LutinBanners from "./components/LutinBanners.svelte";
+  import DataMigrationBanner from "./components/DataMigrationBanner.svelte";
   import Palette from "./components/Palette.svelte";
   import { api, ApiError } from "./lib/api";
   import { t, type MessageKey } from "./lib/messages";
@@ -46,15 +49,35 @@
   const mood = $derived(moodOf({ engineRunning: status ? status.engine.running : null, activeTurns: status?.active_turns.length ?? 0, health: healthLevel, passing }));
   let problem = $state("");
   let setupNeeded = $state<boolean | null>(null); // null while the server is asked: the shell is not drawn first and replaced a moment later
+  const KEPT_CHAT = "lutin.last-chat"; // kept for the tab (not sent anywhere): a reload, or the language changed in Settings, must not forget it
+  const keptChat = (): string | null => {
+    try {
+      return /^[0-9a-f]{8}$/.test(sessionStorage.getItem(KEPT_CHAT) ?? "") ? sessionStorage.getItem(KEPT_CHAT) : null;
+    } catch {
+      return null;
+    }
+  };
+  let lastChat = $state<string | null>(keptChat()); // the conversation open in the Chat the last time: the « Chat » link comes back to it after a visit to another area
   let nodeWaiting = $state(0); // rights requests and a shutdown asked by another machine: a badge on Settings, as on the old page (ADR 0016, stage 5)
 
   async function refreshNode(): Promise<void> {
     nodeWaiting = waiting(await api<NodeView>("GET", "/node").catch(() => null));
   }
 
+  // The mark of the tab (« ⏳ » while an answer is written or a task works, « ✋ » when one waits for an approval, « ✅ » when one ended while the tab was
+  // hidden) belongs to the shell, so that it stays on every screen and in every conversation: it follows what the server says runs on this machine, not
+  // the Chat being open.
+  const baseTitle = document.title || "Lutin";
+  $effect(() => {
+    const running = tabMark.writing === null ? (status?.active_turns ?? []) : [...new Set([...(status?.active_turns ?? []), tabMark.writing])];
+    document.title = tabTitle(baseTitle, running, status?.pending_approvals ?? [], tabMark.doneUnseen);
+  });
+
   async function refreshStatus(): Promise<void> {
     try {
-      status = await api<Status>("GET", "/status");
+      const now = await api<Status>("GET", "/status");
+      if (document.hidden && status?.active_turns.some((id) => !now.active_turns.includes(id))) tabMark.doneUnseen = true; // something ended while nobody looked
+      status = now;
       problem = "";
     } catch (cause) {
       problem = cause instanceof ApiError && cause.message ? cause.message : t("error.unreachable");
@@ -82,14 +105,26 @@
     };
     addEventListener("lutin-mood", onMood);
     readHealth();
-    const lively = setInterval(() => {
-      void refreshStatus();
-      readHealth();
-    }, 15000);
+    const lively = setInterval(() => readHealth(), 15000);
+    const running = setInterval(() => void refreshStatus(), 5000); // what runs: the tab, the marks of the conversations (the same reading every screen uses)
+    const onVisible = (): void => {
+      if (!document.hidden) tabMark.doneUnseen = false;
+    };
+    document.addEventListener("visibilitychange", onVisible);
     const onNode = (event: Event): void => {
       nodeWaiting = (event as CustomEvent<number>).detail; // announced by the « Lend this machine » group after each of its readings
     };
+    const onChatOpen = (event: Event): void => {
+      lastChat = (event as CustomEvent<string | null>).detail;
+      try {
+        if (lastChat) sessionStorage.setItem(KEPT_CHAT, lastChat);
+        else sessionStorage.removeItem(KEPT_CHAT);
+      } catch {
+        /* storage blocked: the link just does not remember */
+      }
+    };
     addEventListener("hashchange", onHash);
+    addEventListener("lutin-chat-open", onChatOpen);
     addEventListener("lutin-node", onNode);
     addEventListener("lutin-status", onStatus);
     void refreshStatus();
@@ -98,10 +133,13 @@
     api<{ needed: boolean }>("GET", "/setup").then((answer) => (setupNeeded = answer.needed), () => (setupNeeded = false)); // a server that does not answer must not trap the person in a guide
     return () => {
       removeEventListener("hashchange", onHash);
+      removeEventListener("lutin-chat-open", onChatOpen);
       removeEventListener("lutin-node", onNode);
       removeEventListener("lutin-status", onStatus);
       removeEventListener("lutin-mood", onMood);
       clearInterval(lively);
+      clearInterval(running);
+      document.removeEventListener("visibilitychange", onVisible);
       clearTimeout(passingTimer);
       clearInterval(timer);
     };
@@ -121,7 +159,7 @@
     <ul>
       {#each AREAS as name (name)}
         <li>
-          <a href={"#/" + name} aria-current={area === name ? "page" : undefined}>
+          <a href={"#/" + name + (name === "chat" && lastChat ? "/" + lastChat : "")} aria-current={area === name ? "page" : undefined}>
             <Icon name={name as IconName} /><span>{t(("nav." + name) as MessageKey)}</span>
             {#if name === "settings" && nodeWaiting > 0}<span class="count" aria-hidden="true">{nodeWaiting}</span><span class="visually-hidden">{t("nav.waiting", nodeWaiting)}</span>{/if}
             <!-- The health light of the old page: the machine needs attention (memory, disk, graphics card), the details in Settings › Health. -->
@@ -140,6 +178,7 @@
     {#if problem}<p class="banner" role="alert">{problem}</p>{/if}
     <ActivityBar />
     <LutinBanners {status} onchanged={refreshStatus} />
+    <DataMigrationBanner {status} />
     {#if area === "chat"}
       <Chat {status} onchanged={refreshStatus} />
     {:else if area === "models"}

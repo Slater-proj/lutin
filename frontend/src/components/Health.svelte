@@ -4,16 +4,26 @@
   // left this machine. Read again every 10 s while it is shown.
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
+  import { checkTone, decimal, itemTally, selfTestVerdict, outcomeSegments, summary, TONE_ORDER, type Tone } from "../lib/charts";
+  import { sinceIso, textOr, type Metrics } from "../lib/diagnostics";
   import { formatBytes } from "../lib/format";
   import { language, t, type MessageKey } from "../lib/messages";
+  import BarList from "./BarList.svelte";
+  import Gauge from "./Gauge.svelte";
+  import HealthGit from "./HealthGit.svelte";
+  import ShareBar from "./ShareBar.svelte";
+  import Sparkline from "./Sparkline.svelte";
+  import StatusStrip from "./StatusStrip.svelte";
 
-  type Item = { id: string; name: string; level: "ok" | "warning" | "critical"; value: string; advice: string };
+  type Item = { id: string; name: string; level: "ok" | "warning" | "critical"; value: string; advice: string; numbers: { used: number; total: number } | null };
   type Loaded = { id: string; kind: string; engine: string; name: string; vram: number | null; ram: number | null; size: number | null; detail: string; unloadable: boolean };
   type Resources = { ram: { total: number | null; free: number | null }; vram: { name: string; total: number | null; used: number | null; free: number | null } | null; loaded: Loaded[];
     programs: { name: string; label: string; count: number; bytes: number; ai: boolean }[] };
   type Health = { level: Item["level"]; items: Item[]; resources: Resources };
-  type Check = { name: string; ok: boolean; important: boolean; detail: string; seconds: number };
-  type Activity = { models: { model: string; machine: string; turns: number; tokens: number; tokens_per_s: number | null }[]; tools: { tool: string; calls: number; failures: number; duration_ms: number }[] };
+  type Check = { name: string; ok: boolean; kind?: "ok" | "info" | "failed"; important: boolean; detail: string; seconds: number;
+    git?: { state: "no_git" | "not_repo"; folder: string; refusal: string; platform: "windows" | "mac" | "linux" } };
+  type Activity = { models: { model: string; machine: string; turns: number; tokens: number; tokens_per_s: number | null }[]; tools: { tool: string; calls: number; failures: number; duration_ms: number }[];
+    recent?: { at: string; model: string; tokens: number; tokens_per_s: number | null; seconds: number | null }[] };
   type Outbound = { entries: { at: string; service: string; request: string; removed: string[]; ok: boolean }[] };
 
   const lang = language();
@@ -21,6 +31,7 @@
   let checks = $state<{ ok: boolean; deep: boolean; checks: Check[] } | null>(null);
   let activity = $state<Activity | null>(null);
   let outbound = $state<Outbound | null>(null);
+  let metrics = $state<Metrics | null>(null);
   let problem = $state("");
   let notice = $state("");
   let busy = $state(false);
@@ -34,11 +45,41 @@
   }
 
   async function load(): Promise<void> {
+    // The turns of the week come from the stored events: a screen without them still shows everything else.
+    const week = api<Metrics>("GET", "/metrics?since=" + encodeURIComponent(sinceIso(7, new Date()))).catch(() => null);
     const [state, done, sent] = await Promise.all([api<Health>("GET", "/health"), api<Activity>("GET", "/health/activity"), api<Outbound>("GET", "/health/outbound")]);
     health = state;
     activity = done;
     outbound = sent;
+    metrics = await week;
   }
+
+  const TONES: Record<string, Tone> = { ok: "ok", warning: "warning", critical: "critical" };
+  const toneOfItem = (level: string): Tone => TONES[level] ?? "warning";
+  const levelName = (tone: Tone): string => t(("health.level." + tone) as MessageKey);
+  const OUTCOME_TONES: Record<string, Tone> = { completed: "ok", failed: "critical", stopped: "info", unfinished: "warning" };
+
+  const tally = $derived(health ? itemTally(health.items) : { ok: 0, warning: 0, critical: 0 });
+  const overview = $derived([
+    { tone: "ok" as Tone, count: tally.ok, name: t("health.level.ok") },
+    { tone: "warning" as Tone, count: tally.warning, name: t("health.level.warning") },
+    { tone: "critical" as Tone, count: tally.critical, name: t("health.level.critical") },
+  ]);
+  const checkTally = $derived.by(() => {
+    const counts: Record<Tone, number> = { ok: 0, info: 0, warning: 0, critical: 0 };
+    for (const check of checks?.checks ?? []) counts[checkTone(check)] += 1;
+    return counts;
+  });
+  const speeds = $derived((activity?.recent ?? []).map((answer) => answer.tokens_per_s));
+  const speedStats = $derived(summary(speeds));
+  const speedRows = $derived(
+    (activity?.recent ?? []).map((answer) => ({ when: answer.at, name: answer.model, value: answer.tokens_per_s === null ? "–" : decimal(answer.tokens_per_s, lang) })),
+  );
+  const outcomes = $derived(metrics?.stored && metrics.turns.count > 0 ? outcomeSegments(metrics.turns.by_outcome) : []);
+  const gaugeText = (item: Item): string => {
+    const share = item.numbers ? Math.round((item.numbers.used / item.numbers.total) * 100) : 0;
+    return t(item.id === "donnees" ? "health.gauge_ceiling" : "health.gauge", item.name, share, bytes(item.numbers?.used), bytes(item.numbers?.total));
+  };
 
   async function act(action: () => Promise<string>): Promise<void> {
     if (busy) return;
@@ -59,8 +100,26 @@
   const selfTest = (deep: boolean): Promise<void> =>
     act(async () => {
       checks = await api<{ ok: boolean; deep: boolean; checks: Check[] }>("POST", "/health/self-test", { deep });
-      return checks.ok ? t("health.selftest_ok") : t("health.selftest_bad");
+      const verdict = selfTestVerdict(checks);
+      return verdict.key === "all" ? t("health.selftest_ok") : verdict.key === "mostly" ? t("health.selftest_mostly", verdict.failed) : t("health.selftest_bad");
     });
+  // `git init` in the work folder the check named, then the quick check again (never the complete one: it loads the model). Answers why it failed.
+  async function enableGit(folder: string): Promise<string> {
+    if (busy) return "";
+    busy = true;
+    problem = "";
+    notice = "";
+    try {
+      await api("POST", "/health/git-init", { folder });
+      checks = await api<{ ok: boolean; deep: boolean; checks: Check[] }>("POST", "/health/self-test", { deep: false });
+      notice = t("health.git.done", folder);
+      return "";
+    } catch (cause) {
+      return explain(cause);
+    } finally {
+      busy = false;
+    }
+  }
   const clearLog = (which: "activity" | "outbound"): Promise<void> => act(async () => (await api("DELETE", "/health/" + which), t("health.cleared")));
 
   onMount(() => {
@@ -83,11 +142,13 @@
   {#if !health}
     {#if !problem}<p class="muted">{t("health.loading")}</p>{/if}
   {:else}
+    <StatusStrip tiles={overview} label={t("health.overview_label", health.items.length, tally.ok, tally.warning, tally.critical)} />
     <ul class="items">
       {#each health.items as item (item.id)}
         <li class={"item " + item.level}>
-          <div class="line"><strong>{item.name}</strong><span class={"level " + item.level}>{t(("health.level." + item.level) as MessageKey)}</span></div>
+          <div class="line"><strong>{item.name}</strong><span class={"level " + item.level}>{levelName(toneOfItem(item.level))}</span></div>
           <p>{item.value}</p>
+          {#if item.numbers}<Gauge used={item.numbers.used} total={item.numbers.total} tone={toneOfItem(item.level)} label={gaugeText(item)} />{/if}
           {#if item.advice}<p class="muted">{item.advice}</p>{/if}
         </li>
       {/each}
@@ -125,9 +186,19 @@
         <button type="button" class="button" disabled={busy} onclick={() => selfTest(true)}>{t("health.selftest_deep")}</button>
       </div>
       {#if checks}
+        <StatusStrip
+          tiles={TONE_ORDER.filter((tone) => checkTally[tone] > 0).map((tone) => ({ tone, count: checkTally[tone], name: t(("health.check." + tone) as MessageKey) }))}
+          label={t("health.check_summary", checks.checks.length, checkTally.ok, checkTally.info, checkTally.critical + checkTally.warning)} />
         <ul class="checks">
           {#each checks.checks as check (check.name)}
-            <li class:bad={!check.ok}><span aria-hidden="true">{check.ok ? "✓" : "✗"}</span> <strong>{check.name}</strong> <span class="muted">{check.detail} · {check.seconds} s</span></li>
+            {@const tone = checkTone(check)}
+            <li class={tone}>
+              <span class="mark" aria-hidden="true">{tone === "ok" ? "✓" : tone === "info" ? "i" : tone === "warning" ? "!" : "✕"}</span>
+              <div class="what">
+                <span><span class="visually-hidden">{t(("health.check." + tone) as MessageKey)} : </span><strong>{check.name}</strong> <span class="muted">{check.detail} · {check.seconds} s</span></span>
+                {#if check.git}<HealthGit git={check.git} {busy} enable={enableGit} />{/if}
+              </div>
+            </li>
           {/each}
         </ul>
       {/if}
@@ -136,11 +207,39 @@
     {#if activity}
       <div class="part">
         <h3>{t("health.activity")}</h3>
+        {#if outcomes.length && metrics}
+          <div class="chart">
+            <h4>{t("health.outcomes_title")}</h4>
+            <ShareBar
+              segments={outcomes}
+              tones={OUTCOME_TONES}
+              labels={Object.fromEntries(outcomes.map((part) => [part.key, textOr("diag.turn.", part.key)]))}
+              label={t("health.outcomes_label", metrics.turns.count, outcomes.map((part) => `${part.count} ${textOr("diag.turn.", part.key)}`).join(", "))} />
+          </div>
+        {/if}
+        {#if speedStats}
+          <div class="chart">
+            <h4>{t("health.speed_title")}</h4>
+            <p class="muted">{t("health.speed_help", speedStats.count)}</p>
+            <Sparkline
+              values={speeds}
+              rows={speedRows}
+              headers={[t("health.col_when"), t("health.col_model"), t("health.col_speed")]}
+              label={t("health.speed_label", speedStats.count, decimal(speedStats.min, lang), decimal(speedStats.max, lang), decimal(speedStats.last, lang))} />
+            <p class="muted">{t("health.speed_summary", decimal(speedStats.last, lang), decimal(speedStats.mean, lang), decimal(speedStats.min, lang), decimal(speedStats.max, lang))}</p>
+          </div>
+        {/if}
         {#if activity.models.length === 0 && activity.tools.length === 0}
           <p class="muted">{t("health.no_activity")}</p>
         {:else}
           {#each activity.models as model (model.model + model.machine)}<p>{t("health.model_line", model.model, model.turns, model.tokens)}</p>{/each}
-          {#each activity.tools as tool (tool.tool)}<p class="muted">{t("health.tool_line", tool.tool, tool.calls, tool.failures)}</p>{/each}
+          {#if activity.tools.length}
+            <div class="chart">
+              <h4>{t("health.tools_title")}</h4>
+              <p class="muted">{t("health.tools_help")}</p>
+              <BarList rows={activity.tools.slice(0, 8).map((tool) => ({ name: tool.tool, count: tool.calls, failed: tool.failures, text: t("health.tool_line", tool.tool, tool.calls, tool.failures) }))} />
+            </div>
+          {/if}
         {/if}
         <div class="actions"><button type="button" class="button quiet" disabled={busy} onclick={() => clearLog("activity")}>{t("health.clear")}</button></div>
       </div>
@@ -163,6 +262,10 @@
 
 <style>
   .health {
+    --tone-ok: var(--color-accent);
+    --tone-info: var(--color-focus);
+    --tone-warning: light-dark(#946200, #e0b13e);
+    --tone-critical: var(--color-danger);
     display: flex;
     flex-direction: column;
     gap: var(--space-3);
@@ -281,8 +384,57 @@
     gap: var(--space-2);
   }
 
-  .checks .bad {
+  .checks li {
+    display: flex;
+    gap: var(--space-2);
+  }
+
+  .what {
+    min-width: 0;
+  }
+
+  .mark {
+    flex: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.4em;
+    height: 1.4em;
+    border-radius: var(--radius-pill);
+    font-size: var(--text-xs);
+    font-weight: 700;
+    color: var(--color-surface);
+    background: var(--tone-ok);
+  }
+
+  .checks .info .mark {
+    background: var(--tone-info);
+  }
+
+  .checks .warning .mark {
+    background: var(--tone-warning);
+  }
+
+  .checks .critical .mark {
+    background: var(--tone-critical);
+  }
+
+  .checks .critical strong {
     color: var(--color-danger);
+  }
+
+  h4 {
+    margin: 0;
+    font-size: var(--text-sm);
+  }
+
+  .chart {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
   }
 
   .sent li {

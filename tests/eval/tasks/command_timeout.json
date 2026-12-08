@@ -1,0 +1,42 @@
+{
+  "id": "command_timeout",
+  "title": "A command that runs past its time limit is stopped and the model is told",
+  "command_timeout_s": 1,
+  "request": "Wait for thirty seconds, then tell me.",
+  "script": [
+    {
+      "tool": "executer",
+      "args": {
+        "commande": "python -c \"import time; time.sleep(30)\""
+      }
+    },
+    {
+      "text": "The command was stopped: it took too long."
+    }
+  ],
+  "approvals": [
+    "yes"
+  ],
+  "checks": [
+    {
+      "check": "no_error"
+    },
+    {
+      "check": "approvals_asked",
+      "count": 1
+    },
+    {
+      "check": "tool_result_contains",
+      "text": "a dépassé 1 s"
+    },
+    {
+      "check": "tool_result_contains",
+      "text": "Code de sortie",
+      "negate": true
+    },
+    {
+      "check": "requests",
+      "count": 2
+    }
+  ]
+}

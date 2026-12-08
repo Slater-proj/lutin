@@ -9,7 +9,9 @@ import json
 import math
 import os
 import re
+import threading
 import unicodedata
+from . import app_context as _context
 from . import archive
 from . import embeddings
 from . import text_extraction
@@ -74,7 +76,10 @@ STOP_WORDS = {
 }
 
 
-RECALL = {"signature": None, "morceaux": [], "df": collections.Counter(), "moyenne": 1.0, "erreurs": []}
+# One index per work folder (F-3a): two turns in two folders each search their own documents.
+RECALL = _context.PerRoot(
+    lambda: {"signature": None, "morceaux": [], "df": collections.Counter(), "moyenne": 1.0, "erreurs": []}
+)
 # where to put PDFs, Word documents and notes: really read, with the page or slide in the quote
 DOCUMENT_FOLDERS = (
     "docs",
@@ -82,8 +87,10 @@ DOCUMENT_FOLDERS = (
 )
 MAX_DOCUMENTS = 300
 PARTS_CACHE = {}
-# file -> (signature, pieces, error, word frequencies): only the changed files are read again
-INDEX_CACHE = {}
+# file -> (signature, pieces, error, word frequencies): only the changed files are read again. Per work folder, so
+# that a turn in one folder does not drop the other's files from the cache; one update at a time.
+INDEX_CACHE = _context.PerRoot(dict)
+INDEX_LOCK = threading.RLock()
 # key of a file_chunks error: the file was only read in part (unreadable for a moment), so the index is not kept in cache
 REREAD = "relire"
 MAX_TEXT_SIZE = 600_000
@@ -106,14 +113,14 @@ def singular(word):
 
 def recall_sources():
     """The documents that can be searched: docs/, skills/, the assistant's memories, then the saved conversations."""
-    if (_m.ROOT / "CLAUDE.md").is_file():
-        yield _m.ROOT / "CLAUDE.md"
+    if (_context.root() / "CLAUDE.md").is_file():
+        yield _context.root() / "CLAUDE.md"
     text_globs = ("*.md", "*.txt")
     sources = [
-        (_m.ROOT / d, text_globs + tuple("*" + e for e in text_extraction.FORMATS)) for d in DOCUMENT_FOLDERS
+        (_context.root() / d, text_globs + tuple("*" + e for e in text_extraction.FORMATS)) for d in DOCUMENT_FOLDERS
     ] + [
-        (_m.ROOT / "skills", ("*.md",)),
-        (_m.ROOT / ".claude", ("*.md",)),
+        (_context.root() / "skills", ("*.md",)),
+        (_context.root() / ".claude", ("*.md",)),
         (_m.MEMORY, ("*.md",)),
     ]
     seen, documents = set(), 0
@@ -285,6 +292,11 @@ def file_signature(f):
 def index_recall():
     """Brings the index up to date: only the files that changed are read and cut again (a long conversation that grows does
     not force a full rebuild)."""
+    with INDEX_LOCK:
+        _index_recall()
+
+
+def _index_recall():
     files = list(recall_sources())
     signature, present = [], {}
     for f in files:
@@ -642,13 +654,27 @@ def recall_tool(query, count=5, conv_id="", ici=False):
         passages = passages[:count]
     else:
         passages = recall_passages(query, count)
+    notes = "" if ici else _memory_notes(query, conv_id, count)
     if not passages:
-        return (
+        return notes or (
             _t("Aucun passage pertinent dans cette conversation.")
             if ici
             else _t("Aucun passage pertinent dans les documents ni dans les conversations enregistrées.")
         )
-    return format_passages(passages) + _t("\n\n(lis le document complet avec « lire » si un passage t'intéresse)")
+    return (
+        notes + format_passages(passages) + _t("\n\n(lis le document complet avec « lire » si un passage t'intéresse)")
+    )
+
+
+def _memory_notes(query, conv_id, count):
+    """The durable notes that hold the words (P-4): every note of the store, not only those the core reads at each
+    request; the user's and those of the conversation's project."""
+    from . import memory_core, projects
+
+    found = memory_core.recalled(query, projects.of_conversation_id(conv_id), count)
+    if not found:
+        return ""
+    return _t("Notes durables :\n") + "".join("- {} : {}\n".format(m["created"][:10], m["text"]) for m in found) + "\n"
 
 
 def automatic_recalls(conv, r, budget=2200):
@@ -684,4 +710,15 @@ def automatic_recalls(conv, r, budget=2200):
         + format_passages(passages, 450)[: max(0, int(budget))]
         + "\n"
     )
+    from . import prompt_injection
+
+    # SECURITY-009: old conversations and documents are data; an injection in them is flagged and suspends the
+    # automatic approval of this request
+    text, found = prompt_injection.flag_block(text, "recall")
+    if found:
+        r["_injection_lue"] = prompt_injection.source_name("recall")
     return text, sources
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, PARTS_CACHE, RESULTS, THREAD)

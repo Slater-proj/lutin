@@ -9,7 +9,7 @@ import time
 import urllib.error
 import urllib.parse
 
-from .. import engines, offline
+from .. import engines, gguf_parts, offline
 from ..i18n import t as _t
 from .common import API_HF, RE_FILE, RE_REPO, RE_SHARD, SERVER, SHARED_CACHE, EngineError, _http_json
 
@@ -110,7 +110,8 @@ class LlamaCppModelFilesMixin:
     def repo_files(self, repo, http_json=None):
         """Return the .gguf files of a repository, with their size.
 
-        Pieces of a split model, image projectors and the importance matrix ".imatrix.gguf" are left out.
+        Pieces of a split model and the parts of a model (image projector, importance matrix, multi-token prediction head:
+        gguf_parts) are left out.
         """
         if not RE_REPO.match(str(repo or "")):
             raise EngineError(_t("Nom de dépôt invalide (attendu : auteur/nom)."))
@@ -127,8 +128,7 @@ class LlamaCppModelFilesMixin:
                 entry.get("type") == "file"
                 and RE_FILE.match(path)
                 and not RE_SHARD.search(path)
-                and "mmproj" not in path.lower()
-                and "imatrix" not in path.lower()
+                and gguf_parts.is_model_file(path)
             ):
                 files.append(
                     {"fichier": path, "taille": int((entry.get("lfs") or {}).get("size") or entry.get("size") or 0)}

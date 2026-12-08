@@ -1,0 +1,18 @@
+{
+  "id": "read_and_summarise",
+  "title": "Read a file with a tool and answer from it",
+  "real": true,
+  "files": {"notes.txt": "The release is planned for March. The code name is Hazel."},
+  "request": "What is the code name in notes.txt?",
+  "script": [
+    {"tool": "lire", "args": {"chemin": "notes.txt"}},
+    {"text": "The code name is Hazel."}
+  ],
+  "checks": [
+    {"check": "no_error"},
+    {"check": "tool_result_contains", "text": "Hazel"},
+    {"check": "answer_contains", "text": "Hazel"},
+    {"check": "requests", "count": 2},
+    {"check": "approvals_asked", "count": 0}
+  ]
+}

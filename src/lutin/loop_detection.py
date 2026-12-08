@@ -9,8 +9,10 @@ Two very common loops with a small local model:
 
 import json
 import re
+from collections import namedtuple
 
 from . import recall
+from . import tool_table
 from .i18n import t as _t
 
 # From the third identical call WITH THE SAME RESULT on, it is no longer executed.
@@ -29,6 +31,23 @@ SEARCHES = {"chercher", "trouver", "rappeler", "web_chercher"}
 ERRORS_THRESHOLD = 3
 # ... and at this many, the turn is brought to a conclusion.
 ERRORS_GIVE_UP = 6
+
+
+# The thresholds of a turn (RUNTIME-008), chosen by the setting `garde_boucles`: warn, then stop, for identical calls,
+# the same tool failing, and searches in a row without reading or acting. « normal » is the behaviour of 1.x.
+Thresholds = namedtuple("Thresholds", "call call_stop errors errors_stop searches searches_stop")
+SENSITIVITY = {
+    "strict": Thresholds(2, 4, 2, 4, 4, 7),
+    "normal": Thresholds(CALL_THRESHOLD, GIVE_UP_THRESHOLD, ERRORS_THRESHOLD, ERRORS_GIVE_UP, 6, 10),
+    "souple": Thresholds(4, 7, 4, 8, 9, 14),
+}
+# Results that say nothing changed: a refused, failed, interrupted or simulated write.
+NO_CHANGE = ("Erreur", "Refusé", "Interrompu", "Essai", "[Essai")
+
+
+def thresholds(word):
+    """The thresholds of a sensitivity word; « normal » for anything else."""
+    return SENSITIVITY.get(word, SENSITIVITY["normal"])
 
 
 # Characters at the end of the text that are searched higher up.
@@ -89,7 +108,10 @@ class Guard:
     Reading a file again after changing it, or running the tests again after a fix, is not going round in circles
     (the result changes). Only a call that gives exactly the same result teaches the model nothing more."""
 
-    def __init__(self):
+    def __init__(self, seuils=None):
+        self.seuils = seuils or thresholds("normal")
+        # Searches in a row, without a read or an action between them.
+        self.recherches = 0
         # Fingerprint of the call -> number of calls that gave the previous result again (+ 1).
         self.vus = {}
         # Fingerprint of the call -> fingerprint of the last result.
@@ -110,8 +132,38 @@ class Guard:
         """An identical call that was refused (beyond the threshold) still counts: at the fifth, the turn stops."""
         key = fingerprint(nom, args)
         self.vus[key] = self.vus.get(key, 0) + 1
-        if self.vus[key] >= GIVE_UP_THRESHOLD:
+        if self.vus[key] >= self.seuils.call_stop:
             self.abandon, self.raison = True, self.raison or "same_call"
+
+    def noter_recherche(self, nom, resultat):
+        """Searches that follow one another without a read or an action: advice added from `searches`, the turn brought
+        to a conclusion at `searches_stop`. Any other tool (but the notes) is progress and resets the count. Returns
+        the result to give."""
+        if nom not in SEARCHES:
+            if nom not in MAY_REPEAT:
+                self.recherches = 0
+            return resultat
+        self.recherches += 1
+        if self.recherches >= self.seuils.searches_stop:
+            self.abandon, self.raison = True, self.raison or "searches"
+        if self.recherches < self.seuils.searches:
+            return resultat
+        return (
+            str(resultat)
+            + "\n\n"
+            + _t(
+                "Tu as fait {} recherches de suite sans rien lire ni faire : lis le résultat le plus prometteur, ou réponds avec ce que tu as déjà."
+            ).format(self.recherches)
+        )
+
+    def noter_changement(self, nom, resultat):
+        """After a call: a tool that changes files and did change them makes the next identical calls new ones
+        (running the tests again after a fix is not going round in circles)."""
+        tool = tool_table.TABLE.get(nom)
+        if tool is None or tool.effect != tool_table.FILES or str(resultat).startswith(NO_CHANGE):
+            return
+        self.vus.clear()
+        self.dernier.clear()
 
     def noter_erreur(self, nom, resultat):
         """The result of a call, with advice added when the same tool has failed ERRORS_THRESHOLD times in a row.
@@ -122,9 +174,9 @@ class Guard:
             self.erreurs.pop(nom, None)
             return resultat
         count = self.erreurs[nom] = self.erreurs.get(nom, 0) + 1
-        if count >= ERRORS_GIVE_UP:
+        if count >= self.seuils.errors_stop:
             self.abandon, self.raison = True, self.raison or "errors"
-        if count < ERRORS_THRESHOLD:
+        if count < self.seuils.errors:
             return resultat
         return (
             str(resultat)
@@ -143,7 +195,7 @@ class Guard:
         signature = hash(str(resultat))
         self.vus[key] = self.vus.get(key, 0) + 1 if self.dernier.get(key) == signature else 1
         self.dernier[key] = signature
-        if self.vus[key] >= GIVE_UP_THRESHOLD:
+        if self.vus[key] >= self.seuils.call_stop:
             self.abandon, self.raison = True, self.raison or "same_call"
 
     @staticmethod

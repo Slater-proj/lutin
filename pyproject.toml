@@ -5,23 +5,40 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "lutin"
 dynamic = ["version"]                  # calculée par setuptools-scm d'après les étiquettes git (v1.2.3) ; la CI la fixe avec SETUPTOOLS_SCM_PRETEND_VERSION
-description = "Un assistant IA local, simple à installer, qui choisit les modèles adaptés à ta machine."
+description = "A local AI assistant with no dependency: it picks the models that fit your machine, runs them on your computer, and asks before it changes a file or runs a command."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
-keywords = ["llm", "ollama", "assistant", "local", "offline", "agent"]
+keywords = ["llm", "local-ai", "ai-assistant", "ollama", "llama.cpp", "mcp", "agent", "offline", "privacy", "self-hosted"]
 dependencies = []                      # volontairement vide : bibliothèque standard seulement
 classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Web Environment",
+    "Environment :: Console",
+    "Intended Audience :: End Users/Desktop",
+    "Intended Audience :: Developers",
+    "Natural Language :: English",
+    "Natural Language :: French",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
     "Operating System :: Microsoft :: Windows",
     "Operating System :: POSIX :: Linux",
     "Operating System :: MacOS",
 ]
 
 [project.urls]
-Depot = "https://github.com/Slater-proj/lutin"
-Signaler = "https://github.com/Slater-proj/lutin/issues"
+Homepage = "https://github.com/Slater-proj/lutin"
+Documentation = "https://github.com/Slater-proj/lutin/blob/main/docs/README.md"
+Changelog = "https://github.com/Slater-proj/lutin/blob/main/CHANGELOG.md"
+Issues = "https://github.com/Slater-proj/lutin/issues"
+Security = "https://github.com/Slater-proj/lutin/blob/main/SECURITY.md"
 
 [project.scripts]
 lutin = "lutin.cli:main"
@@ -58,3 +75,15 @@ ignore = [
 ]
 # Never remove an import automatically: `core` re-exports names that other modules read as `_m.NAME`.
 unfixable = ["F401"]
+
+[tool.coverage.run]
+# Coverage is measured in CI, reported, with no target (QUALITY-005, docs/v2/TEST_AND_SECURITY_PLAN.md). The test runner starts one
+# process per file, and some tests start Lutin again: every Python subprocess is measured, each writes its own data file.
+source_pkgs = ["lutin"]
+patch = ["subprocess"]
+parallel = true
+data_file = ".coverage-data/coverage"
+disable_warnings = ["no-data-collected"]  # the test runner itself imports no Lutin module
+
+[tool.coverage.report]
+skip_empty = true

@@ -15,6 +15,8 @@
     titleBox = $bindable(),
     toolsOpen = $bindable(),
     hostName,
+    engineStopped,
+    readOnly,
     inMemory,
     choices,
     localByUse,
@@ -33,6 +35,8 @@
     titleBox: HTMLInputElement | null;
     toolsOpen: boolean;
     hostName: string; // the name of that machine, when it is another one
+    engineStopped: boolean; // the engine of this machine does not run: its list of models is empty for that reason, not because none is installed
+    readOnly: boolean; // a device that only reads: nothing here changes the conversation
     inMemory: InMemory | null;
     choices: Selector | null;
     localByUse: { use: string; names: string[] }[];
@@ -55,10 +59,12 @@
   {:else}
     <h1>{conversation?.title || t("chat.untitled")}</h1>
     {#if conversation}
+      {#if !readOnly}
       <button type="button" class="icon rename-button" onclick={onstartrename} disabled={busy}><Icon name="pencil" size={18} /><span class="visually-hidden">{t("chat.rename")}</span></button>
       <button type="button" class="icon pin-button" aria-pressed={conversation.pinned} onclick={ontogglepin} disabled={busy}>
         <Icon name="pin" size={18} /><span class="visually-hidden">{t(conversation.pinned ? "chat.unpin" : "chat.pin")}</span>
       </button>
+      {/if}
       {#if !where}
         <button type="button" class="button quiet tools-button" aria-expanded={toolsOpen} title={t("tools.open_hint")} onclick={() => (toolsOpen = !toolsOpen)}>{t("tools.open")}<span class="visually-hidden"> {t("tools.title")}</span></button>
       {/if}
@@ -72,16 +78,16 @@
     {@const loadedGb = (inMemory.loading_bytes ?? 0) / 1e9}
     <span class="memory" class:loaded={inMemory.loaded} class:loading role="status"
       title={loading ? t("chat.memory_loading_help") : inMemory.loaded ? t("chat.memory_in_help") : t("chat.memory_out_help")}><span class="dot" aria-hidden="true"></span
-      >{loading ? (loadedGb >= 0.1 ? t("chat.memory_loading_gb", loadedGb.toLocaleString(undefined, { maximumFractionDigits: 1 })) : t("chat.memory_loading")) : inMemory.loaded ? t("chat.memory_in") : t("chat.memory_out")}</span>
+      ><span class="memory-text">{loading ? (loadedGb >= 0.1 ? t("chat.memory_loading_gb", loadedGb.toLocaleString(undefined, { maximumFractionDigits: 1 })) : t("chat.memory_loading")) : inMemory.loaded ? t("chat.memory_in") : t("chat.memory_out")}</span></span>
   {/if}
   <label class="model">
     <span>{t("chat.model")}</span>
     <select onchange={onchoose} disabled={busy || !choices || (choices.local.length === 0 && choices.groups.length === 0)} title={choices?.missing?.off ? t("chat.machine_off_help", choices.missing.name) : undefined}>
       {#if !choices || (choices.local.length === 0 && choices.groups.length === 0)}
-        <option>{t("chat.no_model")}</option>
+        <option>{engineStopped ? t("chat.engine_off_model") : t("chat.no_model")}</option>
       {:else}
         {#if choices.missing}
-          <option value={choices.current} selected>{choices.missing.off ? t("chat.machine_off", choices.missing.model, choices.missing.name) : choices.missing.model}</option>
+          <option value={choices.current} selected>{choices.missing.off ? t("chat.machine_off", choices.missing.model, choices.missing.name) : t("chat.model_missing", choices.missing.model)}</option>
         {/if}
         {#snippet option(machine: string, name: string)}
           <option value={choiceValue(machine, name)} selected={choiceValue(machine, name) === choices!.current}>{name}</option>
@@ -267,6 +273,35 @@
       display: inline-flex;
     }
 
+    /* Two rows: the title with its buttons, then the tools, the state of the model and the model (before, everything was on one row and the title
+       was squeezed to nothing). The title's basis leaves room for the three buttons beside it only, so what follows wraps. */
+    header {
+      flex-wrap: wrap;
+      row-gap: var(--space-1);
+    }
+
+    h1 {
+      flex: 1 1 calc(100% - 12rem);
+    }
+
+    .rename {
+      flex: 1 1 calc(100% - 12rem);
+    }
+
+    .tools-button {
+      order: 10;
+    }
+
+    .memory {
+      order: 11;
+    }
+
+    .model {
+      order: 12;
+      flex: 1 1 6rem;
+      min-width: 0;
+    }
+
     /* The label of the model list is hidden from the eyes but kept for screen readers (display: none would remove the name of the list). */
     .model span {
       position: absolute;
@@ -278,13 +313,25 @@
     }
 
     select {
-      max-width: 9rem;
+      flex: 1;
+      min-width: 0;
+      max-width: none;
     }
   }
 
   @media (max-width: 520px) {
     header {
       padding: var(--space-2);
+    }
+
+    /* The words of the state stay for a screen reader and in the tooltip; the dot says it to the eyes. */
+    .memory-text {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
     }
   }
 </style>

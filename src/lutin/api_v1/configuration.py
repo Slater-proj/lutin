@@ -5,8 +5,10 @@ the model)."""
 from __future__ import annotations
 
 import os
+import sqlite3
 from pathlib import Path
 
+from .. import app_context as _context
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import i18n
 from .. import machines as machine_registry
@@ -19,6 +21,37 @@ from .lutin_version import _new_version
 
 
 # --------------------------------------------------------------------------------------------------------------- status
+def _turns_view():
+    """`turn_state.snapshot()`, each turn also saying what it is: `holder` is "task" (a scheduled task at work),
+    "mission" or "conversation" (an answer, whoever asked for it), and `name` the name of the task or mission, or the
+    title of the conversation. A page that waits for the engine tells the person what it waits for."""
+    from .. import mission, scheduled_tasks, store
+
+    turns = turn_state.snapshot()
+    if not turns:
+        return turns
+    working = dict(scheduled_tasks.RUNNING)
+    tasks = {
+        task["derniere_conv"]: task
+        for task in scheduled_tasks.read()
+        if task["id"] in working and task.get("derniere_conv")
+    }
+    missions = {entry["conv"]: entry for entry in mission.read() if entry.get("lie") and entry.get("conv")}
+    for turn in turns:
+        ident = turn["conversation"]
+        if ident in tasks:
+            turn["holder"], turn["name"] = "task", str(tasks[ident].get("nom") or "")
+        elif ident in missions:
+            turn["holder"], turn["name"] = "mission", str(missions[ident].get("nom") or "")
+        else:
+            try:
+                summary = store.summary(ident)
+            except sqlite3.Error:  # the title is a courtesy: the status never fails for it
+                summary = None
+            turn["holder"], turn["name"] = "conversation", str((summary or {}).get("titre") or "")
+    return turns
+
+
 @route("GET", "/status", SESSION)
 def status(request):
     """What the page needs to draw itself: who is asking, which engine and model answer, what is running. Deliberately
@@ -40,19 +73,21 @@ def status(request):
         "access": {
             "level": ACCESS_LEVELS.get(_m.SECURITY.niveau, _m.SECURITY.niveau),
             "can_configure": bool(request.handler._configurator()),
+            # a device paired without the write right (SECURITY-017): the page hides what it may not do
+            "read_only": bool(request.handler._read_only_device()),
         },
         "offline": bool(offline.is_active()),
         "engine": {"id": engine.id, "name": engine.name, "running": bool(state["actif"])},
         "model": str(settings.get("modele") or ""),
         "installed_models": list(state["installes"]),
-        "workspace": {"path": str(_m.ROOT)},
+        "workspace": {"path": str(_context.root())},
         "can_open_files": bool(
             request.handler._configurator() and produced_files.opening_possible()
         ),  # « Open » asks this machine's system to open a file
         "active_turns": sorted(_m.ACTIVE_TURNS),
         # Where each running turn is: running, waiting_approval, stalled or cancelled, and in which part of the loop
         # (turn_state.py).
-        "turns": turn_state.snapshot(),
+        "turns": _turns_view(),
         "pending_approvals": sorted({a.conv for a in _m.PendingApproval.PENDING.values() if a.conv}),
     }
 
@@ -65,9 +100,11 @@ def status(request):
 SETTINGS = {
     "model": ("modele", "string"),
     "engine": ("moteur", "string"),
+    "fallback_chain": ("repli_fournisseurs", "strings"),
     "machine": ("machine", "string"),
     "models_by_engine": ("modeles_par_moteur", "object"),
     "auxiliary_model": ("modele_annexe", "string"),
+    "auxiliary_models": ("modeles_annexes", "object"),
     "embedding_model": ("modele_embeddings", "string"),
     "mode": ("mode", "string"),
     "advanced": ("avance", "boolean"),
@@ -78,6 +115,8 @@ SETTINGS = {
     "max_steps": ("tours_max", "integer"),
     "auto_approve_writes": ("auto_ecriture", "boolean"),
     "auto_approve_commands": ("auto_commandes", "boolean"),
+    "docker_image": ("docker_image", "string"),
+    "docker_network": ("docker_reseau", "boolean"),
     "num_ctx": ("num_ctx", "integer"),
     "num_predict": ("num_predict", "integer"),
     "temperature": ("temperature", "number"),
@@ -93,6 +132,12 @@ SETTINGS = {
     "data_cap_gb": ("plafond_donnees_go", "number"),
     "memory_budget_gb": ("budget_go", "number"),
     "command_ram_limit_gb": ("limite_ram_commande_go", "number"),
+    "command_process_limit": ("limite_processus_commande", "integer"),
+    "trash_max_gb": ("corbeille_go", "number"),
+    "trash_max_days": ("corbeille_jours", "integer"),
+    "snapshot_max_gb": ("instantane_max_go", "number"),
+    "snapshots_per_folder": ("instantanes_par_dossier", "integer"),
+    "snapshots_total_gb": ("instantanes_total_go", "number"),
     "free_for_comfyui": ("liberer_si_comfy", "boolean"),
     "machine_advice": ("conseil_machine", "boolean"),
     "routing": ("routage", "boolean"),
@@ -110,6 +155,23 @@ SETTINGS = {
     "tool_search_timeout_s": ("outil_chercher_delai_s", "integer"),
     "commands_without_approval": ("commandes_sans_accord", "strings"),
     "extra_ignored_folders": ("dossiers_ignores_en_plus", "strings"),
+    "traces": ("traces", "string"),
+    "trace_retention_days": ("traces_jours", "integer"),
+    "team_mode": ("mode_equipe", "boolean"),
+    "otlp_export": ("export_otlp", "boolean"),
+    "otlp_endpoint": ("otlp_adresse", "string"),
+    "otlp_allow_remote": ("otlp_distant", "boolean"),
+    "otlp_content": ("otlp_contenu", "boolean"),
+    "auto_migrate": ("migration_auto", "boolean"),
+    "undo_turns": ("annulation_tours", "integer"),
+    "undo_file_max_mb": ("annulation_fichier_max_mo", "integer"),
+    "plan_first": ("plan_dabord", "boolean"),
+    "tool_grammar": ("outils_grammaire", "boolean"),
+    "loop_guard": ("garde_boucles", "string"),
+    "learning_auto": ("apprentissage_auto", "strings"),
+    "locked_skills": ("competences_verrouillees", "strings"),
+    "curator": ("curateur", "boolean"),
+    "curator_days": ("curateur_jours", "integer"),
 }
 # Settings whose value is a word: {v1 name: {stored word: v1 word}}. Tool names (disabled_tools) are what the models
 # see: not translated (ADR 0007).
@@ -128,6 +190,8 @@ SETTING_WORDS = {
         "demander": "ask",
     },  # all three accepted, all mean the progress sheet (ADR 0019): read back as « file »
     "auto_recall": {"scenario": "scenario", "toujours": "always", "jamais": "never"},
+    "traces": {"metadonnees": "metadata", "contenu": "content", "aucune": "off"},
+    "loop_guard": {"strict": "strict", "normal": "normal", "souple": "lenient"},
 }
 KINDS = {
     "boolean": lambda v: isinstance(v, bool),
@@ -173,7 +237,53 @@ def settings(request):
 # What may run without an approval, which tools exist and how long a command may run: a stronger « allow » than an
 # approval rule, so the same right (configurator) changes them, on a route of their own (decided by the maintainer on
 # 2026-11-24, review of 1.0).
-TOOL_SAFETY = ("commands_without_approval", "disabled_tools", "tool_command_timeout_s")
+# The settings only whoever can configure Lutin changes: what the tools may do, the agreement to migrate the data
+# at start (auto_migrate is the same agreement as POST /data-migrations), and what widens power or destroys data.
+TOOL_SAFETY = (
+    "commands_without_approval",
+    "disabled_tools",
+    "tool_command_timeout_s",
+    "auto_migrate",
+    # team mode starts workers that write files and run checks on their own (ADR 0028)
+    "team_mode",
+    # what leaves the machine (OBS-006): only whoever can configure Lutin turns the export on or points it somewhere
+    "otlp_export",
+    "otlp_endpoint",
+    "otlp_allow_remote",
+    "otlp_content",
+    # Review of 2.0: a paired device (session right) must not widen what Lutin may do on its own, open the network of the
+    # workspace, record message text, route a turn to another engine or lower a bound that purges data. The settings
+    # of the chat (model, engine, machine, mode, web, thinking...) stay with the session: they are chosen in a
+    # conversation and only change what that person sees. The per-conversation options (auto_approve_* in
+    # /conversations/{id}/options) are the documented way to let one conversation act alone; these two are the
+    # general defaults.
+    "auto_approve_writes",
+    "auto_approve_commands",
+    "docker_network",
+    "docker_image",
+    "traces",
+    "trace_retention_days",
+    "trash_max_gb",
+    "trash_max_days",
+    "snapshot_max_gb",
+    "snapshots_per_folder",
+    "snapshots_total_gb",
+    "undo_turns",
+    "undo_file_max_mb",
+    "learning_auto",
+    "curator",
+    "curator_days",
+    "locked_skills",
+    "cluster",
+    "fallback_chain",
+    "command_ram_limit_gb",
+    "command_process_limit",
+    # Turning off a safeguard needs the same right as widening power (decided by the maintainer before 2.0.0rc1): the
+    # guard of the machine resources, the guard against a model that loops, and the copy of the conversations.
+    "resource_guard",
+    "loop_guard",
+    "conversation_backup",
+)
 
 
 @route("PATCH", "/settings", SESSION)
@@ -222,6 +332,10 @@ def _patch_settings(body):
             )
         changed[key] = words[value] if words else value
     stored = _m.save_settings(changed)
+    if "mode_equipe" in changed:  # a running team is paused, or goes on, now rather than at the next start
+        from .. import team
+
+        team.switch_changed(bool(stored.get("mode_equipe")))
     if changed.get("cluster") is False:
         # Multi-machine mode switched off: no model and no conversation of another machine is kept.
         machine_registry.clear_lists()

@@ -1,13 +1,17 @@
 """Tools and tool calls: the tools a mode offers, the calls written as text by models without native tools, the
 checking and repair of their arguments, and the run of one round of calls (grouped reads, bounded results)."""
 
+from .. import actions
+from .. import app_context as _context
 from .. import archive
+from .. import failures
 from .. import loop_detection
 from .. import observatory
 from .. import mcp
 from .. import produced_files
 from .. import offline
 from .. import modes
+from .. import plan_step
 from .. import tool_table
 from .. import turn_state
 from .. import prompt_layout
@@ -47,6 +51,9 @@ def mode_tools(r):
     excluded |= tool_table.spare_tools(r.get("num_ctx"))
     if not _m.TOOL_URL:
         excluded |= modes.IMAGE_TOOLS
+    if int(r.get("num_ctx") or 0) and int(r["num_ctx"]) <= tool_table.SMALL_WINDOW:
+        # The suggestion of a connector comes after the conversation on a small window (about 130 tokens of its definition).
+        excluded.add("suggerer_connecteur")
     if not r.get("fiche_active"):
         # Short conversation: no progress sheet yet (fiche_active).
         excluded.add("suivi")
@@ -69,10 +76,13 @@ def mode_tools(r):
         # And for the music one.
         excluded.add("musique_generer")
     tools = [t for t in _m.TOOLS if t["function"]["name"] not in excluded]
-    if not modes.without_tools(r.get("mode")):
+    if "commande_suivie" in excluded:
+        # No followed job the model could not read back (V2 X-3): the command is waited for, as before.
+        tools = [_without_follow(t) if t["function"]["name"] == "executer" else t for t in tools]
+    if not r.get("_sans_mcp") and not modes.without_tools(r.get("mode")):
         try:
-            # MCP connectors: only the tools allowed one by one (see mcp.py).
-            tools += mcp.exposed_tools(modes.read_only(r.get("mode")))
+            # MCP connectors: only the tools allowed one by one (see mcp.py), within their share of the window.
+            tools += mcp.exposed_tools(modes.read_only(r.get("mode")), budget=connector_budget(r))
         except Exception as error:  # noqa: BLE001  (a broken connector must not prevent answering)
             _m.log_event(f"Connecteurs MCP : liste impossible ({error!r}).")
     if any(t["function"]["name"] == "comfy_generer" for t in tools):
@@ -83,6 +93,46 @@ def mode_tools(r):
         except Exception as error:  # noqa: BLE001  (the tool stays usable with its general description)
             _m.log_event(f"Outil d'images : description adaptée impossible ({error!r}).")
     return tools
+
+
+def connector_budget(r):
+    """The characters the connectors' tools may take in the request: a share of the window (None when it is not known).
+
+    Ten connector tools are about 3,000 tokens: a third of an 8,192-token window, and without this bound forty of them
+    took more than a 4,096-token window had."""
+    if not r.get("num_ctx"):
+        return None
+    return prompt_layout.share_budget(r["num_ctx"], prompt_layout.CONNECTOR_SHARE, 1500, 10**9)
+
+
+def announce_connector_tools(r, emit, conversation):
+    """Tell the person, once per conversation and per count, that some connector tools did not fit the window."""
+    from .context import TOLD
+
+    try:
+        left = mcp.left_out_for_budget(modes.read_only(r.get("mode")), connector_budget(r))
+    except Exception:  # noqa: BLE001  (a broken connector list must not prevent answering)
+        return
+    if not left or TOLD["connecteurs"].get(conversation) == left:
+        return
+    TOLD["connecteurs"][conversation] = left
+    emit(
+        {
+            "type": "info",
+            "texte": _t(
+                "{} outil(s) de connecteur laissé(s) de côté pour tenir dans la fenêtre de contexte ({} jetons). Une fenêtre plus grande (Réglages > Conversation) les rend tous disponibles."
+            ).format(left, r["num_ctx"]),
+        }
+    )
+
+
+def _without_follow(tool):
+    """`executer` without its `suivre` parameter (a copy: the shared definitions stay whole)."""
+    function = dict(tool["function"])
+    parameters = dict(function["parameters"])
+    parameters["properties"] = {k: v for k, v in parameters["properties"].items() if k != "suivre"}
+    function["parameters"] = parameters
+    return dict(tool, function=function)
 
 
 def _compact(text):
@@ -178,7 +228,8 @@ def grouped_reads(calls, prepare, execute, allowed):
     try:
         for group in groups:
             for position, name, raw in group:
-                ahead[position] = pool.submit(lambda n=name, b=raw: execute(n, prepare(n, b)))
+                # The pool's threads are not the turn's: they get its work folder (F-3a).
+                ahead[position] = pool.submit(_context.carry(lambda n=name, b=raw: execute(n, prepare(n, b))))
     finally:
         # The reads started finish; the loop waits for each in turn.
         pool.shutdown(wait=False)
@@ -188,6 +239,7 @@ def grouped_reads(calls, prepare, execute, allowed):
 # Tools whose main argument is a string: a model sometimes sends it "bare", without an object around it.
 SINGLE_PARAMETER = {
     "executer": "commande",
+    "commande_suivie": "id",
     "memoriser": "note",
 }
 
@@ -263,7 +315,8 @@ def check_arguments(name, args, parameters=None):
     raise _m.ToolError(
         _t("Appel de « {} » non lancé : {}. Rappelle l'outil avec ses arguments, par exemple {}.").format(
             name, " ; ".join(parts), shape
-        )
+        ),
+        category=failures.VALIDATION,
     )
 
 
@@ -398,21 +451,30 @@ def _run_calls(conv, r, emit, ctx, stop, calls, tools, guard):
         args = normalize_arguments(name, function.get("arguments"), schema(name))
         repeats = guard.compter(name, args)
         tool_start = time.monotonic()
+        # The failure category of this call (RUNTIME-011): from the error raised, or marked by a refusal in `ctx`.
+        category = ""
+        ctx.pop("failure_category", None)
         # A box checked or unchecked during the answer counts from this tool.
         _m.refresh_approvals(ctx)
         turn_state.phase(conv["id"], turn_state.TOOL, name)
+        # a call that can change something is an action with its id, in its events and in the action log (EXECUTION-002)
+        action_id = actions.new_id() if actions.changes(name) else ""
+        repeated = ""
         emit(
-            {
-                "type": "outil",
-                "nom": name,
-                "args": {
-                    k: (v if not isinstance(v, str) or len(v) < 300 else v[:300] + "...") for k, v in args.items()
+            dict(
+                {
+                    "type": "outil",
+                    "nom": name,
+                    "args": {
+                        k: (v if not isinstance(v, str) or len(v) < 300 else v[:300] + "...") for k, v in args.items()
+                    },
                 },
-            }
+                **({"action": action_id} if action_id else {}),
+            )
         )
         try:
             # The same call for the umpteenth time: we no longer execute, we say to move on.
-            if repeats >= loop_detection.CALL_THRESHOLD:
+            if repeats >= guard.seuils.call:
                 emit(
                     {
                         "type": "info",
@@ -426,14 +488,31 @@ def _run_calls(conv, r, emit, ctx, stop, calls, tools, guard):
                 raise _m.ToolError(
                     "L'outil « {} » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : {}.".format(
                         name, ", ".join(sorted(ctx["outils_autorises"]))
-                    )
+                    ),
+                    category=failures.PERMISSION,
                 )
+            elif ctx.get("etape_plan") and not plan_step.allowed(name):
+                raise _m.ToolError(plan_step.refusal(name), category=failures.PERMISSION)
             elif position in ahead:
                 # Read at the same time as the neighbouring reads; the order of the events stays that of the calls.
                 result = ahead[position].result()
+            elif action_id and (earlier := actions.repeat_of(ctx, name, args)) is not None:
+                # the same write again in this turn, the file still as it left it: not done twice
+                repeated = earlier["id"]
+                ctx["action_id"] = action_id
+                _m.record_action(ctx, name, args, "déjà fait (" + repeated + ")")
+                result = (
+                    _t(
+                        "Déjà fait dans ce tour (action {}) : rien n'a été refait. Résultat de la première fois :"
+                    ).format(repeated)
+                    + "\n"
+                    + str(earlier["result"])
+                )
             else:
+                ctx["action_id"] = action_id
                 result = launch(name, args)
         except _m.TurnStopped:
+            ctx.pop("action_id", None)
             for other in calls[position:]:
                 conv["messages"].append(
                     {
@@ -445,16 +524,25 @@ def _run_calls(conv, r, emit, ctx, stop, calls, tools, guard):
             raise
         except _m.ToolError as error:
             result = "Erreur : " + str(error)
+            category = failures.classify(error)
         except Exception as error:  # noqa: BLE001
             _m.log_event(f"Outil « {name} » : erreur inattendue {error!r}")
             result = "Erreur inattendue : " + str(error)[:300]
-        if repeats >= loop_detection.CALL_THRESHOLD:
+            category = failures.classify(error)
+        category = ctx.pop("failure_category", None) or category
+        ctx.pop("action_id", None)
+        if action_id and not repeated:
+            actions.record(ctx, name, args, action_id, result, failed=bool(category) or bool(ctx.get("essai")))
+        if repeats >= guard.seuils.call:
             guard.refuser(name, args)
         else:
             # A result that changes is not a loop.
             guard.noter_resultat(name, args, result)
-            # The same tool failing again and again, whatever its arguments: told to change its approach.
-            result = guard.noter_erreur(name, result)
+            # The same tool failing again and again, whatever its arguments: told to change its approach; searches
+            # one after another without reading or acting: told to read or answer (RUNTIME-008).
+            result = guard.noter_erreur(name, guard.noter_recherche(name, result))
+            # a file really changed: the next identical calls are new ones
+            guard.noter_changement(name, result)
         observatory.record(
             "outil",
             conv["id"],
@@ -482,14 +570,25 @@ def _run_calls(conv, r, emit, ctx, stop, calls, tools, guard):
             )
         except Exception as error:  # noqa: BLE001  (housekeeping registry: never hinder an answer)
             _m.log_event(f"Registre des fichiers créés : {error!r}")
-        # Web search is for the assistant, not to fill the conversation: it is up to it to draw the answer.
+        # Web search is for the assistant, not to fill the conversation: it is up to it to draw the answer. Its marker
+        # can come after the warning lines of hidden characters and of a possible injection (E-4, SECURITY-009).
+        heads = [line[:60] for line in result.split("\n", 3)[:3]]
         shown = (
             _t("(résultat transmis à l'assistant, non affiché)")
             if (name in INTERNAL_TOOLS or mcp.is_tool(name))
-            and ("CONTENU WEB NON FIABLE" in result[:60] or mcp.MARKER in result[:60])
+            and any("CONTENU WEB NON FIABLE" in head or mcp.MARKER in head for head in heads)
             else result[:1500]
         )
-        emit(dict({"type": "resultat", "nom": name, "texte": shown}, **extra))
+        # The category travels to the event's envelope (events.Log), not to the page.
+        emit(
+            dict(
+                {"type": "resultat", "nom": name, "texte": shown},
+                **extra,
+                **({"category": category} if category else {}),
+                **({"action": action_id} if action_id else {}),
+                **({"deja_fait": repeated} if repeated else {}),
+            )
+        )
         conv["messages"].append(
             dict({"role": "tool", "tool_name": name, "content": bound_result(conv, ctx, name, result)}, **extra)
         )

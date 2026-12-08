@@ -3,6 +3,8 @@ import unittest
 import context  # noqa: F401
 from lutin import calibration
 
+GROUPED = True  # runs with other files in one process: group_runner.py (ADR 0014, stage 5)
+
 
 class Choice(unittest.TestCase):
     def test_candidates_by_available_cores(self):

@@ -903,7 +903,23 @@ def tool_tasks(liste, ctx):
     conv["taches"] = normalize_tasks(liste)
     conv["taches_age"] = 0
     ctx["taches_maj"] = True
+    from . import plan_step, progress_sheet
+
+    if conv.get("id") and not ctx.get("etape_plan"):
+        try:
+            progress_sheet.sync_steps(conv["id"], conv["taches"])  # ticking a task ticks the same step of the plan
+        except ValueError:
+            pass
+
+    # a change of an approved plan is said, not silent (ADR 0032)
+    changed = "" if ctx.get("etape_plan") else plan_step.change_notice(conv, [t["texte"] for t in conv["taches"]])
     if ctx.get("emit"):
         ctx["emit"]({"type": "taches", "liste": conv["taches"]})
+        if changed:
+            ctx["emit"]({"type": "info", "texte": changed})
     done = sum(1 for t in conv["taches"] if t["etat"] == "fait")
     return _t("Liste de tâches enregistrée : {} sur {} faites.").format(done, len(conv["taches"]))
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, BLOCKED, CACHE_PAGES, SEARCH_CACHE)

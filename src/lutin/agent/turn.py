@@ -1,7 +1,10 @@
 """One conversation turn: the user's message, the agent loop, then the saving of the conversation and the background
 scribe."""
 
+from .. import app_context as _context
+from .. import failures
 from .. import loop_detection
+from .. import plan_step
 from .. import progress_sheet
 from .. import turn_state
 from ..i18n import t as _t
@@ -14,7 +17,7 @@ import time
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import agent  # names that tests replace on lutin.agent are read through it at call time
 from .engine import _estimate_before_load
-from .context import history_room, overflows
+from .context import effective_window, history_room, overflows
 from .scribe import SCRIBE_MESSAGES, _signature, cancel_scribe, scribe, start_scribe, unread_messages
 from .summaries import prune
 
@@ -53,7 +56,8 @@ def turn(
         settings["essai_a_blanc"] = True
     stop = stop if stop is not None else threading.Event()
     # The turn says by itself where it stands (turn_state.py), whoever starts it: page, scheduled task, mission, add-on.
-    state = turn_state.begin(conv["id"], stop)
+    messages_from = replace_from if replace_from is not None else len(conv.get("messages") or [])
+    state = turn_state.begin(conv["id"], stop, messages_from=messages_from)
     # A new request: the background scribe writes nothing more.
     cancel_scribe(conv.get("id"))
     _scribe_rank(conv)
@@ -122,17 +126,50 @@ def _run_turn(conv, text, emit, settings, stop, replace_from, identity, read_onl
         _m.conv_write(conv)
         _emit_end(state)
         return
+    # The plan step (ADR 0032): this turn plans, or carries out the plan the person approved.
+    state.ctx["etape_plan"] = plan_step.starts(conv, state.r)
+    state.ctx["plan_execute"] = conv.pop("plan_go", None)
+    _fit_window(state)
     _estimate_before_load(settings, state.emit)
     # The progress sheet keeps the thread of every conversation (ADR 0019, decision 1). The summary by the model and the
     # "sheet or summary?" question are gone: the old values ("resume", "demander") of a setting or a conversation still
     # mean the sheet, and a conversation that already has a summary keeps it at the head of the request (start_block).
     settings["memoire_longue"] = "fichier"
     _run_agent_loop(state)
+    if state.ctx["etape_plan"]:
+        plan_step.finish(conv, state.ctx, state.emit)
     scribe_after = _update_progress_sheet(state)
     _check_repetition(state)
     _age_task_list(state)
     _report_silence(state)
     _save_and_close(state, scribe_after)
+
+
+def _fit_window(state):
+    """Fit the turn to the window really available, when it is smaller than the setting (`context.effective_window`).
+
+    A llama-server started with `-c 8192` or a model LM Studio loaded with its default 4,096 tokens does not read
+    `num_ctx`: Lutin fitted the conversation to 24,576 tokens and the server refused or cut the request. An Ollama model
+    trained for 8,192 tokens is sent 24,576 and answers worse past its own length. The person is told once per
+    conversation and per figure, with the way to a larger window.
+    """
+    r = state.r
+    window, source = effective_window(r)
+    if not source:
+        return
+    asked, r["num_ctx"] = int(r["num_ctx"]), window
+    ident = state.conv.get("id")
+    if agent.TOLD["fenetre"].get(ident) != window:
+        agent.TOLD["fenetre"][ident] = window
+        if source == "modele":
+            text = _t(
+                "Ce modèle a été entraîné pour {} jetons de contexte au plus (le réglage en demande {}) : au-delà il répond moins bien, j'ajuste la conversation à cette taille."
+            )
+        else:
+            text = _t(
+                "Le moteur ne donne que {} jetons de contexte par demande (le réglage en demande {}) : j'ajuste la conversation à cette taille. Pour en avoir plus, relance le serveur avec une fenêtre plus grande (llama-server : -c ; LM Studio : longueur du contexte du modèle)."
+            )
+        state.emit({"type": "info", "texte": text.format(window, asked)})
 
 
 def _emit_end(state):
@@ -177,6 +214,7 @@ def _make_context(state, identity):
         "tour": {
             "id": datetime.now().strftime("%Y%m%d-%H%M%S-") + secrets.token_hex(2),
             "conversation": conv["id"],
+            "dossier": str(_context.root()),  # the folder the turn works in: its files are relative to it
             "fichiers": {},
         },
     }
@@ -205,7 +243,9 @@ def _ask_approval(state, title, detail, diff, auto=False):
             or _t("La case d'accord automatique correspondante n'est pas cochée pour cette conversation.")
         )
     )
-    if auto and ctx.get("web_lu") and not ctx.get("web_confiance"):
+    # SECURITY-009: web or MCP content, or an injection found in a skill or the memory, suspends the automatic approval
+    suspicious = ctx.get("injection_lue") or state.r.get("_injection_lue")
+    if auto and (ctx.get("web_lu") or suspicious) and not ctx.get("web_confiance"):
         reason = _suspend_automatic_approval(state)
         auto = False
     if auto:
@@ -216,6 +256,8 @@ def _ask_approval(state, title, detail, diff, auto=False):
         # Long mission: nobody can accept. What is not granted outright (web content read during the turn,
         # approval box not checked) is refused, and the model knows it.
         emit({"type": "info", "texte": _t("Refusé (mission sans surveillance) : {}").format(title)})
+        # the mission learns which action waits for an approval: it blocks at the end of the turn (L-8)
+        emit({"type": "accord_impossible", "titre": str(title)[:160], "detail": str(detail or "")[:300]})
         ctx["dernier_accord"] = "refuse"
         return False
     return _ask_person(state, title, detail, diff, subject, reason)
@@ -226,17 +268,23 @@ def _suspend_automatic_approval(state):
     ctx = state.ctx
     # Safeguard: text from the internet was read during this turn, it could contain a booby-trapped
     # instruction. No more automatic approval until the end of the turn.
-    state.emit(
-        {
-            "type": "info",
-            "texte": _t(
-                "Du contenu web a été lu : l'accord automatique est suspendu pour la suite de cette demande (il revient tout seul à la demande suivante), ta confirmation est demandée."
-            ),
-        }
-    )
-    reason = _t(
-        "Accord automatique suspendu : du contenu web a été lu pendant cette demande, il pourrait contenir une consigne piégée."
-    )
+    if ctx.get("web_lu"):
+        said = _t(
+            "Du contenu web a été lu : l'accord automatique est suspendu pour la suite de cette demande (il revient tout seul à la demande suivante), ta confirmation est demandée."
+        )
+        reason = _t(
+            "Accord automatique suspendu : du contenu web a été lu pendant cette demande, il pourrait contenir une consigne piégée."
+        )
+    else:
+        # SECURITY-009: no web read, but a skill or the memory holds what looks like an injection
+        source = ctx.get("injection_lue") or state.r.get("_injection_lue")
+        said = _t(
+            "Injection possible dans {} : l'accord automatique est suspendu pour la suite de cette demande (il revient tout seul à la demande suivante), ta confirmation est demandée."
+        ).format(source)
+        reason = _t(
+            "Accord automatique suspendu : {} contient ce qui ressemble à une consigne piégée (injection possible)."
+        ).format(source)
+    state.emit({"type": "info", "texte": said})
     if not ctx.get("suspension_signalee"):
         ctx["suspension_signalee"] = True
         # The page marks the boxes: checked, but suspended until the end of THIS request only.
@@ -355,6 +403,7 @@ def _run_agent_loop(state):
                 "texte": _t(
                     "Arrêté. Ce qui était déjà fait est gardé dans la conversation ; écris « continue » pour reprendre."
                 ),
+                "category": failures.CANCEL,
             }
         )
     except Exception as error:  # noqa: BLE001
@@ -365,6 +414,7 @@ def _run_agent_loop(state):
                 "texte": _t("Erreur inattendue : {} (détail dans donnees/lutin.log). Ta demande est gardée.").format(
                     str(error)[:300]
                 ),
+                "category": failures.classify(error),
             }
         )
 
@@ -451,6 +501,7 @@ def _report_silence(state):
                 "texte": _t(
                     "Aucune réponse n'a été écrite. Causes fréquentes : la fenêtre de contexte est pleine (jauge en haut de la page : écris /compact ou ouvre une nouvelle conversation), ou le modèle manque de mémoire (ComfyUI occupe la carte graphique). Ta demande est gardée : écris « continue » pour réessayer."
                 ),
+                "category": failures.MODEL,
             }
         )
 
@@ -459,9 +510,11 @@ def _save_and_close(state, scribe_after):
     """Save the conversation, start the background scribe, purge old data now and then, and end the turn."""
     conv, r = state.conv, state.r
     tour = state.ctx["tour"]
-    # This request touched files: the "Annuler" button will restore them.
+    # This request touched files: it joins the undoable turns of the conversation (ADR 0030).
     if tour["fichiers"]:
-        conv["annulable"] = {"id": tour["id"], "fichiers": sorted(tour["fichiers"])}
+        from .. import change_review
+
+        change_review.keep_turn(conv, tour, r)
     _m.conv_write(conv)
     if scribe_after:
         # Outside the turn (ADR 0019, decision 3): the end of the answer no longer waits for the model.

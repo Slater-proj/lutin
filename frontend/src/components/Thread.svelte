@@ -1,4 +1,6 @@
 <script lang="ts">
+  import Diff from "./Diff.svelte";
+  import { toolAbout, toolLabel } from "../lib/tool_labels";
   import LutinFace from "./LutinFace.svelte";
   import { answerMood } from "../lib/lutin_mood";
   // The messages of a conversation: what is stored, then the message just sent and the answer being written.
@@ -6,14 +8,18 @@
   import Icon from "./Icon.svelte";
   import Markdown from "./Markdown.svelte";
   import Produced from "./Produced.svelte";
+  import ConnectorSuggestion from "./ConnectorSuggestion.svelte";
+  import { suggestionOf } from "../lib/suggestion";
   import { attachmentUrl, imageUrl } from "../lib/place";
   import type { Block, Item, LiveTurn, Sent } from "../lib/turn";
   import { copyText } from "../lib/clipboard";
+  import { forkPoint } from "../lib/fork";
+  import type { WaitingFor } from "../lib/waiting_for";
 
   // `machine`: the paired machine that holds the conversation ("" for this one): its images and documents are read from it.
   // `onregenerate`: answer again from the last request (shown on the last answer only, when nothing runs).
   // `conversation`, `canOpen`, `canDelete`, `onproduced`: what a tool produced, opened or deleted from the thread (components/Produced.svelte).
-  let { items, pending, live, onedit, onregenerate, onpin, onverify, machine = "", conversation = "", canOpen = false, canDelete = false, onproduced, modelLoaded = null }: {
+  let { items, pending, live, onedit, onregenerate, onpin, onverify, onfork, machine = "", conversation = "", canOpen = false, canDelete = false, onproduced, modelLoaded = null, waiting = null }: {
     items: Item[];
     pending: ({ text: string } & Sent) | null;
     live: LiveTurn | null;
@@ -21,12 +27,14 @@
     onedit?: (item: Extract<Item, { role: "user" }>) => void;
     onregenerate?: () => void;
     onpin?: (index: number, pinned: boolean) => void; // a request pinned: always in front of the model
+    onfork?: (upto: number | null) => void; // « Branch »: a new conversation that starts as this one, up to the end of this answer
     onverify?: (question: string) => void; // « Verify »: the raw web results for the question that this answer answers
     machine?: string;
     conversation?: string;
     canOpen?: boolean;
     canDelete?: boolean;
     onproduced?: (kind: "media" | "files", id: string) => void;
+    waiting?: WaitingFor | null; // what holds the engine while this answer has nothing to show yet (another answer, a task, a mission)
   } = $props();
   let copied = $state(-1);
 
@@ -83,7 +91,7 @@
       </details>
     {:else if block.kind === "tool"}
       <details class="aside">
-        <summary>{t("chat.tool", block.name)}{#if block.result === null}<span class="muted">{" · " + t("chat.tool_running")}</span>{/if}</summary>
+        <summary title={block.name}>{toolLabel(block.name)}{#if toolAbout(block.arguments)}<span class="muted about">{" · " + toolAbout(block.arguments)}</span>{/if}{#if block.result === null}<span class="muted">{" · " + t("chat.tool_running")}</span>{/if}</summary>
         {#if shown(block.arguments)}
           <p class="label">{t("chat.tool_arguments")}</p>
           <pre>{shown(block.arguments)}</pre>
@@ -93,6 +101,7 @@
           <pre>{block.result}</pre>
         {/if}
       </details>
+      {#if block.result !== null && suggestionOf(block.name, block.arguments)}<ConnectorSuggestion suggestion={suggestionOf(block.name, block.arguments)!} />{/if}
       {#if conversation}<Produced produced={block.produced} {conversation} {machine} {canOpen} canDelete={canDelete && settled} ondeleted={onproduced} />{/if}
     {:else if block.kind === "notice"}
       <p class="notice">{block.text}</p>
@@ -100,7 +109,7 @@
       <details class="aside" open>
         <summary>{t("chat.dry_run", block.title)}</summary>
         {#if block.detail}<p class="text">{block.detail}</p>{/if}
-        {#if block.diff}<pre>{block.diff}</pre>{/if}
+        {#if block.diff}<pre><Diff text={block.diff} /></pre>{/if}
       </details>
     {:else if block.kind === "error"}
       <p class="error" role="alert">{block.message}</p>
@@ -133,6 +142,7 @@
           <div class="answer-actions">
             <button type="button" class="quiet-action copy" onclick={() => copy(item.blocks, index)}>{copied === index ? t("chat.copied") : t("chat.copy")}</button>
             {#if onregenerate && index === lastAnswer && !pending && !live}<button type="button" class="quiet-action regenerate" onclick={onregenerate}>{t("chat.regenerate")}</button>{/if}
+            {#if onfork && !pending && !live}<button type="button" class="quiet-action fork" onclick={() => onfork(forkPoint(items, index))}>{t("thread.fork")}</button>{/if}
             {#if onverify && questionOf(index)}<button type="button" class="quiet-action verify" onclick={() => onverify(questionOf(index))}>{t("thread.verify")}</button>{/if}
             {#if item.at}<time class="when" datetime={item.at}>{when(item.at)}</time>{/if}
           </div>
@@ -166,7 +176,7 @@
           </ul>
         </div>
       {/if}
-      <p class="status" aria-live="polite">{#if !live.done}<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>{live.status || t("chat.working")}{/if}</p>
+      <p class="status" aria-live="polite">{#if !live.done}<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>{#if !live.status && !live.blocks.length && waiting}<span>{t(waiting.key, waiting.name || t("chat.untitled"))}{#if waiting.more}{" "}{t("chat.waits.more", waiting.more)}{/if} <a href={waiting.href}>{t(waiting.link)}</a></span>{:else}{live.status || t("chat.working")}{/if}{/if}</p>
     </li>
   {/if}
 </ol>
@@ -306,6 +316,11 @@
   .aside summary {
     cursor: pointer;
     font-weight: 600;
+  }
+
+  .aside summary .about {
+    font-weight: 400;
+    overflow-wrap: anywhere;
   }
 
   pre {

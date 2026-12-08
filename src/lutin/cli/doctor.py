@@ -121,6 +121,14 @@ def diagnostic_base(dossier_donnees):
     return lines
 
 
+def diagnostic_workspaces():
+    """Return [(level, text)] about the followed jobs, the ephemeral workspaces and the Docker workspaces (OBS-004): their
+    state and size, and what a crash or a deletion left behind. Read-only; no command, folder or name."""
+    from .. import workspace_doctor
+
+    return workspace_doctor.lines(workspace_doctor.diagnose())
+
+
 def command_doctor(args):
     """`lutin doctor`: print the diagnostic lines, one per finding."""
     folders, cfg = context()
@@ -130,6 +138,7 @@ def command_doctor(args):
         diagnostic(cfg, folders, hardware.detect(), ollama_client.Ollama())
         + diagnostic_base(folders["donnees"])
         + docker_doctor.diagnose()
+        + diagnostic_workspaces()
     ):
         print("{} {}".format({"ok": "✔", "info": " ", "attention": "⚠", "erreur": "✘"}[level], text))
     return 0

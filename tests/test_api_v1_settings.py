@@ -11,6 +11,8 @@ import test_api_v1 as V  # its temporary folders, its server and its callers (im
 
 from lutin import api_v1  # noqa: E402
 from lutin import modes  # noqa: E402
+from lutin import loop_detection  # noqa: E402
+from lutin import traces  # noqa: E402
 
 A = V.A
 KIND_OF = {bool: "boolean", int: "integer", float: "number", str: "string", list: "strings", dict: "object"}
@@ -41,6 +43,19 @@ class Table(unittest.TestCase):
         for name in api_v1.SETTINGS:
             self.assertRegex(name, r"^[a-z][a-z0-9_]*$")
 
+    def test_the_interface_saves_the_protected_settings_by_the_route_that_asks_the_right(self):
+        """frontend/src/lib/settings.ts lists the settings it sends to /settings/tool-safety: the same list as the
+        server's, or a control of the Settings screen would be refused (400) or would go through the wrong route."""
+        import re
+        from pathlib import Path
+
+        source = (Path(__file__).resolve().parent.parent / "frontend" / "src" / "lib" / "settings.ts").read_text(
+            encoding="utf-8"
+        )
+        block = re.search(r"TOOL_SAFETY: ReadonlySet<string> = new Set\(\[(.*?)\]\)", source, re.S)
+        self.assertIsNotNone(block, "the list of protected settings is no longer where this test reads it")
+        self.assertEqual(sorted(re.findall(r'"(\w+)"', block.group(1))), sorted(api_v1.TOOL_SAFETY))
+
     def test_the_declared_kind_is_the_kind_of_the_default_value(self):
         for name, (key, kind) in api_v1.SETTINGS.items():
             default = A.DEFAULT_SETTINGS[key]
@@ -59,6 +74,8 @@ class Table(unittest.TestCase):
                 "thinking_steps": ["premier", "toujours"],
                 "long_memory": ["demander", "fichier", "resume"],
                 "auto_recall": sorted(A.REMINDER_CHOICES),
+                "traces": sorted(traces.LEVELS),
+                "loop_guard": sorted(loop_detection.SENSITIVITY),
             },
             "« mission » is chosen conversation by conversation, never as a setting",
         )
@@ -202,6 +219,51 @@ class Settings(unittest.TestCase):
             body={"commands_without_approval": [], "tool_command_timeout_s": 240},
         )
 
+    def test_the_settings_that_widen_power_or_destroy_data_need_the_configurator_right(self):
+        """Review of 2.0: a paired device (session, no configurator right) turned on autonomy, the network of the Docker
+        workspace, traces with content or a purge by lowering a bound. Turning off a safeguard (the resource guard, the
+        loop guard, the backup of the conversations) is the same kind of change (decided by the maintainer before 2.0.0rc1).
+        Each of these keys goes through the route that
+        needs the right, and the session route refuses it whoever calls."""
+        keys = (
+            "auto_approve_writes",
+            "auto_approve_commands",
+            "docker_network",
+            "docker_image",
+            "traces",
+            "trace_retention_days",
+            "trash_max_gb",
+            "trash_max_days",
+            "snapshot_max_gb",
+            "snapshots_per_folder",
+            "snapshots_total_gb",
+            "undo_turns",
+            "undo_file_max_mb",
+            "learning_auto",
+            "curator",
+            "curator_days",
+            "locked_skills",
+            "cluster",
+            "fallback_chain",
+            "command_ram_limit_gb",
+            "command_process_limit",
+            "resource_guard",
+            "loop_guard",
+            "conversation_backup",
+        )
+        self.assertEqual(set(keys) - set(api_v1.TOOL_SAFETY), set(), "a key of this list is not protected")
+        for name in keys:
+            with self.subTest(name):
+                current = V.call("GET", "/api/v1/settings", V.OWNER)[1][name]
+                body = {name: current}
+                status, answer = V.call("PATCH", "/api/v1/settings/tool-safety", V.DEVICE, body=body)
+                self.assertEqual((status, answer["error"]["code"]), (403, "configurator"))
+                for caller in (V.DEVICE, V.OWNER):
+                    status, answer = V.call("PATCH", "/api/v1/settings", caller, body=body)
+                    self.assertEqual((status, answer["error"]["code"]), (400, "invalid_request"))
+                status, answer = V.call("PATCH", "/api/v1/settings/tool-safety", V.OWNER, body=body)
+                self.assertEqual((status, answer[name]), (200, current), "the person at the machine changes it")
+
     def test_a_write_is_all_or_nothing(self):
         before = V.call("GET", "/api/v1/settings", V.OWNER)[1]
         self.assertEqual(
@@ -222,8 +284,9 @@ class Settings(unittest.TestCase):
             ({"auto_recall": 3}, "auto_recall", "scenario, always, never"),
         )
         for body, name, expected in refused:
+            path = "/api/v1/settings/tool-safety" if name in api_v1.TOOL_SAFETY else "/api/v1/settings"
             self.assertEqual(
-                V.call("PATCH", "/api/v1/settings", V.OWNER, body=dict({"web": False}, **body)),
+                V.call("PATCH", path, V.OWNER, body=dict({} if name in api_v1.TOOL_SAFETY else {"web": False}, **body)),
                 invalid(name, expected),
                 body,
             )
@@ -291,11 +354,12 @@ class Options(unittest.TestCase):
         )
 
     def test_the_automatic_approvals_never_come_from_the_settings(self):
+        V.call("PATCH", "/api/v1/settings", V.OWNER, body={"web": False, "mode": "research"})
         V.call(
             "PATCH",
-            "/api/v1/settings",
+            "/api/v1/settings/tool-safety",
             V.OWNER,
-            body={"auto_approve_writes": True, "auto_approve_commands": True, "web": False, "mode": "research"},
+            body={"auto_approve_writes": True, "auto_approve_commands": True},
         )
         answer = V.call("GET", self.path, V.OWNER)[1]
         self.assertEqual(

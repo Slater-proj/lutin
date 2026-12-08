@@ -16,7 +16,8 @@
    "/app/",
    "/fichier/",
    "/image/",
-   "/piece/"
+   "/piece/",
+   "/v1/"
   ]
  },
  "POST": {
@@ -42,22 +43,28 @@
   ],
   "prefix": [
    "/api/noeud/relais/",
-   "/api/v1/"
+   "/api/v1/",
+   "/v1/"
   ]
  },
  "dynamic": [],
  "events": [
+  "accord_impossible",
   "accord_retabli",
   "accord_suspendu",
   "approbation",
+  "contexte",
   "debut",
+  "en_file",
   "erreur",
   "essai",
   "etat",
   "fin",
+  "fournisseur",
   "info",
   "outil",
   "pensee",
+  "plan",
   "resultat",
   "taches",
   "texte"
@@ -72,8 +79,16 @@
   "_control": {
    "exact": [],
    "prefix": [
-    "/api/v1/"
+    "/api/v1/",
+    "/v1/"
    ]
+  },
+  "_openai": {
+   "exact": [
+    "/v1/chat/completions",
+    "/v1/models"
+   ],
+   "prefix": []
   },
   "_pwa_static": {
    "exact": [
@@ -88,6 +103,12 @@
     "/api/chat"
    ],
    "prefix": []
+  },
+  "do_OPTIONS": {
+   "exact": [],
+   "prefix": [
+    "/api/v1/"
+   ]
   }
  },
  "rights": {

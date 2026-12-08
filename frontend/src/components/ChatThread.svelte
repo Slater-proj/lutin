@@ -7,6 +7,7 @@
   import type { createFollow } from "../lib/chat_follow.svelte";
   import { t, type MessageKey } from "../lib/messages";
   import type { InMemory, Status } from "../lib/types";
+  import type { WaitingFor } from "../lib/waiting_for";
 
   let {
     status,
@@ -19,14 +20,17 @@
     inMemory,
     follow,
     starting,
+    modelNotice,
     elsewhereNotice,
     otherAnswer,
+    waiting = null,
     onstartengine,
     onpick,
     onedit,
     onregenerate,
     onpin,
     onverify,
+    onfork,
     onproduced,
   }: {
     status: Status | null;
@@ -39,14 +43,17 @@
     inMemory: InMemory | null;
     follow: ReturnType<typeof createFollow>;
     starting: boolean; // the engine asked to start from the banner
+    modelNotice: string; // the engine runs but the model to use is not there (none installed, or the chosen one is not): said before a message is typed
     elsewhereNotice: MessageKey | null; // an answer is written by another page of this conversation
     otherAnswer: boolean; // the answer being written belongs to another conversation
+    waiting?: WaitingFor | null; // what holds the engine while the answer being written has nothing to show yet
     onstartengine: () => Promise<void>;
     onpick: (text: string) => void;
     onedit: ComponentProps<typeof Thread>["onedit"];
     onregenerate: ComponentProps<typeof Thread>["onregenerate"];
     onpin: ComponentProps<typeof Thread>["onpin"];
     onverify: ComponentProps<typeof Thread>["onverify"];
+    onfork: ComponentProps<typeof Thread>["onfork"];
     onproduced: () => Promise<void>;
   } = $props();
 </script>
@@ -58,12 +65,15 @@
       {#if status.access.can_configure}<button type="button" class="link" disabled={starting} onclick={onstartengine}>{starting ? t("chat.engine_starting") : t("chat.engine_start", status.engine.name)}</button>{/if}
       <a href="#/settings/health">{t("chat.engine_check")}</a></p>
   {/if}
+  {#if modelNotice}
+    <p class="banner">{modelNotice} <a href="#/models">{t("chat.model_get")}</a></p>
+  {/if}
   {#if items.length === 0 && !shownPending && !shownLive}
     <ChatWelcome {onpick} />
   {:else}
-    <Thread {items} pending={shownPending} live={shownLive} onedit={busy ? undefined : onedit} onregenerate={busy ? undefined : onregenerate}
-      onpin={busy || where ? undefined : onpin} onverify={status?.offline ? undefined : onverify} machine={where} conversation={conversationId}
-      canOpen={!where && !!status?.can_open_files} canDelete={!where && !!status?.access.can_configure} {onproduced} modelLoaded={inMemory?.known ? inMemory.loaded : null} />
+    <Thread {items} pending={shownPending} live={shownLive} onedit={busy || status?.access.read_only ? undefined : onedit} onregenerate={busy || status?.access.read_only ? undefined : onregenerate}
+      onpin={busy || where || status?.access.read_only ? undefined : onpin} onverify={status?.offline ? undefined : onverify} onfork={busy || where || status?.access.read_only ? undefined : onfork} machine={where} conversation={conversationId}
+      canOpen={!where && !!status?.can_open_files} canDelete={!where && !!status?.access.can_configure} {onproduced} modelLoaded={inMemory?.known ? inMemory.loaded : null} {waiting} />
     {#if elsewhereNotice}<p class="elsewhere" role="status">{t(elsewhereNotice)}</p>{/if}
     {#if otherAnswer}<p class="elsewhere" role="status">{t("chat.answer_in_other")}</p>{/if}
   {/if}

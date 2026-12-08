@@ -7,6 +7,8 @@ import context  # noqa: F401
 
 from lutin import turn_state
 
+GROUPED = True  # runs with other files in one process: group_runner.py (ADR 0014, stage 5)
+
 
 class Clock:
     def __init__(self):
@@ -25,6 +27,12 @@ class States(unittest.TestCase):
     def state(self):
         return turn_state.of("c1")["state"]
 
+    def test_a_turn_says_where_its_messages_begin_among_the_stored_ones(self):
+        # V2 F-6: a page that rejoins the answer shows what comes before as stored, the rest live
+        turn = turn_state.begin("c2", None, self.clock, messages_from=4)
+        self.addCleanup(turn_state.end, turn)
+        self.assertEqual(turn_state.of("c2")["messages_from"], 4)
+
     def test_a_turn_runs_from_its_beginning_and_is_gone_at_its_end(self):
         self.assertEqual(
             turn_state.of("c1"),
@@ -36,6 +44,7 @@ class States(unittest.TestCase):
                 "detail": "",
                 "elapsed_s": 0.0,
                 "idle_s": 0.0,
+                "messages_from": None,
             },
         )
         self.assertEqual([turn["conversation"] for turn in turn_state.snapshot()], ["c1"])

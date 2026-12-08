@@ -1,6 +1,6 @@
 <script lang="ts">
   // The Chat screen: the conversations, the one that is open, the answer as it is written, and what Lutin asks before it acts.
-  import { onMount } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import ChatThread from "../components/ChatThread.svelte";
   import Composer from "../components/Composer.svelte";
   import ComposerPanels from "../components/ComposerPanels.svelte";
@@ -8,29 +8,38 @@
   import ChatHeader from "../components/ChatHeader.svelte";
   import ConversationList from "../components/ConversationList.svelte";
   import Changes from "../components/Changes.svelte";
+  import DeleteConversation from "../components/DeleteConversation.svelte";
+  import MemoryWaiting from "../components/MemoryWaiting.svelte";
+  import PlanCard from "../components/PlanCard.svelte";
+  import StructuredPlan from "../components/StructuredPlan.svelte";
   import { passMood } from "../lib/lutin_mood";
   import Options from "../components/Options.svelte";
-  import { api, streamTurn } from "../lib/api";
+  import { api, forget, streamTurn } from "../lib/api";
   import { fromStored, turnFields, uploading } from "../lib/attachments";
   import { conversationOf } from "../lib/address";
   import { latestOnly } from "../lib/latest";
   import { markSeen } from "../lib/marks";
+  import { tabMark } from "../lib/tab_mark.svelte";
+  import { waitingFor } from "../lib/waiting_for";
   import { startEngineAndWait } from "../lib/engine_start";
   import { explain } from "../lib/explain";
   import { newConversationOptions } from "../lib/new_options";
   import { createAttachments } from "../lib/chat_attachments.svelte";
   import { createElsewhere } from "../lib/chat_elsewhere.svelte";
+  import { rejoinCut } from "../lib/resume";
+  import { leavesRecall, sentHistory, takesArrow } from "../lib/recall";
   import { createFollow } from "../lib/chat_follow.svelte";
   import { createModels } from "../lib/chat_models.svelte";
   import { createListing } from "../lib/chat_listing.svelte";
   import { parseChoice } from "../lib/machines";
   import { approvalPath, byMachine, conversationPath } from "../lib/place";
   import { t } from "../lib/messages";
+  import { batched } from "../lib/frame_batch";
     import { applyEvent, elsewhereNotice, newTurn, storedToItems, type Item, type LiveTurn, type Sent } from "../lib/turn";
   import ConversationTools from "../components/ConversationTools.svelte";
   import { parse, suggest as suggestCommands } from "../lib/slash";
   import { runSlashCommand, type SlashContext } from "../lib/slash_run";
-  import type { Conversation, ConversationOptions, SourceCheck, Status } from "../lib/types";
+  import type { Conversation, ConversationOptions, SourceCheck, Status, TurnEvent } from "../lib/types";
 
   let { status, onchanged }: { status: Status | null; onchanged: () => void } = $props();
 
@@ -43,8 +52,8 @@
   let toolsOpen = $state(false);
   let starting = $state(false); // the engine asked to start from the banner
   let verify = $state<SourceCheck | null>(null);
-  let sentBefore = $state<string[]>([]); // what was sent from this page, for ↑ in an empty box
-  let recallAt = -1; // the tools of the open conversation (memory, handover, export, folders)
+  let sentHere = $state<string[]>([]); // the « / » commands typed here (a conversation does not store them), for ↑ in an empty box
+  let recallAt = -1; // which sent message the box shows: 0 is the last one, -1 none (ArrowUp, ArrowDown)
   let mission = $state<{ name: string; state: string } | null>(null); // the mission written in the open conversation, if any
   let live = $state<LiveTurn | null>(null);
   let pending = $state<({ text: string } & Sent) | null>(null);
@@ -57,6 +66,8 @@
   const meterContext = $derived(shownLive ? shownLive.tokens : (conversation?.context ?? null));
   const meterSpeed = $derived(shownLive ? shownLive.tokensPerSecond : (conversation?.speed?.write_tokens_per_s ?? null));
   const shownPending = $derived(liveHere ? pending : null);
+  // What holds the engine while the answer being written has nothing to show yet: another answer, a scheduled task, a mission (GET /status).
+  const waiting = $derived(shownLive ? waitingFor(status?.turns, liveAt?.id ?? null) : null);
   let draft = $state("");
   const suggested = $derived(suggestCommands(draft, projectCommands.map((command) => command.name)));
   let problem = $state("");
@@ -77,7 +88,6 @@
     if (id) conversation = await api<Conversation>("GET", conversationPath(where, id));
   }
 
-  const items = $derived(storedToItems((conversation?.messages ?? []).slice(0, liveHere ? (cut ?? undefined) : undefined)));
   const opening = latestOnly(); // two conversations clicked quickly: the slower answer of the first must not replace the second
 
   const watching = createElsewhere({
@@ -90,6 +100,9 @@
   });
 
   const busy = $derived(live !== null || watching.elsewhere);
+  // an answer rejoined after a reload is shown live: what it already stored after the person's message is not shown twice
+  const rejoinedCut = $derived(watching.rejoined && conversation ? rejoinCut(conversation.messages, watching.turn?.messages_from) : undefined);
+  const items = $derived(storedToItems((conversation?.messages ?? []).slice(0, liveHere ? (cut ?? undefined) : rejoinedCut)));
 
   const attached = createAttachments({ where: () => where, fail: (text) => (problem = text) });
 
@@ -102,8 +115,33 @@
     }
   }
 
+  let gone = false; // the screen was left
+
+  /** Puts the open conversation in the address (a reload or a bookmark opens it again) and tells the shell, whose « Chat » link then comes back to it. */
+  function showAddress(id: string | null): void {
+    // a conversation still being read when the person leaves the Chat must not pull the address back to it: another screen would stay open under a chat address
+    if (!gone) history.replaceState(null, "", id ? "#/chat/" + id : "#/chat");
+    dispatchEvent(new CustomEvent<string | null>("lutin-chat-open", { detail: id }));
+  }
+
   const modelList = createModels();
-  const listing = createListing(() => (live !== null && liveAt ? liveAt.id : null));
+  const listing = createListing(() => (where === "" ? (conversation?.id ?? null) : null));
+  // The marks of the list follow what the shell read of /status; the mark of the tab is the shell's, which only needs to know what this page writes.
+  $effect(() => {
+    const now = status;
+    if (now) untrack(() => void listing.followTurns(now));
+  });
+  $effect(() => {
+    tabMark.writing = live !== null && liveAt ? liveAt.id : null;
+    return () => (tabMark.writing = null);
+  });
+  // The engine runs but the model to use is not on this machine: said in the thread before the person types (an error after sending is late).
+  const modelNotice = $derived.by(() => {
+    const choices = modelList.choices;
+    if (!choices || where || !status?.engine.running) return "";
+    if (choices.local.length === 0 && choices.groups.length === 0) return t("chat.no_model_notice");
+    return choices.missing && !choices.missing.off ? t("chat.model_missing_notice", choices.missing.model) : "";
+  });
   const hosts = $derived(byMachine(listing.remote));
   const hostName = $derived(listing.remote.find((entry) => entry.machine === where)?.machine_name ?? modelList.paired?.machines.find((entry) => entry.id === where)?.name ?? "");
 
@@ -137,8 +175,17 @@
   async function open(id: string, machine = ""): Promise<void> {
     const ticket = opening.begin();
     await guarded(async () => {
-      const read = await api<Conversation>("GET", conversationPath(machine, id));
+      let read: Conversation;
+      try {
+        read = await api<Conversation>("GET", conversationPath(machine, id));
+      } catch (cause) {
+        // A bookmark of a conversation that is gone: the page says so, and its address stops naming it (a reload would only say it again).
+        if (!machine && opening.current(ticket) && conversationOf(location.hash) === id) showAddress(null);
+        throw cause;
+      }
       if (!opening.current(ticket)) return; // another conversation was clicked since: its answer is the one to show
+      if (conversation?.id !== read.id) discardTemporary();
+      temporaryNext = false;
       conversation = read;
       where = machine;
       const readOptions = machine ? null : await api<ConversationOptions>("GET", `/conversations/${encodeURIComponent(id)}/options`);
@@ -149,7 +196,7 @@
       listOpen = false;
       renaming = false;
       cancelEdit();
-      history.replaceState(null, "", machine ? "#/chat" : "#/chat/" + id); // a reload or a bookmark opens it again (one of another machine is not kept)
+      showAddress(machine ? null : id); // one of another machine is not kept in the address
       if (!machine && conversation) listing.seen = markSeen(id, conversation.updated_at);
       toolsOpen = false;
       mission = null;
@@ -159,7 +206,22 @@
     });
   }
 
+  let temporaryNext = $state(false); // the next conversation is a temporary chat: made at the first message, kept in memory only
+  const temporary = $derived(temporaryNext || !!conversation?.temporary);
+
+  /** A temporary chat that is left is deleted at once (the server also forgets it when it restarts). */
+  function discardTemporary(): void {
+    if (conversation?.temporary) forget(`/conversations/${encodeURIComponent(conversation.id)}`);
+  }
+
+  function startTemporary(): void {
+    startNew();
+    temporaryNext = true;
+  }
+
   function startNew(): void {
+    discardTemporary();
+    temporaryNext = false;
     opening.begin(); // a conversation still loading does not come back over the new one
     watching.stopWatching();
     conversation = null;
@@ -167,7 +229,7 @@
     problem = "";
     toolsOpen = false;
     mission = null;
-    history.replaceState(null, "", "#/chat");
+    showAddress(null);
     listOpen = false;
     renaming = false;
     optionsToSend = {};
@@ -225,6 +287,17 @@
     void send();
   }
 
+  /** « Branch »: a new conversation that starts as this one, up to the end of the answer (`upto`, null: to the end); it opens at once, the first one is untouched. */
+  async function forkConversation(upto: number | null): Promise<void> {
+    const id = conversation?.id;
+    if (!id || busy || where) return;
+    await guarded(async () => {
+      const made = await api<{ id: string }>("POST", `/conversations/${encodeURIComponent(id)}/fork`, upto === null ? {} : { upto });
+      await listing.loadList();
+      await open(made.id);
+    });
+  }
+
   function cancelEdit(): void {
     if (editing !== null) {
       draft = "";
@@ -233,13 +306,29 @@
     editing = null;
   }
 
-  async function remove(entry: { id: string; title: string }, machine = ""): Promise<void> {
-    if (!confirm(t("chat.delete_confirm", entry.title || t("chat.untitled")))) return;
+  let deleting = $state<{ id: string; title: string } | null>(null); // the conversation whose deletion dialog is open (this machine's own)
+
+  function remove(entry: { id: string; title: string }, machine = ""): void {
+    // A conversation of this machine opens a dialog that also offers the files it created; one of another machine keeps the plain question.
+    if (machine === "") deleting = entry;
+    else if (confirm(t("chat.delete_confirm", entry.title || t("chat.untitled")))) void erase(entry, machine, []);
+  }
+
+  /** Deletes the conversation; `trash` are the files the person ticked in the dialog (empty: no file is touched). */
+  async function erase(entry: { id: string; title: string }, machine: string, trash: string[]): Promise<void> {
+    deleting = null;
     await guarded(async () => {
-      await api("DELETE", conversationPath(machine, entry.id));
-      if (conversation?.id === entry.id && where === machine) (conversation = null), (where = "");
+      if (trash.length) await api("POST", `${conversationPath(machine, entry.id)}/delete`, { trash_files: trash });
+      else await api("DELETE", conversationPath(machine, entry.id));
+      if (conversation?.id === entry.id && where === machine) startNew(); // the same clean page as « New conversation »: address, options, watching
       await listing.loadList();
     });
+  }
+
+  // The plan was approved (ADR 0032): the next message starts the work at once.
+  function carryOutPlan(): void {
+    draft = t("plan.go");
+    void send();
   }
 
   async function send(): Promise<void> {
@@ -249,8 +338,9 @@
       let fresh = false; // this message makes the conversation: once answered, it is named from what it says
       if (conversation === null) {
         fresh = true;
-        conversation = await api<Conversation>("POST", "/conversations", {});
-        history.replaceState(null, "", "#/chat/" + conversation.id); // the first message makes the conversation: its address too
+        conversation = await api<Conversation>("POST", "/conversations", temporaryNext ? { temporary: true } : {});
+        temporaryNext = false;
+        if (!conversation.temporary) showAddress(conversation.id); // the first message makes the conversation: its address too (a temporary chat has none: a reload starts afresh)
         if (Object.keys(optionsToSend).length) {
           options = await api<ConversationOptions>("PATCH", `/conversations/${encodeURIComponent(conversation.id)}/options`, optionsToSend);
           optionsToSend = {};
@@ -268,11 +358,18 @@
       pending = { text: message, images: sent.filter((item) => item.kind === "image").map((item) => item.id), files: sent.filter((item) => item.kind === "document").map((item) => ({ id: item.id, name: item.name })) };
       live = newTurn();
       setTimeout(() => void modelList.readLoaded(), 1000); // the turn has started on the server: the pill says « loading » at once when the model is not there
+      // The pieces of the answer are drawn once per frame (lib/frame_batch.ts), not one by one.
+      const frames = batched<TurnEvent>((events) => {
+        if (live) live = events.reduce(applyEvent, live);
+      });
       try {
-        await streamTurn(conversationPath(at, id), { message, ...(from === null ? {} : { replace_from: from }), ...turnFields(sent) }, (event) => {
-          if (live) live = applyEvent(live, event);
+        await streamTurn(conversationPath(at, id), { message, ...(from === null ? (at === "" ? { queue: true } : {}) : { replace_from: from }), ...turnFields(sent) }, (event) => {
+          if (event.type === "start") dispatchEvent(new Event("lutin-status")); // the server runs it now: the shell reads what runs, so that its mark outlives this screen
+          frames.push(event);
         });
+        frames.flush();
       } catch (cause) {
+        frames.flush();
         if (live !== null && live.blocks.length === 0) {
           draft = message; // refused before anything was written: the message is given back, with its files, still as an edit if it was one
           editing = from;
@@ -287,12 +384,12 @@
         const stored = await api<Conversation>("GET", conversationPath(at, id)).catch(() => null);
         if (stored && where === at && conversation?.id === id) conversation = stored;          // the person may be reading another conversation now
         if (stored && !at) listing.seen = markSeen(id, stored.updated_at);
-        if (fresh && stored && !at && !failure) void nameConversation(id);
+        if (fresh && stored && !at && !failure && !stored.temporary) void nameConversation(id);
         cut = null;
         pending = null;
         live = null;
         liveAt = null;
-        if (document.hidden) listing.doneUnseen = true; // ended while the person was in another tab
+        if (document.hidden) tabMark.doneUnseen = true; // ended while the person was in another tab
         if (failure && conversation?.id === id) problem = failure;
         passMood(failure ? "angry" : "happy"); // the logo is glad for a moment, or cross when the engine failed
         changesTick += 1;
@@ -356,14 +453,19 @@
   }
 
   function onKey(event: KeyboardEvent): void {
-    if ((event.key === "ArrowUp" || event.key === "ArrowDown") && !event.shiftKey && sentBefore.length && (draft === "" || recallAt >= 0)) {
-      // ↑ in an empty box brings back what was sent before, ↓ goes forward again (as a terminal does)
+    // ↑ in an empty box brings back what was sent in this conversation, ↓ goes forward again (as a terminal does); typing leaves that
+    const sent = sentHistory(conversation?.messages ?? [], sentHere);
+    if (recallAt >= 0 && draft !== sent[sent.length - 1 - recallAt]) recallAt = -1; // the text was changed another way (paste, drop)
+    const field = event.currentTarget as HTMLTextAreaElement;
+    const modified = event.shiftKey || event.altKey || event.ctrlKey || event.metaKey;
+    if (takesArrow(event.key, modified, { value: field.value, start: field.selectionStart, end: field.selectionEnd }, recallAt >= 0, sent.length)) {
       event.preventDefault();
-      recallAt = event.key === "ArrowUp" ? Math.min(recallAt + 1, sentBefore.length - 1) : recallAt - 1;
-      draft = recallAt >= 0 ? sentBefore[sentBefore.length - 1 - recallAt] : "";
+      recallAt = event.key === "ArrowUp" ? Math.min(recallAt + 1, sent.length - 1) : recallAt - 1;
+      draft = recallAt >= 0 ? sent[sent.length - 1 - recallAt] : "";
+      void tick().then(() => field.setSelectionRange(field.value.length, field.value.length)); // the caret at the end of what came back
       return;
     }
-    recallAt = -1;
+    if (leavesRecall(event.key)) recallAt = -1;
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
       submitDraft();
@@ -379,10 +481,10 @@
   function submitDraft(): void {
     const typed = draft.trim();
     if (!typed) return;
-    sentBefore = [...sentBefore.filter((text) => text !== typed), typed].slice(-50);
     recallAt = -1;
     const parsed = parse(typed, projectCommands.map((command) => command.name));
     if (parsed) {
+      sentHere = [...sentHere.filter((text) => text !== typed), typed].slice(-50); // a command is not stored in the conversation: ↑ can bring it back
       void runSlashCommand(parsed, slashContext);
       return;
     }
@@ -406,6 +508,11 @@
     }
   });
 
+  /** The commands of the Claude project in the work folder and the saved prompts, for the « / » list. */
+  async function refreshCommands(): Promise<void> {
+    await api<{ commands: { name: string; description: string }[] }>("GET", "/project-commands").then((answer) => (projectCommands = answer.commands), () => undefined);
+  }
+
   // What the « / » commands read and change of this screen (lib/slash_run.ts).
   const slashContext: SlashContext = {
     get commandNotice() { return commandNotice; }, set commandNotice(value) { commandNotice = value; },
@@ -420,6 +527,7 @@
     get meterContext() { return meterContext; }, get meterSpeed() { return meterSpeed; },
     guarded, send, startNew, stop, regenerate, startRename, saveRename, togglePin, remove, reloadConversation, changeOptions,
     onchanged: () => onchanged(),
+    refreshCommands,
   };
 
   $effect(() => {
@@ -431,26 +539,27 @@
   onMount(() => {
     const onNew = (): void => startNew(); // « New conversation » of the Ctrl+K palette while the Chat is open
     addEventListener("lutin-new-conversation", onNew);
-    api<{ commands: { name: string; description: string }[] }>("GET", "/project-commands").then((answer) => (projectCommands = answer.commands), () => undefined);
+    addEventListener("pagehide", discardTemporary); // the tab is closed or reloaded: a temporary chat goes with it
+    void refreshCommands();
     void guarded(async () => {
       await Promise.all([listing.loadList(), modelList.loadModels()]);
       options = await newConversationOptions();
     });
     const named = conversationOf(location.hash);
     if (named) void open(named);
-    void listing.followTurns();
-    const back = (): void => {
-      if (!document.hidden) listing.doneUnseen = false;
+    // The browser's Back and Forward buttons (or a link to a conversation) change the address: the page shows the conversation it names.
+    const onHash = (): void => {
+      const wanted = conversationOf(location.hash);
+      if (wanted && wanted !== conversation?.id) void open(wanted);
     };
-    document.addEventListener("visibilitychange", back);
-    const marks = setInterval(() => {
-      void listing.followTurns();
-      void modelList.readLoaded();
-    }, 5000);
+    addEventListener("hashchange", onHash);
+    const marks = setInterval(() => void modelList.readLoaded(), 5000);
     return () => {
+      gone = true;
       removeEventListener("lutin-new-conversation", onNew);
-      document.removeEventListener("visibilitychange", back);
-      document.title = listing.baseTitle;
+      removeEventListener("pagehide", discardTemporary);
+      discardTemporary(); // another screen: the chat is closed
+      removeEventListener("hashchange", onHash);
       watching.stopWatching();
       clearInterval(marks);
       listing.dispose();
@@ -460,33 +569,56 @@
 
 
 <div class="chat" class:list-open={listOpen}>
-  <ConversationList conversations={listing.conversations} found={listing.found} {hosts} bind:query={listing.query} conversationId={conversation?.id ?? null} {where} activeNow={listing.activeNow} waitingNow={listing.waitingNow} seen={listing.seen} {busy} onnew={startNew} onclose={() => (listOpen = false)} onsearch={listing.onSearch} onopen={open} onremove={remove} />
+  <ConversationList conversations={listing.conversations} found={listing.found} {hosts} bind:query={listing.query} conversationId={conversation?.id ?? null} {where} activeNow={listing.activeNow} waitingNow={listing.waitingNow} seen={listing.seen} {busy} readOnly={!!status?.access.read_only} onnew={startNew} ontemporary={startTemporary} onclose={() => (listOpen = false)} onsearch={listing.onSearch} onopen={open} onremove={remove} />
 
   <section class="main">
-    <ChatHeader {conversation} {where} {busy} {renaming} bind:titleDraft bind:titleBox bind:toolsOpen {hostName} inMemory={modelList.inMemory} choices={modelList.choices} localByUse={modelList.localByUse} onopenlist={() => (listOpen = true)} onstartrename={startRename} onsaverename={saveRename} ontitlekey={onTitleKey} ontogglepin={togglePin} onchoose={chooseModel} />
+    <ChatHeader {conversation} {where} {busy} {renaming} bind:titleDraft bind:titleBox bind:toolsOpen {hostName} engineStopped={!!status && !status.engine.running} readOnly={!!status?.access.read_only} inMemory={modelList.inMemory} choices={modelList.choices} localByUse={modelList.localByUse} onopenlist={() => (listOpen = true)} onstartrename={startRename} onsaverename={saveRename} ontitlekey={onTitleKey} ontogglepin={togglePin} onchoose={chooseModel} />
+    {#if temporary}
+      <p class="temporary-banner" role="status" data-testid="temporary-banner"><strong>{t("temporary.title")}</strong> {t("temporary.banner")}</p>
+    {/if}
     {#if toolsOpen && conversation && !where}
-      <ConversationTools conversation={conversation.id} title={conversation.title || t("chat.untitled")} messages={conversation.messages} canConfigure={!!status?.access.can_configure} onchanged={reloadConversation} />
+      <ConversationTools temporary={!!conversation.temporary} conversation={conversation.id} title={conversation.title || t("chat.untitled")} messages={conversation.messages} canConfigure={!!status?.access.can_configure} onchanged={reloadConversation} />
     {/if}
     {#if mission}
       <p class="mission-banner" role="status">{t("tools.mission", mission.name, t(("missions.state." + mission.state) as "missions.state.running"))} <a href="#/agents">{t("tools.mission_open")}</a></p>
     {/if}
 
-    <ChatThread {status} {items} {shownPending} {shownLive} {busy} {where} conversationId={conversation?.id ?? ""} inMemory={modelList.inMemory} {follow} {starting} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn) : null} otherAnswer={live !== null && !liveHere} onstartengine={startEngine} onpick={suggest} onedit={startEdit} onregenerate={regenerate} onpin={pinMessage} onverify={verifyAnswer} onproduced={reloadConversation} />
+    <ChatThread {status} {items} {shownPending} shownLive={shownLive ?? watching.rejoined} {busy} {where} conversationId={conversation?.id ?? ""} inMemory={modelList.inMemory} {follow} {starting} {modelNotice} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn) : null} otherAnswer={live !== null && !liveHere} {waiting} onstartengine={startEngine} onpick={suggest} onedit={startEdit} onregenerate={regenerate} onpin={pinMessage} onverify={verifyAnswer} onfork={forkConversation} onproduced={reloadConversation} />
 
     <div class="dock">
       {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
       <DockCards {verify} {shownLive} elsewhere={watching.elsewhere} waitingCards={watching.waitingCards} {where} onclose={() => (verify = null)} onanswer={answerApproval} />
-      {#if conversation && !where}
-        <Changes conversation={conversation.id} tick={changesTick} onundone={reloadConversation} />
+      {#if status?.access.read_only}
+        <!-- a device paired without the write right (SECURITY-017): it follows, it sends nothing -->
+        <p class="read-only" role="note">{t("chat.read_only")}</p>
+      {:else}
+        {#if conversation && !where}
+          <MemoryWaiting tick={changesTick} />
+          <PlanCard conversation={conversation.id} tick={changesTick} onapproved={carryOutPlan} />
+          <StructuredPlan conversation={conversation.id} tick={changesTick} canConfigure={!!status?.access.can_configure} />
+          <Changes conversation={conversation.id} tick={changesTick} onundone={reloadConversation} />
+        {/if}
+        {#if options}<Options {options} offline={!!status?.offline} onchange={changeOptions} />{/if}
+        <ComposerPanels {editing} {suggested} {projectCommands} bind:showHelp {commandNotice} bind:queue oncancel={cancelEdit} onpick={suggest} />
+        <Composer attachments={attached.list} {busy} {where} bind:draft bind:box {meterContext} {meterSpeed} onsubmit={onSubmit} ondrop={attached.onDrop} onkeydown={onKey} onpaste={attached.onPaste} onadd={attached.addFiles} onremove={attached.remove} onstop={stop} />
       {/if}
-      {#if options}<Options {options} offline={!!status?.offline} onchange={changeOptions} />{/if}
-      <ComposerPanels {editing} {suggested} {projectCommands} bind:showHelp {commandNotice} bind:queue oncancel={cancelEdit} onpick={suggest} />
-      <Composer attachments={attached.list} {busy} {where} bind:draft bind:box {meterContext} {meterSpeed} onsubmit={onSubmit} ondrop={attached.onDrop} onkeydown={onKey} onpaste={attached.onPaste} onadd={attached.addFiles} onremove={attached.remove} onstop={stop} />
     </div>
   </section>
 </div>
 
+{#if deleting}
+  <DeleteConversation entry={deleting} oncancel={() => (deleting = null)} onconfirm={(trash) => erase(deleting!, "", trash)} />
+{/if}
+
 <style>
+  .read-only {
+    margin: 0;
+    padding: var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    color: var(--color-text-muted);
+  }
+
   .chat {
     display: grid;
     grid-template-columns: var(--list-width) minmax(0, 1fr);
@@ -527,6 +659,11 @@
       grid-template-columns: minmax(0, 1fr);
     }
 
+    .chat > :global(.list) {
+      display: none;
+      border-right: 0;
+    }
+
     .chat.list-open > :global(.list) {
       display: flex;
     }
@@ -535,6 +672,14 @@
       display: none;
     }
 
+  }
+
+  .temporary-banner {
+    margin: 0;
+    padding: var(--space-2) var(--space-4);
+    background: var(--color-warning-soft, var(--color-accent-soft));
+    color: var(--color-text);
+    font-size: var(--text-sm);
   }
 
   .mission-banner {

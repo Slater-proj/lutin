@@ -207,7 +207,8 @@ class ConfigInDocker(Base):
     def setUp(self):
         super().setUp()
         self.set_level(niveau=S.RESEAU)
-        pin = A.DEVICES.nouveau_pin()
+        # paired for writing: what is checked here is the right to configure (a device only reads by default, SECURITY-017)
+        pin = A.DEVICES.nouveau_pin(write=True)
         _, _, h = request("POST", "/api/appairer", body={"pin": pin, "nom": "Téléphone"})
         self.cookie = h["set-cookie"].split(";")[0]
 
@@ -248,7 +249,8 @@ class RemoteAdmin(Base):
     def setUp(self):
         super().setUp()
         self.set_level(niveau=S.RESEAU)
-        _, _, h = request("POST", "/api/appairer", body={"pin": A.DEVICES.nouveau_pin(), "nom": "Autre PC"})
+        # paired for writing: what is checked here is the right to configure (a device only reads by default, SECURITY-017)
+        _, _, h = request("POST", "/api/appairer", body={"pin": A.DEVICES.nouveau_pin(write=True), "nom": "Autre PC"})
         self.cookie = h["set-cookie"].split(";")[0]
         self.config = _TEMP / "config.json"
         self.config.unlink(missing_ok=True)

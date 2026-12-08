@@ -18,11 +18,22 @@
   import HelperPrograms from "../components/HelperPrograms.svelte";
   import WebSearch from "../components/WebSearch.svelte";
   import Sections from "../components/Sections.svelte";
+  import { SETTINGS_GROUPS, flatten, visibleGroups } from "../lib/menu_groups";
   import Memory from "../components/Memory.svelte";
+  import LearningCentre from "../components/LearningCentre.svelte";
   import Skills from "../components/Skills.svelte";
+  import SavedPrompts from "../components/SavedPrompts.svelte";
   import ThirdPartySkills from "../components/ThirdPartySkills.svelte";
   import Notifications from "../components/Notifications.svelte";
   import LanguageChoice from "../components/LanguageChoice.svelte";
+  import FollowedJobs from "../components/FollowedJobs.svelte";
+  import Workspaces from "../components/Workspaces.svelte";
+  import LocalMetrics from "../components/LocalMetrics.svelte";
+  import Replay from "../components/Replay.svelte";
+  import SecurityCentre from "../components/SecurityCentre.svelte";
+  import TrajectoryExports from "../components/TrajectoryExports.svelte";
+  import AuxiliaryModels from "../components/AuxiliaryModels.svelte";
+  import ApiCentre from "../components/ApiCentre.svelte";
   import { api, ApiError } from "../lib/api";
   import { t, type MessageKey } from "../lib/messages";
   import { fieldsOf, parseTyped, SECTION_IDS, SECTIONS, sectionOf, settingsPath, shown, type Field, type GroupId, type Part, type SectionId, type Value } from "../lib/settings";
@@ -167,9 +178,28 @@
   {:else if name === "memory"}
     <div class="group"><Memory /></div>
   {:else if name === "skills"}
+    <div class="group"><LearningCentre /></div>
     <div class="group"><Skills /></div>
+  {:else if name === "saved_prompts"}
+    <div class="group"><SavedPrompts /></div>
   {:else if name === "third_party_skills"}
     <div class="group"><ThirdPartySkills /></div>
+  {:else if name === "trajectory_exports"}
+    <div class="group"><TrajectoryExports /></div>
+  {:else if name === "auxiliary_models"}
+    <div class="group"><AuxiliaryModels /></div>
+  {:else if name === "api_centre"}
+    <div class="group"><ApiCentre /></div>
+  {:else if name === "security_overview"}
+    <div class="group"><SecurityCentre /></div>
+  {:else if name === "followed_jobs"}
+    <div class="group"><FollowedJobs /></div>
+  {:else if name === "workspaces"}
+    <div class="group"><Workspaces /></div>
+  {:else if name === "metrics"}
+    <div class="group"><LocalMetrics /></div>
+  {:else if name === "replay"}
+    <div class="group"><Replay /></div>
   {:else}
     <section class="group" aria-labelledby={"g-" + name}>
       <h2 id={"g-" + name}>{t(("settings.g." + name) as MessageKey)}</h2>
@@ -193,7 +223,7 @@
   {#if !values}
     {#if !problem}<p class="muted">{t("settings.loading")}</p>{/if}
   {:else}
-    <Sections ids={SECTION_IDS} label={(id) => t(("settings.s." + id) as MessageKey)} base="#/settings" navLabel={t("settings.sections")} backLabel={t("settings.back")} chosen={section}>
+    <Sections ids={flatten(SETTINGS_GROUPS)} groups={visibleGroups(SETTINGS_GROUPS, values.advanced === true, section)} groupLabel={(id) => t(("settings.group." + id) as MessageKey)} label={(id) => t(("settings.s." + id) as MessageKey)} base="#/settings" navLabel={t("settings.sections")} backLabel={t("settings.back")} chosen={section}>
       {#each SECTIONS[current] as name (name)}{@render part(name)}{/each}
     </Sections>
   {/if}

@@ -39,13 +39,18 @@ class Catalogue(unittest.TestCase):
 
     def test_every_entry_is_complete_and_pinned(self):
         entries = mcp_catalog.load()
-        self.assertGreaterEqual(len(entries), 8)
+        self.assertGreaterEqual(len(entries), 20)
         ids = [e["id"] for e in entries]
         self.assertEqual(len(ids), len(set(ids)), "pas de doublon")
         for e in entries:
             self.assertIn(e["execution"], ("npx", "uvx", "http"), e["id"])
             for text in ("nom", "description"):
                 self.assertTrue(e[text].get("fr") and e[text].get("en"), (e["id"], text, "les deux langues"))
+            self.assertRegex(
+                e["source"], r"^https://[^\s\"'<>]+$", "the link of the card is https and nothing else: " + e["id"]
+            )
+            self.assertIsInstance(e["populaire"], bool)
+            self.assertIsInstance(e["en_ligne"], bool)
             for c in e.get("champs", []):
                 self.assertTrue(c["libelle"].get("fr") and c["libelle"].get("en"), (e["id"], c["cle"]))
                 self.assertIn(c["type"], ("dossier", "fichier", "url", "secret"))
@@ -53,7 +58,10 @@ class Catalogue(unittest.TestCase):
                 self.assertRegex(e["version"], r"^\d+(\.\d+)+$", "une version exacte, jamais « latest » : " + e["id"])
                 self.assertTrue(e["paquet"])
             else:
-                self.assertTrue(e["url"].startswith("{"))
+                self.assertTrue(
+                    e["url"].startswith("{") or e["url"].startswith("https://"),
+                    "an address typed by the person, or one fixed by the entry and secured: " + e["id"],
+                )
 
     def test_the_command_carries_the_exact_version_and_the_full_path(self):
         folder = str(_TEMP)
@@ -148,20 +156,17 @@ class Catalogue(unittest.TestCase):
 
         def build_fake(e, saisie, chercher=None):
             _commande, url, headers = original(e, saisie, chercher)
-            return [sys.executable, "-m", "lutin.mcp_demo"], url, headers
+            # the server gets the minimal environment (V2 F-7): a launcher finds the source tree
+            return (
+                [sys.executable, str(Path(__file__).resolve().parent / "fixtures" / "mcp_demo_launcher.py")],
+                url,
+                headers,
+            )
 
         mcp_catalog.build = build_fake
         try:
             mcp.write({"serveurs": {}})
-            previous_env = os.environ.get("PYTHONPATH")
-            os.environ["PYTHONPATH"] = SRC + (os.pathsep + previous_env if previous_env else "")
-            try:
-                r = mcp_catalog.install("demo", {})
-            finally:
-                if previous_env is None:
-                    os.environ.pop("PYTHONPATH", None)
-                else:
-                    os.environ["PYTHONPATH"] = previous_env
+            r = mcp_catalog.install("demo", {})
             self.assertGreaterEqual(r["outils"], 1)
             server = mcp.read()["serveurs"][r["id"]]
             self.assertEqual(server["catalogue"], "demo")

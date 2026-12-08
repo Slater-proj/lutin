@@ -41,6 +41,9 @@ class Cleaning(unittest.TestCase):
             ("erreur dans C:\\Users\\marie\\Documents\\x.txt", "chemin contenant un nom d'utilisateur", "marie"),
             ("fichier /home/marie/projet/app.py introuvable", "chemin contenant un nom d'utilisateur", "marie"),
             ("token 9f8e7d6c5b4a39281706f5e4d3c2b1a0aa bloqué", "clé ou jeton secret", "9f8e7d6c"),
+            # the shared detector (V2 F-8): a password in an address is a secret, not an e-mail address
+            ("erreur postgres://app:" + "Hu8sk" + "2Lq0x@db.local/app", "clé ou jeton secret", "Hu8sk"),
+            ("Authorization: Bearer " + "eyQ7" + "x" * 30 + " refusé", "clé ou jeton secret", "eyQ7"),
         ]
         for text, category, vanished in cases:
             clean, removed = outbound.clean_query(text)

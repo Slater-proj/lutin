@@ -6,6 +6,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from .. import claude_project
+from .. import projects as _projects
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import workspaces
 from ..i18n import t as _t
@@ -17,9 +18,11 @@ from .routing import ApiError, CONFIGURATOR, SESSION, route
 # dossiers de travail ».
 def _projects_view():
     state = _m.works_state()
+    _projects.sync(_m.read_config())  # a folder added since: its project (P-1)
     projects = []
     for entry in state["liste"]:
         problem = workspaces.diagnostic(Path(entry["chemin"]))
+        found = _projects.get(entry["id"]) or {}
         projects.append(
             {
                 "id": entry["id"],
@@ -27,6 +30,12 @@ def _projects_view():
                 "path": entry["chemin"],
                 "usable": not problem,
                 "problem": problem or "",
+                # its settings once M-4 is done (null before): instructions, model preset, secret ids it may use
+                "instructions": found.get("instructions"),
+                "preset": found.get("preset"),
+                "secret_ids": found.get("secret_ids"),
+                "conversations": found.get("conversations", 0),
+                "agents_md": (Path(entry["chemin"]) / "AGENTS.md").is_file(),
             }
         )
     return {"projects": projects, "current": state["actif"]}
@@ -148,15 +157,8 @@ def import_claude_project(request):
 
 @route("POST", "/projects/{id}/select", SESSION)
 def select_project(request):
-    """Makes this folder the one the next conversations work in. Refused (409 `workspace_conflict`) while an answer is
-    being written in another folder."""
-    try:
-        _m.choose_work(request.params["id"])
-    except ValueError as refused:
-        text = str(refused)
-        if _m.ACTIVE_TURNS and "réponse" in text:
-            raise ApiError(409, "workspace_conflict", text) from None
-        raise
+    """Makes this folder the one the next conversations work in. A running answer keeps its own folder (F-3a)."""
+    _m.choose_work(request.params["id"])
     return _projects_view()
 
 
@@ -238,9 +240,28 @@ def move_project(request):
 
 @route("PATCH", "/projects/{id}", CONFIGURATOR)
 def change_project_path(request):
-    """`{"path": "E:/code/site"}`: the folder was moved by hand, this is where it is now. Nothing is moved."""
+    """`{"path": "E:/code/site"}`: the folder was moved by hand, this is where it is now. Nothing is moved.
+    Or any of `{"instructions": text, "preset": {"model", "engine", "mode", "num_ctx"}, "secret_ids": [names]}`: the
+    project's settings (after the data update M-4, else 409). Instructions guide the model; they grant no right."""
+    settings = {"instructions", "preset", "secret_ids"}
+    if request.body and set(request.body) <= settings:
+        if not _projects._ready():
+            raise ApiError(
+                409,
+                "projects_not_migrated",
+                _t("Les réglages d'un projet arrivent avec la mise à jour des données : accepte-la dans Réglages."),
+            )
+        try:
+            _projects.update(request.params["id"], **request.body)
+        except LookupError as missing:
+            raise ApiError(404, "not_found", str(missing)) from missing
+        except ValueError as refused:
+            raise ApiError(400, "invalid_request", str(refused)) from refused
+        return _projects_view()
     if set(request.body) != {"path"} or not isinstance(request.body["path"], str) or not request.body["path"].strip():
-        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("path"))
+        raise ApiError(
+            400, "invalid_request", _t("Champs acceptés : {}.").format("path, instructions, preset, secret_ids")
+        )
     _m.change_work_path(request.params["id"], request.body["path"].strip())
     return _projects_view()
 

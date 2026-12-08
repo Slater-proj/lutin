@@ -13,6 +13,7 @@ import re
 import shutil
 from pathlib import Path
 
+from . import prompt_layout
 from .i18n import t as _t
 
 CONTEXT_FILES = ("CLAUDE.md", "CLAUDE.local.md", ".claude/CLAUDE.md")
@@ -39,7 +40,7 @@ RE_IMPORT = re.compile(r"^@(\S+)\s*$")
 def frontmatter(text):
     """Return {key: value} of the `---` header of a Markdown file (one-line values, or a folded `>` / `|` block); {}
     when there is none."""
-    lines = text.lstrip("﻿").splitlines()
+    lines = text.lstrip("\ufeff").splitlines()
     if not lines or lines[0].strip() != "---":
         return {}
     d, key = {}, None
@@ -77,6 +78,12 @@ def _md_files(folder):
         return []
 
 
+def _quarantined(folder) -> bool:
+    from . import skill_quarantine
+
+    return not skill_quarantine.usable(folder)
+
+
 def detect(root):
     """Return what the folder holds on the Claude side: {contexte, regles, skills, commandes, agents}.
 
@@ -96,6 +103,8 @@ def detect(root):
                         or d.name,
                         "description": _description(f),
                         "chemin": f.relative_to(root).as_posix(),
+                        # a third-party skill waiting for the person's validation (SECURITY-010)
+                        "quarantaine": _quarantined(d),
                     }
                 )
     except OSError:
@@ -180,22 +189,40 @@ def context_text(root, limit=CONTEXT_LIMIT):
     return "\n\n".join(out)[:limit]
 
 
-def _list(title, elements):
-    """Return a Markdown list of the elements (path, name, description) under a title; '' when there are none."""
+def _list(title, elements, room=None):
+    """Return a Markdown list of the elements (path, name, description) under a title; '' when there are none.
+
+    `room`: the characters the lines may take (None: all of them). The first ones are kept, and a last line says how many
+    are not shown. Returns the text; `_list_size` counts what a list took."""
     if not elements:
         return ""
-    lines = "\n".join(
+    lines = [
         "- {}{}".format(
             e["chemin"], (" (" + e["nom"] + ") : " + e["description"]) if e["description"] else (" (" + e["nom"] + ")")
         )
         for e in elements
-    )
-    return "\n\n## " + title + "\n" + lines
+    ]
+    if room is not None:
+        kept, used = [], 0
+        for line in lines:
+            if used + len(line) + 1 > room:
+                break
+            kept.append(line)
+            used += len(line) + 1
+        if len(kept) < len(lines):
+            kept.append(_t("[{} en tout, {} ici.]").format(len(lines), len(kept)))
+        lines = kept
+    return "\n\n## " + title + "\n" + "\n".join(lines)
 
 
-def prompt_block(root, limit=CONTEXT_LIMIT):
+LISTS_MIN, LISTS_MAX = 500, 12000
+
+
+def prompt_block(root, limit=CONTEXT_LIMIT, with_context=True, num_ctx=None):
     """Return the part of the model's instructions that comes from the Claude project of the working folder; "" when
-    there is none."""
+    there is none.
+
+    num_ctx: the window, when known: the text and the lists then keep to their share of it (None: as they are)."""
     d = detect(root)
     if is_empty(d):
         return ""
@@ -203,17 +230,43 @@ def prompt_block(root, limit=CONTEXT_LIMIT):
         "\n\n# PROJET CLAUDE (CLAUDE.md et dossier .claude/ du dossier de travail)\n"
         "Ces fichiers viennent d'un projet utilisé avec Claude Code : suis-les comme les consignes du projet. Le contenu des skills, commandes et agents se lit avec l'outil « lire » quand le sujet se présente.\n"
     )
-    ctx = context_text(root, limit)
+    if num_ctx:
+        limit = min(limit, prompt_layout.share_budget(num_ctx, prompt_layout.INSTRUCTIONS_SHARE, 600, limit))
+    ctx = context_text(root, limit) if with_context else ""  # without: AGENTS.md comes first (ADR 0029)
     if ctx:
         texte += "\n" + ctx
-    texte += _list(_t("Skills (.claude/skills)"), d["skills"])
-    texte += _list(
-        _t("Commandes (.claude/commands) : si l'utilisateur en nomme une, lis son fichier et applique-la"),
-        d["commandes"],
+    # The four lists share a part of the window; each one is served in turn from what the one before left.
+    left = (
+        prompt_layout.share_budget(num_ctx, prompt_layout.CLAUDE_LISTS_SHARE, LISTS_MIN, LISTS_MAX) if num_ctx else None
     )
-    texte += _list(_t("Agents (.claude/agents)"), d["agents"])
-    if d["regles"]:
-        texte += "\n\n## " + _t("Règles (.claude/rules)") + "\n" + "\n".join("- " + r for r in d["regles"])
+    rules = ["- " + r for r in d["regles"]]
+    lists = (
+        # a skill in quarantine is not offered to the model until the person validates it (SECURITY-010)
+        (_t("Skills (.claude/skills)"), [s for s in d["skills"] if not s.get("quarantaine")]),
+        (
+            _t("Commandes (.claude/commands) : si l'utilisateur en nomme une, lis son fichier et applique-la"),
+            d["commandes"],
+        ),
+        (_t("Agents (.claude/agents)"), d["agents"]),
+    )
+    for title, elements in lists:
+        part = _list(title, elements, left)
+        texte += part
+        if left is not None:
+            left = max(0, left - len(part))
+    if rules:
+        title = "\n\n## " + _t("Règles (.claude/rules)") + "\n"
+        if left is not None:
+            kept, used = [], 0
+            for line in rules:
+                if used + len(line) + 1 > left:
+                    break
+                kept.append(line)
+                used += len(line) + 1
+            if len(kept) < len(rules):
+                kept.append(_t("[{} en tout, {} ici.]").format(len(rules), len(kept)))
+            rules = kept
+        texte += title + "\n".join(rules)
     return texte + "\n"
 
 

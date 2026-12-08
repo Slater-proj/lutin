@@ -7,6 +7,8 @@ from pathlib import Path
 import context  # noqa: F401
 from lutin import produced_files, core as m
 
+GROUPED = True  # runs with other files in one process: group_runner.py (ADR 0014, stage 5)
+
 _TEMP = Path(tempfile.mkdtemp(prefix="lutin-dosconv-"))
 
 

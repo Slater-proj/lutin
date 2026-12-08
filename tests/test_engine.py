@@ -218,6 +218,9 @@ def appel_outil(_tool, **args):
 
 # --------------------------------------------------------------------- fake image tool
 OUTIL_RECU = []
+# The value the fake image tool writes in its page, read back by Lutin: built at run time, so that a secret scanner
+# does not take this test value for a credential (gitleaks did on the full history, see .gitleaksignore).
+STUDIO_PAGE_VALUE = "abcdef0123456789" * 2
 
 
 class FakeTool(BaseHTTPRequestHandler):
@@ -234,7 +237,7 @@ class FakeTool(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/studio":
-            return self._rep(200, "<script>const TOKEN = 'abcdef0123456789abcdef0123456789';</script>", "text/html")
+            return self._rep(200, "<script>const TOKEN = '%s';</script>" % STUDIO_PAGE_VALUE, "text/html")
         if self.path == "/api/config":
             return self._rep(
                 200,
@@ -347,6 +350,7 @@ os.environ.update(
 )
 sys.path.insert(0, str(ICI.parent / "src"))
 from lutin import core as A  # noqa: E402
+from lutin import git_safe  # noqa: E402
 from lutin import web as _web  # noqa: E402
 from lutin import api_v1 as V1  # noqa: E402
 
@@ -356,7 +360,10 @@ _web.AUTO_READ = (
 from lutin import store  # noqa: E402
 from lutin.storage import COPIES_FOLDER  # noqa: E402
 
-S_ASSISTANT = lancer(A.Handler)
+S_ASSISTANT = A.LutinServer(
+    ("127.0.0.1", 0), A.Handler
+)  # the server class Lutin runs, with its queue of waiting connections
+threading.Thread(target=S_ASSISTANT.serve_forever, daemon=True).start()
 BASE = "http://127.0.0.1:%d" % S_ASSISTANT.server_address[1]
 
 
@@ -391,6 +398,15 @@ TURN_V1 = {
 OPTION_V1 = {stored: v1 for v1, (stored, _) in V1.OPTIONS.items()}  # auto_ecriture → auto_approve_writes…
 
 
+def drop_seq(event, seen):
+    """`event` without its `seq` (V2 F-6), for a test that compares the 1.x fields exactly, after checking it: a whole
+    number, above the last one this stream gave (`seen`, the list of those). The log itself is tested in test_events."""
+    seq = event.pop("seq", None)
+    assert isinstance(seq, int) and (not seen or seq > seen[-1]), ("seq", seq, seen[-1:], event)
+    seen.append(seq)
+    return event
+
+
 def stored_event(e):
     known = STORED_EVENTS.get(e.get("type"))
     if known is None:
@@ -421,7 +437,13 @@ def regler(body, token=True, attendu=200):
         nom = SETTING_V1[cle]
         words = V1.SETTING_WORDS.get(nom) or {}
         v1[nom] = words.get(valeur, valeur) if isinstance(valeur, str) else valeur
-    relu = appel("PATCH", "/settings", v1, token, attendu)
+    # the settings that widen power or destroy data go through the route that asks the configurator right
+    safe = {nom: v for nom, v in v1.items() if nom not in V1.TOOL_SAFETY}
+    guarded = {nom: v for nom, v in v1.items() if nom in V1.TOOL_SAFETY}
+    relu = None
+    for path, part in (("/settings", safe), ("/settings/tool-safety", guarded)):
+        if part or (relu is None and path == "/settings"):
+            relu = appel("PATCH", path, part, token, attendu)
     if attendu != 200:
         return relu
     stockes = {}
@@ -604,6 +626,7 @@ class Assistant(unittest.TestCase):
                 "modifier_plusieurs",
                 "ecrire",
                 "executer",
+                "commande_suivie",
                 "memoriser",
                 "taches",
                 "web_chercher",
@@ -612,6 +635,7 @@ class Assistant(unittest.TestCase):
                 "installer_module",
                 "creer_document",
                 "apercu_page",
+                "suggerer_connecteur",
             },
         )
         # the conversation goes on with its history
@@ -1122,10 +1146,14 @@ class Assistant(unittest.TestCase):
             reponses=[[appel_outil("executer", commande="echo accepte> accepte.txt")], [{"content": "."}]],
         )
         self.assertTrue((PROJET / "accepte.txt").exists())
+        # the allow-list the decision reads (command_safety.read_plan); core.READ_COMMANDS is gone (ADR 0033)
         self.assertFalse(
-            A.READ_COMMANDS.match("git status && del *"), "pas d'enchaînement caché dans une commande de lecture"
+            A.build_read_commands(os.name != "nt").match("git status && del *"),
+            "pas d'enchaînement caché dans une commande de lecture",
         )
-        self.assertTrue(A.READ_COMMANDS.match("git status --short"))
+        self.assertTrue(A.build_read_commands(os.name != "nt").match("git status --short"))
+        self.assertFalse(A.safe_read_command("git status && del *"))
+        self.assertTrue(A.safe_read_command("git status --short"))
         # PowerShell shell: PowerShell syntax works, and an unknown shell is rejected
         ev = chat(
             "Test PowerShell",
@@ -1306,7 +1334,13 @@ class Assistant(unittest.TestCase):
                 [{"content": "Noté."}],
             ],
         )
-        self.assertIn("préfère les épisodes courts", (MEMOIRE / "MEMOIRE.md").read_text(encoding="utf-8"))
+        # what the model learns is a proposal (ADR 0024): nothing is kept before the person accepts it
+        memoire = MEMOIRE / "MEMOIRE.md"
+        self.assertNotIn("épisodes courts", memoire.read_text(encoding="utf-8") if memoire.exists() else "")
+        attente = appel("GET", "/proposals")
+        self.assertEqual(attente["waiting"], 1)
+        appel("POST", "/proposals/%s/accept" % attente["proposals"][0]["id"], {})
+        self.assertIn("préfère les épisodes courts", memoire.read_text(encoding="utf-8"))
         chat("Autre conversation", reponses=[[{"content": "ok"}]])
         self.assertIn(
             "préfère les épisodes courts",
@@ -1433,9 +1467,7 @@ class Assistant(unittest.TestCase):
         ev = chat("Installe MOSS", reponses=[[appel_outil("installer_module", module="moss")], [{"content": "."}]])
         self.assertTrue(any(e["type"] == "approbation" for e in ev))
         self.assertEqual(OUTIL_RECU[0][0], "/api/installer")
-        self.assertEqual(
-            OUTIL_RECU[0][1], "abcdef0123456789abcdef0123456789", "le jeton de l'outil est lu dans sa page"
-        )
+        self.assertEqual(OUTIL_RECU[0][1], STUDIO_PAGE_VALUE, "le jeton de l'outil est lu dans sa page")
         self.assertEqual(OUTIL_RECU[0][2], {"module": "moss"})
         OUTIL_RECU.clear()
         chat("Installe mal", reponses=[[appel_outil("installer_module", module="../x")], [{"content": "."}]])
@@ -2472,6 +2504,42 @@ class Assistant(unittest.TestCase):
             "une seule fois par requête : à la fin",
         )
 
+    def test_project_map_is_frozen_for_the_whole_turn(self):
+        """The project map is rebuilt in the background: a new map landing between two steps of a turn does not change
+        the system message of that turn (ADR 0013), the next turn shows it.
+
+        Before, the map read at each step changed mid-turn: the engine read the whole conversation again, and on CI the
+        test above failed when a file removed by the previous test left the map between two of its steps.
+        """
+        state = A.PLAN.state()
+        saved = dict(state)
+        state.update(sections={".": ["", "  carte_avant.py (1 l.)"]}, valide=True, date=time.time(), en_cours=False)
+        streamed = []
+
+        def answer(body):
+            if not body.get("stream", True):
+                return [{"content": "."}]
+            streamed.append(body)
+            if len(streamed) == 1:
+                state["sections"] = {".": ["", "  carte_apres.py (1 l.)"]}  # the background rebuild lands now
+                return [appel_outil("lire", chemin="docs/univers.md")]
+            return [{"content": "Fait."}]
+
+        REPONDEUR[:] = [answer]
+        try:
+            ident = next(e for e in chat("Carte") if e["type"] == "fin")["conversation"]["id"]
+            self.assertEqual(len(streamed), 2)
+            first, second = (b["messages"][0]["content"] for b in streamed)
+            self.assertIn("carte_avant.py", first)
+            self.assertEqual(second, first, "the system message does not move within a turn")
+            streamed.clear()
+            chat("Encore", conversation=ident)
+            self.assertIn("carte_apres.py", streamed[0]["messages"][0]["content"], "the next turn shows the new map")
+        finally:
+            REPONDEUR.clear()
+            state.clear()
+            state.update(saved)
+
     def test_edit_message_or_regenerate(self):
         ident = next(e for e in chat("Un", reponses=[[{"content": "R1"}]]) if e["type"] == "fin")["conversation"]["id"]
         chat("Deux", conversation=ident, reponses=[[{"content": "R2"}]])
@@ -3290,7 +3358,9 @@ class Assistant(unittest.TestCase):
             appel("POST", changes + "/undo", {})
             self.assertFalse(b.exists())
             self.assertNotIn("annulable", A.conv_read(ident))
-            self.assertEqual(appel("GET", changes), {"undoable": False, "files": []})
+            self.assertEqual(
+                appel("GET", changes), {"undoable": False, "turn": None, "commands": [], "turns": [], "files": []}
+            )
         finally:
             a.unlink(missing_ok=True)
             b.unlink(missing_ok=True)
@@ -3389,23 +3459,25 @@ class Assistant(unittest.TestCase):
             A.ROOT = old_root
             shutil.rmtree(depot, ignore_errors=True)
 
-    def test_git_allows_folder_on_network_share(self):
-        """Regression: "dubious ownership" on a NAS made the Git screen unusable."""
+    def test_git_keeps_its_ownership_check_and_says_how_to_trust_a_network_share(self):
+        """ "dubious ownership" on a NAS: git's own check stays (review of 2.0: no safe.directory=*), and the Git screen says how
+        the person trusts the folder."""
         appels = []
-        vrai = A.subprocess.run
+        vrai = git_safe.subprocess.run
 
         class Resultat:
             returncode, stdout, stderr = 0, b"", b""
 
-        A.subprocess.run = lambda args, **kw: appels.append(args) or Resultat()
+        git_safe.subprocess.run = lambda args, **kw: appels.append(args) or Resultat()
         try:
             A.git(["status"])
         finally:
-            A.subprocess.run = vrai
-        self.assertIn("safe.directory=*", appels[0], "autorisé pour cet appel seulement")
-        self.assertEqual(appels[0][-1], "status")
-        self.assertNotIn("--global", appels[0], "aucune écriture dans la configuration git de l'utilisateur")
-        # help message if an old git refuses anyway
+            git_safe.subprocess.run = vrai
+        for appel in appels:
+            self.assertNotIn("safe.directory=*", appel, "git garde son contrôle du propriétaire")
+            self.assertNotIn("--global", appel, "aucune écriture dans la configuration git de l'utilisateur")
+        self.assertEqual(appels[-1][-1], "status")
+        # the message when git refuses the folder
         old_git = A.git
         A.git = lambda args, timeout=60: (128, "", "fatal: detected dubious ownership in repository at '//nas/x'")
         try:
@@ -3414,6 +3486,7 @@ class Assistant(unittest.TestCase):
             A.git = old_git
         self.assertFalse(etat["dispo"])
         self.assertIn("safe.directory", etat["raison"])
+        self.assertIn("ne contourne pas", etat["raison"])
 
     def test_pin_and_search_conversations(self):
         ident = next(
@@ -3798,8 +3871,9 @@ class Assistant(unittest.TestCase):
         )
         self.assertEqual(
             vu[0],
-            ["user", "assistant", "tool", "assistant"][:3],
-            "la conversation est enregistrée après chaque outil, pas seulement à la fin",
+            ["user", "assistant", "tool", "assistant"],
+            "la conversation est enregistrée après chaque outil, et l'appel du suivant avant qu'il tourne (V2 F-6, "
+            "ADR 0027 point 5b : un plantage pendant l'outil laisse l'appel, qui reçoit un résultat « interrompu »)",
         )
 
     def test_turn_says_where_it_is(self):
@@ -4947,7 +5021,8 @@ class Assistant(unittest.TestCase):
 
         grand = {t["function"]["name"] for t in A.mode_tools(dict(A.settings(), num_ctx=16384, mode="technique"))}
         petit = {t["function"]["name"] for t in A.mode_tools(dict(A.settings(), num_ctx=8192, mode="technique"))}
-        self.assertEqual(grand - petit, set(tool_table.SPARE_ON_SMALL_WINDOW) & grand)
+        # the suggestion of a connector (about 130 tokens) is not sent either: it has no cover, it is only a convenience
+        self.assertEqual(grand - petit, (set(tool_table.SPARE_ON_SMALL_WINDOW) & grand) | {"suggerer_connecteur"})
         self.assertIn("lire_plusieurs", grand - petit)
         self.assertLessEqual({"lire", "modifier", "chercher", "web_lire"}, petit)
 
@@ -5299,7 +5374,7 @@ class Assistant(unittest.TestCase):
             encoding="utf-8",
         )
         try:
-            A.add_note("toute dernière note")
+            A.add_note("toute dernière note", author="user", source="test")
             contenu = (MEMOIRE / "MEMOIRE.md").read_text(encoding="utf-8")
             self.assertIn("- fixe", contenu)
             self.assertIn("toute dernière note", contenu)
@@ -5815,17 +5890,21 @@ class Assistant(unittest.TestCase):
             self.assertFalse((wb / "a2.txt").exists())
             self.assertEqual(str(A.ROOT), str(wa.resolve()))
 
-    def test_one_root_at_a_time(self):
-        with self.two_work_folders() as (wa, _wb, _cfg):
+    def test_a_turn_in_another_folder_does_not_wait(self):
+        """F-3a: while an answer works in A, a turn in B runs in B, and A stays the folder of the page."""
+        with self.two_work_folders() as (wa, wb, _cfg):
+            A.set_root(wa)
             A.TURNS_ROOT["autre-conversation"] = str(wa.resolve())
-            c = appel("POST", "/conversations", {}, attendu=201)["id"]
-            refus = appel("POST", "/conversations/%s/turns" % c, {"message": "x", "workspace": "b"}, attendu=409)
-            self.assertEqual(refus["code"], "workspace_conflict")
-            self.assertIn("autre dossier de travail", refus["message"])
-            appel("DELETE", "/conversations/" + c)
-            appel("POST", "/projects/b/select", {}, attendu=400)
-            A.TURNS_ROOT.clear()
-            self.assertEqual(appel("POST", "/projects/b/select", {})["current"], "b")
+            ev = chat(
+                "Écris dans B",
+                reponses=[[appel_outil("ecrire", chemin="b.txt", contenu="B\n")], [{"content": "ok"}]],
+                travail="b",
+            )
+            self.assertEqual([e for e in ev if e["type"] == "erreur"], [])
+            self.assertTrue((wb / "b.txt").is_file() and not (wa / "b.txt").exists())
+            self.assertEqual(A.ROOT, wa.resolve(), "the folder of the answer in progress stays the page's")
+            self.assertEqual(appel("POST", "/projects/b/select", {})["current"], "b", "choosing a folder does not wait")
+            self.assertEqual(A.ROOT, wb.resolve())
 
     def test_work_folders_api(self):
         with self.two_work_folders() as (_wa, _wb, cfg):
@@ -5866,6 +5945,9 @@ class Assistant(unittest.TestCase):
             "# Mémoire\n\n## Décisions de l'utilisateur à respecter\n- toujours en français\n\n## Notes de l'assistant\n",
             encoding="utf-8",
         )
+        # the notes written without asking (setting `learning_auto`, ADR 0024): what is tested here is the list and the deletion
+        regler({"apprentissage_auto": ["fact"]})
+        self.addCleanup(regler, {"apprentissage_auto": []})
         try:
             chat(
                 "Retiens",

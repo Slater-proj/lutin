@@ -7,9 +7,11 @@ import secrets
 import shutil
 import subprocess
 
+from .. import child_env
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from ..i18n import t as _t
 from .paths import rel
+from .. import app_context as _context
 
 
 # path -> True when a check really took place (no node = no JS check, and we do not pretend otherwise)
@@ -29,7 +31,7 @@ def check_syntax(f, texte):
             compile(texte, rel(f), "exec")
             CHECK_DONE[rel(f)] = True
         elif suffix == ".json":
-            json.loads(texte.lstrip("﻿"))
+            json.loads(texte.lstrip("\ufeff"))
             CHECK_DONE[rel(f)] = True
         elif suffix in (".js", ".html"):
             return check_js(f, texte, suffix)
@@ -69,7 +71,9 @@ def check_js(f, texte, suffixe):
         try:
             tmp.parent.mkdir(parents=True, exist_ok=True)
             tmp.write_text(code, encoding="utf-8")
-            result = subprocess.run([node, "--check", str(tmp)], capture_output=True, timeout=20)
+            result = subprocess.run(
+                [node, "--check", str(tmp)], capture_output=True, timeout=20, env=child_env.minimal()
+            )
         except (OSError, subprocess.TimeoutExpired):
             return ""
         finally:
@@ -82,3 +86,7 @@ def check_js(f, texte, suffixe):
             return _t("JavaScript, vers la ligne {} : {}").format(line_number, detail[:160])
     CHECK_DONE[rel(f)] = True
     return ""
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, CHECK_DONE)

@@ -17,7 +17,6 @@ import json
 import os
 import re
 import secrets
-import subprocess
 import sys
 import threading
 import time
@@ -33,6 +32,9 @@ from . import app_context as _context
 from . import bench as _bench
 from . import model_catalog
 from . import config as _config
+from . import failures as _failures
+from . import auxiliary_models
+from . import openai_endpoint as _openai_endpoint
 from . import tool_settings
 from .i18n import t as _t
 from . import security as _sec
@@ -60,6 +62,8 @@ CONSOLE_TOKEN = secrets.token_hex(16)
 # Security: the launcher replaces these values before starting the server (see lutin.security).
 SECURITY = _sec.Security()
 DEVICES = _sec.Devices()
+# The switch and the tokens of the OpenAI-compatible endpoint (V2 API-006): the launcher gives them their file.
+API_TOKENS = _openai_endpoint.Tokens()
 PIN_LIMITER = _sec.RateLimiter(10, 60)
 IP_LAN = ""
 # function(scope) -> model proposals; provided by the launcher ("search" buttons of the Models tab).
@@ -92,6 +96,10 @@ DEFAULT_SETTINGS = {
     "reflexion": False,
     "auto_ecriture": False,
     "auto_commandes": False,
+    # The Docker workspace (V2 X-2): the image its container starts from (never pulled by Lutin) and whether the
+    # container may use the network (never in strict offline mode).
+    "docker_image": "python:3.12-slim",
+    "docker_reseau": False,
     "mode": "polyvalent",
     "num_predict": 0,
     "tours_max": 14,
@@ -106,6 +114,14 @@ DEFAULT_SETTINGS = {
     "seuil_disque_go": 10.0,
     "plafond_donnees_go": 2.0,
     "limite_ram_commande_go": 0.0,
+    # Bounds of the trash and of the snapshots (V2 SECURITY-004, EXECUTION-007): GB and days, snapped by clean_settings.
+    "corbeille_go": 1.0,
+    "corbeille_jours": 30,
+    "instantane_max_go": 1.0,
+    "instantanes_par_dossier": 20,
+    "instantanes_total_go": 5.0,
+    # Processes a command may run at once, its children included (V2 EXECUTION-005; 0: no limit).
+    "limite_processus_commande": 512,
     # budget_go: the memory the machine's maintainer accepts to fill with a model (0 = computed from the machine).
     "budget_go": 0.0,
     "liberer_si_comfy": True,
@@ -118,15 +134,53 @@ DEFAULT_SETTINGS = {
     "routage": False,
     "cluster": None,
     "moteur": "ollama",
+    # The fallback chain (RUNTIME-012): "engine:model" in order, tried when the engine stays out of reach. Empty: none.
+    "repli_fournisseurs": [],
     "machine": "",
     "modeles_par_moteur": {},
     "modele_annexe": "",
+    # An auxiliary model per function (PROVIDER-003): {function: model or "engine:model"}. Empty: the general one above, then
+    # the main model.
+    "modeles_annexes": {},
     "reflexion_tours": "toujours",
     "memoire_longue": "fichier",
     "fiche_part": 10,
     "fiche_scribe": True,
     "recherche_sens": False,
     "modele_embeddings": "nomic-embed-text",
+    # The traces of the conversations in the store (ADR 0027, item 5): "metadonnees" (never the text), "contenu"
+    # (secrets removed, kept traces_jours days), "aucune".
+    "traces": "metadonnees",
+    "traces_jours": 30,
+    # The export of the traces in the OTLP format (ADR 0027 item 7, OBS-006): off, to an address the person types, this
+    # machine only unless a remote one is allowed, never the text of the messages unless they say so, never in strict
+    # offline mode (otlp_export.py).
+    # Team mode (ADR 0028, RUNTIME-016): off. Turned on by whoever configures Lutin, after reading the plan card.
+    "mode_equipe": False,
+    "export_otlp": False,
+    "otlp_adresse": "",
+    "otlp_distant": False,
+    "otlp_contenu": False,
+    # Run the data migrations that wait at start, without asking (a start without a screen: Docker).
+    "migration_auto": False,
+    # Undo a turn (ADR 0030): how many of the last turns of a conversation stay undoable, and the size of a file over
+    # which its « before » is not kept (said before the write is approved).
+    "annulation_tours": 10,
+    "annulation_fichier_max_mo": 50,
+    # A request starts with a plan step the person approves (ADR 0032); each conversation can change it.
+    "plan_dabord": False,
+    # Grammar-constrained tool calls on llama.cpp (PROVIDER-007): experimental, off by default.
+    "outils_grammaire": False,
+    # The no-progress guard (RUNTIME-008): « strict », « normal » or « souple » (loop_detection.SENSITIVITY).
+    "garde_boucles": "normal",
+    # The kinds of learning written without a validation (ADR 0024): none by default; « fact », « preference »,
+    # « decision », « lesson » may be chosen. Never a skill.
+    "apprentissage_auto": [],
+    # the skills the model may not change, even with an approval (A-2): « skills/name.md », « .claude/skills/… »
+    "competences_verrouillees": [],
+    # the curator (A-3): off by default; it proposes to archive a skill neither read nor changed for this many days
+    "curateur": False,
+    "curateur_jours": 90,
 }
 # The re-exporting imports below are not at the top on purpose (E402): see the note before `_hardware` further down.
 from .settings_bounds import (  # noqa: F401, E402  (moved to settings_bounds.py: core re-exports its names)
@@ -170,28 +224,9 @@ READ_MAX = 7000
 OUTPUT_MAX = 9000
 
 
-def build_read_commands(posix, en_plus=()):
-    """The plain reads run without approval: read-only git, echo, and the system read commands.
+# The allow-list of reads is built by command_safety from the commands below (ADR 0033); re-exported for the tests.
+from .command_safety import build_read_commands  # noqa: F401, E402
 
-    Those are dir / type / where on Windows; ls / cat / pwd / which elsewhere. `en_plus`: safe commands added by the
-    user (Settings > Tools), already validated: the exact command, or followed by arguments without chaining.
-    """
-    # An argument: no chaining, no redirection, no substitution, no line break (for sh, a second command).
-    argument = r"[^|&;<>`$\x00-\x08\x0a-\x1f]"
-    common = r"git (status|diff|log|show|branch|ls-files)\b" + argument + r"*|python -V|echo " + argument + "*"
-    system_commands = (
-        (r"ls\b" + argument + r"*|cat " + argument + r"+|pwd|which " + argument + "+")
-        if posix
-        else (r"dir\b" + argument + r"*|type " + argument + r"+|where " + argument + "+")
-    )
-    custom = "".join("|" + re.escape(c) + r"(?: " + argument + "+)?" for c in en_plus)
-    # \Z and not $: "$" accepts a trailing line break.
-    return re.compile("^(" + common + "|" + system_commands + custom + r")\Z", re.I)
-
-
-# This allow-list is only a first filter: what passes it is then re-read argument by argument and run WITHOUT a shell
-# (see lutin.safe_commands, tools.plan_lecture).
-READ_COMMANDS = build_read_commands(os.name != "nt")
 # The commands the user declared safe (Settings > Tools), set by tool_settings.apply.
 COMMANDS_WITHOUT_APPROVAL = ()
 IGNORED_FOLDERS = {
@@ -221,7 +256,14 @@ LOG_MAX = 1_000_000
 
 
 class ToolError(Exception):
-    """An error the model must see and fix (path refused, missing file...)."""
+    """An error the model must see and fix (path refused, missing file...).
+
+    `category` is its class in the failure taxonomy (`failures`, RUNTIME-011): `tool` unless the raiser says better
+    (`security` for a path outside the project, `validation` for a badly formed call...)."""
+
+    def __init__(self, *args, category=""):
+        super().__init__(*args)
+        self.category = category or _failures.TOOL
 
 
 class TurnStopped(Exception):
@@ -229,8 +271,13 @@ class TurnStopped(Exception):
 
 
 def log_event(text):
-    """Write to donnees/lutin.log (Ollama and tool errors...) so problems can be diagnosed afterwards. Never raises."""
+    """Write to donnees/lutin.log (Ollama and tool errors...) so problems can be diagnosed afterwards. Never raises.
+
+    A secret in the text is replaced by its kind (SECURITY-008): an error can quote a key or an address with a password."""
+    from . import secret_detector
+
     try:
+        text = secret_detector.redact(str(text))
         f = DATA / "lutin.log"
         f.parent.mkdir(parents=True, exist_ok=True)
         if f.is_file() and f.stat().st_size > LOG_MAX:
@@ -244,7 +291,7 @@ def log_event(text):
 def path_ignored(p):
     """True if p (in the project) is a technical folder to skip (names ignored everywhere, or precise paths)."""
     try:
-        r = Path(p).resolve().relative_to(ROOT)
+        r = Path(p).resolve().relative_to(_context.root())  # the turn's folder (F-3a)
     except ValueError:
         # A link leaving the project: not handled here (safe_path will refuse it at read time).
         return True
@@ -321,6 +368,61 @@ def settings():
     r["essai_a_blanc"] = bool(r.get("essai_a_blanc"))
     r["fiche_scribe"] = bool(r.get("fiche_scribe", True))
     r["recherche_sens"] = bool(r.get("recherche_sens"))
+    if r.get("traces") not in ("metadonnees", "contenu", "aucune"):
+        r["traces"] = "metadonnees"
+    try:
+        r["traces_jours"] = max(1, min(365, int(r.get("traces_jours", 30))))
+    except (TypeError, ValueError):
+        r["traces_jours"] = 30
+    r["mode_equipe"] = bool(r.get("mode_equipe"))
+    r["export_otlp"] = bool(r.get("export_otlp"))
+    r["otlp_distant"] = bool(r.get("otlp_distant"))
+    r["otlp_contenu"] = bool(r.get("otlp_contenu"))
+    r["otlp_adresse"] = str(r.get("otlp_adresse") or "").strip()[:300]
+    r["migration_auto"] = bool(r.get("migration_auto"))
+    r["plan_dabord"] = bool(r.get("plan_dabord"))
+    r["outils_grammaire"] = bool(r.get("outils_grammaire"))
+    if r.get("garde_boucles") not in ("strict", "normal", "souple"):
+        r["garde_boucles"] = "normal"
+    locked = r.get("competences_verrouillees")
+    r["competences_verrouillees"] = (
+        [item for item in locked if isinstance(item, str) and item] if isinstance(locked, list) else []
+    )
+    r["modeles_annexes"] = auxiliary_models.clean(r.get("modeles_annexes"))
+    chain = r.get("repli_fournisseurs")
+    # at most eight entries, each "engine:model" (what is not is told and skipped when the chain is used)
+    r["repli_fournisseurs"] = (
+        [item.strip()[:200] for item in chain if isinstance(item, str) and item.strip()][:8]
+        if isinstance(chain, list)
+        else []
+    )
+    chosen = r.get("apprentissage_auto")
+    r["apprentissage_auto"] = (
+        [kind for kind in ("fact", "preference", "decision", "lesson") if kind in chosen]
+        if isinstance(chosen, list)
+        else []
+    )
+    for key, low, high, default in (
+        ("annulation_tours", 1, 50, 10),
+        ("annulation_fichier_max_mo", 1, 2000, 50),
+        ("limite_processus_commande", 0, 100_000, 512),
+        ("corbeille_jours", 1, 3650, 30),
+        ("instantanes_par_dossier", 1, 200, 20),
+    ):
+        try:
+            r[key] = max(low, min(high, int(r.get(key, default))))
+        except (TypeError, ValueError):
+            r[key] = default
+    for key, low, high, default in (
+        ("corbeille_go", 0.01, 100.0, 1.0),
+        ("instantane_max_go", 0.01, 50.0, 1.0),
+        ("instantanes_total_go", 0.05, 500.0, 5.0),
+    ):
+        try:
+            value = float(r.get(key, default))
+            r[key] = max(low, min(high, value)) if value == value else default
+        except (TypeError, ValueError):
+            r[key] = default
     if not re.match(r"^[A-Za-z0-9_./:-]{1,100}$", str(r.get("modele_embeddings") or "")):
         r["modele_embeddings"] = "nomic-embed-text"
     try:
@@ -328,6 +430,9 @@ def settings():
         r["fiche_part"] = max(5, min(25, int(r.get("fiche_part", 10))))
     except (TypeError, ValueError):
         r["fiche_part"] = 10
+    if not re.match(r"^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,199}$", str(r.get("docker_image") or "")):
+        r["docker_image"] = DEFAULT_SETTINGS["docker_image"]
+    r["docker_reseau"] = bool(r.get("docker_reseau"))
     tool_settings.clean(r)
     # The tool limits follow the settings (nothing is redone as long as they do not change).
     tool_settings.apply(r, sys.modules[__name__])
@@ -427,6 +532,7 @@ from .project_map import (  # noqa: F401, E402  (moved to project_map.py: core r
     RE_SYM_PY,
     build_plan,
     refresh_plan,
+    conversation_sections,
     file_summary,
     plan_text,
 )
@@ -498,7 +604,7 @@ def measure_disks():
         return {"Ollama (modèles)": disk, "Projet": disk, "Données de l'assistant": disk}
     return {
         "Ollama (modèles)": disk_space(ollama_models_folder()),
-        "Projet": disk_space(ROOT),
+        "Projet": disk_space(_context.root()),
         "Données de l'assistant": disk_space(DATA),
     }
 
@@ -550,16 +656,13 @@ from .change_review import (  # noqa: F401, E402  (moved to change_review.py: co
 def git(args, timeout=60):
     """Run git in the project. Returns (code, output, error).
 
-    "-c safe.directory=*": on a network share (NAS), git otherwise refuses the folder ("dubious ownership"). The setting
-    only applies to this call, nothing is written to the git configuration.
+    Through `git_safe.run`: git keeps its check of who owns the folder (on a network share it may refuse: the Git screen
+    says how to trust the folder), a minimal environment, and no hook, fsmonitor program or filter driver of the
+    repository. Nothing is written to the git configuration.
     """
-    env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
-    r = subprocess.run(
-        ["git", "-c", "core.quotepath=false", "-c", "safe.directory=*", "-C", str(ROOT), *args],
-        capture_output=True,
-        timeout=timeout,
-        env=env,
-    )
+    from . import git_safe
+
+    r = git_safe.run(args, _context.root(), DATA / "git-no-hooks", timeout, options=("core.quotepath=false",))
     return r.returncode, r.stdout.decode("utf-8", "replace"), r.stderr.decode("utf-8", "replace")
 
 
@@ -580,6 +683,7 @@ from .agent import (  # noqa: F401, E402  (moved to agent.py: core re-exports it
     adjust_context,
     handover_document,
     proposed_title,
+    translate_text,
     overflows,
     with_keep_alive,
     plan_block,
@@ -627,14 +731,43 @@ from .icons import (  # noqa: F401, E402  (moved to icons.py: core re-exports it
 
 # At most two answers at a time (a single graphics card: more would be slow and risky for memory).
 CONCURRENT_TURNS = 2
+# The running turns are the context's (ADR 0014 stage 2, `app_context.Turns`); these names read it (bind below).
+_TURNS = _context.current().turns
 # Conversation id -> "stop" threading.Event of the running turn (one conversation = one turn at a time).
-ACTIVE_TURNS = {}
-TURNS_LOCK = threading.Lock()
-# Conversation id -> work folder used by its running answer (a single root at a time, see activate_work).
-TURNS_ROOT = {}
+ACTIVE_TURNS = _TURNS.active
+TURNS_LOCK = _TURNS.lock
+# Conversation id -> work folder used by its running answer (each turn has its own, see turn_runner.reserve).
+TURNS_ROOT = _TURNS.roots
 # key -> text: what Lutin does in the background (updating a sheet...), shown in the status bar of the page.
-BACKGROUND_TASKS = {}
-TASKS_LOCK = threading.Lock()
+BACKGROUND_TASKS = _TURNS.background
+TASKS_LOCK = _TURNS.background_lock
+# Conversation id -> the messages waiting for its running turn to end, in order (V2 F-9, turn_runner.enqueue).
+TURN_QUEUES = _TURNS.queues
+# The events of the conversations, with their seq, to catch up (V2 F-6, events.Log); the store continues the seq and
+# keeps the traces (traces.py), once migration M-2 is done.
+EVENT_LOG = _TURNS.events
+
+
+def _plug_traces():
+    from . import traces
+
+    EVENT_LOG.attach(first_seq=traces.first_seq, sink=traces.record)
+
+
+_plug_traces()
+_context.bind(
+    __name__,
+    {
+        "ACTIVE_TURNS": "active",
+        "TURNS_LOCK": "lock",
+        "TURNS_ROOT": "roots",
+        "BACKGROUND_TASKS": "background",
+        "TASKS_LOCK": "background_lock",
+        "TURN_QUEUES": "queues",
+        "EVENT_LOG": "events",
+    },
+    part="turns",
+)
 
 
 class background_task:
@@ -694,7 +827,7 @@ def lutin_folders():
 
 
 def set_root(path):
-    """Change the current work folder. Called with TURNS_LOCK held."""
+    """Change the process's work folder (the one the page shows; a running turn keeps its own). Called with TURNS_LOCK held."""
     new_root = Path(path).resolve()
     if new_root != ROOT:
         # Not `global ROOT`: a write to the module's dictionary alone would leave the context behind.
@@ -786,7 +919,12 @@ def start_bench_series(modeles, rapide=False):
 
 
 def stop_conversation(ident):
-    """Stop button: trigger the stop of the running turn (the model, the tools and pending approvals all stop)."""
+    """Stop button: trigger the stop of the running turn (the model, the tools and pending approvals all stop).
+
+    The messages waiting for this conversation (V2 F-9) are taken out of the queue: « Stop » means stop."""
+    from . import turn_runner
+
+    turn_runner.cancel_queued(ident)
     with TURNS_LOCK:
         stop = ACTIVE_TURNS.get(ident)
     if stop is None:
@@ -874,6 +1012,10 @@ from .serving import (  # noqa: F401, E402  (moved to serving.py: core re-export
     LOGIN_PAGE,
     main,
 )
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, BENCH, ENV_OLLAMA, initial=True)
 
 
 if __name__ == "__main__":

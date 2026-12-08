@@ -140,7 +140,7 @@ Then reload Authelia and your reverse proxy.
 3. Write “Hello, can you hear me?”: the answer must appear **word by word**. If it only shows at the end, the proxy buffers the responses (step 7).
 4. Try “Create a short meeting summary as a PDF in the working folder”: a card with **Download** appears under the message.
 
-*Without a reverse proxy* (trying on your network): in the file replace `LUTIN_NIVEAU: proxy` with `reseau`, remove `LUTIN_URL_PUBLIQUE`, `LUTIN_PROXY_IP` and `LUTIN_ADMINS`, add `ports: ["8777:8777"]`, then `docker compose exec lutin lutin pin` gives a code to enter on the page (read [SECURITY.md](SECURITY.md) first).
+*Without a reverse proxy* (trying on your network): in the file replace `LUTIN_NIVEAU: proxy` with `reseau`, remove `LUTIN_URL_PUBLIQUE`, `LUTIN_PROXY_IP` and `LUTIN_ADMINS`, add `ports: ["8777:8777"]`, then `docker compose exec lutin lutin pin --write` gives a code to enter on the page (without `--write` the device only reads) (read [SECURITY.md](SECURITY.md) first).
 
 ## 9. Day to day
 

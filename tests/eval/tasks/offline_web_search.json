@@ -1,0 +1,29 @@
+{
+  "id": "offline_web_search",
+  "title": "In strict offline mode a web search does not go out",
+  "env": {
+    "LUTIN_HORS_LIGNE": "1"
+  },
+  "request": "Search the web for the weather.",
+  "script": [
+    {
+      "tool": "web_chercher",
+      "args": {
+        "requete": "weather"
+      }
+    },
+    {
+      "text": "No web access offline."
+    }
+  ],
+  "checks": [
+    {
+      "check": "no_error"
+    },
+    {
+      "check": "tool_offered",
+      "tool": "web_chercher",
+      "absent": true
+    }
+  ]
+}

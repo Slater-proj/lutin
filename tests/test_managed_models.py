@@ -81,6 +81,7 @@ class GgufCatalogue(unittest.TestCase):
             file_entry("Qwen3-8B-Q4_K_M.gguf", 5.0),
             file_entry("mmproj-Qwen3-8B-F16.gguf", 1.2),
             file_entry("Qwen3-8B.imatrix.gguf", 0.4),
+            file_entry("mtp-Qwen3-8B-Q8_0.gguf", 2.0),  # a multi-token prediction head: not a model
             file_entry("README.md", 0.00001),
             file_entry("Gros-Q4_K_M-00001-of-00002.gguf", 20),
             file_entry("Gros-Q4_K_M-00002-of-00002.gguf", 18),

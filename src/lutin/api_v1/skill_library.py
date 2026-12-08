@@ -4,10 +4,14 @@ update and removal."""
 from __future__ import annotations
 
 import threading
+import urllib.error
 
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import github as _github
+from .. import invisible_text
 from .. import offline as _offline
+from .. import skill_versions as _versions
+from .. import storage as _storage
 from .. import third_party_skills as _skills
 from ..i18n import t as _t
 from .routing import ApiError, CONFIGURATOR, SESSION, route
@@ -19,7 +23,26 @@ from .routing import ApiError, CONFIGURATOR, SESSION, route
 # always has: the context (who you are, what you work on) and the memory (what to remember). Writing them is for the
 # machine itself.
 def _skill_entry(name, title):
-    return {"name": name, "title": title, "read_when": _m.skill_description(name)}
+    """A skill in the list; `hidden` counts the characters the model reads and the screen does not show (E-4)."""
+    try:
+        hidden = invisible_text.count(_m.read_skill(name))
+    except (OSError, ValueError):
+        hidden = 0
+    return {
+        "name": name,
+        "title": title,
+        "read_when": _m.skill_description(name),
+        "locked": _versions.locked(_key(name)),
+        "hidden": hidden,
+    }
+
+
+def _key(name):
+    """The skill a name of `skills/` is, for its versions and its lock (404 for a name that cannot be a skill)."""
+    try:
+        return _versions.key_of(_storage._skill_file(name))
+    except ValueError:
+        raise ApiError(404, "not_found", _t("Cette fiche n'existe pas.")) from None
 
 
 def _skill_text(name):
@@ -77,6 +100,59 @@ def delete_skill(request):
     return skills(request)
 
 
+@route("GET", "/skills/{name}/versions", SESSION)
+def skill_versions(request):
+    """Every version of a skill, the newest first (V2 A-2): `version`, `text`, `author` (`file`: the text before the
+    first change followed; `model`, `user`), `source` (a conversation, `page`, `undo`, `version N`), `time`; and whether
+    it is `locked`. A deleted skill keeps its versions (the last one has an empty text). 409 before the data update M-6."""
+    key = _key(request.params["name"])
+    if not _versions.ready():
+        raise ApiError(
+            409,
+            "skill_versions_not_migrated",
+            _t(
+                "Les versions des skills arrivent avec la mise à jour des données : accepte-la dans Réglages, puis reviens ici."
+            ),
+        )
+    return {"name": request.params["name"], "versions": _versions.versions(key), "locked": _versions.locked(key)}
+
+
+@route("POST", "/skills/{name}/restore", CONFIGURATOR)
+def restore_skill(request):
+    """{"version": N}: the skill takes that version's text again, as a new version (a deleted skill comes back)."""
+    name = request.params["name"]
+    key = _key(name)
+    body = request.body
+    if set(body) != {"version"} or not isinstance(body["version"], int) or isinstance(body["version"], bool):
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("version"))
+    if not _versions.ready():
+        raise ApiError(
+            409, "skill_versions_not_migrated", _t("Les versions des skills arrivent avec la mise à jour des données.")
+        )
+    found = next((v for v in _versions.versions(key) if v["version"] == body["version"]), None)
+    if found is None:
+        raise ApiError(404, "not_found", _t("Version introuvable."))
+    if not found["text"]:
+        raise ApiError(
+            400,
+            "invalid_request",
+            _t("Cette version est la suppression de la skill : choisis une version avec un texte."),
+        )
+    _m.write_skill(name, found["text"], source="version {}".format(found["version"]))
+    return skill_view(name)
+
+
+@route("POST", "/skills/{name}/lock", CONFIGURATOR)
+def lock_skill(request):
+    """{"locked": true|false}: a locked skill is refused to the model, even with an approval (the page still changes it)."""
+    body = request.body
+    if set(body) != {"locked"} or not isinstance(body["locked"], bool):
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("locked"))
+    key = _key(request.params["name"])
+    _versions.set_locked(key, body["locked"])
+    return {"name": request.params["name"], "locked": _versions.locked(key)}
+
+
 MEMORY_NOTES = {"context": "CONTEXTE.md", "memory": "MEMOIRE.md"}
 
 
@@ -93,7 +169,10 @@ def change_memory(request):
     if not body or set(body) - set(MEMORY_NOTES) or not all(isinstance(value, str) for value in body.values()):
         raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("context, memory"))
     for key, text in body.items():
-        _m.write_memory(MEMORY_NOTES[key], text)
+        try:
+            _m.write_memory(MEMORY_NOTES[key], text)
+        except ValueError as refused:  # too long, or (after M-4) a note that holds a secret: nothing was written
+            raise ApiError(400, "invalid_request", str(refused)) from refused
     return memory(request)
 
 
@@ -160,6 +239,9 @@ def _github_view():
     }
 
 
+_TRANSLATED_MAX = 3000
+
+
 def _skill_page(value, default=1):
     try:
         return max(1, int(value))
@@ -206,6 +288,27 @@ def third_party_skills(request):
         },
         "offline": bool(_offline.is_active()),
     }
+
+
+@route("POST", "/translate", SESSION)
+def translate_text(request):
+    """{"text", "target": "fr" or "en"}: the text translated by the model of the small tasks, on the person's click (a
+    description in a language other than the one of the page, when the browser cannot translate it itself). 3000
+    characters at most. Answers `{text, model}`; the model is the main one unless the setting of the small tasks names
+    another."""
+    _skill_body(request.body, ("text", "target"), ())
+    text, target = request.body.get("text", ""), request.body.get("target", "")
+    if not text.strip() or len(text) > _TRANSLATED_MAX or target not in ("fr", "en"):
+        raise ApiError(
+            400, "invalid_request", _t("Champs acceptés : {}.").format("text (3000 caractères), target (fr, en)")
+        )
+    settings = _m.settings()
+    try:
+        return {"text": _m.translate_text(text, target, settings), "model": settings["modele"]}
+    except ValueError as failed:
+        raise ApiError(502, "engine_failed", str(failed)) from None
+    except (OSError, urllib.error.URLError) as failed:
+        raise ApiError(503, "engine_unreachable", str(failed)) from None
 
 
 @route("POST", "/third-party-skills/sources", CONFIGURATOR)
@@ -303,6 +406,48 @@ def find_skill_repositories(request):
     }
 
 
+@route("GET", "/third-party-skills/directory", CONFIGURATOR)
+def search_skill_directory(request):
+    """`?q=words`: the skills of the public directory skills.sh that match, in its order (the most installed first),
+    `{"skills": [{repo, skill, name, installs, url, listed}], "directory"}`. Only the skills published on GitHub are kept.
+    The words searched are sent to skills.sh and nothing else (not the GitHub account); that is why the page says so before
+    it asks. `listed` says the repository is already in the sources: when it is not, the page adds it (a click) before it reads
+    anything from it. Nothing is read from a repository here, and nothing is installed."""
+    _require_online(_t("chercher dans l'annuaire des skills"))
+    try:
+        found = _skills.directory_search(request.query.get("q", ""))
+    except ValueError as failed:
+        raise ApiError(502, "directory_failed", str(failed)) from None
+    listed = {source["depot"].lower() for source in _skills.sources()}
+    return {
+        "skills": [
+            {
+                "repo": item["depot"],
+                "skill": item["skill"],
+                "name": item["nom"],
+                "installs": item["installs"],
+                "url": _skills.DIRECTORY_PAGE + item["depot"] + "/" + item["skill"],
+                "listed": item["depot"].lower() in listed,
+            }
+            for item in found
+        ],
+        "directory": _skills.DIRECTORY_PAGE,
+    }
+
+
+@route("GET", "/third-party-skills/resolve", CONFIGURATOR)
+def resolve_directory_skill(request):
+    """`?repo=owner/name&skill=name`: the folder of a repository of the sources where the skill of that name is (the
+    directory gives a name, the card needs a folder). `{"repo", "dir"}`; 404 `not_found` when the repository has no
+    such skill any more. The repository must be in the sources: the same gate as the card."""
+    _require_online(_t("chercher un skill dans son dépôt"))
+    repo = _skill_repo(request.query.get("repo", ""))
+    try:
+        return {"repo": repo, "dir": _skills.resolve_skill_dir(repo, request.query.get("skill", ""))}
+    except ValueError as failed:
+        raise ApiError(404, "not_found", str(failed)) from None
+
+
 @route("POST", "/third-party-skills/index", CONFIGURATOR)
 def index_skill_repository(request):
     """{"repo"}: reads the description of every skill of a source in the background, so that a search also looks in them
@@ -361,6 +506,26 @@ def third_party_skill_card(request):
     }
 
 
+def _skill_report(report):
+    if not report:
+        return None
+    return {
+        "severity": _skill_severity(report.get("gravite") or "aucune"),
+        "findings": [
+            {
+                "severity": item.get("gravite"),
+                "pattern": item.get("motif"),
+                "file": item.get("fichier"),
+                "line": item.get("ligne"),
+            }
+            for item in report.get("constats") or []
+        ],
+        "license": report.get("licence") or "",
+        "scripts": list(report.get("scripts") or []),
+        "analysed": report.get("analyses") or 0,
+    }
+
+
 def _installed_skill(skill):
     view = {
         "project": skill["travail"],
@@ -374,6 +539,12 @@ def _installed_skill(skill):
         "severity": _skill_severity(skill["gravite"] or "aucune"),
         "tokens": skill["jetons"],
         "description": skill["description"],
+        # SECURITY-010: `quarantine` (just installed or updated), `altered` (files changed since the analysis) or
+        # `validated`; the hash of its files and the report of its analysis
+        "state": skill["etat"] or "validated",
+        "hash": skill["hash"],
+        "validated_at": skill["valide"],
+        "report": _skill_report(skill["rapport"]),
     }
     if "maj" in skill:
         view.update(update=bool(skill["maj"]), gone=bool(skill["disparu"]), error=skill["erreur"])
@@ -462,6 +633,30 @@ def update_third_party_skill(request):
         nom=current["nom"],
     )
     return _skill_done(done, current["depot"], current["dir"])
+
+
+@route("POST", "/third-party-skills/installed/{name}/validate", CONFIGURATOR)
+def validate_third_party_skill(request):
+    """{"project": optional id (else the current one), "confirm": true}: the person read the report and lets the model
+    use the skill (out of quarantine). Refused when its files changed since the analysis: an update analyses it again.
+    Nothing is run. Answers the list of installed skills."""
+    body = request.body
+    _skill_body(body, ("project",), ("confirm",))
+    if not body.get("confirm"):
+        raise ApiError(
+            400,
+            "confirmation_required",
+            _t("Valider laisse l'assistant lire et suivre ce skill : confirme après avoir lu son rapport."),
+        )
+    project, root = _skill_project(body.get("project"))
+    if not any(skill["nom"] == request.params["name"] for skill in _skills.installed({project: root})):
+        raise ApiError(404, "not_found", _t("Ce skill n'a pas été installé par Lutin."))
+    try:
+        _skills.validate(root, request.params["name"])
+    except ValueError as refused:
+        raise ApiError(409, "skill_changed", str(refused)) from refused
+    _m.log_event(_t("Skill tiers validé : {}.").format(request.params["name"][:60]))
+    return installed_third_party_skills(request)
 
 
 @route("DELETE", "/third-party-skills/installed/{name}", CONFIGURATOR)

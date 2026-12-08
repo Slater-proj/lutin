@@ -21,6 +21,7 @@ import math
 
 from . import model_selection
 from .i18n import t as _t
+from . import app_context as _context
 
 # Free RAM we want to keep for the system (the same reserve as for the experts).
 SATURATION_MARGIN_GB = model_selection.RAM_RESERVE_GB
@@ -180,3 +181,7 @@ def gap(estime_go, mesure_go):
     if not estime_go or not mesure_go:
         return None
     return round(100 * (estime_go - mesure_go) / mesure_go, 1)
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, KV, keep="a read-only table (the KV changed is exllamav3_catalog's)")

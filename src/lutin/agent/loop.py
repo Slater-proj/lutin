@@ -7,16 +7,18 @@ from .. import news
 from .. import produced_files
 from .. import images
 from .. import attachments
+from .. import plan_step
 from .. import progress_sheet
+from .. import tool_grammar
 from .. import turn_state
 from .. import prompt_layout
 from ..i18n import t as _t
 import types
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import agent  # names that tests replace on lutin.agent are read through it at call time
-from .prompts import flatten_without_tools, known_templates, system_instructions, text_tools_block
+from .prompts import engine_line, flatten_without_tools, known_templates, system_instructions, text_tools_block
 from .engine import route_request, vision_model
-from .tool_calls import _run_calls, extract_text_calls, mode_tools, removed_result_line
+from .tool_calls import _run_calls, announce_connector_tools, extract_text_calls, mode_tools, removed_result_line
 from .context import (
     ADDED,
     CUTS_TOLD,
@@ -44,6 +46,12 @@ def _prepare_loop(conv, r, emit, ctx):
     # Only the tools useful in this mode: fewer tokens, less confusion.
     tools = mode_tools(r)
     ctx["outils_autorises"] = {t["function"]["name"] for t in tools}
+    announce_connector_tools(r, emit, conv.get("id"))
+    # The system message, compiled ONCE for the turn (MEMORY-011): a note, an instruction or a skill written during the
+    # turn applies from the next turn, never in the middle of this one. Its identifier goes with the turn's events.
+    system = system_instructions(r) + produced_files.instruction_folder(conv)
+    context = prompt_layout.context_id(system, r, tools)
+    emit({"type": "contexte", "id": context, "modele": r.get("modele", ""), "num_ctx": r.get("num_ctx")})
     # A tool result takes at most a tenth of the window (ADR 0019).
     ctx["plafond_resultat"] = prompt_layout.result_budget(r["num_ctx"], _m.READ_MAX + 2000)
     # "lire" stops before it, and says where to resume: its header and its last line fit in the ceiling.
@@ -106,12 +114,19 @@ def _prepare_loop(conv, r, emit, ctx):
         directive = progress_sheet.execution_directive(conv, last_request, conv["id"])
     except ValueError:
         directive = ""
-    if directive:
+    if ctx.get("etape_plan"):
+        # ADR 0032: this turn proposes a plan and changes nothing
+        directive = plan_step.PLAN_DIRECTIVE
+        emit({"type": "info", "texte": _t("📝 Étape de plan : Lutin lit et propose un plan, il ne change rien.")})
+    elif ctx.get("plan_execute"):
+        directive = plan_step.execution_directive(ctx["plan_execute"])
+        emit({"type": "info", "texte": _t("▶ Plan approuvé : Lutin l'exécute.")})
+    elif directive:
         emit({"type": "info", "texte": _t("▶ Validation reçue : j'exécute l'étape en cours sans replanifier.")})
     elif conv.get("boucle"):
         # The last answer repeated the previous one: this time we order it to act.
         directive = loop_detection.instruction()
-    guard = loop_detection.Guard()
+    guard = loop_detection.Guard(loop_detection.thresholds(r.get("garde_boucles")))
     guided = ""
     if (
         not directive
@@ -143,6 +158,10 @@ def _prepare_loop(conv, r, emit, ctx):
     return types.SimpleNamespace(
         max_rounds=max_rounds,
         tools=tools,
+        system=system,
+        # The line of `system` that names the model, kept to find it again if the model changes (see `_step_messages`).
+        engine_line=engine_line(r),
+        context=context,
         recall_text=recall_text,
         sheet=sheet,
         excerpts=excerpts,
@@ -164,7 +183,14 @@ def _step_messages(conv, r, emit, p, step_index, last_round, false_claim):
     ADR 0013). `p` is what `_prepare_loop` read.
     """
     recall_text, directive, sheet, excerpts = p.recall_text, p.directive, p.sheet, p.excerpts
-    msgs = [{"role": "system", "content": system_instructions(r) + produced_files.instruction_folder(conv)}]
+    system = p.system  # compiled once in _prepare_loop (MEMORY-011)
+    # The router, the vision fallback or a recovery may have changed the model (and the machine) since: the line that
+    # names the model says the one that really answers. It is the last line of the stable part and the only one that
+    # moves; without the router the model never changes, so nothing does (ADR 0013).
+    line = engine_line(r)
+    if line != p.engine_line and p.engine_line and p.engine_line in system:
+        system = system.replace(p.engine_line, line, 1)
+    msgs = [{"role": "system", "content": system}]
     if step_index == 0:
         # A memory file longer than what the model re-reads: you know it, instead of discovering it later.
         for cut_name, (cut_size, read_size) in sorted(_m.CUTS.items()):
@@ -244,7 +270,7 @@ def _prepare_request(conv, r, emit, ctx, msgs, tools, step_index, last_round, la
     if step_index == 0 and any(m.get("images") for m in conv["messages"][-images.RECENT :]):
         sees = caps is None or "vision" in caps
         if not sees:
-            other = vision_model(r["modele"])
+            other = vision_model(r["modele"], r)
             if other:
                 emit(
                     {
@@ -273,7 +299,9 @@ def _prepare_request(conv, r, emit, ctx, msgs, tools, step_index, last_round, la
     # A model whose /api/show does not announce tools: they are described in its instruction and it calls them in
     # text (proposal 8, measured: see text_tools_block). Before, it answered in plain text, unable to read anything.
     # The request is flattened (no "tool" role for its template).
-    text_tools = bool(not last_round and tools and caps is not None and "tools" not in caps)
+    # With the setting on and llama.cpp, the same way plus a grammar that limits what the model can write (PROVIDER-007).
+    grammar = tool_grammar.build(tools) if not last_round and tool_grammar.applies(r, tools) else None
+    text_tools = bool(not last_round and tools and (grammar or (caps is not None and "tools" not in caps)))
     ctx["outils_texte"] = text_tools
     if text_tools and msgs and msgs[0].get("role") == "system":
         # In the step's list: new attempts keep it.
@@ -288,7 +316,18 @@ def _prepare_request(conv, r, emit, ctx, msgs, tools, step_index, last_round, la
     }
     # "Discussion" mode: no tools, so nothing to send or to report.
     if not last_round and tools:
-        if text_tools:
+        if grammar:
+            body["grammar"] = grammar
+            if step_index == 0:
+                emit(
+                    {
+                        "type": "info",
+                        "texte": _t(
+                            "Appels d'outils contraints par une grammaire (expérimental, llama.cpp) : le modèle ne peut écrire que l'appel d'un des outils proposés, avec ses arguments, ou une réponse."
+                        ),
+                    }
+                )
+        elif text_tools:
             if step_index == 0:
                 emit(
                     {
@@ -443,6 +482,10 @@ def agent_loop(conv, r, emit, ctx, stop):
         conv["messages"].append(message)
         if not calls:
             break
+        # Written before the tools run (V2 F-6, ADR 0027 item 5b): a process killed during a tool leaves the call in
+        # the conversation, and the next turn gives it an « interrupted » result instead of losing it (a lost call can
+        # be asked again by the model, and an action that already happened would run twice).
+        _m.conv_write(conv)
         _run_calls(conv, r, emit, ctx, stop, calls, tools, guard)
         if guard.abandon:
             if force_end:
@@ -454,7 +497,16 @@ def agent_loop(conv, r, emit, ctx, stop):
                         "type": "info",
                         "texte": _t(
                             "↻ Le modèle échoue encore et encore avec le même outil ({} fois de suite) : je lui demande de conclure avec ce qu'il a déjà obtenu."
-                        ).format(loop_detection.ERRORS_GIVE_UP),
+                        ).format(guard.seuils.errors_stop),
+                    }
+                )
+            elif guard.raison == "searches":
+                emit(
+                    {
+                        "type": "info",
+                        "texte": _t(
+                            "↻ Le modèle enchaîne les recherches sans rien lire ni faire ({} de suite) : je lui demande de conclure avec ce qu'il a trouvé."
+                        ).format(guard.seuils.searches_stop),
                     }
                 )
             else:
@@ -463,7 +515,7 @@ def agent_loop(conv, r, emit, ctx, stop):
                         "type": "info",
                         "texte": _t(
                             "↻ Le modèle tourne en rond (le même appel {} fois) : je lui demande de conclure avec ce qu'il a déjà obtenu."
-                        ).format(loop_detection.GIVE_UP_THRESHOLD),
+                        ).format(guard.seuils.call_stop),
                     }
                 )
             continue

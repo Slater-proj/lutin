@@ -48,6 +48,19 @@ class GuardsMixin:
             return "console"
         return _sec.access_decision(_m.SECURITY, _m.DEVICES, self.client_address[0], self.headers)[1]
 
+    def _read_only_device(self):
+        """A device paired from elsewhere without the write right (SECURITY-017): it reads, it changes nothing.
+
+        Never this machine's browser, the console, a proxy identity or a machine driving a conversation here."""
+        if self._via_relais or self._on_this_machine():
+            return False
+        if self._local() and _sec.equal(self.headers.get("X-Token") or "", _m.CONSOLE_TOKEN):
+            return False
+        allowed, who = _sec.access_decision(_m.SECURITY, _m.DEVICES, self.client_address[0], self.headers)
+        return bool(allowed and who == "appareil") and _m.DEVICES.read_only(
+            _sec.cookie_session(self.headers.get("Cookie"))
+        )
+
     def _on_this_machine(self):
         """The browser is on this machine.
 
@@ -139,6 +152,13 @@ class GuardsMixin:
         # The versioned API refuses in ITS form (a code, a message) and reads the body before answering.
         if self.path.split("?")[0].startswith("/api/v1/"):
             _api_v1.refuse(self, 403, code, message)
+        elif self.path.split("?")[0].startswith("/v1/"):
+            # The OpenAI-compatible endpoint: its shape, and the body read first (see lutin.server.openai_api).
+            _api_v1.discard_body(self)
+            self._openai_send(
+                403,
+                {"error": {"message": message, "type": "invalid_request_error", "param": None, "code": code}},
+            )
         else:
             self._send(403, {"erreur": message})
         return False

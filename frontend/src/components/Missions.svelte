@@ -1,9 +1,11 @@
 <script lang="ts">
   // The missions: a long job given to Lutin, carried on by itself in a conversation of its own, in a project. Following one, pausing it, answering its question and stopping it
   // are open to any paired device; starting one (it writes in a project) and deleting one are for the machine itself (the server refuses a paired device and says so).
+  import NewForm from "./NewForm.svelte";
   import { onDestroy, onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { t, type MessageKey } from "../lib/messages";
+  import { missionEnded } from "../lib/task_centre";
 
   type Mission = {
     id: string;
@@ -12,7 +14,7 @@
     project_path: string;
     hours: number;
     autonomous: boolean;
-    state: "running" | "paused" | "blocked" | "done";
+    state: "running" | "paused" | "blocked" | "done" | "stopped" | "failed";
     conversation: string;
     turns: number;
     actions: number;
@@ -22,12 +24,15 @@
     question: string;
     message: string;
     log: string[];
+    recipe: { name: string; version: number; checks: { name: string; command: string }[]; attempts: number; max_attempts: number; checking: boolean } | null;
   };
   type Missions = { missions: Mission[] };
   type Projects = { projects: { id: string; name: string; usable: boolean }[]; current: string };
 
   const HOURS = [1, 2, 4, 8, 12, 24, 48, 72];
 
+  // a mission that ended, finished or not (`stopped`: the person stopped it; `failed`: its budget or an error ended it)
+  const ended = (mission: Mission) => missionEnded(mission);
   let view = $state<Mission[] | null>(null);
   let projects = $state<{ id: string; name: string }[]>([]);
   let problem = $state("");
@@ -138,10 +143,14 @@
               <strong>{mission.name}</strong>
               <span class="badge">{t(("missions.state." + mission.state) as MessageKey)}</span>
               <span class="badge">{mission.autonomous ? t("missions.autonomous") : t("missions.dry")}</span>
+              {#if mission.recipe}<span class="badge">{t("missions.recipe", mission.recipe.name, mission.recipe.version)}</span>{/if}
             </div>
+            {#if mission.recipe && mission.recipe.checks.length}
+              <p class="muted">{mission.recipe.checking ? t("missions.checking") : t("missions.checks_attempt", mission.recipe.attempts, mission.recipe.max_attempts)}</p>
+            {/if}
             <p class="muted">{t("missions.progress", mission.turns, mission.actions, t("opt.hours", mission.hours))}</p>
             <p class="where">{mission.project_path}</p>
-            {#if mission.message && mission.state !== "done"}<p class="muted">{mission.message}</p>{/if}
+            {#if mission.message && !ended(mission)}<p class="muted">{mission.message}</p>{/if}
             {#if mission.state === "blocked" && mission.question}
               <form class="question" onsubmit={(event) => reply(mission, event)}>
                 <p><strong>{t("missions.asks")}</strong> {mission.question}</p>
@@ -150,14 +159,14 @@
                 <div class="actions"><button type="submit" class="button primary" disabled={busy || !(answers[mission.id] ?? "").trim()}>{t("missions.send")}</button></div>
               </form>
             {/if}
-            {#if mission.log.length && mission.state !== "done"}
+            {#if mission.log.length && !ended(mission)}
               <details>
                 <summary>{t("missions.activity")}</summary>
                 <pre>{mission.log.join("\n")}</pre>
               </details>
             {/if}
             {#if mission.report}
-              <details open={mission.state === "done"}>
+              <details open={ended(mission)}>
                 <summary>{t("missions.report")}</summary>
                 <pre>{mission.report}</pre>
               </details>
@@ -165,7 +174,7 @@
             <div class="actions">
               {#if mission.state === "running"}<button type="button" class="button" disabled={busy} onclick={() => steer(mission, "pause")}>{t("missions.pause")}</button>{/if}
               {#if mission.state === "paused"}<button type="button" class="button primary" disabled={busy} onclick={() => steer(mission, "resume")}>{t("missions.resume")}</button>{/if}
-              {#if mission.state !== "done"}
+              {#if !ended(mission)}
                 {#if stopping === mission.id}
                   <span class="confirm" role="group" aria-label={t("missions.stop_confirm")}>
                     <span>{t("missions.stop_confirm")}</span>
@@ -191,6 +200,7 @@
       </ul>
     {/if}
 
+    <NewForm title={t("missions.add_title")} empty={view.length === 0}>
     <form class="add" onsubmit={start}>
       <h3>{t("missions.add_title")}</h3>
       <label for="mission-name">{t("missions.name")}</label>
@@ -202,7 +212,7 @@
       <select id="mission-project" bind:value={project} required>
         {#each projects as entry (entry.id)}<option value={entry.id}>{entry.name}</option>{/each}
       </select>
-      {#if projects.length === 0}<p class="muted">{t("missions.no_project")}</p>{/if}
+      {#if projects.length === 0}<p class="empty">{t("missions.no_project")}</p>{/if}
       <label for="mission-hours">{t("missions.hours")}</label>
       <select id="mission-hours" bind:value={hours}>
         {#each HOURS as entry (entry)}<option value={entry}>{t("opt.hours", entry)}</option>{/each}
@@ -210,6 +220,7 @@
       <label class="inline"><input type="checkbox" bind:checked={autonomous} /> {t("missions.autonomous_help")}</label>
       <div class="actions"><button type="submit" class="button primary" disabled={busy || !name.trim() || !brief.trim() || !project}>{t("missions.start")}</button></div>
     </form>
+    </NewForm>
   {:else if !problem}
     <p class="muted">{t("missions.loading")}</p>
   {/if}
@@ -238,6 +249,7 @@
 
   .muted {
     color: var(--color-text-muted);
+    font-size: var(--text-sm);
   }
 
   .list {
@@ -267,8 +279,7 @@
   }
 
   .line,
-  .actions,
-  .confirm {
+  .actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;

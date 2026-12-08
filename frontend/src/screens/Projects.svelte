@@ -7,10 +7,11 @@
   import ClaudeImport from "../components/ClaudeImport.svelte";
   import ProjectDetails from "../components/ProjectDetails.svelte";
   import ProjectGit from "../components/ProjectGit.svelte";
+  import ProjectSettings from "../components/ProjectSettings.svelte";
   import Takeover from "../components/Takeover.svelte";
+  import ConversationImport from "../components/ConversationImport.svelte";
 
-  type Project = { id: string; name: string; path: string; usable: boolean; problem: string };
-  type Projects = { projects: Project[]; current: string };
+  import type { Project, Projects } from "../lib/types";
 
   let data = $state<Projects | null>(null);
   let problem = $state("");
@@ -113,7 +114,7 @@
         {#each data.projects as project (project.id)}
           <li class="card" class:current={project.id === data.current}>
             <div class="what">
-              <p class="line"><strong>{project.name}</strong>{#if project.id === data.current} <span class="badge">{t("projects.current")}</span>{/if}</p>
+              <p class="line"><strong>{project.name}</strong>{#if project.id === data.current}{" "}<span class="badge">{t("projects.current")}</span>{/if}</p>
               <p class="path">{project.path}</p>
               {#if !project.usable}<p class="warn">{project.problem}</p>{/if}
             </div>
@@ -132,6 +133,7 @@
               {/if}
             </div>
             <ProjectDetails id={project.id} name={project.name} {canConfigure} onchanged={(view) => (data = view)} />
+            <ProjectSettings {project} {canConfigure} onchanged={(view) => (data = view)} />
           </li>
         {/each}
       </ul>
@@ -153,7 +155,7 @@
               {#if listing.path}<button type="button" class="button primary" onclick={useFolder}>{t("projects.use_folder")}</button>{/if}
             </div>
             {#if listing.folders.length === 0}
-              <p class="muted">{t("projects.no_subfolder")}</p>
+              <p class="empty">{t("projects.no_subfolder")}</p>
             {:else}
               <ul class="folders">
                 {#each listing.folders as folder (folder.path)}
@@ -172,6 +174,7 @@
       <div class="actions"><button type="submit" class="button primary" disabled={busy || !path.trim()}>{t("projects.add")}</button></div>
     </form>
     <ClaudeImport onimported={(answer) => (data = { projects: answer.projects as Project[], current: answer.current })} />
+    <ConversationImport />
     <ProjectGit canConfigure={canConfigure} />
     {#if canConfigure}
       <section class="add" aria-labelledby="takeover-title">
@@ -212,6 +215,11 @@
 
   .muted {
     color: var(--color-text-muted);
+    font-size: var(--text-sm);
+  }
+
+  header .muted {
+    font-size: var(--text-md); /* the line under the title of the screen reads larger than the help lines inside */
   }
 
   .list {
@@ -269,8 +277,7 @@
     font-size: var(--text-sm);
   }
 
-  .actions,
-  .confirm {
+  .actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;

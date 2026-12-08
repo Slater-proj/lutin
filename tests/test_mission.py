@@ -6,6 +6,7 @@ import os
 import tempfile
 import threading
 import unittest
+from unittest import mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -24,6 +25,7 @@ for key, value in {
 
 from lutin import core as _m  # noqa: E402
 from lutin import mission  # noqa: E402
+from lutin import tasks  # noqa: E402
 
 MODE, RECEIVED = {"v": "normal"}, []
 
@@ -59,6 +61,9 @@ class FakeOllama(BaseHTTPRequestHandler):
         reply = {"role": "assistant", "content": "Étape faite."}
         if last.get("role") == "user" and last.get("content", "").startswith("MISSION") and MODE["v"] == "normal":
             reply = tool_call("ecrire", chemin="jeu.txt", contenu="version 1")
+        elif last.get("role") == "user" and last.get("content", "").startswith("MISSION") and MODE["v"] == "hardline":
+            # a command that always asks (hardline): harmless if it ever ran, a folder that does not exist
+            reply = tool_call("executer", commande="rm -rf lutin-hardline-test-missing")
         elif (
             last.get("role") == "user"
             and last.get("content", "").startswith("Continue la mission")
@@ -133,6 +138,16 @@ class Mission(unittest.TestCase):
         self.assertFalse(mission.one_step(), "une mission terminée ne tourne plus")
         self.assertTrue(finished["conv"])
         self.assertTrue(_m.conv_read(finished["conv"])["titre"].startswith("🎯"))
+
+    def test_the_first_turn_starts_from_a_sheet_with_the_goal_and_the_budgets(self):
+        from lutin import progress_sheet
+
+        m = self.create_mission(nom="Jeu", duree_h=3)
+        self.assertTrue(mission.one_step())
+        sheet = progress_sheet.read(mission.find(m["id"])["conv"])
+        self.assertEqual(sheet["objectif"][:1], ["Jeu"])
+        self.assertEqual(sheet["budgets"][0], "durée maximale : 3 h")
+        self.assertEqual(len(sheet["budgets"]), 2)
 
     def test_the_progress_of_a_turn_is_visible_while_it_runs(self):
         """During a turn (minutes on a small machine), the banner says what the model does and keeps the last actions: no more mute "turn 1 running..."."""
@@ -324,6 +339,27 @@ class Mission(unittest.TestCase):
         self.assertEqual(x["etat"], "bloquee")
         self.assertIn("n'avance plus", x["question"])
 
+    def test_an_action_nobody_can_approve_blocks_the_mission_with_its_reason(self):
+        """L-8 (SECURITY-014): an unattended mission meets a command that always asks. It is not run, and the mission does
+        not go on as if nothing happened: it is blocked, says which action waits, and the owner is told."""
+        MODE["v"] = "hardline"
+        m = self.create_mission()
+        with mock.patch.object(mission, "notify") as notify:
+            mission.one_step()
+        x = mission.find(m["id"])
+        self.assertEqual(x["etat"], "bloquee")
+        self.assertIn("rm -rf lutin-hardline-test-missing", x["question"])
+        self.assertIn("accord", x["question"])
+        notify.assert_called_once()
+        self.assertIn("rm -rf", notify.call_args[0][1])
+        if tasks.available():
+            waiting = [
+                e["detail"] for e in tasks.events(tasks.task_id("mission", m["id"])) if e["type"] == "approval_needed"
+            ]
+            self.assertEqual(len(waiting), 1)
+            self.assertIn("rm -rf lutin-hardline-test-missing", waiting[0]["actions"][0])
+        self.assertFalse(mission.one_step(), "a blocked mission waits for its owner")
+
     def test_the_maximum_duration_stops_the_mission(self):
         m = self.create_mission()
         mission.modify(m["id"], debut=0)
@@ -350,6 +386,127 @@ class Mission(unittest.TestCase):
         mission.one_step()
         self.assertEqual(mission.find(m["id"])["conv"], before, "même conversation")
         self.assertEqual(mission.find(m["id"])["etat"], "terminee")
+
+    # --- ADR 0028 gap G-5: a mission that ended is not "completed" whatever ended it
+    def task_state(self, ident):
+        return tasks.find(tasks.task_id("mission", ident))["state"]
+
+    def test_a_mission_stopped_by_its_budget_does_not_end_like_a_success(self):
+        hours = self.create_mission(nom="Budget heures", duree_h=2)
+        mission.modify(hours["id"], debut=0)
+        mission.one_step()
+        stopped = mission.find(hours["id"])
+        self.assertEqual((stopped["etat"], stopped["end_reason"]), ("terminee", "budget"))
+        self.assertEqual(mission.end_reason(stopped), "budget")
+        self.assertEqual(self.task_state(hours["id"]), "failed", "a spent budget is never `completed`")
+        self.assertEqual(mission.summary(stopped)["end_reason"], "budget")
+        turns = self.create_mission(nom="Budget tours")
+        mission.modify(turns["id"], tours=mission.MAX_TURNS)
+        mission.one_step()
+        self.assertEqual(mission.find(turns["id"])["end_reason"], "budget")
+        self.assertEqual(self.task_state(turns["id"]), "failed")
+
+    def test_a_mission_that_says_it_is_done_ends_done_and_a_stop_by_the_person_ends_stopped(self):
+        m = self.create_mission(nom="Fini")
+        mission.one_step()
+        mission.one_step()
+        finished = mission.find(m["id"])
+        self.assertEqual((finished["etat"], finished["end_reason"]), ("terminee", "done"))
+        self.assertEqual(self.task_state(m["id"]), "completed")
+        other = self.create_mission(nom="Arrêtée")
+        mission.action("arreter", {"id": other["id"]})
+        self.assertEqual(mission.find(other["id"])["end_reason"], "stopped")
+        self.assertEqual(self.task_state(other["id"]), "cancelled")
+
+    def test_end_reason_of_older_records_and_of_missions_still_running(self):
+        self.assertEqual(mission.end_reason({"etat": "en_cours"}), "")
+        self.assertEqual(mission.end_reason({"etat": "pause"}), "")
+        self.assertEqual(mission.end_reason({"etat": "terminee"}), "done", "a record written before the field existed")
+        self.assertEqual(mission.end_reason({"etat": "terminee", "end_reason": "nonsense"}), "done")
+        self.assertEqual(tasks.state_of("mission", {"etat": "terminee"}), "completed")
+        self.assertEqual(tasks.state_of("mission", {"etat": "terminee", "end_reason": "error"}), "failed")
+        self.assertEqual(mission.END_REASONS, ("done", "budget", "stopped", "error"))
+
+    # --- V2 L-2: budgets in one place and recovery after a hard stop (ADR 0025 points 2 and 6, RUNTIME-009, -010)
+    def budget_events(self, ident):
+        return [e["detail"] for e in tasks.events(tasks.task_id("mission", ident)) if e["type"] == "budget"]
+
+    def test_each_budget_of_a_mission_stops_cleanly_and_is_reported(self):
+        hours = self.create_mission(nom="Heures", duree_h=2)
+        mission.modify(hours["id"], debut=0)
+        turns = self.create_mission(nom="Tours")
+        mission.modify(turns["id"], tours=mission.MAX_TURNS)
+        mission.one_step()
+        for m, budget in ((hours, "hours"), (turns, "turns")):
+            x = mission.find(m["id"])
+            self.assertEqual(x["etat"], "terminee", budget)
+            self.assertTrue(x["bilan"], "a report of what was done")
+            (detail,) = self.budget_events(m["id"])
+            self.assertEqual((detail["budget"], detail["effect"]), (budget, "stop"))
+        self.assertEqual(self.budget_events(turns["id"])[0]["limit"], mission.MAX_TURNS)
+        self.assertEqual(self.budget_events(hours["id"])[0]["limit"], 2)
+
+    def test_errors_in_a_row_pause_and_idle_turns_block_with_their_report(self):
+        failing = self.create_mission(nom="Erreurs")
+        with mock.patch.object(mission, "turn_prompt", side_effect=RuntimeError("moteur absent")):
+            for _ in range(mission.MAX_CONSECUTIVE_ERRORS):
+                mission.one_step()
+        x = mission.find(failing["id"])
+        self.assertEqual(x["etat"], "pause")
+        self.assertIn("moteur absent", x["message"])
+        (detail,) = self.budget_events(failing["id"])
+        self.assertEqual(
+            (detail["budget"], detail["used"], detail["effect"]), ("errors", mission.MAX_CONSECUTIVE_ERRORS, "pause")
+        )
+        mission.action("supprimer", {"id": failing["id"]})
+        MODE["v"] = "muet"
+        idle = self.create_mission(nom="Muette")
+        for _ in range(mission.MAX_IDLE_TURNS):
+            mission.one_step()
+        self.assertEqual(mission.find(idle["id"])["etat"], "bloquee")
+        (detail,) = self.budget_events(idle["id"])
+        self.assertEqual((detail["budget"], detail["effect"]), ("idle_turns", "block"))
+
+    def stored_call(self, name, **arguments):
+        """A conversation as a hard stop leaves it: the call is stored (written before the tool runs), its result is not."""
+        conv = _m.conv_new()
+        conv["messages"] = [
+            {"role": "user", "content": "MISSION : continue"},
+            {"role": "assistant", "content": "", "tool_calls": [{"function": {"name": name, "arguments": arguments}}]},
+        ]
+        _m.conv_write(conv)
+        return conv["id"]
+
+    def test_after_a_hard_stop_an_uncertain_action_asks_and_a_safe_step_resumes(self):
+        safe = self.create_mission(nom="Sure")
+        mission.one_step()  # one turn done: every call has its result
+        self.assertEqual(mission.find(safe["id"])["etat"], "en_cours")
+        uncertain = self.create_mission(nom="Incertaine")
+        cut = self.stored_call("executer", commande="git push")
+        mission.modify(uncertain["id"], conv=cut)
+        sent = len(RECEIVED)
+        mission.recover()
+        self.assertEqual(mission.find(safe["id"])["etat"], "en_cours", "a safe step resumes by itself")
+        x = mission.find(uncertain["id"])
+        self.assertEqual(x["etat"], "bloquee", "an action that may have happened asks")
+        self.assertIn("executer", x["question"])
+        self.assertEqual(len(RECEIVED), sent, "nothing was sent to the model")
+        self.assertEqual(len(_m.conv_read(cut)["messages"]), 2, "nothing ran again")
+        recovered = {
+            m["id"]: [e["detail"] for e in tasks.events(tasks.task_id("mission", m["id"])) if e["type"] == "recovered"]
+            for m in (safe, uncertain)
+        }
+        self.assertEqual(recovered[safe["id"]], [{"resumed": True}])
+        self.assertEqual(recovered[uncertain["id"]], [{"resumed": False, "uncertain": ["executer"]}])
+        # the person answers: the mission continues, and its next turn reads the call as interrupted
+        mission.action("repondre", {"id": uncertain["id"], "texte": "Le push est fait, continue."})
+        self.assertEqual(mission.find(uncertain["id"])["etat"], "en_cours")
+
+    def test_the_mission_thread_recovers_once_at_its_start(self):
+        with mock.patch.object(mission, "recover") as recover, mock.patch.object(mission, "loop", lambda: None):
+            mission.start()
+            mission.ALIVE["fil"].join(5)
+        recover.assert_called_once_with()
 
 
 if __name__ == "__main__":

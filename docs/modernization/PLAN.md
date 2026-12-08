@@ -1,5 +1,7 @@
 # Modernization plan
 
+> **Historical page (1.0 to 1.2).** Written while 1.x was built; kept as written. For the present state read [../v2/PROGRESS.md](../v2/PROGRESS.md) and the code.
+
 From the Phase A audit (2026-11-11) and the decisions recorded in [../adr/](../adr/README.md). One step at a time; a step starts when the maintainer has validated the previous one.
 Sizes are relative (S, M, L, XL), not durations.
 

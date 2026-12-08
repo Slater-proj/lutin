@@ -21,6 +21,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from . import app_context as _context
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
@@ -100,7 +101,7 @@ def allowed_roots():
         roots += [Path(t["chemin"]).resolve() for t in workspaces.entries(_m.read_config())]
     except (OSError, ValueError):
         pass
-    roots.append(_m.ROOT.resolve())
+    roots.append(_context.root().resolve())
     comfyui_folder = addons.settings("comfyui").get("dossier") or ""
     if comfyui_folder:
         roots.append((Path(comfyui_folder) / "output").resolve())
@@ -391,7 +392,7 @@ def folder_of_conversation(ident, titre="", creer=False):
     It sits in the working folder, next to the other conversations but never mixed with them. An existing folder is
     found by the end of the identifier. It is created only when `creer` is true.
     """
-    base = _m.ROOT / "conversations"
+    base = _context.root() / "conversations"
     end = "-" + _name_folder_conversation("", ident).rsplit("-", 1)[-1]
     try:
         for folder in base.iterdir() if base.is_dir() else ():
@@ -415,7 +416,7 @@ def instruction_folder(conv):
         return ""
     folder = folder_of_conversation(ident, (conv or {}).get("titre", ""))
     try:
-        rel = folder.relative_to(_m.ROOT).as_posix()
+        rel = folder.relative_to(_context.root()).as_posix()
     except ValueError:
         return ""
     return _t(

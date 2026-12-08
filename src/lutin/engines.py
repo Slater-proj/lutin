@@ -27,6 +27,7 @@ import time
 
 from . import engine_capabilities
 from .i18n import t as _t
+from . import app_context as _context
 
 OLLAMA = "ollama"
 LLAMACPP = "llamacpp"
@@ -55,6 +56,32 @@ FUNCTIONS = (
     "installation",
 )
 STATES = ("natif", "adapte", "non", "non_teste")
+# The engine contract (V2 E-2, PROVIDER-001, D-3): what every engine answers the same way, the five managed ones
+# (Ollama, llama.cpp, ExLlamaV3, LM Studio, Colibri) and a server reached by its address. The quirks of each stay inside
+# its adapter. `tests/test_engine_conformance.py` plays it on the six engines against fake servers; the grid (FUNCTIONS)
+# then says what each one does beyond it.
+CONTRACT = {
+    "is_active": "True when the engine answers; never raises",
+    "models": "{actif, installes, tailles}; actif False when nothing answers; never raises",
+    "model_capabilities": "a set of capabilities, or None when the engine does not say",
+    "in_memory": "{taille, vram} when the model is loaded, else None",
+    "chat": (
+        "the whole answer, in Ollama's format, within `timeout`. A refusal raises urllib.error.HTTPError whose body holds"
+        " the server's message (the loop shows it); a silent engine raises TimeoutError, an unreachable one"
+        " urllib.error.URLError"
+    ),
+    "chat_stream": (
+        "a context manager of events in Ollama's format ({message, done, ...}, {error} inside the stream); the same"
+        " exceptions as `chat` before the first event; leaving it closes the connection and stops the generation"
+    ),
+    "embeddings": "one vector per text, or ValueError when the engine has none",
+    "status": "{installe, actif, version, detail}",
+    "actions": "{action: {possible, raison}} for each of ACTIONS",
+    "grid": "{function: (state, note)} for each of FUNCTIONS, a note for every « non » or « non_teste »",
+    "loop_capabilities": "engine_capabilities.EngineCapabilities, consistent with the grid",
+}
+# The operations an engine must write itself (the others have a default that says « not known » or « not possible »).
+REQUIRED = ("is_active", "models", "chat", "chat_stream", "grid")
 ENGINES = {}  # identifier -> instance (see `save`)
 TASKS = {}  # engine identifier -> {action, statut, texte, fait, total, erreur, debut}
 ACTIONS = ("installer", "desinstaller", "reinstaller", "demarrer", "arreter", "mettre_a_jour")
@@ -102,6 +129,15 @@ class Engine:
 
     def in_memory(self, model):
         """{taille, vram} if the model is loaded, else None."""
+        return
+
+    def window_limit(self, model):
+        """Tokens one request may hold on this engine, as the engine says it, or None when it does not say.
+
+        Ollama is sent the window with every request (`num_ctx`), so it has none of its own. A server started with its own
+        window (llama-server `-c`, a model LM Studio loaded with its default) does not read it: the turn fits itself to
+        this figure when it is smaller than the setting.
+        """
         return
 
     def load_is_known(self):
@@ -506,3 +542,8 @@ def launch_task(moteur, action, executor=None, synchrone=False):
     else:
         threading.Thread(target=work, daemon=True, name="moteur-" + moteur.id).start()
     return task(moteur.id)
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, TASKS)
+_context.register(__name__, ENGINES, keep="the engines Lutin knows, filled at import by save")

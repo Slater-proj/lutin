@@ -186,6 +186,21 @@ class Catalog(unittest.TestCase):
             len(everything) - len(plain), sum(1 for model in A._CATALOGUE["modeles"] if model.get("avance"))
         )
 
+    def test_the_names_and_descriptions_follow_the_language(self):
+        """The catalogue is written in French: a person who reads Lutin in English must not meet « 35 milliards » or a French sentence on the cards
+        (found by the first-start story of tests/test_web_app_scenarios.py)."""
+        import os
+
+        with known_machine():
+            french = {m["id"]: m for m in get("/api/v1/models/catalog")[1]["models"]}
+            with mock.patch.dict(os.environ, {"LUTIN_LANGUE": "en"}):
+                english = {m["id"]: m for m in get("/api/v1/models/catalog")[1]["models"]}
+        self.assertEqual(french["qwen3.6:35b"]["name"], "Qwen 3.6 · 35 milliards (experts)")
+        self.assertEqual(english["qwen3.6:35b"]["name"], "Qwen 3.6 · 35 billion (experts)")
+        self.assertTrue(english["qwen3.6:35b"]["summary"].startswith("Recent, fast and versatile"))
+        untranslated = [m["id"] for m in english.values() if "milliard" in m["name"]]
+        self.assertEqual(untranslated, [], "no catalogue name is left in French")
+
 
 class Recommendation(unittest.TestCase):
     def test_each_use_gets_a_model_that_fits_with_what_the_download_would_cost(self):

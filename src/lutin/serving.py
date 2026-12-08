@@ -13,6 +13,7 @@ import threading
 import time
 from http.server import ThreadingHTTPServer
 
+from . import app_context as _context
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from . import security as _sec
 from .i18n import t as _t
@@ -43,6 +44,10 @@ class LutinServer(ThreadingHTTPServer):
     """
 
     allow_reuse_address = os.name != "nt"
+    # The page opens one connection per request (HTTP/1.0) and its first load asks for a dozen files and calls at once. Python's queue of
+    # 5 made Windows refuse the rest whenever the server was slow to accept (a small or busy machine): the page then missed a style sheet
+    # or a screen. Waiting connections are cheap; refused ones break the page.
+    request_queue_size = 128
 
 
 def bind_port(host, essais=6, pause=0.5, sleeper=time.sleep):
@@ -157,10 +162,25 @@ def main():
 
     background_jobs.start()
     mission.start()
+    from . import task_tree
+
+    task_tree.recover()  # a task of the tree that was running when Lutin stopped is paused with its reason (RUNTIME-007)
+    from . import followed_jobs
+
+    followed_jobs.recover()  # followed jobs an earlier Lutin left: lost, or re-attached when verifiably the same process (X-3)
+    from . import goals
+
+    goals.start()  # persistent goals (RUNTIME-014): cycles judged, recovered after a stop
+    from . import heartbeats
+
+    heartbeats.start()  # heartbeats (RUNTIME-021): none until a person enables one
+    from . import team
+
+    team.start_loop()  # team mode (RUNTIME-016, ADR 0028): only when its switch is on; a run in progress is recovered
     from . import addons
 
     addons.start_active()
-    _m.log_event(f"Démarrage de Lutin (version {_m.VERSION}, dossier de travail {_m.ROOT}).")
+    _m.log_event(f"Démarrage de Lutin (version {_m.VERSION}, dossier de travail {_context.root()}).")
     local_loop = also_listen_locally(host)
     is_local = local_loop is not None or host in LOCAL_ADDRESSES
     # The console of this machine (lutin pin, lutin chat, the icon) always goes through 127.0.0.1.
@@ -175,6 +195,7 @@ def main():
                 pin, _sec.DURATION_PIN_S // 60
             )
         )
+        print(_t("               lecture seule ; « lutin pin --write » donne un code pour un appareil qui écrit"))
     if _m.SECURITY.niveau == _sec.PROXY:
         print(
             _t("Adresse publique : {}   (proxy de confiance : {})").format(
@@ -193,7 +214,7 @@ def main():
     # One more warning: never a start-up prevented.
     except Exception as error:  # noqa: BLE001
         _m.log_event(f"Base des conversations : vérification au démarrage impossible ({error!r}).")
-    print(_t("(dossier de travail : {})").format(_m.ROOT))
+    print(_t("(dossier de travail : {})").format(_context.root()))
     if "--no-browser" not in sys.argv and not os.environ.get("LUTIN_SANS_NAVIGATEUR"):
         try:
             import webbrowser

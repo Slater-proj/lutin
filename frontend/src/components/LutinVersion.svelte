@@ -250,15 +250,6 @@
     gap: var(--space-2);
   }
 
-  .confirm {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-2);
-    padding: var(--space-3);
-    border-radius: var(--radius-md);
-    background: var(--color-warning-soft);
-  }
-
   .progress {
     display: flex;
     flex-direction: column;

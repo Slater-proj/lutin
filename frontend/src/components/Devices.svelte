@@ -6,7 +6,7 @@
   import { language, t } from "../lib/messages";
   import { qrPath } from "../lib/qr";
 
-  type Device = { id: string; name: string; paired_at: number; seen_at: number };
+  type Device = { id: string; name: string; paired_at: number; seen_at: number; write: boolean };
   type View = { devices: Device[]; level: "local" | "network" | "proxy"; pairing_possible: boolean; address: string };
   type Code = { code: string; valid_seconds: number; address: string; qr: { size: number; rows: string[] } };
 
@@ -18,6 +18,8 @@
   let problem = $state("");
   let busy = $state(false);
   let removing = $state("");
+  let allowWrite = $state(false); // the next code pairs a device that may write; off by default (SECURITY-017)
+  let codeWrites = $state(false); // the mode of the code on screen, which the checkbox may no longer match
 
   function explain(cause: unknown): string {
     if (cause instanceof ApiError) {
@@ -47,7 +49,13 @@
 
   const pair = (): Promise<void> =>
     act(async () => {
-      code = await api<Code>("POST", "/devices/pairing-code", {});
+      code = await api<Code>("POST", "/devices/pairing-code", { write: allowWrite });
+      codeWrites = allowWrite;
+    });
+
+  const setWrite = (device: Device, write: boolean): Promise<void> =>
+    act(async () => {
+      view = await api<View>("PATCH", `/devices/${encodeURIComponent(device.id)}`, { write });
     });
 
   const remove = (device: Device): Promise<void> =>
@@ -83,6 +91,7 @@
           {#each view.devices as device (device.id)}
             <li>
               <span class="what"><strong>{device.name}</strong> <span class="muted">{t("devices.seen", seen(device.seen_at))}</span></span>
+              <label class="write"><input type="checkbox" checked={device.write} disabled={busy} onchange={(event) => setWrite(device, event.currentTarget.checked)} /> {t("devices.can_write")}</label>
               {#if removing === device.id}
                 <span class="confirm" role="group" aria-label={t("devices.remove_confirm", device.name)}>
                   <span>{t("devices.remove_confirm", device.name)}</span>
@@ -110,6 +119,7 @@
     {#if !view.pairing_possible}
       <p class="note">{t("devices.local_level")} <a href="#/settings/devices" onclick={() => document.getElementById("access-title")?.focus()}>{t("devices.open_access")}</a></p>
     {:else if code}
+      <label class="write"><input type="checkbox" bind:checked={allowWrite} disabled={busy} /> {t("devices.allow_write")}</label>
       <div class="code" role="status">
         <svg class="qr" viewBox={`0 0 ${code.qr.size + 8} ${code.qr.size + 8}`} role="img" aria-label={t("devices.qr_label", code.address)}>
           <rect width={code.qr.size + 8} height={code.qr.size + 8} fill="#ffffff" />
@@ -120,11 +130,12 @@
           <p class="address">{code.address}</p>
           <p>{t("devices.step_code")}</p>
           <p class="digits">{code.code}</p>
-          <p class="muted">{t("devices.valid", Math.round(code.valid_seconds / 60))}</p>
+          <p class="muted">{t("devices.valid", Math.round(code.valid_seconds / 60))} {codeWrites ? t("devices.code_writes") : t("devices.code_reads")}</p>
           <div class="actions"><button type="button" class="button" disabled={busy} onclick={pair}>{t("devices.new_code")}</button></div>
         </div>
       </div>
     {:else}
+      <label class="write"><input type="checkbox" bind:checked={allowWrite} disabled={busy} /> {t("devices.allow_write")}</label>
       <div class="actions"><button type="button" class="button primary" disabled={busy} onclick={pair}>{t("devices.pair")}</button></div>
     {/if}
   {/if}
@@ -148,6 +159,13 @@
 
   .muted {
     color: var(--color-text-muted);
+    font-size: var(--text-sm);
+  }
+
+  .write {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
   }
 
   .list {
@@ -175,7 +193,6 @@
     min-width: 0;
   }
 
-  .confirm,
   .actions {
     display: flex;
     flex-wrap: wrap;

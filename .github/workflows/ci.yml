@@ -63,13 +63,16 @@ jobs:
     timeout-minutes: 25
     name: tests (${{ matrix.os }}, Python ${{ matrix.python }})
     runs-on: ${{ matrix.os }}
+    env:
+      # The Docker workspace tests (V2 X-2) that need a real daemon: the Linux runners have Docker, the Windows one is not asked
+      LUTIN_TEST_DOCKER: ${{ startsWith(matrix.os, 'ubuntu') && '1' || '' }}
     strategy:
       fail-fast: false
       matrix:
         # Les deux extrémités de Python sur Linux (la plus ancienne gérée et la plus récente), et une version courante sur Windows : trois séries au lieu de huit.
         include:
           - {os: ubuntu-latest, python: "3.10"}
-          - {os: ubuntu-latest, python: "3.14"}
+          - {os: ubuntu-latest, python: "3.14", coverage: true}
           - {os: windows-latest, python: "3.12"}
     steps:
       - uses: actions/checkout@v7
@@ -91,8 +94,22 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
+      - name: Coverage tool (development only, QUALITY-005)
+        if: ${{ matrix.coverage }}
+        run: python -m pip install coverage==7.17.3   # pinned, like ruff
       - name: Tests (un processus par fichier)
         run: python tests/run_tests.py
+        if: ${{ !matrix.coverage }}
+      - name: Tests (un processus par fichier), with coverage measured
+        if: ${{ matrix.coverage }}
+        run: python -m coverage run tests/run_tests.py
+      - name: Coverage report (reported, no target)
+        if: ${{ matrix.coverage && !cancelled() }}
+        shell: bash
+        run: |
+          python -m coverage combine -q
+          { echo "### Coverage of src/lutin (no target)"; python -m coverage report --format=markdown; } >> "$GITHUB_STEP_SUMMARY"
+          python -m coverage report --format=total
 
   distribution:
     if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
@@ -191,7 +208,10 @@ jobs:
           # first, before any PATCH: a settings file counts as a sign of past use, and the guide of the first launch is then no longer needed
           API http://127.0.0.1:8777/api/v1/setup | python3 -c "import sys,json; d=json.load(sys.stdin); assert d['needed'] is True, d"
           API http://127.0.0.1:8777/api/v1/settings | python3 -c "import sys,json; d=json.load(sys.stdin); assert d['mode']=='general', d['mode']"
-          API -X PATCH -H "Content-Type: application/json" -d '{"mode":"research","conversation_backup":true}' http://127.0.0.1:8777/api/v1/settings | python3 -c "import sys,json; d=json.load(sys.stdin); assert d['mode']=='research' and d['conversation_backup'] is True, d"
+          API -X PATCH -H "Content-Type: application/json" -d '{"mode":"research"}' http://127.0.0.1:8777/api/v1/settings | python3 -c "import sys,json; d=json.load(sys.stdin); assert d['mode']=='research', d"
+          # a safeguard is changed only by whoever can configure Lutin, on its own route (the plain route refuses it)
+          test "$(docker exec -i lutin-ci curl -s -o /dev/null -w '%{http_code}' -H "X-Token: $T" -X PATCH -H "Content-Type: application/json" -d '{"conversation_backup":true}' http://127.0.0.1:8777/api/v1/settings)" = 400
+          API -X PATCH -H "Content-Type: application/json" -d '{"conversation_backup":true}' http://127.0.0.1:8777/api/v1/settings/tool-safety | python3 -c "import sys,json; d=json.load(sys.stdin); assert d['conversation_backup'] is True, d"
           API -X POST -H "X-Name: note.txt" --data-binary 'bonjour, une note' http://127.0.0.1:8777/api/v1/attachments | python3 -c "import sys,json; d=json.load(sys.stdin); assert d['name']=='note.txt' and d['characters']==17, d"
           API http://127.0.0.1:8777/api/v1/health | python3 -c "import sys,json; d=json.load(sys.stdin); assert d['level'] in ('ok','warning','critical'), d['level']"
           API http://127.0.0.1:8777/api/v1/projects | python3 -c "import sys,json; d=json.load(sys.stdin); assert d['projects'], d"

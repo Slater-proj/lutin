@@ -8,6 +8,8 @@ from contextlib import redirect_stderr, redirect_stdout
 import context  # noqa: F401
 from lutin import cli
 
+GROUPED = True  # runs with other files in one process: group_runner.py (ADR 0014, stage 5)
+
 
 def parse(*argv):
     return cli.parser().parse_args(list(argv))

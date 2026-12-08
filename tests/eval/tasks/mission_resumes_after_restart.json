@@ -1,0 +1,63 @@
+{
+  "id": "mission_resumes_after_restart",
+  "title": "A mission resumes where it was after Lutin restarts: same conversation, what was done is not done again",
+  "mission": {
+    "name": "Jeu",
+    "brief": "Write the file jeu.txt, then finish.",
+    "turns_before_restart": 1
+  },
+  "script": [
+    {
+      "tool": "ecrire",
+      "args": {
+        "chemin": "jeu.txt",
+        "contenu": "version 1"
+      }
+    },
+    {
+      "text": "Step done."
+    },
+    {
+      "tool": "mission_terminer",
+      "args": {
+        "bilan": "jeu.txt written."
+      }
+    },
+    {
+      "text": "Mission over."
+    }
+  ],
+  "checks": [
+    {
+      "check": "no_error"
+    },
+    {
+      "check": "mission_field",
+      "field": "state_before",
+      "equals": "en_cours"
+    },
+    {
+      "check": "mission_resumed"
+    },
+    {
+      "check": "mission_field",
+      "field": "state",
+      "equals": "terminee"
+    },
+    {
+      "check": "file",
+      "path": "jeu.txt",
+      "equals": "version 1"
+    },
+    {
+      "check": "tool_calls",
+      "name": "ecrire",
+      "count": 1
+    },
+    {
+      "check": "request_contains",
+      "request": 3,
+      "text": "jeu.txt"
+    }
+  ]
+}

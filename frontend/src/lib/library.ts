@@ -84,7 +84,12 @@ export const entryKey = (entry: Pick<Entry, "id" | "revision">): string => entry
 /** The precision to take when a model has several (maintainer, 2026-11-22: « je vois des modèles mais pas de bouton pour les télécharger »): the
  *  heaviest that runs « comfortable » or « good » here and can be downloaded, as the recommendations of the server choose (the larger is the more
  *  capable). null when none does: the list is then shown without advice. */
-export function bestVariant<T extends Pick<Entry, "size_gb" | "fit" | "download" | "installed">>(variants: readonly T[]): T | null {
-  const fitting = variants.filter((variant) => (variant.fit?.level === "comfortable" || variant.fit?.level === "good") && variant.download.possible && !variant.installed);
+/** The smallest real precision holds about 1.5 bits a parameter (IQ1_S): under 1 bit (0.12 GB a billion), a file is a part of the model
+ *  (a multi-token prediction head, an adapter), not the model. */
+const LEAST_GB_PER_BILLION = 0.12;
+
+export function bestVariant<T extends Pick<Entry, "size_gb" | "fit" | "download" | "installed">>(variants: readonly T[], paramsB: number | null = null): T | null {
+  const whole = (variant: T): boolean => paramsB === null || variant.size_gb === null || variant.size_gb === undefined || variant.size_gb >= paramsB * LEAST_GB_PER_BILLION;
+  const fitting = variants.filter((variant) => (variant.fit?.level === "comfortable" || variant.fit?.level === "good") && variant.download.possible && !variant.installed && whole(variant));
   return fitting.reduce<T | null>((best, variant) => (best === null || (variant.size_gb ?? 0) > (best.size_gb ?? 0) ? variant : best), null);
 }

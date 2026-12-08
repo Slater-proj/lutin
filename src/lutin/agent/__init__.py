@@ -53,6 +53,8 @@ from .ollama import (  # noqa: F401
 )
 from .engine import (  # noqa: F401
     side_model,
+    side_choices,
+    side_chat,
     CARD_WARNED,
     CARD_WARNING_DELAY,
     has_graphics_card,
@@ -93,6 +95,7 @@ from .tool_calls import (  # noqa: F401
     WEB_TOOLS,
     INTERNAL_TOOLS,
     mode_tools,
+    announce_connector_tools,
     extract_text_calls,
     READS_TOGETHER,
     grouped_reads,
@@ -114,6 +117,7 @@ from .context import (  # noqa: F401
     estimate,
     compute_speed,
     context_gauge,
+    effective_window,
     CUTS_TOLD,
     TOLD,
     NO_NEW_NOTICE,
@@ -149,6 +153,7 @@ from .summaries import (  # noqa: F401
     rephrase_search,
     handover_document,
     proposed_title,
+    translate_text,
     MAX_START,
     keep_start,
     FULL_THRESHOLD,

@@ -12,6 +12,7 @@ import hashlib
 import json
 import re
 from pathlib import Path
+from . import app_context as _context
 
 ROOT = Path(__file__).resolve().parent / "web" / "app"
 SOURCES = Path(__file__).resolve().parents[2] / "frontend"  # present in a checkout, absent from an installed wheel
@@ -152,3 +153,7 @@ def build_stamp():
         return str(json.loads((ROOT / "build.json").read_text(encoding="utf-8")).get("sources") or "")
     except (OSError, ValueError, AttributeError):
         return ""
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, _diagram, initial=True)

@@ -20,7 +20,9 @@
     waitingNow,
     seen,
     busy,
+    readOnly,
     onnew,
+    ontemporary,
     onclose,
     onsearch,
     onopen,
@@ -36,7 +38,9 @@
     waitingNow: string[];
     seen: Record<string, string>;
     busy: boolean;
+    readOnly: boolean; // a device that only reads cannot start or delete a conversation
     onnew: () => void;
+    ontemporary: () => void; // a chat that is not kept
     onclose: () => void;
     onsearch: () => void;
     onopen: (id: string, machine?: string) => void;
@@ -46,7 +50,10 @@
 
 <aside class="list" aria-label={t("chat.conversations")}>
   <div class="list-head">
-    <button type="button" class="new" onclick={onnew}><Icon name="plus" size={18} /><span>{t("chat.new")}</span></button>
+    {#if !readOnly}
+      <button type="button" class="new" onclick={onnew}><Icon name="plus" size={18} /><span>{t("chat.new")}</span></button>
+      <button type="button" class="icon temporary" onclick={ontemporary} title={t("temporary.help")}><Icon name="private" size={18} /><span class="visually-hidden">{t("temporary.new")}</span></button>
+    {/if}
     <button type="button" class="icon close" onclick={onclose}><Icon name="close" /><span class="visually-hidden">{t("chat.hide_list")}</span></button>
   </div>
   <label class="visually-hidden" for="conversation-search">{t("chat.search")}</label>
@@ -58,7 +65,7 @@
         {#each found as entry (entry.id)}
           <li>
             <button type="button" class="entry" onclick={() => onopen(entry.id)}>
-              <span class="title">{entry.title || t("chat.untitled")}</span>
+              <span class="title" title={entry.title || undefined}>{entry.title || t("chat.untitled")}</span>
               {#if entry.extract}<span class="extract">{entry.extract}</span>{/if}
             </button>
           </li>
@@ -73,13 +80,13 @@
         {@const mark = markOf(entry.id, entry.updated_at, activeNow, waitingNow, seen, where === "" ? conversationId : null)}
         <li>
           <button type="button" class="entry" aria-current={conversationId === entry.id && where === "" ? "true" : undefined} onclick={() => onopen(entry.id)}>
-            <span class="title">{entry.title || t("chat.untitled")}</span>
+            <span class="title" title={entry.title || undefined}>{entry.title || t("chat.untitled")}</span>
             {#if mark}<span class={"mark " + mark}>{t(("chat.mark." + mark) as "chat.mark.working")}</span>{/if}
             {#if entry.pinned}<span class="tag"><Icon name="pin" size={14} /><span class="visually-hidden">{t("chat.pinned")}</span></span>{/if}
           </button>
-          <button type="button" class="icon remove" onclick={() => onremove(entry)} disabled={busy && conversationId === entry.id && where === ""}>
+          {#if !readOnly}<button type="button" class="icon remove" onclick={() => onremove(entry)} disabled={busy && conversationId === entry.id && where === ""}>
             <Icon name="trash" size={16} /><span class="visually-hidden">{t("chat.delete")} : {entry.title || t("chat.untitled")}</span>
-          </button>
+          </button>{/if}
         </li>
       {/each}
     </ul>
@@ -90,11 +97,11 @@
       {#each host.conversations as entry (entry.id)}
         <li>
           <button type="button" class="entry" aria-current={conversationId === entry.id && where === host.machine ? "true" : undefined} onclick={() => onopen(entry.id, host.machine)}>
-            <span class="title">{entry.title || t("chat.untitled")}</span>
+            <span class="title" title={entry.title || undefined}>{entry.title || t("chat.untitled")}</span>
           </button>
-          <button type="button" class="icon remove" onclick={() => onremove(entry, host.machine)} disabled={busy && conversationId === entry.id && where === host.machine}>
+          {#if !readOnly}<button type="button" class="icon remove" onclick={() => onremove(entry, host.machine)} disabled={busy && conversationId === entry.id && where === host.machine}>
             <Icon name="trash" size={16} /><span class="visually-hidden">{t("chat.delete")} : {entry.title || t("chat.untitled")}</span>
-          </button>
+          </button>{/if}
         </li>
       {/each}
     </ul>
@@ -227,8 +234,24 @@
   }
 
   /* With a mouse, the delete button appears when the line is pointed at or reached with the keyboard; on a touch screen it is always there. */
+  /* Narrow screens: the list covers the screen when asked (Chat.svelte hides it otherwise); the button to close it shows. */
+  @media (max-width: 900px) {
+    .close {
+      display: inline-flex;
+    }
+  }
+
   @media (hover: hover) {
+    /* The delete button does not take room from the title: it lies over the end of the line when the line is pointed at, so a title is cut
+       only at the real edge of the list (before, the 44 px of the hidden button cut every title about six letters early). */
+    .list li {
+      position: relative;
+    }
+
     .remove {
+      position: absolute;
+      right: 0;
+      background: inherit;
       opacity: 0;
     }
 

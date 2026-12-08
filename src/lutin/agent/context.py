@@ -10,6 +10,7 @@ from ..core_proxy import lazy_core as _m  # core imports this module back: see c
 from .. import agent  # names that tests replace on lutin.agent are read through it at call time
 from .prompts import system_instructions
 from .tool_calls import mode_tools, removed_result_line
+from .. import app_context as _context
 
 # Part of the window the request may take (adjust_context trims beyond it); the rest is room for the answer.
 REQUEST_SHARE = 0.68
@@ -100,11 +101,52 @@ def compute_speed(stats):
     }
 
 
+# Tokens: below this a window is not worth fitting a conversation to.
+WINDOW_FLOOR = 1024
+
+
+def trained_window(r):
+    """The context length the Ollama model was trained for (`ctx_max` of its /api/show), or None when it is not known.
+
+    Only for Ollama: the infos are read from Ollama's /api/show, and another engine may have a model of the same name.
+    """
+    if getattr(agent.current_engine(r), "kind", "") != "ollama":
+        return None
+    from .. import model_info
+
+    found = (model_info.already_known(r["modele"], _m.DATA) or {}).get("ctx_max")
+    return found if isinstance(found, int) and not isinstance(found, bool) and found > 0 else None
+
+
+def effective_window(r):
+    """(window, source): the smallest of the setting, what the engine says it gives and what the model was trained for.
+
+    source is "" when the setting stands, "moteur" or "modele" when one of the others is smaller. Never raises: what
+    cannot be asked does not bound the window.
+    """
+    window, source = int(r["num_ctx"]), ""
+    for name, ask in (
+        ("moteur", lambda: getattr(agent.current_engine(r), "window_limit", lambda model: None)(r["modele"])),
+        ("modele", lambda: trained_window(r)),
+    ):
+        try:
+            limit = ask()
+        except Exception:  # noqa: BLE001  (the question must never prevent answering)
+            continue
+        if isinstance(limit, int) and not isinstance(limit, bool) and 0 < limit < window:
+            window, source = max(WINDOW_FLOOR, limit), name
+    return window, source
+
+
 def context_gauge(conv, r=None):
-    """Room taken in the context window: Ollama's real figure if there is one (last answer), else an estimate."""
+    """Room taken in the context window: Ollama's real figure if there is one (last answer), else an estimate.
+
+    The total is the window really used: the one the last answer had, or else the smallest of the setting, the engine's
+    window and the model's trained length (`effective_window`), not the setting alone."""
     r = r or _m.settings()
     if conv.get("jetons"):
-        return {"utilise": int(conv["jetons"]["utilise"]), "total": r["num_ctx"], "reel": True}
+        total = int(conv["jetons"].get("total") or 0) or effective_window(r)[0]
+        return {"utilise": int(conv["jetons"]["utilise"]), "total": total, "reel": True}
     msgs = [
         {
             "role": "system",
@@ -124,7 +166,7 @@ def context_gauge(conv, r=None):
     # The tools actually sent, not the whole list.
     return {
         "utilise": estimate(msgs) + len(json.dumps(tools, ensure_ascii=False)) // 3,
-        "total": r["num_ctx"],
+        "total": effective_window(r)[0],
         "reel": False,
     }
 
@@ -138,6 +180,8 @@ CUTS_TOLD = set()
 TOLD = {
     "reduction": {},
     "rappel": {},
+    "connecteurs": {},
+    "fenetre": {},
 }
 # A context reduction is told again only if it grew by at least this much (shortened results + removed messages).
 NO_NEW_NOTICE = 6
@@ -367,3 +411,8 @@ def what_the_model_sees(conv, r, tools, sheet="", mask=False):
         history = prompt_layout.mask_old_results(history, removed_result_line)
     msgs += prompt_layout.before_last_question(history, prompt_layout.turn_block(sheet, reserve, ""))
     return adjust_context(msgs, r["num_ctx"], 1.0, tools)[1:]
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, CUTS_TOLD)
+_context.register(__name__, TOLD, initial=True)

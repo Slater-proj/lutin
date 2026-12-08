@@ -149,6 +149,7 @@
 
   .muted {
     color: var(--color-text-muted);
+    font-size: var(--text-sm);
   }
 
   .list {
@@ -176,7 +177,6 @@
     min-width: 0;
   }
 
-  .confirm,
   .actions {
     display: flex;
     flex-wrap: wrap;

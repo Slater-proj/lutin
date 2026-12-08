@@ -40,6 +40,23 @@
     ]
    ],
    "aide": "Le format des morceaux générés. Le modèle peut en demander un autre dans sa demande."
+  },
+  {
+   "cle": "chemin",
+   "libelle": "Chemin de l'essai MCP",
+   "defaut": "addon",
+   "obligatoire": false,
+   "choix": [
+    [
+     "addon",
+     "L'addon (par défaut)"
+    ],
+    [
+     "mcp",
+     "Un serveur MCP local (essai)"
+    ]
+   ],
+   "aide": "Essai de la version 2.0 : le même morceau, le même accord, mais Lutin parle à ACE-Step par un petit serveur MCP qu'il lance lui-même. Chaque génération est notée pour comparer les deux chemins."
   }
  ],
  "etapes": [

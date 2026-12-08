@@ -1,0 +1,122 @@
+<script lang="ts">
+  // Search of the original messages (V2 UI-002, GET /message-search): the words are looked up in every conversation, no model is called, nothing
+  // is summarised. A result is the message as it was stored, with its date, who wrote it and where it is; a date the message does not carry is
+  // the conversation's and says so. A search with no words is not sent.
+  import { api } from "../lib/api";
+  import { t, type MessageKey } from "../lib/messages";
+  import { explainError } from "../lib/session_rights";
+  import { searchQuery, wordOr, type Hit } from "../lib/memory_tools";
+
+  const TYPES = ["user", "assistant", "tool_call", "tool_result"] as const;
+
+  let words = $state("");
+  let type = $state("");
+  let since = $state("");
+  let until = $state("");
+  let answer = $state<{ total: number; hits: Hit[] } | null>(null);
+  let busy = $state(false);
+  let problem = $state("");
+
+  async function search(event: SubmitEvent): Promise<void> {
+    event.preventDefault();
+    const query = searchQuery({ q: words, type, since, until });
+    if (!query || busy) return;
+    busy = true;
+    problem = "";
+    try {
+      answer = await api<{ total: number; hits: Hit[] }>("GET", "/message-search" + query);
+    } catch (cause) {
+      answer = null;
+      problem = explainError(cause);
+    }
+    busy = false;
+  }
+</script>
+
+<details class="search">
+  <summary>{t("mtools.search.title")}</summary>
+  <p class="muted">{t("mtools.search.help")}</p>
+  <form class="fields" onsubmit={search}>
+    <label for="mtools-words">{t("mtools.s.words")}</label>
+    <input id="mtools-words" type="search" bind:value={words} />
+    <label for="mtools-type">{t("mtools.s.type")}</label>
+    <select id="mtools-type" bind:value={type}>
+      <option value="">{t("mtools.s.any")}</option>
+      {#each TYPES as name (name)}<option value={name}>{t(("mtools.type." + name) as MessageKey)}</option>{/each}
+    </select>
+    <label for="mtools-since">{t("mtools.s.since")}</label>
+    <input id="mtools-since" type="date" bind:value={since} />
+    <label for="mtools-until">{t("mtools.s.until")}</label>
+    <input id="mtools-until" type="date" bind:value={until} />
+    <button type="submit" class="button" disabled={busy || !words.trim()}>{t("mtools.s.go")}</button>
+  </form>
+  {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+  <div role="status">
+    {#if answer}
+      {#if answer.hits.length === 0}
+        <p class="muted">{t("mtools.s.none")}</p>
+      {:else}
+        <p class="muted">{t("mtools.s.found", answer.total, answer.hits.length)}</p>
+      {/if}
+    {/if}
+  </div>
+  {#if answer && answer.hits.length > 0}
+    <ul class="hits" aria-label={t("mtools.search.title")}>
+      {#each answer.hits as hit, index (index)}
+        <li>
+          <p class="meta muted">
+            {hit.date.replace("T", " ").slice(0, 16)}{hit.date_source === "message" ? "" : " (" + t("mtools.s.approx") + ")"} · {wordOr("mtools.type.", hit.type)} · {t("mtools.s.position", hit.source.position + 1)}{hit.source.machine ? " · " + t("mtools.s.machine", hit.source.machine) : ""}
+          </p>
+          <p class="text">{hit.text}</p>
+          {#if !hit.source.machine}<a class="button quiet" href={"#/chat/" + hit.source.conversation}>{t("mtools.s.open")}</a>{/if}
+        </li>
+      {/each}
+    </ul>
+  {/if}
+</details>
+
+<style>
+  .search {
+    position: relative; /* the positioned texts inside (hidden for the eyes) scroll with it, never lengthen an outer area */
+  }
+
+  summary {
+    cursor: pointer;
+    font-weight: 600;
+  }
+
+  p {
+    margin: var(--space-2) 0 0;
+  }
+
+  .muted {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+  }
+
+  .problem {
+    color: var(--color-danger);
+  }
+
+  .fields {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    align-items: center;
+    margin-top: var(--space-2);
+  }
+
+  .hits {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
+    margin: var(--space-2) 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+</style>

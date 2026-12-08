@@ -5,7 +5,7 @@
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { t } from "../lib/messages";
-  import ConnectorCatalog from "./ConnectorCatalog.svelte";
+  import StoreBanner from "./StoreBanner.svelte";
 
   type Tool = { name: string; description: string; read_only: boolean; allowed: boolean };
   type Connector = {
@@ -129,6 +129,7 @@
 <section class="connectors" aria-labelledby="connectors-title">
   <h2 id="connectors-title">{t("connectors.title")}</h2>
   <p class="muted">{t("connectors.intro")}</p>
+  <StoreBanner mode="connectors" />
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   {#if done}<p class="done" role="status">{done}</p>{/if}
 
@@ -162,7 +163,7 @@
                     <li>
                       <label class="inline">
                         <input type="checkbox" checked={tool.allowed} disabled={busy} onchange={() => change(connector, { tool: tool.name, allowed: !tool.allowed })} />
-                        <span><strong>{tool.name}</strong>{#if tool.read_only} <span class="muted">({t("connectors.reads_only")})</span>{/if}</span>
+                        <span><strong>{tool.name}</strong>{#if tool.read_only}{" "}<span class="muted">({t("connectors.reads_only")})</span>{/if}</span>
                       </label>
                       {#if tool.description}<p class="muted">{tool.description}</p>{/if}
                     </li>
@@ -170,7 +171,7 @@
                 </ul>
               </details>
             {:else}
-              <p class="muted">{t("connectors.no_tools")}</p>
+              <p class="empty">{t("connectors.no_tools")}</p>
             {/if}
             <div class="actions">
               <button type="button" class="button" disabled={busy} onclick={() => refresh(connector)}>{t("connectors.refresh")}</button>
@@ -197,8 +198,6 @@
         {/each}
       </ul>
     {/if}
-
-    <ConnectorCatalog onchange={load} />
 
     <div class="actions"><button type="button" class="button" disabled={busy} onclick={addDemo}>{t("connectors.demo")}</button></div>
     <form class="add" onsubmit={add}>
@@ -250,6 +249,7 @@
 
   .muted {
     color: var(--color-text-muted);
+    font-size: var(--text-sm);
   }
 
   .list,
@@ -274,8 +274,7 @@
 
   .line,
   .checks,
-  .actions,
-  .confirm {
+  .actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;

@@ -129,6 +129,8 @@ def command_serve(args):
             return 2
         folders, cfg = context()
     no_browser = getattr(args, "sans_navigateur", False)
+    if getattr(args, "migrer", False):
+        os.environ["LUTIN_MIGRER"] = "1"  # read once by the server's start (startup.start_server), child included
     if getattr(args, "sans_superviseur", False):
         startup.start_server(cfg, folders, ouvrir_navigateur=not no_browser)
         return 0

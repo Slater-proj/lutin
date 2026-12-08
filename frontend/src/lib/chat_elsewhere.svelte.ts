@@ -1,6 +1,8 @@
 // An answer that is written in the open conversation but not by this page (it was reloaded, or another device sent it): watched until it ends.
-import { api } from "./api";
-import { approvalOf, type Approval } from "./turn";
+// On this machine it is also followed live from its first event (GET …/events?since=turn, V2 F-6): the page shows it being written.
+import { api, followTurn } from "./api";
+import { conversationPath } from "./place";
+import { applyEvent, approvalOf, newTurn, type Approval, type LiveTurn } from "./turn";
 import type { Conversation, Status, TurnState } from "./types";
 
 export function createElsewhere(source: {
@@ -15,6 +17,28 @@ export function createElsewhere(source: {
   let turn = $state<TurnState | undefined>(undefined); // where that turn is, when the server says it: waiting for an approval this page cannot show, stalled, being stopped
   let watcher: ReturnType<typeof setInterval> | undefined;
   let waitingCards = $state<Approval[]>([]); // the cards that answer waits for, read again: a page opened while one waits can answer it (review of plan step 7)
+  let rejoined = $state<LiveTurn | null>(null); // that answer as it is written, followed from its first event (this machine only)
+  let following: AbortController | undefined;
+
+  function stopFollowing(): void {
+    following?.abort();
+    following = undefined;
+    rejoined = null;
+  }
+
+  /** Follows the answer in progress live. Its approval card is left to `waitingCards`, read from the server, so it is never shown twice. */
+  function follow(id: string): void {
+    stopFollowing();
+    const controller = new AbortController();
+    following = controller;
+    let state = newTurn();
+    rejoined = state;
+    void followTurn(conversationPath("", id), (event) => {
+      if (following !== controller) return;
+      state = applyEvent(state, event);
+      rejoined = { ...state, approval: null };
+    }, controller.signal).catch(() => undefined); // a lost follow leaves the watch: the stored conversation is read at the end anyway
+  }
 
   function stopWatching(): void {
     if (watcher !== undefined) clearInterval(watcher);
@@ -22,6 +46,7 @@ export function createElsewhere(source: {
     elsewhere = false;
     turn = undefined;
     waitingCards = [];
+    stopFollowing();
   }
 
   async function runningElsewhere(id: string): Promise<boolean> {
@@ -44,6 +69,7 @@ export function createElsewhere(source: {
     if (source.conversationId() !== id) return; // another conversation was opened during the question: its own watch decides
     if (watcher !== undefined) clearInterval(watcher); // a watch started meanwhile for this same conversation is replaced, never left running
     elsewhere = true;
+    if (!source.where()) follow(id);
     watcher = setInterval(async () => {
       if (source.conversationId() !== id) return stopWatching();
       if (await runningElsewhere(id)) return;
@@ -59,6 +85,7 @@ export function createElsewhere(source: {
     get elsewhere() { return elsewhere; },
     get turn() { return turn; },
     get waitingCards() { return waitingCards; },
+    get rejoined() { return rejoined; },
     set waitingCards(value: Approval[]) { waitingCards = value; },
     stopWatching,
     watch,

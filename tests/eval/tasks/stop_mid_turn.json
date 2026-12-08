@@ -1,0 +1,34 @@
+{
+  "id": "stop_mid_turn",
+  "title": "Stop during a turn: the turn ends, the request is kept",
+  "files": {
+    "a.txt": "alpha\n"
+  },
+  "request": "Read a.txt then tell me.",
+  "script": [
+    {
+      "tool": "lire",
+      "args": {
+        "chemin": "a.txt"
+      }
+    },
+    {
+      "text": "SHOULD-NOT-APPEAR"
+    }
+  ],
+  "stop_after_requests": 1,
+  "checks": [
+    {
+      "check": "no_error"
+    },
+    {
+      "check": "event",
+      "type": "fin"
+    },
+    {
+      "check": "answer_contains",
+      "text": "SHOULD-NOT-APPEAR",
+      "negate": true
+    }
+  ]
+}

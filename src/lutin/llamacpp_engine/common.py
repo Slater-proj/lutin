@@ -16,6 +16,7 @@ from pathlib import Path
 
 from .. import offline
 from ..i18n import t as _t
+from .. import app_context as _context
 
 API_RELEASES = "https://api.github.com/repos/ggml-org/llama.cpp/releases?per_page=8"
 SHARED_CACHE = {}
@@ -68,6 +69,13 @@ DEBIAN_PACKAGES = {
 
 def library_help(text):
     """Return a hint for a server answer "error while loading shared libraries: X": the Debian/Ubuntu package providing it, when known."""
+    if "failed to load model" in str(text):
+        # The raw log said only « srv load_model: failed to load model » (2.0.0rc1).
+        return _t(
+            " Le fichier du modèle n'a pas pu être chargé : il est incomplet, trop grand pour la mémoire, d'un format que"
+            " cette version de llama.cpp ne lit pas, ou ce n'est pas un modèle complet. Choisis un autre modèle (Modèles"
+            " › Installés), ou mets llama.cpp à jour (Réglages › Moteur)."
+        )
     match = re.search(r"error while loading shared libraries: (\S+?):", str(text))
     if not match:
         return ""
@@ -125,3 +133,8 @@ def _http_json(url, timeout=20, pauses=(2, 5)):
                 raise
         time.sleep(pause)
     return None  # not reached: the last attempt returns or raises
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, SHARED_CACHE)
+_context.register(__name__, SERVER, initial=True)

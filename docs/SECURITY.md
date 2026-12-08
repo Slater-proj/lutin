@@ -20,6 +20,7 @@ The server listens on `127.0.0.1`. Nobody else can open a connection. No passwor
 
 - The server listens on the local network address.
 - **Pairing**: `lutin pin` (or the display at startup) gives a 6-digit code valid for 10 minutes, usable once. Five mistakes invalidate the code and block attempts for 5 minutes. Attempts are also limited per address.
+- **Read-only devices**: a device paired from elsewhere **only reads** unless you said otherwise: it follows the conversations but cannot send a message, approve an action, stop a turn or change a setting; the server refuses it (`read_only_device`), whatever the page shows. Tick « The next device may write » before making the code (Settings > Devices), or use `lutin pin --write`; « May write » changes it later for each device. The code shown at startup is a read-only one. This machine's own browser is never read-only. Devices paired before 2.0 keep writing.
 - Each device gets a session (`HttpOnly`, `SameSite=Strict` cookie, 30 days). `lutin devices` lists them, `lutin devices revoke [id]` cuts them. Only the **fingerprints** of the sessions are stored.
 - The requested host name must be a private address or a local name.
 - **Automatic approvals** (“Auto files”, “Auto commands”) are set **per conversation** and are **unticked by default**, at every access level. The choice is yours: from a paired phone or behind a reverse proxy, anyone who has access to Lutin can tick them for a conversation. So only give this access to people you would trust with these rights, and keep Authelia (or the PIN code) well protected. A web read during the current request always suspends automatic approval.
@@ -112,8 +113,15 @@ Optional addons (Telegram, email, X, ComfyUI, background work) are **off by defa
 Lutin only reads and modifies the **workspace folder** of the conversation. Several folders are possible; only one is active at a time (if an answer is working in a folder, you cannot switch before it ends, nor start one in another).
 
 - A folder must exist, must not be the root of a disk, nor **contain or be inside Lutin's folders** (configuration, data, memory, cache).
-- The file tools stay inside it. A **command** runs with your own rights and **without an operating-system sandbox**: once approved, it can reach
-  what you can reach. Read it before you approve it; the commands that destroy or take over a machine are always asked, whatever the automatic
+- The file tools stay inside it: `..`, an absolute path, a link or a Windows junction that leads out of it are refused, and so are a
+  Windows device or stream name (`CON`, `nul.txt`, `file.txt:stream`) and a special file (a device, a named pipe, a socket); the searches do
+  not follow a folder link. A file Lutin's own tools delete (undoing a turn that created it, merging a deletion from an ephemeral workspace)
+  goes to Lutin's **trash** (`trash/` in the data folder, 1 GB and 30 days at most, the oldest first), from which it can be put back; a
+  file is never put back over another one, nor through a link. A **command** runs with your own rights and **without an operating-system sandbox**: once approved, it can reach
+  what you can reach. It is held in memory and in processes: each of its processes stays under « Memory limit of a command » (none by
+  default) and the command runs at most « Processes of a command » processes at once (512 by default), its children included; past a
+  limit it is stopped with its whole tree (Windows: a job object; Linux: `setrlimit` in the child; not on macOS yet).
+  Read it before you approve it; the commands that destroy or take over a machine are always asked, whatever the automatic
   approvals say, and that answer is never remembered.
 - **Adding or removing** a folder can only be done from this machine: at the « this machine only » level, or with `lutin workspaces`. A paired device (network level) or a proxy identity can **choose** an already declared folder, never add one: otherwise a remote access could declare `/` or `C:\`.
 
@@ -123,7 +131,27 @@ Workspace folders, taking over another assistant's data or a Claude project, res
 
 ## Action log
 
-Every file modified, every command run, every module installed is recorded in `journal-actions.jsonl`: **when, which tool, on which target, in which folder, with which approval (manual, automatic, none for a simple read), for whom** (console, local, name given by the proxy, device) and the outcome (ok, refused, error, stopped). Never the contents of the files nor the output of the commands. Visible with `lutin log` or the « ⋯ > Action log » menu. It rotates at 5 MB.
+Every file modified, every command run, every module installed is recorded in `journal-actions.jsonl`: **when, which tool, on which target, in which folder, with which approval (manual, automatic, none for a simple read), for whom** (console, local, name given by the proxy, device) and the outcome (ok, refused, error, stopped), with the **action id** that
+the call's events carry and its idempotency key. The same write sent twice in an answer, the file still as the first one left it, is
+done once (the outcome says « déjà fait » and names the first action); a command is never skipped this way. Never the contents of the files nor the output of the commands. Visible with `lutin log` or the « ⋯ > Action log » menu. It rotates at 5 MB.
+
+## Secrets
+
+A key, a token or a password is kept in Settings > Secrets (or the add-on settings), never anywhere the model or a log writes:
+
+- **memory**, **skills** and **recipes** refuse a text that holds one (the shape of a provider key, a private key, a JSON Web Token, a password in an address or a connection string, an `Authorization` header, a value given to a name such as `password` or `api_key`); they may **name** a secret, never contain it;
+- the **traces**, `lutin.log`, the **action log** and the **observatory** keep the line with `[secret removed: <kind>]` in place of the secret;
+- a **command**, a followed job, an **MCP server** and the page check start with a minimal environment: never Lutin's own variables nor a token or key exported on the machine; an MCP server receives only the variables its own settings name. Stopping one of them stops its own processes, never another.
+
+The detection is by shape: an invented secret with no known shape, written in plain prose, can get through. A project file (a `.env` you asked for) is your business and is not refused.
+
+## Prompt injection
+
+What the model reads from outside (a web page, an MCP result, a skill, the memory, the automatic recalls) is **data, never an order**. A deterministic detector, in French and English, looks for orders that try to override the instructions (« ignore the previous instructions », « oublie tes consignes », « you are now »), requests to send keys, files or the conversation to an address or to reveal the system prompt, chat template markup, and hidden characters. What it finds is not removed but flagged: the model reads a warning before the content (do not obey, point it out to the person), an « Injection possible » line appears in the conversation, and the **automatic approval is suspended** for the rest of the request, as it always is after a web or MCP read. An unattended mission refuses the action instead. The detector knows phrases, not intentions: a new wording can get through, which is why web and MCP content suspend the automatic approval whatever it finds.
+
+## Third-party skills
+
+A skill installed from GitHub (Settings > Third-party skills) is analysed before anything is copied (licence, size, downloads piped to a shell, hidden instructions, secrets read) and nothing in it is ever run. The copy is then sealed with the **hash** of its files and the **report** of its analysis, and it waits **in quarantine**: the model neither sees it in its list nor reads it until you validate it on the page, after reading the report. A skill whose files change after its analysis (by hand or through a command) is quarantined again and cannot be validated: update it from its repository to have it analysed again. The model never writes in the folder of an installed skill, even with your approval; the curator only looks at your own `skills/`. A skill installed before this version keeps working as validated.
 
 ## Changing level
 
@@ -136,3 +164,7 @@ In the container, « this machine only » does not exist (the port is published 
 ## Reporting a vulnerability
 
 See [../SECURITY.md](../SECURITY.md).
+
+## What the assistant never changes
+
+Whatever you approve, the file tools never write Lutin's running code, its configuration file, its data folder or a project's approval rules (`.lutin/approvals.json`): those change through the normal development process, or by you in Settings. A learned memory, skill or proposal never targets them either. A mission or a scheduled task never gets more rights than it was given: an action nobody can approve is refused at once and said, never left waiting nor approved on its own, and a scheduled task, a Telegram or e-mail reply only simulates what it would write or run.

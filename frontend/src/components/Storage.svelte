@@ -207,7 +207,6 @@
     align-items: center;
   }
 
-  .confirm,
   .actions {
     display: flex;
     flex-wrap: wrap;

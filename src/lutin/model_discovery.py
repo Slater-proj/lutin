@@ -14,6 +14,7 @@ import urllib.parse
 
 from . import updates
 from .i18n import t as _t
+from . import app_context as _context
 
 URL = "https://ollama.com/search"
 ORDERS = ("newest", "popular")
@@ -175,3 +176,7 @@ def search(terme="", ordre="newest", page=1, http=updates.http_get, now=time.tim
         )
     CACHE[key] = (now(), result)
     return result
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, CACHE)

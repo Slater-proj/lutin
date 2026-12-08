@@ -47,7 +47,7 @@ Une pré-version n'est jamais « la dernière version » pour GitHub : les scrip
 
 Sur une branche qui porte une cible, la candidate s'appelle `1.0.0.devN+branche` (toujours plus petite que `1.0.0a1`). Un fichier illisible ou incohérent arrête le calcul : rien n'est publié, plutôt qu'une version stable par accident.
 
-Après une version publiée, monte `target` au-dessus de la dernière version stable et reviens à un canal de pré-versions (la 1.2.0 est sortie depuis `stable` / `1.2.0` ; l'étape suivante est `alpha` / `1.3.0`, donc chaque fusion dans `main` publie `1.3.0a1`, `1.3.0a2`…). Si la cible est déjà publiée, la publication s'arrête avec « la cible … est déjà publiée » : change le fichier. Pour sortir la version stable à ton heure, mets `{"channel": "stable", "target": "1.3.0"}`.
+Après une version publiée, monte `target` au-dessus de la dernière version stable et reviens à un canal de pré-versions (la 1.2.0 est sortie depuis `stable` / `1.2.0` ; l'étape suivante est `alpha` / `1.3.0`, donc chaque fusion dans `main` publie `1.3.0a1`, `1.3.0a2`…). Si la cible est déjà publiée, la publication s'arrête avec « la cible … est déjà publiée » : change le fichier. Pour sortir la version stable à ton heure, mets `{"channel": "stable", "target": "1.3.0"}`. La ligne 2.0.0 est visée par `{"channel": "rc", "target": "2.0.0"}` (la première publication est la `2.0.0rc1`) ; la 2.0.0 stable a été coupée en mettant `stable` après la `2.0.0rc1` et la `2.0.0rc2` ; la ligne 2.1 continue en candidates sur sa propre branche (`rc` / `2.1.0`, publiées avec le bouton).
 
 ## Utiliser une candidate
 

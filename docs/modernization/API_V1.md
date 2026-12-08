@@ -24,11 +24,13 @@ routes disappear with the old page, in one deletion.
    `local_only`, `node_right`), `404` unknown, `409` conflict with the present state (`turn_running`, `workspace_conflict`, `offline`), `413` too large, `429` too many attempts, `503` engine unavailable.
 5. **Rights are declared, not scattered.** Each route of the table states one of: `public`, `session`, `read`, `configurator`, `local`, `node`. The check is done once,
    by the dispatcher, before the handler runs. The access test then reads the table instead of the source.
+   **Contract test on every route** (API-004, `tests/test_api_v1_contract.py`): the test reads the table, so a route added to it is checked without a new test. For each route it proves that the right is declared and known, that no earlier route of the same method hides it, that without a session the answer is `401 no_session`, without the page token `403 page_token` (except `read`), from a read-only device `403 read_only_device` for any write, without the right to configure `403` on `configurator` and `local` routes, and that a refused request never reaches the handler. It also proves that the body is read before any answer, refused or not (drained to its end), that a body that is not a JSON object is `400 invalid_json`, one that is too large `413 too_large`, that an upload reaches its handler as bytes, and that a method the path does not declare is `405 method_not_allowed` and an unknown path `404 not_found`, every error having exactly the shape `{"error": {"code", "message"}}`. `PUT` and `OPTIONS` exist for no route; the server answers them in that shape too (401 or 405) rather than with the HTML page of the Python library. The fields each route answers stay checked in the file of its area (`tests/test_api_v1_*.py`): a table cannot know them.
 6. **The stream keeps its format** (`application/x-ndjson`, one JSON object per line, a heartbeat line to stay open behind a proxy) with English event names:
 
    | Today | v1 | Carries |
    |---|---|---|
    | `debut` | `start` | the turn begins |
+   | `en_file` | `queued` | the message waits for the answer in progress (V2 F-9), with its `position` |
    | `texte` | `text` | a piece of the answer |
    | `pensee` | `thinking` | a piece of the model's reasoning |
    | `outil` | `tool_call` | the model calls a tool |
@@ -41,6 +43,7 @@ routes disappear with the old page, in one deletion.
    | `info` | `notice` | a message for the user, not part of the answer |
    | `essai` | `dry_run` | what would have been done |
    | `erreur` | `error` | same shape as rule 3 |
+   | `fournisseur` | `provider` | another engine of the fallback chain answers this request (V2 RUNTIME-012) |
    | `fin` | `end` | the turn is over, with its figures |
 
    Implemented by `POST /api/v1/conversations/{id}/turns` (`api_v1.EVENTS`, contract in `tests/test_api_v1_turns.py`). Fields of each event, besides `type`:
@@ -48,9 +51,10 @@ routes disappear with the old page, in one deletion.
    | v1 event | Fields |
    |---|---|
    | `start` | `conversation_id` |
+   | `queued` | `position` (1: the next to run) |
    | `text`, `thinking`, `status`, `notice` | `text` |
-   | `tool_call` | `name`, `arguments` — what the model wrote, not translated ([ADR 0007](../adr/0007-model-facing-language.md)) |
-   | `tool_result` | `name`, `text`; when the tool produced files: `media`, `media_files`, `attached_files` |
+   | `tool_call` | `name`, `arguments` — what the model wrote, not translated ([ADR 0007](../adr/0007-model-facing-language.md)); `action_id` when the tool changes files or the world (V2 EXECUTION-002) |
+   | `tool_result` | `name`, `text`; when the tool produced files: `media`, `media_files`, `attached_files`; `action_id`, the same as its call's; `repeat_of`, the action id of the same write already done in this turn (it was not done again) |
    | `approval_request` | `id` (answered with `POST /api/v1/approvals/{id}`), `title`, `detail`, `diff`, `reason`, `auto_approval_suspended` |
    | `auto_approval_suspended` | `reason` |
    | `auto_approval_restored` | — |
@@ -60,12 +64,25 @@ routes disappear with the old page, in one deletion.
    | `error` | `error`: `{"code": "turn_failed", "message"}` |
    | `tokens` | `used`, `total`, `measured` |
    | `speed` | `write_tokens_per_s`, `read_tokens_per_s` (may be null), `load_s`, `total_s`, `tokens` |
+   | `context` | `id`, `model`, `window`: the context the turn compiled once (V2 P-6, MEMORY-011): system message, model, window, tools. The same `id` means the same start of request; a note or an instruction written during the turn applies from the next turn |
+   | `plan_proposal` | `steps`: the plan a plan step proposes (ADR 0032) |
+   | `approval_unavailable` | `title`, `detail`: an action needed an approval nobody can give (an unattended mission, V2 L-8) |
+   | `provider` | `engine`, `model`, `name`: the engine of the person's `fallback_chain` that answers from here, after a `notice` that says why |
    | `end` | `conversation`: `{"id", "title"}` |
 
    `tokens` and `speed` are the two events the first inventory missed (their fields come from a variable). The request body: `message` and, optionally,
-   `model`, `thinking`, `replace_from`, `images`, `attachments`, `workspace`, `machine` (a paired machine that answers this turn; an unknown one falls back to this machine). A refusal comes before the stream as an ordinary error: `400 invalid_request`,
-   `409 turn_running` or `workspace_conflict`, `429 too_many_turns`. `memory_choice` was answered with `POST /api/v1/conversations/{id}/memory-choice` (now always `409 no_pending_choice`: no question is asked)
+   `model`, `thinking`, `replace_from`, `images`, `attachments`, `workspace`, `machine` (a paired machine that answers this turn; an unknown one falls back to this machine), `queue` (V2 F-9: `true` makes a
+   conversation that is answering keep the message in its queue, in order, up to four, instead of refusing it; the stream starts with `start` and
+   `queued`, and « Stop » empties the queue with a `notice` then `end`). A refusal comes before the stream as an ordinary error: `400 invalid_request`,
+   `409 turn_running` (without `queue`, or with a full queue) or `workspace_conflict` (the conversation's folder can no longer be used: a turn in another folder does not wait), `429 too_many_turns`. `memory_choice` was answered with `POST /api/v1/conversations/{id}/memory-choice` (now always `409 no_pending_choice`: no question is asked)
    (`{"choice": "summary" | "file", "remember": false}`; `409 no_pending_choice` when nothing waits). Not in v1 yet: the download of an attached document.
+   Every event of the stream carries `seq` (V2 F-6, ADR 0027): increasing per conversation, never twice, whoever launched the turn (the page, an
+   automatic reply, a scheduled task). A client that lost its stream asks `GET /api/v1/conversations/{id}/events?since=<seq>` (`since=0`: all that
+   Lutin still holds, the last 20,000 events per conversation, in memory while it runs) and gets exactly what it missed, under the same names, then the
+   events of the turn in progress as they come, until its `end`; NDJSON with an empty line as a heartbeat. `since=turn` starts at the first event of
+   the turn in progress (or of the last one): a page reloaded during an answer rejoins it, and each entry of `GET /status` `turns` gives
+   `messages_from`, where that turn's messages begin among the stored ones, and `holder` (`conversation`, `task` for a scheduled task at work, `mission`) with its `name` (the title of the conversation, the name of the task or of the mission): what a page that waits for the engine tells the person it waits for. `400 invalid_request` for another `since` that is not a whole number,
+   `404` for an unknown conversation. The page takes a cut stream up from its last `seq`, and follows live an answer it did not start.
 7. **Versioning.** `/api/v1` only ever gains optional fields and new routes. A change that breaks a client is `/api/v2`. The page and the server ship together,
    so the page never talks to a server of another version; the rule protects scripts and paired machines.
 8. **Machine-to-machine protocol** (`/api/noeud/*` today): versioned separately (`/node/v1`), because two machines may run different versions of Lutin.
@@ -78,17 +95,41 @@ routes disappear with the old page, in one deletion.
 `GET /api/v1/settings` gives every setting; `PATCH /api/v1/settings` changes the ones it names and answers with all of them as they now stand
 (`api_v1.SETTINGS`, contract in `tests/test_api_v1_settings.py`). Both ask for a session, as the French route does: a paired device may change them.
 
-- One English name and one kind per stored setting (46 today). Engine parameters keep the engines' own names (`num_ctx`, `num_predict`, `temperature`,
+- One English name and one kind per stored setting (59 today). Engine parameters keep the engines' own names (`num_ctx`, `num_predict`, `temperature`,
   `top_p`, `top_k`, `min_p`, `repeat_penalty`, `num_thread`). A kind is `boolean`, `integer`, `number`, `string`, `strings` (a list) or `object`;
   seven settings also accept `null`, which means « automatic ».
-- Four settings are a word, translated in both directions: `mode` (`general`, `technical`, `scenario`, `research`, `chat`), `thinking_steps`
-  (`always`, `first`), `long_memory` (`summary`, `file`, `ask`: all accepted, all mean the progress sheet since ADR 0019, read back as `file`), `auto_recall` (`scenario`, `always`, `never`). The mission mode is not a setting:
+- Five settings are a word, translated in both directions: `mode` (`general`, `technical`, `scenario`, `research`, `chat`), `thinking_steps`
+  (`always`, `first`), `long_memory` (`summary`, `file`, `ask`: all accepted, all mean the progress sheet since ADR 0019, read back as `file`), `auto_recall` (`scenario`, `always`, `never`), `traces` (`metadata`, `content`, `off`: ADR 0027 item 5, see below). The mission mode is not a setting:
   it is chosen conversation by conversation. Tool names (`disabled_tools`) are what the models see and are not translated (ADR 0007).
+- `learning_auto` (`strings`, V2 A-1): the kinds of learning written without a validation, among `fact`, `preference`, `decision`, `lesson`;
+  empty by default, anything else dropped. A skill is never one of them.
+- `curator` (`boolean`, off by default) and `curator_days` (`integer`, 90; at least 7), V2 A-3: once a day, from the scheduler's loop and never
+  during a turn, the curator proposes to archive the skills neither read by the model nor changed for that many days.
+- `fallback_chain` (`strings`, V2 RUNTIME-012): « engine:model » entries in order, at most eight, empty by default. When the engine stays out of
+  reach after its retries (refused, busy, too slow, failed by itself; never a refusal of the request), the next entry that is configured and allowed
+  answers the request, with a `notice` and a `provider` event; an entry skipped (not configured, a remote engine in offline mode) is told. Each entry
+  is tried once per turn.
+- `auxiliary_models` (`object`, V2 PROVIDER-003): a model per small function, `{function: model}` or `{function: "engine:model"}`, among
+  `compression` (the progress sheet), `summaries` (titles and summaries), `search` (the web query), `vision`, `memory`, `curation`, `judge`, `ranking`
+  and `extraction`; empty by default, other keys and invalid names dropped. A function without an entry uses `auxiliary_model`, then the model in use.
+  The model in use answers too when the auxiliary one is not installed, its engine is not configured, it is a remote engine in strict offline mode
+  (no auxiliary call leaves the machine) or it fails. Changing engine drops the entries that do not name an engine.
+- `tool_grammar` (`boolean`, off by default, experimental, V2 PROVIDER-007): with the local llama.cpp, a request that offers tools describes them in the
+  instruction (as for a model without announced tools) and carries a GBNF grammar built from the tools of that very request: the model can only
+  write `<tool_call>{"name": ..., "arguments": {...}}</tool_call>` for one of them, with the keys and types of its schema, or a text answer that
+  does not hold that tag. Other engines and lent machines are not concerned. A server that refuses the grammar is told and the answer goes on without it.
+- `locked_skills` (`strings`, V2 A-2): the skills the model's tools refuse (`skills/name.md`, `.claude/skills/…`), set by `POST /skills/{name}/lock`.
 - A write is all or nothing: an unknown name or a value of the wrong kind answers `400 invalid_request` and nothing is stored. Values are then checked
   and bounded by the function the French route calls (a dangerous command in `commands_without_approval` is refused, `max_steps` is kept within 4-40…).
-- `commands_without_approval`, `disabled_tools` and `tool_command_timeout_s` are read with the others but written only with
+- `commands_without_approval`, `disabled_tools`, `tool_command_timeout_s` and `auto_migrate` are read with the others but written only with
   `PATCH /settings/tool-safety` (right `configurator`, like approval rules): what runs without an approval is a stronger « allow ». `PATCH /settings`
   refuses them with `400 invalid_request`.
+  The review of 2.0 added what widens power or destroys data when changed: `auto_approve_writes`, `auto_approve_commands`, `docker_network`,
+  `docker_image`, `traces`, `trace_retention_days`, `trash_max_gb`, `trash_max_days`, `snapshot_max_gb`, `snapshots_per_folder`, `snapshots_total_gb`,
+  `undo_turns`, `undo_file_max_mb`, `learning_auto`, `curator`, `curator_days`, `locked_skills`, `cluster`, `fallback_chain`, `command_ram_limit_gb`
+  and `command_process_limit`, then, before 2.0.0rc1, the three safeguards whose turning off needs the same right: `resource_guard`, `loop_guard` and
+  `conversation_backup` (`TOOL_SAFETY` in `api_v1/configuration.py` is the list). The chat settings (`model`, `engine`, `machine`, `mode`, `web`,
+  `thinking`...) stay with the session.
 
 ## Options of a conversation
 
@@ -96,7 +137,12 @@ routes disappear with the old page, in one deletion.
 (`api_v1.OPTIONS`, contract in `tests/test_api_v1_settings.py`). They override the settings of the machine for that conversation, **except the two automatic approvals**
 (`auto_approve_writes`, `auto_approve_commands`), which never come from the settings: they are false until the user ticks them for this conversation.
 Options: `mode` (`general`, `technical`, `scenario`, `research`, `chat`, and `mission`, which is chosen conversation by conversation and makes the next message the brief of a long task),
-`thinking`, `web`, `dry_run`, `num_predict` (0, 512, 1024 … 32768) and `mission_hours` (1, 2, 4, 8, 12, 24, 48, 72). A write is all or nothing. It is allowed while a turn runs: a box ticked during an answer counts from the next tool.
+`thinking`, `web`, `dry_run`, `plan_first`, `num_predict` (0, 512, 1024 … 32768) and `mission_hours` (1, 2, 4, 8, 12, 24, 48, 72). A write is all or nothing. It is allowed while a turn runs: a box ticked during an answer counts from the next tool.
+
+The plan (ADR 0032). With `plan_first`, a request starts with a plan step: reads are allowed, anything else is refused at the call, and
+the turn ends with `plan_proposal {steps}` when the model proposed steps. `GET /conversations/{id}/plan` gives `{proposal, approved}`;
+`POST /conversations/{id}/plan` takes `{"decision": "approve", "steps"?: [1 to 12 texts]}` or `{"decision": "refuse"}` and answers the same view.
+Approved steps become the task list and the plan of the progress sheet; the next turn carries them out. 409 `turn_running`, `no_plan`.
 
 ## Images and documents
 
@@ -145,13 +191,21 @@ Not in v1 yet: the settings of an engine (address, key, folders, variant) and th
 `GET /api/v1/approval-rules` answers `{rules, project_rules, hardline}`; `POST` (`{"effect": "deny" | "ask" | "allow", "command"}`) and `DELETE /{id}` need the right `configurator`. See [ADR 0009](../adr/0009-approval-rules.md). The event `approval_request` carries `can_remember` for a command, and `POST /api/v1/approvals/{id}` takes `remember`: `once`, `chat` or `always` (`always` needs the right `configurator`).
 A page opened again while a card waits (a reload, another device) reads the cards of the conversation with `GET /api/v1/conversations/{id}/approvals`: `{approvals: [...]}`, each the `approval_request` event the stream sent, and answers them the same way.
 
+## Missions
+
+`GET /api/v1/missions` answers `{"missions": [...]}`; the `state` of a mission is `running`, `paused`, `blocked` (it waits for the answer in `question`), `done`
+(the model finished its work), `stopped` (the person stopped it) or `failed` (its budget or an error ended it before it finished); `end_reason` (`done`,
+`budget`, `stopped`, `error`) says why an ended mission ended. **Contract change before 2.0.0rc1, decided by the maintainer:** a stopped mission used to read
+`done`; it now reads `stopped`. The task table keeps its own words for the same mission (`cancelled` for a stopped one, `failed` for a budget or an error,
+`completed` for a finished one).
+
 ## Projects
 
-A project is a working folder. `GET /api/v1/projects` answers `{"projects": [{"id", "name", "path", "usable", "problem"}], "current"}` (`usable` is false, with the reason in `problem`, for a folder that cannot be used now). `POST /api/v1/projects/{id}/select` makes one the current folder (any session; `409 workspace_conflict` while an answer is being written in another folder). Adding (`POST /api/v1/projects` with `{"path", "name"}`) and removing (`DELETE /api/v1/projects/{id}`, nothing in the folder is deleted; `?clean=1` also removes the copies of conversations Lutin wrote there) need the right `configurator`: the machine itself. `GET /api/v1/projects/folders?path=` (`configurator`, it shows the disk) lists the sub-folders of a folder, never files: `{"path", "parent" (null at the starting points), "folders": [{"name", "path"}], "truncated"}`; without `path` it answers the starting points (home, documents, drives).
+A project is a working folder. `GET /api/v1/projects` answers `{"projects": [{"id", "name", "path", "usable", "problem"}], "current"}` (`usable` is false, with the reason in `problem`, for a folder that cannot be used now). `POST /api/v1/projects/{id}/select` makes one the current folder (any session; an answer being written keeps its own folder). Adding (`POST /api/v1/projects` with `{"path", "name"}`) and removing (`DELETE /api/v1/projects/{id}`, nothing in the folder is deleted; `?clean=1` also removes the copies of conversations Lutin wrote there) need the right `configurator`: the machine itself. `GET /api/v1/projects/folders?path=` (`configurator`, it shows the disk) lists the sub-folders of a folder, never files: `{"path", "parent" (null at the starting points), "folders": [{"name", "path"}], "truncated"}`; without `path` it answers the starting points (home, documents, drives).
 
 ## Scheduled tasks
 
-A request Lutin carries out by itself. `GET /api/v1/scheduled-tasks` answers `{"tasks": [{id, name, request, time, days, date, project, notify, active, next_run, running, last_run_at, last_state, last_error, conversation, history}]}`; `days` are numbers with Monday as 0; `last_state` is `never`, `running`, `ok`, `failed`, `stopped` or `interrupted` (a run cut by a stop of Lutin); `history` keeps the ten last runs. Everything else needs the right `configurator`: `POST` (`name`, `request`, `time` as `HH:MM`, and `days` or a `date` for a single run; `project` and `notify` are optional) answers 201 with the task; `PATCH /{id}` takes any of those fields and `active` (false pauses it; changing the moment starts it again from now); `DELETE /{id}` (`?conversation=1` also deletes its conversation); `POST /{id}/run` (202, in the background; 409 `busy` while it works or two answers are already being written); `POST /{id}/stop` (refused with the reason when it is not at work).
+A request Lutin carries out by itself. `GET /api/v1/scheduled-tasks` answers `{"tasks": [{id, name, request, time, days, date, project, notify, trigger, cron, interval_minutes, missed, retries, retry_at, active, next_run, running, last_run_at, last_state, last_error, conversation, history}]}`; `days` are numbers with Monday as 0; `last_state` is `never`, `running`, `ok`, `failed`, `stopped`, `interrupted` (a run cut by a stop of Lutin), `missed` (the runs that fell while Lutin was off were skipped and reported) or `retrying` (a failed run waits for `retry_at`); `history` keeps the ten last runs. Everything else needs the right `configurator`: `POST` (`name`, `request`, `time` as `HH:MM`, and `days` or a `date` for a single run; `project` and `notify` are optional; `trigger` is `weekly` (the default), `cron` with `cron` (five fields, never more often than every five minutes; no `time` or `days`) or `interval` with `interval_minutes` (5 to 44640); `missed` is `skip` (the default: the runs that fell while Lutin was off are reported, not run) or `once` (one run catches up); `retries` is 0 to 5; `recipe` is `{name, values, autonomous?, approve_checks?}` to start a recipe's mission at each moment: the checks are decided now, `409 checks_need_approval` lists the commands until `approve_checks` is true, `409 check_refused` for a refused one, the approved commands belong to the task, and the mission is a dry run unless `autonomous` is true; a task shows `recipe: {name, version, values, autonomous, checks}` and `mission` (the last one started), `PATCH` with `recipe: null` removes it) answers 201 with the task; `PATCH /{id}` takes any of those fields and `active` (false pauses it; changing the moment starts it again from now); `DELETE /{id}` (`?conversation=1` also deletes its conversation); `POST /{id}/run` (202, in the background; 409 `busy` while it works or two answers are already being written); `POST /{id}/stop` (refused with the reason when it is not at work).
 
 ## First launch
 
@@ -300,7 +354,8 @@ models_kept, cpu_moe_layers, pinned_version, install_folder, models_folder, serv
 `GET /conversations/{id}/memory` (session): `{mode, own_mode, general_mode, sections, text, measure, first_request}` (`mode` and `general_mode` always `sheet`, `own_mode` null since ADR 0019).
 `PATCH …/memory` `{mode?: summary | sheet | null, sheet?: text}` (`mode` accepted and without effect since ADR 0019); `DELETE …/memory/sheet`; `409 turn_running`. `POST …/handover`: `{text,
 model}`, `503 engine_unreachable`. `GET …/folders` and `POST …/folders/open {path}` (configurator, `409 cannot_open`). `GET /git` (session):
-`{available, reason, branch, files: [{path, state}], total}`; `POST /git/message {files}` (session); `POST /git/commit {message, files}`
+`{available, reason, setup, branch, files: [{path, state}], total}` (`setup`: git missing or a folder it does not follow, `{state, folder,
+refusal, platform}` to offer `POST /health/git-init`, else null); `POST /git/message {files}` (session); `POST /git/commit {message, files}`
 (configurator; never a push). `GET /actions-log?n=` (session): `{entries: [{at, conversation, folder, tool, target, outcome, approval, who}]}`.
 
 ## Background work
@@ -310,12 +365,83 @@ model}`, `503 engine_unreachable`. `GET …/folders` and `POST …/folders/open 
 instruction, regular?, interval_hours?, trial?}` (configurator, 201), `POST /background-jobs/{id}/{pause | resume | restart | validate}` and
 `DELETE /background-jobs/{id}` (configurator), `GET /background-jobs/{id}/report` (session): `{text}`.
 
+Recipes (V2 E-3, ADR 0025 points 5 and 5b): `GET /recipes` (session) answers `{recipes: [{name, title, version, goal, parameters, checks,
+skills, tools, attempts, hours, steps: [{recipe, values}]}]}` (a file that does not read: `{name, error}`); `GET /recipes/{name}` (session) the whole recipe as it is
+shared (`format` 1, no approval in it). `POST /recipes` (configurator) saves one (`201` new, `200` replaced, the version follows the saved
+one; `400 invalid_recipe | hidden_characters | invalid_value`, `409 check_refused` for a hardline check); `DELETE /recipes/{name}`
+(configurator) answers the list. `POST /recipes/{name}/tasks {project, values?, hours?, autonomous?, approve_checks?}` (configurator, 201)
+starts the recipe's mission; without `approve_checks`, a check that needs an approval answers `409 checks_need_approval` with
+`error.checks: [{name, command, reason}]` and starts nothing; a check the rules refuse answers `409 check_refused`. A mission answers
+`recipe: null | {name, version, checks: [{name, command}], attempts, max_attempts, checking}`.
+
+Ephemeral workspaces (V2 X-1, ADR 0026): `GET /ephemeral-workspaces` lists them; `POST /ephemeral-workspaces` `{project, label?}` opens one from a project (201: `{id, kind, original, work, branch, label, opened}`, a `worktree` for a git repository, else a `copy`); `GET /ephemeral-workspaces/{id}/changes` gives `{added, changed, deleted, conflicts}`; `POST /ephemeral-workspaces/{id}/merge` `{files?}` writes them into the project and answers `{applied, conflicts, refused}`; `DELETE /ephemeral-workspaces/{id}` removes it. Reading is `session`, the rest `configurator`.
+
+Trash (V2 SECURITY-004): the files Lutin's own tools deleted. `GET /trash` (session) answers `{items: [{id, path, root, relative, size, deleted, reason, conversation, occupied}], max_bytes, max_days}`, the most recent first (`reason` is `undo`, `merge` or `snapshot`; `occupied`: a file is at that path now); `POST /trash/{id}/restore` (configurator) puts the file back and answers the item (`404 not_found`, `409 exists` when a file is there: never overwritten, `400 path_refused` when the way leaves its folder or reaches Lutin's data); `DELETE /trash` (configurator) removes everything for good and answers `{removed}`. The bounds are settings: `trash_max_gb` (1 by default, 0.01 to 100) and `trash_max_days` (30, 1 to 3650).
+
+Snapshots (V2 EXECUTION-007, ADR 0026 point 6): `GET /snapshots` (session) answers `{snapshots: [{id, folder, label, reason, taken, partial, files, bytes}], max_files, max_bytes, max_per_folder, max_total_bytes}`, the most recent first (`reason` is `manual` or `merge`: merging an ephemeral workspace takes a partial snapshot of the files it writes); `POST /snapshots` `{project}` or `{ephemeral}` and `label?` (configurator, 201) takes one (`400 bad_source | unknown_project | path_refused`, `404 not_found`, `413 too_large`); `GET /snapshots/{id}/changes` (session) gives `{id, added, changed, deleted}` since the snapshot; `POST /snapshots/{id}/restore` `{files?}` (configurator) puts the folder back, all or the chosen files, and answers `{id, restored, removed, refused}` (what it replaces or removes goes to the trash; `refused` lists the paths that left the folder or met a link). The bounds are settings: `snapshot_max_gb` (1 by default, 0.01 to 50), `snapshots_per_folder` (20, 1 to 200) and `snapshots_total_gb` (5, 0.05 to 500).
+
+Docker workspaces (V2 X-2, ADR 0026), optional: `GET /docker-workspaces` (session) answers `{docker: {available, reason, message, version}, image, network, workspaces: [{id, folder, source, label, opened}], containers: [{id}]}` (`reason` is `no_cli`, `daemon_down`, `denied`, `timeout` or `error`; `containers` lists only the containers that carry Lutin's labels, and only when Docker answers); `POST /docker-workspaces` `{project}` or `{ephemeral}` and `label?` (configurator, 201) makes the folder of a project or of an ephemeral workspace a Docker workspace, so that its commands run in a hardened container (`503 unavailable` when Docker is not usable, `400 no_image` when the image is not on the machine: nothing is pulled, `400 bad_image | refused | bad_source | unknown_project`, `404 not_found`); `POST /docker-workspaces/cleanup` (configurator) removes the leftover containers of this installation's workspaces and answers `{removed}`; `DELETE /docker-workspaces/{id}` (configurator) removes the workspace and its container, never the folder. The settings `docker_image` (the image, `python:3.12-slim` by default) and `docker_network` (boolean, false: no network in the container; strict offline mode keeps it off) are read and written with the others.
+
+Followed jobs (V2 X-3, ADR 0026; contract in `tests/test_api_v1_followed_jobs.py`): the long commands the model started with `suivre`. `GET /jobs` (`session`) answers `{jobs: [state]}`, a state being `{id, command, folder, conversation, pid, started, ended, exit, reason, timeout, running, seconds}` (`reason` is `cancelled`, `timeout`, `log_full`, `lutin_stopped` or `lost`, else null); `GET /jobs/{id}` (`session`) answers the same state plus `output`, the end of what the job printed; `POST /jobs/{id}/cancel` (`configurator`, a JSON object as body, `{}` is enough) stops the job and its sub-processes, nothing else, and answers its state (a job already over is answered as it is). An id that is unknown or not shaped like `j-` and hex digits is `404 job_not_found`.
+
+Diagnostics of jobs and workspaces (OBS-004). `GET /diagnostics` (session) is read-only and answers `{jobs, ephemeral, docker, leftovers}`: for the followed jobs
+`{count, running, finished, lost, log_bytes, items: [{id, state, seconds, exit, reason, log_bytes}], leftovers}`; for the ephemeral workspaces `{count, bytes,
+items: [{id, kind, bytes, size_complete, age_days, original_present, work_present}], leftovers}`; for the Docker workspaces `{available, reason, count, items:
+[{id, source, folder_present, containers}], containers: [{id, workspace, state, size}] or null, leftovers}` (`null` when Docker does not answer). A leftover is
+`{kind, id}`: `lost` (Lutin stopped while the job ran), `log_without_state`, `unreadable_state` or `unreadable_record`, `original_gone`, `work_missing`,
+`folder_without_record`, `folder_gone`, `container_without_record`; `leftovers` is the total. Nothing is stopped, removed or repaired (the cleanup and the
+destruction stay their own routes), and no command, folder or label is reported. `lutin doctor` prints the same findings after the others.
+
 ## Documents, notes and the search by meaning
 
 `GET /documents` (session): `{folders, formats, files: [{name, passages}], errors, max}`; `GET /documents/search?q=`: `{passages: [{source,
 title, extract, conversation}]}`, `400` for vague words. `GET /notes`: `{notes: [{line, date, text}]}`; `POST /notes {text}` (201); `DELETE
 /notes?line=` (`404 not_found`). `GET /search-by-meaning`: `{active, model, installed, installation: {state, done_bytes, total_bytes, error}}`;
 `POST /search-by-meaning/install` (configurator, 202, `409 offline`).
+
+After the data update M-4 the notes are the memory centre (V2 P-3, ADR 0023), all routes `session`, `409 memory_not_migrated` before it:
+`GET /memories?scope=user|project|all&project=&status=active|deleted&q=` answers `{memories: [{id, scope, project, kind, text, status,
+importance, created_at, updated_at, version}]}` (`q` searches by words); `GET /memories/{id}` adds `history` (each version: `version`,
+`author`, `source`, `reason`, `time`, `before`, `after`); `POST /memories {text, kind?, scope?, project?}` (201); `PATCH /memories/{id}
+{text?, kind?}`; `DELETE /memories/{id}` forgets (a version, kept); `POST /memories/{id}/restore {version}`; `POST /memories/{id}/purge
+{confirm: true}` deletes for real, history included (right `configurator`). A text holding a key is refused (`400`).
+
+After the data update M-6 what Lutin learns is a proposal the person validates (V2 A-1, ADR 0024), all routes `session`, `409
+proposals_not_migrated` before it: `GET /proposals?status=proposed|validated|refused|undone` answers `{proposals: [{id, kind, target, text,
+evidence, origin, confidence, job, status, created_at, decided_at, decided_by, memory_id}], waiting, automatic}` (`waiting` counts the
+proposed ones; `automatic` lists the kinds the setting `learning_auto` writes without asking, `decided_by` `auto` for them). `POST
+/proposals/{id}/accept {text?}` writes the memory (changed first when `text` is given; a key in it is refused with `400` and decides nothing),
+`POST /proposals/{id}/refuse` writes nothing, `POST /proposals/{id}/undo` forgets the memory of an accepted one. A proposal already decided
+answers `409 conflict`. `?kind=` keeps some kinds (comma-separated; `400` for an unknown one): the memory centre asks for `fact,preference,
+decision,lesson`, the skills block for `skill_archive`, the curator's (V2 A-3). Accepting an archive moves `skills/NAME.md` to
+`skills/archive/` (out of the model's list; a locked skill `409`, an edited text `400`), undoing it moves it back. `POST /curator/run
+{dry_run?}` (configurator) makes the curator look now: `{dry_run, found: [{skill, name, title, idle_days, last_used}], skipped: [{skill,
+reason: locked | scheduled | waiting | recent | merging | unsafe | too_big}], proposals: [id], duplicates: [{keep, other, keep_name, other_name, keep_title, other_title, form: file | folder, reasons: [name | text], similarity, files}], refused: [{keep, other, reason: file_conflict | archive_exists | unsafe, files}]}`; a dry run proposes nothing.
+
+Duplicate skills (V2 LEARNING-007, `skill_merge.py`): two sheets of `skills/`, or two folders of `.claude/skills/`, whose names are of one family (`deploy`, `deploy-v2`, `deploy copy`) or whose texts are near-identical (85 % of their word triples) get ONE `skill_merge` proposal (`target: {skill, other}`; `draft` is the merged text: the text of the skill kept, the one used or changed last, plus the blocks of the other it lacks, under one heading). A locked skill, a skill a task names, a skill with a proposal waiting and a skill already in a merge are left aside; a sheet and a folder are never paired. Accepting (`POST /proposals/{id}/accept {text?}`, the merged text may be edited first, `400` with a key or a hidden character in it) copies into the kept folder every script, template and reference of the other, writes the merged text as a version (author `user`) and archives the other whole (`skills/archive/`, `.claude/skills-archive/`); `409 conflict`, nothing done, when either skill or its files changed since the proposal, when a file of the same name differs in the two folders (such a pair is never proposed: `refused`, `file_conflict`), when a skill is locked or the archive name is taken. Undoing gives the kept skill its exact bytes back, removes the files it received and brings the other back (`409` while the kept skill or a received file changed since). Putting the archived skill back (`POST /skill-archive/{name}/restore`) undoes the merge. A merge is never automatic.
+
+`POST /learn {path?, text?, name?}` (configurator; exactly one of `path`, a project file, and `text`, a pasted text; V2 LEARNING-004) asks the engine for a skill drafted from the document and answers the new `skill_new` proposal (`201`; `draft` is the text to read). The draft is checked first (seven sections in order, none empty, no key, no invisible character, every command named exists and is not always refused): `400` with the code `missing_commands` (`error.commands: [{command, reason}]`), `unsafe_command`, `invalid_draft`, `secret` or `hidden_characters`; `409 busy` while a reply is being written, `409 exists` when the skill exists; `502 no_answer` when the engine says nothing. Accepting a `skill_new` proposal (`POST /proposals/{id}/accept {text?}`) writes `skills/NAME.md` (`409` if it exists), undoing removes it unless it changed.
+
+`GET /learning/timeline?limit=` (session, 1 to 500, 100 by default; V2 A-4) answers `{events}`, the newest first: each decided proposal
+(`type` `proposal`: `id`, `kind`, `text`, `status`, `by`) and each skill version (`type` `skill_version`: `skill`, `version`, `by`, `source`,
+`deleted`), all with `time`; `409 proposals_not_migrated` before M-6. `GET /skill-archive` (session): `{skills: [{name, title}]}`, the
+skills in `skills/archive/`. `POST /skill-archive/{name}/restore` (configurator) puts one back (its archive proposal, if any, is undone;
+`404` not archived, `409 conflict` a skill of that name is there) and answers the archive left.
+
+`POST /learning/trajectories {conversation, consent}` (configurator, so this machine only; V2 LEARNING-015, `trajectory.py`) writes the trajectory of a conversation of this machine for evaluations: a local file `trajectories/trajectory-<digest>-<date>-<time>.json` of the data folder, never sent (no route sends or downloads it). Without `consent: true` (the literal `true`): `400 consent_required`, nothing done. The file has the shape of a recording of the evaluation suite (`format`, `task`, `requests`, `tools`, `approvals`, `events`, `saved`, here with `requests`, `tools` and `approvals` empty) plus `turns` (one line per request: `request`, `tools`, `answer`, `messages`); it holds the saved messages (role, text, tool calls, tool name, reasoning; pictures only counted) and the events the store kept, anonymised: secrets removed by the shared detector, then the work, data, home and temporary folders and any other path (`<WORKDIR>/src/a.py`, `<PATH>/name`), the names of the user and of the machines (this one and the paired ones) as words, e-mail addresses, IP addresses, numbers of nine digits or more, long mixed tokens. A last pass refuses the export when a leftover of this machine's identity or a secret is still in it: `409 leak` or `409 secret`, `409 too_big` over 20 MB, `404` for an unknown conversation, nothing written. Answers `201 {file, path, size, turns, messages, events, removed: {kind: count}}` (the counts, never what was found). `GET /learning/trajectories` (session) answers `{trajectories: [{name, size, created}], folder}`; `DELETE /learning/trajectories/{name}` (configurator) deletes one (`404` when it is not one of ours: nothing else in the folder is reachable) and `DELETE /learning/trajectories` deletes them all (`{deleted}`). `<digest>` is a one-way digest of the conversation identifier: deleting a conversation (`DELETE /conversations/{id}`, or any other way it goes) deletes the exports whose name carries its digest, and only those; the link needs no other record, so it survives a restart and covers the exports made before.
+
+## Skills
+
+A skill is a sheet of the work folder (`skills/NAME.md`): the model sees its title and its « À lire quand… » line, and opens it when it needs it.
+`GET /skills` (session): `{skills: [{name, title, read_when, locked, hidden}]}` (`hidden`: the characters the model reads and the screen does not show, V2 E-4); `GET /skills/{name}`: `{name, text}`; `POST /skills {name, text}` (201,
+`409 exists`), `PATCH /skills/{name} {text}`, `DELETE /skills/{name}`: configurator (the machine itself). After the data update M-6 every change
+is a version (V2 A-2, ADR 0024): `GET /skills/{name}/versions` (session) answers `{name, versions: [{version, text, author, source, time}],
+locked}`, the newest first (`author` `file` is the text before the first change followed, then `user` or `model`; `source` a conversation,
+`page`, `undo` or `version N`; a deletion is a version with an empty text), `409 skill_versions_not_migrated` before M-6; `POST
+/skills/{name}/restore {version}` (configurator) writes that version's text again as a new version (a deleted skill comes back; the deletion
+itself `400`). `POST /skills/{name}/lock {locked}` (configurator) answers `{name, locked}`: a locked skill is refused to the model's tools, even
+with an approval; the page still changes it. Whatever the settings, the model's write and edit tools never write a skill (`skills/`,
+`.claude/skills/`) without asking.
 
 ## Slash commands
 
@@ -335,6 +461,75 @@ description}]}` (the `.claude/commands` of the work folder); `GET /project-comma
 version}]}`; `POST /helper-programs/{name}/install` (`409 offline`) and `DELETE /helper-programs/{name}` (configurator). `PATCH
 /conversations/{id}/messages/{index}` `{pinned}`: `{pinned, count}`. `POST /web-search/preview` `{q}` (session): `{query, removed, reasons,
 results: [{title, url, extract, date, source, domain}]}`, never sent to the model; `409 offline`.
+
+## Data migrations and traces (V2)
+
+`GET /data-migrations` (session): `{version, latest, pending: [{name, version, adds, reads}], done: [{name, done_at, report}], network_share}`.
+`POST /data-migrations` (configurator) is the person's agreement: a backup first (`sauvegardes/avant-v2-<names>-<date>.zip`, the database as it is
+and its conversations as JSON files, read back before anything changes), then every migration that waits, each in one transaction with its
+version: `{done, backup, version}`, `done` empty when nothing waited; `409 migration_refused` on a network share or when the backup cannot be
+written, and nothing changed. A new database gets every migration at once; `lutin serve --migrate`, or the setting `auto_migrate`, agrees at start
+(docs/v2/MIGRATION_AND_ROLLBACK.md).
+
+After migration M-2 the events of the conversations are kept in the store under the setting `traces`: `metadata` (the default: types, times,
+seq, numbers, tool names; every text becomes `{"chars": n}` and every list `{"items": n}`), `content` (the events as sent, secrets removed by the
+shared detector, brought back to metadata after `trace_retention_days`, 30 by default) or `off`. The last 5,000 events of a conversation are kept;
+deleting a conversation deletes them. `GET /conversations/{id}/trace` (session): `{level, stored, notice, events: [{id, type, seq, time, task,
+workspace, correlation, category, duration, stage, level, payload}]}`, types under their v1 names; `stage` is the fixed stage of the runtime the event comes from (below); a row that no longer reads is `damaged` at its place.
+
+OTLP export (OBS-006, ADR 0027 item 7), optional and off. The settings `otlp_export` (boolean), `otlp_endpoint` (`http(s)://host[:port]`, no credentials),
+`otlp_allow_remote` and `otlp_content` (booleans) are read with the others and written by `PATCH /settings/tool-safety` (configurator): they decide what leaves
+the machine. With the export on, the turn that just ended is sent in the background to `<endpoint>/v1/traces` as OTLP/HTTP JSON (a span per turn, per run of one
+stage and per tool call; trace id made from the conversation and the turn's first `seq`, so a turn sent twice has the same ids). `POST
+/conversations/{id}/otlp-export` (configurator) `{turn?}` sends the turns now and answers `{spans, requests, turns}`; 409 `otlp_off`, `otlp_offline` (strict
+offline mode: never), `otlp_bad_endpoint`, `otlp_remote_not_allowed` (the address is not this machine and `otlp_allow_remote` is off); 502 `otlp_unreachable`.
+Redirections are not followed, no proxy is used, no header is added (an address that asks for a key is not supported). The text of messages is never sent unless
+`otlp_content` is on, and then only what the trace level kept.
+
+Replay (OBS-002). `GET /conversations/{id}/replay` (session) rebuilds from those stored events what the person saw: `{conversation, level,
+events, stored, notice, turns: [{turn, first_seq, last_seq, started, ended, duration, outcome, failure, never_completed, steps}]}`. A turn ends at
+its `end` event; `outcome` is `completed`, `failed`, `stopped` or `unfinished` (Lutin stopped before the end). A step is `{seq, time, kind, category,
+data, summary}` (`kind` under the v1 names; consecutive `text` pieces are one step with `chars` and `pieces`; a `tool_call` has `completed`, `result_seq` and
+`duration`). A tool call without a stored result is `never_completed`, and is not run again. `failure` is `{seq, category, retry, person, model}`: the
+category of the failure taxonomy and what its strategy says. `?turn=N` keeps one turn (404 past the last, 400 for a bad number). Read-only: nothing runs,
+and at the metadata level the steps hold lengths and counts, never the text. The command `lutin replay <conversation> [--turn N] [--json]` reads the
+database file read-only and gives the same. Each step has its `stage` and each turn its `stages`, the path it went through.
+
+Stages (OBS-005). The runtime of a turn has fixed, named stages, not hooks: `accept` (`start`, `queued`), `prepare` (`context`, `status`), `model` (`text`,
+`thinking`, `tokens`, `speed`, `provider`), `security` (`dry_run`, `approval_request`, `auto_approval_*`, `approval_unavailable`), `tool` (`tool_call`,
+`tool_result`), `plan` (`tasks`, `plan_proposal`), `notice`, `failure` (`error`, with its `category`) and `close` (`end`). The stage is a property of the
+event type (`src/lutin/stages.py`), so it is in the envelope and in the stored trace but not in the stream the page reads, and two traces compare stage by
+stage. An event type this version does not know has an empty stage.
+
+Metrics (OBS-003). `GET /metrics` (session) computes counts and durations from the stored events, through the same turns as the replay; nothing else is
+collected and nothing is sent: `{events, conversations, turns: {count, by_outcome, seconds}, tools: {name: {calls, completed, never_completed, failed,
+seconds}}, models: {name: {turns, model_calls, generated_tokens, seconds}}, engines: {name: {turns, failed_turns, answers_after_fallback}}, failures:
+{category: {count, by_event}}, stages: {stage: events}, tokens: {generated, context_peak, model_calls}, model_seconds, stored, notice}`. `seconds` is `{count, total, mean, max}`
+over the durations that could be measured (no mean when none). Tokens are the engine's own figures (Ollama gives them; an engine that does not leaves them
+empty). The engine of a turn is known only from `provider` events (the fallback chain); the other turns are under `default`. `conversation=` keeps one
+conversation (404 when unknown), `since=` an ISO date or time (400 otherwise) keeps the turns that started at or after it. Cost, RAM, CPU, GPU, workers and
+workspace times are not events yet. The command `lutin metrics [--conversation ID] [--since DATE] [--json]` reads the database file read-only.
+
+The changes of a request (ADR 0030). `GET /conversations/{id}/changes` (session) shows the last undoable request, or the one `?turn=` names
+(404 when it is not undoable any more): `{undoable, turn, commands, turns: [{id, at, files, commands}], files: [{path, state, binary, diff,
+added, removed, changed_since, too_big}]}`, `turns` newest first (the last `undo_turns` requests that changed files). `POST
+/conversations/{id}/changes/undo` with `{turn?, path?, force?}` puts the files back: a file changed since is skipped unless `path` names it
+with `"force": true`; a file over `undo_file_max_mb` has no copy (`too_big`) and stays. The answer adds `restored`, `skipped` and
+`not_undone` (the commands of that request: never undone) to the changes of the last request. 409 `turn_running`, `nothing_to_undo`.
+Before M-2 it answers `stored: false` with a notice and no event.
+
+The OpenAI-compatible endpoint (API-006, ADR 0035). Off by default, outside `/api/v1`: `POST /v1/chat/completions` and `GET /v1/models`, answered by
+`lutin.server.openai_api`, in OpenAI's shapes (`{"error": {message, type, param, code}}`). While it is off every address under `/v1` answers 404. The
+caller is a token made for it (`Authorization: Bearer lutin-...`, good for these two routes only) or an authenticated session with the page token (never a
+device paired read-only); else 401 `no_session` or `invalid_api_key`, 429 after ten wrong tokens in a minute. It runs no tool and reads no file: a request
+that offers tools or holds tool calls, an image or a role `tool` is 400 (`tools_not_supported`, `unsupported_content`, `unsupported_role`); a model that is not
+installed is 404 `model_not_found`; at most two answers at once (429, `Retry-After`); a body over 2 MB is 413; every refusal reads the body first. `stream: true`
+answers with server-sent events and `[DONE]`.
+
+Its management, `/api/v1/openai-endpoint`: `GET` (session) `{enabled, base_url, routes, can_configure, limits}`; `PATCH` (configurator) `{enabled, understood}` (turning on
+needs `"understood": true`, else 400 `confirmation_required`); `GET /openai-endpoint/tokens` (configurator) `{tokens: [{id, name, created, expires, last_used, expired}]}`;
+`POST /openai-endpoint/tokens` `{name, days?}` (1 to 365, 30 by default) answers 201 with the token and its `secret`, shown this once (only a fingerprint is kept), 409
+`conflict` at 20 tokens; `DELETE /openai-endpoint/tokens/{id}` revokes at once (404 `not_found`).
 
 ## What v1 keeps
 

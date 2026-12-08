@@ -21,9 +21,14 @@ import unicodedata
 
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
+from . import app_context as _context
 
 SECTIONS = (
     ("objectif", "Objectif"),
+    ("contraintes", "Contraintes"),
+    ("livrables", "Livrables"),
+    ("criteres", "Critères de réussite"),
+    ("budgets", "Budgets"),
     ("decisions", "Décisions"),
     ("plan", "Plan"),
     ("etape", "Étape en cours"),
@@ -36,6 +41,10 @@ KEYS = tuple(c for c, _ in SECTIONS)
 TITLES = dict(SECTIONS)
 MAX_LINES = {
     "objectif": 3,
+    "contraintes": 10,
+    "livrables": 10,
+    "criteres": 10,
+    "budgets": 6,
     "decisions": 25,
     "plan": 20,
     "etape": 3,
@@ -51,6 +60,10 @@ KEPT_FIRST_DECISIONS = 5
 RENDER_ORDER = (
     "objectif",
     "etape",
+    "criteres",
+    "livrables",
+    "contraintes",
+    "budgets",
     "ouvert",
     "decisions",
     "plan",
@@ -150,6 +163,21 @@ def normalize_section(name):
     alias = {
         "objectif": "objectif",
         "but": "objectif",
+        "contrainte": "contraintes",
+        "contraintes": "contraintes",
+        "constraint": "contraintes",
+        "constraints": "contraintes",
+        "livrable": "livrables",
+        "livrables": "livrables",
+        "deliverable": "livrables",
+        "deliverables": "livrables",
+        "critere": "criteres",
+        "criteres": "criteres",
+        "criteresdereussite": "criteres",
+        "criteria": "criteres",
+        "successcriteria": "criteres",
+        "budget": "budgets",
+        "budgets": "budgets",
         "decision": "decisions",
         "decisions": "decisions",
         "plan": "plan",
@@ -247,6 +275,10 @@ def write(ident, sections):
     """Store a conversation's sheet. An empty sheet deletes the file. Return the sections as stored."""
     f = path(ident)
     sections = clamp(sections)
+    from . import storage
+
+    if storage.is_temporary(ident):  # a temporary chat keeps nothing on disk
+        return sections
     if not any(sections.values()):
         delete(ident)
         return sections
@@ -289,11 +321,18 @@ def modify(ident, section, text, mode=""):
     others), "retirer" (remove the lines that contain the text).
     """
     key = normalize_section(section)
+    mode = str(mode or "").lower()
+    if mode in CHECK_MODES:
+        return set_item(ident, key, text, CHECK_MODES[mode])
     sections = read(ident)
     new = [clean_line(x) for x in re.split(r"\n+", str(text or "")) if clean_line(x)]
-    mode = (mode or ("remplacer" if key in ("objectif", "plan", "etape") else "ajouter")).lower()
+    mode = mode or ("remplacer" if key in ("objectif", "plan", "etape", "budgets") else "ajouter")
     if mode not in ("remplacer", "ajouter", "retirer"):
-        raise _m.ToolError(_t("Mode inconnu : « {} » (remplacer, ajouter ou retirer).").format(mode))
+        raise _m.ToolError(
+            _t("Mode inconnu : « {} » (remplacer, ajouter, retirer, cocher, encours, abandonner ou decocher).").format(
+                mode
+            )
+        )
     if mode == "retirer":
         search = clean_line(text).lower()
         if not search:
@@ -305,9 +344,193 @@ def modify(ident, section, text, mode=""):
         return _t("{} ligne(s) retirée(s) de « {} ».").format(removed, TITLES[key])
     if not new:
         raise _m.ToolError(_t("Texte vide."))
+    if mode == "remplacer" and key in CHECKABLE:
+        new = keep_marks(sections[key], new)
     sections[key] = new if mode == "remplacer" else sections[key] + new
     write(ident, sections)
     return _t("Fiche de suivi mise à jour : « {} ».").format(TITLES[key])
+
+
+# --- The plan as a structure (V2 RUNTIME-006, ADR 0032): the same sheet, with its steps, success criteria and
+# deliverables checked one by one. A line of `plan`, `criteres` or `livrables` starts with a mark that says where it is:
+# nothing (to do), `[~]` (doing), `[x]` (done, verified) or `[-]` (dropped). A sheet written before the marks existed
+# reads as all to do.
+ITEM_STATES = ("todo", "doing", "done", "dropped")
+CHECKABLE = ("plan", "criteres", "livrables")
+_MARKS = {"doing": "[~] ", "done": "[x] ", "dropped": "[-] "}
+RE_MARK = re.compile(r"^\[([x~\-])\]\s*(.*)$", re.IGNORECASE)
+_STATE_OF_MARK = {"x": "done", "~": "doing", "-": "dropped"}
+# the modes of the `suivi` tool that tick a line, and the state each gives
+CHECK_MODES = {"cocher": "done", "encours": "doing", "abandonner": "dropped", "decocher": "todo"}
+
+
+def split_mark(line):
+    """(state, text) of a line of the plan, the criteria or the deliverables."""
+    found = RE_MARK.match(str(line or "").strip())
+    return (_STATE_OF_MARK[found.group(1).lower()], found.group(2)) if found else ("todo", str(line or "").strip())
+
+
+def with_state(text, state):
+    """The line for `text` in `state` (a text that carries a mark of its own loses it)."""
+    return clean_line(_MARKS.get(state, "") + split_mark(text)[1])
+
+
+def items(sections, key):
+    """The lines of a checkable section as `{index, text, state}` (index from 1)."""
+    out = []
+    for number, line in enumerate(sections.get(key, []), 1):
+        state, text = split_mark(line)
+        out.append({"index": number, "text": text, "state": state})
+    return out
+
+
+def keep_marks(old_lines, new_lines):
+    """New lines for a replaced section: a line whose text is one of the old lines keeps that line's state, so that
+    a plan written again (by the model, the scribe, the person) does not forget what was done."""
+    known = {split_mark(line)[1].lower(): split_mark(line)[0] for line in old_lines}
+    out = []
+    for line in new_lines:
+        state, text = split_mark(line)
+        out.append(line if state != "todo" else with_state(text, known.get(text.lower(), "todo")))
+    return out
+
+
+def _find_item(sections, key, ref):
+    """The index (from 0) of the line a number or a piece of text designates; ToolError when none or several."""
+    lines = sections.get(key, [])
+    ref = str(ref or "").strip()
+    if not lines:
+        raise _m.ToolError(_t("« {} » est vide : rien à cocher.").format(TITLES[key]))
+    if ref.isdigit():
+        if not 1 <= int(ref) <= len(lines):
+            raise _m.ToolError(
+                _t("Il n'y a pas de ligne {} dans « {} » ({} lignes).").format(ref, TITLES[key], len(lines))
+            )
+        return int(ref) - 1
+    wanted = ref.lower().lstrip("#.").strip()
+    found = [n for n, line in enumerate(lines) if wanted and wanted in split_mark(line)[1].lower()]
+    if len(found) != 1:
+        raise _m.ToolError(
+            _t("Aucune ligne de « {} » ne correspond à « {} ».").format(TITLES[key], ref)
+            if not found
+            else _t("Plusieurs lignes de « {} » correspondent à « {} » : donne son numéro.").format(TITLES[key], ref)
+        )
+    return found[0]
+
+
+def set_item(ident, section, ref, state):
+    """Puts one line of the plan, the criteria or the deliverables in `state` and returns a short report.
+
+    A step done joins « Fait » and, when it was the current step, the current step becomes the next one still to do;
+    a step started becomes the current step. Raises ToolError for a section that is not checkable, an unknown state or
+    a line that cannot be found."""
+    key = normalize_section(section)
+    if key not in CHECKABLE:
+        raise _m.ToolError(
+            _t("« {} » ne se coche pas : seuls {} se cochent.").format(
+                TITLES[key], ", ".join(TITLES[k] for k in CHECKABLE)
+            )
+        )
+    if state not in ITEM_STATES:
+        raise _m.ToolError(_t("État inconnu : « {} » ({}).").format(state, ", ".join(ITEM_STATES)))
+    sections = read(ident)
+    position = _find_item(sections, key, ref)
+    text = split_mark(sections[key][position])[1]
+    sections[key] = list(sections[key])
+    sections[key][position] = with_state(text, state)
+    if key == "plan":
+        current = sections["etape"][0].lower() if sections["etape"] else ""
+        if state == "done":
+            if text.lower() not in {x.lower() for x in sections["fait"]}:
+                sections["fait"] = sections["fait"] + [text]
+            if current == text.lower():
+                sections["etape"] = []
+        if state == "doing":
+            sections["etape"] = [text]
+        elif state in ("done", "dropped") and not sections["etape"]:
+            following = next((x["text"] for x in items(sections, "plan") if x["state"] in ("todo", "doing")), "")
+            sections["etape"] = [following] if following else []
+    write(ident, sections)
+    return _t("« {} » : la ligne {} est notée « {} ».").format(TITLES[key], position + 1, state)
+
+
+def structure(sections):
+    """The plan as the page and the API show it: goal, constraints, budgets, the checkable lines with their state, and
+    the counts. `all_checked` says that every step is done or dropped and every criterion and deliverable is done: it is
+    what the person has ticked, never a verdict."""
+    steps, criteria, deliverables = (items(sections, k) for k in CHECKABLE)
+
+    def count(lines):
+        return {
+            "done": sum(1 for x in lines if x["state"] == "done"),
+            "total": sum(1 for x in lines if x["state"] != "dropped"),
+        }
+
+    progress = {"steps": count(steps), "criteria": count(criteria), "deliverables": count(deliverables)}
+    return {
+        "goal": " ".join(sections.get("objectif", [])),
+        "constraints": list(sections.get("contraintes", [])),
+        "budgets": list(sections.get("budgets", [])),
+        "deliverables": deliverables,
+        "criteria": criteria,
+        "steps": steps,
+        "current_step": " ".join(sections.get("etape", [])),
+        "progress": progress,
+        "all_checked": bool(steps or criteria or deliverables)
+        and all(c["done"] == c["total"] for c in progress.values()),
+    }
+
+
+# the names the API uses for the parts of the structure, and the section of the sheet each one is
+STRUCTURE_SECTIONS = {
+    "goal": "objectif",
+    "constraints": "contraintes",
+    "deliverables": "livrables",
+    "criteria": "criteres",
+    "budgets": "budgets",
+    "steps": "plan",
+}
+
+
+def set_structure(ident, parts):
+    """Replaces the named parts of the structure (`STRUCTURE_SECTIONS`) with lists of lines; the others stay. Checkable
+    lines keep their state when their text is unchanged. Returns the structure as stored."""
+    sections = read(ident)
+    for name, key in STRUCTURE_SECTIONS.items():
+        if name in parts:
+            lines = [clean_line(x) for x in parts[name]]
+            lines = [x for x in lines if x]
+            sections[key] = keep_marks(sections[key], lines) if key in CHECKABLE else lines
+    return structure(write(ident, sections))
+
+
+def sync_steps(ident, tasks):
+    """The task list of the model (`taches`, states a_faire, en_cours, fait) ticks the steps of the plan that carry the
+    same text: one home for the plan. A step the plan does not have is not added. Returns the number of lines changed."""
+    state_of = {"fait": "done", "en_cours": "doing", "a_faire": "todo"}
+    changed = 0
+    for task in tasks or []:
+        wanted = clean_line(task.get("texte", "")).lower()
+        new = state_of.get(task.get("etat"), "todo")
+        for position, line in enumerate(read(ident)["plan"]):
+            state, text = split_mark(line)
+            if text.lower() == wanted and state != "dropped" and state != new:
+                set_item(ident, "plan", position + 1, new)
+                changed += 1
+                break
+    return changed
+
+
+def seed(ident, sections_to_add):
+    """Fills sections of an EMPTY sheet (a mission's first turn: its goal, its criteria, its budgets); a sheet that has
+    content is left as it is. Returns True when it wrote."""
+    if any(read(ident).values()):
+        return False
+    sheet = empty()
+    for key, lines in sections_to_add.items():
+        sheet[key] = [x for x in (clean_line(line) for line in lines) if x]
+    write(ident, sheet)
+    return True
 
 
 def after_turn(ident, request, answer, files=()):
@@ -483,3 +706,7 @@ def execution_directive(conv, text, ident):
     return _t(
         "L'utilisateur vient de VALIDER. Exécute maintenant, avec tes outils, ce que tu viens de lui proposer dans ton dernier message. Étape en cours de la fiche, pour mémoire (elle peut être déjà faite : dans ce cas ne le répète pas, vérifie en une action puis passe à la suite) : « {} ». Ne refais pas le plan, ne redemande pas de confirmation ; fais l'action, dis ce qui est fait."
     ).format(target)
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, _cache)

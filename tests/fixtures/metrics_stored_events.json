@@ -1,0 +1,389 @@
+[
+ {
+  "id": "m0001",
+  "conversation": "conv-a",
+  "type": "debut",
+  "seq": 1,
+  "time": "2026-12-01T10:00:00.000",
+  "task": "",
+  "workspace": "",
+  "correlation": "",
+  "category": "",
+  "duration": null,
+  "level": "metadata",
+  "payload": {}
+ },
+ {
+  "id": "m0002",
+  "conversation": "conv-a",
+  "type": "contexte",
+  "seq": 2,
+  "time": "2026-12-01T10:00:00.100",
+  "task": "",
+  "workspace": "",
+  "correlation": "",
+  "category": "",
+  "duration": null,
+  "level": "metadata",
+  "payload": {
+   "id": {
+    "chars": 6
+   },
+   "modele": "model-a",
+   "num_ctx": 8192
+  }
+ },
+ {
+  "id": "m0003",
+  "conversation": "conv-a",
+  "type": "outil",
+  "seq": 3,
+  "time": "2026-12-01T10:00:00.500",
+  "task": "",
+  "workspace": "",
+  "correlation": "",
+  "category": "",
+  "duration": null,
+  "level": "metadata",
+  "payload": {
+   "nom": "lire"
+  }
+ },
+ {
+  "id": "m0004",
+  "conversation": "conv-a",
+  "type": "resultat",
+  "seq": 4,
+  "time": "2026-12-01T10:00:01.250",
+  "task": "",
+  "workspace": "",
+  "correlation": "",
+  "category": "",
+  "duration": null,
+  "level": "metadata",
+  "payload": {
+   "nom": "lire",
+   "texte": {
+    "chars": 50
+   }
+  }
+ },
+ {
+  "id": "m0005",
+  "conversation": "conv-a",
+  "type": "outil",
+  "seq": 5,
+  "time": "2026-12-01T10:00:01.300",
+  "task": "",
+  "workspace": "",
+  "correlation": "",
+  "category": "",
+  "duration": null,
+  "level": "metadata",
+  "payload": {
+   "nom": "executer"
+  }
+ },
+ {
+  "id": "m0006",
+  "conversation": "conv-a",
+  "type": "resultat",
+  "seq": 6,
+  "time": "2026-12-01T10:00:03.300",
+  "task": "",
+  "workspace": "",
+  "correlation": "",
+  "category": "tool",
+  "duration": null,
+  "level": "metadata",
+  "payload": {
+   "nom": "executer",
+   "texte": {
+    "chars": 9
+   }
+  }
+ },
+ {
+  "id": "m0007",
+  "conversation": "conv-a",
+  "type": "jetons",
+  "seq": 7,
+  "time": "2026-12-01T10:00:03.400",
+  "task": "",
+  "workspace": "",
+  "correlation": "",
+  "category": "",
+  "duration": null,
+  "level": "metadata",
+  "payload": {
+   "utilise": 900,
+   "total": 8192,
+   "reel": true
+  }
+ },
+ {
+  "id": "m0008",
+  "conversation": "conv-a",
+  "type": "vitesse",
+  "seq": 8,
+  "time": "2026-12-01T10:00:03.500",
+  "task": "",
+  "workspace": "",
+  "correlation": "",
+  "category": "",
+  "duration": null,
+  "level": "metadata",
+  "payload": {
+   "ecriture": 20.0,
+   "lecture": null,
+   "chargement": 0.5,
+   "total": 2.0,
+   "jetons": 40
+  }
+ },
+ {
+  "id": "m0009",
+  "conversation": "conv-a",
+  "type": "fin",
+  "seq": 9,
+  "time": "2026-12-01T10:00:04.000",
+  "task": "",
+  "workspace": "",
+  "correlation": "",
+  "category": "",
+  "duration": null,
+  "level": "metadata",
+  "payload": {}
+ },
+ {
+  "id": "m0010",
+  "conversation": "conv-a",
+  "type": "debut",
+  "seq": 10,
+  "time": "2026-12-01T10:00:10.000",
+  "task": "",
+  "workspace": "",
+  "correlation": "",
+  "category": "",
+  "duration": null,
+  "level": "metadata",
+  "payload": {}
+ },
+ {
+  "id": "m0011",
+  "conversation": "conv-a",
+  "type": "contexte",
+  "seq": 11,
+  "time": "2026-12-01T10:00:10.100",
+  "task": "",
+  "workspace": "",
+  "correlation": "",
+  "category": "",
+  "duration": null,
+  "level": "metadata",
+  "payload": {
+   "modele": "model-b",
+   "num_ctx": 4096
+  }
+ },
+ {
+  "id": "m0012",
+  "conversation": "conv-a",
+  "type": "fournisseur",
+  "seq": 12,
+  "time": "2026-12-01T10:00:10.200",
+  "task": "",
+  "workspace": "",
+  "correlation": "",
+  "category": "",
+  "duration": null,
+  "level": "metadata",
+  "payload": {
+   "moteur": "llamacpp",
+   "modele": "model-b",
+   "nom": {
+    "chars": 9
+   }
+  }
+ },
+ {
+  "id": "m0013",
+  "conversation": "conv-a",
+  "type": "erreur",
+  "seq": 13,
+  "time": "2026-12-01T10:00:10.500",
+  "task": "",
+  "workspace": "",
+  "correlation": "",
+  "category": "provider",
+  "duration": null,
+  "level": "metadata",
+  "payload": {
+   "texte": {
+    "chars": 30
+   }
+  }
+ },
+ {
+  "id": "m0014",
+  "conversation": "conv-a",
+  "type": "fin",
+  "seq": 14,
+  "time": "2026-12-01T10:00:10.600",
+  "task": "",
+  "workspace": "",
+  "correlation": "",
+  "category": "",
+  "duration": null,
+  "level": "metadata",
+  "payload": {}
+ },
+ {
+  "id": "m0015",
+  "conversation": "conv-a",
+  "type": "debut",
+  "seq": 15,
+  "time": "2026-12-01T10:00:20.000",
+  "task": "",
+  "workspace": "",
+  "correlation": "",
+  "category": "",
+  "duration": null,
+  "level": "metadata",
+  "payload": {}
+ },
+ {
+  "id": "m0016",
+  "conversation": "conv-a",
+  "type": "outil",
+  "seq": 16,
+  "time": "2026-12-01T10:00:20.400",
+  "task": "",
+  "workspace": "",
+  "correlation": "",
+  "category": "",
+  "duration": null,
+  "level": "metadata",
+  "payload": {
+   "nom": "executer"
+  }
+ },
+ {
+  "id": "m0017",
+  "conversation": "conv-b",
+  "type": "debut",
+  "seq": 1,
+  "time": "2026-12-02T09:00:00.000",
+  "task": "",
+  "workspace": "",
+  "correlation": "",
+  "category": "",
+  "duration": null,
+  "level": "metadata",
+  "payload": {}
+ },
+ {
+  "id": "m0018",
+  "conversation": "conv-b",
+  "type": "contexte",
+  "seq": 2,
+  "time": "2026-12-02T09:00:00.100",
+  "task": "",
+  "workspace": "",
+  "correlation": "",
+  "category": "",
+  "duration": null,
+  "level": "metadata",
+  "payload": {
+   "modele": "model-a",
+   "num_ctx": 8192
+  }
+ },
+ {
+  "id": "m0019",
+  "conversation": "conv-b",
+  "type": "outil",
+  "seq": 3,
+  "time": "2026-12-02T09:00:00.200",
+  "task": "",
+  "workspace": "",
+  "correlation": "",
+  "category": "",
+  "duration": null,
+  "level": "metadata",
+  "payload": {
+   "nom": "lire"
+  }
+ },
+ {
+  "id": "m0020",
+  "conversation": "conv-b",
+  "type": "resultat",
+  "seq": 4,
+  "time": "2026-12-02T09:00:00.700",
+  "task": "",
+  "workspace": "",
+  "correlation": "",
+  "category": "",
+  "duration": null,
+  "level": "metadata",
+  "payload": {
+   "nom": "lire",
+   "texte": {
+    "chars": 10
+   }
+  }
+ },
+ {
+  "id": "m0021",
+  "conversation": "conv-b",
+  "type": "jetons",
+  "seq": 5,
+  "time": "2026-12-02T09:00:01.500",
+  "task": "",
+  "workspace": "",
+  "correlation": "",
+  "category": "",
+  "duration": null,
+  "level": "metadata",
+  "payload": {
+   "utilise": 1500,
+   "total": 8192,
+   "reel": true
+  }
+ },
+ {
+  "id": "m0022",
+  "conversation": "conv-b",
+  "type": "vitesse",
+  "seq": 6,
+  "time": "2026-12-02T09:00:01.600",
+  "task": "",
+  "workspace": "",
+  "correlation": "",
+  "category": "",
+  "duration": null,
+  "level": "metadata",
+  "payload": {
+   "ecriture": 20.0,
+   "lecture": null,
+   "chargement": 0.5,
+   "total": 1.0,
+   "jetons": 10
+  }
+ },
+ {
+  "id": "m0023",
+  "conversation": "conv-b",
+  "type": "fin",
+  "seq": 7,
+  "time": "2026-12-02T09:00:02.000",
+  "task": "",
+  "workspace": "",
+  "correlation": "",
+  "category": "",
+  "duration": null,
+  "level": "metadata",
+  "payload": {}
+ }
+]

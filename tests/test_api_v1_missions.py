@@ -49,6 +49,7 @@ class Missions(unittest.TestCase):
                 "autonomous",
                 "brief",
                 "conversation",
+                "end_reason",
                 "ended_at",
                 "hours",
                 "id",
@@ -57,6 +58,7 @@ class Missions(unittest.TestCase):
                 "name",
                 "project_path",
                 "question",
+                "recipe",
                 "report",
                 "started_at",
                 "state",
@@ -71,6 +73,8 @@ class Missions(unittest.TestCase):
         self.assertEqual(listed[0]["brief"], "Write a small game and test it.")
 
     def test_pause_resume_reply_and_stop(self):
+        """Contract change decided by the maintainer before 2.0.0rc1: a mission the person stops reads `stopped`, no
+        longer `done` (`done` is for a mission that finished its work; `end_reason` still says why it ended)."""
         identifier = self.start()["id"]
 
         def state(answer):
@@ -84,9 +88,20 @@ class Missions(unittest.TestCase):
         answer = call("POST", "/api/v1/missions/%s/reply" % identifier, {"text": "Blue."})[1]
         self.assertEqual((state(answer), answer["missions"][0]["question"]), ("running", ""))
         answer = call("POST", "/api/v1/missions/%s/stop" % identifier, {})[1]
-        self.assertEqual(state(answer), "done")
+        self.assertEqual(state(answer), "stopped")
+        self.assertEqual(answer["missions"][0]["end_reason"], "stopped")
         self.assertTrue(answer["missions"][0]["report"])
         self.assertEqual(call("DELETE", "/api/v1/missions/" + identifier)[1], {"missions": []})
+
+    def test_a_mission_that_ran_out_of_budget_or_failed_is_not_reported_as_done(self):
+        """Each end reason has its own state: finished `done`, stopped by the person `stopped` (a state of its own since
+        2.0.0rc1, it was `done`), budget or error `failed`."""
+        for reason, expected in (("done", "done"), ("stopped", "stopped"), ("budget", "failed"), ("error", "failed")):
+            identifier = self.start()["id"]
+            mission.modify(identifier, etat="terminee", end_reason=reason, bilan="Report.")
+            listed = next(m for m in call("GET", "/api/v1/missions")[1]["missions"] if m["id"] == identifier)
+            self.assertEqual((listed["state"], listed["end_reason"]), (expected, reason))
+            call("DELETE", "/api/v1/missions/" + identifier)
 
     def test_refused_requests_say_why(self):
         self.assertEqual(call("POST", "/api/v1/missions/nope/pause", {})[0], 404)

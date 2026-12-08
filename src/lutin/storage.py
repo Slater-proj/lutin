@@ -3,6 +3,7 @@
 from pathlib import Path
 from .i18n import t as _t
 from datetime import datetime
+import copy
 import json
 import os
 import re
@@ -10,7 +11,8 @@ import secrets
 import threading
 import time
 import unicodedata
-from . import modes
+from . import auxiliary_models, modes
+from . import app_context as _context
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
 
@@ -67,8 +69,13 @@ def replace_file(source, target, attempts=40):
 
 
 def save_settings(new_settings):
+    from . import traces
+
     with SETTINGS_LOCK:  # two saves that cross do not overwrite each other
-        return _save_settings(new_settings)
+        try:
+            return _save_settings(new_settings)
+        finally:
+            traces.forget_level()
 
 
 def _save_settings(new_settings):
@@ -115,6 +122,12 @@ def _save_settings(new_settings):
     if r["moteur"] != engine_before:
         per_engine[engine_before] = model_before
         r["modele_annexe"] = ""
+        # the names without an engine are the previous engine's models; an entry that names its engine stays valid
+        r["modeles_annexes"] = {
+            function: entry
+            for function, entry in auxiliary_models.clean(r.get("modeles_annexes")).items()
+            if auxiliary_models.split_entry(entry, engines.valid)[0]
+        }
         if "modele" not in new_settings:
             try:
                 installed = engines.by_id(r["moteur"]).models()["installes"]
@@ -184,18 +197,65 @@ def read_memory(name):
         return ""
 
 
+def _memory_in_store():
+    """True once M-4 is done: the notes are memories of the store (memory_store), MEMOIRE.md is their export."""
+    import sqlite3
+
+    from . import schema_migrations
+
+    try:
+        return schema_migrations.has("M-4")
+    except sqlite3.Error:
+        return False
+
+
 def write_memory(name, text):
     if name not in ("CONTEXTE.md", "MEMOIRE.md"):
         raise ValueError("Fichier de mémoire inconnu.")
     if len(text) > 60000:
         raise ValueError("Texte trop long (60 000 caractères au maximum).")
+    if name == "MEMOIRE.md" and _memory_in_store():
+        from . import memory_store
+
+        memory_store.sync_from_text(text)
+        return
     write_atomic(_m.MEMORY / name, text)
 
 
-def add_note(note):
+def add_note(note, author="model", source="", project=""):
+    """A durable note: from the tool « noter » (author model) or the page (author user). After M-4 it is a memory of
+    the store, versioned, and a text that holds a secret is refused."""
     note = " ".join(str(note).split())[:600]
     if not note:
         raise _m.ToolError("Note vide.")
+    from . import secret_detector
+
+    if secret_detector.contains(note):
+        # SECURITY-008, before M-4 too: MEMOIRE.md never receives a secret (the store refuses it the same way)
+        raise _m.ToolError(
+            _t(
+                "Cette note contient ce qui ressemble à une clé ou à un mot de passe : elle n'est pas gardée. Range le secret dans Réglages > Secrets et note seulement son nom."
+            )
+        )
+    if _memory_in_store():
+        from . import memory_store, proposals
+
+        target = {"scope": "project", "project": project} if project else {"scope": "user"}
+        try:
+            if author == "model" and proposals.ready():
+                # what the model learns is a proposal the person validates (ADR 0024), unless they made it automatic
+                done = proposals.propose(
+                    "fact", target, {"text": note}, evidence={"conversation": source} if source else {}
+                )
+                if done["status"] == "proposed":
+                    return _t(
+                        "Proposé : la personne valide cette note dans Réglages › Web et mémoire avant qu'elle soit retenue."
+                    )
+            else:
+                memory_store.add(note, author=author, source=source, scope=target["scope"], project=project)
+        except ValueError as refused:
+            raise _m.ToolError(str(refused)) from refused
+        return _t("Noté dans memoire/MEMOIRE.md.")
     line = "- {} : {}\n".format(datetime.now().strftime("%Y-%m-%d"), note)
     f = _m.MEMORY / "MEMOIRE.md"
     existing = read_memory("MEMOIRE.md") or _t(
@@ -218,9 +278,21 @@ def add_note(note):
 
 
 def list_notes():
-    """The assistant's durable notes (the « - date : texte » lines of the notes section of MEMOIRE.md), in file order:
-    the most recent last."""
-    memory = read_memory("MEMOIRE.md")
+    """The assistant's durable notes, the most recent last: after M-4 the active memories of the user scope, before it
+    the « - date : texte » lines of the notes section of MEMOIRE.md."""
+    if _memory_in_store():
+        from . import memory_store
+
+        memory_store.absorb()  # an edit of the file made outside Lutin is taken first
+        return [
+            {"ligne": memory_store.note_line(m), "date": m["created"][:10], "texte": m["text"], "id": m["id"]}
+            for m in memory_store.listing("user")
+        ]
+    return parse_notes(read_memory("MEMOIRE.md"))
+
+
+def parse_notes(memory):
+    """The « - date : texte » lines of the notes section of a MEMOIRE.md text, in file order."""
     i = notes_position(memory)
     notes = []
     for line in (memory[i:] if i >= 0 else "").split("\n"):
@@ -239,6 +311,14 @@ def list_notes():
 def delete_note(line):
     """Remove the first notes line identical to `line` (the exact text received from list_notes: no index, which could
     point at another note if the file changed in the meantime)."""
+    if _memory_in_store():
+        from . import memory_store
+
+        found = next((m for m in memory_store.listing("user") if memory_store.note_line(m) == line), None)
+        if found is None:
+            raise ValueError(_t("Note introuvable."))
+        memory_store.forget(found["id"], author="user", source="page")
+        return {"ok": True}
     memory = read_memory("MEMOIRE.md")
     i = notes_position(memory)
     if i < 0 or not line.startswith("- "):
@@ -256,7 +336,7 @@ def list_skills():
 
     Only the titles are read here (the content is read on demand with the « lire » tool).
     """
-    folder = _m.ROOT / "skills"
+    folder = _context.root() / "skills"
     try:
         files = sorted(folder.glob("*.md"), key=lambda p: p.name)
     except OSError:
@@ -284,7 +364,7 @@ def skill_description(name):
     Empty when the sheet has none (the content is never copied into the prompt).
     """
     try:
-        head = (_m.ROOT / "skills" / name).read_text(encoding="utf-8-sig", errors="ignore")[:1500]
+        head = (_context.root() / "skills" / name).read_text(encoding="utf-8-sig", errors="ignore")[:1500]
     except OSError:
         return ""
     m = RE_SKILL_DESC.search(head)
@@ -369,7 +449,7 @@ RE_SKILL = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_\- ]{0,98}\.md$")
 def _skill_file(name):
     if not RE_SKILL.match(str(name)):
         raise ValueError("Nom de skill invalide (lettres, chiffres, tirets, espaces, et .md).")
-    folder = _m.ROOT / "skills"
+    folder = _context.root() / "skills"
     folder.mkdir(exist_ok=True)
     return folder / name
 
@@ -378,18 +458,31 @@ def read_skill(name):
     return _skill_file(name).read_text(encoding="utf-8-sig")
 
 
-def write_skill(name, text):
+def write_skill(name, text, source="page"):
+    """The person writes a skill (the page, or a version put back): a version after M-6 (A-2)."""
+    from . import skill_versions
+
     if len(text) > 60000:
         raise ValueError("Texte trop long (60 000 caractères au maximum).")
-    write_atomic(_skill_file(name), text)
+    if refusal := skill_versions.secret_refusal(text):
+        raise ValueError(refusal)
+    f = _skill_file(name)
+    before = skill_versions.text_before(f)
+    write_atomic(f, text)
+    skill_versions.record(f, before, text, author="user", source=source)
     return {"ok": True}
 
 
 def delete_skill(name):
+    from . import skill_versions
+
     f = _skill_file(name)
     if not f.is_file():
         raise ValueError(_t("Skill introuvable : {}").format(name))
+    before = skill_versions.text_before(f)
     f.unlink()
+    # its last text stays a version: the skill can come back
+    skill_versions.record(f, before, "", author="user", source="page")
     return {"ok": True}
 
 
@@ -402,12 +495,39 @@ def conv_path(ident):
     return _m.DATA / "conversations" / (ident + ".json")
 
 
+# Temporary chats: conversations that are never kept. They live here, in the memory of the running process, and nowhere else:
+# not in the store (so not listed, not searched, not in a backup, not seen by anything that scans the store), not in a file.
+# `{id: {"conv": the conversation, "options": its options}}`. A restart empties it; closing a chat deletes its entry.
+TEMPORARY = {}
+TEMPORARY_LOCK = threading.Lock()
+MAX_TEMPORARY = 20
+# What the model is not offered in a temporary chat: the tools that keep something beyond the conversation.
+TEMPORARY_WITHOUT_TOOLS = ("memoriser", "suivi", "taches")
+
+
+def is_temporary(ident):
+    """True for a temporary chat that this process holds."""
+    return ident in TEMPORARY
+
+
+def _keep_temporary(c):
+    """Updates a temporary chat in memory. A write for one that is gone (closed while an answer was still being written)
+    is dropped: it must never reach the store."""
+    with TEMPORARY_LOCK:
+        if c["id"] in TEMPORARY:
+            TEMPORARY[c["id"]]["conv"] = copy.deepcopy(c)
+
+
 def conv_read(ident):
     """The stored conversation (lutin.store, ADR 0017).
 
-    ValueError when the identifier is malformed or no conversation has it.
+    ValueError when the identifier is malformed or no conversation has it. A temporary chat is a copy of the one in memory.
     """
     conv_path(ident)  # checks the identifier
+    if ident in TEMPORARY:
+        with TEMPORARY_LOCK:
+            if ident in TEMPORARY:
+                return copy.deepcopy(TEMPORARY[ident]["conv"])
     from . import store
 
     c = store.read(ident)
@@ -419,7 +539,7 @@ def conv_read(ident):
 def conv_exists(ident):
     from . import store
 
-    return bool(RE_CONV.match(ident or "")) and store.exists(ident)
+    return bool(RE_CONV.match(ident or "")) and (ident in TEMPORARY or store.exists(ident))
 
 
 def conv_write_as_is(c):
@@ -428,12 +548,39 @@ def conv_write_as_is(c):
     from . import store
 
     conv_path(c["id"])
+    if c.get("temporaire"):
+        _keep_temporary(c)
+        return
     store.write(c)
+
+
+INTERRUPTED_RESULT = (
+    "Interrompu (arrêt ou plantage avant la fin de cet outil) : on ne sait pas si l'action a eu lieu. "
+    "Ne la relance pas à l'aveugle : vérifie d'abord l'état (fichier, résultat), puis décide."
+)
+
+
+def unanswered_calls(conv):
+    """The tool calls of the conversation that have no result: what a hard stop leaves (the call is written before the
+    tool runs). Read only: `repair_conversation` writes their « interrupted » result."""
+    msgs, i, missing = conv.get("messages") or [], 0, []
+    while i < len(msgs):
+        m = msgs[i]
+        if m.get("role") == "assistant" and m.get("tool_calls"):
+            j = i + 1
+            while j < len(msgs) and msgs[j].get("role") == "tool":
+                j += 1
+            missing += m["tool_calls"][j - i - 1 :]
+            i = j
+        else:
+            i += 1
+    return missing
 
 
 def repair_conversation(conv):
     """After a hard stop, a tool call may have been left without an answer: write one, so that the conversation stays
-    coherent for the model."""
+    coherent for the model. Lutin never runs the call again (V2 F-6, ADR 0027 item 5b): the result says the action may
+    have happened, and the model checks before it asks for it again."""
     msgs, i, repaired = conv["messages"], 0, 0
     while i < len(msgs):
         m = msgs[i]
@@ -447,7 +594,7 @@ def repair_conversation(conv):
                     {
                         "role": "tool",
                         "tool_name": (c.get("function") or {}).get("name", ""),
-                        "content": "Interrompu (arrêt ou plantage avant la fin de cet outil).",
+                        "content": INTERRUPTED_RESULT,
                     }
                     for c in m["tool_calls"][present:]
                 ]
@@ -462,7 +609,8 @@ def repair_conversation(conv):
     return repaired
 
 
-def conv_new():
+def conv_new(temporary=False):
+    """A new conversation. `temporary=True`: kept in memory only (see TEMPORARY); ValueError when too many are open."""
     ident = secrets.token_hex(4)
     c = {
         "id": ident,
@@ -471,6 +619,15 @@ def conv_new():
         "messages": [],
         "resume": "",
     }
+    if temporary:
+        c["temporaire"] = True
+        with TEMPORARY_LOCK:
+            if len(TEMPORARY) >= MAX_TEMPORARY:
+                raise ValueError(
+                    _t("Trop de conversations temporaires ouvertes ({} au plus) : ferme-en une.").format(MAX_TEMPORARY)
+                )
+            TEMPORARY[ident] = {"conv": copy.deepcopy(c), "options": {}}
+        return c
     conv_write(c)
     return c
 
@@ -483,6 +640,9 @@ def conv_write(c):
     # to the millisecond: two conversations written in the same second stay in order
     c["maj"] = datetime.now().isoformat(timespec="milliseconds")
     conv_path(c["id"])
+    if c.get("temporaire"):  # a temporary chat: in memory only, never the store, never the work folder
+        _keep_temporary(c)
+        return
     from . import store
 
     store.write(c)  # one transaction: a reader never sees half of it (ADR 0017)
@@ -548,7 +708,7 @@ def work_folder_of(c):
     from . import workspaces
 
     t = workspaces.by_id(_m.read_config(), c["travail"]) if c.get("travail") else None
-    return Path(t["chemin"]) if t else _m.ROOT
+    return Path(t["chemin"]) if t else _context.root()
 
 
 def copy_to_work_folder(c):
@@ -597,6 +757,7 @@ OPTIONS_CONV = (
     "web",
     "num_predict",
     "mission_duree_h",
+    "plan_dabord",
 )
 LENGTHS = (0, 512, 1024, 2048, 4096, 8192, 16384, 32768)
 MISSION_DURATIONS = (1, 2, 4, 8, 12, 24, 48, 72)
@@ -638,6 +799,8 @@ def options_read(ident):
         options_path(ident)
     except ValueError:
         return {}
+    if ident in TEMPORARY:
+        return clean_options(TEMPORARY[ident]["options"])
     from . import store
 
     return clean_options(store.options_read(ident))
@@ -647,6 +810,12 @@ def options_write(ident, new_options):
     """Merge these options into those of the conversation (the ones not mentioned do not change). Returns the options in
     force."""
     options_path(ident)
+    if ident in TEMPORARY:
+        with OPTIONS_LOCK:
+            current = clean_options(TEMPORARY[ident]["options"])
+            current.update(clean_options(new_options))
+            TEMPORARY[ident]["options"] = current
+        return current
     from . import store
 
     with OPTIONS_LOCK:
@@ -656,25 +825,36 @@ def options_write(ident, new_options):
     return current
 
 
-def apply_options(r, ident):
+def apply_options(r, ident, project=None):
     """The settings of an answer: the machine's, then the options of this conversation.
 
-    The automatic approvals come ONLY from the conversation (false without a choice on its part).
+    The automatic approvals come ONLY from the conversation (false without a choice on its part). `project`: the
+    project of the conversation when the caller knows it better than the store does (the first turn of a conversation
+    has just chosen its work folder, which the store only keeps once the turn writes the conversation).
     """
+    from . import projects
+
     r = dict(r)
+    # the project's preset (model, mode, window) under the conversation's own options (P-1)
+    r["_project"] = projects.of_conversation_id(ident) if project is None else project
+    r["_conversation"] = ident
+    projects.apply_preset(r, r["_project"])
     o = options_read(ident)
     r["auto_ecriture"] = bool(o.get("auto_ecriture", False))
     r["auto_commandes"] = bool(o.get("auto_commandes", False))
-    for k in ("mode", "reflexion", "essai_a_blanc", "web", "num_predict"):
+    for k in ("mode", "reflexion", "essai_a_blanc", "web", "num_predict", "plan_dabord"):
         if k in o:
             r[k] = o[k]
+    if is_temporary(ident):
+        # a temporary chat keeps nothing beyond itself: the model is not offered what would (memory notes, progress sheet, tasks)
+        r["outils_desactives"] = sorted(set(r.get("outils_desactives") or []) | set(TEMPORARY_WITHOUT_TOOLS))
     return r
 
 
 def refresh_approvals(ctx):
     """A box ticked or unticked DURING an answer counts from the next tool: read the conversation options again (only if
     it has any)."""
-    if ctx.get("mission") or ctx.get("identite") == "planifié":
+    if ctx.get("mission") or ctx.get("identite") in ("planifié", "goal", "heartbeat"):
         return
     try:
         conv_id = ctx["conv"]["id"]
@@ -702,6 +882,9 @@ def options_clean_orphans(ids):
 def conv_delete(ident):
     conv_path(ident)
     _m.cancel_scribe(ident)  # the background scribe must not rebuild the sheet of a deleted conversation
+    with TEMPORARY_LOCK:
+        if TEMPORARY.pop(ident, None) is not None:
+            return  # a temporary chat left nothing anywhere else
     from . import store
 
     store.delete(ident)  # its options with it
@@ -712,6 +895,9 @@ def conv_delete(ident):
 
     archive.remove(ident)  # and the beginning archived by the summary
     embeddings.remove(ident)  # and its meaning-search vectors
+    from . import trajectory
+
+    trajectory.delete_for_conversation(ident)  # and the files exported for evaluation (LEARNING-015)
 
 
 def conv_rename(ident, title):
@@ -719,3 +905,8 @@ def conv_rename(ident, title):
     c["titre"] = title.strip()[:120]
     conv_write(c)
     return c
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, CUTS)
+_context.register(__name__, TEMPORARY)

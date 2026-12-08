@@ -73,6 +73,11 @@ describe("bestVariant", () => {
     expect(bestVariant([v(4, "comfortable"), v(9, "good", false)])?.size_gb).toBe(4);
     expect(bestVariant([v(4, "comfortable", true, true), v(6, "comfortable")])?.size_gb).toBe(6);
   });
+  it("never advises a file too small to hold the model: a part of it (2.0.0rc1 advised the 2 GB multi-token prediction head of a 35B model)", () => {
+    expect(bestVariant([v(2, "comfortable"), v(36, "too_big")], 35)).toBeNull();
+    expect(bestVariant([v(2, "comfortable"), v(5.2, "good")], 35)?.size_gb).toBe(5.2); // about 1.2 bits a parameter: a real IQ1 file
+    expect(bestVariant([v(2, "comfortable")], null)?.size_gb).toBe(2); // the size of the model unknown: nothing to compare with
+  });
   it("advises nothing when nothing runs well (the machine not measured yet: no verdict)", () => {
     expect(bestVariant([v(14, "tight"), { size_gb: 5, fit: null, download: { possible: true, reason: "" }, installed: false }])).toBeNull();
   });

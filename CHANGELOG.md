@@ -2,6 +2,193 @@
 
 The following versions are published automatically (generated notes on the Releases page); this file keeps the first versions and the main changes. / Les versions suivantes sont publiées automatiquement (notes générées sur la page des Releases) ; ce fichier garde les premières versions et les changements principaux.
 
+## 2.0.0 (stable, 2026-12-08, after the release candidates `2.0.0rc1` and `2.0.0rc2`)
+
+Plan: [docs/v2/IMPLEMENTATION_PLAN.md](docs/v2/IMPLEMENTATION_PLAN.md). What is done, how it was tested and what is not done:
+[docs/v2/PROGRESS.md](docs/v2/PROGRESS.md). Compatibility actually run: [docs/v2/COMPATIBILITY.md](docs/v2/COMPATIBILITY.md).
+
+### Since 2.0.0rc1
+
+- **Fixed**: the head of multi-token prediction of a model (`mtp-…`, a small part a model uses to go faster, which cannot run
+  alone) is no longer offered as a precision to download nor listed as an installed model. On a machine where no real precision
+  fitted, rc1 advised it as « the one that fits » and llama-server refused to start on it. A head already downloaded stays on disk.
+- **Fixed**: the precisions to download read as a list again, across the card and from the left (rc1 squeezed them into narrow
+  centred columns); each is a line with its name, size, verdict and button, and the question before downloading under it.
+- **Fixed**: llama-server is never started on a part of a model: settings written by rc1 can still name the head it advised, and
+  every message ended on the raw log. The page now says it is a part, to choose another model and that the file can be deleted;
+  a model file that fails to load is explained in plain words.
+- **Fixed**: a conversation is no longer named after the model's unfinished reflection (« `<think> Okay, the user wants…` »); the
+  title is asked in the language of the conversation.
+- **Fixed**: ↑ in an empty message box brings back the last message of the open conversation, also after a reload.
+- **Fixed**: the working mark of the browser tab (⏳) stays on every screen while a model works, not only on the Chat.
+- **Fixed**: a conversation that waits for another answer, a task or a mission says what it waits for, with a link, instead of
+  « Lutin travaille… ».
+- **Fixed**: the replay says in words what a failure was and what to do (rc1 showed « Erreur (dependency).what is missing… »).
+- **Fixed**: one shared, framed box for every « are you sure » question, the question above the buttons; the conversation delete
+  box keeps each file on one row and says its sentence in two lines.
+- **Fixed**: spaces dropped at the start of a template block (« 07:45· prochaine ») are kept, in 27 places; a test refuses the
+  pattern.
+- **New**: Agents › Store, for skills and connectors: themes, picks, a search of your sources or of the skills.sh directory
+  (only the words you type go there), and the usual review before anything is installed; 13 more ready-to-plug connectors (22).
+- **New**: a description in another language can be translated on the device (the browser's translator, nothing leaves the
+  machine), or by the model on a click.
+- **New**: the model can suggest a connector that would help, as a card in the conversation; it never installs anything.
+- **New**: the Health screen draws its figures (overview, gauges, turns of the week, answer speed, tools); a work folder
+  without git is information, with what git brings and a confirmed « git init » for that folder only, also offered on Projects › Git.
+- **Fixed**: the self-test says « Tout marche » only when every check passed.
+- **Changed**: the help of « Essai à blanc » and « Plan d'abord » says how they differ (what would be done, against the steps,
+  then done for real).
+
+### Moving from 1.x: read this first
+
+- **Your data is migrated only when you agree**, after a backup (a zip) that is checked, in additive steps (schema versions 2 to 6): events,
+  tasks, memory and projects, vectors, proposals and skill versions. A headless start migrates only with `--migrate` or the setting. Going back
+  to 1.2.x opens the same data (1.x ignores the new tables); the steps and the way back: [docs/v2/MIGRATION_AND_ROLLBACK.md](docs/v2/MIGRATION_AND_ROLLBACK.md).
+  The migration was run on fixtures and in CI, never on anyone's real data by the project.
+- **Missions, scheduled tasks and jobs** move to one task table; `missions.json`, `planifie.json` and the jobs' files are still written for one more
+  release. What was running when you migrate is paused, never resumed alone.
+- **A device paired from elsewhere only reads** (`403 read_only_device` on any change) unless its owner gave it the write right when pairing or
+  later; sessions stored before 2.0 keep writing.
+- **Commands are decided differently** (see the first item of Security below): some commands that were asked, or run on automatic approval, are now
+  refused or asked.
+- **A command is limited to 512 processes** by default (setting `limite_processus_commande`; the memory limit stays off unless you set it).
+- **After the memory migration**, a note the model writes is a **proposal** you accept or refuse (you can allow some kinds without asking),
+  and the memory file `MEMOIRE.md` becomes an export of the store.
+- **Missions API**: a mission you stop now has the state `stopped` (it was `done`); `failed` stays for a mission ended by its budget or an error, and `end_reason` is unchanged. A script that read `done` to find ended missions no longer sees the stopped ones.
+- **Settings that widen power or remove recovery** (automatic approval, the Docker network and image, the fallback chain, traces, the trash, snapshot and undo bounds, automatic learning, command limits, the resource guard, the loop guard, the conversation backup, team mode) are written only through `PATCH /settings/tool-safety`, with the configurator right; `PATCH /settings` answers `400` for them and a device with only the write right gets `403`.
+- **A commit made from Lutin's Git screen no longer runs the project's git hooks** (pre-commit and the like), and git keeps its check of who owns a repository: commit from a terminal to run the hooks.
+
+### Security
+
+- **One decision for every command** (ADR 0033): a refusal or a question by beginning (`git push *`) now also covers a command chained after
+  another one (`echo x && git push`, `| git push`, `$(git push)`), behind a redirection or a prefix (`git push>nul`, `call git push`,
+  `env X=1 git push`, `cmd /c git push`) and a command hidden by an escape character or a line continuation (`git pu^sh`, `"git" push`); the
+  hardline list sees through those escapes too. Such commands were asked before (or run with the conversation's automatic approval) and are
+  now refused or asked as the rule says; a refusal can now also catch its words inside quotes (`git commit -m "... git push ..."`). An MCP
+  server started through a shell (or a program like `rm`) with a command on the hardline list is no longer started.
+- **Files**: the file tools refuse Windows device and stream names, pipes, sockets and special files, do not follow a folder link or a
+  junction, and send what they delete to a trash; they never write Lutin's own code, its configuration or a project's rules, whatever the approval.
+- **Secrets**: no secret is stored in skills, recipes or notes (they are refused); the log, the action log and the observatory keep a line with
+  the secret replaced by its kind; what Lutin starts (commands, followed jobs, MCP servers, the page check) gets a minimal environment.
+- **Content from outside** (web, MCP, skills, memory) is checked for hidden characters and for instructions aimed at the model; a finding
+  warns, and suspends automatic approval for the rest of the request. Hidden characters are shown.
+- **Third-party skills** wait in quarantine, sealed by a hash, until you validate them; a change puts them back in quarantine.
+- **Processes**: a stop, a time limit or a cancel leaves no process behind (tested on real process trees); Lutin never kills its own process.
+- **Offline**: with strict offline mode on, the new features reach nothing outside the machine (a test refuses every connection).
+
+### Memory
+
+- **One durable memory** with an author, a source and a history for each note; a memory centre (search, change, go back to a version, forget,
+  delete for real after a confirmation); a core read at each request, sized to the window, the rest reached by recall; the meaning search's
+  vectors in the store.
+- **A memory check-up** (duplicates, contradictions, broken references, notes with no provenance; a plan, a dry run, a rollback), export and
+  import of a project's memory with a hash, and a search through past messages.
+- **Projects** carry their instructions, a model preset and their own memory.
+
+### Learning
+
+- **What Lutin learns waits for you**: notes and skill changes are proposals; skills are versioned and can be locked; the files that hold a skill
+  are written only after your approval, even with automatic approval of writes.
+- **A curator** (deterministic, no model) proposes to archive skills nobody uses and to merge near copies, never by itself.
+- **`/learn`** drafts a skill from a document, as a proposal, after checks.
+- **Recipes**: saved tasks with typed parameters and checks, which can call other recipes and run as scheduled tasks.
+- **Scheduled tasks** accept cron rules and intervals (never more often than every 5 minutes), report what was missed while Lutin was off, and retry.
+- **Persistent goals**: a goal is judged at every cycle and is never done without evidence; it has budgets, stays read-only unless you made it
+  autonomous, and starts only from the page or the API. A goal can carry **check commands**, decided and approved at creation like a recipe's
+  (never by a model): when the judge says done, Lutin runs each one and a failure sends the goal on with the check's name and output.
+- **Heartbeats**: periodic checks inside an idle conversation, off by default and read-only; a reply that needs attention goes to the
+  conversation, and to Telegram if that add-on is on.
+- **Trajectory export**: a conversation exported as an anonymised local file for evaluations, only on request; the file is deleted with its conversation.
+
+### Execution
+
+- **Undo any of the last ten turns** (setting `undo_turns`); commands that ran are named as not undone.
+- **Plan first** (off by default): the plan is shown on a card and approved before the work.
+- **Followed jobs**: a long command in the background with its state, output and a cancel; limits on processes and (optionally) memory.
+- **Ephemeral workspaces** (a git worktree or a copy) merged file by file, **snapshots** compared and restored, and an optional **Docker workspace**
+  (no network, no capability, bounded). A real Docker daemon is tested on the Linux CI only.
+- **Recovery**: a call that had started when Lutin stopped is shown as interrupted and never re-run by itself; budgets in one place; a guard
+  against going round in circles (`loop_guard`); an unattended mission blocks on an action nobody can approve.
+- **`lutin run "task"`** runs one task from the terminal, with JSON events and an exit code.
+- **A task tree**: tasks with parents, dependencies (a task waits for those it needs), budgets, attempts and a history, in the one task table.
+- **Followed jobs survive a crash of Lutin**: a job is re-attached at start-up only when it is verifiably the same process, otherwise it is
+  marked lost and its log is kept. A clean stop of Lutin still stops every job: nothing stays running on the host.
+- **Files of a deleted conversation**: the deletion dialog lists the files the conversation created and offers to send to the trash only the
+  unchanged ones, each ticked by you, none by default. Deleting alone never touches a file.
+- **Trash and snapshot bounds are settings** (trash 1 GB and 30 days; snapshots 1 GB each, 20 per folder, 5 GB in all, with bounded
+  maxima), shown in Settings > Safety with a page each for the trash and the snapshots.
+- **Queue**: a message sent while a conversation answers waits its turn (up to four) instead of being refused.
+- **Action ids**: every call that changes something has an id, and a write sent twice is done once.
+- **Team mode** (experimental, **off by default**, turned on by whoever can configure Lutin): a planner that never writes proposes a plan you approve with its check commands; workers each write in an ephemeral workspace of their own, one after the other; the project's checks judge the work; nothing reaches your project before you merge, and what the merge replaces is saved first. A spent budget blocks the run, never completes it. With it, a **durable task board** (claims with expiry, reclaimed after a crash, a review by someone other than the worker) and **workflows** written as dependencies of the task tree (sequential, parallel, fan-out, conditions, checkpoints). Not measured against a single agent; workers do not run in parallel on paired machines yet.
+
+### Observability
+
+- **Events in one local format** with a stage, a category and a sequence number per conversation; **replay** of a stored conversation without
+  running anything (`lutin replay`); **local metrics** (`lutin metrics`); a diagnostics report for jobs and workspaces (`lutin doctor`).
+- **OTLP export of the traces**: off by default, to an address you type, loopback only unless you allow more, never in strict offline mode.
+- **Nightly report** and a **compatibility matrix** that say what ran, where and on which commit.
+
+### API
+
+- New routes under `/api/v1` for tasks, memories, proposals, skill versions, projects, followed jobs, snapshots, replay, metrics and diagnostics;
+  every route declares its right in the table, and a contract test reads the whole table (no route answers before its checks, the body is read to
+  its end). `409 memory_not_migrated` until the memory migration is agreed.
+- **An OpenAI-compatible endpoint** (`/v1/chat/completions`, `/v1/models`), **off by default**, with its own tokens: a plain door to the
+  models, with no tools, memory, files or thinking. Once enabled it stays on across restarts. There is no command-line tool for its tokens.
+
+### Providers
+
+- **One contract for the six engines** (Ollama, llama.cpp, ExLlamaV3, LM Studio, Colibri, an OpenAI-compatible server), played by a conformance
+  test on each; one failure taxonomy with a strategy per category; bounded retries (connection refused, 429, 503 with Retry-After, and only
+  before the first byte); an explicit **fallback chain** (setting `fallback_chain`, never a remote engine in offline mode, always with a notice).
+- **Auxiliary models**: each function (compression, summaries, search, vision, memory, curation, judge, ranking, extraction) can have its own
+  model; the main model is the fallback.
+- **Tool grammar** (experimental, off by default): on a local llama.cpp, a grammar built from the tools of the very request.
+- **A capability bench**: fourteen deterministic tasks, each with its own checking function; no model judges another.
+- A tool that measures llama.cpp's options is provided; **none was measured here, so none is enabled**. An MCP trial for ComfyUI and
+  ACE-Step is ready and **has not been run**.
+
+### Interface
+
+- A memory centre with check-up, transfer and message search; a task centre (tab « En cours » of Agents); a security overview at the top of
+  Settings > Safety; Settings > Diagnostic (followed jobs, workspaces, measures, replay); a card for the plan and a chooser for undo; a notice
+  instead of the composer on a read-only device. Texts in French and English; checked with axe.
+- **Settings > API**: address, access level, tokens and the endpoint switch in one place, linking to the existing editors.
+- **Runtime pages**: a structured plan card (tick and edit), a goals tab in Agents (list, journal, evidence, budget, create, pause, continue,
+  accept, cancel), the task tree in the task centre (read-only), and a heartbeat panel in the conversation tools.
+- **Skills and learning centre** (partial): five live figures at the top of Settings > Tools, an archive with one-click restore and a learning
+  timeline. **Automation centre** (partial): scheduled tasks, goals and heartbeats in one tab, and a form for interval, cron and recipe tasks.
+- The tasks tab changes the rule, interval, missed-run policy and retries of a cron or interval task (the recipe of a recipe task is still changed by recreating it).
+
+### Global review before publication
+
+- **Bring your context**: a ChatGPT or Claude history comes in from Projects (original dates kept, nothing overwritten); « Branch »
+  under an answer opens a copy of the conversation up to there; saved prompts (`/prompt save name text`, then `/name`), kept in the
+  backup and managed in Settings > Tools.
+- **A temporary chat** kept in memory only: not listed, searched, backed up, exported or learned from, deleted when closed or at a
+  restart, and labelled as such. **Share a conversation** as one self-contained HTML file (no script, nothing fetched from outside).
+- **Tokens**: the skill list, project instructions, `AGENTS.md` and connector tools each take a share of the window, so a small
+  window no longer overflows (Lutin says what it left out); the project map no longer changes the start of the request at every
+  edit; the turn never asks an Ollama model for more context than it was trained for, nor an engine for more than it gives, and says
+  so; the gauge shows the window really used; when the automatic choice switches models, the assistant is told which one answers;
+  the web search tool is described in about 100 tokens fewer.
+- **Interface**: menus grouped under headings, the experts group of Settings shown in « Mode avancé »; tool calls named by what they
+  do; « Vérification périodique » instead of heartbeat; tinted diffs; the phone chat list no longer covers the conversation; titles
+  cut at the real edge; tidy model cards; folded add forms in Agents; long answers drawn once per frame.
+- **Fixed from customer scenarios**: the model catalogue in English; a refused engine connection in plain words; a missing model or
+  a stopped engine said before sending; page and address stay in step across delete, bookmarks, Back and Forward and Settings; the
+  export is named with the local day; a project's notes are read from the first message and listed in the memory centre, notes
+  waiting are announced; the palette reaches every tab; a read-only device is no longer offered changes in the Chat.
+- **Fixed**: a followed job or an attachment's text is never read half written; a job stopped with Lutin says so; on a slow Windows
+  machine the page no longer misses a style sheet or a screen (the server queues a burst of connections instead of refusing it); the
+  buttons of a model card wrap two by two with any font.
+
+### Not done, so not promised
+
+Webhooks as scheduler triggers; team mode in parallel on paired machines, its review turn and replanning, and a measure of it against a single agent; secrets given per worker; the goal's « message » action, sub-goals and editing a goal (or its checks); the kanban view;
+a form for `/learn`; costs and rights per run in the task centre; real-Docker tests outside the Linux CI; macOS and
+the AMD and Intel cards are not verified; a side-by-side comparison of two models, voice, and a read-only device told so on screens other than the Chat. The full list: [docs/v2/PROGRESS.md](docs/v2/PROGRESS.md).
+
 ## 1.2.0: the long functions cut, the server split, the texts translated
 
 The code is cleaner again, and a few behaviours that the 1.1 review had listed are fixed. Details:

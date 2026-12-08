@@ -14,6 +14,7 @@ from . import setup_wizard, backup
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from . import security as _sec
 from .i18n import t as _t
+from . import app_context as _context
 
 # Exit code meaning "restart me": the supervisor (lutin / lutin serve) restarts at once, without counting a crash.
 RESTART_CODE = 75
@@ -212,3 +213,7 @@ def restore_stream(flux, size):
     _m.log_event("Sauvegarde restaurée : {} fichiers".format(result["fichiers"]))
     RESTORED["fait"] = True
     return dict(result, redemarrage_necessaire=True)
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, RESTORED, UPDATE, initial=True)

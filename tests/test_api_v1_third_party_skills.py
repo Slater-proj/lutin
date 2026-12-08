@@ -273,6 +273,89 @@ class Reading(Base):
         self.assertEqual(call("POST", BASE + "/index", {"repo": "unknown/repo"})[0], 400)
 
 
+class Directory(Base):
+    """The directory of skills (skills.sh): asked on the person's request, never installing, never reading a repository
+    that is not in the sources."""
+
+    def directory(self, *hits):
+        """GitHub replaced by the fake of the base, skills.sh by a fake answering `hits`; the requests it got are kept."""
+        github_fake = self.online()
+        asked = []
+
+        def http(url, headers=None):
+            if url.startswith(S.DIRECTORY):
+                asked.append((url, dict(headers or {})))
+                body = {"skills": list(hits), "count": len(hits)}
+                return 200, {}, json.dumps(body).encode()
+            return github_fake(url, headers)
+
+        patch = mock.patch.object(S, "default_http", http)
+        patch.start()
+        self.addCleanup(patch.stop)
+        return asked
+
+    def test_a_search_gives_the_hits_the_count_and_whether_the_repository_is_in_the_sources(self):
+        asked = self.directory(
+            {"source": "anthropics/skills", "skillId": "pdf", "name": "pdf", "installs": 245736},
+            {"source": "someone/else", "skillId": "forms", "name": "Forms", "installs": 7},
+            {"source": "mintlify.com", "skillId": "docs", "name": "docs", "installs": 99},
+        )
+        status, answer = call("GET", BASE + "/directory?q=pdf")
+        self.assertEqual(status, 200, answer)
+        self.assertEqual(sorted(answer), ["directory", "skills"])
+        self.assertEqual(
+            answer["skills"],
+            [
+                {
+                    "repo": "anthropics/skills",
+                    "skill": "pdf",
+                    "name": "pdf",
+                    "installs": 245736,
+                    "url": "https://skills.sh/anthropics/skills/pdf",
+                    "listed": True,
+                },
+                {
+                    "repo": "someone/else",
+                    "skill": "forms",
+                    "name": "Forms",
+                    "installs": 7,
+                    "url": "https://skills.sh/someone/else/forms",
+                    "listed": False,
+                },
+            ],
+        )
+        self.assertEqual(len(asked), 1)
+        self.assertEqual(asked[0][0], "https://skills.sh/api/search?q=pdf&limit=30")
+
+    def test_asking_the_directory_never_reads_a_repository_nor_adds_a_source(self):
+        self.directory({"source": "someone/else", "skillId": "forms", "name": "Forms", "installs": 7})
+        before = call("GET", BASE)[1]["sources"]
+        call("GET", BASE + "/directory?q=forms")
+        self.assertEqual(call("GET", BASE)[1]["sources"], before)
+        self.assertFalse([url for url in self.github.appels if "someone/else" in url], "nothing read from a hit")
+
+    def test_a_directory_that_fails_is_a_502_with_a_message_and_a_short_search_a_message_too(self):
+        self.online()
+        with mock.patch.object(S, "default_http", lambda url, headers=None: (503, {}, b"")):
+            status, answer = call("GET", BASE + "/directory?q=pdf")
+        self.assertEqual((status, answer["error"]["code"]), (502, "directory_failed"))
+        status, answer = call("GET", BASE + "/directory?q=p")
+        self.assertEqual((status, answer["error"]["code"]), (502, "directory_failed"))
+
+    def test_a_hit_is_found_again_in_a_repository_of_the_sources_and_only_there(self):
+        self.online()
+        status, answer = call("GET", BASE + "/resolve?repo=anthropics/skills&skill=pdf")
+        self.assertEqual((status, answer), (200, {"repo": "anthropics/skills", "dir": "skills/pdf"}))
+        status, answer = call("GET", BASE + "/resolve?repo=anthropics/skills&skill=gone")
+        self.assertEqual((status, answer["error"]["code"]), (404, "not_found"))
+        status, answer = call("GET", BASE + "/resolve?repo=someone/else&skill=forms")
+        self.assertEqual((status, answer["error"]["code"]), (400, "invalid_request"), "not in the sources: refused")
+        call("POST", BASE + "/sources", {"repo": "someone/else"})
+        self.assertEqual(
+            call("GET", BASE + "/resolve?repo=someone/else&skill=forms")[0], 404, "now read: no such skill"
+        )
+
+
 class Offline(Base):
     def test_strict_offline_mode_refuses_what_needs_the_network_and_only_that(self):
         with (
@@ -282,6 +365,8 @@ class Offline(Base):
             for method, path, body in (
                 ("GET", "/search?q=x", None),
                 ("GET", "/repos", None),
+                ("GET", "/directory?q=pdf", None),
+                ("GET", "/resolve?repo=anthropics/skills&skill=pdf", None),
                 ("GET", "/card?repo=anthropics/skills&dir=skills/pdf", None),
                 ("GET", "/updates", None),
                 ("POST", "/index", {"repo": "anthropics/skills"}),
@@ -342,14 +427,18 @@ class Install(Base):
                 "description",
                 "dir",
                 "folder",
+                "hash",
                 "installed_at",
                 "license",
                 "name",
                 "project",
                 "repo",
+                "report",
                 "severity",
                 "sha",
+                "state",
                 "tokens",
+                "validated_at",
             ],
         )
         self.assertEqual(
@@ -374,6 +463,32 @@ class Install(Base):
         status, left = call("DELETE", BASE + "/installed/pdf?project=" + self.project)
         self.assertEqual((status, left), (200, {"installed": []}))
         self.assertFalse(self.skill_file().exists())
+
+    def test_an_installed_skill_waits_in_quarantine_until_the_person_validates_it(self):
+        """SECURITY-010: hash and report listed; validation needs the configurator right and a confirmation; a skill
+        whose files changed since its analysis cannot be validated."""
+        self.online()
+        self.assertEqual(self.install()[0], 201)
+        mine = call("GET", BASE + "/installed")[1]["installed"][0]
+        self.assertEqual((mine["state"], mine["validated_at"], len(mine["hash"])), ("quarantine", "", 64))
+        self.assertEqual(
+            (mine["report"]["severity"], mine["report"]["license"], mine["report"]["scripts"]),
+            ("none", "MIT", ["scripts/lire.py"]),
+        )
+        path = BASE + "/installed/pdf/validate"
+        self.assertEqual(call("POST", path, {"project": self.project})[1]["error"]["code"], "confirmation_required")
+        self.assertEqual(call("POST", path, {"project": self.project, "confirm": True}, who=V.DEVICE)[0], 403)
+        self.assertEqual(
+            call("POST", BASE + "/installed/nope/validate", {"project": self.project, "confirm": True})[0], 404
+        )
+        status, listed = call("POST", path, {"project": self.project, "confirm": True})
+        self.assertEqual(status, 200)
+        self.assertEqual(listed["installed"][0]["state"], "validated")
+        self.assertTrue(listed["installed"][0]["validated_at"])
+        (self.skill_file() / "SKILL.md").write_bytes(b"# changed by hand\n")
+        self.assertEqual(call("GET", BASE + "/installed")[1]["installed"][0]["state"], "altered")
+        status, refused = call("POST", path, {"project": self.project, "confirm": True})
+        self.assertEqual((status, refused["error"]["code"]), (409, "skill_changed"))
 
     def test_the_current_project_is_the_default_and_an_unknown_one_is_refused(self):
         self.online()
@@ -444,6 +559,8 @@ class Rights(Base):
             ("DELETE", "/sources?repo=a/b"),
             ("GET", "/search"),
             ("GET", "/repos"),
+            ("GET", "/directory"),
+            ("GET", "/resolve"),
             ("POST", "/index"),
             ("GET", "/card"),
             ("GET", "/updates"),

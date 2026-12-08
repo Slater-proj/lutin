@@ -14,8 +14,9 @@ from pathlib import Path
 from .. import __version__, config, offline  # noqa: F401  (`cli.__version__` is read by tests)
 from .arguments import COMMAND_ALIASES, HELP_GENERAL, parser, values  # noqa: F401
 from .data import command_backup, command_export, command_import, command_log, command_restore, command_takeover
-from .doctor import command_doctor, diagnostic, diagnostic_base  # noqa: F401
+from .doctor import command_doctor, diagnostic, diagnostic_base, diagnostic_workspaces  # noqa: F401
 from .installation import context, ready_client  # noqa: F401
+from .observability import command_metrics, command_replay
 from .models import command_bench, command_bench_engines, command_colibri, command_models, command_trial_engine
 from .serve import (  # noqa: F401
     NORMAL_EXITS,
@@ -27,7 +28,7 @@ from .serve import (  # noqa: F401
     start_child,
     supervise,
 )
-from .server_commands import command_chat, command_devices, command_pin
+from .server_commands import command_chat, command_devices, command_pin, command_run
 from .settings import LANGUAGE_NAMES, command_language, command_mcp, command_offline, command_security, command_works  # noqa: F401
 from .update import KEPT_PRE_UPDATE_BACKUPS, backup_before_update, command_update, detailed_update, update_lutin  # noqa: F401
 
@@ -57,6 +58,7 @@ def main(argv=None):
         "serve": command_serve,
         "update": command_update,
         "chat": command_chat,
+        "run": command_run,
         "modeles": command_models,
         "pin": command_pin,
         "appareils": command_devices,
@@ -71,6 +73,8 @@ def main(argv=None):
         "sauvegarde": command_backup,
         "restaurer": command_restore,
         "doctor": command_doctor,
+        "replay": command_replay,
+        "metrics": command_metrics,
         "exporter": command_export,
         "demarrage-auto": command_autostart,
         "zone": command_tray,

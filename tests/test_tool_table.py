@@ -115,6 +115,7 @@ class ToolTable(unittest.TestCase):
             "trouver": "executer",
             "calculer": "executer",
             "creer_document": "ecrire",
+            "commande_suivie": "executer",  # the command is waited for, as before followed jobs
         }
         self.assertEqual(
             set(covers) | tool_table.LOST_ON_TINY_WINDOW,

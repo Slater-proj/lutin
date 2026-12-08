@@ -1,4 +1,8 @@
-"""The ComfyUI addon: detection, installed models (API or folder), generation with agreement, editable workflow, clean stop, guards."""
+"""The ComfyUI addon: detection, installed models (API or folder), generation with agreement, editable workflow, clean stop, guards.
+
+Every case runs twice (ADR 0034, V2 E-1): on the add-on path, and on the trial's MCP path, where Lutin starts
+`mcp_servers/comfyui.py` and that server submits the job to the fake ComfyUI and waits for it. The lifecycle (memory
+freed, ComfyUI started and closed) stays Lutin's on both paths."""
 
 import json
 import os
@@ -23,7 +27,8 @@ for cle, valeur in {
     os.environ.setdefault(cle, valeur)
 (_TEMP / "projet").mkdir(exist_ok=True)
 
-from lutin import addons, addons_comfyui as cu  # noqa: E402
+from lutin import addons, addons_comfyui as cu, integration_trial  # noqa: E402
+from lutin.addons_comfyui import generate as cu_generate  # noqa: E402
 from lutin import core as _m  # noqa: E402
 
 COMFY = _TEMP / "ComfyUI"
@@ -157,6 +162,7 @@ class FauxComfy(BaseHTTPRequestHandler):
             return self._rep(200, {})
         if self.path.startswith("/prompt"):
             if SERVICE["refus"]:
+                SERVICE.setdefault("refuses", []).append(body)
                 return self._rep(
                     400,
                     {
@@ -233,6 +239,8 @@ class FauxSiteDeModeles(BaseHTTPRequestHandler):
 
 
 class ComfyUI(unittest.TestCase):
+    PATH = "addon"
+
     @classmethod
     def setUpClass(cls):
         cls.serveur = ThreadingHTTPServer(("127.0.0.1", 0), FauxComfy)
@@ -252,6 +260,7 @@ class ComfyUI(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
+        integration_trial.close()
         cls.serveur.shutdown()
         cls.serveur.server_close()
 
@@ -270,7 +279,10 @@ class ComfyUI(unittest.TestCase):
         for f in addons.folder_data().rglob("*"):
             if f.is_file():
                 f.unlink()
-        addons.save_settings(cu.IDENT, {"port": str(self.port), "dossier": "", "modele": ""})
+        addons.save_settings(cu.IDENT, {"port": str(self.port), "dossier": "", "modele": "", "chemin": self.PATH})
+        integration_trial.records_path().unlink(missing_ok=True)
+        self.addCleanup(setattr, cu_generate, "POLL_S", cu_generate.POLL_S)
+        cu_generate.POLL_S = 0.01  # the server of the MCP path looks as often as the patched sleep below
         self.vram = []
         self.vrai_vram = _m.free_vram
         _m.free_vram = lambda *a, **k: self.vram.append(1)
@@ -1001,6 +1013,101 @@ class ComfyUI(unittest.TestCase):
             )
         finally:
             addons.actif = vrai
+
+    # --- the trial (ADR 0034): each generation is recorded with its path, the lifecycle is the same
+    def test_each_generation_is_recorded_with_its_path(self):
+        self.assertIn("Terminé", cu.generate_tool({"prompt": "x"}, self.ctx()))
+        SERVICE.update(histoire=0, erreur_historique=True)
+        self.assertIn("out of memory", cu.generate_tool({"prompt": "x"}, self.ctx()))
+        cu.generate_tool({"prompt": "x"}, self.ctx(accord=False))
+        lines = integration_trial.records()
+        self.assertEqual([(r["path"], r["ok"]) for r in lines], [(self.PATH, True), (self.PATH, False)])
+        self.assertIn("out of memory", lines[1]["error"])
+        self.assertEqual(len(self.vram), 2, "the language model gives the card up before each job, on both paths")
+        if self.PATH == "mcp":
+            self.assertGreater(lines[0].get("peak_bytes") or 0, 0)
+
+
+class ComfyUIThroughMcp(ComfyUI):
+    """The same cases on the MCP path: only the submission and the wait move into the server."""
+
+    PATH = "mcp"
+
+    @classmethod
+    def setUpClass(cls):
+        """The folders of the fake ComfyUI are already there (the add-on path's class made them): only a new server."""
+        cls.serveur = ThreadingHTTPServer(("127.0.0.1", 0), FauxComfy)
+        cls.port = cls.serveur.server_address[1]
+        threading.Thread(target=cls.serveur.serve_forever, daemon=True).start()
+
+    def test_the_job_goes_through_the_server_with_the_port_of_the_settings(self):
+        cu.generate_tool({"prompt": "x"}, self.ctx())
+        from lutin import mcp
+
+        connection = mcp.CONNECTIONS["trial:comfyui"]
+        self.assertEqual(connection.serveur["env"]["COMFYUI_PORT"], str(self.port))
+        self.assertEqual(connection.serveur["commande"], integration_trial.command("comfyui"))
+        self.assertEqual(len(SERVICE["soumis"]), 1)
+
+
+class TrialRunner(unittest.TestCase):
+    """tools/integration_trial.py plays ComfyUI's ten tasks on both paths and reads the thresholds it can."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.serveur = ThreadingHTTPServer(("127.0.0.1", 0), FauxComfy)
+        threading.Thread(target=cls.serveur.serve_forever, daemon=True).start()
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location(
+            "trial_runner", Path(__file__).resolve().parent.parent / "tools" / "integration_trial.py"
+        )
+        cls.runner = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.runner)
+
+    @classmethod
+    def tearDownClass(cls):
+        integration_trial.close()
+        cls.serveur.shutdown()
+        cls.serveur.server_close()
+
+    def test_the_set_runs_on_both_paths_and_the_saved_setting_stays(self):
+        SERVICE.update(panne=False, soumis=[], histoire=0, refus=False, interrompu=0, erreur_historique=False)
+        SERVICE.update(mode="checkpoints", sans_clip=False, refuses=[])
+        cu.CACHE["modeles"] = (0, None)
+        addons.save_settings(cu.IDENT, {"port": str(self.serveur.server_address[1]), "dossier": "", "modele": ""})
+        addons.save_settings(cu.IDENT, {"chemin": "addon"})
+        integration_trial.records_path().unlink(missing_ok=True)
+        real_free, real_sleep, real_poll = _m.free_vram, time.sleep, cu_generate.POLL_S
+        _m.free_vram = lambda *a, **k: None
+        cu.time.sleep = lambda s: real_sleep(0.01)
+        cu_generate.POLL_S = 0.01
+        self.addCleanup(setattr, _m, "free_vram", real_free)
+        self.addCleanup(setattr, cu.time, "sleep", real_sleep)
+        self.addCleanup(setattr, cu_generate, "POLL_S", real_poll)
+        tasks = self.runner.load_tasks("comfyui")
+        self.assertEqual(len(tasks), 10, "ADR 0034: ten requests per service")
+
+        def before_each(task):
+            SERVICE.update(
+                histoire=-(10**6) if task.get("setup") == "short_wait" else 0,
+                refus=task.get("setup") == "unknown_node",
+            )
+
+        real_stream = addons.stream
+        results = self.runner.play("comfyui", tasks, ["addon", "mcp"], before_each)
+        for path in ("addon", "mcp"):
+            done = results[path]["tasks"]
+            self.assertEqual([(t["outcome"], t["approvals"]) for t in done], [(t["expect"], 1) for t in tasks], path)
+        self.assertIs(addons.stream, real_stream, "the setup is put back")
+        self.assertEqual(addons.settings(cu.IDENT).get("chemin"), "addon", "the saved setting is not changed")
+        refused = [json.dumps(body) for body in SERVICE.get("refuses", [])]
+        self.assertEqual(len(refused), 2, "one refused job per path")
+        self.assertTrue(all("LutinTrialNodeThatDoesNotExist" in body for body in refused), "the unknown node was sent")
+        lines = integration_trial.records()
+        self.assertEqual([r["path"] for r in lines], ["addon"] * 10 + ["mcp"] * 10)
+        verdicts = {c: v for c, v, _ in self.runner.judge("comfyui", results, lines)}
+        self.assertEqual((verdicts["success"], verdicts["approvals"], verdicts["server RAM"]), ("pass", "pass", "pass"))
 
 
 if __name__ == "__main__":

@@ -10,6 +10,7 @@ import itertools
 import threading
 import time
 from contextlib import contextmanager
+from . import app_context as _context
 
 KEEP_DONE_S = 8  # what ended well goes by itself
 KEEP_FAILED_S = 120  # a failure stays longer: the bar keeps it until it is closed, or until this delay
@@ -71,3 +72,7 @@ def forget():
     """For tests: forgets every operation."""
     with _LOCK:
         _ITEMS.clear()
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, _ITEMS)

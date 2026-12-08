@@ -89,6 +89,9 @@ def entries(lookup=shutil.which):
                 "nom": _text(e["nom"]),
                 "description": _text(e["description"]),
                 "categorie": e.get("categorie", ""),
+                "populaire": bool(e.get("populaire")),  # picked by hand: the connectors most people start with
+                "en_ligne": bool(e.get("en_ligne")),  # it talks to a service on the internet to do its job
+                "source": e.get("source", ""),  # where the server is published (shown as a link, never fetched)
                 "execution": e["execution"],
                 "version": e.get("version", ""),
                 "installe": e["id"] in installed,
@@ -146,7 +149,10 @@ def build(e, entered, lookup=shutil.which):
     for c in e.get("champs", []):
         values[c["cle"]] = _validate(c, (entered or {}).get(c["cle"]))
     if e["execution"] == "http":
+        # the address is typed (a field), or fixed by the entry when the service has one address for everybody
         address = values.get("adresse", [""])[0] if values.get("adresse") else ""
+        if not address and not e.get("url", "{adresse}").startswith("{"):
+            address = e["url"]
         headers = {}
         for name, template in (e.get("entetes") or {}).items():
             token = (values.get("jeton") or [""])[0]
@@ -169,6 +175,25 @@ def build(e, entered, lookup=shutil.which):
     return command, "", {}
 
 
+def environment(e, entered):
+    """The environment variables of the connector for an entry and the entered values: what the entry fixes, and what a
+    field gives (`{field}` in the entry's `env`). A variable whose field was left empty is not set.
+
+    Values are put in the environment of the program, never on its command line, where any process could read them.
+    """
+    values = {}
+    for c in e.get("champs", []):
+        values[c["cle"]] = _validate(c, (entered or {}).get(c["cle"]))
+    env = {}
+    for name, template in (e.get("env") or {}).items():
+        m = re.fullmatch(r"\{([a-z]+)\}", template)
+        if not m:
+            env[name] = template
+        elif values.get(m.group(1)):
+            env[name] = values[m.group(1)][0]
+    return env
+
+
 def install(ident, entered, lookup=shutil.which, install_tool=None):
     """Connect a catalogue connector, try it, and allow its read-only tools. Return {id, outils, autorises}.
 
@@ -184,7 +209,7 @@ def install(ident, entered, lookup=shutil.which, install_tool=None):
     if e["execution"] in PREREQUISITES and not program(e["execution"], lookup):
         (install_tool or external_programs.install)(PREREQUISITES[e["execution"]][0])
     command, url, headers = build(e, entered, lookup)
-    mcp_ident = mcp.add(_text(e["nom"]), command or None, url, None, headers)
+    mcp_ident = mcp.add(_text(e["nom"]), command or None, url, environment(e, entered) or None, headers)
     cfg = mcp.read()
     cfg["serveurs"][mcp_ident]["catalogue"] = ident
     if command and e["execution"] == "npx":

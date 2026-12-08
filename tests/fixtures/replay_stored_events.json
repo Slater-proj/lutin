@@ -1,0 +1,230 @@
+[
+ {
+  "id": "e0001",
+  "type": "debut",
+  "seq": 1,
+  "time": "2026-12-01T10:00:00.000",
+  "task": "",
+  "workspace": "",
+  "correlation": "",
+  "category": "",
+  "duration": null,
+  "level": "metadata",
+  "payload": {
+   "conversation": {
+    "chars": 8
+   }
+  }
+ },
+ {
+  "id": "e0002",
+  "type": "contexte",
+  "seq": 2,
+  "time": "2026-12-01T10:00:00.100",
+  "task": "",
+  "workspace": "",
+  "correlation": "",
+  "category": "",
+  "duration": null,
+  "level": "metadata",
+  "payload": {
+   "id": {
+    "chars": 6
+   },
+   "modele": "model-a",
+   "num_ctx": 8192
+  }
+ },
+ {
+  "id": "e0003",
+  "type": "outil",
+  "seq": 3,
+  "time": "2026-12-01T10:00:00.500",
+  "task": "",
+  "workspace": "",
+  "correlation": "",
+  "category": "",
+  "duration": null,
+  "level": "metadata",
+  "payload": {
+   "nom": "lire",
+   "args": {
+    "chemin": {
+     "chars": 9
+    }
+   }
+  }
+ },
+ {
+  "id": "e0004",
+  "type": "resultat",
+  "seq": 4,
+  "time": "2026-12-01T10:00:01.250",
+  "task": "",
+  "workspace": "",
+  "correlation": "",
+  "category": "",
+  "duration": null,
+  "level": "metadata",
+  "payload": {
+   "nom": "lire",
+   "texte": {
+    "chars": 120
+   }
+  }
+ },
+ {
+  "id": "e0005",
+  "type": "texte",
+  "seq": 5,
+  "time": "2026-12-01T10:00:02.000",
+  "task": "",
+  "workspace": "",
+  "correlation": "",
+  "category": "",
+  "duration": null,
+  "level": "metadata",
+  "payload": {
+   "texte": {
+    "chars": 12
+   }
+  }
+ },
+ {
+  "id": "e0006",
+  "type": "texte",
+  "seq": 6,
+  "time": "2026-12-01T10:00:02.100",
+  "task": "",
+  "workspace": "",
+  "correlation": "",
+  "category": "",
+  "duration": null,
+  "level": "metadata",
+  "payload": {
+   "texte": {
+    "chars": 30
+   }
+  }
+ },
+ {
+  "id": "e0007",
+  "type": "jetons",
+  "seq": 7,
+  "time": "2026-12-01T10:00:02.200",
+  "task": "",
+  "workspace": "",
+  "correlation": "",
+  "category": "",
+  "duration": null,
+  "level": "metadata",
+  "payload": {
+   "utilise": 900,
+   "total": 8192,
+   "reel": true
+  }
+ },
+ {
+  "id": "e0008",
+  "type": "fin",
+  "seq": 8,
+  "time": "2026-12-01T10:00:02.300",
+  "task": "",
+  "workspace": "",
+  "correlation": "",
+  "category": "",
+  "duration": null,
+  "level": "metadata",
+  "payload": {
+   "conversation": {
+    "id": {
+     "chars": 8
+    },
+    "titre": {
+     "chars": 5
+    }
+   }
+  }
+ },
+ {
+  "id": "e0009",
+  "type": "debut",
+  "seq": 9,
+  "time": "2026-12-01T10:00:10.000",
+  "task": "",
+  "workspace": "",
+  "correlation": "",
+  "category": "",
+  "duration": null,
+  "level": "content",
+  "payload": {
+   "conversation": "c1"
+  }
+ },
+ {
+  "id": "e0010",
+  "type": "erreur",
+  "seq": 10,
+  "time": "2026-12-01T10:00:10.500",
+  "task": "",
+  "workspace": "",
+  "correlation": "",
+  "category": "provider",
+  "duration": null,
+  "level": "content",
+  "payload": {
+   "texte": "The engine answered with an error."
+  }
+ },
+ {
+  "id": "e0011",
+  "type": "fin",
+  "seq": 11,
+  "time": "2026-12-01T10:00:10.600",
+  "task": "",
+  "workspace": "",
+  "correlation": "",
+  "category": "",
+  "duration": null,
+  "level": "content",
+  "payload": {
+   "conversation": {
+    "id": "c1",
+    "titre": "T"
+   }
+  }
+ },
+ {
+  "id": "e0012",
+  "type": "debut",
+  "seq": 12,
+  "time": "2026-12-01T10:00:20.000",
+  "task": "",
+  "workspace": "",
+  "correlation": "",
+  "category": "",
+  "duration": null,
+  "level": "content",
+  "payload": {
+   "conversation": "c1"
+  }
+ },
+ {
+  "id": "e0013",
+  "type": "outil",
+  "seq": 13,
+  "time": "2026-12-01T10:00:20.400",
+  "task": "",
+  "workspace": "",
+  "correlation": "",
+  "category": "",
+  "duration": null,
+  "level": "content",
+  "payload": {
+   "nom": "executer",
+   "args": {
+    "commande": "echo hi"
+   }
+  }
+ }
+]

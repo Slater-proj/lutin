@@ -21,6 +21,7 @@ from pathlib import Path
 
 from . import memory_estimate, engines
 from .i18n import t
+from . import app_context as _context
 
 VERSION = 1
 PROMPT = "Écris un texte d'environ 150 mots sur la mer."
@@ -614,3 +615,7 @@ def recommend(profil, banc=None, docker=False, modele_installe=True):
         "raison": prefix
         + t("pas de carte graphique utilisable : Ollama est le plus simple, llama.cpp donne des résultats voisins"),
     }
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, STATE, initial=True)

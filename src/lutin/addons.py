@@ -33,6 +33,7 @@ from . import offline as _hl
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from . import net_guard as _net_guard
 from .i18n import t as _t
+from . import app_context as _context
 
 SHIPPED_FOLDER = Path(__file__).parent / "addons_livres"  # addons livrés (les tests peuvent pointer ailleurs)
 RE_ID = re.compile(r"^[a-z][a-z0-9_-]{0,31}$")
@@ -556,9 +557,12 @@ def module_code(ident):
         return None
 
 
+# The thread of the regular check, and what stops it (ADR 0014, stage 4).
+VERIFICATION = {"fil": None, "stop": threading.Event()}
+
+
 def loop_verification():
-    while True:
-        time.sleep(3600)
+    while not VERIFICATION["stop"].wait(3600):
         try:
             check_if_due()
         except Exception as erreur:  # noqa: BLE001
@@ -567,9 +571,10 @@ def loop_verification():
 
 def start_active():
     """Au démarrage de Lutin : relance la partie vivante des addons actifs et la vérification régulière. Un addon qui échoue est signalé, les autres continuent."""
-    import threading
-
-    threading.Thread(target=loop_verification, daemon=True, name="addons-verification").start()
+    if VERIFICATION["fil"] is None or not VERIFICATION["fil"].is_alive():
+        VERIFICATION["stop"].clear()
+        VERIFICATION["fil"] = threading.Thread(target=loop_verification, daemon=True, name="addons-verification")
+        VERIFICATION["fil"].start()
     for ident, e in read_state().items():
         if e.get("actif") and ident in ids():
             module = module_code(ident)
@@ -719,3 +724,13 @@ def _ask_json(consigne):
         return json.loads(rep.get("message", {}).get("content") or "{}")
     except (urllib.error.URLError, OSError, ValueError) as e:
         raise AddonError(_t("Le modèle n'a pas pu proposer de correction : {}").format(e)) from e
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, CLOSED, STATE)
+_context.register(
+    __name__,
+    VERIFICATION,
+    initial=True,
+    close=lambda: _context.stopping(VERIFICATION["stop"].set, VERIFICATION["fil"]),
+)

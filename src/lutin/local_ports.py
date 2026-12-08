@@ -13,6 +13,7 @@ import threading
 import time
 import urllib.error
 import urllib.parse
+from . import app_context as _context
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 PROBE_S = 0.25
@@ -69,3 +70,7 @@ def forget():
     """Forget every refusal (a server was just started)."""
     with _lock:
         _down.clear()
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, _down)

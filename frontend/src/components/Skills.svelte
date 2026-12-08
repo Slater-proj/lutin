@@ -1,11 +1,15 @@
 <script lang="ts">
   // The skills: sheets of your own saying how you want something done. The model sees only the title and the « read when… » line of each, and opens a sheet when it needs it.
   // Adding, changing and deleting are for the machine itself (the server refuses a paired device and says so).
+  // V2 A-2: each change is a version that can be put back, and a skill can be locked so that the model never changes it.
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { t } from "../lib/messages";
+  import Learning from "./Learning.svelte";
+  import Proposals from "./Proposals.svelte";
 
-  type Skill = { name: string; title: string; read_when: string };
+  type Skill = { name: string; title: string; read_when: string; locked: boolean; hidden: number };
+  type Version = { version: number; text: string; author: string; source: string; time: string };
 
   let skills = $state<Skill[] | null>(null);
   let problem = $state("");
@@ -15,6 +19,14 @@
   let editing = $state("");
   let name = $state("");
   let text = $state("");
+  // words that filter the list (title or file name)
+  let filter = $state("");
+  const visible = $derived(
+    (skills ?? []).filter((skill) => !filter.trim() || (skill.title + " " + skill.name).toLowerCase().includes(filter.trim().toLowerCase())),
+  );
+  // the skill whose versions are shown
+  let open = $state("");
+  let versions = $state<Version[]>([]);
 
   function explain(cause: unknown): string {
     if (cause instanceof ApiError) {
@@ -44,9 +56,12 @@
     text = "";
   }
 
+  // the archive and history below are drawn again each time the list is read (an archive accepted or undone changes both)
+  let readings = $state(0);
   const load = (): Promise<void> =>
     act(async () => {
       skills = (await api<{ skills: Skill[] }>("GET", "/skills")).skills;
+      readings += 1;
     });
 
   const edit = (skill: Skill): Promise<void> =>
@@ -73,6 +88,31 @@
       if (editing === skill.name) reset();
     });
 
+  const showVersions = (skill: Skill): Promise<void> =>
+    act(async () => {
+      if (open === skill.name) {
+        open = "";
+        return;
+      }
+      versions = (await api<{ versions: Version[] }>("GET", sheet(skill.name) + "/versions")).versions;
+      open = skill.name;
+    });
+
+  const restore = (skill: Skill, version: number): Promise<void> =>
+    act(async () => {
+      await api("POST", sheet(skill.name) + "/restore", { version });
+      versions = (await api<{ versions: Version[] }>("GET", sheet(skill.name) + "/versions")).versions;
+      skills = (await api<{ skills: Skill[] }>("GET", "/skills")).skills;
+    });
+
+  const lock = (skill: Skill, locked: boolean): Promise<void> =>
+    act(async () => {
+      await api("POST", sheet(skill.name) + "/lock", { locked });
+      skills = (await api<{ skills: Skill[] }>("GET", "/skills")).skills;
+    });
+
+  const author = (name: string): string => (name === "model" ? t("mcentre.by.model") : name === "file" ? t("skills.by_file") : t("mcentre.by.user"));
+
   onMount(() => {
     void load();
   });
@@ -82,19 +122,24 @@
   <h2 id="skills-title">{t("skills.title")}</h2>
   <p class="muted">{t("skills.intro")}</p>
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+  <Proposals skills changed={load} />
 
   {#if skills}
     {#if skills.length === 0}
       <p class="empty skills-empty">{t("skills.none")}</p>
     {:else}
+      {#if skills.length > 5}
+        <label class="filter"><span>{t("skills.filter")}</span> <input id="skills-filter" type="search" bind:value={filter} /></label>
+      {/if}
       <ul class="list" aria-label={t("skills.title")}>
-        {#each skills as skill (skill.name)}
+        {#each visible as skill (skill.name)}
           <li class="item">
             <div class="line">
               <strong>{skill.title}</strong>
               <span class="muted">{skill.name}</span>
             </div>
             {#if skill.read_when}<p class="muted">{t("skills.read_when", skill.read_when)}</p>{/if}
+            {#if skill.hidden}<p class="problem hidden-chars">{t("skills.hidden", skill.hidden)}</p>{/if}
             <div class="actions">
               <button type="button" class="button" disabled={busy} onclick={() => edit(skill)}>{t("skills.edit")}</button>
               {#if deleting === skill.name}
@@ -106,7 +151,22 @@
               {:else}
                 <button type="button" class="button" disabled={busy} onclick={() => (deleting = skill.name)}>{t("skills.delete")}</button>
               {/if}
+              <button type="button" class="button quiet" disabled={busy} aria-expanded={open === skill.name} onclick={() => showVersions(skill)}>{t("skills.versions")}</button>
+              <label class="lock"><input type="checkbox" checked={skill.locked} disabled={busy} onchange={(event) => lock(skill, event.currentTarget.checked)} /> {t("skills.locked")}</label>
             </div>
+            {#if open === skill.name}
+              <ol class="versions">
+                {#each versions as version, index (version.version)}
+                  <li>
+                    <span class="muted">{t("mcentre.version", version.version, version.time.replace("T", " "), author(version.author), version.source || "—")}</span>
+                    {#if !version.text}<span class="muted">{t("skills.deleted")}</span>{/if}
+                    {#if index > 0 && version.text}
+                      <button type="button" class="button quiet" disabled={busy} onclick={() => restore(skill, version.version)}>{t("mcentre.back_to")}</button>
+                    {/if}
+                  </li>
+                {/each}
+              </ol>
+            {/if}
           </li>
         {/each}
       </ul>
@@ -130,6 +190,7 @@
   {:else if !problem}
     <p class="muted">{t("skills.loading")}</p>
   {/if}
+  {#key readings}<Learning changed={load} />{/key}
 </section>
 
 <style>
@@ -155,6 +216,7 @@
 
   .muted {
     color: var(--color-text-muted);
+    font-size: var(--text-sm);
   }
 
   .list {
@@ -178,8 +240,7 @@
   }
 
   .line,
-  .actions,
-  .confirm {
+  .actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
@@ -217,5 +278,26 @@
   .problem {
     color: var(--color-danger);
     font-size: var(--text-sm);
+  }
+
+  .lock {
+    display: inline-flex;
+    gap: var(--space-1);
+    align-items: center;
+  }
+
+  .versions {
+    margin: 0;
+    padding-left: var(--space-4);
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+  }
+
+  .versions li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+    align-items: baseline;
   }
 </style>

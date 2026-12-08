@@ -23,12 +23,15 @@ from ..i18n import t as _t
 from .chat_stream import ChatStreamMixin
 from .guards import GuardsMixin
 from .node import NodeMixin
+from .openai_api import OpenAIMixin
 from .pages import PagesMixin
 from .relay import RelayMixin
 from .transport import TransportMixin
 
 
-class Handler(TransportMixin, GuardsMixin, PagesMixin, NodeMixin, RelayMixin, ChatStreamMixin, BaseHTTPRequestHandler):
+class Handler(
+    TransportMixin, GuardsMixin, PagesMixin, NodeMixin, RelayMixin, ChatStreamMixin, OpenAIMixin, BaseHTTPRequestHandler
+):
     server_version = "Lutin/" + _LUTIN_VERSION  # `core.VERSION`, read here without importing core at class creation
 
     # Seconds a read or a write may wait: an idle or trickling client no longer holds a thread forever (streams set
@@ -42,6 +45,9 @@ class Handler(TransportMixin, GuardsMixin, PagesMixin, NodeMixin, RelayMixin, Ch
         # The versioned API, in English (lutin.api_v1): rights declared in its table, errors with a code.
         if chemin.startswith("/api/v1/"):
             return _api_v1.dispatch(self, "GET")
+        # The OpenAI-compatible endpoint (V2 API-006): off by default, its own credentials (lutin.server.openai_api).
+        if chemin.startswith("/v1/"):
+            return self._openai("GET")
         # A paired machine leads a conversation HERE (right "piloter").
         if chemin.startswith("/api/noeud/relais/"):
             return self._relay("GET")
@@ -123,7 +129,7 @@ class Handler(TransportMixin, GuardsMixin, PagesMixin, NodeMixin, RelayMixin, Ch
         return self._send(404, {"erreur": "introuvable"})
 
     def _api_v1_write(self, method):
-        """PATCH and DELETE only exist for the versioned API.
+        """PATCH and DELETE only exist for the versioned API; PUT exists for no route, but answers in its shape.
 
         Like everything that modifies, the request must come from Lutin's page (origin check).
         """
@@ -138,6 +144,20 @@ class Handler(TransportMixin, GuardsMixin, PagesMixin, NodeMixin, RelayMixin, Ch
     def do_PATCH(self):
         return self._api_v1_write("PATCH")
 
+    def do_PUT(self):
+        # No route takes PUT: the versioned API answers it with its 401 or 405 (its body read first) instead of the
+        # library's HTML 501.
+        return self._api_v1_write("PUT")
+
+    def do_OPTIONS(self):
+        # Nothing answers a preflight request (no other site may call Lutin): the same 401 or 405 in the shape of the API.
+        if not self._control(False):
+            return None
+        if not self.path.split("?")[0].startswith("/api/v1/"):
+            _api_v1.discard_body(self)
+            return self._send(404, {"erreur": "introuvable"})
+        return _api_v1.dispatch(self, "OPTIONS")
+
     def do_DELETE(self):
         return self._api_v1_write("DELETE")
 
@@ -146,6 +166,8 @@ class Handler(TransportMixin, GuardsMixin, PagesMixin, NodeMixin, RelayMixin, Ch
             return None
         if self.path.split("?")[0].startswith("/api/v1/"):
             return _api_v1.dispatch(self, "POST")
+        if self.path.split("?")[0].startswith("/v1/"):
+            return self._openai("POST")
         if self.path.startswith("/api/noeud/relais/"):
             return self._relay("POST")
         if self.path == "/api/image" and self._via_relais:

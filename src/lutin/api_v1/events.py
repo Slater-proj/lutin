@@ -11,9 +11,10 @@ from __future__ import annotations
 TASK_STATES = {"a_faire": "todo", "en_cours": "in_progress", "fait": "done"}
 EVENTS = {
     "debut": ("start", {"conversation": "conversation_id"}),
+    "en_file": ("queued", {"position": "position"}),
     "texte": ("text", {"texte": "text"}),
     "pensee": ("thinking", {"texte": "text"}),
-    "outil": ("tool_call", {"nom": "name", "args": "arguments"}),
+    "outil": ("tool_call", {"nom": "name", "args": "arguments", "action": "action_id"}),
     "resultat": (
         "tool_result",
         {
@@ -22,6 +23,9 @@ EVENTS = {
             "medias": "media",
             "medias_fichiers": "media_files",
             "fichiers_joints": "attached_files",
+            "category": "category",
+            "action": "action_id",
+            "deja_fait": "repeat_of",
         },
     ),
     "approbation": (
@@ -43,10 +47,12 @@ EVENTS = {
         {"conversation": "conversation_id"},
     ),  # no longer emitted (ADR 0019); kept for a paired machine that still runs an older Lutin
     "taches": ("tasks", {"liste": "tasks"}),
+    "plan": ("plan_proposal", {"etapes": "steps"}),
+    "accord_impossible": ("approval_unavailable", {"titre": "title", "detail": "detail"}),
     "etat": ("status", {"texte": "text"}),
-    "info": ("notice", {"texte": "text"}),
+    "info": ("notice", {"texte": "text", "category": "category"}),
     "essai": ("dry_run", {"titre": "title", "detail": "detail", "diff": "diff"}),
-    "erreur": ("error", {"texte": "message"}),
+    "erreur": ("error", {"texte": "message", "category": "category"}),
     "jetons": ("tokens", {"utilise": "used", "total": "total", "reel": "measured"}),
     "vitesse": (
         "speed",
@@ -58,6 +64,9 @@ EVENTS = {
             "jetons": "tokens",
         },
     ),
+    "contexte": ("context", {"id": "id", "modele": "model", "num_ctx": "window"}),
+    # another engine of the person's fallback chain answers this request (RUNTIME-012)
+    "fournisseur": ("provider", {"moteur": "engine", "modele": "model", "nom": "name"}),
     "fin": ("end", {"conversation": "conversation"}),
 }
 
@@ -69,8 +78,11 @@ def event(stored):
     if known is None:
         return stored
     name, fields = known
-    if name == "error":  # the shape of every v1 error
-        return {"type": name, "error": {"code": "turn_failed", "message": stored.get("texte", "")}}
+    if name == "error":  # the shape of every v1 error, with the event's seq (V2 F-6) so that `since` counts it too
+        error = {"type": name, "error": {"code": "turn_failed", "message": stored.get("texte", "")}}
+        if "seq" in stored:
+            error["seq"] = stored["seq"]
+        return error
     translated = {"type": name}
     translated.update((fields.get(key, key), value) for key, value in stored.items() if key != "type")
     if name == "end" and isinstance(stored.get("conversation"), dict):

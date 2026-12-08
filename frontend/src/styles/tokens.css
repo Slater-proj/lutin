@@ -21,6 +21,8 @@
   --color-danger: light-dark(#a3271f, #ff9a8f);
   --color-danger-soft: light-dark(#fbe6e3, #381b18);
   --color-warning-soft: light-dark(#fbf1d3, #332b14);
+  --color-diff-add: light-dark(#dcf3e3, #123524); /* the lines a change adds and removes (their + and - say it too) */
+  --color-diff-del: light-dark(#fbe1de, #3d1d1a);
   --color-focus: light-dark(#1a56c4, #8fb8ff);
   --color-code-bg: light-dark(#f1f2ee, #0c0e10);
   --color-syntax-comment: light-dark(#545b65, #9aa3b0);

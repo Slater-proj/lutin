@@ -1,22 +1,31 @@
 <script lang="ts">
-  // The Agents screen: what Lutin does by itself, in four tabs kept in the address (#/agents/<tab>): the scheduled tasks (a request carried out at a
+  // The Agents screen: what Lutin does by itself, in tabs kept in the address (#/agents/<tab>): an overview of what is at work now (the task centre, UI-001), the scheduled tasks (a request carried out at a
   // time of the week, or once on a date, always in the same conversation), the missions, the add-ons and the connectors. Managing them is for the
   // machine itself (the server refuses a paired device and says so). Nothing runs because a form was opened.
   import { onMount } from "svelte";
   import Sections from "../components/Sections.svelte";
+  import NewForm from "../components/NewForm.svelte";
   import { pageOf } from "../lib/address";
+  import { AGENTS_GROUPS, flatten, type AgentsTab } from "../lib/menu_groups";
   import Addons from "../components/Addons.svelte";
   import Connectors from "../components/Connectors.svelte";
+  import Store from "../components/Store.svelte";
+  import AutomationCentre from "../components/AutomationCentre.svelte";
+  import Goals from "../components/Goals.svelte";
   import Missions from "../components/Missions.svelte";
+  import TaskCentre from "../components/TaskCentre.svelte";
+  import TaskTimingForm from "../components/TaskTimingForm.svelte";
+  import Team from "../components/Team.svelte";
+  import Recipes from "../components/Recipes.svelte";
   import BackgroundJobs from "../components/BackgroundJobs.svelte";
   import { api, ApiError } from "../lib/api";
   import { language, t, type MessageKey } from "../lib/messages";
   import { chosenDays, dayList, dayName, isEveryDay, shownMoment, type ScheduledTask } from "../lib/tasks";
 
   const lang = language();
-  const TABS = ["tasks", "missions", "jobs", "addons", "connectors"] as const;
-  let chosen = $state<(typeof TABS)[number] | null>(pageOf(location.hash, TABS)); // null: the first one on a wide screen, the list on a phone
-  const tab = $derived(chosen ?? "tasks");
+  const TABS: readonly AgentsTab[] = flatten(AGENTS_GROUPS);
+  let chosen = $state<AgentsTab | null>(pageOf(location.hash, TABS)); // null: the first one on a wide screen, the list on a phone
+  const tab = $derived(chosen ?? "overview");
   type Tasks = { tasks: ScheduledTask[] };
   type Channels = { channels: { id: string; name: string }[] };
 
@@ -32,6 +41,8 @@
   let checked = $state([true, true, true, true, true, false, false]);
   // The id of the task being changed: the form below then saves it instead of adding a new one.
   let editing = $state("");
+  // The id of the cron or interval task whose timing is being changed (its own form opens under it).
+  let timing = $state("");
   // The channel a finished task writes to (empty: none). The channels are set up in the Settings; a failure to read them only hides the choice.
   let notify = $state("");
   let project = $state(""); // the work folder of the task ("" : the current one)
@@ -131,6 +142,8 @@
     });
 
   function when(task: ScheduledTask): string {
+    if (task.trigger === "cron") return t("tasks.cron", task.cron);
+    if (task.trigger === "interval") return t("tasks.interval", task.interval_minutes);
     if (task.date) return t("tasks.once", task.date, task.time);
     return t("tasks.weekly", isEveryDay(task.days) ? t("tasks.every_day") : dayList(task.days, lang), task.time);
   }
@@ -162,8 +175,10 @@
     <p class="muted">{t("agents.intro")}</p>
   </header>
 
-  <Sections ids={TABS} label={(id) => t(("agents.tab." + id) as MessageKey)} base="#/agents" navLabel={t("agents.tabs")} backLabel={t("agents.back")} {chosen}>
-  {#if tab === "tasks"}
+  <Sections ids={TABS} groups={AGENTS_GROUPS} groupLabel={(id) => t(("agents.group." + id) as MessageKey)} label={(id) => t(("agents.tab." + id) as MessageKey)} base="#/agents" navLabel={t("agents.tabs")} backLabel={t("agents.back")} {chosen}>
+  {#if tab === "overview"}
+    <TaskCentre />
+  {:else if tab === "tasks"}
   <section class="part" aria-labelledby="tasks-title">
   <h2 id="tasks-title">{t("tasks.title")}</h2>
   <p class="muted">{t("tasks.intro")}</p>
@@ -182,7 +197,8 @@
                 <span class={"badge " + task.last_state}>{t(("tasks.state." + task.last_state) as MessageKey)}</span>
                 {#if !task.active}<span class="badge paused-badge">{t("tasks.paused")}</span>{/if}
               </p>
-              <p class="when">{when(task)}{#if task.next_run} · {t("tasks.next", shownMoment(task.next_run))}{/if}</p>
+              <p class="when">{when(task)}{#if task.next_run}{" "}· {t("tasks.next", shownMoment(task.next_run))}{/if}</p>
+              {#if task.recipe}<p class="when">{t("tasks.recipe", task.recipe.name, task.recipe.version)}</p>{/if}
               {#if task.conversation}<p><a class="result" href={"#/chat/" + task.conversation}>{t("tasks.see_result")}</a></p>{/if}
               <p class="request">{task.request}</p>
               {#if task.last_state === "failed" && task.last_error}<p class="warn">{task.last_error}</p>{/if}
@@ -203,7 +219,12 @@
               {:else}
                 <button type="button" class="button primary" disabled={busy} onclick={() => run(task)}>{t("tasks.run")}</button>
               {/if}
-              <button type="button" class="button" disabled={busy} onclick={() => edit(task)}>{t("tasks.edit")}</button>
+              {#if task.trigger === "weekly" && !task.recipe}
+                <button type="button" class="button" disabled={busy} onclick={() => edit(task)}>{t("tasks.edit")}</button>
+              {/if}
+              {#if task.trigger !== "weekly"}
+                <button type="button" class="button" disabled={busy} aria-expanded={timing === task.id} onclick={() => (timing = timing === task.id ? "" : task.id)}>{t("tasks.edit_timing")}</button>
+              {/if}
               <button type="button" class="button" disabled={busy} onclick={() => pause(task)}>{task.active ? t("tasks.pause") : t("tasks.resume")}</button>
               {#if deleting === task.id}
                 <span class="confirm" role="group" aria-label={t("tasks.delete_confirm", task.name)}>
@@ -215,11 +236,17 @@
                 <button type="button" class="button" disabled={busy} onclick={() => (deleting = task.id)}>{t("tasks.delete")}</button>
               {/if}
             </div>
+            {#if timing === task.id}
+              {#key task.id}
+                <TaskTimingForm {task} oncancel={() => (timing = "")} onsaved={async () => { timing = ""; await reload(); }} />
+              {/key}
+            {/if}
           </li>
         {/each}
       </ul>
     {/if}
 
+    <NewForm title={editing ? t("tasks.edit_title") : t("tasks.add_title")} empty={data.tasks.length === 0} forceOpen={!!editing}>
     <form class="add" onsubmit={create}>
       <h3>{editing ? t("tasks.edit_title") : t("tasks.add_title")}</h3>
       <label for="task-name">{t("tasks.name")}</label>
@@ -264,14 +291,24 @@
         {#if editing}<button type="button" class="button" disabled={busy} onclick={resetForm}>{t("chat.cancel")}</button>{/if}
       </div>
     </form>
+    </NewForm>
   {:else if !problem}
     <p class="muted">{t("tasks.loading")}</p>
   {/if}
   </section>
+  {:else if tab === "automation"}
+    <AutomationCentre />
+  {:else if tab === "goals"}
+    <Goals />
   {:else if tab === "missions"}
     <Missions />
+    <Recipes />
+  {:else if tab === "team"}
+    <Team />
   {:else if tab === "jobs"}
     <BackgroundJobs />
+  {:else if tab === "store"}
+    <Store />
   {:else if tab === "addons"}
     <Addons />
   {:else}
@@ -319,6 +356,11 @@
 
   .muted {
     color: var(--color-text-muted);
+    font-size: var(--text-sm);
+  }
+
+  header .muted {
+    font-size: var(--text-md); /* the line under the title of the screen reads larger than the help lines inside */
   }
 
   .list {
@@ -388,7 +430,8 @@
   }
 
   .badge.failed,
-  .badge.interrupted {
+  .badge.interrupted,
+  .badge.missed {
     background: var(--color-danger-soft);
     color: var(--color-danger);
   }
@@ -417,8 +460,7 @@
     color: var(--color-text-muted);
   }
 
-  .actions,
-  .confirm {
+  .actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;

@@ -2,6 +2,7 @@
   // « Background work » on the Agents screen (docs/modernization/PARITY.md, item 13): a folder of documents, the kinds of files, an instruction applied
   // to each document while nobody talks to Lutin (it gives way as soon as someone writes). A trial stops after the first documents until they are
   // validated. Creating and acting is for this machine; the report of a job is read here.
+  import NewForm from "./NewForm.svelte";
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { percent } from "../lib/format";
@@ -59,7 +60,7 @@
   <p class="muted">{t("jobs.intro")}</p>
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   {#if jobs}
-    {#if jobs.length === 0}<p class="muted">{t("jobs.none")}</p>{/if}
+    {#if jobs.length === 0}<p class="empty">{t("jobs.none")}</p>{/if}
     <ul class="cards">
       {#each jobs as job (job.id)}
         {@const share = percent(job.done, job.total)}
@@ -92,6 +93,7 @@
     </ul>
   {/if}
 
+  <NewForm title={t("jobs.add")} empty={(jobs ?? []).length === 0}>
   <form class="card add" onsubmit={add}>
     <h3>{t("jobs.add")}</h3>
     <label>{t("jobs.name")}<input type="text" maxlength="80" bind:value={form.name} /></label>
@@ -102,6 +104,7 @@
     <label class="check"><input type="checkbox" bind:checked={form.regular} /> {t("jobs.regular")}</label>
     <div class="line"><button type="submit" class="button primary" disabled={busy || !form.name.trim() || !form.folder.trim() || !form.instruction.trim()}>{t("jobs.create")}</button></div>
   </form>
+  </NewForm>
 </section>
 
 <style>

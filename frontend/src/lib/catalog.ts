@@ -16,6 +16,12 @@ export interface CatalogEntry {
   name: string;
   description: string;
   category: string;
+  /** Picked by hand: what most people start with. */
+  popular: boolean;
+  /** It talks to a service on the internet to do its job. */
+  online: boolean;
+  /** Where the server is published (a link). */
+  source: string;
   runner: "npx" | "uvx" | "http";
   version: string;
   installed: boolean;

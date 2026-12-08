@@ -1,5 +1,11 @@
 """A fake llama-server for the tests: same arguments (-m, --port, -c); serves /health, /v1/models and /v1/chat/completions
-(all at once or as a stream, with a tool call when tools are given)."""
+(all at once or as a stream, with a tool call when tools are given).
+
+For tools/llamacpp_measure.py (V2 E-5): a whole answer carries `timings` whose speed depends on the options (`-md` 2.5
+times, `-ctk` 0.95 times, `--n-cpu-moe` 0.8 times the plain 10 tokens/s; `LUTIN_FAUX_DRAFT_SPEED` sets the draft's,
+`LUTIN_FAUX_DRAFT_TEXT` makes the draft run answer another text),
+`--slot-save-path` enables POST /slots/0?action=save|restore, and a prompt read after a restore costs a tenth.
+`LUTIN_FAUX_MOE_ONLY` makes the server exit unless `--n-cpu-moe` is given (a model too big for the card)."""
 
 import json
 import os
@@ -15,6 +21,18 @@ if os.environ.get("LUTIN_FAUX_ARGS"):
 if os.environ.get("LUTIN_FAUX_SANS_FA") and "-ctk" in args:
     print("flash_attn requested but not supported by this model")
     sys.exit(1)  # a model or a card that refuses flash attention
+if os.environ.get("LUTIN_FAUX_MOE_ONLY") and "--n-cpu-moe" not in args:
+    print("cudaMalloc failed: out of memory")
+    sys.exit(1)
+SPEED = 10.0
+if "-md" in args:
+    SPEED *= float(os.environ.get("LUTIN_FAUX_DRAFT_SPEED") or 2.5)
+if "-ctk" in args:
+    SPEED *= 0.95
+if "--n-cpu-moe" in args:
+    SPEED *= 0.8
+SLOTS = args[args.index("--slot-save-path") + 1] if "--slot-save-path" in args else ""
+RESTORED = []
 ROUTEUR = "--models-preset" in args
 if ROUTEUR:
     with open(args[args.index("--models-preset") + 1], encoding="utf-8") as preset:
@@ -44,6 +62,10 @@ class H(BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)))
+        if os.environ.get("LUTIN_FAUX_BODIES"):
+            # every request body, one JSON line each, for the tests that look at what Lutin sent
+            with open(os.environ["LUTIN_FAUX_BODIES"], "a", encoding="utf-8") as bodies_log:
+                bodies_log.write(json.dumps(body) + chr(10))
         global model
         if ROUTEUR:
             if body.get("model") not in NAMES:
@@ -54,6 +76,16 @@ class H(BaseHTTPRequestHandler):
                 self.wfile.write(d)
                 return None
             model = body["model"]
+        if self.path.startswith("/slots/0?action="):
+            if not SLOTS:
+                return self._json({"error": "slot saving is disabled"})
+            target = os.path.join(SLOTS, os.path.basename(str(body.get("filename") or "")))
+            if self.path.endswith("save"):
+                with open(target, "wb") as saved:
+                    saved.write(b"slot")
+            elif os.path.exists(target):
+                RESTORED.append(target)
+            return self._json({"id_slot": 0, "filename": os.path.basename(target)})
         if self.path.endswith("/embeddings"):
             inputs = body.get("input") or []
             return self._json(
@@ -63,11 +95,18 @@ class H(BaseHTTPRequestHandler):
         last_role = (messages[-1] if messages else {}).get("role")
         calls_tool = bool(body.get("tools")) and last_role == "user"
         text = "Il est 14 h 32." if last_role == "tool" else "réponse de %s (contexte %s)" % (model, ctx)
+        if "-md" in args and os.environ.get("LUTIN_FAUX_DRAFT_TEXT"):
+            text = os.environ["LUTIN_FAUX_DRAFT_TEXT"]
         if not body.get("stream"):
             return self._json(
                 {
                     "choices": [{"message": {"content": text}, "finish_reason": "stop"}],
                     "usage": {"prompt_tokens": 3, "completion_tokens": 4},
+                    "timings": {
+                        "predicted_n": 4,
+                        "predicted_per_second": SPEED,
+                        "prompt_ms": 100.0 if RESTORED else 1000.0,
+                    },
                 }
             )
         self.send_response(200)

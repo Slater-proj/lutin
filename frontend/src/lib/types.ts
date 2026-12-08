@@ -7,7 +7,7 @@ export interface Status {
   new_version: NewVersion | null; // a newer Lutin found by the check made at launch, not ignored: the banner
   restart: { needed: boolean; possible: boolean }; // a change waits for the next start; `possible`: something starts Lutin again
   language: string;
-  access: { level: string; can_configure: boolean };
+  access: { level: string; can_configure: boolean; read_only?: boolean };
   offline: boolean;
   engine: { id: string; name: string; running: boolean };
   model: string;
@@ -28,6 +28,9 @@ export interface TurnState {
   detail: string;
   elapsed_s: number;
   idle_s: number;
+  messages_from?: number | null; // where this turn's messages begin among the stored ones (V2 F-6)
+  holder?: "conversation" | "task" | "mission"; // what the turn is, and its name: the title of the conversation, the name of the task or mission
+  name?: string;
 }
 
 export interface ConversationSummary {
@@ -69,6 +72,7 @@ export interface Conversation {
   created_at: string;
   updated_at: string;
   pinned: boolean;
+  temporary?: boolean; // a temporary chat: kept in the server's memory only, gone when closed
   summary: string;
   messages: StoredMessage[];
   /** The figures of its last answer, as the engine gave them; null before the first, or when the engine does not give them. */
@@ -81,6 +85,7 @@ export interface Settings {
   thinking: boolean;
   web: boolean;
   dry_run: boolean;
+  plan_first: boolean;
   num_predict: number;
 }
 
@@ -89,6 +94,7 @@ export interface ConversationOptions {
   thinking: boolean;
   web: boolean;
   dry_run: boolean;
+  plan_first: boolean;
   auto_approve_writes: boolean;
   auto_approve_commands: boolean;
   num_predict: number;
@@ -122,6 +128,7 @@ export interface Task {
 /** One line of the answer stream (rule 6 of API_V1.md). An event the interface does not know is ignored, never an error. */
 export type TurnEvent =
   | { type: "start"; conversation_id: string }
+  | { type: "queued"; position: number }
   | { type: "text"; text: string }
   | { type: "thinking"; text: string }
   | { type: "status"; text: string }
@@ -132,6 +139,8 @@ export type TurnEvent =
   | { type: "auto_approval_suspended"; reason: string }
   | { type: "auto_approval_restored" }
   | { type: "tasks"; tasks: Task[] }
+  | { type: "plan_proposal"; steps: string[] }
+  | { type: "context"; id: string; model: string; window: number }
   | { type: "dry_run"; title: string; detail: string; diff: string }
   | { type: "error"; error: { code: string; message: string } }
   | { type: "tokens"; used: number; total: number; measured: boolean }
@@ -143,3 +152,19 @@ export type InMemory = { known: boolean; loaded: boolean; state?: "loaded" | "lo
 
 /** What a check of an answer against the web returns (POST /web-search/preview). */
 export type SourceCheck = { query: string; removed: string[]; reasons: string[]; results: { title: string; url: string; extract: string; domain: string }[] };
+
+// A work folder and its project (GET /projects). The settings are null until the data update M-4 (ADR 0029).
+export type ProjectPreset = { model?: string; engine?: string; mode?: string; num_ctx?: number };
+export type Project = {
+  id: string;
+  name: string;
+  path: string;
+  usable: boolean;
+  problem: string;
+  instructions: string | null;
+  preset: ProjectPreset | null;
+  secret_ids: string[] | null;
+  agents_md: boolean;
+  conversations: number;
+};
+export type Projects = { projects: Project[]; current: string };

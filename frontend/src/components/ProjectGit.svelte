@@ -5,8 +5,10 @@
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { t, type MessageKey } from "../lib/messages";
+  import HealthGit from "./HealthGit.svelte";
 
-  type Git = { available: boolean; reason: string; branch: string; files: { path: string; state: string }[]; total: number };
+  type Setup = { state: "no_git" | "not_repo"; folder: string; refusal: string; platform: "windows" | "mac" | "linux" };
+  type Git = { available: boolean; reason: string; setup?: Setup | null; branch: string; files: { path: string; state: string }[]; total: number };
   type Entry = { at: string; tool: string; target: string; outcome: string; approval: string; conversation: string };
 
   let { canConfigure }: { canConfigure: boolean } = $props();
@@ -60,6 +62,22 @@
       chosen = [];
       await load();
     });
+  // `git init` in the work folder GET /git named (the same action as the Health check), then the screen again. Answers why it failed.
+  async function enableGit(folder: string): Promise<string> {
+    busy = true;
+    problem = "";
+    notice = "";
+    try {
+      await api("POST", "/health/git-init", { folder });
+      await load();
+      notice = t("health.git.done", folder);
+      return "";
+    } catch (cause) {
+      return explain(cause);
+    } finally {
+      busy = false;
+    }
+  }
   const showLog = (): Promise<void> => act(async () => void (log = (await api<{ entries: Entry[] }>("GET", "/actions-log?n=100")).entries.reverse()));
 
   onMount(() => void load().catch((cause) => (problem = explain(cause))));
@@ -68,7 +86,9 @@
 <section class="project-git" aria-labelledby="git-title">
   <h2 id="git-title">{t("git.title")}</h2>
   {#if git}
-    {#if !git.available}
+    {#if !git.available && git.setup && canConfigure}
+      <HealthGit git={git.setup} {busy} enable={enableGit} />
+    {:else if !git.available}
       <p class="muted">{git.reason}</p>
     {:else}
       <p class="muted">{t("git.branch", git.branch, git.total)}</p>
@@ -97,6 +117,7 @@
           <label class="field">{t("git.message")}<textarea rows="3" bind:value={message}></textarea></label>
           <div class="actions"><button type="button" class="button primary" disabled={busy || !chosen.length || !message.trim()} onclick={commit}>{t("git.commit", chosen.length)}</button></div>
           <p class="muted">{t("git.no_push")}</p>
+          <p class="muted">{t("git.no_hooks")}</p>
         {/if}
       {:else}
         <p class="muted">{t("git.clean")}</p>

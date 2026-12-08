@@ -140,7 +140,7 @@ Puis recharge Authelia et ton reverse proxy.
 3. Écris « Bonjour, tu m'entends ? » : la réponse doit s'afficher **mot à mot**. Si elle n'apparaît qu'à la fin, le proxy met les réponses en mémoire tampon (étape 7).
 4. Essaie « Crée un petit compte rendu en PDF dans le dossier de travail » : une carte avec **Télécharger** apparaît sous le message.
 
-*Sans reverse proxy* (essai sur ton réseau) : remplace dans le fichier `LUTIN_NIVEAU: proxy` par `reseau`, retire `LUTIN_URL_PUBLIQUE`, `LUTIN_PROXY_IP` et `LUTIN_ADMINS`, ajoute `ports: ["8777:8777"]`, puis `docker compose exec lutin lutin pin` te donne un code à saisir sur la page (lis d'abord [SECURITY.fr.md](SECURITY.fr.md)).
+*Sans reverse proxy* (essai sur ton réseau) : remplace dans le fichier `LUTIN_NIVEAU: proxy` par `reseau`, retire `LUTIN_URL_PUBLIQUE`, `LUTIN_PROXY_IP` et `LUTIN_ADMINS`, ajoute `ports: ["8777:8777"]`, puis `docker compose exec lutin lutin pin --write` te donne un code à saisir sur la page (sans `--write`, l'appareil ne fait que lire) (lis d'abord [SECURITY.fr.md](SECURITY.fr.md)).
 
 ## 9. Au quotidien
 

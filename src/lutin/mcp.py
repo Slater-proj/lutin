@@ -26,6 +26,8 @@ import time
 import urllib.error
 import urllib.request
 
+from . import app_context as _context
+from . import child_env, command_safety, failures
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
@@ -44,7 +46,13 @@ CONNECTIONS = {}
 
 
 class McpError(Exception):
-    """An error from a connector: it cannot be reached, did not answer, or refused the call."""
+    """An error from a connector: it cannot be reached, did not answer, or refused the call.
+
+    `category` (`failures`, RUNTIME-011): `transport` unless the raiser says better (offline mode, a timeout...)."""
+
+    def __init__(self, *args, category=""):
+        super().__init__(*args)
+        self.category = category or failures.TRANSPORT
 
 
 # ------------------------------------------------ configuration (mcp.json in the data folder)
@@ -253,27 +261,40 @@ class Connection:
             if offline.is_active() and not re.match(
                 r"^https?://(127\.0\.0\.1|localhost|\[::1\])", self.serveur.get("url", ""), re.I
             ):
-                raise McpError(_t("Mode hors ligne : ce connecteur distant n'est pas joint."))
+                raise McpError(
+                    _t("Mode hors ligne : ce connecteur distant n'est pas joint."), category=failures.SECURITY
+                )
         else:
             commande = list(self.serveur.get("commande") or [])
+            # ADR 0033: a configured program is started from its argument list; only the hardline list stops it.
+            decision = command_safety.configured(commande)
+            if decision.effect == command_safety.HARDLINE:
+                raise McpError(
+                    _t(
+                        "Ce connecteur lance une commande qui demande toujours ton accord : il n'est pas démarré. Change sa commande."
+                    ),
+                    category=failures.SECURITY,
+                )
             exe = shutil.which(commande[0]) if commande else None
             if not exe:
                 raise McpError(
                     _t("Programme introuvable : {}. Est-il installé et dans le PATH ?").format(
                         commande[0] if commande else "?"
-                    )
+                    ),
+                    category=failures.DEPENDENCY,
                 )
-            env = dict(os.environ, **{str(k): str(v) for k, v in (self.serveur.get("env") or {}).items()})
-            # Node.js installed by Lutin: npx looks for "node" (on Linux)
-            if self.serveur.get("path_ajoute"):
-                env["PATH"] = os.pathsep.join([str(d) for d in self.serveur["path_ajoute"]] + [env.get("PATH", "")])
+            # V2 F-7: the minimal environment plus the access keys the person gave this server, never Lutin's own.
+            # Node.js installed by Lutin goes first on the path: npx looks for "node" (on Linux).
+            env = child_env.minimal(
+                given=self.serveur.get("env") or {}, path_first=self.serveur.get("path_ajoute") or ()
+            )
             self.proc = subprocess.Popen(
                 [exe, *commande[1:]],
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 env=env,
-                cwd=str(_m.ROOT),
+                cwd=str(_context.root()),
                 **({} if os.name == "nt" else {"start_new_session": True}),
             )
             threading.Thread(target=self._lire_sortie, daemon=True, name="mcp-" + self.ident).start()
@@ -367,9 +388,11 @@ class Connection:
                 kind = r.headers.get("Content-Type", "")
         except urllib.error.HTTPError as e:
             e.close()
-            raise McpError(_t("Le connecteur a répondu {}.").format(e.code)) from e
+            raise McpError(_t("Le connecteur a répondu {}.").format(e.code), category=failures.classify(e)) from e
         except (urllib.error.URLError, OSError) as e:
-            raise McpError(_t("Le connecteur est injoignable : {}").format(getattr(e, "reason", e))) from e
+            raise McpError(
+                _t("Le connecteur est injoignable : {}").format(getattr(e, "reason", e)), category=failures.classify(e)
+            ) from e
         if "id" not in message or not body.strip():
             return
         parts = [body]
@@ -385,28 +408,67 @@ class Connection:
                     self._recevoir(x)
 
     # -- requests
+    def _send_request(self, message, q):
+        """Send a request. To an HTTP connector the POST runs aside, its answer (or its error) arriving in `q`, so that
+        the wait in `requete` hears Stop instead of being held by the POST for up to TIMEOUT_CALL_S."""
+        if self.serveur.get("type") != "http":
+            self._send(message)
+            return
+
+        def post():
+            try:
+                self._poster(message)
+            except McpError as error:
+                q.put({"__error__": error})
+
+        threading.Thread(target=post, daemon=True, name="mcp-post-" + self.ident).start()
+
+    def _cancel(self, ident):
+        """Tell the server a request was stopped (best effort: a server that no longer listens changes nothing)."""
+        message = {
+            "jsonrpc": "2.0",
+            "method": "notifications/cancelled",
+            "params": {"requestId": ident, "reason": "stopped"},
+        }
+        if self.serveur.get("type") == "http":
+            self._send_request(message, queue.Queue())
+            return
+        try:
+            self._send(message)
+        except McpError:
+            pass
+
     def notifier(self, method, params=None):
         """Send a notification: a message without id, so no answer is expected."""
         self._send({"jsonrpc": "2.0", "method": method, **({"params": params} if params else {})})
 
     def requete(self, method, params, delay=TIMEOUT_CALL_S, stop=None):
-        """Send a request and wait for its answer. Return its result; raise McpError on an error or a timeout."""
+        """Send a request and wait for its answer. Return its result; raise McpError on an error or a timeout.
+
+        Stop ends the wait at once (RUNTIME-004): the server is told the request is cancelled (MCP
+        `notifications/cancelled`), and the turn goes on without its answer. The server itself keeps running: it belongs
+        to the connection, which `close` stops with its child processes."""
         with self.verrou:
             ident = self.suivant
             self.suivant += 1
             q = self.attentes[ident] = queue.Queue()
         try:
-            self._send({"jsonrpc": "2.0", "id": ident, "method": method, "params": params})
+            self._send_request({"jsonrpc": "2.0", "id": ident, "method": method, "params": params}, q)
             end = time.time() + delay
             while True:
                 if stop is not None and stop.is_set():
+                    self._cancel(ident)
                     raise _m.TurnStopped()
                 try:
                     reponse = q.get(timeout=0.2)
+                    if isinstance(reponse.get("__error__"), McpError):
+                        raise reponse["__error__"]
                     break
                 except queue.Empty:
                     if time.time() > end:
-                        raise McpError(_t("Le connecteur n'a pas répondu en {} s.").format(delay)) from None
+                        raise McpError(
+                            _t("Le connecteur n'a pas répondu en {} s.").format(delay), category=failures.TIMEOUT
+                        ) from None
         finally:
             with self.verrou:
                 self.attentes.pop(ident, None)
@@ -460,6 +522,7 @@ def connection(ident):
 
 
 WATCHER = []
+WATCH_STOP = threading.Event()  # stops the watcher (ADR 0014, stage 4)
 
 
 def _watch():
@@ -470,10 +533,10 @@ def _watch():
     import atexit
 
     def loop():
-        while True:
-            time.sleep(30)
+        while not WATCH_STOP.wait(30):
             close_idle()
 
+    WATCH_STOP.clear()
     WATCHER.append(threading.Thread(target=loop, daemon=True, name="mcp-inactifs"))
     WATCHER[0].start()
     atexit.register(close)
@@ -579,9 +642,14 @@ def limit_tools(mode_lecture_seulement=False):
     return {"max": MAX_TOOLS, "exposables": total, "ecartes": max(0, total - MAX_TOOLS)}
 
 
-def exposed_tools(mode_lecture_seulement=False, sans_limite=False):
+def exposed_tools(mode_lecture_seulement=False, sans_limite=False, budget=None):
     """Return the tools in Ollama's format that the model receives: allowed one by one, and only those that change
-    nothing when the connector is read-only (or when the mode requires it)."""
+    nothing when the connector is read-only (or when the mode requires it).
+
+    budget: the characters the tools may take together (their JSON form; None: no bound). The first tools that fit are
+    kept, in the same order: a tool too big for what is left is skipped, the following ones still get their turn. The
+    result depends on nothing but the connectors and the budget, so the start of the request stays the same
+    (ADR 0013)."""
     out = []
     for ident, s in read()["serveurs"].items():
         if not s.get("actif", True):
@@ -604,7 +672,24 @@ def exposed_tools(mode_lecture_seulement=False, sans_limite=False):
                     },
                 }
             )
-    return out if sans_limite else out[:MAX_TOOLS]
+    out = out if sans_limite else out[:MAX_TOOLS]
+    if budget is None:
+        return out
+    kept, used = [], 0
+    for tool in out:
+        size = len(json.dumps(tool, ensure_ascii=False))
+        if used + size <= budget:
+            kept.append(tool)
+            used += size
+    return kept
+
+
+def left_out_for_budget(mode_lecture_seulement=False, budget=None):
+    """How many of the tools the model would receive are left out because they do not fit `budget` (the window's share
+    for connectors). 0 without a budget."""
+    if budget is None:
+        return 0
+    return len(exposed_tools(mode_lecture_seulement)) - len(exposed_tools(mode_lecture_seulement, budget=budget))
 
 
 def text_of_result(result):
@@ -651,7 +736,7 @@ def call(name, args, ctx):
     except McpError as e:
         if not o.get("lecture"):
             _m.record_action(ctx, name, args, "erreur : " + str(e))
-        raise _m.ToolError(str(e)) from e
+        raise _m.ToolError(str(e), category=failures.classify(e)) from e
     # an external answer may hold a trapped instruction: no more automatic agreement for the rest of this request
     ctx["web_lu"] = True
     if not o.get("lecture"):
@@ -660,3 +745,15 @@ def call(name, args, ctx):
     return "{}\n{}{}".format(
         WARNING.format(s.get("nom", ident)), _t("(l'outil signale une erreur)\n") if r.get("isError") else "", body
     )
+
+
+def _close_all():
+    """The close of this module: the watcher is asked to stop, every connector process is closed."""
+    watcher = _context.stopping(WATCH_STOP.set, *WATCHER)
+    close()
+    WATCHER.clear()
+    return watcher
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, CONNECTIONS, WATCHER, WATCH_STOP, close=_close_all)

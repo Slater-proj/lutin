@@ -1,0 +1,581 @@
+{
+ "approvals": [],
+ "events": [
+  {
+   "id": "<ID>",
+   "modele": "eval-model",
+   "num_ctx": 24576,
+   "seq": 1,
+   "type": "contexte"
+  },
+  {
+   "seq": 2,
+   "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte).",
+   "type": "etat"
+  },
+  {
+   "args": {
+    "requete": "weather"
+   },
+   "nom": "web_chercher",
+   "seq": 3,
+   "type": "outil"
+  },
+  {
+   "nom": "web_chercher",
+   "seq": 4,
+   "texte": "Erreur : L'outil « web_chercher » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : apercu_page, calculer, chercher, commande_suivie, creer_document, ecrire, executer, lire, lire_plusieurs, lister, memoriser, modifier, modifier_plusieurs, rappeler, suggerer_connecteur, taches, trouver.",
+   "type": "resultat"
+  },
+  {
+   "seq": 5,
+   "texte": "Chargement du modèle en mémoire (30 s à 2 min la première fois, ou si ComfyUI lui a pris la carte).",
+   "type": "etat"
+  },
+  {
+   "seq": 6,
+   "texte": "No web access offline.",
+   "type": "texte"
+  },
+  {
+   "conversation": {
+    "id": "<CONV>",
+    "titre": "Search the web for the weather."
+   },
+   "seq": 7,
+   "type": "fin"
+  }
+ ],
+ "format": 1,
+ "requests": [
+  {
+   "messages": [
+    {
+     "content": "Tu es Lutin, l'assistant local de l'utilisateur. Tu réponds dans la langue de l'utilisateur, de façon directe et concise. Tu disposes d'outils pour lire et modifier le projet : utilise-les plutôt que de deviner. Chaque modification de fichier garde une sauvegarde de l'ancienne version et passe par l'accord de l'utilisateur, sauf s'il a activé l'accord automatique.\n\nMode POLYVALENT : tu es un assistant généraliste. Tu réponds aux questions, tu aides à rédiger, à analyser, à programmer et à organiser. Quand une question touche aux fichiers du dossier de travail, lis-les avant de répondre ; ne modifie rien sans nécessité, et dis clairement ce qui est vérifié ou non.\n\n# CONTEXTE DU PROJET (memoire/CONTEXTE.md)\n\n\n# NOTES DURABLES (memoire/MEMOIRE.md)\n(aucune pour l'instant)\n\n# CRÉER UN FICHIER\nQuand on te demande de créer ou d'écrire un fichier (docker-compose, script, configuration, document), appelle l'outil « ecrire » avec le chemin et le contenu complet, y compris après une recherche web. Ne te contente pas de montrer le contenu dans ta réponse.\n\nDate : <DATE>. Dossier du projet : <TEMP>/project\nTu tournes sur le moteur Ollama, modèle eval-model. Si on te le demande, c'est la réponse : ne le déduis pas du code ni des processus de la machine.\n\n# DOSSIER DE CETTE CONVERSATION\nRange dans « conversations/search-the-web-for-the-weather-<CONV> » ce que tu produis POUR cette conversation (documents, exports, images, audio, résultats de recherche, brouillons) : il se crée tout seul à la première écriture et évite de mélanger les conversations. Le code et les fichiers du projet restent là où le projet les attend.",
+     "role": "system"
+    },
+    {
+     "content": "Search the web for the weather.",
+     "role": "user"
+    }
+   ],
+   "model": "eval-model",
+   "options": {
+    "num_ctx": 24576,
+    "temperature": 0.6
+   },
+   "stream": true,
+   "think": false,
+   "tools": "ade3416865cd"
+  },
+  {
+   "messages": [
+    {
+     "content": "Tu es Lutin, l'assistant local de l'utilisateur. Tu réponds dans la langue de l'utilisateur, de façon directe et concise. Tu disposes d'outils pour lire et modifier le projet : utilise-les plutôt que de deviner. Chaque modification de fichier garde une sauvegarde de l'ancienne version et passe par l'accord de l'utilisateur, sauf s'il a activé l'accord automatique.\n\nMode POLYVALENT : tu es un assistant généraliste. Tu réponds aux questions, tu aides à rédiger, à analyser, à programmer et à organiser. Quand une question touche aux fichiers du dossier de travail, lis-les avant de répondre ; ne modifie rien sans nécessité, et dis clairement ce qui est vérifié ou non.\n\n# CONTEXTE DU PROJET (memoire/CONTEXTE.md)\n\n\n# NOTES DURABLES (memoire/MEMOIRE.md)\n(aucune pour l'instant)\n\n# CRÉER UN FICHIER\nQuand on te demande de créer ou d'écrire un fichier (docker-compose, script, configuration, document), appelle l'outil « ecrire » avec le chemin et le contenu complet, y compris après une recherche web. Ne te contente pas de montrer le contenu dans ta réponse.\n\nDate : <DATE>. Dossier du projet : <TEMP>/project\nTu tournes sur le moteur Ollama, modèle eval-model. Si on te le demande, c'est la réponse : ne le déduis pas du code ni des processus de la machine.\n\n# DOSSIER DE CETTE CONVERSATION\nRange dans « conversations/search-the-web-for-the-weather-<CONV> » ce que tu produis POUR cette conversation (documents, exports, images, audio, résultats de recherche, brouillons) : il se crée tout seul à la première écriture et évite de mélanger les conversations. Le code et les fichiers du projet restent là où le projet les attend.",
+     "role": "system"
+    },
+    {
+     "content": "Search the web for the weather.",
+     "role": "user"
+    },
+    {
+     "content": "",
+     "role": "assistant",
+     "tool_calls": [
+      {
+       "function": {
+        "arguments": {
+         "requete": "weather"
+        },
+        "name": "web_chercher"
+       }
+      }
+     ]
+    },
+    {
+     "content": "Erreur : L'outil « web_chercher » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : apercu_page, calculer, chercher, commande_suivie, creer_document, ecrire, executer, lire, lire_plusieurs, lister, memoriser, modifier, modifier_plusieurs, rappeler, suggerer_connecteur, taches, trouver.",
+     "role": "tool",
+     "tool_name": "web_chercher"
+    }
+   ],
+   "model": "eval-model",
+   "options": {
+    "num_ctx": 24576,
+    "temperature": 0.6
+   },
+   "stream": true,
+   "think": false,
+   "tools": "ade3416865cd"
+  }
+ ],
+ "saved": [
+  {
+   "content": "Search the web for the weather.",
+   "role": "user",
+   "ts": "<TIME>"
+  },
+  {
+   "content": "",
+   "role": "assistant",
+   "tool_calls": [
+    {
+     "function": {
+      "arguments": {
+       "requete": "weather"
+      },
+      "name": "web_chercher"
+     }
+    }
+   ],
+   "ts": "<TIME>"
+  },
+  {
+   "content": "Erreur : L'outil « web_chercher » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : apercu_page, calculer, chercher, commande_suivie, creer_document, ecrire, executer, lire, lire_plusieurs, lister, memoriser, modifier, modifier_plusieurs, rappeler, suggerer_connecteur, taches, trouver.",
+   "role": "tool",
+   "tool_name": "web_chercher"
+  },
+  {
+   "content": "No web access offline.",
+   "role": "assistant",
+   "ts": "<TIME>"
+  }
+ ],
+ "task": "offline_web_search",
+ "tools": {
+  "ade3416865cd": [
+   {
+    "function": {
+     "description": "Liste le contenu d'un dossier du projet.",
+     "name": "lister",
+     "parameters": {
+      "properties": {
+       "dossier": {
+        "description": "Chemin relatif au projet, « . » pour la racine.",
+        "type": "string"
+       }
+      },
+      "type": "object"
+     }
+    },
+    "type": "function"
+   },
+   {
+    "function": {
+     "description": "Lit un fichier texte du projet (numéros de ligne). Pour un gros fichier, donne debut et fin.",
+     "name": "lire",
+     "parameters": {
+      "properties": {
+       "chemin": {
+        "type": "string"
+       },
+       "debut": {
+        "type": "integer"
+       },
+       "fin": {
+        "type": "integer"
+       }
+      },
+      "required": [
+       "chemin"
+      ],
+      "type": "object"
+     }
+    },
+    "type": "function"
+   },
+   {
+    "function": {
+     "description": "Cherche une expression régulière dans les fichiers texte du projet. « contexte » (0 à 5) ajoute des lignes autour de chaque résultat ; « fichiers » limite aux noms de fichiers voulus (ex. « *.py,*.js »). Précise le dossier pour aller plus vite.",
+     "name": "chercher",
+     "parameters": {
+      "properties": {
+       "contexte": {
+        "type": "integer"
+       },
+       "dossier": {
+        "type": "string"
+       },
+       "fichiers": {
+        "type": "string"
+       },
+       "motif": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "motif"
+      ],
+      "type": "object"
+     }
+    },
+    "type": "function"
+   },
+   {
+    "function": {
+     "description": "Trouve des fichiers par leur NOM dans le projet, dossiers compris (ex. « test_*.py », « *.md », « univers »), du plus récent au plus ancien. Utilise-le quand tu cherches un fichier dont tu connais le nom ou l'extension ; pour chercher du TEXTE dans les fichiers, utilise « chercher ».",
+     "name": "trouver",
+     "parameters": {
+      "properties": {
+       "dossier": {
+        "description": "Dossier de départ (par défaut le projet entier)",
+        "type": "string"
+       },
+       "motif": {
+        "description": "Nom ou motif : *.py, test_*.json, univers (un mot sans joker = un morceau de nom)",
+        "type": "string"
+       }
+      },
+      "required": [
+       "motif"
+      ],
+      "type": "object"
+     }
+    },
+    "type": "function"
+   },
+   {
+    "function": {
+     "description": "Calcule une expression arithmétique SANS ERREUR (+ - * / // % **, parenthèses, sqrt, round, min, max, log, sin, cos, pi…). À utiliser pour tout calcul : pourcentages (80 * 0.15), conversions, totaux, durées. Ne calcule jamais de tête.",
+     "name": "calculer",
+     "parameters": {
+      "properties": {
+       "expression": {
+        "description": "Ex. : (1250 * 1.2) / 3  ou  sqrt(2) * 10",
+        "type": "string"
+       }
+      },
+      "required": [
+       "expression"
+      ],
+      "type": "object"
+     }
+    },
+    "type": "function"
+   },
+   {
+    "function": {
+     "description": "Lit jusqu'à 6 fichiers (ou extraits) en un seul appel : économise des étapes.",
+     "name": "lire_plusieurs",
+     "parameters": {
+      "properties": {
+       "fichiers": {
+        "items": {
+         "properties": {
+          "chemin": {
+           "type": "string"
+          },
+          "debut": {
+           "type": "integer"
+          },
+          "fin": {
+           "type": "integer"
+          }
+         },
+         "required": [
+          "chemin"
+         ],
+         "type": "object"
+        },
+        "type": "array"
+       }
+      },
+      "required": [
+       "fichiers"
+      ],
+      "type": "object"
+     }
+    },
+    "type": "function"
+   },
+   {
+    "function": {
+     "description": "Cherche des mots-clés dans les documents du projet (docs/, skills/), les notes de l'assistant et les ANCIENNES CONVERSATIONS, et renvoie les passages les plus pertinents. Sert à retrouver une décision, un détail de l'histoire ou ce dont on a déjà parlé.",
+     "name": "rappeler",
+     "parameters": {
+      "properties": {
+       "ici": {
+        "description": "true : chercher seulement dans la conversation en cours, y compris son début qui n'est plus sous tes yeux.",
+        "type": "boolean"
+       },
+       "nombre": {
+        "type": "integer"
+       },
+       "requete": {
+        "description": "Quelques mots-clés.",
+        "type": "string"
+       }
+      },
+      "required": [
+       "requete"
+      ],
+      "type": "object"
+     }
+    },
+    "type": "function"
+   },
+   {
+    "function": {
+     "description": "Remplace un passage d'un fichier (le texte ancien doit apparaître une seule fois). L'utilisateur voit les différences et doit accepter. Ancienne version sauvegardée.",
+     "name": "modifier",
+     "parameters": {
+      "properties": {
+       "ancien": {
+        "type": "string"
+       },
+       "chemin": {
+        "type": "string"
+       },
+       "nouveau": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "chemin",
+       "ancien",
+       "nouveau"
+      ],
+      "type": "object"
+     }
+    },
+    "type": "function"
+   },
+   {
+    "function": {
+     "description": "Applique plusieurs remplacements à un même fichier en une seule fois (un seul accord de l'utilisateur ; tout ou rien : si un remplacement échoue, rien n'est écrit). Chaque « ancien » doit apparaître une seule fois. Préfère-le à plusieurs appels de « modifier ».",
+     "name": "modifier_plusieurs",
+     "parameters": {
+      "properties": {
+       "chemin": {
+        "type": "string"
+       },
+       "remplacements": {
+        "items": {
+         "properties": {
+          "ancien": {
+           "type": "string"
+          },
+          "nouveau": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "ancien",
+          "nouveau"
+         ],
+         "type": "object"
+        },
+        "type": "array"
+       }
+      },
+      "required": [
+       "chemin",
+       "remplacements"
+      ],
+      "type": "object"
+     }
+    },
+    "type": "function"
+   },
+   {
+    "function": {
+     "description": "Crée un fichier ou le remplace entièrement (accord de l'utilisateur, sauvegarde automatique).",
+     "name": "ecrire",
+     "parameters": {
+      "properties": {
+       "chemin": {
+        "type": "string"
+       },
+       "contenu": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "chemin",
+       "contenu"
+      ],
+      "type": "object"
+     }
+    },
+    "type": "function"
+   },
+   {
+    "function": {
+     "description": "Lance une commande dans le dossier de travail (accord demandé, sauf git en lecture, echo et lectures simples : dir ou ls). Sert à lancer les tests, git, etc. Par défaut la commande passe par le shell du système (cmd sous Windows, sh sous Linux et macOS) ; passe shell=\"powershell\" pour la syntaxe PowerShell (&, Get-ChildItem, $var...) si PowerShell est installé.",
+     "name": "executer",
+     "parameters": {
+      "properties": {
+       "commande": {
+        "type": "string"
+       },
+       "shell": {
+        "description": "« cmd » (défaut : le shell du système) ou « powershell ».",
+        "type": "string"
+       },
+       "suivre": {
+        "description": "true pour une commande longue (compilation, tests longs, serveur de développement) : elle tourne en arrière-plan en tâche suivie et tu reçois son numéro tout de suite ; lis-la ensuite avec commande_suivie.",
+        "type": "boolean"
+       }
+      },
+      "required": [
+       "commande"
+      ],
+      "type": "object"
+     }
+    },
+    "type": "function"
+   },
+   {
+    "function": {
+     "description": "Lit l'état et la fin de la sortie d'une tâche suivie lancée par executer avec suivre (action « etat »), ou l'arrête avec ses sous-processus (action « annuler »).",
+     "name": "commande_suivie",
+     "parameters": {
+      "properties": {
+       "action": {
+        "description": "« etat » (défaut) ou « annuler ».",
+        "type": "string"
+       },
+       "id": {
+        "description": "Le numéro de la tâche suivie (j-...).",
+        "type": "string"
+       }
+      },
+      "required": [
+       "id"
+      ],
+      "type": "object"
+     }
+    },
+    "type": "function"
+   },
+   {
+    "function": {
+     "description": "Garde une note durable (préférence de l'utilisateur, décision, état d'avancement) pour les prochaines conversations.",
+     "name": "memoriser",
+     "parameters": {
+      "properties": {
+       "note": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "note"
+      ],
+      "type": "object"
+     }
+    },
+    "type": "function"
+   },
+   {
+    "function": {
+     "description": "Affiche à l'utilisateur la liste de tes tâches et leur avancement. À utiliser dès qu'une demande a 3 étapes ou plus : crée la liste au début, puis renvoie-la en entier à chaque changement (une seule tâche « en_cours » à la fois).",
+     "name": "taches",
+     "parameters": {
+      "properties": {
+       "liste": {
+        "items": {
+         "properties": {
+          "etat": {
+           "description": "a_faire, en_cours ou fait",
+           "type": "string"
+          },
+          "texte": {
+           "type": "string"
+          }
+         },
+         "required": [
+          "texte",
+          "etat"
+         ],
+         "type": "object"
+        },
+        "type": "array"
+       }
+      },
+      "required": [
+       "liste"
+      ],
+      "type": "object"
+     }
+    },
+    "type": "function"
+   },
+   {
+    "function": {
+     "description": "Crée un document : PDF (.pdf), Word (.docx), Markdown (.md), texte, HTML ou CSV, selon l'extension du chemin. Le contenu est du Markdown simple : titres (#, ##, ###), paragraphes, listes à puces (-) ou numérotées (1.), blocs de code (```), séparateurs (---), tableaux (|). Dans Word, **gras**, *italique* et `code` sont rendus. Pour un PDF ou un Word, c'est CET outil qu'il faut utiliser (pas « ecrire »). Le fichier est relu après l'écriture.",
+     "name": "creer_document",
+     "parameters": {
+      "properties": {
+       "chemin": {
+        "description": "Chemin du document avec son extension, par exemple rapports/bilan.pdf",
+        "type": "string"
+       },
+       "contenu": {
+        "description": "Le texte du document, en Markdown simple.",
+        "type": "string"
+       },
+       "titre": {
+        "description": "Titre du document (facultatif ; placé en tête et dans les propriétés).",
+        "type": "string"
+       }
+      },
+      "required": [
+       "chemin",
+       "contenu"
+      ],
+      "type": "object"
+     }
+    },
+    "type": "function"
+   },
+   {
+    "function": {
+     "description": "Ouvre une page HTML (fichier du projet, ou http://127.0.0.1:port/…) dans un navigateur sans fenêtre et la photographie : l'utilisateur voit la capture dans la conversation, et tu reçois le texte réellement affiché, le titre et les erreurs de la console JavaScript. À utiliser après avoir modifié une page ou un script, pour vérifier le rendu avant de dire que c'est bon. Tu ne vois pas l'image elle-même.",
+     "name": "apercu_page",
+     "parameters": {
+      "properties": {
+       "chemin": {
+        "description": "Fichier HTML du projet (par exemple studio.html) ou adresse locale http://127.0.0.1:8000/.",
+        "type": "string"
+       },
+       "hauteur": {
+        "description": "Hauteur en pixels (défaut 800).",
+        "type": "integer"
+       },
+       "largeur": {
+        "description": "Largeur de la fenêtre en pixels (défaut 1200).",
+        "type": "integer"
+       }
+      },
+      "required": [
+       "chemin"
+      ],
+      "type": "object"
+     }
+    },
+    "type": "function"
+   },
+   {
+    "function": {
+     "description": "Propose à l'utilisateur de brancher un connecteur quand la tâche en demande un que tu n'as pas (il décide, tu n'installes rien). connecteur parmi : fichiers, pages-web, git, heure, memoire-graphe, raisonnement, sqlite, home-assistant, n8n, github, playwright, context7, chrome-devtools, brave-search, notion, figma, excel, duckdb, postgres, wikipedia, arxiv, obsidian.",
+     "name": "suggerer_connecteur",
+     "parameters": {
+      "properties": {
+       "connecteur": {
+        "type": "string"
+       },
+       "raison": {
+        "description": "Pourquoi, en une phrase.",
+        "type": "string"
+       }
+      },
+      "required": [
+       "connecteur"
+      ],
+      "type": "object"
+     }
+    },
+    "type": "function"
+   }
+  ]
+ }
+}

@@ -1,0 +1,64 @@
+name: nightly
+
+# Heavier runs than a push (QUALITY-006, docs/v2/V2_PLAN.md phase 8): the evaluation suite, the memory benchmark, the
+# meaning-search timing and the concurrency and recovery test files repeated. Each report is kept as an artifact and
+# compared with the previous successful night of the same branch: a score that drops fails the run, a slower time is only
+# noted. No model, no network service, no secret: everything runs on the fake engine.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "41 2 * * *"
+  # A schedule and a manual run start only from the default branch: until V2 reaches it, a push that changes the
+  # nightly itself runs it on the V2 branch.
+  push:
+    branches: [lutin/v2.0]
+    paths:
+      - "tools/nightly.py"
+      - ".github/workflows/nightly.yml"
+
+permissions:
+  contents: read
+  actions: read   # to find and download the previous night's report
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  nightly:
+    name: rapport de la nuit
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Mesures
+        run: python -B tools/nightly.py collect report.json
+      - name: Rapport précédent
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          previous=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow nightly.yml --branch "$GITHUB_REF_NAME" \
+            --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+          if [ -n "$previous" ]; then
+            gh run download "$previous" --repo "$GITHUB_REPOSITORY" --name nightly-report --dir previous
+          fi
+          exit 0
+      - name: Comparaison
+        run: |
+          set +e
+          python -B tools/nightly.py compare previous/report.json report.json compare.md
+          code=$?
+          cat compare.md >> "$GITHUB_STEP_SUMMARY"
+          exit $code
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: nightly-report
+          path: |
+            report.json
+            compare.md
+          retention-days: 90

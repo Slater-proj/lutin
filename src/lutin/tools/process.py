@@ -1,17 +1,20 @@
 """Starting a program: bounded output (head and tail kept), stop and time limit, and stopping a process with all
 its children."""
 
-import ctypes
 import os
 import subprocess
 import threading
 import time
 
-from .windows_job import limit_process_memory
+from .. import child_env
 
 
 def kill_tree(pid):
-    """Stop a process and all its child processes (otherwise cmd leaves the tests running in the background)."""
+    """Stop a process and all its child processes (otherwise cmd leaves the tests running in the background).
+
+    `pid` is one the caller started and still holds (SECURITY-011): Lutin itself and pid 0 are never a target."""
+    if not pid or pid == os.getpid():
+        return
     if os.name == "nt":
         # No pipe to read: on Windows a pipe handle created here can be inherited by a program another thread starts at
         # the same moment, and reading it then waits for that program to end (a connector removal hung for good).
@@ -25,14 +28,72 @@ def kill_tree(pid):
         except subprocess.TimeoutExpired:
             pass
     else:
-        try:
-            # the command has its own group (see start_process): its child processes stop with it
-            os.killpg(os.getpgid(pid), 9)
-        except OSError:
-            try:
-                os.kill(pid, 9)
-            except OSError:
-                pass
+        kill_posix_tree(pid)
+
+
+def start_token(pid):
+    """What tells the process `pid` from any other process that will reuse the id: its start time as the system keeps it
+    (Windows: the creation time; Linux: the start tick in /proc), as text. None when the process is gone (a zombie too),
+    when `pid` is not an id, or where the system gives no way to read it (then a process can never be told apart: callers
+    must treat it as unverifiable and leave it alone). Read-only: it never signals the process."""
+    if isinstance(pid, bool) or not isinstance(pid, int) or pid <= 0:
+        return None
+    if os.name == "nt":
+        return _windows_start_token(pid)
+    try:
+        with open(f"/proc/{pid}/stat", "rb") as handle:
+            # pid (comm) state ppid pgrp session ...: comm may hold spaces and parentheses, so cut after the last ")"
+            fields = handle.read().rpartition(b")")[2].split()
+        if fields[0] == b"Z":
+            return None
+        return "proc:" + fields[19].decode("ascii")  # the 22nd field of the line: the start time, in ticks since boot
+    except (OSError, IndexError, ValueError):
+        return None
+
+
+def _windows_start_token(pid):
+    import ctypes
+    from ctypes import wintypes
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel.OpenProcess.restype = wintypes.HANDLE
+    kernel.OpenProcess.argtypes = [wintypes.DWORD, wintypes.BOOL, wintypes.DWORD]
+    kernel.CloseHandle.argtypes = [wintypes.HANDLE]
+    kernel.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+    kernel.GetProcessTimes.argtypes = [wintypes.HANDLE] + [ctypes.POINTER(wintypes.FILETIME)] * 4
+    handle = kernel.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+    if not handle:
+        return None
+    try:
+        code = wintypes.DWORD()
+        if not kernel.GetExitCodeProcess(handle, ctypes.byref(code)) or code.value != 259:  # 259: still active
+            return None
+        created, exited, kernel_time, user_time = (wintypes.FILETIME() for _ in range(4))
+        if not kernel.GetProcessTimes(
+            handle, ctypes.byref(created), ctypes.byref(exited), ctypes.byref(kernel_time), ctypes.byref(user_time)
+        ):
+            return None
+        return "win:%d" % ((created.dwHighDateTime << 32) | created.dwLowDateTime)
+    finally:
+        kernel.CloseHandle(handle)
+
+
+def kill_posix_tree(pid):
+    """The group of `pid` when it leads one of its own (start_process gives it one), else `pid` alone: a process that
+    sits in Lutin's group or in a stranger's never takes that group down with it (SECURITY-011)."""
+    if not pid or pid == os.getpid():
+        return
+    try:
+        group = os.getpgid(pid)
+        if group == pid and group != os.getpgrp():
+            os.killpg(group, 9)
+            return
+    except OSError:
+        pass
+    try:
+        os.kill(pid, 9)
+    except OSError:
+        pass
 
 
 # bytes kept at the start AND at the end of what a command writes: the rest is dropped (a command that prints gigabytes
@@ -80,20 +141,31 @@ def read_stream(stream, buffer):
         pass
 
 
-def start_process(cmd, shell, cwd, stop=None, timeout=240, limite_ram=0):
-    """Start a command; return (code, output, reason), with reason None, "delai" or "stop" (stop asked by the user).
+def start_process(cmd, shell, cwd, stop=None, timeout=240, limite_ram=0, env=None, on_kill=None, limits=None):
+    """Start a command; return (code, output, reason), with reason None, "delai", "stop" (stop asked by the user) or
+    "limit" (a limit of `limits` was hit: `limits.hit()` says which; the tree is killed).
 
-    The output is bounded (start + end) and the command's memory can be limited (limite_ram, in bytes, Windows).
+    The output is bounded (start + end). `limits` (a `process_limits.Limits`, V2 EXECUTION-005) caps the memory of each
+    process and the number of processes; without it, `limite_ram` (bytes) alone. The command gets the minimal
+    environment of `child_env`, never Lutin's own (V2 F-7); `env` gives the one the caller built the same way (the
+    docker program). `on_kill` runs after the process tree is killed on a stop, a timeout or a limit: a `docker exec`
+    that dies leaves what it started in the container, which `on_kill` then stops (V2 X-2).
     """
+    from .. import process_limits
+
+    if limits is None:
+        limits = process_limits.Limits(memory=limite_ram)
     p = subprocess.Popen(
         cmd,
         shell=shell,
         cwd=cwd,
+        env=child_env.minimal() if env is None else env,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         **({} if os.name == "nt" else {"start_new_session": True}),
+        **limits.popen_kwargs(),
     )
-    job = limit_process_memory(p, limite_ram)
+    limits.attach(p)
     stdout_buffer, stderr_buffer = Buffer(BOUNDED_OUTPUT), Buffer(BOUNDED_OUTPUT)
     readers = [
         threading.Thread(target=read_stream, args=(p.stdout, stdout_buffer), daemon=True),
@@ -110,9 +182,17 @@ def start_process(cmd, shell, cwd, stop=None, timeout=240, limite_ram=0):
             if time.time() > deadline:
                 reason = "delai"
                 break
+            if limits.hit():
+                reason = "limit"
+                break
             time.sleep(0.2)
         if reason:
             kill_tree(p.pid)
+            if on_kill is not None:
+                try:
+                    on_kill()
+                except Exception:  # noqa: BLE001 - the stop has happened, a failing helper changes nothing
+                    pass
             try:
                 p.wait(5)
             except subprocess.TimeoutExpired:
@@ -124,7 +204,17 @@ def start_process(cmd, shell, cwd, stop=None, timeout=240, limite_ram=0):
                 # read to the end: give the pipe back at once, without waiting for the garbage collector (a pipe that
                 # is still being read stays with its reader)
                 flux.close()
+        if reason is None and limits.hit(stdout_buffer.content() + stderr_buffer.content(), p.returncode):
+            # the command ended on a limit (on POSIX its output says so): what it left running stops too (its group;
+            # on Windows its job, closed below)
+            reason = "limit"
+            if os.name != "nt":
+                try:
+                    os.killpg(p.pid, 9)
+                except OSError:
+                    pass
     finally:
-        if job and os.name == "nt":
-            ctypes.windll.kernel32.CloseHandle(job)
+        # a stop, a timeout or a limit: what the tree still runs dies with the job; a normal end leaves alone what the
+        # command opened on purpose
+        limits.close(kill=bool(reason))
     return (p.returncode if reason is None else None), stdout_buffer.content() + stderr_buffer.content(), reason

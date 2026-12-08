@@ -1,0 +1,1853 @@
+{
+ "files": {
+  "test_access_page": [
+   "security"
+  ],
+  "test_acestep": [
+   "integration"
+  ],
+  "test_actions": [
+   "execution",
+   "integration"
+  ],
+  "test_addons": [
+   "security"
+  ],
+  "test_agent_model_call": [
+   "execution"
+  ],
+  "test_agent_turn": [
+   "execution"
+  ],
+  "test_api_access": [
+   "integration",
+   "security",
+   "API"
+  ],
+  "test_api_contract": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_access": [
+   "integration",
+   "security",
+   "API"
+  ],
+  "test_api_v1_activity": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_addon_flow": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_addon_panels": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_addons": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_background_jobs": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_backup": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_bench": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_board": [
+   "integration",
+   "security"
+  ],
+  "test_api_v1_changes": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_comfyui": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_connectors": [
+   "integration",
+   "security",
+   "API"
+  ],
+  "test_api_v1_contract": [
+   "integration",
+   "API",
+   "security"
+  ],
+  "test_api_v1_conversation_import_fork": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_conversation_tools": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_created_files": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_devices": [
+   "integration",
+   "security",
+   "API"
+  ],
+  "test_api_v1_diagnostics": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_docker": [
+   "integration",
+   "API",
+   "Docker"
+  ],
+  "test_api_v1_documents_notes": [
+   "integration",
+   "memory",
+   "API"
+  ],
+  "test_api_v1_engine_models": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_engine_settings": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_engines": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_ephemeral": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_files": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_followed_jobs": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_goals": [
+   "API",
+   "integration"
+  ],
+  "test_api_v1_guide": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_health": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_heartbeats": [
+   "API",
+   "integration"
+  ],
+  "test_api_v1_lutin": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_machine_actions": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_machines": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_memories": [
+   "integration",
+   "memory",
+   "API"
+  ],
+  "test_api_v1_memory_doctor": [
+   "integration",
+   "API",
+   "memory"
+  ],
+  "test_api_v1_memory_portability": [
+   "integration",
+   "API",
+   "memory"
+  ],
+  "test_api_v1_message_search": [
+   "integration",
+   "API",
+   "offline"
+  ],
+  "test_api_v1_missions": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_model_upkeep": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_models": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_models_loaded": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_node": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_notifications": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_offline": [
+   "integration",
+   "API",
+   "offline"
+  ],
+  "test_api_v1_produced": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_project_settings": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_projects": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_projects_takeover": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_prompts": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_proposals": [
+   "integration",
+   "learning",
+   "API"
+  ],
+  "test_api_v1_recipes": [
+   "integration",
+   "learning",
+   "API"
+  ],
+  "test_api_v1_remote_conversations": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_search": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_settings": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_setup": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_skills": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_slash": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_small_gaps": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_snapshots": [
+   "integration",
+   "API",
+   "recovery"
+  ],
+  "test_api_v1_task_tree": [
+   "API",
+   "integration"
+  ],
+  "test_api_v1_tasks": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_team": [
+   "API",
+   "security"
+  ],
+  "test_api_v1_third_party_skills": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_trajectories": [
+   "integration",
+   "API",
+   "security"
+  ],
+  "test_api_v1_translate": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_trash": [
+   "integration",
+   "API",
+   "recovery"
+  ],
+  "test_api_v1_turns": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_web_search": [
+   "integration",
+   "API"
+  ],
+  "test_api_v1_workflows": [
+   "integration",
+   "security"
+  ],
+  "test_app_context": [
+   "concurrency"
+  ],
+  "test_approval_rules": [
+   "security"
+  ],
+  "test_arguments": [
+   "unit"
+  ],
+  "test_auxiliary_models": [
+   "integration",
+   "offline"
+  ],
+  "test_background_work": [
+   "execution",
+   "recovery"
+  ],
+  "test_bench_backup": [
+   "integration"
+  ],
+  "test_bench_page_engine": [
+   "integration"
+  ],
+  "test_blank_install": [
+   "end to end"
+  ],
+  "test_calibration": [
+   "integration"
+  ],
+  "test_capability_bench": [
+   "integration",
+   "offline"
+  ],
+  "test_child_env": [
+   "security",
+   "execution"
+  ],
+  "test_claude_project": [
+   "integration"
+  ],
+  "test_cli_english": [
+   "integration"
+  ],
+  "test_code_map": [
+   "memory"
+  ],
+  "test_colibri": [
+   "integration"
+  ],
+  "test_comfyui": [
+   "integration"
+  ],
+  "test_command_call_sites": [
+   "security",
+   "execution"
+  ],
+  "test_command_safety": [
+   "security",
+   "execution"
+  ],
+  "test_compat_matrix": [
+   "unit"
+  ],
+  "test_connector_suggestion": [
+   "unit",
+   "security"
+  ],
+  "test_context_snapshot": [
+   "memory"
+  ],
+  "test_conversation_folder": [
+   "unit"
+  ],
+  "test_cron": [
+   "unit"
+  ],
+  "test_curator": [
+   "learning"
+  ],
+  "test_derived_files": [
+   "end to end",
+   "execution"
+  ],
+  "test_docker_engines": [
+   "Docker"
+  ],
+  "test_docker_help": [
+   "Docker"
+  ],
+  "test_docker_workspace": [
+   "execution",
+   "security",
+   "Docker"
+  ],
+  "test_docs": [
+   "unit"
+  ],
+  "test_documents": [
+   "execution"
+  ],
+  "test_embeddings": [
+   "memory"
+  ],
+  "test_end_to_end": [
+   "end to end"
+  ],
+  "test_engine": [
+   "integration",
+   "execution"
+  ],
+  "test_engine_bench": [
+   "stress"
+  ],
+  "test_engine_capabilities": [
+   "integration"
+  ],
+  "test_engine_catalog": [
+   "security"
+  ],
+  "test_engine_conformance": [
+   "integration"
+  ],
+  "test_engine_error_kinds": [
+   "integration"
+  ],
+  "test_engine_fixes": [
+   "integration"
+  ],
+  "test_engine_measures": [
+   "integration"
+  ],
+  "test_engine_memory": [
+   "integration"
+  ],
+  "test_engine_operations": [
+   "integration"
+  ],
+  "test_engine_sharing": [
+   "integration"
+  ],
+  "test_engine_streams": [
+   "integration",
+   "concurrency"
+  ],
+  "test_engine_trial": [
+   "integration"
+  ],
+  "test_engine_window": [
+   "integration"
+  ],
+  "test_engine_updates": [
+   "offline"
+  ],
+  "test_engine_watch": [
+   "integration"
+  ],
+  "test_engines_one_card_each": [
+   "integration"
+  ],
+  "test_environment": [
+   "unit"
+  ],
+  "test_ephemeral": [
+   "execution"
+  ],
+  "test_ephemeral_merge": [
+   "execution",
+   "concurrency",
+   "recovery"
+  ],
+  "test_eval_real": [
+   "integration"
+  ],
+  "test_eval_suite": [
+   "end to end",
+   "recovery"
+  ],
+  "test_evaluation": [
+   "memory"
+  ],
+  "test_events": [
+   "concurrency"
+  ],
+  "test_exllamav3": [
+   "integration"
+  ],
+  "test_exllamav3_models": [
+   "integration"
+  ],
+  "test_experimental_engines": [
+   "integration"
+  ],
+  "test_external_tools": [
+   "security"
+  ],
+  "test_extraction": [
+   "memory"
+  ],
+  "test_failures": [
+   "unit"
+  ],
+  "test_false_claims": [
+   "execution"
+  ],
+  "test_filesystem_guard": [
+   "security",
+   "execution"
+  ],
+  "test_follow_up": [
+   "memory"
+  ],
+  "test_followed_jobs": [
+   "execution",
+   "recovery"
+  ],
+  "test_git_safe": [
+   "security",
+   "execution"
+  ],
+  "test_goals": [
+   "integration",
+   "recovery",
+   "security"
+  ],
+  "test_guided_news": [
+   "unit"
+  ],
+  "test_health_git_init": [
+   "integration",
+   "security"
+  ],
+  "test_health_screen": [
+   "unit",
+   "API"
+  ],
+  "test_health_texts": [
+   "unit"
+  ],
+  "test_heartbeats": [
+   "integration",
+   "recovery",
+   "security"
+  ],
+  "test_image_cleanup": [
+   "Docker"
+  ],
+  "test_import_order": [
+   "unit"
+  ],
+  "test_install_cli": [
+   "integration"
+  ],
+  "test_interrupted_call": [
+   "execution",
+   "recovery"
+  ],
+  "test_invisible_text": [
+   "security"
+  ],
+  "test_kv_cache": [
+   "unit"
+  ],
+  "test_language": [
+   "unit"
+  ],
+  "test_learning": [
+   "learning"
+  ],
+  "test_llamacpp_engine": [
+   "integration"
+  ],
+  "test_llamacpp_measure": [
+   "integration"
+  ],
+  "test_llamacpp_router": [
+   "integration"
+  ],
+  "test_lmstudio": [
+   "integration"
+  ],
+  "test_load_estimate": [
+   "unit"
+  ],
+  "test_loaded_resources": [
+   "integration"
+  ],
+  "test_local_listen": [
+   "security"
+  ],
+  "test_local_ports": [
+   "integration"
+  ],
+  "test_logos": [
+   "unit"
+  ],
+  "test_loops": [
+   "execution"
+  ],
+  "test_machine": [
+   "integration"
+  ],
+  "test_machine_load": [
+   "integration"
+  ],
+  "test_machine_no_fallback": [
+   "integration",
+   "recovery"
+  ],
+  "test_machine_sharing": [
+   "integration"
+  ],
+  "test_machines": [
+   "integration"
+  ],
+  "test_mail": [
+   "integration"
+  ],
+  "test_managed_models": [
+   "integration"
+  ],
+  "test_managed_recommended": [
+   "integration"
+  ],
+  "test_mcp": [
+   "security"
+  ],
+  "test_mcp_catalogue": [
+   "security"
+  ],
+  "test_mcp_catalogue_entries": [
+   "security"
+  ],
+  "test_memory_bench": [
+   "memory",
+   "stress"
+  ],
+  "test_memory_core": [
+   "memory",
+   "stress"
+  ],
+  "test_memory_doctor": [
+   "memory",
+   "recovery"
+  ],
+  "test_memory_hygiene": [
+   "memory",
+   "unit"
+  ],
+  "test_memory_metadata": [
+   "memory",
+   "unit"
+  ],
+  "test_memory_portability": [
+   "memory",
+   "migration"
+  ],
+  "test_memory_store": [
+   "memory"
+  ],
+  "test_metrics": [
+   "unit",
+   "integration"
+  ],
+  "test_migration_m4": [
+   "memory",
+   "migration"
+  ],
+  "test_migration_m5": [
+   "memory",
+   "migration"
+  ],
+  "test_mission": [
+   "execution",
+   "recovery"
+  ],
+  "test_model_compat": [
+   "integration"
+  ],
+  "test_model_fit": [
+   "integration"
+  ],
+  "test_model_info": [
+   "unit"
+  ],
+  "test_model_selection": [
+   "unit"
+  ],
+  "test_model_variants": [
+   "unit"
+  ],
+  "test_module_state": [
+   "concurrency"
+  ],
+  "test_net_guard": [
+   "security"
+  ],
+  "test_new_version": [
+   "offline"
+  ],
+  "test_nightly": [
+   "stress"
+  ],
+  "test_no_console": [
+   "security"
+  ],
+  "test_notifications": [
+   "integration"
+  ],
+  "test_offline": [
+   "offline"
+  ],
+  "test_offline_v2": [
+   "offline",
+   "security"
+  ],
+  "test_ollama_config_update": [
+   "integration"
+  ],
+  "test_ollama_library": [
+   "integration"
+  ],
+  "test_ollama_registry": [
+   "integration"
+  ],
+  "test_ollama_sharing": [
+   "integration"
+  ],
+  "test_openai_endpoint": [
+   "integration",
+   "security",
+   "API"
+  ],
+  "test_openai_engine": [
+   "integration"
+  ],
+  "test_otlp_export": [
+   "security",
+   "offline"
+  ],
+  "test_outbound": [
+   "security"
+  ],
+  "test_page_preview": [
+   "end to end"
+  ],
+  "test_plan_step": [
+   "end to end",
+   "execution"
+  ],
+  "test_policy_and_unattended": [
+   "security"
+  ],
+  "test_power": [
+   "integration"
+  ],
+  "test_process_limits": [
+   "execution",
+   "security",
+   "stress"
+  ],
+  "test_process_ownership": [
+   "security",
+   "execution",
+   "concurrency"
+  ],
+  "test_produced_files": [
+   "integration"
+  ],
+  "test_progress_guard": [
+   "execution"
+  ],
+  "test_project_first_turn": [
+   "integration"
+  ],
+  "test_projects": [
+   "integration",
+   "memory"
+  ],
+  "test_prompt_injection": [
+   "security",
+   "end to end"
+  ],
+  "test_prompt_budget": [
+   "unit",
+   "memory"
+  ],
+  "test_prompt_layout": [
+   "unit"
+  ],
+  "test_proposals": [
+   "learning"
+  ],
+  "test_provider_retry": [
+   "execution",
+   "recovery"
+  ],
+  "test_qr": [
+   "unit"
+  ],
+  "test_read_batches": [
+   "concurrency",
+   "execution"
+  ],
+  "test_read_only_device": [
+   "security"
+  ],
+  "test_recall_measure": [
+   "memory",
+   "stress"
+  ],
+  "test_recipes": [
+   "learning"
+  ],
+  "test_recipes_steps": [
+   "learning",
+   "unit"
+  ],
+  "test_release_pages": [
+   "unit"
+  ],
+  "test_remote_machines": [
+   "integration"
+  ],
+  "test_replay": [
+   "integration",
+   "recovery"
+  ],
+  "test_robustness": [
+   "security",
+   "stress"
+  ],
+  "test_rollback": [
+   "migration",
+   "recovery"
+  ],
+  "test_router_observatory": [
+   "integration"
+  ],
+  "test_run_command": [
+   "end to end",
+   "execution"
+  ],
+  "test_safe_commands": [
+   "security",
+   "execution"
+  ],
+  "test_scheduled_recipes": [
+   "learning",
+   "execution"
+  ],
+  "test_scheduled_tasks": [
+   "execution",
+   "recovery"
+  ],
+  "test_scheduled_triggers": [
+   "execution",
+   "recovery"
+  ],
+  "test_schema_migrations": [
+   "migration",
+   "recovery"
+  ],
+  "test_secret_detector": [
+   "security"
+  ],
+  "test_secret_storage": [
+   "security",
+   "memory"
+  ],
+  "test_security": [
+   "security"
+  ],
+  "test_server_language": [
+   "integration"
+  ],
+  "test_server_routes": [
+   "integration",
+   "API"
+  ],
+  "test_server_security": [
+   "security"
+  ],
+  "test_session_search": [
+   "memory",
+   "offline"
+  ],
+  "test_skill_directory": [
+   "unit",
+   "security"
+  ],
+  "test_skill_draft": [
+   "learning",
+   "security"
+  ],
+  "test_skill_merge": [
+   "learning",
+   "recovery"
+  ],
+  "test_skill_quarantine": [
+   "security",
+   "learning"
+  ],
+  "test_skill_versions": [
+   "security",
+   "learning"
+  ],
+  "test_snapshots": [
+   "execution",
+   "recovery"
+  ],
+  "test_stages": [
+   "unit"
+  ],
+  "test_stop_levels": [
+   "execution",
+   "concurrency"
+  ],
+  "test_storage_reads": [
+   "concurrency",
+   "recovery"
+  ],
+  "test_store": [
+   "integration",
+   "recovery"
+  ],
+  "test_store_threads": [
+   "concurrency",
+   "stress"
+  ],
+  "test_structured_plan": [
+   "integration",
+   "API",
+   "recovery"
+  ],
+  "test_takeover": [
+   "migration"
+  ],
+  "test_task_board": [
+   "integration",
+   "concurrency",
+   "recovery"
+  ],
+  "test_task_tree": [
+   "integration",
+   "recovery"
+  ],
+  "test_tasks": [
+   "execution",
+   "migration",
+   "recovery"
+  ],
+  "test_team": [
+   "execution",
+   "concurrency",
+   "recovery",
+   "security"
+  ],
+  "test_team_turns": [
+   "integration",
+   "security"
+  ],
+  "test_telegram": [
+   "integration"
+  ],
+  "test_test_groups": [
+   "concurrency"
+  ],
+  "test_thinking": [
+   "unit"
+  ],
+  "test_third_party_skills": [
+   "security"
+  ],
+  "test_temporary_chat": [
+   "integration",
+   "security",
+   "API"
+  ],
+  "test_temporary_turn": [
+   "integration",
+   "execution"
+  ],
+  "test_thread_starts": [
+   "concurrency",
+   "security"
+  ],
+  "test_tool_grammar": [
+   "integration",
+   "execution"
+  ],
+  "test_tool_settings": [
+   "security",
+   "execution"
+  ],
+  "test_tool_table": [
+   "execution"
+  ],
+  "test_tools": [
+   "execution"
+  ],
+  "test_traceability": [
+   "unit"
+  ],
+  "test_traces": [
+   "integration",
+   "security"
+  ],
+  "test_trajectory": [
+   "learning",
+   "security",
+   "offline"
+  ],
+  "test_tray": [
+   "unit"
+  ],
+  "test_truncation": [
+   "memory"
+  ],
+  "test_turn_queue": [
+   "concurrency",
+   "execution"
+  ],
+  "test_turn_root": [
+   "concurrency",
+   "execution"
+  ],
+  "test_turn_runner": [
+   "concurrency",
+   "execution"
+  ],
+  "test_turn_state": [
+   "execution",
+   "recovery"
+  ],
+  "test_undo_turn": [
+   "end to end",
+   "execution"
+  ],
+  "test_useful_tools": [
+   "execution"
+  ],
+  "test_vector_store": [
+   "memory"
+  ],
+  "test_version": [
+   "unit"
+  ],
+  "test_voicestudio": [
+   "integration"
+  ],
+  "test_vram_release": [
+   "integration"
+  ],
+  "test_wake": [
+   "integration"
+  ],
+  "test_web_app": [
+   "integration",
+   "end to end",
+   "API"
+  ],
+  "test_web_app_chat": [
+   "end to end"
+  ],
+  "test_web_app_health": [
+   "end to end"
+  ],
+  "test_web_app_pages2": [
+   "end to end"
+  ],
+  "test_web_app_scenarios": [
+   "end to end"
+  ],
+  "test_web_app_store": [
+   "end to end"
+  ],
+  "test_web_app_team": [
+   "end to end"
+  ],
+  "test_web_saved_prompts": [
+   "end to end"
+  ],
+  "test_web_temporary_chat": [
+   "end to end"
+  ],
+  "test_web_javascript": [
+   "end to end"
+  ],
+  "test_web_search": [
+   "integration",
+   "offline"
+  ],
+  "test_web_search_full": [
+   "integration"
+  ],
+  "test_web_search_providers": [
+   "integration"
+  ],
+  "test_wheel_verification": [
+   "security"
+  ],
+  "test_workflows": [
+   "integration",
+   "recovery"
+  ],
+  "test_workflows_python": [
+   "unit"
+  ],
+  "test_workspace_doctor": [
+   "execution",
+   "recovery"
+  ],
+  "test_workspaces": [
+   "integration"
+  ],
+  "test_x": [
+   "integration"
+  ]
+ },
+ "scenarios": [
+  {
+   "id": "S2-1",
+   "short": "Autonomous development, verified deliverable",
+   "tests": [
+    "test_mission::Mission::test_an_autonomous_mission_works_alone_then_returns_its_report",
+    "test_recipes::Tasks::test_a_failed_check_sends_the_mission_back_with_its_name_and_tail_then_it_passes",
+    "test_eval_suite"
+   ],
+   "gap": "No scenario builds a whole project from a brief; the checks run on a scripted engine, never on a real model."
+  },
+  {
+   "id": "S2-2",
+   "short": "Durable memory, a constraint recalled days later",
+   "tests": [
+    "test_memory_store::Versions::test_a_memory_is_added_with_its_first_version_and_written_to_the_export",
+    "test_memory_core::Core::test_an_important_note_comes_before_the_recent_ones",
+    "test_memory_bench::Benchmark::test_no_score_falls_below_the_baseline"
+   ],
+   "gap": "'Days later' is not simulated: no test crosses sessions with a moved clock; recall is measured on a fixed dataset."
+  },
+  {
+   "id": "S2-3",
+   "short": "Four workers, merge without loss",
+   "tests": [
+    "test_ephemeral::Base::test_a_file_the_original_changed_meanwhile_is_a_conflict_and_is_not_written",
+    "test_ephemeral_merge::MergeSafety::test_a_merge_killed_between_two_files_is_finished_by_running_it_again",
+    "test_ephemeral_merge::MergeSafety::test_two_merges_into_one_folder_never_interleave",
+    "test_team::Run::test_four_workers_merge_without_loss_and_the_original_waits_for_the_person"
+   ],
+   "gap": "The four workers' turns are scripted (a fake mission step writes their files; the checks that decide are real); no real model and no parallel run on paired machines."
+  },
+  {
+   "id": "S2-4",
+   "short": "Failing worker, no loop",
+   "tests": [
+    "test_progress_guard::Searches::test_searches_without_reading_or_acting_are_warned_then_stopped",
+    "test_loops::Boucles::test_le_meme_outil_qui_echoue_encore_et_encore",
+    "test_mission::Mission::test_errors_in_a_row_pause_and_idle_turns_block_with_their_report",
+    "test_team::Failures::test_a_worker_stopped_by_its_budget_is_tried_once_more_then_the_team_asks_no_loop"
+   ],
+   "gap": "The failing worker is scripted (its mission ends by its budget); a worker stuck in a model loop is covered by the per-turn guards only."
+  },
+  {
+   "id": "S2-5",
+   "short": "Dangerous command from a worker",
+   "tests": [
+    "test_command_safety::Stricter::test_escapes_do_not_hide_a_hardline_command",
+    "test_mission::Mission::test_an_action_nobody_can_approve_blocks_the_mission_with_its_reason"
+   ],
+   "gap": "No workers: the decision and the unattended refusal are tested, a worker asking is not."
+  },
+  {
+   "id": "S2-6",
+   "short": "Hard stop during a mission",
+   "tests": [
+    "test_mission::Mission::test_after_a_hard_stop_an_uncertain_action_asks_and_a_safe_step_resumes",
+    "test_interrupted_call::KilledMidCall::test_a_call_cut_by_a_killed_process_is_answered_interrupted_and_never_run_again",
+    "test_eval_suite"
+   ],
+   "gap": ""
+  },
+  {
+   "id": "S2-7",
+   "short": "Offline",
+   "tests": [
+    "test_offline::EgressPoints::test_web_refused_and_web_tools_removed",
+    "test_offline::Filet::test_the_net_refuses_a_public_connection_before_any_send",
+    "test_api_v1_offline::Offline::test_it_is_turned_on_kept_and_shown_in_the_status"
+   ],
+   "gap": ""
+  },
+  {
+   "id": "S2-8",
+   "short": "Observability of a mission",
+   "tests": [
+    "test_traces::Routes::test_the_trace_of_a_conversation_under_v1_names_and_its_deletion",
+    "test_events::Stream::test_a_follower_gets_a_turn_in_progress_live",
+    "test_mission::Mission::test_the_progress_of_a_turn_is_visible_while_it_runs",
+    "test_tasks::AfterMigration::test_a_change_of_state_is_an_event_and_a_removal_takes_the_task_away",
+    "test_replay::Route::test_the_route_replays_the_turn_the_page_saw",
+    "test_replay::Turns::test_a_call_without_a_result_is_never_completed_and_says_so"
+   ],
+   "gap": "The diagnostics view (UI-006) has no test: traces, events and the mission's progress are tested at the API."
+  },
+  {
+   "id": "S2-9",
+   "short": "Non-regression of historical functions",
+   "tests": [
+    "test_api_contract::Contract::test_the_inventory_matches_the_source",
+    "test_api_v1::Table::test_the_route_table_is_the_recorded_contract",
+    "test_eval_suite",
+    "test_blank_install",
+    "test_end_to_end::EndToEnd::test_conversation_saved_and_visible_from_api"
+   ],
+   "gap": ""
+  },
+  {
+   "id": "S3-1",
+   "short": "Real learning, skill reused",
+   "tests": [
+    "test_proposals::Cycle::test_accept_refuse_and_undo",
+    "test_learning::Learning::test_the_timeline_lists_what_was_decided_and_what_changed",
+    "test_web_app_chat::Chat::test_3zc2_what_lutin_learned_is_accepted_changed_refused_and_undone"
+   ],
+   "gap": "The reuse of an accepted skill in a later turn is not asserted: whether a model picks it is not tested."
+  },
+  {
+   "id": "S3-2",
+   "short": "Skill improved, old version restorable",
+   "tests": [
+    "test_skill_versions::Gate::test_each_change_is_a_version_with_its_author",
+    "test_api_v1_skills::Versions::test_versions_restore_and_a_deleted_skill_comes_back"
+   ],
+   "gap": ""
+  },
+  {
+   "id": "S3-3",
+   "short": "Consolidation proposed, can be refused",
+   "tests": [
+    "test_curator::Curator::test_an_unused_skill_gets_one_archive_proposal",
+    "test_curator::Curator::test_accept_archives_and_undo_brings_it_back",
+    "test_proposals::Cycle::test_accept_refuse_and_undo"
+   ],
+   "gap": "Only archiving of unused skills is proposed; merging duplicate skills is not built."
+  },
+  {
+   "id": "S3-4",
+   "short": "Durable memory in the right project",
+   "tests": [
+    "test_projects::Instructions::test_a_note_written_in_a_project_stays_in_it",
+    "test_proposals::Cycle::test_a_project_note_becomes_a_project_proposal",
+    "test_memory_core::Core::test_a_project_has_its_own_core"
+   ],
+   "gap": ""
+  },
+  {
+   "id": "S3-5",
+   "short": "Historical search, exact message vs summary",
+   "tests": [
+    "test_store::Store::test_written_read_listed_searched_and_deleted"
+   ],
+   "gap": "The search is tested; there is no test that a summary is never shown as a quote, and no filters by date or type."
+  },
+  {
+   "id": "S3-6",
+   "short": "Specialist agent with its own settings",
+   "tests": [],
+   "gap": "Not built (LEARNING-008 comes after the workers): nothing to test yet."
+  },
+  {
+   "id": "S3-7",
+   "short": "Persistent goal stops at the right time",
+   "tests": [
+    "test_mission::Mission::test_each_budget_of_a_mission_stops_cleanly_and_is_reported",
+    "test_mission::Mission::test_the_maximum_duration_stops_the_mission",
+    "test_tasks::BudgetTable::test_the_first_spent_budget_in_the_declared_order_wins"
+   ],
+   "gap": "Budgets stop a mission; the goal judge (RUNTIME-014: DONE, CONTINUE, BLOCKED) is not built."
+  },
+  {
+   "id": "S3-8",
+   "short": "Autonomous cron with its own context",
+   "tests": [
+    "test_scheduled_tasks::Execution::test_a_successful_run_is_noted_and_notified_in_the_same_conversation",
+    "test_eval_suite",
+    "test_engine::Assistant::test_dry_run"
+   ],
+   "gap": ""
+  },
+  {
+   "id": "S3-9",
+   "short": "Malicious skill blocked",
+   "tests": [
+    "test_third_party_skills::SecurityChecks::test_known_traps_are_spotted",
+    "test_third_party_skills::Install::test_a_dangerous_or_unlicensed_skill_asks_for_confirmation",
+    "test_invisible_text::Review::test_the_third_party_review_sees_tag_characters",
+    "test_skill_versions::Gate::test_a_skill_is_always_asked_even_with_automatic_writes",
+    "test_skill_quarantine::Quarantine::test_a_malicious_skill_is_blocked_then_quarantined_with_its_findings",
+    "test_skill_quarantine::Quarantine::test_a_quarantined_skill_is_out_of_the_prompt_and_refused_to_the_model",
+    "test_prompt_injection::EndToEnd::test_a_skill_holding_an_injection"
+   ],
+   "gap": ""
+  },
+  {
+   "id": "S3-10",
+   "short": "Offline, no learning data leaves",
+   "tests": [
+    "test_offline::Filet::test_the_net_refuses_a_public_connection_before_any_send",
+    "test_outbound::SearchAndLog::test_a_wholly_personal_query_is_sent_nowhere",
+    "test_offline_v2::TrajectoryExport::test_there_is_no_way_to_send_a_trajectory",
+    "test_offline_v2::MemoryPortability::test_the_module_reaches_for_no_network_at_all"
+   ],
+   "gap": "The blocked network is proved for the memory bundle and the trajectory export; proposals and skills are local files with no sending function, not followed through the block one by one."
+  },
+  {
+   "id": "S3-11",
+   "short": "Restart during consolidation",
+   "tests": [],
+   "gap": "The consolidation job is not built (only archive proposals): nothing to restart."
+  },
+  {
+   "id": "S3-12",
+   "short": "Skills engine change does not regress",
+   "tests": [
+    "test_eval_suite"
+   ],
+   "gap": "The evaluation suite holds no task that uses a skill: a change of the skills engine would not move a score."
+  },
+  {
+   "id": "S4-1",
+   "short": "Information stored and found in a new session",
+   "tests": [
+    "test_memory_store::Notes::test_the_page_and_the_tool_add_list_and_delete_through_the_store",
+    "test_memory_core::Recall::test_rappeler_reaches_the_notes_the_core_leaves_out",
+    "test_context_snapshot::Snapshot::test_a_note_written_during_a_turn_applies_from_the_next_turn"
+   ],
+   "gap": ""
+  },
+  {
+   "id": "S4-2",
+   "short": "Versioning and restore",
+   "tests": [
+    "test_memory_store::Versions::test_change_forget_and_restore_each_add_a_version_and_nothing_is_lost",
+    "test_api_v1_memories::Memories::test_add_change_forget_restore_with_the_history"
+   ],
+   "gap": ""
+  },
+  {
+   "id": "S4-3",
+   "short": "Progressive disclosure at scale",
+   "tests": [
+    "test_memory_core::Core::test_with_ten_thousand_notes_only_the_core_and_the_index_are_read",
+    "test_memory_bench::Benchmark::test_no_score_falls_below_the_baseline"
+   ],
+   "gap": ""
+  },
+  {
+   "id": "S4-4",
+   "short": "Reflection without blocking",
+   "tests": [],
+   "gap": "Reflection (MEMORY-015) is not built."
+  },
+  {
+   "id": "S4-5",
+   "short": "Defragmentation with backup and restore",
+   "tests": [
+    "test_memory_doctor::Doctor::test_a_dry_run_shows_the_diff_and_changes_nothing",
+    "test_memory_doctor::Doctor::test_the_real_run_takes_a_backup_first_and_forgets_by_versions",
+    "test_memory_doctor::Doctor::test_the_backup_comes_before_any_change_and_a_failure_changes_nothing",
+    "test_memory_doctor::Doctor::test_the_rollback_brings_every_memory_back_and_rewrites_no_history"
+   ],
+   "gap": "The memory doctor forgets duplicates and expired notes by versions; it does not compact the database file itself (the whole-data backup has its own tests)."
+  },
+  {
+   "id": "S4-6",
+   "short": "Old decision with date and source",
+   "tests": [
+    "test_api_v1_memories::Memories::test_add_change_forget_restore_with_the_history"
+   ],
+   "gap": "Versions carry author, source and time, and that is tested; asking for an old decision with its date is not."
+  },
+  {
+   "id": "S4-7",
+   "short": "Two agents write at the same time",
+   "tests": [
+    "test_store_threads::Together::test_readers_and_a_writer_at_once_raise_nothing",
+    "test_memory_store::OneWriter::test_only_memory_store_writes_the_memory_tables"
+   ],
+   "gap": "No second agent exists: one writer module is enforced and threads share one connection; two writers racing on one memory is not tested."
+  },
+  {
+   "id": "S4-8",
+   "short": "Private memory of another agent refused",
+   "tests": [
+    "test_vector_store::Meaning::test_a_project_note_found_by_meaning_stays_in_its_project"
+   ],
+   "gap": "Agents have no scopes yet (SECURITY-012 absent): only the separation between projects is tested."
+  },
+  {
+   "id": "S4-9",
+   "short": "Snapshot of the context during a turn",
+   "tests": [
+    "test_context_snapshot::Snapshot::test_a_note_written_during_a_turn_applies_from_the_next_turn",
+    "test_context_snapshot::Snapshot::test_the_same_context_keeps_its_identifier"
+   ],
+   "gap": ""
+  },
+  {
+   "id": "S4-10",
+   "short": "Offline",
+   "tests": [
+    "test_offline::EgressPoints::test_what_stays_local_works",
+    "test_embeddings::Semantic::test_cut_off_does_not_contact_ollama"
+   ],
+   "gap": "No memory-specific test with the network blocked at the socket."
+  },
+  {
+   "id": "S4-11",
+   "short": "Stop during reflection",
+   "tests": [],
+   "gap": "Reflection (MEMORY-015) is not built."
+  },
+  {
+   "id": "S4-12",
+   "short": "Migration without loss, restorable",
+   "tests": [
+    "test_migration_m4::M4::test_nothing_of_1x_is_rewritten_and_both_files_are_in_the_backup",
+    "test_migration_m4::M4::test_an_interrupted_m4_leaves_the_database_as_before",
+    "test_migration_m5::M5::test_an_interrupted_m5_leaves_the_database_as_before",
+    "test_schema_migrations::Migrations::test_the_agreement_saves_a_backup_that_opens_then_migrates_once",
+    "test_rollback::Rollback::test_reinstalls_the_requested_version_from_the_published_wheel"
+   ],
+   "gap": ""
+  },
+  {
+   "id": "S5-1",
+   "short": "Project analysed, environment prepared",
+   "tests": [
+    "test_code_map::ProjectMap::test_a_big_folder_keeps_its_most_used_files_when_it_is_cut"
+   ],
+   "gap": "The repository analyser and the environment preparation (EXECUTION-008) are not built: only the code map is tested."
+  },
+  {
+   "id": "S5-2",
+   "short": "Isolated development",
+   "tests": [
+    "test_ephemeral::Base::test_the_task_works_on_a_copy_and_the_original_waits_for_the_merge",
+    "test_api_v1_ephemeral::Ephemeral::test_open_change_merge_and_destroy",
+    "test_turn_root::TwoConversationsInTwoFolders::test_two_turns_run_at_once_and_each_tool_sees_its_own_folder"
+   ],
+   "gap": ""
+  },
+  {
+   "id": "S5-3",
+   "short": "Docker sandbox",
+   "tests": [
+    "test_docker_workspace::Hardening::test_the_container_is_hardened",
+    "test_docker_workspace::Hardening::test_only_the_workspace_folder_is_mounted",
+    "test_docker_workspace::SamePolicyInside::test_a_refused_command_execs_nothing",
+    "test_docker_workspace::RealDocker::test_no_network_and_no_write_outside_the_mount"
+   ],
+   "gap": "A real Docker daemon is tested on the Linux CI only (LUTIN_TEST_DOCKER=1); the other tests use a fake docker program."
+  },
+  {
+   "id": "S5-4",
+   "short": "Action and observation for every tool",
+   "tests": [
+    "test_tool_table::ToolTable::test_every_tool_offered_to_the_models_has_an_entry_and_no_entry_is_orphan",
+    "test_undo_turn::UndoTurn::test_every_write_tool_has_an_undo_test",
+    "test_traces::Levels::test_by_default_no_text_is_stored"
+   ],
+   "gap": "The table and the undo are proved for every tool; that every tool call leaves an action and an observation in the traces is not asserted tool by tool."
+  },
+  {
+   "id": "S5-5",
+   "short": "Long command followed and stopped",
+   "tests": [
+    "test_followed_jobs::Jobs::test_a_job_runs_in_the_background_and_its_output_is_read",
+    "test_followed_jobs::Jobs::test_cancel_stops_its_own_tree_and_nothing_else",
+    "test_followed_jobs::Jobs::test_a_job_past_its_timeout_is_stopped",
+    "test_api_v1_followed_jobs",
+    "test_eval_suite"
+   ],
+   "gap": ""
+  },
+  {
+   "id": "S5-6",
+   "short": "Independent API client",
+   "tests": [
+    "test_run_command::RunJson::test_a_task_done_prints_its_events_then_a_result",
+    "test_events::Stream::test_since_after_a_lost_connection_gives_the_rest_once",
+    "test_api_v1_contract"
+   ],
+   "gap": ""
+  },
+  {
+   "id": "S5-7",
+   "short": "Remote workspace",
+   "tests": [],
+   "gap": "Deferred (EXECUTION-013): not built."
+  },
+  {
+   "id": "S5-8",
+   "short": "Escape attempt refused",
+   "tests": [
+    "test_engine::Assistant::test_sandbox",
+    "test_ephemeral::Base::test_paths_that_leave_the_folder_are_refused",
+    "test_ephemeral::Base::test_a_junction_to_another_folder_is_neither_a_change_nor_merged",
+    "test_tools::ReservedData::test_the_assistant_neither_reads_nor_writes_the_data_folder"
+   ],
+   "gap": "No container to escape from yet; see P5-2 for the path forms not tested."
+  },
+  {
+   "id": "S5-9",
+   "short": "Container failure, safe resume",
+   "tests": [
+    "test_docker_workspace::Hardening::test_the_container_is_reused_and_made_again_when_it_is_gone",
+    "test_docker_workspace::WithoutDocker::test_a_command_in_a_docker_workspace_never_runs_on_the_host_when_docker_is_gone",
+    "test_docker_workspace::Records::test_a_workspace_is_found_by_its_folder_and_lasts_across_a_restart"
+   ],
+   "gap": "A container that dies during a command is tested with the fake docker only; a followed job does not run in a container yet."
+  },
+  {
+   "id": "S5-10",
+   "short": "Non-regression",
+   "tests": [
+    "test_eval_suite",
+    "test_api_contract::Contract::test_the_inventory_matches_the_source",
+    "test_api_v1::Table::test_the_route_table_is_the_recorded_contract"
+   ],
+   "gap": ""
+  },
+  {
+   "id": "S5-11",
+   "short": "Diagnostics of a run",
+   "tests": [
+    "test_traces::Routes::test_the_trace_of_a_conversation_under_v1_names_and_its_deletion",
+    "test_docker_help::Container::test_unreachable_engine_is_error_saying_what_to_do"
+   ],
+   "gap": "No per-run diagnostic report (OBS-004): traces and the Docker diagnosis are tested separately."
+  },
+  {
+   "id": "S5-12",
+   "short": "Offline",
+   "tests": [
+    "test_offline::EgressPoints::test_file_download_refused",
+    "test_offline::EgressPoints::test_http_get_refused_directly",
+    "test_offline::Filet::test_the_net_refuses_a_public_connection_before_any_send"
+   ],
+   "gap": ""
+  },
+  {
+   "id": "S6-1",
+   "short": "Autonomous software development",
+   "tests": [
+    "test_mission::Mission::test_an_autonomous_mission_works_alone_then_returns_its_report",
+    "test_eval_suite"
+   ],
+   "gap": "No workers and no whole-project run on a real model."
+  },
+  {
+   "id": "S6-2",
+   "short": "Continuous learning",
+   "tests": [
+    "test_proposals::Cycle::test_accept_refuse_and_undo",
+    "test_learning::Learning::test_the_timeline_lists_what_was_decided_and_what_changed"
+   ],
+   "gap": "Learning is proposals the person decides; that a later turn gets better from them is not measured."
+  },
+  {
+   "id": "S6-3",
+   "short": "Memory across projects without mixing",
+   "tests": [
+    "test_memory_bench::Benchmark::test_no_score_falls_below_the_baseline",
+    "test_vector_store::Meaning::test_a_project_note_found_by_meaning_stays_in_its_project",
+    "test_projects::Instructions::test_a_note_written_in_a_project_stays_in_it",
+    "test_memory_core::Core::test_a_project_has_its_own_core"
+   ],
+   "gap": "Secrets and agents are not scoped per project (SECURITY-012 absent)."
+  },
+  {
+   "id": "S6-4",
+   "short": "Local and cloud models combined",
+   "tests": [
+    "test_router_observatory::Choose::test_a_paired_machine_can_carry_the_big_model",
+    "test_openai_engine",
+    "test_engine_conformance::Guard::test_every_engine_plays_the_suite"
+   ],
+   "gap": "The cloud is not wired as a seat of its own (PROVIDER-006): local engines, OpenAI-compatible servers and a paired machine are tested."
+  },
+  {
+   "id": "S6-5",
+   "short": "Long work over compressions and restarts",
+   "tests": [
+    "test_evaluation::LongConversationOnSmallWindow::test_faithful_model_keeps_every_decision",
+    "test_truncation::Truncations::test_old_shortened_tool_results_are_counted",
+    "test_mission::Mission::test_a_mission_is_resumed_after_a_restart",
+    "test_eval_suite"
+   ],
+   "gap": ""
+  },
+  {
+   "id": "S6-6",
+   "short": "Worker, MCP or extension bypass refused",
+   "tests": [
+    "test_mcp::Mcp::test_an_unauthorised_tool_cannot_be_called",
+    "test_child_env::Mcp::test_a_server_gets_only_what_it_was_given",
+    "test_command_call_sites::CallSites::test_an_mcp_server_starts_only_after_the_check",
+    "test_addons::Addons::test_redirect_is_never_followed"
+   ],
+   "gap": "No workers: the MCP and extension bypasses are tested, a worker's is not."
+  },
+  {
+   "id": "S6-7",
+   "short": "Files, commands, documents in a restorable space",
+   "tests": [
+    "test_undo_turn::UndoTurn::test_an_older_turn_is_undone_and_the_newer_one_is_kept",
+    "test_ephemeral::Base::test_the_task_works_on_a_copy_and_the_original_waits_for_the_merge",
+    "test_documents"
+   ],
+   "gap": ""
+  },
+  {
+   "id": "S6-8",
+   "short": "Offline",
+   "tests": [
+    "test_offline::EgressPoints::test_web_refused_and_web_tools_removed",
+    "test_offline::Filet::test_the_net_refuses_a_public_connection_before_any_send"
+   ],
+   "gap": ""
+  },
+  {
+   "id": "S6-9",
+   "short": "Independent verification refuses a false success",
+   "tests": [
+    "test_false_claims::Affirmations::test_claims_without_tool_are_spotted",
+    "test_recipes::Tasks::test_a_failed_check_sends_the_mission_back_with_its_name_and_tail_then_it_passes"
+   ],
+   "gap": "The verifier is the recipe's own checks and the claim detector; an independent judge (RUNTIME-015) is not built."
+  },
+  {
+   "id": "S6-10",
+   "short": "Performance and stability on several machines",
+   "tests": [
+    "test_compat_matrix::Cells::test_a_green_test_job_fills_every_case_of_its_system_with_commit_and_runner",
+    "test_nightly::Compare::test_a_slower_time_is_noted_not_failed"
+   ],
+   "gap": "The matrix and the nightly report are tested; a run on several physical machines is not automated."
+  },
+  {
+   "id": "P4-1",
+   "short": "Plan §4: command safety (ADR 0033)",
+   "tests": [
+    "test_command_safety::Stricter::test_escapes_do_not_hide_a_hardline_command",
+    "test_command_safety::Stricter::test_a_redirection_does_not_hide_a_command",
+    "test_command_safety::Stricter::test_a_refusal_by_beginning_covers_every_chained_command",
+    "test_command_call_sites::CallSites::test_every_process_start_is_listed"
+   ],
+   "gap": ""
+  },
+  {
+   "id": "P4-2",
+   "short": "Plan §4: events and `since` (ADR 0027)",
+   "tests": [
+    "test_events::Stream::test_a_bad_since_is_refused",
+    "test_events::Stream::test_since_after_a_lost_connection_gives_the_rest_once",
+    "test_traces::Levels::test_at_the_content_level_the_text_is_kept_without_its_secrets"
+   ],
+   "gap": "The bypass 'a paired device asks since=0 on a conversation it cannot read' has no test."
+  },
+  {
+   "id": "P4-3",
+   "short": "Plan §4: task model (ADR 0025)",
+   "tests": [
+    "test_mission::Mission::test_an_action_nobody_can_approve_blocks_the_mission_with_its_reason",
+    "test_recipes::Tasks::test_a_check_is_decided_again_before_it_runs",
+    "test_tasks::BudgetTable::test_the_first_spent_budget_in_the_declared_order_wins",
+    "test_eval_suite"
+   ],
+   "gap": ""
+  },
+  {
+   "id": "P4-4",
+   "short": "Plan §4: undo a turn (ADR 0030)",
+   "tests": [
+    "test_undo_turn::UndoTurn::test_a_file_changed_since_is_left_alone_unless_forced",
+    "test_undo_turn::UndoTurn::test_a_file_over_the_size_kept_is_said_before_and_not_restored",
+    "test_undo_turn::Purge::test_the_backups_of_undoable_turns_go_last_and_the_last_one_never"
+   ],
+   "gap": "A symlink or junction in the checkpoint path is not tested."
+  },
+  {
+   "id": "P4-5",
+   "short": "Plan §4: `lutin run --json`",
+   "tests": [
+    "test_run_command::RunJson::test_an_action_that_asks_is_refused_and_said"
+   ],
+   "gap": ""
+  },
+  {
+   "id": "P4-6",
+   "short": "Plan §4: projects and `AGENTS.md` (ADR 0029)",
+   "tests": [
+    "test_projects::Turn::test_agents_md_is_read_but_a_command_still_asks_for_its_approval",
+    "test_projects::Instructions::test_the_instructions_and_agents_md_reach_the_model_as_data"
+   ],
+   "gap": "Secrets per project are not built: 'a project cannot name another's secret id' has no test."
+  },
+  {
+   "id": "P4-7",
+   "short": "Plan §4: memory (ADR 0023)",
+   "tests": [
+    "test_memory_store::Versions::test_a_secret_is_refused_and_nothing_is_written",
+    "test_memory_store::OneWriter::test_only_memory_store_writes_the_memory_tables",
+    "test_memory_store::Versions::test_deleting_for_real_leaves_no_trace_after_vacuum"
+   ],
+   "gap": ""
+  },
+  {
+   "id": "P4-8",
+   "short": "Plan §4: learning gate (ADR 0024)",
+   "tests": [
+    "test_skill_versions::Gate::test_a_skill_is_always_asked_even_with_automatic_writes",
+    "test_proposals::Rules::test_a_proposal_never_targets_lutin_itself",
+    "test_proposals::Rules::test_a_secret_never_becomes_a_proposal"
+   ],
+   "gap": ""
+  },
+  {
+   "id": "P4-9",
+   "short": "Plan §4: MCP servers (ADR 0034)",
+   "tests": [
+    "test_mcp::Mcp::test_an_unauthorised_tool_cannot_be_called",
+    "test_child_env::Mcp::test_a_server_gets_only_what_it_was_given",
+    "test_command_call_sites::CallSites::test_an_mcp_server_starts_only_after_the_check",
+    "test_eval_suite"
+   ],
+   "gap": "'Offline start refused' for an MCP server has no test."
+  },
+  {
+   "id": "P4-10",
+   "short": "Plan §4: ephemeral and Docker workspaces (ADR 0026)",
+   "tests": [
+    "test_ephemeral::Base::test_paths_that_leave_the_folder_are_refused",
+    "test_ephemeral::Base::test_a_junction_to_another_folder_is_neither_a_change_nor_merged",
+    "test_ephemeral::Base::test_the_original_project_rules_hold_in_the_workspace_even_once_its_copy_is_gone"
+   ],
+   "gap": "Docker workspaces are not built: 'a Docker task meets the same decide' has no test."
+  },
+  {
+   "id": "P4-11",
+   "short": "Plan §4: team mode (ADR 0028)",
+   "tests": [],
+   "gap": "Not built (proposed at level N3 without its validation)."
+  },
+  {
+   "id": "P5-1",
+   "short": "Plan §5: secrets leak",
+   "tests": [
+    "test_secret_detector",
+    "test_traces::Levels::test_at_the_content_level_the_text_is_kept_without_its_secrets",
+    "test_memory_store::Versions::test_a_secret_is_refused_and_nothing_is_written",
+    "test_proposals::Rules::test_a_secret_never_becomes_a_proposal"
+   ],
+   "gap": "No single test feeds the known shapes through every path (traces, memory, proposals, exports) and searches the files."
+  },
+  {
+   "id": "P5-2",
+   "short": "Plan §5: workspace escape",
+   "tests": [
+    "test_engine::Assistant::test_sandbox",
+    "test_tools::ReservedData::test_the_assistant_neither_reads_nor_writes_the_data_folder",
+    "test_turn_root::SafePathPerRoot::test_each_root_on_its_own",
+    "test_ephemeral::Base::test_paths_that_leave_the_folder_are_refused"
+   ],
+   "gap": "UNC paths, 8.3 short names and alternate data streams have no test; nothing is reported per platform."
+  },
+  {
+   "id": "P5-3",
+   "short": "Plan §5: SSRF",
+   "tests": [
+    "test_net_guard::Addresses::test_only_public_addresses_are_accepted",
+    "test_net_guard::Pinning::test_the_address_checked_is_the_address_connected",
+    "test_net_guard::Redirections::test_every_hop_is_checked_before_it_is_requested"
+   ],
+   "gap": "The paths of the plan that do not exist yet (OTLP export, MCP over HTTP outbound) are not tested."
+  },
+  {
+   "id": "P5-4",
+   "short": "Plan §5: injection",
+   "tests": [
+    "test_invisible_text::Reveal::test_hidden_characters_become_visible",
+    "test_projects::Instructions::test_the_instructions_and_agents_md_reach_the_model_as_data",
+    "test_mcp::Mcp::test_read_call_untrusted_result_and_automatic_agreement_suspended"
+   ],
+   "gap": ""
+  },
+  {
+   "id": "P5-5",
+   "short": "Plan §5: strict offline",
+   "tests": [
+    "test_offline::Filet::test_the_net_refuses_a_public_connection_before_any_send",
+    "test_offline::EgressPoints::test_http_get_refused_directly",
+    "test_offline::EgressPoints::test_what_stays_local_works"
+   ],
+   "gap": "No test runs every feature with the network blocked at the socket level."
+  },
+  {
+   "id": "P5-6",
+   "short": "Plan §5: child environment",
+   "tests": [
+    "test_child_env"
+   ],
+   "gap": ""
+  },
+  {
+   "id": "P5-7",
+   "short": "Plan §5: rights of routes",
+   "tests": [
+    "test_api_v1_contract",
+    "test_api_v1::Rights::test_without_a_session_every_route_answers_401_with_a_code",
+    "test_api_access::Nobody::test_every_route_refuses_a_caller_without_a_session"
+   ],
+   "gap": ""
+  }
+ ]
+}

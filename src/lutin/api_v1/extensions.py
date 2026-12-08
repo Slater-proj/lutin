@@ -533,6 +533,9 @@ def _catalog_view():
             "name": entry["nom"],
             "description": entry["description"],
             "category": entry["categorie"],
+            "popular": entry["populaire"],
+            "online": entry["en_ligne"],
+            "source": entry["source"],
             "runner": entry["execution"],
             "version": entry["version"],
             "installed": bool(entry["installe"]),
@@ -558,8 +561,10 @@ def _catalog_view():
 def mcp_catalog(request):
     """The connectors of the catalogue, in the language shown. `prerequisite` is empty when the program that runs the
     server is there, else the sentence that says Lutin will
-    download it first; `installed` says a connector made from the entry already exists; `fields` are the values to give
-    (`folder`, `file`, `url`, `secret`; `multiple` takes a list)."""
+    download it first; `popular` marks the ones picked by hand to start with, `online` the ones that talk to a service
+    on the internet, `source` where the server is published (a link, never fetched); `installed` says a connector made
+    from the entry already exists; `fields` are the values to give (`folder`, `file`, `url`, `secret`; `multiple` takes a
+    list)."""
     return _catalog_view()
 
 

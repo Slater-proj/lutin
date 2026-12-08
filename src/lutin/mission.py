@@ -29,11 +29,15 @@ import secrets
 import threading
 import time
 
+from . import budgets
+from . import progress_sheet
 from . import storage
+from . import tasks
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from . import turn_runner
 from . import workspaces
 from .i18n import t as _t
+from . import app_context as _context
 
 MAX_MISSIONS = 5
 DURATION_DEFAULT_H = 8
@@ -43,6 +47,9 @@ MAX_CONSECUTIVE_ERRORS = 3
 MAX_IDLE_TURNS = 3  # replies in a row with no tool call at all, before asking for help
 PERIOD = 5
 MAX_NOTEBOOK = 12000
+# Why a mission that ended ended (ADR 0028, gap G-5): `etat` stays `terminee` for the page, `end_reason` says whether it
+# is a success. The shared task state follows it (`tasks.state_of`): a spent budget is `failed`, never `completed`.
+END_REASONS = ("done", "budget", "stopped", "error")
 RE_ID = re.compile(r"^[a-f0-9]{8}$")
 LOCK = threading.Lock()
 # "fil": the thread; "stop": the event of the loop; "arrets": the stop event of each running turn.
@@ -56,8 +63,11 @@ def path():
 
 
 def read():
-    """The missions, as stored. Entries that are not dictionaries or have a bad id are dropped."""
-    missions = storage.read_json(path(), [])
+    """The missions, as stored: in the task table once M-3 is done (ADR 0025), in their file before. Entries that are
+    not dictionaries or have a bad id are dropped."""
+    missions = tasks.records("mission")
+    if missions is None:
+        missions = storage.read_json(path(), [])
     return (
         [m for m in missions if isinstance(m, dict) and RE_ID.match(str(m.get("id", "")))]
         if isinstance(missions, list)
@@ -66,7 +76,8 @@ def read():
 
 
 def _write(missions):
-    """Writes the whole list of missions."""
+    """Writes the whole list of missions: the task table first (after M-3), then the file of 1.x (dual write)."""
+    tasks.save("mission", missions)
     storage.write_atomic(path(), json.dumps(missions, ensure_ascii=False, indent=1))
 
 
@@ -87,10 +98,12 @@ def modify(ident, **fields):
     raise ValueError(_t("Cette mission n'existe plus."))
 
 
-def create(nom, cahier, travail, duree_h=DURATION_DEFAULT_H, autonome=True, conv_id=""):
+def create(nom, cahier, travail, duree_h=DURATION_DEFAULT_H, autonome=True, conv_id="", extra=None):
     """Creates a mission, in the working folder `travail` (an id), and returns it.
 
-    `conv_id`: the conversation the mission is run in, if any (the mission then follows its options).
+    `conv_id`: the conversation the mission is run in, if any (the mission then follows its options). `extra`: the
+    fields a recipe adds (`recipes.start`): `recette` {name, version}, `controles` (the checks, each with `approved`),
+    `criteres`, `outils` (the tools offered, empty for all), `tentatives` and `tentatives_max`.
     """
     nom, cahier = " ".join(str(nom or "").split())[:60], str(cahier or "").strip()
     if not nom or not cahier:
@@ -110,7 +123,10 @@ def create(nom, cahier, travail, duree_h=DURATION_DEFAULT_H, autonome=True, conv
         raise ValueError(_t("Choisis un de tes dossiers de travail (onglet Dossiers de travail)."))
     with LOCK:
         missions = read()
-        if sum(1 for m in missions if m["etat"] in ("en_cours", "pause", "bloquee")) >= MAX_MISSIONS:
+        if (
+            sum(1 for m in missions if m["etat"] in ("en_cours", "pause", "bloquee") and not m.get("equipe"))
+            >= MAX_MISSIONS
+        ):
             raise ValueError(_t("{} missions non terminées au plus : termine ou supprime-en une.").format(MAX_MISSIONS))
         m = {
             "id": secrets.token_hex(4),
@@ -134,6 +150,7 @@ def create(nom, cahier, travail, duree_h=DURATION_DEFAULT_H, autonome=True, conv
             "sans_action": 0,
             "actions": 0,
         }
+        m.update(extra or {})
         missions.append(m)
         _write(missions)
     return m
@@ -169,6 +186,14 @@ def notify(m, text):
         _m.log_event("Mission « {} » : notification impossible ({!r}).".format(m.get("nom", "?"), error))
 
 
+def end_reason(m):
+    """Why the mission ended: one of END_REASONS, or "" while it has not ended. A record written before the field
+    existed (or holding a value nobody knows) that ended reads as `done`."""
+    if m.get("etat") != "terminee":
+        return ""
+    return m["end_reason"] if m.get("end_reason") in END_REASONS else "done"
+
+
 def summary(m):
     """What the page sees (without the full brief)."""
     return {
@@ -189,9 +214,17 @@ def summary(m):
             "question",
             "message",
             "actions",
+            "end_reason",
             "journal",
+            "recette",
+            "tentatives",
+            "tentatives_max",
+            "verifier",
         )
-    } | {"cahier": (m.get("cahier") or "")[:300]}
+    } | {
+        "cahier": (m.get("cahier") or "")[:300],
+        "controles": [{"name": c.get("name", ""), "command": c.get("command", "")} for c in m.get("controles") or []],
+    }
 
 
 def state():
@@ -200,9 +233,18 @@ def state():
 
 # --- The model's tools
 def report(ident, new_state, text):
-    """Called by the tools mission_terminer and mission_bloquee."""
+    """Called by the tools mission_terminer and mission_bloquee.
+
+    A mission with checks (a recipe's, E-3) is not done when the model says so: its report is kept and Lutin runs
+    the checks before its next turn (`_verify`)."""
+    current = find(ident)
+    if new_state == "terminee" and current and current.get("controles") and current.get("autonome"):
+        modify(ident, verifier=True, bilan=str(text)[:4000], message="")
+        return _t(
+            "Noté. Lutin lance maintenant les contrôles de la mission ({}) : s'ils passent, elle est terminée ; sinon, tu en auras le résultat au tour suivant. Termine ce tour."
+        ).format(", ".join(c["name"] for c in current["controles"]))
     if new_state == "terminee":
-        m = modify(ident, etat="terminee", bilan=str(text)[:4000], fin=int(time.time()), message="")
+        m = modify(ident, etat="terminee", end_reason="done", bilan=str(text)[:4000], fin=int(time.time()), message="")
         notify(m, _t("terminée. {}").format(str(text)[:300]))
     else:
         m = modify(ident, etat="bloquee", question=str(text)[:2000], message="")
@@ -216,7 +258,7 @@ INSTRUCTION = (
     "# MISSION LONGUE\n"
     "Tu mènes une mission de plusieurs heures, seul : l'utilisateur ne répond pas pendant que tu travailles. Procède par étapes : écris d'abord un plan dans la fiche de suivi (outil suivi), puis exécute-le étape par étape "
     "avec tes outils (écrire les fichiers, lancer les tests et les commandes, versionner avec git si le dossier est un dépôt). Vérifie ce que tu fais (relance les tests, relis le résultat) avant de passer à la suite, "
-    "et mets la fiche à jour à chaque étape. Ne demande jamais de confirmation pour ce que ta mission couvre : fais-le. Reste dans le dossier de travail. "
+    "et mets la fiche à jour à chaque étape (coche l'étape faite : suivi, section plan, mode cocher). Ne demande jamais de confirmation pour ce que ta mission couvre : fais-le. Reste dans le dossier de travail. "
     "Si une décision t'appartient à l'utilisateur et que tu ne peux vraiment pas la prendre à sa place, appelle mission_bloquee avec UNE question précise. "
     "Quand tout est fait ET vérifié, appelle mission_terminer avec un bilan (ce qui a été fait, comment le lancer, ce qui reste imparfait)."
 )
@@ -245,6 +287,9 @@ def turn_prompt(m):
         if m.get("note")
         else ""
     )
+    if m.get("controle_echoue"):
+        # E-3: the next attempt knows which check failed and how its output ended (ADR 0025 point 5b)
+        note += "\n\n" + m["controle_echoue"]
     return (
         _t(
             "Continue la mission : relis la fiche de suivi et exécute l'étape suivante avec tes outils. Si tout est fait et vérifié, appelle mission_terminer."
@@ -281,6 +326,10 @@ def follow_turn(ident, now=time.time):
 
     def emit(e):
         kind = e.get("type")
+        if kind == "accord_impossible":
+            # an action nobody could approve: the turn ends blocked on it (L-8)
+            emit.refused.append(" : ".join(x for x in (e.get("titre", ""), e.get("detail", "")) if x))
+            return
         if kind == "pensee":
             counts["pensee"] += len(e.get("texte") or "")
         elif kind == "texte":
@@ -313,7 +362,28 @@ def follow_turn(ident, now=time.time):
             except ValueError:
                 pass
 
+    emit.refused = []
     return emit
+
+
+def _seed_sheet(m, conversation):
+    """The first turn of a mission starts from a sheet that already says the goal, the success criteria (a recipe's) and
+    the budgets (RUNTIME-006): the model completes the plan, the constraints and the deliverables, and ticks them."""
+    criteria = [x for x in str(m.get("criteres") or "").splitlines() if x.strip()]
+    try:
+        progress_sheet.seed(
+            conversation,
+            {
+                "objectif": [m["nom"]],
+                "criteres": criteria,
+                "budgets": [
+                    _t("durée maximale : {} h").format(m["duree_h"]),
+                    _t("tours automatiques au plus : {}").format(MAX_TURNS),
+                ],
+            },
+        )
+    except (ValueError, OSError) as error:
+        _m.log_event("Mission « {} » : fiche de suivi non préparée : {!r}".format(m["nom"], error))
 
 
 # --- The thread
@@ -331,11 +401,11 @@ def _turn(m):
         conv = _m.conv_new()
         conv["titre"] = "🎯 " + m["nom"]
         conv["travail"] = m["travail"]
+    # a team worker works in its ephemeral workspace, never in a registered folder (ADR 0028, G-3)
+    where = {"ephemeral": m["espace"]} if m.get("espace") else {"work": m["travail"]}
     try:
         # A conversation where someone is typing waits (ADR 0015).
-        seat = turn_runner.reserve(
-            conv, work=m["travail"], also=lambda stop: ALIVE["arrets"].__setitem__(m["id"], stop)
-        )
+        seat = turn_runner.reserve(conv, also=lambda stop: ALIVE["arrets"].__setitem__(m["id"], stop), **where)
     except turn_runner.TurnRefused as refusal:
         if new:
             storage.conv_delete(conv["id"])
@@ -343,6 +413,8 @@ def _turn(m):
             modify(m["id"], message=refusal.message[:200])
         return False
     stop = seat.stop
+    if m["tours"] == 0:
+        _seed_sheet(m, conv["id"])
     autonome = bool(m["autonome"])
     base = _m.settings()
     if m.get("lie"):
@@ -353,20 +425,37 @@ def _turn(m):
         base = storage.apply_options(base, m["conv"])
         if autonome != bool(m["autonome"]):
             modify(m["id"], autonome=autonome)
+    worker = bool(m.get("equipe"))
+    if worker:
+        # a worker of a team (ADR 0028): its files are written without asking (they are in its own workspace), its
+        # commands are never approved for it (an ask is refused and the worker waits, L-8), no web, no connector, and
+        # a machine that stops answering is never replaced by this one
+        autonome = False
     r = dict(
         base,
         mode="technique",
         memoire_longue="fichier",
         fiche_scribe=True,
-        auto_ecriture=autonome,
+        auto_ecriture=autonome or worker,
         auto_commandes=autonome,
         _mission=m["id"],
     )
+    if worker:
+        r.update(web=False, _sans_mcp=True, _equipe=True, machine=m.get("machine") or "")
+    if m.get("outils"):
+        # a recipe's tools (E-3): the others are switched off for this turn, the mission's own tools always stay
+        from . import recipes
+
+        kept = set(m["outils"]) | recipes.ALWAYS_TOOLS
+        r["outils_desactives"] = sorted(
+            set(r.get("outils_desactives") or []) | {t["function"]["name"] for t in _m.TOOLS} - kept
+        )
     before = sum(1 for x in conv["messages"] if x.get("role") == "tool")
     modify(m["id"], conv=conv["id"], message=_t("tour {} en cours…").format(m["tours"] + 1))
     failure = None
+    follower = follow_turn(m["id"])
     try:
-        seat.run(turn_prompt(m), follow_turn(m["id"]), r, identity="mission", read_only=not autonome)
+        seat.run(turn_prompt(m), follower, r, identity="mission", read_only=not (autonome or worker))
     except Exception as error:  # noqa: BLE001
         failure = error
         _m.log_event("Mission « {} » : tour en erreur : {!r}".format(m["nom"], error))
@@ -385,15 +474,30 @@ def _turn(m):
     if current.get("note") == m.get("note"):
         # The instruction was given at this turn; one that arrived during the turn waits for the next.
         fields["note"] = ""
+    if m.get("controle_echoue"):
+        fields["controle_echoue"] = ""  # given at this turn
     if current["etat"] == "en_cours" and stop.is_set():
         # The user clicked Stop during this turn: the mission is paused (write "continue" or click Resume).
         fields.update(etat="pause", message=_t("Arrêtée par toi. Écris « continue » ou clique sur Reprendre."))
+    elif current["etat"] == "en_cours" and failure is None and follower.refused:
+        # SECURITY-014: nobody was there to approve; the mission does not go on as if nothing was asked
+        actions = follower.refused[:3]
+        fields.update(
+            etat="bloquee",
+            question=_t(
+                "Lutin a besoin de ton accord pour : {}. Personne n'était là pour le donner : rien n'a été fait. Si tu es d'accord, coche l'accord automatique de la mission (ou une règle d'accord), sinon dis-lui comment faire autrement ; puis réponds pour qu'elle continue."
+            ).format(" ; ".join(actions)),
+        )
+        tasks.note("mission", m["id"], "approval_needed", {"actions": actions})
+        notify(current, _t("attend ton accord pour : {}").format(" ; ".join(actions)[:200]))
     elif current["etat"] == "en_cours":
         # The model did not conclude, and the user did not pause.
         if failure is not None:
             fields["erreurs"] = current.get("erreurs", 0) + 1
             fields["message"] = str(failure)[:200]
-            if fields["erreurs"] >= MAX_CONSECUTIVE_ERRORS:
+            spent = budgets.exceeded("mission", {"errors": fields["erreurs"]}, {"errors": MAX_CONSECUTIVE_ERRORS})
+            if spent is not None:
+                budgets.report("mission", m["id"], spent)
                 fields.update(
                     etat="pause",
                     message=_t("En pause après {} erreurs de suite : {}").format(
@@ -404,7 +508,9 @@ def _turn(m):
         else:
             fields["erreurs"] = 0
             fields["sans_action"] = 0 if done > 0 else current.get("sans_action", 0) + 1
-            if fields["sans_action"] >= MAX_IDLE_TURNS:
+            spent = budgets.exceeded("mission", {"idle_turns": fields["sans_action"]}, {"idle_turns": MAX_IDLE_TURNS})
+            if spent is not None:
+                budgets.report("mission", m["id"], spent)
                 fields.update(
                     etat="bloquee",
                     question=_t(
@@ -417,26 +523,109 @@ def _turn(m):
     return True
 
 
+def _verify(m):
+    """Runs the checks of a mission whose model said it is done (E-3, ADR 0025 point 5b).
+
+    All pass: the mission is done. One fails: the next attempt is given its name and the end of its output, or, after
+    the last attempt, the mission waits for its owner. A check that is refused, or that needs an approval it was not
+    given, is not run and the mission waits for its owner (the model cannot change a rule). Each attempt is a `check`
+    event of the task. Pausing or stopping the mission stops the check that runs; the checks run again on resume."""
+    from . import recipes
+
+    stop = threading.Event()
+    ALIVE["arrets"][m["id"]] = stop
+    modify(m["id"], message=_t("contrôles en cours…"))
+    try:
+        results = recipes.run_checks(m.get("controles") or [], m["dossier"], stop)
+    finally:
+        ALIVE["arrets"].pop(m["id"], None)
+    current = find(m["id"])
+    if current is None or current["etat"] != "en_cours" or any(r["reason"] == "stop" for r in results):
+        return
+    attempt, of = current.get("tentatives", 0) + 1, current.get("tentatives_max", recipes.ATTEMPTS_DEFAULT)
+    failed = next((r for r in results if not r["ok"]), None)
+    detail = {
+        "attempt": attempt,
+        "of": of,
+        "passed": failed is None,
+        "checks": [{k: r[k] for k in ("name", "ok", "exit", "seconds", "reason")} for r in results],
+    }
+    if failed is not None:
+        detail.update(failed=failed["name"], tail=failed["tail"])
+    tasks.note("mission", m["id"], "check", detail)
+    fields = {"tentatives": attempt, "verifier": False, "message": ""}
+    if failed is None:
+        fields.update(
+            etat="terminee",
+            end_reason="done",
+            fin=int(time.time()),
+            bilan=(current.get("bilan") or "")
+            + "\n\n"
+            + _t("Contrôles passés : {}.").format(", ".join(r["name"] for r in results)),
+        )
+        finished = modify(m["id"], **fields)
+        notify(finished, _t("terminée, contrôles passés. {}").format((current.get("bilan") or "")[:300]))
+    elif failed["reason"] == "refused":
+        fields.update(
+            etat="bloquee",
+            question=_t(
+                "Le contrôle « {} » n'a pas été lancé : {}. Change la règle d'accord ou la recette, puis réponds pour que la mission continue."
+            ).format(failed["name"], failed["tail"]),
+        )
+        notify(modify(m["id"], **fields), _t("un contrôle n'a pas pu être lancé."))
+    elif attempt < of:
+        fields.update(controle_echoue=recipes.feedback(failed, attempt, of))
+        modify(m["id"], **fields)
+    else:
+        fields.update(
+            etat="bloquee",
+            question=_t(
+                "Les contrôles échouent encore après {} tentative(s). Dernier échec : « {} » ({}). Fin de sa sortie :\n{}\n\nDonne-lui une piste (elle aura de nouveau {} tentative(s)), ou arrête la mission."
+            ).format(of, failed["name"], recipes.how(failed), failed["tail"][-1200:] or _t("(rien)"), of),
+        )
+        notify(modify(m["id"], **fields), _t("ses contrôles échouent encore et elle a besoin de toi."))
+
+
+STOPPED = "stopped"  # what `advance` answers when the mission's budget ended it
+
+
+def advance(m):
+    """One step of the running mission `m`: its budget (which ends it), its checks, or one turn. Returns True when a turn or
+    the checks ran, STOPPED when a budget ended the mission, False when nothing could run (no seat, a busy folder). The
+    missions loop and the team loop (ADR 0028: the workers carry `equipe`) both move a mission through here."""
+    spent = budgets.exceeded(
+        "mission",
+        {"hours": (time.time() - m["debut"]) / 3600, "turns": m["tours"]},
+        {"hours": m["duree_h"], "turns": MAX_TURNS},
+    )
+    if spent is not None:
+        budgets.report("mission", m["id"], spent)
+        report_text = m.get("bilan") or _t(
+            "Arrêtée : la durée ou le nombre de tours maximal est atteint. Le travail déjà fait est dans le dossier ; relis la conversation « 🎯 » pour l'état exact."
+        )
+        if m.get("verifier"):
+            report_text += "\n\n" + _t("Les contrôles n'ont pas été lancés : la limite est atteinte avant.")
+        finished = modify(
+            m["id"], etat="terminee", end_reason="budget", fin=int(time.time()), verifier=False, bilan=report_text
+        )
+        notify(finished, _t("arrêtée : la durée ou le nombre de tours maximal est atteint."))
+        return STOPPED
+    if m.get("verifier"):
+        # the model said it is done: the checks run before anything else (after a restart too)
+        _verify(m)
+        return True
+    return _turn(m)
+
+
 def one_step():
     """Moves the first running mission forward by one turn. Returns True if a turn took place."""
     for m in read():
-        if m["etat"] != "en_cours":
-            continue
-        if time.time() - m["debut"] > m["duree_h"] * 3600 or m["tours"] >= MAX_TURNS:
-            finished = modify(
-                m["id"],
-                etat="terminee",
-                fin=int(time.time()),
-                bilan=m.get("bilan")
-                or _t(
-                    "Arrêtée : la durée ou le nombre de tours maximal est atteint. Le travail déjà fait est dans le dossier ; relis la conversation « 🎯 » pour l'état exact."
-                ),
-            )
-            notify(finished, _t("arrêtée : la durée ou le nombre de tours maximal est atteint."))
-            continue
-        if _turn(m):
+        if m["etat"] != "en_cours" or m.get("equipe"):
+            continue  # (a team's worker is moved by the team loop, ADR 0028)
+        moved = advance(m)
+        if moved is True:
             return True
-        if len(_m.ACTIVE_TURNS) >= _m.CONCURRENT_TURNS:
+        if moved is False and len(_m.ACTIVE_TURNS) >= _m.CONCURRENT_TURNS:
             return False  # nobody has a seat: the loop waits instead of spinning
     return False  # (a busy folder does not stop it from trying the next mission)
 
@@ -452,10 +641,38 @@ def loop():
             ALIVE["stop"].wait(PERIOD)
 
 
+def recover():
+    """At the start of the mission thread, after Lutin stopped (ADR 0025, RUNTIME-009): a running mission whose last
+    turn left a tool call without its result does not know whether that action happened. It asks the person instead of
+    going on (`bloquee`, with the action named); the call is never run again (its next turn reads it as interrupted,
+    `storage.repair_conversation`). A running mission with no such call resumes from where it is: what it did is in its
+    conversation and its progress sheet. Both are written in the task's history (`recovered`)."""
+    for m in read():
+        if m["etat"] != "en_cours":
+            continue
+        conv = _m.conv_read(m["conv"]) if m.get("conv") and storage.conv_exists(m["conv"]) else None
+        uncertain = storage.unanswered_calls(conv) if conv else []
+        if not uncertain:
+            tasks.note("mission", m["id"], "recovered", {"resumed": True})
+            continue
+        names = [(c.get("function") or {}).get("name", "") or "?" for c in uncertain]
+        blocked = modify(
+            m["id"],
+            etat="bloquee",
+            message="",
+            question=_t(
+                "Lutin s'est arrêté pendant « {} » : on ne sait pas si c'est fait. Vérifie, puis réponds pour que la mission continue."
+            ).format(", ".join(names)),
+        )
+        tasks.note("mission", m["id"], "recovered", {"resumed": False, "uncertain": names})
+        notify(blocked, _t("attend ta vérification après un arrêt de Lutin."))
+
+
 def start():
-    """Starts the mission thread, unless it runs already."""
+    """Starts the mission thread, unless it runs already; the missions that were running are recovered first."""
     if ALIVE["fil"] and ALIVE["fil"].is_alive():
         return
+    recover()
     ALIVE["stop"].clear()
     ALIVE["fil"] = threading.Thread(target=loop, daemon=True, name="missions")
     ALIVE["fil"].start()
@@ -490,15 +707,30 @@ def action(nom, data):
         if ident in ALIVE["arrets"]:
             ALIVE["arrets"][ident].set()  # the turn in progress stops; the mission resumes when resumed
     elif nom == "reprendre":
-        modify(ident, etat="en_cours", erreurs=0, sans_action=0, message="")
+        # a mission that waited for its owner after its checks gets its attempts again (E-3)
+        again = {"tentatives": 0} if m.get("controles") and m["etat"] == "bloquee" else {}
+        modify(ident, etat="en_cours", erreurs=0, sans_action=0, message="", **again)
     elif nom == "repondre":
         # An answer to a question, or an instruction added along the way.
         text = " ".join(str(data.get("texte", "")).split())[:2000]
         if not text:
             raise ValueError(_t("Écris ta réponse ou ta consigne."))
-        modify(ident, note=text, question="", **({"etat": "en_cours"} if m["etat"] in ("bloquee", "pause") else {}))
+        again = {"tentatives": 0} if m.get("controles") and m["etat"] == "bloquee" else {}
+        modify(
+            ident,
+            note=text,
+            question="",
+            **({"etat": "en_cours"} if m["etat"] in ("bloquee", "pause") else {}),
+            **again,
+        )
     elif nom == "arreter":
-        modify(ident, etat="terminee", fin=int(time.time()), bilan=m.get("bilan") or _t("Arrêtée par toi."))
+        modify(
+            ident,
+            etat="terminee",
+            end_reason="stopped",
+            fin=int(time.time()),
+            bilan=m.get("bilan") or _t("Arrêtée par toi."),
+        )
         if ident in ALIVE["arrets"]:
             ALIVE["arrets"][ident].set()
     elif nom == "supprimer":
@@ -510,3 +742,7 @@ def action(nom, data):
     else:
         raise ValueError(_t("Action inconnue."))
     return state()
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, ALIVE, initial=True, close=lambda: _context.stopping(stop_mission, ALIVE["fil"]))

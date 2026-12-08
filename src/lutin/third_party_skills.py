@@ -29,8 +29,9 @@ from datetime import datetime
 from pathlib import Path
 
 from . import github, updates, claude_project
-from . import storage
+from . import invisible_text, skill_quarantine, storage
 from .i18n import t
+from . import app_context as _context
 
 # public repositories of skills, offered at the start; the user can add others
 DEFAULT_SOURCES = (
@@ -238,6 +239,94 @@ def listed_repos(q="", http=None):
     return sorted(out, key=lambda x: (-x["citations"], x["depot"]))[:120]
 
 
+# ------------------------------------------------------------------ the directory of skills
+# skills.sh (Vercel) ranks the skills published on GitHub by how many times they were installed. Its documented API asks for a
+# Vercel account; the search the official `skills` command itself uses (`/api/search`) does not, and it is the only thing read
+# here, on the person's request. What comes back is a name, a repository and a count: the files are never read from there, they
+# are read from the repository by the card, which keeps every check.
+DIRECTORY = "https://skills.sh/api/search"
+DIRECTORY_PAGE = "https://skills.sh/"
+DIRECTORY_MAX = 50
+DIRECTORY_MIN_WORDS = 2  # characters: the directory itself refuses a shorter search
+
+
+def directory_search(q, http=None, limit=30):
+    """The skills of the skills.sh directory that match `q`, in its order (the most installed and the best match first):
+    [{depot, skill, nom, installs}], at most `limit`.
+
+    Only the skills published in a GitHub repository are kept (the directory also lists some published on websites), and only
+    what has the shape of a repository and a folder name. Nothing is sent but the words searched, and the GitHub account is
+    never sent there (see github.headers_for). Raises ValueError with a message for the person.
+    """
+    q = " ".join(str(q or "").split())[:100]
+    if len(q) < DIRECTORY_MIN_WORDS:
+        raise ValueError(t("Écris au moins deux lettres pour chercher dans l'annuaire."))
+    limit = max(1, min(int(limit), DIRECTORY_MAX))
+    url = DIRECTORY + "?" + urllib.parse.urlencode({"q": q, "limit": str(limit)})
+    cached = CACHE.get(url)
+    if cached and time.time() - cached[0] < CACHE_TTL_S:
+        return cached[1]
+    http = http or default_http
+    try:
+        status, _headers, body = http(url, {"Accept": "application/json"})
+    except OSError as e:
+        raise ValueError(
+            t("L'annuaire des skills ne répond pas ({}). Vérifie ta connexion.").format(str(e)[:80])
+        ) from None
+    if status == 429:
+        raise ValueError(t("L'annuaire des skills reçoit trop de demandes. Réessaie dans une minute."))
+    if status != 200:
+        raise ValueError(t("L'annuaire des skills a répondu une erreur (HTTP {}). Réessaie plus tard.").format(status))
+    try:
+        items = json.loads(body.decode("utf-8")).get("skills", [])
+    except (ValueError, AttributeError):
+        raise ValueError(t("Réponse illisible de l'annuaire des skills.")) from None
+    out, seen = [], set()
+    for item in items if isinstance(items, list) else []:
+        if (
+            not isinstance(item, dict)
+            or not isinstance(item.get("source"), str)
+            or not isinstance(item.get("skillId"), str)
+        ):
+            continue
+        parts = item["source"].split("/")
+        if len(parts) != 2 or not all(RE_SEGMENT.match(part) for part in parts) or parts[0].startswith("."):
+            continue
+        skill = item["skillId"]
+        if not RE_SEGMENT.match(skill) or (item["source"].lower(), skill) in seen:
+            continue
+        seen.add((item["source"].lower(), skill))
+        installs = item.get("installs")
+        name = " ".join(str(item.get("name") or "").split())[:80] or skill
+        out.append(
+            {
+                "depot": item["source"],
+                "skill": skill,
+                "nom": name,
+                "installs": installs
+                if isinstance(installs, int) and not isinstance(installs, bool) and installs > 0
+                else 0,
+            }
+        )
+        if len(out) >= limit:
+            break
+    CACHE[url] = (time.time(), out)
+    return out
+
+
+def resolve_skill_dir(depot, skill, http=None):
+    """The folder of a repository where the skill named `skill` is (what the directory gives is a name, the card needs a folder).
+
+    The tree of the repository is read (one request, kept a few minutes). The least nested folder of that name wins.
+    Raises ValueError when the repository has no such skill any more.
+    """
+    listed, _cut = skills_of_repo(depot, http)
+    found = [s for s in listed if s["nom"] == skill or s["dir"].rsplit("/", 1)[-1] == skill]
+    if not found:
+        raise ValueError(t("Ce skill n'est plus dans son dépôt (renommé ou retiré). Cherche-le dans les sources."))
+    return sorted(found, key=lambda s: (s["dir"].count("/"), s["dir"]))[0]["dir"]
+
+
 # ------------------------------------------------------------------ the content of a repository
 def _cache_folder(folders=None):
     """The folder of the per-repository skill indexes (in the data folder)."""
@@ -438,8 +527,8 @@ def _tokens_bytes(octets):
 
 
 # ------------------------------------------------------------------ security analysis
-# zero-width spaces, direction marks, invisible separators
-INVISIBLES = re.compile("[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]")
+# zero-width spaces, direction marks, invisible separators, tag characters: the one list of E-4
+INVISIBLES = invisible_text.HIDDEN
 # (severity, identifier, expression, explanation); the explanations are keys of the translation
 PATTERNS = (
     (
@@ -766,6 +855,8 @@ def install(depot, dossier, racine, http=None, danger_ok=False, licence_ok=False
             ),
             encoding="utf-8",
         )
+        # SECURITY-010: hash of the copy, report of the analysis, quarantine until the person validates it
+        quarantine = skill_quarantine.seal(tmp, card_of)
         if target.exists():
             shutil.rmtree(target)
         # Windows sometimes refuses the rename for a moment: try again
@@ -773,7 +864,13 @@ def install(depot, dossier, racine, http=None, danger_ok=False, licence_ok=False
     except BaseException:
         shutil.rmtree(tmp, ignore_errors=True)
         raise
-    return {"nom": target.name, "dossier": str(target), "fichiers": len(to_copy), "ignores": ignored[:20]}
+    return {
+        "nom": target.name,
+        "dossier": str(target),
+        "fichiers": len(to_copy),
+        "ignores": ignored[:20],
+        "hash": quarantine["hash"],
+    }
 
 
 # ------------------------------------------------------------------ what is installed
@@ -812,9 +909,21 @@ def installed(racines):
                     "gravite": str(sig.get("gravite", "")),
                     "jetons": _tokens_bytes(len(text.encode("utf-8"))),
                     "description": _skill_header(text)["description"],
+                    "etat": skill_quarantine.state(folder),
+                    "hash": str(sig.get("hash") or ""),
+                    "rapport": sig.get("rapport") if isinstance(sig.get("rapport"), dict) else None,
+                    "valide": str(sig.get("valide") or ""),
                 }
             )
     return out
+
+
+def validate(racine, nom):
+    """The person validates a skill Lutin installed, after reading its report: out of quarantine (`skill_quarantine`)."""
+    base, target = _destination(racine, nom)
+    if target.parent.resolve() != base.resolve() or not (target / SIGNATURE).is_file():
+        raise ValueError(t("Ce skill n'a pas été installé par Lutin."))
+    return skill_quarantine.validate(target)
 
 
 def remove(racine, nom):
@@ -899,3 +1008,7 @@ def remove_source(depot):
             raise ValueError(t("Ce dépôt n'est pas dans ta liste (ceux proposés au départ ne se retirent pas)."))
         storage.write_atomic(_sources_file(), json.dumps({"depots": [d for d in current if d != depot]}))
     return sources()
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, CACHE, INDEXING)

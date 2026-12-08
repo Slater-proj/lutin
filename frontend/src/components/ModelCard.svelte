@@ -196,4 +196,31 @@
     align-items: center;
     gap: var(--space-2);
   }
+
+  /* Up to four buttons (use, other precisions, delete, details): on one row when the row is wide enough for them in any font (30rem), two
+     by two below, never one alone on a second row. The switch is made by the width of the row itself, not by the width of the screen
+     (the « albatross » rule): the basis is 0 above 30rem, so they share the row, and huge below, so each takes its half (max-width). Before,
+     a free wrap left « Details » alone as soon as the font was wider than Segoe UI (Linux). The buttons come from the screens that draw the
+     card, hence :global. */
+  .actions :global(.button) {
+    padding-inline: var(--space-3);
+    font-size: var(--text-sm);
+  }
+
+  .actions > :global(.button) {
+    flex: 1 1 calc((30rem - 100%) * 999);
+    max-width: calc(50% - var(--space-2) / 2);
+    min-width: 0; /* a long label goes on two lines rather than push its button alone onto a row */
+    white-space: normal;
+    justify-content: center;
+    text-align: center;
+  }
+
+  /* What a screen puts there besides its buttons (the list of precisions to download, a reason, a confirmation): a row of its own, read
+     from the left. 2.0.0rc1 gave them the buttons' rule, and the list of precisions became a centred column of half the card. */
+  .actions > :global(:not(.button)) {
+    flex: 1 1 100%;
+    max-width: 100%;
+    text-align: start;
+  }
 </style>

@@ -27,6 +27,7 @@ CONVERSATION_FIELDS = [
     "pinned",
     "speed",
     "summary",
+    "temporary",
     "title",
     "updated_at",
 ]
@@ -58,9 +59,10 @@ def stream(path, body, scenario):
         data=json.dumps(body).encode("utf-8"),
         headers={"Content-Type": "application/json", "X-Token": A.TOKEN},
     )
+    seqs = []
     try:
         with urllib.request.urlopen(request, timeout=60) as response:
-            return response.status, [json.loads(line) for line in response if line.strip()]
+            return response.status, [T.drop_seq(json.loads(line), seqs) for line in response if line.strip()]
     except urllib.error.HTTPError as refused:
         return refused.code, json.loads(refused.read().decode("utf-8"))
 

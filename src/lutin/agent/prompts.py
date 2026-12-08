@@ -6,11 +6,13 @@ from .. import images
 from .. import modes
 from .. import tool_table
 from .. import prompt_layout
-from .. import claude_project
+from .. import claude_project  # noqa: F401  (tests patch it here)
+from .. import memory_core, projects
 from ..i18n import t as _t
 from datetime import datetime
 import json
 import re
+from .. import app_context as _context
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import agent  # names that tests replace on lutin.agent are read through it at call time
 
@@ -129,27 +131,78 @@ def context_limit(num_ctx):
     return max(MIN_CONTEXT, min(_m.CONTEXT_LIMIT, int(num_ctx * CONTEXT_SHARE * prompt_layout.CHARS_PER_TOKEN)))
 
 
+def _flagged(r, block, source):
+    """A block of retrieved text (durable notes, the skill list) with a warning first when it holds an injection; the
+    request then keeps no automatic approval (SECURITY-009, `agent/turn._ask_approval`)."""
+    from .. import prompt_injection
+
+    if not block:
+        return block
+    block, found = prompt_injection.flag_block(block, source)
+    if found:
+        r["_injection_lue"] = prompt_injection.source_name(source)
+    return block
+
+
+SKILL_TITLE_MAX = 100
+SKILLS_MIN, SKILLS_MAX = 500, 9000
+
+
+def _skill_lines(skills, room):
+    """The skill lines that fit `room` characters, and how many skills there are in all.
+
+    The skills that say when to read them come first (the person wrote that sentence for the model), then the others, in
+    the order of their names; what is chosen is shown in the order of the names, so the text stays the same from one
+    request to the next while nothing changes (ADR 0013)."""
+    lines = [
+        (
+            "- skills/{} : {}{}".format(
+                name, title[:SKILL_TITLE_MAX], (_t(" — à lire quand ") + d) if (d := _m.skill_description(name)) else ""
+            ),
+            bool(d),
+        )
+        for name, title in skills
+    ]
+    order = sorted(range(len(lines)), key=lambda i: (not lines[i][1], i))
+    kept, used = set(), 0
+    for i in order:
+        size = len(lines[i][0]) + 1
+        if used + size > room:
+            break
+        kept.add(i)
+        used += size
+    return [lines[i][0] for i in sorted(kept)], len(lines)
+
+
+def _skills_block(r):
+    """The skill list of the system message: the titles only, within a share of the window."""
+    skills = _m.list_skills()
+    if not skills:
+        return ""
+    from .. import invisible_text
+
+    room = prompt_layout.share_budget(r.get("num_ctx"), prompt_layout.SKILLS_SHARE, SKILLS_MIN, SKILLS_MAX)
+    shown, total = _skill_lines(skills, room)
+    # a title or a « read when » line is read by the model in every conversation: its hidden characters are shown (E-4)
+    lines = invisible_text.reveal("\n".join(shown))[0]
+    lines = _flagged(r, lines, "skill")
+    if len(shown) < total:
+        lines += "\n" + _t("[{} fiches en tout, {} ici : « rappeler » retrouve les autres.]").format(total, len(shown))
+    return (
+        _t(
+            "\n\n# SKILLS (fiches du projet, à lire avec l'outil « lire » quand le sujet t'est demandé)\n"
+            "Ces fiches décrivent le projet de l'utilisateur (univers, règles, outil). Lis-les au moment où tu en as besoin, pas avant.\n"
+        )
+        + lines
+        + "\n"
+    )
+
+
 def system_instructions(r):
     """The system message: persona, mode, project context, durable notes, skills and the engine line."""
     context, notes = _m.read_memory("CONTEXTE.md"), _m.read_memory("MEMOIRE.md")
     mode = modes.instruction(r["mode"])
-    skills = _m.list_skills()
-    skills_block = ""
-    if skills:
-        lines = "\n".join(
-            "- skills/{} : {}{}".format(
-                name, title, (_t(" — à lire quand ") + d) if (d := _m.skill_description(name)) else ""
-            )
-            for name, title in skills
-        )
-        skills_block = (
-            _t(
-                "\n\n# SKILLS (fiches du projet, à lire avec l'outil « lire » quand le sujet t'est demandé)\n"
-                "Ces fiches décrivent le projet de l'utilisateur (univers, règles, outil). Lis-les au moment où tu en as besoin, pas avant.\n"
-            )
-            + lines
-            + "\n"
-        )
+    skills_block = _skills_block(r)
     return (
         _t(
             "Tu es Lutin, l'assistant local de l'utilisateur. Tu réponds dans la langue de l'utilisateur, de façon directe et concise. Tu disposes d'outils pour lire et modifier le projet : utilise-les plutôt que de deviner. "
@@ -159,7 +212,7 @@ def system_instructions(r):
         + _t("\n\n# CONTEXTE DU PROJET (memoire/CONTEXTE.md)\n")
         + _m.bound_context(context, context_limit(r.get("num_ctx") or 0))
         + _t("\n\n# NOTES DURABLES (memoire/MEMOIRE.md)\n")
-        + (_m.memory_text(notes) or _t("(aucune pour l'instant)"))
+        + (_flagged(r, memory_core.user_block(notes, r.get("num_ctx")), "memory") or _t("(aucune pour l'instant)"))
         + skills_block
         + (mission.instruction_system() if r.get("_mission") else "")
         + (
@@ -183,12 +236,14 @@ def system_instructions(r):
             if r.get("rappel_ici")
             else ""
         )
-        + claude_project.prompt_block(_m.ROOT)
+        + projects.instructions_block(r.get("_project", ""), _context.root(), r.get("num_ctx"))
+        + _flagged(r, memory_core.project_block(r.get("_project", ""), r.get("num_ctx")), "memory")
+        + projects.claude_block(_context.root(), r.get("num_ctx"))
         + plan_block(r)
         + _t("\n\nDate : ")
         + datetime.now().strftime("%Y-%m-%d")
         + _t(". Dossier du projet : ")
-        + str(_m.ROOT)
+        + str(_context.root())
         + engine_line(r)
     )
 
@@ -216,9 +271,17 @@ def plan_block(r):
     """
     # Tiny window: "lister" is not sent (ADR 0018).
     without_listing = "lister" in tool_table.spare_tools(r.get("num_ctx"))
+    # The map is taken once per turn (`r` is the turn's own copy of the settings): a background rebuild that lands
+    # between two steps must not change the system message, or the engine reads the whole conversation again (ADR 0013).
+    # The background thread replaces the sections, it never edits them in place, so holding them is enough.
+    sections = r.get("_plan_sections")
+    if sections is None:
+        # Kept per conversation while the files stay the same: an edit must not move the start of the request.
+        sections = r["_plan_sections"] = _m.conversation_sections(r.get("_conversation"))
     plan = _m.plan_text(
         min(_m.PLAN_MAX, int(r["num_ctx"] * 0.25)),
         "  ... (suite : « executer » avec dir ou ls)" if without_listing else None,
+        sections,
     )
     if not plan:
         return ""
@@ -229,3 +292,7 @@ def plan_block(r):
         + plan
         + "\n"
     )
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, TEMPLATE_WITHOUT_TOOLS)

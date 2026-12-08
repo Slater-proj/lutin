@@ -1,5 +1,6 @@
 <script lang="ts">
   // What the dock shows above the field when Lutin waits for the person: the check of an answer against the web, and the approval it asks before it acts.
+  import Diff from "./Diff.svelte";
   import { t } from "../lib/messages";
   import type { Approval, LiveTurn } from "../lib/turn";
   import type { SourceCheck } from "../lib/types";
@@ -28,7 +29,7 @@
     <p class="card-head">{t("approval.heading")}</p>
     <p class="card-title">{approval.title}</p>
     {#if approval.detail}<p class="pre">{approval.detail}</p>{/if}
-    {#if approval.diff}<pre>{approval.diff}</pre>{/if}
+    {#if approval.diff}<pre><Diff text={approval.diff} /></pre>{/if}
     {#if approval.reason}<p class="hint">{approval.reason}</p>{/if}
     <div class="actions">
       <button type="button" class="button primary" onclick={() => onanswer(true)}>{approval.canRemember && !where ? t("approval.once") : t("approval.approve")}</button>

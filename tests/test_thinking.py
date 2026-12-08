@@ -7,6 +7,8 @@ import unittest
 import context  # noqa: F401
 from lutin import thinking
 
+GROUPED = True  # runs with other files in one process: group_runner.py (ADR 0014, stage 5)
+
 
 def split_chunks(text, size):
     return [text[i : i + size] for i in range(0, len(text), size)]

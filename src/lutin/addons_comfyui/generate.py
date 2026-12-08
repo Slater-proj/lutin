@@ -6,12 +6,15 @@ import secrets
 import time
 from pathlib import Path
 
-from .. import addons
+from .. import addons, integration_trial
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from ..i18n import t as _t
 from .common import DEFAULT_TIMEOUT, IDENT, RE_MARKER, RE_WHOLE_MARKER, TYPES
 from .models import family_of, list_models
 from .process import ensure_comfyui, stop_comfyui
+
+
+POLL_S = 2  # seconds between two looks at a running job
 
 
 # --------------------------------------------------------------------------- generate
@@ -294,15 +297,25 @@ def generate_tool(args, ctx):
         from .. import tools
 
         return tools.refusal(ctx, _t("Refusé par l'utilisateur."))
-    started = ensure_comfyui(ctx.get("stop"))
+    # ADR 0034 trial: the approval above and the lifecycle below are Lutin's on both paths; only the job's talk differs.
+    path = integration_trial.chosen_path(IDENT)
+    began, started, outcome = time.monotonic(), False, {"ok": False, "error": _t("arrêté"), "peak": None}
     try:
-        res = _submit_and_wait(stream_config, values, full, type_, ctx)
+        started = ensure_comfyui(ctx.get("stop"))
+        ok, res, outcome["peak"] = _submit_and_wait(stream_config, values, full, type_, ctx, path)
+        outcome.update(ok=ok, error="" if ok else res)
         if ignored:
             res += _t(
                 "\nModèle utilisé : {} (réglage de l'utilisateur) ; le modèle « {} » que tu demandais n'a pas été retenu car l'utilisateur ne l'a pas nommé."
             ).format(model, ignored)
         return res
+    except _m.ToolError as error:
+        outcome["error"] = str(error)
+        raise
     finally:
+        integration_trial.record(
+            IDENT, path, outcome["ok"], time.monotonic() - began, outcome["error"], outcome["peak"]
+        )
         if started and addons.settings(IDENT).get("fermer_apres", "oui") != "non":
             # ComfyUI gives the memory back: the language model gets it again at the next question.
             stop_comfyui()
@@ -413,23 +426,30 @@ def _show(files, ctx):
     return ids
 
 
-def _submit_and_wait(stream_config, values, full, kind, ctx):
-    """Submit the workflow to ComfyUI, wait for the job and return the result as text for the language model."""
+def _submit_and_wait(stream_config, values, full, kind, ctx, path="addon"):
+    """Submit the workflow to ComfyUI and wait for the job: `(ok, text for the language model, peak memory of the
+    trial's server or None)`."""
     try:
         if _m.settings().get("liberer_si_comfy", True):
             # The language model gives the graphics card up to ComfyUI.
             _m.free_vram()
     except Exception as error:  # noqa: BLE001  (do not fail for this)
         _m.log_event(f"ComfyUI : libération de la carte impossible ({error!r}).")
+    timeout = int((stream_config.get("parametres") or {}).get(kind, {}).get("delai", DEFAULT_TIMEOUT[kind]))
+    if path == "mcp":
+        return _job_mcp(full, values, timeout, ctx)
     submitted = addons.call(IDENT, "soumettre", {"workflow": full}, timeout=30)
     if not submitted["ok"]:
-        return _t("ComfyUI a refusé le travail :\n{}").format(
-            detail_error(submitted.get("corps")) if submitted.get("corps") else submitted["erreur"]
+        return (
+            False,
+            _t("ComfyUI a refusé le travail :\n{}").format(
+                detail_error(submitted.get("corps")) if submitted.get("corps") else submitted["erreur"]
+            ),
+            None,
         )
     job_id = (submitted["extrait"] or {}).get("id")
     if not job_id:
-        return _t("ComfyUI n'a pas donné d'identifiant de travail.")
-    timeout = int((stream_config.get("parametres") or {}).get(kind, {}).get("delai", DEFAULT_TIMEOUT[kind]))
+        return False, _t("ComfyUI n'a pas donné d'identifiant de travail."), None
     deadline = time.time() + timeout
     stop = ctx.get("stop")
     while time.time() < deadline:
@@ -441,10 +461,7 @@ def _submit_and_wait(stream_config, values, full, kind, ctx):
         if entry:
             status = (entry.get("status") or {}).get("status_str")
             if status == "error":
-                raw = (entry.get("status") or {}).get("messages", [])
-                return _t("ComfyUI a échoué : {}").format(
-                    detail_execution(raw) or json.dumps(raw[-2:], ensure_ascii=False)[:400]
-                )
+                return False, _failed((entry.get("status") or {}).get("messages", [])), None
             files = []
             for output in (entry.get("outputs") or {}).values():
                 for media_kind in ("images", "gifs", "videos", "audio"):
@@ -454,20 +471,63 @@ def _submit_and_wait(stream_config, values, full, kind, ctx):
                         if isinstance(item, dict) and item.get("filename") and item.get("type", "output") == "output"
                     )
             if files or status == "success":
-                folder = addons.settings(IDENT).get("dossier") or ""
-                paths = [
-                    str(Path(folder) / "output" / file_name) if folder else "output/" + file_name for file_name in files
-                ]
-                shown = _show(files, ctx)
-                _join(files, ctx)
-                return _t("Terminé ({} fichier(s)) :\n{}\nGraine : {}.").format(
-                    len(files), "\n".join(paths) or _t("(ComfyUI n'a rien enregistré)"), values["graine"]
-                ) + (
-                    _t(
-                        "\nL'image est affichée à l'utilisateur dans la conversation : ne la montre pas toi-même et ne répète pas son chemin."
-                    )
-                    if shown
-                    else ""
-                )
-        time.sleep(2)
+                return True, _finished(files, values, ctx), None
+        time.sleep(POLL_S)
+    return False, _late(timeout), None
+
+
+def _failed(raw):
+    return _t("ComfyUI a échoué : {}").format(detail_execution(raw) or json.dumps(raw[-2:], ensure_ascii=False)[:400])
+
+
+def _late(timeout):
     return _t("ComfyUI n'a pas fini dans le délai ({} s) : le travail continue peut-être de son côté.").format(timeout)
+
+
+def _finished(files, values, ctx):
+    """The text of a finished job; its images are shown in the conversation, its other files attached."""
+    folder = addons.settings(IDENT).get("dossier") or ""
+    paths = [str(Path(folder) / "output" / file_name) if folder else "output/" + file_name for file_name in files]
+    shown = _show(files, ctx)
+    _join(files, ctx)
+    return _t("Terminé ({} fichier(s)) :\n{}\nGraine : {}.").format(
+        len(files), "\n".join(paths) or _t("(ComfyUI n'a rien enregistré)"), values["graine"]
+    ) + (
+        _t(
+            "\nL'image est affichée à l'utilisateur dans la conversation : ne la montre pas toi-même et ne répète pas son chemin."
+        )
+        if shown
+        else ""
+    )
+
+
+def _job_mcp(full, values, timeout, ctx):
+    """The MCP path (ADR 0034 trial): `mcp_servers/comfyui.py` submits the job and waits; Lutin says the outcome as the
+    add-on path does. A stop of the turn interrupts the job in ComfyUI through the server."""
+    env = {"COMFYUI_PORT": str(addons.settings(IDENT).get("port") or "8188"), "COMFYUI_POLL_S": str(POLL_S)}
+    try:
+        _ok, text, data, peak = integration_trial.call(
+            IDENT, "run_workflow", {"workflow": full, "timeout": timeout}, env, timeout + 60, ctx.get("stop")
+        )
+    except _m.TurnStopped:
+        try:
+            integration_trial.call(IDENT, "interrupt", {}, env, 10)
+        except _m.ToolError as error:
+            _m.log_event(f"ComfyUI : interruption impossible ({error}).")
+        raise
+    status = data.get("status")
+    if status == "done":
+        return True, _finished([str(f) for f in data.get("files") or []], values, ctx), peak
+    if status == "refused":
+        body = data.get("body")
+        said = detail_error(body if isinstance(body, str) else json.dumps(body)) if body else data.get("reason") or text
+        return False, _t("ComfyUI a refusé le travail :\n{}").format(said), peak
+    if status == "no_id":
+        return False, _t("ComfyUI n'a pas donné d'identifiant de travail."), peak
+    if status == "error":
+        return False, _failed(data.get("messages") or []), peak
+    if status == "interrupted":
+        raise _m.TurnStopped()
+    if status == "timeout":
+        return False, _late(timeout), peak
+    return False, _t("Serveur MCP de {} : {}").format(IDENT, text), peak

@@ -5,7 +5,9 @@ from .. import loop_detection
 from .. import observatory
 from .. import engines
 from .. import engine_capabilities
+from .. import failures
 from .. import images
+from .. import provider_retry
 from .. import thinking
 from ..i18n import t as _t
 import re
@@ -49,6 +51,7 @@ RE_CRASH = re.compile(
 
 # An Ollama error about a conversation too long for the window: precise expressions. The word "prompt" or "context"
 # alone shows up in unrelated errors (template, unknown option...).
+RE_GRAMMAR = re.compile(r"grammar|gbnf", re.I)
 RE_CONTEXT = re.compile(
     r"no query found|context (length|window|size|limit)|(exceeds?|exceeded) .{0,40}(context|maximum|limit)|maximum context|n_ctx|too long|truncat(ed|ing) (the )?(prompt|input)|prompt .{0,30}(too long|exceed)|input .{0,30}too (long|large)",
     re.I,
@@ -93,6 +96,8 @@ class _Attempt:
     checked_up_to: int = 0
     finish_reason: str = ""
     loops_in_a_row: int = 0
+    # An event came back: from here the request may have been read, it is never sent again as it is (RUNTIME-012).
+    received: bool = False
 
 
 def _call_model(conv, r, emit, ctx, stop, body, base_messages, tools, caps, flat):
@@ -176,6 +181,46 @@ def _attempt_body(call, attempt):
 
 
 def _read_stream(call, current):
+    """Read the engine's stream, sending the request again after a failure that cannot have acted (RUNTIME-012).
+
+    Before the first event only, and only for what `provider_retry.may_retry` allows (a refused connection, a 429, a
+    503 with Retry-After), within the attempts and the time of `provider_retry.DEFAULT`; the person is told of each new
+    attempt, and Stop ends a pause. Any other failure goes on to `_handle_error` as before."""
+    backoff = provider_retry.Backoff()
+    while True:
+        try:
+            _read_stream_once(call, current)
+            return
+        except (urllib.error.URLError, OSError) as error:
+            if current.received:
+                raise
+            wait = backoff.next_wait(error)
+            if wait is None:
+                raise
+            _announce_provider_retry(call, error, wait, backoff)
+            if isinstance(error, urllib.error.HTTPError):
+                error.close()
+            if provider_retry.pause(call.stop, wait):
+                raise _m.TurnStopped() from None
+
+
+def _announce_provider_retry(call, error, wait, backoff):
+    """Tell the person that the same request is sent again, why, and when."""
+    category = failures.classify(error)
+    engine_label = engine_name(call.r)
+    _m.log_event(
+        f"{engine_label} : {error!r}, nouvel essai {backoff.tries}/{backoff.policy.attempts} dans {wait:.1f} s"
+    )
+    if category == failures.RATE_LIMIT:
+        text = _t("{} reçoit trop de demandes : je renvoie la même demande dans {:.1f} s.")
+    elif category == failures.TRANSPORT:
+        text = _t("{} refuse la connexion : je renvoie la même demande dans {:.1f} s.")
+    else:
+        text = _t("{} demande d'attendre : je renvoie la même demande dans {:.1f} s.")
+    call.emit({"type": "info", "texte": text.format(engine_label, wait), "category": category})
+
+
+def _read_stream_once(call, current):
     """Read the engine's stream into the call's content, reasoning and tool calls; `current.looping` if it goes round."""
     chosen_engine = agent.current_engine(call.r)
     # The chosen engine (engines.py); Stop cuts even a model that is loading or frozen. The values are bound
@@ -185,6 +230,7 @@ def _read_stream(call, current):
         call.stop,
     ) as stream:
         for event in stream:
+            current.received = True
             if call.stop.is_set():
                 if call.content.strip():
                     call.conv["messages"].append({"role": "assistant", "content": call.content, "ts": timestamp()})
@@ -362,6 +408,7 @@ def _report_empty_answer(call):
                 "texte": _t(
                     "Le modèle n'a rien répondu, même après deux relances. Cause fréquente : la conversation dépasse sa fenêtre de contexte ({} jetons) ; ouvre une nouvelle conversation, ou augmente la fenêtre dans Réglages. Tu peux aussi écrire « continue »."
                 ).format(r["num_ctx"]),
+                "category": failures.CONTEXT_OVERFLOW,
             }
         )
     else:
@@ -371,6 +418,7 @@ def _report_empty_answer(call):
                 "texte": _t(
                     "Le modèle n'a rien produit, même après trois essais (dont un sans outils), alors que la fenêtre de contexte n'est pas pleine ({} / {} jetons). Ce n'est pas ta conversation : ce modèle ne répond pas correctement ici. Essaie un autre modèle (Réglages), ou écris « continue »."
                 ).format(used, r["num_ctx"]),
+                "category": failures.MODEL,
             }
         )
 
@@ -420,6 +468,19 @@ def _handle_error(call, attempt, error):
             f"HTTP {error.code}" if is_http else type(error).__name__, attempt + 1, detail
         )
     )
+    if is_http and call.body.get("grammar") and RE_GRAMMAR.search(detail):
+        # The grammar is the experiment: a server that does not accept it must not stop the turn.
+        call.body = {k: v for k, v in call.body.items() if k != "grammar"}
+        emit(
+            {
+                "type": "info",
+                "texte": _t(
+                    "llama.cpp a refusé la grammaire des appels d'outils : je continue sans elle pour cette réponse. Tu peux désactiver ce réglage expérimental."
+                ),
+                "category": failures.MODEL,
+            }
+        )
+        return True
     kind = _error_kind(error, is_http, detail, call.flat)
     engine_label = engine_name(r)
     # The model does not fit with its conversation memory: say so clearly, without retrying for nothing.
@@ -430,6 +491,8 @@ def _handle_error(call, attempt, error):
                 "texte": _t(
                     "{} n'a pas pu charger « {} » : la mémoire de la carte graphique ne suffit pas pour le modèle ET sa mémoire de conversation. Choisis une quantification plus légère (onglet Modèles), ou une fenêtre de contexte plus petite (Réglages > Conversation), puis redémarre {} (Réglages > Moteur). Détail : {}"
                 ).format(engine_label, r["modele"], engine_label, detail[:160]),
+                # the card's memory is missing: no retry, the person changes the quantization or the window
+                "category": failures.DEPENDENCY,
             }
         )
         return False
@@ -453,8 +516,62 @@ def _handle_error(call, attempt, error):
     if kind and attempt < 2:
         _announce_retry(call, kind, detail)
         return True
+    if _fall_back_to_chain(call, kind, error, is_http, detail, engine_label):
+        return False
     _report_failure(call, kind, error, is_http, detail, engine_label)
     return False
+
+
+def _fall_back_to_chain(call, kind, error, is_http, detail, engine_label):
+    """The engine stays out of reach: the next engine of the person's fallback chain answers this request, if there is
+    one that is configured and allowed (RUNTIME-012). True: the step is redone with it; an event says which. The
+    entries skipped are told, so the chain never changes engine in silence."""
+    category = failure_category(kind, error, is_http)
+    if not provider_retry.falls_back(error, category):
+        return False
+    r, ctx = call.r, call.ctx
+    tried = ctx.setdefault("repli_fournisseurs_essayes", [])
+    current = "{}:{}".format(r.get("moteur") or engines.OLLAMA, r.get("modele") or "")
+    if current not in tried:
+        tried.append(current)
+    found, skipped = provider_retry.next_in_chain(r, tried)
+    for entry, reason in skipped:
+        call.emit(
+            {
+                "type": "info",
+                "texte": _t("Repli vers « {} » écarté : {}.").format(
+                    entry,
+                    _t("mode hors ligne strict, ce moteur est distant")
+                    if reason == provider_retry.OFFLINE
+                    else _t("ce moteur n'est pas configuré")
+                    if reason == provider_retry.NOT_CONFIGURED
+                    else _t("écrire « moteur:modèle »"),
+                ),
+                "category": failures.SECURITY
+                if reason == provider_retry.OFFLINE
+                else failures.DEPENDENCY
+                if reason == provider_retry.NOT_CONFIGURED
+                else failures.VALIDATION,
+            }
+        )
+    if found is None:
+        return False
+    engine_id, model, engine = found
+    _m.log_event(f"Repli de {engine_label} vers {engine_id} ({model}) : {detail[:200]}")
+    call.emit(
+        {
+            "type": "info",
+            "texte": _t(
+                "{} ne répond pas ({}) : {} répond à cette demande avec « {} », selon la chaîne de repli de tes réglages."
+            ).format(engine_label, detail[:120], engine.name or engine_id, model),
+            "category": category,
+        }
+    )
+    call.emit({"type": "fournisseur", "moteur": engine_id, "modele": model, "nom": engine.name or engine_id})
+    # The engine named in the chain answers here, not through a paired machine.
+    r["moteur"], r["modele"], r["machine"] = engine_id, model, ""
+    call.fallback_requested = True
+    return True
 
 
 def _restart_stopped_engine(call, attempt, error, is_http):
@@ -482,6 +599,7 @@ def _restart_stopped_engine(call, attempt, error, is_http):
             {
                 "type": "erreur",
                 "texte": _t("Ollama ne répond pas et je n'ai pas pu le démarrer : {}").format(start_error),
+                "category": failures.DEPENDENCY,
             }
         )
         return False
@@ -577,7 +695,25 @@ def _report_failure(call, kind, error, is_http, detail, engine_label):
     elif agent.current_engine(call.r).id != "ollama":
         text = _t(
             "{} ne répond pas : {}. Démarre-le (bouton « Démarrer » de la page Modèles, ou Réglages > Moteur)."
-        ).format(engine_label, detail)
+        ).format(engine_label, _plain_detail(error, detail))
     else:
-        text = _t("Ollama ne répond pas : {}. Clique sur « Démarrer Ollama ».").format(detail)
-    call.emit({"type": "erreur", "texte": text})
+        text = _t("Ollama ne répond pas : {}. Clique sur « Démarrer Ollama ».").format(_plain_detail(error, detail))
+    call.emit({"type": "erreur", "texte": text, "category": failure_category(kind, error, is_http)})
+
+
+def _plain_detail(error, detail):
+    """What to tell a person about an engine that does not answer: a refused connection in plain words (the engine is stopped), not Python's
+    `<urlopen error [WinError 10061] ...>`; any other detail as it is."""
+    if isinstance(error, urllib.error.URLError) and isinstance(error.reason, ConnectionRefusedError):
+        return _t("la connexion est refusée")
+    return detail
+
+
+def failure_category(kind, error, is_http):
+    """The category of an engine failure (RUNTIME-011): the kind read from its text, else an error inside the stream is
+    the provider's, else the exception's own (HTTP status, refused connection, timeout...)."""
+    if kind in failures.ENGINE_KINDS:
+        return failures.ENGINE_KINDS[kind]
+    if isinstance(error, RuntimeError) and not is_http:
+        return failures.PROVIDER
+    return failures.classify(error)

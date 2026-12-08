@@ -1,18 +1,18 @@
 <script lang="ts">
-  // The Ctrl+K palette (docs/modernization/PARITY.md, item 15): a box to type where to go — an area, a section of Settings, a tab of Models or Agents,
+  // The Ctrl+K palette (docs/modernization/PARITY.md, item 15): a box to type where to go — an area, a section of Settings, a section of Models or Agents,
   // a new conversation — chosen with the arrows and Enter. Opened from anywhere with Ctrl+K (⌘K on a Mac), closed with Escape.
   import { onMount, tick } from "svelte";
   import { t, type MessageKey } from "../lib/messages";
-  import { SECTION_IDS } from "../lib/settings";
+  import { AGENTS_GROUPS, MODELS_GROUPS, SETTINGS_GROUPS, flatten } from "../lib/menu_groups";
 
   type Entry = { label: string; group: string; hash: string };
 
-  const AGENTS = ["tasks", "missions", "jobs", "addons", "connectors"];
   const ENTRIES: Entry[] = [
     { label: t("palette.new_conversation"), group: t("nav.chat"), hash: "#/chat" },
     ...(["chat", "agents", "projects", "models", "settings"] as const).map((area) => ({ label: t(("nav." + area) as MessageKey), group: t("palette.areas"), hash: "#/" + area })),
-    ...SECTION_IDS.map((id) => ({ label: t(("settings.s." + id) as MessageKey), group: t("nav.settings"), hash: "#/settings/" + id })),
-    ...AGENTS.map((id) => ({ label: t(("agents.tab." + id) as MessageKey), group: t("nav.agents"), hash: "#/agents/" + id })),
+    ...flatten(SETTINGS_GROUPS).map((id) => ({ label: t(("settings.s." + id) as MessageKey), group: t("nav.settings"), hash: "#/settings/" + id })),
+    ...flatten(AGENTS_GROUPS).map((id) => ({ label: t(("agents.tab." + id) as MessageKey), group: t("nav.agents"), hash: "#/agents/" + id })),
+    ...flatten(MODELS_GROUPS).map((id) => ({ label: t(("models.tab_" + id) as MessageKey), group: t("nav.models"), hash: "#/models/" + id })),
   ];
 
   let open = $state(false);

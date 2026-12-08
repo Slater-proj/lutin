@@ -10,7 +10,7 @@ import json
 import threading
 import time
 
-from . import storage
+from . import secret_detector, storage
 
 MAX_EVENTS = 2000
 # The event types; `record` ignores any other.
@@ -39,7 +39,8 @@ def record(kind, conversation="", **fields):
             if isinstance(value, bool) or value is None or isinstance(value, (int, float)):
                 clean[key] = value
             else:
-                clean[key] = str(value)[:160]
+                # SECURITY-008: an error message can quote a key; redacted before the cut, so no half key is left
+                clean[key] = secret_detector.redact(str(value))[:160]
         line = json.dumps(
             dict(clean, quand=time.strftime("%Y-%m-%d %H:%M:%S"), type=kind, conv=str(conversation)[:16]),
             ensure_ascii=False,

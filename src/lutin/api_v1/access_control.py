@@ -6,6 +6,7 @@ from __future__ import annotations
 import re
 
 from .. import approval_rules as rule_store
+from .. import app_context as _context
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import security
 from ..i18n import t as _t
@@ -125,7 +126,13 @@ def _devices_view():
     level = ACCESS_LEVELS.get(_m.SECURITY.niveau, _m.SECURITY.niveau)
     return {
         "devices": [
-            {"id": item["id"], "name": item["nom"], "paired_at": int(item["cree"]), "seen_at": int(item["vu"])}
+            {
+                "id": item["id"],
+                "name": item["nom"],
+                "paired_at": int(item["cree"]),
+                "seen_at": int(item["vu"]),
+                "write": bool(item["ecriture"]),
+            }
             for item in _m.DEVICES.liste()
         ],
         "level": level,
@@ -146,7 +153,9 @@ def devices(request):
 def pairing_code(request):
     """A new pairing code, for the person in front of THIS machine only (right `local`: never a paired device, never a
     remote administrator). The code replaces the previous one and is valid a few minutes; it is typed on the other
-    device, which opens `address`. `qr` draws that address."""
+    device, which opens `address`. `qr` draws that address. {"write": true} lets that device send, approve and change
+    things; without it the device only reads (SECURITY-017)."""
+    write = _write_field(request.body, required=False)
     view = _devices_view()
     if not view["pairing_possible"]:
         raise ApiError(
@@ -158,11 +167,29 @@ def pairing_code(request):
 
     matrix = qr.matrix(view["address"])
     return 201, {
-        "code": _m.DEVICES.nouveau_pin(),
+        "code": _m.DEVICES.nouveau_pin(write=write),
         "valid_seconds": security.DURATION_PIN_S,
         "address": view["address"],
         "qr": {"size": len(matrix), "rows": ["".join(map(str, row)) for row in matrix]},
     }
+
+
+def _write_field(body, required):
+    if set(body) - {"write"} or not isinstance(body.get("write", False), bool) or (required and "write" not in body):
+        raise ApiError(400, "invalid_request", _t("Champ attendu : {}.").format("write (true / false)"))
+    return body.get("write", False)
+
+
+@route("PATCH", "/devices/{id}", CONFIGURATOR)
+def set_device_write(request):
+    """{"write": true | false}: gives or takes back the right of one device to send, approve and change things. A
+    device without it reads only. 404 when no device has this identifier."""
+    write = _write_field(request.body, required=True)
+    identifier = request.params["id"]
+    if not re.fullmatch(r"[0-9a-f]{10}", identifier) or not _m.DEVICES.set_write(identifier, write):
+        raise ApiError(404, "not_found", _t("Appareil inconnu."))
+    _m.log_event("Appareil {} : {}.".format(identifier, "écriture permise" if write else "lecture seule"))
+    return _devices_view()
 
 
 @route("DELETE", "/devices/{id}", CONFIGURATOR)
@@ -194,7 +221,7 @@ def _rules_view():
             for rule in rule_store.user_rules()
         ],
         "project_rules": [
-            {"effect": rule["effect"], "command": rule["command"]} for rule in rule_store.project_rules(_m.ROOT)
+            {"effect": rule["effect"], "command": rule["command"]} for rule in rule_store.project_rules(_context.root())
         ],
         "hardline": sorted({reason for _, reason in rule_store.HARDLINE}),
     }

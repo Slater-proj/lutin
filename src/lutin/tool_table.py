@@ -47,12 +47,14 @@ TABLE = {
     "modifier_plusieurs": Tool(FILES, True, False),
     "creer_document": Tool(FILES, True, False),
     "executer": Tool(COMMAND, True, False),
+    "commande_suivie": Tool(COMMAND, True, False),
     "apercu_page": Tool(EXTERNAL, True, True),
     "voix_parler": Tool(EXTERNAL, True, True),
     "voix_cloner": Tool(EXTERNAL, True, True),
     "musique_generer": Tool(EXTERNAL, True, True),
     "comfy_generer": Tool(EXTERNAL, True, True),
     "installer_module": Tool(EXTERNAL, True, True),
+    "suggerer_connecteur": Tool(READ, False, False),
     "etat_outil": Tool(READ, False, True),
     "mission_terminer": Tool(CONTROL, False, False),
     "mission_bloquee": Tool(CONTROL, False, False),
@@ -73,7 +75,9 @@ SMALL_WINDOW = 8192
 # executer, rappeler, and memoriser, which nothing replaces. `executer` lists a folder or finds a file (dir or ls,
 # without approval) and computes (with approval); `ecrire` writes a Markdown, HTML or CSV document. Nothing replaces
 # the task list and the web: they are lost on such a window, and the documentation says so.
+# `commande_suivie` (V2 X-3): a long command runs as an ordinary one, waited for, and `executer` loses `suivre`.
 SPARE_ON_TINY_WINDOW = SPARE_ON_SMALL_WINDOW | {
+    "commande_suivie",
     "lister",
     "trouver",
     "calculer",
@@ -110,8 +114,9 @@ def research_tools():
     """What the research mode keeps: reading, and Lutin's own notes.
 
     Nothing that touches a file of the person, runs a command or drives another program."""
-    # The state of the image tool belongs to the optional image extension (modes.IMAGE_TOOLS).
-    return names(READ, NOTES) - {"etat_outil"}
+    # The state of the image tool belongs to the optional image extension (modes.IMAGE_TOOLS); suggesting a connector is
+    # for a person who is about to do something with it, not for one who only reads.
+    return names(READ, NOTES) - {"etat_outil", "suggerer_connecteur"}
 
 
 def batchable():

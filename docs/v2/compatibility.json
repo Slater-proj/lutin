@@ -1,0 +1,174 @@
+{
+ "cells": [
+  {
+   "table": "cases",
+   "row": "back_to_1x",
+   "column": "Linux",
+   "status": "executed",
+   "commit": "3cd10e2",
+   "runner": "GitHub ubuntu-latest, Python 3.14; ubuntu-latest, Python 3.10",
+   "date": "2026-12-06",
+   "what": "test_schema_migrations.py::Migrations.test_1x_reads_writes_and_deletes_in_the_migrated_database_then_v2_reads_it, test_rollback.py"
+  },
+  {
+   "table": "cases",
+   "row": "back_to_1x",
+   "column": "Windows",
+   "status": "executed",
+   "commit": "3cd10e2",
+   "runner": "GitHub windows-latest, Python 3.12",
+   "date": "2026-12-06",
+   "what": "test_schema_migrations.py::Migrations.test_1x_reads_writes_and_deletes_in_the_migrated_database_then_v2_reads_it, test_rollback.py"
+  },
+  {
+   "table": "cases",
+   "row": "fresh_install",
+   "column": "Docker",
+   "status": "executed",
+   "commit": "3cd10e2",
+   "runner": "GitHub ubuntu-latest",
+   "date": "2026-12-06",
+   "what": "image built and started"
+  },
+  {
+   "table": "cases",
+   "row": "fresh_install",
+   "column": "Linux",
+   "status": "executed",
+   "commit": "3cd10e2",
+   "runner": "GitHub ubuntu-latest, Python 3.14; ubuntu-latest, Python 3.10",
+   "date": "2026-12-06",
+   "what": "test_schema_migrations.py::Migrations.test_a_new_database_gets_every_migration_at_once, test_blank_install.py"
+  },
+  {
+   "table": "cases",
+   "row": "fresh_install",
+   "column": "Windows",
+   "status": "executed",
+   "commit": "3cd10e2",
+   "runner": "GitHub windows-latest, Python 3.12",
+   "date": "2026-12-06",
+   "what": "test_schema_migrations.py::Migrations.test_a_new_database_gets_every_migration_at_once, test_blank_install.py"
+  },
+  {
+   "table": "cases",
+   "row": "interrupted",
+   "column": "Linux",
+   "status": "simulated",
+   "commit": "3cd10e2",
+   "runner": "GitHub ubuntu-latest, Python 3.14; ubuntu-latest, Python 3.10",
+   "date": "2026-12-06",
+   "what": "test_schema_migrations.py::Migrations.test_an_interrupted_migration_leaves_the_database_as_before_then_runs_again"
+  },
+  {
+   "table": "cases",
+   "row": "interrupted",
+   "column": "Windows",
+   "status": "simulated",
+   "commit": "3cd10e2",
+   "runner": "GitHub windows-latest, Python 3.12",
+   "date": "2026-12-06",
+   "what": "test_schema_migrations.py::Migrations.test_an_interrupted_migration_leaves_the_database_as_before_then_runs_again"
+  },
+  {
+   "table": "cases",
+   "row": "machines_versions",
+   "column": "Linux",
+   "status": "simulated",
+   "commit": "3cd10e2",
+   "runner": "GitHub ubuntu-latest, Python 3.14; ubuntu-latest, Python 3.10",
+   "date": "2026-12-06",
+   "what": "test_machines.py::States.test_the_node_version_says_if_lutin_is_not_up_to_date"
+  },
+  {
+   "table": "cases",
+   "row": "machines_versions",
+   "column": "Windows",
+   "status": "simulated",
+   "commit": "3cd10e2",
+   "runner": "GitHub windows-latest, Python 3.12",
+   "date": "2026-12-06",
+   "what": "test_machines.py::States.test_the_node_version_says_if_lutin_is_not_up_to_date"
+  },
+  {
+   "table": "cases",
+   "row": "migrate_1x",
+   "column": "Linux",
+   "status": "executed",
+   "commit": "3cd10e2",
+   "runner": "GitHub ubuntu-latest, Python 3.14; ubuntu-latest, Python 3.10",
+   "date": "2026-12-06",
+   "what": "test_schema_migrations.py::Migrations.test_the_agreement_saves_a_backup_that_opens_then_migrates_once, test_schema_migrations.py::Migrations.test_the_fixture_is_the_store_of_the_v1_2_0_tag, test_migration_m4.py, test_migration_m5.py"
+  },
+  {
+   "table": "cases",
+   "row": "migrate_1x",
+   "column": "Windows",
+   "status": "executed",
+   "commit": "3cd10e2",
+   "runner": "GitHub windows-latest, Python 3.12",
+   "date": "2026-12-06",
+   "what": "test_schema_migrations.py::Migrations.test_the_agreement_saves_a_backup_that_opens_then_migrates_once, test_schema_migrations.py::Migrations.test_the_fixture_is_the_store_of_the_v1_2_0_tag, test_migration_m4.py, test_migration_m5.py"
+  },
+  {
+   "table": "cases",
+   "row": "network_share",
+   "column": "Linux",
+   "status": "executed",
+   "commit": "3cd10e2",
+   "runner": "GitHub ubuntu-latest, Python 3.14; ubuntu-latest, Python 3.10",
+   "date": "2026-12-06",
+   "what": "test_schema_migrations.py::Migrations.test_a_network_share_is_refused_and_nothing_moves"
+  },
+  {
+   "table": "cases",
+   "row": "network_share",
+   "column": "Windows",
+   "status": "executed",
+   "commit": "3cd10e2",
+   "runner": "GitHub windows-latest, Python 3.12",
+   "date": "2026-12-06",
+   "what": "test_schema_migrations.py::Migrations.test_a_network_share_is_refused_and_nothing_moves"
+  },
+  {
+   "table": "hardware",
+   "row": "cpu",
+   "column": "Linux",
+   "status": "executed",
+   "commit": "3cd10e2",
+   "runner": "GitHub ubuntu-latest, Python 3.14; ubuntu-latest, Python 3.10",
+   "date": "2026-12-06",
+   "what": "the test suite"
+  },
+  {
+   "table": "hardware",
+   "row": "cpu",
+   "column": "Windows",
+   "status": "executed",
+   "commit": "3cd10e2",
+   "runner": "GitHub windows-latest, Python 3.12",
+   "date": "2026-12-06",
+   "what": "the test suite"
+  },
+  {
+   "table": "hardware",
+   "row": "intel",
+   "column": "Windows",
+   "status": "executed",
+   "commit": "f3ad035",
+   "runner": "local Windows 11, Python 3.14.10, graphics: intel, nvidia",
+   "date": "2026-12-05",
+   "what": "1 card(s) detected"
+  },
+  {
+   "table": "hardware",
+   "row": "nvidia",
+   "column": "Windows",
+   "status": "executed",
+   "commit": "f3ad035",
+   "runner": "local Windows 11, Python 3.14.10, graphics: intel, nvidia",
+   "date": "2026-12-05",
+   "what": "1 card(s) detected"
+  }
+ ]
+}

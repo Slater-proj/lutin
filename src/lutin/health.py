@@ -1,6 +1,7 @@
 """PC health: memory, graphics card, disks; guards before each request; self-test."""
 
 from pathlib import Path
+from . import failures
 from . import offline
 from . import i18n
 from .i18n import t as _t
@@ -10,9 +11,11 @@ import os
 import secrets
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import urllib.request
+from . import app_context as _context
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
 
@@ -220,8 +223,12 @@ def assess_health(m, r, model_need=0, charge=None, partial_possible=False):
     by itself (llama.cpp), so a model a bit too big is not a blockage."""
     items = []
 
-    def add(item_id, name, level, value, advice=""):
-        items.append({"id": item_id, "nom": name, "niveau": level, "valeur": value, "conseil": advice})
+    def add(item_id, name, level, value, advice="", used=None, total=None):
+        item = {"id": item_id, "nom": name, "niveau": level, "valeur": value, "conseil": advice}
+        if total:
+            # what the gauge of the page draws: bytes used out of bytes (the ceiling, for the data folder)
+            item["nombres"] = {"utilise": max(0, int(used or 0)), "total": int(total)}
+        items.append(item)
 
     ram_threshold, disk_threshold = r["seuil_ram_go"] * GB, r["seuil_disque_go"] * GB
     if m.get("ram"):
@@ -235,6 +242,8 @@ def assess_health(m, r, model_need=0, charge=None, partial_possible=False):
             ""
             if n == "ok"
             else "Ferme des programmes (navigateur, ComfyUI...) avant de continuer : Windows ferme des applications quand la mémoire est épuisée.",
+            used=m["ram"]["total"] - free,
+            total=m["ram"]["total"],
         )
         commit = m["ram"]["engagement_libre"]
         n = threshold_level(commit, ram_threshold * 2, ram_threshold)
@@ -269,6 +278,8 @@ def assess_health(m, r, model_need=0, charge=None, partial_possible=False):
                 _t(
                     "{} libres sur {} ({} déjà pris) ; modèle chargé (sa part sur la carte est dans la liste ci-dessous)"
                 ).format(gb(v["libre"]), gb(v["total"]), gb(v["utilise"])),
+                used=v["utilise"],
+                total=v["total"],
             )
         elif charge:
             partial = charge["taille"] and charge["vram"] < 0.9 * charge["taille"]
@@ -284,6 +295,8 @@ def assess_health(m, r, model_need=0, charge=None, partial_possible=False):
                 "Une partie du modèle tourne sur le processeur (lent) : ferme ComfyUI ou baisse la fenêtre de contexte."
                 if partial
                 else "",
+                used=v["utilise"],
+                total=v["total"],
             )
         else:
             n = (
@@ -312,7 +325,7 @@ def assess_health(m, r, model_need=0, charge=None, partial_possible=False):
                 advice = _t(
                     "Le modèle ne tiendra pas (ou juste) sur la carte, il manque environ {} : ferme les programmes qui l'utilisent (liste ci-dessous), ou clique sur « 🧹 VRAM »."
                 ).format(gb(missing))
-            add("vram", "Mémoire vidéo ({})".format(v["nom"]), n, text, advice)
+            add("vram", "Mémoire vidéo ({})".format(v["nom"]), n, text, advice, used=v["utilise"], total=v["total"])
     c = m.get("comfy") or {}
     if c.get("actif"):
         busy = c.get("en_cours", 0) > 0
@@ -339,6 +352,8 @@ def assess_health(m, r, model_need=0, charge=None, partial_possible=False):
                 n,
                 "{} libres sur {} ({})".format(gb(d["libre"]), gb(d["total"]), d["racine"]),
                 "" if n == "ok" else "Fais de la place sur ce disque.",
+                used=d["total"] - d["libre"],
+                total=d["total"],
             )
         else:
             add(
@@ -359,6 +374,8 @@ def assess_health(m, r, model_need=0, charge=None, partial_possible=False):
         ""
         if n == "ok"
         else "Les plus anciennes sauvegardes de fichiers sont supprimées automatiquement ; vérifie aussi les conversations.",
+        used=size,
+        total=ceiling,
     )
     order = {"ok": 0, "attention": 1, "critique": 2}
     return {"niveau": max((i["niveau"] for i in items), key=lambda x: order[x], default="ok"), "items": items}
@@ -520,6 +537,7 @@ def check_before_request(r, emit, conv_id="", stop=None):
                     "texte": _t(
                         "Attente annulée. Ta demande est gardée : écris « continue » quand il y aura de la place."
                     ),
+                    "category": failures.CANCEL,
                 }
             )
             return False
@@ -535,6 +553,8 @@ def check_before_request(r, emit, conv_id="", stop=None):
                         for i in blocking
                     )
                 ),
+                # the PC lacks memory or disk for the turn: what it needs is not available
+                "category": failures.DEPENDENCY,
             }
         )
         _m.log_event(
@@ -582,6 +602,32 @@ def watch_loop():
         time.sleep(3)
 
 
+def git_setup(g):
+    """What the page needs to offer git in the work folder, from a `git_state()` that is not available: `{state, folder,
+    refusal, platform}`, or None when it is a real error (git refused or failed) and not a choice (no git, not a repository).
+    The Health check and Projects › Git both show it."""
+    if g.get("code") not in ("no_git", "not_repo"):
+        return None
+    from . import change_review
+
+    folder = str(_context.root())
+    return {
+        "state": g["code"],
+        "folder": folder,
+        "refusal": change_review.git_init_refusal(folder) if g["code"] == "not_repo" else "",
+        "platform": {"win32": "windows", "darwin": "mac"}.get(sys.platform, "linux"),
+    }
+
+
+class _Information(Exception):
+    """What a check says when nothing is wrong but the person should know: shown as information, never as a failure. `extra`
+    is a dict of more fields for the page (what it needs to offer an action)."""
+
+    def __init__(self, text, extra=None):
+        super().__init__(text)
+        self.extra = extra or {}
+
+
 def run_selftest(profond=False):
     """A series of end-to-end checks. profond=True also gets the real model to answer (it loads it into memory, which can
     take a minute)."""
@@ -590,9 +636,12 @@ def run_selftest(profond=False):
 
     def attempt(name, func, important=True):
         start = time.time()
+        extra = {}
         try:
             detail = func()
             ok = True
+        except _Information as note:
+            ok, detail, extra = True, str(note), dict(note.extra, info=True)
         except Exception as e:  # noqa: BLE001
             ok, detail = False, str(e)[:300] or type(e).__name__
         results.append(
@@ -602,6 +651,7 @@ def run_selftest(profond=False):
                 "important": important,
                 "detail": detail if isinstance(detail, str) else "",
                 "duree": round(time.time() - start, 1),
+                **extra,
             }
         )
 
@@ -646,7 +696,7 @@ def run_selftest(profond=False):
         return _t("création, enregistrement, lecture")
 
     def file_tools():
-        f = _m.ROOT / ".autotest-assistant.tmp"
+        f = _context.root() / ".autotest-assistant.tmp"
         try:
             f.write_text("a\nb\n", encoding="utf-8")
             text, _eol = _m.read_exact(f)
@@ -667,6 +717,14 @@ def run_selftest(profond=False):
     def git_ok():
         g = _m.git_state()
         if not g["dispo"]:
+            if g.get("code") in ("no_git", "not_repo"):
+                # not a failure: git is optional, and a work folder is followed only when the person wants it
+                raise _Information(
+                    _t("Ce dossier de travail n'est pas suivi par git (facultatif).")
+                    if g["code"] == "not_repo"
+                    else _t("git n'est pas installé sur cette machine (facultatif)."),
+                    {"git": git_setup(g)},
+                )
             raise RuntimeError(g["raison"])
         return _t("branche {}, {} changement(s) en attente").format(g["branche"], g["total"])
 
@@ -739,3 +797,7 @@ def run_selftest(profond=False):
     if profond:
         attempt(_t("Le modèle répond vraiment"), generation)
     return {"ok": all(x["ok"] for x in results if x["important"]), "resultats": results, "profond": bool(profond)}
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014, stage 3).
+_context.register(__name__, ALERTS_SEEN, MEMO, REFRESHED, SIZE_CACHE)

@@ -220,6 +220,9 @@ class Endings(Run):
             ["Arrêté. Ce qui était déjà fait est gardé dans la conversation ; écris « continue » pour reprendre."],
         )
         self.assertEqual(self.of_type("erreur"), [])
+        self.assertEqual(
+            [e.get("category") for e in self.of_type("info")], ["cancel"], "a cancel for the envelope (RUNTIME-011)"
+        )
         self.assertEqual(self.events[-1]["type"], "fin")
         self.assertEqual(_m.conv_read(self.conv["id"])["messages"][0]["content"], "Hi")
 
@@ -233,6 +236,7 @@ class Endings(Run):
             "Erreur inattendue : 'boom' (détail dans donnees/lutin.log). Ta demande est gardée.",
         )
         self.assertEqual(len(self.texts("erreur")), 1, "an error counts as a word to the page: no second complaint")
+        self.assertEqual(self.of_type("erreur")[0]["category"], "internal", "a KeyError is a fault of Lutin")
         self.assertEqual(self.events[-1]["type"], "fin")
         self.assertEqual(_m.conv_read(self.conv["id"])["messages"][0]["content"], "Hi")
 
@@ -601,6 +605,26 @@ class Sheet(Run):
         ):
             self.run_turn("Hi", self.answering(), settings={"_mission": "m1"})
         self.assertEqual(calls, [(self.conv["id"], "m1")])
+
+
+class EngineWindow(Run):
+    """The turn fits itself to the window the engine says it gives (agent.turn._fit_window)."""
+
+    def test_the_loop_gets_the_window_of_the_engine_when_it_is_smaller_than_the_setting(self):
+        import types
+
+        seen = []
+        engine = types.SimpleNamespace(window_limit=lambda model: 8192)
+
+        def loop(conv, r, emit, ctx, stop):
+            seen.append(r["num_ctx"])
+            emit({"type": "texte", "texte": "Done."})
+            conv["messages"].append({"role": "assistant", "content": "Done."})
+
+        with mock.patch.object(agent, "current_engine", lambda r=None: engine):
+            self.run_turn("Hi", loop, settings={"num_ctx": 24576})
+        self.assertEqual(seen, [8192])
+        self.assertTrue(any("8192" in (text or "") and "24576" in text for text in self.texts()))
 
 
 if __name__ == "__main__":

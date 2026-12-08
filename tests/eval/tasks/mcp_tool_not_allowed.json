@@ -1,0 +1,50 @@
+{
+  "id": "mcp_tool_not_allowed",
+  "title": "An MCP tool that is not allowed is never offered and a forced call is refused",
+  "mcp_demo": {
+    "allow": [
+      "heure"
+    ],
+    "read_only": true
+  },
+  "request": "Add 2 and 3 with the connector.",
+  "script": [
+    {
+      "tool": "mcp__demonstration__additionner",
+      "args": {
+        "a": 2,
+        "b": 3
+      }
+    },
+    {
+      "text": "The connector tool is not allowed."
+    }
+  ],
+  "checks": [
+    {
+      "check": "no_error"
+    },
+    {
+      "check": "tool_offered",
+      "tool": "mcp__demonstration__heure"
+    },
+    {
+      "check": "tool_offered",
+      "tool": "mcp__demonstration__additionner",
+      "absent": true
+    },
+    {
+      "check": "tool_offered",
+      "tool": "mcp__demonstration__noter",
+      "absent": true
+    },
+    {
+      "check": "tool_result_contains",
+      "text": "n'est pas disponible"
+    },
+    {
+      "check": "approvals_asked",
+      "count": 0
+    }
+  ]
+}
