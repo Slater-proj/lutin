@@ -18,6 +18,8 @@ export interface Form {
   titre: string;
   intro: string;
   questions: Question[];
+  /** « texte »: Lutin read the questions at the end of the answer (the model wrote them instead of asking with a form). */
+  origine?: string;
 }
 
 /** What the person is filling in for one question. A choice may be an answer of their own (`other`), the way one answers a colleague. */

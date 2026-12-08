@@ -7,6 +7,9 @@ The following versions are published automatically (generated notes on the Relea
 - **New**: the model can put a form to you when it needs several answers (tool `demander`): one choice, several choices, text,
   long text, yes/no, an answer of your own for any choice, the recommended answer ticked. The turn stops so that the model does
   not guess; your answers go as your next message. Not offered during a mission nor on a window of 4,096 tokens.
+  The model is told to ask this way for any question (clarify, choose, validate, a level test, a quiz). Questions it
+  writes at the end of its answer instead (many models do, and the Discussion mode sends no tool) are shown as the same
+  form under the answer, every question optional, with a note that they were taken from the answer.
 - **New**: under the message box, how many tokens of the request the engine took from its cache (llama.cpp, and OpenAI-style
   servers that say it); the reading speed no longer counts them as read. Ollama does not give the figure: nothing is shown.
 - **New**: *Find the best setting* for a llama.cpp model with experts (Models › Engines › llama.cpp, advanced): Lutin measures a few

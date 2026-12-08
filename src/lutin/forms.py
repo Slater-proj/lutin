@@ -11,10 +11,14 @@ are checked against the form kept here, `answer`) and the next message carries t
 model: « Réponses au formulaire « … » : » then one line per question. A message typed instead of answering, or the
 person closing the form, drops it (`clear`).
 
+A model that writes its questions in its answer instead (many do, and the discussion mode sends no tool) gets the same
+form: `from_answer` reads the questions the answer ends with (`questions_in`), at the end of the turn.
+
 Everything written by the model is plain text for the page (shown as text, never as markup); the lengths are bounded so
 that a confused model cannot fill the screen.
 """
 
+import re
 import secrets
 
 from .i18n import t as _t
@@ -226,3 +230,104 @@ def answer(conv, form_id, answers):
         lines.append("- " + question["question"] + " : " + (shown or _t("(sans réponse)")))
     conv.pop(KEY, None)
     return _t("Réponses au formulaire « {} » :").format(form["titre"]) + "\n" + "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------------------------- questions written as text
+# Many models write their questions in the answer instead of calling the tool, and the discussion mode sends no tool at
+# all. When the answer ENDS with a block of questions, the block is read as a form: a line ending with « ? » (numbered,
+# bulleted, in bold or not, a short remark in brackets allowed after it) is a question; the lines under it that read as
+# options (« a) », « B. », « 1) », « - », « [ ] ») are its choices. Only the end of the answer counts, so a text that
+# asks questions and answers them (a FAQ) is not taken; it takes two questions, or one with at least two choices, so
+# that « Veux-tu que je continue ? » stays a sentence. The answer stays as written: the form is one more way to answer
+# it, and since it is guessed from the text, no question is required.
+_PREFIX = r"^\s*(?:#{1,6}\s+)?(?:\*\*|__)?\s*(?:(?:Q(?:uestion)?\s*)?\d{1,2}\s*[.):\-]\s*|[-*•]\s+)?(?:\*\*|__)?\s*"
+RE_QUESTION = re.compile(_PREFIX + r"(.{3,}?\?(?:\s*\([^()]{1,80}\))?)\s*(?:\*\*|__)?\s*$", re.I)
+RE_OPTION = re.compile(
+    r"^\s*(?:[-*•]\s+)?(?:\[ ?\]\s*|[☐□⬜]\s*|\(?[a-hA-H][.)]\s+|[a-hA-H]\s+-\s+|\d{1,2}[.)]\s+|[-*•]\s+)"
+    r"(?:\*\*|__)?(.+?)(?:\*\*|__)?\s*$"
+)
+# A line that only separates the questions: a heading, a rule, « **Question 1** ».
+RE_LABEL = re.compile(
+    r"^\s*(?:#{1,6}\s+.*|[-*_]{3,}|(?:\*\*|__)?\s*(?:Q(?:uestion)?|Exercice)\s*\d{1,2}\s*[:.]?\s*(?:\*\*|__)?)\s*$",
+    re.I,
+)
+RE_MULTIPLE = re.compile(
+    r"plusieurs (?:réponses|choix)|une ou plusieurs|tout ce qui s'applique|coche[sz]? (?:tout|toutes|celles|ceux|les)|"
+    r"several answers|more than one|all that apply|select all|choose all|check all|tick all",
+    re.I,
+)
+TRAILING = 2  # short closing lines allowed after the block (« Réponds quand tu veux ! »)
+MAX_TRAILING = 160
+
+
+def _kind_of(line):
+    """« question », « option », « label » (kept in the block, ignored) or None (a line of the text)."""
+    if not line.strip():
+        return "label"
+    if RE_QUESTION.match(line):
+        return "question"
+    if RE_OPTION.match(line):
+        return "option"
+    if RE_LABEL.match(line):
+        return "label"
+    return None
+
+
+def _plain(text):
+    return _text(str(text).replace("**", "").replace("__", ""), MAX_QUESTION)
+
+
+def questions_in(answer):
+    """The block of questions that ends `answer`, as the arguments of the tool (`{"titre", "questions"}`), or None."""
+    lines = [line.rstrip() for line in str(answer or "").splitlines()]
+    while lines and not lines[-1].strip():
+        lines.pop()
+    for _ in range(TRAILING):
+        if lines and _kind_of(lines[-1]) is None and len(lines[-1].strip()) <= MAX_TRAILING:
+            lines.pop()
+            while lines and not lines[-1].strip():
+                lines.pop()
+    block = []
+    while lines and _kind_of(lines[-1]) is not None:
+        block.append(lines.pop())
+    found = []
+    for line in reversed(block):
+        kind = _kind_of(line)
+        if kind == "question":
+            found.append({"question": _plain(RE_QUESTION.match(line).group(1)), "options": []})
+        elif kind == "option":
+            if not found:
+                continue  # a list before the first question (a summary) belongs to the text above
+            found[-1]["options"].append(_text(RE_OPTION.match(line).group(1).replace("**", ""), MAX_OPTION))
+    if not found or (len(found) < 2 and len(found[0]["options"]) < 2):
+        return None
+    questions = []
+    for item in found[:MAX_QUESTIONS]:
+        options = [option for option in dict.fromkeys(item["options"]) if option][:MAX_OPTIONS]
+        if len(options) >= 2:
+            kind = MULTIPLE if RE_MULTIPLE.search(item["question"]) else SINGLE
+            questions.append({"question": item["question"], "type": kind, "options": options})
+        else:
+            questions.append({"question": item["question"], "type": LINE})
+    return {"titre": "", "questions": questions}
+
+
+def from_answer(conv, ctx, emit):
+    """At the end of a turn where no form was asked: the questions the answer ends with become the waiting form."""
+    if ctx.get(ASKED) or ctx.get("mission"):
+        return False
+    answer = next(
+        (m.get("content") or "" for m in reversed(conv.get("messages") or []) if m.get("role") == "assistant"), ""
+    )
+    args = questions_in(answer if isinstance(answer, str) else "")
+    if args is None:
+        return False
+    form = normalise(args, ValueError)
+    for question in form["questions"]:
+        question["requis"] = False
+    form["id"] = secrets.token_hex(4)
+    form["origine"] = "texte"
+    conv[KEY] = form
+    ctx[ASKED] = True
+    emit({"type": "formulaire", "id": form["id"], "titre": form["titre"], "questions": len(form["questions"])})
+    return True

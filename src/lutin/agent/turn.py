@@ -140,6 +140,8 @@ def _run_turn(conv, text, emit, settings, stop, replace_from, identity, read_onl
     # mean the sheet, and a conversation that already has a summary keeps it at the head of the request (start_block).
     settings["memoire_longue"] = "fichier"
     _run_agent_loop(state)
+    # Questions written in the answer instead of a form (lutin.forms): shown as one under it.
+    forms.from_answer(conv, state.ctx, state.emit)
     if state.ctx["etape_plan"]:
         plan_step.finish(conv, state.ctx, state.emit)
     scribe_after = _update_progress_sheet(state)

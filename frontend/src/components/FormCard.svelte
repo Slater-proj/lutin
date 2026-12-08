@@ -85,6 +85,7 @@
   <section class="form" aria-labelledby="form-title" bind:this={card} onkeydown={onKey}>
     <h2 id="form-title">{form.titre}</h2>
     {#if form.intro}<p class="intro">{form.intro}</p>{/if}
+    {#if form.origine === "texte"}<p class="muted from-text">{t("form.from_text")}</p>{/if}
     <form onsubmit={(event) => { event.preventDefault(); void send(); }} novalidate>
       <div class="questions">
       {#each form.questions as question, index (question.id)}

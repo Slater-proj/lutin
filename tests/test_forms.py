@@ -253,5 +253,151 @@ class OnTheServer(unittest.TestCase):
         self.assertEqual(self.form()["questions"][0]["type"], "texte")
 
 
+QUIZ = """Très bien, voici un petit test pour situer ton niveau d'anglais.
+
+1. Which sentence is correct?
+a) She don't like coffee.
+b) She doesn't like coffee.
+c) She not like coffee.
+
+2. **What is the past tense of « go »?**
+A. goed
+B. went
+C. gone
+
+Réponds quand tu veux, je corrigerai ensuite !"""
+
+DOCKER = """Pour adapter mes explications, j'ai besoin de mieux te connaître.
+
+**Question 1 :** Depuis combien de temps utilises-tu Docker ?
+**Question 2 :** Quels outils as-tu déjà utilisés ? (plusieurs réponses possibles)
+- [ ] docker run
+- [ ] docker compose
+- [ ] Kubernetes
+"""
+
+FAQ = """Voici les réponses aux questions fréquentes.
+
+1. Qu'est-ce qu'un conteneur ?
+Un conteneur isole un programme et ses dépendances.
+
+2. Qu'est-ce qu'une image ?
+Le modèle à partir duquel un conteneur démarre."""
+
+
+class FromText(unittest.TestCase):
+    """Questions written in the answer (a model that does not call the tool, or the discussion mode, which sends none)."""
+
+    def test_a_quiz_with_options_becomes_a_form_of_choices(self):
+        found = forms.questions_in(QUIZ)
+        self.assertEqual(
+            found["questions"],
+            [
+                {
+                    "question": "Which sentence is correct?",
+                    "type": forms.SINGLE,
+                    "options": ["She don't like coffee.", "She doesn't like coffee.", "She not like coffee."],
+                },
+                {
+                    "question": "What is the past tense of « go »?",
+                    "type": forms.SINGLE,
+                    "options": ["goed", "went", "gone"],
+                },
+            ],
+        )
+
+    def test_open_questions_become_lines_and_several_answers_become_boxes(self):
+        found = forms.questions_in(DOCKER)
+        self.assertEqual(
+            [(q["question"], q["type"], q.get("options")) for q in found["questions"]],
+            [
+                ("Depuis combien de temps utilises-tu Docker ?", forms.LINE, None),
+                (
+                    "Quels outils as-tu déjà utilisés ? (plusieurs réponses possibles)",
+                    forms.MULTIPLE,
+                    ["docker run", "docker compose", "Kubernetes"],
+                ),
+            ],
+        )
+
+    def test_a_single_question_needs_its_choices(self):
+        self.assertIsNone(forms.questions_in("Voilà le fichier corrigé.\n\nVeux-tu que je continue ?"))
+        found = forms.questions_in(
+            "Je peux faire deux choses.\n\nQue préfères-tu ?\n1) Un résumé\n2) Une fiche complète"
+        )
+        self.assertEqual(
+            found["questions"],
+            [{"question": "Que préfères-tu ?", "type": forms.SINGLE, "options": ["Un résumé", "Une fiche complète"]}],
+        )
+
+    def test_questions_answered_in_the_text_or_followed_by_more_text_are_not_a_form(self):
+        self.assertIsNone(forms.questions_in(FAQ), "a FAQ asks nothing")
+        self.assertIsNone(
+            forms.questions_in(QUIZ + "\n\n" + "Ensuite, " * 30 + "nous verrons la grammaire en détail et les temps."),
+            "the questions must end the answer",
+        )
+        self.assertIsNone(forms.questions_in(""))
+        self.assertIsNone(forms.questions_in("a) une option\nb) une autre"), "options without a question")
+        found = forms.questions_in(
+            "Ce que j'ai retenu :\n- tu débutes\n- tu vises le B2\n\n" + QUIZ.split("\n\n", 1)[1]
+        )
+        self.assertEqual(len(found["questions"]), 2, "a list above the questions stays part of the text")
+
+    def test_the_form_found_is_kept_with_its_origin_and_every_question_may_be_left_empty(self):
+        conv, ctx, events = (
+            {"messages": [{"role": "user", "content": "teste-moi"}, {"role": "assistant", "content": QUIZ}]},
+            {},
+            [],
+        )
+        self.assertTrue(forms.from_answer(conv, ctx, events.append))
+        form = conv[forms.KEY]
+        self.assertEqual((form["origine"], len(form["questions"])), ("texte", 2))
+        self.assertEqual({q["requis"] for q in form["questions"]}, {False}, "guessed from the text: nothing is forced")
+        self.assertEqual([(e["type"], e["id"], e["questions"]) for e in events], [("formulaire", form["id"], 2)])
+        message = forms.answer(conv, form["id"], {"q1": "She doesn't like coffee."})
+        self.assertIn("- Which sentence is correct? : She doesn't like coffee.", message)
+
+    def test_no_form_from_the_text_when_one_was_asked_or_in_a_mission(self):
+        conv = {"messages": [{"role": "assistant", "content": QUIZ}]}
+        for ctx in ({forms.ASKED: True}, {"mission": "m1"}):
+            self.assertFalse(forms.from_answer(conv, ctx, lambda event: self.fail(event)), ctx)
+        self.assertNotIn(forms.KEY, conv)
+
+
+class Told(unittest.TestCase):
+    """The model is told to ask with a form; without the tool, to write its questions the way the page reads them."""
+
+    def instructions(self, **r):
+        return A.system_instructions(dict(A.settings(), **r))
+
+    def test_the_prompt_says_how_to_ask(self):
+        with_tool = self.instructions(mode="polyvalent")
+        self.assertIn("# QUESTIONS À L'UTILISATEUR", with_tool)
+        self.assertIn("« demander »", with_tool)
+        for r in ({"mode": "discussion"}, {"mode": "polyvalent", "num_ctx": tool_table.TINY_WINDOW}):
+            without = self.instructions(**r)
+            self.assertIn("# QUESTIONS À L'UTILISATEUR", without, r)
+            self.assertNotIn("« demander »", without, r)
+            self.assertIn("a), b)", without, r)
+        self.assertNotIn("# QUESTIONS À L'UTILISATEUR", self.instructions(mode="polyvalent", _mission="m1"))
+
+
+class FromTextOnTheServer(unittest.TestCase):
+    def test_questions_written_in_the_answer_wait_as_a_form_the_person_can_answer(self):
+        conversation = U.new_conversation()
+        status, _, events = U.turn(conversation, {"message": "Teste mon niveau d'anglais"}, [[{"content": QUIZ}]])
+        self.assertEqual((status, events[-1]["type"]), (200, "end"), events[-3:])
+        shown = of_type(events, "form_request")
+        self.assertEqual([(e["title"], e["questions"]) for e in shown], [("Quelques questions", 2)], events)
+        status, body = api("GET", "/api/v1/conversations/%s/form" % conversation)
+        form = body["form"]
+        self.assertEqual((form["id"], form["origine"]), (shown[0]["id"], "texte"))
+        status, body = api(
+            "POST", "/api/v1/conversations/%s/form" % conversation, {"id": form["id"], "answers": {"q2": "went"}}
+        )
+        self.assertEqual(status, 200, body)
+        self.assertIn("- What is the past tense of « go »? : went", body["message"])
+
+
 if __name__ == "__main__":
     unittest.main()

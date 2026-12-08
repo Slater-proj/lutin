@@ -162,6 +162,26 @@ class FormPage(unittest.TestCase):
         self.assertIsNone(self.server_form(conversation), "closed: it no longer waits")
         self.assertEqual(len(T.RECUES), asked, "closing sends nothing to the model")
 
+    def test_3_questions_written_in_the_answer_are_shown_as_a_form_under_it(self):
+        p = self.page
+        written = "Voici un petit test.\n\n1. Which sentence is correct?\na) She don't like coffee.\nb) She doesn't like coffee.\n\n2. Depuis quand apprends-tu l'anglais ?"
+        conversation = T.appel("POST", "/conversations", {}, attendu=201)["id"]
+        T.chat("Teste mon niveau d'anglais", conversation, reponses=[[{"content": written}]])
+        p.aller(T.BASE + "/app/?again=3#/chat/%s" % conversation)
+        p.attendre("!!document.querySelector('.dock .form fieldset')")
+        card = p.evaluer("document.querySelector('.dock .form').innerText")
+        self.assertIn("Lutin a repris ces questions de la réponse", card)
+        self.assertEqual(p.evaluer("document.querySelectorAll('.dock .form fieldset').length"), 2)
+        self.assertEqual(
+            p.evaluer(
+                "document.querySelectorAll('.dock .form fieldset')[0].querySelectorAll('input[type=radio]').length"
+            ),
+            3,
+            "two choices and « Autre »",
+        )
+        self.assertIn("Voici un petit test.", p.evaluer("document.body.innerText"), "the answer stays as written")
+        self.axe("on a form read from the answer")
+
 
 if __name__ == "__main__":
     unittest.main()

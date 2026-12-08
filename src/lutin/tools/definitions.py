@@ -537,7 +537,7 @@ TOOLS = [
         "type": "function",
         "function": {
             "name": "demander",
-            "description": "Montre à l'utilisateur un formulaire quand il te manque plusieurs informations ou choix que tu ne peux pas trouver seul (valider des propositions, préciser une demande). Le tour s'arrête, ses réponses arrivent dans son prochain message. 1 à 8 questions ; choix et choix_multiple : 2 à 8 options, une réponse libre reste possible.",
+            "description": "Pose tes questions à l'utilisateur dans un formulaire au lieu de les écrire : préciser sa demande, choisir ou valider des propositions, tester son niveau ou ses connaissances (quiz). Le tour s'arrête, ses réponses arrivent dans son prochain message. 1 à 8 questions ; choix (une réponse) et choix_multiple (cases à cocher) : 2 à 8 options, une réponse libre reste possible ; texte, texte_long, oui_non.",
             "parameters": {
                 "type": "object",
                 "properties": {
