@@ -1,4 +1,4 @@
-"""Measure the four llama.cpp options of V2 E-5 on this machine, before any of them is kept (each is kept only if measured).
+"""Measure llama.cpp options on this machine, before any of them is kept (each is kept only if measured): V2 E-5, and 2.1.
 
     python tools/llamacpp_measure.py --server PATH/llama-server --model MODEL.gguf [--draft SMALL.gguf] [--moe N]
 
@@ -9,12 +9,21 @@ the plain run: speculative decoding (`--model-draft`), the KV cache in q8_0 (`-c
 and writes the measures as JSON with `--out`. An option it cannot play (no draft model, a model that is not a mixture
 of experts) is « non mesuré ». It starts llama-server on 127.0.0.1 only and changes nothing in Lutin's settings.
 
+2.1 adds two measures. `prefix`: a conversation of two turns with a side request between them (what Lutin sends for a
+title or the progress sheet), on a server with two slots, read with `timings.cache_n` (the tokens taken from the cache):
+once as Lutin sends today (no slot named) and once with the conversation pinned to slot 0 and the side request to slot
+1 (`id_slot`). `ngram`: speculative decoding without a draft model (`--spec-type`, the values this llama-server lists in
+its `--help` that contain « ngram »), on prompts that repeat what they read.
+
 Thresholds (V2 E-5, written before the first measure):
 - draft model: median generation speed at least 1.2 times the plain run, and the same text (it is lossless at
   temperature 0);
 - KV cache q8_0: generation speed at least 0.9 times the plain run (it saves memory, it may cost a little speed);
 - MoE offload: starts where the plain run does not, or is at least as fast;
-- slot restore: the prompt of a long conversation read again in at most half the time of a cold read.
+- slot restore: the prompt of a long conversation read again in at most half the time of a cold read;
+- slot pinning (2.1): kept when the second turn takes from the cache at least PIN_MIN_GAIN of its first turn's prompt
+  more than without pinning (below, llama-server already keeps the prefix by itself and pinning adds nothing);
+- n-gram speculation (2.1): median generation speed at least NGRAM_MIN_SPEEDUP times the plain run, and the same text.
 """
 
 import argparse
@@ -40,6 +49,19 @@ LONG_PROMPT = "Summarise this log in one line.\n" + "\n".join(
     for i in range(400)
 )
 DRAFT_MIN_SPEEDUP, Q8_MIN_RATIO, SLOT_MAX_RATIO = 1.2, 0.9, 0.5
+PIN_MIN_GAIN, NGRAM_MIN_SPEEDUP = 0.3, 1.15
+# A conversation whose start stays (a long system message), and a side request that shares nothing with it.
+SYSTEM = "You are a careful assistant for a software project.\n" + "\n".join(
+    f"Rule {i}: keep function {i} short, typed and tested; never change its public name." for i in range(150)
+)
+SIDE = "Give a title of 3 to 6 words to: " + "a talk about gardening tomatoes in pots " * 20
+# Prompts that repeat what they read: where a draft from the prompt itself (n-grams) can guess the next tokens.
+REPEAT_PROMPTS = [
+    "Copy this function exactly, only renaming `total` to `amount`:\n"
+    + "\n".join(f"def step_{i}(total):\n    return total + {i}\n" for i in range(12)),
+    "Repeat this list in the same order, adding a full stop at the end of each line:\n"
+    + "\n".join(f"- item number {i} is ready" for i in range(30)),
+]
 SLOT_FILE = "lutin-measure.bin"
 
 
@@ -105,9 +127,9 @@ class Server:
                 self.proc.kill()
         self.log.close()
 
-    def ask(self, prompt, max_tokens=256, slot=None):
+    def ask(self, prompt, max_tokens=256, slot=None, messages=None):
         body = {
-            "messages": [{"role": "user", "content": prompt}],
+            "messages": messages or [{"role": "user", "content": prompt}],
             "max_tokens": max_tokens,
             "temperature": 0,
             "seed": 1,
@@ -122,16 +144,82 @@ class Server:
             "text": text,
             "speed": float(timings.get("predicted_per_second") or 0),
             "prompt_ms": float(timings.get("prompt_ms") or 0),
+            "prompt_n": int(timings.get("prompt_n") or 0),
+            "cache_n": int(timings.get("cache_n") or 0),
         }
 
 
-def run(exe, args):
-    """The plain prompts on a server started with `args`: None when it does not start."""
+def run(exe, args, prompts=PROMPTS):
+    """The prompts on a server started with `args`: None when it does not start."""
     with Server(exe, args) as server:
         if not server.started:
             return None
-        answers = [server.ask(p) for p in PROMPTS]
+        answers = [server.ask(p) for p in prompts]
     return {"speed": statistics.median(a["speed"] for a in answers), "texts": [a["text"] for a in answers]}
+
+
+def prefix_run(server, pinned):
+    """A turn, a side request, the next turn: (tokens of the first turn's prompt, tokens the next turn took from the
+    cache)."""
+    first = [{"role": "system", "content": SYSTEM}, {"role": "user", "content": "Which rule is about names?"}]
+    one = server.ask("", max_tokens=32, slot=0 if pinned else None, messages=first)
+    server.ask(SIDE, max_tokens=16, slot=1 if pinned else None)
+    second = [*first, {"role": "assistant", "content": one["text"]}, {"role": "user", "content": "And rule 7?"}]
+    two = server.ask("", max_tokens=32, slot=0 if pinned else None, messages=second)
+    return one["prompt_n"] + one["cache_n"], two["cache_n"]
+
+
+def prefix_measure(exe, base):
+    """{verdict, ...} for pinning the conversation to a slot, against what llama-server does by itself."""
+    measured = {}
+    for pinned in (False, True):
+        with Server(exe, [*base, "--parallel", "2"]) as server:
+            if not server.started:
+                return {"verdict": NOT_MEASURED, "detail": "did not start with --parallel 2"}
+            measured[pinned] = prefix_run(server, pinned)
+    total = measured[False][0] or measured[True][0]
+    if not total:
+        return {"verdict": NOT_MEASURED, "detail": "the server gave no prompt_n/cache_n timings"}
+    unpinned, pinned = measured[False][1] / total, measured[True][1] / total
+    verdict = "keep" if pinned - unpinned >= PIN_MIN_GAIN else "drop"
+    return {"verdict": verdict, "reused_unpinned": round(unpinned, 2), "reused_pinned": round(pinned, 2)}
+
+
+def spec_types(exe):
+    """The values of `--spec-type` this llama-server lists in its help that contain « ngram » ([] when none)."""
+    try:
+        text = subprocess.run([*exe, "--help"], capture_output=True, text=True, timeout=60).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    for line in text.splitlines():
+        if "--spec-type" in line:
+            return [
+                word.strip("[]{}(),|'\"")
+                for word in line.replace("|", " ").replace(",", " ").split()
+                if "ngram" in word
+            ]
+    return []
+
+
+def ngram_measure(exe, base):
+    """{verdict, ...} for the best n-gram speculation this llama-server knows, on the prompts that repeat."""
+    types = [kind for kind in spec_types(exe) if kind]
+    if not types:
+        return {"verdict": NOT_MEASURED, "detail": "this llama-server lists no ngram value for --spec-type"}
+    plain = run(exe, base, REPEAT_PROMPTS)
+    if not plain or not plain["speed"]:
+        return {"verdict": NOT_MEASURED, "detail": "plain run failed"}
+    best = None
+    for kind in types:
+        tried = run(exe, [*base, "--spec-type", kind], REPEAT_PROMPTS)
+        if tried:
+            ratio = tried["speed"] / plain["speed"]
+            if best is None or ratio > best["speedup"]:
+                best = {"type": kind, "speedup": round(ratio, 2), "same_text": tried["texts"] == plain["texts"]}
+    if best is None:
+        return {"verdict": "drop", "detail": "did not start with --spec-type " + "/".join(types)}
+    keep = best["speedup"] >= NGRAM_MIN_SPEEDUP and best["same_text"]
+    return dict(best, verdict="keep" if keep else "drop")
 
 
 def slot_measure(exe, base):
@@ -192,6 +280,8 @@ def measure(exe, model, draft=None, moe=0, ctx=8192):
         }
     else:
         out["slot"] = {"verdict": NOT_MEASURED, "detail": "the server did not start or gave no timing"}
+    out["prefix"] = prefix_measure(exe, base) if plain else {"verdict": NOT_MEASURED, "detail": "plain run failed"}
+    out["ngram"] = ngram_measure(exe, base) if plain else {"verdict": NOT_MEASURED, "detail": "plain run failed"}
     return out
 
 
@@ -207,7 +297,7 @@ def main(argv=None):
     results = measure([args.server], args.model, args.draft, args.moe, args.ctx)
     for option, result in results.items():
         detail = ", ".join(f"{k} {v}" for k, v in result.items() if k != "verdict")
-        print(f"{option:<6} {result['verdict']:<14} {detail}")
+        print(f"{option:<7} {result['verdict']:<14} {detail}")
     if args.out:
         Path(args.out).write_bytes(json.dumps(results, indent=1).encode("utf-8"))
     return 0

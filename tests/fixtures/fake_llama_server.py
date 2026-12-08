@@ -5,7 +5,11 @@ For tools/llamacpp_measure.py (V2 E-5): a whole answer carries `timings` whose s
 times, `-ctk` 0.95 times, `--n-cpu-moe` 0.8 times the plain 10 tokens/s; `LUTIN_FAUX_DRAFT_SPEED` sets the draft's,
 `LUTIN_FAUX_DRAFT_TEXT` makes the draft run answer another text),
 `--slot-save-path` enables POST /slots/0?action=save|restore, and a prompt read after a restore costs a tenth.
-`LUTIN_FAUX_MOE_ONLY` makes the server exit unless `--n-cpu-moe` is given (a model too big for the card)."""
+`LUTIN_FAUX_MOE_ONLY` makes the server exit unless `--n-cpu-moe` is given (a model too big for the card).
+2.1: a whole answer also carries `prompt_n` and `cache_n`: each slot keeps the last prompt it read (one character, one
+token), a request goes to the slot it names (`id_slot`) or else to slot 0, as if a side request took the slot of the
+conversation; `--help` lists `--spec-type` (`LUTIN_FAUX_SPEC_HELP` replaces the line, empty for an older build), and
+`--spec-type ngram-mod` writes 1.6 times faster, `ngram-simple` 1.1 times."""
 
 import json
 import os
@@ -13,6 +17,14 @@ import sys
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 args = sys.argv[1:]
+if "--help" in args:
+    print("usage: llama-server [options]")
+    print(
+        os.environ.get(
+            "LUTIN_FAUX_SPEC_HELP", "--spec-type [none|ngram-cache|ngram-simple|ngram-mod]  speculative decoding"
+        )
+    )
+    sys.exit(0)
 port = int(args[args.index("--port") + 1])
 
 if os.environ.get("LUTIN_FAUX_ARGS"):
@@ -31,6 +43,9 @@ if "-ctk" in args:
     SPEED *= 0.95
 if "--n-cpu-moe" in args:
     SPEED *= 0.8
+if "--spec-type" in args:
+    SPEED *= {"ngram-mod": 1.6, "ngram-simple": 1.1}.get(args[args.index("--spec-type") + 1], 1.0)
+CACHED = {}  # slot: the last prompt it read
 SLOTS = args[args.index("--slot-save-path") + 1] if "--slot-save-path" in args else ""
 RESTORED = []
 ROUTEUR = "--models-preset" in args
@@ -97,6 +112,13 @@ class H(BaseHTTPRequestHandler):
         text = "Il est 14 h 32." if last_role == "tool" else "réponse de %s (contexte %s)" % (model, ctx)
         if "-md" in args and os.environ.get("LUTIN_FAUX_DRAFT_TEXT"):
             text = os.environ["LUTIN_FAUX_DRAFT_TEXT"]
+        prompt = json.dumps(messages)
+        slot = int(body["id_slot"]) if isinstance(body.get("id_slot"), int) else 0
+        before = CACHED.get(slot, "")
+        common = 0
+        while common < min(len(before), len(prompt)) and before[common] == prompt[common]:
+            common += 1
+        CACHED[slot] = prompt
         if not body.get("stream"):
             return self._json(
                 {
@@ -106,6 +128,8 @@ class H(BaseHTTPRequestHandler):
                         "predicted_n": 4,
                         "predicted_per_second": SPEED,
                         "prompt_ms": 100.0 if RESTORED else 1000.0,
+                        "prompt_n": len(prompt) - common,
+                        "cache_n": common,
                     },
                 }
             )
@@ -133,7 +157,7 @@ class H(BaseHTTPRequestHandler):
             {
                 "choices": [],
                 "usage": {"prompt_tokens": 12, "completion_tokens": 8},
-                "timings": {"predicted_n": 8, "predicted_ms": 400.0, "prompt_ms": 50.0},
+                "timings": {"predicted_n": 8, "predicted_ms": 400.0, "prompt_ms": 50.0, "cache_n": common},
             }
         )
         for chunk in chunks:
