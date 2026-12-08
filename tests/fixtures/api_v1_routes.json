@@ -531,6 +531,16 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/engines/llamacpp/tuning",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/engines/llamacpp/tuning",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/engines/measures",
   "right": "session"
  },

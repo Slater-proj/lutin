@@ -1,0 +1,227 @@
+"""« Trouver le meilleur réglage » for a mixture-of-experts model on llama.cpp (lutin.llamacpp_tuning, 2.1), and the GGUF
+header it reads (lutin.gguf_header).
+
+Against the fake llama-server (tests/fixtures/fake_llama_server.py), whose speed per `--n-cpu-moe` setting is given by
+the test: the settings are tried in the written order with the server Lutin would really start, going down stops at the
+first that does not start or is slower, the fastest is proposed only when it beats the current setting, nothing is
+applied, answers wait during the search and the server is stopped at its end. A model that is not a mixture of experts,
+an external server, the router mode and an old llama-server are refused with the reason, before anything starts."""
+
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import context  # noqa: F401
+from lutin import engines, gguf_header, llamacpp_tuning as tuning
+from lutin import llamacpp_engine as ml
+from lutin.llamacpp_engine import command_line, llamacpp
+
+REAL_POPEN = subprocess.Popen
+FAKE = str(Path(__file__).resolve().parent / "fixtures" / "fake_llama_server.py")
+MOE = {"general.architecture": "qwen3moe", "qwen3moe.block_count": 40, "qwen3moe.expert_count": 128}
+
+
+def free_port():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+class Header(unittest.TestCase):
+    def setUp(self):
+        self.folder = Path(tempfile.mkdtemp(prefix="lutin-gguf-"))
+
+    def test_the_figures_are_read_past_the_arrays(self):
+        path = self.folder / "m.gguf"
+        gguf_header.write(
+            path,
+            {
+                "general.architecture": "qwen3moe",
+                "tokenizer.ggml.tokens": ["a", "bb", "ccc"] * 1000,
+                "qwen3moe.expert_count": 128,
+                "qwen3moe.block_count": 48,
+            },
+        )
+        self.assertEqual(
+            gguf_header.layers_and_experts(path), {"architecture": "qwen3moe", "layers": 48, "experts": 128}
+        )
+
+    def test_a_dense_model_has_no_experts(self):
+        path = self.folder / "d.gguf"
+        gguf_header.write(path, {"general.architecture": "llama", "llama.block_count": 32})
+        self.assertEqual(gguf_header.layers_and_experts(path), {"architecture": "llama", "layers": 32})
+
+    def test_what_is_not_a_readable_gguf_gives_nothing(self):
+        good = self.folder / "g.gguf"
+        gguf_header.write(good, MOE)
+        whole = good.read_bytes()
+        for name, data in (
+            ("short", b"GGUF"),
+            ("other", b"PK\x03\x04" + b"0" * 64),
+            ("cut", whole[: len(whole) - 3]),
+            ("version", b"GGUF" + (9).to_bytes(4, "little") + whole[8:]),
+        ):
+            path = self.folder / name
+            path.write_bytes(data)
+            self.assertEqual(gguf_header.layers_and_experts(path), {}, name)
+        self.assertEqual(gguf_header.layers_and_experts(self.folder / "missing.gguf"), {})
+
+    def test_a_huge_length_is_refused_without_reading_it(self):
+        path = self.folder / "huge.gguf"
+        path.write_bytes(
+            b"GGUF"
+            + (3).to_bytes(4, "little")
+            + (0).to_bytes(8, "little")
+            + (1).to_bytes(8, "little")
+            + (1 << 40).to_bytes(8, "little")
+        )
+        self.assertEqual(gguf_header.layers_and_experts(path), {})
+
+
+class Plan(unittest.TestCase):
+    def test_the_default_then_the_current_then_fewer_and_fewer(self):
+        self.assertEqual(tuning.plan(40, 0), [0, 40, 30, 20, 10])
+        self.assertEqual(tuning.plan(40, 12), [0, 12, 40, 30, 20, 10])
+        self.assertEqual(tuning.plan(40, 30), [0, 30, 40, 20, 10])
+        self.assertEqual(tuning.plan(2, 0), [0, 2, 1], "a setting is tried once")
+
+
+class Search(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="lutin-tuning-"))
+        old = dict(engines.CONTEXT)
+        engines.CONTEXT.update(
+            donnees=lambda: self.tmp, en_docker=lambda: False, hors_ligne=lambda: False, profil=lambda: None
+        )
+        self.addCleanup(engines.CONTEXT.update, old)
+        self.engine = ml.LlamaCppEngine()
+        self.addCleanup(self.engine.stop)
+        folder = self.engine.models_folder()
+        folder.mkdir(parents=True)
+        gguf_header.write(folder / "moe.gguf", MOE)
+        gguf_header.write(folder / "dense.gguf", {"general.architecture": "llama", "llama.block_count": 32})
+        ml.configure("llamacpp", port=free_port(), variante_installee="cpu", n_cpu_moe=0)
+        self.started = []
+        for patch in (
+            mock.patch.object(self.engine, "server_ready", lambda: Path("llama-server")),
+            mock.patch.object(llamacpp.subprocess, "Popen", self.fake),
+            mock.patch.object(command_line, "server_help", lambda exe: "--n-cpu-moe N --fit on"),
+            mock.patch.dict(os.environ, {}),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+        tuning.STATE.update(tuning._blank())
+
+    def fake(self, command, **kw):
+        self.started.append(command)
+        return REAL_POPEN([sys.executable, FAKE, *command[1:]], **kw)
+
+    def speeds(self, **speeds):
+        os.environ["LUTIN_FAUX_MOE_SPEEDS"] = json.dumps({str(k).lstrip("n"): v for k, v in speeds.items()})
+
+    def search(self, current=0):
+        layers, now = tuning.check(self.engine, "moe")
+        tuning._run(self.engine, "moe", tuning.plan(layers, now), now)
+        return tuning.view()
+
+    def tried(self, state):
+        return [(t["n_cpu_moe"], t["vitesse"], bool(t["erreur"])) for t in state["essais"]]
+
+    def test_going_down_stops_at_the_first_setting_that_does_not_start_and_the_fastest_is_proposed(self):
+        self.speeds(auto=10, n40=10, n30=12.5, n20=15, n10=0)
+        state = self.search()
+        self.assertEqual(
+            self.tried(state),
+            [(0, 10.0, False), (40, 10.0, False), (30, 12.5, False), (20, 15.0, False), (10, None, True)],
+        )
+        self.assertEqual((state["etat"], state["meilleur"]), ("fini", 20))
+        self.assertIn("20 couches", state["conseil"])
+        self.assertEqual(ml.read_config()["llamacpp"]["n_cpu_moe"], 0, "nothing is applied")
+        self.assertIsNone(llamacpp.SERVER["essai_moe"])
+        self.assertIsNone(
+            llamacpp.SERVER["proc"], "the server is stopped at the end: the next message starts it with the setting"
+        )
+        commands = [c[c.index("--n-cpu-moe") + 1] if "--n-cpu-moe" in c else "auto" for c in self.started]
+        self.assertEqual(commands, ["auto", "40", "30", "20", "10"], "the server Lutin would start, with each setting")
+
+    def test_going_down_stops_once_slower(self):
+        self.speeds(auto=8, n40=10, n30=14, n20=12, n10=30)
+        state = self.search()
+        self.assertEqual([t["n_cpu_moe"] for t in state["essais"]], [0, 40, 30, 20], "10 is never tried")
+        self.assertEqual(state["meilleur"], 30)
+
+    def test_the_current_setting_kept_when_nothing_is_clearly_faster(self):
+        ml.configure("llamacpp", n_cpu_moe=30)
+        self.speeds(auto=9, n30=12, n40=10, n20=12.4, n10=0)
+        state = self.search()
+        self.assertEqual(state["actuel"], 30)
+        self.assertIsNone(state["meilleur"], "12.4 is not 5 % faster than 12")
+        self.assertIn("déjà le meilleur", state["conseil"])
+
+    def test_the_default_placement_can_win(self):
+        ml.configure("llamacpp", n_cpu_moe=40)
+        self.speeds(auto=20, n40=10, n30=9, n20=0, n10=0)
+        state = self.search()
+        self.assertEqual(state["meilleur"], 0)
+        self.assertIn("remets le réglage à 0", state["conseil"])
+
+    def test_nothing_starts(self):
+        self.speeds(auto=0, n40=0, n30=0, n20=0, n10=0)
+        state = self.search()
+        self.assertIsNone(state["meilleur"])
+        self.assertIn("Aucun réglage n'a démarré", state["conseil"])
+
+    def test_answers_wait_during_the_search(self):
+        self.speeds(auto=10)
+        llamacpp.SERVER["essai_moe"] = 0
+        self.addCleanup(llamacpp.SERVER.update, {"essai_moe": None})
+        with self.assertRaises(ml.EngineError) as refused:
+            self.engine.chat({"model": "moe", "messages": [{"role": "user", "content": "x"}], "options": {}}, 10)
+        self.assertIn("meilleur réglage", str(refused.exception))
+        self.assertEqual(self.started, [], "no server was started for the answer")
+
+    def test_the_search_runs_in_the_background_and_can_be_stopped(self):
+        self.speeds(auto=10, n40=10, n30=12, n20=14, n10=16)
+        tuning.start(self.engine, "moe", lambda: False)
+        tuning.stop()
+        deadline = time.time() + 60
+        while tuning.view()["etat"] == "en cours" and time.time() < deadline:
+            time.sleep(0.1)
+        state = tuning.view()
+        self.assertEqual(state["etat"], "arrete")
+        self.assertLess(len(state["essais"]), 5, "stopped after the setting being measured")
+        self.assertIsNone(llamacpp.SERVER["essai_moe"])
+
+    def test_refused_with_the_reason_before_anything_starts(self):
+        busy = mock.Mock(return_value=True)
+        with self.assertRaises(tuning.TuningError) as refused:
+            tuning.start(self.engine, "moe", busy)
+        self.assertIn("en cours", str(refused.exception))
+        with self.assertRaises(tuning.TuningError) as refused:
+            tuning.check(self.engine, "dense")
+        self.assertIn("pas un modèle à experts", str(refused.exception))
+        with (
+            mock.patch.object(command_line, "server_help", lambda exe: "--fit on"),
+            self.assertRaises(tuning.TuningError) as refused,
+        ):
+            tuning.check(self.engine, "moe")
+        self.assertIn("mets-la à jour", str(refused.exception))
+        with mock.patch.object(self.engine, "router_active", lambda: True):
+            self.assertRaises(tuning.TuningError, tuning.check, self.engine, "moe")
+        with mock.patch.object(self.engine, "is_external", lambda: True):
+            self.assertRaises(tuning.TuningError, tuning.check, self.engine, "moe")
+        with mock.patch.object(self.engine, "server_ready", lambda: None):
+            self.assertRaises(tuning.TuningError, tuning.check, self.engine, "moe")
+        self.assertEqual(self.started, [])
+        self.assertEqual(tuning.view()["etat"], "")
+
+
+if __name__ == "__main__":
+    unittest.main()

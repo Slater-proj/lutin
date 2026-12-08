@@ -381,6 +381,12 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
         """
         if self.is_external():
             return False
+        if SERVER.get("essai_moe") is not None:
+            raise EngineError(
+                _t(
+                    "Lutin cherche le meilleur réglage de llama.cpp pour ce modèle (Réglages > Moteur) : réessaie dans quelques minutes, ou arrête la recherche."
+                )
+            )
         model = body.get("model", "")
         ctx = int((body.get("options") or {}).get("num_ctx") or DEFAULT_CTX)
         with SERVER["verrou"]:
@@ -478,7 +484,8 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
                 )
             except Exception:  # noqa: BLE001  (the adapted settings must never prevent a start)
                 machine_args, fitted = [], False
-            moe = int(self.config().get("n_cpu_moe") or 0)
+            trial = SERVER.get("essai_moe")
+            moe = int(trial) if trial is not None else int(self.config().get("n_cpu_moe") or 0)
             if router:
                 ctx = max(ctx, DEFAULT_CTX)
                 names, preset_content = self._preset(ctx, variant, fitted, machine_args, moe)

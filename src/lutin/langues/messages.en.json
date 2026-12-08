@@ -3217,5 +3217,19 @@
 "« {} » : une liste de choix est attendue.": "\"{}\": a list of choices is expected.",
 "« {} » : trop de choix.": "\"{}\": too many choices.",
 "« {} » : une réponse est demandée.": "\"{}\": an answer is required.",
-"Question {} : « options » doit être une liste de 2 à {} textes.": "Question {}: \"options\" must be a list of 2 to {} texts."
+"Question {} : « options » doit être une liste de 2 à {} textes.": "Question {}: \"options\" must be a list of 2 to {} texts.",
+"Une réponse, une mesure ou une recherche est en cours : attends sa fin.": "An answer, a measure or a search is running: wait until it ends.",
+"Lutin cherche le meilleur réglage de llama.cpp pour ce modèle (Réglages > Moteur) : réessaie dans quelques minutes, ou arrête la recherche.": "Lutin is looking for the best llama.cpp setting for this model (Settings > Engine): try again in a few minutes, or stop the search.",
+"Aucun réglage n'a démarré : le modèle ne tient peut-être pas dans la mémoire de cette machine.": "No setting started: the model may not fit in this machine's memory.",
+"Ce llama.cpp est un serveur externe : Lutin ne choisit pas ses réglages.": "This llama.cpp is an external server: Lutin does not choose its settings.",
+"La recherche ne marche pas en mode routeur : désactive-le le temps de la recherche (Réglages > Moteur).": "The search does not work in router mode: turn it off during the search (Settings > Engine).",
+"Cette version de llama-server ne sait pas garder les experts sur le processeur : mets-la à jour.": "This version of llama-server cannot keep the experts on the processor: update it.",
+"Le serveur n'a pas donné sa vitesse.": "The server did not give its speed.",
+"Ton réglage actuel est déjà le meilleur mesuré : rien à changer.": "Your current setting is already the best measured: nothing to change.",
+"Une recherche est déjà en cours.": "A search is already running.",
+"Une réponse ou une mesure est en cours : attends sa fin.": "An answer or a measure is running: wait until it ends.",
+"« {} » n'est pas un modèle que llama-server peut lancer.": "\"{}\" is not a model llama-server can run.",
+"« {} » n'est pas un modèle à experts : llama.cpp le place déjà au mieux sur la carte graphique, il n'y a rien à chercher.": "\"{}\" is not a mixture-of-experts model: llama.cpp already places it as well as it can on the graphics card, there is nothing to look for.",
+"Le placement automatique de llama.cpp est le plus rapide ({} jetons/s) : remets le réglage à 0.": "llama.cpp's automatic placement is the fastest ({} tokens/s): set the setting back to 0.",
+"Le plus rapide : les experts de {} couches sur le processeur ({} jetons/s). Applique ce réglage pour le garder.": "The fastest: the experts of {} layers on the processor ({} tokens/s). Apply this setting to keep it."
 }

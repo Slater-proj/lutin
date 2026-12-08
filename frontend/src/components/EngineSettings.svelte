@@ -6,6 +6,7 @@
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { t } from "../lib/messages";
+  import MoeTuning from "./MoeTuning.svelte";
 
   type Folder = { current: string; proposed: string | null; default: string; custom: boolean; changeable: boolean; models: { current: string; changeable: boolean } | null } | null;
   type View = {
@@ -95,6 +96,7 @@
         <label>{t("eset.pinned")}<input type="text" placeholder="b6500" bind:value={form.pinned_version} /></label>
         <p class="help">{t("eset.pinned_help")}</p>
         <div class="actions"><button type="button" class="button" onclick={() => save(["router", "models_kept", "pinned_version", ...(view?.advanced?.cpu_moe_possible ? ["cpu_moe_layers"] : [])])}>{t("web.save")}</button></div>
+        {#if engine === "llamacpp" && view.advanced.cpu_moe_possible}<MoeTuning {canConfigure} onapply={(layers) => { form.cpu_moe_layers = layers; void save(["cpu_moe_layers"]); }} />{/if}
       {/if}
 
       {#if view.folder}

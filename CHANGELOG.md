@@ -9,6 +9,8 @@ The following versions are published automatically (generated notes on the Relea
   not guess; your answers go as your next message. Not offered during a mission nor on a window of 4,096 tokens.
 - **New**: under the message box, how many tokens of the request the engine took from its cache (llama.cpp, and OpenAI-style
   servers that say it); the reading speed no longer counts them as read. Ollama does not give the figure: nothing is shown.
+- **New**: *Find the best setting* for a llama.cpp model with experts (Models › Engines › llama.cpp, advanced): Lutin measures a few
+  placements of the experts on this machine and proposes the fastest; nothing changes until you apply it.
 - **Tooling**: `tools/llamacpp_measure.py` also measures pinning a conversation to a llama-server slot (does a side request
   make the next turn read everything again?) and n-gram speculation (`--spec-type`, no draft model). Neither is used by
   Lutin until measured on a real machine.

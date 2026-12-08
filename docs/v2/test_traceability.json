@@ -158,6 +158,9 @@
    "API",
    "integration"
   ],
+  "test_api_v1_llamacpp_tuning": [
+   "API"
+  ],
   "test_api_v1_lutin": [
    "integration",
    "API"
@@ -604,6 +607,10 @@
    "integration"
   ],
   "test_llamacpp_router": [
+   "integration"
+  ],
+  "test_llamacpp_tuning": [
+   "unit",
    "integration"
   ],
   "test_lmstudio": [
@@ -1102,6 +1109,9 @@
    "security"
   ],
   "test_web_app_health": [
+   "end to end"
+  ],
+  "test_web_app_moe_tuning": [
    "end to end"
   ],
   "test_web_app_pages2": [

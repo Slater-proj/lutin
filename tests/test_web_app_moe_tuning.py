@@ -1,0 +1,120 @@
+"""« Trouver le meilleur réglage » of llama.cpp (lutin.llamacpp_tuning, 2.1) in the page, in a real Chrome against a real server.
+
+What is fixed here: under the advanced settings of llama.cpp, when its server can keep experts on the processor, the card
+explains the search; a finished search shows each setting tried with its speed (or that it did not start), the proposed
+one marked, and « Appliquer » saves that setting like the field above (nothing before the click); the card passes the
+automatic accessibility checks. The search itself is tested in tests/test_llamacpp_tuning.py.
+Skipped without a build of the interface (frontend/: npm ci, npm run build) or without a browser (variable CHROME to name one)."""
+
+import json
+import shutil
+import tempfile
+import time
+import unittest
+from unittest import mock
+
+import test_engine as T  # the fake engine and a server at the " this machine " level (imported as a module: its tests do not run here)
+
+import cdp  # noqa: E402
+from lutin import llamacpp_engine, llamacpp_tuning, web_app  # noqa: E402
+from test_web_app_chat import AXE, CHROME, WATCH  # noqa: E402  # the browser lookup and the policy watcher of the Chat page test
+
+DONE = {
+    "etat": "fini",
+    "modele": "qwen3-30b-a3b",
+    "couches": 40,
+    "actuel": 40,
+    "essais": [
+        {"n_cpu_moe": 0, "vitesse": 11.0, "erreur": ""},
+        {"n_cpu_moe": 40, "vitesse": 10.0, "erreur": ""},
+        {"n_cpu_moe": 20, "vitesse": 16.5, "erreur": ""},
+        {"n_cpu_moe": 10, "vitesse": None, "erreur": "cudaMalloc failed: out of memory"},
+    ],
+    "meilleur": 20,
+    "conseil": "Le plus rapide : les experts de 20 couches sur le processeur (16.5 jetons/s).",
+    "erreur": "",
+    "debut": 0.0,
+    "fin": 0.0,
+    "arret": False,
+}
+
+
+class MoeTuningCard(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        if not web_app.built():
+            raise unittest.SkipTest("no build of the interface in this copy (frontend/: npm ci, npm run build)")
+        if not CHROME:
+            raise unittest.SkipTest("no browser found (variable CHROME to name one)")
+        profile = tempfile.mkdtemp(prefix="lutin-chrome-")
+        cls.addClassCleanup(shutil.rmtree, profile, True)
+        cls.page = cdp.Page(CHROME, profile, "1280,1400")
+        cls.addClassCleanup(cls.page.fermer)
+        cls.page.commande("Page.addScriptToEvaluateOnNewDocument", source=WATCH)
+
+    def setUp(self):
+        self.saved = []
+        engine = llamacpp_engine.LlamaCppEngine
+        for patch in (
+            mock.patch.object(engine, "option_available", lambda self, option: True),
+            mock.patch.object(llamacpp_tuning, "view", lambda: json.loads(json.dumps(DONE))),
+            # what « Appliquer » saves, without touching the settings of this machine
+            mock.patch.object(llamacpp_engine, "apply_settings", lambda engine, changes: self.saved.append(changes)),
+        ):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def click(self, expression):
+        self.page.attendre("!!(%s)" % expression)
+        self.page.evaluer("(%s).click()" % expression)
+
+    def open_llamacpp(self):
+        p = self.page
+        p.aller(T.BASE + "/app/?again=%s#/models" % time.time())
+        self.click("[...document.querySelectorAll('.models .sections a')].find(b => b.innerText === 'Moteurs')")
+        card = "[...document.querySelectorAll('.engines .card')].find(c => c.querySelector('strong').innerText.includes('llama.cpp'))"
+        self.click("%s.querySelector('button[aria-expanded]')" % card)
+        p.attendre("!!document.querySelector('.engine-settings .moe-tuning table')")
+
+    def axe(self, where):
+        if not AXE.is_file():
+            return
+        p = self.page
+        if not p.evaluer("typeof axe === 'object'"):
+            p.evaluer(AXE.read_text(encoding="utf-8"))
+        found = json.loads(
+            p.evaluer(
+                "axe.run(document.querySelector('.moe-tuning'), {runOnly: {type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa']}}).then(r => JSON.stringify(r.violations.map(v => ({id: v.id, help: v.help, nodes: v.nodes.slice(0, 3).map(n => n.target.join(' '))}))))"
+            )
+        )
+        self.assertEqual(found, [], "accessibility violations %s: %s" % (where, json.dumps(found, ensure_ascii=False)))
+
+    def test_a_finished_search_shows_each_setting_and_applies_the_proposed_one_on_click(self):
+        p = self.page
+        self.open_llamacpp()
+        card = p.evaluer("document.querySelector('.moe-tuning').innerText")
+        self.assertIn("Trouver le meilleur réglage", card)
+        self.assertIn("16.5 jetons/s", card)
+        self.assertIn("n'a pas démarré", card)
+        self.assertNotIn("cudaMalloc", card, "the raw log stays out of the table")
+        self.assertIn("(actuel)", p.evaluer("document.querySelectorAll('.moe-tuning tbody tr')[1].innerText"))
+        self.assertEqual(
+            p.evaluer(
+                "[...document.querySelectorAll('.moe-tuning tbody tr')].findIndex(r => r.classList.contains('best'))"
+            ),
+            2,
+        )
+        self.assertEqual(self.saved, [], "nothing is applied before the click")
+        self.axe("on the search for the best experts placement")
+        self.click(
+            "[...document.querySelectorAll('.moe-tuning button')].find(b => b.innerText.startsWith('Appliquer'))"
+        )
+        end = time.time() + 10
+        while time.time() < end and not any(k.get("n_cpu_moe") == 20 for k in self.saved):
+            time.sleep(0.1)
+        self.assertTrue(any(k.get("n_cpu_moe") == 20 for k in self.saved), self.saved)
+        self.assertEqual(p.evaluer("window.__violations"), [], "the content security policy blocked something")
+
+
+if __name__ == "__main__":
+    unittest.main()

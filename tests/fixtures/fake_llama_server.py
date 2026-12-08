@@ -9,7 +9,10 @@ times, `-ctk` 0.95 times, `--n-cpu-moe` 0.8 times the plain 10 tokens/s; `LUTIN_
 2.1: a whole answer also carries `prompt_n` and `cache_n`: each slot keeps the last prompt it read (one character, one
 token), a request goes to the slot it names (`id_slot`) or else to slot 0, as if a side request took the slot of the
 conversation; `--help` lists `--spec-type` (`LUTIN_FAUX_SPEC_HELP` replaces the line, empty for an older build), and
-`--spec-type ngram-mod` writes 1.6 times faster, `ngram-simple` 1.1 times."""
+`--spec-type ngram-mod` writes 1.6 times faster, `ngram-simple` 1.1 times.
+For lutin.llamacpp_tuning: `LUTIN_FAUX_MOE_SPEEDS`, a JSON object {"auto" or N: tokens/s}, sets the speed of a run
+without `--n-cpu-moe` ("auto") or with `--n-cpu-moe N`; 0 makes that run exit (the model does not fit on the card).
+A whole answer then also carries `predicted_ms`."""
 
 import json
 import os
@@ -43,6 +46,12 @@ if "-ctk" in args:
     SPEED *= 0.95
 if "--n-cpu-moe" in args:
     SPEED *= 0.8
+if os.environ.get("LUTIN_FAUX_MOE_SPEEDS"):
+    _speeds = json.loads(os.environ["LUTIN_FAUX_MOE_SPEEDS"])
+    SPEED = float(_speeds.get(args[args.index("--n-cpu-moe") + 1] if "--n-cpu-moe" in args else "auto", 10.0))
+    if SPEED <= 0:
+        print("cudaMalloc failed: out of memory")
+        sys.exit(1)
 if "--spec-type" in args:
     SPEED *= {"ngram-mod": 1.6, "ngram-simple": 1.1}.get(args[args.index("--spec-type") + 1], 1.0)
 CACHED = {}  # slot: the last prompt it read
@@ -127,6 +136,7 @@ class H(BaseHTTPRequestHandler):
                     "timings": {
                         "predicted_n": 4,
                         "predicted_per_second": SPEED,
+                        "predicted_ms": 4 / SPEED * 1000,
                         "prompt_ms": 100.0 if RESTORED else 1000.0,
                         "prompt_n": len(prompt) - common,
                         "cache_n": common,

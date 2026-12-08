@@ -78,6 +78,7 @@ STARTS = {
     "api_v1/first_run.py::start_speed_test::work": WORK,
     "api_v1/skill_library.py::index_skill_repository::lambda: _skills.build_index(repo)": WORK,
     "calibration.py::start::work": WORK,
+    "llamacpp_tuning.py::start::_run": WORK,  # the search for the best experts placement (2.1): ends with its trials
     "core.py::start_bench_series::run_series": WORK,
     "core.py::stop_conversation::_hand_back": WORK,
     "engine_bench.py::launch::work": WORK,

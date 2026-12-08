@@ -205,6 +205,66 @@ def engines_measures(request):
     }
 
 
+# ------------------------------------------------------------------------------------- llama.cpp: experts placement
+# 2.1 (lutin.llamacpp_tuning): for a mixture-of-experts model, measure where its experts are fastest on this machine and
+# propose the setting `cpu_moe_layers` of llama.cpp (applied by the person with PATCH /engines/llamacpp/settings).
+TUNING_STATES = {"": "idle", "en cours": "running", "fini": "done", "arrete": "stopped"}
+
+
+def _tuning_view():
+    from .. import llamacpp_tuning as _tuning
+
+    state = _tuning.view()
+    return {
+        "state": TUNING_STATES.get(state["etat"], state["etat"]),
+        "model": state["modele"],
+        "layers": state["couches"],
+        "current": state["actuel"],
+        "trials": [
+            {"cpu_moe_layers": t["n_cpu_moe"], "tokens_per_s": t["vitesse"], "error": t["erreur"]}
+            for t in state["essais"]
+        ],
+        "best": state["meilleur"],
+        "advice": state["conseil"],
+    }
+
+
+@route("GET", "/engines/llamacpp/tuning", SESSION)
+def llamacpp_tuning_state(request):
+    """The search for the best placement of a mixture-of-experts model's experts: `state` (idle, running, done,
+    stopped), the `model`, its `layers`, the `current` setting, each `trial` ({cpu_moe_layers, tokens_per_s, error}),
+    the `best` setting to propose (null: keep the current one) and the `advice` in words."""
+    return _tuning_view()
+
+
+@route("POST", "/engines/llamacpp/tuning", CONFIGURATOR)
+def llamacpp_tuning_start(request):
+    """`{"model": "..."}` starts the search in the background (202), `{"stop": true}` asks it to stop after the setting
+    being measured. 400 when it cannot run for this model (the message says why: not an experts model, external server,
+    router mode, old llama-server), 409 `busy` during an answer, a measure or another search. Answers wait until the
+    search ends; nothing is applied."""
+    from .. import engine_metrics as _metrics
+    from .. import llamacpp_tuning as _tuning
+    from ..llamacpp_engine import EngineError
+
+    body = request.body
+    if body == {"stop": True}:
+        _tuning.stop()
+        return _tuning_view()
+    if set(body) != {"model"} or not isinstance(body["model"], str) or not body["model"].strip():
+        raise ApiError(400, "invalid_request", _t("Attendu : {}.").format('{"model": "…"} | {"stop": true}'))
+    engine = _known_engine("llamacpp")
+    busy = lambda: bool(_m.ACTIVE_TURNS or _metrics.STATE["en_cours"])  # noqa: E731
+    try:
+        _tuning.check(engine, body["model"])
+        if busy() or _tuning.view()["etat"] == "en cours":
+            raise ApiError(409, "busy", _t("Une réponse, une mesure ou une recherche est en cours : attends sa fin."))
+        _tuning.start(engine, body["model"], busy)
+    except (_tuning.TuningError, EngineError) as error:
+        raise ApiError(400, "invalid_request", str(error)) from None
+    return 202, _tuning_view()
+
+
 @route("POST", "/engines/{id}/measure", CONFIGURATOR)
 def engine_measure(request):
     """{"model": "...", "mode": "quick" | "deep"}: measures this engine with one of its models (load, first token,
