@@ -167,7 +167,7 @@
    },
    "stream": true,
    "think": false,
-   "tools": "1cd9931d8c78"
+   "tools": "4ea8f92465b6"
   },
   {
    "messages": [
@@ -206,7 +206,7 @@
    },
    "stream": true,
    "think": false,
-   "tools": "1cd9931d8c78"
+   "tools": "4ea8f92465b6"
   },
   {
    "messages": [
@@ -264,7 +264,7 @@
    },
    "stream": true,
    "think": false,
-   "tools": "1cd9931d8c78"
+   "tools": "4ea8f92465b6"
   },
   {
    "messages": [
@@ -341,7 +341,7 @@
    },
    "stream": true,
    "think": false,
-   "tools": "1cd9931d8c78"
+   "tools": "4ea8f92465b6"
   },
   {
    "messages": [
@@ -437,7 +437,7 @@
    },
    "stream": true,
    "think": false,
-   "tools": "1cd9931d8c78"
+   "tools": "4ea8f92465b6"
   },
   {
    "messages": [
@@ -672,7 +672,7 @@
  ],
  "task": "loop_guard",
  "tools": {
-  "1cd9931d8c78": [
+  "4ea8f92465b6": [
    {
     "function": {
      "description": "Liste le contenu d'un dossier du projet.",
@@ -1164,6 +1164,65 @@
       },
       "required": [
        "connecteur"
+      ],
+      "type": "object"
+     }
+    },
+    "type": "function"
+   },
+   {
+    "function": {
+     "description": "Montre à l'utilisateur un formulaire quand il te manque plusieurs informations ou choix que tu ne peux pas trouver seul (valider des propositions, préciser une demande). Le tour s'arrête, ses réponses arrivent dans son prochain message. 1 à 8 questions ; choix et choix_multiple : 2 à 8 options, une réponse libre reste possible.",
+     "name": "demander",
+     "parameters": {
+      "properties": {
+       "intro": {
+        "type": "string"
+       },
+       "questions": {
+        "items": {
+         "properties": {
+          "defaut": {
+           "description": "La réponse que tu recommandes."
+          },
+          "options": {
+           "items": {
+            "type": "string"
+           },
+           "type": "array"
+          },
+          "question": {
+           "type": "string"
+          },
+          "requis": {
+           "type": "boolean"
+          },
+          "type": {
+           "enum": [
+            "choix",
+            "choix_multiple",
+            "texte",
+            "texte_long",
+            "oui_non"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "question",
+          "type"
+         ],
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "titre": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "titre",
+       "questions"
       ],
       "type": "object"
      }

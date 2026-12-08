@@ -11,6 +11,7 @@
   import DeleteConversation from "../components/DeleteConversation.svelte";
   import MemoryWaiting from "../components/MemoryWaiting.svelte";
   import PlanCard from "../components/PlanCard.svelte";
+  import FormCard from "../components/FormCard.svelte";
   import StructuredPlan from "../components/StructuredPlan.svelte";
   import { passMood } from "../lib/lutin_mood";
   import Options from "../components/Options.svelte";
@@ -331,6 +332,12 @@
     void send();
   }
 
+  // The person answered the form the model put to them (lutin.forms): the answers are the next message, sent at once.
+  function sendAnswers(message: string): void {
+    draft = message;
+    void send();
+  }
+
   async function send(): Promise<void> {
     const message = draft.trim();
     if (!message || busy || uploading(attached.list)) return;
@@ -594,6 +601,7 @@
       {:else}
         {#if conversation && !where}
           <MemoryWaiting tick={changesTick} />
+          <FormCard conversation={conversation.id} tick={changesTick} onanswered={sendAnswers} />
           <PlanCard conversation={conversation.id} tick={changesTick} onapproved={carryOutPlan} />
           <StructuredPlan conversation={conversation.id} tick={changesTick} canConfigure={!!status?.access.can_configure} />
           <Changes conversation={conversation.id} tick={changesTick} onundone={reloadConversation} />

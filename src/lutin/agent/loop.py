@@ -7,6 +7,7 @@ from .. import news
 from .. import produced_files
 from .. import images
 from .. import attachments
+from .. import forms
 from .. import plan_step
 from .. import progress_sheet
 from .. import tool_grammar
@@ -487,6 +488,9 @@ def agent_loop(conv, r, emit, ctx, stop):
         # be asked again by the model, and an action that already happened would run twice).
         _m.conv_write(conv)
         _run_calls(conv, r, emit, ctx, stop, calls, tools, guard)
+        if ctx.get(forms.ASKED):
+            # A form waits for the person (lutin.forms): the model does not go on guessing the answers.
+            break
         if guard.abandon:
             if force_end:
                 break

@@ -56,6 +56,7 @@ BY_TYPE = {
     "resultat": TOOL,
     "taches": PLAN,
     "plan": PLAN,
+    "formulaire": PLAN,  # the model put a form to the person (lutin.forms): the turn ends, like a proposed plan
     "info": NOTICE,
     "erreur": FAILURE,
     "fin": CLOSE,

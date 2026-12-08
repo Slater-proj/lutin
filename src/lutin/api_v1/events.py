@@ -48,6 +48,7 @@ EVENTS = {
     ),  # no longer emitted (ADR 0019); kept for a paired machine that still runs an older Lutin
     "taches": ("tasks", {"liste": "tasks"}),
     "plan": ("plan_proposal", {"etapes": "steps"}),
+    "formulaire": ("form_request", {"id": "id", "titre": "title", "questions": "questions"}),
     "accord_impossible": ("approval_unavailable", {"titre": "title", "detail": "detail"}),
     "etat": ("status", {"texte": "text"}),
     "info": ("notice", {"texte": "text", "category": "category"}),

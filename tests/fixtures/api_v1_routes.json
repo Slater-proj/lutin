@@ -315,6 +315,16 @@
   "right": "session"
  },
  {
+  "method": "GET",
+  "path": "/api/v1/conversations/{id}/form",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/conversations/{id}/form",
+  "right": "session"
+ },
+ {
   "method": "POST",
   "path": "/api/v1/conversations/{id}/handover",
   "right": "session"

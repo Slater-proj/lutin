@@ -4,6 +4,7 @@ scribe."""
 from .. import app_context as _context
 from .. import failures
 from .. import loop_detection
+from .. import forms
 from .. import plan_step
 from .. import progress_sheet
 from .. import turn_state
@@ -102,7 +103,7 @@ class _TurnState:
 
         The whole turn goes through here, to know whether the page received an answer.
         """
-        if event.get("type") in ("texte", "erreur"):
+        if event.get("type") in ("texte", "erreur", "formulaire"):
             self.spoke = True
         # A sign of life: a turn that gives no more is called "no sign of life", not "running".
         turn_state.touch(self.conv["id"])
@@ -129,6 +130,9 @@ def _run_turn(conv, text, emit, settings, stop, replace_from, identity, read_onl
     # The plan step (ADR 0032): this turn plans, or carries out the plan the person approved.
     state.ctx["etape_plan"] = plan_step.starts(conv, state.r)
     state.ctx["plan_execute"] = conv.pop("plan_go", None)
+    # A form left waiting (lutin.forms) is dropped: its answers came in the message of this turn, or the person wrote
+    # something else instead.
+    forms.clear(conv)
     _fit_window(state)
     _estimate_before_load(settings, state.emit)
     # The progress sheet keeps the thread of every conversation (ADR 0019, decision 1). The summary by the model and the

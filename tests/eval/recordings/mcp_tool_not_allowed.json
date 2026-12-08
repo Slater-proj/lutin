@@ -27,7 +27,7 @@
    "action": "<ACTION>",
    "nom": "mcp__demonstration__additionner",
    "seq": 4,
-   "texte": "Erreur : L'outil « mcp__demonstration__additionner » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : apercu_page, calculer, chercher, commande_suivie, creer_document, ecrire, executer, lire, lire_plusieurs, lister, mcp__demonstration__heure, memoriser, modifier, modifier_plusieurs, rappeler, suggerer_connecteur, taches, trouver, web_chercher, web_lire.",
+   "texte": "Erreur : L'outil « mcp__demonstration__additionner » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : apercu_page, calculer, chercher, commande_suivie, creer_document, demander, ecrire, executer, lire, lire_plusieurs, lister, mcp__demonstration__heure, memoriser, modifier, modifier_plusieurs, rappeler, suggerer_connecteur, taches, trouver, web_chercher, web_lire.",
    "type": "resultat"
   },
   {
@@ -69,7 +69,7 @@
    },
    "stream": true,
    "think": false,
-   "tools": "7cb49d15f35f"
+   "tools": "3f99805853ec"
   },
   {
    "messages": [
@@ -97,7 +97,7 @@
      ]
     },
     {
-     "content": "Erreur : L'outil « mcp__demonstration__additionner » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : apercu_page, calculer, chercher, commande_suivie, creer_document, ecrire, executer, lire, lire_plusieurs, lister, mcp__demonstration__heure, memoriser, modifier, modifier_plusieurs, rappeler, suggerer_connecteur, taches, trouver, web_chercher, web_lire.",
+     "content": "Erreur : L'outil « mcp__demonstration__additionner » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : apercu_page, calculer, chercher, commande_suivie, creer_document, demander, ecrire, executer, lire, lire_plusieurs, lister, mcp__demonstration__heure, memoriser, modifier, modifier_plusieurs, rappeler, suggerer_connecteur, taches, trouver, web_chercher, web_lire.",
      "role": "tool",
      "tool_name": "mcp__demonstration__additionner"
     }
@@ -109,7 +109,7 @@
    },
    "stream": true,
    "think": false,
-   "tools": "7cb49d15f35f"
+   "tools": "3f99805853ec"
   }
  ],
  "saved": [
@@ -135,7 +135,7 @@
    "ts": "<TIME>"
   },
   {
-   "content": "Erreur : L'outil « mcp__demonstration__additionner » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : apercu_page, calculer, chercher, commande_suivie, creer_document, ecrire, executer, lire, lire_plusieurs, lister, mcp__demonstration__heure, memoriser, modifier, modifier_plusieurs, rappeler, suggerer_connecteur, taches, trouver, web_chercher, web_lire.",
+   "content": "Erreur : L'outil « mcp__demonstration__additionner » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : apercu_page, calculer, chercher, commande_suivie, creer_document, demander, ecrire, executer, lire, lire_plusieurs, lister, mcp__demonstration__heure, memoriser, modifier, modifier_plusieurs, rappeler, suggerer_connecteur, taches, trouver, web_chercher, web_lire.",
    "role": "tool",
    "tool_name": "mcp__demonstration__additionner"
   },
@@ -147,7 +147,7 @@
  ],
  "task": "mcp_tool_not_allowed",
  "tools": {
-  "7cb49d15f35f": [
+  "3f99805853ec": [
    {
     "function": {
      "description": "Liste le contenu d'un dossier du projet.",
@@ -639,6 +639,65 @@
       },
       "required": [
        "connecteur"
+      ],
+      "type": "object"
+     }
+    },
+    "type": "function"
+   },
+   {
+    "function": {
+     "description": "Montre à l'utilisateur un formulaire quand il te manque plusieurs informations ou choix que tu ne peux pas trouver seul (valider des propositions, préciser une demande). Le tour s'arrête, ses réponses arrivent dans son prochain message. 1 à 8 questions ; choix et choix_multiple : 2 à 8 options, une réponse libre reste possible.",
+     "name": "demander",
+     "parameters": {
+      "properties": {
+       "intro": {
+        "type": "string"
+       },
+       "questions": {
+        "items": {
+         "properties": {
+          "defaut": {
+           "description": "La réponse que tu recommandes."
+          },
+          "options": {
+           "items": {
+            "type": "string"
+           },
+           "type": "array"
+          },
+          "question": {
+           "type": "string"
+          },
+          "requis": {
+           "type": "boolean"
+          },
+          "type": {
+           "enum": [
+            "choix",
+            "choix_multiple",
+            "texte",
+            "texte_long",
+            "oui_non"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "question",
+          "type"
+         ],
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "titre": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "titre",
+       "questions"
       ],
       "type": "object"
      }

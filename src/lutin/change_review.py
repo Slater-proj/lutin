@@ -621,6 +621,10 @@ def _call_tool(name, args, ctx):
         from . import addons_acestep
 
         return addons_acestep.acestep_tool(name, args, ctx)
+    if name == "demander":
+        from . import forms
+
+        return forms.ask(args, ctx, _m.ToolError)
     if name == "suggerer_connecteur":
         from . import connector_suggestion
 

@@ -40,6 +40,8 @@ HISTORICAL_RESEARCH = {
     "suivi",
     "comfy_modeles",
 }  # the list written by hand in modes.py before the table
+# Added on purpose since the table: a form asks the person and touches nothing (2.1, lutin.forms).
+ADDED_TO_RESEARCH = {"demander"}
 FUNCTIONS = {
     "ecrire": tools.write_tool,
     "modifier_plusieurs": tools.edit_many_tool,
@@ -143,8 +145,8 @@ class ToolTable(unittest.TestCase):
     def test_the_research_mode_keeps_exactly_what_it_kept(self):
         self.assertEqual(
             tool_table.research_tools(),
-            HISTORICAL_RESEARCH,
-            "no behaviour change: the derived list is the one written by hand before",
+            HISTORICAL_RESEARCH | ADDED_TO_RESEARCH,
+            "no behaviour change: the derived list is the one written by hand before, plus the tools added on purpose",
         )
         self.assertEqual(modes.READ_TOOLS, tool_table.research_tools(), "modes reads the table")
 

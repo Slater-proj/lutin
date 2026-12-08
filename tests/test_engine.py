@@ -636,6 +636,7 @@ class Assistant(unittest.TestCase):
                 "creer_document",
                 "apercu_page",
                 "suggerer_connecteur",
+                "demander",
             },
         )
         # the conversation goes on with its history

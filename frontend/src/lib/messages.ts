@@ -1219,6 +1219,15 @@ const en = {
   "plan.approve_edited": "Approve this plan and start",
   "plan.too_many": "12 steps at most.",
   "plan.go": "Plan approved: go ahead.",
+  "form.optional": "(optional)",
+  "form.other": "Other…",
+  "form.other_answer": "Your own answer to: {}",
+  "form.yes": "Yes",
+  "form.no": "No",
+  "form.required": "An answer is needed here.",
+  "form.help": "Your answers go to the model as your next message. Ctrl+Enter sends, Escape closes the form (then write freely).",
+  "form.send": "Send my answers",
+  "form.dismiss": "Close",
   "opt.plan_first": "Plan first",
   "opt.plan_first_help": "Lutin reads, lists the steps it will follow, and carries them out for real once you approve them.",
   "opt.plan_first_on": "Plan first",
@@ -2720,6 +2729,7 @@ const en = {
   "store.sg.open": "Set up in the store",
   "store.sg.note": "Nothing is plugged in until you set it up there, and you can ignore this.",
   "tool.name.suggerer_connecteur": "Suggest a connector",
+  "tool.name.demander": "Ask questions",
 };
 
 const fr: Partial<Record<keyof typeof en, string>> = {
@@ -3941,6 +3951,15 @@ const fr: Partial<Record<keyof typeof en, string>> = {
   "plan.approve_edited": "Approuver ce plan et lancer",
   "plan.too_many": "12 étapes au plus.",
   "plan.go": "Plan approuvé : vas-y.",
+  "form.optional": "(facultatif)",
+  "form.other": "Autre…",
+  "form.other_answer": "Ta propre réponse à : {}",
+  "form.yes": "Oui",
+  "form.no": "Non",
+  "form.required": "Une réponse est demandée ici.",
+  "form.help": "Tes réponses partent au modèle comme ton prochain message. Ctrl+Entrée envoie, Échap ferme le formulaire (écris alors librement).",
+  "form.send": "Envoyer mes réponses",
+  "form.dismiss": "Fermer",
   "opt.plan_first": "Plan d'abord",
   "opt.plan_first_help": "Lutin lit, liste les étapes qu'il va suivre, puis les exécute pour de vrai une fois que tu les approuves.",
   "opt.plan_first_on": "Plan d'abord",
@@ -5442,6 +5461,7 @@ const fr: Partial<Record<keyof typeof en, string>> = {
   "store.sg.open": "Le brancher dans la boutique",
   "store.sg.note": "Rien n'est branché tant que tu ne le fais pas là-bas, et tu peux ignorer cette suggestion.",
   "tool.name.suggerer_connecteur": "Suggérer un connecteur",
+  "tool.name.demander": "Poser des questions",
 };
 
 export type MessageKey = keyof typeof en;

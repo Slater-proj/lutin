@@ -2,6 +2,12 @@
 
 The following versions are published automatically (generated notes on the Releases page); this file keeps the first versions and the main changes. / Les versions suivantes sont publiées automatiquement (notes générées sur la page des Releases) ; ce fichier garde les premières versions et les changements principaux.
 
+## 2.1.0 (in progress on `lutin/v2.1`; release candidates `2.1.0rcN` on the pre-release channel)
+
+- **New**: the model can put a form to you when it needs several answers (tool `demander`): one choice, several choices, text,
+  long text, yes/no, an answer of your own for any choice, the recommended answer ticked. The turn stops so that the model does
+  not guess; your answers go as your next message. Not offered during a mission nor on a window of 4,096 tokens.
+
 ## 2.0.0 (release candidates on the pre-release channel: `2.0.0rc1`, then `2.0.0rc2`)
 
 Plan: [docs/v2/IMPLEMENTATION_PLAN.md](docs/v2/IMPLEMENTATION_PLAN.md). What is done, how it was tested and what is not done:

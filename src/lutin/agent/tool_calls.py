@@ -54,6 +54,9 @@ def mode_tools(r):
     if int(r.get("num_ctx") or 0) and int(r["num_ctx"]) <= tool_table.SMALL_WINDOW:
         # The suggestion of a connector comes after the conversation on a small window (about 130 tokens of its definition).
         excluded.add("suggerer_connecteur")
+    if int(r.get("num_ctx") or 0) and int(r["num_ctx"]) <= tool_table.TINY_WINDOW:
+        # 4,096 tokens: a core only (ADR 0018); the model asks its questions in its answer.
+        excluded.add("demander")
     if not r.get("fiche_active"):
         # Short conversation: no progress sheet yet (fiche_active).
         excluded.add("suivi")
@@ -64,6 +67,9 @@ def mode_tools(r):
     if not r.get("_mission"):
         # These two tools only exist during a long mission.
         excluded |= {"mission_terminer", "mission_bloquee"}
+    else:
+        # Nobody is there to answer a form during a mission: it notes its questions in its sheet.
+        excluded.add("demander")
     from .. import addons
 
     if not addons.actif("comfyui"):

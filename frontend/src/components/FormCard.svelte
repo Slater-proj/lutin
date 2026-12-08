@@ -1,0 +1,221 @@
+<script lang="ts">
+  // The form the model puts to the person (lutin.forms, 2.1): its questions as fields, answered at once. Sent, the server checks the answers and gives the
+  // text of the next message, which goes at once (`onanswered`), so the model carries on with what the person said. Closed, it is dropped and the person
+  // writes freely. Read again when `tick` moves (the end of each turn). The texts are the model's: shown as text, never as markup.
+  import { tick as settled } from "svelte";
+  import { api, ApiError } from "../lib/api";
+  import { answers, missing, OTHER, startDrafts, type Draft, type Form } from "../lib/forms";
+  import { t } from "../lib/messages";
+
+  let { conversation, tick, onanswered }: { conversation: string; tick: number; onanswered: (message: string) => void } = $props();
+
+  let form = $state<Form | null>(null);
+  let drafts = $state<Record<string, Draft>>({});
+  let busy = $state(false);
+  let problem = $state("");
+  let tried = $state(false);
+  let card = $state<HTMLElement | null>(null);
+
+  let sequence = 0;
+  async function load(id: string): Promise<void> {
+    const mine = ++sequence;
+    const answer = await api<{ form: Form | null }>("GET", `/conversations/${encodeURIComponent(id)}/form`).catch(() => null);
+    if (mine !== sequence) return;
+    const next = answer?.form ?? null;
+    if (next?.id === form?.id) return; // the same form: what the person is filling in stays
+    form = next;
+    drafts = next ? startDrafts(next) : {};
+    problem = "";
+    tried = false;
+    if (next) {
+      await settled();
+      card?.querySelector<HTMLElement>("input, textarea")?.focus({ preventScroll: false });
+    }
+  }
+
+  $effect(() => {
+    void tick;
+    void load(conversation);
+  });
+
+  const left = $derived(form ? missing(form, drafts) : []);
+  const unanswered = $derived(new Set(tried ? left.map((question) => question.id) : []));
+
+  async function send(): Promise<void> {
+    if (!form || busy) return;
+    tried = true;
+    if (left.length) {
+      card?.querySelector<HTMLElement>(`[data-question="${left[0].id}"] input, [data-question="${left[0].id}"] textarea`)?.focus();
+      return;
+    }
+    busy = true;
+    problem = "";
+    try {
+      const sent = await api<{ form: null; message: string }>("POST", `/conversations/${encodeURIComponent(conversation)}/form`, { id: form.id, answers: answers(form, drafts) });
+      form = null;
+      onanswered(sent.message);
+    } catch (cause) {
+      problem = cause instanceof ApiError && cause.message ? cause.message : t("error.generic", String(cause));
+      if (cause instanceof ApiError && cause.status === 409) void load(conversation);
+    }
+    busy = false;
+  }
+
+  async function dismiss(): Promise<void> {
+    if (!form || busy) return;
+    busy = true;
+    await api("POST", `/conversations/${encodeURIComponent(conversation)}/form`, { id: form.id, dismiss: true }).catch(() => null);
+    form = null;
+    busy = false;
+  }
+
+  function onKey(event: KeyboardEvent): void {
+    if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      void send();
+    } else if (event.key === "Escape") {
+      event.preventDefault();
+      void dismiss();
+    }
+  }
+</script>
+
+{#if form}
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+  <section class="form" aria-labelledby="form-title" bind:this={card} onkeydown={onKey}>
+    <h2 id="form-title">{form.titre}</h2>
+    {#if form.intro}<p class="intro">{form.intro}</p>{/if}
+    <form onsubmit={(event) => { event.preventDefault(); void send(); }} novalidate>
+      <div class="questions">
+      {#each form.questions as question, index (question.id)}
+        {@const draft = drafts[question.id]}
+        {@const label = `form-${question.id}`}
+        <fieldset data-question={question.id} class:unanswered={unanswered.has(question.id)} aria-describedby={unanswered.has(question.id) ? label + "-missing" : undefined}>
+          <legend id={label}><span class="number">{index + 1}.</span>{" "}{question.question}{#if !question.requis}{" "}<span class="muted">{t("form.optional")}</span>{/if}</legend>
+          {#if question.type === "choix"}
+            {#each question.options ?? [] as option (option)}
+              <label class="pick"><input type="radio" name={label} value={option} bind:group={draft.choice} />{" "}{option}</label>
+            {/each}
+            <label class="pick"><input type="radio" name={label} value={OTHER} bind:group={draft.choice} />{" "}{t("form.other")}</label>
+            {#if draft.choice === OTHER}<input class="own" type="text" maxlength="500" aria-label={t("form.other_answer", question.question)} bind:value={draft.other} />{/if}
+          {:else if question.type === "choix_multiple"}
+            {#each question.options ?? [] as option (option)}
+              <label class="pick"><input type="checkbox" value={option} bind:group={draft.picks} />{" "}{option}</label>
+            {/each}
+            <label class="pick"><input type="checkbox" bind:checked={draft.otherOn} />{" "}{t("form.other")}</label>
+            {#if draft.otherOn}<input class="own" type="text" maxlength="500" aria-label={t("form.other_answer", question.question)} bind:value={draft.other} />{/if}
+          {:else if question.type === "oui_non"}
+            <div class="line">
+              <label class="pick"><input type="radio" name={label} value={true} bind:group={draft.yes} />{" "}{t("form.yes")}</label>
+              <label class="pick"><input type="radio" name={label} value={false} bind:group={draft.yes} />{" "}{t("form.no")}</label>
+            </div>
+          {:else if question.type === "texte_long"}
+            <textarea rows="4" maxlength="4000" aria-labelledby={label} bind:value={draft.text}></textarea>
+          {:else}
+            <input type="text" maxlength="500" aria-labelledby={label} bind:value={draft.text} />
+          {/if}
+          {#if unanswered.has(question.id)}<p class="problem" id={label + "-missing"}>{t("form.required")}</p>{/if}
+        </fieldset>
+      {/each}
+      </div>
+      <p class="muted">{t("form.help")}</p>
+      <div class="line">
+        <button type="submit" class="button primary" disabled={busy}>{t("form.send")}</button>
+        <button type="button" class="button quiet" disabled={busy} onclick={dismiss}>{t("form.dismiss")}</button>
+      </div>
+    </form>
+    {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+  </section>
+{/if}
+
+<style>
+  .form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    padding: var(--space-3);
+    border: 1px solid var(--color-accent);
+    border-radius: var(--radius-md);
+    background: var(--color-surface);
+  }
+
+  h2 {
+    margin: 0;
+    font-size: var(--text-md);
+  }
+
+  .intro {
+    margin: 0;
+  }
+
+  form {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+  }
+
+  /* the questions scroll, the buttons stay in sight */
+  .questions {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    max-height: 45vh;
+    overflow-y: auto;
+  }
+
+  fieldset {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    margin: 0;
+    padding: var(--space-2);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+  }
+
+  fieldset.unanswered {
+    border-color: var(--color-danger);
+  }
+
+  legend {
+    padding: 0 var(--space-1);
+    font-weight: 600;
+  }
+
+  .number {
+    color: var(--color-text-muted);
+  }
+
+  .pick {
+    display: flex;
+    align-items: baseline;
+    gap: var(--space-1);
+    cursor: pointer;
+  }
+
+  .own,
+  input[type="text"],
+  textarea {
+    font: inherit;
+    width: 100%;
+    box-sizing: border-box;
+  }
+
+  .line {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .muted {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    margin: 0;
+  }
+
+  .problem {
+    color: var(--color-danger);
+    margin: 0;
+    font-size: var(--text-sm);
+  }
+</style>

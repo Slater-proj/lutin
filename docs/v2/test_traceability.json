@@ -532,6 +532,11 @@
    "security",
    "execution"
   ],
+  "test_forms": [
+   "unit",
+   "end to end",
+   "API"
+  ],
   "test_follow_up": [
    "memory"
   ],
@@ -1087,6 +1092,10 @@
   ],
   "test_web_app_chat": [
    "end to end"
+  ],
+  "test_web_app_forms": [
+   "end to end",
+   "security"
   ],
   "test_web_app_health": [
    "end to end"

@@ -42,6 +42,7 @@ TABLE = {
     "memoriser": Tool(NOTES, False, False),
     "suivi": Tool(NOTES, False, False),
     "taches": Tool(NOTES, False, False),
+    "demander": Tool(NOTES, False, False),
     "ecrire": Tool(FILES, True, False),
     "modifier": Tool(FILES, True, False),
     "modifier_plusieurs": Tool(FILES, True, False),

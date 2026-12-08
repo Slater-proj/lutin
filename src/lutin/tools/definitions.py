@@ -533,4 +533,36 @@ TOOLS = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "demander",
+            "description": "Montre à l'utilisateur un formulaire quand il te manque plusieurs informations ou choix que tu ne peux pas trouver seul (valider des propositions, préciser une demande). Le tour s'arrête, ses réponses arrivent dans son prochain message. 1 à 8 questions ; choix et choix_multiple : 2 à 8 options, une réponse libre reste possible.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "titre": {"type": "string"},
+                    "intro": {"type": "string"},
+                    "questions": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "question": {"type": "string"},
+                                "type": {
+                                    "type": "string",
+                                    "enum": ["choix", "choix_multiple", "texte", "texte_long", "oui_non"],
+                                },
+                                "options": {"type": "array", "items": {"type": "string"}},
+                                "defaut": {"description": "La réponse que tu recommandes."},
+                                "requis": {"type": "boolean"},
+                            },
+                            "required": ["question", "type"],
+                        },
+                    },
+                },
+                "required": ["titre", "questions"],
+            },
+        },
+    },
 ]

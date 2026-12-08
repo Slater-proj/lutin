@@ -24,7 +24,7 @@
   {
    "nom": "web_chercher",
    "seq": 4,
-   "texte": "Erreur : L'outil « web_chercher » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : apercu_page, calculer, chercher, commande_suivie, creer_document, ecrire, executer, lire, lire_plusieurs, lister, memoriser, modifier, modifier_plusieurs, rappeler, suggerer_connecteur, taches, trouver.",
+   "texte": "Erreur : L'outil « web_chercher » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : apercu_page, calculer, chercher, commande_suivie, creer_document, demander, ecrire, executer, lire, lire_plusieurs, lister, memoriser, modifier, modifier_plusieurs, rappeler, suggerer_connecteur, taches, trouver.",
    "type": "resultat"
   },
   {
@@ -66,7 +66,7 @@
    },
    "stream": true,
    "think": false,
-   "tools": "ade3416865cd"
+   "tools": "4b7c13a15302"
   },
   {
    "messages": [
@@ -93,7 +93,7 @@
      ]
     },
     {
-     "content": "Erreur : L'outil « web_chercher » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : apercu_page, calculer, chercher, commande_suivie, creer_document, ecrire, executer, lire, lire_plusieurs, lister, memoriser, modifier, modifier_plusieurs, rappeler, suggerer_connecteur, taches, trouver.",
+     "content": "Erreur : L'outil « web_chercher » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : apercu_page, calculer, chercher, commande_suivie, creer_document, demander, ecrire, executer, lire, lire_plusieurs, lister, memoriser, modifier, modifier_plusieurs, rappeler, suggerer_connecteur, taches, trouver.",
      "role": "tool",
      "tool_name": "web_chercher"
     }
@@ -105,7 +105,7 @@
    },
    "stream": true,
    "think": false,
-   "tools": "ade3416865cd"
+   "tools": "4b7c13a15302"
   }
  ],
  "saved": [
@@ -130,7 +130,7 @@
    "ts": "<TIME>"
   },
   {
-   "content": "Erreur : L'outil « web_chercher » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : apercu_page, calculer, chercher, commande_suivie, creer_document, ecrire, executer, lire, lire_plusieurs, lister, memoriser, modifier, modifier_plusieurs, rappeler, suggerer_connecteur, taches, trouver.",
+   "content": "Erreur : L'outil « web_chercher » n'est pas disponible ici (mode ou option désactivés). Outils disponibles : apercu_page, calculer, chercher, commande_suivie, creer_document, demander, ecrire, executer, lire, lire_plusieurs, lister, memoriser, modifier, modifier_plusieurs, rappeler, suggerer_connecteur, taches, trouver.",
    "role": "tool",
    "tool_name": "web_chercher"
   },
@@ -142,7 +142,7 @@
  ],
  "task": "offline_web_search",
  "tools": {
-  "ade3416865cd": [
+  "4b7c13a15302": [
    {
     "function": {
      "description": "Liste le contenu d'un dossier du projet.",
@@ -570,6 +570,65 @@
       },
       "required": [
        "connecteur"
+      ],
+      "type": "object"
+     }
+    },
+    "type": "function"
+   },
+   {
+    "function": {
+     "description": "Montre à l'utilisateur un formulaire quand il te manque plusieurs informations ou choix que tu ne peux pas trouver seul (valider des propositions, préciser une demande). Le tour s'arrête, ses réponses arrivent dans son prochain message. 1 à 8 questions ; choix et choix_multiple : 2 à 8 options, une réponse libre reste possible.",
+     "name": "demander",
+     "parameters": {
+      "properties": {
+       "intro": {
+        "type": "string"
+       },
+       "questions": {
+        "items": {
+         "properties": {
+          "defaut": {
+           "description": "La réponse que tu recommandes."
+          },
+          "options": {
+           "items": {
+            "type": "string"
+           },
+           "type": "array"
+          },
+          "question": {
+           "type": "string"
+          },
+          "requis": {
+           "type": "boolean"
+          },
+          "type": {
+           "enum": [
+            "choix",
+            "choix_multiple",
+            "texte",
+            "texte_long",
+            "oui_non"
+           ],
+           "type": "string"
+          }
+         },
+         "required": [
+          "question",
+          "type"
+         ],
+         "type": "object"
+        },
+        "type": "array"
+       },
+       "titre": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "titre",
+       "questions"
       ],
       "type": "object"
      }

@@ -1,0 +1,257 @@
+"""Forms the model puts to the person (lutin.forms, 2.1), on a real server with the fake engine of tests/test_engine.py.
+
+The model calls `demander` with a few questions: the turn stops there (the model does not guess the answers), the form
+waits in the conversation, the page reads it, the person answers, and the answers come back as the text of the next
+message. Wrong forms are told to the model so that it calls again; wrong answers are refused before any effect; a form
+is never offered where nobody can answer it (a mission) or where the window is tiny."""
+
+import json
+import unittest
+
+import test_api_v1_turns as U  # its callers and the fake engine of tests/test_engine.py (imported as a module: its tests do not run here)
+
+from lutin import forms, tool_table  # noqa: E402
+from lutin.agent import tool_calls  # noqa: E402
+
+T, A, api = U.T, U.A, U.api
+
+ADR_FORM = {
+    "titre": "Valider les ADR",
+    "intro": "Trois décisions attendent.",
+    "questions": [
+        {"question": "ADR 0040 : garder SQLite ?", "type": "oui_non", "defaut": True},
+        {
+            "question": "Moteur par défaut",
+            "type": "choix",
+            "options": ["llama.cpp", "Ollama", "llama.cpp"],
+            "defaut": "Ollama",
+        },
+        {"question": "Quelles plateformes ?", "type": "choix_multiple", "options": ["Windows", "Linux", "macOS"]},
+        {"question": "Remarques", "type": "texte_long", "requis": False},
+    ],
+}
+
+
+class Error(Exception):
+    pass
+
+
+def of_type(events, name):
+    return [event for event in events if event["type"] == name]
+
+
+class Normalise(unittest.TestCase):
+    def test_a_form_is_checked_and_bounded(self):
+        form = forms.normalise(ADR_FORM, Error)
+        self.assertEqual(form["titre"], "Valider les ADR")
+        self.assertEqual(
+            [q["id"] for q in form["questions"]], ["q1", "q2", "q3", "q4"], "ids are Lutin's, not the model's"
+        )
+        self.assertEqual(form["questions"][1]["options"], ["llama.cpp", "Ollama"], "a repeated option is kept once")
+        self.assertEqual(form["questions"][1]["defaut"], "Ollama")
+        self.assertIs(form["questions"][0]["defaut"], True)
+        self.assertFalse(form["questions"][3]["requis"])
+        self.assertTrue(form["questions"][0]["requis"], "a question is required unless the model says otherwise")
+
+    def test_what_small_models_write_is_understood(self):
+        form = forms.normalise(
+            {
+                "questions": [
+                    "Ton nom ?",
+                    {"label": "Couleur", "type": "radio", "options": ["a", "b"]},
+                    {"question": "Ok ?", "type": "Yes-No"},
+                ]
+            },
+            Error,
+        )
+        self.assertEqual([q["type"] for q in form["questions"]], [forms.LINE, forms.SINGLE, forms.YES_NO])
+        self.assertTrue(form["titre"], "a title is given when the model forgets it")
+        self.assertEqual(
+            forms.normalise({"questions": [{"question": "x", "options": ["a", "b"]}]}, Error)["questions"][0]["type"],
+            forms.SINGLE,
+        )
+
+    def test_a_wrong_form_tells_the_model_what_to_fix(self):
+        for args, said in (
+            ({"titre": "t"}, "au moins une question"),
+            ({"questions": [{"question": "q", "type": "slider"}]}, "type inconnu"),
+            ({"questions": [{"question": "q", "type": "choix", "options": ["seule"]}]}, "2 à 8"),
+            ({"questions": [{"question": "q", "type": "choix", "options": "a, b"}]}, "liste"),
+            ({"questions": [{"type": "texte"}]}, "texte de la question manque"),
+            ({"questions": ["q"] * (forms.MAX_QUESTIONS + 1)}, "Au plus"),
+        ):
+            with self.assertRaises(Error) as raised:
+                forms.normalise(args, Error)
+            self.assertIn(said, str(raised.exception), args)
+
+    def test_long_texts_are_cut_and_folded(self):
+        form = forms.normalise(
+            {"titre": "x" * 500, "questions": [{"question": "a\n\nb  " + "y" * 900, "type": "texte"}]}, Error
+        )
+        self.assertEqual(len(form["titre"]), forms.MAX_TITLE)
+        self.assertTrue(form["questions"][0]["question"].startswith("a b "))
+        self.assertEqual(len(form["questions"][0]["question"]), forms.MAX_QUESTION)
+
+
+class Answer(unittest.TestCase):
+    def setUp(self):
+        self.conv = {}
+        forms.ask(ADR_FORM, {"conv": self.conv}, Error)
+        self.form = self.conv[forms.KEY]
+
+    def test_the_answers_become_one_plain_message(self):
+        message = forms.answer(
+            self.conv,
+            self.form["id"],
+            {"q1": True, "q2": "llama.cpp", "q3": ["Linux", "Windows", "Linux"], "q4": "Ligne 1\nLigne 2"},
+        )
+        self.assertEqual(
+            message,
+            "Réponses au formulaire « Valider les ADR » :\n"
+            "- ADR 0040 : garder SQLite ? : oui\n"
+            "- Moteur par défaut : llama.cpp\n"
+            "- Quelles plateformes ? : Linux, Windows\n"
+            "- Remarques : \n  Ligne 1\n  Ligne 2",
+        )
+        self.assertNotIn(forms.KEY, self.conv, "an answered form no longer waits")
+
+    def test_a_choice_takes_an_answer_of_the_persons_own(self):
+        message = forms.answer(
+            self.conv, self.form["id"], {"q1": False, "q2": "vLLM sur le serveur", "q3": ["Linux", "BSD"]}
+        )
+        self.assertIn("- Moteur par défaut : vLLM sur le serveur", message)
+        self.assertIn("- Quelles plateformes ? : Linux, BSD", message)
+        self.assertIn("- Remarques : (sans réponse)", message, "an optional question left empty is said")
+
+    def test_wrong_answers_are_refused_and_the_form_still_waits(self):
+        for answers in (
+            {"q2": "Ollama", "q3": ["Linux"]},  # q1 required
+            {"q1": "yes", "q2": "Ollama", "q3": ["Linux"]},
+            {"q1": True, "q2": ["Ollama"], "q3": ["Linux"]},
+            {"q1": True, "q2": "Ollama", "q3": "Linux"},
+            {"q1": True, "q2": "Ollama", "q3": ["Linux"], "q9": "?"},
+            {"q1": True, "q2": "x" * (forms.MAX_LINE + 1), "q3": ["Linux"]},
+        ):
+            with self.assertRaises(forms.AnswerError, msg=answers):
+                forms.answer(self.conv, self.form["id"], answers)
+        self.assertIn(forms.KEY, self.conv)
+        with self.assertRaises(LookupError):
+            forms.answer(self.conv, "another", {"q1": True})
+
+    def test_one_form_per_turn_and_none_in_a_mission(self):
+        ctx = {"conv": {}}
+        forms.ask(ADR_FORM, ctx, Error)
+        self.assertIn("déjà", forms.ask(ADR_FORM, ctx, Error))
+        with self.assertRaises(Error):
+            forms.ask(ADR_FORM, {"conv": {}, "mission": "m1"}, Error)
+
+
+class Offered(unittest.TestCase):
+    def names(self, **r):
+        return {tool["function"]["name"] for tool in tool_calls.mode_tools(dict({"mode": "polyvalent"}, **r))}
+
+    def test_offered_in_a_chat_and_in_research_not_in_a_mission_nor_on_a_tiny_window(self):
+        self.assertIn(forms.TOOL, self.names())
+        self.assertIn(forms.TOOL, self.names(num_ctx=tool_table.SMALL_WINDOW), "a small window keeps it")
+        self.assertIn(forms.TOOL, tool_table.research_tools())
+        self.assertNotIn(forms.TOOL, self.names(_mission="m1"), "nobody answers a form during a mission")
+        self.assertNotIn(forms.TOOL, self.names(num_ctx=tool_table.TINY_WINDOW))
+        self.assertNotIn(forms.TOOL, tool_table.batchable(), "it ends the turn: not run alongside other calls")
+
+
+class OnTheServer(unittest.TestCase):
+    def setUp(self):
+        self.conversation = U.new_conversation()
+
+    def ask(self):
+        T.SCENARIO[:] = []
+        scenario = [[T.appel_outil(forms.TOOL, **ADR_FORM)], [{"content": "I guessed the answers"}]]
+        status, _, events = U.turn(
+            self.conversation, {"message": "Pose-moi les questions pour valider les ADR"}, scenario
+        )
+        self.assertEqual((status, events[-1]["type"]), (200, "end"), events[-3:])
+        return events
+
+    def form(self):
+        status, body = api("GET", "/api/v1/conversations/%s/form" % self.conversation)
+        self.assertEqual(status, 200, body)
+        return body["form"]
+
+    def test_the_turn_stops_at_the_form_and_the_answers_come_back_as_the_next_message(self):
+        events = self.ask()
+        self.assertEqual(len(T.SCENARIO), 1, "the model was not called again after the form: it does not guess")
+        shown = of_type(events, "form_request")
+        self.assertEqual([(e["title"], e["questions"]) for e in shown], [("Valider les ADR", 4)], events)
+        self.assertFalse(of_type(events, "error"), "a form is an answer: no « no answer was written »")
+        form = self.form()
+        self.assertEqual((form["id"], len(form["questions"])), (shown[0]["id"], 4))
+        self.assertEqual(form["questions"][2]["options"], ["Windows", "Linux", "macOS"])
+
+        status, body = api(
+            "POST",
+            "/api/v1/conversations/%s/form" % self.conversation,
+            {"id": form["id"], "answers": {"q1": True, "q2": "Ollama", "q3": ["macOS"]}},
+        )
+        self.assertEqual(status, 200, body)
+        self.assertIsNone(body["form"])
+        self.assertTrue(body["message"].startswith("Réponses au formulaire « Valider les ADR » :"), body)
+        self.assertIsNone(self.form(), "answered: it no longer waits")
+
+        status, _, events = U.turn(
+            self.conversation, {"message": body["message"]}, [[{"content": "Merci, je valide."}]]
+        )
+        self.assertEqual(status, 200)
+        sent = json.dumps(T.RECUES[-1]["messages"], ensure_ascii=False)
+        self.assertIn("- Quelles plateformes ? : macOS", sent, "the model reads the answers")
+
+    def test_wrong_bodies_and_stale_forms_are_refused_before_any_effect(self):
+        self.ask()
+        form = self.form()
+        path = "/api/v1/conversations/%s/form" % self.conversation
+        for body in (
+            {},
+            {"answers": {}},
+            {"id": form["id"]},
+            {"id": form["id"], "answers": []},
+            {"id": form["id"], "dismiss": False},
+            {"id": form["id"], "answers": {}, "dismiss": True},
+            {"id": form["id"], "answers": {"q1": True}},  # q2 and q3 are required
+        ):
+            status, answer = api("POST", path, body)
+            self.assertEqual((status, answer["error"]["code"]), (400, "invalid_request"), body)
+        status, answer = api("POST", path, {"id": "stale", "dismiss": True})
+        self.assertEqual((status, answer["error"]["code"]), (409, "no_form"))
+        self.assertEqual(self.form()["id"], form["id"], "nothing changed")
+
+    def test_closing_the_form_or_writing_something_else_drops_it(self):
+        self.ask()
+        status, body = api(
+            "POST", "/api/v1/conversations/%s/form" % self.conversation, {"id": self.form()["id"], "dismiss": True}
+        )
+        self.assertEqual((status, body), (200, {"form": None}))
+        self.assertIsNone(self.form())
+        self.ask()
+        self.assertIsNotNone(self.form())
+        status, _, _ = U.turn(
+            self.conversation, {"message": "Laisse tomber, fais au mieux"}, [[{"content": "D'accord."}]]
+        )
+        self.assertEqual(status, 200)
+        self.assertIsNone(self.form(), "a message typed instead of answering drops the form")
+
+    def test_a_wrong_form_is_told_to_the_model_which_calls_again(self):
+        scenario = [
+            [T.appel_outil(forms.TOOL, titre="t", questions=[{"question": "q", "type": "slider"}])],
+            [T.appel_outil(forms.TOOL, titre="t", questions=[{"question": "q", "type": "texte"}])],
+            [{"content": "never asked"}],
+        ]
+        status, _, events = U.turn(self.conversation, {"message": "go"}, scenario)
+        self.assertEqual(status, 200)
+        results = [e["text"] for e in of_type(events, "tool_result")]
+        self.assertIn("type inconnu", results[0])
+        self.assertIn("montré", results[1])
+        self.assertEqual(len(T.SCENARIO), 1)
+        self.assertEqual(self.form()["questions"][0]["type"], "texte")
+
+
+if __name__ == "__main__":
+    unittest.main()
