@@ -639,7 +639,6 @@ from .change_review import (  # noqa: F401, E402  (moved to change_review.py: co
     undo_turn,
     call_tool,
     git_paths,
-    search_conversations,
     pin_conversation,
     pin_message,
     delete_media,

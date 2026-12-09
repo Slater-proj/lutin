@@ -182,10 +182,6 @@ def create(spec):
     return view(made[0])
 
 
-def _children(root):
-    return [n for n in task_tree.read() if n.get("parent") == root]
-
-
 def _result_of(nodes, ident):
     node = next((n for n in nodes if task_tree.row_id(n) == ident), None)
     return (node or {}).get("result", "")
