@@ -89,9 +89,6 @@ from .models import (  # noqa: F401
     delete_model,
 )
 from .tool_calls import (  # noqa: F401
-    RE_TAG_CALL,
-    RE_XML_CALL,
-    RE_JSON_CALL,
     WEB_TOOLS,
     INTERNAL_TOOLS,
     mode_tools,
