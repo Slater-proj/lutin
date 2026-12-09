@@ -253,8 +253,8 @@ def system_instructions(r):
 def questions_block(r):
     """How to put questions to the person (lutin.forms, 2.1): with the form tool when it is sent, otherwise written the way
     the page reads them as a form. Without it, models wrote their questions as plain text (a level test, a quiz). None
-    in a mission: nobody is there to answer."""
-    if r.get("_mission"):
+    in a mission nor in a turn nobody watches (scheduled task, automatic reply): nobody is there to answer."""
+    if r.get("_mission") or r.get("_sans_personne"):
         return ""
     from .tool_calls import mode_tools
 

@@ -190,6 +190,29 @@ class ScheduledTask(AT.Run):
         self.assertEqual([e["titre"] for e in self.of_type("essai")], ["Écrire a.txt"], "simulated, and said")
 
 
+class NoFormWhereNobodyAnswers(AT.Run):
+    def test_a_read_only_turn_neither_offers_nor_reads_a_form(self):
+        """A scheduled task, an automatic reply, a team seat: nobody is there to fill a form in (lutin.forms)."""
+        from lutin import forms
+        from lutin.agent import prompts, tool_calls
+
+        seen = {}
+
+        def loop(conv, r, emit, ctx, stop):
+            seen["tools"] = [t["function"]["name"] for t in tool_calls.mode_tools(dict(r, _sans_mcp=True))]
+            seen["block"] = prompts.questions_block(r)
+            conv["messages"].append({"role": "assistant", "content": "Bilan.\n\n1. On continue ?\n2. On arrête ?"})
+
+        with mock.patch.object(AT.agent, "agent_loop", loop):
+            AT.turn_module.turn(
+                self.conv, "Tâche planifiée", self.events.append, dict(_m.settings()), threading.Event(), read_only=True
+            )
+        self.assertNotIn(forms.TOOL, seen["tools"])
+        self.assertEqual(seen["block"], "")
+        self.assertNotIn(forms.KEY, self.conv, "the questions stay in the text of the report")
+        self.assertEqual(self.of_type("formulaire"), [])
+
+
 class EveryUnattendedTrigger(unittest.TestCase):
     """A new way to start a turn with nobody present cannot be added without saying how it is held back: every turn
     started with an `identity` (a mission, a scheduled task, Telegram, an e-mail or a channel reply) states

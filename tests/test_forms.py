@@ -10,7 +10,7 @@ import unittest
 
 import test_api_v1_turns as U  # its callers and the fake engine of tests/test_engine.py (imported as a module: its tests do not run here)
 
-from lutin import forms, tool_table  # noqa: E402
+from lutin import forms, plan_step, tool_table  # noqa: E402
 from lutin.agent import tool_calls  # noqa: E402
 
 T, A, api = U.T, U.A, U.api
@@ -70,6 +70,26 @@ class Normalise(unittest.TestCase):
             forms.normalise({"questions": [{"question": "x", "options": ["a", "b"]}]}, Error)["questions"][0]["type"],
             forms.SINGLE,
         )
+
+    def test_flags_written_as_text_and_options_written_as_objects_are_read_as_meant(self):
+        form = forms.normalise(
+            {
+                "titre": "t",
+                "questions": [
+                    {"question": "a", "type": "texte", "requis": "false"},
+                    {"question": "b", "type": "texte", "requis": "0"},
+                    {"question": "c", "type": "texte", "requis": "true"},
+                    {
+                        "question": "d",
+                        "type": "choix",
+                        "options": [{"label": "un"}, {"value": "deux"}, {"text": "trois"}, {"x": 1}, ["quatre"]],
+                    },
+                ],
+            },
+            Error,
+        )
+        self.assertEqual([q["requis"] for q in form["questions"]], [False, False, True, True])
+        self.assertEqual(form["questions"][3]["options"], ["un", "deux", "trois"], "an option is a text, not its repr")
 
     def test_a_wrong_form_tells_the_model_what_to_fix(self):
         for args, said in (
@@ -138,6 +158,10 @@ class Answer(unittest.TestCase):
         with self.assertRaises(LookupError):
             forms.answer(self.conv, "another", {"q1": True})
 
+    def test_no_form_asked_where_nobody_answers(self):
+        with self.assertRaises(Error):
+            forms.ask(ADR_FORM, {"sans_personne": True, "conv": {}}, Error)
+
     def test_one_form_per_turn_and_none_in_a_mission(self):
         ctx = {"conv": {}}
         forms.ask(ADR_FORM, ctx, Error)
@@ -155,6 +179,8 @@ class Offered(unittest.TestCase):
         self.assertIn(forms.TOOL, self.names(num_ctx=tool_table.SMALL_WINDOW), "a small window keeps it")
         self.assertIn(forms.TOOL, tool_table.research_tools())
         self.assertNotIn(forms.TOOL, self.names(_mission="m1"), "nobody answers a form during a mission")
+        self.assertNotIn(forms.TOOL, self.names(_sans_personne=True), "nor in a scheduled task or an automatic reply")
+        self.assertTrue(plan_step.allowed(forms.TOOL), "a plan step may ask its questions first")
         self.assertNotIn(forms.TOOL, self.names(num_ctx=tool_table.TINY_WINDOW))
         self.assertNotIn(forms.TOOL, tool_table.batchable(), "it ends the turn: not run alongside other calls")
 
@@ -357,9 +383,26 @@ class FromText(unittest.TestCase):
         message = forms.answer(conv, form["id"], {"q1": "She doesn't like coffee."})
         self.assertIn("- Which sentence is correct? : She doesn't like coffee.", message)
 
+    def test_code_or_quotes_at_the_end_are_not_questions(self):
+        sql = "Voici la requête :\n\n```sql\nUPDATE users SET name = ?\nWHERE id = ?\n```\n\nRemplace les ? par tes valeurs."
+        regex = "Deux motifs :\n\n```\n^https?\n^colou?r?\n```"
+        cut = "Voici le début :\n\n```sql\nSELECT * FROM t WHERE a = ?\nAND b = ?"
+        quoted = "Tu m'as écrit :\n\n> Tu viens ce soir ?\n> On mange où ?"
+        for text in (sql, regex, cut, quoted):
+            self.assertIsNone(forms.questions_in(text), text)
+        after_code = "```\nprint(1)\n```\n\n" + QUIZ.split("\n\n", 1)[1]
+        self.assertEqual(len(forms.questions_in(after_code)["questions"]), 2, "questions after a closed block are read")
+
+    def test_questions_already_answered_do_not_come_back(self):
+        # The person answered; the next turn failed or was stopped before any text: the questions stay answered.
+        conv = {"messages": [{"role": "user", "content": "teste-moi"}, {"role": "assistant", "content": QUIZ}]}
+        conv["messages"].append({"role": "user", "content": "Réponses au formulaire « Quelques questions » :\n- a : b"})
+        self.assertFalse(forms.from_answer(conv, {}, lambda event: self.fail(event)))
+        self.assertNotIn(forms.KEY, conv)
+
     def test_no_form_from_the_text_when_one_was_asked_or_in_a_mission(self):
         conv = {"messages": [{"role": "assistant", "content": QUIZ}]}
-        for ctx in ({forms.ASKED: True}, {"mission": "m1"}):
+        for ctx in ({forms.ASKED: True}, {"mission": "m1"}, {"sans_personne": True}):
             self.assertFalse(forms.from_answer(conv, ctx, lambda event: self.fail(event)), ctx)
         self.assertNotIn(forms.KEY, conv)
 
@@ -380,6 +423,8 @@ class Told(unittest.TestCase):
             self.assertNotIn("« demander »", without, r)
             self.assertIn("a), b)", without, r)
         self.assertNotIn("# QUESTIONS À L'UTILISATEUR", self.instructions(mode="polyvalent", _mission="m1"))
+        self.assertNotIn("# QUESTIONS À L'UTILISATEUR", self.instructions(mode="polyvalent", _sans_personne=True))
+        self.assertNotIn("# QUESTIONS À L'UTILISATEUR", self.instructions(mode="discussion", _sans_personne=True))
 
 
 class FromTextOnTheServer(unittest.TestCase):
@@ -397,6 +442,33 @@ class FromTextOnTheServer(unittest.TestCase):
         )
         self.assertEqual(status, 200, body)
         self.assertIn("- What is the past tense of « go »? : went", body["message"])
+        status, _, events = U.turn(conversation, {"message": body["message"]}, [[{"content": ""}]])
+        self.assertEqual(status, 200)
+        status, body = api("GET", "/api/v1/conversations/%s/form" % conversation)
+        self.assertIsNone(body["form"], "a turn without an answer does not bring the answered questions back")
+
+    def test_a_plan_step_asks_its_questions_first_and_proposes_no_plan_made_of_them(self):
+        conversation = U.new_conversation()
+        status, _ = api("PATCH", "/api/v1/conversations/%s/options" % conversation, {"plan_first": True})
+        self.assertEqual(status, 200)
+        plan = "Plan :\n\n1. Lire les notes\n2. Écrire out.txt"
+        status, _, events = U.turn(conversation, {"message": "Range le dossier"}, [[{"content": plan}]])
+        self.assertEqual([len(e["steps"]) for e in of_type(events, "plan_proposal")], [2], events)
+        written = "Avant de planifier :\n\n1. Quel OS utilises-tu ?\n2. Quelle version de Python ?\n3. Faut-il garder les données ?"
+        status, _, events = U.turn(conversation, {"message": "Migre mon projet"}, [[{"content": written}]])
+        self.assertEqual(status, 200)
+        self.assertEqual([e["questions"] for e in of_type(events, "form_request")], [3])
+        self.assertEqual(of_type(events, "plan_proposal"), [], "questions are not the steps of a plan")
+        status, body = api("GET", "/api/v1/conversations/%s/plan" % conversation)
+        self.assertEqual(status, 200, body)
+        self.assertIsNone(body["proposal"], "and none waits")
+        status, _, events = U.turn(
+            conversation, {"message": "Migre mon projet"}, [[T.appel_outil(forms.TOOL, **ADR_FORM)]]
+        )
+        self.assertEqual(status, 200)
+        self.assertEqual(
+            [e["questions"] for e in of_type(events, "form_request")], [4], "the tool works in a plan step"
+        )
 
 
 if __name__ == "__main__":

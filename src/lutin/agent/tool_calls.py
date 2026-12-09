@@ -70,6 +70,9 @@ def mode_tools(r):
     else:
         # Nobody is there to answer a form during a mission: it notes its questions in its sheet.
         excluded.add("demander")
+    if r.get("_sans_personne"):
+        # Nor in a scheduled task, an automatic reply or a team seat (lutin.forms).
+        excluded.add("demander")
     from .. import addons
 
     if not addons.actif("comfyui"):

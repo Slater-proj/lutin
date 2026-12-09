@@ -55,6 +55,7 @@ def turn(
     settings = dict(settings or _m.settings())
     if read_only:
         settings["essai_a_blanc"] = True
+        settings["_sans_personne"] = True  # no form either (lutin.forms): nobody is there to fill it in
     stop = stop if stop is not None else threading.Event()
     # The turn says by itself where it stands (turn_state.py), whoever starts it: page, scheduled task, mission, add-on.
     messages_from = replace_from if replace_from is not None else len(conv.get("messages") or [])
@@ -142,7 +143,9 @@ def _run_turn(conv, text, emit, settings, stop, replace_from, identity, read_onl
     _run_agent_loop(state)
     # Questions written in the answer instead of a form (lutin.forms): shown as one under it.
     forms.from_answer(conv, state.ctx, state.emit)
-    if state.ctx["etape_plan"]:
+    if state.ctx["etape_plan"] and state.ctx.get(forms.ASKED):
+        conv.pop("plan_propose", None)  # questions first: the plan comes with the answers, never made of the questions
+    elif state.ctx["etape_plan"]:
         plan_step.finish(conv, state.ctx, state.emit)
     scribe_after = _update_progress_sheet(state)
     _check_repetition(state)
@@ -196,6 +199,7 @@ def _make_context(state, identity):
         "auto_ecriture": bool(r.get("auto_ecriture")),
         "auto_commandes": bool(r.get("auto_commandes")),
         "mission": r.get("_mission", ""),
+        forms.NOBODY: bool(r.get("_sans_personne")),
         "stop": state.stop,
         "conv": conv,
         "emit": state.emit,

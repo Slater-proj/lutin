@@ -26,6 +26,7 @@ from .i18n import t as _t
 TOOL = "demander"
 KEY = "formulaire"  # in the conversation: the form that waits for the person's answers
 ASKED = "formulaire_demande"  # in the context of a turn: a form was shown, the turn ends after this step
+NOBODY = "sans_personne"  # in the context of a turn (and `_sans_personne` in its settings): nobody can answer
 
 SINGLE, MULTIPLE, LINE, LONG, YES_NO = "choix", "choix_multiple", "texte", "texte_long", "oui_non"
 TYPES = (SINGLE, MULTIPLE, LINE, LONG, YES_NO)
@@ -69,6 +70,24 @@ def _text(value, limit):
     return " ".join(str(value if value is not None else "").split())[:limit]
 
 
+def _required(value):
+    """`requis` as the model wrote it: a boolean, or the same as a text or a number ("false", "0", "non")."""
+    if isinstance(value, str):
+        return value.strip().lower() not in ("false", "0", "non", "no", "faux")
+    return value is not False and value != 0
+
+
+def _option(value):
+    """One option: a text, or the text of an object (`label`, `value`, `text`); anything else is no option."""
+    if isinstance(value, dict):
+        value = next(
+            (value[k] for k in ("label", "value", "text", "texte") if isinstance(value.get(k), (str, int, float))), ""
+        )
+    elif not isinstance(value, (str, int, float)) or isinstance(value, bool):
+        return ""
+    return _text(value, MAX_OPTION)
+
+
 def _type(question):
     raw = _text(question.get("type"), 40).lower().replace("-", "_").replace(" ", "_")
     if raw in TYPES:
@@ -103,7 +122,7 @@ def normalise(args, error):
         kind = _type(question)
         if kind is None:
             raise error(_t("Question {} : type inconnu. Types : {}.").format(index, ", ".join(TYPES)))
-        item = {"id": f"q{index}", "question": text, "type": kind, "requis": question.get("requis", True) is not False}
+        item = {"id": f"q{index}", "question": text, "type": kind, "requis": _required(question.get("requis", True))}
         if kind in (SINGLE, MULTIPLE):
             options = question.get("options")
             if not isinstance(options, list):
@@ -112,7 +131,7 @@ def normalise(args, error):
                 )
             seen = []
             for option in options:
-                option = _text(option, MAX_OPTION)
+                option = _option(option)
                 if option and option not in seen:
                     seen.append(option)
             if not 2 <= len(seen) <= MAX_OPTIONS:
@@ -139,9 +158,14 @@ def normalise(args, error):
     }
 
 
+def nobody_answers(ctx):
+    """A mission, or a turn nobody watches (scheduled task, automatic reply, team seat, /learn): no form there."""
+    return bool(ctx.get("mission") or ctx.get(NOBODY))
+
+
 def ask(args, ctx, error):
     """The tool: the form is kept in the conversation and shown; the turn ends after this step (`ASKED`)."""
-    if ctx.get("mission"):
+    if nobody_answers(ctx):
         raise error(
             _t(
                 "Pas de formulaire pendant une mission : personne n'est là pour répondre. Note la question dans le suivi."
@@ -260,10 +284,16 @@ TRAILING = 2  # short closing lines allowed after the block (« Réponds quand t
 MAX_TRAILING = 160
 
 
+RE_FENCE = re.compile(r"^\s*(```|~~~)")
+
+
 def _kind_of(line):
-    """« question », « option », « label » (kept in the block, ignored) or None (a line of the text)."""
+    """« question », « option », « label » (kept in the block, ignored) or None (a line of the text: a quoted line, the
+    fence of a code block)."""
     if not line.strip():
         return "label"
+    if line.lstrip().startswith(">") or RE_FENCE.match(line):
+        return None
     if RE_QUESTION.match(line):
         return "question"
     if RE_OPTION.match(line):
@@ -280,10 +310,17 @@ def _plain(text):
 def questions_in(answer):
     """The block of questions that ends `answer`, as the arguments of the tool (`{"titre", "questions"}`), or None."""
     lines = [line.rstrip() for line in str(answer or "").splitlines()]
+    if sum(1 for line in lines if RE_FENCE.match(line)) % 2:
+        return None  # the answer ends inside a code block (cut short): what looks like questions is code
     while lines and not lines[-1].strip():
         lines.pop()
     for _ in range(TRAILING):
-        if lines and _kind_of(lines[-1]) is None and len(lines[-1].strip()) <= MAX_TRAILING:
+        if (
+            lines
+            and _kind_of(lines[-1]) is None
+            and not RE_FENCE.match(lines[-1])
+            and len(lines[-1].strip()) <= MAX_TRAILING
+        ):
             lines.pop()
             while lines and not lines[-1].strip():
                 lines.pop()
@@ -314,11 +351,15 @@ def questions_in(answer):
 
 def from_answer(conv, ctx, emit):
     """At the end of a turn where no form was asked: the questions the answer ends with become the waiting form."""
-    if ctx.get(ASKED) or ctx.get("mission"):
+    if ctx.get(ASKED) or nobody_answers(ctx):
         return False
-    answer = next(
-        (m.get("content") or "" for m in reversed(conv.get("messages") or []) if m.get("role") == "assistant"), ""
-    )
+    answer = ""
+    for message in reversed(conv.get("messages") or []):
+        if message.get("role") == "user":
+            break  # the person wrote after it: those questions were answered, or passed over
+        if message.get("role") == "assistant" and message.get("content"):
+            answer = message["content"]
+            break
     args = questions_in(answer if isinstance(answer, str) else "")
     if args is None:
         return False
