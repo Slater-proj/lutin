@@ -235,7 +235,9 @@ class Reader(unittest.TestCase):
         )
         self.assertEqual(self.read(data), {"architecture": "llama"})
 
-    def test_huge_figures_stay_integers(self):
+    def test_huge_figures_are_not_believed(self):
+        # 2.1 review: a layer count outside 1..512 or an implausible expert count is ignored (gguf_header.MAX_LAYERS,
+        # MAX_EXPERTS): believed, it led to experts settings the llama.cpp setting refuses.
         data = header(
             [
                 entry("general.architecture", 8, string("llama")),
@@ -243,7 +245,7 @@ class Reader(unittest.TestCase):
                 entry("llama.expert_count", 11, struct.pack("<q", 2**63 - 1)),
             ]
         )
-        self.assertEqual(self.read(data), {"architecture": "llama", "layers": U64, "experts": 2**63 - 1})
+        self.assertEqual(self.read(data), {"architecture": "llama"})
 
     # BUG: an architecture written as a number is taken for the number of experts (gguf_header.py:94, the key is
     # "general.architecture" but the test `wanted` is true and it does not end with ".block_count").

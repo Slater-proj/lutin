@@ -477,14 +477,12 @@ class QuestionsInRobustness(unittest.TestCase):
         result = timed(self, text)
         self.assertEqual(len(result["questions"][0]["options"]), forms.MAX_OPTIONS)
 
-    # BUG: a line that is a run of blanks (or "-", "#" then blanks) followed by text freezes RE_QUESTION (cubic
-    # backtracking in _PREFIX, forms.py:243): questions_in(" " * 250 + "x") takes seconds, 100,000 blanks never end.
-    @unittest.expectedFailure
+    # Fixed: a line that is a run of blanks (or "-", "#" then blanks) followed by text froze RE_QUESTION (several
+    # optional blanks in a row in _PREFIX): questions_in(" " * 250 + "x") took seconds. Lines are folded first now.
     def test_blanks_then_text(self):
         timed(self, " " * 250 + "x")
 
-    # BUG: same cause with a marker before the blanks: questions_in("#" + " " * 180 + "x").
-    @unittest.expectedFailure
+    # Fixed: same cause with a marker before the blanks: questions_in("#" + " " * 180 + "x").
     def test_marker_then_blanks_then_text(self):
         timed(self, "#" + " " * 180 + "x")
 

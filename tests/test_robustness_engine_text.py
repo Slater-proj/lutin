@@ -436,7 +436,17 @@ class Stream(unittest.TestCase):
 
     def test_no_line_at_all(self):
         self.assertEqual(
-            consume(self, []), [{"done": True, "done_reason": "stop", "prompt_eval_count": 0, "eval_count": 0}]
+            consume(self, []),
+            # without `usage`, the end says the prompt count is not the engine's own (2.1 review: speed counted once)
+            [
+                {
+                    "done": True,
+                    "done_reason": "stop",
+                    "prompt_eval_count": 0,
+                    "eval_count": 0,
+                    "prompt_count_without_cached": True,
+                }
+            ],
         )
 
     def test_very_large_streams(self):
