@@ -154,33 +154,21 @@ class ExtractTextCalls(unittest.TestCase):
         )
         self.assertEqual(len(calls), 1)
 
-    # BUG: a call whose name is a list or an object raises TypeError (unhashable) in `add`, agent/tool_calls.py:164.
-    @unittest.expectedFailure
     def test_name_that_is_not_text(self):
         for name in ('["lire"]', '{"a": 1}', "[[]]"):
             check_extraction(self, '<tool_call>{"name": ' + name + ', "arguments": {}}</tool_call>')
             check_extraction(self, '{"name": ' + name + ', "arguments": {}}')
 
-    # BUG: arguments nested 100,000 deep raise RecursionError out of json.loads (agent/tool_calls.py:172 and :190, only
-    # ValueError is caught): extract_text_calls('<tool_call>{"name": "lire", "arguments": ' + "[" * 100000 + "]" * 100000 + "}</tool_call>").
-    @unittest.expectedFailure
     def test_arguments_nested_far_too_deep(self):
         deep = "[" * 100_000 + "]" * 100_000
         check_extraction(self, '<tool_call>{"name": "lire", "arguments": ' + deep + "}</tool_call>")
 
-    # BUG: the opening tag repeated, never closed, is quadratic in RE_TAG_CALL (agent/tool_calls.py:25):
-    # extract_text_calls("<tool_call>{ " * 4500) takes seconds (100,000 characters: 5 s).
-    @unittest.expectedFailure
     def test_opening_tags_never_closed(self):
         check_extraction(self, "<tool_call>{ " * 4500)
 
-    # BUG: same with RE_XML_CALL (agent/tool_calls.py:28): extract_text_calls("<function=a>" * 4500) takes seconds.
-    @unittest.expectedFailure
     def test_function_tags_never_closed(self):
         check_extraction(self, "<function=a>" * 4500)
 
-    # BUG: same with RE_JSON_CALL (agent/tool_calls.py:31): extract_text_calls("```{" * 9000) takes seconds.
-    @unittest.expectedFailure
     def test_code_fences_never_closed(self):
         check_extraction(self, "```{" * 9000)
 
@@ -270,9 +258,6 @@ class Arguments(unittest.TestCase):
         self.assertIsInstance(tool_calls.normalize_arguments("lire", deep, SCHEMAS[2]), dict)
         self.assertIsInstance(tool_calls.normalize_arguments("lire", '{"chemin": ' + deep + "}", SCHEMAS[2]), dict)
 
-    # BUG: a text that is JSON nested 100,000 deep raises RecursionError out of json.loads (agent/tool_calls.py:352,
-    # only ValueError is caught): normalize_arguments("lire", "[" * 100000 + "]" * 100000, schema).
-    @unittest.expectedFailure
     def test_arguments_nested_far_too_deep(self):
         for text in ("[" * 100_000 + "]" * 100_000, '{"a": ' * 100_000 + "1" + "}" * 100_000):
             self.assertIsInstance(tool_calls.normalize_arguments("lire", text, SCHEMAS[2]), dict)
@@ -481,15 +466,11 @@ class Stream(unittest.TestCase):
         last = consume(self, lines)[-1]
         self.assertEqual((last["prompt_eval_count"], last["eval_count"], last["prompt_cached_count"]), (12, 3, 4))
 
-    # BUG: an event that is not an object (`data: null`, `5`, `[1]`, `"x"`) raises AttributeError: openai_engine.py:226.
-    @unittest.expectedFailure
     def test_event_that_is_not_an_object(self):
         for payload in (b"null", b"5", b"[1]", b'"x"', b"true"):
             with self.subTest(payload):
                 consume(self, [b"data: " + payload])
 
-    # BUG: `choices`, a choice, `delta` or a tool call that is not an object raises AttributeError (openai_engine.py:233-247).
-    @unittest.expectedFailure
     def test_choices_of_the_wrong_shape(self):
         for event in (
             {"choices": "abc"},
@@ -505,17 +486,23 @@ class Stream(unittest.TestCase):
             with self.subTest(event):
                 consume(self, [sse(event)])
 
-    # BUG: a tool call whose `index` is a list raises TypeError (unhashable, openai_engine.py:246); two calls whose indexes
-    # are an integer and a text raise TypeError in `sorted` (openai_engine.py:256).
-    @unittest.expectedFailure
     def test_tool_call_index_of_the_wrong_type(self):
         for indexes in ([[1]], [0, "x"], [None, 0], [{}]):
             with self.subTest(indexes):
                 calls = [{"index": index, "function": {"name": "a", "arguments": "{}"}} for index in indexes]
                 consume(self, [delta_line({"tool_calls": calls})])
 
-    # BUG: tool-call arguments that are an object or a number instead of text raise TypeError (`+=`, openai_engine.py:248).
-    @unittest.expectedFailure
+    def test_arguments_in_many_small_deltas(self):
+        # 100,000 pieces of 10 characters, one tool call: joined once, not grown by `+=` (that took 2.9 s).
+        lines = [delta_line({"tool_calls": [{"index": 0, "function": {"name": "a", "arguments": '{"k": "'}}]})]
+        lines += [delta_line({"tool_calls": [{"index": 0, "function": {"arguments": "0123456789"}}]})] * 100_000
+        lines.append(delta_line({"tool_calls": [{"index": 0, "function": {"arguments": '"}'}}]}))
+        started = time.perf_counter()
+        events = list(openai_engine.OpenAIStream(iter(lines)))
+        self.assertLess(time.perf_counter() - started, 1.0)
+        arguments = events[0]["message"]["tool_calls"][0]["function"]["arguments"]
+        self.assertEqual(arguments, {"k": "0123456789" * 100_000})
+
     def test_tool_call_arguments_that_are_not_text(self):
         for arguments in ({"a": 1}, 5, ["x"], True):
             with self.subTest(arguments):
@@ -524,9 +511,6 @@ class Stream(unittest.TestCase):
                     [delta_line({"tool_calls": [{"index": 0, "function": {"name": "a", "arguments": arguments}}]})],
                 )
 
-    # BUG: `usage` or `timings` that is not an object, or a figure that is not a number, raises AttributeError, ValueError,
-    # TypeError or OverflowError in `counts` (openai_engine.py:147-170).
-    @unittest.expectedFailure
     def test_counts_of_the_wrong_shape(self):
         for extra in (
             {"usage": "x"},
@@ -539,9 +523,6 @@ class Stream(unittest.TestCase):
             with self.subTest(extra):
                 consume(self, [sse(extra)])
 
-    # BUG: a number JSON allows but int() refuses (NaN, Infinity, 1e999) raises ValueError / OverflowError in `counts`
-    # (openai_engine.py:158).
-    @unittest.expectedFailure
     def test_counts_that_are_not_finite(self):
         for raw in (
             b'{"timings": {"predicted_ms": NaN}}',
@@ -551,9 +532,6 @@ class Stream(unittest.TestCase):
             with self.subTest(raw):
                 consume(self, [b"data: " + raw])
 
-    # BUG: an event nested 100,000 deep raises RecursionError out of json.loads (openai_engine.py:223, only ValueError is
-    # caught): the same for the arguments of a tool call (arguments_json, openai_engine.py:140).
-    @unittest.expectedFailure
     def test_events_nested_far_too_deep(self):
         consume(self, [b"data: " + b"[" * 100_000 + b"]" * 100_000])
         consume(
@@ -626,9 +604,6 @@ class FullAnswer(unittest.TestCase):
             self.assertIsInstance(result["message"]["content"], str)
             self.assertIs(result["done"], True)
 
-    # BUG: an answer, a choice, a message or a tool call that is not an object raises AttributeError
-    # (openai_engine.py:175-190): from_openai_full(None), from_openai_full({"choices": "x"}).
-    @unittest.expectedFailure
     def test_answer_of_the_wrong_shape(self):
         for answer in (
             None,

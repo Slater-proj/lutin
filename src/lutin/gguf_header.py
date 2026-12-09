@@ -103,7 +103,9 @@ def layers_and_experts(path):
                 value = _value(handle, kind, wanted, budget)
                 if key == "general.architecture" and isinstance(value, str):
                     architecture = found["architecture"] = value
-                elif wanted and isinstance(value, int) and not isinstance(value, bool):
+                elif (
+                    wanted and key != "general.architecture" and isinstance(value, int) and not isinstance(value, bool)
+                ):
                     if key.endswith(".block_count"):
                         if 1 <= value <= MAX_LAYERS:
                             found["layers"] = value
@@ -111,7 +113,8 @@ def layers_and_experts(path):
                         found["experts"] = value
                 if "layers" in found and "experts" in found:
                     break
-    except (OSError, _Damaged, struct.error):
+    except (OSError, ValueError, _Damaged, struct.error):
+        # ValueError: a path with a NUL character (`open` refuses it).
         return {}
     return found
 
