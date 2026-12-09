@@ -44,9 +44,11 @@ PROMPTS = [
     "Write a Python function that checks whether a string is a palindrome, ignoring case and spaces.",
     "Write a Python class for a stack with push, pop and peek, raising IndexError when empty.",
 ]
+# About 5 000 tokens where a tokenizer cuts every digit apart: it fits in the default context (8192); 400 lines did not
+# (llama-server answered 400 on a real machine, 2.1.0rc4).
 LONG_PROMPT = "Summarise this log in one line.\n" + "\n".join(
     f"2026-12-05 10:{i // 60:02d}:{i % 60:02d} INFO worker {i % 7} processed item {i} in {i % 13} ms"
-    for i in range(400)
+    for i in range(150)
 )
 DRAFT_MIN_SPEEDUP, Q8_MIN_RATIO, SLOT_MAX_RATIO = 1.2, 0.9, 0.5
 PIN_MIN_GAIN, NGRAM_MIN_SPEEDUP = 0.3, 1.15
@@ -71,6 +73,10 @@ def free_port():
         return probe.getsockname()[1]
 
 
+class Refused(Exception):
+    """llama-server refused a request, or did not answer it: the option is « non mesuré », with its message."""
+
+
 def _post(port, path, body, timeout=600):
     request = urllib.request.Request(
         f"http://127.0.0.1:{port}{path}",
@@ -79,8 +85,29 @@ def _post(port, path, body, timeout=600):
         method="POST",
     )
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    with opener.open(request, timeout=timeout) as response:
-        return json.loads(response.read().decode("utf-8"))
+    try:
+        with opener.open(request, timeout=timeout) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except urllib.error.HTTPError as error:
+        said = error.read().decode("utf-8", "replace")
+        try:
+            said = json.loads(said)["error"]["message"]
+        except (ValueError, KeyError, TypeError):
+            pass
+        raise Refused(f"HTTP {error.code} on {path}: {str(said)[:300]}") from None
+    except (urllib.error.URLError, OSError, ValueError) as error:  # no answer, cut, or not JSON
+        raise Refused(f"no usable answer on {path}: {error}") from None
+
+
+def _with_context(args, ctx):
+    """`args` with `-c ctx` in place of the context they had."""
+    out = list(args)
+    out[out.index("-c") + 1] = str(ctx)
+    return out
+
+
+# Why the last server did not start: the end of its log (a model that does not fit, a file that is not a model...).
+LAST_FAILURE = {"log": ""}
 
 
 class Server:
@@ -104,6 +131,8 @@ class Server:
             stdout=self.log,
             stderr=subprocess.STDOUT,
             stdin=subprocess.DEVNULL,
+            # as Lutin starts it: from its own folder, next to its libraries
+            cwd=str(Path(self.exe[0]).parent) if len(self.exe) == 1 else None,
         )
         deadline = time.time() + self.wait
         while time.time() < deadline and self.proc.poll() is None:
@@ -116,6 +145,16 @@ class Server:
                         break
             except (urllib.error.URLError, OSError):
                 time.sleep(0.2)
+        if not self.started:
+            if self.proc.poll() is None:
+                self.proc.terminate()  # alive but never ready: its log is read once it has stopped writing
+                try:
+                    self.proc.wait(15)
+                except subprocess.TimeoutExpired:
+                    self.proc.kill()
+            self.log.seek(0)
+            lines = [line.strip() for line in self.log.read().decode("utf-8", "replace").splitlines() if line.strip()]
+            LAST_FAILURE["log"] = " | ".join(lines[-3:])[-400:] or "no output (exit code %s)" % self.proc.poll()
         return self
 
     def __exit__(self, *exc):
@@ -172,8 +211,10 @@ def prefix_run(server, pinned):
 def prefix_measure(exe, base):
     """{verdict, ...} for pinning the conversation to a slot, against what llama-server does by itself."""
     measured = {}
+    ctx = int(base[base.index("-c") + 1])
     for pinned in (False, True):
-        with Server(exe, [*base, "--parallel", "2"]) as server:
+        # two slots share the context: each gets the whole of `ctx`
+        with Server(exe, [*_with_context(base, 2 * ctx), "--parallel", "2"]) as server:
             if not server.started:
                 return {"verdict": NOT_MEASURED, "detail": "did not start with --parallel 2"}
             measured[pinned] = prefix_run(server, pinned)
@@ -239,12 +280,46 @@ def slot_measure(exe, base):
     return cold, restored
 
 
+def _option(out, name, compute):
+    """out[name] = compute(), or « non mesuré » with llama-server's message when it refused a request: one refusal never
+    stops the other measures."""
+    try:
+        out[name] = compute()
+    except Refused as error:
+        out[name] = {"verdict": NOT_MEASURED, "detail": "llama-server refused a request: %s" % error}
+
+
 def measure(exe, model, draft=None, moe=0, ctx=8192):
     """Every option against the plain run: {option: {verdict, ...}}."""
     base = ["-m", str(model), "-c", str(ctx), "-ngl", "99"]
     out = {}
-    plain = run(exe, base)
+    LAST_FAILURE["log"] = ""
+    try:
+        plain = run(exe, base)
+    except Refused as error:
+        plain, LAST_FAILURE["log"] = None, str(error)
     out["plain"] = {"verdict": "reference" if plain else "did not start", "speed": plain and plain["speed"]}
+    if not plain:
+        out["plain"]["detail"] = LAST_FAILURE["log"]
+    _option(out, "draft", lambda: _draft(exe, base, draft, plain))
+    _option(out, "kv_q8", lambda: _kv_q8(exe, base, plain))
+    _option(out, "moe", lambda: _moe(exe, base, moe, plain))
+    _option(out, "slot", lambda: _slot(exe, base, plain))
+    _option(
+        out,
+        "prefix",
+        lambda: prefix_measure(exe, base) if plain else {"verdict": NOT_MEASURED, "detail": "plain run failed"},
+    )
+    _option(
+        out,
+        "ngram",
+        lambda: ngram_measure(exe, base) if plain else {"verdict": NOT_MEASURED, "detail": "plain run failed"},
+    )
+    return out
+
+
+def _draft(exe, base, draft, plain):
+    out = {}
     if draft and plain:
         with_draft = run(exe, [*base, "-md", str(draft), "-ngld", "99", "--draft-max", "16", "--draft-min", "1"])
         if with_draft:
@@ -256,33 +331,32 @@ def measure(exe, model, draft=None, moe=0, ctx=8192):
             out["draft"] = {"verdict": "drop", "detail": "did not start with the draft model"}
     else:
         out["draft"] = {"verdict": NOT_MEASURED, "detail": "no draft model given" if not draft else "plain run failed"}
-    if plain:
-        q8 = run(exe, [*base, "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0"])
-        ratio = q8["speed"] / plain["speed"] if q8 and plain["speed"] else 0
-        out["kv_q8"] = {"verdict": "keep" if ratio >= Q8_MIN_RATIO else "drop", "ratio": round(ratio, 2)}
-    else:
-        out["kv_q8"] = {"verdict": NOT_MEASURED, "detail": "plain run failed"}
-    if moe:
-        offload = run(exe, [*base, "--n-cpu-moe", str(int(moe))])
-        if offload and (not plain or offload["speed"] >= plain["speed"]):
-            out["moe"] = {"verdict": "keep", "speed": offload["speed"], "plain_started": bool(plain)}
-        else:
-            out["moe"] = {"verdict": "drop", "speed": offload and offload["speed"], "plain_started": bool(plain)}
-    else:
-        out["moe"] = {"verdict": NOT_MEASURED, "detail": "no --moe given (not a mixture-of-experts model)"}
+    return out["draft"]
+
+
+def _kv_q8(exe, base, plain):
+    if not plain:
+        return {"verdict": NOT_MEASURED, "detail": "plain run failed"}
+    q8 = run(exe, [*base, "-fa", "on", "-ctk", "q8_0", "-ctv", "q8_0"])
+    ratio = q8["speed"] / plain["speed"] if q8 and plain["speed"] else 0
+    return {"verdict": "keep" if ratio >= Q8_MIN_RATIO else "drop", "ratio": round(ratio, 2)}
+
+
+def _moe(exe, base, moe, plain):
+    if not moe:
+        return {"verdict": NOT_MEASURED, "detail": "no --moe given (not a mixture-of-experts model)"}
+    offload = run(exe, [*base, "--n-cpu-moe", str(int(moe))])
+    if offload and (not plain or offload["speed"] >= plain["speed"]):
+        return {"verdict": "keep", "speed": offload["speed"], "plain_started": bool(plain)}
+    return {"verdict": "drop", "speed": offload and offload["speed"], "plain_started": bool(plain)}
+
+
+def _slot(exe, base, plain):
     slots = slot_measure(exe, base) if plain else None
     if slots and slots[0]:
         ratio = slots[1] / slots[0]
-        out["slot"] = {
-            "verdict": "keep" if ratio <= SLOT_MAX_RATIO else "drop",
-            "cold_ms": slots[0],
-            "restored_ms": slots[1],
-        }
-    else:
-        out["slot"] = {"verdict": NOT_MEASURED, "detail": "the server did not start or gave no timing"}
-    out["prefix"] = prefix_measure(exe, base) if plain else {"verdict": NOT_MEASURED, "detail": "plain run failed"}
-    out["ngram"] = ngram_measure(exe, base) if plain else {"verdict": NOT_MEASURED, "detail": "plain run failed"}
-    return out
+        return {"verdict": "keep" if ratio <= SLOT_MAX_RATIO else "drop", "cold_ms": slots[0], "restored_ms": slots[1]}
+    return {"verdict": NOT_MEASURED, "detail": "the server did not start or gave no timing"}
 
 
 def main(argv=None):
@@ -294,6 +368,11 @@ def main(argv=None):
     parser.add_argument("--ctx", type=int, default=8192)
     parser.add_argument("--out")
     args = parser.parse_args(argv)
+    for name in ("server", "model", "draft"):
+        if getattr(args, name) and not Path(getattr(args, name)).is_file():
+            parser.error(f"--{name} {getattr(args, name)} is not a file")
+        if getattr(args, name):
+            setattr(args, name, str(Path(getattr(args, name)).resolve()))  # the server starts from its own folder
     results = measure([args.server], args.model, args.draft, args.moe, args.ctx)
     for option, result in results.items():
         detail = ", ".join(f"{k} {v}" for k, v in result.items() if k != "verdict")

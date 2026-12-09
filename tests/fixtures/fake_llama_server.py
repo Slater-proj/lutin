@@ -6,6 +6,8 @@ times, `-ctk` 0.95 times, `--n-cpu-moe` 0.8 times the plain 10 tokens/s; `LUTIN_
 `LUTIN_FAUX_DRAFT_TEXT` makes the draft run answer another text),
 `--slot-save-path` enables POST /slots/0?action=save|restore, and a prompt read after a restore costs a tenth.
 `LUTIN_FAUX_MOE_ONLY` makes the server exit unless `--n-cpu-moe` is given (a model too big for the card).
+`LUTIN_FAUX_CTX_CHECK` refuses (400, as llama-server) a request longer than a slot's share of `-c` (`--parallel`
+slots), counting 2 characters a token (logs and numbers cut into short tokens).
 2.1: a whole answer also carries `prompt_n` and `cache_n`: each slot keeps the last prompt it read (one character, one
 token), a request goes to the slot it names (`id_slot`) or else to slot 0, as if a side request took the slot of the
 conversation; `--help` lists `--spec-type` (`LUTIN_FAUX_SPEC_HELP` replaces the line, empty for an older build), and
@@ -116,6 +118,22 @@ class H(BaseHTTPRequestHandler):
                 {"data": [{"index": i, "embedding": [float(len(t)), 1.0, 0.5]} for i, t in enumerate(inputs)]}
             )
         messages = body.get("messages") or []
+        if os.environ.get("LUTIN_FAUX_CTX_CHECK") and ctx != "?":
+            share = int(ctx) / (int(args[args.index("--parallel") + 1]) if "--parallel" in args else 1)
+            if sum(len(str(m.get("content") or "")) for m in messages) / 2 > share:
+                refused = {
+                    "error": {
+                        "code": 400,
+                        "message": "the request exceeds the available context size, try increasing it",
+                        "type": "exceed_context_size_error",
+                    }
+                }
+                d = json.dumps(refused).encode()
+                self.send_response(400)
+                self.send_header("Content-Length", str(len(d)))
+                self.end_headers()
+                self.wfile.write(d)
+                return None
         last_role = (messages[-1] if messages else {}).get("role")
         calls_tool = bool(body.get("tools")) and last_role == "user"
         text = "Il est 14 h 32." if last_role == "tool" else "réponse de %s (contexte %s)" % (model, ctx)
