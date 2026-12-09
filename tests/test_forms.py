@@ -383,6 +383,22 @@ class FromText(unittest.TestCase):
         message = forms.answer(conv, form["id"], {"q1": "She doesn't like coffee."})
         self.assertIn("- Which sentence is correct? : She doesn't like coffee.", message)
 
+    def test_long_runs_of_blanks_are_read_at_once(self):
+        # The patterns had several optional blanks in a row: a line of 400 spaces took 12 s at the end of every answer.
+        import time
+
+        short = (" " * 590 + "x", "#" + " " * 400 + "x", "-" + " " * 400 + "x", "1." + " " * 400 + "x?")
+        for line in short + (" " * 100_000 + "x", "#" + " " * 5_000 + "x", "1." + " " * 5_000 + "x?"):
+            for text in (line, "Intro.\n\n" + line + "\n" + line, "1. Q ?\n" + line + "\n2. R ?"):
+                start = time.perf_counter()
+                forms.questions_in(text)
+                self.assertLess(time.perf_counter() - start, 0.5, repr(text[:20]))
+        spaced = "1.    Quel   est ton   niveau ?\n2.\tDepuis quand   ?"
+        self.assertEqual(
+            [q["question"] for q in forms.questions_in(spaced)["questions"]],
+            ["Quel est ton niveau ?", "Depuis quand ?"],
+        )
+
     def test_code_or_quotes_at_the_end_are_not_questions(self):
         sql = "Voici la requête :\n\n```sql\nUPDATE users SET name = ?\nWHERE id = ?\n```\n\nRemplace les ? par tes valeurs."
         regex = "Deux motifs :\n\n```\n^https?\n^colou?r?\n```"

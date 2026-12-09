@@ -282,16 +282,26 @@ RE_MULTIPLE = re.compile(
 )
 TRAILING = 2  # short closing lines allowed after the block (« Réponds quand tu veux ! »)
 MAX_TRAILING = 160
+# A longer line is text, never a question nor an option. With this bound and the blanks of every line folded to one space
+# (`_flat`), the patterns above stay fast: several optional blanks in a row made a line of 400 spaces take 12 seconds.
+MAX_SCAN = 600
 
 
 RE_FENCE = re.compile(r"^\s*(```|~~~)")
 
 
+def _flat(line):
+    """The line with its blanks folded to one space, as the patterns read it."""
+    return " ".join(line.split())
+
+
 def _kind_of(line):
     """« question », « option », « label » (kept in the block, ignored) or None (a line of the text: a quoted line, the
-    fence of a code block)."""
-    if not line.strip():
+    fence of a code block, a long line). `line` is folded (`_flat`)."""
+    if not line:
         return "label"
+    if len(line) > MAX_SCAN:
+        return None
     if line.lstrip().startswith(">") or RE_FENCE.match(line):
         return None
     if RE_QUESTION.match(line):
@@ -309,7 +319,7 @@ def _plain(text):
 
 def questions_in(answer):
     """The block of questions that ends `answer`, as the arguments of the tool (`{"titre", "questions"}`), or None."""
-    lines = [line.rstrip() for line in str(answer or "").splitlines()]
+    lines = [_flat(line) for line in str(answer or "").splitlines()]
     if sum(1 for line in lines if RE_FENCE.match(line)) % 2:
         return None  # the answer ends inside a code block (cut short): what looks like questions is code
     while lines and not lines[-1].strip():
