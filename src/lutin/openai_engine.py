@@ -11,6 +11,7 @@ It knows nothing about installing a server: see llamacpp_engine.py. No dependenc
 """
 
 import json
+import math
 import re
 import socket
 import time
@@ -144,28 +145,40 @@ def arguments_json(text):
     return {}
 
 
+def _number(value):
+    """`value` if it is a finite number that is not a boolean (JSON allows `Infinity`, and `True` is 1), else None."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        return None
+    return value
+
+
 def counts(usage, timings):
     """The end-of-answer figures in Ollama's format (tokens read and written, durations in nanoseconds).
 
-    Taken from `usage` (OpenAI) and `timings` (llama.cpp).
+    Taken from `usage` (OpenAI) and `timings` (llama.cpp). A figure that is not a finite number is ignored.
     """
     usage, timings = usage or {}, timings or {}
+    from_usage = bool(usage.get("prompt_tokens"))
     result = {
         "prompt_eval_count": int(usage.get("prompt_tokens") or timings.get("prompt_n") or 0),
         "eval_count": int(usage.get("completion_tokens") or timings.get("predicted_n") or 0),
     }
-    if timings.get("predicted_ms"):
-        result["eval_duration"] = int(float(timings["predicted_ms"]) * 1e6)
-    if timings.get("prompt_ms"):
-        result["prompt_eval_duration"] = int(float(timings["prompt_ms"]) * 1e6)
+    if not from_usage:
+        # llama.cpp's `prompt_n` is what the engine read: the cached tokens are not in it (`usage.prompt_tokens` has them).
+        result["prompt_count_without_cached"] = True
+    predicted_ms, prompt_ms = _number(timings.get("predicted_ms")), _number(timings.get("prompt_ms"))
+    if predicted_ms and predicted_ms > 0:
+        result["eval_duration"] = int(predicted_ms * 1e6)
+    if prompt_ms and prompt_ms > 0:
+        result["prompt_eval_duration"] = int(prompt_ms * 1e6)
     if result.get("eval_duration") or result.get("prompt_eval_duration"):
         result["total_duration"] = result.get("eval_duration", 0) + result.get("prompt_eval_duration", 0)
     # The start of the request the engine did not read again (2.1): llama.cpp's `cache_n`, or the OpenAI
     # `prompt_tokens_details.cached_tokens` (vLLM, LM Studio...). Absent when the engine does not say.
-    cached = timings.get("cache_n")
+    cached = _number(timings.get("cache_n"))
     if cached is None:
-        cached = (usage.get("prompt_tokens_details") or {}).get("cached_tokens")
-    if isinstance(cached, (int, float)) and cached >= 0:
+        cached = _number((usage.get("prompt_tokens_details") or {}).get("cached_tokens"))
+    if cached is not None and cached >= 0:
         result["prompt_cached_count"] = int(cached)
     return result
 

@@ -241,8 +241,8 @@ def llamacpp_tuning_state(request):
 def llamacpp_tuning_start(request):
     """`{"model": "..."}` starts the search in the background (202), `{"stop": true}` asks it to stop after the setting
     being measured. 400 when it cannot run for this model (the message says why: not an experts model, external server,
-    router mode, old llama-server), 409 `busy` during an answer, a measure or another search. Answers wait until the
-    search ends; nothing is applied."""
+    router mode, old llama-server), 409 `busy` during an answer, a measure or another search. While it runs (a few minutes) an answer is
+    refused with a message that says why, until the search ends or is stopped; nothing is applied."""
     from .. import engine_metrics as _metrics
     from .. import llamacpp_tuning as _tuning
     from ..llamacpp_engine import EngineError
