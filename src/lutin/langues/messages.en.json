@@ -3237,5 +3237,6 @@
 "La recherche s'est arrêtée sur une erreur : {}": "The search stopped on an error: {}",
 "Recherche interrompue : le moteur a été arrêté ou réglé pendant un essai, les mesures ne sont pas sûres. Relance-la quand rien d'autre ne tourne.": "Search interrupted: the engine was stopped or changed during a trial, the figures cannot be trusted. Run it again when nothing else is running.",
 "Recherche arrêtée avant la fin : rien n'est proposé. Relance-la pour comparer tous les réglages.": "Search stopped before the end: nothing is proposed. Run it again to compare every setting.",
-"Lutin cherche le meilleur réglage de llama.cpp : attends la fin de la recherche, ou arrête-la.": "Lutin is looking for the best llama.cpp setting: wait for the search to end, or stop it."
+"Lutin cherche le meilleur réglage de llama.cpp : attends la fin de la recherche, ou arrête-la.": "Lutin is looking for the best llama.cpp setting: wait for the search to end, or stop it.",
+"Ce travail d'équipe est terminé : son plan ne s'approuve plus.": "This team run is over: its plan can no longer be approved."
 }

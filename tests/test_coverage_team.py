@@ -104,19 +104,17 @@ class TeamRoutes(unittest.TestCase):
         self.assertEqual(self.error(call("POST", f"/api/v1/team/{ident}/refuse", {})), (409, "transition_refused"))
         self.assertEqual(team.view(ident)["state"], "cancelled")
 
-    # BUG: a second refusal answers 409 but still writes a second `plan_refused` event first (team.py refuse_plan notes
+    # Fixed in 2.1: a second refusal answered 409 but still writes a second `plan_refused` event first (team.py refuse_plan notes
     # before it cancels, and a refused plan keeps phase `waiting_plan`).
-    @unittest.expectedFailure
     def test_a_plan_refused_twice_is_noted_once(self):
         ident = self.start()
         call("POST", f"/api/v1/team/{ident}/refuse", {})
         call("POST", f"/api/v1/team/{ident}/refuse", {})
         self.assertEqual(len(self.events(ident, "plan_refused")), 1)
 
-    # BUG: approving a plan that was refused answers 409 `transition_refused`, but only after it opened the integration
+    # Fixed in 2.1: approving a plan that was refused answered 409 `transition_refused`, but only after it opened the integration
     # workspace and created the worker nodes: the cancelled run keeps an open workspace and pending workers
     # (team.py approve_plan checks only `phase == waiting_plan`, and refuse_plan leaves that phase).
-    @unittest.expectedFailure
     def test_approving_a_refused_plan_opens_nothing(self):
         ident = self.start()
         call("POST", f"/api/v1/team/{ident}/refuse", {})
