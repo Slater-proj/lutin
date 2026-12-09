@@ -183,5 +183,29 @@ class FormPage(unittest.TestCase):
         self.axe("on a form read from the answer")
 
 
+    def test_4_answering_while_a_message_is_being_edited_keeps_the_history_and_the_edit(self):
+        p = self.page
+        written = "Petit test.\n\n1. Which sentence is correct?\na) She don't like coffee.\nb) She doesn't like coffee.\n\n2. Depuis quand apprends-tu ?"
+        conversation = T.appel("POST", "/conversations", {}, attendu=201)["id"]
+        T.chat("Teste-moi", conversation, reponses=[[{"content": written}]])
+        p.aller(T.BASE + "/app/?again=4#/chat/%s" % conversation)
+        p.attendre("!!document.querySelector('.dock .form fieldset')")
+        p.evaluer("document.querySelectorAll('.thread .mine .edit')[0].click()")
+        p.attendre("!!document.querySelector('.editing')")
+        self.assertEqual(p.evaluer("document.querySelector('#message').value"), "Teste-moi")
+        T.SCENARIO[:] = [[{"content": "Corrigé, bravo."}]]
+        p.evaluer("document.querySelector('.dock .form button[type=submit]').click()")
+        p.attendre("document.querySelector('.thread-area').innerText.includes('Corrigé, bravo.')")
+        p.attendre("!!document.querySelector('.composer button[type=submit]')")
+        sent = [m["content"] for m in T.RECUES[-1]["messages"] if m["role"] == "user"]
+        self.assertEqual(sent[0], "Teste-moi", "the answers did not replace the message being edited")
+        self.assertTrue(sent[-1].startswith("Réponses au formulaire"), sent)
+        self.assertEqual(
+            p.evaluer("[document.querySelector('#message').value, !!document.querySelector('.editing')]"),
+            ["Teste-moi", True],
+            "the edit in progress is left as it was",
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

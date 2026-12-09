@@ -333,15 +333,17 @@
     void send();
   }
 
-  // The person answered the form the model put to them (lutin.forms): the answers are the next message, sent at once.
+  // The person answered the form the model put to them (lutin.forms): the answers are the next message, sent at once. They are a message of their own:
+  // what the field holds, a message being edited and the files attached stay as they are (the answers must never replace an earlier message).
   function sendAnswers(message: string): void {
-    draft = message;
-    void send();
+    void send(message);
   }
 
-  async function send(): Promise<void> {
-    const message = draft.trim();
-    if (!message || busy || uploading(attached.list)) return;
+  /** Sends what the field holds, or `answers` (a form's), which leave the field, the edit and the attached files alone. */
+  async function send(answers?: string): Promise<void> {
+    const own = answers === undefined;
+    const message = (own ? draft : answers).trim();
+    if (!message || busy || (own && uploading(attached.list))) return;
     await guarded(async () => {
       let fresh = false; // this message makes the conversation: once answered, it is named from what it says
       if (conversation === null) {
@@ -356,11 +358,13 @@
       }
       const id = conversation.id;
       const at = where; // a new conversation is always one of this machine
-      const from = editing;
-      const sent = attached.list;
-      draft = "";
-      editing = null;
-      attached.list = [];
+      const from = own ? editing : null;
+      const sent = own ? attached.list : [];
+      if (own) {
+        draft = "";
+        editing = null;
+        attached.list = [];
+      }
       cut = from;
       liveAt = { id, at };
       pending = { text: message, images: sent.filter((item) => item.kind === "image").map((item) => item.id), files: sent.filter((item) => item.kind === "document").map((item) => ({ id: item.id, name: item.name })) };
@@ -378,10 +382,12 @@
         frames.flush();
       } catch (cause) {
         frames.flush();
-        if (live !== null && live.blocks.length === 0) {
+        if (live !== null && live.blocks.length === 0 && own) {
           draft = message; // refused before anything was written: the message is given back, with its files, still as an edit if it was one
           editing = from;
           attached.list = sent;
+        } else if (live !== null && live.blocks.length === 0 && !draft.trim()) {
+          draft = message; // answers refused before anything was written: given back in the empty field rather than lost
         }
         throw cause;
       } finally {
