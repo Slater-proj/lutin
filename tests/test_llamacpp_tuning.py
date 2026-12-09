@@ -4,7 +4,7 @@ header it reads (lutin.gguf_header).
 Against the fake llama-server (tests/fixtures/fake_llama_server.py), whose speed per `--n-cpu-moe` setting is given by
 the test: the settings are tried in the written order with the server Lutin would really start, going down stops at the
 first that does not start or is slower, the fastest is proposed only when it beats the current setting, nothing is
-applied, answers wait during the search and the server is stopped at its end. A model that is not a mixture of experts,
+applied, answers are refused during the search and the server is stopped at its end. A model that is not a mixture of experts,
 an external server, the router mode and an old llama-server are refused with the reason, before anything starts."""
 
 import json

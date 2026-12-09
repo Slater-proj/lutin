@@ -1,7 +1,7 @@
 <script lang="ts">
   // « Trouver le meilleur réglage » (lutin.llamacpp_tuning, 2.1): for a mixture-of-experts model on llama.cpp, Lutin starts the server with a few
   // placements of the experts, measures each and proposes the fastest. Nothing is applied until the person clicks « Appliquer », which saves the
-  // setting « experts on the processor » like the field above (`onapply`). Answers wait during the search; it can be stopped.
+  // setting « experts on the processor » like the field above (`onapply`). Answers are refused with a message during the search; it can be stopped.
   import { onDestroy, onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { t } from "../lib/messages";
@@ -14,13 +14,14 @@
   let tuning = $state<Tuning | null>(null);
   let problem = $state("");
   let timer: ReturnType<typeof setTimeout> | null = null;
+  let destroyed = false; // a read still in flight when the screen leaves must not arm the polling again
 
   const path = "/engines/llamacpp/tuning";
 
   async function read(): Promise<void> {
     tuning = await api<Tuning>("GET", path).catch(() => tuning);
     if (timer) clearTimeout(timer);
-    timer = tuning?.state === "running" ? setTimeout(read, 1500) : null;
+    timer = !destroyed && tuning?.state === "running" ? setTimeout(read, 1500) : null;
   }
 
   async function begin(): Promise<void> {
@@ -46,6 +47,7 @@
   });
 
   onDestroy(() => {
+    destroyed = true;
     if (timer) clearTimeout(timer);
   });
 

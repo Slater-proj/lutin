@@ -14,7 +14,8 @@ the model on the card only helps while it fits). Each setting writes the same sh
 median. What is proposed: the fastest, when it is at least MIN_GAIN faster than the current setting. Nothing is applied
 without the person's click (it is the setting « experts on the processor » of llama.cpp).
 
-During the search no answer can start (the engine says so), the managed server is stopped at the end, and the next
+During the search (a few minutes, and it can be stopped) an answer does not wait: it is refused at once with a
+message that says why. The managed server is stopped at the end, and the next
 message starts it again with the setting chosen. Only for a managed llama.cpp, without the router mode.
 """
 
