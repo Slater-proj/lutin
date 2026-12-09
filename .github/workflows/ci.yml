@@ -103,7 +103,7 @@ jobs:
       - name: Tests (un processus par fichier), with coverage measured
         if: ${{ matrix.coverage }}
         run: python -m coverage run tests/run_tests.py
-      - name: Coverage report (a floor against regressions: fail_under in pyproject.toml)
+      - name: Coverage report (a floor against regressions, fail_under in pyproject.toml)
         if: ${{ matrix.coverage && !cancelled() }}
         shell: bash
         run: |
