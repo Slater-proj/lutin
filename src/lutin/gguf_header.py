@@ -16,6 +16,13 @@ VERSIONS = (2, 3)
 MAX_ENTRIES = 4096
 MAX_STRING = 1 << 20
 MAX_ARRAY = 1 << 24
+# The walk through the arrays of strings, element by element, is the only slow part (1.7 s per 4 million): the whole
+# header may hold this many, a real tokenizer has two or three arrays of 150,000 to 260,000. Past it: not readable.
+MAX_STRINGS = 2_000_000
+# The layers (the `--n-cpu-moe` setting accepts 0 to 512, so 1 to 512 for a model) and the experts a model may announce:
+# more is a damaged or hostile file, not a model to tune.
+MAX_LAYERS = 512
+MAX_EXPERTS = 4096
 # Value types of the format: their fixed size in bytes (8: string, 9: array).
 SIZES = {0: 1, 1: 1, 2: 2, 3: 2, 4: 4, 5: 4, 6: 4, 7: 1, 10: 8, 11: 8, 12: 8}
 FORMATS = {0: "<B", 1: "<b", 2: "<H", 3: "<h", 4: "<I", 5: "<i", 6: "<f", 7: "<?", 10: "<Q", 11: "<q", 12: "<d"}
@@ -40,8 +47,9 @@ def _string(handle):
     return _read(handle, length).decode("utf-8", "replace")
 
 
-def _value(handle, kind, keep):
-    """The value of type `kind`; read and dropped when `keep` is false (then None)."""
+def _value(handle, kind, keep, budget):
+    """The value of type `kind`; read and dropped when `keep` is false (then None). `budget` is the one-item list of the
+    strings the header may still hold in its arrays."""
     if kind in SIZES:
         data = _read(handle, SIZES[kind])
         return struct.unpack(FORMATS[kind], data)[0] if keep else None
@@ -56,6 +64,9 @@ def _value(handle, kind, keep):
         if inner in SIZES:
             handle.seek(SIZES[inner] * count, 1)
         elif inner == STRING:
+            budget[0] -= count
+            if budget[0] < 0:
+                raise _Damaged()
             for _ in range(count):
                 (length,) = struct.unpack("<Q", _read(handle, 8))
                 if length > MAX_STRING:
@@ -82,17 +93,22 @@ def layers_and_experts(path):
             if entries > MAX_ENTRIES:
                 return {}
             architecture = ""
+            budget = [MAX_STRINGS]
             for _ in range(entries):
                 key = _string(handle)
                 (kind,) = struct.unpack("<I", _read(handle, 4))
                 wanted = key == "general.architecture" or (
                     architecture and key in (architecture + ".block_count", architecture + ".expert_count")
                 )
-                value = _value(handle, kind, wanted)
+                value = _value(handle, kind, wanted, budget)
                 if key == "general.architecture" and isinstance(value, str):
                     architecture = found["architecture"] = value
-                elif wanted and isinstance(value, int) and not isinstance(value, bool) and value >= 0:
-                    found["layers" if key.endswith(".block_count") else "experts"] = value
+                elif wanted and isinstance(value, int) and not isinstance(value, bool):
+                    if key.endswith(".block_count"):
+                        if 1 <= value <= MAX_LAYERS:
+                            found["layers"] = value
+                    elif 0 <= value <= MAX_EXPERTS:
+                        found["experts"] = value
                 if "layers" in found and "experts" in found:
                     break
     except (OSError, _Damaged, struct.error):

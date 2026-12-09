@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 
 from .. import engines
+from ..gguf_header import MAX_LAYERS as MAX_CPU_MOE_LAYERS
 from ..i18n import t as _t
 from .common import DEFAULT_MAX_MODELS, RE_VERSION, EngineError, free_space
 from .config_file import configure, read_config, section, section_to_write, validate_folder, write_config
@@ -48,7 +49,7 @@ def configure_advanced(moteur, data):
             count = int(data["n_cpu_moe"] or 0)
         except (TypeError, ValueError):
             raise EngineError(_t("Nombre de couches invalide.")) from None
-        if not 0 <= count <= 512:
+        if not 0 <= count <= MAX_CPU_MOE_LAYERS:
             raise EngineError(_t("Entre 0 et 512 couches."))
         if count:
             section_data["n_cpu_moe"] = count

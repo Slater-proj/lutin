@@ -84,6 +84,46 @@ class Header(unittest.TestCase):
         )
         self.assertEqual(gguf_header.layers_and_experts(path), {})
 
+    def test_a_layer_or_expert_count_the_setting_would_refuse_is_not_believed(self):
+        for name, entries in (
+            ("huge", {"llama.block_count": 4294967295}),
+            ("above", {"llama.block_count": gguf_header.MAX_LAYERS + 1}),
+            ("zero", {"llama.block_count": 0}),
+            ("experts", {"llama.block_count": 40, "llama.expert_count": gguf_header.MAX_EXPERTS + 1}),
+        ):
+            path = self.folder / (name + ".gguf")
+            gguf_header.write(path, dict({"general.architecture": "llama"}, **entries))
+            found = gguf_header.layers_and_experts(path)
+            self.assertNotIn("layers" if name != "experts" else "experts", found, name)
+        edge = self.folder / "edge.gguf"
+        gguf_header.write(edge, {"general.architecture": "llama", "llama.block_count": gguf_header.MAX_LAYERS})
+        self.assertEqual(gguf_header.layers_and_experts(edge)["layers"], 512)
+
+    def test_the_layer_bound_is_the_one_of_the_setting(self):
+        from lutin.llamacpp_engine import settings
+
+        self.assertEqual(gguf_header.MAX_LAYERS, settings.MAX_CPU_MOE_LAYERS)
+
+    def test_a_header_that_makes_the_reader_walk_too_many_strings_gives_nothing_at_once(self):
+        path = self.folder / "walk.gguf"
+        gguf_header.write(
+            path,
+            {
+                "general.architecture": "llama",
+                "tokenizer.ggml.tokens": ["a"] * 1000,
+                "llama.block_count": 32,
+            },
+        )
+        self.assertEqual(gguf_header.layers_and_experts(path)["layers"], 32)
+        with mock.patch.object(gguf_header, "MAX_STRINGS", 999):
+            self.assertEqual(gguf_header.layers_and_experts(path), {})
+        with mock.patch.object(gguf_header, "MAX_STRINGS", 600):  # two arrays of 500 together exceed it
+            gguf_header.write(
+                path, {"general.architecture": "llama", "a": ["x"] * 500, "b": ["y"] * 500, "llama.block_count": 32}
+            )
+            self.assertEqual(gguf_header.layers_and_experts(path), {})
+        self.assertLessEqual(gguf_header.MAX_STRINGS, 2_000_000, "bounded by a few seconds of walking at worst")
+
 
 class Plan(unittest.TestCase):
     def test_the_default_then_the_current_then_fewer_and_fewer(self):
@@ -198,6 +238,15 @@ class Search(unittest.TestCase):
         self.assertEqual(state["etat"], "arrete")
         self.assertLess(len(state["essais"]), 5, "stopped after the setting being measured")
         self.assertIsNone(llamacpp.SERVER["essai_moe"])
+
+    def test_a_model_with_an_impossible_layer_count_is_not_tunable(self):
+        gguf_header.write(
+            self.engine.models_folder() / "odd.gguf",
+            {"general.architecture": "qwen3moe", "qwen3moe.block_count": 4294967295, "qwen3moe.expert_count": 128},
+        )
+        with self.assertRaises(tuning.TuningError) as refused:
+            tuning.check(self.engine, "odd")
+        self.assertIn("pas un modèle à experts", str(refused.exception))
 
     def test_refused_with_the_reason_before_anything_starts(self):
         busy = mock.Mock(return_value=True)
