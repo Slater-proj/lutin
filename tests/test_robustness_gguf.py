@@ -149,8 +149,6 @@ class Reader(unittest.TestCase):
         self.assertEqual(gguf_header.layers_and_experts(self.folder), {})
         self.assertEqual(gguf_header.layers_and_experts(os.path.join(self.folder, "x" * 5000)), {})
 
-    # BUG: a path with a NUL character raises ValueError (gguf_header.py:75, `open` is not guarded against it).
-    @unittest.expectedFailure
     def test_path_with_a_null_character(self):
         self.assertEqual(gguf_header.layers_and_experts(self.path + chr(0)), {})
 
@@ -247,9 +245,6 @@ class Reader(unittest.TestCase):
         )
         self.assertEqual(self.read(data), {"architecture": "llama"})
 
-    # BUG: an architecture written as a number is taken for the number of experts (gguf_header.py:94, the key is
-    # "general.architecture" but the test `wanted` is true and it does not end with ".block_count").
-    @unittest.expectedFailure
     def test_architecture_that_is_a_number(self):
         data = header([entry("general.architecture", 4, struct.pack("<I", 5))])
         self.assertEqual(self.read(data), {})
