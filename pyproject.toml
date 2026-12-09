@@ -87,3 +87,6 @@ disable_warnings = ["no-data-collected"]  # the test runner itself imports no Lu
 
 [tool.coverage.report]
 skip_empty = true
+# A floor against regressions, not a goal (QUALITY-005): 90 % was measured on 2026-12-09 (Windows, the whole suite);
+# the Linux series of the CI covers other branches, hence the margin.
+fail_under = 88

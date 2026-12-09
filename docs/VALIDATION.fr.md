@@ -87,6 +87,31 @@ Réussi le 6 novembre 2026 (0.16.5, Windows, NVIDIA, version CUDA) : environ 247
 | Essai à blanc | Active-le, demande de créer un fichier | Le modèle dit « voici ce que je ferais », jamais « c'est créé » ; le fichier n'existe pas |
 | Travail de fond | Crée un travail sur un dossier de plus de 3 documents, case « M'arrêter après les 3 premiers » cochée | Il s'arrête à « à valider » ; le rapport se lit ; « Valider » traite le reste |
 
+## 8. Installer, mettre à jour, revenir en arrière (2.x)
+
+Avant de commencer : fais une sauvegarde (Réglages › « Tes données », ou `lutin backup`) et garde l'archive hors du dossier de Lutin.
+
+| Étape | Fais | Vois |
+|---|---|---|
+| Machine neuve | Installe `lutin-setup-<version>.exe` sur un Windows qui n'a jamais eu Lutin (une machine virtuelle suffit) | L'installation se termine sans droit administrateur ; la page s'ouvre ; l'accueil guide jusqu'à un premier modèle qui répond |
+| Mise à jour depuis 1.x | Sur une copie de tes données 1.2 (ou sur ta machine après la sauvegarde), installe la 2.0.0 | Tes conversations, missions, tâches planifiées et notes sont là ; un fichier `sauvegardes/avant-v2-M<n>-<date>.zip` existe pour chaque migration |
+| Retour à 1.x | Réinstalle la 1.2.0 sur ces mêmes données | Elle s'ouvre et lit conversations, missions et notes (ce qui est propre à la 2.x n'est pas montré) |
+| Restauration | Restaure l'archive faite avant de commencer | Tout revient comme avant ; une archive d'une version plus récente est refusée avec un message clair |
+| Docker | `docker compose up` avec l'image `:latest` (ou `:next` pour une rc), puis « Installer » un moteur dans la page | La page répond sur le port prévu, seulement en local ; le moteur installé reste après une mise à jour de l'image |
+| Linux ou macOS | Si tu en as un : installe la roue (`pip install lutin-<version>-py3-none-any.whl`), lance `lutin` | La page s'ouvre ; `lutin doctor` ne signale rien de bloquant |
+| Annonce de mise à jour | Sur une version plus ancienne, attends l'annonce | La dernière stable est proposée ; une rc ne l'est jamais |
+
+## 9. Nouveautés 2.1 (pré-versions `2.1.0rcN`)
+
+| Étape | Fais | Vois |
+|---|---|---|
+| Formulaire demandé | « Teste mon niveau d'anglais », « Interroge-moi sur Docker », « Pose-moi les questions pour préparer mon voyage » | Un formulaire au-dessus de la zone de message : choix uniques, cases à cocher, texte, oui/non, « Autre… » ; tes réponses partent comme ton message suivant |
+| Formulaire repris du texte | Même demande en mode Discussion, ou avec un petit modèle qui écrit ses questions | Les questions de la fin de la réponse s'affichent en formulaire, avec la note « Lutin a repris ces questions… » ; rien n'est obligatoire |
+| Pas de faux formulaire | Demande une FAQ, ou une explication qui finit par « Veux-tu que je continue ? » | Aucun formulaire |
+| Meilleur réglage llama.cpp | Avec un modèle à experts (MoE) : Modèles › Moteurs › llama.cpp › réglages avancés › « Trouver le meilleur réglage » | Chaque réglage essayé avec sa vitesse ; rien ne change avant « Appliquer » ; « Arrêter » rend la main et les réponses reprennent |
+| Cache du moteur | Deux messages de suite dans la même conversation (llama.cpp) | Sous la zone de message, le nombre de jetons repris du cache au second message |
+| Mesure à envoyer | `python tools/llamacpp_measure.py --server <llama-server> --model <fichier.gguf>` | Colle la sortie dans un rapport : elle décide de ce que Lutin activera ensuite (épinglage de slot, spéculation n-gram) |
+
 ## Quand tout est coché
 
 Reporte la date, la version (`lutin --version`), le système et la carte graphique dans ton rapport, avec les lignes qui ont échoué. Une version est prête pour une 1.0 quand chaque ligne passe sur au moins un Windows et un Linux.

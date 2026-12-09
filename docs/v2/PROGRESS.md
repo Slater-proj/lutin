@@ -225,7 +225,8 @@ An inventory on 2026-12-05 found that the requirements outside the core had no t
 - `IMPLEMENTATION_PLAN.md` validated as written, with its corrections (§0) and the order of phase 1: F-1 first, then F-3a.
 - Task migration (M-3): the three JSON files are still written for one release (dual write).
 - A headless start migrates only with `--migrate` or the setting.
-- Coverage is measured in CI, reported, with no target (QUALITY-005).
+- Coverage is measured in CI and reported (QUALITY-005); since 2026-12-09 a floor of 88 % stops a regression (90 % measured on
+  Windows over the whole suite); it is a floor, not a goal.
 
 ## Next
 
