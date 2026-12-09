@@ -16,6 +16,14 @@ The following versions are published automatically (generated notes on the Relea
   placements of the experts on this machine and proposes the fastest; nothing changes until you apply it.
 - **Fixed**: a model the router picks (or the image fallback, a recovery with a bigger model, a fallback model) is fitted to its own
   window, not to the one of the model the turn started with: its trained length or the engine's limit bounds the request, said once.
+- **Fixed after 2.1.0rc2** (an independent review and robustness tests): reading the questions at the end of an answer
+  could stall for seconds on a line of blanks (indented code, an aligned table); no form is offered or kept where nobody
+  answers (scheduled task, automatic reply, team seat); answered questions no longer come back after a failed turn; code
+  and quoted lines are not read as questions; a plan step may ask its questions first; answering a form while editing a
+  message no longer replaces that message. The search for the best llama.cpp setting proposes nothing when stopped
+  early or interrupted (an unload, an update, a setting), refuses the measures and llama.cpp settings that would upset it,
+  claims the engine before it starts, and never stays « running ». The reading speed no longer counts the cached tokens
+  twice; damaged GGUF headers and malformed engine or tool-call text are ignored instead of crashing or stalling.
 - **Changed**: a device that only reads is told so on every screen (a note at the top, as the Chat already did where its composer
   would be), and a change the server refuses from it reads as that reason, with the way to allow writing, instead of a bare failure.
 - **Tooling**: `tools/llamacpp_measure.py` also measures pinning a conversation to a llama-server slot (does a side request
