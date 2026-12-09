@@ -400,6 +400,23 @@
   "test_conversation_folder": [
    "unit"
   ],
+  "test_coverage_backups": [
+   "recovery",
+   "security"
+  ],
+  "test_coverage_produced": [
+   "integration",
+   "security"
+  ],
+  "test_coverage_start": [
+   "execution",
+   "security",
+   "migration"
+  ],
+  "test_coverage_team": [
+   "API",
+   "security"
+  ],
   "test_cron": [
    "unit"
   ],
@@ -868,6 +885,18 @@
    "recovery"
   ],
   "test_robustness": [
+   "security",
+   "stress"
+  ],
+  "test_robustness_engine_text": [
+   "security",
+   "stress"
+  ],
+  "test_robustness_forms": [
+   "security",
+   "stress"
+  ],
+  "test_robustness_gguf": [
    "security",
    "stress"
   ],

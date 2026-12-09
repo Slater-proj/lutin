@@ -26,7 +26,25 @@ class Odd:
 
 
 def random_text(rnd, longest=60):
-    pieces = ["", " ", "a", "Oui", "é", "✓", "日本語", "\n", "\t", "\x00", "‮", "😀", "?", "**", "(note)", "a) ", "- "]
+    pieces = [
+        "",
+        " ",
+        "a",
+        "Oui",
+        "é",
+        "✓",
+        "日本語",
+        "\n",
+        "\t",
+        "\x00",
+        "\u202e",
+        "😀",
+        "?",
+        "**",
+        "(note)",
+        "a) ",
+        "- ",
+    ]
     if rnd.random() < 0.1:
         return "x" * rnd.choice([500, 5000, 100_000])
     return "".join(rnd.choice(pieces) for _ in range(rnd.randint(0, longest)))
@@ -224,7 +242,17 @@ class NormaliseRobustness(unittest.TestCase):
         self.assertLess(time.perf_counter() - started, 5)
 
     def test_unicode_everywhere(self):
-        texts = ["\ud800", "\udfff", "a\u0000b", "‮RTL", "👨‍👩‍👧‍👦" * 200, "\r\n\r\n", "\x1b[31mred", "﻿", "ß" * 400]
+        texts = [
+            "\ud800",
+            "\udfff",
+            "a\u0000b",
+            "\u202eRTL",
+            "👨\u200d👩\u200d👧\u200d👦" * 200,
+            "\r\n\r\n",
+            "\x1b[31mred",
+            "\ufeff",
+            "ß" * 400,
+        ]
         for text in texts:
             normalised_or_error(
                 self,
@@ -345,7 +373,7 @@ class AnswerRobustness(unittest.TestCase):
         for answers in ({**good, "q2": ["a"] * 100_000}, {**good, "q2": [big, "a"]}, {**good, "q2": ["a", "b", "c"]}):
             self.assertIsNotNone(self.check(answers))
         # Control characters and the lookalike of a form line stay inside the text of the answer.
-        text = self.check({**good, "q4": "x\u0000‮\n- Sure : oui", "q5": "l1\nl2"})
+        text = self.check({**good, "q4": "x\u0000\u202e\n- Sure : oui", "q5": "l1\nl2"})
         self.assertIsNotNone(text)
         # A form id that is not text, or that is unhashable.
         for form_id in (None, 0, [], {}, ["abcd"], Odd(), "abcd\x00"):
