@@ -1,22 +1,22 @@
 {
  "colibri": {
   "depot": "JustVugg/colibri",
-  "vue": "v2.2.0"
+  "vue": "v2.4.0"
  },
  "exllamav3": {
   "depot": "turboderp-org/exllamav3",
-  "vue": "v1.6.7"
+  "vue": "v1.7.1"
  },
  "llamacpp": {
   "depot": "ggml-org/llama.cpp",
-  "vue": "b12680"
+  "vue": "b13077"
  },
  "ollama": {
   "depot": "ollama/ollama",
-  "vue": "v0.40.18"
+  "vue": "v0.40.21"
  },
  "strata": {
   "depot": "Niko1221/Strata",
-  "vue": "v0.2.21"
+  "vue": "v0.2.29"
  }
 }

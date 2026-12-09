@@ -22,7 +22,7 @@ The following versions are published automatically (generated notes on the Relea
   make the next turn read everything again?) and n-gram speculation (`--spec-type`, no draft model). Neither is used by
   Lutin until measured on a real machine.
 
-## 2.0.0 (release candidates on the pre-release channel: `2.0.0rc1`, then `2.0.0rc2`)
+## 2.0.0 (stable, 2026-12-08, after the release candidates `2.0.0rc1` and `2.0.0rc2`)
 
 Plan: [docs/v2/IMPLEMENTATION_PLAN.md](docs/v2/IMPLEMENTATION_PLAN.md). What is done, how it was tested and what is not done:
 [docs/v2/PROGRESS.md](docs/v2/PROGRESS.md). Compatibility actually run: [docs/v2/COMPATIBILITY.md](docs/v2/COMPATIBILITY.md).

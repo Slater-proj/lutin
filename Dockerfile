@@ -4,7 +4,7 @@
 # Lutin alone and light: the page installs the engine you pick (Ollama, llama.cpp) into the /engines volume, so image updates never erase it. docker build .
 
 # --- la roue Python de Lutin (même construction pour les deux images)
-FROM python:3.12-slim AS construction
+FROM python:3.15-slim AS construction
 WORKDIR /src
 # Version fixée par la CI (pas d'historique git dans l'image de construction).
 ARG LUTIN_VERSION=0.0.0
@@ -14,7 +14,7 @@ COPY src ./src
 RUN pip install --no-cache-dir build && python -m build --wheel --outdir /dist
 
 # --- image légère : Lutin seul
-FROM python:3.12-slim AS leger
+FROM python:3.15-slim AS leger
 # git : bouton Git ; tini : arrêt propre ; ca-certificates : recherche web et catalogue ; zstd : décompresser Ollama ; libvulkan1 + mesa : cartes AMD / Intel (Vulkan) pour llama.cpp et Ollama
 RUN apt-get update \
  && apt-get install -y --no-install-recommends git ca-certificates tini curl libgomp1 zstd libvulkan1 mesa-vulkan-drivers \
