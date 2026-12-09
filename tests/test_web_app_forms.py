@@ -182,7 +182,6 @@ class FormPage(unittest.TestCase):
         self.assertIn("Voici un petit test.", p.evaluer("document.body.innerText"), "the answer stays as written")
         self.axe("on a form read from the answer")
 
-
     def test_4_answering_while_a_message_is_being_edited_keeps_the_history_and_the_edit(self):
         p = self.page
         written = "Petit test.\n\n1. Which sentence is correct?\na) She don't like coffee.\nb) She doesn't like coffee.\n\n2. Depuis quand apprends-tu ?"
