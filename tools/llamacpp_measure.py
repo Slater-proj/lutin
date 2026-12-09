@@ -23,7 +23,9 @@ Thresholds (V2 E-5, written before the first measure):
 - slot restore: the prompt of a long conversation read again in at most half the time of a cold read;
 - slot pinning (2.1): kept when the second turn takes from the cache at least PIN_MIN_GAIN of its first turn's prompt
   more than without pinning (below, llama-server already keeps the prefix by itself and pinning adds nothing);
-- n-gram speculation (2.1): median generation speed at least NGRAM_MIN_SPEEDUP times the plain run, and the same text.
+- n-gram speculation (2.1): median generation speed at least NGRAM_MIN_SPEEDUP times the plain run, and the same text,
+  on the prompts that repeat; and on the ordinary prompts, at least NGRAM_ORDINARY_MIN times the plain run with the
+  same text (Lutin turns it on for every answer: the answers that copy nothing must not pay for the others).
 """
 
 import argparse
@@ -52,6 +54,7 @@ LONG_PROMPT = "Summarise this log in one line.\n" + "\n".join(
 )
 DRAFT_MIN_SPEEDUP, Q8_MIN_RATIO, SLOT_MAX_RATIO = 1.2, 0.9, 0.5
 PIN_MIN_GAIN, NGRAM_MIN_SPEEDUP = 0.3, 1.15
+NGRAM_ORDINARY_MIN = 0.95  # written before the measure on ordinary prompts (2026-12-09)
 # A conversation whose start stays (a long system message), and a side request that shares nothing with it.
 SYSTEM = "You are a careful assistant for a software project.\n" + "\n".join(
     f"Rule {i}: keep function {i} short, typed and tested; never change its public name." for i in range(150)
@@ -242,8 +245,9 @@ def spec_types(exe):
     return []
 
 
-def ngram_measure(exe, base):
-    """{verdict, ...} for the best n-gram speculation this llama-server knows, on the prompts that repeat."""
+def ngram_measure(exe, base, ordinary=None):
+    """{verdict, ...} for the best n-gram speculation this llama-server knows, on the prompts that repeat, then checked
+    on the ordinary prompts against `ordinary` (the plain run of PROMPTS)."""
     types = [kind for kind in spec_types(exe) if kind]
     if not types:
         return {"verdict": NOT_MEASURED, "detail": "this llama-server lists no ngram value for --spec-type"}
@@ -260,6 +264,13 @@ def ngram_measure(exe, base):
     if best is None:
         return {"verdict": "drop", "detail": "did not start with --spec-type " + "/".join(types)}
     keep = best["speedup"] >= NGRAM_MIN_SPEEDUP and best["same_text"]
+    if ordinary and ordinary["speed"]:
+        usual = run(exe, [*base, "--spec-type", best["type"]])
+        best["ordinary_ratio"] = round(usual["speed"] / ordinary["speed"], 2) if usual else 0
+        best["ordinary_same_text"] = bool(usual) and usual["texts"] == ordinary["texts"]
+        keep = keep and best["ordinary_ratio"] >= NGRAM_ORDINARY_MIN and best["ordinary_same_text"]
+    else:
+        keep, best["detail"] = False, "not checked on the ordinary prompts"
     return dict(best, verdict="keep" if keep else "drop")
 
 
@@ -313,7 +324,7 @@ def measure(exe, model, draft=None, moe=0, ctx=8192):
     _option(
         out,
         "ngram",
-        lambda: ngram_measure(exe, base) if plain else {"verdict": NOT_MEASURED, "detail": "plain run failed"},
+        lambda: ngram_measure(exe, base, plain) if plain else {"verdict": NOT_MEASURED, "detail": "plain run failed"},
     )
     return out
 

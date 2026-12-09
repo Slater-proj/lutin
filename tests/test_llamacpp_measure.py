@@ -31,6 +31,7 @@ class Measure(unittest.TestCase):
             "LUTIN_FAUX_MOE_ONLY",
             "LUTIN_FAUX_SPEC_HELP",
             "LUTIN_FAUX_CTX_CHECK",
+            "LUTIN_FAUX_SPEC_ORDINARY",
         ):
             self.addCleanup(os.environ.pop, name, None)
 
@@ -87,6 +88,16 @@ class Measure(unittest.TestCase):
             (result["verdict"], result["type"], result["speedup"], result["same_text"]),
             ("keep", "ngram-mod", 1.6, True),
         )
+        self.assertEqual(result["ordinary_ratio"], 1.6)
+
+    def test_ngram_speculation_that_slows_an_ordinary_answer_is_dropped(self):
+        # measured first on prompts that repeat, where it shines (1.74 times on a real machine, 2.1.0rc4): an answer
+        # that copies nothing must not be slower, or every answer would pay for the rare ones it speeds up
+        os.environ["LUTIN_FAUX_SPEC_ORDINARY"] = "0.5"
+        result = tool.measure(FAKE, self.model)["ngram"]
+        self.assertEqual((result["verdict"], result["speedup"], result["ordinary_ratio"]), ("drop", 1.6, 0.8))
+        os.environ["LUTIN_FAUX_SPEC_ORDINARY"] = "0.6"
+        self.assertEqual(tool.measure(FAKE, self.model)["ngram"]["verdict"], "keep", "0.96 times: not slower enough")
 
     def test_ngram_speculation_is_not_measured_on_a_server_that_does_not_know_it(self):
         os.environ["LUTIN_FAUX_SPEC_HELP"] = "--draft-max N  tokens to draft"

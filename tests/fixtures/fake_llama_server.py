@@ -11,7 +11,8 @@ slots), counting 2 characters a token (logs and numbers cut into short tokens).
 2.1: a whole answer also carries `prompt_n` and `cache_n`: each slot keeps the last prompt it read (one character, one
 token), a request goes to the slot it names (`id_slot`) or else to slot 0, as if a side request took the slot of the
 conversation; `--help` lists `--spec-type` (`LUTIN_FAUX_SPEC_HELP` replaces the line, empty for an older build), and
-`--spec-type ngram-mod` writes 1.6 times faster, `ngram-simple` 1.1 times.
+`--spec-type ngram-mod` writes 1.6 times faster, `ngram-simple` 1.1 times; `LUTIN_FAUX_SPEC_ORDINARY` multiplies that
+speed on a prompt that does not ask to copy or repeat (where nothing in the prompt can be guessed from).
 For lutin.llamacpp_tuning: `LUTIN_FAUX_MOE_SPEEDS`, a JSON object {"auto" or N: tokens/s}, sets the speed of a run
 without `--n-cpu-moe` ("auto") or with `--n-cpu-moe N`; 0 makes that run exit (the model does not fit on the card).
 A whole answer then also carries `predicted_ms`."""
@@ -118,6 +119,10 @@ class H(BaseHTTPRequestHandler):
                 {"data": [{"index": i, "embedding": [float(len(t)), 1.0, 0.5]} for i, t in enumerate(inputs)]}
             )
         messages = body.get("messages") or []
+        speed = SPEED
+        asked = str((messages[-1] if messages else {}).get("content") or "")
+        if "--spec-type" in args and not asked.startswith(("Copy", "Repeat")):
+            speed *= float(os.environ.get("LUTIN_FAUX_SPEC_ORDINARY") or 1.0)
         if os.environ.get("LUTIN_FAUX_CTX_CHECK") and ctx != "?":
             share = int(ctx) / (int(args[args.index("--parallel") + 1]) if "--parallel" in args else 1)
             if sum(len(str(m.get("content") or "")) for m in messages) / 2 > share:
@@ -153,8 +158,8 @@ class H(BaseHTTPRequestHandler):
                     "usage": {"prompt_tokens": 3, "completion_tokens": 4},
                     "timings": {
                         "predicted_n": 4,
-                        "predicted_per_second": SPEED,
-                        "predicted_ms": 4 / SPEED * 1000,
+                        "predicted_per_second": speed,
+                        "predicted_ms": 4 / speed * 1000,
                         "prompt_ms": 100.0 if RESTORED else 1000.0,
                         "prompt_n": len(prompt) - common,
                         "cache_n": common,
