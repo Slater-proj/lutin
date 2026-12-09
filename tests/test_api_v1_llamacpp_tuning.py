@@ -4,6 +4,7 @@ are refused with the reason before anything starts. The search itself is tested 
 own process (the server's threads here would also start engines)."""
 
 import unittest
+from unittest import mock
 
 import test_api_v1_turns as U  # its caller of the v1 API (imported as a module: its tests do not run here)
 
@@ -51,6 +52,14 @@ class Routes(unittest.TestCase):
             self.assertIn("meilleur réglage", answer["error"]["message"])
         status, _ = self.api("PATCH", "/api/v1/engines/ollama/settings", {"url": ""})
         self.assertNotEqual(status, 409, "another engine's settings do not touch the search")
+
+    def test_the_models_offered_say_which_have_experts(self):
+        with mock.patch.object(tuning, "candidates", lambda engine: [("qwen3-4b", False), ("qwen3-30b-a3b", True)]):
+            status, body = self.api("GET", "/api/v1/engines/llamacpp/tuning/models")
+        self.assertEqual(status, 200)
+        self.assertEqual(
+            body, {"models": [{"name": "qwen3-4b", "experts": False}, {"name": "qwen3-30b-a3b", "experts": True}]}
+        )
 
     def test_stop_when_nothing_runs_changes_nothing(self):
         status, body = self.api("POST", "/api/v1/engines/llamacpp/tuning", {"stop": True})

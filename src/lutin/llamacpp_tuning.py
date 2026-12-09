@@ -22,6 +22,7 @@ message starts it again with the setting chosen. Only for a managed llama.cpp, w
 import statistics
 import threading
 import time
+from pathlib import Path
 
 from . import gguf_parts, gguf_header
 from .i18n import t as _t
@@ -97,13 +98,35 @@ def check(engine, model):
     if not gguf_parts.is_model_file(path.name):
         raise TuningError(_t("« {} » n'est pas un modèle que llama-server peut lancer.").format(model))
     header = gguf_header.layers_and_experts(path)
-    if int(header.get("experts") or 0) <= 1 or not header.get("layers"):
+    if not _has_experts(header):
         raise TuningError(
             _t(
                 "« {} » n'est pas un modèle à experts : llama.cpp le place déjà au mieux sur la carte graphique, il n'y a rien à chercher."
             ).format(model)
         )
     return int(header["layers"]), int(engine.config().get("n_cpu_moe") or 0)
+
+
+def _has_experts(header):
+    return int(header.get("experts") or 0) > 1 and bool(header.get("layers"))
+
+
+def candidates(engine):
+    """[(name, has experts)] for the installed models, in the order of the list: only the ones with experts can be
+    searched (`check`). Only their headers are read, nothing starts. [] for an external server."""
+    from .llamacpp_engine import EngineError
+
+    if engine.is_external():
+        return []
+    found = []
+    for name in engine.models().get("installes", []):
+        try:
+            path = Path(engine._model_file(name))
+        except EngineError:  # gone since the list, or a part of a model
+            continue
+        if gguf_parts.is_model_file(path.name):
+            found.append((name, _has_experts(gguf_header.layers_and_experts(path))))
+    return found
 
 
 def start(engine, model, busy):

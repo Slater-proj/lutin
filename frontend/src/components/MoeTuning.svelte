@@ -9,7 +9,8 @@
 
   let { canConfigure, onapply }: { canConfigure: boolean; onapply: (layers: number) => void } = $props();
 
-  let models = $state<string[]>([]);
+  let models = $state<string[]>([]); // only the models with experts: the search has nothing to do with the others
+  let installed = $state(0);
   let model = $state("");
   let tuning = $state<Tuning | null>(null);
   let problem = $state("");
@@ -39,8 +40,9 @@
   }
 
   onMount(async () => {
-    const listed = await api<{ models: { name: string }[] }>("GET", "/engines/llamacpp/models").catch(() => ({ models: [] }));
-    models = listed.models.map((entry) => entry.name);
+    const listed = await api<{ models: { name: string; experts: boolean }[] }>("GET", "/engines/llamacpp/tuning/models").catch(() => ({ models: [] }));
+    installed = listed.models.length;
+    models = listed.models.filter((entry) => entry.experts).map((entry) => entry.name);
     model = models[0] ?? "";
     await read();
     if (tuning?.model && models.includes(tuning.model)) model = tuning.model;
@@ -68,7 +70,7 @@
       {/if}
     </div>
   {:else}
-    <p class="muted">{t("moe.no_model")}</p>
+    <p class="muted">{installed ? t("moe.no_experts") : t("moe.no_model")}</p>
   {/if}
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   {#if tuning && tuning.state !== "idle"}

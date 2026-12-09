@@ -307,6 +307,17 @@ class Search(unittest.TestCase):
         self.assertEqual(tuning.view()["etat"], "", "a search that never started does not block the next one")
         self.assertIsNone(llamacpp.SERVER["essai_moe"])
 
+    def test_only_the_models_with_experts_are_offered(self):
+        # 2.1.0rc3 (maintainer, Docker): a dense Qwen3 4B could be picked, then the search said it had nothing to do.
+        (self.engine.models_folder() / "broken.gguf").write_bytes(b"not a GGUF")
+        gguf_header.write(self.engine.models_folder() / "proj-mmproj.gguf", MOE)  # a part of a model, never offered
+        offered = tuning.candidates(self.engine)
+        self.assertEqual(offered, [("broken", False), ("dense", False), ("moe", True)])
+        with mock.patch.object(self.engine, "is_external", lambda: True):
+            self.assertEqual(
+                tuning.candidates(self.engine), [], "an external server: Lutin does not choose its settings"
+            )
+
     def test_a_model_with_an_impossible_layer_count_is_not_tunable(self):
         gguf_header.write(
             self.engine.models_folder() / "odd.gguf",

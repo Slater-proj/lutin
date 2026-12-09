@@ -252,6 +252,16 @@ def llamacpp_tuning_state(request):
     return _tuning_view()
 
 
+@route("GET", "/engines/llamacpp/tuning/models", SESSION)
+def llamacpp_tuning_models(request):
+    """The installed llama.cpp models, each with `experts`: true for a mixture-of-experts model, the only ones the search
+    can work on (read in their headers, nothing starts). Empty for an external server."""
+    from .. import llamacpp_tuning as _tuning
+
+    engine = _known_engine("llamacpp")
+    return {"models": [{"name": name, "experts": experts} for name, experts in _tuning.candidates(engine)]}
+
+
 @route("POST", "/engines/llamacpp/tuning", CONFIGURATOR)
 def llamacpp_tuning_start(request):
     """`{"model": "..."}` starts the search in the background (202), `{"stop": true}` asks it to stop after the setting

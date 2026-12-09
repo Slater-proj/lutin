@@ -89,6 +89,28 @@ class MoeTuningCard(unittest.TestCase):
         )
         self.assertEqual(found, [], "accessibility violations %s: %s" % (where, json.dumps(found, ensure_ascii=False)))
 
+    def test_only_the_models_with_experts_can_be_picked(self):
+        # 2.1.0rc3 (maintainer): a dense model could be picked, then the search said there was nothing to look for.
+        p = self.page
+        with mock.patch.object(
+            llamacpp_tuning, "candidates", lambda engine: [("qwen3-4b", False), ("qwen3-30b-a3b", True)]
+        ):
+            self.open_llamacpp()
+            p.attendre("!!document.querySelector('.moe-tuning select option')")
+            self.assertEqual(
+                json.loads(
+                    p.evaluer("JSON.stringify([...document.querySelectorAll('.moe-tuning option')].map(o => o.value))")
+                ),
+                ["qwen3-30b-a3b"],
+            )
+        with mock.patch.object(llamacpp_tuning, "candidates", lambda engine: [("qwen3-4b", False)]):
+            self.open_llamacpp()
+            p.attendre("document.querySelector('.moe-tuning').innerText.includes('à experts')")
+            card = p.evaluer("document.querySelector('.moe-tuning').innerText")
+            self.assertIn("Aucun de tes modèles llama.cpp n'est « à experts »", card)
+            self.assertFalse(p.evaluer("!!document.querySelector('.moe-tuning select')"), "nothing to pick")
+        self.assertEqual(p.evaluer("window.__violations"), [], "the content security policy blocked something")
+
     def test_a_finished_search_shows_each_setting_and_applies_the_proposed_one_on_click(self):
         p = self.page
         self.open_llamacpp()

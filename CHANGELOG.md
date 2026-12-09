@@ -24,6 +24,8 @@ The following versions are published automatically (generated notes on the Relea
   early or interrupted (an unload, an update, a setting), refuses the measures and llama.cpp settings that would upset it,
   claims the engine before it starts, and never stays « running ». The reading speed no longer counts the cached tokens
   twice; damaged GGUF headers and malformed engine or tool-call text are ignored instead of crashing or stalling.
+- **Fixed after 2.1.0rc3**: « Trouver le meilleur réglage » offers only the models with experts; when none is, it says
+  so instead of letting a dense model be picked and then answering that there is nothing to look for.
 - **Changed**: a device that only reads is told so on every screen (a note at the top, as the Chat already did where its composer
   would be), and a change the server refuses from it reads as that reason, with the way to allow writing, instead of a bare failure.
 - **Tooling**: `tools/llamacpp_measure.py` also measures pinning a conversation to a llama-server slot (does a side request
