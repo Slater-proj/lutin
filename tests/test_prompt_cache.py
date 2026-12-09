@@ -34,12 +34,37 @@ class Counts(unittest.TestCase):
             self.assertNotIn("prompt_cached_count", openai_engine.counts(usage, timings), (usage, timings))
         self.assertEqual(openai_engine.counts(None, {"cache_n": 0})["prompt_cached_count"], 0, "none reused is said")
 
+    def test_a_count_from_the_timings_is_said_to_leave_the_cached_tokens_out(self):
+        figures = openai_engine.counts(None, {"prompt_n": 200, "cache_n": 150, "prompt_ms": 100.0})
+        self.assertTrue(figures["prompt_count_without_cached"])
+        self.assertNotIn("prompt_count_without_cached", openai_engine.counts({"prompt_tokens": 350}, {"cache_n": 150}))
+
+    def test_a_figure_that_is_not_a_finite_number_is_ignored(self):
+        for bad in (float("inf"), float("nan"), True, -3, "12", None):
+            figures = openai_engine.counts(
+                {"prompt_tokens": 9}, {"cache_n": bad, "predicted_ms": bad, "prompt_ms": bad, "prompt_n": 9}
+            )
+            for key in ("prompt_cached_count", "eval_duration", "prompt_eval_duration", "total_duration"):
+                self.assertNotIn(key, figures, (bad, key))
+        figures = openai_engine.counts({"prompt_tokens": 9}, {"cache_n": float("inf")})
+        self.assertNotIn("prompt_cached_count", figures, "no crash on Infinity")
+
 
 class Speed(unittest.TestCase):
     def test_the_reused_tokens_are_kept_and_not_counted_as_read(self):
         speed = compute_speed(dict(ANSWER, prompt_eval_count=1300, prompt_cached_count=1200))
         self.assertEqual(speed["repris"], 1200)
         self.assertEqual(speed["lecture"], 200, "100 tokens read in half a second, not 1,300")
+
+    def test_a_count_that_already_leaves_the_cached_tokens_out_is_not_cut_again(self):
+        # llama.cpp without `usage`: prompt_n = 200 read, cache_n = 150 reused, in 100 ms.
+        figures = openai_engine.counts(
+            None, {"predicted_ms": 2000.0, "prompt_ms": 100.0, "prompt_n": 200, "cache_n": 150}
+        )
+        speed = compute_speed(dict(figures, eval_count=66))
+        self.assertEqual((speed["lecture"], speed["repris"]), (2000, 150))
+        small = openai_engine.counts(None, {"predicted_ms": 2000.0, "prompt_ms": 100.0, "prompt_n": 60, "cache_n": 30})
+        self.assertEqual(compute_speed(dict(small, eval_count=66))["lecture"], 600, "not dropped under 50")
 
     def test_without_the_figure_the_speed_is_what_it_was(self):
         speed = compute_speed(dict(ANSWER, prompt_eval_count=1234))

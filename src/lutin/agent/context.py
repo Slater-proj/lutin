@@ -92,9 +92,11 @@ def compute_speed(stats):
     )
     if written < 5 or write_seconds <= 0:
         return None
-    # The reading time only covers what the engine read: the tokens taken from its cache are not in it (2.1).
+    # The reading time only covers what the engine read: the tokens taken from its cache are not in it (2.1). Cut them
+    # from the count, unless the count already leaves them out (llama.cpp's `prompt_n`, when there is no `usage`).
     cached = int(stats.get("prompt_cached_count") or 0)
-    read = max(0, read - cached) if 0 < cached <= read else read
+    if 0 < cached <= read and not stats.get("prompt_count_without_cached"):
+        read -= cached
     speed = {
         "ecriture": round(written / write_seconds, 1),
         "lecture": round(read / read_seconds) if read_seconds > 0 and read >= 50 else None,
