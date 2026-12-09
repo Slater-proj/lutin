@@ -531,6 +531,9 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
                     # in RAM, and a PC that saturates).
                     command += command_line.without_projector(help_text)
                 command += [] if SERVER.get("cache_8_refuse") else command_line.compressed_cache(help_text, variant)
+                projector = "--mmproj" in command  # not measured with images: left out there
+                if self.config().get("speculation_ngram", True) and not projector and not SERVER.get("ngram_refuse"):
+                    command += command_line.ngram_speculation(help_text)
             log_path = self.folder() / "serveur.log"
             log_path.parent.mkdir(parents=True, exist_ok=True)
             # The process keeps its own copy of the log file, so it is closed here as soon as it has started.
@@ -552,6 +555,7 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
                     "modele": ROUTER if router else model,
                     "ctx": ctx,
                     "cache_8": "-ctk" in command or "cache-type-k = q8_0" in (preset_content if router else ""),
+                    "ngram": "--spec-type" in command,
                 }
             )
         started = SERVER["proc"]
@@ -565,10 +569,16 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
                 if SERVER.get("cache_8") and not SERVER.get("cache_8_refuse"):
                     # A model or a card that refuses flash attention: started as before, for the rest of the session.
                     SERVER["cache_8_refuse"] = True
-                    from .. import core as _m
-
-                    _m.log_event(
+                    # through the context: importing core here would replace the engines' context (its data folder)
+                    (engines.CONTEXT.get("journal") or (lambda text: None))(
                         f"llama-server s'est arrêté au démarrage avec le cache en 8 bits ({self._log_tail()}) : relancé sans."
+                    )
+                    return self.start(model, ctx, wait, own)
+                if SERVER.get("ngram") and not SERVER.get("ngram_refuse"):
+                    # A build or a model that refuses the n-gram speculation: started without, for the rest of the session.
+                    SERVER["ngram_refuse"] = True
+                    (engines.CONTEXT.get("journal") or (lambda text: None))(
+                        f"llama-server s'est arrêté au démarrage avec la spéculation n-gram ({self._log_tail()}) : relancé sans."
                     )
                     return self.start(model, ctx, wait, own)
                 tail = self._log_tail()

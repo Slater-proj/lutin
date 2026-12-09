@@ -39,6 +39,9 @@ if os.environ.get("LUTIN_FAUX_ARGS"):
 if os.environ.get("LUTIN_FAUX_SANS_FA") and "-ctk" in args:
     print("flash_attn requested but not supported by this model")
     sys.exit(1)  # a model or a card that refuses flash attention
+if os.environ.get("LUTIN_FAUX_SANS_SPEC") and "--spec-type" in args:
+    print("error: invalid argument: --spec-type")
+    sys.exit(1)  # a build that refuses the n-gram speculation
 if os.environ.get("LUTIN_FAUX_MOE_ONLY") and "--n-cpu-moe" not in args:
     print("cudaMalloc failed: out of memory")
     sys.exit(1)

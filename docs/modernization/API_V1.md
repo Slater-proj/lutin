@@ -352,7 +352,9 @@ left `/third-party-skills/github`.
 
 `GET /engines/{id}/settings` (session): `{engine, address_changeable, url, key_set, variant, folder, server, advanced, managed_installed,
 colibri?, lmstudio?, exllamav3?}`, never the key. `PATCH /engines/{id}/settings` (configurator) with any of `url, key, variant, router,
-models_kept, cpu_moe_layers, pinned_version, install_folder, models_folder, server, colibri_model, colibri_port, lmstudio_port, exllamav3_port`.
+models_kept, cpu_moe_layers, pinned_version, install_folder, models_folder, server, colibri_model, colibri_port, lmstudio_port, exllamav3_port,
+ngram_speculation`. 2.1: `advanced` also carries `ngram_speculation` (on by default) and `ngram_speculation_possible` (this llama-server
+lists `--spec-type ngram-cache`).
 2.1: `GET /engines/llamacpp/tuning` (session) `{state, model, layers, current, trials: [{cpu_moe_layers, tokens_per_s, error}], best, advice}`; `POST /engines/llamacpp/tuning` (configurator) `{model}` starts the search for the best experts placement (202; 400 with the reason when it cannot run, 409 `busy`), `{stop: true}` stops it; nothing is applied (the page then sends `PATCH …/settings {cpu_moe_layers}`). `GET /engines/llamacpp/tuning/models` (session) `{models: [{name, experts}]}`: the installed models, `experts` true for the mixture-of-experts ones, the only ones the page offers (read in their headers, nothing starts; empty for an external server).
 `GET`/`PATCH /engines/folder` `{path}`. `GET /engines/measures`, `POST /engines/{id}/measure {model, mode}` (configurator, 202, `409 busy`).
 `GET /models/folder`, `POST /models/folder/analysis {path}`, `POST /models/folder/copy {path}` (202), `PATCH /models/folder {path}`, `POST

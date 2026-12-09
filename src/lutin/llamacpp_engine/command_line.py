@@ -110,6 +110,21 @@ def compressed_cache(aide, variante):
     return (["-fa", "on"] if "[on|off|auto]" in aide else ["-fa"]) + ["-ctk", "q8_0", "-ctv", "q8_0"]
 
 
+NGRAM_TYPE = "ngram-cache"  # the value measured (tools/llamacpp_measure.py, 2026-12-09); the others were not
+
+
+def ngram_speculation(aide):
+    """The arguments of the n-gram speculation (`--spec-type ngram-cache`): the model's next words guessed from what is
+    already in the conversation, then checked by the model itself, so the text stays the same. Measured on a real
+    machine: 1.68 times faster on an answer that repeats what it read, 1.1 times on an ordinary one. [] when this
+    llama-server does not list that value for `--spec-type`."""
+    for line in str(aide).splitlines():
+        if "--spec-type" in line:
+            words = line.replace("|", " ").replace(",", " ").split()
+            return ["--spec-type", NGRAM_TYPE] if NGRAM_TYPE in {w.strip("[]{}(),'\"") for w in words} else []
+    return []
+
+
 def without_fit(machine):
     """Return `machine` (the machine settings) without `--fit on`."""
     kept, i = [], 0

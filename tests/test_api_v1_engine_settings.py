@@ -70,6 +70,36 @@ class EngineSettings(unittest.TestCase):
             applied, [("llamacpp", {"routeur": True, "modeles_max": 3, "version_epinglee": "", "cle": "secret"})]
         )
 
+    def test_the_ngram_speculation_is_read_and_set_under_its_v1_name(self):
+        seen = {
+            "url": "",
+            "cle_definie": False,
+            "variante": "cuda",
+            "avance": {
+                "routeur": False,
+                "routeur_possible": True,
+                "modeles_max": 1,
+                "n_cpu_moe": 0,
+                "n_cpu_moe_possible": False,
+                "version_epinglee": "",
+                "speculation_ngram": False,
+                "speculation_ngram_possible": True,
+            },
+        }
+        applied = []
+        with (
+            mock.patch.object(llamacpp_engine, "settings_view", lambda engine: seen),
+            mock.patch.object(llamacpp_engine, "apply_settings", lambda engine, data: applied.append(data)),
+        ):
+            status, answer = V.call("GET", "/api/v1/engines/llamacpp/settings", V.DEVICE)
+            self.assertEqual(
+                (answer["advanced"]["ngram_speculation"], answer["advanced"]["ngram_speculation_possible"]),
+                (False, True),
+            )
+            status, answer = V.call("PATCH", "/api/v1/engines/llamacpp/settings", V.OWNER, {"ngram_speculation": True})
+        self.assertEqual(status, 200, answer)
+        self.assertEqual(applied, [{"speculation_ngram": True}])
+
     def test_a_refusal_of_the_engine_is_a_400_with_its_sentence(self):
         status, answer = V.call("PATCH", "/api/v1/engines/llamacpp/settings", V.OWNER, {"models_kept": 99})
         self.assertEqual((status, answer["error"]["code"]), (400, "invalid_request"))

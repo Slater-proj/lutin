@@ -17,7 +17,7 @@
     variant: string;
     folder: Folder;
     server: string | null;
-    advanced: { router: boolean; router_possible: boolean; models_kept: number; cpu_moe_layers: number; cpu_moe_possible: boolean; pinned_version: string } | null;
+    advanced: { router: boolean; router_possible: boolean; models_kept: number; cpu_moe_layers: number; cpu_moe_possible: boolean; pinned_version: string; ngram_speculation: boolean; ngram_speculation_possible: boolean } | null;
     colibri?: { port: number; installed: boolean; model: string; model_ok: boolean };
     lmstudio?: { port: number; installed: boolean };
     exllamav3?: { port: number; installed: boolean };
@@ -45,7 +45,7 @@
       variant: answer.variant,
       install_folder: answer.folder?.custom ? answer.folder.current : "",
       models_folder: "",
-      ...(answer.advanced ? { router: answer.advanced.router, models_kept: answer.advanced.models_kept, cpu_moe_layers: answer.advanced.cpu_moe_layers, pinned_version: answer.advanced.pinned_version } : {}),
+      ...(answer.advanced ? { router: answer.advanced.router, models_kept: answer.advanced.models_kept, cpu_moe_layers: answer.advanced.cpu_moe_layers, pinned_version: answer.advanced.pinned_version, ngram_speculation: answer.advanced.ngram_speculation } : {}),
       ...(answer.colibri ? { colibri_model: answer.colibri.model, colibri_port: answer.colibri.port } : {}),
       ...(answer.lmstudio ? { lmstudio_port: answer.lmstudio.port } : {}),
       ...(answer.exllamav3 ? { exllamav3_port: answer.exllamav3.port } : {}),
@@ -93,9 +93,10 @@
         <p class="help">{view.advanced.router_possible ? t("eset.router_help") : t("eset.router_impossible")}</p>
         <label>{t("eset.models_kept")}<input type="number" min="1" max="8" bind:value={form.models_kept} /></label>
         {#if view.advanced.cpu_moe_possible}<label>{t("eset.cpu_moe")}<input type="number" min="0" max="512" bind:value={form.cpu_moe_layers} /></label><p class="help">{t("eset.cpu_moe_help")}</p>{/if}
+        {#if view.advanced.ngram_speculation_possible}<label class="check"><input type="checkbox" bind:checked={form.ngram_speculation as boolean} /> {t("eset.ngram")}</label><p class="help">{t("eset.ngram_help")}</p>{/if}
         <label>{t("eset.pinned")}<input type="text" placeholder="b6500" bind:value={form.pinned_version} /></label>
         <p class="help">{t("eset.pinned_help")}</p>
-        <div class="actions"><button type="button" class="button" onclick={() => save(["router", "models_kept", "pinned_version", ...(view?.advanced?.cpu_moe_possible ? ["cpu_moe_layers"] : [])])}>{t("web.save")}</button></div>
+        <div class="actions"><button type="button" class="button" onclick={() => save(["router", "models_kept", "pinned_version", ...(view?.advanced?.cpu_moe_possible ? ["cpu_moe_layers"] : []), ...(view?.advanced?.ngram_speculation_possible ? ["ngram_speculation"] : [])])}>{t("web.save")}</button></div>
         {#if engine === "llamacpp" && view.advanced.cpu_moe_possible}<MoeTuning {canConfigure} onapply={(layers) => { form.cpu_moe_layers = layers; void save(["cpu_moe_layers"]); }} />{/if}
       {/if}
 

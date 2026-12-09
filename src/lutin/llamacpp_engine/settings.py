@@ -8,6 +8,7 @@ import re
 from pathlib import Path
 
 from .. import engines
+from . import command_line
 from ..gguf_header import MAX_LAYERS as MAX_CPU_MOE_LAYERS
 from ..i18n import t as _t
 from .common import DEFAULT_MAX_MODELS, RE_VERSION, EngineError, free_space
@@ -36,6 +37,13 @@ def configure_advanced(moteur, data):
                 )
             )
         section_data["routeur"] = bool(data["routeur"])
+    if "speculation_ngram" in data:
+        if not isinstance(data["speculation_ngram"], bool):
+            raise EngineError(_t("La spéculation n-gram se règle par oui ou non."))
+        if data["speculation_ngram"]:
+            section_data.pop("speculation_ngram", None)  # on by default
+        else:
+            section_data["speculation_ngram"] = False
     if "modeles_max" in data:
         try:
             count = int(data["modeles_max"] or DEFAULT_MAX_MODELS)
@@ -285,7 +293,12 @@ def apply_settings(mo, data):
     # Colibri: choice of the server, model folder, port.
     server_set = configure_server(mo.id, data)
     advanced = configure_advanced(
-        mo.id, {k: data[k] for k in ("routeur", "modeles_max", "n_cpu_moe", "version_epinglee") if k in data}
+        mo.id,
+        {
+            k: data[k]
+            for k in ("routeur", "modeles_max", "n_cpu_moe", "version_epinglee", "speculation_ngram")
+            if k in data
+        },
     )
     if not mo.editable_address:
         # A managed server: its port, Colibri's model.
@@ -321,6 +334,10 @@ def settings_view(moteur):
             "n_cpu_moe": int(section_data.get("n_cpu_moe") or 0),
             "n_cpu_moe_possible": mo.option_available("--n-cpu-moe"),
             "version_epinglee": section_data.get("version_epinglee", ""),
+            "speculation_ngram": section_data.get("speculation_ngram", True) is not False,
+            "speculation_ngram_possible": bool(
+                mo.server_ready() and command_line.ngram_speculation(command_line.server_help(mo.server_ready()))
+            ),
         }
     if hasattr(mo, "folder_info"):
         folder_info = mo.folder_info()

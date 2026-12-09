@@ -8,6 +8,7 @@ Skipped without a build of the interface (frontend/: npm ci, npm run build) or w
 
 import json
 import shutil
+from pathlib import Path
 import tempfile
 import time
 import unittest
@@ -109,6 +110,29 @@ class MoeTuningCard(unittest.TestCase):
             card = p.evaluer("document.querySelector('.moe-tuning').innerText")
             self.assertIn("Aucun de tes modèles llama.cpp n'est « à experts »", card)
             self.assertFalse(p.evaluer("!!document.querySelector('.moe-tuning select')"), "nothing to pick")
+        self.assertEqual(p.evaluer("window.__violations"), [], "the content security policy blocked something")
+
+    def test_the_ngram_speculation_is_shown_on_and_can_be_turned_off(self):
+        p = self.page
+        engine = llamacpp_engine.LlamaCppEngine
+        listed = "--n-cpu-moe --spec-type [none|ngram-cache]"
+        with (
+            mock.patch.object(engine, "server_ready", lambda self: Path("llama-server")),
+            mock.patch.object(llamacpp_engine.command_line, "server_help", lambda exe: listed),
+        ):
+            self.open_llamacpp()
+            box = "[...document.querySelectorAll('.engine-settings label.check')].find(l => l.innerText.includes('n-gram'))"
+            p.attendre("!!(%s)" % box)
+            self.assertTrue(p.evaluer("%s.querySelector('input').checked" % box), "on by default")
+            p.evaluer("%s.querySelector('input').click()" % box)
+            # the « Enregistrer » of the advanced settings: the first actions after the pinned version
+            self.click(
+                "(() => { let e = document.querySelector('.engine-settings input[placeholder=\"b6500\"]').closest('label'); while (e && !e.classList.contains('actions')) e = e.nextElementSibling; return e && e.querySelector('button'); })()"
+            )
+            end = time.time() + 10
+            while time.time() < end and not any("speculation_ngram" in k for k in self.saved):
+                time.sleep(0.1)
+        self.assertIn(False, [k.get("speculation_ngram") for k in self.saved if "speculation_ngram" in k], self.saved)
         self.assertEqual(p.evaluer("window.__violations"), [], "the content security policy blocked something")
 
     def test_a_finished_search_shows_each_setting_and_applies_the_proposed_one_on_click(self):

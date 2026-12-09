@@ -26,6 +26,11 @@ The following versions are published automatically (generated notes on the Relea
   twice; damaged GGUF headers and malformed engine or tool-call text are ignored instead of crashing or stalling.
 - **Fixed after 2.1.0rc3**: « Trouver le meilleur réglage » offers only the models with experts; when none is, it says
   so instead of letting a dense model be picked and then answering that there is nothing to look for.
+- **Added**: llama.cpp guesses the next words from the conversation (n-gram speculation, `--spec-type ngram-cache`)
+  where its llama-server lists it, one model at a time and not with a model that sees images; the model checks each
+  guess, so the text stays the same. Measured on a real machine with `tools/llamacpp_measure.py`: 1.68 times faster
+  on an answer that takes up what it read, 1.1 times on an ordinary one. A setting turns it off (Modèles › Moteurs ›
+  llama.cpp › réglages avancés); a llama-server that refuses it starts without, for the session.
 - **Changed**: a device that only reads is told so on every screen (a note at the top, as the Chat already did where its composer
   would be), and a change the server refuses from it reads as that reason, with the way to allow writing, instead of a bare failure.
 - **Tooling**: `tools/llamacpp_measure.py` also measures pinning a conversation to a llama-server slot (does a side request

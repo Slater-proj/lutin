@@ -328,6 +328,52 @@ class ClesEtReglages(Base):
         self.m.chat({"model": "un", "messages": MESSAGE}, 30)
         self.assertNotIn("-ctk", self.lancements()[2], "not tried again in the same session")
 
+    def test_ngram_speculation_is_on_where_the_server_lists_it(self):
+        """Measured on the maintainer's machine (2026-12-09): ngram-cache wrote 1.68 times faster on an answer that
+        takes up what it read, 1.1 times on an ordinary one, the same text. On by default, a setting turns it off."""
+        listed = " --spec-type [none|ngram-cache|ngram-simple|ngram-mod]  type of speculative decoding"
+        self.assertEqual(ml.ngram_speculation(AIDE_COMPLETE + listed), ["--spec-type", "ngram-cache"])
+        self.assertEqual(ml.ngram_speculation(AIDE_COMPLETE + " --spec-type [none|ngram-simple]"), [], "not measured")
+        self.assertEqual(ml.ngram_speculation(AIDE_COMPLETE), [], "an older llama-server")
+        self.aide = AIDE_COMPLETE + listed
+        self.m.chat({"model": "un", "messages": MESSAGE}, 30)
+        c = self.lancements()[0]
+        self.assertEqual(c[c.index("--spec-type") + 1], "ngram-cache")
+        self.assertTrue(ml.settings_view("llamacpp")["avance"]["speculation_ngram_possible"])
+        ml.configure_advanced("llamacpp", {"speculation_ngram": False})
+        self.m.chat({"model": "un", "messages": MESSAGE}, 30)
+        self.assertNotIn("--spec-type", self.lancements()[1], "turned off in the settings")
+        self.assertFalse(ml.settings_view("llamacpp")["avance"]["speculation_ngram"])
+        ml.configure_advanced("llamacpp", {"speculation_ngram": True})
+        self.assertNotIn("speculation_ngram", ml.read_config()["llamacpp"], "on is the default: nothing stored")
+        self.aide = AIDE_COMPLETE
+        self.m.chat({"model": "deux", "messages": MESSAGE}, 30)
+        self.assertNotIn("--spec-type", self.lancements()[2], "a server that does not list it")
+        self.assertFalse(ml.settings_view("llamacpp")["avance"]["speculation_ngram_possible"])
+
+    def test_ngram_speculation_is_left_out_with_a_model_that_sees_images(self):
+        self.aide = AIDE_COMPLETE + " --spec-type [none|ngram-cache]"
+        blob, projector = self.tmp / "blob-vision", self.tmp / "blob-projector"
+        blob.write_bytes(b"GGUF")
+        projector.write_bytes(b"GGUF")
+        shared = {"vision": {"fichier": blob, "projecteur": projector, "taille": 4}}
+        with mock.patch.object(self.m, "shared", lambda: shared):
+            self.m.chat({"model": "vision", "messages": MESSAGE}, 30)
+        c = self.lancements()[0]
+        self.assertIn("--mmproj", c)
+        self.assertNotIn("--spec-type", c, "not measured with images")
+
+    def test_server_refusing_ngram_speculation_restarts_without_it(self):
+        self.aide = AIDE_COMPLETE + " --spec-type [none|ngram-cache]"
+        self.addCleanup(ml.SERVER.pop, "ngram_refuse", None)
+        with mock.patch.dict(os.environ, {"LUTIN_FAUX_SANS_SPEC": "1"}):
+            r = self.m.chat({"model": "un", "messages": MESSAGE}, 30)
+        self.assertTrue(r["message"]["content"].startswith("réponse de un"))
+        self.assertEqual([("--spec-type" in c) for c in self.lancements()], [True, False], "tried, then without")
+        self.m.stop()
+        self.m.chat({"model": "un", "messages": MESSAGE}, 30)
+        self.assertNotIn("--spec-type", self.lancements()[2], "not tried again in the same session")
+
     def test_forced_experts_do_not_let_fit_give_up(self):
         """`--fit` gives up when tensor placements are already given (that is what --n-cpu-moe does): with the experts forced, all layers go
         on the card (-ngl 99) and --fit is not requested."""
@@ -364,6 +410,8 @@ class ClesEtReglages(Base):
             {"n_cpu_moe": "x"},
             {"version_epinglee": "latest"},
             {"version_epinglee": "b12; rm"},
+            {"speculation_ngram": "yes"},
+            {"speculation_ngram": 1},
         ):
             with self.assertRaises(ml.EngineError, msg=str(donnees)):
                 ml.configure_advanced("llamacpp", donnees)

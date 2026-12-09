@@ -27,6 +27,7 @@ ENGINE_SETTINGS = {
     "router": "routeur",
     "models_kept": "modeles_max",
     "cpu_moe_layers": "n_cpu_moe",
+    "ngram_speculation": "speculation_ngram",
     "pinned_version": "version_epinglee",
     "install_folder": "dossier",
     "models_folder": "dossier_modeles",
@@ -84,6 +85,8 @@ def _engine_settings_view(engine):
             "cpu_moe_layers": advanced["n_cpu_moe"],
             "cpu_moe_possible": bool(advanced["n_cpu_moe_possible"]),
             "pinned_version": advanced["version_epinglee"],
+            "ngram_speculation": bool(advanced.get("speculation_ngram", True)),
+            "ngram_speculation_possible": bool(advanced.get("speculation_ngram_possible")),
         },
         "managed_installed": seen.get("serveurs_geres"),
     }
