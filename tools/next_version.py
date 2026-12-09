@@ -131,6 +131,13 @@ def calcul(etiquettes, messages, mode, branche="", numero=0, etiquettes_de_head=
                 canal["target"], texte(base)
             )
         )
+    elif target and mode == "release" and level != "correctif":
+        # A stable line already published (main after 2.0.0) takes fixes only: a new feature or a breaking change would
+        # publish the next minor or major from this branch, beside the line prepared elsewhere (lutin/v2.1).
+        raise ValueError(
+            "la ligne {} est publiée : un changement « {} » ne sort pas en correctif. Pour publier la ligne suivante, "
+            "mets sa version dans « target » de tools/release_channel.json".format(canal["target"], level)
+        )
     output = {"base": texte(base) if base else "", "niveau": level if base else "premiere", "prerelease": "false"}
     if mode == "release":
         already = any(RE_ETIQUETTE.match(e.strip()) or RE_PRE.match(e.strip()) for e in etiquettes_de_head)
