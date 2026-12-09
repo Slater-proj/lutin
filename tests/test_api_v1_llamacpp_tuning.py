@@ -34,6 +34,24 @@ class Routes(unittest.TestCase):
         self.assertIn("llama.cpp", body["error"]["message"], "no llama.cpp here: said, nothing started")
         self.assertEqual(self.api("GET", "/api/v1/engines/llamacpp/tuning")[1]["state"], "idle")
 
+    def test_what_would_upset_a_running_search_is_refused(self):
+        # A measure, a bench, a comparison or a calibration competes for the graphics card; a llama.cpp setting stops
+        # the server under the trial (2.1 review).
+        tuning.STATE.update(tuning._blank(), etat="en cours", modele="moe")
+        self.addCleanup(tuning.STATE.update, tuning._blank())
+        for method, path, body in (
+            ("PATCH", "/api/v1/engines/llamacpp/settings", {"cpu_moe_layers": 4}),
+            ("POST", "/api/v1/engines/ollama/measure", {"model": "m", "mode": "quick"}),
+            ("POST", "/api/v1/bench", {"models": ["m"]}),
+            ("POST", "/api/v1/engines/comparison", {"mode": "quick"}),
+            ("POST", "/api/v1/calibration", {}),
+        ):
+            status, answer = self.api(method, path, body)
+            self.assertEqual((status, answer["error"]["code"]), (409, "busy"), path)
+            self.assertIn("meilleur réglage", answer["error"]["message"])
+        status, _ = self.api("PATCH", "/api/v1/engines/ollama/settings", {"url": ""})
+        self.assertNotEqual(status, 409, "another engine's settings do not touch the search")
+
     def test_stop_when_nothing_runs_changes_nothing(self):
         status, body = self.api("POST", "/api/v1/engines/llamacpp/tuning", {"stop": True})
         self.assertEqual((status, body["state"]), (200, "idle"))

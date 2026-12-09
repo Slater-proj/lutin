@@ -13,6 +13,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -168,6 +169,7 @@ class Search(unittest.TestCase):
 
     def search(self, current=0):
         layers, now = tuning.check(self.engine, "moe")
+        tuning.STATE.update(tuning._blank(), etat="en cours")  # as start() leaves it
         tuning._run(self.engine, "moe", tuning.plan(layers, now), now)
         return tuning.view()
 
@@ -237,6 +239,72 @@ class Search(unittest.TestCase):
         state = tuning.view()
         self.assertEqual(state["etat"], "arrete")
         self.assertLess(len(state["essais"]), 5, "stopped after the setting being measured")
+        self.assertIsNone(llamacpp.SERVER["essai_moe"])
+
+    def test_a_search_stopped_early_proposes_nothing(self):
+        # Stopped during the first trial: the current setting was never measured, nothing is proposed.
+        ml.configure("llamacpp", n_cpu_moe=30)
+        self.speeds(auto=40, n30=10, n40=10, n20=10, n10=10)
+        real = tuning._speed
+
+        def then_stop(engine, model, count):
+            tuning.STATE["arret"] = True
+            return real(engine, model, count)
+
+        with mock.patch.object(tuning, "_speed", then_stop):
+            state = self.search()
+        self.assertEqual((state["etat"], [t["n_cpu_moe"] for t in state["essais"]]), ("arrete", [0]))
+        self.assertIsNone(state["meilleur"], "one trial is not a comparison")
+        self.assertIn("arrêtée avant la fin", state["conseil"])
+
+    def test_the_engine_stopped_by_something_else_ends_the_search_without_advice(self):
+        # An unload, an update or a settings change stops the server during a trial: the figures are not trusted.
+        self.speeds(auto=10, n40=10, n30=12, n20=14, n10=16)
+        real = tuning._speed
+
+        def stopped_elsewhere(engine, model, count):
+            speed = real(engine, model, count)
+            if count == 40:
+                other = threading.Thread(target=self.engine.stop)
+                other.start()
+                other.join()
+            return speed
+
+        with mock.patch.object(tuning, "_speed", stopped_elsewhere):
+            state = self.search()
+        self.assertEqual(state["etat"], "arrete")
+        self.assertIsNone(state["meilleur"])
+        self.assertIn("interrompue", state["conseil"])
+        self.assertEqual([t["n_cpu_moe"] for t in state["essais"]], [0, 40], "no setting tried after it")
+
+    def test_the_search_claims_the_engine_before_its_thread_runs(self):
+        # Between the check and the thread, an answer could start a server the first trial then kills.
+        with mock.patch.object(tuning.threading, "Thread") as thread:
+            tuning.start(self.engine, "moe", lambda: False)
+        self.addCleanup(tuning.STATE.update, tuning._blank())
+        self.addCleanup(llamacpp.SERVER.update, {"essai_moe": None})
+        self.assertTrue(thread.return_value.start.called)
+        self.assertIsNotNone(llamacpp.SERVER["essai_moe"], "answers are refused from the start")
+        tuning.STATE.update(tuning._blank())
+        llamacpp.SERVER["essai_moe"] = None
+        llamacpp.SERVER["actifs"] = 1
+        self.addCleanup(llamacpp.SERVER.update, {"actifs": 0})
+        with self.assertRaises(tuning.TuningError):
+            tuning.start(self.engine, "moe", lambda: False)
+        self.assertIsNone(llamacpp.SERVER["essai_moe"], "an answer under way: nothing claimed")
+
+    def test_the_state_never_stays_running(self):
+        self.speeds(auto=10, n40=10, n30=12, n20=14, n10=16)
+        with mock.patch.object(tuning, "_summary", side_effect=RuntimeError("boom")):
+            state = self.search()
+        self.assertNotEqual(state["etat"], "en cours")
+        self.assertIsNone(state["meilleur"])
+        with (
+            mock.patch.object(tuning.threading, "Thread", side_effect=RuntimeError("no thread")),
+            self.assertRaises(RuntimeError),
+        ):
+            tuning.start(self.engine, "moe", lambda: False)
+        self.assertEqual(tuning.view()["etat"], "", "a search that never started does not block the next one")
         self.assertIsNone(llamacpp.SERVER["essai_moe"])
 
     def test_a_model_with_an_impossible_layer_count_is_not_tunable(self):

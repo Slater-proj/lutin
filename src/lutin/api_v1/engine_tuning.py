@@ -117,6 +117,8 @@ def change_engine_settings(request):
     is wrong."""
     from .. import llamacpp_engine as _llamacpp
 
+    if request.params["id"] == "llamacpp":
+        _refused_during_tuning()
     engine = _known_engine(request.params["id"])
     unknown = set(request.body) - set(ENGINE_SETTINGS)
     if unknown or not request.body:
@@ -211,6 +213,19 @@ def engines_measures(request):
 TUNING_STATES = {"": "idle", "en cours": "running", "fini": "done", "arrete": "stopped"}
 
 
+def _refused_during_tuning():
+    """409 `busy` while the search for the best llama.cpp setting runs: a measure competes with it for the graphics card,
+    a llama.cpp setting stops its server under a trial."""
+    from .. import llamacpp_tuning as _tuning
+
+    if _tuning.running():
+        raise ApiError(
+            409,
+            "busy",
+            _t("Lutin cherche le meilleur réglage de llama.cpp : attends la fin de la recherche, ou arrête-la."),
+        )
+
+
 def _tuning_view():
     from .. import llamacpp_tuning as _tuning
 
@@ -254,7 +269,7 @@ def llamacpp_tuning_start(request):
     if set(body) != {"model"} or not isinstance(body["model"], str) or not body["model"].strip():
         raise ApiError(400, "invalid_request", _t("Attendu : {}.").format('{"model": "…"} | {"stop": true}'))
     engine = _known_engine("llamacpp")
-    busy = lambda: bool(_m.ACTIVE_TURNS or _metrics.STATE["en_cours"])  # noqa: E731
+    busy = lambda: bool(_m.ACTIVE_TURNS or _metrics.STATE["en_cours"] or _m.BENCH["en_cours"])  # noqa: E731
     try:
         _tuning.check(engine, body["model"])
         if busy() or _tuning.view()["etat"] == "en cours":
@@ -274,6 +289,7 @@ def engine_measure(request):
     from .. import engine_bench as _engine_bench
     from .. import engine_metrics as _metrics
 
+    _refused_during_tuning()
     engine = _known_engine(request.params["id"])
     model = str(request.body.get("model") or "")
     mode = COMPARISON_MODES.get(str(request.body.get("mode") or "quick"))
@@ -397,6 +413,8 @@ def calibration_state(request):
 def calibration_start(request):
     """Starts the calibration with the model in use (a few minutes; nothing else should run). 202."""
     from .. import calibration as _calibration
+
+    _refused_during_tuning()
 
     _calibration.start()
     return 202, _calibration_view()
@@ -556,6 +574,7 @@ def bench_start(request):
     only, about 20 s each). Answers at
     once (202); GET /bench follows it. 409 `busy` while an answer or another measure runs, 400 for a model that is not
     installed."""
+    _refused_during_tuning()
     names = request.body.get("models")
     if not isinstance(names, list) or not names or not all(isinstance(n, str) for n in names):
         raise ApiError(400, "invalid_request", _t("Choisis au moins un modèle installé."))
@@ -637,6 +656,7 @@ def engines_comparison_start(request):
     409 `busy` (a comparison or an answer running), 400 when fewer than two engines can run this model."""
     from .. import engine_bench as _engine_bench
 
+    _refused_during_tuning()
     mode = COMPARISON_MODES.get(str(request.body.get("mode") or "quick"))
     if mode is None:
         raise ApiError(

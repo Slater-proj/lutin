@@ -7,6 +7,7 @@ under a running answer, and reports its state and actions.
 import os
 import shutil
 import subprocess
+import threading
 import time
 import urllib.error
 from pathlib import Path
@@ -381,15 +382,16 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
         """
         if self.is_external():
             return False
-        if SERVER.get("essai_moe") is not None:
-            raise EngineError(
-                _t(
-                    "Lutin cherche le meilleur réglage de llama.cpp pour ce modèle (Réglages > Moteur) : réessaie dans quelques minutes, ou arrête la recherche."
-                )
-            )
         model = body.get("model", "")
         ctx = int((body.get("options") or {}).get("num_ctx") or DEFAULT_CTX)
         with SERVER["verrou"]:
+            # Checked with the count, under the lock the search claims the engine with (lutin.llamacpp_tuning.start).
+            if SERVER.get("essai_moe") is not None:
+                raise EngineError(
+                    _t(
+                        "Lutin cherche le meilleur réglage de llama.cpp pour ce modèle (Réglages > Moteur) : réessaie dans quelques minutes, ou arrête la recherche."
+                    )
+                )
             SERVER["actifs"] += 1
         try:
             self.start(model, ctx, own=1)
@@ -637,7 +639,12 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
             return ""
 
     def stop(self):
-        """Stop the llama-server that Lutin started, if any."""
+        """Stop the llama-server that Lutin started, if any. During the search for the best setting, a stop from anything
+        but the search itself (an unload, an update, a setting) interrupts it: its figures would be wrong."""
+        if SERVER.get("essai_moe") is not None and SERVER.get("essai_fil") != threading.get_ident():
+            from .. import llamacpp_tuning
+
+            llamacpp_tuning.interrupted()
         with SERVER["verrou"]:
             process = SERVER["proc"]
             SERVER.update({"proc": None, "modele": "", "ctx": 0, "noms": ()})

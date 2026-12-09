@@ -54,6 +54,7 @@ def _blank():
         "debut": 0.0,
         "fin": 0.0,
         "arret": False,
+        "interrompue": False,
     }
 
 
@@ -106,15 +107,36 @@ def check(engine, model):
 
 
 def start(engine, model, busy):
-    """Start the search in the background. `busy()` is true while an answer or a measure runs."""
+    """Start the search in the background. `busy()` is true while an answer or a measure runs.
+
+    The engine is claimed here, before the thread runs (`essai_moe`, under the server's lock, only when no answer uses
+    it): from then on an answer is refused with a message, and none can start a server the first trial would kill."""
+    from .llamacpp_engine import llamacpp
+
     layers, current = check(engine, model)
     with _lock:
         if STATE["etat"] == "en cours":
             raise TuningError(_t("Une recherche est déjà en cours."))
         if busy():
             raise TuningError(_t("Une réponse ou une mesure est en cours : attends sa fin."))
+        with llamacpp.SERVER["verrou"]:
+            if llamacpp.SERVER["actifs"]:
+                raise TuningError(_t("Une réponse ou une mesure est en cours : attends sa fin."))
+            llamacpp.SERVER["essai_moe"] = current
         STATE.update(_blank(), etat="en cours", modele=model, couches=layers, actuel=current, debut=time.time())
-    threading.Thread(target=_run, args=(engine, model, plan(layers, current), current), daemon=True).start()
+    try:
+        threading.Thread(target=_run, args=(engine, model, plan(layers, current), current), daemon=True).start()
+    except Exception:
+        # never started: nothing is claimed, the next search may run
+        with _lock:
+            STATE.update(_blank())
+        llamacpp.SERVER["essai_moe"] = None
+        raise
+
+
+def running():
+    with _lock:
+        return STATE["etat"] == "en cours"
 
 
 def stop():
@@ -122,6 +144,15 @@ def stop():
     with _lock:
         if STATE["etat"] == "en cours":
             STATE["arret"] = True
+
+
+def interrupted():
+    """Something else stopped or changed the server during the search (an unload, an update, a setting): the figures are
+    not trusted, the search stops and proposes nothing."""
+    with _lock:
+        if STATE["etat"] == "en cours":
+            STATE["arret"] = True
+            STATE["interrompue"] = True
 
 
 def _speed(engine, model, count):
@@ -152,6 +183,29 @@ def _run(engine, model, settings, current):
     from .llamacpp_engine import llamacpp
 
     trials = []
+    llamacpp.SERVER["essai_fil"] = threading.get_ident()  # its own stops of the server are not an interruption
+    try:
+        best, advice, state = _search(engine, model, settings, current, trials, llamacpp)
+    except Exception as error:  # noqa: BLE001  (whatever happens, the search ends: it never stays « en cours »)
+        best, advice, state = (
+            None,
+            _t("La recherche s'est arrêtée sur une erreur : {}").format(str(error)[:200]),
+            "arrete",
+        )
+    with _lock:
+        STATE.update(
+            etat=state,
+            modele=model,
+            actuel=current,
+            essais=trials,
+            meilleur=best,
+            conseil=advice,
+            fin=time.time(),
+        )
+
+
+def _search(engine, model, settings, current, trials, llamacpp):
+    """The trials, one setting after the other (`trials` grows as they are measured), then (best, advice, state)."""
     try:
         for count in settings:
             if STATE["arret"]:
@@ -173,7 +227,24 @@ def _run(engine, model, settings, current):
                 break
     finally:
         llamacpp.SERVER["essai_moe"] = None
+        llamacpp.SERVER["essai_fil"] = None
         engine.stop()
+    with _lock:
+        stopped, cut = STATE["arret"], STATE["interrompue"]
+    best, advice = _summary(trials, current, stopped, cut)
+    return best, advice, "arrete" if stopped else "fini"
+
+
+def _summary(trials, current, stopped, cut):
+    """(the setting to propose or None, the advice in words)."""
+    if cut:
+        return None, _t(
+            "Recherche interrompue : le moteur a été arrêté ou réglé pendant un essai, les mesures ne sont pas sûres. Relance-la quand rien d'autre ne tourne."
+        )
+    if stopped:
+        return None, _t(
+            "Recherche arrêtée avant la fin : rien n'est proposé. Relance-la pour comparer tous les réglages."
+        )
     measured = [t for t in trials if t["vitesse"]]
     best = max(measured, key=lambda t: t["vitesse"], default=None)
     now = next((t for t in measured if t["n_cpu_moe"] == current), None)
@@ -190,16 +261,7 @@ def _run(engine, model, settings, current):
         advice = _t(
             "Le plus rapide : les experts de {} couches sur le processeur ({} jetons/s). Applique ce réglage pour le garder."
         ).format(best["n_cpu_moe"], best["vitesse"])
-    with _lock:
-        STATE.update(
-            etat="arrete" if STATE["arret"] else "fini",
-            modele=model,
-            actuel=current,
-            essais=trials,
-            meilleur=best["n_cpu_moe"] if best else None,
-            conseil=advice,
-            fin=time.time(),
-        )
+    return (best["n_cpu_moe"] if best else None), advice
 
 
 def view():

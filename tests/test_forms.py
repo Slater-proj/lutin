@@ -388,7 +388,7 @@ class FromText(unittest.TestCase):
         import time
 
         short = (" " * 590 + "x", "#" + " " * 400 + "x", "-" + " " * 400 + "x", "1." + " " * 400 + "x?")
-        for line in short + (" " * 100_000 + "x", "#" + " " * 5_000 + "x", "1." + " " * 5_000 + "x?"):
+        for line in (*short, " " * 100_000 + "x", "#" + " " * 5_000 + "x", "1." + " " * 5_000 + "x?"):
             for text in (line, "Intro.\n\n" + line + "\n" + line, "1. Q ?\n" + line + "\n2. R ?"):
                 start = time.perf_counter()
                 forms.questions_in(text)
