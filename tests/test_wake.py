@@ -5,6 +5,7 @@ and the sync that never stays stuck."""
 import io
 import json
 import os
+import subprocess
 import tempfile
 import time
 import unittest
@@ -159,7 +160,10 @@ class NoWindow(unittest.TestCase):
     @unittest.skipUnless(os.name == "nt", "the IP Helper API is Windows")
     def test_the_real_api_on_this_machine(self):
         self.assertTrue(power._icmp_echo("127.0.0.1", 1), "this machine answers itself")
-        self.assertFalse(power._icmp_echo("192.0.2.1", 0.3), "TEST-NET-1: nobody answers")
+        # TEST-NET-1 is meant to answer nobody, but some networks answer it all the same:
+        # the system's own ping says which, « TTL= » only when the machine itself replied (not on « unreachable »).
+        system = subprocess.run(["ping", "-n", "1", "-w", "1000", "192.0.2.1"], capture_output=True, timeout=10)
+        self.assertEqual(power._icmp_echo("192.0.2.1", 1), b"TTL=" in system.stdout, "the same as the system's ping")
         self.assertFalse(power._icmp_echo("not a host name !", 0.3))
         self.assertEqual(power._neighbor_line_windows("192.0.2.1"), "")
         self.assertIsInstance(power._neighbor_line_windows("127.0.0.1"), str)
