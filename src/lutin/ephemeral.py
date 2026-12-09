@@ -169,10 +169,6 @@ def _git(args, cwd, timeout=GIT_TIMEOUT):
     return run.returncode, (run.stdout + run.stderr).decode("utf-8", "replace")
 
 
-def _is_repository(path):
-    return _repository_state(path)[0] == "repository"
-
-
 def _repository_state(path):
     """("repository" | "dubious" | "none", output): `dubious` is git refusing a repository another user owns."""
     code, out = _git(["rev-parse", "--show-toplevel"], path)
