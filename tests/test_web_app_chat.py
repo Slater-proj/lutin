@@ -2647,8 +2647,13 @@ class Chat(unittest.TestCase):
         self.press("[...document.querySelectorAll('.engine-settings fieldset .button')][1]")
         self.eventually(lambda: applied and applied[-1].get("modeles_max") == 3, "the setting reached the engine")
         p.attendre("document.querySelector('.folders').innerText.includes('C:/IA/moteurs')")
+        # The models part comes with its own request, after the engines part: typed before it shows, the path would land
+        # in the engines' box (the last one then), and « Examiner ce dossier » would wait for ever on an empty box.
+        models_box = "document.querySelector('.folders input[placeholder=\"D:/IA/ollama\"]')"
+        p.attendre("!!%s" % models_box)
         p.evaluer(
-            "(() => { const boxes = document.querySelectorAll('.folders input'); const box = boxes[boxes.length - 1]; box.value = 'D:/IA/ollama'; box.dispatchEvent(new Event('input', {bubbles: true})); })()"
+            "(() => { const box = %s; box.value = 'D:/IA/ollama'; box.dispatchEvent(new Event('input', {bubbles: true})); })()"
+            % models_box
         )
         self.press(
             "[...document.querySelectorAll('.folders .button')].find(b => b.innerText === 'Examiner ce dossier')"
