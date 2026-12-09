@@ -53,6 +53,13 @@ export function working(engine: EngineView | undefined): boolean {
   return engine?.task?.state === "running";
 }
 
+/** Whether the engine step reads the engines again at this second (`tick`, from 1): every second while a task runs, every
+ * third second while the engine is not running. Read once only, an engine that answered late (still starting, a slow machine)
+ * or that the person started by hand left the guide saying « can't do it from here » for good (2.1, CI and first launch). */
+export function readEnginesAgain(engine: EngineView | undefined, tick: number): boolean {
+  return working(engine) || (!engine?.running && tick % 3 === 0);
+}
+
 /** The engine the guide is about: the one in use. */
 export function currentEngine(engines: EngineView[]): EngineView | undefined {
   return engines.find((engine) => engine.current) ?? engines[0];

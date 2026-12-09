@@ -9,7 +9,7 @@
   import { api, ApiError } from "../lib/api";
   import { formatBytes } from "../lib/format";
   import { language, t, type MessageKey } from "../lib/messages";
-  import { after, currentEngine, engineStep, STEPS, working, type EngineView, type Step } from "../lib/setup";
+  import { after, currentEngine, engineStep, type EngineView, readEnginesAgain, type Step, STEPS, working } from "../lib/setup";
   import type { Models, Status } from "../lib/types";
   import { percent } from "../lib/format";
 
@@ -86,10 +86,13 @@
   }
 
   onMount(() => {
-    // While something installs or downloads, the state is read again every second; otherwise it is left alone.
+    // While something installs or downloads, the state is read again every second; while the engine does not run, every
+    // third second (it may still be starting, or be started by hand); otherwise it is left alone.
+    let tick = 0;
     const timer = setInterval(() => {
       if (!alive) return;
-      if (step === "engine" && working(engine)) void loadEngines().catch(() => undefined);
+      tick += 1;
+      if (step === "engine" && readEnginesAgain(engine, tick)) void loadEngines().catch(() => undefined);
       if ((step === "model" || step === "done") && downloading) void loadModels().catch(() => undefined);
     }, 1000);
     return () => {

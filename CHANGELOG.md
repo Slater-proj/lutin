@@ -26,6 +26,9 @@ The following versions are published automatically (generated notes on the Relea
   twice; damaged GGUF headers and malformed engine or tool-call text are ignored instead of crashing or stalling.
 - **Fixed after 2.1.0rc3**: « Trouver le meilleur réglage » offers only the models with experts; when none is, it says
   so instead of letting a dense model be picked and then answering that there is nothing to look for.
+- **Fixed after 2.1.0rc4**: the engine step of the first launch read the engine once: an engine that answered late (still
+  starting, a slow machine) or that the person started by hand stayed « not installed » until a reload. It looks again
+  every third second while the engine does not run.
 - **Added**: llama.cpp guesses the next words from the conversation (n-gram speculation, `--spec-type ngram-cache`)
   where its llama-server lists it, one model at a time and not with a model that sees images; the model checks each
   guess, so the text stays the same. Measured on a real machine with `tools/llamacpp_measure.py`: 1.68 times faster

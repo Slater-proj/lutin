@@ -4087,6 +4087,41 @@ class Chat(unittest.TestCase):
         p.evaluer("document.documentElement.removeAttribute('data-theme')")
         p.evaluer("location.hash = '#/chat'")
 
+    def test_5ca_the_guide_notices_an_engine_that_answers_late(self):
+        """The engine step read the engines once: an engine that did not answer that first look (still starting, a slow
+        machine: the Linux 3.14 series of the CI with coverage) stayed « not installed, can't do it from here » for good,
+        and so did one the person started by hand. While the engine does not run, the guide looks again every third second."""
+        p = self.page
+        self.addCleanup(
+            lambda: (p.aller(T.BASE + "/app/"), p.attendre("!!document.querySelector('#message')"))
+        )  # registered first: runs once the first launch is undone
+        engine = T.A.current_engine()
+        real, looks = engine.status, []
+
+        def late():  # does not answer for its first 4 seconds (the guide's first look falls in them)
+            looks.append(time.time())
+            if time.time() - looks[0] < 4:
+                return {"installe": False, "actif": False, "version": "", "detail": ""}
+            return real()
+
+        status = mock.patch.object(engine, "status", late)
+        status.start()
+        self.addCleanup(status.stop)
+        self.first_launch()
+        p.aller(T.BASE + "/app/")
+        p.attendre("!!document.querySelector('.setup h1')")
+        p.evaluer("document.querySelector('.setup .button.primary').click()")
+        p.attendre("!!document.querySelector('.setup .card')")
+        self.assertFalse(p.evaluer("!!document.querySelector('.setup .card .state.on')"), "first seen not running")
+        p.attendre("!!document.querySelector('.setup .card .state.on')", timeout=30)
+        self.assertGreater(looks[-1] - looks[0], 3, "seen running only once it answered")
+        self.assertTrue(
+            p.evaluer(
+                "!([...document.querySelectorAll('.setup .button.primary')].find(b => b.innerText === 'Continuer') || {disabled: true}).disabled"
+            ),
+            "the guide goes on without a reload",
+        )
+
     def test_5d_the_guide_recommends_a_model_and_downloads_nothing_before_the_confirmation(self):
         """The guide by roles lives in the first launch since the Models screen is the same for every engine (2026-11-22): it is tested there."""
         p = self.page
