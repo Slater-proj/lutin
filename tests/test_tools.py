@@ -227,6 +227,21 @@ class ReleaseChannel(unittest.TestCase):
             next_version.calcul(["v0.50.3", "v1.0.0"], ["fix: a"], "release", canal=stable)["version"], "1.0.1"
         )
 
+    def test_a_stable_line_already_published_takes_fixes_only(self):
+        # After 2.0.0, main is the 2.0 line: a fix or a dependency bump publishes 2.0.1; a new feature or a breaking change
+        # would publish 2.1.0 or 3.0.0 from main's code, beside the 2.1 line of its own branch: refused, the target says.
+        stable = {"channel": "stable", "target": "2.0.0"}
+        tags = ["v2.0.0rc2", "v2.0.0", "v2.1.0rc1"]
+        c = next_version.calcul
+        self.assertEqual(c(tags, ["chore(deps): bump python", "fix: a"], "release", canal=stable)["version"], "2.0.1")
+        for message in ("feat: a", "fix!: a", "fix: a\n\nBREAKING CHANGE: b"):
+            with self.assertRaises(ValueError, msg=message):
+                c(tags, ["fix: z", message], "release", canal=stable)
+        raised = c(tags, ["feat: a"], "release", canal={"channel": "stable", "target": "2.1.0"})
+        self.assertEqual(raised["version"], "2.1.0", "raising the target publishes the new line")
+        candidate = c(tags, ["feat: a"], "rc", branche="lutin/v2.0", numero=3, canal=stable)
+        self.assertTrue(candidate["version"].startswith("2.1.0"), "a candidate on a branch is never refused")
+
     def test_a_target_already_published_is_an_error_not_a_guess(self):
         with self.assertRaises(ValueError):
             next_version.calcul(["v1.0.0"], ["fix: a"], "release", canal=self.ALPHA)
