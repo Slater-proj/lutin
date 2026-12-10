@@ -5,6 +5,7 @@ For tools/llamacpp_measure.py (V2 E-5): a whole answer carries `timings` whose s
 times, `-ctk` 0.95 times, `--n-cpu-moe` 0.8 times the plain 10 tokens/s; `LUTIN_FAUX_DRAFT_SPEED` sets the draft's,
 `LUTIN_FAUX_DRAFT_TEXT` makes the draft run answer another text),
 `--slot-save-path` enables POST /slots/0?action=save|restore, and a prompt read after a restore costs a tenth.
+`LUTIN_FAUX_SLOTS` logs every slot request; `LUTIN_FAUX_SLOT_FAIL` answers them with an error.
 `LUTIN_FAUX_MOE_ONLY` makes the server exit unless `--n-cpu-moe` is given (a model too big for the card).
 `LUTIN_FAUX_CTX_CHECK` refuses (400, as llama-server) a request longer than a slot's share of `-c` (`--parallel`
 slots), counting 2 characters a token (logs and numbers cut into short tokens).
@@ -107,6 +108,17 @@ class H(BaseHTTPRequestHandler):
                 return None
             model = body["model"]
         if self.path.startswith("/slots/0?action="):
+            if os.environ.get("LUTIN_FAUX_SLOTS"):
+                # every slot request, one JSON line each: the action, the file, whether the server key came with it
+                with open(os.environ["LUTIN_FAUX_SLOTS"], "a", encoding="utf-8") as slots_log:
+                    line = {
+                        "action": self.path.rsplit("=", 1)[1],
+                        "filename": body.get("filename"),
+                        "key": str(self.headers.get("Authorization") or "").startswith("Bearer "),
+                    }
+                    slots_log.write(json.dumps(line) + chr(10))
+            if os.environ.get("LUTIN_FAUX_SLOT_FAIL"):
+                return self._json({"error": {"code": 500, "message": "failed to save slot"}})
             if not SLOTS:
                 return self._json({"error": "slot saving is disabled"})
             target = os.path.join(SLOTS, os.path.basename(str(body.get("filename") or "")))

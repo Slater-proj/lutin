@@ -374,6 +374,119 @@ class ClesEtReglages(Base):
         self.m.chat({"model": "un", "messages": MESSAGE}, 30)
         self.assertNotIn("--spec-type", self.lancements()[2], "not tried again in the same session")
 
+    def test_conversation_cache_is_kept_when_leaving_a_model_and_given_back(self):
+        """Measured on the maintainer's machine (2026-12-09): a long conversation was read again in 243 ms instead of
+        1 032 after a restart once its slot was saved and restored. Lutin saves the slot before it leaves a model (for
+        another one, or an unload asked by the person) and gives it back when the model returns: one file per model
+        file, context and cache type, at the server's root with its key."""
+        self.aide = AIDE_COMPLETE + " --slot-save-path PATH  path to save slot kv cache"
+        slots = self.tmp / "slots.jsonl"
+        self.addCleanup(os.environ.pop, "LUTIN_FAUX_SLOTS", None)
+        os.environ["LUTIN_FAUX_SLOTS"] = str(slots)
+
+        def requests():
+            lines = slots.read_text(encoding="utf-8").splitlines() if slots.exists() else []
+            return [json.loads(line) for line in lines]
+
+        self.m.chat({"model": "un", "messages": MESSAGE}, 30)
+        c = self.lancements()[0]
+        folder = c[c.index("--slot-save-path") + 1]
+        self.assertEqual(folder, str(self.m.folder() / "slots") + os.sep, "a folder: llama-server adds the name to it")
+        self.assertEqual(requests(), [], "nothing kept yet: nothing given back")
+        self.m.chat({"model": "deux", "messages": MESSAGE}, 30)
+        self.m.chat({"model": "un", "messages": MESSAGE}, 30)
+        r = requests()
+        self.assertEqual([x["action"] for x in r], ["save", "save", "restore"])
+        first, second = r[0]["filename"], r[1]["filename"]
+        self.assertNotEqual(first, second, "one file per model")
+        self.assertEqual(r[2]["filename"], first, "the model that returns gets its own back")
+        self.assertTrue(all(x["key"] for x in r), "with the server key")
+        self.assertTrue((self.m.folder() / "slots" / first).is_file())
+        self.m.stop()
+        self.assertEqual(len(requests()), 3, "a stop for an update or a setting keeps nothing")
+        self.m.chat({"model": "un", "messages": MESSAGE}, 30)
+        self._unload()
+        self.assertEqual([x["action"] for x in requests()][-2:], ["restore", "save"], "the unload asked keeps it")
+        self.assertIsNone(ml.SERVER["proc"])
+
+    def _unload(self):
+        from lutin import loaded_resources
+
+        loaded_resources.unload("llamacpp")
+
+    def test_conversation_cache_needs_a_server_that_can_keep_it(self):
+        slots = self.tmp / "slots.jsonl"
+        self.addCleanup(os.environ.pop, "LUTIN_FAUX_SLOTS", None)
+        os.environ["LUTIN_FAUX_SLOTS"] = str(slots)
+        self.m.chat({"model": "un", "messages": MESSAGE}, 30)
+        self.m.chat({"model": "deux", "messages": MESSAGE}, 30)
+        self.m.stop(save=True)
+        self.assertNotIn("--slot-save-path", self.lancements()[0], "an older llama-server")
+        self.assertFalse(slots.exists(), "no request either")
+
+    def test_conversation_cache_that_fails_never_blocks_a_chat(self):
+        self.aide = AIDE_COMPLETE + " --slot-save-path PATH"
+        notes = []
+        engines.CONTEXT["journal"] = notes.append
+        self.addCleanup(os.environ.pop, "LUTIN_FAUX_SLOT_FAIL", None)
+        os.environ["LUTIN_FAUX_SLOT_FAIL"] = "1"
+        self.m.chat({"model": "un", "messages": MESSAGE}, 30)
+        r = self.m.chat({"model": "deux", "messages": MESSAGE}, 30)
+        self.assertTrue(r["message"]["content"].startswith("réponse de deux"))
+        self.assertTrue(any("cache de la conversation" in n for n in notes), notes)
+        self.assertEqual(list((self.m.folder() / "slots").glob("*.bin")), [], "nothing pruned or written")
+        (self.m.folder() / "slots" / ml.SERVER["slot"]).write_bytes(b"slot")  # as if kept on another day
+        self.m.stop()
+        r = self.m.chat({"model": "deux", "messages": MESSAGE}, 30)
+        self.assertTrue(r["message"]["content"].startswith("réponse de deux"))
+        self.assertTrue(any("cache gardé" in n for n in notes), notes)
+
+    def test_conversation_cache_file_names_one_model_and_setting(self):
+        model = self.m.models_folder() / "un.gguf"
+        self.addCleanup(ml.SERVER.pop, "cache_8", None)
+        ml.SERVER["cache_8"] = False
+        name = self.m._slot_name(model, 4096)
+        self.assertRegex(name, r"^lutin-[0-9a-f]{24}\.bin$")
+        self.assertEqual(self.m._slot_name(model, 4096), name, "the same model and setting: the same file")
+        self.assertNotEqual(self.m._slot_name(model, 8192), name, "another context")
+        self.assertNotEqual(self.m._slot_name(self.m.models_folder() / "deux.gguf", 4096), name, "another model")
+        ml.SERVER["cache_8"] = True
+        self.assertNotEqual(self.m._slot_name(model, 4096), name, "another cache type")
+        ml.SERVER["cache_8"] = False
+        model.write_bytes(b"GGUF, downloaded again")
+        self.assertNotEqual(self.m._slot_name(model, 4096), name, "the file changed")
+        self.assertEqual(self.m._slot_name(self.tmp / "missing.gguf", 4096), "")
+
+    def test_conversation_caches_kept_are_few_and_the_oldest_go(self):
+        folder = self.m.folder() / "slots"
+        folder.mkdir(parents=True)
+        for rank in range(10):
+            path = folder / ("lutin-%024d.bin" % rank)
+            path.write_bytes(b"x" * 10)
+            os.utime(path, (1000 + rank, 1000 + rank))
+        (folder / "other.bin").write_bytes(b"not ours")
+        self.m._prune_slots()
+        left = sorted(p.name for p in folder.glob("lutin-*.bin"))
+        self.assertEqual(left, ["lutin-%024d.bin" % rank for rank in range(2, 10)], "the 8 most recent")
+        with mock.patch.object(ml.llamacpp, "SLOTS_MAX_BYTES", 35):
+            self.m._prune_slots()
+        self.assertEqual(sorted(p.name for p in folder.glob("lutin-*.bin")), ["lutin-%024d.bin" % r for r in (7, 8, 9)])
+        self.assertTrue((folder / "other.bin").exists(), "a file Lutin did not write stays")
+
+    def test_conversation_cache_is_not_kept_during_the_search_for_the_best_setting(self):
+        self.aide = AIDE_COMPLETE + " --slot-save-path PATH"
+        slots = self.tmp / "slots.jsonl"
+        self.addCleanup(os.environ.pop, "LUTIN_FAUX_SLOTS", None)
+        os.environ["LUTIN_FAUX_SLOTS"] = str(slots)
+        self.m.chat({"model": "un", "messages": MESSAGE}, 30)
+        import threading
+
+        self.addCleanup(ml.SERVER.pop, "essai_fil", None)
+        self.addCleanup(ml.SERVER.pop, "essai_moe", None)
+        ml.SERVER.update(essai_moe=2, essai_fil=threading.get_ident())
+        self.m.save_slot()
+        self.assertFalse(slots.exists(), "its figures would mix with a restored cache")
+
     def test_forced_experts_do_not_let_fit_give_up(self):
         """`--fit` gives up when tensor placements are already given (that is what --n-cpu-moe does): with the experts forced, all layers go
         on the card (-ngl 99) and --fit is not requested."""

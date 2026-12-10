@@ -802,7 +802,7 @@ def unload(ident):
         engine = engines.ENGINES.get("llamacpp")
         if engine is None or not hasattr(engine, "stop"):
             raise ValueError(_t("llama.cpp n'est pas disponible."))
-        engine.stop()
+        engine.stop(save=True)  # the cache of the conversation kept: given back when the model returns
         return {
             "ok": True,
             "message": _t(

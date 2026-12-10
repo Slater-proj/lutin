@@ -34,6 +34,12 @@ The following versions are published automatically (generated notes on the Relea
   guess, so the text stays the same. Measured on a real machine with `tools/llamacpp_measure.py`: 1.68 times faster
   on an answer that takes up what it read, 1.1 times on an ordinary one. A setting turns it off (Modèles › Moteurs ›
   llama.cpp › réglages avancés); a llama-server that refuses it starts without, for the session.
+- **Added**: llama.cpp keeps the cache of a conversation on disk when Lutin leaves a model (for another model or an
+  unload asked from the memory screen) and gives it back when the model returns (`--slot-save-path`, where its
+  llama-server lists it, one model at a time): the long start of the conversation is not read again. Measured on a real
+  machine: 243 ms instead of 1 032. One file per model, context and cache type, in the llama.cpp folder's `slots`,
+  8 files and 4 GB at most, the oldest go first; a save or a restore that fails only costs that gain (a note in the
+  journal). Not during the search for the best setting.
 - **Changed**: a device that only reads is told so on every screen (a note at the top, as the Chat already did where its composer
   would be), and a change the server refuses from it reads as that reason, with the way to allow writing, instead of a bare failure.
 - **Tooling**: `tools/llamacpp_measure.py` also measures pinning a conversation to a llama-server slot (does a side request

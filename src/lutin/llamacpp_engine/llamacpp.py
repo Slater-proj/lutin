@@ -4,12 +4,15 @@ It starts `llama-server` on demand (one model, or the router for several), resta
 under a running answer, and reports its state and actions.
 """
 
+import hashlib
+import json
 import os
 import shutil
 import subprocess
 import threading
 import time
 import urllib.error
+import urllib.request
 from pathlib import Path
 
 from .. import engine_capabilities, engines, gguf_parts
@@ -55,6 +58,10 @@ class _CountedStream:
 
     def __getattr__(self, name):
         return getattr(self.stream, name)
+
+
+SLOTS_KEPT = 8  # the caches of conversations kept on disk, one per model and setting
+SLOTS_MAX_BYTES = 4 * 1024**3  # and their room at most: the oldest go first
 
 
 class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine):
@@ -465,6 +472,7 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
             if process is not None and process.poll() is None and not self._needs_restart(model, ctx, router):
                 # The server (or the router, which loads and unloads by itself) already suits.
                 return None
+            self.save_slot()
             self.stop()
             port = int(self.config().get("port") or DEFAULT_PORT)
             variant = self.config().get("variante_installee") or "cpu"
@@ -531,6 +539,10 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
                     # in RAM, and a PC that saturates).
                     command += command_line.without_projector(help_text)
                 command += [] if SERVER.get("cache_8_refuse") else command_line.compressed_cache(help_text, variant)
+                if "--slot-save-path" in help_text:
+                    # the cache of a conversation kept on disk when Lutin leaves this model, given back when it returns
+                    self._slot_folder().mkdir(parents=True, exist_ok=True)
+                    command += ["--slot-save-path", str(self._slot_folder()) + os.sep]
                 projector = "--mmproj" in command  # not measured with images: left out there
                 if self.config().get("speculation_ngram", True) and not projector and not SERVER.get("ngram_refuse"):
                     command += command_line.ngram_speculation(help_text)
@@ -558,6 +570,7 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
                     "ngram": "--spec-type" in command,
                 }
             )
+            SERVER["slot"] = self._slot_name(model_file, ctx) if "--slot-save-path" in command else ""
         started = SERVER["proc"]
         deadline = time.time() + wait
         while time.time() < deadline:
@@ -586,6 +599,7 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
             if self._is_ready():
                 # The model is in memory: until now the pill says "loading".
                 SERVER["pret"] = True
+                self._restore_slot()
                 return None
             time.sleep(0.5)
         self.stop()
@@ -623,6 +637,85 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
         }
         return tuple(n for n, _, _ in models), command_line.preset_text(models, ctx, settings)
 
+    # -- the cache of a conversation kept on disk (slot save and restore)
+    def _slot_folder(self):
+        return self.folder() / "slots"
+
+    def _slot_name(self, model_file, ctx):
+        """The file this model's cache is kept in. Its name says the model file (path, size, date), the context and the
+        cache type: a file is only ever given back to the same, never to another model or setting. '' when the model
+        file cannot be read."""
+        try:
+            info = Path(model_file).stat()
+        except OSError:
+            return ""
+        cache = "q8_0" if SERVER.get("cache_8") else "f16"
+        key = "|".join((str(Path(model_file)), str(info.st_size), str(int(info.st_mtime)), str(int(ctx)), cache))
+        return "lutin-" + hashlib.sha256(key.encode("utf-8")).hexdigest()[:24] + ".bin"
+
+    def _slot_action(self, action, name, timeout=120):
+        """POST /slots/0?action=save|restore on the server Lutin started (at its root, not under /v1)."""
+        port = int(self.config().get("port") or DEFAULT_PORT)
+        request = urllib.request.Request(
+            "http://127.0.0.1:%d/slots/0?action=%s" % (port, action),
+            data=json.dumps({"filename": name}).encode("utf-8"),
+            headers={"Content-Type": "application/json", "Authorization": "Bearer " + self._server_key()},
+            method="POST",
+        )
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            answer = json.loads(response.read().decode("utf-8") or "{}")
+        if isinstance(answer, dict) and answer.get("error"):
+            raise ValueError(str(answer["error"])[:200])
+
+    def save_slot(self):
+        """Keep the cache of the conversation on disk before the server stops: when this model comes back, its long
+        start is read again in a quarter of the time (measured). Never during the search for the best setting, never in
+        router mode, and a failure only costs that gain."""
+        process, name = SERVER.get("proc"), SERVER.get("slot")
+        if not name or process is None or process.poll() is not None or not SERVER.get("pret"):
+            return
+        if SERVER.get("essai_moe") is not None or SERVER.get("modele") == ROUTER:
+            return
+        try:
+            self._slot_action("save", name)
+        except (urllib.error.URLError, OSError, ValueError) as error:
+            (engines.CONTEXT.get("journal") or (lambda text: None))(
+                f"llama-server n'a pas gardé le cache de la conversation ({error}) : il sera relu au retour du modèle."
+            )
+            return
+        self._prune_slots()
+
+    def _restore_slot(self):
+        name = SERVER.get("slot")
+        if not name or not (self._slot_folder() / name).is_file():
+            return
+        try:
+            self._slot_action("restore", name)
+            os.utime(self._slot_folder() / name)  # the most recent: kept the longest
+        except (urllib.error.URLError, OSError, ValueError) as error:
+            (engines.CONTEXT.get("journal") or (lambda text: None))(
+                f"llama-server n'a pas repris le cache gardé ({error}) : la conversation est relue."
+            )
+
+    def _prune_slots(self):
+        """At most SLOTS_KEPT files and SLOTS_MAX_BYTES on disk: the oldest go first."""
+        try:
+            files = sorted(
+                (p for p in self._slot_folder().glob("lutin-*.bin") if p.is_file()),
+                key=lambda p: p.stat().st_mtime,
+                reverse=True,
+            )
+        except OSError:
+            return
+        total = 0
+        for rank, path in enumerate(files):
+            try:
+                total += path.stat().st_size
+                if rank >= SLOTS_KEPT or total > SLOTS_MAX_BYTES:
+                    path.unlink()
+            except OSError:
+                continue
+
     def _is_ready(self):
         """Has the server finished loading the model?
 
@@ -648,9 +741,12 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
         except OSError:
             return ""
 
-    def stop(self):
+    def stop(self, save=False):
         """Stop the llama-server that Lutin started, if any. During the search for the best setting, a stop from anything
-        but the search itself (an unload, an update, a setting) interrupts it: its figures would be wrong."""
+        but the search itself (an unload, an update, a setting) interrupts it: its figures would be wrong. `save` keeps
+        the cache of the conversation first (an unload asked by the person)."""
+        if save:
+            self.save_slot()
         if SERVER.get("essai_moe") is not None and SERVER.get("essai_fil") != threading.get_ident():
             from .. import llamacpp_tuning
 
