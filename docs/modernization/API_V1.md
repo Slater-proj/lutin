@@ -63,9 +63,10 @@ routes disappear with the old page, in one deletion.
    | `dry_run` | `title`, `detail`, `diff` |
    | `error` | `error`: `{"code": "turn_failed", "message"}` |
    | `tokens` | `used`, `total`, `measured` |
-   | `speed` | `write_tokens_per_s`, `read_tokens_per_s` (may be null), `load_s`, `total_s`, `tokens` |
+   | `speed` | `write_tokens_per_s`, `read_tokens_per_s` (may be null), `load_s`, `total_s`, `tokens`, and `cached_tokens` when the engine says how many tokens of the request it took from its cache (llama.cpp `cache_n`, OpenAI `cached_tokens`; 2.1) |
    | `context` | `id`, `model`, `window`: the context the turn compiled once (V2 P-6, MEMORY-011): system message, model, window, tools. The same `id` means the same start of request; a note or an instruction written during the turn applies from the next turn |
    | `plan_proposal` | `steps`: the plan a plan step proposes (ADR 0032) |
+   | `form_request` | `id`, `title`, `questions` (how many): the model put a form to the person; the turn ends there (2.1) |
    | `approval_unavailable` | `title`, `detail`: an action needed an approval nobody can give (an unattended mission, V2 L-8) |
    | `provider` | `engine`, `model`, `name`: the engine of the person's `fallback_chain` that answers from here, after a `notice` that says why |
    | `end` | `conversation`: `{"id", "title"}` |
@@ -143,6 +144,14 @@ The plan (ADR 0032). With `plan_first`, a request starts with a plan step: reads
 the turn ends with `plan_proposal {steps}` when the model proposed steps. `GET /conversations/{id}/plan` gives `{proposal, approved}`;
 `POST /conversations/{id}/plan` takes `{"decision": "approve", "steps"?: [1 to 12 texts]}` or `{"decision": "refuse"}` and answers the same view.
 Approved steps become the task list and the plan of the progress sheet; the next turn carries them out. 409 `turn_running`, `no_plan`.
+
+Forms (2.1, `src/lutin/forms.py`). When the model needs several answers it calls the tool `demander`: the turn ends with
+`form_request {id, title, questions}` (the number of questions), and the form waits in the conversation. `GET /conversations/{id}/form` gives `{form}`
+(null when none): `{id, titre, intro, questions}`, each question `{id, question, type, options?, defaut?, requis}`, type `choix`, `choix_multiple`,
+`texte`, `texte_long` or `oui_non` (the model's names, not translated). `POST /conversations/{id}/form` takes `{"id", "answers": {question: answer}}`
+(a text, a list of texts for `choix_multiple`, a boolean for `oui_non`; a choice may be an answer of the person's own) and answers `{form: null,
+message}`, the text the page sends as the next message; or `{"id", "dismiss": true}`. A new turn drops a form left waiting. 400 `invalid_request`
+(which question), 409 `turn_running`, `no_form`.
 
 ## Images and documents
 
@@ -343,7 +352,10 @@ left `/third-party-skills/github`.
 
 `GET /engines/{id}/settings` (session): `{engine, address_changeable, url, key_set, variant, folder, server, advanced, managed_installed,
 colibri?, lmstudio?, exllamav3?}`, never the key. `PATCH /engines/{id}/settings` (configurator) with any of `url, key, variant, router,
-models_kept, cpu_moe_layers, pinned_version, install_folder, models_folder, server, colibri_model, colibri_port, lmstudio_port, exllamav3_port`.
+models_kept, cpu_moe_layers, pinned_version, install_folder, models_folder, server, colibri_model, colibri_port, lmstudio_port, exllamav3_port,
+ngram_speculation`. 2.1: `advanced` also carries `ngram_speculation` (on by default) and `ngram_speculation_possible` (this llama-server
+lists `--spec-type ngram-cache`).
+2.1: `GET /engines/llamacpp/tuning` (session) `{state, model, layers, current, trials: [{cpu_moe_layers, tokens_per_s, error}], best, advice}`; `POST /engines/llamacpp/tuning` (configurator) `{model}` starts the search for the best experts placement (202; 400 with the reason when it cannot run, 409 `busy`), `{stop: true}` stops it; nothing is applied (the page then sends `PATCH …/settings {cpu_moe_layers}`). `GET /engines/llamacpp/tuning/models` (session) `{models: [{name, experts}]}`: the installed models, `experts` true for the mixture-of-experts ones, the only ones the page offers (read in their headers, nothing starts; empty for an external server).
 `GET`/`PATCH /engines/folder` `{path}`. `GET /engines/measures`, `POST /engines/{id}/measure {model, mode}` (configurator, 202, `409 busy`).
 `GET /models/folder`, `POST /models/folder/analysis {path}`, `POST /models/folder/copy {path}` (202), `PATCH /models/folder {path}`, `POST
 /models/folder/restart-ollama` (configurator but the first). `GET /calibration`, `POST` (202), `DELETE`, `POST /calibration/apply`. `GET
@@ -497,7 +509,7 @@ database file read-only and gives the same. Each step has its `stage` and each t
 
 Stages (OBS-005). The runtime of a turn has fixed, named stages, not hooks: `accept` (`start`, `queued`), `prepare` (`context`, `status`), `model` (`text`,
 `thinking`, `tokens`, `speed`, `provider`), `security` (`dry_run`, `approval_request`, `auto_approval_*`, `approval_unavailable`), `tool` (`tool_call`,
-`tool_result`), `plan` (`tasks`, `plan_proposal`), `notice`, `failure` (`error`, with its `category`) and `close` (`end`). The stage is a property of the
+`tool_result`), `plan` (`tasks`, `plan_proposal`, `form_request`), `notice`, `failure` (`error`, with its `category`) and `close` (`end`). The stage is a property of the
 event type (`src/lutin/stages.py`), so it is in the envelope and in the stored trace but not in the stream the page reads, and two traces compare stage by
 stage. An event type this version does not know has an empty stage.
 

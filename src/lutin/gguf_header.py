@@ -1,0 +1,139 @@
+"""The few figures of a GGUF model file's header that Lutin needs without an engine: its architecture, its number of
+layers and its number of experts (2.1, the automatic tuning of llama.cpp).
+
+A GGUF file starts with « GGUF », a version, the number of tensors and of metadata entries, then the entries: a key
+(length and bytes), a type and a value. Only the header is read, entry by entry, and the reading stops as soon as the
+wanted figures are known; the arrays (the tokenizer's words, often 150,000 of them) are skipped without being kept. A
+file that is not a GGUF of a known version, or whose header is damaged, gives {}: never an exception, never a guess.
+"""
+
+import struct
+
+MAGIC = b"GGUF"
+VERSIONS = (2, 3)
+# Bounds against a damaged or hostile file: the header of a real model has a few dozen entries. A damaged file fails at
+# its end anyway; the bounds only make it fail at once.
+MAX_ENTRIES = 4096
+MAX_STRING = 1 << 20
+MAX_ARRAY = 1 << 24
+# The walk through the arrays of strings, element by element, is the only slow part (1.7 s per 4 million): the whole
+# header may hold this many, a real tokenizer has two or three arrays of 150,000 to 260,000. Past it: not readable.
+MAX_STRINGS = 2_000_000
+# The layers (the `--n-cpu-moe` setting accepts 0 to 512, so 1 to 512 for a model) and the experts a model may announce:
+# more is a damaged or hostile file, not a model to tune.
+MAX_LAYERS = 512
+MAX_EXPERTS = 4096
+# Value types of the format: their fixed size in bytes (8: string, 9: array).
+SIZES = {0: 1, 1: 1, 2: 2, 3: 2, 4: 4, 5: 4, 6: 4, 7: 1, 10: 8, 11: 8, 12: 8}
+FORMATS = {0: "<B", 1: "<b", 2: "<H", 3: "<h", 4: "<I", 5: "<i", 6: "<f", 7: "<?", 10: "<Q", 11: "<q", 12: "<d"}
+STRING, ARRAY = 8, 9
+
+
+class _Damaged(Exception):
+    pass
+
+
+def _read(handle, size):
+    data = handle.read(size)
+    if len(data) != size:
+        raise _Damaged()
+    return data
+
+
+def _string(handle):
+    (length,) = struct.unpack("<Q", _read(handle, 8))
+    if length > MAX_STRING:
+        raise _Damaged()
+    return _read(handle, length).decode("utf-8", "replace")
+
+
+def _value(handle, kind, keep, budget):
+    """The value of type `kind`; read and dropped when `keep` is false (then None). `budget` is the one-item list of the
+    strings the header may still hold in its arrays."""
+    if kind in SIZES:
+        data = _read(handle, SIZES[kind])
+        return struct.unpack(FORMATS[kind], data)[0] if keep else None
+    if kind == STRING:
+        text = _string(handle)
+        return text if keep else None
+    if kind == ARRAY:
+        (inner,) = struct.unpack("<I", _read(handle, 4))
+        (count,) = struct.unpack("<Q", _read(handle, 8))
+        if count > MAX_ARRAY or inner == ARRAY:
+            raise _Damaged()
+        if inner in SIZES:
+            handle.seek(SIZES[inner] * count, 1)
+        elif inner == STRING:
+            budget[0] -= count
+            if budget[0] < 0:
+                raise _Damaged()
+            for _ in range(count):
+                (length,) = struct.unpack("<Q", _read(handle, 8))
+                if length > MAX_STRING:
+                    raise _Damaged()
+                handle.seek(length, 1)
+        else:
+            raise _Damaged()
+        return None
+    raise _Damaged()
+
+
+def layers_and_experts(path):
+    """{"architecture", "layers", "experts"} read in the header of the GGUF file at `path` (each present only when the
+    file says it), or {} when it is not a readable GGUF."""
+    found = {}
+    try:
+        with open(path, "rb") as handle:
+            if _read(handle, 4) != MAGIC:
+                return {}
+            (version,) = struct.unpack("<I", _read(handle, 4))
+            if version not in VERSIONS:
+                return {}
+            _tensors, entries = struct.unpack("<QQ", _read(handle, 16))
+            if entries > MAX_ENTRIES:
+                return {}
+            architecture = ""
+            budget = [MAX_STRINGS]
+            for _ in range(entries):
+                key = _string(handle)
+                (kind,) = struct.unpack("<I", _read(handle, 4))
+                wanted = key == "general.architecture" or (
+                    architecture and key in (architecture + ".block_count", architecture + ".expert_count")
+                )
+                value = _value(handle, kind, wanted, budget)
+                if key == "general.architecture" and isinstance(value, str):
+                    architecture = found["architecture"] = value
+                elif (
+                    wanted and key != "general.architecture" and isinstance(value, int) and not isinstance(value, bool)
+                ):
+                    if key.endswith(".block_count"):
+                        if 1 <= value <= MAX_LAYERS:
+                            found["layers"] = value
+                    elif 0 <= value <= MAX_EXPERTS:
+                        found["experts"] = value
+                if "layers" in found and "experts" in found:
+                    break
+    except (OSError, ValueError, _Damaged, struct.error):
+        # ValueError: a path with a NUL character (`open` refuses it).
+        return {}
+    return found
+
+
+def write(path, entries):
+    """Write a GGUF header with these metadata entries ({key: str | int}) and no tensor: for the tests."""
+    out = [MAGIC, struct.pack("<IQQ", 3, 0, len(entries))]
+    for key, value in entries.items():
+        raw = key.encode("utf-8")
+        out.append(struct.pack("<Q", len(raw)) + raw)
+        if isinstance(value, str):
+            data = value.encode("utf-8")
+            out.append(struct.pack("<IQ", STRING, len(data)) + data)
+        elif isinstance(value, list):  # a list of strings, like the tokenizer's words
+            out.append(struct.pack("<IIQ", ARRAY, STRING, len(value)))
+            for item in value:
+                data = item.encode("utf-8")
+                out.append(struct.pack("<Q", len(data)) + data)
+        else:
+            out.append(struct.pack("<II", 4, int(value)))
+    with open(path, "wb") as handle:
+        handle.write(b"".join(out))

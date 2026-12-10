@@ -87,6 +87,31 @@ Do this with two real PCs (A = where you work, B = the other one).
 | Dry run | Turn it on, ask for a file to be created | The model says "here is what I would do", never "it is created"; the file does not exist |
 | Background job | Create a job on a folder with more than 3 documents, "Stop after the first 3" ticked | It stops at "to validate"; the report can be read; "Validate" processes the rest |
 
+## 8. Install, update, go back (2.x)
+
+Before you start: make a backup (Settings › « Your data », or `lutin backup`) and keep the archive outside Lutin's folder.
+
+| Step | Do | See |
+|---|---|---|
+| New machine | Install `lutin-setup-<version>.exe` on a Windows that never had Lutin (a virtual machine will do) | The installation ends without administrator rights; the page opens; the welcome guides you to a first model that answers |
+| Update from 1.x | On a copy of your 1.2 data (or on your machine after the backup), install 2.0.0 | Your conversations, missions, scheduled tasks and notes are there; a file `sauvegardes/avant-v2-M<n>-<date>.zip` exists for each migration |
+| Back to 1.x | Install 1.2.0 again on the same data | It opens and reads conversations, missions and notes (what belongs to 2.x is not shown) |
+| Restore | Restore the archive made before you started | Everything is as before; an archive from a newer version is refused with a clear message |
+| Docker | `docker compose up` with the image `:latest` (or `:next` for an rc), then « Install » an engine in the page | The page answers on the expected port, locally only; the installed engine stays after an image update |
+| Linux or macOS | If you have one: install the wheel (`pip install lutin-<version>-py3-none-any.whl`), run `lutin` | The page opens; `lutin doctor` reports nothing blocking |
+| Update notice | On an older version, wait for the notice | The latest stable is offered; an rc never is |
+
+## 9. New in 2.1 (pre-releases `2.1.0rcN`)
+
+| Step | Do | See |
+|---|---|---|
+| Form asked | « Test my level of English », « Quiz me on Docker », « Ask me the questions to plan my trip » | A form above the message box: one choice, boxes to tick, text, yes/no, « Other… »; your answers go as your next message |
+| Form taken from the text | The same request in Discussion mode, or with a small model that writes its questions | The questions at the end of the answer are shown as a form, with the note « Lutin took these questions… »; nothing is required |
+| No false form | Ask for a FAQ, or an explanation that ends with « Shall I go on? » | No form |
+| Best llama.cpp setting | With a mixture-of-experts model: Models › Engines › llama.cpp › advanced settings › « Find the best setting » | Each setting tried with its speed; nothing changes before « Apply »; « Stop » gives the engine back and answers resume |
+| Engine cache | Two messages in a row in the same conversation (llama.cpp) | Under the message box, the number of tokens taken from the cache on the second message |
+| Measure to send | `python tools/llamacpp_measure.py --server <llama-server> --model <file.gguf>` | Paste the output in a report: it decides what Lutin turns on next (slot pinning, n-gram speculation) |
+
 ## When everything is ticked
 
 Put the date, the version (`lutin --version`), the system and the graphics card in your report, with the lines that failed. A version is ready for 1.0 when every line passes on at least one Windows and one Linux machine.

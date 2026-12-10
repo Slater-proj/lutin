@@ -440,6 +440,9 @@ def approve_plan(ident, edits=None):
     node = _find(ident)
     if node.get("phase") != "waiting_plan":
         raise TeamError("wrong_phase", _t("Le plan n'attend pas d'approbation."))
+    if view(_row(node)).get("state") in FINISHED:
+        # refused or stopped: nothing is opened for it (a workspace and workers would be left behind)
+        raise TeamError("wrong_phase", _t("Ce travail d'équipe est terminé : son plan ne s'approuve plus."))
     plan = normalise_plan(edits if edits is not None else node["plan_proposed"], minimum=1)
     refused = [c for c in judge_plan(plan, node["original"]) if c["verdict"] == recipes.REFUSED]
     if refused:
@@ -512,8 +515,8 @@ def refuse_plan(ident):
     node = _find(ident)
     if node.get("phase") != "waiting_plan":
         raise TeamError("wrong_phase", _t("Le plan n'attend pas d'approbation."))
+    task_tree.cancel(_row(node), _t("Plan refusé."))  # refused twice: the second is refused here, before any note
     _note(node, "plan_refused")
-    task_tree.cancel(_row(node), _t("Plan refusé."))
     return view(_row(node))
 
 

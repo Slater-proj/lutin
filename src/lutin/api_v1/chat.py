@@ -9,6 +9,7 @@ import urllib.error
 from .. import claude_project
 from .. import conversation_import
 from .. import derived_files
+from .. import forms as _forms
 from .. import app_context as _context
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import mission
@@ -58,6 +59,8 @@ def _conversation(stored):
             "load_s": speed.get("chargement"),
             "total_s": speed.get("total"),
             "tokens": speed.get("jetons"),
+            # only when the engine says it (2.1): the shape stays the same for the others
+            **({"cached_tokens": speed["repris"]} if "repris" in speed else {}),
         }
         if speed.get("ecriture")
         else None,
@@ -562,6 +565,52 @@ def decide_plan(request):
         _plan_step.refuse(conv)
     _m.conv_write(conv)
     return _plan_step.view(conv)
+
+
+# ---------------------------------------------------------------------------------------------------------------- forms
+# 2.1 (lutin.forms): the model asks several questions at once with the tool `demander`; the form waits in the conversation
+# until the person answers it, and the page sends the text of the answers as the next message.
+@route("GET", "/conversations/{id}/form", SESSION)
+def conversation_form(request):
+    """`{form}`: the form waiting for the person's answers, null when none. A form is `{id, titre, intro, questions}`,
+    each question `{id, question, type, options?, defaut?, requis}`, type `choix`, `choix_multiple`, `texte`,
+    `texte_long` or `oui_non` (the names the model wrote with: they are not translated)."""
+    return _forms.view(_read(request.params["id"]))
+
+
+@route("POST", "/conversations/{id}/form", SESSION)
+def answer_form(request):
+    """`{"id": form, "answers": {question: answer}}` checks the answers against the waiting form and answers `{form:
+    null, message}`, the text the page sends as the next message; `{"id": form, "dismiss": true}` closes the form.
+    An answer is a text (a choice may be an answer of the person's own), a list of texts for `choix_multiple`, a
+    boolean for `oui_non`. 409 `turn_running` during an answer, `no_form` when this form no longer waits."""
+    identifier, body = request.params["id"], request.body
+    if (
+        not isinstance(body.get("id"), str)
+        or set(body) not in ({"id", "answers"}, {"id", "dismiss"})
+        or ("dismiss" in body and body["dismiss"] is not True)
+        or ("answers" in body and not isinstance(body["answers"], dict))
+    ):
+        raise ApiError(
+            400,
+            "invalid_request",
+            _t("Attendu : {}.").format('{"id": "…", "answers": {…}} | {"id": "…", "dismiss": true}'),
+        )
+    conv = _read(identifier)
+    _not_running(identifier)
+    waiting = conv.get(_forms.KEY)
+    if not waiting or waiting.get("id") != body["id"]:
+        raise ApiError(409, "no_form", _t("Ce formulaire n'attend plus de réponse."))
+    if "dismiss" in body:
+        _forms.clear(conv)
+        _m.conv_write(conv)
+        return {"form": None}
+    try:
+        message = _forms.answer(conv, body["id"], body["answers"])
+    except _forms.AnswerError as error:
+        raise ApiError(400, "invalid_request", str(error)) from None
+    _m.conv_write(conv)
+    return {"form": None, "message": message}
 
 
 # ------------------------------------------------------------------------------------------------------- slash commands

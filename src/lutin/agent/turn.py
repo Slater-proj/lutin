@@ -4,6 +4,7 @@ scribe."""
 from .. import app_context as _context
 from .. import failures
 from .. import loop_detection
+from .. import forms
 from .. import plan_step
 from .. import progress_sheet
 from .. import turn_state
@@ -17,7 +18,7 @@ import time
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import agent  # names that tests replace on lutin.agent are read through it at call time
 from .engine import _estimate_before_load
-from .context import effective_window, history_room, overflows
+from .context import fit_window, history_room, overflows
 from .scribe import SCRIBE_MESSAGES, _signature, cancel_scribe, scribe, start_scribe, unread_messages
 from .summaries import prune
 
@@ -54,6 +55,7 @@ def turn(
     settings = dict(settings or _m.settings())
     if read_only:
         settings["essai_a_blanc"] = True
+        settings["_sans_personne"] = True  # no form either (lutin.forms): nobody is there to fill it in
     stop = stop if stop is not None else threading.Event()
     # The turn says by itself where it stands (turn_state.py), whoever starts it: page, scheduled task, mission, add-on.
     messages_from = replace_from if replace_from is not None else len(conv.get("messages") or [])
@@ -102,7 +104,7 @@ class _TurnState:
 
         The whole turn goes through here, to know whether the page received an answer.
         """
-        if event.get("type") in ("texte", "erreur"):
+        if event.get("type") in ("texte", "erreur", "formulaire"):
             self.spoke = True
         # A sign of life: a turn that gives no more is called "no sign of life", not "running".
         turn_state.touch(self.conv["id"])
@@ -129,6 +131,9 @@ def _run_turn(conv, text, emit, settings, stop, replace_from, identity, read_onl
     # The plan step (ADR 0032): this turn plans, or carries out the plan the person approved.
     state.ctx["etape_plan"] = plan_step.starts(conv, state.r)
     state.ctx["plan_execute"] = conv.pop("plan_go", None)
+    # A form left waiting (lutin.forms) is dropped: its answers came in the message of this turn, or the person wrote
+    # something else instead.
+    forms.clear(conv)
     _fit_window(state)
     _estimate_before_load(settings, state.emit)
     # The progress sheet keeps the thread of every conversation (ADR 0019, decision 1). The summary by the model and the
@@ -136,7 +141,11 @@ def _run_turn(conv, text, emit, settings, stop, replace_from, identity, read_onl
     # mean the sheet, and a conversation that already has a summary keeps it at the head of the request (start_block).
     settings["memoire_longue"] = "fichier"
     _run_agent_loop(state)
-    if state.ctx["etape_plan"]:
+    # Questions written in the answer instead of a form (lutin.forms): shown as one under it.
+    forms.from_answer(conv, state.ctx, state.emit)
+    if state.ctx["etape_plan"] and state.ctx.get(forms.ASKED):
+        conv.pop("plan_propose", None)  # questions first: the plan comes with the answers, never made of the questions
+    elif state.ctx["etape_plan"]:
         plan_step.finish(conv, state.ctx, state.emit)
     scribe_after = _update_progress_sheet(state)
     _check_repetition(state)
@@ -153,23 +162,7 @@ def _fit_window(state):
     trained for 8,192 tokens is sent 24,576 and answers worse past its own length. The person is told once per
     conversation and per figure, with the way to a larger window.
     """
-    r = state.r
-    window, source = effective_window(r)
-    if not source:
-        return
-    asked, r["num_ctx"] = int(r["num_ctx"]), window
-    ident = state.conv.get("id")
-    if agent.TOLD["fenetre"].get(ident) != window:
-        agent.TOLD["fenetre"][ident] = window
-        if source == "modele":
-            text = _t(
-                "Ce modèle a été entraîné pour {} jetons de contexte au plus (le réglage en demande {}) : au-delà il répond moins bien, j'ajuste la conversation à cette taille."
-            )
-        else:
-            text = _t(
-                "Le moteur ne donne que {} jetons de contexte par demande (le réglage en demande {}) : j'ajuste la conversation à cette taille. Pour en avoir plus, relance le serveur avec une fenêtre plus grande (llama-server : -c ; LM Studio : longueur du contexte du modèle)."
-            )
-        state.emit({"type": "info", "texte": text.format(window, asked)})
+    fit_window(state.r, state.emit, state.conv.get("id"))
 
 
 def _emit_end(state):
@@ -206,6 +199,7 @@ def _make_context(state, identity):
         "auto_ecriture": bool(r.get("auto_ecriture")),
         "auto_commandes": bool(r.get("auto_commandes")),
         "mission": r.get("_mission", ""),
+        forms.NOBODY: bool(r.get("_sans_personne")),
         "stop": state.stop,
         "conv": conv,
         "emit": state.emit,

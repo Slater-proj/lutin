@@ -103,12 +103,12 @@ jobs:
       - name: Tests (un processus par fichier), with coverage measured
         if: ${{ matrix.coverage }}
         run: python -m coverage run tests/run_tests.py
-      - name: Coverage report (reported, no target)
+      - name: Coverage report (a floor against regressions, fail_under in pyproject.toml)
         if: ${{ matrix.coverage && !cancelled() }}
         shell: bash
         run: |
           python -m coverage combine -q
-          { echo "### Coverage of src/lutin (no target)"; python -m coverage report --format=markdown; } >> "$GITHUB_STEP_SUMMARY"
+          { echo "### Coverage of src/lutin (floor: fail_under in pyproject.toml)"; python -m coverage report --format=markdown || true; } >> "$GITHUB_STEP_SUMMARY"
           python -m coverage report --format=total
 
   distribution:

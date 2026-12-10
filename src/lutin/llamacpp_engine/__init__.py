@@ -28,6 +28,7 @@ from . import command_line, common, config_file, external, install, llamacpp, ma
 from .command_line import (
     HELP_CACHE,
     compressed_cache,
+    ngram_speculation,
     is_embedding,
     machine_settings,
     preset_text,
@@ -145,6 +146,7 @@ __all__ = [
     "machine_settings",
     "managed_servers",
     "model_files",
+    "ngram_speculation",
     "normalize_address",
     "old_server",
     "preset_text",

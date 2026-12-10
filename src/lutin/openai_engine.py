@@ -11,6 +11,7 @@ It knows nothing about installing a server: see llamacpp_engine.py. No dependenc
 """
 
 import json
+import math
 import re
 import socket
 import time
@@ -141,48 +142,106 @@ def arguments_json(text):
             return value if isinstance(value, dict) else {}
         except ValueError:
             continue
+        except RecursionError:
+            # Nested far too deep for the reader: no other form of the same text will do better.
+            return {}
     return {}
+
+
+def _loads(text):
+    """`json.loads`, with JSON nested too deep for the reader reported as the ValueError the callers already handle."""
+    try:
+        return json.loads(text)
+    except RecursionError as error:
+        raise ValueError("JSON nested too deep") from error
+
+
+def _dict(value):
+    """`value` if it is an object, else an empty one (a field of the wrong shape is ignored)."""
+    return value if isinstance(value, dict) else {}
+
+
+def _text(value):
+    """`value` if it is text, else an empty text."""
+    return value if isinstance(value, str) else ""
+
+
+def _number(value):
+    """`value` if it is a finite number that is not a boolean (JSON allows `Infinity`, and `True` is 1), else None."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        return None
+    return value
+
+
+def _count(value):
+    """A token count: a finite number, or a text made of digits, as an integer; None for anything else."""
+    if isinstance(value, str) and value.strip().lstrip("-").isdigit():
+        value = int(value)
+    value = _number(value)
+    return None if value is None else int(value)
 
 
 def counts(usage, timings):
     """The end-of-answer figures in Ollama's format (tokens read and written, durations in nanoseconds).
 
-    Taken from `usage` (OpenAI) and `timings` (llama.cpp).
+    Taken from `usage` (OpenAI) and `timings` (llama.cpp). A figure that is not a finite number is ignored, and so is
+    a `usage` or `timings` that is not an object.
     """
-    usage, timings = usage or {}, timings or {}
+    usage, timings = _dict(usage), _dict(timings)
+    prompt_tokens = _count(usage.get("prompt_tokens"))
+    from_usage = bool(prompt_tokens)
     result = {
-        "prompt_eval_count": int(usage.get("prompt_tokens") or timings.get("prompt_n") or 0),
-        "eval_count": int(usage.get("completion_tokens") or timings.get("predicted_n") or 0),
+        "prompt_eval_count": prompt_tokens or _count(timings.get("prompt_n")) or 0,
+        "eval_count": _count(usage.get("completion_tokens")) or _count(timings.get("predicted_n")) or 0,
     }
-    if timings.get("predicted_ms"):
-        result["eval_duration"] = int(float(timings["predicted_ms"]) * 1e6)
-    if timings.get("prompt_ms"):
-        result["prompt_eval_duration"] = int(float(timings["prompt_ms"]) * 1e6)
+    if not from_usage:
+        # llama.cpp's `prompt_n` is what the engine read: the cached tokens are not in it (`usage.prompt_tokens` has them).
+        result["prompt_count_without_cached"] = True
+    predicted_ms, prompt_ms = _number(timings.get("predicted_ms")), _number(timings.get("prompt_ms"))
+    if predicted_ms and predicted_ms > 0:
+        result["eval_duration"] = int(predicted_ms * 1e6)
+    if prompt_ms and prompt_ms > 0:
+        result["prompt_eval_duration"] = int(prompt_ms * 1e6)
     if result.get("eval_duration") or result.get("prompt_eval_duration"):
         result["total_duration"] = result.get("eval_duration", 0) + result.get("prompt_eval_duration", 0)
+    # The start of the request the engine did not read again (2.1): llama.cpp's `cache_n`, or the OpenAI
+    # `prompt_tokens_details.cached_tokens` (vLLM, LM Studio...). Absent when the engine does not say.
+    cached = _number(timings.get("cache_n"))
+    if cached is None:
+        cached = _number(_dict(usage.get("prompt_tokens_details")).get("cached_tokens"))
+    if cached is not None and cached >= 0:
+        result["prompt_cached_count"] = int(cached)
     return result
 
 
 def from_openai_full(rep):
-    """The one-go answer of `/v1/chat/completions` -> {message, done, ...} in Ollama's format."""
-    choice = (rep.get("choices") or [{}])[0]
-    source = choice.get("message") or {}
-    message = {"role": "assistant", "content": source.get("content") or ""}
-    reasoning = source.get("reasoning_content") or source.get("reasoning")
+    """The one-go answer of `/v1/chat/completions` -> {message, done, ...} in Ollama's format.
+
+    What is not of the expected shape (an answer that is not an object, a choice, a message or a call of the wrong
+    type) is ignored: the result is then an empty answer.
+    """
+    rep = _dict(rep)
+    choices = rep.get("choices")
+    choice = _dict(choices[0]) if isinstance(choices, list) and choices else {}
+    source = _dict(choice.get("message"))
+    message = {"role": "assistant", "content": _text(source.get("content"))}
+    reasoning = _text(source.get("reasoning_content")) or _text(source.get("reasoning"))
     if reasoning:
         message["thinking"] = reasoning
-    if source.get("tool_calls"):
+    source_calls = source.get("tool_calls")
+    if isinstance(source_calls, list) and source_calls:
         message["tool_calls"] = [
             {
                 "function": {
-                    "name": (call.get("function") or {}).get("name", ""),
-                    "arguments": arguments_json((call.get("function") or {}).get("arguments")),
+                    "name": _text(_dict(call.get("function")).get("name")),
+                    "arguments": arguments_json(_dict(call.get("function")).get("arguments")),
                 }
             }
-            for call in source["tool_calls"]
+            for call in source_calls
+            if isinstance(call, dict)
         ]
     return dict(
-        {"message": message, "done": True, "done_reason": choice.get("finish_reason") or "stop"},
+        {"message": message, "done": True, "done_reason": _text(choice.get("finish_reason")) or "stop"},
         **counts(rep.get("usage"), rep.get("timings")),
     )
 
@@ -213,39 +272,49 @@ class OpenAIStream:
             if payload == "[DONE]":
                 break
             try:
-                event = json.loads(payload)
+                event = _loads(payload)
             except ValueError:
+                continue
+            if not isinstance(event, dict):
                 continue
             if event.get("error"):
                 error = event["error"]
                 yield {"error": str(error.get("message") if isinstance(error, dict) else error)}
                 return
-            usage = event.get("usage") or usage
-            timings = event.get("timings") or timings
-            for choice in event.get("choices") or []:
-                delta = choice.get("delta") or {}
-                if delta.get("reasoning_content") or delta.get("reasoning"):
-                    yield {
-                        "message": {
-                            "role": "assistant",
-                            "thinking": delta.get("reasoning_content") or delta.get("reasoning"),
-                        },
-                        "done": False,
-                    }
-                if delta.get("content"):
+            if isinstance(event.get("usage"), dict) and event["usage"]:
+                usage = event["usage"]
+            if isinstance(event.get("timings"), dict) and event["timings"]:
+                timings = event["timings"]
+            choices = event.get("choices")
+            for choice in choices if isinstance(choices, list) else []:
+                if not isinstance(choice, dict):
+                    continue
+                delta = _dict(choice.get("delta"))
+                reasoning = _text(delta.get("reasoning_content")) or _text(delta.get("reasoning"))
+                if reasoning:
+                    yield {"message": {"role": "assistant", "thinking": reasoning}, "done": False}
+                if _text(delta.get("content")):
                     yield {"message": {"role": "assistant", "content": delta["content"]}, "done": False}
-                for call in delta.get("tool_calls") or []:
-                    function = call.get("function") or {}
-                    cumulated = calls.setdefault(call.get("index", len(calls)), {"name": "", "arguments": ""})
-                    cumulated["name"] = function.get("name") or cumulated["name"]
-                    cumulated["arguments"] += function.get("arguments") or ""
-                finish = choice.get("finish_reason") or finish
+                delta_calls = delta.get("tool_calls")
+                for call in delta_calls if isinstance(delta_calls, list) else []:
+                    if not isinstance(call, dict):
+                        continue
+                    function = _dict(call.get("function"))
+                    index = call.get("index")
+                    if isinstance(index, bool) or not isinstance(index, int):
+                        index = len(calls)
+                    cumulated = calls.setdefault(index, {"name": "", "arguments": []})
+                    cumulated["name"] = _text(function.get("name")) or cumulated["name"]
+                    # The pieces are joined once at the end: a text grown by `+=` for each of 100,000 deltas is quadratic.
+                    if _text(function.get("arguments")):
+                        cumulated["arguments"].append(function["arguments"])
+                finish = _text(choice.get("finish_reason")) or finish
         if calls:
             yield {
                 "message": {
                     "role": "assistant",
                     "tool_calls": [
-                        {"function": {"name": call["name"], "arguments": arguments_json(call["arguments"])}}
+                        {"function": {"name": call["name"], "arguments": arguments_json("".join(call["arguments"]))}}
                         for _, call in sorted(calls.items())
                     ],
                 },
@@ -309,7 +378,7 @@ class OpenAIEngine(engines.Engine):
 
     def _json(self, path, body=None, timeout=10):
         with self._request(path, body, timeout) as response:
-            return json.loads(response.read().decode("utf-8"))
+            return _loads(response.read().decode("utf-8"))
 
     def is_active(self):
         """Does the server answer on `/models`?"""
@@ -364,7 +433,7 @@ class OpenAIEngine(engines.Engine):
             raise urllib.error.URLError(_t("mode hors ligne : ce moteur distant n'est pas joint"))
         headers = {"Authorization": "Bearer " + self.api_key()} if self.api_key() else {}
         with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=timeout) as response:
-            return json.loads(response.read().decode("utf-8"))
+            return _loads(response.read().decode("utf-8"))
 
     def window_limit(self, model):
         """The window this server gives a request, from what it says of itself (None when it does not say).

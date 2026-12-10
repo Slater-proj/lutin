@@ -12,6 +12,7 @@ is refused at the call, with the reason, during the plan step.
 
 import re
 
+from . import forms
 from . import progress_sheet
 from . import tool_table
 from .i18n import t as _t
@@ -36,9 +37,10 @@ def starts(conv, settings):
 
 
 def allowed(name):
-    """During the plan step: the tools that only read, and the task list (where the plan is written)."""
+    """During the plan step: the tools that only read, the task list (where the plan is written) and the form, for the
+    questions the plan depends on (lutin.forms)."""
     tool = tool_table.TABLE.get(name)
-    return name == "taches" or (tool is not None and tool.effect == tool_table.READ)
+    return name in ("taches", forms.TOOL) or (tool is not None and tool.effect == tool_table.READ)
 
 
 def refusal(name):

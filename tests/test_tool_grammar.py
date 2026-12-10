@@ -472,7 +472,6 @@ class TheRequestOfAStep(unittest.TestCase):
                 TOOLS,
                 1,
                 settings.pop("_last", False),
-                "Lis a.txt",
             )
         return body, flat, ctx, events
 
@@ -504,11 +503,8 @@ class TheRequestOfAStep(unittest.TestCase):
         r = dict(_m.settings(), modele="small", num_ctx=8192, reflexion=False, moteur="llamacpp", outils_grammaire=True)
         events = []
         msgs = [{"role": "system", "content": "s"}, {"role": "user", "content": "x"}]
-        with (
-            mock.patch.object(agent, "current_engine", lambda r=None: Stub()),
-            mock.patch.object(loop, "route_request", lambda *a: False),
-        ):
-            loop._prepare_request({"id": "c", "messages": msgs[1:]}, r, events.append, {}, msgs, TOOLS, 0, False, "x")
+        with mock.patch.object(agent, "current_engine", lambda r=None: Stub()):
+            loop._prepare_request({"id": "c", "messages": msgs[1:]}, r, events.append, {}, msgs, TOOLS, 0, False)
         notices = [e["texte"] for e in events if e.get("type") == "info"]
         self.assertTrue(any("grammaire" in text for text in notices), notices)
 
@@ -517,7 +513,7 @@ class TheRequestOfAStep(unittest.TestCase):
         msgs = [{"role": "system", "content": "s"}, {"role": "user", "content": "x"}]
         with mock.patch.object(agent, "current_engine", lambda r=None: Stub()):
             body, _caps, _flat = loop._prepare_request(
-                {"id": "c", "messages": msgs[1:]}, r, lambda e: None, {}, msgs, TOOLS, 1, True, "x"
+                {"id": "c", "messages": msgs[1:]}, r, lambda e: None, {}, msgs, TOOLS, 1, True
             )
         self.assertNotIn("grammar", body)
         self.assertNotIn("tools", body)
@@ -527,7 +523,7 @@ class TheRequestOfAStep(unittest.TestCase):
         msgs = [{"role": "system", "content": "s"}, {"role": "user", "content": "x"}]
         with mock.patch.object(agent, "current_engine", lambda r=None: Stub()):
             body, _caps, _flat = loop._prepare_request(
-                {"id": "c", "messages": msgs[1:]}, r, lambda e: None, {}, msgs, [BOOK], 1, False, "x"
+                {"id": "c", "messages": msgs[1:]}, r, lambda e: None, {}, msgs, [BOOK], 1, False
             )
         self.assertNotIn('"lire"', body["grammar"])
         self.assertFalse(Grammar(body["grammar"]).accepts(call("lire", {"chemin": "a"})))
@@ -597,7 +593,7 @@ class TheServerReceivesTheGrammar(unittest.TestCase):
         msgs = [{"role": "system", "content": "Tu es Lutin."}, {"role": "user", "content": "Quelle heure est-il ?"}]
         with mock.patch.object(agent, "current_engine", lambda r=None: Stub()):
             body, _caps, _flat = loop._prepare_request(
-                {"id": "c", "messages": msgs[1:]}, r, lambda e: None, {}, msgs, TOOLS, 1, False, "x"
+                {"id": "c", "messages": msgs[1:]}, r, lambda e: None, {}, msgs, TOOLS, 1, False
             )
         return body
 

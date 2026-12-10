@@ -325,6 +325,12 @@ def _goes_in_circles(call, current):
     return False
 
 
+def _step_up(call, reason):
+    """Recovery with a bigger model (`engine.step_up`); the tools' ceilings follow its window."""
+    if step_up(call.r, call.body, call.emit, call.conv["id"], reason):
+        agent.apply_window(call.ctx, call.r)
+
+
 def _handle_looping(call, attempt):
     """The text went in circles and was cut. True: try again, without thinking and with a repetition penalty."""
     r, emit = call.r, call.emit
@@ -345,7 +351,7 @@ def _handle_looping(call, attempt):
             }
         )
         if attempt >= 1:
-            step_up(r, call.body, emit, call.conv["id"], _t("le modèle répète les mêmes phrases"))
+            _step_up(call, _t("le modèle répète les mêmes phrases"))
         return True
     emit(
         {
@@ -360,7 +366,7 @@ def _handle_looping(call, attempt):
 
 def _handle_empty_answer(call, current, attempt):
     """The model wrote nothing. True: try again; False: no retry left, the error has been sent to the page."""
-    r, emit = call.r, call.emit
+    r = call.r
     _m.log_event(
         "Réponse vide du modèle {} (pensée : {} caractères, raison de fin : {!r}, essai {}, outils : {})".format(
             r["modele"], len(call.reasoning), current.finish_reason, attempt + 1, "tools" in current.body
@@ -370,7 +376,7 @@ def _handle_empty_answer(call, current, attempt):
     if attempt < 2:
         call.retry_empty = True
         if attempt >= 1:
-            step_up(r, call.body, emit, call.conv["id"], _t("le modèle n'a rien écrit"))
+            _step_up(call, _t("le modèle n'a rien écrit"))
         _announce_empty_retry(call, attempt)
         return True
     _report_empty_answer(call)
@@ -624,6 +630,9 @@ def _fall_back(call, kind):
         }
     )
     r["modele"] = fallback
+    # The step is redone with the fallback model, whose window is its own.
+    agent.fit_window(r, call.emit, call.conv["id"])
+    agent.apply_window(call.ctx, r)
     call.fallback_requested = True
     return True
 

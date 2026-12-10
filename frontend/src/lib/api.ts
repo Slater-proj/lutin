@@ -1,5 +1,6 @@
 // The only door to the server: /api/v1, never the French routes (ADR 0002). An error always has a code for the program and a message for the person.
 import { readResuming } from "./resume";
+import { refusalText } from "./read_only";
 import type { TurnEvent } from "./types";
 
 const PREFIX = "/api/v1";
@@ -40,12 +41,9 @@ async function send(method: string, path: string, body: unknown, signal?: AbortS
 async function failure(response: Response): Promise<ApiError> {
   const answer: unknown = await response.json().catch(() => null);
   const error = (answer as { error?: { code?: unknown; message?: unknown } & Record<string, unknown> } | null)?.error;
-  return new ApiError(
-    response.status,
-    typeof error?.code === "string" ? error.code : "unknown",
-    typeof error?.message === "string" ? error.message : "",
-    error && typeof error === "object" ? error : {},
-  );
+  const code = typeof error?.code === "string" ? error.code : "unknown";
+  // A change refused to a device that only reads says why in the language of the page: every screen shows an error's message as it is.
+  return new ApiError(response.status, code, refusalText(code, typeof error?.message === "string" ? error.message : ""), error && typeof error === "object" ? error : {});
 }
 
 /** Downloads a file a route answers (a backup): fetched with the page token, then handed to the browser to save under the name the server gives. */

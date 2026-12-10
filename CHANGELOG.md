@@ -2,6 +2,53 @@
 
 The following versions are published automatically (generated notes on the Releases page); this file keeps the first versions and the main changes. / Les versions suivantes sont publiées automatiquement (notes générées sur la page des Releases) ; ce fichier garde les premières versions et les changements principaux.
 
+## 2.1.0 (stable, after the release candidates `2.1.0rc1` to `2.1.0rc4`)
+
+The n-gram speculation, the conversation cache kept on disk and the first-launch fix came after `2.1.0rc4`: they were
+not in a release candidate (tested against the fake llama-server and in the CI, not with a real llama.cpp driven by Lutin).
+
+- **New**: the model can put a form to you when it needs several answers (tool `demander`): one choice, several choices, text,
+  long text, yes/no, an answer of your own for any choice, the recommended answer ticked. The turn stops so that the model does
+  not guess; your answers go as your next message. Not offered during a mission nor on a window of 4,096 tokens.
+  The model is told to ask this way for any question (clarify, choose, validate, a level test, a quiz). Questions it
+  writes at the end of its answer instead (many models do, and the Discussion mode sends no tool) are shown as the same
+  form under the answer, every question optional, with a note that they were taken from the answer.
+- **New**: under the message box, how many tokens of the request the engine took from its cache (llama.cpp, and OpenAI-style
+  servers that say it); the reading speed no longer counts them as read. Ollama does not give the figure: nothing is shown.
+- **New**: *Find the best setting* for a llama.cpp model with experts (Models › Engines › llama.cpp, advanced): Lutin measures a few
+  placements of the experts on this machine and proposes the fastest; nothing changes until you apply it.
+- **Fixed**: a model the router picks (or the image fallback, a recovery with a bigger model, a fallback model) is fitted to its own
+  window, not to the one of the model the turn started with: its trained length or the engine's limit bounds the request, said once.
+- **Fixed after 2.1.0rc2** (an independent review and robustness tests): reading the questions at the end of an answer
+  could stall for seconds on a line of blanks (indented code, an aligned table); no form is offered or kept where nobody
+  answers (scheduled task, automatic reply, team seat); answered questions no longer come back after a failed turn; code
+  and quoted lines are not read as questions; a plan step may ask its questions first; answering a form while editing a
+  message no longer replaces that message. The search for the best llama.cpp setting proposes nothing when stopped
+  early or interrupted (an unload, an update, a setting), refuses the measures and llama.cpp settings that would upset it,
+  claims the engine before it starts, and never stays « running ». The reading speed no longer counts the cached tokens
+  twice; damaged GGUF headers and malformed engine or tool-call text are ignored instead of crashing or stalling.
+- **Fixed after 2.1.0rc3**: « Trouver le meilleur réglage » offers only the models with experts; when none is, it says
+  so instead of letting a dense model be picked and then answering that there is nothing to look for.
+- **Fixed after 2.1.0rc4**: the engine step of the first launch read the engine once: an engine that answered late (still
+  starting, a slow machine) or that the person started by hand stayed « not installed » until a reload. It looks again
+  every third second while the engine does not run.
+- **Added**: llama.cpp guesses the next words from the conversation (n-gram speculation, `--spec-type ngram-cache`)
+  where its llama-server lists it, one model at a time and not with a model that sees images; the model checks each
+  guess, so the text stays the same. Measured on a real machine with `tools/llamacpp_measure.py`: 1.68 times faster
+  on an answer that takes up what it read, 1.1 times on an ordinary one. A setting turns it off (Modèles › Moteurs ›
+  llama.cpp › réglages avancés); a llama-server that refuses it starts without, for the session.
+- **Added**: llama.cpp keeps the cache of a conversation on disk when Lutin leaves a model (for another model or an
+  unload asked from the memory screen) and gives it back when the model returns (`--slot-save-path`, where its
+  llama-server lists it, one model at a time): the long start of the conversation is not read again. Measured on a real
+  machine: 243 ms instead of 1 032. One file per model, context and cache type, in the llama.cpp folder's `slots`,
+  8 files and 4 GB at most, the oldest go first; a save or a restore that fails only costs that gain (a note in the
+  journal). Not during the search for the best setting.
+- **Changed**: a device that only reads is told so on every screen (a note at the top, as the Chat already did where its composer
+  would be), and a change the server refuses from it reads as that reason, with the way to allow writing, instead of a bare failure.
+- **Tooling**: `tools/llamacpp_measure.py` also measures pinning a conversation to a llama-server slot (does a side request
+  make the next turn read everything again?) and n-gram speculation (`--spec-type`, no draft model). Neither is used by
+  Lutin until measured on a real machine.
+
 ## 2.0.0 (stable, 2026-12-08, after the release candidates `2.0.0rc1` and `2.0.0rc2`)
 
 Plan: [docs/v2/IMPLEMENTATION_PLAN.md](docs/v2/IMPLEMENTATION_PLAN.md). What is done, how it was tested and what is not done:

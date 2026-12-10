@@ -27,6 +27,7 @@ ENGINE_SETTINGS = {
     "router": "routeur",
     "models_kept": "modeles_max",
     "cpu_moe_layers": "n_cpu_moe",
+    "ngram_speculation": "speculation_ngram",
     "pinned_version": "version_epinglee",
     "install_folder": "dossier",
     "models_folder": "dossier_modeles",
@@ -84,6 +85,8 @@ def _engine_settings_view(engine):
             "cpu_moe_layers": advanced["n_cpu_moe"],
             "cpu_moe_possible": bool(advanced["n_cpu_moe_possible"]),
             "pinned_version": advanced["version_epinglee"],
+            "ngram_speculation": bool(advanced.get("speculation_ngram", True)),
+            "ngram_speculation_possible": bool(advanced.get("speculation_ngram_possible")),
         },
         "managed_installed": seen.get("serveurs_geres"),
     }
@@ -117,6 +120,8 @@ def change_engine_settings(request):
     is wrong."""
     from .. import llamacpp_engine as _llamacpp
 
+    if request.params["id"] == "llamacpp":
+        _refused_during_tuning()
     engine = _known_engine(request.params["id"])
     unknown = set(request.body) - set(ENGINE_SETTINGS)
     if unknown or not request.body:
@@ -205,6 +210,89 @@ def engines_measures(request):
     }
 
 
+# ------------------------------------------------------------------------------------- llama.cpp: experts placement
+# 2.1 (lutin.llamacpp_tuning): for a mixture-of-experts model, measure where its experts are fastest on this machine and
+# propose the setting `cpu_moe_layers` of llama.cpp (applied by the person with PATCH /engines/llamacpp/settings).
+TUNING_STATES = {"": "idle", "en cours": "running", "fini": "done", "arrete": "stopped"}
+
+
+def _refused_during_tuning():
+    """409 `busy` while the search for the best llama.cpp setting runs: a measure competes with it for the graphics card,
+    a llama.cpp setting stops its server under a trial."""
+    from .. import llamacpp_tuning as _tuning
+
+    if _tuning.running():
+        raise ApiError(
+            409,
+            "busy",
+            _t("Lutin cherche le meilleur réglage de llama.cpp : attends la fin de la recherche, ou arrête-la."),
+        )
+
+
+def _tuning_view():
+    from .. import llamacpp_tuning as _tuning
+
+    state = _tuning.view()
+    return {
+        "state": TUNING_STATES.get(state["etat"], state["etat"]),
+        "model": state["modele"],
+        "layers": state["couches"],
+        "current": state["actuel"],
+        "trials": [
+            {"cpu_moe_layers": t["n_cpu_moe"], "tokens_per_s": t["vitesse"], "error": t["erreur"]}
+            for t in state["essais"]
+        ],
+        "best": state["meilleur"],
+        "advice": state["conseil"],
+    }
+
+
+@route("GET", "/engines/llamacpp/tuning", SESSION)
+def llamacpp_tuning_state(request):
+    """The search for the best placement of a mixture-of-experts model's experts: `state` (idle, running, done,
+    stopped), the `model`, its `layers`, the `current` setting, each `trial` ({cpu_moe_layers, tokens_per_s, error}),
+    the `best` setting to propose (null: keep the current one) and the `advice` in words."""
+    return _tuning_view()
+
+
+@route("GET", "/engines/llamacpp/tuning/models", SESSION)
+def llamacpp_tuning_models(request):
+    """The installed llama.cpp models, each with `experts`: true for a mixture-of-experts model, the only ones the search
+    can work on (read in their headers, nothing starts). Empty for an external server."""
+    from .. import llamacpp_tuning as _tuning
+
+    engine = _known_engine("llamacpp")
+    return {"models": [{"name": name, "experts": experts} for name, experts in _tuning.candidates(engine)]}
+
+
+@route("POST", "/engines/llamacpp/tuning", CONFIGURATOR)
+def llamacpp_tuning_start(request):
+    """`{"model": "..."}` starts the search in the background (202), `{"stop": true}` asks it to stop after the setting
+    being measured. 400 when it cannot run for this model (the message says why: not an experts model, external server,
+    router mode, old llama-server), 409 `busy` during an answer, a measure or another search. While it runs (a few minutes) an answer is
+    refused with a message that says why, until the search ends or is stopped; nothing is applied."""
+    from .. import engine_metrics as _metrics
+    from .. import llamacpp_tuning as _tuning
+    from ..llamacpp_engine import EngineError
+
+    body = request.body
+    if body == {"stop": True}:
+        _tuning.stop()
+        return _tuning_view()
+    if set(body) != {"model"} or not isinstance(body["model"], str) or not body["model"].strip():
+        raise ApiError(400, "invalid_request", _t("Attendu : {}.").format('{"model": "…"} | {"stop": true}'))
+    engine = _known_engine("llamacpp")
+    busy = lambda: bool(_m.ACTIVE_TURNS or _metrics.STATE["en_cours"] or _m.BENCH["en_cours"])  # noqa: E731
+    try:
+        _tuning.check(engine, body["model"])
+        if busy() or _tuning.view()["etat"] == "en cours":
+            raise ApiError(409, "busy", _t("Une réponse, une mesure ou une recherche est en cours : attends sa fin."))
+        _tuning.start(engine, body["model"], busy)
+    except (_tuning.TuningError, EngineError) as error:
+        raise ApiError(400, "invalid_request", str(error)) from None
+    return 202, _tuning_view()
+
+
 @route("POST", "/engines/{id}/measure", CONFIGURATOR)
 def engine_measure(request):
     """{"model": "...", "mode": "quick" | "deep"}: measures this engine with one of its models (load, first token,
@@ -214,6 +302,7 @@ def engine_measure(request):
     from .. import engine_bench as _engine_bench
     from .. import engine_metrics as _metrics
 
+    _refused_during_tuning()
     engine = _known_engine(request.params["id"])
     model = str(request.body.get("model") or "")
     mode = COMPARISON_MODES.get(str(request.body.get("mode") or "quick"))
@@ -337,6 +426,8 @@ def calibration_state(request):
 def calibration_start(request):
     """Starts the calibration with the model in use (a few minutes; nothing else should run). 202."""
     from .. import calibration as _calibration
+
+    _refused_during_tuning()
 
     _calibration.start()
     return 202, _calibration_view()
@@ -496,6 +587,7 @@ def bench_start(request):
     only, about 20 s each). Answers at
     once (202); GET /bench follows it. 409 `busy` while an answer or another measure runs, 400 for a model that is not
     installed."""
+    _refused_during_tuning()
     names = request.body.get("models")
     if not isinstance(names, list) or not names or not all(isinstance(n, str) for n in names):
         raise ApiError(400, "invalid_request", _t("Choisis au moins un modèle installé."))
@@ -577,6 +669,7 @@ def engines_comparison_start(request):
     409 `busy` (a comparison or an answer running), 400 when fewer than two engines can run this model."""
     from .. import engine_bench as _engine_bench
 
+    _refused_during_tuning()
     mode = COMPARISON_MODES.get(str(request.body.get("mode") or "quick"))
     if mode is None:
         raise ApiError(

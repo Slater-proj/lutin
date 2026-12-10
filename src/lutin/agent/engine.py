@@ -199,6 +199,7 @@ engines.CONTEXT.update(
     hors_ligne=lambda: offline.is_active(),
     profil=lambda: __import__("lutin.model_fit", fromlist=["x"]).ready_profile(),
     profil_attendu=lambda: __import__("lutin.model_fit", fromlist=["x"]).awaited_profile(),
+    journal=lambda text: _m.log_event(text),
     dossier_ollama=lambda: (
         None if os.environ.get("LUTIN_DOCKER") else __import__("lutin.locations", fromlist=["x"]).models_folder()
     ),
@@ -364,6 +365,10 @@ def step_up(r, body, emit, conv_id, reason):
         r["_monte"] = True
         apply_choice(r, dict(choice, profil="reprise"), emit, conv_id, reason)
         body["model"] = r["modele"]
+        # The bigger model has its own length (a trained length, an engine's limit): the request carries it.
+        agent.fit_window(r, emit, conv_id)
+        if isinstance(body.get("options"), dict):
+            body["options"]["num_ctx"] = r["num_ctx"]
         return True
     except Exception as error:  # noqa: BLE001
         _m.log_event(f"Routeur de modèles (reprise) : {error!r}")

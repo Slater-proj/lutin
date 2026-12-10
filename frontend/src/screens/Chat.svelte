@@ -11,6 +11,7 @@
   import DeleteConversation from "../components/DeleteConversation.svelte";
   import MemoryWaiting from "../components/MemoryWaiting.svelte";
   import PlanCard from "../components/PlanCard.svelte";
+  import FormCard from "../components/FormCard.svelte";
   import StructuredPlan from "../components/StructuredPlan.svelte";
   import { passMood } from "../lib/lutin_mood";
   import Options from "../components/Options.svelte";
@@ -65,6 +66,7 @@
   // Under the field, as LM Studio does: the figures of the answer being written, otherwise those of the last answer of this conversation.
   const meterContext = $derived(shownLive ? shownLive.tokens : (conversation?.context ?? null));
   const meterSpeed = $derived(shownLive ? shownLive.tokensPerSecond : (conversation?.speed?.write_tokens_per_s ?? null));
+  const meterCached = $derived(shownLive ? null : (conversation?.speed?.cached_tokens ?? null)); // what the engine did not read again (2.1)
   const shownPending = $derived(liveHere ? pending : null);
   // What holds the engine while the answer being written has nothing to show yet: another answer, a scheduled task, a mission (GET /status).
   const waiting = $derived(shownLive ? waitingFor(status?.turns, liveAt?.id ?? null) : null);
@@ -331,9 +333,17 @@
     void send();
   }
 
-  async function send(): Promise<void> {
-    const message = draft.trim();
-    if (!message || busy || uploading(attached.list)) return;
+  // The person answered the form the model put to them (lutin.forms): the answers are the next message, sent at once. They are a message of their own:
+  // what the field holds, a message being edited and the files attached stay as they are (the answers must never replace an earlier message).
+  function sendAnswers(message: string): void {
+    void send(message);
+  }
+
+  /** Sends what the field holds, or `answers` (a form's), which leave the field, the edit and the attached files alone. */
+  async function send(answers?: string): Promise<void> {
+    const own = answers === undefined;
+    const message = (own ? draft : answers).trim();
+    if (!message || busy || (own && uploading(attached.list))) return;
     await guarded(async () => {
       let fresh = false; // this message makes the conversation: once answered, it is named from what it says
       if (conversation === null) {
@@ -348,11 +358,13 @@
       }
       const id = conversation.id;
       const at = where; // a new conversation is always one of this machine
-      const from = editing;
-      const sent = attached.list;
-      draft = "";
-      editing = null;
-      attached.list = [];
+      const from = own ? editing : null;
+      const sent = own ? attached.list : [];
+      if (own) {
+        draft = "";
+        editing = null;
+        attached.list = [];
+      }
       cut = from;
       liveAt = { id, at };
       pending = { text: message, images: sent.filter((item) => item.kind === "image").map((item) => item.id), files: sent.filter((item) => item.kind === "document").map((item) => ({ id: item.id, name: item.name })) };
@@ -370,10 +382,12 @@
         frames.flush();
       } catch (cause) {
         frames.flush();
-        if (live !== null && live.blocks.length === 0) {
+        if (live !== null && live.blocks.length === 0 && own) {
           draft = message; // refused before anything was written: the message is given back, with its files, still as an edit if it was one
           editing = from;
           attached.list = sent;
+        } else if (live !== null && live.blocks.length === 0 && !draft.trim()) {
+          draft = message; // answers refused before anything was written: given back in the empty field rather than lost
         }
         throw cause;
       } finally {
@@ -594,13 +608,14 @@
       {:else}
         {#if conversation && !where}
           <MemoryWaiting tick={changesTick} />
+          <FormCard conversation={conversation.id} tick={changesTick} onanswered={sendAnswers} />
           <PlanCard conversation={conversation.id} tick={changesTick} onapproved={carryOutPlan} />
           <StructuredPlan conversation={conversation.id} tick={changesTick} canConfigure={!!status?.access.can_configure} />
           <Changes conversation={conversation.id} tick={changesTick} onundone={reloadConversation} />
         {/if}
         {#if options}<Options {options} offline={!!status?.offline} onchange={changeOptions} />{/if}
         <ComposerPanels {editing} {suggested} {projectCommands} bind:showHelp {commandNotice} bind:queue oncancel={cancelEdit} onpick={suggest} />
-        <Composer attachments={attached.list} {busy} {where} bind:draft bind:box {meterContext} {meterSpeed} onsubmit={onSubmit} ondrop={attached.onDrop} onkeydown={onKey} onpaste={attached.onPaste} onadd={attached.addFiles} onremove={attached.remove} onstop={stop} />
+        <Composer attachments={attached.list} {busy} {where} bind:draft bind:box {meterContext} {meterSpeed} {meterCached} onsubmit={onSubmit} ondrop={attached.onDrop} onkeydown={onKey} onpaste={attached.onPaste} onadd={attached.addFiles} onremove={attached.remove} onstop={stop} />
       {/if}
     </div>
   </section>

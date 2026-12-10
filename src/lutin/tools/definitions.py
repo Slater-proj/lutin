@@ -533,4 +533,36 @@ TOOLS = [
             },
         },
     },
+    {
+        "type": "function",
+        "function": {
+            "name": "demander",
+            "description": "Pose tes questions à l'utilisateur dans un formulaire au lieu de les écrire : préciser sa demande, choisir ou valider des propositions, tester son niveau ou ses connaissances (quiz). Le tour s'arrête, ses réponses arrivent dans son prochain message. 1 à 8 questions ; choix (une réponse) et choix_multiple (cases à cocher) : 2 à 8 options, une réponse libre reste possible ; texte, texte_long, oui_non.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "titre": {"type": "string"},
+                    "intro": {"type": "string"},
+                    "questions": {
+                        "type": "array",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "question": {"type": "string"},
+                                "type": {
+                                    "type": "string",
+                                    "enum": ["choix", "choix_multiple", "texte", "texte_long", "oui_non"],
+                                },
+                                "options": {"type": "array", "items": {"type": "string"}},
+                                "defaut": {"description": "La réponse que tu recommandes."},
+                                "requis": {"type": "boolean"},
+                            },
+                            "required": ["question", "type"],
+                        },
+                    },
+                },
+                "required": ["titre", "questions"],
+            },
+        },
+    },
 ]

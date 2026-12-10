@@ -195,9 +195,9 @@ class Decharger(Base):
 
     def test_llamacpp_stops(self):
         arrete = []
-        with mock.patch.object(engines.ENGINES["llamacpp"], "stop", lambda: arrete.append(1)):
+        with mock.patch.object(engines.ENGINES["llamacpp"], "stop", lambda save=False: arrete.append(save)):
             rc.unload("llamacpp")
-        self.assertEqual(arrete, [1])
+        self.assertEqual(arrete, [True], "stopped once, the conversation cache kept first (2.1)")
 
     def test_invalid_requests_refused_without_sending_anything(self):
         for ident in (

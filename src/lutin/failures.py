@@ -173,6 +173,9 @@ BY_CLASS = {
     "lutin.team.TeamError": VALIDATION,  # `code`: team_mode_off, invalid_plan, plan_refused, wrong_phase, team_running...
     "lutin.ephemeral.EphemeralError": PERMISSION,  # `code` not_found: validation
     "lutin.docker_workspace.DockerError": DEPENDENCY,
+    "lutin.gguf_header._Damaged": VALIDATION,  # internal: a damaged GGUF header, caught where it is raised (gives {})
+    "lutin.forms.AnswerError": VALIDATION,  # answers that do not fit the waiting form (400)
+    "lutin.llamacpp_tuning.TuningError": DEPENDENCY,  # the search cannot run here (external server, router, old llama-server, not an experts model)
     "lutin.health._Information": DEPENDENCY,  # an optional tool absent or off (git): shown as information, never as a failure  # Docker missing, stopped, refused, or no image
     "lutin.memory_doctor.BackupFailed": PERSISTENCE,
     "lutin.cron.CronError": VALIDATION,
@@ -287,6 +290,7 @@ ERROR_CODES = {
     "forced": VALIDATION,
     "confirmation_required": VALIDATION,
     "no_plan": VALIDATION,
+    "no_form": VALIDATION,
     "no_pending_choice": VALIDATION,
     "workspace_conflict": VALIDATION,
     "git_init_refused": VALIDATION,  # git init in a folder it must not touch (home, a root, Lutin's data) or already a repository

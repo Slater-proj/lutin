@@ -481,41 +481,6 @@ def delete_media(ident, media_id):
     return {"ok": True, "fichier_supprime": deleted}
 
 
-def search_conversations(q):
-    """Searches the title and the content of the saved conversations."""
-    q = " ".join(str(q or "").lower().split())
-    if len(q) < 2:
-        return {"resultats": []}
-    found = []
-    from . import store
-
-    for c in store.every():
-        if not _m.RE_CONV.match(c.get("id", "")):
-            continue
-        excerpt = ""
-        if q in c.get("titre", "").lower():
-            excerpt = c["titre"]
-        else:
-            for m in c.get("messages", []):
-                text = m.get("content") or ""
-                if m.get("role") in ("user", "assistant") and q in text.lower():
-                    i = text.lower().find(q)
-                    excerpt = "…" + " ".join(text[max(0, i - 60) : i + 100].split()) + "…"
-                    break
-        if excerpt:
-            found.append(
-                {
-                    "id": c["id"],
-                    "titre": c.get("titre", ""),
-                    "extrait": excerpt,
-                    "maj": c.get("maj", ""),
-                    "epingle": bool(c.get("epingle")),
-                }
-            )
-    found.sort(key=lambda x: x["maj"], reverse=True)
-    return {"resultats": found[:30]}
-
-
 def _call_tool(name, args, ctx):
     if not isinstance(args, dict):
         raise _m.ToolError("Arguments invalides.")
@@ -621,6 +586,10 @@ def _call_tool(name, args, ctx):
         from . import addons_acestep
 
         return addons_acestep.acestep_tool(name, args, ctx)
+    if name == "demander":
+        from . import forms
+
+        return forms.ask(args, ctx, _m.ToolError)
     if name == "suggerer_connecteur":
         from . import connector_suggestion
 

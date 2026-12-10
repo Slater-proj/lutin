@@ -92,13 +92,22 @@ def compute_speed(stats):
     )
     if written < 5 or write_seconds <= 0:
         return None
-    return {
+    # The reading time only covers what the engine read: the tokens taken from its cache are not in it (2.1). Cut them
+    # from the count, unless the count already leaves them out (llama.cpp's `prompt_n`, when there is no `usage`).
+    cached = int(stats.get("prompt_cached_count") or 0)
+    if 0 < cached <= read and not stats.get("prompt_count_without_cached"):
+        read -= cached
+    speed = {
         "ecriture": round(written / write_seconds, 1),
         "lecture": round(read / read_seconds) if read_seconds > 0 and read >= 50 else None,
         "chargement": round((stats.get("load_duration") or 0) / 1e9, 1),
         "total": round((stats.get("total_duration") or 0) / 1e9, 1),
         "jetons": written,
     }
+    if "prompt_cached_count" in stats:
+        # Tokens of the request taken from the engine's cache (2.1): only when the engine says so (not Ollama).
+        speed["repris"] = int(stats["prompt_cached_count"])
+    return speed
 
 
 # Tokens: below this a window is not worth fitting a conversation to.
@@ -136,6 +145,43 @@ def effective_window(r):
         if isinstance(limit, int) and not isinstance(limit, bool) and 0 < limit < window:
             window, source = max(WINDOW_FLOOR, limit), name
     return window, source
+
+
+def fit_window(r, emit, conv_id):
+    """Fit `r` to the window the model it names really has: the smallest of the setting, the engine's limit and the
+    model's trained length (`effective_window`). True when the window is smaller than the setting.
+
+    The setting stays in `r["_num_ctx_asked"]`: a turn that changes model (the router, the vision fallback, a recovery
+    or a fallback) fits again from the setting, not from the window of the model it left, so a bigger model gets its
+    room back. The person is told once per conversation and per figure, with the way to a larger window.
+    """
+    if not r.get("num_ctx"):
+        return False
+    asked = r.setdefault("_num_ctx_asked", int(r["num_ctx"]))
+    r["num_ctx"] = asked
+    window, source = effective_window(r)
+    if not source:
+        return False
+    r["num_ctx"] = window
+    if TOLD["fenetre"].get(conv_id) != window:
+        TOLD["fenetre"][conv_id] = window
+        if source == "modele":
+            text = _t(
+                "Ce modèle a été entraîné pour {} jetons de contexte au plus (le réglage en demande {}) : au-delà il répond moins bien, j'ajuste la conversation à cette taille."
+            )
+        else:
+            text = _t(
+                "Le moteur ne donne que {} jetons de contexte par demande (le réglage en demande {}) : j'ajuste la conversation à cette taille. Pour en avoir plus, relance le serveur avec une fenêtre plus grande (llama-server : -c ; LM Studio : longueur du contexte du modèle)."
+            )
+        emit({"type": "info", "texte": text.format(window, asked)})
+    return True
+
+
+def apply_window(ctx, r):
+    """What the tools read of the window: a tool result takes at most a tenth of it (ADR 0019), and "lire" stops before
+    that ceiling and says where to resume (its header and its last line fit in it)."""
+    ctx["plafond_resultat"] = prompt_layout.result_budget(r["num_ctx"], _m.READ_MAX + 2000)
+    ctx["plafond_lecture"] = ctx["plafond_resultat"] - 200
 
 
 def context_gauge(conv, r=None):

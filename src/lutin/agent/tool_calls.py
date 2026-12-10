@@ -16,19 +16,79 @@ from .. import tool_table
 from .. import turn_state
 from .. import prompt_layout
 from ..i18n import t as _t
+import bisect
 import json
 import re
 import time
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 
 
-RE_TAG_CALL = re.compile(r"<tool_call>\s*(\{.*?\})\s*</tool_call>", re.S)
+# The three ways a model writes a call in its answer. Each one is found in linear time: the openings and the closings
+# are looked for on their own, and an opening is paired with the first closing after it (what a lazy `.*?` between
+# the two did, but a lazy match that never finds its end restarts at every opening, which is quadratic on a text that
+# repeats an opening tag without ever closing it).
+_TAG_OPEN = re.compile(r"<tool_call>\s*\{")
+_TAG_CLOSE = re.compile(r"\}\s*</tool_call>")
+_XML_OPEN = re.compile(r"<function=([A-Za-z_]+)>")
+_XML_CLOSE = "</function>"
+_FENCE_OPEN = re.compile(r"```(?:json)?\s*\{")
+_FENCE_CLOSE = re.compile(r"\}\s*```")
+_BARE_JSON = re.compile(r"\s*(\{\s*\"name\")")
 
 
-RE_XML_CALL = re.compile(r"<function=([A-Za-z_]+)>(.*?)</function>", re.S)
+def _json_loads(text):
+    """`json.loads`, with JSON nested too deep for the reader reported as the ValueError callers already handle."""
+    try:
+        return json.loads(text)
+    except RecursionError as error:
+        raise ValueError("JSON nested too deep") from error
 
 
-RE_JSON_CALL = re.compile(r"```(?:json)?\s*(\{.*?\})\s*```|^\s*(\{\s*\"name\".*\})\s*$", re.S)
+def _braced_blocks(content, opening, closing):
+    """The (start, end, text) of each `{...}` that follows `opening` and ends with the first `closing` after it.
+
+    `opening` matches up to and including the `{`; `closing` matches a `}` and what ends the block. The text is from
+    the `{` to the `}`. Blocks do not overlap. Linear: the closings are listed once.
+    """
+    closers = [(m.start(), m.end()) for m in closing.finditer(content)]
+    starts = [start for start, _ in closers]
+    position = 0
+    while True:
+        opened = opening.search(content, position)
+        if not opened:
+            return
+        brace = opened.end() - 1
+        # The first closing whose `}` comes after the `{`; none for this opening means none for the next ones either.
+        found = bisect.bisect_right(starts, brace)
+        if found == len(closers):
+            return
+        start, end = closers[found]
+        yield opened.start(), end, content[brace : start + 1]
+        position = end
+
+
+def _xml_blocks(content):
+    """The (start, end, name, body) of each `<function=name>...</function>`."""
+    position = 0
+    while True:
+        opened = _XML_OPEN.search(content, position)
+        if not opened:
+            return
+        close = content.find(_XML_CLOSE, opened.end())
+        if close < 0:
+            return
+        end = close + len(_XML_CLOSE)
+        yield opened.start(), end, opened.group(1), content[opened.end() : close]
+        position = end
+
+
+def _bare_json_block(content):
+    """The whole answer when it is one JSON object starting with a "name" key: (start, end, text), else None."""
+    opened = _BARE_JSON.match(content)
+    closed = content.rstrip()
+    if opened and closed.endswith("}") and len(closed) - 1 >= opened.end(1):
+        return 0, len(content), content[opened.start(1) : len(closed)]
+    return None
 
 
 WEB_TOOLS = {"web_chercher", "web_lire"}
@@ -54,6 +114,9 @@ def mode_tools(r):
     if int(r.get("num_ctx") or 0) and int(r["num_ctx"]) <= tool_table.SMALL_WINDOW:
         # The suggestion of a connector comes after the conversation on a small window (about 130 tokens of its definition).
         excluded.add("suggerer_connecteur")
+    if int(r.get("num_ctx") or 0) and int(r["num_ctx"]) <= tool_table.TINY_WINDOW:
+        # 4,096 tokens: a core only (ADR 0018); the model asks its questions in its answer.
+        excluded.add("demander")
     if not r.get("fiche_active"):
         # Short conversation: no progress sheet yet (fiche_active).
         excluded.add("suivi")
@@ -64,6 +127,12 @@ def mode_tools(r):
     if not r.get("_mission"):
         # These two tools only exist during a long mission.
         excluded |= {"mission_terminer", "mission_bloquee"}
+    else:
+        # Nobody is there to answer a form during a mission: it notes its questions in its sheet.
+        excluded.add("demander")
+    if r.get("_sans_personne"):
+        # Nor in a scheduled task, an automatic reply or a team seat (lutin.forms).
+        excluded.add("demander")
     from .. import addons
 
     if not addons.actif("comfyui"):
@@ -155,41 +224,40 @@ def extract_text_calls(content, allowed=None, sources=""):
         return bool(read) and _compact(raw) in read
 
     def add(name, args, span):
-        if name in names:
+        if isinstance(name, str) and name in names:
             calls.append({"function": {"name": name, "arguments": args}})
             spans.append(span)
 
-    for m in RE_TAG_CALL.finditer(content):
-        if is_quoted(m.group(0)) or is_quoted(m.group(1)):
+    for start, end, block in _braced_blocks(content, _TAG_OPEN, _TAG_CLOSE):
+        if is_quoted(content[start:end]) or is_quoted(block):
             continue
         try:
-            data = json.loads(m.group(1))
+            data = _json_loads(block)
         except ValueError:
             continue
         if isinstance(data, dict):
-            add(data.get("name"), data.get("arguments", data.get("parameters", {})), m.span())
-    for m in RE_XML_CALL.finditer(content):
-        if is_quoted(m.group(0)):
+            add(data.get("name"), data.get("arguments", data.get("parameters", {})), (start, end))
+    for start, end, name, body in _xml_blocks(content):
+        if is_quoted(content[start:end]):
             continue
-        add(
-            m.group(1), dict(re.findall(r"<parameter=([A-Za-z_]+)>\s*(.*?)\s*</parameter>", m.group(2), re.S)), m.span()
-        )
+        add(name, dict(re.findall(r"<parameter=([A-Za-z_]+)>\s*(.*?)\s*</parameter>", body, re.S)), (start, end))
     # A JSON block is a call only if it is (almost) the whole answer: an example quoted in an explanation must not run.
     if not calls:
-        for m in RE_JSON_CALL.finditer(content):
-            raw = m.group(1) or m.group(2)
+        # The whole answer being a bare object is tried first: it starts at the very beginning, before any fence.
+        bare = _bare_json_block(content)
+        for start, end, raw in [bare] if bare else _braced_blocks(content, _FENCE_OPEN, _FENCE_CLOSE):
             if is_quoted(raw):
                 continue
             try:
-                data = json.loads(raw)
+                data = _json_loads(raw)
             except ValueError:
                 continue
             if (
                 isinstance(data, dict)
                 and ("arguments" in data or "parameters" in data)
-                and len(content) - (m.end() - m.start()) < 60
+                and len(content) - (end - start) < 60
             ):
-                add(data.get("name"), data.get("arguments", data.get("parameters", {})), m.span())
+                add(data.get("name"), data.get("arguments", data.get("parameters", {})), (start, end))
     clean = content
     for start, end in sorted(spans, reverse=True):
         clean = clean[:start] + clean[end:]
@@ -343,7 +411,7 @@ def normalize_arguments(name, args, parameters=None):
     if isinstance(args, str):
         text = args.strip()
         try:
-            parsed = json.loads(text)
+            parsed = _json_loads(text)
         except ValueError:
             parsed = None
             decoded = False

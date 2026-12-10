@@ -36,6 +36,10 @@ SERVER = {
     "noms": (),
     "verrou": threading.RLock(),
     "actifs": 0,
+    # During the automatic tuning (lutin.llamacpp_tuning): the experts setting being tried instead of the person's
+    # (0: Lutin's default placement), and the answers are refused with a message until its end. None otherwise.
+    "essai_moe": None,
+    "essai_fil": None,  # the thread of that search (its own stops of the server are not an interruption)
 }
 API_VERSION = "https://api.github.com/repos/ggml-org/llama.cpp/releases/tags/"
 RE_VERSION = re.compile(r"^b\d{1,7}$")

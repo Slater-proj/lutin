@@ -7,6 +7,7 @@
   import { moodOf } from "./lib/lutin_mood";
   import { tabTitle } from "./lib/marks";
   import { tabMark } from "./lib/tab_mark.svelte";
+  import { showsShellNote } from "./lib/read_only";
   import LutinBanners from "./components/LutinBanners.svelte";
   import DataMigrationBanner from "./components/DataMigrationBanner.svelte";
   import Palette from "./components/Palette.svelte";
@@ -179,6 +180,10 @@
     <ActivityBar />
     <LutinBanners {status} onchanged={refreshStatus} />
     <DataMigrationBanner {status} />
+    {#if showsShellNote(status, area)}
+      <!-- a device paired without the write right (SECURITY-017): said once, up front, on every screen; the Chat says it where its composer would be -->
+      <p class="read-only-note" role="note">{t("readonly.note")}</p>
+    {/if}
     {#if area === "chat"}
       <Chat {status} onchanged={refreshStatus} />
     {:else if area === "models"}
@@ -357,6 +362,14 @@
     min-height: 0;
     overflow-y: auto; /* a long screen scrolls here: the navigation stays in place, and on a phone nothing covers the bar at the bottom */
     outline: none;
+  }
+
+  .read-only-note {
+    margin: var(--space-3);
+    padding: var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    color: var(--color-text-muted);
   }
 
   .banner {

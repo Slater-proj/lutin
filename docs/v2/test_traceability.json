@@ -158,6 +158,9 @@
    "API",
    "integration"
   ],
+  "test_api_v1_llamacpp_tuning": [
+   "API"
+  ],
   "test_api_v1_lutin": [
    "integration",
    "API"
@@ -397,6 +400,23 @@
   "test_conversation_folder": [
    "unit"
   ],
+  "test_coverage_backups": [
+   "recovery",
+   "security"
+  ],
+  "test_coverage_produced": [
+   "integration",
+   "security"
+  ],
+  "test_coverage_start": [
+   "execution",
+   "security",
+   "migration"
+  ],
+  "test_coverage_team": [
+   "API",
+   "security"
+  ],
   "test_cron": [
    "unit"
   ],
@@ -532,6 +552,11 @@
    "security",
    "execution"
   ],
+  "test_forms": [
+   "unit",
+   "end to end",
+   "API"
+  ],
   "test_follow_up": [
    "memory"
   ],
@@ -599,6 +624,10 @@
    "integration"
   ],
   "test_llamacpp_router": [
+   "integration"
+  ],
+  "test_llamacpp_tuning": [
+   "unit",
    "integration"
   ],
   "test_lmstudio": [
@@ -820,6 +849,10 @@
    "execution",
    "recovery"
   ],
+  "test_prompt_cache": [
+   "unit",
+   "API"
+  ],
   "test_qr": [
    "unit"
   ],
@@ -852,6 +885,18 @@
    "recovery"
   ],
   "test_robustness": [
+   "security",
+   "stress"
+  ],
+  "test_robustness_engine_text": [
+   "security",
+   "stress"
+  ],
+  "test_robustness_forms": [
+   "security",
+   "stress"
+  ],
+  "test_robustness_gguf": [
    "security",
    "stress"
   ],
@@ -1088,7 +1133,14 @@
   "test_web_app_chat": [
    "end to end"
   ],
+  "test_web_app_forms": [
+   "end to end",
+   "security"
+  ],
   "test_web_app_health": [
+   "end to end"
+  ],
+  "test_web_app_moe_tuning": [
    "end to end"
   ],
   "test_web_app_pages2": [

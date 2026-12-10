@@ -315,6 +315,16 @@
   "right": "session"
  },
  {
+  "method": "GET",
+  "path": "/api/v1/conversations/{id}/form",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/conversations/{id}/form",
+  "right": "session"
+ },
+ {
   "method": "POST",
   "path": "/api/v1/conversations/{id}/handover",
   "right": "session"
@@ -518,6 +528,21 @@
   "method": "PATCH",
   "path": "/api/v1/engines/folder",
   "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/engines/llamacpp/tuning",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/engines/llamacpp/tuning",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/engines/llamacpp/tuning/models",
+  "right": "session"
  },
  {
   "method": "GET",

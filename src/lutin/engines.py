@@ -94,6 +94,7 @@ CONTEXT = {
     "profil": lambda: None,
     "profil_attendu": None,
     "dossier_ollama": lambda: None,
+    "journal": lambda text: None,  # a line in Lutin's events log
 }
 
 

@@ -1,6 +1,7 @@
 """Texts and templates sent to the model: the reminders added after a failed answer, the chat templates that refuse
 tools (and the text form of the tools for them), and the system instructions of a conversation."""
 
+from .. import forms
 from .. import mission
 from .. import images
 from .. import modes
@@ -222,6 +223,7 @@ def system_instructions(r):
                 "\n\n# CRÉER UN FICHIER\nQuand on te demande de créer ou d'écrire un fichier (docker-compose, script, configuration, document), appelle l'outil « ecrire » avec le chemin et le contenu complet, y compris après une recherche web. Ne te contente pas de montrer le contenu dans ta réponse."
             )
         )
+        + questions_block(r)
         + (
             _t(
                 "\n\n# ESSAI À BLANC\nTes écritures et tes commandes ne sont PAS exécutées : c'est une simulation, l'utilisateur voit ce que tu proposes. Propose ce que tu ferais (fichiers, contenu, commandes), sans insister ni réessayer. Ce que tu simules n'existe PAS ensuite : un fichier « créé » ici ne se relira pas, une commande « lancée » n'a rien produit. Ne dis jamais que c'est fait : conclus par « voici ce que je ferais ». Lire et chercher fonctionnent normalement.\n"
@@ -245,6 +247,23 @@ def system_instructions(r):
         + _t(". Dossier du projet : ")
         + str(_context.root())
         + engine_line(r)
+    )
+
+
+def questions_block(r):
+    """How to put questions to the person (lutin.forms, 2.1): with the form tool when it is sent, otherwise written the way
+    the page reads them as a form. Without it, models wrote their questions as plain text (a level test, a quiz). None
+    in a mission nor in a turn nobody watches (scheduled task, automatic reply): nobody is there to answer."""
+    if r.get("_mission") or r.get("_sans_personne"):
+        return ""
+    from .tool_calls import mode_tools
+
+    if any(tool["function"]["name"] == forms.TOOL for tool in mode_tools(dict(r, _sans_mcp=True))):
+        return _t(
+            "\n\n# QUESTIONS À L'UTILISATEUR\nQuand tu as des questions à poser à l'utilisateur (préciser sa demande, choisir, valider, tester son niveau ou ses connaissances, quiz), appelle « demander » au lieu de les écrire : il y répond dans un formulaire (choix, cases à cocher, texte, oui/non). Pour un quiz, une question par entrée avec ses options, sans « defaut »."
+        )
+    return _t(
+        "\n\n# QUESTIONS À L'UTILISATEUR\nQuand tu as des questions à poser à l'utilisateur, mets-les à la fin de ta réponse, une par ligne, numérotées et terminées par « ? », avec les choix possibles en dessous (a), b), c)) : Lutin les lui montre dans un formulaire."
     )
 
 

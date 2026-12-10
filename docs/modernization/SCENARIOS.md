@@ -21,9 +21,10 @@ Personas: a beginner who installs Lutin, a developer who works on a project, an 
 | 10 | All | Every navigation link, the tabs of Agents, Models and Settings, the command palette and the Back button agree with the address. |
 | 11 | All | Language switched in the middle of a conversation: the page loads again, the conversation and the Chat link survive, every screen follows. |
 | 12 | Expert | Read-only device (paired without the write right): the conversation is readable, there is no composer, and no write control (rename, pin, delete, edit, retry, new) is offered. |
+| 13 | Expert | Read-only device on the other screens: one note says so up front on Agents, Projects, Models and Settings (the Chat says it where its composer would be, never both), and a change the server refuses reads as that reason in plain words. |
 
 ## Not covered yet
 
 Goals and heartbeats, pairing a second machine from the Machines tab, running an update, and the first-use journey on a phone-sized
-screen are not played end to end. The read-only device story covers the Chat only: the Settings, Agents, Projects and Models screens still
-show write controls on such a device (the server refuses the calls, but the page does not say so up front).
+screen are not played end to end. On a read-only device the Settings, Agents, Projects and Models screens still show their write controls
+(the page says up front that they will be refused, and says why when one is; it does not disable them one by one).

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { after, currentEngine, engineStep, working, type EngineView } from "./setup";
+import { after, currentEngine, engineStep, readEnginesAgain, working, type EngineView } from "./setup";
 
 function engine(extra: Partial<EngineView> = {}): EngineView {
   const no = { possible: false, reason: "" };
@@ -57,5 +57,15 @@ describe("the tasks and the steps", () => {
     expect(after("welcome")).toBe("engine");
     expect(after("model")).toBe("done");
     expect(after("done")).toBe("done");
+  });
+});
+
+describe("the engine step reads the engines again", () => {
+  it("every second during a task, every third second while the engine does not run, never once it runs", () => {
+    const task = { action: "install", state: "running" as const, text: "", done: 0, total: 0, error: "", result: "" };
+    expect([1, 2, 3].map((tick) => readEnginesAgain(engine({ running: false, task }), tick))).toEqual([true, true, true]);
+    expect([1, 2, 3, 4, 5, 6].map((tick) => readEnginesAgain(engine({ running: false }), tick))).toEqual([false, false, true, false, false, true]);
+    expect([1, 2, 3].map((tick) => readEnginesAgain(engine(), tick))).toEqual([false, false, false]);
+    expect(readEnginesAgain(undefined, 3)).toBe(true);
   });
 });
