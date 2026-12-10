@@ -13,6 +13,14 @@ The project map (`docs/v2/PLAN_2_2.md` §3), step by step. Nothing here is in a 
 - **Data update M-7**: the tables of the project map. They hold only derived data (an index of the project's files, later
   the summaries), which can be deleted and computed again. As for the earlier updates, an existing database waits for
   your agreement and is saved first; until then nothing changes.
+- **New**: a secret seen in a turn is used, never saved, and you are told (ADR 0037). When a tool reads a key (`lire` on
+  a `.env`, a command that prints one) or you type one in your message, the model sees it for that turn, so « use the
+  key in `.secret` to connect » works. A line under the result says which source holds what kind of secret; the model
+  is told not to copy it. The saved conversation (database, its search index, backups, the copy in your work folder,
+  the archive of a summarised start, the progress sheet) keeps `[clé masquée : <kind>]` instead, including where the
+  model repeated the bare value; the next turn reads the file again if it needs the key. The traces, logs and action
+  log also mask the bare value during the turn. llama.cpp does not keep its conversation cache on disk once a secret
+  has been seen since its server started.
 
 ## 2.1.0 (stable, after the release candidates `2.1.0rc1` to `2.1.0rc4`)
 

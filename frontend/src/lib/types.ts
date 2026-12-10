@@ -53,6 +53,7 @@ export interface StoredMessage {
   medias?: string[]; // a tool result: the images it generated (read as the images sent)
   medias_fichiers?: Record<string, string>; // where each generated image is saved on the disk
   fichiers_joints?: StoredProduced[]; // a tool result: the files it created
+  alerte_secret?: string; // the person's message or a tool result held a secret: the line that said so (ADR 0037)
   tool_calls?: { function?: { name?: string; arguments?: unknown } }[];
   epingle?: boolean; // pinned: kept in front of the model
   ts?: string; // when it was written (ISO, local time of the server)

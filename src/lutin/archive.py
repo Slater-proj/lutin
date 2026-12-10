@@ -36,8 +36,11 @@ def add(ident, messages):
 
     if storage.is_temporary(ident):
         return 0
+    from . import turn_secrets
+
     lines = []
-    for m in messages:
+    # masked as one batch: a bare copy of a key in a removed answer goes with the result it came from (ADR 0037)
+    for m in turn_secrets.mask(list(messages)):
         role, content = m.get("role"), (m.get("content") or "").strip()
         if role not in ("user", "assistant", "tool") or not content:
             continue
@@ -70,7 +73,9 @@ def add_result(ident, tool_name, text):
     Written in the same file as the archived messages, under its own role: `text_of` does not read it. Return True when
     written.
     """
-    text = str(text or "").strip()
+    from . import turn_secrets
+
+    text = turn_secrets.mask(str(text or "").strip())  # a secret seen in a turn is never written (ADR 0037)
     if not text:
         return False
     try:

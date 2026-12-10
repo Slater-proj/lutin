@@ -11,6 +11,7 @@ from .. import forms
 from .. import plan_step
 from .. import progress_sheet
 from .. import tool_grammar
+from .. import turn_secrets
 from .. import turn_state
 from .. import prompt_layout
 from ..i18n import t as _t
@@ -218,6 +219,20 @@ def _prepare_loop(conv, r, emit, ctx):
     )
 
 
+def with_secret_instruction(history, since):
+    """`history` with the instruction not to copy a secret added to the messages of this turn (from `since`) that hold
+    one: the person's request and the tool results marked by `turn_secrets.note`. A new list; the saved conversation
+    never gets the instruction."""
+    told = list(history)
+    for index in range(max(since, 0), len(told)):
+        message = told[index]
+        if message.get(turn_secrets.FIELD):
+            told[index] = dict(
+                message, content=(message.get("content") or "") + "\n\n[" + turn_secrets.instruction() + "]"
+            )
+    return told
+
+
 def _step_messages(conv, r, emit, p, step_index, last_round, false_claim):
     """The messages of ONE step: instructions, summary, history, then what only holds for this step.
 
@@ -264,6 +279,9 @@ def _step_messages(conv, r, emit, p, step_index, last_round, false_claim):
         history = list(history)
         # Its images stay sent during the whole request, whatever the number of tools.
         history[last_user] = dict(history[last_user], **{images.CURRENT: True})
+    if last_user >= 0:
+        # A secret seen in this turn: the model is told not to copy it, in the request only (ADR 0037).
+        history = with_secret_instruction(history, last_user)
     if directive and last_user >= 0:
         history = list(history)
         history[last_user] = dict(

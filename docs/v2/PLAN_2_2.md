@@ -165,7 +165,8 @@ The system prompt gets only one line: the project has a map, with its root title
 
 1. Migration and tables; indexing of project files into recall. This is useful alone: questions about the project's own
    files. **Done 2026-12-10** (ADR 0036, accepted).
-1b. Secrets read by a tool (§3.7), asked by the maintainer when accepting ADR 0036.
+1b. Secrets read by a tool (§3.7), asked by the maintainer when accepting ADR 0036. **Done 2026-12-10** (ADR 0037,
+    proposed).
 2. Tree of summaries (job queue, idle-only, incremental), tool `carte`, the Map tab.
 3. `lire_source`, `sous_question`, the index line in the prompt.
 4. Decisions: `superseded_by`, candidates through proposals, tool `decisions`, the Decisions list.

@@ -7,6 +7,8 @@ from .. import loop_detection
 from .. import forms
 from .. import plan_step
 from .. import progress_sheet
+from .. import secret_detector
+from .. import turn_secrets
 from .. import turn_state
 from ..i18n import t as _t
 from dataclasses import dataclass, field
@@ -66,6 +68,8 @@ def turn(
     try:
         _run_turn(conv, text, emit, settings, stop, replace_from, identity, read_only, images, attachments)
     finally:
+        # the secrets this turn saw: the conversation is saved masked, the values are forgotten (ADR 0037)
+        secret_detector.release(conv["id"])
         turn_state.end(state)
 
 
@@ -366,6 +370,11 @@ def _add_request(state, images, attachments):
         conv["messages"][-1]["images"] = list(images)
     if attachments and not conv["messages"][-1].get("pieces"):
         conv["messages"][-1]["pieces"] = list(attachments)
+    # A key typed by the person: used in this turn, reported, masked when saved, as a key read by a tool (ADR 0037).
+    secret_line = turn_secrets.note(conv["id"], text, _t("ton message"))
+    if secret_line:
+        conv["messages"][-1][turn_secrets.FIELD] = secret_line
+        state.emit({"type": "info", "texte": secret_line})
     if conv["titre"] == "Nouvelle conversation":
         conv["titre"] = " ".join(text.split())[:60]
     _m.repair_conversation(conv)

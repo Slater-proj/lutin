@@ -13,7 +13,7 @@ from pathlib import Path
 import test_api_v1 as V  # its temporary folders, its server and its callers (imported as a module: its tests do not run here)
 
 from lutin import security as S  # noqa: E402
-from lutin import trajectory  # noqa: E402
+from lutin import trajectory, turn_secrets  # noqa: E402
 
 A = V.A
 GH = "ghp_" + "Ab3x" * 9  # the shape of a GitHub key, never a real one
@@ -38,7 +38,9 @@ class Trajectories(unittest.TestCase):
             {"role": "user", "content": f"Look at {A.DATA}\\x.txt and mail jane.doe@example.org"},
             {"role": "assistant", "content": f"Found the key {GH} there."},
         ]
-        A.conv_write(conv)
+        # saved as before 2.2, when a secret was not masked on writing (ADR 0037): the export must still take it out
+        with unittest.mock.patch.object(turn_secrets, "mask", lambda value: value):
+            A.conv_write(conv)
         self.ident = conv["id"]
 
     def test_nothing_is_exported_without_the_consent(self):

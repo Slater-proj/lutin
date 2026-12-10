@@ -487,6 +487,28 @@ class ClesEtReglages(Base):
         self.m.save_slot()
         self.assertFalse(slots.exists(), "its figures would mix with a restored cache")
 
+    def test_conversation_cache_is_not_kept_after_a_secret(self):
+        """ADR 0037: the cache holds the tokens of the last prompt; once a turn has seen a secret, the server that read
+        it keeps nothing on disk. A server started after it saves as before."""
+        from lutin import secret_detector
+
+        self.aide = AIDE_COMPLETE + " --slot-save-path PATH"
+        slots = self.tmp / "slots.jsonl"
+        self.addCleanup(os.environ.pop, "LUTIN_FAUX_SLOTS", None)
+        os.environ["LUTIN_FAUX_SLOTS"] = str(slots)
+
+        def actions():
+            lines = slots.read_text(encoding="utf-8").splitlines() if slots.exists() else []
+            return [json.loads(line)["action"] for line in lines]
+
+        self.m.chat({"model": "un", "messages": MESSAGE}, 30)
+        self.addCleanup(secret_detector.release, "slot-test")
+        secret_detector.hold("slot-test", "API_KEY=" + "Zq" + "8vT3kLmN4pR7" + "sX2wY9")
+        self.m.chat({"model": "deux", "messages": MESSAGE}, 30)
+        self.assertEqual(actions(), [], "leaving « un », which saw the secret: nothing kept")
+        self.m.chat({"model": "un", "messages": MESSAGE}, 30)
+        self.assertEqual(actions(), ["save"], "« deux » started after it: its cache is kept")
+
     def test_forced_experts_do_not_let_fit_give_up(self):
         """`--fit` gives up when tensor placements are already given (that is what --n-cpu-moe does): with the experts forced, all layers go
         on the card (-ngl 99) and --fit is not requested."""

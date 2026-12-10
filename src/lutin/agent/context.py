@@ -378,6 +378,8 @@ def adjust_context(msgs, num_ctx, factor=1.0, tools=None, report=None):
         m.pop("medias", None)
         m.pop("medias_fichiers", None)
         m.pop("fichiers_joints", None)
+        # The line shown to the person about a secret: the model gets its own instruction (ADR 0037).
+        m.pop("alerte_secret", None)
         m.pop(ADDED, None)
         # What is written at the end of a message (the task list) is written here, once the room is settled: a cut
         # result does not take it away.

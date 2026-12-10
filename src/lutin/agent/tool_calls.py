@@ -13,6 +13,7 @@ from .. import offline
 from .. import modes
 from .. import plan_step
 from .. import tool_table
+from .. import turn_secrets
 from .. import turn_state
 from .. import prompt_layout
 from ..i18n import t as _t
@@ -611,6 +612,9 @@ def _run_calls(conv, r, emit, ctx, stop, calls, tools, guard):
             result = guard.noter_erreur(name, guard.noter_recherche(name, result))
             # a file really changed: the next identical calls are new ones
             guard.noter_changement(name, result)
+        # A secret in the result (a key in a file, a command that prints one): held for this turn, so the model can use
+        # it now; reported to the person; masked wherever the conversation is written (ADR 0037).
+        secret_line = turn_secrets.note(conv["id"], result, turn_secrets.source_of(name, args))
         observatory.record(
             "outil",
             conv["id"],
@@ -657,6 +661,10 @@ def _run_calls(conv, r, emit, ctx, stop, calls, tools, guard):
                 **({"deja_fait": repeated} if repeated else {}),
             )
         )
+        if secret_line:
+            # under the result, outside its folded block; kept on the message for when the conversation is reopened
+            emit({"type": "info", "texte": secret_line})
+            extra[turn_secrets.FIELD] = secret_line
         conv["messages"].append(
             dict({"role": "tool", "tool_name": name, "content": bound_result(conv, ctx, name, result)}, **extra)
         )
