@@ -2,7 +2,10 @@
 
 The following versions are published automatically (generated notes on the Releases page); this file keeps the first versions and the main changes. / Les versions suivantes sont publiées automatiquement (notes générées sur la page des Releases) ; ce fichier garde les premières versions et les changements principaux.
 
-## 2.1.0 (in progress on `lutin/v2.1`; release candidates `2.1.0rcN` on the pre-release channel)
+## 2.1.0 (stable, after the release candidates `2.1.0rc1` to `2.1.0rc4`)
+
+The n-gram speculation, the conversation cache kept on disk and the first-launch fix came after `2.1.0rc4`: they were
+not in a release candidate (tested against the fake llama-server and in the CI, not with a real llama.cpp driven by Lutin).
 
 - **New**: the model can put a form to you when it needs several answers (tool `demander`): one choice, several choices, text,
   long text, yes/no, an answer of your own for any choice, the recommended answer ticked. The turn stops so that the model does
