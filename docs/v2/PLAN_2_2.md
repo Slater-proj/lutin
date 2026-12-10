@@ -1,0 +1,304 @@
+# Lutin 2.2 plan: a project map, then code and media tools
+
+Status: **proposal**, written on 2026-12-10 after desk research. Nothing here is built or measured yet. The maintainer chose the
+project map as the first piece of work after 2.1.0; code tools and media tools follow.
+
+The aim: a local model should not need the person to repeat context, nor read a whole project again, to know what was said,
+decided and written. It should *consult* a map of the project and search it as often as it needs, so that a 7B–30B model
+with an 8k–32k window behaves as if it had a much larger context. The same idea, applied to code and to media, is to give
+the model small task-level tools and let specialised programs do the heavy work.
+
+The rules of the project still hold: no runtime dependency (`dependencies = []`), hermetic tests, every route declared in
+the api_v1 table, the interface on localhost only, user data never changed, and an option is kept only when measured
+(the E-5 rule of `PROGRESS.md`).
+
+## 1. What Lutin already has
+
+Lutin is further along than most of the tools surveyed. Planning must start from what exists:
+
+- **Memory in SQLite:**
+  - `memory_store.py` holds memories with a scope (user, project, agent, shared), a kind (fact, preference, decision,
+    lesson, procedure, reference), versions, `valid_until` and an FTS5 index.
+  - `memory_core.py` injects a bounded core into every request and fuses word and meaning search by reciprocal rank.
+  - Notes written by the model become proposals (ADR 0024, `proposals.py`).
+- **Recall** (`recall.py`, tool `rappeler`): BM25-like passages from `docs/`, `skills/`, notes, old conversations and
+  archives, plus an automatic « RAPPELS » block.
+  - `session_search.py` searches original past messages.
+  - `embeddings.py` + `vector_store.py` add optional meaning search (brute-force cosine in Python), with vectors from any
+    engine.
+- **Context:**
+  - `agent/context.py` fits the window.
+  - `progress_sheet.py` + `agent/scribe.py` keep a bounded progress sheet per conversation.
+  - `agent/summaries.py` prunes and archives the start of long conversations, and runs `/compact`.
+  - `prompt_layout.py` keeps a stable prefix for the prompt cache.
+  - llama.cpp keeps a conversation's cache on disk (2.1).
+- **Projects:** `projects.py` gives a project its folders, instructions and memory scope, and `claude_project.py` reads
+  CLAUDE.md and AGENTS.md.
+- **Code:**
+  - `project_map.py` + `code_map.py`: an Aider-style ranked map, with Python `ast`, optional tree-sitter, regex otherwise.
+  - Tools `symboles`, `chercher`, `lire`, `modifier` (approval, backup, syntax check).
+  - Git helpers and Docker workspaces.
+- **Media:** ComfyUI (images, video, sound), VoiceStudio (transcription, speech, voice cloning) and ACE-Step (music), all
+  as add-ons; text extraction from office documents, but no OCR.
+- **Connectors:** an MCP client (`mcp.py`, read-only by default) with a one-click catalogue
+  (`data/mcp_catalogue.json`), and a skills search (SKILL.md).
+
+What is missing for the goal:
+
+- no summary of a project as a whole, nor of each conversation, apart from the progress sheet;
+- recall returns flat passages, and does not cover the files of a project's folders;
+- no log of decisions that says which one replaced which;
+- no tool to open a source at a given place and ask a side model a question about it.
+
+Past decisions to respect:
+
+- `docs/modernization/ATOMIC_AGENT.md` rejects automatic « reflection » that writes memory, and link graphs: a small
+  model writes wrong memories that are then read as truth.
+- `TECH_WATCH.md` keeps LightRAG as « copy the method, later, an optional background job ».
+
+## 2. Survey: memory and knowledge maps
+
+Desk research, December 2026. The scores are mostly vendors' own; the independent ones are said.
+
+| System | Principle | Indexing cost on a small model | Evidence | Deps, licence | For Lutin |
+|---|---|---|---|---|---|
+| Microsoft GraphRAG | Entities and relations, communities, community summaries | Very high (extraction per chunk + a summary per community); fails below about 7B (malformed JSON) | Llama-3.1-8B: global search worse than plain RAG on detail questions (HotpotQA F1 45 vs 60) [2] | Heavy Python stack, MIT, maintenance mode | Leave |
+| LazyGraphRAG | Graph from plain NLP, model work at query time | None | Microsoft claims only | Not open source | Leave |
+| LightRAG | Graph + vectors, two-level retrieval | High; its README sets Qwen3-30B-A3B as the reasonable minimum for local use | Self-reported | Many deps, MIT; server binds 0.0.0.0 without auth by default | Optional add-on for big models only |
+| HippoRAG 2 | OpenIE triples + Personalized PageRank | 2 calls per passage | Recall gains measured with a 70B model; an 8B extractor « dropped substantially » (v1) [3] | PyTorch, MIT | Leave |
+| RAPTOR | Tree of recursive summaries, retrieval at any level | One prose summary per cluster: cheap, and prose is what small models write well | Paper (large models) | MIT, research code | **Copy the method** |
+| ReadAgent | Pages + one gist per page, pages reopened on demand | One call per page | 3.5–20x effective context [4] | Paper | **Copy the method** |
+| Mem0 (open source) | Facts drawn from each exchange | One call per add | Vendor 92.5 LoCoMo; independent 64.1 [5] | Vector store, Apache-2.0 | Leave (method already in TECH_WATCH) |
+| Letta | Memory blocks in context + archival search | The agent edits its memory | **A plain file agent (grep + search + open) reached 74.0% on LoCoMo, above Mem0's 68.5%** [6] | Full server, Apache-2.0 | Copy the lesson |
+| Zep / Graphiti | Temporal graph: facts valid from … until … | Several structured calls per episode; README warns small models give wrong schemas | Disputed (vendor 94.7, others 38–85) | Neo4j or FalkorDB, Apache-2.0 | Copy the idea (two columns) |
+| Cognee | Graph + vectors from documents | Model, or a keyless GLiNER extractor | Self-reported | Many deps, Apache-2.0, MCP | Leave |
+| Basic Memory | Markdown notes as the truth + SQLite index (FTS + local embeddings) | None | — | AGPL-3.0, MCP | Optional connector |
+| MCP reference memory server | Entities, relations, observations in one JSONL file | None (the client writes it) | — | Node, MIT | Leave |
+| RLM (Recursive Language Models) | The context lives outside the prompt; the model peeks, greps, reads ranges and calls itself on parts | None at indexing, all at query time | CodeQA: GPT-5 alone 24%, with RLM 62%; a fine-tuned 8B gains 28% [7] | Needs a code sandbox, MIT | **Copy the tool pattern, without code execution** |
+| Observational memory (Mastra, 2026) | An observer keeps a dated log of observations, a reflector condenses it | Periodic background calls | Self-reported LongMemEval 84–95 | TypeScript | Copy the idea (decision log) |
+| Native hybrid search | FTS5 BM25 + small embeddings + reciprocal rank fusion | Embeddings only | Plain RAG is strongest on single-hop and detail questions [2] | stdlib + SQLite | **Already in Lutin: extend** |
+
+Three conclusions:
+
+1. **Graphs built by a small model are the wrong tool here.** Their extraction is costly, fragile below 30B and loses
+   answers when coverage is incomplete. The best independent result is a model that searches and opens files in a loop
+   (Letta) [6]. This agrees with the earlier rejection in ATOMIC_AGENT.
+2. **Summaries in prose, kept as a tree, give the « map »** for overview questions that word search misses (RAPTOR,
+   ReadAgent). Every summary must point to its sources, so the model can check the verbatim text.
+3. **The effect of a huge context comes from tools, not from the window** (RLM): search, open a range, ask a side model
+   about one part, and repeat.
+
+## 3. The project map (first piece of work)
+
+### 3.1 What the person sees
+
+- A **Map** tab in a project: the tree of the project (topics, then conversations, then their parts). Each node shows its
+  summary, its sources, a « regenerate » button and whether it is up to date.
+- A **Decisions** list: what was decided, when, in which conversation, and which later decision replaced it. A decision
+  enters the list only once the person accepts it (proposals, ADR 0024). Nothing is written to memory behind their back.
+- In the chat, the model answers « we decided X on the 3rd (conversation Y) » with a link, instead of asking again.
+
+### 3.2 Data (new tables, one versioned migration, with a backup)
+
+All of it is **derived data**: it can be deleted and rebuilt from the conversations and files, which are never changed.
+
+- `map_nodes`: id, project, level (part, conversation, topic, project), parent, title, summary, `source_ids` (message
+  ranges or file ranges), source hash, model, prompt version, updated.
+- `map_sources`: the files of the project's folders that are indexed (path, size, mtime, hash), with an ignore list
+  (`.git`, `node_modules`, binaries, files over 1 MB) and the same folder guard as the file tools.
+- Decisions:
+  - reuse `memories` with kind `decision` and its `valid_until`;
+  - add `superseded_by` and `source` (conversation and message), the Graphiti idea in two columns.
+- Search:
+  - extend the existing FTS5 recall to `map_nodes` and to the chunks of `map_sources`, with a trigram table for
+    identifiers;
+  - vectors stay optional (`recherche_sens`), keyed by embedding model.
+
+### 3.3 Indexing in the background
+
+- A resumable job queue in SQLite.
+- It runs **only while no answer is running** (the GPU lock that already serialises turns), one job at a time, with the
+  model of `auxiliary_models.py` (or the chat model).
+- It is incremental by hash: a changed conversation only refreshes its branch of the tree.
+- Per part: a gist of 2–4 sentences and keywords (plain prose, no JSON).
+- Per conversation, then per topic, then for the project: a summary of the summaries below.
+- Topics are found by grouping conversations on shared keywords, with vectors when they are on; no model call is needed
+  to group.
+- Candidate decisions are drawn only with a JSON schema at temperature 0, checked, with one retry. A failure keeps the
+  summary and skips the decision. Each candidate goes to proposals, never straight to memory.
+- On llama.cpp, a job that reads a whole conversation benefits from the 2.1 slot cache. The job must not unload the chat
+  model (`keep_alive`, one model at a time).
+- The person can pause, run now, or turn the map off per project.
+
+### 3.4 Tools for the model
+
+Few tools, short outputs, stable ids, a token budget per call. They are names in the same style as the existing tools:
+
+| Tool | Does | Returns |
+|---|---|---|
+| `carte(noeud?)` | Open the map: the root, or the children of a node | Titles, summaries (2–4 lines), ids, dates |
+| `rappeler` (existing) | Hybrid search, extended to map nodes and project files | Ranked snippets with ids |
+| `lire_source(id, debut?, fin?)` | Reopen the verbatim text of a source (message range or file range) | Text with line numbers |
+| `decisions(sujet?)` | Current decisions of the project; replaced ones on request | Decision, date, source, what replaced it |
+| `sous_question(ids, question)` | Ask the side model one question about a few sources (the RLM sub-call, without running code) | A short answer with the ids it used |
+
+The system prompt gets only one line: the project has a map, with its root titles (the « index line » that
+`memory_core` already writes for `rappeler`). A window of 4,096 tokens keeps `carte` and `lire_source` only
+(`tool_table.py`).
+
+### 3.5 Measuring before turning it on by default
+
+- A hermetic set of questions over fixture projects (conversations and files written for the test), answered against a
+  fake engine:
+  - « what did we decide about X »;
+  - « where is Y defined »;
+  - « what changed after Z »;
+  - an overview question.
+- It measures with and without the map:
+  - whether the right source is found;
+  - how many tool calls it takes;
+  - how many tokens are read.
+- A run on a real local model (the maintainer's machine, as for E-5) decides the default. The map stays opt-in until
+  that run says « keep ».
+
+### 3.6 Steps
+
+1. Migration and tables; indexing of project files into recall. This is useful alone: questions about the project's own
+   files.
+2. Tree of summaries (job queue, idle-only, incremental), tool `carte`, the Map tab.
+3. `lire_source`, `sous_question`, the index line in the prompt.
+4. Decisions: `superseded_by`, candidates through proposals, tool `decisions`, the Decisions list.
+5. The question set and the measuring run; the default decided.
+
+Risks:
+
+- Summaries can be wrong. Every summary shows its sources, the model is told to check with `lire_source` before it states
+  a fact, and the person can regenerate a node.
+- Text from files or the web can carry instructions. Indexed text is data, shown as quoted sources, never as
+  instructions.
+- Disk and time on a slow machine: the work is idle-only, has a size cap per project, and can be turned off.
+
+## 4. Code tools (after the map)
+
+Lutin already has the ranked repository map. The survey [8] says the strongest results come from agentic search (grep,
+read, edit) plus a compact map, rather than from embeddings: Claude Code dropped its vector index, and Continue deprecated
+`@Codebase`. For 7B–30B models, the weak point is editing, not finding.
+
+What to add:
+
+- **Expose the map as a tool:** `carte_code(focus?, budget?)`, focused on the names in the request; today the map is only
+  in the prompt.
+- **Read by symbol:** `lire_symbole(chemin, nom)`, the body from `ast` line ranges, or from indent and brace matching for
+  other languages.
+- **Callers and imports:** `appelants(nom)`, from the references the map already counts.
+- **Tolerant edits:** `modifier` tries these matches in order, and refuses ambiguous ones:
+  1. the exact text;
+  2. the text with blanks normalised;
+  3. a close match (difflib ratio ≥ 0.9), which asks for confirmation.
+
+  Below about 14B, offer whole-file writes for small files (Aider's default for unknown models).
+- **A test and lint loop:**
+  - a syntax check after each edit (exists);
+  - an optional lint command;
+  - the project's test command, its output cut to the failures;
+  - at most 3 automatic fix rounds, then stop and report.
+- **Profiles by model size:** map budget 1k tokens and 5 tools below 14B; 2–4k and the full set from about 24B.
+- **Library documentation offline:** an FTS5 index of downloaded DevDocs or Zeal docsets, tool `doc_lib(lib, question)`.
+  A hosted service such as Context7 only as an explicit opt-in, since queries leave the machine.
+
+Optional connectors, through the MCP catalogue (separate processes, so their licences stay out of Lutin):
+
+- **Serena** for language-server precision (rename, references, diagnostics). GPL-3.0 per its README; expose about 6 of
+  its tools.
+- **CodeGraphContext** (MIT) for call graphs.
+- Avoid GitNexus by default: a non-commercial licence is reported.
+
+Local models seen in the survey (vendor scaffolds, not comparable across vendors):
+
+- Qwen3.6-27B: 77.2 SWE-bench Verified (model card);
+- Qwen3.6-35B-A3B: 73.4;
+- Devstral Small 2 (24B): 68.0.
+
+Lutin should warn when an engine's context is under 16k for coding (Ollama's small default truncates silently).
+
+## 5. Media and creative tools (after the code tools)
+
+The model plans and calls **task-level tools**, never raw command lines; specialised programs do the work. Principles:
+
+- About 15–25 tools in all, each with 2–4 typed parameters, **loaded by domain**: the audio set for an audio task, and so
+  on. Small models degrade with many tools.
+- Every heavy tool is a background job with progress and cancel (`commande_suivie` exists).
+- Outputs go into the project or conversation folder, with a sidecar JSON (parameters, model, licence); an input is
+  never overwritten.
+- Free the graphics card before a heavy job (unload the chat model), one heavy job at a time.
+- **Give the model eyes:** after an edit, return a thumbnail or a contact sheet that a vision model can check.
+- Track licences per model: flag non-commercial weights and licences that exclude the EU (Tencent's Hunyuan3D 2.1 excludes
+  the EU, the United Kingdom and South Korea, outputs included).
+
+Gaps and picks for a consumer PC (8–24 GB of VRAM, or CPU):
+
+| Domain | Gap in Lutin | Pick | Tools to expose |
+|---|---|---|---|
+| Video editing | None today | ffmpeg (external program, detected like llama-server), auto-editor, PySceneDetect | `couper_video(fichier, segments)`, `retirer_silences`, `detecter_scenes`, `sous_titrer` (transcribe + .srt + optional translation), `incruster_sous_titres`, `assembler(timeline)` |
+| Video understanding | None | Frames sampled by ffmpeg + Qwen3-VL 8B through the engine | `decrire_video(fichier, pas)` returns a timeline |
+| Audio | Stems, denoising, loudness | audio-separator (RoFormer, Demucs; MIT), DeepFilterNet, ffmpeg `loudnorm` | `separer_pistes`, `debruiter`, `normaliser`, `couper_audio`, `concatener` |
+| Speech | Transcription is planned as a managed server | whisper.cpp (`whisper-server`, managed like an engine); Qwen3-TTS (Apache-2.0, French, cloning) and Kokoro in VoiceStudio | existing `voix_*` tools |
+| Music | ACE-Step exists | ACE-Step 1.5 (MIT, from 4 GB, native in ComfyUI); music21 + MuseScore CLI for scores | `musique_generer` (exists), `partition(description)`, `rendre_partition` |
+| Images | Editing beyond filling a workflow | Qwen-Image-Edit-2511 or FLUX.2 klein 4B, BiRefNet/rembg, Real-ESRGAN, SeedVR2, SAM 3.1, all through ComfyUI | `editer_image`, `detourer`, `agrandir`, `segmenter` |
+| Video generation | Single calls | Wan 2.2 5B (Apache-2.0, 8 GB with offloading) through ComfyUI | `generer_clip` |
+| 3D and games | None | TRELLIS.2 (MIT) through ComfyUI; Blender headless (`blender -b -P`, with confirmation); Godot AI (MIT, MCP) | `image_vers_3d`, `blender_script`, Godot through the catalogue |
+| Documents | No OCR | PaddleOCR-VL (0.9B, Apache-2.0) or Docling | `ocr(fichier)` |
+
+**The biggest multiplier is « a workflow is a tool ».**
+
+- A `workflows/` folder holds ComfyUI workflows exported in API format, each with a small manifest: name, description,
+  typed parameters, outputs.
+- Lutin registers each workflow as a tool for the model.
+- Most picks above (Wan, Qwen-Image-Edit, SeedVR2, SAM, TRELLIS, ACE-Step, the TTS node suite, SpriteKiln for sprites)
+  are already ComfyUI nodes. They then need a workflow file, not new code.
+- Multi-step work (a script, then shots, then images, then clips, then a voice-over, then the mix) becomes a recipe
+  (`recipes.py`) that chains these tools, with a checkpoint between steps.
+
+Caution:
+
+- `blender-mcp` runs arbitrary Python with no authentication and sends usage data by default. A headless script runner
+  with confirmation is safer.
+- DAW connectors (REAPER, Ableton) and the DaVinci Resolve server depend on paid programs: catalogue entries at most.
+
+## 6. Order and what remains to check
+
+1. **2.2: the project map** (section 3), measured before it is on by default.
+2. Code tools (section 4).
+3. Media tools: ffmpeg verbs and `decrire_video` first, then workflows as tools, then the other domains.
+4. Catalogue entries for the optional connectors (Basic Memory, Serena, CodeGraphContext, Godot AI), each forced to
+   localhost and read-only by default.
+5. Experiments, kept only if measured: embeddings for code; LightRAG for machines that run a model of about 30B or more.
+
+Not verified during the research:
+
+- most release dates;
+- the current licence files of Serena and GitNexus;
+- whether Mem0's open-source version supports Ollama;
+- the RAPTOR paper figures;
+- the VRAM figures of several 2026 models (YuE2, HeartMuLa, LTX-2.5);
+- whether FTS5 is present in every Linux distribution's Python (it is on the Windows build used here).
+
+These are to be checked before each piece is built.
+
+## Sources
+
+1. Anthropic, *Effective context engineering for AI agents*: https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents
+2. Han et al. 2025, RAG versus GraphRAG with small models (as cited in the survey): https://arxiv.org/pdf/2605.20815
+3. HippoRAG 2: https://arxiv.org/abs/2502.14802
+4. ReadAgent: https://arxiv.org/abs/2402.09727
+5. Independent memory benchmark (Leto): https://arxiv.org/pdf/2611.33005
+6. Letta, benchmarking agent memory (summary): https://github.com/lhl/agentic-memory/blob/main/benchmarks/sources/letta-blog-benchmarking.md
+7. Recursive Language Models: https://github.com/alexzhang13/rlm
+8. Aider repository map: https://aider.chat/docs/repomap.html; Cursor semantic search: https://cursor.com/blog/semsearch; Continue codebase awareness: https://docs.continue.dev/guides/codebase-documentation-awareness; Codebase-Memory: https://arxiv.org/abs/2603.27277
+9. Aider edit formats: https://aider.chat/docs/leaderboards/edit.html; Diff-XYZ: https://arxiv.org/html/2510.12487v2
+10. LightRAG: https://github.com/HKUDS/LightRAG; Graphiti: https://github.com/getzep/graphiti; Basic Memory: https://github.com/basicmachines-co/basic-memory
+11. Qwen3.6-27B model card: https://huggingface.co/Qwen/Qwen3.6-27B; Devstral 2: https://mistral.ai/news/devstral-2-vibe-cli/
+12. ComfyUI Wan 2.2: https://docs.comfy.org/tutorials/video/wan/wan2_2; ACE-Step 1.5: https://github.com/ace-step/ACE-Step-1.5; SeedVR2: https://docs.comfy.org/tutorials/utility/seedvr2; TRELLIS.2: https://github.com/microsoft/TRELLIS.2
+13. audio-separator: https://github.com/nomadkaraoke/python-audio-separator; Qwen3-TTS: https://github.com/QwenLM/Qwen3-TTS; Qwen3-ASR: https://github.com/QwenLM/Qwen3-ASR
+14. Hunyuan3D 2.1 licence: https://github.com/Tencent-Hunyuan/Hunyuan3D-2.1/blob/main/LICENSE; blender-mcp: https://github.com/ahujasid/blender-mcp; Godot AI: https://github.com/hi-godot/godot-ai
+15. ComfyUI workflow-as-tool servers (comparison): https://www.wireflow.ai/blog/best-comfyui-mcp-tools-in-2026
