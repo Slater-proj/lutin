@@ -47,6 +47,7 @@ export const FIELDS: readonly Field[] = [
   { name: "web", group: "knowledge", kind: "boolean" },
   { name: "auto_recall", group: "knowledge", kind: "select", options: ["scenario", "always", "never"] },
   { name: "semantic_search", group: "knowledge", kind: "boolean" },
+  { name: "project_file_index", group: "knowledge", kind: "boolean" },
   { name: "embedding_model", group: "knowledge", kind: "text" },
   { name: "progress_sheet_share", group: "knowledge", kind: "integer", min: 5, max: 25 },
   { name: "progress_sheet_scribe", group: "knowledge", kind: "boolean" },

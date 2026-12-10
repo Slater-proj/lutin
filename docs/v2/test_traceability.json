@@ -831,6 +831,11 @@
    "integration",
    "memory"
   ],
+  "test_project_index": [
+   "memory",
+   "migration",
+   "security"
+  ],
   "test_prompt_injection": [
    "security",
    "end to end"

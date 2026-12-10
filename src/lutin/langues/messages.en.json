@@ -3239,5 +3239,8 @@
 "Recherche arrêtée avant la fin : rien n'est proposé. Relance-la pour comparer tous les réglages.": "Search stopped before the end: nothing is proposed. Run it again to compare every setting.",
 "Lutin cherche le meilleur réglage de llama.cpp : attends la fin de la recherche, ou arrête-la.": "Lutin is looking for the best llama.cpp setting: wait for the search to end, or stop it.",
 "Ce travail d'équipe est terminé : son plan ne s'approuve plus.": "This team run is over: its plan can no longer be approved.",
-"La spéculation n-gram se règle par oui ou non.": "The n-gram speculation is set with yes or no."
+"La spéculation n-gram se règle par oui ou non.": "The n-gram speculation is set with yes or no.",
+"la carte des projets : des tables calculées (index des fichiers du projet, résumés), qu'on peut effacer et refaire": "the project map: computed tables (an index of the project's files, summaries), which can be deleted and made again",
+"lignes {}-{}": "lines {}-{}",
+"\n\n(index des fichiers du projet en cours : {} fichiers vus pour l'instant ; la suite se fait en fond, relance « rappeler » plus tard pour en profiter)": "\n\n(the project's files are being indexed: {} files seen so far; the rest goes on in the background, call « rappeler » again later to use it)"
 }

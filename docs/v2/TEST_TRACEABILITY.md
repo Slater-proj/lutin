@@ -18,7 +18,7 @@ of its section 5 (cross-cutting checks), numbered in table order.
 
 ## Areas
 
-329 test files. A file can carry several areas, so the counts add up to more than that.
+330 test files. A file can carry several areas, so the counts add up to more than that.
 
 | Area | Files | What it holds |
 |---|---|---|
@@ -26,14 +26,14 @@ of its section 5 (cross-cutting checks), numbered in table order.
 | integration | 159 | several modules together, on a fake engine, a fake server or the real HTTP server |
 | end to end | 22 | a whole run: a real `lutin serve`, a real Chrome, a real turn on the scripted engine |
 | concurrency | 17 | threads, queues, seats, one connection shared, two runs at once |
-| security | 67 | rights, approvals, command decisions, secrets, outbound guards, signatures |
-| memory | 26 | notes, versions, recall, projects' notes, the context a turn is given |
+| security | 68 | rights, approvals, command decisions, secrets, outbound guards, signatures |
+| memory | 27 | notes, versions, recall, projects' notes, the context a turn is given |
 | learning | 13 | proposals, skills, versions of skills, the curator |
 | execution | 48 | tools, commands, followed jobs, missions, tasks, workspaces, undo |
 | Docker | 5 | containers, Compose profiles, volumes, images |
 | API | 80 | the HTTP routes: contract, rights, errors, fields |
 | offline | 12 | strict offline mode and what never leaves the machine |
-| migration | 8 | data migrations, backups before them, updates and rollback |
+| migration | 9 | data migrations, backups before them, updates and rollback |
 | recovery | 31 | a killed process, an interrupted migration, a restart: resume or report, never repeat |
 | stress | 11 | absurd or large inputs, long runs, benchmarks with a baseline |
 
@@ -47,9 +47,9 @@ of its section 5 (cross-cutting checks), numbered in table order.
 
 **concurrency** (17): `test_app_context`, `test_engine_streams`, `test_ephemeral_merge`, `test_events`, `test_module_state`, `test_process_ownership`, `test_read_batches`, `test_stop_levels`, `test_storage_reads`, `test_store_threads`, `test_task_board`, `test_team`, `test_test_groups`, `test_thread_starts`, `test_turn_queue`, `test_turn_root`, `test_turn_runner`
 
-**security** (67): `test_access_page`, `test_addons`, `test_api_access`, `test_api_v1_access`, `test_api_v1_board`, `test_api_v1_connectors`, `test_api_v1_contract`, `test_api_v1_devices`, `test_api_v1_team`, `test_api_v1_trajectories`, `test_api_v1_workflows`, `test_approval_rules`, `test_child_env`, `test_command_call_sites`, `test_command_safety`, `test_connector_suggestion`, `test_coverage_backups`, `test_coverage_produced`, `test_coverage_start`, `test_coverage_team`, `test_docker_workspace`, `test_engine_catalog`, `test_external_tools`, `test_filesystem_guard`, `test_git_safe`, `test_goals`, `test_health_git_init`, `test_heartbeats`, `test_invisible_text`, `test_local_listen`, `test_mcp`, `test_mcp_catalogue`, `test_mcp_catalogue_entries`, `test_net_guard`, `test_no_console`, `test_offline_v2`, `test_openai_endpoint`, `test_otlp_export`, `test_outbound`, `test_policy_and_unattended`, `test_process_limits`, `test_process_ownership`, `test_prompt_injection`, `test_read_only_device`, `test_robustness`, `test_robustness_engine_text`, `test_robustness_forms`, `test_robustness_gguf`, `test_safe_commands`, `test_secret_detector`, `test_secret_storage`, `test_security`, `test_server_security`, `test_skill_directory`, `test_skill_draft`, `test_skill_quarantine`, `test_skill_versions`, `test_team`, `test_team_turns`, `test_temporary_chat`, `test_third_party_skills`, `test_thread_starts`, `test_tool_settings`, `test_traces`, `test_trajectory`, `test_web_app_forms`, `test_wheel_verification`
+**security** (68): `test_access_page`, `test_addons`, `test_api_access`, `test_api_v1_access`, `test_api_v1_board`, `test_api_v1_connectors`, `test_api_v1_contract`, `test_api_v1_devices`, `test_api_v1_team`, `test_api_v1_trajectories`, `test_api_v1_workflows`, `test_approval_rules`, `test_child_env`, `test_command_call_sites`, `test_command_safety`, `test_connector_suggestion`, `test_coverage_backups`, `test_coverage_produced`, `test_coverage_start`, `test_coverage_team`, `test_docker_workspace`, `test_engine_catalog`, `test_external_tools`, `test_filesystem_guard`, `test_git_safe`, `test_goals`, `test_health_git_init`, `test_heartbeats`, `test_invisible_text`, `test_local_listen`, `test_mcp`, `test_mcp_catalogue`, `test_mcp_catalogue_entries`, `test_net_guard`, `test_no_console`, `test_offline_v2`, `test_openai_endpoint`, `test_otlp_export`, `test_outbound`, `test_policy_and_unattended`, `test_process_limits`, `test_process_ownership`, `test_project_index`, `test_prompt_injection`, `test_read_only_device`, `test_robustness`, `test_robustness_engine_text`, `test_robustness_forms`, `test_robustness_gguf`, `test_safe_commands`, `test_secret_detector`, `test_secret_storage`, `test_security`, `test_server_security`, `test_skill_directory`, `test_skill_draft`, `test_skill_quarantine`, `test_skill_versions`, `test_team`, `test_team_turns`, `test_temporary_chat`, `test_third_party_skills`, `test_thread_starts`, `test_tool_settings`, `test_traces`, `test_trajectory`, `test_web_app_forms`, `test_wheel_verification`
 
-**memory** (26): `test_api_v1_documents_notes`, `test_api_v1_memories`, `test_api_v1_memory_doctor`, `test_api_v1_memory_portability`, `test_code_map`, `test_context_snapshot`, `test_embeddings`, `test_evaluation`, `test_extraction`, `test_follow_up`, `test_memory_bench`, `test_memory_core`, `test_memory_doctor`, `test_memory_hygiene`, `test_memory_metadata`, `test_memory_portability`, `test_memory_store`, `test_migration_m4`, `test_migration_m5`, `test_projects`, `test_prompt_budget`, `test_recall_measure`, `test_secret_storage`, `test_session_search`, `test_truncation`, `test_vector_store`
+**memory** (27): `test_api_v1_documents_notes`, `test_api_v1_memories`, `test_api_v1_memory_doctor`, `test_api_v1_memory_portability`, `test_code_map`, `test_context_snapshot`, `test_embeddings`, `test_evaluation`, `test_extraction`, `test_follow_up`, `test_memory_bench`, `test_memory_core`, `test_memory_doctor`, `test_memory_hygiene`, `test_memory_metadata`, `test_memory_portability`, `test_memory_store`, `test_migration_m4`, `test_migration_m5`, `test_project_index`, `test_projects`, `test_prompt_budget`, `test_recall_measure`, `test_secret_storage`, `test_session_search`, `test_truncation`, `test_vector_store`
 
 **learning** (13): `test_api_v1_proposals`, `test_api_v1_recipes`, `test_curator`, `test_learning`, `test_proposals`, `test_recipes`, `test_recipes_steps`, `test_scheduled_recipes`, `test_skill_draft`, `test_skill_merge`, `test_skill_quarantine`, `test_skill_versions`, `test_trajectory`
 
@@ -61,7 +61,7 @@ of its section 5 (cross-cutting checks), numbered in table order.
 
 **offline** (12): `test_api_v1_message_search`, `test_api_v1_offline`, `test_auxiliary_models`, `test_capability_bench`, `test_engine_updates`, `test_new_version`, `test_offline`, `test_offline_v2`, `test_otlp_export`, `test_session_search`, `test_trajectory`, `test_web_search`
 
-**migration** (8): `test_coverage_start`, `test_memory_portability`, `test_migration_m4`, `test_migration_m5`, `test_rollback`, `test_schema_migrations`, `test_takeover`, `test_tasks`
+**migration** (9): `test_coverage_start`, `test_memory_portability`, `test_migration_m4`, `test_migration_m5`, `test_project_index`, `test_rollback`, `test_schema_migrations`, `test_takeover`, `test_tasks`
 
 **recovery** (31): `test_api_v1_snapshots`, `test_api_v1_trash`, `test_background_work`, `test_coverage_backups`, `test_ephemeral_merge`, `test_eval_suite`, `test_followed_jobs`, `test_goals`, `test_heartbeats`, `test_interrupted_call`, `test_machine_no_fallback`, `test_memory_doctor`, `test_mission`, `test_provider_retry`, `test_replay`, `test_rollback`, `test_scheduled_tasks`, `test_scheduled_triggers`, `test_schema_migrations`, `test_skill_merge`, `test_snapshots`, `test_storage_reads`, `test_store`, `test_structured_plan`, `test_task_board`, `test_task_tree`, `test_tasks`, `test_team`, `test_turn_state`, `test_workflows`, `test_workspace_doctor`
 

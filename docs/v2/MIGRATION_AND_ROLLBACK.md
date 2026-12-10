@@ -2,7 +2,7 @@
 
 V2 study 7, first draft, written on 2026-12-01 on `lutin/v2.0` (base `21858d5`). It says how the data of a 1.x installation becomes V2 data,
 how it is saved first, and how a person goes back to 1.x. Facts about 1.x name their file. Built so far: the framework (`schema_migrations`), M-2
-(V2 F-6, 2026-12-04), M-3 (V2 L-1, 2026-12-04), M-4 (V2 phase 3, 2026-12-04), M-5 (V2 P-7, 2026-12-05) and M-6 (V2 A-1, 2026-12-05).
+(V2 F-6, 2026-12-04), M-3 (V2 L-1, 2026-12-04), M-4 (V2 phase 3, 2026-12-04), M-5 (V2 P-7, 2026-12-05), M-6 (V2 A-1, 2026-12-05) and M-7 (2.2, the project map, 2026-12-10).
 M-5 was planned for the skills of phase 4; the vectors of P-7 took the number on 2026-12-05 (a migration already built is never changed
 afterwards: a database at version 4 would never get a table added to M-4), and the skills migration became M-6.
 
@@ -45,6 +45,7 @@ One migration per phase, in the order of the phases, so that a release only carr
 | M-4 | 4 | 3 | `projects`, `project_folders`; `memories`, `memory_versions` and their FTS5 index; column `project` on `conversations` | work folders in `config.json`; notes of `MEMOIRE.md` (`CONTEXTE.md` stays the global instructions, read at run time). **Built** | 0023, 0029 |
 | M-5 | 5 | 3 | `vectors` (source, key, model, vector): the meaning search's vectors, one index for the conversations and the notes. **Built** | `donnees/embeddings/*.json` (read, never written or removed; in the backup) | 0023 |
 | M-6 | 6 | 4 | `proposals` (kind, target, change, evidence, origin, confidence, job, status, who decided, result), `skill_versions` (skill, version, text, author, source, time). **Built** | nothing: a skill's first version is recorded the first time it changes through the gate (A-2), so the skills folder is not read at migration time | 0024 |
+| M-7 | 7 | 2.2 | `map_nodes` (the tree of summaries, empty until step 2), `map_sources` (the files of a project's folder: path, size, mtime, SHA-256, status), `map_chunks` (their passages with first and last line) and two FTS5 indexes (words; trigrams when SQLite is 3.34 or later). Derived data only. **Built** | nothing: the index is computed later from the files, which are only read | 0036 |
 
 Not migrated: progress sheets (they stay files, ADR 0032 keeps them as the plan), settings and secrets (JSON, unchanged), the action log and
 the observatory (their old files stay readable; new entries are events).
@@ -101,6 +102,7 @@ newer schema is refused by an older build with a clear message, instead of being
 | M-4 | Install 1.x again | Notes: `MEMOIRE.md` is the export, current. Work folders unchanged in `config.json`. Projects, versions and scopes are not shown |
 | M-5 | Install 1.x again | The meaning search reads its JSON files again, as M-5 left them: vectors computed since are computed again (a vector is a cache, never the only copy of anything) |
 | M-6 | Install 1.x again | Skills folder as last validated; proposals not shown |
+| M-7 | Install 1.x or 2.1 again; nothing to do | The map tables are ignored; they hold derived data only and can be dropped |
 
 A 1.x build that meets a database of a newer V2 version therefore keeps working on what it knows. This must be **tested**: a test opens a
 migrated database with the 1.x code of the `v1.2.0` tag (checked out in a temporary folder) and reads conversations, missions and notes.

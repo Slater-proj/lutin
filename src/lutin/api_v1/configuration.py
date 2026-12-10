@@ -148,6 +148,7 @@ SETTINGS = {
     "progress_sheet_scribe": ("fiche_scribe", "boolean"),
     "auto_recall": ("rappels_auto", "string"),
     "semantic_search": ("recherche_sens", "boolean"),
+    "project_file_index": ("index_fichiers_projet", "boolean"),
     "disabled_tools": ("outils_desactives", "strings"),
     "tool_command_timeout_s": ("outil_delai_commande_s", "integer"),
     "tool_output_max": ("outil_sortie_max", "integer"),

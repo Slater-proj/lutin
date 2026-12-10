@@ -147,6 +147,8 @@ DEFAULT_SETTINGS = {
     "fiche_part": 10,
     "fiche_scribe": True,
     "recherche_sens": False,
+    # The files of the project's folder in the recall (2.2, ADR 0036): off until the measure of the map says « keep ».
+    "index_fichiers_projet": False,
     "modele_embeddings": "nomic-embed-text",
     # The traces of the conversations in the store (ADR 0027, item 5): "metadonnees" (never the text), "contenu"
     # (secrets removed, kept traces_jours days), "aucune".
@@ -368,6 +370,7 @@ def settings():
     r["essai_a_blanc"] = bool(r.get("essai_a_blanc"))
     r["fiche_scribe"] = bool(r.get("fiche_scribe", True))
     r["recherche_sens"] = bool(r.get("recherche_sens"))
+    r["index_fichiers_projet"] = bool(r.get("index_fichiers_projet"))
     if r.get("traces") not in ("metadonnees", "contenu", "aucune"):
         r["traces"] = "metadonnees"
     try:

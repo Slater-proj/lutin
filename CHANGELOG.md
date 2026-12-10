@@ -2,6 +2,18 @@
 
 The following versions are published automatically (generated notes on the Releases page); this file keeps the first versions and the main changes. / Les versions suivantes sont publiées automatiquement (notes générées sur la page des Releases) ; ce fichier garde les premières versions et les changements principaux.
 
+## 2.2.0 (in progress on `lutin/v2.2`)
+
+The project map (`docs/v2/PLAN_2_2.md` §3), step by step. Nothing here is in a release candidate yet.
+
+- **New, off by default**: « Search the project's files » (Settings › Memory). `rappeler` then also finds passages in the
+  text files of the project's folder, with their path and lines. Lutin indexes them in the background and only reads them;
+  it leaves out what the file tools leave out, key files (`.env`, `*.pem`...), files that hold a secret, binaries and files
+  over 1 MB. Only the files that changed are read again (ADR 0036).
+- **Data update M-7**: the tables of the project map. They hold only derived data (an index of the project's files, later
+  the summaries), which can be deleted and computed again. As for the earlier updates, an existing database waits for
+  your agreement and is saved first; until then nothing changes.
+
 ## 2.1.0 (stable, after the release candidates `2.1.0rc1` to `2.1.0rc4`)
 
 The n-gram speculation, the conversation cache kept on disk and the first-launch fix came after `2.1.0rc4`: they were

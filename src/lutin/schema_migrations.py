@@ -128,12 +128,22 @@ def _m6_proposals(connection: sqlite3.Connection) -> dict:
     return {}
 
 
+def _m7_map(connection: sqlite3.Connection) -> dict:
+    """M-7: the project map (2.2, ADR 0036): derived tables only (summaries, the files of a project's folder and their
+    passages), which can be deleted and computed again. Reads nothing; starts empty."""
+    from . import map_store
+
+    map_store.create_tables(connection)
+    return {"map_indexes": sorted(map_store.indexes(connection))}
+
+
 _APPLY = {
     "M-2": _m2_events,
     "M-3": _m3_tasks,
     "M-4": _m4_memory_projects,
     "M-5": _m5_vectors,
     "M-6": _m6_proposals,
+    "M-7": _m7_map,
 }
 _AFTER = {"M-3": _m3_after}  # run after the commit: files are not part of the transaction
 _FILES = {"M-3": _m3_files, "M-5": _m5_files}  # the files a migration reads, saved with the database
@@ -167,6 +177,12 @@ MIGRATIONS = (
         "M-6",
         6,
         "les propositions : ce que Lutin apprend attend ta validation, et l'historique des versions des skills",
+        "",
+    ),
+    Migration(
+        "M-7",
+        7,
+        "la carte des projets : des tables calculées (index des fichiers du projet, résumés), qu'on peut effacer et refaire",
         "",
     ),
 )
