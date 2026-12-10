@@ -1,6 +1,7 @@
 # ADR 0036 — A project map of derived tables, indexed in the background
 
-Status: **proposed** on 2026-12-10 (2.2, step 1 of `docs/v2/PLAN_2_2.md` §3.6); to be accepted by the maintainer.
+Status: **accepted** by the maintainer on 2026-12-10 (2.2, step 1 of `docs/v2/PLAN_2_2.md` §3.6), with the limits,
+the trigger and the handling of secrets below as they are.
 
 ## Context
 
@@ -51,6 +52,14 @@ migration with a backup (`docs/v2/MIGRATION_AND_ROLLBACK.md`); an option is on b
    reciprocal ranks), each with its path and lines, so the model can open the file with `lire`. They go through the
    same injection check as the rest of the recall (`prompt_injection`, source « memory »). `rappeler` with `ici=true`
    (this conversation only) never adds them.
+
+## Secrets beyond the index (maintainer, 2026-12-10)
+
+Accepting point 4, the maintainer asked for more than the index: when the person tells the model to use a secret (« use
+the key in `.secret` to connect »), the model uses it, but it is never stored; and when Lutin sees a secret, it tells
+the person. Today the memory, notes, skills, proposals, project instructions, logs, traces and outbound queries already
+refuse or mask a secret, but a secret read by a tool (`lire`, a command's output) is neither reported nor kept out of the
+saved conversation. That work is outside the map: it is added to the 2.2 plan as its own step, with its own ADR.
 
 ## Consequences
 

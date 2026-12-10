@@ -233,7 +233,8 @@ An inventory on 2026-12-05 found that the requirements outside the core had no t
 | Step (§3.6) | State | Output |
 |---|---|---|
 | 1. Migration and tables; the project's files in the recall | **Done 2026-12-10**: M-7 (`map_nodes`, `map_sources`, `map_chunks`, FTS5 words and trigrams with fallbacks), the indexing of the project's main folder under the file tools' guard (incremental by size, mtime and SHA-256; key files, secrets, binaries, files over 1 MB and the recall's own files left out; 5,000 files and 64 MB per project), a background run started by `rappeler` (2 s waited, 5 min at most, resumable), the setting `project_file_index` off by default (maintainer's choice). Tests first (`test_project_index.py`, 28 tests), 21 mutations of the guards all caught | ADR 0036, `map_store.py`, `project_index.py` |
-| 2. Tree of summaries, tool `carte`, Map tab | Not started | — |
+| 1b. Secrets read by a tool (plan §3.7) | Decided 2026-12-10 (masked when saved, reported in the conversation); not started | — |
+| 2. Tree of summaries, tool `carte`, Map tab | Not started; summaries by the auxiliary model, else the chat model | — |
 | 3. `lire_source`, `sous_question`, the index line | Not started | — |
 | 4. Decisions through proposals | Not started | — |
 | 5. Question set and measure; the default decided | Not started | — |

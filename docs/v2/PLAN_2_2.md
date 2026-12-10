@@ -164,11 +164,16 @@ The system prompt gets only one line: the project has a map, with its root title
 ### 3.6 Steps
 
 1. Migration and tables; indexing of project files into recall. This is useful alone: questions about the project's own
-   files.
+   files. **Done 2026-12-10** (ADR 0036, accepted).
+1b. Secrets read by a tool (§3.7), asked by the maintainer when accepting ADR 0036.
 2. Tree of summaries (job queue, idle-only, incremental), tool `carte`, the Map tab.
 3. `lire_source`, `sous_question`, the index line in the prompt.
 4. Decisions: `superseded_by`, candidates through proposals, tool `decisions`, the Decisions list.
 5. The question set and the measuring run; the default decided.
+
+Decided by the maintainer on 2026-12-10: one step per session, each ending on a green CI; the summaries of step 2 are
+written by the auxiliary model when one is set (`auxiliary_models.py`), otherwise by the chat model already loaded,
+never by unloading it.
 
 Risks:
 
@@ -177,6 +182,21 @@ Risks:
 - Text from files or the web can carry instructions. Indexed text is data, shown as quoted sources, never as
   instructions.
 - Disk and time on a slow machine: the work is idle-only, has a size cap per project, and can be turned off.
+
+### 3.7 Secrets read by a tool (step 1b)
+
+Today the memory, notes, skills, proposals, project instructions, logs, traces and outbound queries refuse or mask a
+secret (`secret_detector`). A secret that a tool reads (`lire` on a `.env`, a command that prints a key) is neither
+reported nor kept out of the saved conversation. Decided by the maintainer on 2026-12-10:
+
+- **Used, never stored.** The model sees the real value during the turn in which it reads it, so it can use it when
+  the person asks (« use the key in `.secret` to connect »). The saved conversation (database, backups, archives of
+  summarised starts) keeps `[clé masquée : <kind>]` instead; the next turn reads the file again if it needs it.
+- **Reported in the conversation.** A line under the tool's result says which source holds what looks like which kind
+  of secret, used for this turn and not saved; the model is told not to copy it into its answer.
+- To write before coding: an ADR (where the masking happens: the store's write of tool results and of the model's own
+  messages, the archive, the recall index of conversations), and tests that a secret read in a turn reaches no file of
+  the data folder.
 
 ## 4. Code tools (after the map)
 
