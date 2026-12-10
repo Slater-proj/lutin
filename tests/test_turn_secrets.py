@@ -188,6 +188,35 @@ class TypedByThePerson(Base):
         self.assertNowhere(self.key)
 
 
+class Attached(Base):
+    def test_a_key_in_an_attached_file_is_used_reported_and_a_bare_copy_not_saved(self):
+        attachment = U.upload(
+            "/api/v1/attachments", ("Notes\nOPENAI=" + self.key + "\n").encode("utf-8"), {"X-Name": "acces.txt"}
+        )
+        start = len(T.RECUES)
+        scenario = [[{"content": "La clé est " + self.key + "."}]]
+        status, _, events = U.turn(
+            self.conversation,
+            {"message": "Que dit le fichier ?", "attachments": [{"id": attachment["id"], "name": "acces.txt"}]},
+            scenario,
+        )
+        self.assertEqual((status, events[-1]["type"]), (200, "end"))
+        sent = T.RECUES[start]["messages"]
+        last = [m for m in sent if m.get("role") == "user"][-1]
+        self.assertIn(self.key, last["content"], "the model reads the attached file in this turn")
+        self.assertIn(turn_secrets.instruction(), last["content"])
+        notices = [e["text"] for e in of_type(events, "notice") if "🔑" in e["text"]]
+        self.assertEqual(len(notices), 1, notices)
+        self.assertIn("acces.txt", notices[0])
+        self.assertIn("clé OpenAI", notices[0])
+        saved = A.conv_read(self.conversation)
+        self.assertEqual(saved["messages"][0][turn_secrets.FIELD], notices[0])
+        self.assertEqual(saved["messages"][-1]["content"], "La clé est [clé masquée : clé OpenAI].")
+        store.close()
+        holding = [path for path in files_holding(self.key, DATA, self.copies) if Path(path).parent.name != "pieces"]
+        self.assertEqual(holding, [], "only the attached file itself, the person's own, holds the key")
+
+
 class WithoutSecret(Base):
     def test_a_turn_without_a_secret_has_no_notice_and_no_instruction(self):
         start = len(T.RECUES)

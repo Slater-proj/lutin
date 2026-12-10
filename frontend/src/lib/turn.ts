@@ -156,8 +156,9 @@ export function storedToItems(messages: StoredMessage[]): Item[] {
     if (message.role === "user") {
       items.push({ role: "user", text: message.content ?? "", index, pinned: !!message.epingle, at: message.ts, images: message.images ?? [], files: (message.pieces ?? []).map((piece) => ({ id: piece.id, name: piece.nom })) });
       answer = null;
-      // A key typed in the message: the line that said it was used and not saved opens the answer (ADR 0037).
-      if (message.alerte_secret) blocksOfAnswer().push({ kind: "notice", text: message.alerte_secret });
+      // A key typed in the message or in an attached file: the lines that said it was used and not saved open the
+      // answer, one per source (ADR 0037).
+      for (const line of message.alerte_secret?.split("\n") ?? []) blocksOfAnswer().push({ kind: "notice", text: line });
     } else if (message.role === "assistant") {
       const blocks = blocksOfAnswer();
       if (message.thinking) blocks.push({ kind: "thinking", text: message.thinking });

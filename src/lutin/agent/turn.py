@@ -2,6 +2,8 @@
 scribe."""
 
 from .. import app_context as _context
+from .. import attachments as attachments_store
+from .. import text_extraction
 from .. import failures
 from .. import loop_detection
 from .. import forms
@@ -370,11 +372,20 @@ def _add_request(state, images, attachments):
         conv["messages"][-1]["images"] = list(images)
     if attachments and not conv["messages"][-1].get("pieces"):
         conv["messages"][-1]["pieces"] = list(attachments)
-    # A key typed by the person: used in this turn, reported, masked when saved, as a key read by a tool (ADR 0037).
-    secret_line = turn_secrets.note(conv["id"], text, _t("ton message"))
-    if secret_line:
-        conv["messages"][-1][turn_secrets.FIELD] = secret_line
-        state.emit({"type": "info", "texte": secret_line})
+    # A key typed by the person, or in a file attached to this request: used in this turn, reported, masked when saved,
+    # as a key read by a tool (ADR 0037). The attached file itself is the person's and stays as it was.
+    lines = [turn_secrets.note(conv["id"], text, _t("ton message"))]
+    for piece in conv["messages"][-1].get("pieces") or ():
+        try:
+            attached = attachments_store.read_text(piece.get("id"))
+        except (ValueError, text_extraction.ExtractionError, OSError):
+            continue  # the model is told it became unreadable (attachments.for_model)
+        lines.append(turn_secrets.note(conv["id"], attached, _t("pièce jointe · {}").format(piece.get("nom", ""))))
+    lines = [line for line in lines if line]
+    if lines:
+        conv["messages"][-1][turn_secrets.FIELD] = "\n".join(lines)
+        for line in lines:
+            state.emit({"type": "info", "texte": line})
     if conv["titre"] == "Nouvelle conversation":
         conv["titre"] = " ".join(text.split())[:60]
     _m.repair_conversation(conv)

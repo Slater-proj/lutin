@@ -14,7 +14,7 @@ The project map (`docs/v2/PLAN_2_2.md` §3), step by step. Nothing here is in a 
   the summaries), which can be deleted and computed again. As for the earlier updates, an existing database waits for
   your agreement and is saved first; until then nothing changes.
 - **New**: a secret seen in a turn is used, never saved, and you are told (ADR 0037). When a tool reads a key (`lire` on
-  a `.env`, a command that prints one) or you type one in your message, the model sees it for that turn, so « use the
+  a `.env`, a command that prints one) or you type one in your message or a file you attach, the model sees it for that turn, so « use the
   key in `.secret` to connect » works. A line under the result says which source holds what kind of secret; the model
   is told not to copy it. The saved conversation (database, its search index, backups, the copy in your work folder,
   the archive of a summarised start, the progress sheet) keeps `[clé masquée : <kind>]` instead, including where the

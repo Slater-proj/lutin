@@ -1850,7 +1850,8 @@
     "test_memory_store::Versions::test_a_secret_is_refused_and_nothing_is_written",
     "test_proposals::Rules::test_a_secret_never_becomes_a_proposal",
     "test_turn_secrets::ReadByATool::test_a_secret_read_in_a_turn_reaches_no_file_of_the_data_folder",
-    "test_turn_secrets::TypedByThePerson::test_a_key_in_the_message_is_used_reported_and_not_saved"
+    "test_turn_secrets::TypedByThePerson::test_a_key_in_the_message_is_used_reported_and_not_saved",
+    "test_turn_secrets::Attached::test_a_key_in_an_attached_file_is_used_reported_and_a_bare_copy_not_saved"
    ],
    "gap": "A turn that reads two shapes (a named value, an OpenAI key) and copies the bare value is followed into every file of the data folder and the work copy; the other shapes are not fed through every path, and exports are covered only because they copy the database."
   },

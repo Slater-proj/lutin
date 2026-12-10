@@ -1,9 +1,11 @@
 # ADR 0037 — A secret seen in a turn is used, never stored, and reported
 
-Status: **proposed** (2.2, step 1b of `docs/v2/PLAN_2_2.md` §3.7). The behaviour was chosen by the maintainer on
-2026-12-10 (multiple-choice questions): the model sees the real value during the turn, the saved conversation keeps a
-mark instead, a line in the conversation tells the person, the model is told not to copy the secret; a secret the person
-types is masked too; llama.cpp does not keep its cache on disk after a secret.
+Status: **accepted** by the maintainer on 2026-12-10 (2.2, step 1b of `docs/v2/PLAN_2_2.md` §3.7). The behaviour was
+chosen by the maintainer on 2026-12-10 (multiple-choice questions): the model sees the real value during the turn, the
+saved conversation keeps a mark instead, a line in the conversation tells the person, the model is told not to copy the
+secret; a secret the person types is masked too; llama.cpp does not keep its cache on disk after a secret. On accepting,
+the maintainer added the files attached to a request (decision 3) and kept the other limits as written: older
+conversations are masked when next written, never in bulk; the backups of a changed file stay as they are.
 
 ## Context
 
@@ -59,12 +61,16 @@ The detector finds a secret by its shape (`sk-…`, `API_KEY=…`, a PEM block).
    and is gone from the saved conversation, as a key read by a tool. The next turn reads the file again, or the person
    gives the key again.
 
-3. **Reported in the conversation.** When a tool's result or the person's message holds a secret, the turn sends a
+3. **Reported in the conversation.** When a tool's result, the person's message or a file attached to it holds a
+   secret, the turn sends a
    notice (`info`, v1 `notice`) right after the result (or before the answer), and keeps the same line on the stored
    message (`alerte_secret`), so the page shows it again when the conversation is reopened, outside the folded result:
    « 🔑 `source` contient ce qui ressemble à : `types`. Utilisé pour ce tour seulement, jamais enregistré (la
    conversation garde « [clé masquée] »). » The source is the tool and its target (`lire · .env`, `executer · …`, the
-   target redacted too) or « ton message ».
+   target redacted too), « ton message » or « pièce jointe · <name> ». The text of an attached file is read at the
+   start of the turn for that: its values are held like the others, so a bare copy the model writes is masked when
+   saved; the attached file itself, the person's own, stays as it was (`donnees/pieces/`). One line per source; the
+   stored field holds them one per line.
 
 4. **The model is told not to copy it.** In the request only (never in the saved text), the last message of the person
    and each tool result of the current request that carries `alerte_secret` end with an instruction: the value is for
@@ -86,8 +92,6 @@ The detector finds a secret by its shape (`sk-…`, `API_KEY=…`, a PEM block).
   backup of the earlier version of a file Lutin changes (`donnees/sauvegardes/<turn>/`, undo, ADR 0030) keeps that
   file's content as it was, secrets included: it is a copy of the person's own file, made to give it back, and it is
   purged after 60 days.
-- The text of an attached document is added to the request at model time and never saved in the conversation; a key in
-  it is neither held nor reported.
 - Engines Lutin does not start (Ollama, LM Studio, a remote endpoint) keep their caches as they choose; Ollama keeps
   none on disk.
 - The detector finds shapes; a secret without a recognisable shape (a bare password in a file with no name before it)
@@ -125,7 +129,7 @@ marks: the values were never stored, so nothing can bring them back.
   markers of each shape.
 - `src/lutin/turn_secrets.py`: `mask`, `note` (holds the values and returns the notice), `label`, the instruction.
 - `src/lutin/store.py`, `storage.py`, `archive.py`, `progress_sheet.py`: the mask at write time.
-- `src/lutin/agent/tool_calls.py`, `agent/turn.py`, `agent/loop.py`, `agent/context.py`: the notice, the release, the
+- `src/lutin/agent/tool_calls.py`, `agent/turn.py` (the person's message and its attached files), `agent/loop.py`, `agent/context.py`: the notice, the release, the
   instruction, the notice's field kept out of the request.
 - `src/lutin/llamacpp_engine/llamacpp.py`: no slot saved after a secret.
 - `frontend/src/lib/turn.ts`, `types.ts`: the stored notice shown again.

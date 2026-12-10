@@ -3270,5 +3270,6 @@
 "[clé masquée : {}]": "[masked key: {}]",
 "ton message": "your message",
 "Lutin : ce qui ressemble à un secret ici sert seulement à l'action demandée dans ce tour. Ne l'écris jamais dans ta réponse, une note, un nom de fichier ou un résumé : désigne-le par son type.": "Lutin: what looks like a secret here is only for the action asked in this turn. Never write it in your answer, a note, a file name or a summary: name it by its kind.",
-"🔑 {} contient ce qui ressemble à : {}. Utilisé pour ce tour seulement, jamais enregistré (la conversation garde « [clé masquée] »).": "🔑 {} holds what looks like: {}. Used for this turn only, never saved (the conversation keeps « [masked key] »)."
+"🔑 {} contient ce qui ressemble à : {}. Utilisé pour ce tour seulement, jamais enregistré (la conversation garde « [clé masquée] »).": "🔑 {} holds what looks like: {}. Used for this turn only, never saved (the conversation keeps « [masked key] »).",
+"pièce jointe · {}": "attachment · {}"
 }
