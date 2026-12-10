@@ -19,6 +19,7 @@ import string
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -270,13 +271,17 @@ class Indexing(Base):
         (self.main / "src" / "stale.py").unlink()
         for i in range(4):
             self.write(f"src/part{i}.py", f"def valve_part_{i}():\n    return {i}\n")
-        first = self.refresh(budget_s=0)
-        self.assertEqual((first["complete"], first["indexed"], first["removed"]), (False, 1, 0))
-        self.assertIn("src/stale.py", self.sources(), "a run that stops removes nothing")
-        runs = 1
-        while not self.refresh(budget_s=0)["complete"]:
-            runs += 1
-            self.assertLess(runs, 10)
+        # a clock that does not move between two reads, as Windows' monotonic clock of 15 ms often does: the time is
+        # still up once a file is read
+        frozen = types.SimpleNamespace(monotonic=lambda: 100.0)
+        with mock.patch.object(project_index, "time", frozen):
+            first = self.refresh(budget_s=0)
+            self.assertEqual((first["complete"], first["indexed"], first["removed"]), (False, 1, 0))
+            self.assertIn("src/stale.py", self.sources(), "a run that stops removes nothing")
+            runs = 1
+            while not self.refresh(budget_s=0)["complete"]:
+                runs += 1
+                self.assertLess(runs, 10)
         self.assertEqual(runs, 4, "one file read per run at least, the files done are not read again")
         self.assertEqual(len(self.found("valve part")), 4)
         self.assertNotIn("src/stale.py", self.sources())

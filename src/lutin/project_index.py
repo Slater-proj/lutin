@@ -357,7 +357,8 @@ def refresh(project: str, folder, budget_s: float | None = None, stop=None, repo
                 total += st.st_size if row[3] == map_store.INDEXED else 0
                 continue
             total += _read(f, rel, project, row, st.st_size, st.st_mtime_ns, report)
-            if deadline is not None and time.monotonic() > deadline:
+            # >=, not >: a coarse clock (15 ms on Windows) may not move during one read, and a budget of 0 still ends here
+            if deadline is not None and time.monotonic() >= deadline:
                 return report  # time is up after a file read: each run moves on by one file at least
     gone = [rel for rel in known if rel not in seen]
     if gone:
