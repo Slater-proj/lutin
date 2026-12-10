@@ -34,6 +34,7 @@ TABLE = {
     "symboles": Tool(READ, False, False),
     "calculer": Tool(READ, False, False),
     "rappeler": Tool(READ, False, False),
+    "carte": Tool(READ, False, False),
     "web_chercher": Tool(READ, False, True),
     "web_lire": Tool(READ, False, True),
     "voix_liste": Tool(READ, False, True),

@@ -676,6 +676,15 @@
   "test_managed_recommended": [
    "integration"
   ],
+  "test_map_tool": [
+   "integration",
+   "memory",
+   "security"
+  ],
+  "test_map_tree": [
+   "memory",
+   "security"
+  ],
   "test_mcp": [
    "security"
   ],

@@ -1410,6 +1410,26 @@
   "right": "configurator"
  },
  {
+  "method": "GET",
+  "path": "/api/v1/projects/{id}/map",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/projects/{id}/map/nodes/{node}/regenerate",
+  "right": "session"
+ },
+ {
+  "method": "POST",
+  "path": "/api/v1/projects/{id}/map/run",
+  "right": "session"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/v1/projects/{id}/map/state",
+  "right": "configurator"
+ },
+ {
   "method": "POST",
   "path": "/api/v1/projects/{id}/move",
   "right": "configurator"

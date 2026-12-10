@@ -149,6 +149,7 @@ SETTINGS = {
     "auto_recall": ("rappels_auto", "string"),
     "semantic_search": ("recherche_sens", "boolean"),
     "project_file_index": ("index_fichiers_projet", "boolean"),
+    "project_maps": ("carte_projets", "object"),  # {project: "on" | "paused"} (ADR 0038)
     "disabled_tools": ("outils_desactives", "strings"),
     "tool_command_timeout_s": ("outil_delai_commande_s", "integer"),
     "tool_output_max": ("outil_sortie_max", "integer"),

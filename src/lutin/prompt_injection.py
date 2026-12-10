@@ -164,7 +164,7 @@ def source_of(name: str, args) -> str | None:
         return "web"
     if name.startswith("mcp__"):
         return "mcp"
-    if name == "rappeler":
+    if name in ("rappeler", "carte"):
         return "memory"
     if isinstance(args, dict) and invisible_text._reads_a_skill(name, args):
         return "skill"

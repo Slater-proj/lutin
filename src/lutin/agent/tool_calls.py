@@ -136,6 +136,11 @@ def mode_tools(r):
         excluded.add("demander")
     from .. import addons
 
+    from .. import map_jobs
+
+    if not map_jobs.offered(r.get("_project") or ""):
+        # The map of the project (ADR 0038): only when it is on (or paused) and holds a node.
+        excluded.add("carte")
     if not addons.actif("comfyui"):
         # The ComfyUI tools only exist if the add-on is enabled.
         excluded |= {"comfy_modeles", "comfy_generer"}

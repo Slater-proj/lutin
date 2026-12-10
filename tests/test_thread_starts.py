@@ -45,6 +45,7 @@ from lutin import (  # noqa: E402
     background_jobs,
     goals,
     heartbeats,
+    map_jobs,
     mcp,
     mission,
     scheduled_tasks,
@@ -64,6 +65,7 @@ STARTS = {
     "mcp.py::_watch::loop": SERVICE,
     "goals.py::start::loop": SERVICE,
     "heartbeats.py::start::loop": SERVICE,
+    "map_jobs.py::start::loop": SERVICE,  # the project maps at rest (ADR 0038), closed with the context
     "team.py::ensure_loop::loop": SERVICE,  # team mode (ADR 0028): started when its switch is on, closed with the context
     "mission.py::start::loop": SERVICE,
     "scheduled_tasks.py::start::loop": SERVICE,
@@ -139,6 +141,7 @@ SERVICE_MODULES = {
     "background_jobs.py": background_jobs,
     "goals.py": goals,
     "heartbeats.py": heartbeats,
+    "map_jobs.py": map_jobs,
     "mcp.py": mcp,
     "mission.py": mission,
     "team.py": team,
@@ -207,6 +210,7 @@ class CloseParts(unittest.TestCase):
             (background_jobs, "one_step"): lambda: False,
             (goals, "one_step"): lambda: False,
             (heartbeats, "one_step"): lambda: False,
+            (map_jobs.Runner, "tick"): lambda self: None,
             (mission, "one_step"): lambda: False,
             (team, "step"): lambda: False,
             (scheduled_tasks, "run_first_due"): lambda: None,
@@ -224,6 +228,7 @@ class CloseParts(unittest.TestCase):
             module.start()
         team.ensure_loop()
         scheduled_tasks.start()
+        map_jobs.start()
         mcp._watch()
         return {
             "addons": addons.VERIFICATION["fil"],
@@ -234,6 +239,7 @@ class CloseParts(unittest.TestCase):
             "mission": mission.ALIVE["fil"],
             "goals": goals.ALIVE["fil"],
             "heartbeats": heartbeats.ALIVE["fil"],
+            "map": map_jobs.RUNNER["thread"],
             "team": team.ALIVE["fil"],
             "scheduler": scheduled_tasks.LOOP["fil"],
             "mcp": mcp.WATCHER[0],

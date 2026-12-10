@@ -508,6 +508,10 @@ def _call_tool(name, args, ctx):
         return _m.symbols_tool(args.get("nom", ""), args.get("dossier", "."))
     if name == "lire_plusieurs":
         return _m.read_many_tool(args.get("fichiers"), ctx.get("plafond_lecture"))
+    if name == "carte":
+        from . import map_jobs, projects
+
+        return map_jobs.tool_text(projects.of_conversation(ctx.get("conv") or {}), args.get("noeud") or None)
     if name == "rappeler":
         return _m.recall_tool(
             args.get("requete", ""), args.get("nombre"), (ctx.get("conv") or {}).get("id", ""), bool(args.get("ici"))

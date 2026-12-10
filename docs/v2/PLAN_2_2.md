@@ -167,7 +167,8 @@ The system prompt gets only one line: the project has a map, with its root title
    files. **Done 2026-12-10** (ADR 0036, accepted).
 1b. Secrets read by a tool (§3.7), asked by the maintainer when accepting ADR 0036. **Done 2026-12-10** (ADR 0037,
     accepted).
-2. Tree of summaries (job queue, idle-only, incremental), tool `carte`, the Map tab.
+2. Tree of summaries (job queue, idle-only, incremental), tool `carte`, the Map tab. **Done 2026-12-10** (ADR 0038,
+   proposed): the queue is the difference between the nodes and the conversations, not a table.
 3. `lire_source`, `sous_question`, the index line in the prompt.
 4. Decisions: `superseded_by`, candidates through proposals, tool `decisions`, the Decisions list.
 5. The question set and the measuring run; the default decided.

@@ -149,6 +149,8 @@ DEFAULT_SETTINGS = {
     "recherche_sens": False,
     # The files of the project's folder in the recall (2.2, ADR 0036): off until the measure of the map says « keep ».
     "index_fichiers_projet": False,
+    # the map of each project (ADR 0038): {project: "on" | "paused"}, absent is off
+    "carte_projets": {},
     "modele_embeddings": "nomic-embed-text",
     # The traces of the conversations in the store (ADR 0027, item 5): "metadonnees" (never the text), "contenu"
     # (secrets removed, kept traces_jours days), "aucune".
@@ -371,6 +373,9 @@ def settings():
     r["fiche_scribe"] = bool(r.get("fiche_scribe", True))
     r["recherche_sens"] = bool(r.get("recherche_sens"))
     r["index_fichiers_projet"] = bool(r.get("index_fichiers_projet"))
+    from . import map_jobs
+
+    r["carte_projets"] = map_jobs.clean_states(r.get("carte_projets"))
     if r.get("traces") not in ("metadonnees", "contenu", "aucune"):
         r["traces"] = "metadonnees"
     try:

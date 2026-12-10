@@ -5417,7 +5417,9 @@ class Assistant(unittest.TestCase):
             "voix_transcrire",
             "voix_cloner",
             "musique_generer",
-        }  # these tools only exist if the ComfyUI, VoiceStudio or ACE-Step addon is enabled
+            "carte",
+        }  # these tools only exist if the ComfyUI, VoiceStudio or ACE-Step addon is enabled; carte, if the project's
+        # map is on and written (ADR 0038, tests/test_map_tool.py)
         self.assertEqual(A.DEFAULT_SETTINGS["mode"], "polyvalent", "un nouveau Lutin démarre en polyvalent")
         self.assertEqual(
             modes.mode_ids(), ("polyvalent", "technique", "scenario", "recherche", "discussion", "mission")

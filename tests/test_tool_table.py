@@ -41,7 +41,7 @@ HISTORICAL_RESEARCH = {
     "comfy_modeles",
 }  # the list written by hand in modes.py before the table
 # Added on purpose since the table: a form asks the person and touches nothing (2.1, lutin.forms).
-ADDED_TO_RESEARCH = {"demander"}
+ADDED_TO_RESEARCH = {"demander", "carte"}  # carte (2.2, ADR 0038) reads the project's map, touches nothing
 FUNCTIONS = {
     "ecrire": tools.write_tool,
     "modifier_plusieurs": tools.edit_many_tool,

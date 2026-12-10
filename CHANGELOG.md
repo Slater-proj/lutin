@@ -13,6 +13,12 @@ The project map (`docs/v2/PLAN_2_2.md` §3), step by step. Nothing here is in a 
 - **Data update M-7**: the tables of the project map. They hold only derived data (an index of the project's files, later
   the summaries), which can be deleted and computed again. As for the earlier updates, an existing database waits for
   your agreement and is saved first; until then nothing changes.
+- **New, off by default**: the map of a project (Projects › Project map, ADR 0038). Once you turn it on for a
+  project, Lutin writes summaries of its conversations while it rests (two minutes without an answer, one at a
+  time): a gist per part of a conversation, then per conversation, per topic (conversations that share keywords)
+  and for the project. It uses the auxiliary model of the summaries, otherwise the project's chat model, and never
+  unloads a model to do so; a remote engine is only used when you click « Run now ». The model opens the map with
+  the tool `carte`. Each summary shows where it comes from and whether it is up to date, and can be regenerated.
 - **New**: a secret seen in a turn is used, never saved, and you are told (ADR 0037). When a tool reads a key (`lire` on
   a `.env`, a command that prints one) or you type one in your message or a file you attach, the model sees it for that turn, so « use the
   key in `.secret` to connect » works. A line under the result says which source holds what kind of secret; the model

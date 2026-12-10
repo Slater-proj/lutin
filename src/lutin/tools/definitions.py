@@ -230,6 +230,19 @@ TOOLS = [
     {
         "type": "function",
         "function": {
+            "name": "carte",
+            "description": "Ouvre la carte du projet : les résumés de ses conversations, rangés par sujets. Sans argument : la racine (le projet et ses sujets) ; avec « noeud » : ce que ce nœud contient. Chaque résumé dit d'où il vient (conversation, messages) : vérifie un fait précis (« rappeler ») avant de l'affirmer.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "noeud": {"type": "string", "description": "L'id d'un nœud donné par la carte (topic:…, conv:…)."},
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "modifier",
             "description": "Remplace un passage d'un fichier (le texte ancien doit apparaître une seule fois). L'utilisateur voit les différences et doit accepter. Ancienne version sauvegardée.",
             "parameters": {

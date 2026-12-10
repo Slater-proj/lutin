@@ -31,6 +31,7 @@ from .engine_control import *  # noqa: F403
 from .first_run import *  # noqa: F403
 from .access_control import *  # noqa: F403
 from .project_folders import *  # noqa: F403
+from .project_maps import *  # noqa: F403
 from .automation import *  # noqa: F403
 from .extensions import *  # noqa: F403
 from .skill_library import *  # noqa: F403
