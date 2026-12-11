@@ -1,7 +1,8 @@
 # ADR 0038 — A tree of summaries of a project, written while Lutin rests
 
-Status: **proposed** (2.2, step 2 of `docs/v2/PLAN_2_2.md` §3.6). Chosen by the maintainer on 2026-12-10
-(multiple-choice questions): the summaries are written by the auxiliary model when one is set, otherwise by the chat
+Status: **accepted** by the maintainer on 2026-12-11, with the rule that a remote engine never gets a job in the
+background, only « run now » (decision 4). (2.2, step 2 of `docs/v2/PLAN_2_2.md` §3.6). Chosen by the maintainer on
+2026-12-10 (multiple-choice questions): the summaries are written by the auxiliary model when one is set, otherwise by the chat
 model, never by unloading a model; the map is turned on per project, in its Map tab, off by default; the work starts
 after two minutes without an answer; a model that is not in memory is loaded only when no other model is; the Map tab
 has the whole tree, its sources, its state, « regenerate » per node, and pause, run now and off for the project.

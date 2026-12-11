@@ -168,10 +168,14 @@ The system prompt gets only one line: the project has a map, with its root title
 1b. Secrets read by a tool (§3.7), asked by the maintainer when accepting ADR 0036. **Done 2026-12-10** (ADR 0037,
     accepted).
 2. Tree of summaries (job queue, idle-only, incremental), tool `carte`, the Map tab. **Done 2026-12-10** (ADR 0038,
-   proposed): the queue is the difference between the nodes and the conversations, not a table.
-3. `lire_source`, `sous_question`, the index line in the prompt.
+   accepted 2026-12-11): the queue is the difference between the nodes and the conversations, not a table.
+3. `lire_source`, `sous_question`, the index line in the prompt (ADR 0039, proposed).
 4. Decisions: `superseded_by`, candidates through proposals, tool `decisions`, the Decisions list.
 5. The question set and the measuring run; the default decided.
+6. The interface: the living map, sources that open in the answer, the activity strip, the command palette, the
+   animation setting (§3.8).
+7. Less strict where it is safe (§3.9): images in the `/v1` endpoint, a batch mode for scripts, permissions per project.
+8. README and a page « using Lutin from a script » brought up to date with what the code already does.
 
 Decided by the maintainer on 2026-12-10: one step per session, each ending on a green CI; the summaries of step 2 are
 written by the auxiliary model when one is set (`auxiliary_models.py`), otherwise by the chat model already loaded,
@@ -199,6 +203,62 @@ reported nor kept out of the saved conversation. Decided by the maintainer on 20
 - To write before coding: an ADR (where the masking happens: the store's write of tool results and of the model's own
   messages, the archive, the recall index of conversations), and tests that a secret read in a turn reaches no file of
   the data folder.
+
+### 3.8 The interface: effects that please, at no cost when idle (step 6)
+
+Decided by the maintainer on 2026-12-11: add effects that make people like the application, on the screens and the
+interactions where the person chooses or waits (options, the map, a long answer), as long as the application stays fluent
+and easy. Rules, tested:
+
+- Only `transform` and `opacity` are animated; no animation runs while nothing happens (a test counts the running
+  animations of an idle page: zero), none while the tab is hidden, and none at all when the person asks for reduced
+  motion (the system setting) or sets « Animations » to « Off » in the display settings (full, reduced, off).
+- No new dependency (`dependencies = []` is for the runtime; the page keeps to Svelte, CSS and SVG).
+- A budget: a screen stays under 16 ms a frame on the reference machine; a long list is not animated item by item.
+
+Ideas, in the order they are built (each one tested in the browser, each with its text in French and English):
+
+1. **The living map.** The tree of the Map tab drawn as a radial map in SVG: the project in the middle, topics around,
+   conversations at the edge. Nodes appear as their summaries are written (grow and settle); the node being written
+   breathes slowly; a click opens the node's sources; hovering a node lights its path to the root; a search box dims the
+   rest. A node out of date is paler than one that is up to date. A calm empty state tells how to start the map.
+2. **Sources that open in the answer.** Where the model cites a source id (`conv:…`, `file:…`), the answer shows a
+   chip; a click slides a panel in with the exact passage (the reading `lire_source` does), the cited lines lit. This
+   is the thing that makes the map believable: the person checks, in one click, what the summary says.
+3. **The activity strip.** While the model reads (`carte`, `lire_source`, `rappeler`, files), a thin strip says what
+   it opens, in plain words (« reading `parser.py`, lines 40–80 »), with a small icon that moves while it waits and
+   a line per step after the answer. The same strip shows the map being written in the background.
+4. **A command palette** (Ctrl+K): switch screen, open a conversation or a project, run the map now, change the model,
+   with the keys shown. Fast for the person who knows what they want, discoverable for the others.
+5. **Options as cards.** The settings that choose a behaviour (access level, engine, the map's state, approvals)
+   become cards with a picture, one sentence on what changes, and a switch with a short spring; the dangerous choice is
+   marked and asks again. Screens change with the browser's view transitions where they exist, a plain fade elsewhere.
+6. **The memory gauge.** A live gauge of the memory a model takes (the figure Lutin already measures), filling as a
+   model loads, and a small curve of the speed of the last answer.
+7. **Empty states and loading.** A soft shimmer while a list loads, and a drawn, friendly empty state on each screen
+   (conversations, projects, map, models), instead of a blank area.
+
+The animation setting gets its v1 name with the other display settings (`animations`: `full`, `reduced`, `off`).
+
+### 3.9 Less strict where it is safe (step 7)
+
+The aim stated on 2026-12-11: Lutin is a powerful and versatile tool, like Claude Code but local, not an assistant that
+refuses. The approvals stay the default and stay a security control, so the philosophy changes by giving the person ways
+to say « yes » once, in a place and for a time they choose, not by removing the question. Each piece below needs its own
+ADR and questions to the maintainer before it is coded:
+
+- **Images in the `/v1` endpoint.** A request with `image_url` is passed to a model that sees images, and refused with a
+  clear message for one that does not. Off by default (the endpoint is already off by default), with no access to files,
+  tools or memory (what makes the endpoint safe stays). It answers the first reason a project gave for not choosing Lutin
+  (a classification of photos through a vision model).
+- **A batch mode for scripts.** Today the batch applies one instruction to every document of a folder, read-only, with a
+  resume. A script mode adds: a list of files from any folder the person allowed, images included, a result written
+  to an output folder the person names (never over the inputs), the number of calls at the same time, and a rate limit
+  for the engine, with no approval per file because the person approved the whole run when launching it.
+- **Permissions per project.** For a code project, one decision « allow the test and build commands, and the edits in
+  this folder » kept with the project (listed in its settings, revocable in one click, shown in the conversation when
+  used) in place of an approval per action. The list of commands is explicit (names and arguments), never a wildcard
+  that would let a command write anywhere.
 
 ## 4. Code tools (after the map)
 
