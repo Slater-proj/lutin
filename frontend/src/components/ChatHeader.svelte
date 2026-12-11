@@ -233,7 +233,7 @@
   .memory.loading .dot {
     box-shadow: inset 0 0 0 2px var(--color-accent);
     background: conic-gradient(var(--color-accent) 0 30%, transparent 30% 100%); /* a quarter filled that turns: on its way into memory */
-    animation: memory-loading 1.2s linear infinite;
+    animation: memory-loading var(--motion-working) linear infinite;
   }
 
   @keyframes memory-loading {
@@ -242,11 +242,6 @@
     }
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .memory.loading .dot {
-      animation: none;
-    }
-  }
 
   .on-host {
     margin: 0 0 0 auto;

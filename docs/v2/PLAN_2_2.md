@@ -222,8 +222,10 @@ and 5:
     test counts the running animations of an idle page: zero; the face moves only while Lutin works);
   - no blur behind large areas (only a dialog that opens), no animated background, no shadow that moves;
   - long conversations draw only what is visible (`content-visibility`);
-  - « Animations » in the display settings: full, reduced, none (v1 `animations`), « reduced » by default when the
-    system asks for less motion (Windows turns its animations off in a remote session, and the browser reports it).
+  - « Animations » in the display settings: full, reduced, none, « reduced » by default when the system asks for less
+    motion (Windows turns its animations off in a remote session, and the browser reports it). Kept in the browser like
+    the theme, not on the server (so no v1 name): the same Lutin opened on its own screen and through a remote desktop
+    keeps one choice in each place (decided while building the foundation, 2026-12-11).
 
 The pieces, in the order they are built, all four places the maintainer chose:
 

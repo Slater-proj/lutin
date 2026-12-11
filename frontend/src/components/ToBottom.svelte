@@ -27,9 +27,12 @@
     background: color-mix(in srgb, var(--color-surface-raised) 88%, transparent);
     backdrop-filter: blur(6px);
     color: var(--color-accent-text);
-    box-shadow: 0 6px 18px rgb(0 0 0 / 0.25), 0 1px 3px rgb(0 0 0 / 0.2);
+    box-shadow: var(--shadow-2);
     cursor: pointer;
-    transition: background 0.15s, color 0.15s, transform 0.15s, box-shadow 0.15s;
+    transition:
+      background-color var(--motion-fast) var(--ease-standard),
+      color var(--motion-fast) var(--ease-standard),
+      transform var(--motion-fast) var(--ease-standard);
   }
 
   @media (max-width: 40rem) {
@@ -43,7 +46,6 @@
     background: var(--color-accent);
     color: var(--color-on-accent);
     transform: translateY(-1px);
-    box-shadow: 0 8px 22px rgb(0 0 0 / 0.3), 0 1px 3px rgb(0 0 0 / 0.2);
   }
 
   .to-bottom:focus-visible {
@@ -51,15 +53,7 @@
     outline-offset: 3px;
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .to-bottom,
-    .to-bottom:hover {
-      transition: none;
-      transform: none;
-    }
-  }
-
   .to-bottom.writing {
-    box-shadow: 0 0 0 3px var(--color-accent-soft), 0 0 0 4px var(--color-accent), 0 4px 14px rgb(0 0 0 / 0.35); /* a ring: the answer is still being written */
+    box-shadow: 0 0 0 3px var(--color-accent-soft), 0 0 0 4px var(--color-accent), var(--shadow-2); /* a ring: the answer is still being written */
   }
 </style>

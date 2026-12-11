@@ -105,6 +105,8 @@
       void api<{ level: "ok" | "warning" | "critical" }>("GET", "/health").then((answer) => (healthLevel = answer.level), () => undefined);
     };
     addEventListener("lutin-mood", onMood);
+    const onTheme = (event: Event): void => void (theme = (event as CustomEvent<Theme>).detail); // chosen in Settings > Display
+    addEventListener("lutin-theme", onTheme);
     readHealth();
     const lively = setInterval(() => readHealth(), 15000);
     const running = setInterval(() => void refreshStatus(), 5000); // what runs: the tab, the marks of the conversations (the same reading every screen uses)
@@ -138,6 +140,7 @@
       removeEventListener("lutin-node", onNode);
       removeEventListener("lutin-status", onStatus);
       removeEventListener("lutin-mood", onMood);
+      removeEventListener("lutin-theme", onTheme);
       clearInterval(lively);
       clearInterval(running);
       document.removeEventListener("visibilitychange", onVisible);

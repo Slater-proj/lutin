@@ -18,6 +18,7 @@
   import HelperPrograms from "../components/HelperPrograms.svelte";
   import WebSearch from "../components/WebSearch.svelte";
   import Sections from "../components/Sections.svelte";
+  import DisplayChoice from "../components/DisplayChoice.svelte";
   import { SETTINGS_GROUPS, flatten, visibleGroups } from "../lib/menu_groups";
   import Memory from "../components/Memory.svelte";
   import LearningCentre from "../components/LearningCentre.svelte";
@@ -144,6 +145,11 @@
     <section class="group" aria-labelledby="g-language">
       <h2 id="g-language">{t("settings.language")}</h2>
       <LanguageChoice />
+    </section>
+  {:else if name === "display"}
+    <section class="group" aria-labelledby="g-display">
+      <h2 id="g-display">{t("settings.display")}</h2>
+      <DisplayChoice />
     </section>
   {:else if name === "devices"}
     <div class="group"><Devices /></div>

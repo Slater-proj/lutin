@@ -88,7 +88,7 @@
     padding: var(--space-2) var(--space-3);
     border-bottom: 1px solid var(--color-border-strong);
     background: var(--color-surface);
-    box-shadow: 0 2px 8px rgb(0 0 0 / 0.12);
+    box-shadow: var(--shadow-1);
   }
 
   .task {

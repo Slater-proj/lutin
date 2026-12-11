@@ -1167,6 +1167,9 @@
   "test_web_app_moe_tuning": [
    "end to end"
   ],
+  "test_web_app_motion": [
+   "end to end"
+  ],
   "test_web_app_pages2": [
    "end to end"
   ],

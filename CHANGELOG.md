@@ -6,6 +6,11 @@ The following versions are published automatically (generated notes on the Relea
 
 The project map (`docs/v2/PLAN_2_2.md` §3), step by step. Nothing here is in a release candidate yet.
 
+- **New**: Settings › General › Display, with the theme and « Animations »: like the system, full, reduced or none,
+  kept in this browser. « Reduced » is chosen by itself when the system asks for less motion, as Windows does through a
+  remote desktop: nothing moves, colours change briefly. Nothing loops any more while Lutin waits for you (the face
+  blinks a few times, then rests), and a page out of sight pauses what moves.
+
 - **New, off by default**: « Search the project's files » (Settings › Memory). `rappeler` then also finds passages in the
   text files of the project's folder, with their path and lines. Lutin indexes them in the background and only reads them;
   it leaves out what the file tools leave out, key files (`.env`, `*.pem`...), files that hold a secret, binaries and files

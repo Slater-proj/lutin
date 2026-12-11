@@ -24,6 +24,7 @@ export function applyTheme(theme: Theme): void {
   } catch {
     // the theme still applies to this page
   }
+  dispatchEvent(new CustomEvent<Theme>("lutin-theme", { detail: theme })); // the button of the rail and the Display settings show the same choice
 }
 
 /** Whether the page is dark right now: the choice kept here, else the system's. */

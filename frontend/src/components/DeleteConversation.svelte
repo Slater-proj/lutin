@@ -81,7 +81,7 @@
     position: fixed;
     inset: 0;
     z-index: 20;
-    background: rgb(0 0 0 / 0.35);
+    background: var(--color-scrim);
   }
 
   .dialog {
@@ -100,7 +100,7 @@
     border: 1px solid var(--color-border);
     border-radius: var(--radius-lg);
     background: var(--color-surface);
-    box-shadow: 0 12px 32px rgb(0 0 0 / 0.25);
+    box-shadow: var(--shadow-3);
   }
 
   h2,

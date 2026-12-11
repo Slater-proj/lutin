@@ -369,7 +369,7 @@
     color: var(--color-text-muted);
   }
 
-  /* Three dots that breathe while Lutin works; still when the system asks for less motion (styles/base.css). */
+  /* Three dots that breathe while Lutin works; still when animations are reduced or off (styles/base.css). */
   .dots {
     display: inline-flex;
     gap: 4px;
@@ -380,15 +380,15 @@
     height: 6px;
     border-radius: var(--radius-pill);
     background: var(--color-accent);
-    animation: breathe 1.2s ease-in-out infinite;
+    animation: breathe var(--motion-working) ease-in-out infinite;
   }
 
   .dots i:nth-child(2) {
-    animation-delay: 0.15s;
+    animation-delay: var(--motion-stagger);
   }
 
   .dots i:nth-child(3) {
-    animation-delay: 0.3s;
+    animation-delay: calc(2 * var(--motion-stagger));
   }
 
   @keyframes breathe {
