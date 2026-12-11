@@ -10,6 +10,14 @@ The project map (`docs/v2/PLAN_2_2.md` §3), step by step. Nothing here is in a 
   kept in this browser. « Reduced » is chosen by itself when the system asks for less motion, as Windows does through a
   remote desktop: nothing moves, colours change briefly. Nothing loops any more while Lutin waits for you (the face
   blinks a few times, then rests), and a page out of sight pauses what moves.
+- **New**: the chat shows what arrives, once and briefly. A message and the answer rise a little as they come; the text
+  being written fades in block by block, never letter by letter; a tool shows a dot while it works and a check that
+  draws itself when it finishes; a reasoning or a tool unfolds smoothly. An approval rises from the field of the
+  message and can be answered with the keyboard: Y (or O) approves once, N refuses, only while the focus is in the card
+  (it takes the focus when it appears, never from a message you are writing, and ignores the keyboard for its first
+  moments). The sources an answer cites (`conv:`, `part:`, `file:`) are chips that open the exact passage in a panel
+  beside the conversation, read as the tool `lire_source` reads it (a file through the guard of the file tools, a secret
+  masked): new route `GET /api/v1/sources`. With « Animations » reduced or off, nothing of this moves.
 
 - **New, off by default**: « Search the project's files » (Settings › Memory). `rappeler` then also finds passages in the
   text files of the project's folder, with their path and lines. Lutin indexes them in the background and only reads them;

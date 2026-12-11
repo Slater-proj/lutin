@@ -1641,6 +1641,11 @@
  },
  {
   "method": "GET",
+  "path": "/api/v1/sources",
+  "right": "session"
+ },
+ {
+  "method": "GET",
   "path": "/api/v1/speed-test",
   "right": "session"
  },

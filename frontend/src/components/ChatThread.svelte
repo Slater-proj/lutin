@@ -30,6 +30,7 @@
     onregenerate,
     onpin,
     onverify,
+    onsource,
     onfork,
     onproduced,
   }: {
@@ -53,6 +54,7 @@
     onregenerate: ComponentProps<typeof Thread>["onregenerate"];
     onpin: ComponentProps<typeof Thread>["onpin"];
     onverify: ComponentProps<typeof Thread>["onverify"];
+    onsource?: ComponentProps<typeof Thread>["onsource"]; // a source cited: shown beside (a conversation of this machine only)
     onfork: ComponentProps<typeof Thread>["onfork"];
     onproduced: () => Promise<void>;
   } = $props();
@@ -72,7 +74,7 @@
     <ChatWelcome {onpick} />
   {:else}
     <Thread {items} pending={shownPending} live={shownLive} onedit={busy || status?.access.read_only ? undefined : onedit} onregenerate={busy || status?.access.read_only ? undefined : onregenerate}
-      onpin={busy || where || status?.access.read_only ? undefined : onpin} onverify={status?.offline ? undefined : onverify} onfork={busy || where || status?.access.read_only ? undefined : onfork} machine={where} conversation={conversationId}
+      onpin={busy || where || status?.access.read_only ? undefined : onpin} onverify={status?.offline ? undefined : onverify} onsource={where ? undefined : onsource} onfork={busy || where || status?.access.read_only ? undefined : onfork} machine={where} conversation={conversationId}
       canOpen={!where && !!status?.can_open_files} canDelete={!where && !!status?.access.can_configure} {onproduced} modelLoaded={inMemory?.known ? inMemory.loaded : null} {waiting} />
     {#if elsewhereNotice}<p class="elsewhere" role="status">{t(elsewhereNotice)}</p>{/if}
     {#if otherAnswer}<p class="elsewhere" role="status">{t("chat.answer_in_other")}</p>{/if}

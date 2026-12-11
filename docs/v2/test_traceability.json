@@ -285,6 +285,11 @@
    "API",
    "recovery"
   ],
+  "test_api_v1_sources": [
+   "integration",
+   "API",
+   "security"
+  ],
   "test_api_v1_task_tree": [
    "API",
    "integration"
@@ -1155,6 +1160,9 @@
    "API"
   ],
   "test_web_app_chat": [
+   "end to end"
+  ],
+  "test_web_app_chat_motion": [
    "end to end"
   ],
   "test_web_app_forms": [

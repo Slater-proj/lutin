@@ -55,11 +55,25 @@ class Motion(unittest.TestCase):
         p.attendre(ready, 15)
 
     def conversation(self):
+        """A conversation with every piece of the chat at rest: a reasoning, a finished tool and its check, the chips of the sources it
+        cites, and a tool cut before its result (stored without one: it must not keep a sign of work)."""
         c = T.A.conv_new()
         c["titre"] = "Calme"
         c["messages"] = [
             {"role": "user", "content": "Bonjour."},
-            {"role": "assistant", "content": "Bonjour, je t'écoute."},
+            {
+                "role": "assistant",
+                "thinking": "Une salutation.",
+                "content": "",
+                "tool_calls": [{"function": {"name": "carte", "arguments": {}}}],
+            },
+            {"role": "tool", "tool_name": "carte", "content": "[conv:0000calm] Une source"},
+            {
+                "role": "assistant",
+                "content": "",
+                "tool_calls": [{"function": {"name": "lire", "arguments": {"chemin": "a.txt"}}}],
+            },
+            {"role": "assistant", "content": "Bonjour, je t'écoute (conv:0000calm)."},
         ]
         T.A.conv_write(c)
         self.addCleanup(T.A.conv_delete, c["id"])
@@ -74,7 +88,10 @@ class Motion(unittest.TestCase):
         p = self.page
         screens = [
             ("#/chat", "!!document.querySelector('#message')"),
-            ("#/chat/" + self.conversation(), "document.body.textContent.includes('je t\\'écoute')"),
+            (
+                "#/chat/" + self.conversation(),
+                "document.body.textContent.includes('je t\\'écoute') && !!document.querySelector('.thread .chip')",
+            ),
             ("#/projects", None),
             ("#/models", None),
             ("#/agents", None),

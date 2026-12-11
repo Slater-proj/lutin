@@ -5,6 +5,8 @@
   import Composer from "../components/Composer.svelte";
   import ComposerPanels from "../components/ComposerPanels.svelte";
   import DockCards from "../components/DockCards.svelte";
+  import SourcePanel from "../components/SourcePanel.svelte";
+  import type { SourceRef } from "../lib/sources";
   import ChatHeader from "../components/ChatHeader.svelte";
   import ConversationList from "../components/ConversationList.svelte";
   import Changes from "../components/Changes.svelte";
@@ -71,6 +73,26 @@
   // What holds the engine while the answer being written has nothing to show yet: another answer, a scheduled task, a mission (GET /status).
   const waiting = $derived(shownLive ? waitingFor(status?.turns, liveAt?.id ?? null) : null);
   let draft = $state("");
+  // The source a chip opened beside the conversation, and the chip that opened it (the focus goes back to it when the panel closes).
+  let source = $state<SourceRef | null>(null);
+  let sourceChip: HTMLElement | null = null;
+
+  function openSource(ref: SourceRef): void {
+    sourceChip = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    source = ref;
+  }
+
+  const openedConversation = $derived(conversation?.id ?? "");
+  $effect(() => {
+    void openedConversation; // another conversation: the passage of this one closes
+    source = null;
+  });
+
+  function closeSource(): void {
+    source = null;
+    sourceChip?.focus();
+    sourceChip = null;
+  }
   const suggested = $derived(suggestCommands(draft, projectCommands.map((command) => command.name)));
   let problem = $state("");
   let listOpen = $state(false);
@@ -597,11 +619,11 @@
       <p class="mission-banner" role="status">{t("tools.mission", mission.name, t(("missions.state." + mission.state) as "missions.state.running"))} <a href="#/agents">{t("tools.mission_open")}</a></p>
     {/if}
 
-    <ChatThread {status} {items} {shownPending} shownLive={shownLive ?? watching.rejoined} {busy} {where} conversationId={conversation?.id ?? ""} inMemory={modelList.inMemory} {follow} {starting} {modelNotice} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn) : null} otherAnswer={live !== null && !liveHere} {waiting} onstartengine={startEngine} onpick={suggest} onedit={startEdit} onregenerate={regenerate} onpin={pinMessage} onverify={verifyAnswer} onfork={forkConversation} onproduced={reloadConversation} />
+    <ChatThread {status} {items} {shownPending} shownLive={shownLive ?? watching.rejoined} {busy} {where} conversationId={conversation?.id ?? ""} inMemory={modelList.inMemory} {follow} {starting} {modelNotice} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn) : null} otherAnswer={live !== null && !liveHere} {waiting} onstartengine={startEngine} onpick={suggest} onedit={startEdit} onregenerate={regenerate} onpin={pinMessage} onverify={verifyAnswer} onsource={openSource} onfork={forkConversation} onproduced={reloadConversation} />
 
     <div class="dock">
       {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
-      <DockCards {verify} {shownLive} elsewhere={watching.elsewhere} waitingCards={watching.waitingCards} {where} onclose={() => (verify = null)} onanswer={answerApproval} />
+      <DockCards {verify} {shownLive} elsewhere={watching.elsewhere} waitingCards={watching.waitingCards} {where} {draft} onclose={() => (verify = null)} onanswer={answerApproval} />
       {#if status?.access.read_only}
         <!-- a device paired without the write right (SECURITY-017): it follows, it sends nothing -->
         <p class="read-only" role="note">{t("chat.read_only")}</p>
@@ -618,6 +640,11 @@
         <Composer attachments={attached.list} {busy} {where} bind:draft bind:box {meterContext} {meterSpeed} {meterCached} onsubmit={onSubmit} ondrop={attached.onDrop} onkeydown={onKey} onpaste={attached.onPaste} onadd={attached.addFiles} onremove={attached.remove} onstop={stop} />
       {/if}
     </div>
+    {#if source && conversation}
+      {#key source.id + ":" + (source.from ?? "") + ":" + (source.to ?? "")}
+        <SourcePanel {source} conversation={conversation.id} onclose={closeSource} />
+      {/key}
+    {/if}
   </section>
 </div>
 
@@ -646,6 +673,7 @@
     flex-direction: column;
     min-width: 0;
     min-height: 0;
+    position: relative; /* the panel of a source opens over its right side */
   }
 
   .dock {

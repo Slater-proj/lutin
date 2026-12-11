@@ -7,7 +7,8 @@
   import Diagram from "./Diagram.svelte";
   import Formula from "./Formula.svelte";
 
-  let { source }: { source: string } = $props();
+  // `fresh`: the answer is being written; each block (a paragraph, a list, a code block) fades in once when it appears, never letter by letter.
+  let { source, fresh = false }: { source: string; fresh?: boolean } = $props();
 
   const blocks = $derived(parseMarkdown(source));
   const canCopy = typeof navigator !== "undefined" && !!navigator.clipboard; // absent on a page served over plain HTTP from another machine
@@ -94,7 +95,7 @@
   {/each}
 {/snippet}
 
-<div class="markdown">{@render block(blocks)}</div>
+<div class="markdown" class:fresh>{@render block(blocks)}</div>
 
 <style>
   .markdown {
@@ -107,6 +108,17 @@
 
   p {
     white-space: pre-line;
+  }
+
+  /* A block of an answer being written arrives with a short fade: only its opacity changes, and only once (the block that grows keeps its place). */
+  .fresh > :global(*) {
+    animation: chunk-in var(--motion-base) var(--ease-standard);
+  }
+
+  @keyframes chunk-in {
+    from {
+      opacity: 0;
+    }
   }
 
   .h1,

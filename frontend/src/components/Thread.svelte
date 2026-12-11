@@ -15,11 +15,14 @@
   import { copyText } from "../lib/clipboard";
   import { forkPoint } from "../lib/fork";
   import type { WaitingFor } from "../lib/waiting_for";
+  import ToolCheck from "./ToolCheck.svelte";
+  import { sourceLabel, sourcesOfAnswer, toolChips, type SourceRef } from "../lib/sources";
 
   // `machine`: the paired machine that holds the conversation ("" for this one): its images and documents are read from it.
   // `onregenerate`: answer again from the last request (shown on the last answer only, when nothing runs).
   // `conversation`, `canOpen`, `canDelete`, `onproduced`: what a tool produced, opened or deleted from the thread (components/Produced.svelte).
-  let { items, pending, live, onedit, onregenerate, onpin, onverify, onfork, machine = "", conversation = "", canOpen = false, canDelete = false, onproduced, modelLoaded = null, waiting = null }: {
+  // `onsource`: a chip of a cited source was chosen: the exact passage opens beside the conversation (components/SourcePanel.svelte).
+  let { items, pending, live, onedit, onregenerate, onpin, onverify, onfork, onsource, machine = "", conversation = "", canOpen = false, canDelete = false, onproduced, modelLoaded = null, waiting = null }: {
     items: Item[];
     pending: ({ text: string } & Sent) | null;
     live: LiveTurn | null;
@@ -29,6 +32,7 @@
     onpin?: (index: number, pinned: boolean) => void; // a request pinned: always in front of the model
     onfork?: (upto: number | null) => void; // « Branch »: a new conversation that starts as this one, up to the end of this answer
     onverify?: (question: string) => void; // « Verify »: the raw web results for the question that this answer answers
+    onsource?: (source: SourceRef) => void;
     machine?: string;
     conversation?: string;
     canOpen?: boolean;
@@ -80,27 +84,46 @@
   {/if}
 {/snippet}
 
-{#snippet blocksView(blocks: Block[], settled: boolean)}
+{#snippet chips(refs: SourceRef[])}
+  {#if onsource && refs.length}
+    <ul class="sources" aria-label={t("sources.label")}>
+      {#each refs as ref (ref.id)}
+        {@const label = sourceLabel(ref.id)}
+        <li>
+          <button type="button" class="chip" data-source={ref.id} title={t("sources.open", ref.id)} onclick={() => onsource(ref)}>
+            <Icon name={label.kind === "file" ? "file" : "chat"} size={14} />{t(label.kind === "file" ? "sources.file" : label.kind === "part" ? "sources.part" : "sources.conversation", label.name)}
+          </button>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+{/snippet}
+
+<!-- `writing`: the answer being written, watched by the person: what arrives shows it (a block fades in, a check draws itself). -->
+{#snippet blocksView(blocks: Block[], settled: boolean, writing: boolean)}
   {#each blocks as block, index (index)}
     {#if block.kind === "text"}
-      <Markdown source={block.text} />
+      <Markdown source={block.text} fresh={writing} />
     {:else if block.kind === "thinking"}
-      <details class="aside">
+      <details class="aside unfold">
         <summary>{t("chat.thinking")}</summary>
-        <p class="text muted">{block.text}</p>
+        <div class="body"><p class="text muted">{block.text}</p></div>
       </details>
     {:else if block.kind === "tool"}
-      <details class="aside">
-        <summary title={block.name}>{toolLabel(block.name)}{#if toolAbout(block.arguments)}<span class="muted about">{" · " + toolAbout(block.arguments)}</span>{/if}{#if block.result === null}<span class="muted">{" · " + t("chat.tool_running")}</span>{/if}</summary>
-        {#if shown(block.arguments)}
-          <p class="label">{t("chat.tool_arguments")}</p>
-          <pre>{shown(block.arguments)}</pre>
-        {/if}
-        {#if block.result !== null}
-          <p class="label">{t("chat.tool_result")}</p>
-          <pre>{block.result}</pre>
-        {/if}
+      <details class="aside unfold tool" class:done={block.result !== null}>
+        <summary title={block.name}>{#if block.result !== null}<ToolCheck draw={writing} /><span class="visually-hidden">{t("chat.tool_done") + " · "}</span>{:else if writing}<span class="working" aria-hidden="true"></span>{/if}<span class="name">{toolLabel(block.name)}{#if toolAbout(block.arguments)}<span class="muted about">{" · " + toolAbout(block.arguments)}</span>{/if}{#if block.result === null}<span class="muted">{" · " + t("chat.tool_running")}</span>{/if}</span></summary>
+        <div class="body">
+          {#if shown(block.arguments)}
+            <p class="label">{t("chat.tool_arguments")}</p>
+            <pre>{shown(block.arguments)}</pre>
+          {/if}
+          {#if block.result !== null}
+            <p class="label">{t("chat.tool_result")}</p>
+            <pre>{block.result}</pre>
+          {/if}
+        </div>
       </details>
+      {@render chips(toolChips(blocks, index))}
       {#if block.result !== null && suggestionOf(block.name, block.arguments)}<ConnectorSuggestion suggestion={suggestionOf(block.name, block.arguments)!} />{/if}
       {#if conversation}<Produced produced={block.produced} {conversation} {machine} {canOpen} canDelete={canDelete && settled} ondeleted={onproduced} />{/if}
     {:else if block.kind === "notice"}
@@ -137,7 +160,8 @@
     {:else}
       <li class="assistant">
         <h2 class="who"><img src="/logo.svg" alt="" width="22" height="22" />{t("chat.assistant")}</h2>
-        {@render blocksView(item.blocks, !live)}
+        {@render blocksView(item.blocks, !live, false)}
+        {@render chips(sourcesOfAnswer(item.blocks))}
         {#if answerText(item.blocks)}
           <div class="answer-actions">
             <button type="button" class="quiet-action copy" onclick={() => copy(item.blocks, index)}>{copied === index ? t("chat.copied") : t("chat.copy")}</button>
@@ -151,7 +175,7 @@
     {/if}
   {/each}
   {#if pending}
-    <li class="mine">
+    <li class="mine enter">
       <div class="user">
         <h2 class="visually-hidden">{t("chat.you")}</h2>
         {@render sentView(pending)}
@@ -160,9 +184,10 @@
     </li>
   {/if}
   {#if live}
-    <li class="assistant">
+    <li class="assistant enter">
       <h2 class="who"><LutinFace mood={answerMood(true, live.blocks.length === 0, modelLoaded) === "sleep" ? "sleep" : "thinking"} size={22} />{t("chat.assistant")}</h2>
-      {@render blocksView(live.blocks, false)}
+      {@render blocksView(live.blocks, false, !live.done)}
+      {@render chips(sourcesOfAnswer(live.blocks))}
       {#if live.tasks.length}
         <div class="tasks">
           <p class="label">{t("chat.tasks")}</p>
@@ -321,6 +346,81 @@
   .aside summary .about {
     font-weight: 400;
     overflow-wrap: anywhere;
+  }
+
+  /* What arrives while the person watches: the message sent and the answer rise a little and appear (styles/tokens.css, « Motion »);
+     a conversation that opens shows its messages at once. */
+  .enter {
+    animation: rise var(--motion-slow) var(--ease-spring) both;
+  }
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(var(--motion-rise));
+    }
+  }
+
+  /* A reasoning or a tool unfolds: its content comes down a little and appears. Closing is immediate. */
+  .unfold[open] > .body {
+    animation: unfold var(--motion-base) var(--ease-standard);
+  }
+
+  @keyframes unfold {
+    from {
+      opacity: 0;
+      transform: translateY(calc(-1 * var(--motion-rise)));
+    }
+  }
+
+  .tool summary :global(.check) {
+    margin-right: var(--space-1);
+  }
+
+  /* A tool at work: one dot at the beat of work, only while the answer is being written. */
+  .working {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin: 0 var(--space-2) 0 var(--space-1);
+    border-radius: var(--radius-pill);
+    background: var(--color-accent);
+    vertical-align: 1px;
+    animation: breathe var(--motion-working) ease-in-out infinite;
+  }
+
+  .sources {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-1);
+    min-height: 2rem;
+    padding: 0 var(--space-3) 0 var(--space-2);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-pill);
+    background: var(--color-surface);
+    color: var(--color-text);
+    font: inherit;
+    font-size: var(--text-xs);
+    cursor: pointer;
+    transition: border-color var(--motion-fast) var(--ease-standard), background-color var(--motion-fast) var(--ease-standard);
+  }
+
+  .chip :global(svg) {
+    color: var(--color-accent-text);
+  }
+
+  .chip:hover {
+    border-color: var(--color-accent);
+    background: var(--color-accent-soft);
   }
 
   pre {

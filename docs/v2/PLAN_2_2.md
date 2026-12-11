@@ -235,7 +235,11 @@ The pieces, in the order they are built, all four places the maintainer chose:
 2. **The chat.** A message enters with a short rise; streamed text fades in by chunk, never letter by letter; a tool
    card turns from « running » to « done » with a drawn check; the thinking block unfolds smoothly; the approval card
    rises from the composer and is answered with the keyboard (Y / N); the source chips of step 3 open the exact passage
-   in a side panel.
+   in a side panel. Decided by the maintainer while building it (2026-12-11, multiple-choice questions): the panel reads
+   the passage through a new route, `GET /api/v1/sources` (session right, the path of `lire_source`: the guard of the file
+   tools, masked, a file as it is now with its warning); Y or O approves once and N refuses only while the focus is in
+   the card, which takes the focus when it appears unless the field holds a message, and ignores the keyboard for its
+   first 400 ms; « for this conversation » and « always » stay buttons.
 3. **The project map.** A constellation in SVG: the project at the centre, topics around, conversations at the edge;
    a node blooms once when its summary is written; zoom and pan with a short inertia; hovering lights the path to the
    root; a node opens into its sources. Static and calm when nothing is being written.

@@ -3318,5 +3318,6 @@
 "« ids » doit être une liste d'ids de sources (conv:…, part:…:n, file:…).": "« ids » must be a list of source ids (conv:…, part:…:n, file:…).",
 "« {} » a été supprimé depuis que la carte l'a lu (indexé le {}).": "« {} » was deleted since the map read it (indexed on {}).",
 "« {} » est un résumé, pas une source : ouvre-le avec « carte » pour voir ses conversations.": "« {} » is a summary, not a source: open it with « carte » to see its conversations.",
-"⚠ Ce fichier a changé depuis que la carte l'a lu (indexé le {}) : voici son texte actuel, un résumé qui le cite peut être dépassé.": "⚠ This file changed since the map read it (indexed on {}): here is its current text; a summary that cites it may be out of date."
+"⚠ Ce fichier a changé depuis que la carte l'a lu (indexé le {}) : voici son texte actuel, un résumé qui le cite peut être dépassé.": "⚠ This file changed since the map read it (indexed on {}): here is its current text; a summary that cites it may be out of date.",
+"Paramètre attendu : id (conv:…, part:…:n ou file:…).": "Parameter expected: id (conv:…, part:…:n or file:…)."
 }
