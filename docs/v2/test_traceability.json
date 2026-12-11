@@ -1172,6 +1172,9 @@
   "test_web_app_health": [
    "end to end"
   ],
+  "test_web_app_map": [
+   "end to end"
+  ],
   "test_web_app_moe_tuning": [
    "end to end"
   ],

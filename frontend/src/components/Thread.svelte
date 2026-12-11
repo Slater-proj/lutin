@@ -16,7 +16,8 @@
   import { forkPoint } from "../lib/fork";
   import type { WaitingFor } from "../lib/waiting_for";
   import ToolCheck from "./ToolCheck.svelte";
-  import { sourceLabel, sourcesOfAnswer, toolChips, type SourceRef } from "../lib/sources";
+  import { sourcesOfAnswer, toolChips, type SourceRef } from "../lib/sources";
+  import SourceChips from "./SourceChips.svelte";
 
   // `machine`: the paired machine that holds the conversation ("" for this one): its images and documents are read from it.
   // `onregenerate`: answer again from the last request (shown on the last answer only, when nothing runs).
@@ -85,18 +86,7 @@
 {/snippet}
 
 {#snippet chips(refs: SourceRef[])}
-  {#if onsource && refs.length}
-    <ul class="sources" aria-label={t("sources.label")}>
-      {#each refs as ref (ref.id)}
-        {@const label = sourceLabel(ref.id)}
-        <li>
-          <button type="button" class="chip" data-source={ref.id} title={t("sources.open", ref.id)} onclick={() => onsource(ref)}>
-            <Icon name={label.kind === "file" ? "file" : "chat"} size={14} />{t(label.kind === "file" ? "sources.file" : label.kind === "part" ? "sources.part" : "sources.conversation", label.name)}
-          </button>
-        </li>
-      {/each}
-    </ul>
-  {/if}
+  {#if onsource}<SourceChips {refs} onopen={onsource} />{/if}
 {/snippet}
 
 <!-- `writing`: the answer being written, watched by the person: what arrives shows it (a block fades in, a check draws itself). -->
@@ -387,40 +377,6 @@
     background: var(--color-accent);
     vertical-align: 1px;
     animation: breathe var(--motion-working) ease-in-out infinite;
-  }
-
-  .sources {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-1);
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  .chip {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-1);
-    min-height: 2rem;
-    padding: 0 var(--space-3) 0 var(--space-2);
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-pill);
-    background: var(--color-surface);
-    color: var(--color-text);
-    font: inherit;
-    font-size: var(--text-xs);
-    cursor: pointer;
-    transition: border-color var(--motion-fast) var(--ease-standard), background-color var(--motion-fast) var(--ease-standard);
-  }
-
-  .chip :global(svg) {
-    color: var(--color-accent-text);
-  }
-
-  .chip:hover {
-    border-color: var(--color-accent);
-    background: var(--color-accent-soft);
   }
 
   pre {

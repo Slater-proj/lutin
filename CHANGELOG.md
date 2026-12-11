@@ -18,6 +18,13 @@ The project map (`docs/v2/PLAN_2_2.md` §3), step by step. Nothing here is in a 
   moments). The sources an answer cites (`conv:`, `part:`, `file:`) are chips that open the exact passage in a panel
   beside the conversation, read as the tool `lire_source` reads it (a file through the guard of the file tools, a secret
   masked): new route `GET /api/v1/sources`. With « Animations » reduced or off, nothing of this moves.
+- **New**: the map of a project is drawn as a constellation (Projects › Project map): the project at the centre, its
+  topics around, its conversations at the edge, each topic's sector as wide as its conversations. Pointing at a star, or
+  reaching it with Tab, lights its path to the centre; a click, Enter or Space opens its card (the summary, its sources
+  as chips that open the exact passage, the conversation, « Regenerate »). The drawing zooms (wheel, + and −, the
+  buttons) and moves (drag, arrows, 0 to see it whole). A summary written while the map is open blooms once; nothing
+  moves at rest. While summaries wait, the open map reads itself again every few seconds. The list stays one choice
+  away.
 
 - **New, off by default**: « Search the project's files » (Settings › Memory). `rappeler` then also finds passages in the
   text files of the project's folder, with their path and lines. Lutin indexes them in the background and only reads them;
