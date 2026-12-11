@@ -3925,7 +3925,10 @@ class Chat(unittest.TestCase):
 
         seen = {}
         for _ in range(3):
-            seen[change()] = p.evaluer(colour)
+            theme = (
+                change()
+            )  # first the change, then its colour (`seen[change()] = …` would read the colour before the click)
+            seen[theme] = p.evaluer(colour)
         self.assertEqual(sorted(seen), ["dark", "light", "system"])
         self.assertNotEqual(seen["light"], seen["dark"])
         self.assertEqual(change(), "light")
@@ -6961,8 +6964,10 @@ class Chat(unittest.TestCase):
                     "Emulation.setDeviceMetricsOverride", width=width, height=height, deviceScaleFactor=1, mobile=mobile
                 )
                 p.aller(T.BASE + "/app/#/models/installed")
-                p.evaluer("location.reload()")
-                p.attendre("!!document.querySelector('.model-card .actions .button.danger')")
+                p.evaluer(
+                    "window.__old = true; location.reload()"
+                )  # the cards of the page before the reload do not count
+                p.attendre("!window.__old && !!document.querySelector('.model-card .actions .button.danger')")
                 count_rows, buttons, most = p.evaluer(rows)
                 self.assertGreaterEqual(buttons, 3)
                 room = p.evaluer("document.querySelector('.model-card .actions').clientWidth")
