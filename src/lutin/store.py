@@ -367,12 +367,18 @@ def _write(con: sqlite3.Connection, c: dict) -> None:
 
 
 def write(c: dict) -> None:
-    """Stores the whole conversation in one transaction (its fields, its messages in order, its search entry)."""
+    """Stores the whole conversation in one transaction (its fields, its messages in order, its search entry).
+
+    What is stored is `turn_secrets.mask(c)`: a secret seen in a turn never reaches the database, its index nor its
+    backups (ADR 0037); `c` itself is left as it is, the turn goes on with the real value."""
+    from . import turn_secrets
+
+    masked = turn_secrets.mask(c)
     con = connection()
     with LOCK:
         con.execute("BEGIN IMMEDIATE")
         try:
-            _write(con, c)
+            _write(con, masked)
             con.execute("COMMIT")
         except BaseException:
             con.execute("ROLLBACK")

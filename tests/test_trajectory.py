@@ -21,7 +21,7 @@ from unittest import mock
 
 import test_projects as P  # its temporary data folder with every migration done (imported as a module: its tests do not run here)
 
-from lutin import events, secret_detector, trajectory, traces  # noqa: E402
+from lutin import events, secret_detector, trajectory, traces, turn_secrets  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "eval"))
 import recorder  # noqa: E402
@@ -29,6 +29,15 @@ import recorder  # noqa: E402
 A = P.A
 GH = "ghp_" + "Ab3x" * 9  # the shape of a GitHub key, never a real one
 AWS = "AKI" + "A" + "QWERTY12ZXCV3456"  # the shape of an AWS key: too short for the token rule
+
+
+def write_as_before_2_2(conv):
+    """Saved as Lutin did before 2.2: since ADR 0037 a secret is masked when the conversation is written, but one saved
+    earlier stays in the database until its conversation is written again. The export must still take it out."""
+    with mock.patch.object(turn_secrets, "mask", lambda value: value):
+        A.conv_write(conv)
+
+
 WORK = "C:\\Users\\zelda-user\\work\\proj"
 WHO = {
     "roots": [
@@ -184,7 +193,7 @@ class Exporting(P.Base):
             {"role": "user", "content": "Look at this picture", "images": ["QUJD" * 50]},
             {"role": "assistant", "content": "A cat."},
         ]
-        A.conv_write(self.conv)
+        write_as_before_2_2(self.conv)
 
     def export(self, **options):
         options.setdefault("consent", True)
@@ -308,7 +317,7 @@ class Exporting(P.Base):
 
     def test_a_secret_that_passes_is_caught_and_nothing_is_written(self):
         self.conv["messages"] = [{"role": "user", "content": f"my key is {AWS}"}]
-        A.conv_write(self.conv)
+        write_as_before_2_2(self.conv)
         with (
             mock.patch.object(secret_detector, "redact", lambda text, *a, **k: text),
             self.assertRaises(trajectory.Refused) as refused,

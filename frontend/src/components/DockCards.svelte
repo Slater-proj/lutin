@@ -4,6 +4,7 @@
   import { t } from "../lib/messages";
   import type { Approval, LiveTurn } from "../lib/turn";
   import type { SourceCheck } from "../lib/types";
+  import { approvalKey, takesFocus } from "../lib/approval_keys";
 
   let {
     verify,
@@ -11,6 +12,7 @@
     elsewhere,
     waitingCards,
     where,
+    draft = "",
     onclose,
     onanswer,
   }: {
@@ -19,27 +21,46 @@
     elsewhere: boolean; // an answer is written by another page of this conversation
     waitingCards: Approval[]; // the cards that answer waits for, read again from the server
     where: string; // the machine that holds the conversation: "" for this one
+    draft?: string; // the message being written: a card that appears never takes the focus from it
     onclose: () => void;
     onanswer: (approved: boolean, remember?: "once" | "chat" | "always", restore?: boolean) => Promise<void>;
   } = $props();
+
+  // The card arrives: it takes the focus unless a message is being written, and from then on Y / O / N answer it while the focus is in it
+  // (lib/approval_keys.ts). Read once, when the card appears: a card that waits does not jump at the person later.
+  function arrive(card: HTMLElement): void {
+    card.dataset.shownAt = String(performance.now());
+    if (takesFocus(draft)) card.focus({ preventScroll: true });
+  }
+
+  function onCardKey(event: KeyboardEvent): void {
+    const card = event.currentTarget as HTMLElement;
+    const answer = approvalKey(event, performance.now() - Number(card.dataset.shownAt ?? 0));
+    if (answer === null) return;
+    event.preventDefault();
+    event.stopPropagation();
+    void onanswer(answer === "approve"); // « once » or « refuse », never a « yes » kept for later
+  }
 </script>
 
 {#snippet approvalCard(approval: Approval, suspended: boolean)}
-  <div class="card" role="group" aria-label={t("approval.heading")}>
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+  <div class="card approval" role="group" aria-label={t("approval.heading")} aria-describedby="approval-keys" tabindex="-1" use:arrive onkeydown={onCardKey}>
     <p class="card-head">{t("approval.heading")}</p>
     <p class="card-title">{approval.title}</p>
     {#if approval.detail}<p class="pre">{approval.detail}</p>{/if}
     {#if approval.diff}<pre><Diff text={approval.diff} /></pre>{/if}
     {#if approval.reason}<p class="hint">{approval.reason}</p>{/if}
     <div class="actions">
-      <button type="button" class="button primary" onclick={() => onanswer(true)}>{approval.canRemember && !where ? t("approval.once") : t("approval.approve")}</button>
+      <button type="button" class="button primary" aria-keyshortcuts="Y O" onclick={() => onanswer(true)}>{approval.canRemember && !where ? t("approval.once") : t("approval.approve")}</button>
       {#if approval.canRemember && !where}
         <button type="button" class="button" onclick={() => onanswer(true, "chat")}>{t("approval.chat")}</button>
         <button type="button" class="button" onclick={() => onanswer(true, "always")}>{t("approval.always")}</button>
       {/if}
       {#if suspended}<button type="button" class="button" onclick={() => onanswer(true, "once", true)}>{t("approval.restore")}</button>{/if}
-      <button type="button" class="button danger" onclick={() => onanswer(false)}>{t("approval.refuse")}</button>
+      <button type="button" class="button danger" aria-keyshortcuts="N" onclick={() => onanswer(false)}>{t("approval.refuse")}</button>
     </div>
+    <p class="keys" id="approval-keys">{t("approval.keys_label")} <kbd>{t("approval.key_yes")}</kbd> {t("approval.key_yes_does")} · <kbd>{t("approval.key_no")}</kbd> {t("approval.key_no_does")}</p>
   </div>
 {/snippet}
 
@@ -54,9 +75,9 @@
 {/if}
 {#if shownLive?.autoApprovalSuspended}<p class="hint">{t("approval.suspended", shownLive.autoApprovalSuspended)}</p>{/if}
 {#if shownLive?.approval}
-  {@render approvalCard(shownLive.approval, !!shownLive.autoApprovalSuspended)}
+  {#key shownLive.approval.id}{@render approvalCard(shownLive.approval, !!shownLive.autoApprovalSuspended)}{/key}
 {:else if elsewhere && waitingCards.length}
-  {@render approvalCard(waitingCards[0], !!waitingCards[0].suspended)}
+  {#key waitingCards[0].id}{@render approvalCard(waitingCards[0], !!waitingCards[0].suspended)}{/key}
 {/if}
 
 <style>
@@ -94,6 +115,42 @@
     border-radius: var(--radius-lg);
     background: var(--color-surface);
     box-shadow: var(--shadow-raised);
+  }
+
+  /* The approval rises from the field of the message, where the person is: a short spring, then still. */
+  .approval {
+    animation: rise-up var(--motion-slow) var(--ease-spring) both;
+  }
+
+  .approval:focus {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  @keyframes rise-up {
+    from {
+      opacity: 0;
+      transform: translateY(calc(2 * var(--motion-rise)));
+    }
+  }
+
+  .keys {
+    margin: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-xs);
+  }
+
+  kbd {
+    display: inline-block;
+    min-width: 1.5em;
+    padding: 0 var(--space-1);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface-raised);
+    color: var(--color-text);
+    font-family: var(--font-mono);
+    font-size: var(--text-xs);
+    text-align: center;
   }
 
   .card-head {

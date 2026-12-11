@@ -264,7 +264,7 @@
   .health {
     --tone-ok: var(--color-accent);
     --tone-info: var(--color-focus);
-    --tone-warning: light-dark(#946200, #e0b13e);
+    --tone-warning: var(--color-warning);
     --tone-critical: var(--color-danger);
     display: flex;
     flex-direction: column;

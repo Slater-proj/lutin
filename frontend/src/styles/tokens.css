@@ -2,8 +2,11 @@
    Each colour is given once for both themes with light-dark(); the theme follows the system unless the user chose one
    (data-theme on <html>, see lib/theme.ts). Text colours are chosen for a contrast of at least 4.5:1 on their surface
    (WCAG 2.2 AA), borders of controls for at least 3:1. No web font: the interface works offline.
-   The green is the one of the logo (the hat of the Lutin). */
-:root {
+   The green is the one of the logo (the hat of the Lutin).
+   An element with data-scheme="light" or "dark" holds the tokens again under that scheme: a browser resolves light-dark() where the
+   token is declared, so a small picture of the other theme (Settings > Display, the disc of a theme change) declares them itself. */
+:root,
+[data-scheme] {
   color-scheme: light dark;
 
   --color-bg: light-dark(#f5f6f3, #101214);
@@ -51,7 +54,33 @@
   --radius-lg: 16px;
   --radius-xl: 24px;
   --radius-pill: 999px;
-  --shadow-raised: 0 1px 2px rgb(0 0 0 / 0.06), 0 6px 20px rgb(0 0 0 / 0.08);
+  --color-warning: light-dark(#946200, #e0b13e); /* a border or a mark that asks for care (3:1 on a surface) */
+
+  /* Depth: three levels, soft, never moving. 1 a control that floats a little, 2 a card or a menu above the page, 3 a dialog. */
+  --shadow-1: 0 1px 2px rgb(0 0 0 / 0.08), 0 2px 8px rgb(0 0 0 / 0.08);
+  --shadow-2: 0 1px 2px rgb(0 0 0 / 0.06), 0 6px 20px rgb(0 0 0 / 0.1);
+  --shadow-3: 0 2px 6px rgb(0 0 0 / 0.12), 0 16px 40px rgb(0 0 0 / 0.24);
+  --shadow-raised: var(--shadow-2);
+  --color-scrim: rgb(0 0 0 / 0.35); /* the veil behind a dialog */
+
+  /* Type: the scale above, two weights and two line heights. */
+  --text-2xl: 2.25rem;
+  --weight-normal: 400;
+  --weight-strong: 600;
+  --line-tight: 1.25;
+  --tracking-tight: -0.01em; /* large titles only */
+
+  /* Motion (docs/v2/PLAN_2_2.md §3.8): only transform and opacity move, for at most 320 ms, and nothing loops while Lutin
+     waits for the person. The setting « Animations » (lib/motion.ts) puts data-motion on <html>: « reduced » keeps short
+     fades and stops every movement, « none » stops everything (base.css). */
+  --motion-fast: 120ms; /* a hover, a press */
+  --motion-base: 200ms; /* something that appears or changes state */
+  --motion-slow: 320ms; /* something that enters or unfolds: the longest */
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-spring: linear(0, 0.13 6%, 0.48 15%, 0.84 26%, 1.03 36%, 1.07 44%, 1.04 54%, 1 66%, 0.99 80%, 1); /* a small overshoot */
+  --motion-rise: 6px; /* how far something that enters travels */
+  --motion-working: 1.2s; /* the beat of what shows that Lutin works (the dots, a model being loaded): the only loops */
+  --motion-stagger: 150ms; /* the step between the dots of that beat */
 
   --rail-width: 14rem;
   --list-width: 17.5rem;
@@ -60,10 +89,24 @@
   --target: 2.75rem; /* the smallest side of anything one taps (44 px) */
 }
 
+:root[data-motion="reduced"],
+:root[data-motion="none"] {
+  --ease-spring: var(--ease-standard);
+  --motion-rise: 0px;
+}
+
 :root[data-theme="light"] {
   color-scheme: light;
 }
 
 :root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+[data-scheme="light"] {
+  color-scheme: light;
+}
+
+[data-scheme="dark"] {
   color-scheme: dark;
 }

@@ -47,6 +47,7 @@ export const FIELDS: readonly Field[] = [
   { name: "web", group: "knowledge", kind: "boolean" },
   { name: "auto_recall", group: "knowledge", kind: "select", options: ["scenario", "always", "never"] },
   { name: "semantic_search", group: "knowledge", kind: "boolean" },
+  { name: "project_file_index", group: "knowledge", kind: "boolean" },
   { name: "embedding_model", group: "knowledge", kind: "text" },
   { name: "progress_sheet_share", group: "knowledge", kind: "integer", min: 5, max: 25 },
   { name: "progress_sheet_scribe", group: "knowledge", kind: "boolean" },
@@ -133,9 +134,9 @@ export function fieldsOf(group: GroupId): Field[] {
 // The sections of the Settings screen, one shown at a time (docs/modernization/INTERFACE.md, « Layout and widths »). A part is a group of fields or
 // a component of its own; the screen draws them in this order: what a person changes first at the top, what only an expert touches (the
 // lending of the machine, the limits of the tools, the model that searches by meaning) after.
-export type Part = GroupId | "language" | "notifications" | "approval_rules" | "devices" | "lending" | "health" | "backup" | "lutin_version" | "offline" | "access" | "github" | "tuning" | "documents" | "storage" | "helpers" | "web_search" | "memory" | "skills" | "saved_prompts" | "third_party_skills" | "followed_jobs" | "workspaces" | "metrics" | "replay" | "security_overview" | "trajectory_exports" | "auxiliary_models" | "api_centre";
+export type Part = GroupId | "language" | "display" | "notifications" | "approval_rules" | "devices" | "lending" | "health" | "backup" | "lutin_version" | "offline" | "access" | "github" | "tuning" | "documents" | "storage" | "helpers" | "web_search" | "memory" | "skills" | "saved_prompts" | "third_party_skills" | "followed_jobs" | "workspaces" | "metrics" | "replay" | "security_overview" | "trajectory_exports" | "auxiliary_models" | "api_centre";
 export const SECTIONS = {
-  general: ["language", "answers", "lutin_version", "notifications", "github", "auxiliary_models"],
+  general: ["language", "display", "answers", "lutin_version", "notifications", "github", "auxiliary_models"],
   safety: ["security_overview", "offline", "safety", "approval_rules"],
   devices: ["access", "devices"],
   api: ["api_centre"],

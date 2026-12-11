@@ -1,4 +1,4 @@
 {
- "channel": "stable",
- "target": "2.1.0"
+ "channel": "rc",
+ "target": "2.2.0"
 }

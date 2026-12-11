@@ -7,6 +7,7 @@
   import ClaudeImport from "../components/ClaudeImport.svelte";
   import ProjectDetails from "../components/ProjectDetails.svelte";
   import ProjectGit from "../components/ProjectGit.svelte";
+  import ProjectMap from "../components/ProjectMap.svelte";
   import ProjectSettings from "../components/ProjectSettings.svelte";
   import Takeover from "../components/Takeover.svelte";
   import ConversationImport from "../components/ConversationImport.svelte";
@@ -134,6 +135,7 @@
             </div>
             <ProjectDetails id={project.id} name={project.name} {canConfigure} onchanged={(view) => (data = view)} />
             <ProjectSettings {project} {canConfigure} onchanged={(view) => (data = view)} />
+            <ProjectMap id={project.id} name={project.name} {canConfigure} />
           </li>
         {/each}
       </ul>

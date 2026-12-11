@@ -1,0 +1,243 @@
+"""The map of a project as a constellation (2.2 step 6.3, docs/v2/PLAN_2_2.md §3.8 point 3), in a real Chrome against a real server (the harness of
+tests/test_web_app_chat.py), on a project whose map is written by the scripted summariser of tests/test_map_tool.py.
+
+Checked: the project at the centre, its topics around, its conversations at the edge; a star reached with Tab lights its path to the centre and
+opens with Enter, its sources open the exact passage beside; the drawing zooms and moves with the buttons and the keyboard; a star blooms once
+when its summary is written while the map is open, and nothing at the first reading; at rest nothing loops; « reduced » and « none » start no
+animation and keep every use. Hermetic: a temporary folder and configuration, the project's conversations and map removed afterwards.
+Skipped without a build of the interface (frontend/: npm ci, npm run build) or without a browser (variable CHROME to name one)."""
+
+import json
+import os
+import shutil
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import test_web_app_chat as W  # the harness: the browser, the server and the helpers (imported as a module: its tests do not run here)
+import test_web_app_motion as MOTION  # the counter of loops
+
+from lutin import map_jobs, store  # noqa: E402
+
+T, js = W.T, W.js
+RECORD = """(() => { window.__anims = [];
+  if (!window.__recording) { window.__recording = true;
+    document.addEventListener('animationstart', e => window.__anims.push(e.animationName + ' @ '
+      + (e.target.getAttribute('class') || e.target.tagName)), true); }
+  return true; })()"""
+CARD = "[...document.querySelectorAll('.projects .card')].find(c => c.innerText.includes('Carte étoilée'))"
+SVG = CARD + "?.querySelector('.constellation svg')"
+WORLD = SVG + "?.querySelector('.world')"
+
+
+def summarise(messages):
+    text = messages[-1]["content"]
+    word = "pompe" if "pompe" in text else "vanne" if "vanne" in text else "divers"
+    return "Résumé sur %s.\nMots-clés : %s" % (word, word)
+
+
+class MapPage(unittest.TestCase):
+    setUpClass = classmethod(W.Chat.setUpClass.__func__)
+    axe = W.Chat.axe
+    axe_violations = W.Chat.axe_violations
+
+    def setUp(self):
+        p = self.page
+        p.commande(
+            "Emulation.setEmulatedMedia", features=[{"name": "prefers-reduced-motion", "value": "no-preference"}]
+        )
+        self.addCleanup(p.commande, "Emulation.setEmulatedMedia", features=[])
+        # A headless page has no focus of the system: without this, moving the focus fires no focus event (what lights a star's path).
+        p.commande("Emulation.setFocusEmulationEnabled", enabled=True)
+        self.addCleanup(p.commande, "Emulation.setFocusEmulationEnabled", enabled=False)
+        self.addCleanup(p.evaluer, "localStorage.removeItem('lutin.motion'); true")
+        configuration = Path(tempfile.mkdtemp(prefix="lutin-map-config-"))
+        self.addCleanup(shutil.rmtree, configuration, True)
+        (configuration / "config.json").write_text(
+            json.dumps({"emplacements": {"travail": str(T.A.ROOT)}}), encoding="utf-8"
+        )
+        environment = mock.patch.dict(os.environ, {"LUTIN_CONFIG": str(configuration / "config.json")})
+        environment.start()
+        self.addCleanup(environment.stop)
+        site = Path(tempfile.mkdtemp(prefix="lutin-map-site-"))
+        self.addCleanup(shutil.rmtree, site, True)
+        state = T.A.add_work(str(site), "Carte étoilée")
+        self.project = next(entry["id"] for entry in state["liste"] if entry["nom"] == "Carte étoilée")
+        self.addCleanup(T.A.remove_work, self.project, False)
+        T.appel("GET", "/projects")  # the list of projects follows the configuration
+        self.addCleanup(map_jobs.clear, self.project)
+        self.addCleanup(map_jobs.set_state, self.project, map_jobs.OFF)
+        self.conversations = []
+        for ident, title, text in (
+            ("0000ast1", "Réglage de la pompe", "Règle la pompe à 3 bars"),
+            ("0000ast2", "Pompe qui fuit", "La pompe fuit"),
+            ("0000ast3", "Vanne du circuit", "Ferme la vanne"),
+        ):
+            self.conversation(ident, title, text)
+
+    def conversation(self, ident, title, text):
+        store.write(
+            {
+                "id": ident,
+                "titre": title,
+                "maj": "2026-12-01 10:00",
+                "travail": self.project,
+                "messages": [
+                    {"role": "user", "content": text},
+                    {"role": "assistant", "content": "C'est fait : " + text},
+                ],
+            }
+        )
+        self.addCleanup(store.delete, ident)
+
+    def write_the_map(self):
+        map_jobs.set_state(self.project, map_jobs.ON)
+        while map_jobs.run_one(self.project, summarise) is not None:
+            pass
+
+    def open_the_map(self, motion="full"):
+        p = self.page
+        if motion == "full":
+            p.evaluer("localStorage.removeItem('lutin.motion'); true")
+        else:
+            p.evaluer("localStorage.setItem('lutin.motion', %s); true" % js(motion))
+        p.aller(T.BASE + "/app/#/projects")
+        p.evaluer("window.__old = true; location.reload()")
+        p.attendre("!window.__old && !!(%s)" % CARD, 15)
+        p.evaluer(RECORD)
+        p.evaluer("%s.querySelector('details.map summary').click()" % CARD)
+        p.attendre("!!" + SVG, 15)
+
+    def stars(self, level):
+        return self.page.evaluer(
+            "[...(%s).querySelectorAll('.star[data-level=%s]')].map(s => s.getAttribute('aria-label'))" % (SVG, level)
+        )
+
+    def key(self, key, code, vk, text=""):
+        for kind in ("keyDown", "keyUp"):
+            extra = {"text": text} if kind == "keyDown" and text else {}
+            self.page.commande(
+                "Input.dispatchKeyEvent", type=kind, key=key, code=code, windowsVirtualKeyCode=vk, **extra
+            )
+
+    def world(self):
+        return self.page.evaluer("(%s).style.transform" % WORLD)
+
+    def test_1_the_project_at_the_centre_its_topics_around_its_conversations_at_the_edge(self):
+        p = self.page
+        self.write_the_map()
+        self.open_the_map()
+        self.assertEqual(len(self.stars("project")), 1)
+        self.assertEqual(len(self.stars("topic")), 2, "pompe and vanne")
+        self.assertEqual(len(self.stars("conversation")), 3)
+        self.assertEqual(p.evaluer("(%s).querySelectorAll('line').length" % SVG), 5)
+        time.sleep(0.6)
+        self.assertEqual(p.evaluer(MOTION.LOOPS), [], "nothing loops on the map at rest")
+        self.assertEqual(
+            p.evaluer("window.__anims.filter(a => a.includes('bloom'))"), [], "nothing blooms at the first reading"
+        )
+        # The list stays one choice away.
+        p.evaluer(
+            "%s.querySelector('details.map input[value=list]').click()" % CARD,
+        )
+        p.attendre("!!%s.querySelector('.tree') && !(%s)" % (CARD, SVG))
+        p.evaluer("%s.querySelector('details.map input[value=stars]').click()" % CARD)
+        p.attendre("!!" + SVG)
+        self.axe("on the constellation of a project's map")
+        self.assertEqual(p.erreurs, [])
+
+    def test_2_a_star_reached_with_the_keyboard_lights_its_path_and_opens_its_sources(self):
+        p = self.page
+        self.write_the_map()
+        self.open_the_map()
+        star = "(%s).querySelector('.star[data-id=\"conv:0000ast3\"]')" % SVG
+        p.evaluer(star + ".focus()")
+        lit = "[...(%s).querySelectorAll('.star.lit')].map(s => s.dataset.level)" % SVG
+        p.attendre("%s.length === 3" % lit, 5)
+        self.assertEqual(sorted(p.evaluer(lit)), ["conversation", "project", "topic"], "its path to the centre")
+        self.assertEqual(p.evaluer("(%s).querySelectorAll('line.lit').length" % SVG), 2)
+        self.key("Enter", "Enter", 13, "\r")
+        p.attendre("!!%s.querySelector('.node-card')" % CARD)
+        chosen = p.evaluer("%s.querySelector('.node-card').innerText" % CARD)
+        self.assertIn("Vanne du circuit", chosen)
+        self.assertIn("Résumé sur vanne.", chosen)
+        self.assertTrue(p.evaluer(star + ".classList.contains('chosen')"))
+        p.evaluer("%s.querySelector('.node-card .chip').focus()" % CARD)
+        self.key("Enter", "Enter", 13, "\r")
+        p.attendre("!!%s.querySelector('.source-panel pre.passage')" % CARD)
+        self.assertIn("Ferme la vanne", p.evaluer("%s.querySelector('.source-panel pre.passage').innerText" % CARD))
+        self.axe("with a star and its source open")
+        self.key("Escape", "Escape", 27)
+        p.attendre("!%s.querySelector('.source-panel')" % CARD)
+        self.assertTrue(p.evaluer("document.activeElement.classList.contains('chip')"), "the focus back on the chip")
+        self.assertEqual(p.erreurs, [])
+
+    def test_3_the_drawing_zooms_and_moves_with_the_buttons_and_the_keyboard(self):
+        p = self.page
+        self.write_the_map()
+        self.open_the_map()
+        self.assertEqual(self.world(), "translate(0px, 0px) scale(1)")
+        p.evaluer("%s.querySelector('.constellation .tools button').click()" % CARD)  # zoom in
+        p.attendre("(%s).style.transform.includes('scale(1.25)')" % WORLD)
+        self.assertTrue(p.evaluer("(%s).classList.contains('gliding')" % WORLD), "a button eases the change")
+        p.evaluer("(%s).focus()" % SVG)
+        self.key("ArrowLeft", "ArrowLeft", 37)
+        p.attendre("(%s).style.transform.startsWith('translate(60px, 0px)')" % WORLD)
+        self.key("-", "Minus", 189, "-")
+        self.key("0", "Digit0", 48, "0")
+        p.attendre("(%s).style.transform === 'translate(0px, 0px) scale(1)'" % WORLD)
+        for _ in range(20):
+            self.key("-", "Minus", 189, "-")
+        p.attendre("(%s).style.transform.includes('scale(0.5)')" % WORLD, 5)  # never smaller than half
+        self.assertEqual(p.erreurs, [])
+
+    def test_4_a_star_blooms_once_when_its_summary_is_written_while_the_map_is_open(self):
+        p = self.page
+        self.write_the_map()
+        self.open_the_map()
+        p.evaluer(RECORD)
+        self.conversation("0000ast4", "Pompe neuve", "Installe la pompe neuve")
+        map_jobs.set_state(self.project, map_jobs.ON)
+        # Read once by hand: a summary is waiting, so the open map reads itself again a few seconds later, with no click.
+        p.evaluer(
+            "[...%s.querySelectorAll('details.map .button')].find(b => b.innerText === 'Actualiser').click()" % CARD
+        )
+        time.sleep(1)
+        while map_jobs.run_one(self.project, summarise) is not None:
+            pass
+        p.attendre("!!(%s).querySelector('.star[data-id=\"conv:0000ast4\"]')" % SVG, 15)
+        p.attendre("window.__anims.some(a => a.includes('bloom'))", 5)
+        bloomed = p.evaluer("[...(%s).querySelectorAll('.star.bloom')].map(s => s.dataset.id)" % SVG)
+        self.assertIn("conv:0000ast4", bloomed)
+        self.assertNotIn("conv:0000ast3", bloomed, "what was not written again stays still")
+        time.sleep(0.6)
+        self.assertEqual(p.evaluer(MOTION.LOOPS), [], "the bloom ends: nothing loops")
+        self.assertEqual(p.erreurs, [])
+
+    def test_5_reduced_and_none_start_no_animation_and_keep_every_use(self):
+        p = self.page
+        self.write_the_map()
+        for value in ("reduced", "none"):
+            with self.subTest(motion=value):
+                self.open_the_map(value)
+                self.assertEqual(p.evaluer("document.documentElement.dataset.motion"), value)
+                p.evaluer("%s.querySelector('.constellation .tools button').click()" % CARD)
+                p.attendre("(%s).style.transform.includes('scale(1.25)')" % WORLD)
+                self.assertFalse(p.evaluer("(%s).classList.contains('gliding')" % WORLD), "no glide")
+                star = "(%s).querySelector('.star[data-id=\"conv:0000ast1\"]')" % SVG
+                p.evaluer(star + ".focus()")
+                self.key("Enter", "Enter", 13, "\r")
+                p.attendre("!!%s.querySelector('.node-card')" % CARD)
+                p.evaluer("%s.querySelector('.node-card .chip').click()" % CARD)
+                p.attendre("!!%s.querySelector('.source-panel pre.passage')" % CARD)
+                p.evaluer("%s.querySelector('.source-panel .close').click()" % CARD)
+                if value == "none":
+                    self.assertEqual(p.evaluer("document.getAnimations().length"), 0)
+                self.assertEqual(p.evaluer("window.__anims"), [], "no animation started in « %s »" % value)
+        self.assertEqual(p.erreurs, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

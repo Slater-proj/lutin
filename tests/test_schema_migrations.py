@@ -95,14 +95,14 @@ class Migrations(unittest.TestCase):
         self.assertIn("events", self.tables())
         described = schema_migrations.describe()
         self.assertEqual(described["pending"], [])
-        self.assertEqual([d["name"] for d in described["done"]], ["M-2", "M-3", "M-4", "M-5", "M-6"])
+        self.assertEqual([d["name"] for d in described["done"]], ["M-2", "M-3", "M-4", "M-5", "M-6", "M-7"])
         self.assertEqual(described["done"][0]["report"]["source"], "new database")
         self.assertEqual(self.backups(), [], "a new database has nothing to save")
 
     def test_a_1x_database_waits_for_the_agreement_and_works_as_1x(self):
         self.build_with_1x(conversation("0000000a", "Rapport", "Bonjour", "Salut"))
         self.assertEqual(store.read("0000000a")["messages"][1]["content"], "Salut")
-        self.assertEqual([m.name for m in schema_migrations.pending()], ["M-2", "M-3", "M-4", "M-5", "M-6"])
+        self.assertEqual([m.name for m in schema_migrations.pending()], ["M-2", "M-3", "M-4", "M-5", "M-6", "M-7"])
         traces.record(self.envelope("0000000a", 1), {"traces": "contenu"})
         self.assertEqual(traces.flush(), 0, "no trace before M-2")
         self.assertEqual(traces.read("0000000a"), [])
@@ -111,7 +111,7 @@ class Migrations(unittest.TestCase):
     def test_the_agreement_saves_a_backup_that_opens_then_migrates_once(self):
         self.build_with_1x(conversation("0000000a", "Rapport", "Bonjour", "Salut"))
         done = schema_migrations.run("page")
-        self.assertEqual((done["done"], done["version"]), (["M-2", "M-3", "M-4", "M-5", "M-6"], 6))
+        self.assertEqual((done["done"], done["version"]), (["M-2", "M-3", "M-4", "M-5", "M-6", "M-7"], 7))
         (archive,) = self.backups()
         self.assertEqual(done["backup"], str(archive))
         with zipfile.ZipFile(archive) as z:
@@ -123,7 +123,7 @@ class Migrations(unittest.TestCase):
             self.assertEqual(saved.execute("SELECT count(*) FROM messages").fetchone()[0], 2)
         finally:
             saved.close()
-        self.assertEqual(self.user_version(), 6)
+        self.assertEqual(self.user_version(), 7)
         (row,) = [d for d in schema_migrations.describe()["done"] if d["name"] == "M-2"]
         self.assertEqual((row["report"]["source"], row["report"]["backup"]), ("page", archive.name))
         self.assertEqual(store.read("0000000a")["messages"][0]["content"], "Bonjour", "the 1.x data are untouched")
@@ -159,8 +159,8 @@ class Migrations(unittest.TestCase):
         with mock.patch.dict(schema_migrations._APPLY, {"M-2": half}), self.assertRaises(KeyboardInterrupt):
             schema_migrations.run("page")
         self.assertEqual((self.user_version(), "events" in self.tables()), (1, False), "all or nothing")
-        self.assertEqual(schema_migrations.run("page")["done"], ["M-2", "M-3", "M-4", "M-5", "M-6"])
-        self.assertEqual(self.user_version(), 6)
+        self.assertEqual(schema_migrations.run("page")["done"], ["M-2", "M-3", "M-4", "M-5", "M-6", "M-7"])
+        self.assertEqual(self.user_version(), 7)
 
     def test_1x_reads_writes_and_deletes_in_the_migrated_database_then_v2_reads_it(self):
         self.build_with_1x(
@@ -180,7 +180,7 @@ class Migrations(unittest.TestCase):
         old_store.close()
         self.assertEqual(old_core.LOGGED, [], "1.2.0 said nothing was wrong")
         # and comes back to V2
-        self.assertEqual(self.user_version(), 6, "1.x left the version alone")
+        self.assertEqual(self.user_version(), 7, "1.x left the version alone")
         self.assertEqual(sorted(store.ids()), ["0000000a", "0000000c"])
         self.assertEqual(store.read("0000000c")["messages"][0]["content"], "Encore")
         self.assertEqual(len(traces.read("0000000b")), 2, "1.x does not know the events of the conversation it deleted")
@@ -221,14 +221,14 @@ class Routes(unittest.TestCase):
 
     def test_the_page_reads_what_waits_then_agrees(self):
         described = T.appel("GET", "/data-migrations")
-        self.assertEqual((described["version"], described["latest"]), (1, 6))
-        self.assertEqual([m["name"] for m in described["pending"]], ["M-2", "M-3", "M-4", "M-5", "M-6"])
+        self.assertEqual((described["version"], described["latest"]), (1, 7))
+        self.assertEqual([m["name"] for m in described["pending"]], ["M-2", "M-3", "M-4", "M-5", "M-6", "M-7"])
         self.assertTrue(described["pending"][0]["adds"])
         with mock.patch.object(store, "on_network_share", return_value=True):
             refused = T.appel("POST", "/data-migrations", {}, attendu=409)
         self.assertEqual(refused["code"], "migration_refused")
         done = T.appel("POST", "/data-migrations", {})
-        self.assertEqual((done["done"], done["version"]), (["M-2", "M-3", "M-4", "M-5", "M-6"], 6))
+        self.assertEqual((done["done"], done["version"]), (["M-2", "M-3", "M-4", "M-5", "M-6", "M-7"], 7))
         self.assertEqual(T.appel("GET", "/data-migrations")["pending"], [])
 
     def test_the_trace_route_says_it_waits_for_the_migration(self):

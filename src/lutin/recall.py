@@ -145,6 +145,21 @@ def recall_sources():
         yield ConversationRef(ident)
 
 
+def indexed_by_recall(rel):
+    """True when `recall_sources` reads this file of the work folder itself (`rel`: its path in the folder, with forward
+    slashes): CLAUDE.md, the documents of DOCUMENT_FOLDERS, and the Markdown files of skills/ and .claude/. The index of
+    the project's files (`project_index`) leaves them to it, so that a passage does not come back twice."""
+    parts = Path(rel).parts
+    if not parts:
+        return False
+    if len(parts) == 1:
+        return parts[0] == "CLAUDE.md"
+    name = parts[-1].lower()
+    if parts[0] in DOCUMENT_FOLDERS:
+        return any(fnmatch.fnmatch(name, p) for p in ("*.md", "*.txt", *("*" + e for e in text_extraction.FORMATS)))
+    return parts[0] in ("skills", ".claude") and name.endswith(".md")
+
+
 class ConversationRef:
     """A conversation as a source of the recall index (lutin.store, ADR 0017): what the index asks of a file (a key, a signature that changes when
     the conversation does, its content), without a file."""
@@ -644,6 +659,7 @@ def recall_tool(query, count=5, conv_id="", ici=False):
         count = max(1, min(10, int(count or 5)))
     except (TypeError, ValueError):
         count = 5
+    pending = ""  # what is still being indexed of the project's files
     if ici and conv_id:
         # the messages of the thread and the tool results, in turn (a result cut to fit the window is kept in full: its
         # header sends here)
@@ -653,16 +669,26 @@ def recall_tool(query, count=5, conv_id="", ici=False):
         )
         passages = passages[:count]
     else:
-        passages = recall_passages(query, count)
+        from . import project_index
+
+        # the files of the project's folder (setting index_fichiers_projet, after M-7), taken in turn with the rest
+        files, pending = project_index.recall_passages(conv_id, query, count)
+        passages = project_index.merge(recall_passages(query, count), files, count)
     notes = "" if ici else _memory_notes(query, conv_id, count)
     if not passages:
-        return notes or (
-            _t("Aucun passage pertinent dans cette conversation.")
-            if ici
-            else _t("Aucun passage pertinent dans les documents ni dans les conversations enregistrées.")
-        )
+        return (
+            notes
+            or (
+                _t("Aucun passage pertinent dans cette conversation.")
+                if ici
+                else _t("Aucun passage pertinent dans les documents ni dans les conversations enregistrées.")
+            )
+        ) + pending
     return (
-        notes + format_passages(passages) + _t("\n\n(lis le document complet avec « lire » si un passage t'intéresse)")
+        notes
+        + format_passages(passages)
+        + _t("\n\n(lis le document complet avec « lire » si un passage t'intéresse)")
+        + pending
     )
 
 

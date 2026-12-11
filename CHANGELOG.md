@@ -2,6 +2,69 @@
 
 The following versions are published automatically (generated notes on the Releases page); this file keeps the first versions and the main changes. / Les versions suivantes sont publiées automatiquement (notes générées sur la page des Releases) ; ce fichier garde les premières versions et les changements principaux.
 
+## 2.2.0 (in progress on `lutin/v2.2`)
+
+The project map (`docs/v2/PLAN_2_2.md` §3), step by step. Nothing here is in a release candidate yet.
+
+- **New**: Settings › General › Display, with the theme and « Animations »: like the system, full, reduced or none,
+  kept in this browser. « Reduced » is chosen by itself when the system asks for less motion, as Windows does through a
+  remote desktop: nothing moves, colours change briefly. Nothing loops any more while Lutin waits for you (the face
+  blinks a few times, then rests), and a page out of sight pauses what moves.
+- **New**: the chat shows what arrives, once and briefly. A message and the answer rise a little as they come; the text
+  being written fades in block by block, never letter by letter; a tool shows a dot while it works and a check that
+  draws itself when it finishes; a reasoning or a tool unfolds smoothly. An approval rises from the field of the
+  message and can be answered with the keyboard: Y (or O) approves once, N refuses, only while the focus is in the card
+  (it takes the focus when it appears, never from a message you are writing, and ignores the keyboard for its first
+  moments). The sources an answer cites (`conv:`, `part:`, `file:`) are chips that open the exact passage in a panel
+  beside the conversation, read as the tool `lire_source` reads it (a file through the guard of the file tools, a secret
+  masked): new route `GET /api/v1/sources`. With « Animations » reduced or off, nothing of this moves.
+- **New**: the map of a project is drawn as a constellation (Projects › Project map): the project at the centre, its
+  topics around, its conversations at the edge, each topic's sector as wide as its conversations. Pointing at a star, or
+  reaching it with Tab, lights its path to the centre; a click, Enter or Space opens its card (the summary, its sources
+  as chips that open the exact passage, the conversation, « Regenerate »). The drawing zooms (wheel, + and −, the
+  buttons) and moves (drag, arrows, 0 to see it whole). A summary written while the map is open blooms once; nothing
+  moves at rest. While summaries wait, the open map reads itself again every few seconds. The list stays one choice
+  away.
+- **New**: settings and options look and answer better. Settings › General › Display offers its choices as cards with a
+  small picture: each theme drawn in its own colours, how far a thing travels for each « Animations » choice, and a
+  sample message that enters again when that choice changes. The theme spreads in a disc from where it was chosen
+  (the button of the rail too), only with « Animations » full. Every switch is a track and a knob that springs across.
+  The Ctrl+K palette now also reaches your conversations (by title or id), the other projects and the other installed
+  models, and runs actions (a new conversation, a theme, « Animations »); closed without going anywhere, it gives the
+  focus back where it was.
+- **New**: the first launch and the models. The welcome is three short screens (what Lutin is, that it asks before it
+  acts, what comes next), reached with their buttons, their dots or the arrows. A download is a ring that fills. While
+  the model in use is being loaded into memory and its size is known, the pill of the chat holds a small gauge that
+  fills. The first answer of the first conversation is celebrated once, with a short note; never again in this browser.
+
+- **New, off by default**: « Search the project's files » (Settings › Memory). `rappeler` then also finds passages in the
+  text files of the project's folder, with their path and lines. Lutin indexes them in the background and only reads them;
+  it leaves out what the file tools leave out, key files (`.env`, `*.pem`...), files that hold a secret, binaries and files
+  over 1 MB. Only the files that changed are read again (ADR 0036).
+- **Data update M-7**: the tables of the project map. They hold only derived data (an index of the project's files, later
+  the summaries), which can be deleted and computed again. As for the earlier updates, an existing database waits for
+  your agreement and is saved first; until then nothing changes.
+- **New, off by default**: the map of a project (Projects › Project map, ADR 0038). Once you turn it on for a
+  project, Lutin writes summaries of its conversations while it rests (two minutes without an answer, one at a
+  time): a gist per part of a conversation, then per conversation, per topic (conversations that share keywords)
+  and for the project. It uses the auxiliary model of the summaries, otherwise the project's chat model, and never
+  unloads a model to do so; a remote engine is only used when you click « Run now ». The model opens the map with
+  the tool `carte`. Each summary shows where it comes from and whether it is up to date, and can be regenerated.
+- **New**: the model checks the map against the exact text (ADR 0039). With `lire_source` it reads again a
+  conversation (of any of your projects), a part of one, or a file of the project as it is now, warned when the file
+  changed since the map read it; it reads through the same guard as `lire`, secrets masked, about a quarter of its
+  window at a time. With `sous_question` it asks the auxiliary model (otherwise the chat model already loaded) one
+  question about up to five sources, without reading them itself. When a project's map is on, the system prompt says
+  so in one line with the map's topics. On a window of 4,096 tokens only `carte` and `lire_source` are sent.
+- **New**: a secret seen in a turn is used, never saved, and you are told (ADR 0037). When a tool reads a key (`lire` on
+  a `.env`, a command that prints one) or you type one in your message or a file you attach, the model sees it for that turn, so « use the
+  key in `.secret` to connect » works. A line under the result says which source holds what kind of secret; the model
+  is told not to copy it. The saved conversation (database, its search index, backups, the copy in your work folder,
+  the archive of a summarised start, the progress sheet) keeps `[clé masquée : <kind>]` instead, including where the
+  model repeated the bare value; the next turn reads the file again if it needs the key. The traces, logs and action
+  log also mask the bare value during the turn. llama.cpp does not keep its conversation cache on disk once a secret
+  has been seen since its server started.
+
 ## 2.1.0 (stable, after the release candidates `2.1.0rc1` to `2.1.0rc4`)
 
 The n-gram speculation, the conversation cache kept on disk and the first-launch fix came after `2.1.0rc4`: they were

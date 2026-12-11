@@ -13,6 +13,7 @@ from .. import offline
 from .. import modes
 from .. import plan_step
 from .. import tool_table
+from .. import turn_secrets
 from .. import turn_state
 from .. import prompt_layout
 from ..i18n import t as _t
@@ -135,6 +136,15 @@ def mode_tools(r):
         excluded.add("demander")
     from .. import addons
 
+    from .. import map_jobs
+
+    project = r.get("_project") or ""
+    if not map_jobs.offered(project):
+        # The map of the project (ADR 0038): only when it is on (or paused) and holds a node; its sources are read
+        # again, and asked about, under the same condition (ADR 0039), or when the project's files are indexed.
+        excluded.add("carte")
+        if not map_jobs.files_indexed(project):
+            excluded |= {"lire_source", "sous_question"}
     if not addons.actif("comfyui"):
         # The ComfyUI tools only exist if the add-on is enabled.
         excluded |= {"comfy_modeles", "comfy_generer"}
@@ -460,10 +470,14 @@ def bound_result(conv, ctx, name, result):
     a file is re-read with "lire".
     """
     ceiling = ctx.get("plafond_resultat") or _m.READ_MAX + 2000
+    if name == "lire_source" and ctx.get("plafond_source"):
+        ceiling = ctx["plafond_source"]  # its own share of the window, already kept by the reading (ADR 0039)
     if prompt_layout.json_length(result) <= ceiling:
         return result
     if name in ("lire", "lire_plusieurs"):
         how = _t("relis la partie qui manque avec « lire » (debut et fin)")
+    elif name == "lire_source":
+        how = _t("relis la partie qui manque avec « lire_source » (debut et fin)")
     elif (
         "rappeler" in ctx.get("outils_autorises", ())
         and conv.get("id")
@@ -611,6 +625,9 @@ def _run_calls(conv, r, emit, ctx, stop, calls, tools, guard):
             result = guard.noter_erreur(name, guard.noter_recherche(name, result))
             # a file really changed: the next identical calls are new ones
             guard.noter_changement(name, result)
+        # A secret in the result (a key in a file, a command that prints one): held for this turn, so the model can use
+        # it now; reported to the person; masked wherever the conversation is written (ADR 0037).
+        secret_line = turn_secrets.note(conv["id"], result, turn_secrets.source_of(name, args))
         observatory.record(
             "outil",
             conv["id"],
@@ -657,6 +674,10 @@ def _run_calls(conv, r, emit, ctx, stop, calls, tools, guard):
                 **({"deja_fait": repeated} if repeated else {}),
             )
         )
+        if secret_line:
+            # under the result, outside its folded block; kept on the message for when the conversation is reopened
+            emit({"type": "info", "texte": secret_line})
+            extra[turn_secrets.FIELD] = secret_line
         conv["messages"].append(
             dict({"role": "tool", "tool_name": name, "content": bound_result(conv, ctx, name, result)}, **extra)
         )

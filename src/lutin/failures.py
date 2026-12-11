@@ -333,7 +333,10 @@ ERROR_CODES = {
     "memory_not_migrated": PERSISTENCE,  # the store is not migrated yet: the data stays where it was
     "projects_not_migrated": PERSISTENCE,
     "proposals_not_migrated": PERSISTENCE,
-    "tasks_not_migrated": PERSISTENCE,  # the task table (M-3) is not there yet: nothing is written
+    "tasks_not_migrated": PERSISTENCE,
+    # the map of a project (ADR 0038): its tables (M-7) are not there yet; the map is off
+    "map_not_migrated": PERSISTENCE,
+    "map_off": PERMISSION,  # the task table (M-3) is not there yet: nothing is written
     # team mode (ADR 0028): the switch is off, a plan that is not valid or that the rules refuse, a step that does not fit the
     # phase of the run, a run already going
     "team_mode_off": PERMISSION,

@@ -104,6 +104,26 @@ describe("the stored conversation", () => {
       { role: "user", text: "Thanks", index: 5, pinned: true, at: "2026-11-18T10:00:00", images: [], files: [] },
     ]);
   });
+
+  it("shows again the line about a secret: before the answer for the person's message, right under its tool's result", () => {
+    const items = storedToItems([
+      { role: "user", content: "Key [clé masquée : clé OpenAI]", alerte_secret: "🔑 ton message\n🔑 pièce jointe · a.txt" },
+      { role: "assistant", content: "", tool_calls: [{ function: { name: "lire", arguments: { chemin: ".env" } } }, { function: { name: "lister", arguments: {} } }] },
+      { role: "tool", tool_name: "lire", content: "API_KEY=[clé masquée : valeur secrète]", alerte_secret: "🔑 lire · .env" },
+      { role: "tool", tool_name: "lister", content: "a.txt" },
+      { role: "assistant", content: "Done." },
+    ]);
+    expect(items[0]).toMatchObject({ role: "user", text: "Key [clé masquée : clé OpenAI]" });
+    const answer = items[1];
+    expect(answer.role === "assistant" && answer.blocks.map((block) => [block.kind, "text" in block ? block.text : "name" in block ? block.name : ""])).toEqual([
+      ["notice", "🔑 ton message"],
+      ["notice", "🔑 pièce jointe · a.txt"],
+      ["tool", "lire"],
+      ["notice", "🔑 lire · .env"],
+      ["tool", "lister"],
+      ["text", "Done."],
+    ]);
+  });
 });
 
 describe("an answer this page did not start", () => {

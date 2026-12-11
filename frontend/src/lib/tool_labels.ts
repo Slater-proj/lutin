@@ -10,7 +10,7 @@ export function toolLabel(name: string, lang: "en" | "fr" = language()): string 
 }
 
 // The first of these arguments that holds a text says what the call is about: the file, the folder, the command, the search.
-const ABOUT = ["chemin", "dossier", "commande", "requete", "url", "motif", "nom", "texte", "question", "titre"];
+const ABOUT = ["chemin", "dossier", "commande", "requete", "url", "motif", "nom", "texte", "question", "titre", "noeud", "id"];
 const LONGEST = 70;
 
 /** A short « about what » for a tool call (« README.md », « npm test »), or "" when the arguments say nothing readable. */

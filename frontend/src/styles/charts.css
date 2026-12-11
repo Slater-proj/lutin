@@ -1,9 +1,9 @@
 /* The colours of the charts of the Health screen, from the design tokens. A tone is never told by its colour alone: every chart also has its words
-   and its numbers. The warning tone has no token of its own yet, so it is made here for both themes (contrast over 3:1 on the surfaces). */
+   and its numbers. */
 .chart-tones {
   --tone-ok: var(--color-accent);
   --tone-info: var(--color-focus);
-  --tone-warning: light-dark(#946200, #e0b13e);
+  --tone-warning: var(--color-warning);
   --tone-critical: var(--color-danger);
   --tone-muted: var(--color-border-strong);
   --chart-track: var(--color-surface-raised);

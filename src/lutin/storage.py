@@ -719,7 +719,9 @@ def copy_to_work_folder(c):
     folder = work_folder_of(c) / COPIES_FOLDER
     if not folder.parent.is_dir():
         return None
-    text = conv_markdown(c)
+    from . import turn_secrets
+
+    text = conv_markdown(turn_secrets.mask(c))  # a secret seen in a turn is never written (ADR 0037)
     f = folder / copy_name(c)
     for old_copy in folder.glob("*-" + c["id"] + ".md") if folder.is_dir() else []:
         if old_copy != f:  # the title changed: the old name goes away, the conversation has only one copy

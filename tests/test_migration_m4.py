@@ -202,7 +202,7 @@ class M4(unittest.TestCase):
         tables = {name for (name,) in self.query("SELECT name FROM sqlite_master WHERE type = 'table'")}
         self.assertNotIn("memories", tables)
         self.assertNotIn("project", [row[1] for row in self.query("PRAGMA table_info(conversations)")])
-        self.assertEqual(self.migrate()["done"], ["M-4", "M-5", "M-6"], "and it runs again, M-5 and M-6 after it")
+        self.assertEqual(self.migrate()["done"], ["M-4", "M-5", "M-6", "M-7"], "and it runs again, M-5 to M-7 after it")
         self.assertEqual(self.query("SELECT count(*) FROM memories"), [(2,)])
 
 

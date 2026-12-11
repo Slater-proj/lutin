@@ -285,6 +285,11 @@
    "API",
    "recovery"
   ],
+  "test_api_v1_sources": [
+   "integration",
+   "API",
+   "security"
+  ],
   "test_api_v1_task_tree": [
    "API",
    "integration"
@@ -676,6 +681,15 @@
   "test_managed_recommended": [
    "integration"
   ],
+  "test_map_tool": [
+   "integration",
+   "memory",
+   "security"
+  ],
+  "test_map_tree": [
+   "memory",
+   "security"
+  ],
   "test_mcp": [
    "security"
   ],
@@ -831,6 +845,11 @@
    "integration",
    "memory"
   ],
+  "test_project_index": [
+   "memory",
+   "migration",
+   "security"
+  ],
   "test_prompt_injection": [
    "security",
    "end to end"
@@ -932,6 +951,11 @@
    "recovery"
   ],
   "test_secret_detector": [
+   "security"
+  ],
+  "test_source_reading": [
+   "integration",
+   "memory",
    "security"
   ],
   "test_secret_storage": [
@@ -1099,6 +1123,11 @@
    "concurrency",
    "execution"
   ],
+  "test_turn_secrets": [
+   "security",
+   "integration",
+   "memory"
+  ],
   "test_turn_state": [
    "execution",
    "recovery"
@@ -1133,6 +1162,12 @@
   "test_web_app_chat": [
    "end to end"
   ],
+  "test_web_app_chat_motion": [
+   "end to end"
+  ],
+  "test_web_app_first_launch": [
+   "end to end"
+  ],
   "test_web_app_forms": [
    "end to end",
    "security"
@@ -1140,7 +1175,16 @@
   "test_web_app_health": [
    "end to end"
   ],
+  "test_web_app_map": [
+   "end to end"
+  ],
   "test_web_app_moe_tuning": [
+   "end to end"
+  ],
+  "test_web_app_motion": [
+   "end to end"
+  ],
+  "test_web_app_options": [
    "end to end"
   ],
   "test_web_app_pages2": [
@@ -1838,9 +1882,12 @@
     "test_secret_detector",
     "test_traces::Levels::test_at_the_content_level_the_text_is_kept_without_its_secrets",
     "test_memory_store::Versions::test_a_secret_is_refused_and_nothing_is_written",
-    "test_proposals::Rules::test_a_secret_never_becomes_a_proposal"
+    "test_proposals::Rules::test_a_secret_never_becomes_a_proposal",
+    "test_turn_secrets::ReadByATool::test_a_secret_read_in_a_turn_reaches_no_file_of_the_data_folder",
+    "test_turn_secrets::TypedByThePerson::test_a_key_in_the_message_is_used_reported_and_not_saved",
+    "test_turn_secrets::Attached::test_a_key_in_an_attached_file_is_used_reported_and_a_bare_copy_not_saved"
    ],
-   "gap": "No single test feeds the known shapes through every path (traces, memory, proposals, exports) and searches the files."
+   "gap": "A turn that reads two shapes (a named value, an OpenAI key) and copies the bare value is followed into every file of the data folder and the work copy; the other shapes are not fed through every path, and exports are covered only because they copy the database."
   },
   {
    "id": "P5-2",

@@ -1,8 +1,9 @@
 <script lang="ts" module>
   // Lutin's logo with living eyes (maintainer, 2026-11-21: « something fluid, not two dry images, that gives the feeling that Lutin is alive »). The hat
   // and the sparkle are the logo's (src/lutin/web/logo.svg); each eye has a pupil that moves, an upper lid and a lower lid in the colour of the hat.
-  // The mood moves them with CSS animations: nothing to download, no script running in a loop, and nothing moves for a person who asked their system
-  // to reduce motion.
+  // The mood moves them with CSS animations: nothing to download, no script running in a loop. Only « thinking » loops, while Lutin works: a mood that
+  // lasts while Lutin waits (idle, asleep, worried) moves a few times when it begins, then stays still (docs/v2/PLAN_2_2.md §3.8: nothing loops at
+  // rest, every frame counts through a remote desktop). The setting « Animations » stops all of it (styles/base.css).
   export type Mood = "idle" | "thinking" | "happy" | "worried" | "sad" | "angry" | "sleep";
   export const MOODS: readonly Mood[] = ["idle", "thinking", "happy", "worried", "sad", "angry", "sleep"];
   let made = 0;
@@ -76,13 +77,13 @@
     transform-origin: 64px 100px;
   }
 
-  /* idle: a blink every few seconds, and the eyes look around now and then */
+  /* idle: two blinks and one look around when Lutin turns idle, then still */
   .idle .lid.top {
-    animation: blink 5.2s infinite;
+    animation: blink 5.2s 2;
   }
 
   .idle .pupil {
-    animation: glance 11s ease-in-out infinite;
+    animation: glance 11s ease-in-out 1;
   }
 
   /* thinking: the eyes go up and search, the sparkle twinkles */
@@ -125,7 +126,7 @@
   }
 
   .worried .pupil {
-    animation: fidget 1.6s ease-in-out infinite;
+    animation: fidget 1.6s ease-in-out 3;
   }
 
   /* sad: lids low on the outside, eyes down */
@@ -154,17 +155,17 @@
     animation: shake 0.5s ease-in-out 3;
   }
 
-  /* asleep (the model is not loaded): eyes closed, slow breathing, a « z » that floats away */
+  /* asleep (the model is not loaded): eyes closed, three slow breaths, three « z » that float away, then a « z » that stays */
   .sleep .lid.top {
     transform: translateY(19px);
   }
 
   .sleep .body {
-    animation: breathe 3.6s ease-in-out infinite;
+    animation: breathe 3.6s ease-in-out 3;
   }
 
   .zzz {
-    animation: float 2.4s ease-out infinite;
+    animation: float 2.4s ease-out 3;
   }
 
   @keyframes blink {
@@ -273,10 +274,4 @@
     }
   }
 
-  @media (prefers-reduced-motion: reduce) {
-    .lutin-face * {
-      animation: none !important;
-      transition: none !important;
-    }
-  }
 </style>

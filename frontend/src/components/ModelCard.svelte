@@ -166,7 +166,7 @@
   }
 
   .uncensored {
-    border: 1px solid var(--color-warning, #c58b00);
+    border: 1px solid var(--color-warning);
     color: var(--color-text);
   }
 

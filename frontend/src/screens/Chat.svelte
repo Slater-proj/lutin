@@ -5,6 +5,8 @@
   import Composer from "../components/Composer.svelte";
   import ComposerPanels from "../components/ComposerPanels.svelte";
   import DockCards from "../components/DockCards.svelte";
+  import SourcePanel from "../components/SourcePanel.svelte";
+  import type { SourceRef } from "../lib/sources";
   import ChatHeader from "../components/ChatHeader.svelte";
   import ConversationList from "../components/ConversationList.svelte";
   import Changes from "../components/Changes.svelte";
@@ -41,6 +43,8 @@
   import { parse, suggest as suggestCommands } from "../lib/slash";
   import { runSlashCommand, type SlashContext } from "../lib/slash_run";
   import type { Conversation, ConversationOptions, SourceCheck, Status, TurnEvent } from "../lib/types";
+  import { celebrated, firstAnswer } from "../lib/first_launch";
+  import FirstAnswer from "../components/FirstAnswer.svelte";
 
   let { status, onchanged }: { status: Status | null; onchanged: () => void } = $props();
 
@@ -53,6 +57,7 @@
   let toolsOpen = $state(false);
   let starting = $state(false); // the engine asked to start from the banner
   let verify = $state<SourceCheck | null>(null);
+  let celebrating = $state(false); // the first answer of this Lutin: celebrated once (lib/first_launch.ts)
   let sentHere = $state<string[]>([]); // the « / » commands typed here (a conversation does not store them), for ↑ in an empty box
   let recallAt = -1; // which sent message the box shows: 0 is the last one, -1 none (ArrowUp, ArrowDown)
   let mission = $state<{ name: string; state: string } | null>(null); // the mission written in the open conversation, if any
@@ -71,6 +76,26 @@
   // What holds the engine while the answer being written has nothing to show yet: another answer, a scheduled task, a mission (GET /status).
   const waiting = $derived(shownLive ? waitingFor(status?.turns, liveAt?.id ?? null) : null);
   let draft = $state("");
+  // The source a chip opened beside the conversation, and the chip that opened it (the focus goes back to it when the panel closes).
+  let source = $state<SourceRef | null>(null);
+  let sourceChip: HTMLElement | null = null;
+
+  function openSource(ref: SourceRef): void {
+    sourceChip = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    source = ref;
+  }
+
+  const openedConversation = $derived(conversation?.id ?? "");
+  $effect(() => {
+    void openedConversation; // another conversation: the passage of this one closes
+    source = null;
+  });
+
+  function closeSource(): void {
+    source = null;
+    sourceChip?.focus();
+    sourceChip = null;
+  }
   const suggested = $derived(suggestCommands(draft, projectCommands.map((command) => command.name)));
   let problem = $state("");
   let listOpen = $state(false);
@@ -399,6 +424,7 @@
         if (stored && where === at && conversation?.id === id) conversation = stored;          // the person may be reading another conversation now
         if (stored && !at) listing.seen = markSeen(id, stored.updated_at);
         if (fresh && stored && !at && !failure && !stored.temporary) void nameConversation(id);
+        if (stored && !at && !failure && !stored.temporary) celebrateFirst(stored);
         cut = null;
         pending = null;
         live = null;
@@ -412,6 +438,20 @@
         onchanged();
       }
     });
+  }
+
+  /** The first answer of the first conversation of this Lutin: a small celebration, once in this browser. */
+  function celebrateFirst(stored: Conversation): void {
+    const answers = stored.messages.filter((item) => item.role === "assistant" && typeof item.content === "string" && item.content.trim()).length;
+    let storage: Storage | null = null;
+    try {
+      storage = localStorage;
+    } catch {
+      return; // nothing can be kept: it would come again
+    }
+    if (answers < 1 || !firstAnswer(listing.conversations.length, answers - 1, storage)) return;
+    celebrated(storage);
+    celebrating = true;
   }
 
   async function stop(): Promise<void> {
@@ -553,6 +593,8 @@
   onMount(() => {
     const onNew = (): void => startNew(); // « New conversation » of the Ctrl+K palette while the Chat is open
     addEventListener("lutin-new-conversation", onNew);
+    const onModels = (): void => void modelList.loadModels(); // a model chosen from the Ctrl+K palette
+    addEventListener("lutin-models-changed", onModels);
     addEventListener("pagehide", discardTemporary); // the tab is closed or reloaded: a temporary chat goes with it
     void refreshCommands();
     void guarded(async () => {
@@ -571,6 +613,7 @@
     return () => {
       gone = true;
       removeEventListener("lutin-new-conversation", onNew);
+      removeEventListener("lutin-models-changed", onModels);
       removeEventListener("pagehide", discardTemporary);
       discardTemporary(); // another screen: the chat is closed
       removeEventListener("hashchange", onHash);
@@ -586,7 +629,7 @@
   <ConversationList conversations={listing.conversations} found={listing.found} {hosts} bind:query={listing.query} conversationId={conversation?.id ?? null} {where} activeNow={listing.activeNow} waitingNow={listing.waitingNow} seen={listing.seen} {busy} readOnly={!!status?.access.read_only} onnew={startNew} ontemporary={startTemporary} onclose={() => (listOpen = false)} onsearch={listing.onSearch} onopen={open} onremove={remove} />
 
   <section class="main">
-    <ChatHeader {conversation} {where} {busy} {renaming} bind:titleDraft bind:titleBox bind:toolsOpen {hostName} engineStopped={!!status && !status.engine.running} readOnly={!!status?.access.read_only} inMemory={modelList.inMemory} choices={modelList.choices} localByUse={modelList.localByUse} onopenlist={() => (listOpen = true)} onstartrename={startRename} onsaverename={saveRename} ontitlekey={onTitleKey} ontogglepin={togglePin} onchoose={chooseModel} />
+    <ChatHeader {conversation} {where} {busy} {renaming} bind:titleDraft bind:titleBox bind:toolsOpen {hostName} engineStopped={!!status && !status.engine.running} readOnly={!!status?.access.read_only} inMemory={modelList.inMemory} modelSize={modelList.models?.models.find((item) => item.name === modelList.models?.current)?.size_bytes ?? null} choices={modelList.choices} localByUse={modelList.localByUse} onopenlist={() => (listOpen = true)} onstartrename={startRename} onsaverename={saveRename} ontitlekey={onTitleKey} ontogglepin={togglePin} onchoose={chooseModel} />
     {#if temporary}
       <p class="temporary-banner" role="status" data-testid="temporary-banner"><strong>{t("temporary.title")}</strong> {t("temporary.banner")}</p>
     {/if}
@@ -597,11 +640,11 @@
       <p class="mission-banner" role="status">{t("tools.mission", mission.name, t(("missions.state." + mission.state) as "missions.state.running"))} <a href="#/agents">{t("tools.mission_open")}</a></p>
     {/if}
 
-    <ChatThread {status} {items} {shownPending} shownLive={shownLive ?? watching.rejoined} {busy} {where} conversationId={conversation?.id ?? ""} inMemory={modelList.inMemory} {follow} {starting} {modelNotice} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn) : null} otherAnswer={live !== null && !liveHere} {waiting} onstartengine={startEngine} onpick={suggest} onedit={startEdit} onregenerate={regenerate} onpin={pinMessage} onverify={verifyAnswer} onfork={forkConversation} onproduced={reloadConversation} />
+    <ChatThread {status} {items} {shownPending} shownLive={shownLive ?? watching.rejoined} {busy} {where} conversationId={conversation?.id ?? ""} inMemory={modelList.inMemory} {follow} {starting} {modelNotice} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn) : null} otherAnswer={live !== null && !liveHere} {waiting} onstartengine={startEngine} onpick={suggest} onedit={startEdit} onregenerate={regenerate} onpin={pinMessage} onverify={verifyAnswer} onsource={openSource} onfork={forkConversation} onproduced={reloadConversation} />
 
     <div class="dock">
       {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
-      <DockCards {verify} {shownLive} elsewhere={watching.elsewhere} waitingCards={watching.waitingCards} {where} onclose={() => (verify = null)} onanswer={answerApproval} />
+      <DockCards {verify} {shownLive} elsewhere={watching.elsewhere} waitingCards={watching.waitingCards} {where} {draft} onclose={() => (verify = null)} onanswer={answerApproval} />
       {#if status?.access.read_only}
         <!-- a device paired without the write right (SECURITY-017): it follows, it sends nothing -->
         <p class="read-only" role="note">{t("chat.read_only")}</p>
@@ -613,11 +656,17 @@
           <StructuredPlan conversation={conversation.id} tick={changesTick} canConfigure={!!status?.access.can_configure} />
           <Changes conversation={conversation.id} tick={changesTick} onundone={reloadConversation} />
         {/if}
+        {#if celebrating}<FirstAnswer onclose={() => (celebrating = false)} />{/if}
         {#if options}<Options {options} offline={!!status?.offline} onchange={changeOptions} />{/if}
         <ComposerPanels {editing} {suggested} {projectCommands} bind:showHelp {commandNotice} bind:queue oncancel={cancelEdit} onpick={suggest} />
         <Composer attachments={attached.list} {busy} {where} bind:draft bind:box {meterContext} {meterSpeed} {meterCached} onsubmit={onSubmit} ondrop={attached.onDrop} onkeydown={onKey} onpaste={attached.onPaste} onadd={attached.addFiles} onremove={attached.remove} onstop={stop} />
       {/if}
     </div>
+    {#if source && conversation}
+      {#key source.id + ":" + (source.from ?? "") + ":" + (source.to ?? "")}
+        <SourcePanel {source} conversation={conversation.id} onclose={closeSource} />
+      {/key}
+    {/if}
   </section>
 </div>
 
@@ -646,6 +695,7 @@
     flex-direction: column;
     min-width: 0;
     min-height: 0;
+    position: relative; /* the panel of a source opens over its right side */
   }
 
   .dock {

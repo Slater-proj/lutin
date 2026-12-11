@@ -13,11 +13,18 @@ UUID or a long word is ordinary text. What it recognises:
 - an assignment of a value to a name that says it is secret (`password = ...`, `"api_key": "..."`, `TOKEN=...`),
   when the value is not a placeholder (`<your key>`, `${TOKEN}`, `xxxx`, `changeme`).
 
-Pure and without state: `find` gives the places, `redact` replaces them, `contains` answers yes or no.
+`find` gives the places, `redact` replaces them, `contains` answers yes or no.
+
+One piece of state (ADR 0037): the values of the secrets a turn in progress has seen (`hold`, `release`). While a turn
+holds them, `find` also finds their bare copies (« the key is Zq8v… »), whose shape is gone: every writer that redacts
+or refuses through this detector then also catches a value the model copied. They live in memory only.
 """
 
 import re
+import threading
 from dataclasses import dataclass
+
+from . import app_context as _context
 
 # The text that replaces a secret: it says what was there, never what it was.
 MARK = "[secret removed: {}]"
@@ -51,7 +58,34 @@ _KEYS = [
     ("discord webhook", r"https://(?:ptb\.|canary\.)?discord(?:app)?\.com/api/webhooks/\d+/[A-Za-z0-9_\-]{30,}"),
     ("json web token", r"\beyJ[A-Za-z0-9_\-]{10,}\.eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}"),
 ]  # fmt: skip
-_KEY_PATTERNS = [(kind, re.compile(pattern)) for kind, pattern in _KEYS]
+# A literal that every match of a kind holds: its pattern runs only on a text that holds one, so a page of ordinary text
+# is not scanned once per kind (ADR 0037: the conversation is masked at every save). A kind missing here always runs.
+_MARKERS = {
+    "private key": ("PRIVATE KEY",),
+    "anthropic key": ("sk-ant-",),
+    "openai key": ("sk-",),
+    "github token": ("ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_"),
+    "gitlab token": ("glpat-",),
+    "slack token": ("xox",),
+    "slack webhook": ("hooks.slack.com",),
+    "aws access key": ("AKIA", "ASIA", "ABIA", "ACCA"),
+    "google key": ("AIza",),
+    "stripe key": ("_live_", "_test_"),
+    "hugging face token": ("hf_",),
+    "npm token": ("npm_",),
+    "pypi token": ("pypi-AgE",),
+    "tavily key": ("tvly-",),
+    "perplexity key": ("pplx-",),
+    "groq key": ("gsk_",),
+    "telegram bot token": (":AA",),
+    "discord webhook": ("discord",),
+    "json web token": ("eyJ",),
+}
+_KEY_PATTERNS = [(kind, re.compile(pattern), _MARKERS.get(kind, ())) for kind, pattern in _KEYS]
+# The same for the patterns that ignore case, looked for in the case-folded text (`casefold` folds what `re.I` folds:
+# « ſ » and « s », the Kelvin sign and « k »).
+_CONN_MARKERS = ("password", "pwd")
+_NAME_MARKERS = ("pass", "secret", "token", "api", "access", "private", "credential")
 
 # scheme://user:password@host — the password part only is the secret, but the whole credential is removed.
 _URL_PASSWORD = re.compile(r"\b[a-z][a-z0-9+.\-]{1,20}://[^\s:/@'\"<>]{0,128}:([^\s@/'\"<>]{1,256})@[^\s/'\"<>]+", re.I)
@@ -102,27 +136,94 @@ def _plausible(value):
     return not (re.search(r"[()\[\]]", value) or value.startswith(("self.", "config.", "settings.", "args.", "os.")))
 
 
-def find(text):
-    """Every secret in `text`, in order, without overlaps (the first and longest wins)."""
-    if not text:
-        return []
+# The values held by the turns in progress: owner (a conversation) -> {value: kind}. A value shorter than this is never
+# held: its bare copies would be ordinary words.
+HELD_MIN = 6
+_HELD = {}
+_HELD_LOCK = threading.Lock()
+_HELD_TOTAL = [0]
+
+
+def _shapes(text):
+    """The secrets of `text` found by their shape alone."""
     found = []
-    for kind, pattern in _KEY_PATTERNS:
+    for kind, pattern, markers in _KEY_PATTERNS:
+        if markers and not any(marker in text for marker in markers):
+            continue
         found += [Finding(kind, m.start(), m.end()) for m in pattern.finditer(text)]
-    for m in _URL_PASSWORD.finditer(text):
+    folded = text.casefold()
+    for m in _URL_PASSWORD.finditer(text) if "://" in text else ():
         if not _PLACEHOLDER.match(m.group(1)):
             found.append(Finding("password in an address", m.start(1), m.end(1)))
-    for m in _CONN_PASSWORD.finditer(text):
+    for m in _CONN_PASSWORD.finditer(text) if any(marker in folded for marker in _CONN_MARKERS) else ():
         if _plausible(m.group(1)):
             found.append(Finding("password", m.start(1), m.end(1)))
-    for pattern in (_AUTH_HEADER, _BEARER):
-        found += [Finding("authorization header", m.start(1), m.end(1)) for m in pattern.finditer(text)]
-    for m in _ASSIGNMENT.finditer(text):
+    for marker, pattern in (("authorization", _AUTH_HEADER), ("bearer", _BEARER)):
+        if marker in folded:
+            found += [Finding("authorization header", m.start(1), m.end(1)) for m in pattern.finditer(text)]
+    for m in _ASSIGNMENT.finditer(text) if any(marker in folded for marker in _NAME_MARKERS) else ():
         if _plausible(m.group(2)):
             start, end = m.start(2), m.end(2)
             if text[start] in "'\"":
                 start, end = start + 1, end - 1
             found.append(Finding("secret value", start, end))
+    return found
+
+
+def hold(owner, text):
+    """Keep the values of the secrets of `text` for `owner` until `release(owner)`, and return their findings."""
+    if not text:
+        return []
+    found = _shapes(text)
+    with _HELD_LOCK:
+        values = _HELD.setdefault(owner, {})
+        for finding in found:
+            value = text[finding.start : finding.end]
+            if len(value) >= HELD_MIN and value not in values:
+                values[value] = finding.kind
+                _HELD_TOTAL[0] += 1
+        if not values:
+            del _HELD[owner]
+    return found
+
+
+def release(owner):
+    """Forget the values `owner` held (the end of its turn)."""
+    with _HELD_LOCK:
+        _HELD.pop(owner, None)
+
+
+def held(owner=None):
+    """The values held, {value: kind}: those of `owner`, or of every owner."""
+    with _HELD_LOCK:
+        if owner is not None:
+            return dict(_HELD.get(owner, {}))
+        merged = {}
+        for values in _HELD.values():
+            merged.update(values)
+        return merged
+
+
+def held_total():
+    """How many values were ever held since the process started: a count that only grows."""
+    with _HELD_LOCK:
+        return _HELD_TOTAL[0]
+
+
+def find(text, extra=None):
+    """Every secret in `text`, in order, without overlaps (the first and longest wins): by shape, and the bare copies of
+    the values held and of `extra` ({value: kind})."""
+    if not text:
+        return []
+    found = _shapes(text)
+    values = held()
+    for value, kind in (extra or {}).items():
+        values.setdefault(value, kind)
+    for value, kind in values.items():
+        start = text.find(value)
+        while start >= 0:
+            found.append(Finding(kind, start, start + len(value)))
+            start = text.find(value, start + len(value))
     found.sort(key=lambda f: (f.start, -(f.end - f.start)))
     kept = []
     for finding in found:
@@ -159,3 +260,9 @@ def kinds(text):
         if finding.kind not in seen:
             seen.append(finding.kind)
     return seen
+
+
+# The state this module keeps, declared for a new context and its conformance test (ADR 0014): the values held start
+# empty; the count starts from zero again, and a llama.cpp server started before then keeps no cache (it differs).
+_context.register(__name__, _HELD)
+_context.register(__name__, _HELD_TOTAL, initial=True)

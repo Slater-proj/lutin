@@ -7,7 +7,8 @@ const TOOLS = [
   "lister", "lire", "lire_plusieurs", "chercher", "trouver", "symboles", "calculer", "rappeler", "web_chercher", "web_lire", "voix_liste",
   "voix_transcrire", "comfy_modeles", "memoriser", "suivi", "taches", "ecrire", "modifier", "modifier_plusieurs", "creer_document", "executer",
   "commande_suivie", "apercu_page", "voix_parler", "voix_cloner", "musique_generer", "comfy_generer", "installer_module", "etat_outil",
-  "mission_terminer", "mission_bloquee",
+  "mission_terminer", "mission_bloquee", "carte", "lire_source", "sous_question",
+  "demander", "suggerer_connecteur",
 ];
 
 describe("the labels of the tools", () => {
@@ -29,6 +30,7 @@ describe("the labels of the tools", () => {
     expect(toolAbout({ chemin: "README.md", debut: 1 })).toBe("README.md");
     expect(toolAbout({ commande: "npm test\nnpm run build" })).toBe("npm test");
     expect(toolAbout({ motif: "x".repeat(200) }).length).toBe(70);
+    expect(toolAbout({ id: "conv:abc", debut: 0 })).toBe("conv:abc"); // the source read again
     expect(toolAbout({ n: 1 })).toBe("");
     expect(toolAbout(null)).toBe("");
     expect(toolAbout("text")).toBe("");

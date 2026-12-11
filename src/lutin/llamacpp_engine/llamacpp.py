@@ -15,7 +15,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from .. import engine_capabilities, engines, gguf_parts
+from .. import engine_capabilities, engines, gguf_parts, secret_detector
 from ..i18n import t as _t
 from ..openai_engine import OpenAIEngine
 from . import command_line, common
@@ -571,6 +571,8 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
                 }
             )
             SERVER["slot"] = self._slot_name(model_file, ctx) if "--slot-save-path" in command else ""
+            # the secrets seen until now: one seen later is in this server's cache, which is then not kept (ADR 0037)
+            SERVER["secrets_au_depart"] = secret_detector.held_total()
         started = SERVER["proc"]
         deadline = time.time() + wait
         while time.time() < deadline:
@@ -675,6 +677,12 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
         if not name or process is None or process.poll() is not None or not SERVER.get("pret"):
             return
         if SERVER.get("essai_moe") is not None or SERVER.get("modele") == ROUTER:
+            return
+        if secret_detector.held_total() != SERVER.get("secrets_au_depart"):
+            # a turn saw a secret since this server started: its tokens may be in the cache, never on disk (ADR 0037)
+            (engines.CONTEXT.get("journal") or (lambda text: None))(
+                "Cache de la conversation non gardé : un secret a été vu depuis le démarrage de llama-server."
+            )
             return
         try:
             self._slot_action("save", name)

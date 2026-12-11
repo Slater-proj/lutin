@@ -76,6 +76,9 @@ secret("secret value", j("v9", chars(20)), '{"api_key": "', '"}')
 secret("secret value", j("Xy", chars(16)), "DB_PASSWORD=")
 secret("secret value", j("Mm", chars(18)), "client_secret: ")
 secret("secret value", j("t0", chars(22)), "export SERVICE_TOKEN=")
+# Added last, so the values above (and the indices `test_secret_storage` takes) stay the same.
+secret("authorization header", j(chars(32, URLSAFE)), "curl -H 'X-Upstream: Bearer ", "'")
+secret("password", j("Pw", chars(12)), "Driver={SQL Server};Server=db;Uid=sa;Pwd=", ";")
 
 ORDINARY = [
     "The password is required to log in.",

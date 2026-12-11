@@ -283,7 +283,10 @@ def write(ident, sections):
         delete(ident)
         return sections
     f.parent.mkdir(parents=True, exist_ok=True)
-    _m.write_atomic(f, serialize(ident, sections))
+    from . import turn_secrets
+
+    # the model's lines and the person's requests: a secret seen in a turn is never written (ADR 0037)
+    _m.write_atomic(f, turn_secrets.mask(serialize(ident, sections)))
     _cache.pop(str(f), None)
     return sections
 

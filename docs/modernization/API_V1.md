@@ -96,7 +96,7 @@ routes disappear with the old page, in one deletion.
 `GET /api/v1/settings` gives every setting; `PATCH /api/v1/settings` changes the ones it names and answers with all of them as they now stand
 (`api_v1.SETTINGS`, contract in `tests/test_api_v1_settings.py`). Both ask for a session, as the French route does: a paired device may change them.
 
-- One English name and one kind per stored setting (59 today). Engine parameters keep the engines' own names (`num_ctx`, `num_predict`, `temperature`,
+- One English name and one kind per stored setting (75 today). Engine parameters keep the engines' own names (`num_ctx`, `num_predict`, `temperature`,
   `top_p`, `top_k`, `min_p`, `repeat_penalty`, `num_thread`). A kind is `boolean`, `integer`, `number`, `string`, `strings` (a list) or `object`;
   seven settings also accept `null`, which means « automatic ».
 - Five settings are a word, translated in both directions: `mode` (`general`, `technical`, `scenario`, `research`, `chat`), `thinking_steps`
@@ -104,6 +104,8 @@ routes disappear with the old page, in one deletion.
   it is chosen conversation by conversation. Tool names (`disabled_tools`) are what the models see and are not translated (ADR 0007).
 - `learning_auto` (`strings`, V2 A-1): the kinds of learning written without a validation, among `fact`, `preference`, `decision`, `lesson`;
   empty by default, anything else dropped. A skill is never one of them.
+- `project_file_index` (`boolean`, off by default, 2.2, ADR 0036): `rappeler` also searches the text files of the main folder of
+  the conversation's project, indexed in the background after the data update M-7.
 - `curator` (`boolean`, off by default) and `curator_days` (`integer`, 90; at least 7), V2 A-3: once a day, from the scheduler's loop and never
   during a turn, the curator proposes to archive the skills neither read by the model nor changed for that many days.
 - `fallback_chain` (`strings`, V2 RUNTIME-012): « engine:model » entries in order, at most eight, empty by default. When the engine stays out of

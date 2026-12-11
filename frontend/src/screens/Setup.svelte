@@ -3,6 +3,7 @@
   // Nothing is installed or downloaded without a click that says what it does and how big it is; the guide can be left at any step (the downloads go on without the page).
   import { onMount } from "svelte";
   import Devices from "../components/Devices.svelte";
+  import DownloadRing from "../components/DownloadRing.svelte";
   import LanguageChoice from "../components/LanguageChoice.svelte";
   import ModelGuide from "../components/ModelGuide.svelte";
   import SpeedTest from "../components/SpeedTest.svelte";
@@ -12,6 +13,8 @@
   import { after, currentEngine, engineStep, type EngineView, readEnginesAgain, type Step, STEPS, working } from "../lib/setup";
   import type { Models, Status } from "../lib/types";
   import { percent } from "../lib/format";
+  import { WELCOME, welcomeStep, type WelcomeScreen } from "../lib/first_launch";
+  import Icon from "../components/Icon.svelte";
 
   let { status, onfinished }: { status: Status | null; onfinished: () => void } = $props();
 
@@ -23,6 +26,28 @@
   let problem = $state("");
   let busy = $state(false);
   let alive = true;
+  let screen = $state<WelcomeScreen>("here");
+  let direction = $state<1 | -1>(1);
+  let moved = false; // the first screen keeps the focus where the page put it; a screen reached afterwards gives it to its title
+
+  function showScreen(next: WelcomeScreen): void {
+    if (next === screen) return;
+    direction = WELCOME.indexOf(next) > WELCOME.indexOf(screen) ? 1 : -1;
+    moved = true;
+    screen = next;
+  }
+
+  function takeFocus(heading: HTMLElement): void {
+    if (moved) heading.focus();
+  }
+
+  function onWelcomeKey(event: KeyboardEvent): void {
+    if (event.target instanceof HTMLInputElement || event.altKey || event.ctrlKey || event.metaKey) return; // the language is chosen with the arrows too
+    const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
+    if (!step) return;
+    event.preventDefault();
+    showScreen(welcomeStep(screen, step));
+  }
 
   const engine = $derived(engines ? currentEngine(engines) : undefined);
   const offer = $derived(engineStep(engine));
@@ -119,20 +144,52 @@
     {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
 
     {#if step === "welcome"}
-      <section>
-        <h1>{t("setup.welcome_title")}</h1>
-        <p class="lead">{t("setup.welcome_body")}</p>
-        <ul class="promises">
-          <li>{t("setup.promise_local")}</li>
-          <li>{t("setup.promise_ask")}</li>
-          <li>{t("setup.promise_download")}</li>
-        </ul>
-        <LanguageChoice />
+      <!-- Three short screens (2.2 step 6.5): what Lutin is, what it never does without asking, what comes next. The arrows of the
+           keyboard move between them (outside the choice of the language), each one enters with a short slide, and its title takes the focus. -->
+      <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+      <div class="welcome" data-screen={screen} role="region" aria-roledescription={t("welcome.carousel")} aria-label={t("setup.welcome_title")} onkeydown={onWelcomeKey}>
+        {#key screen}
+          <div class="slide" class:back={direction < 0}>
+            <div class={"picture " + screen} aria-hidden="true">
+              {#if screen === "here"}
+                <span class="halo"><Icon name="system" size={56} /><img src="/logo.svg" alt="" width="26" height="26" /></span>
+              {:else if screen === "asks"}
+                <span class="halo"><Icon name="chat" size={56} /><span class="yes-no"><span>{t("welcome.yes")}</span><span>{t("welcome.no")}</span></span></span>
+              {:else}
+                <span class="halo"><Icon name="models" size={56} /><span class="arrow"><Icon name="down" size={20} /></span></span>
+              {/if}
+            </div>
+            {#if screen === "here"}
+              <h1 tabindex="-1" use:takeFocus>{t("setup.welcome_title")}</h1>
+              <p class="lead">{t("setup.welcome_body")}</p>
+              <p class="promise">{t("setup.promise_local")}</p>
+              <LanguageChoice />
+            {:else if screen === "asks"}
+              <h1 tabindex="-1" use:takeFocus>{t("welcome.asks_title")}</h1>
+              <p class="lead">{t("setup.promise_ask")}</p>
+              <p class="promise">{t("welcome.asks_body")}</p>
+            {:else}
+              <h1 tabindex="-1" use:takeFocus>{t("welcome.choose_title")}</h1>
+              <p class="lead">{t("setup.promise_download")}</p>
+              <p class="promise">{t("welcome.choose_body")}</p>
+            {/if}
+          </div>
+        {/key}
+        <ol class="dots" aria-label={t("welcome.screens")}>
+          {#each WELCOME as name, index (name)}
+            <li><button type="button" class="dot" class:on={name === screen} aria-current={name === screen ? "step" : undefined} onclick={() => showScreen(name)}><span class="visually-hidden">{t("welcome.screen_n", index + 1, WELCOME.length)}</span></button></li>
+          {/each}
+        </ol>
         <div class="actions">
-          <button type="button" class="button primary" onclick={() => go("engine")}>{t("setup.start")}</button>
+          {#if screen === "choose"}
+            <button type="button" class="button primary" onclick={() => go("engine")}>{t("setup.start")}</button>
+          {:else}
+            <button type="button" class="button primary" onclick={() => showScreen(welcomeStep(screen, 1))}>{t("welcome.next")}</button>
+          {/if}
+          {#if screen !== "here"}<button type="button" class="button" onclick={() => showScreen(welcomeStep(screen, -1))}>{t("welcome.back")}</button>{/if}
           <button type="button" class="button quiet" onclick={() => finish(true)}>{t("setup.skip")}</button>
         </div>
-      </section>
+      </div>
     {:else if step === "engine"}
       <section>
         <h1>{t("setup.engine_title")}</h1>
@@ -193,7 +250,7 @@
               {@const share = percent(download.done_bytes, download.total_bytes)}
               <li>
                 <span><strong>{download.name}</strong> <span class="muted">{t(("models.state_" + download.state) as "models.state_done")}{download.state === "downloading" && share !== null ? " · " + share + " %" : ""}</span></span>
-                {#if download.state === "downloading"}<progress max="100" value={share ?? undefined} aria-label={download.name}></progress>{/if}
+                {#if download.state === "downloading"}<DownloadRing done={download.done_bytes} total={download.total_bytes} label={download.name} />{/if}
               </li>
             {/each}
           </ul>
@@ -310,13 +367,131 @@
     line-height: 1.5;
   }
 
-  .promises {
+  .welcome {
     display: flex;
     flex-direction: column;
-    gap: var(--space-2);
-    margin: 0;
-    padding-left: var(--space-5);
+    gap: var(--space-4);
+    overflow: hidden;
+  }
+
+  .slide {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-4);
+    animation: welcome-in var(--motion-slow) var(--ease-standard) both;
+  }
+
+  .slide.back {
+    animation-name: welcome-back;
+  }
+
+  @keyframes welcome-in {
+    from {
+      opacity: 0;
+      transform: translateX(calc(4 * var(--motion-rise)));
+    }
+  }
+
+  @keyframes welcome-back {
+    from {
+      opacity: 0;
+      transform: translateX(calc(-4 * var(--motion-rise)));
+    }
+  }
+
+  .slide h1:focus {
+    outline: none; /* given the focus so that a screen reader says the new screen; the dots and the slide show where the person is */
+  }
+
+  .picture {
+    display: flex;
+  }
+
+  .halo {
+    position: relative;
+    display: grid;
+    place-items: center;
+    inline-size: 6.5rem;
+    block-size: 6.5rem;
+    border-radius: var(--radius-pill);
+    background: var(--color-accent-soft);
+    color: var(--color-accent);
+  }
+
+  .halo img {
+    position: absolute;
+    inset-block-start: 2.1rem;
+  }
+
+  .yes-no {
+    position: absolute;
+    inset-block-end: 0.9rem;
+    display: flex;
+    gap: var(--space-1);
+    font-size: var(--text-xs);
+    font-weight: var(--weight-strong);
+  }
+
+  .yes-no span {
+    padding: 0 var(--space-1);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface);
+    color: var(--color-accent-text);
+  }
+
+  .yes-no span:first-child {
+    background: var(--color-accent);
+    color: var(--color-on-accent);
+  }
+
+  .arrow {
+    position: absolute;
+    inset-block-end: 0.4rem;
+    inset-inline-end: 0.4rem;
+    display: grid;
+    place-items: center;
+    inline-size: 2rem;
+    block-size: 2rem;
+    border-radius: var(--radius-pill);
+    background: var(--color-accent);
+    color: var(--color-on-accent);
+  }
+
+  .promise {
     color: var(--color-text-muted);
+  }
+
+  .dots {
+    display: flex;
+    gap: var(--space-1);
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .dot {
+    display: grid;
+    place-items: center;
+    inline-size: var(--target);
+    block-size: var(--target);
+    margin: 0 calc(-1 * var(--space-2));
+    border: 0;
+    background: none;
+    cursor: pointer;
+  }
+
+  .dot::before {
+    content: "";
+    inline-size: 0.6rem;
+    block-size: 0.6rem;
+    border-radius: var(--radius-pill);
+    background: var(--color-border-strong);
+    transition: transform var(--motion-base) var(--ease-spring), background-color var(--motion-fast) var(--ease-standard);
+  }
+
+  .dot.on::before {
+    background: var(--color-accent);
+    transform: scale(1.35);
   }
 
   .muted {

@@ -162,7 +162,9 @@ class M5(unittest.TestCase):
         self.assertEqual(self.query("PRAGMA user_version"), [(4,)], "M-2 to M-4 are done, M-5 is not")
         tables = {name for (name,) in self.query("SELECT name FROM sqlite_master WHERE type = 'table'")}
         self.assertNotIn("vectors", tables)
-        self.assertEqual(schema_migrations.run("page")["done"], ["M-5", "M-6"], "and it runs again, M-6 after it")
+        self.assertEqual(
+            schema_migrations.run("page")["done"], ["M-5", "M-6", "M-7"], "and it runs again, M-6 and M-7 after it"
+        )
 
 
 if __name__ == "__main__":

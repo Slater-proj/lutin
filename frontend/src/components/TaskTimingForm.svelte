@@ -68,9 +68,9 @@
 </form>
 
 <style>
-  .timing { display: grid; gap: 0.4rem; margin-top: 0.75rem; padding: 0.75rem; border: 1px solid var(--border, #8884); border-radius: 0.5rem; }
+  .timing { display: grid; gap: var(--space-2); margin-top: var(--space-3); padding: var(--space-3); border: 1px solid var(--color-border); border-radius: var(--radius-sm); }
   .timing h4 { margin: 0; }
   .timing fieldset { border: 0; padding: 0; margin: 0; }
-  .timing .inline { display: inline-flex; gap: 0.35rem; margin-right: 1rem; align-items: center; }
-  .timing .actions { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+  .timing .inline { display: inline-flex; gap: var(--space-2); margin-right: var(--space-4); align-items: center; }
+  .timing .actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
 </style>
