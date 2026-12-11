@@ -25,6 +25,12 @@ PROBE = """(() => { document.getElementById('motion-probe')?.remove();
 PROBE_STATES = "[...document.querySelectorAll('#motion-probe i')].flatMap(e => e.getAnimations().map(a => a.playState))"
 
 
+def after_a_frame(expression):
+    """`expression` read after the next frame: a headless browser tells a page that a media query changed only when it draws a frame, and a
+    page where nothing moves may draw none."""
+    return "new Promise(done => requestAnimationFrame(() => done(%s)))" % expression
+
+
 class Motion(unittest.TestCase):
     setUpClass = classmethod(W.Chat.setUpClass.__func__)
     axe = W.Chat.axe
@@ -140,9 +146,12 @@ class Motion(unittest.TestCase):
         self.assertEqual(p.evaluer("document.documentElement.dataset.motion"), "full")
         self.system_wish("no-preference")
         self.choose("motion", "system")
-        p.attendre("document.documentElement.dataset.motion === 'full'", 5)
+        p.attendre("localStorage.getItem('lutin.motion') === null", 5)  # « like the system » is kept: nothing stored
+        p.attendre(after_a_frame("document.documentElement.dataset.motion === 'full'"), 5)
         self.system_wish("reduce")
-        p.attendre("document.documentElement.dataset.motion === 'reduced'", 5)  # followed while the page lives
+        p.attendre(
+            after_a_frame("document.documentElement.dataset.motion === 'reduced'"), 5
+        )  # followed while the page lives
 
     def test_5_a_page_out_of_sight_pauses_what_moves(self):
         p = self.page
