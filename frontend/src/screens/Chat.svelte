@@ -43,6 +43,8 @@
   import { parse, suggest as suggestCommands } from "../lib/slash";
   import { runSlashCommand, type SlashContext } from "../lib/slash_run";
   import type { Conversation, ConversationOptions, SourceCheck, Status, TurnEvent } from "../lib/types";
+  import { celebrated, firstAnswer } from "../lib/first_launch";
+  import FirstAnswer from "../components/FirstAnswer.svelte";
 
   let { status, onchanged }: { status: Status | null; onchanged: () => void } = $props();
 
@@ -55,6 +57,7 @@
   let toolsOpen = $state(false);
   let starting = $state(false); // the engine asked to start from the banner
   let verify = $state<SourceCheck | null>(null);
+  let celebrating = $state(false); // the first answer of this Lutin: celebrated once (lib/first_launch.ts)
   let sentHere = $state<string[]>([]); // the « / » commands typed here (a conversation does not store them), for ↑ in an empty box
   let recallAt = -1; // which sent message the box shows: 0 is the last one, -1 none (ArrowUp, ArrowDown)
   let mission = $state<{ name: string; state: string } | null>(null); // the mission written in the open conversation, if any
@@ -421,6 +424,7 @@
         if (stored && where === at && conversation?.id === id) conversation = stored;          // the person may be reading another conversation now
         if (stored && !at) listing.seen = markSeen(id, stored.updated_at);
         if (fresh && stored && !at && !failure && !stored.temporary) void nameConversation(id);
+        if (stored && !at && !failure && !stored.temporary) celebrateFirst(stored);
         cut = null;
         pending = null;
         live = null;
@@ -434,6 +438,20 @@
         onchanged();
       }
     });
+  }
+
+  /** The first answer of the first conversation of this Lutin: a small celebration, once in this browser. */
+  function celebrateFirst(stored: Conversation): void {
+    const answers = stored.messages.filter((item) => item.role === "assistant" && typeof item.content === "string" && item.content.trim()).length;
+    let storage: Storage | null = null;
+    try {
+      storage = localStorage;
+    } catch {
+      return; // nothing can be kept: it would come again
+    }
+    if (answers < 1 || !firstAnswer(listing.conversations.length, answers - 1, storage)) return;
+    celebrated(storage);
+    celebrating = true;
   }
 
   async function stop(): Promise<void> {
@@ -575,6 +593,8 @@
   onMount(() => {
     const onNew = (): void => startNew(); // « New conversation » of the Ctrl+K palette while the Chat is open
     addEventListener("lutin-new-conversation", onNew);
+    const onModels = (): void => void modelList.loadModels(); // a model chosen from the Ctrl+K palette
+    addEventListener("lutin-models-changed", onModels);
     addEventListener("pagehide", discardTemporary); // the tab is closed or reloaded: a temporary chat goes with it
     void refreshCommands();
     void guarded(async () => {
@@ -593,6 +613,7 @@
     return () => {
       gone = true;
       removeEventListener("lutin-new-conversation", onNew);
+      removeEventListener("lutin-models-changed", onModels);
       removeEventListener("pagehide", discardTemporary);
       discardTemporary(); // another screen: the chat is closed
       removeEventListener("hashchange", onHash);
@@ -608,7 +629,7 @@
   <ConversationList conversations={listing.conversations} found={listing.found} {hosts} bind:query={listing.query} conversationId={conversation?.id ?? null} {where} activeNow={listing.activeNow} waitingNow={listing.waitingNow} seen={listing.seen} {busy} readOnly={!!status?.access.read_only} onnew={startNew} ontemporary={startTemporary} onclose={() => (listOpen = false)} onsearch={listing.onSearch} onopen={open} onremove={remove} />
 
   <section class="main">
-    <ChatHeader {conversation} {where} {busy} {renaming} bind:titleDraft bind:titleBox bind:toolsOpen {hostName} engineStopped={!!status && !status.engine.running} readOnly={!!status?.access.read_only} inMemory={modelList.inMemory} choices={modelList.choices} localByUse={modelList.localByUse} onopenlist={() => (listOpen = true)} onstartrename={startRename} onsaverename={saveRename} ontitlekey={onTitleKey} ontogglepin={togglePin} onchoose={chooseModel} />
+    <ChatHeader {conversation} {where} {busy} {renaming} bind:titleDraft bind:titleBox bind:toolsOpen {hostName} engineStopped={!!status && !status.engine.running} readOnly={!!status?.access.read_only} inMemory={modelList.inMemory} modelSize={modelList.models?.models.find((item) => item.name === modelList.models?.current)?.size_bytes ?? null} choices={modelList.choices} localByUse={modelList.localByUse} onopenlist={() => (listOpen = true)} onstartrename={startRename} onsaverename={saveRename} ontitlekey={onTitleKey} ontogglepin={togglePin} onchoose={chooseModel} />
     {#if temporary}
       <p class="temporary-banner" role="status" data-testid="temporary-banner"><strong>{t("temporary.title")}</strong> {t("temporary.banner")}</p>
     {/if}
@@ -635,6 +656,7 @@
           <StructuredPlan conversation={conversation.id} tick={changesTick} canConfigure={!!status?.access.can_configure} />
           <Changes conversation={conversation.id} tick={changesTick} onundone={reloadConversation} />
         {/if}
+        {#if celebrating}<FirstAnswer onclose={() => (celebrating = false)} />{/if}
         {#if options}<Options {options} offline={!!status?.offline} onchange={changeOptions} />{/if}
         <ComposerPanels {editing} {suggested} {projectCommands} bind:showHelp {commandNotice} bind:queue oncancel={cancelEdit} onpick={suggest} />
         <Composer attachments={attached.list} {busy} {where} bind:draft bind:box {meterContext} {meterSpeed} {meterCached} onsubmit={onSubmit} ondrop={attached.onDrop} onkeydown={onKey} onpaste={attached.onPaste} onadd={attached.addFiles} onremove={attached.remove} onstop={stop} />

@@ -25,6 +25,17 @@ The project map (`docs/v2/PLAN_2_2.md` §3), step by step. Nothing here is in a 
   buttons) and moves (drag, arrows, 0 to see it whole). A summary written while the map is open blooms once; nothing
   moves at rest. While summaries wait, the open map reads itself again every few seconds. The list stays one choice
   away.
+- **New**: settings and options look and answer better. Settings › General › Display offers its choices as cards with a
+  small picture: each theme drawn in its own colours, how far a thing travels for each « Animations » choice, and a
+  sample message that enters again when that choice changes. The theme spreads in a disc from where it was chosen
+  (the button of the rail too), only with « Animations » full. Every switch is a track and a knob that springs across.
+  The Ctrl+K palette now also reaches your conversations (by title or id), the other projects and the other installed
+  models, and runs actions (a new conversation, a theme, « Animations »); closed without going anywhere, it gives the
+  focus back where it was.
+- **New**: the first launch and the models. The welcome is three short screens (what Lutin is, that it asks before it
+  acts, what comes next), reached with their buttons, their dots or the arrows. A download is a ring that fills. While
+  the model in use is being loaded into memory and its size is known, the pill of the chat holds a small gauge that
+  fills. The first answer of the first conversation is celebrated once, with a short note; never again in this browser.
 
 - **New, off by default**: « Search the project's files » (Settings › Memory). `rappeler` then also finds passages in the
   text files of the project's folder, with their path and lines. Lutin indexes them in the background and only reads them;

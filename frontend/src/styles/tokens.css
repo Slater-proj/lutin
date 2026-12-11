@@ -2,8 +2,11 @@
    Each colour is given once for both themes with light-dark(); the theme follows the system unless the user chose one
    (data-theme on <html>, see lib/theme.ts). Text colours are chosen for a contrast of at least 4.5:1 on their surface
    (WCAG 2.2 AA), borders of controls for at least 3:1. No web font: the interface works offline.
-   The green is the one of the logo (the hat of the Lutin). */
-:root {
+   The green is the one of the logo (the hat of the Lutin).
+   An element with data-scheme="light" or "dark" holds the tokens again under that scheme: a browser resolves light-dark() where the
+   token is declared, so a small picture of the other theme (Settings > Display, the disc of a theme change) declares them itself. */
+:root,
+[data-scheme] {
   color-scheme: light dark;
 
   --color-bg: light-dark(#f5f6f3, #101214);
@@ -97,5 +100,13 @@
 }
 
 :root[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+[data-scheme="light"] {
+  color-scheme: light;
+}
+
+[data-scheme="dark"] {
   color-scheme: dark;
 }

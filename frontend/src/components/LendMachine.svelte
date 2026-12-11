@@ -320,12 +320,6 @@
     font-weight: 600;
   }
 
-  input[type="checkbox"] {
-    inline-size: 2.75rem;
-    block-size: 1.5rem;
-    accent-color: var(--color-accent);
-  }
-
   .rename input {
     min-height: var(--target);
     padding: var(--space-2) var(--space-3);

@@ -1,41 +1,112 @@
 <script lang="ts">
-  // The Ctrl+K palette (docs/modernization/PARITY.md, item 15): a box to type where to go — an area, a section of Settings, a section of Models or Agents,
-  // a new conversation — chosen with the arrows and Enter. Opened from anywhere with Ctrl+K (⌘K on a Mac), closed with Escape.
+  // The Ctrl+K palette (docs/modernization/PARITY.md, item 15; 2.2 step 6.4): one box to reach a screen, a conversation, a project or a
+  // model, or to run an action (a new conversation, the theme, the animations). Opened from anywhere with Ctrl+K (⌘K on a Mac), chosen
+  // with the arrows and Enter, closed with Escape. The lists are read from Lutin each time it opens (lib/palette.ts ranks them).
   import { onMount, tick } from "svelte";
+  import { api } from "../lib/api";
   import { t, type MessageKey } from "../lib/messages";
   import { AGENTS_GROUPS, MODELS_GROUPS, SETTINGS_GROUPS, flatten } from "../lib/menu_groups";
+  import { applyMotion, MOTIONS } from "../lib/motion";
+  import { listEntries, rank, type EntryKind, type Lists, type PaletteEntry } from "../lib/palette";
+  import { sweepTheme } from "../lib/theme_sweep";
+  import type { Theme } from "../lib/theme";
+  import Icon, { type IconName } from "./Icon.svelte";
 
-  type Entry = { label: string; group: string; hash: string };
-
-  const ENTRIES: Entry[] = [
-    { label: t("palette.new_conversation"), group: t("nav.chat"), hash: "#/chat" },
-    ...(["chat", "agents", "projects", "models", "settings"] as const).map((area) => ({ label: t(("nav." + area) as MessageKey), group: t("palette.areas"), hash: "#/" + area })),
-    ...flatten(SETTINGS_GROUPS).map((id) => ({ label: t(("settings.s." + id) as MessageKey), group: t("nav.settings"), hash: "#/settings/" + id })),
-    ...flatten(AGENTS_GROUPS).map((id) => ({ label: t(("agents.tab." + id) as MessageKey), group: t("nav.agents"), hash: "#/agents/" + id })),
-    ...flatten(MODELS_GROUPS).map((id) => ({ label: t(("models.tab_" + id) as MessageKey), group: t("nav.models"), hash: "#/models/" + id })),
+  const THEMES: Theme[] = ["light", "dark", "system"];
+  const STATIC: PaletteEntry[] = [
+    { kind: "action", label: t("palette.new_conversation"), group: t("palette.actions"), target: "new" },
+    ...(["chat", "agents", "projects", "models", "settings"] as const).map((area): PaletteEntry => ({ kind: "area", label: t(("nav." + area) as MessageKey), group: t("palette.areas"), target: "#/" + area })),
+    ...flatten(SETTINGS_GROUPS).map((id): PaletteEntry => ({ kind: "section", label: t(("settings.s." + id) as MessageKey), group: t("nav.settings"), target: "#/settings/" + id })),
+    ...flatten(AGENTS_GROUPS).map((id): PaletteEntry => ({ kind: "section", label: t(("agents.tab." + id) as MessageKey), group: t("nav.agents"), target: "#/agents/" + id })),
+    ...flatten(MODELS_GROUPS).map((id): PaletteEntry => ({ kind: "section", label: t(("models.tab_" + id) as MessageKey), group: t("nav.models"), target: "#/models/" + id })),
+    ...THEMES.map((theme): PaletteEntry => ({ kind: "action", label: t("palette.theme_to", t(("display.theme." + theme) as MessageKey)), group: t("palette.actions"), target: "theme:" + theme })),
+    ...MOTIONS.map((motion): PaletteEntry => ({ kind: "action", label: t("palette.motion_to", t(("display.motion." + motion) as MessageKey)), group: t("palette.actions"), target: "motion:" + motion })),
   ];
+  const ICON: Record<EntryKind, IconName> = { action: "plus", area: "menu", section: "settings", conversation: "chat", project: "projects", model: "models" };
 
   let open = $state(false);
   let typed = $state("");
   let index = $state(0);
   let box = $state<HTMLInputElement | null>(null);
+  let read = $state<PaletteEntry[]>([]);
+  let problem = $state("");
+  let before: HTMLElement | null = null; // what had the focus: it gets it back when the palette is closed without going anywhere
+  const shown = $derived(rank([...STATIC, ...read], typed));
 
-  const fold = (text: string): string => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
-  const shown = $derived(ENTRIES.filter((entry) => fold(entry.label + " " + entry.group).includes(fold(typed.trim()))).slice(0, 12));
+  /** The conversations, projects and models, read again at each opening; a list that cannot be read is left out. */
+  async function readLists(): Promise<void> {
+    const [conversations, projects, models] = await Promise.all([
+      api<{ conversations: Lists["conversations"] }>("GET", "/conversations").catch(() => null),
+      api<{ projects: Lists["projects"]; current: string }>("GET", "/projects").catch(() => null),
+      api<{ models: Lists["models"]; current: string }>("GET", "/models").catch(() => null),
+    ]);
+    if (!open) return;
+    read = listEntries(
+      {
+        conversations: conversations?.conversations ?? [],
+        projects: projects?.projects ?? [],
+        models: models?.models ?? [],
+        currentProject: projects?.current ?? "",
+        currentModel: models?.current ?? "",
+      },
+      {
+        conversations: t("palette.conversations"),
+        projects: t("palette.projects"),
+        models: t("palette.models"),
+        untitled: t("palette.untitled"),
+        useProject: (name) => t("palette.use_project", name),
+        useModel: (name) => t("palette.use_model", name),
+      },
+    );
+  }
+
+  function close(): void {
+    open = false;
+    before?.focus();
+    before = null;
+  }
 
   async function show(): Promise<void> {
+    if (!open) before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     open = true;
     typed = "";
     index = 0;
+    problem = "";
+    read = [];
+    void readLists();
     await tick();
     box?.focus();
   }
 
-  function go(entry: Entry | undefined): void {
+  async function go(entry: PaletteEntry | undefined): Promise<void> {
     if (!entry) return;
-    open = false;
-    if (entry.hash === "#/chat" && location.hash.startsWith("#/chat")) dispatchEvent(new CustomEvent("lutin-new-conversation"));
-    location.hash = entry.hash;
+    const [kind, value] = [entry.target.slice(0, entry.target.indexOf(":")), entry.target.slice(entry.target.indexOf(":") + 1)];
+    try {
+      if (entry.target === "new") {
+        if (location.hash.startsWith("#/chat")) dispatchEvent(new CustomEvent("lutin-new-conversation"));
+        location.hash = "#/chat";
+      } else if (entry.target.startsWith("#/")) {
+        location.hash = entry.target;
+      } else if (kind === "theme") {
+        close();
+        void sweepTheme(value as Theme);
+        return;
+      } else if (kind === "motion") {
+        applyMotion(value as (typeof MOTIONS)[number]);
+        close();
+        return;
+      } else if (kind === "project") {
+        await api("POST", `/projects/${encodeURIComponent(value)}/select`, {});
+        location.hash = "#/projects";
+      } else if (kind === "model") {
+        await api("PATCH", "/settings", { model: value });
+        dispatchEvent(new CustomEvent("lutin-models-changed")); // the chat reads its list of models again
+      }
+      open = false;
+      before = null;
+    } catch (cause) {
+      problem = cause instanceof Error && cause.message ? cause.message : t("error.unreachable");
+    }
   }
 
   function onKey(event: KeyboardEvent): void {
@@ -47,9 +118,9 @@
       index = Math.max(index - 1, 0);
     } else if (event.key === "Enter") {
       event.preventDefault();
-      go(shown[index]);
+      void go(shown[index]);
     } else if (event.key === "Escape") {
-      open = false;
+      close();
     }
   }
 
@@ -66,19 +137,23 @@
 </script>
 
 {#if open}
-  <div class="backdrop" role="presentation" onclick={() => (open = false)}></div>
+  <div class="backdrop" role="presentation" onclick={close}></div>
   <div class="palette" role="dialog" aria-modal="true" aria-label={t("palette.title")}>
     <label class="visually-hidden" for="palette-box">{t("palette.title")}</label>
     <input id="palette-box" type="text" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-activedescendant={shown[index] ? "palette-" + index : undefined}
       placeholder={t("palette.placeholder")} autocomplete="off" bind:value={typed} bind:this={box} oninput={() => (index = 0)} onkeydown={onKey} />
     <ul id="palette-list" role="listbox" aria-label={t("palette.title")}>
-      {#each shown as entry, position (entry.hash + entry.label)}
-        <li id={"palette-" + position} role="option" aria-selected={position === index} tabindex="-1" onclick={() => go(entry)} onkeydown={onKey} onmouseenter={() => (index = position)}>
-          {entry.label} <span class="group">{entry.group}</span>
+      {#each shown as entry, position (entry.target + entry.label)}
+        <li id={"palette-" + position} role="option" data-kind={entry.kind} aria-selected={position === index} tabindex="-1" onclick={() => void go(entry)} onkeydown={onKey} onmouseenter={() => (index = position)}>
+          <span class="mark" aria-hidden="true"><Icon name={ICON[entry.kind]} size={16} /></span>
+          <span class="label">{entry.label}</span>
+          <span class="group">{entry.group}</span>
         </li>
       {/each}
       {#if shown.length === 0}<li class="none">{t("olib.none")}</li>{/if}
     </ul>
+    {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+    <p class="keys">{t("palette.keys")}</p>
   </div>
 {/if}
 
@@ -102,6 +177,27 @@
     border-radius: var(--radius-lg);
     background: var(--color-surface);
     box-shadow: var(--shadow-3);
+    animation: palette-in var(--motion-base) var(--ease-spring) both;
+  }
+
+  /* It drops in once when it opens; the list under it never moves. */
+  @keyframes palette-in {
+    from {
+      opacity: 0;
+      transform: translateX(-50%) translateY(calc(-1 * var(--motion-rise))) scale(0.98);
+    }
+  }
+
+  .keys,
+  .problem {
+    margin: var(--space-2) var(--space-1) 0;
+    font-size: var(--text-xs);
+    color: var(--color-text-muted);
+  }
+
+  .problem {
+    color: var(--color-danger);
+    font-size: var(--text-sm);
   }
 
   input {
@@ -124,7 +220,7 @@
 
   li[role="option"] {
     display: flex;
-    justify-content: space-between;
+    align-items: center;
     gap: var(--space-3);
     width: 100%;
     min-height: var(--target);
@@ -138,7 +234,25 @@
     color: var(--color-accent-text);
   }
 
+  .label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mark {
+    display: inline-flex;
+    color: var(--color-text-muted);
+  }
+
+  li[aria-selected="true"] .mark {
+    color: inherit;
+  }
+
   .group {
+    flex: none;
     color: var(--color-text-muted);
     font-size: var(--text-sm);
   }

@@ -186,7 +186,9 @@ class Motion(unittest.TestCase):
         p = self.page
         self.visit("#/settings/general", "!!document.querySelector('[data-choice=theme]')")
         self.choose("theme", "dark")
-        self.assertEqual(p.evaluer("document.documentElement.dataset.theme"), "dark")
+        p.attendre(
+            "document.documentElement.dataset.theme === 'dark'", 5
+        )  # once the disc of the change has grown (step 6.4)
         rail = "document.querySelector('button.theme').textContent"
         p.attendre("%s.includes('sombre') || %s.includes('dark')" % (rail, rail), 5)
         p.evaluer("document.querySelector('button.theme').click()")  # dark → system, from the rail

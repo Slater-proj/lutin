@@ -4,6 +4,7 @@
   import { choiceValue, type Selector } from "../lib/machines";
   import { byUse } from "../lib/model_card";
   import { t, type MessageKey } from "../lib/messages";
+  import { share } from "../lib/first_launch";
   import type { Conversation, InMemory } from "../lib/types";
 
   let {
@@ -26,6 +27,7 @@
     ontitlekey,
     ontogglepin,
     onchoose,
+    modelSize = null,
   }: {
     conversation: Conversation | null;
     where: string; // the machine that holds the conversation: "" for this one
@@ -38,6 +40,7 @@
     engineStopped: boolean; // the engine of this machine does not run: its list of models is empty for that reason, not because none is installed
     readOnly: boolean; // a device that only reads: nothing here changes the conversation
     inMemory: InMemory | null;
+    modelSize?: number | null; // the size of the model in use, on disk: what a loading model fills, about
     choices: Selector | null;
     localByUse: { use: string; names: string[] }[];
     onopenlist: () => void;
@@ -76,9 +79,12 @@
   {#if inMemory?.known}
     {@const loading = inMemory.state === "loading"}
     {@const loadedGb = (inMemory.loading_bytes ?? 0) / 1e9}
-    <span class="memory" class:loaded={inMemory.loaded} class:loading role="status"
-      title={loading ? t("chat.memory_loading_help") : inMemory.loaded ? t("chat.memory_in_help") : t("chat.memory_out_help")}><span class="dot" aria-hidden="true"></span
-      ><span class="memory-text">{loading ? (loadedGb >= 0.1 ? t("chat.memory_loading_gb", loadedGb.toLocaleString(undefined, { maximumFractionDigits: 1 })) : t("chat.memory_loading")) : inMemory.loaded ? t("chat.memory_in") : t("chat.memory_out")}</span></span>
+    {@const filled = loading ? share(inMemory.loading_bytes, modelSize) : null}
+    <span class="memory" class:loaded={inMemory.loaded} class:loading class:measured={filled !== null} role="status"
+      title={loading ? t("chat.memory_loading_help") : inMemory.loaded ? t("chat.memory_in_help") : t("chat.memory_out_help")}
+      >{#if filled !== null}<span class="gauge" aria-hidden="true"><span class="fill" style={`transform: scaleX(${filled})`}></span></span
+      >{:else}<span class="dot" aria-hidden="true"></span>{/if
+      }<span class="memory-text">{loading ? (loadedGb >= 0.1 ? t("chat.memory_loading_gb", loadedGb.toLocaleString(undefined, { maximumFractionDigits: 1 })) : t("chat.memory_loading")) : inMemory.loaded ? t("chat.memory_in") : t("chat.memory_out")}</span></span>
   {/if}
   <label class="model">
     <span>{t("chat.model")}</span>
@@ -228,6 +234,28 @@
 
   .memory.loading {
     border-color: var(--color-accent);
+  }
+
+  /* A model on its way into memory, when its size is known: a gauge that fills as the graphics card takes it (2.2 step 6.5). It moves
+     only when a new reading comes (transform), never on its own. */
+  .memory .gauge {
+    position: relative;
+    display: block;
+    inline-size: 2.5rem;
+    block-size: 0.45rem;
+    border-radius: var(--radius-pill);
+    background: var(--color-surface-raised);
+    box-shadow: inset 0 0 0 1px var(--color-border-strong);
+    overflow: hidden;
+  }
+
+  .memory .gauge .fill {
+    position: absolute;
+    inset: 0;
+    border-radius: var(--radius-pill);
+    background: var(--color-accent);
+    transform-origin: 0 50%;
+    transition: transform var(--motion-slow) var(--ease-standard);
   }
 
   .memory.loading .dot {

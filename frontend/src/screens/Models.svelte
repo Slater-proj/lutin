@@ -3,6 +3,7 @@
   // EngineModels), the downloads of Ollama with their progress, the measures, the engines and the other machines. One presentation whatever the engine
   // (maintainer, 2026-11-22: « je veux quelque chose d'unifié en front, pareil peu importe le moteur et la source »): the guide by roles and the catalogue by
   // family that only Ollama and llama.cpp had here are gone from this screen (the guide stays in the first launch); a model by its name is in Search.
+  import DownloadRing from "../components/DownloadRing.svelte";
   import { onMount } from "svelte";
   import Sections from "../components/Sections.svelte";
   import Engines from "../components/Engines.svelte";
@@ -114,8 +115,10 @@
             <span class="tag" class:bad={download.state === "failed"}>{t(("models.state_" + download.state) as "models.state_done")}</span>
           </div>
           {#if download.state === "downloading"}
-            <progress max="100" value={share ?? undefined} aria-label={download.name}></progress>
-            <p class="muted">{download.text}{share !== null ? " · " + share + " %" : ""}{download.total_bytes ? " · " + formatBytes(download.done_bytes, lang) + " / " + formatBytes(download.total_bytes, lang) : ""}</p>
+            <div class="ring-line">
+              <DownloadRing done={download.done_bytes} total={download.total_bytes} label={download.name} />
+              <p class="muted">{download.text}{share !== null ? " · " + share + " %" : ""}{download.total_bytes ? " · " + formatBytes(download.done_bytes, lang) + " / " + formatBytes(download.total_bytes, lang) : ""}</p>
+            </div>
           {:else if download.state === "failed"}
             <p class="error">{download.text}</p>
             {#if download.restart_engine_advised}<p class="muted">{t("models.restart_advised")}</p>{/if}
@@ -148,6 +151,12 @@
 </section>
 
 <style>
+  .ring-line {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3);
+  }
+
   .models {
     display: flex;
     flex-direction: column;
@@ -265,12 +274,6 @@
   .tag.bad {
     background: var(--color-danger-soft);
     color: var(--color-danger);
-  }
-
-  progress {
-    width: 100%;
-    height: 0.6rem;
-    accent-color: var(--color-accent);
   }
 
   .error {

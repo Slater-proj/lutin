@@ -3913,20 +3913,29 @@ class Chat(unittest.TestCase):
     def test_5_the_theme_changes_and_is_remembered(self):
         p = self.page
         colour = "getComputedStyle(document.body).backgroundColor"
+        now = "(document.documentElement.getAttribute('data-theme') || 'system')"
+        following = {"system": "light", "light": "dark", "dark": "system"}
+
+        def change():
+            """A click on the button of the rail; the theme changes once its disc has grown (2.2 step 6.4)."""
+            expected = following[p.evaluer(now)]
+            p.evaluer("document.querySelector('nav .foot button').click()")
+            p.attendre("%s === %s && !document.querySelector('.theme-sweep')" % (now, js(expected)), 5)
+            return expected
+
         seen = {}
         for _ in range(3):
-            p.evaluer("document.querySelector('nav .foot button').click()")
-            seen[p.evaluer("document.documentElement.getAttribute('data-theme') || 'system'")] = p.evaluer(colour)
+            seen[change()] = p.evaluer(colour)
         self.assertEqual(sorted(seen), ["dark", "light", "system"])
         self.assertNotEqual(seen["light"], seen["dark"])
-        p.evaluer("document.querySelector('nav .foot button').click()")  # light
+        self.assertEqual(change(), "light")
         p.aller(T.BASE + "/app/")
         p.attendre("!!document.querySelector('#message')")
         self.assertEqual(
             p.evaluer("document.documentElement.getAttribute('data-theme')"), "light", "kept in this browser"
         )
         self.picture("5-light")
-        p.evaluer("document.querySelector('nav .foot button').click()")  # dark
+        self.assertEqual(change(), "dark")
         self.picture("5-dark")
 
     def test_5b_the_models_screen_lists_uses_downloads_and_deletes(self):
@@ -4110,7 +4119,7 @@ class Chat(unittest.TestCase):
         self.first_launch()
         p.aller(T.BASE + "/app/")
         p.attendre("!!document.querySelector('.setup h1')")
-        p.evaluer("document.querySelector('.setup .button.primary').click()")
+        self.through_the_welcome()
         p.attendre("!!document.querySelector('.setup .card')")
         self.assertFalse(p.evaluer("!!document.querySelector('.setup .card .state.on')"), "first seen not running")
         p.attendre("!!document.querySelector('.setup .card .state.on')", timeout=30)
@@ -4140,7 +4149,7 @@ class Chat(unittest.TestCase):
         self.first_launch()
         p.aller(T.BASE + "/app/")
         p.attendre("!!document.querySelector('.setup h1')")
-        p.evaluer("document.querySelector('.setup .button.primary').click()")
+        self.through_the_welcome()
         p.attendre("!!document.querySelector('.setup .card .state.on')")
         p.evaluer(
             "[...document.querySelectorAll('.setup .button.primary')].find(b => b.innerText === 'Continuer').click()"
@@ -4209,6 +4218,13 @@ class Chat(unittest.TestCase):
             10,
         )
         self.assertEqual(p.erreurs, [])
+
+    def through_the_welcome(self):
+        """The three screens of the welcome (2.2 step 6.5), crossed with their main button: « Suivant », « Suivant », « Commençons »."""
+        p = self.page
+        for screen in ("here", "asks", "choose"):
+            p.attendre("document.querySelector('.welcome')?.dataset.screen === %s" % js(screen))
+            p.evaluer("document.querySelector('.setup .button.primary').click()")
 
     def first_launch(self):
         """A machine that looks new: no history, no model, no flag. The engine is the fake one, which runs."""
@@ -6267,7 +6283,7 @@ class Chat(unittest.TestCase):
         if AXE.is_file():
             self.axe("on the welcome of the first launch")
         self.picture("5e-welcome")
-        p.evaluer("document.querySelector('.setup .button.primary').click()")
+        self.through_the_welcome()
         p.attendre("!!document.querySelector('.setup .card .state.on')")
         self.assertIn(
             "en marche", p.evaluer("document.querySelector('.setup .card').innerText"), "the engine is found running"

@@ -348,12 +348,6 @@
     font-size: var(--text-sm);
   }
 
-  input[type="checkbox"] {
-    inline-size: 2.75rem;
-    block-size: 1.5rem;
-    accent-color: var(--color-accent);
-  }
-
   .help,
   .error {
     margin: 0;

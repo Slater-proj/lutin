@@ -1165,6 +1165,9 @@
   "test_web_app_chat_motion": [
    "end to end"
   ],
+  "test_web_app_first_launch": [
+   "end to end"
+  ],
   "test_web_app_forms": [
    "end to end",
    "security"
@@ -1179,6 +1182,9 @@
    "end to end"
   ],
   "test_web_app_motion": [
+   "end to end"
+  ],
+  "test_web_app_options": [
    "end to end"
   ],
   "test_web_app_pages2": [

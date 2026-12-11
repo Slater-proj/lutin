@@ -14,7 +14,8 @@
   import { api, ApiError } from "./lib/api";
   import { t, type MessageKey } from "./lib/messages";
   import { waiting, type NodeView } from "./lib/node";
-  import { applyTheme, nextTheme, readTheme, type Theme } from "./lib/theme";
+  import { nextTheme, readTheme, type Theme } from "./lib/theme";
+  import { sweepTheme } from "./lib/theme_sweep";
   import { fromLegacy } from "./lib/address";
   import type { Status } from "./lib/types";
   import Chat from "./screens/Chat.svelte";
@@ -85,9 +86,9 @@
     }
   }
 
-  function changeTheme(): void {
+  function changeTheme(event: MouseEvent): void {
     theme = nextTheme(theme);
-    applyTheme(theme);
+    void sweepTheme(theme, event);
   }
 
   onMount(() => {

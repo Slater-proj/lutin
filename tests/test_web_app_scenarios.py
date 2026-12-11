@@ -135,6 +135,10 @@ class Stories(unittest.TestCase):
         p.attendre("!!document.querySelector('.setup h1')")
         self.assertEqual(self.text(".setup h1"), "Welcome to Lutin")
         self.assertFalse(self.has("nav"), "the guide replaces the shell")
+        self.click_text(".setup .actions", "Next", exact=True)  # the three screens of the welcome
+        p.attendre("document.querySelector('.welcome')?.dataset.screen === 'asks'")
+        self.click_text(".setup .actions", "Next", exact=True)
+        p.attendre("document.querySelector('.welcome')?.dataset.screen === 'choose'")
         self.click_text(".setup", "Let's start")
         p.attendre("!!document.querySelector('.setup .card .state.on')")
         self.click_text(".setup", "Continue", exact=True)
