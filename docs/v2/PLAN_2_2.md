@@ -169,7 +169,7 @@ The system prompt gets only one line: the project has a map, with its root title
     accepted).
 2. Tree of summaries (job queue, idle-only, incremental), tool `carte`, the Map tab. **Done 2026-12-10** (ADR 0038,
    accepted 2026-12-11): the queue is the difference between the nodes and the conversations, not a table.
-3. `lire_source`, `sous_question`, the index line in the prompt (ADR 0039, proposed).
+3. `lire_source`, `sous_question`, the index line in the prompt (ADR 0039, accepted 2026-12-11).
 4. Decisions: `superseded_by`, candidates through proposals, tool `decisions`, the Decisions list.
 5. The question set and the measuring run; the default decided.
 6. The interface: the living map, sources that open in the answer, the activity strip, the command palette, the
@@ -204,41 +204,47 @@ reported nor kept out of the saved conversation. Decided by the maintainer on 20
   messages, the archive, the recall index of conversations), and tests that a secret read in a turn reaches no file of
   the data folder.
 
-### 3.8 The interface: effects that please, at no cost when idle (step 6)
+### 3.8 The interface: refined and alive, beautiful at rest, fluid everywhere (step 6)
 
-Decided by the maintainer on 2026-12-11: add effects that make people like the application, on the screens and the
-interactions where the person chooses or waits (options, the map, a long answer), as long as the application stays fluent
-and easy. Rules, tested:
+Decided by the maintainer on 2026-12-11 (multiple-choice questions), to be built right after step 3, before steps 4
+and 5:
 
-- Only `transform` and `opacity` are animated; no animation runs while nothing happens (a test counts the running
-  animations of an idle page: zero), none while the tab is hidden, and none at all when the person asks for reduced
-  motion (the system setting) or sets « Animations » to « Off » in the display settings (full, reduced, off).
-- No new dependency (`dependencies = []` is for the runtime; the page keeps to Svelte, CSS and SVG).
-- A budget: a screen stays under 16 ms a frame on the reference machine; a long list is not animated item by item.
+- **Style: refined and alive.** Sober and precise, as the best tools for developers are, with Lutin's face reacting to
+  what it does. One accent colour, soft depth, short springy motion. One theme, kept everywhere: every colour, radius,
+  shadow, duration and curve comes from `styles/tokens.css`; a screen that uses a raw value is a bug.
+- **Beauty mostly at rest, few animations.** The maintainer's words: « not animations everywhere, a few, and above all
+  beautiful visuals ». What pleases is first the drawing: type scale and spacing, contrast, depth, illustrations, empty
+  states, charts. Motion is kept for the moments that tell something (a message arrives, a tool finishes, a node of the
+  map is written, a choice is confirmed).
+- **Fluid on a small PC and through remote control.** Over a remote desktop every animated frame crosses the network,
+  so:
+  - only `transform` and `opacity` move, for at most 320 ms; nothing loops while Lutin waits for the person (a browser
+    test counts the running animations of an idle page: zero; the face moves only while Lutin works);
+  - no blur behind large areas (only a dialog that opens), no animated background, no shadow that moves;
+  - long conversations draw only what is visible (`content-visibility`);
+  - « Animations » in the display settings: full, reduced, none (v1 `animations`), « reduced » by default when the
+    system asks for less motion (Windows turns its animations off in a remote session, and the browser reports it).
 
-Ideas, in the order they are built (each one tested in the browser, each with its text in French and English):
+The pieces, in the order they are built, all four places the maintainer chose:
 
-1. **The living map.** The tree of the Map tab drawn as a radial map in SVG: the project in the middle, topics around,
-   conversations at the edge. Nodes appear as their summaries are written (grow and settle); the node being written
-   breathes slowly; a click opens the node's sources; hovering a node lights its path to the root; a search box dims the
-   rest. A node out of date is paler than one that is up to date. A calm empty state tells how to start the map.
-2. **Sources that open in the answer.** Where the model cites a source id (`conv:…`, `file:…`), the answer shows a
-   chip; a click slides a panel in with the exact passage (the reading `lire_source` does), the cited lines lit. This
-   is the thing that makes the map believable: the person checks, in one click, what the summary says.
-3. **The activity strip.** While the model reads (`carte`, `lire_source`, `rappeler`, files), a thin strip says what
-   it opens, in plain words (« reading `parser.py`, lines 40–80 »), with a small icon that moves while it waits and
-   a line per step after the answer. The same strip shows the map being written in the background.
-4. **A command palette** (Ctrl+K): switch screen, open a conversation or a project, run the map now, change the model,
-   with the keys shown. Fast for the person who knows what they want, discoverable for the others.
-5. **Options as cards.** The settings that choose a behaviour (access level, engine, the map's state, approvals)
-   become cards with a picture, one sentence on what changes, and a switch with a short spring; the dangerous choice is
-   marked and asks again. Screens change with the browser's view transitions where they exist, a plain fade elsewhere.
-6. **The memory gauge.** A live gauge of the memory a model takes (the figure Lutin already measures), filling as a
-   model loads, and a small curve of the speed of the last answer.
-7. **Empty states and loading.** A soft shimmer while a list loads, and a drawn, friendly empty state on each screen
-   (conversations, projects, map, models), instead of a blank area.
+1. **The foundation.** Tokens for motion (three durations, a spring curve written with CSS `linear()`, a standard
+   curve), for depth (three levels) and for type; the « Animations » setting; the idle test; a review of every screen
+   against the tokens.
+2. **The chat.** A message enters with a short rise; streamed text fades in by chunk, never letter by letter; a tool
+   card turns from « running » to « done » with a drawn check; the thinking block unfolds smoothly; the approval card
+   rises from the composer and is answered with the keyboard (Y / N); the source chips of step 3 open the exact passage
+   in a side panel.
+3. **The project map.** A constellation in SVG: the project at the centre, topics around, conversations at the edge;
+   a node blooms once when its summary is written; zoom and pan with a short inertia; hovering lights the path to the
+   root; a node opens into its sources. Static and calm when nothing is being written.
+4. **Settings and options.** Choices as cards with a small picture and a live preview of what changes; springy
+   switches; the theme changes in a circle from the click (view transitions, a plain fade elsewhere); a command
+   palette (Ctrl+K) for screens, conversations, projects, models and actions.
+5. **Models and first launch.** A three-screen welcome; a smooth download ring; a memory gauge that fills as a model
+   loads; one small celebration of the first answer, once.
 
-The animation setting gets its v1 name with the other display settings (`animations`: `full`, `reduced`, `off`).
+Each piece is tested in the browser (what is shown, keyboard use, reduced motion, the idle count) and has its text in
+French and English.
 
 ### 3.9 Less strict where it is safe (step 7)
 

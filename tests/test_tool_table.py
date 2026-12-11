@@ -41,7 +41,8 @@ HISTORICAL_RESEARCH = {
     "comfy_modeles",
 }  # the list written by hand in modes.py before the table
 # Added on purpose since the table: a form asks the person and touches nothing (2.1, lutin.forms).
-ADDED_TO_RESEARCH = {"demander", "carte"}  # carte (2.2, ADR 0038) reads the project's map, touches nothing
+ADDED_TO_RESEARCH = {"demander", "carte", "lire_source", "sous_question"}  # 2.2: the project's map (ADR 0038), its
+# sources read again and asked about (ADR 0039); they read, touch nothing
 FUNCTIONS = {
     "ecrire": tools.write_tool,
     "modifier_plusieurs": tools.edit_many_tool,
@@ -118,6 +119,7 @@ class ToolTable(unittest.TestCase):
             "calculer": "executer",
             "creer_document": "ecrire",
             "commande_suivie": "executer",  # the command is waited for, as before followed jobs
+            "sous_question": "lire_source",  # the model reads the sources itself (ADR 0039)
         }
         self.assertEqual(
             set(covers) | tool_table.LOST_ON_TINY_WINDOW,

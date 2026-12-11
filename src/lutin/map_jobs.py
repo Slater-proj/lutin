@@ -388,6 +388,66 @@ def offered(project: str) -> bool:
     return row is not None
 
 
+def files_indexed(project: str) -> bool:
+    """The project's files are in the recall (ADR 0036): `lire_source` can read what `rappeler` cites of them."""
+    from . import map_store, project_index, store
+
+    if not project or not project_index.enabled() or not map_store.ready():
+        return False
+    with store.LOCK:
+        row = store.connection().execute("SELECT 1 FROM map_sources WHERE project = ? LIMIT 1", (project,)).fetchone()
+    return row is not None
+
+
+INDEX_TOPICS = 6  # topics named in the index line
+INDEX_TOPICS_TINY = 3  # on a window of 4,096 tokens or less
+INDEX_TITLES = 200  # characters of their titles
+
+
+def index_line(project: str, num_ctx=None) -> str:
+    """The line of the system prompt that says the project has a map (ADR 0039): the titles of its topics, never a
+    summary. '' when `carte` is not offered. Stable while the topics do not change, so the engine keeps its cache."""
+    from . import tool_table
+
+    if not offered(project):
+        return ""
+    with _store_lock():
+        rows = (
+            _connection()
+            .execute(
+                "SELECT title FROM map_nodes WHERE project = ? AND level = ? ORDER BY id",
+                (project, map_tree.TOPIC),
+            )
+            .fetchall()
+        )
+    try:
+        tiny = 0 < int(num_ctx or 0) <= tool_table.TINY_WINDOW
+    except (TypeError, ValueError):
+        tiny = False
+    titles = [" ".join(str(row[0] or "").split()) for row in rows if row[0]]
+    titles = titles[: INDEX_TOPICS_TINY if tiny else INDEX_TOPICS]
+    named = ", ".join(titles)
+    if len(named) > INDEX_TITLES:
+        named = named[: INDEX_TITLES - 1] + "…"
+    if not named:
+        named = _t("pas encore de sujet")
+    return _t(
+        "\n\n# CARTE DU PROJET\nCe projet a une carte (sujets : {}). Ouvre-la avec « carte » ; vérifie un fait avec « lire_source » avant de l'affirmer."
+    ).format(named)
+
+
+def _store_lock():
+    from . import store
+
+    return store.LOCK
+
+
+def _connection():
+    from . import store
+
+    return store.connection()
+
+
 def _line(node: dict) -> str:
     summary = " ".join(str(node["summary"] or "").split())
     if len(summary) > TOOL_SUMMARY:

@@ -138,9 +138,13 @@ def mode_tools(r):
 
     from .. import map_jobs
 
-    if not map_jobs.offered(r.get("_project") or ""):
-        # The map of the project (ADR 0038): only when it is on (or paused) and holds a node.
+    project = r.get("_project") or ""
+    if not map_jobs.offered(project):
+        # The map of the project (ADR 0038): only when it is on (or paused) and holds a node; its sources are read
+        # again, and asked about, under the same condition (ADR 0039), or when the project's files are indexed.
         excluded.add("carte")
+        if not map_jobs.files_indexed(project):
+            excluded |= {"lire_source", "sous_question"}
     if not addons.actif("comfyui"):
         # The ComfyUI tools only exist if the add-on is enabled.
         excluded |= {"comfy_modeles", "comfy_generer"}
@@ -466,10 +470,14 @@ def bound_result(conv, ctx, name, result):
     a file is re-read with "lire".
     """
     ceiling = ctx.get("plafond_resultat") or _m.READ_MAX + 2000
+    if name == "lire_source" and ctx.get("plafond_source"):
+        ceiling = ctx["plafond_source"]  # its own share of the window, already kept by the reading (ADR 0039)
     if prompt_layout.json_length(result) <= ceiling:
         return result
     if name in ("lire", "lire_plusieurs"):
         how = _t("relis la partie qui manque avec « lire » (debut et fin)")
+    elif name == "lire_source":
+        how = _t("relis la partie qui manque avec « lire_source » (debut et fin)")
     elif (
         "rappeler" in ctx.get("outils_autorises", ())
         and conv.get("id")

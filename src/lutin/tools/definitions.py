@@ -243,6 +243,44 @@ TOOLS = [
     {
         "type": "function",
         "function": {
+            "name": "lire_source",
+            "description": "Relit le texte exact d'une source citée par « carte » ou « rappeler » : une conversation (conv:<id>), une partie de conversation (part:<id>:<n>) ou un fichier du projet (file:<chemin>). Vérifie ainsi un fait avant de l'affirmer : un résumé peut se tromper. Un fichier est lu tel qu'il est maintenant.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string", "description": "L'id de la source (conv:…, part:…:n, file:…)."},
+                    "debut": {
+                        "type": "integer",
+                        "description": "Premier message (conversation) ou première ligne (fichier).",
+                    },
+                    "fin": {"type": "integer", "description": "Dernier message ou dernière ligne."},
+                },
+                "required": ["id"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "sous_question",
+            "description": "Pose une question courte à un second modèle sur quelques sources (5 au plus), sans les lire toi-même : utile pour comparer ou résumer des sources longues. Il répond en quelques phrases et dit quels ids il a utilisés.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "ids": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "Les ids des sources (conv:…, part:…:n, file:…), 5 au plus.",
+                    },
+                    "question": {"type": "string", "description": "La question, en une ou deux phrases."},
+                },
+                "required": ["ids", "question"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "modifier",
             "description": "Remplace un passage d'un fichier (le texte ancien doit apparaître une seule fois). L'utilisateur voit les différences et doit accepter. Ancienne version sauvegardée.",
             "parameters": {

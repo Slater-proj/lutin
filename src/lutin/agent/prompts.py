@@ -240,6 +240,7 @@ def system_instructions(r):
         )
         + projects.instructions_block(r.get("_project", ""), _context.root(), r.get("num_ctx"))
         + _flagged(r, memory_core.project_block(r.get("_project", ""), r.get("num_ctx")), "memory")
+        + _flagged(r, map_index_line(r), "memory")
         + projects.claude_block(_context.root(), r.get("num_ctx"))
         + plan_block(r)
         + _t("\n\nDate : ")
@@ -248,6 +249,16 @@ def system_instructions(r):
         + str(_context.root())
         + engine_line(r)
     )
+
+
+def map_index_line(r):
+    """One line that tells the model the project has a map (ADR 0039): its topics' titles, never a summary. None
+    without tools, or when the person switched `carte` off."""
+    from .. import map_jobs
+
+    if modes.without_tools(r.get("mode")) or "carte" in (r.get("outils_desactives") or ()):
+        return ""
+    return map_jobs.index_line(r.get("_project") or "", r.get("num_ctx"))
 
 
 def questions_block(r):

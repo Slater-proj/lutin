@@ -114,7 +114,7 @@ def source_of(name, args):
     """Where the secret was read, for the person: the tool and its target (a path, a command, an address), redacted."""
     target = ""
     if isinstance(args, dict):
-        for key in ("chemin", "commande", "url", "requete", "chemins"):
+        for key in ("chemin", "commande", "url", "requete", "chemins", "id", "ids"):
             if args.get(key):
                 target = args[key] if isinstance(args[key], str) else ", ".join(map(str, args[key]))
                 break

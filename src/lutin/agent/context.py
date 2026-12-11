@@ -182,6 +182,12 @@ def apply_window(ctx, r):
     that ceiling and says where to resume (its header and its last line fit in it)."""
     ctx["plafond_resultat"] = prompt_layout.result_budget(r["num_ctx"], _m.READ_MAX + 2000)
     ctx["plafond_lecture"] = ctx["plafond_resultat"] - 200
+    # `lire_source` reads about a quarter of the window (ADR 0039); `sous_question` asks with the turn's settings, so
+    # the side call has the same window and the chat model is not reloaded
+    from .. import source_reading
+
+    ctx["plafond_source"] = source_reading.budget(r.get("num_ctx"))
+    ctx["requete"] = r
 
 
 def context_gauge(conv, r=None):

@@ -512,6 +512,14 @@ def _call_tool(name, args, ctx):
         from . import map_jobs, projects
 
         return map_jobs.tool_text(projects.of_conversation(ctx.get("conv") or {}), args.get("noeud") or None)
+    if name == "lire_source":
+        from . import source_reading
+
+        return source_reading.lire_source(args, ctx)
+    if name == "sous_question":
+        from . import source_reading
+
+        return source_reading.sous_question(args, ctx)
     if name == "rappeler":
         return _m.recall_tool(
             args.get("requete", ""), args.get("nombre"), (ctx.get("conv") or {}).get("id", ""), bool(args.get("ici"))

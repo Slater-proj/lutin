@@ -948,6 +948,11 @@
   "test_secret_detector": [
    "security"
   ],
+  "test_source_reading": [
+   "integration",
+   "memory",
+   "security"
+  ],
   "test_secret_storage": [
    "security",
    "memory"

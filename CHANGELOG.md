@@ -19,6 +19,12 @@ The project map (`docs/v2/PLAN_2_2.md` §3), step by step. Nothing here is in a 
   and for the project. It uses the auxiliary model of the summaries, otherwise the project's chat model, and never
   unloads a model to do so; a remote engine is only used when you click « Run now ». The model opens the map with
   the tool `carte`. Each summary shows where it comes from and whether it is up to date, and can be regenerated.
+- **New**: the model checks the map against the exact text (ADR 0039). With `lire_source` it reads again a
+  conversation (of any of your projects), a part of one, or a file of the project as it is now, warned when the file
+  changed since the map read it; it reads through the same guard as `lire`, secrets masked, about a quarter of its
+  window at a time. With `sous_question` it asks the auxiliary model (otherwise the chat model already loaded) one
+  question about up to five sources, without reading them itself. When a project's map is on, the system prompt says
+  so in one line with the map's topics. On a window of 4,096 tokens only `carte` and `lire_source` are sent.
 - **New**: a secret seen in a turn is used, never saved, and you are told (ADR 0037). When a tool reads a key (`lire` on
   a `.env`, a command that prints one) or you type one in your message or a file you attach, the model sees it for that turn, so « use the
   key in `.secret` to connect » works. A line under the result says which source holds what kind of secret; the model
