@@ -322,6 +322,19 @@ class Rest(Base):
     def later(self, seconds):
         self.clock[0] += seconds
 
+    def test_the_runner_of_lutin_checks_the_rest_with_its_own_functions(self):
+        """Found by the measure of step 5: the real `_busy` named the scribe through the package, where `scribe` is a
+        function, and raised at every tick; the thread logged it and never wrote a node. Only the model is given here."""
+        from lutin.agent.scribe import SCRIBE_LOCK
+
+        self.assertFalse(map_jobs._busy())
+        with SCRIBE_LOCK:
+            self.assertTrue(map_jobs._busy(), "the scribe writes a sheet")
+        runner = map_jobs.Runner(clock=lambda: self.clock[0], chat=self.model)
+        self.later(map_jobs.IDLE_S + 1)
+        self.assertEqual(runner.tick().node, "part:c1:0")
+        self.assertEqual(runner.last_error, "")
+
     def test_nothing_before_two_minutes_of_rest(self):
         self.assertIsNone(self.runner.tick())
         self.later(map_jobs.IDLE_S - 1)

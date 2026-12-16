@@ -492,9 +492,9 @@ def tool_text(project: str, ident: str | None = None) -> str:
 def _busy() -> bool:
     """A turn runs, or the scribe writes a sheet."""
     from . import turn_state
-    from .agent import scribe
+    from .agent.scribe import SCRIBE_LOCK  # `agent.scribe` is also a function the package exports: name the module
 
-    return bool(turn_state.snapshot()) or scribe.SCRIBE_LOCK.locked()
+    return bool(turn_state.snapshot()) or SCRIBE_LOCK.locked()
 
 
 def _settings_of(project: str) -> dict:

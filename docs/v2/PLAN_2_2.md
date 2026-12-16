@@ -180,7 +180,8 @@ Decided by the maintainer on 2026-12-16 (multiple-choice questions):
    accepted 2026-12-11): the queue is the difference between the nodes and the conversations, not a table.
 3. `lire_source`, `sous_question`, the index line in the prompt (ADR 0039, accepted 2026-12-11).
 4. Decisions: `superseded_by`, candidates through proposals, tool `decisions`, the Decisions list.
-5. The question set and the measuring run; the default decided.
+5. The question set and the measuring run; the default decided. **Bench done 2026-12-16** (ADR 0041); the default waits
+   for the maintainer's run of `tools/map_measure.py` on a real model.
 6. The interface: the living map, sources that open in the answer, the activity strip, the command palette, the
    animation setting (§3.8).
 7. Less strict where it is safe (§3.9): images in the `/v1` endpoint, a batch mode for scripts, permissions per project.

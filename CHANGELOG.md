@@ -6,6 +6,14 @@ The following versions are published automatically (generated notes on the Relea
 
 The project map (`docs/v2/PLAN_2_2.md` §3), step by step. Nothing here is in a release candidate yet.
 
+- **Fixed**: the map of a project was never written at rest. The check « is Lutin busy? » named the scribe through a
+  package where that name is a function, raised at every tick, and the runner only logged it. Found by the bench below;
+  a test now runs the runner with its own checks.
+- **New**: `tools/map_measure.py` (ADR 0041) measures the map before it is turned on by default: two fixture projects
+  (code and documents), sixteen questions in French and English, played with and without the map on your own engine
+  (`--model`, Ollama or an OpenAI-compatible server), in a temporary folder of its own, never your data. It reports
+  how often the evidence was found, the tool calls and the tokens read, and says « keep » when the map finds more often
+  for at most 20 % more tokens.
 - **New**: the decisions of a project (ADR 0040, accepted). While the map is written, the same job asks the model which
   decisions were taken in each extract (JSON, temperature 0, checked, one retry; a failure keeps the summary). Each one
   is a **proposal**, never a decision on its own; when it replaces an earlier decision it waits for you even if

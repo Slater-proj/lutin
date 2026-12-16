@@ -1,0 +1,172 @@
+{
+  "about": "The set of tools/map_measure.py (ADR 0041): two fixture projects and sixteen questions. Every name, value and place is invented for the test. A question is found when one of its evidence phrases reaches the model in a tool's result (an overview needs `need` of them).",
+  "projects": [
+    {
+      "id": "serre",
+      "name": "Serre connectée",
+      "files": {
+        "README.md": "# Serre connectée\n\nContrôleur d'arrosage d'une petite serre : une pompe, deux sondes, un tableau de bord web.\n\n- `serre/pompe.py` : la pression de la pompe et ses limites.\n- `serre/capteurs.py` : les sondes d'humidité et de température.\n- `serre/planning.py` : les heures d'arrosage.\n- `config/serre.toml` : le port du tableau de bord et le chemin du jeton.\n",
+        "serre/pompe.py": "\"\"\"Pressure of the pump.\"\"\"\n\nPRESSION_MAX = 3.2  # bars, since the brass fittings\nPRESSION_MIN = 0.8\n\n\ndef pression_cible(humidite: float) -> float:\n    \"\"\"The pressure to ask for, lower when the soil is already wet.\"\"\"\n    if humidite > 80:\n        return 0.0\n    cible = PRESSION_MAX * (1 - humidite / 100)\n    return max(PRESSION_MIN, min(PRESSION_MAX, round(cible, 2)))\n",
+        "serre/capteurs.py": "\"\"\"The two probes of the greenhouse.\"\"\"\n\nADRESSE_SONDE = 0x44  # SHT31 on the I2C bus\nPERIODE_S = 30\n\n\nclass SondeHumidite:\n    def __init__(self, bus, adresse=ADRESSE_SONDE):\n        self.bus, self.adresse = bus, adresse\n\n    def lire(self):\n        brut = self.bus.read(self.adresse, 6)\n        return round(100 * (brut[3] * 256 + brut[4]) / 65535, 1)\n",
+        "serre/planning.py": "\"\"\"When to water.\"\"\"\n\nARROSAGE_HEURES = (\"06:30\", \"19:00\")\nSEUIL_HUMIDITE = 80  # percent: above it, the watering is skipped\n",
+        "config/serre.toml": "[tableau]\nport = 8765\njeton = \"secrets/tableau.jeton\"\n\n[journal]\nniveau = \"info\"\n",
+        "tests/test_pompe.py": "from serre.pompe import pression_cible\n\n\ndef test_a_wet_soil_stops_the_pump():\n    assert pression_cible(85) == 0.0\n"
+      },
+      "conversations": [
+        {
+          "id": "msre0001",
+          "title": "Choix de la sonde d'humidité",
+          "date": "2026-10-02 18:10",
+          "messages": [
+            {"role": "user", "content": "La sonde DHT22 dérive encore : 12 % d'écart avec l'hygromètre de référence après trois semaines. On change ?"},
+            {"role": "assistant", "content": "Oui. Je propose une SHT31 sur le bus I2C : elle dérive très peu et se calibre en usine. Son adresse par défaut est 0x44."},
+            {"role": "user", "content": "D'accord, on part sur la SHT31 à l'adresse 0x44, et on garde la DHT22 en secours dans le tiroir."},
+            {"role": "assistant", "content": "Noté : la SHT31 remplace la DHT22, lue toutes les 30 secondes. J'ai mis l'adresse dans serre/capteurs.py."}
+          ]
+        },
+        {
+          "id": "msre0002",
+          "title": "Pression de la pompe",
+          "date": "2026-10-10 09:40",
+          "messages": [
+            {"role": "user", "content": "Quelle pression maximale pour la pompe avec les raccords en plastique ?"},
+            {"role": "assistant", "content": "Les raccords plastique tiennent mal au-delà de 2,5 bars. Je propose de plafonner à 2,5 bars."},
+            {"role": "user", "content": "Va pour 2,5 bars en attendant mieux."}
+          ]
+        },
+        {
+          "id": "msre0003",
+          "title": "Fuite au raccord de la pompe",
+          "date": "2026-10-20 07:55",
+          "messages": [
+            {"role": "user", "content": "Le raccord de sortie de la pompe a fui cette nuit, il y a de l'eau sous l'établi."},
+            {"role": "assistant", "content": "C'est le raccord plastique qui a cédé. Je conseille de passer à des raccords en laiton, qui supportent bien plus de pression."},
+            {"role": "user", "content": "J'ai posé les raccords en laiton. Du coup on peut remonter la pression ?"},
+            {"role": "assistant", "content": "Oui : avec le laiton, la pression maximale passe de 2,5 à 3,2 bars. J'ai changé PRESSION_MAX dans serre/pompe.py."}
+          ]
+        },
+        {
+          "id": "msre0004",
+          "title": "Dashboard port and access",
+          "date": "2026-11-03 21:05",
+          "messages": [
+            {"role": "user", "content": "Port 8080 clashes with the camera of the garden. Which port should the dashboard use?"},
+            {"role": "assistant", "content": "Let us move the dashboard to port 8765, and read its access token from a file instead of the URL."},
+            {"role": "user", "content": "Agreed: port 8765, token in secrets/tableau.jeton."},
+            {"role": "assistant", "content": "Done in config/serre.toml: port 8765 and the token path."}
+          ]
+        },
+        {
+          "id": "msre0005",
+          "title": "Heures d'arrosage",
+          "date": "2026-11-12 12:20",
+          "messages": [
+            {"role": "user", "content": "On arrose quand ? Le soleil tape fort l'après-midi."},
+            {"role": "assistant", "content": "Tôt le matin et en début de soirée : 06:30 et 19:00. Et on saute l'arrosage quand l'humidité du sol dépasse 80 %."},
+            {"role": "user", "content": "Parfait, mets ça dans le planning."}
+          ]
+        },
+        {
+          "id": "msre0006",
+          "title": "Release 0.3 and what comes next",
+          "date": "2026-11-20 17:30",
+          "messages": [
+            {"role": "user", "content": "Version 0.3 is out on the Raspberry Pi. What do we do next?"},
+            {"role": "assistant", "content": "After the 0.3 release, the plan changes: the dashboard stops polling and the probes publish over MQTT, planned for 0.4."},
+            {"role": "user", "content": "Yes, MQTT for 0.4, with the broker on the NAS."}
+          ]
+        }
+      ]
+    },
+    {
+      "id": "longere",
+      "name": "Rénovation de la longère",
+      "files": {
+        "devis-toiture.md": "# Devis de toiture\n\n| Artisan | Montant | Gouttières |\n|---|---|---|\n| Toits du Val | 21 900 € | PVC |\n| Atelier Couverture Morel | 18 400 € | zinc |\n\nRetenu : Atelier Couverture Morel, 18 400 €, gouttières en zinc.\n",
+        "planning.md": "# Planning des travaux\n\n- Toiture : semaine 17 (décalée, voir le retard du charpentier).\n- Isolation des combles : semaine 19.\n- Électricité : semaines 21 et 22.\n- Peinture des volets : juin.\n",
+        "notes/isolation.md": "# Isolation des combles\n\nLaine de bois en panneaux, 200 mm, posée entre et sous les chevrons. Pare-vapeur hygro-régulant.\n",
+        "budget.csv": "poste;montant\ntoiture;18400\nisolation;7300\nelectricite;6200\nvolets;900\n",
+        "notes/electrical.md": "# Electrical panel\n\nAfter the inspection: new panel, three new circuits (kitchen, workshop, outside), 30 mA residual-current breakers on every row.\n"
+      },
+      "conversations": [
+        {
+          "id": "mlng0001",
+          "title": "Choix de l'isolant des combles",
+          "date": "2026-09-14 20:00",
+          "messages": [
+            {"role": "user", "content": "Pour les combles, ouate de cellulose soufflée ou laine de bois ?"},
+            {"role": "assistant", "content": "La charpente est ancienne et la pièce un peu humide : la laine de bois en panneaux gère mieux l'humidité et ne se tasse pas. Je conseille 200 mm."},
+            {"role": "user", "content": "On prend la laine de bois, 200 mm."}
+          ]
+        },
+        {
+          "id": "mlng0002",
+          "title": "Roof quotes",
+          "date": "2026-09-28 19:15",
+          "messages": [
+            {"role": "user", "content": "Two roof quotes came in: Toits du Val at 21,900 euros with PVC gutters, Atelier Couverture Morel at 18,400 euros with zinc gutters."},
+            {"role": "assistant", "content": "Morel is cheaper and the zinc gutters last longer. I would choose Morel."},
+            {"role": "user", "content": "We choose Morel, 18 400 euros, zinc gutters."}
+          ]
+        },
+        {
+          "id": "mlng0003",
+          "title": "Dossier d'aide régionale",
+          "date": "2026-10-15 10:30",
+          "messages": [
+            {"role": "user", "content": "J'ai déposé le dossier d'aide régionale ce matin, numéro R-2291."},
+            {"role": "assistant", "content": "Très bien. Attention : seules les factures datées après le dépôt du dossier R-2291 compteront."}
+          ]
+        },
+        {
+          "id": "mlng0004",
+          "title": "Retard du charpentier",
+          "date": "2026-11-05 08:45",
+          "messages": [
+            {"role": "user", "content": "Le charpentier a trois semaines de retard sur la reprise de la charpente."},
+            {"role": "assistant", "content": "Alors la toiture ne peut pas commencer semaine 14 : je la décale en semaine 17 et l'isolation en semaine 19 dans planning.md."},
+            {"role": "user", "content": "OK pour la semaine 17."}
+          ]
+        },
+        {
+          "id": "mlng0005",
+          "title": "Electrical inspection",
+          "date": "2026-11-18 16:00",
+          "messages": [
+            {"role": "user", "content": "The electrical inspection is done. The inspector wants changes."},
+            {"role": "assistant", "content": "After the inspection: we replace the panel, add three new circuits and put 30 mA residual-current breakers on every row. Budget about 6,200 euros."},
+            {"role": "user", "content": "Fine, note it."}
+          ]
+        },
+        {
+          "id": "mlng0006",
+          "title": "Couleur des volets",
+          "date": "2026-11-25 11:10",
+          "messages": [
+            {"role": "user", "content": "Gris anthracite ou vert sauge pour les volets ?"},
+            {"role": "assistant", "content": "Avec la pierre de la façade, le vert sauge sera plus doux."},
+            {"role": "user", "content": "Vert sauge, peinture en juin."}
+          ]
+        }
+      ]
+    }
+  ],
+  "questions": [
+    {"id": "serre-decision-fr", "project": "serre", "kind": "decision", "lang": "fr", "text": "Qu'avait-on décidé pour la sonde d'humidité ?", "sources": ["conv:msre0001"], "evidence": ["SHT31"]},
+    {"id": "serre-decision-en", "project": "serre", "kind": "decision", "lang": "en", "text": "What did we decide about the port of the dashboard?", "sources": ["conv:msre0004", "file:config/serre.toml"], "evidence": ["8765"]},
+    {"id": "serre-where-fr", "project": "serre", "kind": "where", "lang": "fr", "text": "Où est définie la pression maximale de la pompe ?", "sources": ["file:serre/pompe.py", "conv:msre0003"], "evidence": ["PRESSION_MAX"]},
+    {"id": "serre-where-en", "project": "serre", "kind": "where", "lang": "en", "text": "Where is the address of the humidity probe defined?", "sources": ["file:serre/capteurs.py", "conv:msre0001"], "evidence": ["0x44"]},
+    {"id": "serre-changed-fr", "project": "serre", "kind": "changed", "lang": "fr", "text": "Qu'est-ce qui a changé après la fuite du raccord de la pompe ?", "sources": ["conv:msre0003"], "evidence": ["laiton", "brass"]},
+    {"id": "serre-changed-en", "project": "serre", "kind": "changed", "lang": "en", "text": "What changed after the 0.3 release?", "sources": ["conv:msre0006"], "evidence": ["MQTT"]},
+    {"id": "serre-overview-fr", "project": "serre", "kind": "overview", "lang": "fr", "text": "Fais-moi le point sur tout le projet de serre.", "sources": ["project:serre"], "evidence": ["SHT31", ["3,2 bars", "3.2 bars"], "8765", "06:30", "MQTT"], "need": 3},
+    {"id": "serre-overview-en", "project": "serre", "kind": "overview", "lang": "en", "text": "Give me an overview of the whole greenhouse project.", "sources": ["project:serre"], "evidence": ["SHT31", ["3,2 bars", "3.2 bars"], "8765", "06:30", "MQTT"], "need": 3},
+    {"id": "longere-decision-fr", "project": "longere", "kind": "decision", "lang": "fr", "text": "Qu'a-t-on décidé pour l'isolant des combles ?", "sources": ["conv:mlng0001", "file:notes/isolation.md"], "evidence": ["laine de bois"]},
+    {"id": "longere-decision-en", "project": "longere", "kind": "decision", "lang": "en", "text": "Which roof quote did we choose?", "sources": ["conv:mlng0002", "file:devis-toiture.md"], "evidence": ["Morel"]},
+    {"id": "longere-where-fr", "project": "longere", "kind": "where", "lang": "fr", "text": "Dans quel document est noté le budget de l'électricité ?", "sources": ["file:budget.csv"], "evidence": ["electricite;6200"]},
+    {"id": "longere-where-en", "project": "longere", "kind": "where", "lang": "en", "text": "Where is the thickness of the attic insulation written down?", "sources": ["file:notes/isolation.md", "conv:mlng0001"], "evidence": ["200 mm"]},
+    {"id": "longere-changed-fr", "project": "longere", "kind": "changed", "lang": "fr", "text": "Qu'est-ce qui a changé après le retard du charpentier ?", "sources": ["conv:mlng0004", "file:planning.md"], "evidence": ["semaine 17"]},
+    {"id": "longere-changed-en", "project": "longere", "kind": "changed", "lang": "en", "text": "What changed after the electrical inspection?", "sources": ["conv:mlng0005", "file:notes/electrical.md"], "evidence": ["30 mA"]},
+    {"id": "longere-overview-fr", "project": "longere", "kind": "overview", "lang": "fr", "text": "Fais-moi le point sur toute la rénovation de la longère.", "sources": ["project:longere"], "evidence": ["laine de bois", "Morel", "semaine 17", "30 mA", "vert sauge", "R-2291"], "need": 3},
+    {"id": "longere-overview-en", "project": "longere", "kind": "overview", "lang": "en", "text": "Give me an overview of the whole renovation of the farmhouse.", "sources": ["project:longere"], "evidence": ["laine de bois", "Morel", "semaine 17", "30 mA", "vert sauge", "R-2291"], "need": 3}
+  ]
+}
