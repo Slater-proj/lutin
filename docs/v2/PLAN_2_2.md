@@ -185,7 +185,7 @@ Decided by the maintainer on 2026-12-16 (multiple-choice questions):
 6. The interface: the living map, sources that open in the answer, the activity strip, the command palette, the
    animation setting (§3.8).
 7. Less strict where it is safe (§3.9): images in the `/v1` endpoint, a batch mode for scripts, permissions per project.
-   Images **done 2026-12-16** (ADR 0042).
+   Images **done 2026-12-16** (ADR 0042); batch mode **done 2026-12-16** (ADR 0043).
 8. README and a page « using Lutin from a script » brought up to date with what the code already does. Decided by the
    maintainer on 2026-12-16: the page covers everything a script can use (the OpenAI endpoint `/v1` with text and
    images, `/api/v1` with a token, the command line, the batch mode), every example in `curl` and in Python without a

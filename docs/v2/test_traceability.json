@@ -958,6 +958,10 @@
    "memory",
    "security"
   ],
+  "test_batches": [
+   "integration",
+   "security"
+  ],
   "test_map_measure": [
    "integration",
    "memory"

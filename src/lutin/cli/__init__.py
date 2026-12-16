@@ -13,6 +13,7 @@ from pathlib import Path
 
 from .. import __version__, config, offline  # noqa: F401  (`cli.__version__` is read by tests)
 from .arguments import COMMAND_ALIASES, HELP_GENERAL, parser, values  # noqa: F401
+from .batch import command_batch, command_batch_status
 from .data import command_backup, command_export, command_import, command_log, command_restore, command_takeover
 from .doctor import command_doctor, diagnostic, diagnostic_base, diagnostic_workspaces  # noqa: F401
 from .installation import context, ready_client  # noqa: F401
@@ -68,6 +69,8 @@ def main(argv=None):
         "reprendre": command_takeover,
         "hors-ligne": command_offline,
         "travaux": command_works,
+        "lot": command_batch,
+        "etat-lot": command_batch_status,
         "journal": command_log,
         "bench": command_bench,
         "sauvegarde": command_backup,

@@ -30,6 +30,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
+from . import batches
 from . import budgets
 from . import tasks
 from . import text_extraction
@@ -138,9 +139,7 @@ def create(nom, path, motifs, consigne, regulier=False, intervalle_h=24, trial=F
     if len(consigne) > 4000:
         raise ValueError(_t("Consigne trop longue (4 000 caractères au plus)."))
     p = allowed_folder(path)
-    pattern_list = [m.strip() for m in re.split(r"[,;\s]+", str(motifs or "")) if m.strip()] or ["*.pdf"]
-    if len(pattern_list) > 12 or any(not re.match(r"^[\w*?.\-\[\]]{1,40}$", m) for m in pattern_list):
-        raise ValueError(_t("Types de fichiers invalides (exemple : *.pdf, *.docx)."))
+    pattern_list = parse_patterns(motifs)
     try:
         intervalle_h = max(1, min(24 * 30, int(intervalle_h)))
     except (TypeError, ValueError):
@@ -150,7 +149,7 @@ def create(nom, path, motifs, consigne, regulier=False, intervalle_h=24, trial=F
         if len(works) >= MAX_WORKS:
             raise ValueError(_t("{} travaux de fond au plus : supprime-en un.").format(MAX_WORKS))
         t = {
-            "id": secrets.token_hex(4),
+            "id": new_id(),
             "nom": nom,
             "dossier": str(p),
             "motifs": pattern_list,
@@ -166,6 +165,18 @@ def create(nom, path, motifs, consigne, regulier=False, intervalle_h=24, trial=F
         _write_works(works)
     write_state(t["id"], {"faits": {}, "erreurs": {}, "etat": "attente", "total": 0, "debut": 0, "fin": 0})
     return t
+
+
+def new_id():
+    return secrets.token_hex(4)
+
+
+def parse_patterns(motifs):
+    """The kinds of files a work reads (« *.pdf, *.docx »), checked; `*.pdf` when none is given."""
+    pattern_list = [m.strip() for m in re.split(r"[,;\s]+", str(motifs or "")) if m.strip()] or ["*.pdf"]
+    if len(pattern_list) > 12 or any(not re.match(r"^[\w*?.\-\[\]]{1,40}$", m) for m in pattern_list):
+        raise ValueError(_t("Types de fichiers invalides (exemple : *.pdf, *.docx)."))
+    return pattern_list
 
 
 def find(ident):
@@ -230,7 +241,14 @@ def signature(f):
 
 
 def scan(t):
-    """The documents of the work: {path: signature}. At most DOCUMENTS_MAX.
+    """The documents of the work: {path: signature}. A batch (ADR 0043) reads its own list or folder."""
+    if t.get("type") == batches.KIND:
+        return batches.scan(t)
+    return scan_folder(t)
+
+
+def scan_folder(t):
+    """The documents of the work's folder that match its patterns: {path: signature}. At most DOCUMENTS_MAX.
 
     Hidden folders and the folders Lutin ignores are skipped.
     """
@@ -276,6 +294,12 @@ def progression(t):
         "debut": state.get("debut", 0),
         "fin": state.get("fin", 0),
         "rapport": (folder_work(t["id"]) / "rapport.md").is_file(),
+        "type": t.get("type") or "dossier",
+        "sortie": t.get("sortie", ""),
+        "fichiers": len(t.get("fichiers") or ()),
+        "paralleles": t.get("paralleles", 1),
+        "par_minute": t.get("par_minute", 0),
+        "format": t.get("format", "text"),
     }
 
 
@@ -455,6 +479,8 @@ def one_step():
             continue
         if state["etat"] != "en_cours":
             state.update(etat="en_cours", debut=state.get("debut") or int(now), message="")
+        if t.get("type") == batches.KIND:
+            return batches.step(t, state, remaining, found)
         chemin = remaining[0]
         r = _m.settings()
         info = []
@@ -468,20 +494,8 @@ def one_step():
         try:
             answer = process_document(t, chemin, r, ALIVE["interrompre"])
         except (OSError, ValueError, text_extraction.ExtractionError, urllib.error.URLError) as error:
-            state["erreurs"][chemin] = str(error)[:300]
             state["message"] = ""
-            streak = state.get("de_suite", 0) + 1
-            state["de_suite"] = streak
-            spent = budgets.exceeded("job", {"errors": streak}, {"errors": MAX_CONSECUTIVE_ERRORS})
-            if spent is not None:
-                budgets.report("job", t["id"], spent)
-                _pause(t["id"])
-                state.update(
-                    etat="erreur",
-                    message=_t("{} erreurs de suite : travail mis en pause. Dernière : {}").format(
-                        streak, str(error)[:200]
-                    ),
-                )
+            record_error(t, state, chemin, str(error))
             write_state(t["id"], state)
             return True
         finally:
@@ -494,6 +508,23 @@ def one_step():
         write_state(t["id"], state)
         return True
     return False
+
+
+def record_error(t, state, chemin, error):
+    """One document in error; after MAX_CONSECUTIVE_ERRORS in a row the work is paused. True when it was paused."""
+    state["erreurs"][chemin] = str(error)[:300]
+    streak = state.get("de_suite", 0) + 1
+    state["de_suite"] = streak
+    spent = budgets.exceeded("job", {"errors": streak}, {"errors": MAX_CONSECUTIVE_ERRORS})
+    if spent is None:
+        return False
+    budgets.report("job", t["id"], spent)
+    _pause(t["id"])
+    state.update(
+        etat="erreur",
+        message=_t("{} erreurs de suite : travail mis en pause. Dernière : {}").format(streak, str(error)[:200]),
+    )
+    return True
 
 
 def _pause(ident):

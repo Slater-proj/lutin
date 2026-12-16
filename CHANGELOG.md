@@ -6,6 +6,12 @@ The following versions are published automatically (generated notes on the Relea
 
 The project map (`docs/v2/PLAN_2_2.md` §3), step by step. Nothing here is in a release candidate yet.
 
+- **New**: a batch mode for scripts (ADR 0043). `POST /api/v1/batches` or `lutin batch "instruction" --files … --output
+  …` (alias `lutin lot`) applies one instruction to a list of files or to a working folder's files, images included, and
+  writes one file per input and a `results.jsonl` into an output folder you name, never over an input. One call at a
+  time by default (up to 4), an optional bound per minute, no approval per file (launching it is the approval), and it
+  gives way to a conversation. It runs on the engine of your settings, and shows in the background works with its
+  output folder and its rhythm.
 - **New**: images in the OpenAI-compatible endpoint (ADR 0042). A script that already speaks OpenAI's API can send
   photos to a model that sees: `image_url` parts with `data:` URLs (PNG, JPEG, GIF, WebP recognised by their bytes, at
   most 8 images and 20 MB per request). Lutin fetches no address; a model the engine says is blind is refused with the

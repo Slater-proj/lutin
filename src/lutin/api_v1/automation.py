@@ -520,6 +520,12 @@ def _job_view(job):
         "started_at": job["debut"],
         "ended_at": job["fin"],
         "has_report": bool(job["rapport"]),
+        "kind": "batch" if job.get("type") == "lot" else "folder",
+        "output": job.get("sortie", ""),
+        "files": job.get("fichiers", 0),
+        "parallel": job.get("paralleles", 1),
+        "per_minute": job.get("par_minute", 0),
+        "format": job.get("format", "text"),
     }
 
 
@@ -556,6 +562,46 @@ def add_background_job(request):
         bool(body.get("trial")),
     )
     return 201, _jobs_view()
+
+
+@route("POST", "/batches", CONFIGURATOR)
+def add_batch(request):
+    """A batch for scripts (ADR 0043): `{name, instruction, output, files: [paths] | folder + patterns, parallel?: 1-4,
+    per_minute?: 0-600, format?: "text" | "json", model?}`. Inputs and output inside the working folders, through the
+    guard of the file tools; the output holds no input. 201 with the job; it is then a background job (pause, resume,
+    restart, delete, report). 400 with what is wrong."""
+    from .. import background_jobs as _jobs
+    from .. import batches
+
+    body = request.body
+    try:
+        work = batches.create(
+            body.get("name"),
+            body.get("instruction"),
+            body.get("output"),
+            files=body.get("files"),
+            folder=body.get("folder"),
+            patterns=body.get("patterns"),
+            parallel=body.get("parallel"),
+            per_minute=body.get("per_minute"),
+            answer_format=body.get("format"),
+            model=body.get("model") or "",
+        )
+    except ValueError as wrong:
+        raise ApiError(400, "invalid_batch", str(wrong)) from None
+    return 201, {"job": _job_view(_jobs.progression(work))}
+
+
+@route("GET", "/batches/{id}", SESSION)
+def batch(request):
+    """One batch, as in the list of background jobs: its state, how many inputs are done or failed, its output folder."""
+    from .. import background_jobs as _jobs
+
+    try:
+        work = _jobs.find(request.params["id"])
+    except ValueError as missing:
+        raise ApiError(404, "not_found", str(missing)) from None
+    return {"job": _job_view(_jobs.progression(work))}
 
 
 @route("POST", "/background-jobs/{id}/{action}", CONFIGURATOR)

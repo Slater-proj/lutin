@@ -62,6 +62,8 @@ COMMAND_ALIASES = {
     "devices": "appareils",
     "security": "securite",
     "workspaces": "travaux",
+    "batch": "lot",
+    "batch-status": "etat-lot",
     "log": "journal",
     "bench-engines": "bench-moteurs",
     "backup": "sauvegarde",
@@ -242,6 +244,37 @@ def parser():
     tr.add_argument("action", nargs="?", type=workspace_actions, metavar=mv_workspaces, default="lister")
     tr.add_argument("valeur", nargs="?", metavar="value", help=_t("chemin (ajouter) ou identifiant (retirer, actif)"))
     tr.add_argument("--name", "--nom", dest="nom", default="", help=_t("nom affiché (ajouter)"))
+    bt = command("batch", help=_t("appliquer une consigne à une liste de fichiers (lot pour les scripts)"))
+    bt.add_argument("consigne", metavar="instruction", help=_t("la consigne appliquée à chaque fichier"))
+    bt.add_argument(
+        "--files", "--fichiers", dest="fichiers", metavar="FILE", nargs="+", help=_t("les fichiers à traiter")
+    )
+    bt.add_argument(
+        "--folder", "--dossier", dest="dossier", metavar="FOLDER", help=_t("ou un dossier de travail à parcourir")
+    )
+    bt.add_argument(
+        "--patterns",
+        "--motifs",
+        dest="motifs",
+        metavar="PATTERNS",
+        default="",
+        help=_t("types de fichiers du dossier (*.jpg)"),
+    )
+    bt.add_argument(
+        "--output", "--sortie", dest="sortie", metavar="FOLDER", required=True, help=_t("dossier des résultats")
+    )
+    bt.add_argument("--parallel", dest="paralleles", metavar="N", type=int, help=_t("appels en même temps (1 à 4)"))
+    bt.add_argument(
+        "--per-minute", "--par-minute", dest="par_minute", metavar="N", type=int, help=_t("appels par minute au plus")
+    )
+    bt.add_argument("--json", action="store_true", help=_t("réponses en JSON"))
+    bt.add_argument(
+        "--model", "--modele", dest="modele", metavar="MODEL", default="", help=_t("modèle (celui des réglages sinon)")
+    )
+    bt.add_argument("--name", "--nom", dest="nom", metavar="NAME", default="", help=_t("nom affiché"))
+    bt.add_argument("--wait", "--attendre", dest="attendre", action="store_true", help=_t("suivre jusqu'à la fin"))
+    bs = command("batch-status", help=_t("où en est un lot"))
+    bs.add_argument("etat", metavar="id")
     jo = command("log", help=_t("journal des actions"))
     jo.add_argument("-n", type=int, default=30, help=_t("nombre d'actions affichées (30)"))
     bench_modes, mv_bench_modes = values({"rapide": ("fast", "quick"), "approfondi": ("deep", "thorough")})

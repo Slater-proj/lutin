@@ -23,9 +23,13 @@ def values_of(args):
 class OfficialNames(unittest.TestCase):
     def test_each_english_command_has_old_name_as_alias(self):
         for english, french in cli.COMMAND_ALIASES.items():
-            required = {"restore": ["f.zip"], "migrate": ["/x"], "import-project": ["/p"]}.get(
-                english, []
-            )  # these commands take an argument
+            required = {
+                "restore": ["f.zip"],
+                "migrate": ["/x"],
+                "import-project": ["/p"],
+                "batch": ["Classe", "--output", "/o"],
+                "batch-status": ["0123abcd"],
+            }.get(english, [])  # these commands take an argument
             a, f = parse(english, *required), parse(french, *required)
             self.assertEqual(cli.COMMAND_ALIASES.get(a.commande, a.commande), french, english)
             self.assertEqual(cli.COMMAND_ALIASES.get(f.commande, f.commande), french, french)

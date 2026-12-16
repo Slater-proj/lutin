@@ -69,5 +69,47 @@ class BackgroundJobs(unittest.TestCase):
             self.assertEqual((status, answer["error"]["code"]), (400, "invalid_request"), more)
 
 
+class Batches(BackgroundJobs):
+    """`/api/v1/batches` (ADR 0043): a batch for scripts is created by the configurator and is then a background job."""
+
+    def test_a_batch_is_created_then_listed_as_a_background_job(self):
+        source = A.ROOT / "lot-entree.txt"
+        source.write_text("Facture de mars.", encoding="utf-8")
+        self.addCleanup(source.unlink, missing_ok=True)
+        output = A.ROOT / "lot-sortie"
+        body = {
+            "name": "Factures",
+            "instruction": "Classe.",
+            "files": [str(source)],
+            "output": str(output),
+            "parallel": 2,
+        }
+        self.assertEqual(V.call("POST", "/api/v1/batches", V.DEVICE, body)[0], 403, "the configurator's")
+        status, answer = V.call("POST", "/api/v1/batches", V.OWNER, dict(body, per_minute=30, format="json"))
+        self.assertEqual(status, 201, answer)
+        job = answer["job"]
+        self.assertEqual(
+            (job["kind"], job["output"], job["files"], job["parallel"], job["per_minute"], job["format"], job["state"]),
+            ("batch", str(output.resolve()), 1, 2, 30, "json", "waiting"),
+        )
+        self.assertTrue(output.is_dir())
+        self.assertEqual(V.call("GET", "/api/v1/batches/" + job["id"], V.DEVICE), (200, {"job": job}))
+        listed = V.call("GET", "/api/v1/background-jobs", V.DEVICE)[1]["jobs"]
+        self.assertEqual([(j["id"], j["kind"]) for j in listed], [(job["id"], "batch")])
+        self.assertEqual(V.call("GET", "/api/v1/batches/0123abcd", V.DEVICE)[0], 404)
+        self.assertEqual(V.call("POST", "/api/v1/background-jobs/%s/pause" % job["id"], V.OWNER, {})[0], 200)
+
+    def test_a_refused_batch_says_why(self):
+        status, answer = V.call(
+            "POST",
+            "/api/v1/batches",
+            V.OWNER,
+            {"name": "x", "instruction": "y", "files": ["/nulle/part.txt"], "output": "o"},
+        )
+        self.assertEqual((status, answer["error"]["code"]), (400, "invalid_batch"))
+        self.assertIn("part.txt", answer["error"]["message"])
+        self.assertEqual(V.call("GET", "/api/v1/background-jobs", V.DEVICE)[1]["jobs"], [])
+
+
 if __name__ == "__main__":
     unittest.main()

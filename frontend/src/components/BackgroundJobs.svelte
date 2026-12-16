@@ -8,7 +8,7 @@
   import { percent } from "../lib/format";
   import { t, type MessageKey } from "../lib/messages";
 
-  type Job = { id: string; name: string; folder: string; patterns: string[]; instruction: string; regular: boolean; interval_hours: number; paused: boolean; validated: boolean; state: string; total: number; done: number; failed: number; message: string; has_report: boolean };
+  type Job = { id: string; name: string; folder: string; patterns: string[]; instruction: string; regular: boolean; interval_hours: number; paused: boolean; validated: boolean; state: string; total: number; done: number; failed: number; message: string; has_report: boolean; kind?: string; output?: string; files?: number; parallel?: number; per_minute?: number };
 
   let jobs = $state<Job[] | null>(null);
   let form = $state({ name: "", folder: "", patterns: "*.pdf", instruction: "", regular: false, trial: true });
@@ -66,7 +66,12 @@
         {@const share = percent(job.done, job.total)}
         <li class="card">
           <p class="line"><strong>{job.name}</strong><span class="tag">{t(("jobs.state." + job.state) as MessageKey)}</span></p>
-          <p class="muted">{job.folder} · {job.patterns.join(", ")}</p>
+          {#if job.kind === "batch"}
+            <p class="muted">{t("jobs.batch", job.files ? t("jobs.batch_files", job.files) : job.folder + " · " + job.patterns.join(", "), job.output ?? "")}</p>
+            <p class="muted">{t("jobs.batch_rhythm", job.parallel ?? 1, job.per_minute ? String(job.per_minute) : t("jobs.batch_no_limit"))}</p>
+          {:else}
+            <p class="muted">{job.folder} · {job.patterns.join(", ")}</p>
+          {/if}
           <p>{job.instruction}</p>
           {#if job.total}<progress max="100" value={share ?? 0} aria-label={job.name}></progress><p class="muted">{t("jobs.progress", job.done, job.total, job.failed)}</p>{/if}
           {#if job.message}<p class="muted">{job.message}</p>{/if}

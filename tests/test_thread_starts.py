@@ -71,6 +71,7 @@ STARTS = {
     "scheduled_tasks.py::start::loop": SERVICE,
     # work: each ends with its job
     "access.py::update::work": WORK,
+    "batches.py::step::one": WORK,  # one file of a batch (ADR 0043): the step waits for them all
     # sends the turn that just ended to the OTLP collector the person configured (one at a time, ends with the request)
     "otlp_export.py::turn_ended::_send_last_turn": WORK,
     "addons_comfyui/download.py::start_download::_download": WORK,

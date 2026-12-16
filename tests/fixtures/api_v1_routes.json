@@ -140,6 +140,16 @@
   "right": "session"
  },
  {
+  "method": "POST",
+  "path": "/api/v1/batches",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/batches/{id}",
+  "right": "session"
+ },
+ {
   "method": "GET",
   "path": "/api/v1/bench",
   "right": "session"

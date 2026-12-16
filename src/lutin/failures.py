@@ -271,6 +271,7 @@ HTTP = {
 ERROR_CODES = {
     "invalid_request": VALIDATION,
     "invalid_workflow": VALIDATION,
+    "invalid_batch": VALIDATION,  # a batch for scripts whose inputs, output or rhythm are refused
     "claimed": VALIDATION,  # a card of the task board that another worker holds
     "not_ready": VALIDATION,
     "lost_claim": VALIDATION,  # the board took the card back: the worker's token is worth nothing
