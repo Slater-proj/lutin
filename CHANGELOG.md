@@ -12,7 +12,7 @@ The project map (`docs/v2/PLAN_2_2.md` §3), step by step. Nothing here is in a 
   `lutin batch`.
 - **Fixed**: a background job (« summarise the documents of a folder ») sent its documents to Ollama even when another
   engine was chosen (llama.cpp, an OpenAI-compatible server, a machine); it now uses the chosen engine, as a conversation
-  does.
+  does. So do the tone of a message for the auto-replies, the flow an add-on proposes and a draft for X.
 - **Fixed**: a batch created through the API reads a relative path from Lutin's current working folder (it was read
   from the folder Lutin was started in); the command line reads it from the terminal's folder.
 - **New, proposed**: a Blender add-on (ADR 0045, waiting for the maintainer's acceptance). Off by default; once on, the

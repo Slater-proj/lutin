@@ -1266,6 +1266,9 @@
   "test_scripting_page": [
    "integration",
    "API"
+  ],
+  "test_helpers_chosen_engine": [
+   "unit"
   ]
  },
  "scenarios": [

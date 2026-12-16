@@ -703,8 +703,7 @@ def _ask_json(consigne):
 
     r = _m.settings()
     try:
-        rep = agent.ollama_json(
-            "/api/chat",
+        rep = agent.current_engine(r).chat(
             {
                 "model": r["modele"],
                 "stream": False,

@@ -85,8 +85,7 @@ def judge_tone(text):
 
     r = _m.settings()
     try:
-        response = agent.ollama_json(
-            "/api/chat",
+        response = agent.current_engine(r).chat(
             {
                 "model": r["modele"],
                 "stream": False,
