@@ -181,6 +181,20 @@ Demande une image dans la conversation : **Lutin lance ComfyUI lui-même** quand
 - **Les erreurs sont lisibles** : quand ComfyUI refuse ou rate un travail, le modèle reçoit le message de ComfyUI, le nœud fautif (« Nœud 4 (CheckpointLoaderSimple) : Value not in list… ») et l'exception d'exécution, pas seulement un code HTTP : il diagnostique en une passe.
 - **Les workflows sont des données** : un workflow d'image est livré ; pour la vidéo ou le son, colle le tien (ComfyUI : *Enregistrer (format API)*) dans l'éditeur **Flux…** de l'addon, sous `workflows`, avec `{prompt}`, `{largeur}`, `{hauteur}`, `{graine}`, `{pas}`, `{cfg}`, `{negatif}`, `{modele}` là où Lutin doit écrire. Le JSON est vérifié avant d'être enregistré, et la version livrée revient en un clic.
 
+## Addon Blender (proposé)
+
+Avec Blender 3.6 ou plus récent installé, active l'addon (Réglages › Addons) : Lutin vérifie que Blender démarre. Le
+modèle reçoit alors trois outils : **lire une scène** (ce que contient un fichier `.blend` du dossier de travail :
+objets, matériaux, caméra, images, moteur et taille du rendu), **rendre une image** en PNG affichée sous la réponse, et
+**lancer un script Python** dans Blender, sur un fichier `.blend` ou sur une scène vide. Lutin lance Blender lui-même,
+sans fenêtre, pour chaque action et l'attend, avec le temps maximal que tu règles (300 s par défaut) et le bouton
+d'arrêt ; rien n'écoute et rien ne passe par le réseau. Blender démarre toujours sans tes addons Blender et sans lancer
+les scripts que contient un fichier `.blend`. Un fichier `.blend` n'est jamais réécrit : ce que Blender crée va dans un
+nouveau dossier de la conversation. Lire et rendre demandent ton accord, et l'accord automatique des commandes les
+couvre ; **un script est toujours demandé, montré en entier, et aucun accord automatique ne le couvre** (il peut faire
+ce qu'une commande peut faire). Cet addon est nouveau en 2.2 et attend l'accord du mainteneur (ADR 0045) ; les tests
+utilisent un faux Blender : essaie-le sur ta machine avant de t'y fier.
+
 ## Addon Telegram
 
 Parle à Lutin depuis ton téléphone. Crée un bot avec @BotFather, colle son jeton (Agents › *Extensions* › Telegram › *Configurer…*), vérifie, active, puis écris `/appairer CODE` à ton bot (le code est affiché dans la carte) : ce chat devient **le tien**.

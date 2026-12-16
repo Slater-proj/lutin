@@ -174,6 +174,51 @@ TOOLS = [
     {
         "type": "function",
         "function": {
+            "name": "blender_scene",
+            "description": "Décrit ce que contient un fichier .blend du dossier de travail (objets avec leur type, place et taille, matériaux, caméra, images, moteur et résolution du rendu), avec Blender (addon Blender). L'utilisateur donne son accord. N'écrit rien.",
+            "parameters": {
+                "type": "object",
+                "properties": {"fichier": {"type": "string", "description": "Le chemin du fichier .blend."}},
+                "required": ["fichier"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "blender_rendre",
+            "description": "Rend une image d'un fichier .blend en PNG avec Blender (addon Blender) et l'affiche sous la réponse. L'utilisateur donne son accord. Renvoie le chemin de l'image.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "fichier": {"type": "string", "description": "Le chemin du fichier .blend."},
+                    "image": {"type": "integer", "description": "Le numéro de l'image à rendre (1 par défaut)."},
+                },
+                "required": ["fichier"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "blender_script",
+            "description": "Lance un script Python (bpy) dans Blender sans fenêtre (addon Blender), sur un fichier .blend du dossier de travail ou sur une scène vide. L'utilisateur lit le script et donne son accord à chaque fois. Le fichier .blend n'est jamais modifié : enregistre ce que tu crées dans le dossier de la variable SORTIE (par exemple bpy.ops.wm.save_as_mainfile(filepath=SORTIE + '/scene.blend') ou un rendu dans SORTIE). Renvoie les fichiers créés et la sortie de Blender.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "script": {"type": "string", "description": "Le script Python, qui utilise bpy."},
+                    "fichier": {
+                        "type": "string",
+                        "description": "Le fichier .blend à ouvrir d'abord (facultatif : scène vide sinon).",
+                    },
+                },
+                "required": ["script"],
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "symboles",
             "description": "Trouve où une fonction, classe, variable ou identifiant HTML est DÉFINI et où il est UTILISÉ dans le projet. Plus rapide et plus clair qu'une recherche libre pour suivre le code.",
             "parameters": {

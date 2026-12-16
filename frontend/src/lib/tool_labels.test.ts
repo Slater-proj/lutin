@@ -7,7 +7,7 @@ const TOOLS = [
   "lister", "lire", "lire_plusieurs", "chercher", "trouver", "symboles", "calculer", "rappeler", "web_chercher", "web_lire", "voix_liste",
   "voix_transcrire", "comfy_modeles", "memoriser", "suivi", "taches", "ecrire", "modifier", "modifier_plusieurs", "creer_document", "executer",
   "commande_suivie", "apercu_page", "voix_parler", "voix_cloner", "musique_generer", "comfy_generer", "installer_module", "etat_outil",
-  "mission_terminer", "mission_bloquee", "carte", "lire_source", "sous_question",
+  "mission_terminer", "mission_bloquee", "carte", "lire_source", "sous_question", "blender_scene", "blender_rendre", "blender_script",
   "demander", "suggerer_connecteur",
 ];
 

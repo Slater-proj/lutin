@@ -20,7 +20,8 @@ for key, value in {
 for folder in ("project", "donnees", "memoire"):
     (_TEMP / folder).mkdir()
 
-from lutin import addons_acestep, addons_comfyui, addons_voicestudio, modes, page_preview, tool_table, tools  # noqa: E402
+from lutin import addons_acestep, addons_blender, addons_comfyui, addons_voicestudio  # noqa: E402
+from lutin import modes, page_preview, tool_table, tools  # noqa: E402
 
 HISTORICAL_RESEARCH = {
     "lister",
@@ -60,6 +61,9 @@ FUNCTIONS = {
     "voix_cloner": addons_voicestudio.clone_tool,
     "comfy_generer": addons_comfyui.generate_tool,
     "musique_generer": addons_acestep.music_tool,
+    "blender_scene": addons_blender.scene_tool,
+    "blender_rendre": addons_blender.render_tool,
+    "blender_script": addons_blender.script_tool,
     "lister": tools.list_tool,
     "lire": tools.read_tool,
     "chercher": tools.search_tool,

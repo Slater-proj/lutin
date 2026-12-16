@@ -179,6 +179,19 @@ Ask for an image in the conversation: **Lutin starts ComfyUI itself** when neede
 - **The model you chose is respected**: the addon's “Model to use” setting wins over the one the language model suggests, unless you name a model yourself in your request; the language model is told about it. Empty: the first installed model.
 - **Workflows are data**: an image workflow is shipped; for video or sound, paste your own workflow (ComfyUI: *Save (API Format)*) in the addon's **Flow…** editor under `workflows`, with `{prompt}`, `{largeur}`, `{hauteur}`, `{graine}`, `{pas}`, `{cfg}`, `{negatif}`, `{modele}` where Lutin should write. The JSON is checked before saving, and the shipped version comes back in one click.
 
+## Blender addon (proposed)
+
+With Blender 3.6 or later installed, turn the addon on (Settings › Addons): Lutin checks that Blender starts. The model
+then gets three tools: **read a scene** (what a `.blend` file of the working folder holds: objects, materials, camera,
+frames, render engine and size), **render a frame** to a PNG shown under the answer, and **run a Python script** inside
+Blender, on a `.blend` file or on an empty scene. Lutin starts Blender itself without a window for each action and waits
+for it, with the time limit you set (300 s by default) and the stop button; nothing listens and nothing goes on the
+network. Blender always starts without your Blender add-ons and without running the scripts a `.blend` file holds.
+A `.blend` file is never written in place: what Blender makes goes into a new folder of the conversation's. Reading and
+rendering ask, and the automatic approval of commands covers them; **a script is always asked, shown in full, and no
+automatic approval covers it** (it can do what a command can do). This addon is new in 2.2 and waits for the
+maintainer's acceptance (ADR 0045); the tests use a fake Blender, so try it on your machine before relying on it.
+
 ## Telegram addon
 
 Talk to Lutin from your phone. Create a bot with @BotFather, paste its token (Agents › *Add-ons* › Telegram › *Set up…*), check, enable, then write `/appairer CODE` to your bot (the code is shown in the card): that chat is now **yours**.

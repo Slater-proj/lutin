@@ -6,6 +6,11 @@ The following versions are published automatically (generated notes on the Relea
 
 The project map (`docs/v2/PLAN_2_2.md` §3), step by step. Nothing here is in a release candidate yet.
 
+- **New, proposed**: a Blender add-on (ADR 0045, waiting for the maintainer's acceptance). Off by default; once on, the
+  model can read a `.blend` scene, render a frame to a PNG shown under the answer, and run a Python script inside
+  Blender. Lutin starts Blender itself without a window for each action (no server, no network), always without the
+  person's Blender add-ons and the file's own scripts; a `.blend` file is never written in place. Reading and rendering
+  ask (covered by the automatic approval of commands); a script is always asked, shown in full, never automatically.
 - **New**: permissions per project (ADR 0044). In a project's Permissions section you tick the commands that run
   without asking in its main folder (Lutin proposes `npm test`, `pytest`, `make build`… from the project's files; only
   exact commands, never a pattern, a chain or a command that always asks) and you may allow edits there, except under

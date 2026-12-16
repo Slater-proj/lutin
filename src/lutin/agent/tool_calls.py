@@ -154,6 +154,9 @@ def mode_tools(r):
     if not addons.actif("acestep"):
         # And for the music one.
         excluded.add("musique_generer")
+    if not addons.actif("blender"):
+        # And for the Blender ones (ADR 0045).
+        excluded |= {"blender_scene", "blender_rendre", "blender_script"}
     tools = [t for t in _m.TOOLS if t["function"]["name"] not in excluded]
     if "commande_suivie" in excluded:
         # No followed job the model could not read back (V2 X-3): the command is waited for, as before.

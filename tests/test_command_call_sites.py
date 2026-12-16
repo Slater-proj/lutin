@@ -255,9 +255,15 @@ class CallSites(unittest.TestCase):
         # the definition (tools/process.py, module level is its name) and the re-exports are not calls
         users -= {("tools/process.py", ""), ("tools/process.py", "start_process")}
         # run_tool starts through its own `launch` (a command it waits for, or a followed job, V2 X-3)
-        self.assertEqual(users, {("tools/commands.py", "run_tool.launch"), ("recipes.py", "run_check")})
+        # the Blender add-on starts the program the person configured, with arguments Lutin builds (ADR 0045): it goes
+        # through `command_safety.configured`, the decision for such a program (as an MCP server's command)
+        self.assertEqual(
+            users,
+            {("tools/commands.py", "run_tool.launch"), ("recipes.py", "run_check"), ("addons_blender.py", "_run")},
+        )
         for file, function in sorted(users):
-            decided = _call_lines(file, "decide")[function.split(".")[0]]
+            gate = "configured" if file == "addons_blender.py" else "decide"
+            decided = _call_lines(file, gate)[function.split(".")[0]]
             started = _call_lines(file, "start_process")[function]
             self.assertLess(max(decided), min(started), f"{file}: the decision comes before any process starts")
         # a followed job is started from that same place only, after the same decision

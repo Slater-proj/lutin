@@ -598,6 +598,10 @@ def _call_tool(name, args, ctx):
         from . import addons_voicestudio
 
         return addons_voicestudio.voice_tool(name, args, ctx)
+    if name.startswith("blender_"):
+        from . import addons_blender
+
+        return addons_blender.blender_tool(name, args, ctx)
     if name == "musique_generer":
         from . import addons_acestep
 

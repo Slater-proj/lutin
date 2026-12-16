@@ -1,0 +1,36 @@
+{
+ "nom": "Blender",
+ "description": "Donne la 3D à Lutin : lire une scène, rendre une image et lancer un script Python dans Blender, installé sur ta machine, sans fenêtre et sans réseau. Chaque action demande ton accord ; un script du modèle est toujours montré en entier avant de tourner.",
+ "hotes": [],
+ "doc": "https://docs.blender.org/manual/en/latest/advanced/command_line/index.html",
+ "reglages": [
+  {
+   "cle": "programme",
+   "libelle": "Programme Blender (facultatif)",
+   "obligatoire": false,
+   "aide": "Vide : Lutin cherche Blender dans le chemin de recherche puis à sa place habituelle. Sinon, le chemin complet de blender.exe (ou de Blender sous macOS)."
+  },
+  {
+   "cle": "delai",
+   "libelle": "Temps maximal d'une action (secondes)",
+   "defaut": "300",
+   "obligatoire": false,
+   "aide": "300 par défaut, 1800 au plus. Un rendu lourd sur processeur peut demander plus."
+  }
+ ],
+ "etapes": [
+  {
+   "titre": "Installe Blender",
+   "texte": "Blender 3.6 ou plus récent, depuis blender.org. Lutin le lance lui-même, sans fenêtre, pour chaque action : tu n'as pas à le garder ouvert."
+  },
+  {
+   "titre": "Active l'addon.",
+   "texte": "Lutin vérifie que Blender démarre et donne sa version."
+  },
+  {
+   "titre": "Demande une scène, un rendu ou un script",
+   "texte": "dans une conversation (« décris la scène de maison.blend », « rends l'image 1 », « crée une table basse en bois et enregistre-la »). Les fichiers .blend sont lus dans ton dossier de travail et jamais modifiés ; ce que Blender crée va dans le dossier de la conversation. Les scripts et les fichiers .blend ne lancent jamais leurs propres scripts."
+  }
+ ],
+ "verification": []
+}

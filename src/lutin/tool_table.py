@@ -57,6 +57,9 @@ TABLE = {
     "voix_parler": Tool(EXTERNAL, True, True),
     "voix_cloner": Tool(EXTERNAL, True, True),
     "musique_generer": Tool(EXTERNAL, True, True),
+    "blender_scene": Tool(EXTERNAL, True, False),  # starts Blender with a script of Lutin's (ADR 0045)
+    "blender_rendre": Tool(EXTERNAL, True, False),
+    "blender_script": Tool(EXTERNAL, True, False),  # the model's code: always asked
     "comfy_generer": Tool(EXTERNAL, True, True),
     "installer_module": Tool(EXTERNAL, True, True),
     "suggerer_connecteur": Tool(READ, False, False),

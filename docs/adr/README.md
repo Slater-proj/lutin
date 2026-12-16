@@ -51,6 +51,7 @@ These records are technical documentation, written in English only (ADR 0001). T
 | [0042](0042-images-in-the-openai-endpoint.md) | Images in the OpenAI-compatible endpoint | Accepted (2.2) |
 | [0043](0043-a-batch-mode-for-scripts.md) | A batch mode for scripts | Accepted (2.2) |
 | [0044](0044-permissions-per-project.md) | Permissions per project | Accepted (2.2) |
+| [0045](0045-a-blender-add-on.md) | A Blender add-on | Proposed (2.2) |
 
 ADRs 0023 and later are the V2 proposals; the study behind them is in [../v2/](../v2/). Number 0028, team mode, was
 written on 2026-12-05 at level N3 because the N3+ model was not available: its N3+ validation is not done. A proposal becomes accepted only when the maintainer accepts it, one at a time.

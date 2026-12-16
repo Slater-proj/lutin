@@ -358,7 +358,7 @@ class Shipped(unittest.TestCase):
         with mock.patch.dict(os.environ, {"LUTIN_LANGUE": "en"}):
             for addon_id in addons.ids():
                 for text in addons.visible_texts(addons.manifest(addon_id)):
-                    if text not in ("Telegram", "ComfyUI", "X", "VoiceStudio", "ACE-Step"):
+                    if text not in ("Telegram", "ComfyUI", "X", "VoiceStudio", "ACE-Step", "Blender"):
                         self.assertNotEqual(i18n.t(text), text, "%s : « %s » n'est pas traduit" % (addon_id, text[:60]))
                 self.assertEqual(
                     addons.describe(addon_id)["description"],
