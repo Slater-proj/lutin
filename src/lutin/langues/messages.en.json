@@ -3011,7 +3011,6 @@
 "Un message est un objet.": "A message is an object.",
 "Aucun appel d'outil n'est accepté.": "No tool call is accepted.",
 "« max_tokens » est un entier d'au moins 1.": "\"max_tokens\" is an integer of at least 1.",
-"Seul le texte est accepté dans un message.": "Only text is accepted in a message.",
 "« {} » doit être un nombre entre {} et {}.": "\"{}\" must be a number between {} and {}.",
 "Le modèle « {} » n'est pas installé sur ce moteur (GET /v1/models les liste).": "The model \"{}\" is not installed on this engine (GET /v1/models lists them).",
 "Au plus {} messages.": "At most {} messages.",
@@ -3327,5 +3326,14 @@
 "[… la suite : précise un sujet]": "[… the rest: name a subject]",
 "Décisions déjà prises :": "Decisions already taken:",
 "Décisions de {} : {}": "Decisions of {}: {}",
-"remplacée le {} par {}": "replaced on {} by {}"
+"remplacée le {} par {}": "replaced on {} by {}",
+"Une image donne son contenu dans « image_url.url ».": "An image gives its content in « image_url.url ».",
+"Seules les images envoyées dans la requête sont lues (data:image/…;base64,…) : ce point d'accès ne va chercher aucune adresse.": "Only images sent in the request are read (data:image/…;base64,…): this endpoint fetches no address.",
+"Les images d'une requête font au plus {} Mo en tout.": "The images of a request are {} MB at most in all.",
+"L'image doit être un PNG, un JPEG, un GIF ou un WebP en base64.": "The image must be a PNG, a JPEG, a GIF or a WebP in base64.",
+"Une image n'est acceptée que dans un message de la personne (user).": "An image is accepted only in a message of the person (user).",
+"Un message contient du texte et des images seulement.": "A message holds text and images only.",
+"Au plus {} images par requête.": "At most {} images per request.",
+"Le modèle « {} » ne lit pas les images. Modèles installés qui les lisent : {}.": "The model « {} » does not read images. Installed models that do: {}.",
+"aucun": "none"
 }

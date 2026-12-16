@@ -2,12 +2,14 @@
 
 Part of `lutin.server.Handler`. What is decided here, in this order, for every request, so that nothing is left to a route:
 
-1. The body is read (bounded) before anything is answered: an answer with it unread resets the caller's connection.
+1. The body is read (bounded) before anything is answered: an answer with it unread resets the caller's connection. A
+   body over the bound of /api/v1 (images, ADR 0042) is read only once the caller is known; before that it is thrown away.
 2. The endpoint is off by default: until a configurator turns it on, every address under /v1 answers 404, to everyone.
 3. A caller is a token made for the endpoint, or a session of Lutin's own page with the page token (never a device paired
    read-only, never a machine driving a conversation). Neither: 401, and nothing else is told. Wrong tokens are counted per
    address.
-4. The request is read by `openai_endpoint.parse`: no tools, no image, only the models the engine has installed.
+4. The request is read by `openai_endpoint.parse`: no tools, images only carried by the request, only the models the
+   engine has installed; images go only to a model the engine does not say is blind.
 5. At most two answers are produced at once (429 beyond), through the engine Lutin runs, with Lutin's own window and options.
 
 The Host and Origin checks have already been made by the handler (`_control`), as for every other route, and the endpoint
@@ -29,6 +31,7 @@ from ..i18n import t as _t
 # Answers produced at the same time, for every caller together.
 SLOTS = threading.BoundedSemaphore(2)
 STREAM_WRITE_TIMEOUT = 60
+SEEING_ASKED = 40  # installed models asked whether they see, to name them in a refusal
 
 
 class _CallerGone(Exception):
@@ -43,6 +46,7 @@ class OpenAIMixin:
     def _openai(self, method):
         """Answers a request whose path starts with /v1/."""
         path = self.path.split("?")[0].rstrip("/")
+        raw = b""  # None only while a large body waits to be read (a 413 has already thrown it away)
         try:
             raw = self._openai_body(method)
             tokens = _m.API_TOKENS
@@ -52,6 +56,8 @@ class OpenAIMixin:
             if path == "/v1/models" and method == "GET":
                 return self._openai_models()
             if path == "/v1/chat/completions" and method == "POST":
+                if raw is None:  # a large body: the caller is known now
+                    raw = self.rfile.read(self._body_size())
                 return self._openai_chat(raw, who)
             known = path in ("/v1/models", "/v1/chat/completions")
             raise endpoint.Refused(
@@ -61,18 +67,23 @@ class OpenAIMixin:
                 _t("Méthode non permise pour cette route.") if known else _t("Route inconnue."),
             )
         except endpoint.Refused as refused:
+            if raw is None:
+                _api_v1.discard_body(self)  # a large body still unread: thrown away before the answer
             return self._openai_send(refused.status, refused.body(), refused.headers)
 
     # ---- the body
     def _openai_body(self, method):
-        """The bytes of the body, read before any answer. Over the bound, they are thrown away and the answer is 413."""
+        """The bytes of the body, read before any answer; None for a body over the bound of /api/v1 (a request with
+        images), left to be read once the caller is known. Over the endpoint's own bound, it is thrown away: 413."""
         if method != "POST":
             _api_v1.discard_body(self)
             return b""
         size = self._body_size()
-        if size > _api_v1.BODY_MAX:
+        if size > endpoint.BODY_MAX:
             _api_v1.discard_body(self)
             raise endpoint.Refused(413, "invalid_request_error", "request_too_large", _t("Requête trop volumineuse."))
+        if size > _api_v1.BODY_MAX:
+            return None
         return self.rfile.read(size) if size > 0 else b""
 
     # ---- who calls
@@ -144,6 +155,8 @@ class OpenAIMixin:
             raise endpoint.invalid("invalid_json", _t("Le corps de la requête doit être un objet JSON."))
         r, engine, installed = self._openai_engine()
         wish = endpoint.parse(body, r["modele"], installed)
+        if wish.images:
+            self._openai_sees(engine, wish.model, installed)
         if not SLOTS.acquire(blocking=False):
             raise endpoint.Refused(
                 429,
@@ -176,6 +189,31 @@ class OpenAIMixin:
             return self._openai_send(200, endpoint.completion(wish.model, reply, ident, created))
         finally:
             SLOTS.release()
+
+    @staticmethod
+    def _openai_sees(engine, model, installed):
+        """`Refused` when the engine says `model` does not see images, with the installed models that do; nothing when
+        it sees or when the engine cannot say (the engine then answers or fails, as in the chat)."""
+
+        def capabilities(name):
+            try:
+                return engine.model_capabilities(name)
+            except (OSError, ValueError, urllib.error.URLError):
+                return None
+
+        caps = capabilities(model)
+        if caps is None or "vision" in caps:
+            return
+        seeing = [name for name in installed[:SEEING_ASKED] if "vision" in (capabilities(name) or ())]
+        raise endpoint.Refused(
+            400,
+            "invalid_request_error",
+            "model_not_vision",
+            _t("Le modèle « {} » ne lit pas les images. Modèles installés qui les lisent : {}.").format(
+                model, ", ".join(seeing) or _t("aucun")
+            ),
+            "model",
+        )
 
     @staticmethod
     def _openai_failure(failure):

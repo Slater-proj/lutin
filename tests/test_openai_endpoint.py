@@ -9,6 +9,7 @@ streamed; the tokens are kept as fingerprints, with an expiry, and revoked at on
 What this does not prove: that a given client library (an editor, an SDK) accepts every field of an answer.
 """
 
+import base64
 import http.client
 import json
 import socket
@@ -41,6 +42,8 @@ class FakeEngine:
     def __init__(self, installed=("tiny:1b", "big:7b")):
         self.installed = list(installed)
         self.requests, self.fail, self.stream_fail = [], None, None
+        self.caps = {}  # model -> its capabilities; a model not named: the engine cannot say (None)
+        self.asked_caps = []
         self.reply = {
             "message": {"role": "assistant", "content": "Bonjour !"},
             "done": True,
@@ -57,6 +60,13 @@ class FakeEngine:
 
     def models(self):
         return {"actif": self.installed[0], "installes": list(self.installed), "tailles": {}}
+
+    def model_capabilities(self, model):
+        self.asked_caps.append(model)
+        caps = self.caps.get(model)
+        if isinstance(caps, Exception):
+            raise caps
+        return caps
 
     def chat(self, body, timeout=60):
         self.requests.append(body)
@@ -366,14 +376,15 @@ class Completions(Endpoint):
         # `tools` empty and `tool_choice: none` say « no tool »: accepted.
         self.assertEqual(self.chat(headers, tools=[], tool_choice="none")[0], 200)
 
-    def test_what_is_not_text_is_refused(self):
+    def test_what_is_neither_text_nor_an_image_is_refused(self):
         headers = self.ready()
-        image = [{"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}]
-        status, answer = self.chat(headers, {"messages": [{"role": "user", "content": image}]})
+        audio = [{"type": "input_audio", "input_audio": {"data": "AAAA", "format": "wav"}}]
+        status, answer = self.chat(headers, {"messages": [{"role": "user", "content": audio}]})
         self.assertEqual(
             (status, answer["error"]["code"], answer["error"]["param"]),
             (400, "unsupported_content", "messages[0].content"),
         )
+        self.assertEqual(self.engine.requests, [])
 
     def test_a_request_that_cannot_be_read_is_a_400(self):
         headers = self.ready()
@@ -497,12 +508,15 @@ class BodyDrained(Endpoint):
     @classmethod
     def setUpClass(cls):
         cls.unread = unread = []
+        cls.largest = largest = []  # per answer: the largest single read of the body, in bytes asked for
 
         class Counting:
             def __init__(self, inner, spy):
                 self.inner, self.spy = inner, spy
 
             def read(self, *args):
+                if self.spy.header_end:
+                    self.spy.largest = max(self.spy.largest, args[0] if args else 1 << 40)
                 data = self.inner.read(*args)
                 self.spy.consumed += len(data)
                 return data
@@ -518,7 +532,7 @@ class BodyDrained(Endpoint):
         class Spy(A.Handler):
             def setup(self):
                 super().setup()
-                self.consumed, self.header_end = 0, 0
+                self.consumed, self.header_end, self.largest = 0, 0, 0
                 self.rfile = Counting(self.rfile, self)
 
             def parse_request(self):
@@ -529,6 +543,7 @@ class BodyDrained(Endpoint):
             def send_response(self, *args, **kwargs):
                 announced = int(self.headers.get("Content-Length") or 0)
                 unread.append(announced - (self.consumed - self.header_end))
+                largest.append(self.largest)
                 super().send_response(*args, **kwargs)
 
         cls.server = ThreadingHTTPServer(("127.0.0.1", 0), Spy)
@@ -587,8 +602,174 @@ class BodyDrained(Endpoint):
 
     def test_a_body_over_the_bound_is_refused_with_a_413(self):
         good = self.ready()
-        status, text, unread = self.post(headers=good, size=api_v1.BODY_MAX + 1000)
+        status, text, unread = self.post(headers=good, size=endpoint.BODY_MAX + 1000)
         self.assertEqual((status, json.loads(text)["error"]["code"], unread), (413, "request_too_large", 0))
+
+    def test_a_large_body_is_read_only_for_a_known_caller_and_drained_otherwise(self):
+        """Over the bound of /api/v1 (images, ADR 0042): read once the caller is known; before that, thrown away."""
+        size = api_v1.BODY_MAX + 1000
+        status, _text, unread = self.post(size=size)
+        self.assertEqual((status, unread), (404, 0), "off")
+        self.turn_on()
+        status, _text, unread = self.post(headers={}, size=size)
+        self.assertEqual((status, unread), (401, 0), "no credentials")
+        good = self.bearer(self.make_token()[0])
+        status, text, unread = self.post(headers=good, size=size)
+        self.assertEqual(
+            (status, json.loads(text)["error"]["code"], unread), (400, "invalid_json", 0), "read, then parsed"
+        )
+        status, _text, unread = self.post("/v1/embeddings", good, size=size)
+        self.assertEqual((status, unread), (404, 0), "an unknown route")
+        status, _text, unread = self.post(headers={"Authorization": "Bearer lutin-wrong"}, size=size)
+        self.assertEqual((status, unread), (401, 0), "a wrong token")
+        self.assertLessEqual(self.largest[-1], 65536, "thrown away piece by piece, never held whole")
+        self.post(headers=good, size=size)
+        self.assertEqual(self.largest[-1], size, "read whole for a known caller")
+
+
+PNG = b"\x89PNG\r\n\x1a\n" + bytes(40)
+JPEG = b"\xff\xd8\xff\xe0" + bytes(40)
+GIF = b"GIF89a" + bytes(40)
+WEBP = b"RIFF\x10\x00\x00\x00WEBPVP8 " + bytes(40)
+
+
+def data_url(raw, kind="image/png"):
+    return "data:%s;base64,%s" % (kind, base64.b64encode(raw).decode("ascii"))
+
+
+def image(url):
+    return {"type": "image_url", "image_url": {"url": url}}
+
+
+def asking(*parts, role="user"):
+    return {"model": "tiny:1b", "messages": [{"role": role, "content": [{"type": "text", "text": "Décris"}, *parts]}]}
+
+
+class Images(Endpoint):
+    """Images carried by the request (ADR 0042): read, checked by their bytes, bounded, and only for a model that sees."""
+
+    def test_an_image_reaches_a_model_that_sees_in_lutins_own_form(self):
+        headers = self.ready()
+        self.engine.caps["tiny:1b"] = {"completion", "vision"}
+        status, answer = self.chat(headers, asking(image(data_url(PNG))))
+        self.assertEqual(status, 200, answer)
+        self.assertEqual(
+            self.engine.requests[-1]["messages"],
+            [{"role": "user", "content": "Décris", "images": [base64.b64encode(PNG).decode("ascii")]}],
+        )
+        # the url as the part's own string, `detail` ignored, a declared type that is not the real one
+        part = {"type": "image_url", "image_url": data_url(JPEG, "image/png"), "detail": "low"}
+        self.assertEqual(self.chat(headers, asking(part, image(data_url(GIF)), image(data_url(WEBP))))[0], 200)
+        self.assertEqual(len(self.engine.requests[-1]["messages"][0]["images"]), 3)
+
+    def test_a_text_without_image_asks_nothing_of_the_model(self):
+        headers = self.ready()
+        self.assertEqual(self.chat(headers)[0], 200)
+        self.assertEqual(self.engine.asked_caps, [])
+        self.assertNotIn("images", self.engine.requests[-1]["messages"][0])
+
+    def test_an_engine_that_cannot_say_lets_the_image_through(self):
+        headers = self.ready()
+        self.assertEqual(self.chat(headers, asking(image(data_url(PNG))))[0], 200)
+        self.engine.caps["tiny:1b"] = OSError("gone")
+        self.assertEqual(self.chat(headers, asking(image(data_url(PNG))))[0], 200)
+        self.assertEqual(len(self.engine.requests), 2)
+
+    def test_a_blind_model_is_refused_and_the_models_that_see_are_named(self):
+        headers = self.ready()
+        self.engine.caps.update({"tiny:1b": {"completion", "tools"}, "big:7b": {"completion", "vision"}})
+        status, answer = self.chat(headers, asking(image(data_url(PNG))))
+        self.assertEqual(
+            (status, answer["error"]["code"], answer["error"]["param"]), (400, "model_not_vision", "model")
+        )
+        self.assertIn("big:7b", answer["error"]["message"])
+        self.assertNotIn("tiny:1b ", answer["error"]["message"].split(":")[-1])
+        self.assertEqual(self.engine.requests, [], "never sent, never replaced by another model")
+        self.engine.caps["big:7b"] = {"completion"}
+        self.assertIn("aucun", self.chat(headers, asking(image(data_url(PNG))))[1]["error"]["message"])
+
+    def test_nothing_is_fetched_from_an_address(self):
+        headers = self.ready()
+        for url in (
+            "https://example.com/chat.png",
+            "http://127.0.0.1/a.png",
+            "file:///C:/Windows/win.ini",
+            "data:image/png," + base64.b64encode(PNG).decode("ascii"),
+            "https://example.com/image;base64," + base64.b64encode(PNG).decode("ascii"),
+            "  ",
+        ):
+            status, answer = self.chat(headers, asking(image(url)))
+            code = "invalid_value" if not url.strip() else "image_url_not_supported"
+            self.assertEqual((status, answer["error"]["code"]), (400, code), url)
+        self.assertEqual(self.chat(headers, asking({"type": "image_url"}))[1]["error"]["code"], "invalid_value")
+        self.assertEqual(self.engine.requests, [])
+
+    def test_an_image_is_recognised_by_its_bytes(self):
+        headers = self.ready()
+        for url in (
+            data_url(b"MZ\x90\x00 not an image", "image/png"),
+            "data:image/png;base64,@@@@",
+            "data:image/png;base64,",
+            data_url(b"\x89PN", "image/png"),
+            data_url(b"RIFF\x10\x00\x00\x00WAVEfmt " + bytes(40), "image/webp"),
+            "data:image/png;base64,!!" + base64.b64encode(PNG).decode("ascii"),
+        ):
+            status, answer = self.chat(headers, asking(image(url)))
+            self.assertEqual((status, answer["error"]["code"]), (400, "invalid_image"), url[:40])
+        self.assertEqual(self.engine.requests, [])
+        # base64 cut over several lines is still read
+        wrapped = base64.encodebytes(PNG * 4).decode("ascii")
+        self.assertEqual(self.chat(headers, asking(image("data:image/png;base64," + wrapped)))[0], 200)
+
+    def test_only_the_persons_messages_carry_an_image(self):
+        headers = self.ready()
+        for role in ("system", "assistant"):
+            status, answer = self.chat(headers, asking(image(data_url(PNG)), role=role))
+            self.assertEqual((status, answer["error"]["code"]), (400, "unsupported_content"), role)
+
+    def test_eight_images_at_most_in_all_the_messages(self):
+        headers = self.ready()
+        four = [image(data_url(PNG))] * 4
+        body = {"model": "tiny:1b", "messages": [asking(*four)["messages"][0], asking(*four)["messages"][0]]}
+        self.assertEqual(self.chat(headers, body)[0], 200)
+        body["messages"].append(asking(image(data_url(PNG)))["messages"][0])
+        status, answer = self.chat(headers, body)
+        self.assertEqual(
+            (status, answer["error"]["code"], answer["error"]["param"]), (400, "too_many_images", "messages[2].content")
+        )
+
+    def test_the_bounds_are_the_maintainers(self):
+        self.assertEqual((endpoint.MAX_IMAGES, endpoint.MAX_IMAGE_BYTES), (8, 20 * 1024 * 1024))
+
+    def test_the_twenty_megabytes_count_every_message(self):
+        big = PNG + bytes(endpoint.MAX_IMAGE_BYTES // 2 - len(PNG))
+        body = {"model": "tiny:1b", "messages": [asking(image(data_url(big)))["messages"][0]] * 2}
+        self.assertEqual(endpoint.parse(body, "tiny:1b", ["tiny:1b"]).images, 2)
+        body["messages"].append(asking(image(data_url(PNG)))["messages"][0])
+        with self.assertRaises(endpoint.Refused) as refused:
+            endpoint.parse(body, "tiny:1b", ["tiny:1b"])
+        self.assertEqual((refused.exception.code, refused.exception.param), ("images_too_large", "messages[2].content"))
+
+    def test_twenty_megabytes_of_images_at_most(self):
+        big = PNG + bytes(endpoint.MAX_IMAGE_BYTES // 2 - len(PNG))
+        two = asking(image(data_url(big)), image(data_url(big)))
+        self.assertEqual(endpoint.parse(two, "tiny:1b", ["tiny:1b"]).images, 2, "exactly the bound")
+        three = asking(image(data_url(big)), image(data_url(big)), image(data_url(PNG)))
+        with self.assertRaises(endpoint.Refused) as refused:
+            endpoint.parse(three, "tiny:1b", ["tiny:1b"])
+        self.assertEqual((refused.exception.code, refused.exception.param), ("images_too_large", "messages[0].content"))
+        over = asking(image(data_url(big + bytes(endpoint.MAX_IMAGE_BYTES // 2 + 10))))
+        with self.assertRaises(endpoint.Refused) as refused:
+            endpoint.parse(over, "tiny:1b", ["tiny:1b"])
+        self.assertEqual(refused.exception.code, "images_too_large")
+
+    def test_a_request_with_images_larger_than_two_megabytes_goes_through(self):
+        headers = self.ready()
+        self.engine.caps["tiny:1b"] = {"vision"}
+        large = PNG + bytes(3 * 1024 * 1024)
+        status, answer = self.chat(headers, asking(image(data_url(large))))
+        self.assertEqual(status, 200, answer)
+        self.assertEqual(len(base64.b64decode(self.engine.requests[-1]["messages"][0]["images"][0])), len(large))
 
 
 class Tokens(Endpoint):

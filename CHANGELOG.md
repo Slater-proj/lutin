@@ -6,6 +6,10 @@ The following versions are published automatically (generated notes on the Relea
 
 The project map (`docs/v2/PLAN_2_2.md` §3), step by step. Nothing here is in a release candidate yet.
 
+- **New**: images in the OpenAI-compatible endpoint (ADR 0042). A script that already speaks OpenAI's API can send
+  photos to a model that sees: `image_url` parts with `data:` URLs (PNG, JPEG, GIF, WebP recognised by their bytes, at
+  most 8 images and 20 MB per request). Lutin fetches no address; a model the engine says is blind is refused with the
+  installed models that see, never replaced. A body over 2 MB is read only once the caller is known.
 - **Fixed**: the map of a project was never written at rest. The check « is Lutin busy? » named the scribe through a
   package where that name is a function, raised at every tick, and the runner only logged it. Found by the bench below;
   a test now runs the runner with its own checks.

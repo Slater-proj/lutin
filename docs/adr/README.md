@@ -48,6 +48,7 @@ These records are technical documentation, written in English only (ADR 0001). T
 | [0039](0039-reading-a-source-and-asking-about-sources.md) | Reading a source again, asking about sources, and the index line | Accepted (2.2) |
 | [0040](0040-decisions-drawn-from-conversations-through-proposals.md) | Decisions drawn from conversations, through proposals | Accepted (2.2) |
 | [0041](0041-measuring-the-project-map.md) | Measuring the project map before it is on by default | Accepted (2.2) |
+| [0042](0042-images-in-the-openai-endpoint.md) | Images in the OpenAI-compatible endpoint | Accepted (2.2) |
 
 ADRs 0023 and later are the V2 proposals; the study behind them is in [../v2/](../v2/). Number 0028, team mode, was
 written on 2026-12-05 at level N3 because the N3+ model was not available: its N3+ validation is not done. A proposal becomes accepted only when the maintainer accepts it, one at a time.

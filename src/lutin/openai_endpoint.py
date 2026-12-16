@@ -21,6 +21,8 @@ This module holds what needs no connection: the token store, the reading of a re
 connection is `lutin.server.openai_api`.
 """
 
+import base64
+import binascii
 import hashlib
 import json
 import secrets
@@ -39,6 +41,11 @@ NAME_MAX = 60
 FAILURES_PER_MINUTE = 10
 # What a request may hold.
 MAX_MESSAGES, MAX_CHARS, MAX_ANSWER_TOKENS = 200, 400_000, 32768
+# Images carried by a request (ADR 0042): at most this many, and this many bytes once decoded, in all.
+MAX_IMAGES, MAX_IMAGE_BYTES = 8, 20 * 1024 * 1024
+# The body of a request: the images in base64 (4/3 of their bytes) and the text. A body over the bound of /api/v1 is read
+# only once the caller is known (lutin.server.openai_api).
+BODY_MAX = 28_000_000
 # How long an expired token stays in the list (to be seen and revoked) before it is dropped.
 EXPIRED_KEPT_S = 30 * 86400
 SAVE_SEEN_EVERY_S = 60
@@ -215,22 +222,79 @@ class Completion:
     fmt: object = None  # "json", a schema (a dict), or None
     include_usage: bool = False
     stopped: list = field(default_factory=list)
+    images: int = 0  # images carried by the messages
 
 
-def _text_of(content, param):
-    """The text of a message's content: a string, or a list of text parts. Anything else (an image, a file) is refused."""
+def image_kind(data: bytes) -> str | None:
+    """« png », « jpeg », « gif » or « webp » from the first bytes of an image, whatever its name or declared type."""
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "jpeg"
+    if data[:6] in (b"GIF87a", b"GIF89a"):
+        return "gif"
+    if data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return "webp"
+    return None
+
+
+def _image_of(part, param, room):
+    """(base64, bytes) of an image part carried by the request; `room`: the bytes still allowed. Refused otherwise."""
+    value = part.get("image_url")
+    url = value.get("url") if isinstance(value, dict) else value
+    if not isinstance(url, str) or not url.strip():
+        raise invalid("invalid_value", _t("Une image donne son contenu dans « image_url.url »."), param)
+    head, comma, data = url.strip().partition(",")
+    if not (comma and head.lower().startswith("data:") and head.lower().endswith(";base64")):
+        raise invalid(
+            "image_url_not_supported",
+            _t(
+                "Seules les images envoyées dans la requête sont lues (data:image/…;base64,…) : ce point d'accès ne va "
+                "chercher aucune adresse."
+            ),
+            param,
+        )
+    data = "".join(data.split())
+    if len(data) * 3 // 4 - (len(data) - len(data.rstrip("="))) > room:  # the decoded size, before decoding
+        raise invalid(
+            "images_too_large",
+            _t("Les images d'une requête font au plus {} Mo en tout.").format(MAX_IMAGE_BYTES // (1024 * 1024)),
+            param,
+        )
+    try:
+        raw = base64.b64decode(data, validate=True)
+    except (binascii.Error, ValueError):
+        raw = b""
+    if not raw or image_kind(raw) is None:
+        raise invalid("invalid_image", _t("L'image doit être un PNG, un JPEG, un GIF ou un WebP en base64."), param)
+    return data, len(raw)
+
+
+def _content_of(content, param, images_allowed, room):
+    """(text, images, bytes of the images) of a message's content: a string, or a list of text parts and, when
+    `images_allowed`, image parts carried by the request. Anything else (a file, audio) is refused."""
     if content is None:
-        return ""
+        return "", [], 0
     if isinstance(content, str):
-        return content
+        return content, [], 0
     if isinstance(content, list):
-        pieces = []
+        pieces, images, used = [], [], 0
         for part in content:
             if isinstance(part, dict) and part.get("type") == "text" and isinstance(part.get("text"), str):
                 pieces.append(part["text"])
+            elif isinstance(part, dict) and part.get("type") == "image_url" and images_allowed:
+                data, size = _image_of(part, param, room - used)
+                images.append(data)
+                used += size
+            elif isinstance(part, dict) and part.get("type") == "image_url":
+                raise invalid(
+                    "unsupported_content",
+                    _t("Une image n'est acceptée que dans un message de la personne (user)."),
+                    param,
+                )
             else:
-                raise invalid("unsupported_content", _t("Seul le texte est accepté dans un message."), param)
-        return "".join(pieces)
+                raise invalid("unsupported_content", _t("Un message contient du texte et des images seulement."), param)
+        return "".join(pieces), images, used
     raise invalid("invalid_type", _t("Le contenu d'un message est un texte."), param)
 
 
@@ -278,7 +342,7 @@ def parse(body, default_model, installed):
         raise invalid("invalid_value", _t("« messages » est une liste de messages, au moins un."), "messages")
     if len(raw) > MAX_MESSAGES:
         raise invalid("invalid_value", _t("Au plus {} messages.").format(MAX_MESSAGES), "messages")
-    messages, size = [], 0
+    messages, size, images, image_bytes = [], 0, 0, 0
     for index, message in enumerate(raw):
         param = "messages[%d]" % index
         if not isinstance(message, dict):
@@ -294,9 +358,16 @@ def parse(body, default_model, installed):
             )
         if message.get("tool_calls") or message.get("function_call"):
             raise invalid("tools_not_supported", _t("Aucun appel d'outil n'est accepté."), param)
-        text = _text_of(message.get("content"), param + ".content")
+        text, seen, used = _content_of(
+            message.get("content"), param + ".content", role == "user", MAX_IMAGE_BYTES - image_bytes
+        )
         size += len(text)
-        messages.append({"role": role, "content": text})
+        images, image_bytes = images + len(seen), image_bytes + used
+        if images > MAX_IMAGES:
+            raise invalid(
+                "too_many_images", _t("Au plus {} images par requête.").format(MAX_IMAGES), param + ".content"
+            )
+        messages.append(dict({"role": role, "content": text}, **({"images": seen} if seen else {})))
     if size > MAX_CHARS:
         raise invalid("context_length_exceeded", _t("La conversation envoyée est trop longue."), "messages")
     options = {}
@@ -326,7 +397,7 @@ def parse(body, default_model, installed):
         raise invalid("invalid_type", _t("« stream » vaut true ou false."), "stream")
     stream_options = body.get("stream_options")
     usage = isinstance(stream_options, dict) and stream_options.get("include_usage") is True
-    return Completion(model, messages, options, bool(streaming), fmt, usage)
+    return Completion(model, messages, options, bool(streaming), fmt, usage, images=images)
 
 
 # ------------------------------------------------------------------------------------------------------ the answers
