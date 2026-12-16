@@ -6,7 +6,7 @@ The following versions are published automatically (generated notes on the Relea
 
 The project map (`docs/v2/PLAN_2_2.md` §3), step by step. Nothing here is in a release candidate yet.
 
-- **New**: the decisions of a project (ADR 0040, proposed). While the map is written, the same job asks the model which
+- **New**: the decisions of a project (ADR 0040, accepted). While the map is written, the same job asks the model which
   decisions were taken in each extract (JSON, temperature 0, checked, one retry; a failure keeps the summary). Each one
   is a **proposal**, never a decision on its own; when it replaces an earlier decision it waits for you even if
   decisions are set to « automatic », and accepting it forgets the old one (undo brings it back). New tool `decisions`

@@ -161,6 +161,15 @@ The system prompt gets only one line: the project has a map, with its root title
 - A run on a real local model (the maintainer's machine, as for E-5) decides the default. The map stays opt-in until
   that run says « keep ».
 
+Decided by the maintainer on 2026-12-16 (multiple-choice questions):
+
+- **Two fixture projects**, a small code repository with its conversations and a project of documents, with questions
+  in French and in English of the four kinds above.
+- **« Keep » means better and not dearer**: the right source is found more often with the map, and the tokens read on
+  average grow by at most 20 %.
+- **The real run is a script**, `tools/map_measure.py --model <name>`, that plays the set on the maintainer's engine
+  (Ollama or llama.cpp) with and without the map and writes a Markdown and a JSON report. Nothing in the interface.
+
 ### 3.6 Steps
 
 1. Migration and tables; indexing of project files into recall. This is useful alone: questions about the project's own
@@ -175,7 +184,10 @@ The system prompt gets only one line: the project has a map, with its root title
 6. The interface: the living map, sources that open in the answer, the activity strip, the command palette, the
    animation setting (§3.8).
 7. Less strict where it is safe (§3.9): images in the `/v1` endpoint, a batch mode for scripts, permissions per project.
-8. README and a page « using Lutin from a script » brought up to date with what the code already does.
+8. README and a page « using Lutin from a script » brought up to date with what the code already does. Decided by the
+   maintainer on 2026-12-16: the page covers everything a script can use (the OpenAI endpoint `/v1` with text and
+   images, `/api/v1` with a token, the command line, the batch mode), every example in `curl` and in Python without a
+   dependency is run by a test, the page is in English and French, and the README sums it up and links to it.
 
 Decided by the maintainer on 2026-12-10: one step per session, each ending on a green CI; the summaries of step 2 are
 written by the auxiliary model when one is set (`auxiliary_models.py`), otherwise by the chat model already loaded,
@@ -271,6 +283,25 @@ ADR and questions to the maintainer before it is coded:
   this folder » kept with the project (listed in its settings, revocable in one click, shown in the conversation when
   used) in place of an approval per action. The list of commands is explicit (names and arguments), never a wildcard
   that would let a command write anywhere.
+
+Decided by the maintainer on 2026-12-16 (multiple-choice questions), to be written in each piece's ADR:
+
+- **Images in `/v1`**: only `data:` URLs (base64) are read; an `http(s)` URL is refused with a clear message, so the
+  endpoint still reaches no network and no file. A model that does not see images is refused (400, OpenAI shape) with
+  the installed models that do; the model called is always the one asked for. At most 8 images and 20 MB per request,
+  PNG, JPEG, WebP and GIF recognised by their header, not their name.
+- **Batch mode**: inputs from the folders already allowed (working folders and folders allowed to the file tools, under
+  the same guard), a list of files or a folder with a pattern; in the output folder, one file per input
+  (`photo1.jpg.txt`, or `.json` when JSON is asked for) and a `results.jsonl` (file, status, answer, duration); launched
+  by `POST /api/v1/batches` (configurator right or token), by `lutin lot …`, and followed, paused, resumed and stopped
+  in the existing background-work screen; one call at a time by default (up to 4), no rate limit by default (calls per
+  minute when set), and it gives way to a conversation as the background work does today.
+- **Permissions per project**: kept in Lutin's data folder, tied to the project, never in the repository; the commands
+  are proposed from the project's files (`package.json` scripts, `pyproject.toml`, `Makefile`, `Cargo.toml`, `go.mod`)
+  as exact commands the person ticks, and one can be added by hand, never with a wildcard; « edits in this folder »
+  means writing and creating under the project's folder without an approval, except `.git/`, `.env*`, keys, `.lutin/`
+  and what the file guard already protects, with the usual backup, and a deletion still asks; valid until revoked,
+  each use shown in the conversation (« allowed by the project ») and in the action log.
 
 ## 4. Code tools (after the map)
 

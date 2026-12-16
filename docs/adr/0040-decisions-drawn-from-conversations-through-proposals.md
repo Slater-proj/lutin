@@ -1,6 +1,6 @@
 # ADR 0040 — Decisions drawn from conversations, through proposals
 
-Status: **proposed** (2.2, step 4 of `docs/v2/PLAN_2_2.md` §3.2, §3.3, §3.4 and §3.6). The maintainer chose on 2026-12-16,
+Status: **accepted** by the maintainer on 2026-12-16 (2.2, step 4 of `docs/v2/PLAN_2_2.md` §3.2, §3.3, §3.4 and §3.6), who chose,
 after multiple-choice questions: the link between a decision and the one it replaces is kept **without a migration**
 (no new column); a decision replaces another **only when the person validates it**; candidates are drawn **in the
 summary job**, not in a second pass; the list is a **tab of the project**, beside the map.
