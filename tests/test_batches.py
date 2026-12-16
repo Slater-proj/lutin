@@ -355,6 +355,25 @@ class Rhythm(Base):
         self.assertEqual((view["etat"], view["erreurs"]), ("pause", 8), "the step's four are all kept")
         self.assertIn("erreurs de suite", view["dernier_message"])
 
+    def test_an_unexpected_failure_is_that_input_s_error(self):
+        files = [self.file("in/%d.txt" % i) for i in range(3)]
+        real = batches.ask
+
+        def ask(work, path, r, interrupt):
+            if path.endswith("1.txt"):
+                raise RuntimeError("the engine broke")
+            return real(work, path, r, interrupt)
+
+        work = self.batch(files, parallel=3)
+        with mock.patch.object(batches, "ask", ask):
+            self.run_all()
+        view = self.view(work)
+        self.assertEqual((view["etat"], view["erreurs"]), ("termine", 1), view)
+        lines = {line["file"]: line for line in self.lines()}
+        self.assertEqual(lines["1.txt"]["status"], "error")
+        self.assertIn("the engine broke", lines["1.txt"]["error"])
+        self.assertEqual((lines["0.txt"]["status"], lines["2.txt"]["status"]), ("ok", "ok"))
+
 
 class CommandLine(Base):
     def test_the_command_creates_and_follows_a_batch(self):

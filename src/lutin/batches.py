@@ -25,7 +25,6 @@ from pathlib import Path
 
 from . import app_context as _context
 from . import background_jobs as _jobs
-from . import text_extraction
 from .core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .i18n import t as _t
 
@@ -351,8 +350,8 @@ def step(work, state, remaining, found) -> bool:
         try:
             answer = ask(work, path, r, interrupt)
             outcomes[path] = ("ok", answer, round(time.monotonic() - start, 2))
-        except (OSError, ValueError, text_extraction.ExtractionError, urllib.error.URLError) as error:
-            outcomes[path] = ("error", str(error)[:300], round(time.monotonic() - start, 2))
+        except Exception as error:  # noqa: BLE001 - whatever breaks on one input is that input's error, never the batch's
+            outcomes[path] = ("error", str(error)[:300] or type(error).__name__, round(time.monotonic() - start, 2))
 
     threads = [threading.Thread(target=one, args=(path,), daemon=True, name="lot") for path in chosen]
     try:
