@@ -36,6 +36,7 @@ TABLE = {
     "rappeler": Tool(READ, False, False),
     "carte": Tool(READ, False, False),
     "lire_source": Tool(READ, False, False),
+    "decisions": Tool(READ, False, False),
     "sous_question": Tool(READ, False, True),  # one call to the engine: never run beside other reads
     "web_chercher": Tool(READ, False, True),
     "web_lire": Tool(READ, False, True),
@@ -92,6 +93,8 @@ SPARE_ON_TINY_WINDOW = SPARE_ON_SMALL_WINDOW | {
     # the map's question to the side model (ADR 0039): its sources would not fit beside its answer; carte and
     # lire_source stay
     "sous_question",
+    # the project's decisions (ADR 0040): carte and lire_source stay
+    "decisions",
 }
 # Left out without a cover (accepted by the maintainer).
 LOST_ON_TINY_WINDOW = frozenset({"taches", "web_chercher", "web_lire"})

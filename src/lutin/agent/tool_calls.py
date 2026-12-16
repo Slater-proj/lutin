@@ -142,7 +142,7 @@ def mode_tools(r):
     if not map_jobs.offered(project):
         # The map of the project (ADR 0038): only when it is on (or paused) and holds a node; its sources are read
         # again, and asked about, under the same condition (ADR 0039), or when the project's files are indexed.
-        excluded.add("carte")
+        excluded |= {"carte", "decisions"}
         if not map_jobs.files_indexed(project):
             excluded |= {"lire_source", "sous_question"}
     if not addons.actif("comfyui"):

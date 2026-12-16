@@ -55,6 +55,8 @@ class Model:
 
     def __call__(self, messages):
         text = messages[-1]["content"]
+        if "JSON" in messages[0]["content"]:  # the question on decisions (ADR 0040): none here, and not a summary
+            return '{"decisions": []}'
         self.calls.append(text)
         found = [s for s in self.SUBJECTS if s in text] or ["divers"]
         return "Résumé à propos de %s.\nMots-clés : %s" % (", ".join(found), ", ".join(found))

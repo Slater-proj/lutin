@@ -84,3 +84,16 @@ def regenerate_project_map_node(request):
     if map_jobs.state(ident) != map_jobs.OFF:
         map_jobs.run_now(ident)
     return _view(ident)
+
+
+@route("GET", "/projects/{id}/decisions", SESSION)
+def project_decisions(request):
+    """The decisions of a project (ADR 0040): `{project, replaced: bool, decisions: [{id, text, date, source, replaces}]}`;
+    with `?replaced=1` the replaced ones, each with `replaced_by` and `replaced_on`. `source` names the conversation and
+    the messages a decision was drawn from (`{conversation, first, last}`; empty for a decision written by hand).
+    404 for an unknown project, 409 `map_not_migrated` before M-7."""
+    from .. import decision_log
+
+    ident = _project(request)
+    replaced = request.query.get("replaced") == "1"
+    return {"project": ident, "replaced": replaced, "decisions": decision_log.listing(ident, replaced)}

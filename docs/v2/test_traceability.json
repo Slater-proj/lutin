@@ -953,6 +953,11 @@
   "test_secret_detector": [
    "security"
   ],
+  "test_decision_log": [
+   "integration",
+   "memory",
+   "security"
+  ],
   "test_source_reading": [
    "integration",
    "memory",

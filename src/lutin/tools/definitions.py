@@ -243,6 +243,22 @@ TOOLS = [
     {
         "type": "function",
         "function": {
+            "name": "decisions",
+            "description": "Liste les décisions du projet : ce que la personne a décidé, avec la date et la conversation d'où elle vient. Avant de reposer une question de choix, ou de citer une décision, regarde ici : une décision plus récente peut en avoir remplacé une autre. Avec « sujet » : seulement les décisions qui contiennent ces mots ; « remplacées » liste celles qui ont été remplacées et par quoi.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "sujet": {
+                        "type": "string",
+                        "description": "Des mots à chercher dans les décisions, ou « remplacées ».",
+                    },
+                },
+            },
+        },
+    },
+    {
+        "type": "function",
+        "function": {
             "name": "lire_source",
             "description": "Relit le texte exact d'une source citée par « carte » ou « rappeler » : une conversation (conv:<id>), une partie de conversation (part:<id>:<n>) ou un fichier du projet (file:<chemin>). Vérifie ainsi un fait avant de l'affirmer : un résumé peut se tromper. Un fichier est lu tel qu'il est maintenant.",
             "parameters": {

@@ -344,6 +344,10 @@ def run_one(project: str, chat) -> Job | None:
             )
         ]
     )
+    if job.level == map_tree.PART:
+        from . import decision_log
+
+        decision_log.draw(project, job, chat)  # candidate decisions, through proposals; never costs the summary
     return job
 
 
@@ -527,7 +531,7 @@ class _PersonChat:
         self.settings = _settings_of(project)
         self.model = side_model(self.settings, auxiliary_models.SUMMARIES)
 
-    def __call__(self, messages):
+    def __call__(self, messages, temperature=TEMPERATURE):
         from . import auxiliary_models
         from .agent.engine import side_chat
 
@@ -535,10 +539,14 @@ class _PersonChat:
             "stream": False,
             "think": False,
             "messages": messages,
-            "options": _m.model_options(self.settings, TEMPERATURE, num_predict=MAX_TOKENS),
+            "options": _m.model_options(self.settings, temperature, num_predict=MAX_TOKENS),
         }
         reply = side_chat(self.settings, auxiliary_models.SUMMARIES, body, CALL_TIMEOUT_S)
         return (reply.get("message") or {}).get("content") or ""
+
+    def cold(self, messages):
+        """The same call at temperature 0, for the decisions (a JSON answer, ADR 0040)."""
+        return self(messages, 0)
 
 
 class Runner:

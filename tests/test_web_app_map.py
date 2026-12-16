@@ -238,6 +238,53 @@ class MapPage(unittest.TestCase):
                 self.assertEqual(p.evaluer("window.__anims"), [], "no animation started in « %s »" % value)
         self.assertEqual(p.erreurs, [])
 
+    def test_6_the_decisions_of_the_project_are_listed_and_the_replaced_ones_apart(self):
+        from lutin import memory_store, proposals
+
+        p = self.page
+        old = memory_store.add(
+            "Les essais se font le lundi",
+            author="user",
+            scope="project",
+            project=self.project,
+            kind="decision",
+            source="test",
+        )
+        found = proposals.propose(
+            "decision",
+            {"scope": "project", "project": self.project},
+            {"text": "Les essais se font le mardi", "replaces": old["id"]},
+            evidence={"conversation": "0000ast1", "first": 0, "last": 1},
+            wait=True,
+        )
+        proposals.accept(found["id"])
+        self.addCleanup(
+            lambda: [
+                memory_store.purge(m["id"])
+                for s in ("active", "deleted")
+                for m in memory_store.listing("project", self.project, s)
+            ]
+        )
+        self.addCleanup(lambda: store.connection().execute("DELETE FROM proposals WHERE id = ?", (found["id"],)))
+        p.aller(T.BASE + "/app/#/projects")
+        p.evaluer("window.__old = true; location.reload()")
+        p.attendre("!window.__old && !!(%s)" % CARD, 15)
+        p.evaluer("%s.querySelector('details.decisions summary').click()" % CARD)
+        p.attendre("!!%s.querySelector('details.decisions .list li')" % CARD)
+        shown = p.evaluer("%s.querySelector('details.decisions .list').innerText" % CARD)
+        self.assertIn("Les essais se font le mardi", shown)
+        self.assertNotIn("lundi", shown, "a replaced decision is not listed among the current ones")
+        self.assertTrue(
+            p.evaluer(
+                "%s.querySelector('details.decisions .list a').getAttribute('href') === '#/chat/0000ast1'" % CARD
+            ),
+            "the decision leads to the conversation it comes from",
+        )
+        p.evaluer("[...%s.querySelectorAll('details.decisions input')][1].click()" % CARD)
+        p.attendre("%s.querySelector('details.decisions .list').innerText.includes('lundi')" % CARD)
+        self.assertIn("remplacée le", p.evaluer("%s.querySelector('details.decisions .list').innerText" % CARD))
+        self.assertEqual(p.erreurs, [])
+
 
 if __name__ == "__main__":
     unittest.main()

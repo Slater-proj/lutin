@@ -5420,9 +5420,10 @@ class Assistant(unittest.TestCase):
             "carte",
             "lire_source",
             "sous_question",
+            "decisions",
         }  # these tools only exist if the ComfyUI, VoiceStudio or ACE-Step addon is enabled; carte, if the project's
         # map is on and written (ADR 0038, tests/test_map_tool.py); lire_source and sous_question, with the map or the
-        # project's indexed files (ADR 0039, tests/test_source_reading.py)
+        # project's indexed files (ADR 0039, tests/test_source_reading.py); decisions, with the map (ADR 0040, tests/test_decision_log.py)
         self.assertEqual(A.DEFAULT_SETTINGS["mode"], "polyvalent", "un nouveau Lutin démarre en polyvalent")
         self.assertEqual(
             modes.mode_ids(), ("polyvalent", "technique", "scenario", "recherche", "discussion", "mission")

@@ -145,8 +145,10 @@ def propose(
     origin: str = "inferred",
     confidence: float = 0.5,
     job: str = "",
+    wait: bool = False,
 ) -> dict:
-    """A new proposal; a kind switched to « automatic » is validated at once by « auto » (and stays undoable).
+    """A new proposal; a kind switched to « automatic » is validated at once by « auto » (and stays undoable), unless
+    `wait` (a decision that replaces another always waits for the person).
     Raises ValueError for a refused one (secret, unknown kind, forbidden target)."""
     from . import store
 
@@ -170,7 +172,7 @@ def propose(
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             row,
         )
-    if automatic(kind):
+    if automatic(kind) and not wait:
         return accept(ident, by="auto")
     return get(ident)
 
@@ -263,7 +265,12 @@ def accept(ident: str, *, by: str = "user", text: str | None = None) -> dict:
         kind=found["kind"],
         reason=_t("validée") if by == "user" else _t("automatique (réglage)"),
     )
-    return _decide(ident, "proposed", "validated", by, {"memory": memory["id"], "text": memory["text"]})
+    result = {"memory": memory["id"], "text": memory["text"]}
+    if found["kind"] == "decision":
+        from . import decision_log
+
+        result.update(decision_log.apply_replacement(found, memory, by) if by == "user" else {})
+    return _decide(ident, "proposed", "validated", by, result)
 
 
 def refuse(ident: str, *, by: str = "user") -> dict:
@@ -298,4 +305,8 @@ def undo(ident: str, *, by: str = "user") -> dict:
     memory = found["result"].get("memory")
     if memory and (memory_store.get(memory) or {}).get("status") == "active":
         memory_store.forget(memory, author=by, source="proposal:" + ident, reason=_t("proposition défaite"))
+    if found["kind"] == "decision":
+        from . import decision_log
+
+        decision_log.undo_replacement(found, by)
     return _decide(ident, "validated", "undone", by, found["result"])

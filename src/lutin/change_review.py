@@ -512,6 +512,10 @@ def _call_tool(name, args, ctx):
         from . import map_jobs, projects
 
         return map_jobs.tool_text(projects.of_conversation(ctx.get("conv") or {}), args.get("noeud") or None)
+    if name == "decisions":
+        from . import decision_log, projects
+
+        return decision_log.tool_text(projects.of_conversation(ctx.get("conv") or {}), str(args.get("sujet") or ""))
     if name == "lire_source":
         from . import source_reading
 
