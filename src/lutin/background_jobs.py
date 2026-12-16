@@ -27,7 +27,6 @@ import secrets
 import threading
 import time
 import urllib.error
-import urllib.request
 from pathlib import Path
 
 from . import batches
@@ -345,27 +344,18 @@ def process_document(t, path, r, interrompre):
         "model": r["modele"],
         "stream": True,
         "think": False,
-        "options": _m.model_options(r, 0.2),
+        "options": dict(_m.model_options(r, 0.2), num_predict=700),
         "messages": [{"role": "system", "content": instruction}, {"role": "user", "content": request_text}],
     }
-    payload["options"]["num_predict"] = 700
     pieces, start = [], time.time()
-    req = urllib.request.Request(
-        _m.OLLAMA + "/api/chat",
-        data=json.dumps(agent.with_keep_alive(payload)).encode("utf-8"),
-        headers={"Content-Type": "application/json"},
-    )
-    with urllib.request.urlopen(req, timeout=120) as flux:
-        for raw_line in flux:
+    # the engine chosen in the settings (Ollama, llama.cpp, an OpenAI-compatible server or a machine), as a conversation
+    with agent.current_engine(r).chat_stream(payload, 120) as flux:
+        for piece in flux:
             if interrompre.is_set() or time.time() - start > DOCUMENT_TIMEOUT:
                 return None if interrompre.is_set() else _failure_timeout()
-            try:
-                piece = json.loads(raw_line.decode("utf-8"))
-            except ValueError:
-                continue
             if piece.get("error"):
                 raise ValueError(str(piece["error"])[:300])
-            pieces.append((piece.get("message") or {}).get("content", ""))
+            pieces.append((piece.get("message") or {}).get("content") or "")
             if piece.get("done"):
                 break
     answer = "".join(pieces).strip()

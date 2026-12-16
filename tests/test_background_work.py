@@ -6,6 +6,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -22,6 +23,7 @@ for key, value in {
     os.environ.setdefault(key, value)
 (_TEMP / "projet").mkdir(exist_ok=True)
 
+from lutin import agent  # noqa: E402
 from lutin import background_jobs  # noqa: E402
 from lutin import tasks  # noqa: E402
 from lutin import core as _m  # noqa: E402
@@ -136,6 +138,32 @@ class Background(unittest.TestCase):
         self.assertIn("Résumé du document", text)
         self.assertIn("2 document(s) traité(s)", text)
         self.assertFalse(background_jobs.one_step(), "rien de plus à faire")
+
+    def test_documents_go_to_the_engine_chosen_in_the_settings(self):
+        (self.docs / "a.txt").write_text("Facture d'électricité de mars.", encoding="utf-8")
+        asked = []
+
+        class Stream:
+            def __enter__(self):
+                return iter([{"message": {"content": "Une facture."}}, {"done": True}])
+
+            def __exit__(self, *_):
+                return False
+
+        class Engine:
+            def chat_stream(self, body, timeout=900):
+                asked.append(body)
+                return Stream()
+
+        t = self.work()
+        with mock.patch.object(agent, "current_engine", lambda r=None: Engine()):
+            self.process_all()
+        p = background_jobs.progression(background_jobs.find(t["id"]))
+        self.assertEqual((p["etat"], p["faits"], p["erreurs"]), ("termine", 1, 0))
+        self.assertEqual(len(asked), 1)
+        self.assertEqual(RECEIVED, [], "nothing sent to Ollama when another engine is chosen")
+        self.assertEqual(asked[0]["options"]["num_predict"], 700)
+        self.assertIn("Une facture.", (background_jobs.folder_work(t["id"]) / "rapport.md").read_text(encoding="utf-8"))
 
     def test_work_to_validate_stops_after_first_documents(self):
         """A misunderstood instruction must not spoil the whole folder: after the first documents, the work waits until you have read their results."""
