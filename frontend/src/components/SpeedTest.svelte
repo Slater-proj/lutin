@@ -10,6 +10,7 @@
   let declined = $state(false);
   let problem = $state("");
   let alive = true;
+  let clicked = false; // a click on « Yes » is newer than the answer to the first read: that answer must not overwrite it
 
   const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -22,6 +23,7 @@
 
   async function start(): Promise<void> {
     try {
+      clicked = true;
       problem = "";
       speed = await api<Speed>("POST", "/speed-test", {});
       await follow();
@@ -32,6 +34,7 @@
 
   onMount(() => {
     void api<Speed>("GET", "/speed-test").then((answer) => {
+      if (clicked) return;
       speed = answer;
       void follow();
     }).catch(() => undefined);
