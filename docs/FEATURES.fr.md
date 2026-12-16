@@ -36,6 +36,28 @@ Les dix derniers tours d'une conversation peuvent être annulés (réglage `undo
 
 Une commande longue peut être **suivie** : elle tourne en arrière-plan après la même approbation que toute commande, et Réglages > Diagnostic montre son état et la fin de sa sortie, avec un bouton d'arrêt. Un projet peut être travaillé dans une **copie éphémère** (un worktree git, ou une simple copie) : tu vois ce qui a été ajouté, changé et supprimé, et la fusion écrit les fichiers que tu choisis, jamais un fichier que l'original a changé entre-temps. Un **instantané** d'un dossier de travail se compare et se restaure en entier ou en partie (ce qui est remplacé va d'abord à la corbeille) ; il n'est pour l'instant accessible que par l'API. La **corbeille** (1 Go et 30 jours par défaut) et les **instantanés** (1 Go chacun, 20 par dossier, 5 Go au total) ont des bornes que tu règles dans Réglages > Sécurité, avec une page chacun (les maxima sont 100 Go, 50 Go et 500 Go). Un **espace Docker** facultatif lance les commandes d'un dossier dans un conteneur sans réseau, sans privilège et à mémoire et processus bornés ; il faut Docker, et un vrai démon Docker n'est testé que sur la CI Linux. Chaque commande reçoit une limite de processus et (si tu en fixes une) de mémoire. Si Lutin lui-même plante, une commande suivie est rattachée de nouveau au démarrage suivant seulement quand c'est vérifiablement le même processus (sinon elle est marquée perdue et son journal est gardé) ; un arrêt propre de Lutin arrête toujours toutes les commandes suivies, donc rien ne reste en marche sur ta machine. Pas fait : le code de sortie et les limites d'une commande rattachée ; macOS ne rattache rien.
 
+## Carte de projet et décisions (2.2)
+
+Un projet peut garder une **carte** : des résumés de ses conversations, regroupés par sujet, que le modèle ouvre avec
+l'outil `carte` au lieu de tout relire, puis qu'il suit jusqu'aux sources dont il a besoin (`lire_source`). Elle est
+**désactivée par défaut**, projet par projet : **Projets › un projet › Carte du projet**, puis *Carte : Active*. Les
+résumés s'écrivent quand Lutin est au repos (deux minutes sans réponse, un à la fois, jamais pendant une réponse et
+sans jamais décharger un modèle), par le modèle auxiliaire si tu en as réglé un, sinon par le modèle de discussion déjà
+chargé ; *Lancer maintenant* démarre tout de suite. La carte s'affiche en **constellation** (le projet au centre, ses
+sujets autour, ses conversations au bord ; glisser, molette ou `+` `−` pour zoomer, `0` pour la carte entière) ou en
+**liste** ; chaque résumé dit s'il est à jour, ouvre sa conversation et peut être réécrit. *En pause* garde la carte et
+arrête le travail ; *Désactivée* la garde et ne propose plus l'outil.
+
+**Réglages › Web et mémoire › Chercher dans les fichiers du projet** ajoute les fichiers texte du dossier du projet à ce
+que le modèle peut trouver (lecture seule ; fichiers de clés, secrets et gros fichiers exclus).
+
+La section **Décisions** d'un projet liste ce qui a été décidé dans ses conversations, avec la conversation d'où cela
+vient. Une nouvelle décision est tirée quand Lutin est au repos et attend sous **Réglages › Web et mémoire › À valider**
+que tu l'acceptes (l'écran de conversation dit combien attendent) ; une décision qui en remplace une autre ne prend sa place que si tu le dis.
+
+**Réglages › Général › Affichage** choisit le thème et les **animations** (comme le système, complètes, réduites ou aucune) ;
+le premier lancement montre un court accueil en trois écrans, et **Ctrl+K** mène partout.
+
 ## Permissions par projet
 
 Sur un projet de code, les mêmes accords reviennent toute la journée. Dans **Projets › un projet › Permissions**, tu

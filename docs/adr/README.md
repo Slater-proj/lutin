@@ -20,11 +20,11 @@ These records are technical documentation, written in English only (ADR 0001). T
 | [0011](0011-diagrams-in-an-isolated-frame.md) | Diagrams are drawn in an isolated frame; formulas by the browser | Accepted, implemented |
 | [0012](0012-a-turn-says-where-it-is.md) | A turn says where it is; the loop is made of parts; an engine says what the loop may ask of it | Accepted, implemented |
 | [0013](0013-a-request-has-a-prefix-that-stays-and-a-tail-that-changes.md) | A request has a prefix that stays and a tail that changes | Accepted, implemented |
-| [0014](0014-one-application-context.md) | One application context holds what the modules kept for themselves | Accepted, stage 1 implemented |
+| [0014](0014-one-application-context.md) | One application context holds what the modules kept for themselves | Accepted, stages 1 to 5 implemented (stage 5: a first group of test files runs in one process) |
 | [0015](0015-one-entry-runs-a-turn.md) | One entry runs a turn, whoever asks for it | Accepted, implemented |
 | [0016](0016-paired-machines-in-v1-and-the-new-interface.md) | Paired machines in `/api/v1` and in the new interface | Accepted, implemented (seven stages) |
 | [0017](0017-conversations-in-sqlite.md) | Conversations in SQLite, settings in JSON | Accepted, implemented |
-| [0018](0018-keeping-the-thread-on-a-small-window.md) | Keeping the thread of a long conversation on a small window | Accepted, first part implemented |
+| [0018](0018-keeping-the-thread-on-a-small-window.md) | Keeping the thread of a long conversation on a small window | Accepted, decisions 1 to 10 implemented |
 | [0019](0019-one-memory-for-long-conversations.md) | One memory for long conversations: the progress sheet, kept out of the way | Accepted |
 | [0020](0020-every-engine-the-same-way.md) | Every engine is installed, chosen and fed with models the same way | Accepted, implemented (stages 1 to 4) |
 | [0021](0021-memory-checked-at-load-engine-by-engine.md) | Memory is checked when a model loads, engine by engine | Accepted, stages 1 to 6 and the loading state implemented |
@@ -34,7 +34,7 @@ These records are technical documentation, written in English only (ADR 0001). T
 | [0025](0025-one-task-model.md) | One task model for missions, goals, scheduled runs, cards and background jobs | Accepted (V2) |
 | [0026](0026-workspaces-local-ephemeral-docker-optional.md) | Workspaces: local by default, ephemeral when needed, Docker optional | Proposed (V2) |
 | [0027](0027-events-and-traces-in-one-local-format.md) | Events and traces: one local format, a sequence to catch up, nothing recorded by default | Accepted (V2) |
-| [0028](0028-team-mode.md) | Team mode: a planner that never edits, workers in ephemeral workspaces, the project's checks as judge | Proposed (V2); first implementation on `v2/team`, N3+ validation not done (review pending (Opus)) |
+| [0028](0028-team-mode.md) | Team mode: a planner that never edits, workers in ephemeral workspaces, the project's checks as judge | Proposed (V2); implemented behind the switch `mode_equipe`, off by default, released since 2.1; N3+ validation not done (review pending (Opus)) |
 | [0029](0029-projects-are-the-unit-of-work.md) | Projects are the unit of work | Proposed (V2) |
 | [0030](0030-a-turn-can-be-undone.md) | A turn can be undone | Accepted (V2) |
 | [0031](0031-engines-in-two-tiers.md) | Engines in two tiers: managed and connected | Withdrawn on 2026-11-24, kept for the record |

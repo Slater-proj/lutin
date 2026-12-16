@@ -36,6 +36,27 @@ The last ten turns of a conversation can be undone (setting `undo_turns`): the c
 
 A long command can be **followed**: it runs in the background after the same approval as any command, and Settings > Diagnostic shows its state and the end of its output, with a stop button. A project can be worked on in an **ephemeral copy** (a git worktree, or a plain copy): you see what was added, changed and deleted, and the merge writes the files you choose, never one the original changed meanwhile. A **snapshot** of a work folder can be compared and restored in full or in part (what is replaced goes to the trash first); it is reachable through the API for now. The **trash** (1 GB and 30 days by default) and the **snapshots** (1 GB each, 20 per folder, 5 GB in all) have bounds you set in Settings > Safety, with a page each (the maxima are 100 GB, 50 GB and 500 GB). An optional **Docker workspace** runs the commands of a folder in a container with no network, no capability and bounded memory and processes; it needs Docker, and a real Docker daemon is only tested on the Linux CI. Every command gets a limit on processes and (if you set one) on memory. If Lutin itself crashes, a followed job is re-attached at the next start only when it is verifiably the same process (otherwise it is marked lost and its log is kept); a clean stop of Lutin still stops every job, so nothing stays running on your machine. Not done: the exit code and limits of a re-attached job; macOS adopts nothing.
 
+## Project map and decisions (2.2)
+
+A project can keep a **map**: summaries of its conversations, grouped by topic, that the model opens with the tool
+`carte` instead of reading everything again, then follows to the sources it needs (`lire_source`). It is **off by
+default**, project by project: **Projects › a project › Project map**, then *Map: On*. The summaries are written while
+Lutin rests (two minutes without an answer, one at a time, never during an answer and never unloading a model), by the
+auxiliary model when you set one, otherwise by the chat model already loaded; *Run now* starts at once. The map shows as
+a **constellation** (the project at the centre, its topics around, its conversations at the edge; drag, wheel or `+`
+`−` to zoom, `0` for the whole map) or as a **list**; each summary says whether it is up to date, opens its conversation
+and can be written again. *Paused* keeps the map and stops the work; *Off* keeps it and stops offering the tool.
+
+**Settings › Web and memory › Search the project's files** adds the text files of the project's folder to what the model
+can find (read only; key files, secrets and big files are left out).
+
+The **Decisions** section of a project lists what was decided in its conversations, with the conversation it comes
+from. A new decision is drawn while Lutin rests and waits under **Settings › Web and memory › To validate** until you accept it (the conversation screen
+says how many wait); one that replaces another takes its place only when you say so.
+
+**Settings › General › Display** chooses the theme and the **animations** (like the system, full, reduced or none); the first
+launch shows a short welcome in three screens, and **Ctrl+K** jumps anywhere.
+
 ## Permissions per project
 
 On a code project the same approvals come back all day. In **Projects › a project › Permissions** you tick the commands
