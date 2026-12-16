@@ -6,6 +6,13 @@ The following versions are published automatically (generated notes on the Relea
 
 The project map (`docs/v2/PLAN_2_2.md` §3), step by step. Nothing here is in a release candidate yet.
 
+- **New**: permissions per project (ADR 0044). In a project's Permissions section you tick the commands that run
+  without asking in its main folder (Lutin proposes `npm test`, `pytest`, `make build`… from the project's files; only
+  exact commands, never a pattern, a chain or a command that always asks) and you may allow edits there, except under
+  `.git/`, `.lutin/` and in key files. Kept in Lutin's data, never in the project; valid until revoked; each use shows
+  « Allowed by the project » in the conversation and in the action log. A deletion and a skill still ask, the `deny` and
+  `ask` rules still win, and web content read during a request suspends them as it suspends every automatic approval.
+  Routes `GET`, `PUT`, `DELETE /api/v1/projects/{id}/permissions`.
 - **New**: a batch mode for scripts (ADR 0043). `POST /api/v1/batches` or `lutin batch "instruction" --files … --output
   …` (alias `lutin lot`) applies one instruction to a list of files or to a working folder's files, images included, and
   writes one file per input and a `results.jsonl` into an output folder you name, never over an input. One call at a

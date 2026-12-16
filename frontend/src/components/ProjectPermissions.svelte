@@ -1,0 +1,166 @@
+<script lang="ts">
+  // The Permissions section of a project (2.2, ADR 0044): the exact commands that run without asking in its main folder,
+  // proposed from its files and ticked by the person, and whether edits there are allowed. Kept in Lutin's data, never in
+  // the project; valid until revoked; each use is shown in the conversation as « Allowed by the project ».
+  import { api, ApiError } from "../lib/api";
+  import { t } from "../lib/messages";
+  import { body, choices, cleanCommand, type Choice, type PermissionsView } from "../lib/project_permissions";
+
+  let { id, name, canConfigure }: { id: string; name: string; canConfigure: boolean } = $props();
+
+  let view = $state<PermissionsView | null>(null);
+  let list = $state<Choice[]>([]);
+  let edits = $state(false);
+  let typed = $state("");
+  let problem = $state("");
+  let saved = $state("");
+  let busy = $state(false);
+
+  const url = () => `/projects/${encodeURIComponent(id)}/permissions`;
+
+  function show(answer: PermissionsView): void {
+    view = answer;
+    list = choices(answer);
+    edits = answer.edits;
+  }
+
+  function fail(cause: unknown): void {
+    problem = cause instanceof ApiError ? cause.message || t("error.generic", cause.code) : t("error.generic", String(cause));
+  }
+
+  async function load(): Promise<void> {
+    problem = "";
+    try {
+      show(await api<PermissionsView>("GET", url()));
+    } catch (cause) {
+      view = null;
+      fail(cause);
+    }
+  }
+
+  function toggle(event: Event): void {
+    if ((event.currentTarget as HTMLDetailsElement).open) void load();
+  }
+
+  function add(): void {
+    const command = cleanCommand(typed);
+    if (!command) {
+      problem = t("permissions.exact_only");
+      return;
+    }
+    problem = "";
+    if (!list.some((choice) => choice.command === command)) list = [...list, { command, ticked: true }];
+    typed = "";
+  }
+
+  async function send(method: "PUT" | "DELETE"): Promise<void> {
+    busy = true;
+    problem = "";
+    saved = "";
+    try {
+      show(await api<PermissionsView>(method, url(), method === "PUT" ? body(list, edits) : undefined));
+      saved = t(method === "PUT" ? "permissions.saved" : "permissions.revoked");
+    } catch (cause) {
+      fail(cause);
+    } finally {
+      busy = false;
+    }
+  }
+</script>
+
+<details class="permissions" ontoggle={toggle}>
+  <summary>{t("permissions.title")}<span class="visually-hidden"> {name}</span></summary>
+  <p class="muted">{t("permissions.intro")}</p>
+  {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+  {#if view === null && !problem}
+    <p class="muted" role="status">{t("permissions.loading")}</p>
+  {:else if view}
+    {#if (view.commands.length || view.edits) && !view.applies}<p class="problem" role="status">{t("permissions.moved")}</p>{/if}
+    <fieldset>
+      <legend>{t("permissions.commands")}</legend>
+      {#if !list.length}<p class="muted">{t("permissions.none_proposed")}</p>{/if}
+      {#each list as choice (choice.command)}
+        <label><input type="checkbox" bind:checked={choice.ticked} disabled={!canConfigure} /><code>{choice.command}</code></label>
+      {/each}
+      {#if canConfigure}
+        <form class="add" onsubmit={(event) => { event.preventDefault(); add(); }}>
+          <label class="visually-hidden" for={"permission-" + id}>{t("permissions.add_label")}</label>
+          <input id={"permission-" + id} type="text" maxlength="300" placeholder={t("permissions.add_placeholder")} bind:value={typed} />
+          <button type="submit" class="button quiet">{t("permissions.add")}</button>
+        </form>
+      {/if}
+    </fieldset>
+    <label class="edits"><input type="checkbox" bind:checked={edits} disabled={!canConfigure} />{t("permissions.edits")}</label>
+    <p class="muted">{t("permissions.still_asked")}</p>
+    {#if canConfigure}
+      <div class="actions">
+        <button type="button" class="button primary" disabled={busy} onclick={() => send("PUT")}>{t("permissions.save")}</button>
+        <button type="button" class="button danger" disabled={busy || (!view.commands.length && !view.edits)} onclick={() => send("DELETE")}>{t("permissions.revoke")}</button>
+      </div>
+    {/if}
+    {#if saved}<p class="muted" role="status">{saved}</p>{/if}
+  {/if}
+</details>
+
+<style>
+  .permissions {
+    flex-basis: 100%;
+    font-size: var(--text-sm);
+  }
+
+  summary {
+    min-height: var(--target);
+    display: inline-flex;
+    align-items: center;
+    color: var(--color-accent-text);
+    cursor: pointer;
+  }
+
+  .permissions > :not(summary) {
+    margin-top: var(--space-2);
+  }
+
+  p {
+    margin: 0;
+  }
+
+  fieldset {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    margin: 0;
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+  }
+
+  label {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2);
+    min-height: var(--target);
+  }
+
+  .add,
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .add input {
+    flex: 1 1 14rem;
+    min-height: var(--target);
+  }
+
+  .muted {
+    color: var(--color-text-muted);
+  }
+
+  .problem {
+    padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--color-danger);
+    border-radius: var(--radius-md);
+    background: var(--color-danger-soft);
+  }
+</style>

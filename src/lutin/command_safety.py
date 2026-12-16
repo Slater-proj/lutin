@@ -280,15 +280,18 @@ def evaluate(command, *, rules=(), chat=(), shell="cmd", posix, confine, root=".
     return Decision(DEFAULT)
 
 
-def decide(command, *, conversation="", root=None, shell="cmd", confine, extra=()):
+def decide(command, *, conversation="", root=None, shell="cmd", confine, extra=(), granted=()):
     """The decision for `command` with the rules in force: the person's, the project's (in `root`), and the answers
-    given in `conversation`."""
+    given in `conversation`. `granted`: the exact commands the person granted to the project (ADR 0044), allowed with
+    the reason `granted` unless the hardline list or a `deny` or `ask` rule speaks."""
     from . import approval_rules  # approval_rules imports this module
 
     posix = _posix_default()
     rules = [("yours", rule) for rule in approval_rules.user_rules()]
     if root:
         rules += [("project", rule) for rule in approval_rules.project_rules(root)]
+    # exact commands only: a pattern (`*`) is refused when it is granted, and never read here as one
+    rules += [("granted", {"effect": ALLOW, "command": c}) for c in granted if not normalise(c, posix).endswith(" *")]
     return evaluate(
         command,
         rules=rules,

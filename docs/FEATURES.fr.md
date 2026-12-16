@@ -36,6 +36,22 @@ Les dix derniers tours d'une conversation peuvent être annulés (réglage `undo
 
 Une commande longue peut être **suivie** : elle tourne en arrière-plan après la même approbation que toute commande, et Réglages > Diagnostic montre son état et la fin de sa sortie, avec un bouton d'arrêt. Un projet peut être travaillé dans une **copie éphémère** (un worktree git, ou une simple copie) : tu vois ce qui a été ajouté, changé et supprimé, et la fusion écrit les fichiers que tu choisis, jamais un fichier que l'original a changé entre-temps. Un **instantané** d'un dossier de travail se compare et se restaure en entier ou en partie (ce qui est remplacé va d'abord à la corbeille) ; il n'est pour l'instant accessible que par l'API. La **corbeille** (1 Go et 30 jours par défaut) et les **instantanés** (1 Go chacun, 20 par dossier, 5 Go au total) ont des bornes que tu règles dans Réglages > Sécurité, avec une page chacun (les maxima sont 100 Go, 50 Go et 500 Go). Un **espace Docker** facultatif lance les commandes d'un dossier dans un conteneur sans réseau, sans privilège et à mémoire et processus bornés ; il faut Docker, et un vrai démon Docker n'est testé que sur la CI Linux. Chaque commande reçoit une limite de processus et (si tu en fixes une) de mémoire. Si Lutin lui-même plante, une commande suivie est rattachée de nouveau au démarrage suivant seulement quand c'est vérifiablement le même processus (sinon elle est marquée perdue et son journal est gardé) ; un arrêt propre de Lutin arrête toujours toutes les commandes suivies, donc rien ne reste en marche sur ta machine. Pas fait : le code de sortie et les limites d'une commande rattachée ; macOS ne rattache rien.
 
+## Permissions par projet
+
+Sur un projet de code, les mêmes accords reviennent toute la journée. Dans **Projets › un projet › Permissions**, tu
+coches les commandes qui peuvent se lancer sans te demander dans le dossier principal du projet : Lutin propose les
+habituelles d'après les fichiers du projet (`npm test`, `npm run build`, `pytest`, `ruff check .`, `make test`,
+`cargo test`, `go test ./...`), et tu peux en ajouter une à la main. Seules les commandes exactes sont acceptées : pas de
+`*`, pas d'enchaînement, pas de redirection, et jamais une commande qui demande toujours (`git push --force`…). Tu peux
+aussi autoriser les **modifications** dans le dossier principal du projet, sauf sous `.git/` et `.lutin/` et dans les
+fichiers qui contiennent d'habitude des clés (`.env`, `*.pem`, `id_rsa`…). C'est gardé dans les données de Lutin, jamais
+dans le projet, et valable jusqu'à ce que tu le retires (un bouton), ou que tu retires le dossier de la liste ;
+si le dossier principal du projet change, elle ne s'applique plus avant d'être enregistrée à nouveau. Chaque
+usage affiche « Autorisé par le projet » dans la conversation et est noté dans le journal des actions. Une suppression
+et une skill demandent toujours ; tes règles `deny` et `ask` et le fichier `.lutin/approvals.json` du projet gagnent
+toujours ; du contenu web lu pendant une demande suspend ces permissions jusqu'à la suivante ; une commande dans un
+espace Docker est demandée comme avant.
+
 ## Supprimer une conversation : ses fichiers
 
 La fenêtre de suppression liste les fichiers créés par la conversation et propose de les mettre à la **corbeille**, mais seulement ceux qui n'ont pas changé depuis, chacun coché par toi (aucun ne l'est par défaut). Mettre des fichiers à la corbeille demande le droit de configurer Lutin ; supprimer seule ne touche jamais un fichier. Pas fait : les conversations d'une autre machine, et les fichiers écrits par des commandes.

@@ -409,6 +409,22 @@ class Approvals(Run):
         self.assertEqual(self.ctx["dernier_accord"], "auto")
         self.assertEqual(self.of_type("approbation"), [])
 
+    def test_an_approval_by_the_project_is_announced_as_such(self):
+        # ADR 0044: the tool marks it (`accord_par`), the person sees who granted it and the action log keeps it
+        outcome = self.ask(auto=True, ctx_update={"accord_par": "projet"})
+        self.assertIs(outcome["answer"], True)
+        self.assertIn("Autorisé par le projet : Write a.txt", self.texts())
+        self.assertNotIn("Accord automatique : Write a.txt", self.texts())
+        self.assertEqual(self.ctx["dernier_accord"], "projet")
+        self.assertEqual(self.of_type("approbation"), [])
+
+    def test_web_content_read_suspends_an_approval_by_the_project_too(self):
+        outcome = self.ask(auto=True, ctx_update={"accord_par": "projet", "web_lu": True}, on_card=self.answer(True))
+        self.assertIs(outcome["answer"], True)
+        self.assertIs(self.of_type("approbation")[0]["suspendu"], True)
+        self.assertEqual(self.ctx["dernier_accord"], "manuel")
+        self.assertNotIn("Autorisé par le projet : Write a.txt", self.texts())
+
     def test_web_content_read_suspends_the_automatic_approval_and_asks_the_person(self):
         outcome = self.ask(auto=True, ctx_update={"web_lu": True}, on_card=self.answer(True))
         self.assertIs(outcome["answer"], True)

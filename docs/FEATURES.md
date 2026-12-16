@@ -36,6 +36,20 @@ The last ten turns of a conversation can be undone (setting `undo_turns`): the c
 
 A long command can be **followed**: it runs in the background after the same approval as any command, and Settings > Diagnostic shows its state and the end of its output, with a stop button. A project can be worked on in an **ephemeral copy** (a git worktree, or a plain copy): you see what was added, changed and deleted, and the merge writes the files you choose, never one the original changed meanwhile. A **snapshot** of a work folder can be compared and restored in full or in part (what is replaced goes to the trash first); it is reachable through the API for now. The **trash** (1 GB and 30 days by default) and the **snapshots** (1 GB each, 20 per folder, 5 GB in all) have bounds you set in Settings > Safety, with a page each (the maxima are 100 GB, 50 GB and 500 GB). An optional **Docker workspace** runs the commands of a folder in a container with no network, no capability and bounded memory and processes; it needs Docker, and a real Docker daemon is only tested on the Linux CI. Every command gets a limit on processes and (if you set one) on memory. If Lutin itself crashes, a followed job is re-attached at the next start only when it is verifiably the same process (otherwise it is marked lost and its log is kept); a clean stop of Lutin still stops every job, so nothing stays running on your machine. Not done: the exit code and limits of a re-attached job; macOS adopts nothing.
 
+## Permissions per project
+
+On a code project the same approvals come back all day. In **Projects › a project › Permissions** you tick the commands
+that may run without asking in the project's main folder: Lutin proposes the usual ones from the project's files
+(`npm test`, `npm run build`, `pytest`, `ruff check .`, `make test`, `cargo test`, `go test ./...`), and you can add one
+by hand. Only exact commands are accepted: no `*`, no chaining, no redirection, and never a command that always asks
+(`git push --force`…). You can also allow **edits** in the project's main folder, except under `.git/` and `.lutin/` and
+in files that usually hold keys (`.env`, `*.pem`, `id_rsa`…). It is kept in Lutin's data, never in the project, and holds
+until you revoke it (one button), or until you take the folder out of the list; if the project's main folder changes,
+it stops applying until you save it again. Each use shows « Allowed by the project »
+in the conversation and is noted in the action log. A deletion and a skill still ask; your `deny` and `ask` rules and
+the project's `.lutin/approvals.json` still win; web content read during a request suspends these permissions until the
+next request; a command in a Docker workspace is asked as before.
+
 ## Deleting a conversation: its files
 
 The deletion dialog lists the files the conversation created and offers to send them to the **trash**, but only those that have not changed since, each one ticked by you (none is ticked by default). Sending files to the trash needs the right to configure Lutin; deleting alone never touches a file. Not done: another machine's conversations, and files written by commands.

@@ -1450,6 +1450,21 @@
   "right": "configurator"
  },
  {
+  "method": "DELETE",
+  "path": "/api/v1/projects/{id}/permissions",
+  "right": "configurator"
+ },
+ {
+  "method": "GET",
+  "path": "/api/v1/projects/{id}/permissions",
+  "right": "session"
+ },
+ {
+  "method": "PUT",
+  "path": "/api/v1/projects/{id}/permissions",
+  "right": "configurator"
+ },
+ {
   "method": "GET",
   "path": "/api/v1/projects/{id}/preview",
   "right": "session"

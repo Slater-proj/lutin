@@ -1250,6 +1250,14 @@
   ],
   "test_x": [
    "integration"
+  ],
+  "test_project_permissions": [
+   "integration",
+   "security"
+  ],
+  "test_api_v1_project_permissions": [
+   "API",
+   "security"
   ]
  },
  "scenarios": [

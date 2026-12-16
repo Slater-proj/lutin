@@ -271,6 +271,7 @@ HTTP = {
 ERROR_CODES = {
     "invalid_request": VALIDATION,
     "invalid_workflow": VALIDATION,
+    "invalid_permission": VALIDATION,  # a project permission naming a pattern, a chain or a hardline command
     "invalid_batch": VALIDATION,  # a batch for scripts whose inputs, output or rhythm are refused
     "claimed": VALIDATION,  # a card of the task board that another worker holds
     "not_ready": VALIDATION,

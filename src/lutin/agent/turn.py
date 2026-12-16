@@ -234,6 +234,8 @@ def _ask_approval(state, title, detail, diff, auto=False):
         return False
     # Set by the tool that asks (a command): what can be remembered, and why we ask.
     subject = ctx.get("sujet_accord") or {}
+    # Set by the tool when the automatic approval comes from a permission of the project (ADR 0044)
+    by_project = ctx.get("accord_par") == "projet"
     # Why we ask you: never a mystery.
     reason = (
         ""
@@ -248,6 +250,10 @@ def _ask_approval(state, title, detail, diff, auto=False):
     if auto and (ctx.get("web_lu") or suspicious) and not ctx.get("web_confiance"):
         reason = _suspend_automatic_approval(state)
         auto = False
+    if auto and by_project:
+        emit({"type": "info", "texte": _t("Autorisé par le projet : {}").format(title)})
+        ctx["dernier_accord"] = "projet"
+        return True
     if auto:
         emit({"type": "info", "texte": "Accord automatique : " + title})
         ctx["dernier_accord"] = "auto"

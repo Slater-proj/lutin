@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .. import claude_project
+from .. import claude_project, project_permissions
 from .. import projects as _projects
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import workspaces
@@ -352,4 +352,6 @@ def remove_project(request):
     """Takes the folder out of the list. Nothing in it is deleted, except with `?clean=1`: the copies of conversations
     that Lutin itself wrote there, never another file."""
     result = _m.remove_work(request.params["id"], request.query.get("clean") == "1")
+    # a folder added again later starts with nothing granted (ADR 0044)
+    project_permissions.revoke(request.params["id"])
     return dict(_projects_view(), copies_removed=result.get("copies_supprimees", 0))

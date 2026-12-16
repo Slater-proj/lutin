@@ -66,7 +66,18 @@ def gate(f, ctx, text=None):
     card); a locked skill, or a new `text` that holds a secret, is refused before anything is asked."""
     key = key_of(f)
     if key is None:
-        yield bool(ctx.get("auto_ecriture"))
+        auto = bool(ctx.get("auto_ecriture"))
+        from . import project_permissions
+
+        # ADR 0044: edits granted to the project, under its main folder, outside .git/, .lutin/ and the key files
+        by_project = not auto and project_permissions.edit_allowed(ctx, f)
+        if by_project:
+            ctx["accord_par"] = project_permissions.BY_PROJECT
+        try:
+            yield auto or by_project
+        finally:
+            if by_project:
+                ctx.pop("accord_par", None)
         return
     from . import skill_quarantine
 

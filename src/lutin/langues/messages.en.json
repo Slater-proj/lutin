@@ -3375,5 +3375,14 @@
 "réponses en JSON": "answers in JSON",
 "modèle (celui des réglages sinon)": "model (the one of the settings otherwise)",
 "suivre jusqu'à la fin": "follow until the end",
-"où en est un lot": "where a batch is"
+"où en est un lot": "where a batch is",
+"Autorisé par le projet : {}": "Allowed by the project: {}",
+"Une commande est un texte.": "A command is a text.",
+"Commande refusée ({}) : une permission de projet nomme une commande exacte, sans joker, sans enchaînement ni redirection.": "Command refused ({}): a project permission names an exact command, with no wildcard, no chaining and no redirection.",
+"Une commande de 1 à {} caractères.": "A command of 1 to {} characters.",
+"Cette commande fait partie de celles qui demandent toujours ton accord : aucune permission ne peut l'autoriser d'avance ({}).": "This command is one of those that always ask for your approval: no permission can allow it in advance ({}).",
+"Champs attendus : commands (une liste de commandes), edits (vrai ou faux).": "Expected fields: commands (a list of commands), edits (true or false).",
+"{} commandes au plus par projet.": "At most {} commands per project.",
+"Champs attendus : commands, edits.": "Expected fields: commands, edits.",
+"Ce projet n'a pas de dossier : il n'y a rien à autoriser.": "This project has no folder: there is nothing to allow."
 }

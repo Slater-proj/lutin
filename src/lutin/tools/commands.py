@@ -7,7 +7,7 @@ import shutil
 
 from .. import app_context as _context
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
-from .. import command_safety, docker_workspace, failures, safe_commands
+from .. import command_safety, docker_workspace, failures, project_permissions, safe_commands
 from ..command_safety import build_outside_project
 from ..i18n import t as _t
 from . import process
@@ -139,6 +139,7 @@ def run_tool(commande, ctx, shell="cmd", follow=False):
         shell=shell,
         confine=_confined_path,
         extra=_m.COMMANDS_WITHOUT_APPROVAL,
+        granted=project_permissions.commands_for(ctx, _context.root()) if workspace is None else (),
     )
     effect, origin, plan = decision.effect, decision.reason, decision.plan
     if effect == command_safety.DENY:
@@ -163,10 +164,13 @@ def run_tool(commande, ctx, shell="cmd", follow=False):
             if effect == command_safety.ASK
             else "",
         }
+        if effect == command_safety.ALLOW and origin == project_permissions.SOURCE:
+            ctx["accord_par"] = project_permissions.BY_PROJECT  # shown as « Autorisé par le projet » (ADR 0044)
         try:
             accepted = ctx["accord"](_t("Lancer une commande ({})").format(shell), commande, "", auto=auto)
         finally:
             ctx.pop("sujet_accord", None)
+            ctx.pop("accord_par", None)
         if not accepted:
             return refusal(ctx, _t("Refusé par l'utilisateur : la commande n'a pas été lancée."))
         if ctx.get("tour") is not None:

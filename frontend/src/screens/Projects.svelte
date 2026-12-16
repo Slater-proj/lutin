@@ -9,6 +9,7 @@
   import ProjectGit from "../components/ProjectGit.svelte";
   import ProjectDecisions from "../components/ProjectDecisions.svelte";
   import ProjectMap from "../components/ProjectMap.svelte";
+  import ProjectPermissions from "../components/ProjectPermissions.svelte";
   import ProjectSettings from "../components/ProjectSettings.svelte";
   import Takeover from "../components/Takeover.svelte";
   import ConversationImport from "../components/ConversationImport.svelte";
@@ -138,6 +139,7 @@
             <ProjectSettings {project} {canConfigure} onchanged={(view) => (data = view)} />
             <ProjectMap id={project.id} name={project.name} {canConfigure} />
             <ProjectDecisions id={project.id} name={project.name} />
+            <ProjectPermissions id={project.id} name={project.name} {canConfigure} />
           </li>
         {/each}
       </ul>
