@@ -1262,6 +1262,10 @@
   "test_blender": [
    "integration",
    "security"
+  ],
+  "test_scripting_page": [
+   "integration",
+   "API"
   ]
  },
  "scenarios": [

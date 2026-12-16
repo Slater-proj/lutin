@@ -84,10 +84,17 @@ def holds_keys(name: str) -> bool:
     return any(fnmatch.fnmatch(name.lower(), pattern) for pattern in SECRET_NAMES)
 
 
+def from_root(path) -> Path:
+    """`path` as given when it is absolute, else read from the current working folder (the API's caller names a file of
+    its project; the command line makes its paths absolute from the terminal's folder first)."""
+    given = Path(str(path))
+    return given if given.is_absolute() else _context.root() / given
+
+
 def check_input(path) -> Path:
     """The resolved path of one input file, or ValueError."""
     try:
-        p = Path(str(path)).resolve()
+        p = from_root(path).resolve()
     except (OSError, ValueError):
         raise ValueError(_t("Chemin invalide : « {} ».").format(path)) from None
     if not p.is_file():
@@ -104,7 +111,7 @@ def check_input(path) -> Path:
 def check_output(path, inputs: list, folder: Path | None) -> Path:
     """The resolved output folder, or ValueError: inside a working folder, holding no input, not inside the folder read."""
     try:
-        p = Path(str(path or "")).resolve() if str(path or "").strip() else None
+        p = from_root(path).resolve() if str(path or "").strip() else None
     except (OSError, ValueError):
         p = None
     if p is None:
@@ -155,7 +162,7 @@ def create(name, instruction, output, *, files=None, folder=None, patterns=None,
         base = Path(os.path.commonpath([str(p.parent) for p in inputs]))
         pattern_list = []
     else:
-        read = _jobs.allowed_folder(folder)
+        read = _jobs.allowed_folder(from_root(folder) if isinstance(folder, str) else folder)
         base = read
         pattern_list = _jobs.parse_patterns(patterns)
     out = check_output(output, inputs, read)

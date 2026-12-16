@@ -154,6 +154,7 @@ ne risque rien : à jour, il ne change rien ; sinon il met à jour sans toucher 
 | `lutin` | démarre Lutin et l'ouvre dans le navigateur |
 | `lutin chat` | discuter dans le terminal ; `lutin chat "question"` pour une réponse directe |
 | `lutin run "tâche"` | une tâche sans personne pour répondre : ce qui demande un accord est refusé et dit ; `--json` écrit les événements (NDJSON) puis une ligne `result` ; code de sortie 0 fait, 1 échec, 2 Lutin ne tourne pas, 3 quelque chose a été refusé ; `--auto-writes`, `--auto-commands` pour les permettre |
+| `lutin batch "consigne" --folder … --output …` | une consigne appliquée à beaucoup de fichiers, un fichier de réponse chacun ([mode lot](docs/SCRIPTING.fr.md#4-le-mode-lot)) ; `lutin batch-status <id>` dit où il en est |
 | `lutin models` | les modèles recommandés pour ta machine, installer, retirer, mettre à jour |
 | `lutin bench [modèle]` | mesurer un modèle ici : vitesse, outils, code, français, consignes |
 | `lutin update` | mettre Lutin à jour et chercher les mises à jour des modèles |
@@ -165,6 +166,20 @@ ne risque rien : à jour, il ne change rien ; sinon il met à jour sans toucher 
 | `lutin migrate <dossier ou .zip>` | reprendre les données d'un autre assistant |
 | `lutin language [fr\|en\|auto]` | la langue de l'application |
 | `lutin doctor` | un diagnostic à coller dans un signalement (sans contenu personnel) |
+
+## Depuis un script
+
+Quatre portes permettent à un programme d'utiliser Lutin sans sa page, chacune documentée avec des exemples que les
+tests lancent : [docs/SCRIPTING.fr.md](docs/SCRIPTING.fr.md).
+
+- **Le point d'accès OpenAI** `/v1` (désactivé par défaut) : éditeurs, carnets et bibliothèques clientes d'OpenAI
+  utilisent les modèles de cette machine, texte et images, avec un jeton que tu crées et peux révoquer ; ni outil, ni
+  fichier, ni mémoire.
+- **L'API** `/api/v1` : tout ce que fait la page, pour un programme de cette machine qui lit le fichier de console.
+- **La ligne de commande** : `lutin run "tâche" --json` pour une tâche sans personne pour répondre, et les autres
+  commandes ci-dessus.
+- **Le mode lot** : une consigne appliquée à beaucoup de fichiers, un fichier de réponse chacun et un `results.jsonl`
+  (`lutin batch` ou `POST /api/v1/batches`).
 
 ## La sécurité en bref
 

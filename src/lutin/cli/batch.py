@@ -34,15 +34,21 @@ def command_batch_status(args):
 
 def command_batch(args):
     """`lutin batch`: create a batch, and follow it with `--wait`."""
+    from pathlib import Path
+
     from .. import batches
+
+    def here(path):
+        """A path of the command line is read from the terminal's folder."""
+        return str(Path(path).resolve()) if path else path
 
     try:
         work = batches.create(
             args.nom or _t("Lot"),
             args.consigne,
-            args.sortie,
-            files=list(args.fichiers) if args.fichiers else None,
-            folder=args.dossier,
+            here(args.sortie),
+            files=[here(f) for f in args.fichiers] if args.fichiers else None,
+            folder=here(args.dossier),
             patterns=args.motifs,
             parallel=args.paralleles,
             per_minute=args.par_minute,

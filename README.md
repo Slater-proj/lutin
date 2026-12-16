@@ -147,6 +147,7 @@ to date, it changes nothing; otherwise it updates without touching your settings
 | `lutin` | starts Lutin and opens it in the browser |
 | `lutin chat` | chat in the terminal; `lutin chat "question"` for a direct answer |
 | `lutin run "task"` | one task with nobody to answer: what asks for an approval is refused and said; `--json` prints the events (NDJSON) then a `result` line; exit code 0 done, 1 failed, 2 Lutin not running, 3 something was refused; `--auto-writes`, `--auto-commands` to allow them |
+| `lutin batch "instruction" --folder … --output …` | one instruction applied to many files, one answer file each ([batch mode](docs/SCRIPTING.md#4-the-batch-mode)); `lutin batch-status <id>` says where it is |
 | `lutin models` | the models recommended for your machine, install, remove, update |
 | `lutin bench [model]` | measure a model here: speed, tools, code, French, instructions |
 | `lutin update` | update Lutin and look for model updates |
@@ -160,6 +161,18 @@ to date, it changes nothing; otherwise it updates without touching your settings
 | `lutin doctor` | a diagnosis to paste into a problem report (no personal content) |
 
 Every command has an English name; the older French names still work as aliases. `lutin --help` explains them in your language.
+
+## From a script
+
+Four doors let a program use Lutin without its page, each documented with examples that the tests run:
+[docs/SCRIPTING.md](docs/SCRIPTING.md).
+
+- **The OpenAI endpoint** `/v1` (off by default): editors, notebooks and OpenAI client libraries use the models of this
+  machine, text and images, with a token you make and can revoke; no tool, no file, no memory.
+- **The API** `/api/v1`: everything the page does, for a program on this machine that reads the console file.
+- **The command line**: `lutin run "task" --json` for one task with nobody to answer, and the other commands above.
+- **The batch mode**: one instruction applied to many files, one answer file each and a `results.jsonl`
+  (`lutin batch` or `POST /api/v1/batches`).
 
 ## Security in brief
 

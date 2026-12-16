@@ -6,6 +6,12 @@ The following versions are published automatically (generated notes on the Relea
 
 The project map (`docs/v2/PLAN_2_2.md` §3), step by step. Nothing here is in a release candidate yet.
 
+- **Docs**: a page « using Lutin from a script » ([docs/SCRIPTING.md](docs/SCRIPTING.md), in English and French): the
+  OpenAI endpoint with text and images, the API with the console token, the command line and the batch mode, every
+  `curl` and Python example run by the tests (`tests/test_scripting_page.py`). The README sums it up and lists
+  `lutin batch`.
+- **Fixed**: a batch created through the API reads a relative path from Lutin's current working folder (it was read
+  from the folder Lutin was started in); the command line reads it from the terminal's folder.
 - **New, proposed**: a Blender add-on (ADR 0045, waiting for the maintainer's acceptance). Off by default; once on, the
   model can read a `.blend` scene, render a frame to a PNG shown under the answer, and run a Python script inside
   Blender. Lutin starts Blender itself without a window for each action (no server, no network), always without the

@@ -190,6 +190,7 @@ Decided by the maintainer on 2026-12-16 (multiple-choice questions):
    maintainer on 2026-12-16: the page covers everything a script can use (the OpenAI endpoint `/v1` with text and
    images, `/api/v1` with a token, the command line, the batch mode), every example in `curl` and in Python without a
    dependency is run by a test, the page is in English and French, and the README sums it up and links to it.
+   **Done 2026-12-16** (`docs/SCRIPTING.md`, `tests/test_scripting_page.py`).
 
 Decided by the maintainer on 2026-12-10: one step per session, each ending on a green CI; the summaries of step 2 are
 written by the auxiliary model when one is set (`auxiliary_models.py`), otherwise by the chat model already loaded,

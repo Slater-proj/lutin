@@ -15,6 +15,7 @@ Installer : [le README](../README.fr.md#installation). Tout ce qui suit est clas
 | Choisir ou comprendre les modèles | [MODELS.fr.md](MODELS.fr.md) |
 | Régler ou comprendre la recherche web (SearXNG, Brave) | [WEB_SEARCH.fr.md](WEB_SEARCH.fr.md) |
 | Donner une voix à Lutin (addon VoiceStudio) | [VOICESTUDIO.fr.md](VOICESTUDIO.fr.md) |
+| Utiliser Lutin depuis un script (point d'accès OpenAI, API, ligne de commande, lots) | [SCRIPTING.fr.md](SCRIPTING.fr.md) |
 | Comparer les moteurs (Ollama, llama.cpp) sur mon PC | [BENCH_MOTEURS.fr.md](BENCH_MOTEURS.fr.md) |
 | Utiliser le moteur d'une autre machine, la réveiller, l'éteindre | [CLUSTER_ARCHITECTURE.fr.md](CLUSTER_ARCHITECTURE.fr.md) |
 | Reprendre un autre assistant ou un projet Claude | [MIGRATION.fr.md](MIGRATION.fr.md) · [CLAUDE-PROJECTS.fr.md](CLAUDE-PROJECTS.fr.md) |

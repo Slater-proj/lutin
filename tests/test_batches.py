@@ -167,6 +167,30 @@ class Inputs(Base):
         )
         self.assertEqual((self.batch([a])["paralleles"], self.batch([a])["par_minute"]), (1, 0), "the defaults")
 
+    def test_a_relative_path_is_read_from_the_working_folder_or_the_terminal(self):
+        # the API's caller names files of its project; the command line, files of the terminal's folder
+        a = self.file("in/a.txt")
+        from lutin import app_context
+
+        with app_context.turn_root(self.docs):
+            work = batches.create("Rel", "Résume.", "sorties-rel", files=["in/a.txt"])
+            self.assertEqual(work["fichiers"], [str(a.resolve())])
+            self.assertEqual(work["sortie"], str((self.docs / "sorties-rel").resolve()))
+            work = batches.create("Rel", "Résume.", "sorties-rel2", folder="in", patterns="*.txt")
+            self.assertEqual(work["dossier"], str((self.docs / "in").resolve()))
+        from lutin import cli
+
+        here = os.getcwd()
+        os.chdir(self.docs / "in")
+        self.addCleanup(os.chdir, here)
+        args = cli.parser().parse_args(["batch", "Résume.", "--files", "a.txt", "--output", "../o-cli"])
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(cli_batch.command_batch(args), 0)
+        created = background_jobs.read_works()[-1]
+        self.assertEqual(
+            (created["fichiers"], created["sortie"]), ([str(a.resolve())], str((self.docs / "o-cli").resolve()))
+        )
+
 
 class Output(Base):
     def test_the_output_never_lands_on_an_input(self):
