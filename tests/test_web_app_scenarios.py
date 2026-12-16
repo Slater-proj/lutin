@@ -149,7 +149,10 @@ class Stories(unittest.TestCase):
         p.attendre("!!document.querySelector('nav') && !!document.querySelector('#message')")
         self.eventually(flag.exists, "the end of the guide was recorded")
         self.assertEqual(p.evaluer("document.documentElement.lang"), "en")
-        p.attendre("!!document.querySelector('.thread-area .banner')")
+        # The banner first says what the page knew before the engine answered; the message is waited for, not read at once (CI, Windows)
+        p.attendre(
+            "(document.querySelector('.thread-area .banner')?.innerText ?? '').includes('No model is installed yet')"
+        )
         self.assertIn(
             "No model is installed yet",
             self.text(".thread-area .banner"),
@@ -894,6 +897,9 @@ class Stories(unittest.TestCase):
             self.open("#/chat/" + c["id"])
             p.attendre("!!document.querySelector('.dock .read-only')")
             self.assertIn("Appareils", self.text(".dock"))
+            p.attendre(
+                "(document.querySelector('.thread')?.innerText ?? '').includes('Réponse')"
+            )  # read from the server after the dock
             self.assertIn("Réponse", self.text(".thread"), "the answer is readable")
             self.assertFalse(self.has("#message"), "no composer")
             offered = p.evaluer(
