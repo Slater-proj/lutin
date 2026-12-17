@@ -4,6 +4,7 @@
   // the server refuses it anyway) and asks a second click first. The list is read again every 2 s while a job runs, never otherwise.
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
+  import { loadRights, may } from "../lib/rights.svelte";
   import { duration, jobOutcome, pollDelay, startedAt, type FollowedJob } from "../lib/diagnostics";
   import { language, t, type MessageKey } from "../lib/messages";
 
@@ -13,7 +14,7 @@
   let jobs = $state<FollowedJob[] | null>(null);
   let shown = $state<FollowedJob | null>(null); // the job whose output is open
   let cancelling = $state("");
-  let canConfigure = $state(false);
+  const canConfigure = $derived(may());
   let busy = $state(false);
   let problem = $state("");
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -69,7 +70,7 @@
 
   onMount(() => {
     void load();
-    api<{ access: { can_configure: boolean } }>("GET", "/status").then((answer) => (canConfigure = answer.access.can_configure), () => undefined);
+    void loadRights();
     return () => clearTimeout(timer);
   });
 </script>

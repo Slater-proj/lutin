@@ -6,13 +6,14 @@
   import { api } from "../lib/api";
   import { formatBytes } from "../lib/format";
   import { language, t } from "../lib/messages";
-  import { canConfigure, explainError } from "../lib/session_rights";
+  import { loadRights, may } from "../lib/rights.svelte";
+  import { explainError } from "../lib/session_rights";
 
   type Item = { name: string; size: number; created: string };
 
   let items = $state<Item[] | null>(null);
   let folder = $state("");
-  let configure = $state(false);
+  const configure = $derived(may());
   let asking = $state(""); // the name being confirmed, or "*" for all of them
   let busy = $state(false);
   let notice = $state("");
@@ -50,7 +51,7 @@
 
   onMount(() => {
     void load();
-    void canConfigure().then((allowed) => (configure = allowed));
+    void loadRights();
   });
 </script>
 

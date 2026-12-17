@@ -7,13 +7,13 @@
   import { toggled, toTrash, type DerivedFile } from "../lib/derived_files";
   import { formatBytes } from "../lib/format";
   import { language, t } from "../lib/messages";
-  import { canConfigure } from "../lib/session_rights";
+  import { loadRights, may } from "../lib/rights.svelte";
 
   let { entry, onconfirm, oncancel }: { entry: { id: string; title: string }; onconfirm: (trash: string[]) => void; oncancel: () => void } = $props();
 
   let files = $state<DerivedFile[]>([]);
   let ticked = $state<string[]>([]);
-  let allowed = $state(false);
+  const allowed = $derived(may());
   let cancelButton = $state<HTMLButtonElement | null>(null);
   const count = $derived(toTrash(files, ticked).length);
 
@@ -22,7 +22,7 @@
     const id = entry.id; // read now: the page may close the dialog (and drop `entry`) before the answers below arrive
     let open = true;
     void (async () => {
-      allowed = await canConfigure();
+      await loadRights();
       const read = (await api<{ files: DerivedFile[] }>("GET", `/conversations/${encodeURIComponent(id)}/derived-files`).catch(() => ({ files: [] }))).files;
       if (open) files = read;
     })();

@@ -7,7 +7,8 @@
   import { onMount } from "svelte";
   import { api } from "../lib/api";
   import { t, type MessageKey } from "../lib/messages";
-  import { canConfigure, explainError } from "../lib/session_rights";
+  import { loadRights, may } from "../lib/rights.svelte";
+  import { explainError } from "../lib/session_rights";
   import SecurityTrash from "./SecurityTrash.svelte";
   import SecuritySnapshots from "./SecuritySnapshots.svelte";
   import { connectorState, ruleCounts, toolSummary, type ConnectorView, type Rule } from "../lib/security_centre";
@@ -22,13 +23,13 @@
   let rules = $state<Rules | null>(null);
   let connectors = $state<Connectors | null>(null);
   let problems = $state<string[]>([]);
-  let configure = $state(false);
+  const configure = $derived(may());
 
   const counts = $derived(rules ? ruleCounts(rules.rules) : null);
 
   onMount(() => {
     const failed: string[] = [];
-    void canConfigure().then((allowed) => (configure = allowed));
+    void loadRights();
     const read = <T,>(path: string, keep: (answer: T) => void): Promise<void> =>
       api<T>("GET", path).then(keep, (cause) => void failed.push(explainError(cause)));
     void Promise.all([

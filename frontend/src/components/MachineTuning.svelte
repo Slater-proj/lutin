@@ -4,6 +4,7 @@
   // settings worth changing, applied with one click or dismissed for good.
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
+  import { loadRights, may } from "../lib/rights.svelte";
   import { language, t } from "../lib/messages";
 
   type Calibration = { running: boolean; step: string; error: string; model: string; date: string; advised_threads: number | null; results: { threads: number; tokens_per_s: number | null }[]; current_threads: number | null };
@@ -12,7 +13,7 @@
   const lang = language();
   let calibration = $state<Calibration | null>(null);
   let advice = $state<Advice | null>(null);
-  let canConfigure = $state(false);
+  const canConfigure = $derived(may());
   let busy = $state(false);
   let notice = $state("");
   let problem = $state("");
@@ -77,7 +78,7 @@
   onMount(() => {
     void follow().catch((cause) => (problem = explain(cause)));
     api<Advice>("GET", "/machine/advice").then((answer) => (advice = answer), () => undefined);
-    api<{ access: { can_configure: boolean } }>("GET", "/status").then((answer) => (canConfigure = answer.access.can_configure), () => undefined);
+    void loadRights();
     return () => {
       alive = false;
     };

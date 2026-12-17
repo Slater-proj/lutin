@@ -8,7 +8,8 @@
   import { api } from "../lib/api";
   import { duration } from "../lib/diagnostics";
   import { language, t, type MessageKey } from "../lib/messages";
-  import { canConfigure, explainError } from "../lib/session_rights";
+  import { loadRights, may } from "../lib/rights.svelte";
+  import { explainError } from "../lib/session_rights";
   import { centreDelay, lastRun, missionEnded, missionSeconds, needsAttention, tally, type MissionSummary } from "../lib/task_centre";
   import { shownMoment, type ScheduledTask } from "../lib/tasks";
   import FollowedJobs from "./FollowedJobs.svelte";
@@ -18,7 +19,7 @@
   let missions = $state<MissionSummary[] | null>(null);
   let tasks = $state<ScheduledTask[] | null>(null);
   let now = $state(Date.now() / 1000);
-  let allowed = $state(false);
+  const allowed = $derived(may());
   let stopping = $state(""); // "mission:<id>" or "task:<id>": the stop waiting for its second click
   let busy = $state(false);
   let problem = $state("");
@@ -63,7 +64,7 @@
 
   onMount(() => {
     void load();
-    void canConfigure().then((yes) => (allowed = yes));
+    void loadRights();
   });
   onDestroy(() => clearTimeout(timer));
 </script>

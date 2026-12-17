@@ -14,7 +14,7 @@
   import Takeover from "../components/Takeover.svelte";
   import ConversationImport from "../components/ConversationImport.svelte";
   import RightsNote from "../components/RightsNote.svelte";
-  import { may } from "../lib/rights.svelte";
+  import { loadRights, may } from "../lib/rights.svelte";
 
   import type { Project, Projects } from "../lib/types";
 
@@ -95,7 +95,7 @@
     });
   }
 
-  let canConfigure = $state(false);
+  const canConfigure = $derived(may());
 
   // #/projects/map opens the map of the current project, #/projects/map/<id> that of another one
   let mapAsked = $state<string | null>(null);
@@ -109,7 +109,7 @@
     readAddress();
     window.addEventListener("hashchange", readAddress);
     void load();
-    api<{ access: { can_configure: boolean } }>("GET", "/status").then((answer) => (canConfigure = answer.access.can_configure), () => undefined);
+    void loadRights();
     return () => window.removeEventListener("hashchange", readAddress);
   });
 </script>

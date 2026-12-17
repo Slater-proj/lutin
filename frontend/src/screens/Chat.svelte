@@ -18,6 +18,7 @@
   import { passMood } from "../lib/lutin_mood";
   import Options from "../components/Options.svelte";
   import { api, forget, streamTurn } from "../lib/api";
+  import { may } from "../lib/rights.svelte";
   import { fromStored, turnFields, uploading } from "../lib/attachments";
   import { conversationOf } from "../lib/address";
   import { latestOnly } from "../lib/latest";
@@ -638,7 +639,7 @@
       <p class="temporary-banner" role="status" data-testid="temporary-banner"><strong>{t("temporary.title")}</strong> {t("temporary.banner")}</p>
     {/if}
     {#if toolsOpen && conversation && !where}
-      <ConversationTools temporary={!!conversation.temporary} conversation={conversation.id} title={conversation.title || t("chat.untitled")} messages={conversation.messages} canConfigure={!!status?.access.can_configure} onchanged={reloadConversation} />
+      <ConversationTools temporary={!!conversation.temporary} conversation={conversation.id} title={conversation.title || t("chat.untitled")} messages={conversation.messages} canConfigure={may()} onchanged={reloadConversation} />
     {/if}
     {#if mission}
       <p class="mission-banner" role="status">{t("tools.mission", mission.name, t(("missions.state." + mission.state) as "missions.state.running"))} <a href="#/agents">{t("tools.mission_open")}</a></p>
@@ -657,7 +658,7 @@
           <MemoryWaiting tick={changesTick} />
           <FormCard conversation={conversation.id} tick={changesTick} onanswered={sendAnswers} />
           <PlanCard conversation={conversation.id} tick={changesTick} onapproved={carryOutPlan} />
-          <StructuredPlan conversation={conversation.id} tick={changesTick} canConfigure={!!status?.access.can_configure} />
+          <StructuredPlan conversation={conversation.id} tick={changesTick} canConfigure={may()} />
           <Changes conversation={conversation.id} tick={changesTick} onundone={reloadConversation} />
         {/if}
         {#if celebrating}<FirstAnswer onclose={() => (celebrating = false)} />{/if}

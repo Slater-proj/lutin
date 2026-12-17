@@ -4,6 +4,7 @@
   // installed with one click from this machine.
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
+  import { loadRights, may } from "../lib/rights.svelte";
   import { formatBytes, percent } from "../lib/format";
   import { language, t } from "../lib/messages";
   import MemoryCentre from "./MemoryCentre.svelte";
@@ -21,7 +22,7 @@
   let memoryCentre = $state<boolean | null>(null); // the memory centre once M-4 is done; until then the notes of MEMOIRE.md
   let note = $state("");
   let meaning = $state<Meaning | null>(null);
-  let canConfigure = $state(false);
+  const canConfigure = $derived(may());
   let busy = $state(false);
   let removing = $state(""); // a note removed from the file is gone: asked once more
   let problem = $state("");
@@ -75,7 +76,7 @@
       },
     );
     api<Meaning>("GET", "/search-by-meaning").then((answer) => (meaning = answer), () => undefined);
-    api<{ access: { can_configure: boolean } }>("GET", "/status").then((answer) => (canConfigure = answer.access.can_configure), () => undefined);
+    void loadRights();
     return () => clearInterval(timer);
   });
 </script>

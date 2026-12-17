@@ -6,13 +6,14 @@
   import { onMount } from "svelte";
   import { api } from "../lib/api";
   import { t, type MessageKey } from "../lib/messages";
-  import { canConfigure, explainError } from "../lib/session_rights";
+  import { loadRights, may } from "../lib/rights.svelte";
+  import { explainError } from "../lib/session_rights";
   import { textsOf, wordOr, type ApplyReport, type Doctor } from "../lib/memory_tools";
 
   let { changed = () => undefined }: { changed?: () => void | Promise<void> } = $props();
 
   let doctor = $state<Doctor | null>(null);
-  let allowed = $state(false);
+  const allowed = $derived(may());
   let chosen = $state<string[]>([]);
   let preview = $state<ApplyReport | null>(null);
   let confirming = $state(false);
@@ -81,7 +82,7 @@
 
   onMount(() => {
     void load();
-    void canConfigure().then((yes) => (allowed = yes));
+    void loadRights();
   });
 </script>
 

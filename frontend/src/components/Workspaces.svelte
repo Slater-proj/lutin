@@ -5,6 +5,7 @@
   // cleanup of leftover containers are for a session with the configurator right (the buttons are not drawn otherwise) and ask a second click.
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
+  import { loadRights, may } from "../lib/rights.svelte";
   import { countOf, textOr, type Diagnostics } from "../lib/diagnostics";
   import { formatBytes } from "../lib/format";
   import { language, t, type MessageKey } from "../lib/messages";
@@ -25,7 +26,7 @@
   let docker = $state<DockerView | null>(null);
   let changes = $state<{ id: string; files: Changes } | null>(null);
   let confirming = $state(""); // "merge:<id>", "delete:<id>", "docker:<id>" or "cleanup": the action waiting for its second click
-  let canConfigure = $state(false);
+  const canConfigure = $derived(may());
   let busy = $state(false);
   let problem = $state("");
   let notice = $state("");
@@ -107,7 +108,7 @@
 
   onMount(() => {
     void load();
-    api<{ access: { can_configure: boolean } }>("GET", "/status").then((answer) => (canConfigure = answer.access.can_configure), () => undefined);
+    void loadRights();
   });
 </script>
 

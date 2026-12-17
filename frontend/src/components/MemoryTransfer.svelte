@@ -6,7 +6,8 @@
   import { onMount } from "svelte";
   import { api, apiRaw } from "../lib/api";
   import { t, type MessageKey } from "../lib/messages";
-  import { canConfigure, explainError } from "../lib/session_rights";
+  import { loadRights, may } from "../lib/rights.svelte";
+  import { explainError } from "../lib/session_rights";
   import { exportName, importBody, parseBundle, saveText, wordOr, type ImportReport } from "../lib/memory_tools";
 
   let { changed = () => undefined }: { changed?: () => void | Promise<void> } = $props();
@@ -14,7 +15,7 @@
   type Projects = { projects: { id: string; name: string }[] };
   let projects = $state<{ id: string; name: string }[]>([]);
   let project = $state("");
-  let allowed = $state(false);
+  const allowed = $derived(may());
   let bundle = $state<string | null>(null); // the text of the chosen file, as it is
   let report = $state<ImportReport | null>(null);
   let confirming = $state(false);
@@ -76,7 +77,7 @@
     });
 
   onMount(() => {
-    void canConfigure().then((yes) => (allowed = yes));
+    void loadRights();
     api<Projects>("GET", "/projects").then((answer) => (projects = answer.projects), () => undefined);
   });
 </script>

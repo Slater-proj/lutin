@@ -4,11 +4,12 @@
   // the whole application. The token is kept on this machine and never shown again; keeping or testing it is for this machine (`configurator`).
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
+  import { loadRights, may } from "../lib/rights.svelte";
   import { t } from "../lib/messages";
 
   type View = { github: { configured: boolean; source: string }; offline: boolean };
 
-  let canConfigure = $state(false);
+  const canConfigure = $derived(may());
   let view = $state<View | null>(null);
   let token = $state("");
   let busy = $state(false);
@@ -59,7 +60,7 @@
 
   onMount(() => {
     void load().catch((cause) => (problem = explain(cause)));
-    void api<{ access: { can_configure: boolean } }>("GET", "/status").then((answer) => (canConfigure = answer.access.can_configure)).catch(() => undefined);
+    void loadRights();
   });
 </script>
 

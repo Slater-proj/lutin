@@ -12,6 +12,7 @@
   import ModelProposals from "../components/ModelProposals.svelte";
   import Measures from "../components/Measures.svelte";
   import { api, ApiError } from "../lib/api";
+  import { may } from "../lib/rights.svelte";
   import { formatBytes, percent } from "../lib/format";
   import { pageOf } from "../lib/address";
   import { MODELS_GROUPS, flatten, type ModelsTab } from "../lib/menu_groups";
@@ -40,7 +41,7 @@
   const engine = $derived(status?.engine.id ?? "");
   const engineName = $derived(status?.engine.name ?? engine);
   const catalogue = $derived(CATALOGUE.includes(engine));
-  const canConfigure = $derived(!!status?.access.can_configure);
+  const canConfigure = $derived(may());
   // the installed part is read again when the list of the engine changes (a download ended, a model was deleted elsewhere)
   const installedKey = $derived(models ? models.current + "|" + models.models.map((model) => model.name).join(",") : "");
   const downloading = $derived(models?.downloads.some((download) => download.state === "downloading") ?? false);

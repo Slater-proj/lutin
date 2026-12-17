@@ -4,6 +4,7 @@
   // and from the conversations that show them). Paths of this machine: for this machine only.
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
+  import { loadRights, may } from "../lib/rights.svelte";
   import { formatBytes } from "../lib/format";
   import { language, t } from "../lib/messages";
 
@@ -11,7 +12,7 @@
   type Created = { id: string; kind: string; name: string; path: string; size_bytes: number; date: number; conversation: string | null };
 
   const lang = language();
-  let canConfigure = $state(false);
+  const canConfigure = $derived(may());
   let places = $state<Location[] | null>(null);
   let files = $state<Created[] | null>(null);
   let total = $state(0);
@@ -53,10 +54,9 @@
   }
 
   onMount(() => {
-    api<{ access: { can_configure: boolean } }>("GET", "/status").then((answer) => {
-      canConfigure = answer.access.can_configure;
-      if (canConfigure) void load().catch((cause) => (problem = explain(cause)));
-    }, () => undefined);
+    void loadRights().then(() => {
+      if (may()) void load().catch((cause) => (problem = explain(cause)));
+    });
   });
 </script>
 

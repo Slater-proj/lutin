@@ -19,13 +19,14 @@
     type GoalAction,
   } from "../lib/goals";
   import { t, type MessageKey } from "../lib/messages";
-  import { canConfigure, explainError } from "../lib/session_rights";
+  import { loadRights, may } from "../lib/rights.svelte";
+  import { explainError } from "../lib/session_rights";
   import { shownMoment } from "../lib/tasks";
 
   type Listing = { available: boolean; notice: string; goals: Goal[] };
 
   let data = $state<Listing | null>(null);
-  let allowed = $state(false);
+  const allowed = $derived(may());
   let busy = $state(false);
   let problem = $state("");
   let notice = $state("");
@@ -105,7 +106,7 @@
 
   onMount(() => {
     void load();
-    void canConfigure().then((yes) => (allowed = yes));
+    void loadRights();
     api<{ projects: { id: string; name: string; usable: boolean }[]; current: string }>("GET", "/projects")
       .then((answer) => {
         projects = answer.projects.filter((entry) => entry.usable);

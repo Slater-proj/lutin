@@ -5,6 +5,7 @@
   // reload is followed again. The status of the shell is read again (event `lutin-status`) when what it shows changes.
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
+  import { may } from "../lib/rights.svelte";
   import { copyText } from "../lib/clipboard";
   import { untilRestarted, updateOver, type NewVersion, type UpdateView } from "../lib/lutin";
   import { t, type MessageKey } from "../lib/messages";
@@ -23,7 +24,7 @@
   let startup = $state<Startup | null>(null); // what happens when Lutin and the machine start (GET /lutin/startup)
   let alive = true;
 
-  const canConfigure = $derived(!!status?.access.can_configure);
+  const canConfigure = $derived(may());
 
   function explain(cause: unknown): string {
     if (cause instanceof ApiError) return cause.message || (cause.code === "unreachable" ? t("error.unreachable") : t("error.generic", cause.code));

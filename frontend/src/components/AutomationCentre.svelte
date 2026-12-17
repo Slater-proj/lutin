@@ -10,7 +10,8 @@
   import type { Goal } from "../lib/goals";
   import type { Heartbeat } from "../lib/heartbeats";
   import { language, t, type MessageKey } from "../lib/messages";
-  import { canConfigure, explainError } from "../lib/session_rights";
+  import { loadRights, may } from "../lib/rights.svelte";
+  import { explainError } from "../lib/session_rights";
   import { dayList, isEveryDay, shownMoment, type ScheduledTask } from "../lib/tasks";
 
   const lang = language();
@@ -23,7 +24,7 @@
   let recipes = $state<RecipeSummary[]>([]);
   let projects = $state<{ id: string; name: string }[]>([]);
   let channels = $state<{ id: string; name: string }[]>([]);
-  let allowed = $state(false);
+  const allowed = $derived(may());
   let busy = $state(false);
   let problem = $state("");
   let notice = $state("");
@@ -78,7 +79,7 @@
 
   onMount(() => {
     void load();
-    void canConfigure().then((yes) => (allowed = yes));
+    void loadRights();
     api<{ recipes: (RecipeSummary & { error?: string })[] }>("GET", "/recipes")
       .then((answer) => (recipes = answer.recipes.filter((entry) => !entry.error)))
       .catch(() => undefined);

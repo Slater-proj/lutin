@@ -3,12 +3,13 @@
   // Lutin in its own folder (removable here), or found on the machine (never touched).
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
+  import { loadRights, may } from "../lib/rights.svelte";
   import { t } from "../lib/messages";
 
   type Program = { name: string; label: string; help: string; installed: boolean; by_lutin: boolean; version: string };
 
   let programs = $state<Program[] | null>(null);
-  let canConfigure = $state(false);
+  const canConfigure = $derived(may());
   let busy = $state("");
   let removing = $state(""); // a program uninstalled must be downloaded again: asked once more
   let problem = $state("");
@@ -31,7 +32,7 @@
 
   onMount(() => {
     api<{ programs: Program[] }>("GET", "/helper-programs").then((answer) => (programs = answer.programs), (cause) => (problem = explain(cause)));
-    api<{ access: { can_configure: boolean } }>("GET", "/status").then((answer) => (canConfigure = answer.access.can_configure), () => undefined);
+    void loadRights();
   });
 </script>
 
