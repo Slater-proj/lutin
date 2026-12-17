@@ -16,6 +16,7 @@
   const STATIC: PaletteEntry[] = [
     { kind: "action", label: t("palette.new_conversation"), group: t("palette.actions"), target: "new" },
     ...(["chat", "agents", "projects", "models", "settings"] as const).map((area): PaletteEntry => ({ kind: "area", label: t(("nav." + area) as MessageKey), group: t("palette.areas"), target: "#/" + area })),
+    { kind: "section", label: t("tools.project_map"), group: t("nav.projects"), target: "#/projects/map" },
     ...flatten(SETTINGS_GROUPS).map((id): PaletteEntry => ({ kind: "section", label: t(("settings.s." + id) as MessageKey), group: t("nav.settings"), target: "#/settings/" + id })),
     ...flatten(AGENTS_GROUPS).map((id): PaletteEntry => ({ kind: "section", label: t(("agents.tab." + id) as MessageKey), group: t("nav.agents"), target: "#/agents/" + id })),
     ...flatten(MODELS_GROUPS).map((id): PaletteEntry => ({ kind: "section", label: t(("models.tab_" + id) as MessageKey), group: t("nav.models"), target: "#/models/" + id })),

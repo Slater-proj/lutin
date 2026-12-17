@@ -238,6 +238,25 @@ class MapPage(unittest.TestCase):
                 self.assertEqual(p.evaluer("window.__anims"), [], "no animation started in « %s »" % value)
         self.assertEqual(p.erreurs, [])
 
+    def test_0_the_map_is_one_click_away(self):
+        """The map was one folded part among five of each project card: a « Map » button of the card, the address
+        #/projects/map/<id> and Ctrl+K open it unfolded and in view."""
+        p = self.page
+        self.write_the_map()
+        p.aller(T.BASE + "/app/#/projects")
+        p.evaluer("window.__old = true; location.reload()")
+        p.attendre("!window.__old && !!(%s)" % CARD, 15)
+        self.assertFalse(p.evaluer("%s.querySelector('details.map').open" % CARD), "folded on the plain screen")
+        p.evaluer(
+            "[...%s.querySelectorAll('.actions a.button')].find(a => a.innerText.startsWith('Carte')).click()" % CARD
+        )
+        p.attendre("location.hash === '#/projects/map/%s'" % self.project)
+        p.attendre("%s.querySelector('details.map').open" % CARD)
+        p.attendre("!!" + SVG, 15)
+        top = p.evaluer("%s.querySelector('details.map').getBoundingClientRect().top" % CARD)
+        self.assertLess(top, p.evaluer("innerHeight"), "scrolled into view")
+        self.assertEqual(p.erreurs, [])
+
     def test_6_the_decisions_of_the_project_are_listed_and_the_replaced_ones_apart(self):
         from lutin import memory_store, proposals
 

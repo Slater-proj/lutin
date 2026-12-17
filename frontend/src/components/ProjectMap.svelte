@@ -10,7 +10,15 @@
   import SourceChips from "./SourceChips.svelte";
   import SourcePanel from "./SourcePanel.svelte";
 
-  let { id, name, canConfigure }: { id: string; name: string; canConfigure: boolean } = $props();
+  // `shown`: the address asked for this map (#/projects/map, the « Map » button of a project, the conversation tools): it opens unfolded, in view
+  let { id, name, canConfigure, shown = false }: { id: string; name: string; canConfigure: boolean; shown?: boolean } = $props();
+  let mapBox: HTMLDetailsElement | null = $state(null);
+
+  $effect(() => {
+    if (!shown || !mapBox) return;
+    mapBox.open = true;
+    requestAnimationFrame(() => mapBox?.scrollIntoView({ block: "start" }));
+  });
 
   let view = $state<MapView | null>(null);
   let busy = $state(false);
@@ -109,7 +117,7 @@
   </li>
 {/snippet}
 
-<details class="map" ontoggle={(event) => { open = (event.currentTarget as HTMLDetailsElement).open; if (open && !view) void load(); }}>
+<details class="map" id={"project-map-" + id} bind:this={mapBox} ontoggle={(event) => { open = (event.currentTarget as HTMLDetailsElement).open; if (open && !view) void load(); }}>
   <summary>{t("projectmap.title")}<span class="visually-hidden"> {name}</span></summary>
   <p class="muted">{t("projectmap.intro")}</p>
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}

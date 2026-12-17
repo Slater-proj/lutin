@@ -178,6 +178,7 @@
       {:else if folders}
         <p class="muted">{t("tools.folders_none")}</p>
       {/if}
+      <p class="muted"><a href="#/projects/map">{t("tools.project_map")}</a></p>
       {@render said("folders")}
     </div>
   {:else}

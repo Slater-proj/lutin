@@ -134,8 +134,10 @@
             </details>
           {/if}
 
-          {#if addon.settings.length && may()}
+          {#if addon.settings.length}
+            <!-- without the configurator right the values stay readable, the fields and Save are disabled -->
             <form class="settings" onsubmit={(event) => { event.preventDefault(); void save(addon); }}>
+              <fieldset class="locked" disabled={!may()}>
               {#each addon.settings as setting (setting.key)}
                 {@const id = `addon-${addon.id}-${setting.key}`}
                 <label for={id}>{setting.label}</label>
@@ -160,6 +162,7 @@
                 {#if setting.help}<p class="muted" id={id + "-help"}>{setting.help}</p>{/if}
               {/each}
               <div class="actions"><button type="submit" class="button" disabled={busy || !Object.keys(typed[addon.id] ?? {}).length}>{t("addons.save")}</button></div>
+              </fieldset>
             </form>
           {/if}
 
@@ -352,5 +355,8 @@
   .done {
     color: var(--color-accent-text);
     font-size: var(--text-sm);
+  }
+  .locked {
+    display: contents; /* only carries `disabled` to the fields: the form keeps its own layout */
   }
 </style>

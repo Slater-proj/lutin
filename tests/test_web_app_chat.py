@@ -4947,7 +4947,7 @@ class Chat(unittest.TestCase):
             Path(T.A.ROOT).resolve(), Path(folder).resolve(), "the folder of the next conversations is the chosen one"
         )
         p.evaluer(
-            "[...document.querySelectorAll('.projects .card')].find(c => c.innerText.includes('Demo folder')).querySelector('.button:not(.primary)').click()"
+            "[...[...document.querySelectorAll('.projects .card')].find(c => c.innerText.includes('Demo folder')).querySelectorAll('.actions .button')].find(b => b.innerText === 'Retirer de la liste').click()"
         )
         p.attendre("!!document.querySelector('.projects .confirm')")
         self.assertTrue(Path(folder).is_dir())

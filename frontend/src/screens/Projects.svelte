@@ -97,9 +97,20 @@
 
   let canConfigure = $state(false);
 
+  // #/projects/map opens the map of the current project, #/projects/map/<id> that of another one
+  let mapAsked = $state<string | null>(null);
+  const readAddress = (): void => {
+    const parts = location.hash.replace(/^#\/?/, "").split("/");
+    mapAsked = parts[0] === "projects" && parts[1] === "map" ? decodeURIComponent(parts[2] ?? "") : null;
+  };
+  const mapShown = (project: Project): boolean => mapAsked !== null && (mapAsked === project.id || (mapAsked === "" && project.id === data?.current));
+
   onMount(() => {
+    readAddress();
+    window.addEventListener("hashchange", readAddress);
     void load();
     api<{ access: { can_configure: boolean } }>("GET", "/status").then((answer) => (canConfigure = answer.access.can_configure), () => undefined);
+    return () => window.removeEventListener("hashchange", readAddress);
   });
 </script>
 
@@ -128,6 +139,7 @@
               {#if project.id !== data.current}
                 <button type="button" class="button primary" disabled={busy || !project.usable} onclick={() => select(project)}>{t("projects.use")}</button>
               {/if}
+              <a class="button" href={"#/projects/map/" + encodeURIComponent(project.id)}>{t("projects.map")}<span class="visually-hidden"> {project.name}</span></a>
               {#if removing === project.id}
                 <span class="confirm" role="group" aria-label={t("projects.remove_confirm", project.name)}>
                   <span>{t("projects.remove_confirm", project.name)}</span>
@@ -140,7 +152,7 @@
             </div>
             <ProjectDetails id={project.id} name={project.name} {canConfigure} onchanged={(view) => (data = view)} />
             <ProjectSettings {project} {canConfigure} onchanged={(view) => (data = view)} />
-            <ProjectMap id={project.id} name={project.name} {canConfigure} />
+            <ProjectMap id={project.id} name={project.name} {canConfigure} shown={mapShown(project)} />
             <ProjectDecisions id={project.id} name={project.name} />
             <ProjectPermissions id={project.id} name={project.name} {canConfigure} />
           </li>
