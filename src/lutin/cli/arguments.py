@@ -5,31 +5,47 @@ import argparse
 from .. import __version__, i18n
 from ..i18n import t as _t
 
-HELP_GENERAL = """Lutin : un assistant IA local qui choisit les modèles adaptés à ta machine.
+HELP_GENERAL = "Lutin : un assistant IA local qui choisit les modèles adaptés à ta machine."
 
-  lutin               démarre (la première fois : installation guidée ; sinon il ne change rien)
-  lutin setup         installation guidée (sans effet si Lutin est déjà installé ; --reconfigure pour changer)
-  lutin update        met à jour Lutin et cherche des mises à jour de modèles
-  lutin chat          discuter dans le terminal
-  lutin run "tâche"   une tâche sans personne pour répondre (--json : événements NDJSON, code de sortie)
-  lutin models       modèles conseillés pour ta machine, installés, mises à jour
-  lutin pin           code PIN pour connecter un appareil (niveau « réseau »)
-  lutin devices     appareils connectés / révoquer
-  lutin security      niveau d'accès actuel
-  lutin offline    mode hors ligne strict (aucune connexion vers Internet)
-  lutin workspaces       dossiers de travail (lister, ajouter, retirer, actif)
-  lutin import-project      reprendre un projet Claude (CLAUDE.md, .claude/) : travailler dedans ou en copie
-  lutin migrate     reprendre les données d'un autre assistant (conversations, mémoire, skills, réglages)
-  lutin log       ce que Lutin a modifié ou lancé, avec quel accord
-  lutin bench         mesurer un modèle sur cette machine (vitesse, outils, code, français)
-  lutin bench-engines comparer les moteurs (Ollama, llama.cpp) sur le même modèle
-  lutin backup    exporter tes données dans un .zip ; lutin restore pour les remettre
-  lutin export --conversations   tes conversations en fichiers de la version 0.x (retour arrière)
-  lutin doctor        diagnostic (à joindre à un rapport de problème)
-  lutin metrics       comptes et durées calculés sur ce poste à partir des événements enregistrés
-  lutin replay        rejouer, en lecture seule, ce qu'une conversation a montré, tour par tour
-  lutin colibri       Colibri (expérimental) : installer (somme vérifiée), démarrer, arrêter
-"""
+# What each command does, for the general help. Aligned when shown (`general_help`): the columns were spaced by hand for the
+# old French names and drifted when the commands took their English names.
+HELP_COMMANDS = (
+    ("lutin", "démarre (la première fois : installation guidée ; sinon il ne change rien)"),
+    ("lutin setup", "installation guidée (sans effet si Lutin est déjà installé ; --reconfigure pour changer)"),
+    ("lutin update", "met à jour Lutin et cherche des mises à jour de modèles"),
+    ("lutin chat", "discuter dans le terminal"),
+    ('lutin run "tâche"', "une tâche sans personne pour répondre (--json : événements NDJSON, code de sortie)"),
+    ("lutin models", "modèles conseillés pour ta machine, installés, mises à jour"),
+    ("lutin pin", "code PIN pour connecter un appareil (niveau « réseau »)"),
+    ("lutin devices", "appareils connectés / révoquer"),
+    ("lutin security", "niveau d'accès actuel"),
+    ("lutin offline", "mode hors ligne strict (aucune connexion vers Internet)"),
+    ("lutin workspaces", "dossiers de travail (lister, ajouter, retirer, actif)"),
+    ("lutin import-project", "reprendre un projet Claude (CLAUDE.md, .claude/) : travailler dedans ou en copie"),
+    ("lutin migrate", "reprendre les données d'un autre assistant (conversations, mémoire, skills, réglages)"),
+    ("lutin log", "ce que Lutin a modifié ou lancé, avec quel accord"),
+    ("lutin bench", "mesurer un modèle sur cette machine (vitesse, outils, code, français)"),
+    ("lutin bench-engines", "comparer les moteurs (Ollama, llama.cpp) sur le même modèle"),
+    ("lutin backup", "exporter tes données dans un .zip ; lutin restore pour les remettre"),
+    ("lutin export --conversations", "tes conversations en fichiers de la version 0.x (retour arrière)"),
+    ("lutin doctor", "diagnostic (à joindre à un rapport de problème)"),
+    ("lutin metrics", "comptes et durées calculés sur ce poste à partir des événements enregistrés"),
+    ("lutin replay", "rejouer, en lecture seule, ce qu'une conversation a montré, tour par tour"),
+    ("lutin colibri", "Colibri (expérimental) : installer (somme vérifiée), démarrer, arrêter"),
+)
+HELP_COLUMN = 20  # a longer command has its text on the next line, under the others
+
+
+def general_help():
+    """The general help: what Lutin is, then one aligned line per command, in the language of the interface."""
+    lines = [_t(HELP_GENERAL), ""]
+    for command, text in HELP_COMMANDS:
+        command = _t(command) if '"' in command else command  # only the argument of `run` is a word to translate
+        if len(command) <= HELP_COLUMN:
+            lines.append(f"  {command.ljust(HELP_COLUMN)} {_t(text)}")
+        else:
+            lines += ["  " + command, "  " + " " * HELP_COLUMN + " " + _t(text)]
+    return "\n".join(lines) + "\n"
 
 
 def values(table):
@@ -82,7 +98,7 @@ def parser():
     """Build the argument parser of the `lutin` command with all its sub-commands."""
     p = argparse.ArgumentParser(
         prog="lutin",
-        description=_t(HELP_GENERAL),
+        description=general_help(),
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog=_t("« lutin <commande> --help » détaille chaque commande."),
     )

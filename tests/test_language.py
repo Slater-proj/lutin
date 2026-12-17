@@ -299,6 +299,10 @@ class Completude(unittest.TestCase):
         for _, titre, detail in setup_wizard.LEVELS_TEXT.values():
             self.assertIn(titre, self.dico)
             self.assertIn(detail, self.dico)
+        for command, text in cli.HELP_COMMANDS:  # each line of the general help, and the argument of `run`
+            self.assertIn(text, self.dico, text[:60])
+            if '"' in command:
+                self.assertIn(command, self.dico)
 
     def test_no_orphan_or_identical_translation(self):
         identiques = [

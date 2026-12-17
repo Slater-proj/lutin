@@ -57,6 +57,18 @@ class OfficialNames(unittest.TestCase):
         i = text.index("models (modeles)")
         self.assertGreater(i, 0, "l'ancien nom reste visible entre parenthèses")
 
+    def test_the_summary_of_the_commands_is_aligned(self):
+        """Each command of the general help has its text in one column, whatever the length of its name (V9)."""
+        lines = cli.arguments.general_help().split("\n")
+        starts = set()
+        for command, _text in cli.HELP_COMMANDS:
+            shown = cli.arguments._t(command) if '"' in command else command
+            at = next(n for n, line in enumerate(lines) if line.startswith("  " + shown + " ") or line == "  " + shown)
+            line = lines[at] if lines[at] != "  " + shown else lines[at + 1]
+            text = line[2 + len(shown) :] if lines[at] != "  " + shown else line
+            starts.add(len(line) - len(text.lstrip(" ")))
+        self.assertEqual(len(starts), 1, starts)
+
 
 class Actions(unittest.TestCase):
     def test_english_and_french_actions_give_same_internal_value(self):
