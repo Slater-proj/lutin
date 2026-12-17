@@ -4,6 +4,7 @@
   // and the focus goes back to the chip that opened it.
   import { api } from "../lib/api";
   import { t } from "../lib/messages";
+  import { explainError } from "../lib/session_rights";
   import { sourceLabel, sourcePath, type SourceRef } from "../lib/sources";
   import Icon from "./Icon.svelte";
 
@@ -26,7 +27,7 @@
         if (current) text = read.text;
       })
       .catch((error: unknown) => {
-        if (current) problem = error instanceof Error ? error.message : String(error);
+        if (current) problem = explainError(error); // a network failure has no message of its own: never a blank panel
       })
       .finally(() => {
         if (current) loading = false;

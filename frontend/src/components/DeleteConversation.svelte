@@ -7,6 +7,7 @@
   import { toggled, toTrash, type DerivedFile } from "../lib/derived_files";
   import { formatBytes } from "../lib/format";
   import { language, t } from "../lib/messages";
+  import { keepFocusInside } from "../lib/focus_trap";
   import { loadRights, may } from "../lib/rights.svelte";
 
   let { entry, onconfirm, oncancel }: { entry: { id: string; title: string }; onconfirm: (trash: string[]) => void; oncancel: () => void } = $props();
@@ -31,15 +32,18 @@
     };
   });
 
+  let dialog = $state<HTMLElement | null>(null);
+
   function onKey(event: KeyboardEvent): void {
     if (event.key === "Escape") oncancel();
+    else keepFocusInside(dialog, event);
   }
 </script>
 
 <svelte:window onkeydown={onKey} />
 
 <div class="backdrop" role="presentation" onclick={oncancel}></div>
-<div class="dialog delete-conversation" role="alertdialog" aria-modal="true" aria-labelledby="delete-title" aria-describedby="delete-text">
+<div class="dialog delete-conversation" bind:this={dialog} role="alertdialog" aria-modal="true" aria-labelledby="delete-title" aria-describedby="delete-text">
   <h2 id="delete-title">{t("chat.delete_title")}</h2>
   <p class="name" title={entry.title || undefined}>{"« " + (entry.title || t("chat.untitled")) + " »"}</p>
   <p id="delete-text">{t("chat.delete_text")}</p>

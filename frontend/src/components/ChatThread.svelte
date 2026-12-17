@@ -24,6 +24,7 @@
     elsewhereNotice,
     otherAnswer,
     waiting = null,
+    verifying = false,
     onstartengine,
     onpick,
     onedit,
@@ -48,6 +49,7 @@
     elsewhereNotice: MessageKey | null; // an answer is written by another page of this conversation
     otherAnswer: boolean; // the answer being written belongs to another conversation
     waiting?: WaitingFor | null; // what holds the engine while the answer being written has nothing to show yet
+    verifying?: boolean;
     onstartengine: () => Promise<void>;
     onpick: (text: string) => void;
     onedit: ComponentProps<typeof Thread>["onedit"];
@@ -75,7 +77,7 @@
   {:else}
     <Thread {items} pending={shownPending} live={shownLive} onedit={busy || status?.access.read_only ? undefined : onedit} onregenerate={busy || status?.access.read_only ? undefined : onregenerate}
       onpin={busy || where || status?.access.read_only ? undefined : onpin} onverify={status?.offline || status?.access.read_only ? undefined : onverify} onsource={where ? undefined : onsource} onfork={busy || where || status?.access.read_only ? undefined : onfork} machine={where} conversation={conversationId}
-      canOpen={!where && !!status?.can_open_files} canDelete={!where && !!status?.access.can_configure} {onproduced} modelLoaded={inMemory?.known ? inMemory.loaded : null} {waiting} />
+      canOpen={!where && !!status?.can_open_files} canDelete={!where && !!status?.access.can_configure} {onproduced} modelLoaded={inMemory?.known ? inMemory.loaded : null} {waiting} {verifying} />
     {#if elsewhereNotice}<p class="elsewhere" role="status">{t(elsewhereNotice)}</p>{/if}
     {#if otherAnswer}<p class="elsewhere" role="status">{t("chat.answer_in_other")}</p>{/if}
   {/if}

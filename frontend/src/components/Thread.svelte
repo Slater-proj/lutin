@@ -23,7 +23,7 @@
   // `onregenerate`: answer again from the last request (shown on the last answer only, when nothing runs).
   // `conversation`, `canOpen`, `canDelete`, `onproduced`: what a tool produced, opened or deleted from the thread (components/Produced.svelte).
   // `onsource`: a chip of a cited source was chosen: the exact passage opens beside the conversation (components/SourcePanel.svelte).
-  let { items, pending, live, onedit, onregenerate, onpin, onverify, onfork, onsource, machine = "", conversation = "", canOpen = false, canDelete = false, onproduced, modelLoaded = null, waiting = null }: {
+  let { items, pending, live, onedit, onregenerate, onpin, onverify, onfork, onsource, machine = "", conversation = "", canOpen = false, canDelete = false, onproduced, modelLoaded = null, waiting = null, verifying = false }: {
     items: Item[];
     pending: ({ text: string } & Sent) | null;
     live: LiveTurn | null;
@@ -33,6 +33,7 @@
     onpin?: (index: number, pinned: boolean) => void; // a request pinned: always in front of the model
     onfork?: (upto: number | null) => void; // « Branch »: a new conversation that starts as this one, up to the end of this answer
     onverify?: (question: string) => void; // « Verify »: the raw web results for the question that this answer answers
+    verifying?: boolean; // a « Verify » is being searched: the buttons wait for it
     onsource?: (source: SourceRef) => void;
     machine?: string;
     conversation?: string;
@@ -157,7 +158,7 @@
             <button type="button" class="quiet-action copy" onclick={() => copy(item.blocks, index)}>{copied === index ? t("chat.copied") : t("chat.copy")}</button>
             {#if onregenerate && index === lastAnswer && !pending && !live}<button type="button" class="quiet-action regenerate" onclick={onregenerate}>{t("chat.regenerate")}</button>{/if}
             {#if onfork && !pending && !live}<button type="button" class="quiet-action fork" onclick={() => onfork(forkPoint(items, index))}>{t("thread.fork")}</button>{/if}
-            {#if onverify && questionOf(index)}<button type="button" class="quiet-action verify" onclick={() => onverify(questionOf(index))}>{t("thread.verify")}</button>{/if}
+            {#if onverify && questionOf(index)}<button type="button" class="quiet-action verify" disabled={verifying} aria-busy={verifying} onclick={() => onverify(questionOf(index))}>{verifying ? t("thread.verifying") : t("thread.verify")}</button>{/if}
             {#if item.at}<time class="when" datetime={item.at}>{when(item.at)}</time>{/if}
           </div>
         {/if}

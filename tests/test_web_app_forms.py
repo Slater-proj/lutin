@@ -162,6 +162,31 @@ class FormPage(unittest.TestCase):
         self.assertIsNone(self.server_form(conversation), "closed: it no longer waits")
         self.assertEqual(len(T.RECUES), asked, "closing sends nothing to the model")
 
+    def test_2b_escape_after_typing_asks_before_dropping_the_answers(self):
+        p = self.page
+        conversation = self.ask("2b")
+        self.click(1, "Autre…")
+        p.attendre("!!document.querySelector('.dock .form fieldset input.own')")
+        self.type_in(".dock .form fieldset input.own", "vLLM")
+        escape = (
+            "document.querySelector('.dock .form fieldset input.own')"
+            ".dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))"
+        )
+        p.evaluer(escape)
+        p.attendre("!!document.querySelector('.dock .form .closing')")
+        time.sleep(0.3)
+        self.assertIsNotNone(self.server_form(conversation), "the first Escape only asks")
+        p.evaluer(
+            "[...document.querySelectorAll('.dock .form .closing button')].find(b => b.innerText === 'Le garder').click()"
+        )
+        p.attendre("!document.querySelector('.dock .form .closing')")
+        self.assertEqual(p.evaluer("document.querySelector('.dock .form fieldset input.own').value"), "vLLM")
+        p.evaluer(escape)
+        p.attendre("!!document.querySelector('.dock .form .closing')")
+        p.evaluer(escape)  # a second Escape confirms
+        p.attendre("!document.querySelector('.dock .form')")
+        self.assertIsNone(self.server_form(conversation), "closed on the server")
+
     def test_3_questions_written_in_the_answer_are_shown_as_a_form_under_it(self):
         p = self.page
         written = "Voici un petit test.\n\n1. Which sentence is correct?\na) She don't like coffee.\nb) She doesn't like coffee.\n\n2. Depuis quand apprends-tu l'anglais ?"

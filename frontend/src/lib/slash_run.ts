@@ -30,7 +30,7 @@ export interface SlashContext {
   togglePin(): Promise<void>;
   remove(entry: { id: string; title: string }, machine?: string): void | Promise<void>;
   reloadConversation(): Promise<void>;
-  changeOptions(patch: Partial<ConversationOptions>): Promise<void>;
+  changeOptions(patch: Partial<ConversationOptions>): Promise<boolean>; // false: refused, `problem` says why
   onchanged(): void;
   refreshCommands(): Promise<void>; // the commands of the project and the saved prompts, read again
 }
@@ -94,7 +94,7 @@ export async function runSlashCommand(parsed: Parsed, ctx: SlashContext): Promis
     case "model":
       if (!arg) return done(t("slash.model_now", ctx.models?.current ?? ""));
       await ctx.guarded(async () => {
-        await api("PATCH", "/settings", { model: arg });
+        await api("PATCH", "/settings", { model: arg, machine: "" }); // a model of this machine, as the selector sends it
         ctx.models = await api<Models>("GET", "/models");
         done(t("slash.model_set", arg));
         ctx.onchanged();
@@ -103,7 +103,8 @@ export async function runSlashCommand(parsed: Parsed, ctx: SlashContext): Promis
     case "mode": {
       const mode = MODE_NAMES[arg.toLowerCase()];
       if (!mode) return done(t("slash.expected", "general, technical, scenario, research, chat"));
-      await ctx.changeOptions({ mode: mode as ConversationOptions["mode"] });
+      if (ctx.where) return done(t("slash.no_conversation")); // its options are kept by the machine that holds it
+      if (!(await ctx.changeOptions({ mode: mode as ConversationOptions["mode"] }))) return;
       return done(t("slash.set", t(("opt.mode." + mode) as MessageKey)));
     }
     case "rename":
@@ -214,7 +215,7 @@ export async function runSlashCommand(parsed: Parsed, ctx: SlashContext): Promis
       return;
     case "speed":
       done(t("slash.speed_here"));
-      location.hash = "#/models";
+      location.hash = "#/models/measures";
       return;
     case "access":
       done();
@@ -234,7 +235,8 @@ export async function runSlashCommand(parsed: Parsed, ctx: SlashContext): Promis
       return;
     default:
       if (flag === null) return done(t("slash.expected", "on, off"));
-      await ctx.changeOptions({ [option[parsed.command]]: flag });
+      if (ctx.where) return done(t("slash.no_conversation"));
+      if (!(await ctx.changeOptions({ [option[parsed.command]]: flag }))) return;
       return done(t("slash.set", parsed.command + " " + (flag ? "on" : "off")));
   }
 }

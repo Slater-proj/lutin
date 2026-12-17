@@ -14,6 +14,7 @@
   let busy = $state(false);
   let problem = $state("");
   let tried = $state(false);
+  let closing = $state(false); // Escape after something was typed: the card asks before dropping it
   let card = $state<HTMLElement | null>(null);
 
   let sequence = 0;
@@ -27,6 +28,7 @@
     drafts = next ? startDrafts(next) : {};
     problem = "";
     tried = false;
+    closing = false;
     if (next) {
       await settled();
       card?.querySelector<HTMLElement>("input, textarea")?.focus({ preventScroll: false });
@@ -64,10 +66,21 @@
   async function dismiss(): Promise<void> {
     if (!form || busy) return;
     busy = true;
-    await api("POST", `/conversations/${encodeURIComponent(conversation)}/form`, { id: form.id, dismiss: true }).catch(() => null);
-    form = null;
+    problem = "";
+    try {
+      await api("POST", `/conversations/${encodeURIComponent(conversation)}/form`, { id: form.id, dismiss: true });
+      form = null;
+    } catch (cause) {
+      // not closed on the server: the card stays, with the reason (a form already answered elsewhere is read again)
+      problem = cause instanceof ApiError && cause.message ? cause.message : t("error.generic", String(cause));
+      if (cause instanceof ApiError && cause.status === 409) void load(conversation);
+    }
+    closing = false;
     busy = false;
   }
+
+  /** Something was typed or chosen: closing would drop it. */
+  const touched = $derived(!!form && JSON.stringify(drafts) !== JSON.stringify(startDrafts(form)));
 
   function onKey(event: KeyboardEvent): void {
     if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
@@ -75,7 +88,8 @@
       void send();
     } else if (event.key === "Escape") {
       event.preventDefault();
-      void dismiss();
+      if (touched && !closing) closing = true;
+      else void dismiss();
     }
   }
 </script>
@@ -123,6 +137,13 @@
       <div class="line">
         <button type="submit" class="button primary" disabled={busy}>{t("form.send")}</button>
         <button type="button" class="button quiet" disabled={busy} onclick={dismiss}>{t("form.dismiss")}</button>
+        {#if closing}
+          <span class="closing" role="group" aria-label={t("form.close_confirm")}>
+            <span>{t("form.close_confirm")}</span>
+            <button type="button" class="button danger" disabled={busy} onclick={dismiss}>{t("form.close_yes")}</button>
+            <button type="button" class="button" onclick={() => (closing = false)}>{t("form.keep")}</button>
+          </span>
+        {/if}
       </div>
     </form>
     {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
@@ -205,6 +226,13 @@
   .line {
     display: flex;
     flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+
+  .closing {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
     gap: var(--space-2);
   }
 

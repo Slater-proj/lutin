@@ -196,7 +196,7 @@
 
   const use = (entry: Entry): Promise<void> =>
     act(async () => {
-      await api("PATCH", "/settings", { model: entry.name });
+      await api("PATCH", "/settings", { model: entry.name, machine: "" }); // a model of this machine: a lent one chosen before no longer answers
       await loadInstalled();
       onchanged();
     });

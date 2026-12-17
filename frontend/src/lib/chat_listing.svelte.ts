@@ -11,6 +11,7 @@ export function createListing(openId: () => string | null = () => null) {
   let remote = $state<Listed[]>([]); // the conversations of the paired machines that grant « lead » (ADR 0016, stage 6)
   let query = $state(""); // what is searched in the conversations (titles and texts, GET /conversations?q=)
   let found = $state<Found[] | null>(null);
+  let searchFailed = $state(false); // the last search got no answer: the list says so instead of looking empty
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
   let seen = $state<Record<string, string>>(readSeen()); // when each conversation was last seen, in this browser
   let activeNow = $state<string[]>([]);
@@ -27,6 +28,7 @@ export function createListing(openId: () => string | null = () => null) {
     const open = here.conversations.find((entry) => entry.id === openId());
     if (open && seen[open.id] !== undefined && open.updated_at > seen[open.id]) seen = markSeen(open.id, open.updated_at);
     remote = others.conversations.map((entry) => ({ id: entry.id, title: entry.title, pinned: false, machine: entry.machine, machine_name: entry.machine_name }));
+    if (query.trim()) onSearch(); // a conversation renamed or deleted: the results shown follow it
   }
 
   function onSearch(): void {
@@ -34,11 +36,14 @@ export function createListing(openId: () => string | null = () => null) {
     const words = query.trim();
     if (!words) {
       found = null;
+      searchFailed = false;
       return;
     }
     searchTimer = setTimeout(async () => {
       const answer = await api<{ conversations: Found[] }>("GET", "/conversations?q=" + encodeURIComponent(words)).catch(() => null);
-      if (answer && query.trim() === words) found = answer.conversations;
+      if (query.trim() !== words) return;
+      searchFailed = answer === null;
+      found = answer ? answer.conversations : null;
     }, 250);
   }
 
@@ -57,6 +62,7 @@ export function createListing(openId: () => string | null = () => null) {
     get query() { return query; },
     set query(value: string) { query = value; },
     get found() { return found; },
+    get searchFailed() { return searchFailed; },
     get seen() { return seen; },
     set seen(value: Record<string, string>) { seen = value; },
     get activeNow() { return activeNow; },

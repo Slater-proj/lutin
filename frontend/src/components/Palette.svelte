@@ -100,7 +100,7 @@
         await api("POST", `/projects/${encodeURIComponent(value)}/select`, {});
         location.hash = "#/projects";
       } else if (kind === "model") {
-        await api("PATCH", "/settings", { model: value });
+        await api("PATCH", "/settings", { model: value, machine: "" }); // a model of this machine: a lent one chosen before no longer answers
         dispatchEvent(new CustomEvent("lutin-models-changed")); // the chat reads its list of models again
       }
       open = false;

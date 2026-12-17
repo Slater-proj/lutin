@@ -12,6 +12,7 @@
   let {
     conversations,
     found,
+    searchFailed = false,
     hosts,
     query = $bindable(),
     conversationId,
@@ -30,6 +31,7 @@
   }: {
     conversations: ConversationSummary[];
     found: Found[] | null;
+    searchFailed?: boolean;
     hosts: Host[];
     query: string;
     conversationId: string | null; // the open conversation
@@ -59,6 +61,7 @@
   <label class="visually-hidden" for="conversation-search">{t("chat.search")}</label>
   <input id="conversation-search" class="search" type="search" placeholder={t("chat.search_short")} autocomplete="off" bind:value={query} oninput={onsearch} />
   {#if query.trim()}
+    {#if searchFailed}<p class="empty" role="alert">{t("chat.search_failed")}</p>{/if}
     {#if found && found.length === 0}<p class="empty">{t("chat.search_none")}</p>{/if}
     {#if found && found.length}
       <ul class="found" aria-label={t("chat.search_results")}>

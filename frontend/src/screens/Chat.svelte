@@ -140,6 +140,7 @@
       await action();
     } catch (cause) {
       problem = explain(cause);
+      listOpen = false; // on a narrow screen the list covers the dock: the problem must be seen
     }
   }
 
@@ -181,22 +182,26 @@
     await listing.loadList().catch(() => undefined);
   }
 
-  async function changeOptions(patch: Partial<ConversationOptions>): Promise<void> {
+  /** Changes options of the open conversation (or of the next one); true when the server kept them, false when it refused (`problem` says why). */
+  async function changeOptions(patch: Partial<ConversationOptions>): Promise<boolean> {
     if (options) options = { ...options, ...patch };
     if (conversation === null) {
       optionsToSend = { ...optionsToSend, ...patch };
-      return;
+      return true;
     }
     const id = conversation.id;
+    let kept = false;
     await guarded(async () => {
       try {
         options = await api<ConversationOptions>("PATCH", `/conversations/${encodeURIComponent(id)}/options`, patch);
+        kept = true;
       } catch (cause) {
         // The change was shown at once; the server did not keep it: what is on screen must be what the server holds, above all for an approval.
         options = await api<ConversationOptions>("GET", `/conversations/${encodeURIComponent(id)}/options`).catch(() => options);
         throw cause;
       }
     });
+    return kept;
   }
 
   /** Opens a conversation of this machine, or of the paired machine `machine`: that one keeps it, runs its turns and has its own options. */
@@ -215,6 +220,8 @@
       if (conversation?.id !== read.id) {
         discardTemporary();
         queue = []; // what waited after an answer of the conversation left is not sent into this one
+        verify = null; // the sources checked for an answer of the conversation left
+        commandNotice = ""; // and what a « / » command said there
       }
       temporaryNext = false;
       conversation = read;
@@ -253,6 +260,8 @@
   function startNew(): void {
     discardTemporary();
     queue = []; // what waited after an answer is not sent into the new conversation
+    verify = null;
+    commandNotice = "";
     temporaryNext = false;
     opening.begin(); // a conversation still loading does not come back over the new one
     watching.stopWatching();
@@ -508,8 +517,16 @@
     });
   }
 
+  let verifying = $state(false); // a « Verify » is being searched (a few seconds): its button says so and waits
   async function verifyAnswer(question: string): Promise<void> {
-    await guarded(async () => void (verify = await api("POST", "/web-search/preview", { q: question.slice(0, 300) })));
+    if (verifying) return;
+    verifying = true;
+    const asked = conversation?.id;
+    await guarded(async () => {
+      const found = await api<SourceCheck>("POST", "/web-search/preview", { q: question.slice(0, 300) });
+      if (conversation?.id === asked) verify = found; // not over another conversation opened meanwhile
+    });
+    verifying = false;
   }
 
   function onKey(event: KeyboardEvent): void {
@@ -631,7 +648,7 @@
 
 
 <div class="chat" class:list-open={listOpen}>
-  <ConversationList conversations={listing.conversations} found={listing.found} {hosts} bind:query={listing.query} conversationId={conversation?.id ?? null} {where} activeNow={listing.activeNow} waitingNow={listing.waitingNow} seen={listing.seen} {busy} readOnly={!!status?.access.read_only} onnew={startNew} ontemporary={startTemporary} onclose={() => (listOpen = false)} onsearch={listing.onSearch} onopen={open} onremove={remove} />
+  <ConversationList conversations={listing.conversations} found={listing.found} searchFailed={listing.searchFailed} {hosts} bind:query={listing.query} conversationId={conversation?.id ?? null} {where} activeNow={listing.activeNow} waitingNow={listing.waitingNow} seen={listing.seen} {busy} readOnly={!!status?.access.read_only} onnew={startNew} ontemporary={startTemporary} onclose={() => (listOpen = false)} onsearch={listing.onSearch} onopen={open} onremove={remove} />
 
   <section class="main">
     <ChatHeader {conversation} {where} {busy} {renaming} bind:titleDraft bind:titleBox bind:toolsOpen {hostName} engineStopped={!!status && !status.engine.running} readOnly={!!status?.access.read_only} inMemory={modelList.inMemory} modelSize={modelList.models?.models.find((item) => item.name === modelList.models?.current)?.size_bytes ?? null} choices={modelList.choices} localByUse={modelList.localByUse} onopenlist={() => (listOpen = true)} onstartrename={startRename} onsaverename={saveRename} ontitlekey={onTitleKey} ontogglepin={togglePin} onchoose={chooseModel} />
@@ -645,7 +662,7 @@
       <p class="mission-banner" role="status">{t("tools.mission", mission.name, t(("missions.state." + mission.state) as "missions.state.running"))} <a href="#/agents">{t("tools.mission_open")}</a></p>
     {/if}
 
-    <ChatThread {status} {items} {shownPending} shownLive={shownLive ?? watching.rejoined} {busy} {where} conversationId={conversation?.id ?? ""} inMemory={modelList.inMemory} {follow} {starting} {modelNotice} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn) : null} otherAnswer={live !== null && !liveHere} {waiting} onstartengine={startEngine} onpick={suggest} onedit={startEdit} onregenerate={regenerate} onpin={pinMessage} onverify={verifyAnswer} onsource={openSource} onfork={forkConversation} onproduced={reloadConversation} />
+    <ChatThread {status} {items} {shownPending} shownLive={shownLive ?? watching.rejoined} {busy} {where} conversationId={conversation?.id ?? ""} inMemory={modelList.inMemory} {follow} {starting} {modelNotice} elsewhereNotice={watching.elsewhere && !watching.waitingCards.length ? elsewhereNotice(watching.turn) : null} otherAnswer={live !== null && !liveHere} {waiting} {verifying} onstartengine={startEngine} onpick={suggest} onedit={startEdit} onregenerate={regenerate} onpin={pinMessage} onverify={verifyAnswer} onsource={openSource} onfork={forkConversation} onproduced={reloadConversation} />
 
     <div class="dock">
       {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
@@ -656,10 +673,13 @@
       {:else}
         {#if conversation && !where}
           <MemoryWaiting tick={changesTick} />
-          <FormCard conversation={conversation.id} tick={changesTick} onanswered={sendAnswers} />
-          <PlanCard conversation={conversation.id} tick={changesTick} onapproved={carryOutPlan} />
-          <StructuredPlan conversation={conversation.id} tick={changesTick} canConfigure={may()} />
-          <Changes conversation={conversation.id} tick={changesTick} onundone={reloadConversation} />
+          <!-- keyed: what one of these panels was showing or saying of a conversation does not stay over the next one -->
+          {#key conversation.id}
+            <FormCard conversation={conversation.id} tick={changesTick} onanswered={sendAnswers} />
+            <PlanCard conversation={conversation.id} tick={changesTick} onapproved={carryOutPlan} />
+            <StructuredPlan conversation={conversation.id} tick={changesTick} canConfigure={may()} />
+            <Changes conversation={conversation.id} tick={changesTick} onundone={reloadConversation} />
+          {/key}
         {/if}
         {#if celebrating}<FirstAnswer onclose={() => (celebrating = false)} />{/if}
         {#if options}<Options {options} offline={!!status?.offline} onchange={changeOptions} />{/if}
