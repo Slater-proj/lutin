@@ -236,7 +236,7 @@
 "Le remplacement de texte ne fonctionne pas.": "Text replacement does not work.",
 "DuckDuckGo n'a rien renvoyé (limitation temporaire, ou pas d'internet).": "DuckDuckGo returned nothing (temporary limit, or no internet).",
 "Le modèle n'a rien répondu.": "The model did not answer.",
-"Ollama répond": "Ollama responds",
+"{} répond": "{} responds",
 "Modèle actif installé": "Active model installed",
 "Écriture dans les données": "Writing to the data folder",
 "Lecture et modification de fichiers": "Reading and editing files",

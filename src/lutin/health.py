@@ -656,13 +656,13 @@ def run_selftest(profond=False):
         )
 
     o = _m.engine_state()
+    # The chosen engine (or the lent machine), the one a conversation talks to: the check names it and asks it.
+    engine = _m.current_engine(r)
 
-    def ollama_answers():
+    def engine_answers():
         if not o["actif"]:
-            if _m.current_engine(r).id != "ollama":
-                raise RuntimeError(
-                    _t("Le moteur « {} » ne répond pas (Modèles › Moteurs).").format(_m.current_engine(r).name)
-                )
+            if engine.id != "ollama":
+                raise RuntimeError(_t("Le moteur « {} » ne répond pas (Modèles › Moteurs).").format(engine.name))
             raise RuntimeError(_t("Ollama ne répond pas sur {} (bouton « Démarrer Ollama »).").format(_m.OLLAMA))
         return _t("{} modèle(s) installé(s)").format(len(o["installes"]))
 
@@ -776,7 +776,7 @@ def run_selftest(profond=False):
             "think": False,
             "options": _m.model_options(r, 0, num_predict=12),
         }
-        reply = _m.ollama_json("/api/chat", body, 240)
+        reply = engine.chat(body, 240)
         if not (reply.get("message", {}).get("content") or "").strip():
             raise RuntimeError(_t("Le modèle n'a rien répondu."))
         v = _m.compute_speed(dict(reply, eval_count=max(int(reply.get("eval_count") or 0), 5)))
@@ -784,7 +784,7 @@ def run_selftest(profond=False):
             return _t("réponse reçue")
         return _t("réponse reçue ({} jetons/s, chargement {} s)").format(v["ecriture"], v["chargement"])
 
-    attempt(_t("Ollama répond"), ollama_answers)
+    attempt(_t("{} répond").format(engine.name), engine_answers)
     attempt(_t("Modèle actif installé"), model_present)
     attempt(_t("Écriture dans les données"), write_data)
     attempt("Conversations", conversations_ok)

@@ -61,7 +61,10 @@ def check_details(state):
         mock.patch.object(health.offline, "is_active", return_value=state.get("offline", False)),
         mock.patch.object(_m, "system_measures", return_value=state.get("measures", measures())),
         mock.patch.object(_m, "model_ps", return_value=None),
-        mock.patch.object(_m, "ollama_json", return_value={"message": {"content": "OK"}, "eval_count": 10}),
+        # the deep check asks the chosen engine (Ollama here, the default)
+        mock.patch.object(
+            type(_m.current_engine()), "chat", return_value={"message": {"content": "OK"}, "eval_count": 10}
+        ),
         mock.patch.object(_m, "compute_speed", return_value=state.get("speed")),
     ]
     settings = dict(_m.settings(), modele="m1", web=state.get("web", True))
@@ -147,6 +150,42 @@ class EnglishTexts(unittest.TestCase):
         self.assertEqual(details["Git"][1], "branch main, 3 pending change(s)")
         self.assertEqual(watch["Memory, graphics card, disks"][1], "to watch: Memory (RAM) (2.0 GB free of 8.0 GB)")
         self.assertEqual(vram[2], "17.0 GB free of 24.0 GB (7.0 GB already used); the chosen model needs about 19.5 GB")
+
+
+class OtherEngine(unittest.TestCase):
+    """The self-test names the engine a conversation talks to, and its deep check asks that engine, not Ollama."""
+
+    def selftest(self, active):
+        engine = mock.Mock(id="llamacpp")
+        engine.name = "llama.cpp"
+        engine.chat.return_value = {"message": {"content": "OK"}, "eval_count": 10}
+        with (
+            mock.patch.object(_m, "current_engine", return_value=engine),
+            mock.patch.object(_m, "engine_state", return_value={"actif": active, "installes": ["m1"]}),
+            mock.patch.object(_m, "ollama_json", side_effect=AssertionError("Ollama must not be asked")),
+            mock.patch.object(
+                _m, "settings", return_value=dict(_m.settings(), modele="m1", moteur="llamacpp", web=False)
+            ),
+        ):
+            done = health.run_selftest(True)
+        return engine, {x["nom"]: x for x in done["resultats"]}
+
+    def test_the_check_names_and_asks_the_chosen_engine(self):
+        engine, checks = self.selftest(active=True)
+        self.assertNotIn("Ollama répond", checks)
+        self.assertTrue(checks["llama.cpp répond"]["ok"], checks["llama.cpp répond"])
+        self.assertTrue(checks["Le modèle répond vraiment"]["ok"], checks["Le modèle répond vraiment"])
+        self.assertEqual(engine.chat.call_args.args[0]["model"], "m1")
+
+    def test_a_silent_engine_is_named_in_the_failure(self):
+        _engine, checks = self.selftest(active=False)
+        self.assertFalse(checks["llama.cpp répond"]["ok"])
+        self.assertIn("« llama.cpp » ne répond pas", checks["llama.cpp répond"]["detail"])
+
+    def test_the_english_label_names_the_engine(self):
+        with mock.patch.object(i18n, "language", return_value="en"):
+            _engine, checks = self.selftest(active=True)
+        self.assertIn("llama.cpp responds", checks)
 
 
 if __name__ == "__main__":
