@@ -41,6 +41,8 @@ def read_source(request):
     project = ""
     if query.get("conversation"):
         conversation = store.read(query["conversation"])
+        if not conversation and _m.conv_exists(query["conversation"]):
+            conversation = _m.conv_read(query["conversation"])  # a temporary chat, kept in memory only
         if not conversation:
             raise ApiError(404, "not_found", _t("Conversation introuvable."))
         project = _projects.of_conversation(conversation)

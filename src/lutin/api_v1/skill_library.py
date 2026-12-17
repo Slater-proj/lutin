@@ -164,10 +164,25 @@ def memory(request):
 
 @route("PATCH", "/memory", CONFIGURATOR)
 def change_memory(request):
-    """{"context": text} and/or {"memory": text}: replaces the note (60 000 characters at most)."""
-    body = request.body
-    if not body or set(body) - set(MEMORY_NOTES) or not all(isinstance(value, str) for value in body.values()):
-        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("context, memory"))
+    """{"context": text} and/or {"memory": text}: replaces the note (60 000 characters at most). With `base`
+    ({"context": text, "memory": text}, the notes as the caller read them), a note that changed since (a note added in
+    the memory centre, another tab, the model) is not overwritten: 409 `stale`, nothing written."""
+    body = dict(request.body or {})
+    base = body.pop("base", None)
+    if (
+        not body
+        or set(body) - set(MEMORY_NOTES)
+        or not all(isinstance(value, str) for value in body.values())
+        or (base is not None and (not isinstance(base, dict) or not all(isinstance(v, str) for v in base.values())))
+    ):
+        raise ApiError(400, "invalid_request", _t("Champs acceptés : {}.").format("context, memory, base"))
+    for key in body:
+        if base is not None and key in base and _m.read_memory(MEMORY_NOTES[key]) != base[key]:
+            raise ApiError(
+                409,
+                "stale",
+                _t("Cette note a changé depuis que tu l'as ouverte : recharge-la, puis refais ta modification."),
+            )
     for key, text in body.items():
         try:
             _m.write_memory(MEMORY_NOTES[key], text)

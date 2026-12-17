@@ -3425,5 +3425,6 @@
 "Blender 3.6 ou plus récent, depuis blender.org. Lutin le lance lui-même, sans fenêtre, pour chaque action : tu n'as pas à le garder ouvert.": "Blender 3.6 or later, from blender.org. Lutin starts it itself, without a window, for each action: you do not need to keep it open.",
 "Lutin vérifie que Blender démarre et donne sa version.": "Lutin checks that Blender starts and gives its version.",
 "dans une conversation (« décris la scène de maison.blend », « rends l'image 1 », « crée une table basse en bois et enregistre-la »). Les fichiers .blend sont lus dans ton dossier de travail et jamais modifiés ; ce que Blender crée va dans le dossier de la conversation. Les scripts et les fichiers .blend ne lancent jamais leurs propres scripts.": "in a conversation (« describe the scene of house.blend », « render frame 1 », « make a wooden coffee table and save it »). The .blend files are read in your working folder and never changed; what Blender makes goes into the conversation's folder. The .blend files never run their own scripts.",
-"Ce projet n'a pas de dossier : il n'y a rien à autoriser.": "This project has no folder: there is nothing to allow."
+"Ce projet n'a pas de dossier : il n'y a rien à autoriser.": "This project has no folder: there is nothing to allow.",
+"Cette note a changé depuis que tu l'as ouverte : recharge-la, puis refais ta modification.": "This note changed since you opened it: reload it, then make your change again."
 }

@@ -163,8 +163,27 @@ class Memory(unittest.TestCase):
         self.assertEqual((answer["context"], answer["memory"]), ("I write games.", "Likes tea."))
         self.assertNotEqual(memory_before, answer["memory"])
 
+    def test_a_note_changed_since_it_was_read_is_never_overwritten(self):
+        read = call("GET", "/api/v1/memory")[1]
+        call("PATCH", "/api/v1/memory", {"memory": "Likes tea."})  # added elsewhere: the memory centre, another tab
+        status, answer = call("PATCH", "/api/v1/memory", {"memory": "Likes coffee.", "base": read})
+        self.assertEqual((status, answer["error"]["code"]), (409, "stale"))
+        self.assertEqual(call("GET", "/api/v1/memory")[1]["memory"], "Likes tea.", "nothing written")
+        status, answer = call("PATCH", "/api/v1/memory", {"context": "I write games.", "base": read})
+        self.assertEqual((status, answer["context"]), (200, "I write games."), "the other note did not change")
+        fresh = call("GET", "/api/v1/memory")[1]
+        status, answer = call("PATCH", "/api/v1/memory", {"memory": "Likes coffee.", "base": fresh})
+        self.assertEqual((status, answer["memory"]), (200, "Likes coffee."))
+
     def test_refused_requests_say_why(self):
-        for body in ({}, {"colour": "x"}, {"context": 3}, {"context": "x" * 60001}):
+        for body in (
+            {},
+            {"colour": "x"},
+            {"context": 3},
+            {"context": "x" * 60001},
+            {"memory": "x", "base": "y"},
+            {"base": {}},
+        ):
             status, answer = call("PATCH", "/api/v1/memory", body)
             self.assertEqual(status, 400, body)
             self.assertTrue(answer["error"]["message"])

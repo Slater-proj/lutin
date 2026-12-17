@@ -13,6 +13,7 @@
   let problem = $state("");
   let done = $state("");
   let busy = $state(false);
+  let stale = $state(false); // the notes changed since they were read: reload before saving
 
   function explain(cause: unknown): string {
     if (cause instanceof ApiError) {
@@ -28,9 +29,11 @@
     try {
       problem = "";
       done = "";
+      stale = false;
       await action();
     } catch (cause) {
       problem = explain(cause);
+      stale = cause instanceof ApiError && cause.code === "stale";
     }
     busy = false;
   }
@@ -46,7 +49,12 @@
   const save = (event: SubmitEvent): Promise<void> => {
     event.preventDefault();
     return act(async () => {
-      show(await api<Notes>("PATCH", "/memory", { context, memory }));
+      if (!notes) return;
+      // only what changed, with the notes as they were read: a note added since (memory centre, another tab) is never overwritten
+      const changed: Partial<Notes> = {};
+      if (context !== notes.context) changed.context = context;
+      if (memory !== notes.memory) changed.memory = memory;
+      show(await api<Notes>("PATCH", "/memory", { ...changed, base: { context: notes.context, memory: notes.memory } }));
       done = t("memory.saved");
     });
   };
@@ -59,7 +67,7 @@
 <section class="memory" aria-labelledby="memory-title">
   <h2 id="memory-title">{t("memory.title")}</h2>
   <p class="muted">{t("memory.intro")}</p>
-  {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
+  {#if problem}<p class="problem" role="alert">{problem}{#if stale}{" "}<button type="button" class="button quiet" onclick={load}>{t("memory.reload")}</button>{/if}</p>{/if}
   {#if done}<p class="done" role="status">{done}</p>{/if}
   {#if notes}
     <form onsubmit={save}>

@@ -288,6 +288,7 @@ ERROR_CODES = {
     "method_not_allowed": VALIDATION,
     "exists": VALIDATION,
     "conflict": VALIDATION,
+    "stale": VALIDATION,
     "unknown_project": VALIDATION,
     "forced": VALIDATION,
     "confirmation_required": VALIDATION,

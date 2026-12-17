@@ -211,7 +211,10 @@
         throw cause;
       }
       if (!opening.current(ticket)) return; // another conversation was clicked since: its answer is the one to show
-      if (conversation?.id !== read.id) discardTemporary();
+      if (conversation?.id !== read.id) {
+        discardTemporary();
+        queue = []; // what waited after an answer of the conversation left is not sent into this one
+      }
       temporaryNext = false;
       conversation = read;
       where = machine;
@@ -248,6 +251,7 @@
 
   function startNew(): void {
     discardTemporary();
+    queue = []; // what waited after an answer is not sent into the new conversation
     temporaryNext = false;
     opening.begin(); // a conversation still loading does not come back over the new one
     watching.stopWatching();
@@ -354,8 +358,7 @@
 
   // The plan was approved (ADR 0032): the next message starts the work at once.
   function carryOutPlan(): void {
-    draft = t("plan.go");
-    void send();
+    void send(t("plan.go")); // a message of its own: what is typed, an edit and the attached files stay as they are
   }
 
   // The person answered the form the model put to them (lutin.forms): the answers are the next message, sent at once. They are a message of their own:
@@ -455,8 +458,10 @@
   }
 
   async function stop(): Promise<void> {
-    const id = conversation?.id;
-    if (id) await guarded(async () => void (await api("POST", conversationPath(where, id) + "/stop", {})));
+    queue = []; // Stop means stop: what waited after the answer does not leave either
+    // the answer written in another conversation than the one shown is the one the button stops
+    const target = live !== null && liveAt && !liveHere ? liveAt : conversation ? { id: conversation.id, at: where } : null;
+    if (target) await guarded(async () => void (await api("POST", conversationPath(target.at, target.id) + "/stop", {})));
   }
 
   async function answerApproval(approved: boolean, remember: "once" | "chat" | "always" = "once", restore = false): Promise<void> {
@@ -543,10 +548,10 @@
       return;
     }
     if (busy) {
-      if (!attached.list.length && !editing) {
+      if (!attached.list.length && editing === null) {
         queue = [...queue, typed];
         draft = "";
-      }
+      } else commandNotice = t("chat.wait_to_send"); // files or an edit leave with the next message, once this answer ends
       return;
     }
     void send();
@@ -557,8 +562,7 @@
     if (!busy && queue.length && !problem) {
       const [next, ...rest] = queue;
       queue = rest;
-      draft = next;
-      void send();
+      void send(next); // the field keeps what is being typed
     }
   });
 

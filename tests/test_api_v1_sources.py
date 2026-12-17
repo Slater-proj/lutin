@@ -54,6 +54,14 @@ class Conversations(R.Base):
         status, body = read("conv:0000src1", conversation="0000nope")
         self.assertEqual((status, body["error"]["code"]), (404, "not_found"), "the conversation that cites it")
 
+    def test_a_temporary_chat_opens_the_sources_it_cites(self):
+        status, temporary = api("POST", "/api/v1/conversations", {"temporary": True})
+        self.assertEqual(status, 201, temporary)
+        self.addCleanup(api, "DELETE", "/api/v1/conversations/" + temporary["id"])
+        status, body = read("conv:0000src1", conversation=temporary["id"])
+        self.assertEqual(status, 200, body)
+        self.assertIn("Règle la pompe", body["text"])
+
 
 class Refusals(R.Base):
     def test_what_is_not_a_source_is_refused_before_reading(self):
