@@ -442,7 +442,7 @@ def regler(body, token=True, attendu=200):
     guarded = {nom: v for nom, v in v1.items() if nom in V1.TOOL_SAFETY}
     relu = None
     for path, part in (("/settings", safe), ("/settings/tool-safety", guarded)):
-        if part or (relu is None and path == "/settings"):
+        if part or (not v1 and path == "/settings"):  # an empty body still asks the plain route once
             relu = appel("PATCH", path, part, token, attendu)
     if attendu != 200:
         return relu
