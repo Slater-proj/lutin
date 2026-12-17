@@ -11,7 +11,7 @@
 
   type Changes = { id: string; added: string[]; changed: string[]; deleted: string[] };
 
-  let { configure }: { configure: boolean } = $props();
+  let { configure, onrestored }: { configure: boolean; onrestored?: () => void } = $props();
 
   let snapshots = $state<Snapshot[] | null>(null);
   let perFolder = $state(0);
@@ -54,6 +54,7 @@
       notice = t("sec.snap_restored", done.restored.length, done.removed.length) + (done.refused.length > 0 ? " " + t("sec.snap_refused", done.refused.length) : "");
       asking = null;
       compared = null;
+      onrestored?.(); // what the restore replaced went to the trash: the trash above shows it
     } catch (cause) {
       problem = explainError(cause);
     }

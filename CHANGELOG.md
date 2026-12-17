@@ -22,6 +22,14 @@ The project map (`docs/v2/PLAN_2_2.md` §3), step by step. Nothing here is in a 
   - *Flows*: the guide comes back after a reload until finished, can go back, and says why a download failed; the Git
     panel names each file's state and follows the current project; the map's Regenerate and « run now » behave in each
     state; calibration can be cancelled; Edit of a recipe opens it; `lutin batch` uses the installation's data folder.
+  - *Second round*: the self-test names and asks the engine in use (it said « Ollama responds » and posted to Ollama
+    whatever the engine); the calibration of the cores says it measures Ollama only; a team run's budget can be raised
+    from its page, its answer box shows only for a worker's question, and Throw away no longer claims the project is
+    untouched after a partial merge; every screen reads the session's rights from one place; a paired device can no
+    longer lower the resource guard's thresholds or the data cap, nor download or delete models through `/models`; the
+    chat clears one conversation's panels, notices and errors when another opens, « / » commands report a refusal,
+    `/speed` opens the measures and `/model` picks a model of this machine; Escape on a filled form asks first; a
+    failed search, an unreachable source or a restore say so; refused switches go back; leaving a screen stops its polling.
 
 - **Docs**: a page « using Lutin from a script » ([docs/SCRIPTING.md](docs/SCRIPTING.md), in English and French): the
   OpenAI endpoint with text and images, the API with the console token, the command line and the batch mode, every

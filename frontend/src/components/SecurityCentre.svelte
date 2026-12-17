@@ -24,12 +24,12 @@
   let connectors = $state<Connectors | null>(null);
   let problems = $state<string[]>([]);
   const configure = $derived(may());
+  let trashRead = $state(0); // read again after a snapshot is restored
 
   const counts = $derived(rules ? ruleCounts(rules.rules) : null);
 
-  onMount(() => {
+  function readAll(): void {
     const failed: string[] = [];
-    void loadRights();
     const read = <T,>(path: string, keep: (answer: T) => void): Promise<void> =>
       api<T>("GET", path).then(keep, (cause) => void failed.push(explainError(cause)));
     void Promise.all([
@@ -38,6 +38,21 @@
       read<Rules>("/approval-rules", (answer) => (rules = answer)),
       read<Connectors>("/mcp-connectors", (answer) => (connectors = answer)),
     ]).then(() => (problems = failed));
+  }
+
+  onMount(() => {
+    void loadRights();
+    readAll();
+    // an overview: offline mode or a rule changed in another tab or from another device shows when the page is looked at again
+    const again = (): void => {
+      if (document.visibilityState === "visible") readAll();
+    };
+    addEventListener("focus", again);
+    document.addEventListener("visibilitychange", again);
+    return () => {
+      removeEventListener("focus", again);
+      document.removeEventListener("visibilitychange", again);
+    };
   });
 </script>
 
@@ -107,11 +122,11 @@
     {/if}
     <div class="row">
       <dt>{t("sec.trash")}</dt>
-      <dd><SecurityTrash {configure} /></dd>
+      <dd>{#key trashRead}<SecurityTrash {configure} />{/key}</dd>
     </div>
     <div class="row">
       <dt>{t("sec.snapshots")}</dt>
-      <dd><SecuritySnapshots {configure} /></dd>
+      <dd><SecuritySnapshots {configure} onrestored={() => (trashRead += 1)} /></dd>
     </div>
     <div class="row">
       <dt>{t("sec.missing")}</dt>

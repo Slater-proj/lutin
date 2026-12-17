@@ -7,7 +7,7 @@
   import { loadRights, may } from "../lib/rights.svelte";
   import { language, t } from "../lib/messages";
 
-  type Calibration = { running: boolean; step: string; error: string; model: string; date: string; advised_threads: number | null; results: { threads: number; tokens_per_s: number | null }[]; current_threads: number | null };
+  type Calibration = { running: boolean; step: string; error: string; model: string; date: string; advised_threads: number | null; results: { threads: number; tokens_per_s: number | null }[]; current_threads: number | null; unavailable: string };
   type Advice = { advice: { setting: string; current: unknown; advised: unknown; text: string }[]; dismissed: boolean };
 
   const lang = language();
@@ -71,6 +71,7 @@
   const applyAdvice = (): Promise<void> => act(async () => {
       await api("POST", "/machine/advice/apply", {});
       advice = await api<Advice>("GET", "/machine/advice");
+      calibration = await api<Calibration>("GET", "/calibration"); // the advice may set the cores: the line below shows the new value
       notice = t("tune.applied");
     });
   const dismiss = (): Promise<void> => act(async () => (await api("POST", "/machine/advice/dismiss", {}), void (advice = await api<Advice>("GET", "/machine/advice"))));
@@ -115,7 +116,9 @@
       </ul>
       {#if calibration.advised_threads !== null}<p><strong>{t("tune.advised", calibration.advised_threads)}</strong></p>{/if}
     {/if}
-    {#if canConfigure}
+    {#if calibration.unavailable && !calibration.running}
+      <p class="muted">{calibration.unavailable}</p>
+    {:else if canConfigure}
       <div class="actions">
         {#if calibration.running}
           <button type="button" class="button" disabled={busy} onclick={cancel}>{t("chat.cancel")}</button>

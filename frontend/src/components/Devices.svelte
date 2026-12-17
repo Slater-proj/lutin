@@ -55,10 +55,13 @@
       codeWrites = allowWrite;
     });
 
-  const setWrite = (device: Device, write: boolean): Promise<void> =>
-    act(async () => {
-      view = await api<View>("PATCH", `/devices/${encodeURIComponent(device.id)}`, { write });
+  async function setWrite(device: Device, box: HTMLInputElement): Promise<void> {
+    await act(async () => {
+      view = await api<View>("PATCH", `/devices/${encodeURIComponent(device.id)}`, { write: box.checked });
     });
+    // refused: the box shows again what the server holds (the list it gave back is the same, so Svelte would not redraw it)
+    if (problem) box.checked = device.write;
+  }
 
   const remove = (device: Device): Promise<void> =>
     act(async () => {
@@ -94,7 +97,7 @@
           {#each view.devices as device (device.id)}
             <li>
               <span class="what"><strong>{device.name}</strong> <span class="muted">{t("devices.seen", seen(device.seen_at))}</span></span>
-              <label class="write"><input type="checkbox" checked={device.write} disabled={busy || !may()} onchange={(event) => setWrite(device, event.currentTarget.checked)} /> {t("devices.can_write")}</label>
+              <label class="write"><input type="checkbox" checked={device.write} disabled={busy || !may()} onchange={(event) => setWrite(device, event.currentTarget)} /> {t("devices.can_write")}</label>
               {#if removing === device.id}
                 <span class="confirm" role="group" aria-label={t("devices.remove_confirm", device.name)}>
                   <span>{t("devices.remove_confirm", device.name)}</span>

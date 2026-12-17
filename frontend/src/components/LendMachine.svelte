@@ -54,13 +54,24 @@
     busy = false;
   }
 
-  const setLending = (event: Event): Promise<void> =>
-    act(async () => {
-      node = await api<NodeView>("PATCH", "/node", { lending: (event.currentTarget as HTMLInputElement).checked });
+  /** A switch the server refused goes back: the view read again is the same as before, so Svelte would leave the box as it was clicked. */
+  function revert(box: HTMLInputElement | null): void {
+    if (problem && box) box.checked = !box.checked;
+  }
+
+  async function setLending(event: Event): Promise<void> {
+    const box = event.currentTarget as HTMLInputElement;
+    await act(async () => {
+      node = await api<NodeView>("PATCH", "/node", { lending: box.checked });
       if (!node.lending) code = null;
     });
+    revert(box);
+  }
 
-  const permit = (body: Record<string, unknown>): Promise<void> => act(async () => void (node = await api<NodeView>("PATCH", "/node/permissions", body)));
+  async function permit(body: Record<string, unknown>, box: HTMLInputElement | null = null): Promise<void> {
+    await act(async () => void (node = await api<NodeView>("PATCH", "/node/permissions", body)));
+    revert(box);
+  }
 
   const newCode = (): Promise<void> =>
     act(async () => {
@@ -197,13 +208,13 @@
         {#each SHARES as share (share)}
           <div class="row switch">
             <label for={"lend-share-" + share}>{t(("lend.share." + share) as MessageKey)}</label>
-            <input id={"lend-share-" + share} type="checkbox" role="switch" checked={node.shares[share]} disabled={busy || !may("here")} onchange={(event) => permit({ shares: { [share as Share]: event.currentTarget.checked } })} />
+            <input id={"lend-share-" + share} type="checkbox" role="switch" checked={node.shares[share]} disabled={busy || !may("here")} onchange={(event) => permit({ shares: { [share as Share]: event.currentTarget.checked } }, event.currentTarget)} />
           </div>
         {/each}
         {#each RIGHTS as right (right)}
           <div class="row switch">
             <label for={"lend-allow-" + right}>{t(("lend.allow." + right) as MessageKey)}<span class="care">{t("settings.risky")}</span></label>
-            <input id={"lend-allow-" + right} type="checkbox" role="switch" checked={node.allow[right]} disabled={busy || !may("here")} onchange={(event) => permit({ allow: { [right]: event.currentTarget.checked } })} aria-describedby={"lend-allow-" + right + "-help"} />
+            <input id={"lend-allow-" + right} type="checkbox" role="switch" checked={node.allow[right]} disabled={busy || !may("here")} onchange={(event) => permit({ allow: { [right]: event.currentTarget.checked } }, event.currentTarget)} aria-describedby={"lend-allow-" + right + "-help"} />
             <p class="help" id={"lend-allow-" + right + "-help"}>{t(("lend.allow_help." + right) as MessageKey)}</p>
           </div>
         {/each}
@@ -213,7 +224,7 @@
     <div class="part">
       <div class="row switch">
         <label for="lend-autostart">{t("lend.autostart")}</label>
-        <input id="lend-autostart" type="checkbox" role="switch" checked={node.startup.installed} disabled={busy || !node.startup.possible || !may("here")} onchange={(event) => permit({ autostart: event.currentTarget.checked })} aria-describedby="lend-autostart-help" />
+        <input id="lend-autostart" type="checkbox" role="switch" checked={node.startup.installed} disabled={busy || !node.startup.possible || !may("here")} onchange={(event) => permit({ autostart: event.currentTarget.checked }, event.currentTarget)} aria-describedby="lend-autostart-help" />
         <p class="help" id="lend-autostart-help">{node.startup.limits}</p>
       </div>
     </div>

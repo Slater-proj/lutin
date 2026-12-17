@@ -1,4 +1,5 @@
 import unittest
+from unittest import mock
 
 import context  # noqa: F401
 from lutin import calibration
@@ -35,6 +36,28 @@ class Choice(unittest.TestCase):
     def test_no_measure_no_advice(self):
         self.assertIsNone(calibration.choose([]))
         self.assertIsNone(calibration.choose([{"fils": 4, "tok_s": None}]))
+
+
+class OtherEngine(unittest.TestCase):
+    """The calibration measures Ollama (`num_thread`): with another engine it says so, and never measures Ollama instead."""
+
+    def engine(self, ident, name):
+        fake = mock.Mock(id=ident)
+        fake.name = name
+        return mock.patch("lutin.core.local_engine", return_value=fake)
+
+    def test_another_engine_is_named_and_nothing_starts(self):
+        with self.engine("llamacpp", "llama.cpp"), mock.patch.object(calibration, "measure_threads") as measure:
+            self.assertIn("« llama.cpp »", calibration.unavailable())
+            with self.assertRaises(ValueError) as refused:
+                calibration.start()
+        self.assertIn("ne mesure qu'Ollama", str(refused.exception))
+        measure.assert_not_called()
+        self.assertFalse(calibration.CALIBRATION["en_cours"])
+
+    def test_ollama_can_be_calibrated(self):
+        with self.engine("ollama", "Ollama"):
+            self.assertEqual(calibration.unavailable(), "")
 
 
 if __name__ == "__main__":

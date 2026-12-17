@@ -18,6 +18,7 @@
   let busy = $state(false);
   let problem = $state("");
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let alive = true; // the screen is open: a read still on its way when it closes sets no new timer
 
   function explain(cause: unknown): string {
     if (cause instanceof ApiError) {
@@ -39,7 +40,7 @@
       problem = explain(cause);
     }
     const delay = pollDelay(jobs ?? []);
-    if (delay !== null) timer = setTimeout(() => void load(), delay);
+    if (alive && delay !== null) timer = setTimeout(() => void load(), delay);
   }
 
   async function act(action: () => Promise<void>): Promise<void> {
@@ -71,7 +72,10 @@
   onMount(() => {
     void load();
     void loadRights();
-    return () => clearTimeout(timer);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
   });
 </script>
 

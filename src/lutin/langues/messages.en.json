@@ -244,6 +244,7 @@
 "Mémoire, carte graphique, disques": "Memory, graphics card, disks",
 "Outil d'images et ComfyUI": "Image tool and ComfyUI",
 "Le modèle répond vraiment": "The model really answers",
+"Le calibrage des cœurs ne mesure qu'Ollama ; le moteur de cette machine est « {} ».": "The calibration of the cores measures Ollama only; the engine of this machine is « {} ».",
 "Une réponse est en cours dans cette conversation : arrête-la d'abord.": "An answer is in progress in this conversation: stop it first.",
 "Aucune modification de fichier à annuler dans cette conversation.": "No file change to undo in this conversation.",
 "Les sauvegardes de cette demande ont disparu (purge après 60 jours ?).": "The backups of this request are gone (purged after 60 days?).",

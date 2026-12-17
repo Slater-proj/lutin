@@ -411,6 +411,8 @@ def _calibration_view():
         "advised_threads": seen["recommande"],
         "results": [{"threads": r.get("fils"), "tokens_per_s": r.get("tok_s")} for r in seen["resultats"] or []],
         "current_threads": _m.settings().get("num_thread"),
+        # why it cannot run with the engine of this machine ("" when it can): the page says it instead of offering it
+        "unavailable": _calibration.unavailable(),
     }
 
 

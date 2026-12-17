@@ -67,6 +67,17 @@ def state():
     return {k: CALIBRATION[k] for k in ("en_cours", "etape", "erreur", "resultats", "recommande", "modele", "date")}
 
 
+def unavailable():
+    """Why the calibration cannot run here, or "" when it can. It measures Ollama, the only engine that takes the number of
+    cores with each request (`num_thread`): another engine of this machine is told, not measured with Ollama's model."""
+    engine = _m.local_engine()
+    if engine.id != "ollama":
+        return _t("Le calibrage des cœurs ne mesure qu'Ollama ; le moteur de cette machine est « {} ».").format(
+            engine.name
+        )
+    return ""
+
+
 def measure_threads(ollama, model, fils, num_ctx, repetitions=REPEATS):
     """Average writing throughput (tokens/s) of the model with `fils` cores, or None if Ollama could measure nothing."""
     bench_run = bench.Bench(ollama, model, num_ctx, 300, options={"num_thread": fils})
@@ -84,6 +95,9 @@ def start(mesure=None):
     One at a time, and not during an answer or a benchmark (the measures would be skewed).
     """
     mesure = mesure or measure_threads
+    reason = unavailable()
+    if reason:
+        raise ValueError(reason)
     current_settings = _m.settings()
     model = current_settings["modele"]
     with _m.TURNS_LOCK:
