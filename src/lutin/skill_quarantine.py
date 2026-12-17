@@ -125,7 +125,7 @@ def read_refusal(path) -> str:
     if folder is None or usable(folder):
         return ""
     return _t(
-        "La skill {} est en quarantaine : elle a été installée ou modifiée depuis sa dernière validation. La personne la lit et la valide dans Réglages › Skills tiers avant que l'assistant s'en serve."
+        "La skill {} est en quarantaine : elle a été installée ou modifiée depuis sa dernière validation. La personne la lit et la valide dans Réglages › Outils et skills › Skills tiers avant que l'assistant s'en serve."
     ).format(folder.name)
 
 

@@ -4,6 +4,7 @@ What reads this computer (memory, graphics card, the list of programs, the self-
 shapes: what is fixed here is their English fields, the rights (reading and unloading for a session, clearing a log for whoever may configure)
 and the refusals."""
 
+import os
 import unittest
 from unittest import mock
 
@@ -93,6 +94,30 @@ class Health(unittest.TestCase):
         self.assertEqual(
             resources["programs"], [{"name": "Code", "label": "Code", "count": 3, "bytes": 9, "ai": False}]
         )
+
+    def test_the_measures_are_read_in_the_language_of_the_interface(self):
+        # health.py writes some measures without _t (« 4.8 GB libres sur 31.8 GB »): the route translates them
+        measured = {
+            "niveau": "ok",
+            "items": [
+                {"id": "ram", "nom": "Mémoire vive (RAM)", "niveau": "ok", "valeur": "4.8 GB libres sur 31.8 GB"},
+                {
+                    "id": "disk",
+                    "nom": "Mémoire vive (RAM)",
+                    "niveau": "ok",
+                    "valeur": "2.0 GB libres sur 9.0 GB (C:\\)",
+                },
+            ],
+        }
+        with mock.patch.object(A, "health_state", lambda: {**HEALTH, **measured}):
+            with mock.patch.dict(os.environ, {"LUTIN_LANGUE": "en"}):
+                _, english = call("GET", "/api/v1/health", who=V.DEVICE)
+            _, french = call("GET", "/api/v1/health", who=V.DEVICE)
+        self.assertEqual(
+            [(i["name"], i["value"]) for i in english["items"]],
+            [("Memory (RAM)", "4.8 GB free of 31.8 GB"), ("Memory (RAM)", "2.0 GB free of 9.0 GB (C:\\)")],
+        )
+        self.assertEqual(french["items"][0]["value"], "4.8 GB libres sur 31.8 GB", "French stays as written")
 
     def test_unloading_and_freeing_the_graphics_memory(self):
         unloaded = []

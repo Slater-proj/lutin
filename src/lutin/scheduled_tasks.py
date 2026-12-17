@@ -690,7 +690,7 @@ def execute(ident, retry=False):
                 problems[-1]
                 if problems
                 else _t(
-                    "Aucune réponse n'a été écrite : le moteur n'a rien répondu. Vérifie qu'un moteur est démarré (Réglages > Moteur) puis lance la tâche de nouveau."
+                    "Aucune réponse n'a été écrite : le moteur n'a rien répondu. Vérifie qu'un moteur est démarré (Modèles › Moteurs) puis lance la tâche de nouveau."
                 )
             )
             if not result or problems:

@@ -113,7 +113,7 @@ def advice():
     if github_token():
         return _t("Même avec ton compte GitHub la limite est atteinte : patiente un peu.")
     return _t(
-        "Pour ne plus être limité, ajoute ton compte GitHub (Réglages > Outils > Compte GitHub) : c'est gratuit et ça lève la limite pour toute l'application."
+        "Pour ne plus être limité, ajoute ton compte GitHub (Réglages › Général › Compte GitHub) : c'est gratuit et ça lève la limite pour toute l'application."
     )
 
 

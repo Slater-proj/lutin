@@ -488,7 +488,7 @@ def variant_advice(engine, variant):
         return ""
     if variant in ("", "cpu") and wanted in ("cuda", "vulkan"):
         return _t(
-            "Ce llama.cpp est la version processeur : le modèle tourne sur la mémoire vive, plus lentement. Réglages > Moteurs > llama.cpp > Réinstaller prend la version pour ta carte graphique."
+            "Ce llama.cpp est la version processeur : le modèle tourne sur la mémoire vive, plus lentement. Modèles › Moteurs › llama.cpp › Réinstaller prend la version pour ta carte graphique."
         )
     return ""
 

@@ -154,7 +154,7 @@ def _with_wake(m, result, now=time.monotonic, is_on=False):
         ).format(round(elapsed), power.WAKE_WAIT_S // 60)
         suite = (
             _t(
-                "Si Lutin ne démarre pas après la connexion de la session : sur cette machine, onglet Machines > « Démarrer Lutin à l'ouverture de ma session » (et auto-connexion Windows)."
+                "Si Lutin ne démarre pas après la connexion de la session : sur cette machine, Modèles › Autres machines › « Démarrer Lutin à l'ouverture de ma session » (et auto-connexion Windows)."
             )
             if seen_for > 90
             else ""
@@ -172,7 +172,7 @@ def _wake_failure(m, is_on):
     minutes = power.WAKE_WAIT_S // 60
     if is_on:
         return _t(
-            "Réveil non abouti : la machine est bien allumée, mais Lutin n'y répond pas après {} minutes. Vérifie que Lutin y démarre avec la session (sur cette machine : onglet Machines > « Démarrer Lutin à l'ouverture de ma session »), que la session s'ouvre toute seule (auto-connexion Windows) et que le pare-feu laisse passer le port de Lutin."
+            "Réveil non abouti : la machine est bien allumée, mais Lutin n'y répond pas après {} minutes. Vérifie que Lutin y démarre avec la session (sur cette machine : Modèles › Autres machines › « Démarrer Lutin à l'ouverture de ma session »), que la session s'ouvre toute seule (auto-connexion Windows) et que le pare-feu laisse passer le port de Lutin."
         ).format(minutes)
     return _t(
         "Réveil non abouti : aucune réponse après {} minutes. {} Si la machine est en fait allumée, son adresse IP a peut-être changé (réserve-lui une adresse fixe dans ta box)."

@@ -120,7 +120,7 @@ def create(nom, cahier, travail, duree_h=DURATION_DEFAULT_H, autonome=True, conv
         duree_h = DURATION_DEFAULT_H
     t = workspaces.by_id(_m.read_config(), str(travail or ""))
     if t is None:
-        raise ValueError(_t("Choisis un de tes dossiers de travail (onglet Dossiers de travail)."))
+        raise ValueError(_t("Choisis un de tes dossiers de travail (écran Projets)."))
     with LOCK:
         missions = read()
         if (

@@ -30,6 +30,7 @@ import shutil
 from dataclasses import dataclass
 
 from . import safe_commands
+from .i18n import t as _t
 
 HARDLINE, DENY, ASK, ALLOW, READ, DEFAULT = "hardline", "deny", "ask", "allow", "read", "default"
 
@@ -97,6 +98,34 @@ HARDLINE_LIST = (
     (r"\b(?:net\s+user|useradd|usermod|passwd)\b", "changes the accounts of the machine"),
     (r">\s*/dev/(?:sd|nvme|disk)", "writes straight to a disk"),
 )
+# The reasons above stay in English as data (logs, tests); this is how the person reads them, in French first like every
+# text of the interface, then through the translation table.
+_REASON_FR = {
+    "deletes files in every sub-folder": "efface les fichiers de tous les sous-dossiers",
+    "deletes a folder and everything in it": "efface un dossier et tout ce qu'il contient",
+    "formats a disk": "formate un disque",
+    "changes the partitions of a disk": "change les partitions d'un disque",
+    "writes straight to a disk or a file": "écrit directement sur un disque ou dans un fichier",
+    "stops or restarts the machine": "arrête ou redémarre la machine",
+    "changes the Windows registry": "modifie le registre de Windows",
+    "runs a hidden (encoded) PowerShell command": "lance une commande PowerShell cachée (encodée)",
+    "overwrites the history of a remote repository": "réécrit l'historique d'un dépôt distant",
+    "throws away work that is not committed": "jette du travail qui n'est pas commité",
+    "changes the rights of a whole tree": "change les droits de toute une arborescence",
+    "a fork bomb": "une bombe fork",
+    "changes the accounts of the machine": "modifie les comptes de la machine",
+    "writes straight to a disk": "écrit directement sur un disque",
+    "deletes folders without asking": "supprime des dossiers sans demander",
+    "runs a program downloaded from the internet": "lance un programme téléchargé depuis internet",
+}
+
+
+def reason_text(reason):
+    """A reason of the hardline list in the language of the interface (an unknown reason is returned as it is)."""
+    french = _REASON_FR.get(reason)
+    return _t(french) if french else reason
+
+
 _HARDLINE = tuple((re.compile(pattern, re.I), reason) for pattern, reason in HARDLINE_LIST)
 
 

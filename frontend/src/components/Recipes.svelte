@@ -40,7 +40,7 @@
 
   function explain(cause: unknown): string {
     if (cause instanceof ApiError) {
-      if (cause.code === "configurator") return t("missions.only_here");
+      if (cause.code === "configurator") return t("recipes.only_here");
       return cause.message || (cause.code === "unreachable" ? t("error.unreachable") : t("error.generic", cause.code));
     }
     return t("error.generic", String(cause));

@@ -661,7 +661,7 @@ def run_selftest(profond=False):
         if not o["actif"]:
             if _m.current_engine(r).id != "ollama":
                 raise RuntimeError(
-                    _t("Le moteur « {} » ne répond pas (Réglages > Moteur).").format(_m.current_engine(r).name)
+                    _t("Le moteur « {} » ne répond pas (Modèles › Moteurs).").format(_m.current_engine(r).name)
                 )
             raise RuntimeError(_t("Ollama ne répond pas sur {} (bouton « Démarrer Ollama »).").format(_m.OLLAMA))
         return _t("{} modèle(s) installé(s)").format(len(o["installes"]))

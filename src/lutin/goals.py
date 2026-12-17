@@ -216,7 +216,7 @@ def create(
     }
     folder = workspaces.by_id(_m.read_config(), str(workspace or ""))
     if folder is None:
-        raise task_tree.TreeError("invalid", _t("Choisis un de tes dossiers de travail (onglet Dossiers de travail)."))
+        raise task_tree.TreeError("invalid", _t("Choisis un de tes dossiers de travail (écran Projets)."))
     decided = _decided_checks(checks, folder["chemin"], approve_checks)
     if sum(1 for g in read() if g["state"] not in task_tree.FINISHED) >= MAX_GOALS:
         raise task_tree.TreeError(

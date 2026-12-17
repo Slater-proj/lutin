@@ -495,7 +495,7 @@ def _handle_error(call, attempt, error):
             {
                 "type": "erreur",
                 "texte": _t(
-                    "{} n'a pas pu charger « {} » : la mémoire de la carte graphique ne suffit pas pour le modèle ET sa mémoire de conversation. Choisis une quantification plus légère (onglet Modèles), ou une fenêtre de contexte plus petite (Réglages > Conversation), puis redémarre {} (Réglages > Moteur). Détail : {}"
+                    "{} n'a pas pu charger « {} » : la mémoire de la carte graphique ne suffit pas pour le modèle ET sa mémoire de conversation. Choisis une quantification plus légère (onglet Modèles), ou une fenêtre de contexte plus petite (Réglages › Général › Réponses), puis redémarre {} (Modèles › Moteurs). Détail : {}"
                 ).format(engine_label, r["modele"], engine_label, detail[:160]),
                 # the card's memory is missing: no retry, the person changes the quantization or the window
                 "category": failures.DEPENDENCY,
@@ -689,7 +689,7 @@ def _report_failure(call, kind, error, is_http, detail, engine_label):
         ).format(detail[:200])
     elif kind == "repetition":
         text = _t(
-            "Le modèle se répète en boucle (Ollama : « token repeat limit reached ») : ce n'est pas un bug de Lutin. Dans Réglages > Avancé, monte la pénalité de répétition (1,1 à 1,2) ou baisse la température, ou essaie une autre quantification ou un autre modèle. Reformule ou écris « continue » pour reprendre."
+            "Le modèle se répète en boucle (Ollama : « token repeat limit reached ») : ce n'est pas un bug de Lutin. Dans Réglages › Avancé, monte la pénalité de répétition (1,1 à 1,2) ou baisse la température, ou essaie une autre quantification ou un autre modèle. Reformule ou écris « continue » pour reprendre."
         )
     elif kind == "plantage":
         text = _t(
@@ -703,7 +703,7 @@ def _report_failure(call, kind, error, is_http, detail, engine_label):
         )
     elif agent.current_engine(call.r).id != "ollama":
         text = _t(
-            "{} ne répond pas : {}. Démarre-le (bouton « Démarrer » de la page Modèles, ou Réglages > Moteur)."
+            "{} ne répond pas : {}. Démarre-le (bouton « Démarrer » de la page Modèles, ou Modèles › Moteurs)."
         ).format(engine_label, _plain_detail(error, detail))
     else:
         text = _t("Ollama ne répond pas : {}. Clique sur « Démarrer Ollama ».").format(_plain_detail(error, detail))

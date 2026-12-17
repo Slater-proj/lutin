@@ -84,12 +84,12 @@ def check(engine, model):
     if engine.router_active():
         raise TuningError(
             _t(
-                "La recherche ne marche pas en mode routeur : désactive-le le temps de la recherche (Réglages > Moteur)."
+                "La recherche ne marche pas en mode routeur : désactive-le le temps de la recherche (Modèles › Moteurs)."
             )
         )
     exe = engine.server_ready()
     if exe is None:
-        raise TuningError(_t("llama.cpp n'est pas installé : Réglages > Moteur > Installer."))
+        raise TuningError(_t("llama.cpp n'est pas installé : Modèles › Moteurs › Installer."))
     if "--n-cpu-moe" not in command_line.server_help(exe):
         raise TuningError(
             _t("Cette version de llama-server ne sait pas garder les experts sur le processeur : mets-la à jour.")

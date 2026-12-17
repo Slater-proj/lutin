@@ -120,9 +120,7 @@ def allowed_folder(path):
             continue
         if p == root or root in p.parents:
             return p
-    raise ValueError(
-        _t("Ce dossier n'est pas un de tes dossiers de travail : ajoute-le d'abord (onglet Dossiers de travail).")
-    )
+    raise ValueError(_t("Ce dossier n'est pas un de tes dossiers de travail : ajoute-le d'abord (écran Projets)."))
 
 
 # --- Managing the works

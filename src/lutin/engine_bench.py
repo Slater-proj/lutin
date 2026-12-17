@@ -563,7 +563,7 @@ def recommend(profil, banc=None, docker=False, modele_installe=True):
                     "llama.cpp (CUDA) peut être un peu plus rapide, surtout avec les modèles à experts : lance le banc pour le savoir sur ta machine"
                 ),
                 t(
-                    "ExLlamaV3 (Réglages > Moteur) peut être encore plus rapide avec des modèles EXL3 très compressés : installe-le puis mesure-le"
+                    "ExLlamaV3 (Modèles › Moteurs) peut être encore plus rapide avec des modèles EXL3 très compressés : installe-le puis mesure-le"
                 ),
             ],
             "raison": prefix

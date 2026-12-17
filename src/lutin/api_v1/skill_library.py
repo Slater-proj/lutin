@@ -237,7 +237,7 @@ def _skill_project(identifier):
     identifier = identifier or _m.works_state()["actif"]
     if identifier not in roots:
         raise ApiError(
-            400, "invalid_request", _t("Choisis le dossier de travail où installer le skill (Réglages > Dossiers).")
+            400, "invalid_request", _t("Choisis le dossier de travail où installer le skill (écran Projets).")
         )
     return identifier, roots[identifier]
 

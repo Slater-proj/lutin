@@ -45,7 +45,7 @@ def request_share(m, kind, **corps):
         if error.code == 403:
             raise MachineRefused(
                 _t(
-                    "La machine « {} » ne partage pas cela : sur elle, onglet Machines > « Partager avec les machines appairées », puis coche la case voulue."
+                    "La machine « {} » ne partage pas cela : sur elle, Modèles › Autres machines › « Partager avec les machines appairées », puis coche la case voulue."
                 ).format(m.get("nom", "?"))
             ) from None
         raise MachineError(_t("Cette machine a répondu une erreur ({}).").format(error.code)) from None

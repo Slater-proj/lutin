@@ -6,6 +6,7 @@ from __future__ import annotations
 import re
 
 from .. import approval_rules as rule_store
+from .. import command_safety
 from .. import app_context as _context
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
 from .. import security
@@ -223,7 +224,7 @@ def _rules_view():
         "project_rules": [
             {"effect": rule["effect"], "command": rule["command"]} for rule in rule_store.project_rules(_context.root())
         ],
-        "hardline": sorted({reason for _, reason in rule_store.HARDLINE}),
+        "hardline": sorted({command_safety.reason_text(reason) for _, reason in rule_store.HARDLINE}),
     }
 
 

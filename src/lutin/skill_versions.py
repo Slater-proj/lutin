@@ -55,7 +55,7 @@ def secret_refusal(text) -> str:
 
     if text and secret_detector.contains(str(text)):
         return _t(
-            "Cette skill contiendrait ce qui ressemble à une clé ou à un mot de passe : elle n'est pas écrite. Range le secret dans Réglages > Secrets et nomme-le seulement dans la skill."
+            "Cette skill contiendrait ce qui ressemble à une clé ou à un mot de passe : elle n'est pas écrite. Garde le secret là où il sert (la clé d'un connecteur, d'un add-on ou de la recherche web) et nomme-le seulement dans la skill."
         )
     return ""
 

@@ -234,7 +234,7 @@ def add_note(note, author="model", source="", project=""):
         # SECURITY-008, before M-4 too: MEMOIRE.md never receives a secret (the store refuses it the same way)
         raise _m.ToolError(
             _t(
-                "Cette note contient ce qui ressemble à une clé ou à un mot de passe : elle n'est pas gardée. Range le secret dans Réglages > Secrets et note seulement son nom."
+                "Cette note contient ce qui ressemble à une clé ou à un mot de passe : elle n'est pas gardée. Garde le secret là où il sert (la clé d'un connecteur, d'un add-on ou de la recherche web) et note seulement son nom."
             )
         )
     if _memory_in_store():

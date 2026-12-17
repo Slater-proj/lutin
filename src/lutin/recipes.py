@@ -199,7 +199,9 @@ def _check(item, names: set) -> dict:
     if reason:
         raise RecipeError(
             "check_refused",
-            _t("Le contrôle « {} » est une commande toujours refusée sans ton accord ({}).").format(name, reason),
+            _t("Le contrôle « {} » est une commande toujours refusée sans ton accord ({}).").format(
+                name, command_safety.reason_text(reason)
+            ),
         )
     return {"name": name, "command": command, "timeout": _integer(item, "timeout", TIMEOUT_DEFAULT, 1, TIMEOUT_MAX)}
 
@@ -360,7 +362,7 @@ def _refuse_secrets(value) -> None:
         raise RecipeError(
             "secret",
             _t(
-                "Cette recette contient ce qui ressemble à une clé ou à un mot de passe : elle n'est pas gardée. Range le secret dans Réglages > Secrets et nomme-le seulement."
+                "Cette recette contient ce qui ressemble à une clé ou à un mot de passe : elle n'est pas gardée. Garde le secret là où il sert (la clé d'un connecteur, d'un add-on ou de la recherche web) et nomme-le seulement."
             ),
         )
 
@@ -603,7 +605,9 @@ def status(command: str, root) -> tuple[str, str]:
     """(RUN, APPROVE or REFUSED, reason) for a check in the folder `root`, by the rules in force."""
     decision = _decision(command, root)
     if decision.effect == command_safety.HARDLINE:
-        return REFUSED, _t("commande toujours refusée sans ton accord ({})").format(decision.reason)
+        return REFUSED, _t("commande toujours refusée sans ton accord ({})").format(
+            command_safety.reason_text(decision.reason)
+        )
     if decision.effect == command_safety.DENY:
         return REFUSED, _t("refusée par une règle d'accord")
     if decision.effect in (command_safety.ALLOW, command_safety.READ):
@@ -657,7 +661,7 @@ def _plan(name: str, values, project: str, autonomous: bool, approve: bool, appr
     filled = fill(recipe, values)
     entry = workspaces.by_id(_m.read_config(), str(project or ""))
     if entry is None:
-        raise RecipeError("invalid_value", _t("Choisis un de tes dossiers de travail (onglet Dossiers de travail)."))
+        raise RecipeError("invalid_value", _t("Choisis un de tes dossiers de travail (écran Projets)."))
     checks = decide_checks(filled["checks"], entry["chemin"], approve, approved) if autonomous else []
     return recipe, filled, entry, checks
 

@@ -161,7 +161,7 @@
       {:else if files}
         <p class="muted">{t("tools.files_none")}</p>
       {/if}
-      <p class="muted"><a href="#/settings/storage">{t("tools.files_everywhere")}</a></p>
+      <p class="muted"><a href="#/settings/data">{t("tools.files_everywhere")}</a></p>
       {@render said("files")}
     </div>
 
@@ -263,7 +263,7 @@
       <button type="button" class="button" disabled={busy} onclick={writeHandover}>{t("tools.handover_write")}</button>
       {#if handover}
         <button type="button" class="button" onclick={() => copyText(handover).then(() => (notice = t("lutin.copied")))}>{t("tools.copy")}</button>
-        <button type="button" class="button" onclick={() => save(exportName("reprise-" + title, new Date()), handover)}>{t("tools.save_md")}</button>
+        <button type="button" class="button" onclick={() => save(exportName(t("tools.handover_file") + "-" + title, new Date()), handover)}>{t("tools.save_md")}</button>
       {/if}
     </div>
     {#if handover}<pre class="sheet">{handover}</pre>{/if}

@@ -357,7 +357,7 @@ def start(
     if repond_(port):
         return port
     if not installed(folders):
-        raise ValueError(t("ExLlamaV3 n'est pas installé : installe-le d'abord (Réglages > Moteur)."))
+        raise ValueError(t("ExLlamaV3 n'est pas installé : installe-le d'abord (Modèles › Moteurs)."))
     tabby, base = folder_tabby(folders), folder(folders)
     (tabby / "config.yml").write_text(config_yaml(port, folder_models(folders), contexte), encoding="utf-8")
     journal = base / "tabby.log"
@@ -524,7 +524,7 @@ def download_model(
     if revision and not RE_REVISION.match(revision):
         raise ValueError(t("Révision invalide : {}").format(revision[:40]))
     if not installed(folders):
-        raise ValueError(t("ExLlamaV3 n'est pas installé : installe-le d'abord (Réglages > Moteur)."))
+        raise ValueError(t("ExLlamaV3 n'est pas installé : installe-le d'abord (Modèles › Moteurs)."))
     tabby = folder_tabby(folders)
     (tabby / "config.yml").write_text(config_yaml(port, folder_models(folders), contexte), encoding="utf-8")
     before = _folders_models(folders)

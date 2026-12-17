@@ -94,7 +94,7 @@ def sentence(infos):
         return ""
     if infos.get("embedding"):
         return _t(
-            "Modèle de recherche par le sens (Réglages > Conversation) : il retrouve des passages, il ne discute pas."
+            "Modèle de recherche par le sens (Réglages › Web et mémoire) : il retrouve des passages, il ne discute pas."
         )
     pieces = []
     if infos.get("params_b"):

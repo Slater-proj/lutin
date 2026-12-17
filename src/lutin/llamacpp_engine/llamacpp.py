@@ -318,7 +318,7 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
             if not self.router_active():
                 raise EngineError(
                     _t(
-                        "Avec llama.cpp, la recherche par le sens demande le mode routeur (Réglages > Moteur > Mode routeur)."
+                        "Avec llama.cpp, la recherche par le sens demande le mode routeur (Modèles › Moteurs › Mode routeur)."
                     )
                 )
             self.start(model, DEFAULT_CTX)
@@ -396,7 +396,7 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
             if SERVER.get("essai_moe") is not None:
                 raise EngineError(
                     _t(
-                        "Lutin cherche le meilleur réglage de llama.cpp pour ce modèle (Réglages > Moteur) : réessaie dans quelques minutes, ou arrête la recherche."
+                        "Lutin cherche le meilleur réglage de llama.cpp pour ce modèle (Modèles › Moteurs) : réessaie dans quelques minutes, ou arrête la recherche."
                     )
                 )
             SERVER["actifs"] += 1
@@ -463,7 +463,7 @@ class LlamaCppEngine(LlamaCppInstallMixin, LlamaCppModelFilesMixin, OpenAIEngine
         """
         exe = self.server_ready()
         if exe is None:
-            raise EngineError(_t("llama.cpp n'est pas installé : Réglages > Moteur > Installer."))
+            raise EngineError(_t("llama.cpp n'est pas installé : Modèles › Moteurs › Installer."))
         model_file = self._model_file(model)
         router = self.router_active()
         self._wait_for_answers(model, ctx, router, own)

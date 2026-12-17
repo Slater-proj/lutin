@@ -148,7 +148,7 @@ def _clean(text) -> str:
     if secret_detector.contains(text):
         raise ValueError(
             _t(
-                "Cette note contient ce qui ressemble à une clé ou à un mot de passe : elle n'est pas gardée. Range le secret dans Réglages > Secrets et note seulement son nom."
+                "Cette note contient ce qui ressemble à une clé ou à un mot de passe : elle n'est pas gardée. Garde le secret là où il sert (la clé d'un connecteur, d'un add-on ou de la recherche web) et note seulement son nom."
             )
         )
     return text

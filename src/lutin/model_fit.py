@@ -166,7 +166,7 @@ def judge_card_only(go, profil, ctx, kv_mo_1k=None):
         return {
             "niveau": "trop_gros",
             "texte": _t(
-                "Ne tient pas avec ce moteur : tout doit tenir dans la carte graphique, environ {} Go avec {} jetons de conversation, et ta carte en a {} d'utilisables. Prends une quantification plus légère (moins de bpw) ou réduis la fenêtre de contexte (Réglages > Conversation)."
+                "Ne tient pas avec ce moteur : tout doit tenir dans la carte graphique, environ {} Go avec {} jetons de conversation, et ta carte en a {} d'utilisables. Prends une quantification plus légère (moins de bpw) ou réduis la fenêtre de contexte (Réglages › Général › Réponses)."
             ).format(round(needed, 1), int(ctx), round(usable, 1)),
         }
     if needed > usable * 0.9:

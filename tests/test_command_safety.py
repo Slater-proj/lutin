@@ -5,7 +5,9 @@ effect. The order is hardline > deny > ask > allow > read-only plan > ask by def
 the cases where 1.x let a command through that a rule meant to stop (a refusal by beginning hidden after `&&`, an
 escape character the shell removes before running the command)."""
 
+import os
 import unittest
+from unittest import mock
 
 import context  # noqa: F401
 
@@ -328,6 +330,22 @@ class Configured(unittest.TestCase):
         self.assertEqual(S.configured(["docker", "run", "-i", "--rm", "-e", variable, "img"]).effect, ALLOW)
         self.assertTrue(S.hardline("docker run -e " + variable), "the 1.x check refused it")
         self.assertEqual(S.configured(["uvx", "mcp-server-shutdown-scheduler"]).effect, ALLOW)
+
+
+class Reasons(unittest.TestCase):
+    def test_each_reason_of_the_hardline_list_reads_in_both_languages(self):
+        from lutin import i18n  # noqa: PLC0415
+
+        english = i18n.dictionary("messages")
+        for _, reason in S.HARDLINE_LIST:
+            french = S._REASON_FR.get(reason)
+            self.assertTrue(french, f"no French wording for « {reason} »")
+            self.assertEqual(english.get(french), reason, f"the translation of « {french} » is not the reason itself")
+        with mock.patch.dict(os.environ, {"LUTIN_LANGUE": "fr"}):
+            self.assertEqual(S.reason_text("formats a disk"), "formate un disque")
+        with mock.patch.dict(os.environ, {"LUTIN_LANGUE": "en"}):
+            self.assertEqual(S.reason_text("formats a disk"), "formats a disk")
+        self.assertEqual(S.reason_text("something else"), "something else", "an unknown reason is kept")
 
 
 if __name__ == "__main__":

@@ -1856,7 +1856,9 @@ class Chat(unittest.TestCase):
 
         remote = "[...%s.querySelectorAll('.part .button')].find(b => b.innerText === %s)"
         self.press(remote % (section, js("Ouvrir l'administration à distance")))
-        self.assertFalse(json.loads(config.read_text(encoding="utf-8")).get("admin_a_distance"), "opened only once confirmed")
+        self.assertFalse(
+            json.loads(config.read_text(encoding="utf-8")).get("admin_a_distance"), "opened only once confirmed"
+        )
         self.press("%s.querySelector('.part .button.danger')" % section)
         p.attendre("%s.querySelector('.part').innerText.includes('Ouverte')" % section)
         self.assertTrue(json.loads(config.read_text(encoding="utf-8"))["admin_a_distance"])
@@ -5551,7 +5553,10 @@ class Chat(unittest.TestCase):
             self.axe("on the project settings")
         p.evaluer(fill % (js("#psettings-instructions-principal"), js("Écris les dates en ISO.")))
         p.evaluer(fill % (js("#psettings-window-principal"), js("16384")))
-        p.evaluer(fill % (js("#psettings-secrets-principal"), js("github, huggingface")))
+        # the secret names of a project are kept for team mode (ADR 0028 G-7), which does not use them yet: the screen shows no box for them,
+        # and saving its other settings keeps them as they are
+        projects.update("principal", secret_ids=["github", "huggingface"])
+        self.assertFalse(p.evaluer("!!document.querySelector('#psettings-secrets-principal')"))
         p.evaluer("document.querySelector('.projects .card.current .psettings button[type=submit]').click()")
         p.attendre(
             "document.querySelector('.projects .card.current .psettings [role=status]')?.innerText === 'Enregistré.'"

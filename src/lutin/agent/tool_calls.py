@@ -202,7 +202,7 @@ def announce_connector_tools(r, emit, conversation):
         {
             "type": "info",
             "texte": _t(
-                "{} outil(s) de connecteur laissé(s) de côté pour tenir dans la fenêtre de contexte ({} jetons). Une fenêtre plus grande (Réglages > Conversation) les rend tous disponibles."
+                "{} outil(s) de connecteur laissé(s) de côté pour tenir dans la fenêtre de contexte ({} jetons). Une fenêtre plus grande (Réglages › Général › Réponses) les rend tous disponibles."
             ).format(left, r["num_ctx"]),
         }
     )

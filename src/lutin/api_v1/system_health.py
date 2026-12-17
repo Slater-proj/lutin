@@ -6,7 +6,7 @@ from __future__ import annotations
 import concurrent.futures
 
 from ..core_proxy import lazy_core as _m  # core imports this module back: see core_proxy
-from ..i18n import t as _t
+from ..i18n import t as _t, translate
 from .routing import ApiError, CONFIGURATOR, SESSION, route
 
 
@@ -19,13 +19,14 @@ HEALTH_LEVELS = {"ok": "ok", "attention": "warning", "alerte": "warning", "criti
 
 
 def _health_item(item):
+    # health.py writes its measures in French, some already formatted: they are translated here, template by template
     numbers = item.get("nombres")
     return {
         "id": item.get("id", ""),
-        "name": item.get("nom", ""),
+        "name": translate(item.get("nom", "")),
         "level": HEALTH_LEVELS.get(item.get("niveau"), item.get("niveau", "")),
-        "value": item.get("valeur", ""),
-        "advice": item.get("conseil", ""),
+        "value": translate(item.get("valeur", "")),
+        "advice": translate(item.get("conseil", "")),
         # bytes used out of bytes, for the gauge of the page (the ceiling for the data folder); null when not measured
         "numbers": {"used": numbers["utilise"], "total": numbers["total"]} if numbers else None,
     }

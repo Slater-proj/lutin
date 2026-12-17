@@ -265,7 +265,7 @@ def announce_reduction(report, emit, ctx, num_ctx):
         {
             "type": "info",
             "texte": _t(
-                "↧ Pour tenir dans la fenêtre de contexte ({} jetons) : {}. Ce qui a été raccourci peut se relire (outil « lire »). Une fenêtre plus grande (Réglages > Conversation) évite cela."
+                "↧ Pour tenir dans la fenêtre de contexte ({} jetons) : {}. Ce qui a été raccourci peut se relire (outil « lire »). Une fenêtre plus grande (Réglages › Général › Réponses) évite cela."
             ).format(num_ctx, ", ".join(parts)),
         }
     )

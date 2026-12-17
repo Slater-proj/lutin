@@ -216,7 +216,7 @@ def wake_warnings(m):
     elif startup and startup.get("possible") and not startup.get("installe"):
         warnings.append(
             _t(
-                "Lutin ne démarre pas tout seul sur cette machine : une fois réveillée, personne ne le lance et elle restera injoignable. Sur cette machine : onglet Machines > « Démarrer Lutin à l'ouverture de ma session » (et auto-connexion Windows pour un PC qui démarre sans personne)."
+                "Lutin ne démarre pas tout seul sur cette machine : une fois réveillée, personne ne le lance et elle restera injoignable. Sur cette machine : Modèles › Autres machines › « Démarrer Lutin à l'ouverture de ma session » (et auto-connexion Windows pour un PC qui démarre sans personne)."
             )
         )
     return warnings

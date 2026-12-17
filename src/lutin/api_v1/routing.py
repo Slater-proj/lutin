@@ -124,7 +124,7 @@ def _check_right(handler, right):
             403,
             "read_only_device",
             _t(
-                "Cet appareil est en lecture seule : il suit les conversations mais ne change rien. Sur l'ordinateur de Lutin, ouvre Réglages > Appareils pour lui donner le droit d'écrire."
+                "Cet appareil est en lecture seule : il suit les conversations mais ne change rien. Sur l'ordinateur de Lutin, ouvre Réglages › Appareils pour lui donner le droit d'écrire."
             ),
         )
     if right == READ:
@@ -260,7 +260,7 @@ def dispatch(handler, method):
             error(
                 "engine_unavailable",
                 _t(
-                    "Le moteur ou le service appelé ne répond pas ({}). Vérifie qu'il tourne (Modèles > Moteurs), puis réessaie."
+                    "Le moteur ou le service appelé ne répond pas ({}). Vérifie qu'il tourne (Modèles › Moteurs), puis réessaie."
                 ).format(str(gone)[:200]),
             ),
         )

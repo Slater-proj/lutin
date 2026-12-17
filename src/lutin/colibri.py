@@ -288,7 +288,7 @@ def catalogue(folders=None, spawn=subprocess.run):
     or does not answer."""
     found = installed(folders)
     if not found:
-        raise ValueError(t("Colibri n'est pas installé : installe-le d'abord (Réglages > Moteur)."))
+        raise ValueError(t("Colibri n'est pas installé : installe-le d'abord (Modèles › Moteurs)."))
     try:
         result = spawn(
             [

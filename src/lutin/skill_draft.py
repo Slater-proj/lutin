@@ -392,7 +392,7 @@ def check(text, root=None) -> dict:
             for line in lines if tag in SHELL_TAGS else []:
                 reason = command_safety.hardline(line)
                 if reason:
-                    unsafe.append({"command": line.strip()[:200], "reason": reason})
+                    unsafe.append({"command": line.strip()[:200], "reason": command_safety.reason_text(reason)})
     if unsafe:
         raise DraftError(
             "unsafe_command",

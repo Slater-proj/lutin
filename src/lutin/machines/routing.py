@@ -180,7 +180,7 @@ class Routing:
         if known_there is not None and not self._is_local_model(model):
             raise ValueError(
                 _t(
-                    "Le modèle « {} » n'existe que sur la machine « {} », qui ne répond pas pour l'instant (éteinte, hors réseau ou Lutin arrêté). Réveille-la dans l'onglet Machines, ou choisis un modèle de cette machine-ci."
+                    "Le modèle « {} » n'existe que sur la machine « {} », qui ne répond pas pour l'instant (éteinte, hors réseau ou Lutin arrêté). Réveille-la dans l'Modèles › Autres machines, ou choisis un modèle de cette machine-ci."
                 ).format(model, self.machine.get("nom", "?"))
             )
 

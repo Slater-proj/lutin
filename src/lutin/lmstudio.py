@@ -218,7 +218,7 @@ def _lms(args, delay=120, spawn=subprocess.run):
     """Runs `lms` with these arguments; raises ValueError if it is not installed or cannot be started."""
     lms = lms_path()
     if not lms:
-        raise ValueError(t("LM Studio n'est pas installé : installe-le d'abord (Réglages > Moteur)."))
+        raise ValueError(t("LM Studio n'est pas installé : installe-le d'abord (Modèles › Moteurs)."))
     try:
         return spawn(
             [lms, *args],
@@ -286,7 +286,7 @@ def download(nom, dire=print, spawn=subprocess.Popen, annule=lambda: False):
         raise ValueError(t("Nom de modèle invalide : {}").format(nom[:60]))
     lms = lms_path()
     if not lms:
-        raise ValueError(t("LM Studio n'est pas installé : installe-le d'abord (Réglages > Moteur)."))
+        raise ValueError(t("LM Studio n'est pas installé : installe-le d'abord (Modèles › Moteurs)."))
     proc = spawn(
         [lms, "get", nom],
         stdout=subprocess.PIPE,

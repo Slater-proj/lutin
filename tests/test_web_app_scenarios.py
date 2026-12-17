@@ -940,7 +940,7 @@ class Stories(unittest.TestCase):
                     "document.querySelector('main').innerText.length > 0 && location.hash === %s" % js("#/" + area)
                 )
                 self.assertEqual(p.evaluer(notes), 1, "said once on " + area)
-                self.assertIn("Réglages > Appareils", self.text(".read-only-note"))
+                self.assertIn("Réglages › Appareils", self.text(".read-only-note"))
             # a change the server refuses: the page says why, in words
             p.attendre("!!document.querySelector('#rule-command')")
             self.fill("#rule-command", "npm publish *")

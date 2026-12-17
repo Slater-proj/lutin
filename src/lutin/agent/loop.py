@@ -262,7 +262,7 @@ def _step_messages(conv, r, emit, p, step_index, last_round, false_claim):
                 {
                     "type": "info",
                     "texte": _t(
-                        "⚠ {} fait {} caractères et l'assistant n'en relit que {} à chaque conversation : le reste est ignoré. Raccourcis-le (onglet Mémoire) si des informations manquent."
+                        "⚠ {} fait {} caractères et l'assistant n'en relit que {} à chaque conversation : le reste est ignoré. Raccourcis-le (Réglages › Web et mémoire) si des informations manquent."
                     ).format(cut_name, cut_size, read_size),
                 }
             )

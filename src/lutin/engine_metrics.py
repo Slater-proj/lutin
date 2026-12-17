@@ -137,7 +137,7 @@ def launch(dossier, moteur, model, mode="rapide", ctx=4096, memoire=None, synchr
     if mode not in engine_bench.PASSES:
         mode = "rapide"
     if not moteur.status().get("actif"):
-        raise ValueError(_t("Ce moteur ne répond pas : démarre-le d'abord (Réglages > Moteur)."))
+        raise ValueError(_t("Ce moteur ne répond pas : démarre-le d'abord (Modèles › Moteurs)."))
     if model not in (moteur.models().get("installes") or []):
         raise ValueError(_t("Ce modèle n'est pas installé sur ce moteur : {}").format(str(model)[:60]))
     with LOCK:

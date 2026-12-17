@@ -60,27 +60,27 @@
       <li>
         <span class="number">{shown(skills)}</span>
         <span><strong>{t("lc.skills")}</strong><br /><span class="muted">{locked === null ? "" : t("lc.skills_locked", locked)}</span></span>
-        <button type="button" class="button quiet" onclick={() => jump("skills-title")}>{t("lc.go")} : {t("lc.skills")}</button>
+        <button type="button" class="button quiet" onclick={() => jump("skills-title")}>{t("lc.go_to", t("lc.skills"))}</button>
       </li>
       <li>
         <span class="number">{shown(waiting === null ? null : waiting.total)}</span>
         <span><strong>{t("lc.waiting")}</strong><br /><span class="muted">{waiting === null ? "" : t("lc.waiting_detail", waiting.created, waiting.merged, waiting.archived)}</span></span>
-        <button type="button" class="button quiet" onclick={() => jump("skills-title")}>{t("lc.go")} : {t("lc.waiting")}</button>
+        <button type="button" class="button quiet" onclick={() => jump("skills-title")}>{t("lc.go_to", t("lc.waiting"))}</button>
       </li>
       <li>
         <span class="number">{shown(archived)}</span>
         <span><strong>{t("lc.archive")}</strong><br /><span class="muted">{t("lc.archive_detail")}</span></span>
-        <button type="button" class="button quiet" onclick={() => jump("learning-title")}>{t("lc.go")} : {t("lc.archive")}</button>
+        <button type="button" class="button quiet" onclick={() => jump("learning-title")}>{t("lc.go_to", t("lc.archive"))}</button>
       </li>
       <li>
         <span class="number">{shown(third === null ? null : third.total)}</span>
         <span><strong>{t("lc.third")}</strong><br /><span class="muted">{third === null ? "" : t("lc.third_detail", third.toValidate)}</span></span>
-        <button type="button" class="button quiet" onclick={() => jump("tps-title")}>{t("lc.go")} : {t("lc.third")}</button>
+        <button type="button" class="button quiet" onclick={() => jump("tps-title")}>{t("lc.go_to", t("lc.third"))}</button>
       </li>
       <li>
         <span class="number">{shown(exports)}</span>
         <span><strong>{t("lc.exports")}</strong><br /><span class="muted">{t("lc.exports_detail")}</span></span>
-        <a class="button quiet" href="#/settings/knowledge">{t("lc.go")} : {t("lc.exports")}</a>
+        <a class="button quiet" href="#/settings/knowledge">{t("lc.go_to", t("lc.exports"))}</a>
       </li>
     </ul>
     {#if notMigrated}<p class="muted" role="status">{t("lc.unavailable")}</p>{/if}

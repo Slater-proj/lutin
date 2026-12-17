@@ -8,6 +8,9 @@
   import { language, t, type MessageKey } from "../lib/messages";
   import { explainError } from "../lib/session_rights";
 
+  // The reasons the server writes (trash.put callers); anything else reads as a plain « put away ».
+  const TRASH_REASONS = ["undo", "merge", "snapshot", "conversation"];
+
   let { configure }: { configure: boolean } = $props();
 
   let items = $state<TrashItem[] | null>(null);
@@ -74,7 +77,7 @@
         {#each items as item (item.id)}
           <li>
             <p><strong class="path">{item.path}</strong></p>
-            <p class="muted">{formatBytes(item.size, lang)} · {moment(item.deleted)} · {t(("sec.trash_reason." + item.reason) as MessageKey)}</p>
+            <p class="muted">{formatBytes(item.size, lang)} · {moment(item.deleted)} · {t(TRASH_REASONS.includes(item.reason) ? (("sec.trash_reason." + item.reason) as MessageKey) : "sec.trash_reason.other")}</p>
             {#if item.occupied}<p class="warn">{t("sec.trash_occupied")}</p>{/if}
             {#if configure}
               <p><button type="button" class="button" disabled={busy || item.occupied} onclick={() => restore(item)}>{t("sec.trash_restore")}</button></p>

@@ -33,7 +33,7 @@ def configure_advanced(moteur, data):
         if data["routeur"] and not engine.router_possible():
             raise EngineError(
                 _t(
-                    "Ce llama-server ne sait pas faire le mode routeur : mets-le à jour (Réglages > Moteur > Mettre à jour)."
+                    "Ce llama-server ne sait pas faire le mode routeur : mets-le à jour (Modèles › Moteurs › Mettre à jour)."
                 )
             )
         section_data["routeur"] = bool(data["routeur"])

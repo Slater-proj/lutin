@@ -6,7 +6,7 @@
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { t, type MessageKey } from "../lib/messages";
-  import { AUX_FUNCTIONS, entriesOf, withEntry, type AuxFunction, type AuxModels } from "../lib/auxiliary_models";
+  import { AUX_IN_USE, entriesOf, withEntry, type AuxFunction, type AuxModels } from "../lib/auxiliary_models";
 
   let entries = $state<AuxModels | null>(null);
   let problem = $state("");
@@ -53,7 +53,7 @@
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   {#if entries}
     <div class="rows">
-      {#each AUX_FUNCTIONS as name (name)}
+      {#each AUX_IN_USE as name (name)}
         <div class="row">
           <label for={"aux-" + name}>{t(("aux.f." + name) as MessageKey)}</label>
           <input id={"aux-" + name} type="text" value={entries[name] ?? ""} placeholder={t("aux.placeholder")} onchange={(event) => change(name, event)} aria-describedby={"aux-" + name + "-help"} />

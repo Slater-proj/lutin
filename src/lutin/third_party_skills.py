@@ -111,7 +111,7 @@ def _read_json(url, http):
         raise ValueError(t("Dépôt introuvable sur GitHub (ou privé)."))
     if status == 401:
         raise ValueError(
-            t("GitHub refuse ton jeton (expiré ou mal copié) : corrige-le dans Réglages > Outils > Compte GitHub.")
+            t("GitHub refuse ton jeton (expiré ou mal copié) : corrige-le dans Réglages › Général › Compte GitHub.")
         )
     if status != 200:
         raise ValueError(t("GitHub a répondu une erreur (HTTP {}). Réessaie dans quelques minutes.").format(status))

@@ -149,7 +149,7 @@ def experts_preset(model, profil, ctx=CAUTIOUS_CTX, cache="q8_0"):
         "n_cpu_moe": n,
         "couches": layers,
         "texte": _t(
-            "Modèle à experts : laisse les experts de {} couches sur le processeur (--n-cpu-moe {}, estimation sur {} couches), le reste tient sur la carte. Réglages > Moteurs > llama.cpp > Réglages avancés."
+            "Modèle à experts : laisse les experts de {} couches sur le processeur (--n-cpu-moe {}, estimation sur {} couches), le reste tient sur la carte. Modèles › Moteurs › llama.cpp › Réglages avancés."
         ).format(n, n, layers),
     }
 
