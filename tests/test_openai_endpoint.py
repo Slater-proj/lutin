@@ -420,7 +420,9 @@ class Completions(Endpoint):
         self.assertEqual(
             (status, answer["error"]["code"], answer["error"]["type"]), (502, "engine_unavailable", "api_error")
         )
-        self.engine.fail = urllib.error.HTTPError("http://x/api/chat", 404, "no", {}, None)
+        refused = urllib.error.HTTPError("http://x/api/chat", 404, "no", {}, None)
+        self.addCleanup(refused.close)  # its empty body is a temporary file: closed, not left to the garbage collector
+        self.engine.fail = refused
         self.assertEqual(error_of(self.chat(headers)), (404, "model_not_found"))
 
     def test_two_answers_at_once_and_no_more(self):

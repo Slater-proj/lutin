@@ -69,6 +69,8 @@ def setUpModule():
         unittest.addModuleCleanup(patch.stop)
     SERVER = ThreadingHTTPServer(("127.0.0.1", 0), A.Handler)
     threading.Thread(target=SERVER.serve_forever, daemon=True).start()
+    # the cleanups run last first: the server stops, then its socket closes
+    unittest.addModuleCleanup(SERVER.server_close)
     unittest.addModuleCleanup(SERVER.shutdown)
     PORT = SERVER.server_address[1]
     session = {
