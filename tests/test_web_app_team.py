@@ -135,6 +135,20 @@ class TeamPage(unittest.TestCase):
         p.attendre("document.querySelector('.team .card').innerText.includes('Au travail')")
         self.assertEqual(p.evaluer("document.querySelectorAll('.team .workers > li').length"), 2)
         self.assertIn("Worker a", self.text())
+        # the budget of a running run can be raised from the page (POST /team/{id}/limits had no caller before)
+        self.press("Changer le budget")
+        p.attendre("!!document.querySelector('.team form.budget')")
+        self.assertEqual(p.evaluer("document.querySelectorAll('.team form.budget input')[1].value"), "300")
+        p.evaluer(
+            "(() => { const box = document.querySelectorAll('.team form.budget input')[1]; box.value = '450';"
+            " box.dispatchEvent(new Event('input', {bubbles: true})); })()"
+        )
+        self.press("Appliquer le budget")
+        self.eventually(
+            lambda: T.appel("GET", "/team/" + started["id"])["limits"]["steps"] == 450, "the new budget is saved"
+        )
+        p.attendre("!document.querySelector('.team form.budget')")
+        p.attendre("document.querySelector('.team .card').innerText.includes('sur 450')")
         self.press("Arrêter")
         p.attendre("!!(%s)" % self.button("Oui, arrêter"))
         self.assertEqual(T.appel("GET", "/team/" + started["id"])["state"], "running", "the first click only asks")

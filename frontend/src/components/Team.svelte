@@ -1,17 +1,22 @@
 <script lang="ts">
   // Team mode (V2 UI-004, ADR 0028): a planner proposes a plan, workers write in workspaces of their own, the project's checks judge, and nothing
   // reaches the project before the person merges. Off by default: the page then says so and, to the machine itself, offers the switch. Following a
-  // run and stopping it are open to any session; starting one, approving the plan, retrying a worker, merging and discarding need the configurator
-  // right (the button is not drawn otherwise). The page reads again every 3 s while a run is at work, every 30 s otherwise.
+  // run, answering a worker and stopping a run are open to any session; starting one, approving the plan, retrying a worker, changing the
+  // budget, merging and discarding need the configurator right (lib/rights: the button is not drawn once the rights say no). The page reads
+  // again every 3 s while a run is at work, every 30 s otherwise.
   import { onDestroy, onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { t, type MessageKey } from "../lib/messages";
-  import { canConfigure, explainError } from "../lib/session_rights";
+  import { loadRights, may } from "../lib/rights.svelte";
+  import { explainError } from "../lib/session_rights";
   import { canRetry, heldLines, mergeLines, needsPerson, parseChecks, share, teamDelay, type TeamRun } from "../lib/team";
 
   let runs = $state<TeamRun[] | null>(null);
   let off = $state(false);
-  let allowed = $state(false);
+  const allowed = $derived(may());
+  let budgetOf = $state(""); // the run whose budget is being changed
+  let newHours = $state(4);
+  let newSteps = $state(300);
   let projects = $state<{ id: string; name: string }[]>([]);
   let project = $state("");
   let goal = $state("");
@@ -39,31 +44,50 @@
     timer = setTimeout(() => void load(), teamDelay(runs ?? []));
   }
 
-  async function act(action: () => Promise<unknown>): Promise<void> {
-    if (busy) return;
+  /** Runs one action, then reads the runs again; true when the server took it (a refusal keeps what the person typed). */
+  async function act(action: () => Promise<unknown>): Promise<boolean> {
+    if (busy) return false;
     busy = true;
     problem = "";
+    let done = false;
     try {
       await action();
+      done = true;
       await load();
     } catch (cause) {
       problem = explainError(cause);
     }
     confirming = "";
     busy = false;
+    return done;
   }
 
-  const post = (run: TeamRun, action: string, body: object = {}): Promise<void> => act(() => api("POST", `/team/${encodeURIComponent(run.id)}/${action}`, body));
-  const turnOn = (): Promise<void> => act(() => api("PATCH", "/settings/tool-safety", { team_mode: true }));
-  const start = (): Promise<void> =>
+  const post = (run: TeamRun, action: string, body: object = {}): Promise<boolean> => act(() => api("POST", `/team/${encodeURIComponent(run.id)}/${action}`, body));
+  const turnOn = (): Promise<boolean> => act(() => api("PATCH", "/settings/tool-safety", { team_mode: true }));
+  const start = (): Promise<boolean> =>
     act(async () => {
       await api("POST", "/team", { project, goal, checks: parseChecks(checksText), hours, steps });
       goal = "";
     });
+  const open = (run: TeamRun): boolean => run.state === "running" || run.state === "waiting_approval" || run.state === "blocked";
+
+  function editBudget(run: TeamRun): void {
+    budgetOf = run.id;
+    newHours = run.limits.hours ?? 4;
+    newSteps = run.limits.steps ?? 300;
+  }
+
+  async function saveBudget(run: TeamRun): Promise<void> {
+    if (await post(run, "limits", { hours: newHours, steps: newSteps })) budgetOf = "";
+  }
+
+  async function reply(run: TeamRun): Promise<void> {
+    if (await post(run, "answer", { text: answer })) answer = "";
+  }
 
   onMount(() => {
     void load();
-    void canConfigure().then((yes) => (allowed = yes));
+    void loadRights();
     void api<{ projects: { id: string; name: string }[] }>("GET", "/projects")
       .then((answer) => {
         projects = answer.projects;
@@ -74,7 +98,7 @@
   onDestroy(() => clearTimeout(timer));
 </script>
 
-{#snippet confirm(key: string, question: string, yes: string, run: () => Promise<void>)}
+{#snippet confirm(key: string, question: string, yes: string, run: () => Promise<unknown>)}
   {#if confirming === key}
     <span class="confirm" role="group" aria-label={question}>
       <span>{question}</span>
@@ -99,7 +123,7 @@
       <p class="muted">{t("diag.not_here")}</p>
     {/if}
   {:else}
-    {#if allowed && !runs.some((run) => run.state === "running" || run.state === "waiting_approval" || run.state === "blocked")}
+    {#if allowed && !runs.some(open)}
       <form class="start" onsubmit={(event) => { event.preventDefault(); void start(); }}>
         <h3>{t("team.start")}</h3>
         <label>{t("team.project")}
@@ -127,11 +151,26 @@
             <span class={"tag " + run.state}>{t(("team.phase." + run.phase) as MessageKey)}</span>
           </p>
           <p class="muted">{run.goal}</p>
-          {#if run.reason && run.state !== "completed"}<p class="muted">{run.reason}</p>{/if}
+          {#if run.reason && run.state !== "completed" && !run.asks}<p class="muted">{run.reason}</p>{/if}
           <p class="muted" role="status">
             {t("team.budget_steps", run.usage.steps, run.limits.steps ?? 0)} ({share(run.usage.steps, run.limits.steps)} %) ·
             {t("team.budget_hours", run.usage.hours, run.limits.hours ?? 0)} ({share(run.usage.hours, run.limits.hours)} %)
           </p>
+          {#if allowed && open(run)}
+            {#if budgetOf === run.id}
+              <form class="budget" aria-label={t("team.budget_change")} onsubmit={(event) => { event.preventDefault(); void saveBudget(run); }}>
+                <p class="muted">{t("team.budget_hint")}</p>
+                <label>{t("team.hours")}<input type="number" min="1" max="72" bind:value={newHours} /></label>
+                <label>{t("team.steps")}<input type="number" min="1" max="5000" bind:value={newSteps} /></label>
+                <span class="line">
+                  <button type="submit" class="button primary" disabled={busy}>{t("team.budget_save")}</button>
+                  <button type="button" class="button" onclick={() => (budgetOf = "")}>{t("chat.cancel")}</button>
+                </span>
+              </form>
+            {:else}
+              <p><button type="button" class="button" disabled={busy} onclick={() => editBudget(run)}>{t("team.budget_change")}</button></p>
+            {/if}
+          {/if}
           {#each run.notices as notice (notice)}<p class="warn">{notice}</p>{/each}
 
           {#if run.phase === "waiting_plan"}
@@ -179,9 +218,9 @@
             </ul>
           {/if}
 
-          {#if run.question}
-            <form onsubmit={(event) => { event.preventDefault(); void post(run, "answer", { text: answer }).then(() => (answer = "")); }}>
-              <p><strong>{t("team.asks")}</strong> {run.question}</p>
+          {#if run.asks}
+            <form onsubmit={(event) => { event.preventDefault(); void reply(run); }}>
+              <p><strong>{t("team.asks")}</strong> {run.reason}</p>
               <label>{t("team.your_answer")}<input type="text" bind:value={answer} /></label>
               <button type="submit" class="button" disabled={busy || !answer.trim()}>{t("team.answer")}</button>
             </form>
@@ -195,7 +234,7 @@
             {#if allowed && run.phase === "waiting_merge"}
               <button type="button" class="button primary" disabled={busy} onclick={() => post(run, "merge")}>{t("team.merge")}</button>
             {/if}
-            {#if run.state === "running" || run.state === "waiting_approval" || run.state === "blocked"}
+            {#if open(run)}
               {#if confirming === "stop:" + run.id}
                 {@render confirm("stop:" + run.id, t("team.stop_confirm"), t("team.stop_yes"), () => post(run, "stop"))}
               {:else}
@@ -204,7 +243,7 @@
             {/if}
             {#if allowed}
               {#if confirming === "discard:" + run.id}
-                {@render confirm("discard:" + run.id, t("team.discard_confirm"), t("team.discard_yes"), () => post(run, "discard"))}
+                {@render confirm("discard:" + run.id, t(run.project_changed ? "team.discard_confirm_merged" : "team.discard_confirm"), t("team.discard_yes"), () => post(run, "discard"))}
               {:else}
                 <button type="button" class="button" disabled={busy} onclick={() => (confirming = "discard:" + run.id)}>{t("team.discard")}</button>
               {/if}
@@ -249,6 +288,13 @@
     margin: 0;
     padding: 0;
     list-style: none;
+  }
+
+  .budget {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-2);
+    max-width: 24rem;
   }
 
   .card,

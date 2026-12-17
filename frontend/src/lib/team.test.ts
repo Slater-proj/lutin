@@ -9,6 +9,8 @@ const run = (more: Partial<TeamRun> = {}): TeamRun => ({
   reason: "",
   phase: "working",
   question: "",
+  asks: false,
+  project_changed: false,
   limits: { hours: 4, steps: 300 },
   usage: { steps: 0, hours: 0 },
   plan_card: [],

@@ -1039,6 +1039,18 @@ def discard(ident):
     return view(_row(node))
 
 
+def _waiting_missions(node):
+    """The missions of the workers that wait for the person's reply."""
+    found = (mission.find(info["mission"]) for info in node["workers"].values() if info.get("mission"))
+    return [m for m in found if m is not None and m["etat"] in ("bloquee", "pause")]
+
+
+def _asks(node):
+    """A worker asks the person a question (its text is the run's reason). A run blocked by its budget, a failed worker
+    or a failed check asks none: the page then offers no answer box."""
+    return node.get("state") == "blocked" and bool(_waiting_missions(node))
+
+
 @_serialised
 def answer(ident, text):
     """The answer to the question of a blocked worker: the mission goes on and the team runs again."""
@@ -1046,10 +1058,8 @@ def answer(ident, text):
     text = " ".join(str(text or "").split())[:2000]
     if node["state"] != "blocked" or not text:
         raise TeamError("wrong_phase", _t("Aucune question n'attend de réponse."))
-    for info in node["workers"].values():
-        m = mission.find(info["mission"]) if info.get("mission") else None
-        if m is not None and m["etat"] in ("bloquee", "pause"):
-            mission.action("repondre", {"id": m["id"], "texte": text})
+    for m in _waiting_missions(node):
+        mission.action("repondre", {"id": m["id"], "texte": text})
     _state(node, "running")
     return view(_row(node))
 
@@ -1139,6 +1149,8 @@ def merge(ident, files=None, worker=None):
     remaining = ephemeral.diff(node["integration"])
     left = remaining["added"] + remaining["changed"] + remaining["deleted"]
     _note(node, "merged", applied=len(report["applied"]), conflicts=report["conflicts"], left=len(left))
+    # what reached the project: throwing the rest away afterwards does not undo it, and the page says so
+    _patch(node, project_merged=int(node.get("project_merged") or 0) + len(report["applied"]))
     if not left:
         _finish(_find(_row(node)))
     else:
@@ -1204,6 +1216,11 @@ def view(ident):
         "reason": node.get("reason", ""),
         "phase": node.get("phase", ""),
         "question": node.get("question", ""),
+        # a worker waits for the person's reply (the question is the reason): the page offers the answer box
+        "asks": _asks(node),
+        # something of the result already reached the project (a partial or interrupted merge, or all of it)
+        "project_changed": bool(node.get("project_merged") or node.get("merge_interrupted"))
+        or node.get("phase") == "done",
         "project": node.get("project", ""),
         "limits": node.get("limits", {}),
         "usage": {
@@ -1248,7 +1265,13 @@ def recover():
         if node["state"] in FINISHED:
             continue
         if node.get("phase") == "merging":
-            _patch(node, phase="waiting_merge", question=_t("La fusion a été interrompue : finis-la ou jette."))
+            # part of the result may be in the project already: the page no longer says it is untouched
+            _patch(
+                node,
+                phase="waiting_merge",
+                merge_interrupted=True,
+                question=_t("La fusion a été interrompue : finis-la ou jette."),
+            )
             _note(node, "recovered", merge_interrupted=True)
             n += 1
             continue

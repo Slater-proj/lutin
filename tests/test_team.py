@@ -517,6 +517,18 @@ class Failures(TeamCase):
         self.assertFalse(team.step(), "a blocked team does not move")
         m = next(x for x in mission.read() if x["equipe"])
         self.assertEqual(mission.end_reason(m), "budget", "the team read why it ended: not a success")
+        self.assertFalse(view["asks"], "no worker asks a question: the page offers no answer box")
+
+    def test_a_partial_merge_is_said_so_throwing_the_rest_away_does_not_claim_the_project_is_untouched(self):
+        SCRIPT["w1"] = {"mod1/new.py": "one\n"}
+        SCRIPT["w2"] = {"mod2/new.py": "two\n"}
+        ident = self.approved(plan(worker("w1", ["mod1"]), worker("w2", ["mod2"])))
+        view = self.run_all(ident)
+        self.assertEqual(view["phase"], "waiting_merge", view["reason"])
+        self.assertFalse(view["project_changed"])
+        view = team.merge(ident, files=["mod1/new.py"])["view"]
+        self.assertEqual(view["phase"], "waiting_merge", "one file is left")
+        self.assertTrue(view["project_changed"])
 
     def test_the_person_can_retry_a_failed_worker_with_a_hint_or_drop_it(self):
         SCRIPT["w1"] = "budget"
@@ -751,6 +763,20 @@ class Switch(TeamCase):
         team.step()
         view = team.view(ident)
         self.assertEqual((view["state"], view["reason"]), ("blocked", "Which one?"))
+
+    def test_a_worker_question_is_offered_to_the_person_and_the_answer_reaches_it(self):
+        SCRIPT["w1"] = {"mod1/new.py": "x\n"}
+        ident = self.approved(plan(worker("w1", ["mod1"])))
+        self.assertFalse(team.view(ident)["asks"], "the plan question is not a worker's")
+        team.step()
+        info = team._find(ident)["workers"]["w1"]
+        mission.modify(info["mission"], etat="bloquee", question="Which one?")
+        self.restart()
+        team.step()
+        view = team.view(ident)
+        self.assertEqual((view["state"], view["reason"], view["asks"]), ("blocked", "Which one?", True))
+        self.assertEqual(team.answer(ident, "The first")["state"], "running")
+        self.assertFalse(team.view(ident)["asks"])
 
     def test_a_machine_that_stops_answering_is_an_event_and_a_notice_not_a_fallback(self):
         SCRIPT["w1"] = {"mod1/new.py": "x\n"}

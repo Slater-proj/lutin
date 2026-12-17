@@ -23,6 +23,10 @@ export interface TeamRun {
   reason: string;
   phase: string;
   question: string;
+  /** a worker waits for the person's reply; the question is `reason` */
+  asks: boolean;
+  /** something of the result already reached the project */
+  project_changed: boolean;
   limits: { hours?: number; steps?: number; machines?: number };
   usage: { steps: number; hours: number };
   plan_card: { name: string; command: string; verdict: string }[];
