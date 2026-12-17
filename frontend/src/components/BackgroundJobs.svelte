@@ -14,6 +14,7 @@
   let form = $state({ name: "", folder: "", patterns: "*.pdf", instruction: "", regular: false, trial: true });
   let report = $state<{ id: string; text: string } | null>(null);
   let deleting = $state("");
+  let restarting = $state(""); // « do everything again » erases the results so far: asked once more
   let busy = $state(false);
   let problem = $state("");
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -49,7 +50,8 @@
   onMount(() => {
     api<{ jobs: Job[] }>("GET", "/background-jobs").then(set, (cause) => (problem = explain(cause)));
     timer = setInterval(() => {
-      if (jobs?.some((job) => job.state === "running")) api<{ jobs: Job[] }>("GET", "/background-jobs").then(set, () => undefined);
+      // a job waiting for its turn starts by itself: the screen follows it as it does a running one
+      if (jobs?.some((job) => job.state === "running" || (job.state === "waiting" && !job.paused))) api<{ jobs: Job[] }>("GET", "/background-jobs").then(set, () => undefined);
     }, 3000);
     return () => clearInterval(timer);
   });
@@ -82,7 +84,13 @@
             {:else}
               <button type="button" class="button" disabled={busy} onclick={() => run(job, "pause")}>{t("jobs.pause")}</button>
             {/if}
-            <button type="button" class="button" disabled={busy} onclick={() => run(job, "restart")}>{t("jobs.restart")}</button>
+            {#if restarting === job.id}
+              <span>{t("jobs.restart_confirm")}</span>
+              <button type="button" class="button danger" disabled={busy} onclick={() => ((restarting = ""), run(job, "restart"))}>{t("confirm.do_it")}</button>
+              <button type="button" class="button" onclick={() => (restarting = "")}>{t("chat.cancel")}</button>
+            {:else}
+              <button type="button" class="button" disabled={busy} onclick={() => (restarting = job.id)}>{t("jobs.restart")}</button>
+            {/if}
             {#if job.has_report || job.done}<button type="button" class="button" disabled={busy} onclick={() => showReport(job)}>{t("jobs.report")}</button>{/if}
             {#if deleting === job.id}
               <span>{t("jobs.delete_confirm")}</span>

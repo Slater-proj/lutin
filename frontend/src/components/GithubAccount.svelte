@@ -12,6 +12,7 @@
   let view = $state<View | null>(null);
   let token = $state("");
   let busy = $state(false);
+  let removing = $state(false); // a token removed must be made again on github.com: asked once more
   let notice = $state("");
   let problem = $state("");
 
@@ -69,7 +70,10 @@
   <p class="notice" role="status">{notice}</p>
   {#if view}
     <p>{view.github.configured ? t("tps.github_set", view.github.source === "environment" ? t("tps.github_from_env") : t("tps.github_from_settings")) : t("tps.github_none")}</p>
-    {#if canConfigure}
+    {#if canConfigure && view.github.source === "environment"}
+      <p class="muted">{t("github.env_wins")}</p>
+      <div class="row"><button type="button" class="button" disabled={busy || view.offline} onclick={test}>{t("tps.github_test")}</button></div>
+    {:else if canConfigure}
       <p class="muted">{t("github.how")}</p>
       <form class="row" onsubmit={save}>
         <label for="github-token">{t("tps.github_token")}</label>
@@ -78,7 +82,11 @@
       </form>
       <div class="row">
         <button type="button" class="button" disabled={busy || view.offline} onclick={test}>{t("tps.github_test")}</button>
-        {#if view.github.configured && view.github.source !== "environment"}<button type="button" class="button" disabled={busy} onclick={remove}>{t("tps.github_remove")}</button>{/if}
+        {#if view.github.configured && removing}
+          <span>{t("github.remove_confirm")}</span>
+          <button type="button" class="button danger" disabled={busy} onclick={() => ((removing = false), remove())}>{t("confirm.do_it")}</button>
+          <button type="button" class="button" onclick={() => (removing = false)}>{t("chat.cancel")}</button>
+        {:else if view.github.configured}<button type="button" class="button" disabled={busy} onclick={() => (removing = true)}>{t("tps.github_remove")}</button>{/if}
       </div>
     {:else}
       <p class="muted">{t("github.only_here")}</p>

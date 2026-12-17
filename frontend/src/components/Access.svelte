@@ -30,6 +30,7 @@
   let proxies = $state("");
   let understood = $state(false);
   let busy = $state(false);
+  let opening = $state(false); // remote administration lets every paired device configure Lutin: asked once more
   let notice = $state("");
   let problem = $state("");
 
@@ -116,9 +117,15 @@
       <p role="status">{view.remote_admin.active ? t("access.remote_on") : t("access.remote_off")}</p>
       {#if view.remote_admin.can_change}
         <div class="actions">
-          <button type="button" class="button" disabled={busy} onclick={() => send("/access/remote-admin", { active: !view?.remote_admin.active }, "")}>
-            {view.remote_admin.active ? t("access.remote_close") : t("access.remote_open")}
-          </button>
+          {#if opening && !view.remote_admin.active}
+            <span>{t("access.remote_confirm")}</span>
+            <button type="button" class="button danger" disabled={busy} onclick={() => ((opening = false), send("/access/remote-admin", { active: true }, ""))}>{t("confirm.do_it")}</button>
+            <button type="button" class="button" onclick={() => (opening = false)}>{t("chat.cancel")}</button>
+          {:else}
+            <button type="button" class="button" disabled={busy} onclick={() => (view?.remote_admin.active ? send("/access/remote-admin", { active: false }, "") : (opening = true))}>
+              {view.remote_admin.active ? t("access.remote_close") : t("access.remote_open")}
+            </button>
+          {/if}
         </div>
       {/if}
     </div>

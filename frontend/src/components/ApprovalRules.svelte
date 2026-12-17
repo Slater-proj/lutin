@@ -11,6 +11,7 @@
   let view = $state<View | null>(null);
   let problem = $state("");
   let busy = $state(false);
+  let removing = $state(""); // a rule removed widens or narrows what runs without asking: asked once more
   let effect = $state<Rule["effect"]>("ask");
   let command = $state("");
 
@@ -65,7 +66,12 @@
           <li>
             <span class={"effect " + rule.effect}>{t(("rules.effect." + rule.effect) as MessageKey)}</span>
             <code>{rule.command}</code>
-            <button type="button" class="button" disabled={busy} onclick={() => remove(rule)}>{t("rules.remove")}<span class="visually-hidden"> {rule.command}</span></button>
+            {#if removing === rule.id}
+              <button type="button" class="button danger" disabled={busy} onclick={() => ((removing = ""), remove(rule))}>{t("rules.remove_yes")}<span class="visually-hidden"> {rule.command}</span></button>
+              <button type="button" class="button" onclick={() => (removing = "")}>{t("chat.cancel")}</button>
+            {:else}
+              <button type="button" class="button" disabled={busy} onclick={() => (removing = rule.id)}>{t("rules.remove")}<span class="visually-hidden"> {rule.command}</span></button>
+            {/if}
           </li>
         {/each}
       </ul>

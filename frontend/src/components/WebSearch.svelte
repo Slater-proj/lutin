@@ -15,6 +15,7 @@
   let searxng = $state("");
   let typed = $state<Record<string, string>>({});
   let busy = $state(false);
+  let removing = $state(""); // a key removed is never shown again: asked once more
   let testing = $state(false);
   let tried = $state<Tried[] | null>(null);
   let notice = $state("");
@@ -104,7 +105,12 @@
           <input id={"web-key-" + key.provider} type="password" placeholder={t("web.key")} autocomplete="off" bind:value={typed[key.provider]} disabled={!view.can_configure || busy} />
           <button type="submit" class="button" disabled={!view.can_configure || busy}>{t("web.save")}</button>
           {#if key.kept && view.can_configure}
-            <button type="button" class="button" disabled={busy} onclick={() => change({ keys: { [key.provider]: "" } })}>{t("web.remove_key")}</button>
+            {#if removing === key.provider}
+              <button type="button" class="button danger" disabled={busy} onclick={() => ((removing = ""), change({ keys: { [key.provider]: "" } }))}>{t("confirm.do_it")}</button>
+              <button type="button" class="button" onclick={() => (removing = "")}>{t("chat.cancel")}</button>
+            {:else}
+              <button type="button" class="button" disabled={busy} onclick={() => (removing = key.provider)}>{t("web.remove_key")}</button>
+            {/if}
           {/if}
           <span class="muted state">{key.kept ? t("web.key_kept", key.ends_with) : t("web.no_key")}</span>
         </div>

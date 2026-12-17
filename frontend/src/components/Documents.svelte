@@ -23,6 +23,7 @@
   let meaning = $state<Meaning | null>(null);
   let canConfigure = $state(false);
   let busy = $state(false);
+  let removing = $state(""); // a note removed from the file is gone: asked once more
   let problem = $state("");
   let timer: ReturnType<typeof setInterval> | undefined;
 
@@ -116,7 +117,12 @@
     <ul class="notes">
       {#each notes as entry (entry.line)}
         <li><span>{entry.date ? entry.date + " · " : ""}{entry.text}</span>
-          <button type="button" class="button quiet danger" disabled={busy} onclick={() => removeNote(entry)}>{t("devices.remove")}<span class="visually-hidden"> {entry.text}</span></button></li>
+          {#if removing === entry.line}
+            <button type="button" class="button danger" disabled={busy} onclick={() => ((removing = ""), removeNote(entry))}>{t("confirm.do_it")}<span class="visually-hidden"> {entry.text}</span></button>
+            <button type="button" class="button" onclick={() => (removing = "")}>{t("chat.cancel")}</button>
+          {:else}
+            <button type="button" class="button quiet danger" disabled={busy} onclick={() => (removing = entry.line)}>{t("devices.remove")}<span class="visually-hidden"> {entry.text}</span></button>
+          {/if}</li>
       {/each}
     </ul>
   {/if}

@@ -1790,6 +1790,7 @@ class Chat(unittest.TestCase):
         self.press(
             "[...document.querySelector('#web-key-brave').closest('form').querySelectorAll('button')].find(b => b.innerText === 'Retirer la clé')"
         )
+        self.press("document.querySelector('#web-key-brave').closest('form').querySelector('.button.danger')")
         p.attendre("document.querySelector('#web-key-brave').closest('form').innerText.includes('Pas de clé')")
 
         self.press("[...%s.querySelectorAll('.button')].find(b => b.innerText === 'Tester la recherche')" % section)
@@ -1855,6 +1856,8 @@ class Chat(unittest.TestCase):
 
         remote = "[...%s.querySelectorAll('.part .button')].find(b => b.innerText === %s)"
         self.press(remote % (section, js("Ouvrir l'administration à distance")))
+        self.assertFalse(json.loads(config.read_text(encoding="utf-8")).get("admin_a_distance"), "opened only once confirmed")
+        self.press("%s.querySelector('.part .button.danger')" % section)
         p.attendre("%s.querySelector('.part').innerText.includes('Ouverte')" % section)
         self.assertTrue(json.loads(config.read_text(encoding="utf-8"))["admin_a_distance"])
         self.press(remote % (section, js("Fermer l'administration à distance")))
@@ -2535,6 +2538,8 @@ class Chat(unittest.TestCase):
         if AXE.is_file():
             self.axe("on the GitHub account")
         self.press("[...document.querySelectorAll('.github .button')].find(b => b.innerText === 'Retirer le jeton')")
+        self.assertTrue(github.view()["configure"], "the token is removed only once confirmed")
+        self.press("document.querySelector('.github .button.danger')")
         p.attendre("document.querySelector('.github').innerText.includes('Pas de compte')")
         self.assertEqual(p.erreurs, [])
         p.evaluer("location.hash = '#/chat'")
@@ -5257,6 +5262,9 @@ class Chat(unittest.TestCase):
         if AXE.is_file():
             self.axe("on the approval rules")
         p.evaluer("document.querySelector('.rules .list .button').click()")
+        p.attendre("!!document.querySelector('.rules .list .button.danger')")
+        self.assertEqual(len(approval_rules.user_rules()), 1, "a rule is removed only once confirmed")
+        p.evaluer("document.querySelector('.rules .list .button.danger').click()")
         p.attendre("!document.querySelector('.rules .list code')")
         self.assertEqual(approval_rules.user_rules(), [])
         self.assertEqual(p.erreurs, [])
@@ -5815,6 +5823,8 @@ class Chat(unittest.TestCase):
         p.evaluer(
             "[...document.querySelectorAll('.addons .panel .draft .button')].find(b => b.innerText === 'Jeter').click()"
         )
+        self.assertEqual(len(addons_telegram.read()["brouillons"]), 1, "a draft is thrown away only once confirmed")
+        p.evaluer("document.querySelector('.addons .panel .draft .button.danger').click()")
         p.attendre("document.querySelectorAll('.addons .panel .draft').length === 0")
         self.assertEqual(addons_telegram.read()["brouillons"], [])
         p.evaluer(

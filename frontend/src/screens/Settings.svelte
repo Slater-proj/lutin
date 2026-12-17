@@ -64,17 +64,30 @@
     }
   }
 
+  // A field drawn again after a refusal or a value the server kept within its bounds: the control shows what the server holds (a value that did not
+  // change would not redraw it, and the box would go on showing what was typed).
+  let redraw = $state<Record<string, number>>({});
+  const again = (name: string): void => void (redraw = { ...redraw, [name]: (redraw[name] ?? 0) + 1 });
+  // Who may change what: a field of /settings/tool-safety is for whoever may configure; a read-only device changes nothing.
+  let access = $state<{ can_configure: boolean; read_only?: boolean } | null>(null);
+  const locked = (field: Field): boolean => !!access && (!!access.read_only || (settingsPath(field.name) !== "/settings" && !access.can_configure));
+
   async function save(field: Field, value: Value): Promise<void> {
     try {
       problem = "";
       errors = { ...errors, [field.name]: "" };
       values = await api<Record<string, Value>>("PATCH", settingsPath(field.name), { [field.name]: value });
+      if (values[field.name] !== value && !(Array.isArray(value) && JSON.stringify(values[field.name]) === JSON.stringify(value))) {
+        again(field.name);
+        errors = { ...errors, [field.name]: t("settings.kept_within", shown(field, values[field.name]) || "—") };
+      }
       saved = label(field);
       clearTimeout(timer);
       timer = setTimeout(() => (saved = ""), 2500);
     } catch (cause) {
       errors = { ...errors, [field.name]: explain(cause) };
       await load(); // what the server holds is what is shown again
+      again(field.name);
     }
   }
 
@@ -92,6 +105,7 @@
     const onHash = (): void => void (section = sectionOf(location.hash));
     addEventListener("hashchange", onHash);
     void load();
+    api<{ access: { can_configure: boolean; read_only?: boolean } }>("GET", "/status").then((answer) => (access = answer.access), () => undefined);
     return () => {
       removeEventListener("hashchange", onHash);
       clearTimeout(timer);
@@ -101,6 +115,8 @@
 
 {#snippet control(field: Field)}
   {@const id = "setting-" + field.name}
+  {#key redraw[field.name] ?? 0}
+  <fieldset class="plain" disabled={locked(field)}>
   {#if field.kind === "boolean"}
     <input {id} type="checkbox" role="switch" checked={values?.[field.name] === true} onchange={(event) => save(field, event.currentTarget.checked)} aria-describedby={id + "-help"} />
   {:else if field.kind === "select"}
@@ -127,6 +143,8 @@
       aria-describedby={id + "-help"}
     />
   {/if}
+  </fieldset>
+  {/key}
 {/snippet}
 
 {#snippet row(field: Field)}
@@ -136,6 +154,7 @@
     <p class="help" id={"setting-" + field.name + "-help"}>
       {help(field)}{#if field.min !== undefined && field.max !== undefined && (field.kind === "number" || field.kind === "integer")}{" " + t("settings.range", field.min, field.max)}.{/if}
     </p>
+    {#if locked(field)}<p class="muted">{access?.read_only ? t("settings.read_only") : t("settings.only_configurator")}</p>{/if}
     {#if errors[field.name]}<p class="error" role="alert">{errors[field.name]}</p>{/if}
   </div>
 {/snippet}
@@ -236,6 +255,14 @@
 </div>
 
 <style>
+  .plain {
+    display: contents;
+    border: 0;
+    margin: 0;
+    padding: 0;
+    min-width: 0;
+  }
+
   .settings {
     display: flex;
     flex-direction: column;

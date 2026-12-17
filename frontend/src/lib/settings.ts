@@ -68,18 +68,18 @@ export const FIELDS: readonly Field[] = [
   { name: "keep_alive_min", group: "machine", kind: "integer", min: 0, max: 240, nullable: true },
 
   { name: "tool_command_timeout_s", group: "tools", kind: "integer", min: 10, max: 3600 },
-  { name: "tool_search_timeout_s", group: "tools", kind: "integer", min: 1, max: 600 },
-  { name: "tool_output_max", group: "tools", kind: "integer", min: 1000, max: 1000000 },
-  { name: "tool_read_max", group: "tools", kind: "integer", min: 1000, max: 1000000 },
+  { name: "tool_search_timeout_s", group: "tools", kind: "integer", min: 5, max: 180 },
+  { name: "tool_output_max", group: "tools", kind: "integer", min: 2000, max: 60000 },
+  { name: "tool_read_max", group: "tools", kind: "integer", min: 2000, max: 60000 },
   { name: "extra_ignored_folders", group: "tools", kind: "strings" },
   { name: "tool_grammar", group: "tools", kind: "boolean" },
   { name: "curator", group: "tools", kind: "boolean" },
   { name: "curator_days", group: "tools", kind: "integer", min: 7, max: 3650 },
 
   { name: "top_p", group: "sampling", kind: "number", min: 0, max: 1, step: 0.05, nullable: true },
-  { name: "top_k", group: "sampling", kind: "number", min: 0, max: 1000, step: 1, nullable: true },
+  { name: "top_k", group: "sampling", kind: "number", min: 0, max: 200, step: 1, nullable: true },
   { name: "min_p", group: "sampling", kind: "number", min: 0, max: 1, step: 0.01, nullable: true },
-  { name: "repeat_penalty", group: "sampling", kind: "number", min: 0.5, max: 2, step: 0.05, nullable: true },
+  { name: "repeat_penalty", group: "sampling", kind: "number", min: 0.8, max: 2, step: 0.05, nullable: true },
 ];
 
 export type Value = boolean | number | string | string[] | null;

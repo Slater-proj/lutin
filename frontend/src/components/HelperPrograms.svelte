@@ -10,6 +10,7 @@
   let programs = $state<Program[] | null>(null);
   let canConfigure = $state(false);
   let busy = $state("");
+  let removing = $state(""); // a program uninstalled must be downloaded again: asked once more
   let problem = $state("");
 
   function explain(cause: unknown): string {
@@ -48,7 +49,12 @@
             {#if !program.installed}
               <button type="button" class="button" disabled={!!busy} onclick={() => act(program, "POST")}>{busy === program.name ? t("helpers.working") : t("helpers.install", program.label)}</button>
             {:else if program.by_lutin}
-              <button type="button" class="button quiet danger" disabled={!!busy} onclick={() => act(program, "DELETE")}>{busy === program.name ? t("helpers.working") : t("helpers.uninstall", program.label)}</button>
+              {#if removing === program.name}
+                <button type="button" class="button danger" disabled={!!busy} onclick={() => ((removing = ""), act(program, "DELETE"))}>{t("confirm.do_it")}</button>
+                <button type="button" class="button" onclick={() => (removing = "")}>{t("chat.cancel")}</button>
+              {:else}
+                <button type="button" class="button quiet danger" disabled={!!busy} onclick={() => (removing = program.name)}>{busy === program.name ? t("helpers.working") : t("helpers.uninstall", program.label)}</button>
+              {/if}
             {/if}
           {/if}
         </li>

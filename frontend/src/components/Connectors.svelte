@@ -87,10 +87,16 @@
 
   let rekeying = $state(""); // the connector whose secrets are being replaced
   let newSecrets = $state("");
+  let clearingKeys = $state(false); // an empty box removes every key of the connector: asked once more
 
   const rekey = (connector: Connector): Promise<void> =>
     act(async () => {
       const found = parseSecrets(newSecrets);
+      if (!Object.keys(found).length && !clearingKeys) {
+        clearingKeys = true;
+        return;
+      }
+      clearingKeys = false;
       view = await api<View>("PATCH", `/mcp-connectors/${encodeURIComponent(connector.id)}`, connector.kind === "http" ? { headers: found } : { env: found });
       rekeying = "";
       newSecrets = "";
@@ -103,10 +109,13 @@
       done = t("connectors.demo_added");
     });
 
-  const change = (connector: Connector, body: Record<string, unknown>): Promise<void> =>
-    act(async () => {
+  // `box`: the checkbox clicked, put back as it was when the change is refused (the list as read did not change, so nothing would redraw it)
+  const change = async (connector: Connector, body: Record<string, unknown>, box?: HTMLInputElement): Promise<void> => {
+    await act(async () => {
       view = await api<View>("PATCH", `/mcp-connectors/${encodeURIComponent(connector.id)}`, body);
     });
+    if (problem && box) box.checked = !box.checked;
+  };
 
   const refresh = (connector: Connector): Promise<void> =>
     act(async () => {
@@ -152,8 +161,8 @@
             {/if}
             {#if connector.error}<p class="warn">{connector.error}</p>{/if}
             <div class="checks">
-              <label class="inline"><input type="checkbox" checked={connector.active} disabled={busy} onchange={() => change(connector, { active: !connector.active })} /> {t("connectors.active")}</label>
-              <label class="inline"><input type="checkbox" checked={connector.read_only} disabled={busy} onchange={() => change(connector, { read_only: !connector.read_only })} /> {t("connectors.read_only")}</label>
+              <label class="inline"><input type="checkbox" checked={connector.active} disabled={busy} onchange={(event) => change(connector, { active: !connector.active }, event.currentTarget)} /> {t("connectors.active")}</label>
+              <label class="inline"><input type="checkbox" checked={connector.read_only} disabled={busy} onchange={(event) => change(connector, { read_only: !connector.read_only }, event.currentTarget)} /> {t("connectors.read_only")}</label>
             </div>
             {#if connector.tools.length}
               <details>
@@ -162,7 +171,7 @@
                   {#each connector.tools as tool (tool.name)}
                     <li>
                       <label class="inline">
-                        <input type="checkbox" checked={tool.allowed} disabled={busy} onchange={() => change(connector, { tool: tool.name, allowed: !tool.allowed })} />
+                        <input type="checkbox" checked={tool.allowed} disabled={busy} onchange={(event) => change(connector, { tool: tool.name, allowed: !tool.allowed }, event.currentTarget)} />
                         <span><strong>{tool.name}</strong>{#if tool.read_only}{" "}<span class="muted">({t("connectors.reads_only")})</span>{/if}</span>
                       </label>
                       {#if tool.description}<p class="muted">{tool.description}</p>{/if}
@@ -175,7 +184,7 @@
             {/if}
             <div class="actions">
               <button type="button" class="button" disabled={busy} onclick={() => refresh(connector)}>{t("connectors.refresh")}</button>
-              <button type="button" class="button" disabled={busy} aria-expanded={rekeying === connector.id} onclick={() => ((rekeying = rekeying === connector.id ? "" : connector.id), (newSecrets = ""))}>{t("connectors.keys")}</button>
+              <button type="button" class="button" disabled={busy} aria-expanded={rekeying === connector.id} onclick={() => ((rekeying = rekeying === connector.id ? "" : connector.id), (newSecrets = ""), (clearingKeys = false))}>{t("connectors.keys")}</button>
               {#if removing === connector.id}
                 <span class="confirm" role="group" aria-label={t("connectors.remove_confirm", connector.name)}>
                   <span>{t("connectors.remove_confirm", connector.name)}</span>
@@ -189,9 +198,10 @@
             {#if rekeying === connector.id}
               <form class="add" onsubmit={(event) => (event.preventDefault(), void rekey(connector))}>
                 <label for={"rekey-" + connector.id}>{connector.kind === "http" ? t("connectors.headers") : t("connectors.variables")}</label>
-                <textarea id={"rekey-" + connector.id} rows="3" spellcheck="false" bind:value={newSecrets}></textarea>
+                <textarea id={"rekey-" + connector.id} rows="3" spellcheck="false" bind:value={newSecrets} oninput={() => (clearingKeys = false)}></textarea>
                 <p class="muted">{t("connectors.keys_help", (connector.kind === "http" ? connector.header_names : connector.env_names).join(", ") || "—")}</p>
-                <div class="actions"><button type="submit" class="button primary" disabled={busy}>{t("connectors.keys_save")}</button></div>
+                {#if clearingKeys}<p class="problem" role="alert">{t("connectors.keys_clear_confirm")}</p>{/if}
+                <div class="actions"><button type="submit" class={clearingKeys ? "button danger" : "button primary"} disabled={busy}>{clearingKeys ? t("confirm.do_it") : t("connectors.keys_save")}</button></div>
               </form>
             {/if}
           </li>

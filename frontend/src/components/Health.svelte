@@ -120,7 +120,8 @@
       busy = false;
     }
   }
-  const clearLog = (which: "activity" | "outbound"): Promise<void> => act(async () => (await api("DELETE", "/health/" + which), t("health.cleared")));
+  let clearing = $state<"" | "activity" | "outbound">(""); // a log cleared is gone (the outbound one is an audit trail): asked once more
+  const clearLog = (which: "activity" | "outbound"): Promise<void> => ((clearing = ""), act(async () => (await api("DELETE", "/health/" + which), t("health.cleared"))));
 
   onMount(() => {
     void load().catch((cause) => (problem = explain(cause)));
@@ -241,7 +242,7 @@
             </div>
           {/if}
         {/if}
-        <div class="actions"><button type="button" class="button quiet" disabled={busy} onclick={() => clearLog("activity")}>{t("health.clear")}</button></div>
+        <div class="actions">{#if clearing === "activity"}<span>{t("health.clear_confirm")}</span><button type="button" class="button danger" disabled={busy} onclick={() => clearLog("activity")}>{t("confirm.do_it")}</button><button type="button" class="button" onclick={() => (clearing = "")}>{t("chat.cancel")}</button>{:else}<button type="button" class="button quiet" disabled={busy} onclick={() => (clearing = "activity")}>{t("health.clear")}</button>{/if}</div>
       </div>
     {/if}
 
@@ -253,7 +254,7 @@
           <p class="muted">{t("health.nothing_sent")}</p>
         {:else}
           <ul class="sent">{#each outbound.entries as entry, index (index)}<li><span class="muted">{entry.at} · {entry.service}</span> {entry.request}</li>{/each}</ul>
-          <div class="actions"><button type="button" class="button quiet" disabled={busy} onclick={() => clearLog("outbound")}>{t("health.clear")}</button></div>
+          <div class="actions">{#if clearing === "outbound"}<span>{t("health.clear_confirm")}</span><button type="button" class="button danger" disabled={busy} onclick={() => clearLog("outbound")}>{t("confirm.do_it")}</button><button type="button" class="button" onclick={() => (clearing = "")}>{t("chat.cancel")}</button>{:else}<button type="button" class="button quiet" disabled={busy} onclick={() => (clearing = "outbound")}>{t("health.clear")}</button>{/if}</div>
         {/if}
       </div>
     {/if}

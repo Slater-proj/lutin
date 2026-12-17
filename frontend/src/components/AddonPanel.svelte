@@ -26,6 +26,7 @@
   let panel = $state<Panel | null | undefined>(undefined);
   let problem = $state("");
   let busy = $state(false);
+  let confirming = $state(""); // a draft discarded or a post deleted is gone: asked once more
   let forgetting = $state("");
   let edits = $state<Record<string, string>>({});
   let moments = $state<Record<string, string>>({});
@@ -104,7 +105,12 @@
         <textarea id={"draft-" + id + "-" + draft.id} rows="3" value={textOf(draft)} oninput={(event) => (edits[draft.id] = event.currentTarget.value)}></textarea>
         <div class="actions">
           <button type="button" class="button primary" disabled={busy || !textOf(draft).trim()} onclick={() => run(send, { draft: draft.id, text: textOf(draft) })}>{t("panel.send")}</button>
-          <button type="button" class="button" disabled={busy} onclick={() => run(discard, { draft: draft.id })}>{t("panel.discard")}</button>
+          {#if confirming === "draft-" + draft.id}
+            <button type="button" class="button danger" disabled={busy} onclick={() => ((confirming = ""), run(discard, { draft: draft.id }))}>{t("confirm.do_it")}</button>
+            <button type="button" class="button" onclick={() => (confirming = "")}>{t("chat.cancel")}</button>
+          {:else}
+            <button type="button" class="button" disabled={busy} onclick={() => (confirming = "draft-" + draft.id)}>{t("panel.discard")}</button>
+          {/if}
         </div>
       </li>
     {/each}
@@ -178,7 +184,12 @@
                   <button type="button" class="button primary" disabled={busy || !textOf(post).trim()} onclick={() => run("publish_post", { post: post.id, text: textOf(post) })}>{t("panel.publish")}</button>
                   <button type="button" class="button" disabled={busy || !moments[post.id]} onclick={() => schedule(post)}>{t("panel.schedule")}</button>
                   <button type="button" class="button" disabled={busy} onclick={() => run("edit_post", { post: post.id, text: textOf(post) })}>{t("panel.save")}</button>
-                  <button type="button" class="button" disabled={busy} onclick={() => run("delete_post", { post: post.id })}>{t("panel.delete")}</button>
+                  {#if confirming === "post-" + post.id}
+                    <button type="button" class="button danger" disabled={busy} onclick={() => ((confirming = ""), run("delete_post", { post: post.id }))}>{t("confirm.do_it")}</button>
+                    <button type="button" class="button" onclick={() => (confirming = "")}>{t("chat.cancel")}</button>
+                  {:else}
+                    <button type="button" class="button" disabled={busy} onclick={() => (confirming = "post-" + post.id)}>{t("panel.delete")}</button>
+                  {/if}
                 </div>
               {/if}
             </li>

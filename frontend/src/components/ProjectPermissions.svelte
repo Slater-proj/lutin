@@ -15,6 +15,7 @@
   let problem = $state("");
   let saved = $state("");
   let busy = $state(false);
+  let revoking = $state(false); // « revoke everything » takes back commands typed by hand too: asked once more
 
   const url = () => `/projects/${encodeURIComponent(id)}/permissions`;
 
@@ -43,12 +44,14 @@
   }
 
   function add(): void {
+    if (!typed.trim()) return; // nothing typed: nothing to add, and nothing wrong
     const command = cleanCommand(typed);
     if (!command) {
       problem = t("permissions.exact_only");
       return;
     }
     problem = "";
+    saved = ""; // a change not saved yet: « saved » would no longer be true
     if (!list.some((choice) => choice.command === command)) list = [...list, { command, ticked: true }];
     typed = "";
   }
@@ -80,7 +83,7 @@
       <legend>{t("permissions.commands")}</legend>
       {#if !list.length}<p class="muted">{t("permissions.none_proposed")}</p>{/if}
       {#each list as choice (choice.command)}
-        <label><input type="checkbox" bind:checked={choice.ticked} disabled={!canConfigure} /><code>{choice.command}</code></label>
+        <label><input type="checkbox" bind:checked={choice.ticked} disabled={!canConfigure} onchange={() => (saved = "")} /><code>{choice.command}</code></label>
       {/each}
       {#if canConfigure}
         <form class="add" onsubmit={(event) => { event.preventDefault(); add(); }}>
@@ -90,12 +93,18 @@
         </form>
       {/if}
     </fieldset>
-    <label class="edits"><input type="checkbox" bind:checked={edits} disabled={!canConfigure} />{t("permissions.edits")}</label>
+    <label class="edits"><input type="checkbox" bind:checked={edits} disabled={!canConfigure} onchange={() => (saved = "")} />{t("permissions.edits")}</label>
     <p class="muted">{t("permissions.still_asked")}</p>
     {#if canConfigure}
       <div class="actions">
         <button type="button" class="button primary" disabled={busy} onclick={() => send("PUT")}>{t("permissions.save")}</button>
-        <button type="button" class="button danger" disabled={busy || (!view.commands.length && !view.edits)} onclick={() => send("DELETE")}>{t("permissions.revoke")}</button>
+        {#if revoking}
+          <span>{t("permissions.revoke_confirm")}</span>
+          <button type="button" class="button danger" disabled={busy} onclick={() => ((revoking = false), send("DELETE"))}>{t("confirm.do_it")}</button>
+          <button type="button" class="button" onclick={() => (revoking = false)}>{t("chat.cancel")}</button>
+        {:else}
+          <button type="button" class="button danger" disabled={busy || (!view.commands.length && !view.edits)} onclick={() => (revoking = true)}>{t("permissions.revoke")}</button>
+        {/if}
       </div>
     {/if}
     {#if saved}<p class="muted" role="status">{saved}</p>{/if}
