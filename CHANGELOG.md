@@ -6,6 +6,23 @@ The following versions are published automatically (generated notes on the Relea
 
 The project map (`docs/v2/PLAN_2_2.md` §3), step by step. Nothing here is in a release candidate yet.
 
+- **Fixed, user QA pass**: a review of every button and action of the interface.
+  - *Nothing is lost*: a queued message no longer goes to another conversation; Stop stops the answer being written; an
+    approved plan keeps the draft; saving the memory notes keeps the notes added elsewhere meanwhile (a changed note says
+    so and offers to reload it); project settings keep unsaved edits.
+  - *Destructive actions ask once more*: restart a background job, revoke all of a project's permissions, clear the
+    health logs, remove an approval rule, a web-search key, the GitHub token, a helper program, a note, an X post or
+    draft, replace a connector's keys with nothing, open remote administration.
+  - *Rights*: a paired device sees disabled buttons with one sentence saying where it is done, instead of buttons the
+    server refuses; the first-launch guide is never shown to a session that cannot finish it.
+  - *Values*: the settings show the server's ranges and what was really saved; a refused change is undone on screen.
+  - *Texts*: help and errors name the screens that exist (« Models › Engines », « Settings › General › Answers »…), in
+    the language of the interface (the commands that always ask, the health measures), and the French interface says
+    « tu » everywhere.
+  - *Flows*: the guide comes back after a reload until finished, can go back, and says why a download failed; the Git
+    panel names each file's state and follows the current project; the map's Regenerate and « run now » behave in each
+    state; calibration can be cancelled; Edit of a recipe opens it; `lutin batch` uses the installation's data folder.
+
 - **Docs**: a page « using Lutin from a script » ([docs/SCRIPTING.md](docs/SCRIPTING.md), in English and French): the
   OpenAI endpoint with text and images, the API with the console token, the command line and the batch mode, every
   `curl` and Python example run by the tests (`tests/test_scripting_page.py`). The README sums it up and lists
