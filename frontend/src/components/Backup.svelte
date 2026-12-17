@@ -39,7 +39,7 @@
     problem = notice = "";
     try {
       const done = await upload<Restored>("/backup/restore", chosen);
-      notice = t("backup.restored", done.files, done.date || "?") + (done.restart_needed ? " " + t("backup.restart") : "");
+      notice = [t("backup.restored", done.files, done.date || "?"), done.kept_before ? t("backup.kept_before", done.kept_before) : "", done.restart_needed ? t("backup.restart") : ""].filter(Boolean).join(" ");
       if (done.restart_needed) dispatchEvent(new CustomEvent("lutin-status")); // the banner « restart » of the shell
       chosen = null;
       if (input) input.value = "";

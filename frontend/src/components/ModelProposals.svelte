@@ -5,6 +5,8 @@
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { language, t, type MessageKey } from "../lib/messages";
+  import { may } from "../lib/rights.svelte";
+  import RightsNote from "./RightsNote.svelte";
 
   type Proposal = { key: string; kind: "update" | "new" | "obsolete"; model: string; role: string | null; replaces: string | null; replaced_by: string | null; size_gb: number | null; summary: string; reason: string };
   type View = { proposals: Proposal[]; errors: string[]; checked_at: number; catalogue: string | null };
@@ -91,6 +93,7 @@
     <button type="button" class="button" disabled={busy} onclick={() => check("updates")}>{checking === "updates" ? t("upkeep.checking") : t("upkeep.check_updates")}</button>
     <button type="button" class="button" disabled={busy} onclick={() => check("new")}>{checking === "new" ? t("upkeep.checking") : t("upkeep.check_new")}</button>
   </div>
+  <RightsNote />
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   <p class="notice" role="status">{notice}</p>
   {#if view}
@@ -107,15 +110,15 @@
                 {#if deleting === proposal.key}
                   <span class="confirm" role="group" aria-label={t("upkeep.delete_confirm", proposal.model)}>
                     <span>{t("upkeep.delete_confirm", proposal.model)}</span>
-                    <button type="button" class="button danger" disabled={busy} onclick={() => removeOld(proposal)}>{t("upkeep.delete_yes")}</button>
+                    <button type="button" class="button danger" disabled={busy || !may()} onclick={() => removeOld(proposal)}>{t("upkeep.delete_yes")}</button>
                     <button type="button" class="button" onclick={() => (deleting = "")}>{t("chat.cancel")}</button>
                   </span>
                 {:else}
-                  <button type="button" class="button primary" disabled={busy} onclick={() => (deleting = proposal.key)}>{t("upkeep.delete", proposal.model)}</button>
+                  <button type="button" class="button primary" disabled={busy || !may()} onclick={() => (deleting = proposal.key)}>{t("upkeep.delete", proposal.model)}</button>
                   <button type="button" class="button" disabled={busy} onclick={() => dismiss(proposal)}>{t("upkeep.keep")}</button>
                 {/if}
               {:else}
-                <button type="button" class="button primary" disabled={busy} onclick={() => install(proposal)}>{proposal.kind === "update" ? t("upkeep.update") : t("upkeep.install")}</button>
+                <button type="button" class="button primary" disabled={busy || !may()} onclick={() => install(proposal)}>{proposal.kind === "update" ? t("upkeep.update") : t("upkeep.install")}</button>
                 <button type="button" class="button" disabled={busy} onclick={() => dismiss(proposal)}>{t("upkeep.dismiss")}</button>
               {/if}
             </div>

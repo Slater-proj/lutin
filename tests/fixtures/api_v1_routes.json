@@ -1177,7 +1177,7 @@
  {
   "method": "POST",
   "path": "/api/v1/models",
-  "right": "session"
+  "right": "configurator"
  },
  {
   "method": "GET",
@@ -1252,7 +1252,7 @@
  {
   "method": "DELETE",
   "path": "/api/v1/models/{name}",
-  "right": "session"
+  "right": "configurator"
  },
  {
   "method": "GET",

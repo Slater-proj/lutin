@@ -250,6 +250,9 @@ class Settings(unittest.TestCase):
             "resource_guard",
             "loop_guard",
             "conversation_backup",
+            "ram_threshold_gb",
+            "disk_threshold_gb",
+            "data_cap_gb",
         )
         self.assertEqual(set(keys) - set(api_v1.TOOL_SAFETY), set(), "a key of this list is not protected")
         for name in keys:

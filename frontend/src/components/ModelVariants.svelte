@@ -4,6 +4,7 @@
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { language, t, type MessageKey } from "../lib/messages";
+  import { may } from "../lib/rights.svelte";
 
   type Fit = { level: string; text: string } | null;
   type Variant = { name: string; precision: string; size_gb: number; default: boolean; installed: boolean; meaning: string; fit: Fit };
@@ -66,11 +67,11 @@
             {#if asking === variant.name}
               <p class="line" role="group" aria-label={variant.name}>
                 <span>{t("variants.confirm", variant.name, gb(variant.size_gb))}</span>
-                <button type="button" class="button primary" disabled={busy} onclick={() => download(variant)}>{t("models.download")}</button>
+                <button type="button" class="button primary" disabled={busy || !may()} onclick={() => download(variant)}>{t("models.download")}</button>
                 <button type="button" class="button" onclick={() => (asking = "")}>{t("chat.cancel")}</button>
               </p>
             {:else}
-              <button type="button" class="button" disabled={busy} onclick={() => (asking = variant.name)}>{t("variants.get", variant.precision)}</button>
+              <button type="button" class="button" disabled={busy || !may()} onclick={() => (asking = variant.name)}>{t("variants.get", variant.precision)}</button>
             {/if}
           {/if}
         </li>

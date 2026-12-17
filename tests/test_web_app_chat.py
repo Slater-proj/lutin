@@ -583,7 +583,9 @@ class Chat(unittest.TestCase):
             self.axe("on the backup of the data")
         p.evaluer("document.querySelector('.backup .confirm .danger').click()")
         p.attendre("document.querySelector('.backup .notice').innerText.includes('remis')")
-        self.assertIn("Redémarre", p.evaluer("document.querySelector('.backup .notice').innerText"))
+        notice = p.evaluer("document.querySelector('.backup .notice').innerText")
+        self.assertIn("Redémarre", notice)
+        self.assertIn("avant-restauration-", notice, "the page says where the state before was kept")
         self.assertEqual(p.erreurs, [])
         p.evaluer("location.hash = '#/chat'")
 

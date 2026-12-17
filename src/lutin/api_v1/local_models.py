@@ -18,7 +18,7 @@ from .. import model_sources as _model_sources
 from .. import offline as _offline
 from .. import operations as _operations
 from ..i18n import t as _t
-from .routing import ApiError, SESSION, route
+from .routing import CONFIGURATOR, SESSION, ApiError, route
 from .machines import _remote_models
 from .. import app_context as _context
 
@@ -120,7 +120,7 @@ def _loading_bytes(key):
     return max(0, int(now["utilise"] - _LOADING[key]))
 
 
-@route("POST", "/models", SESSION)
+@route("POST", "/models", CONFIGURATOR)
 def install_model(request):
     """Starts the download of a model: {"name": "qwen3:8b"}. Answers at once (202) with the state of the download; `GET
     /models` then follows it."""
@@ -130,7 +130,7 @@ def install_model(request):
     return 202, _download(name, _m.install_model(name))
 
 
-@route("DELETE", "/models/{name}", SESSION)
+@route("DELETE", "/models/{name}", CONFIGURATOR)
 def delete_model(request):
     """Deletes an installed model. The model in use may be deleted: `current` is the one Lutin switched to, or the same
     name when there is no other."""

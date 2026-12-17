@@ -287,6 +287,10 @@ TOOL_SAFETY = (
     "resource_guard",
     "loop_guard",
     "conversation_backup",
+    # the thresholds of that guard empty it as surely as turning it off, and a lower data cap purges the file backups
+    "ram_threshold_gb",
+    "disk_threshold_gb",
+    "data_cap_gb",
 )
 
 

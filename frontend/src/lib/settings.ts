@@ -121,6 +121,9 @@ export const TOOL_SAFETY: ReadonlySet<string> = new Set([
   "resource_guard",
   "loop_guard",
   "conversation_backup",
+  "ram_threshold_gb",
+  "disk_threshold_gb",
+  "data_cap_gb",
 ]);
 
 export function settingsPath(name: string): "/settings" | "/settings/tool-safety" {
