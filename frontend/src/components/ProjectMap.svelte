@@ -45,13 +45,15 @@
     bloomed = freshlyWritten(written, next.nodes);
     written = new Map(next.nodes.map((node) => [node.id, node.updated]));
     view = next;
+    if (!next.pending) notice = ""; // « started », « will be written again »: said while the work waits, not after it
     if (chosen) chosen = next.nodes.find((node) => node.id === chosen!.id) ?? null;
   }
 
   const load = (): Promise<void> => act(async () => show(await api<MapView>("GET", base)));
 
   $effect(() => {
-    if (!open || !view || view.state !== "on" || !view.pending) return;
+    // « run now » also works while the map is paused: follow it then too
+    if (!open || !view || view.state === "off" || !view.pending) return;
     const timer = setTimeout(() => void load(), POLL_MS);
     return () => clearTimeout(timer);
   });
@@ -95,7 +97,7 @@
       <span class="badge" class:stale={!item.node.fresh}>{t(item.node.fresh ? "projectmap.fresh" : "projectmap.stale")}</span>
       {#if range}<span class="muted">{t("projectmap.messages", range[0], range[1])}</span>{/if}
       {#if conversation}<a href={"#/chat/" + conversation}>{t("projectmap.open")}<span class="visually-hidden"> : {item.node.title}</span></a>{/if}
-      <button type="button" class="button quiet" disabled={busy} onclick={() => regenerate(item.node.id)}>{t("projectmap.regenerate")}<span class="visually-hidden"> : {item.node.title || item.node.id}</span></button>
+      <button type="button" class="button quiet" disabled={busy || view?.state === "off"} onclick={() => regenerate(item.node.id)}>{t("projectmap.regenerate")}<span class="visually-hidden"> : {item.node.title || item.node.id}</span></button>
     </p>
     {#if item.node.summary}<p class="summary">{item.node.summary}</p>{/if}
     {#if item.children.length}
@@ -146,7 +148,7 @@
               <SourceChips refs={sourcesOf(chosen)} onopen={openSource} />
               <p class="head">
                 {#if conversation}<a href={"#/chat/" + conversation}>{t("projectmap.open")}</a>{/if}
-                <button type="button" class="button quiet" disabled={busy} onclick={() => regenerate(chosen!.id)}>{t("projectmap.regenerate")}</button>
+                <button type="button" class="button quiet" disabled={busy || view?.state === "off"} onclick={() => regenerate(chosen!.id)}>{t("projectmap.regenerate")}</button>
                 <button type="button" class="button quiet" onclick={() => (chosen = null)}>{t("projectmap.close")}</button>
               </p>
             </section>

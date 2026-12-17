@@ -88,7 +88,7 @@
   {/if}
   <label class="model">
     <span>{t("chat.model")}</span>
-    <select onchange={onchoose} disabled={busy || !choices || (choices.local.length === 0 && choices.groups.length === 0)} title={choices?.missing?.off ? t("chat.machine_off_help", choices.missing.name) : undefined}>
+    <select onchange={onchoose} disabled={busy || readOnly || !choices || (choices.local.length === 0 && choices.groups.length === 0)} title={choices?.missing?.off ? t("chat.machine_off_help", choices.missing.name) : undefined}>
       {#if !choices || (choices.local.length === 0 && choices.groups.length === 0)}
         <option>{engineStopped ? t("chat.engine_off_model") : t("chat.no_model")}</option>
       {:else}

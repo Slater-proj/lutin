@@ -9,6 +9,8 @@
   import { connectorCategories, filterConnectors, needsOf, POPULAR, safeLink } from "../lib/store";
   import { connectorOf } from "../lib/suggestion";
   import Described from "./Described.svelte";
+  import { may } from "../lib/rights.svelte";
+  import RightsNote from "./RightsNote.svelte";
 
   let { onchange }: { onchange?: () => void } = $props();
 
@@ -108,6 +110,7 @@
 
 <section class="catalog" aria-labelledby="catalog-title">
   <h3 id="catalog-title" class="visually-hidden">{t("catalog.title")}</h3>
+  <RightsNote />
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   {#if done}<p class="done" role="status">{done}</p>{/if}
 
@@ -160,13 +163,13 @@
                   {/each}
                   {#if confirming}<p class="warn" role="status">{entry.prerequisite}</p>{/if}
                   <div class="actions">
-                    <button type="submit" class="button primary" disabled={busy || !readyToInstall(entry.fields, typed)}>{confirming ? t("catalog.confirm_yes") : t("catalog.install")}</button>
+                    <button type="submit" class="button primary" disabled={busy || !may() || !readyToInstall(entry.fields, typed)}>{confirming ? t("catalog.confirm_yes") : t("catalog.install")}</button>
                     <button type="button" class="button" onclick={() => open(entry)}>{t("chat.cancel")}</button>
                   </div>
                 </form>
               {:else}
                 <div class="actions">
-                  <button type="button" class="button primary" disabled={busy} onclick={() => open(entry)}>{t("catalog.set_up")}</button>
+                  <button type="button" class="button primary" disabled={busy || !may()} onclick={() => open(entry)}>{t("catalog.set_up")}</button>
                   {#if safeLink(entry.source)}<a class="source" href={safeLink(entry.source)} target="_blank" rel="noopener noreferrer">{t("store.cn.source")}</a>{/if}
                 </div>
               {/if}

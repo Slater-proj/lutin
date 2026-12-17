@@ -8,6 +8,7 @@
   import { sinceIso, textOr, type Metrics } from "../lib/diagnostics";
   import { formatBytes } from "../lib/format";
   import { language, t, type MessageKey } from "../lib/messages";
+  import { may } from "../lib/rights.svelte";
   import BarList from "./BarList.svelte";
   import Gauge from "./Gauge.svelte";
   import HealthGit from "./HealthGit.svelte";
@@ -242,7 +243,7 @@
             </div>
           {/if}
         {/if}
-        <div class="actions">{#if clearing === "activity"}<span>{t("health.clear_confirm")}</span><button type="button" class="button danger" disabled={busy} onclick={() => clearLog("activity")}>{t("confirm.do_it")}</button><button type="button" class="button" onclick={() => (clearing = "")}>{t("chat.cancel")}</button>{:else}<button type="button" class="button quiet" disabled={busy} onclick={() => (clearing = "activity")}>{t("health.clear")}</button>{/if}</div>
+        <div class="actions">{#if clearing === "activity"}<span>{t("health.clear_confirm")}</span><button type="button" class="button danger" disabled={busy} onclick={() => clearLog("activity")}>{t("confirm.do_it")}</button><button type="button" class="button" onclick={() => (clearing = "")}>{t("chat.cancel")}</button>{:else}<button type="button" class="button quiet" disabled={busy || !may()} onclick={() => (clearing = "activity")}>{t("health.clear")}</button>{/if}</div>
       </div>
     {/if}
 
@@ -254,7 +255,7 @@
           <p class="muted">{t("health.nothing_sent")}</p>
         {:else}
           <ul class="sent">{#each outbound.entries as entry, index (index)}<li><span class="muted">{entry.at} · {entry.service}</span> {entry.request}</li>{/each}</ul>
-          <div class="actions">{#if clearing === "outbound"}<span>{t("health.clear_confirm")}</span><button type="button" class="button danger" disabled={busy} onclick={() => clearLog("outbound")}>{t("confirm.do_it")}</button><button type="button" class="button" onclick={() => (clearing = "")}>{t("chat.cancel")}</button>{:else}<button type="button" class="button quiet" disabled={busy} onclick={() => (clearing = "outbound")}>{t("health.clear")}</button>{/if}</div>
+          <div class="actions">{#if clearing === "outbound"}<span>{t("health.clear_confirm")}</span><button type="button" class="button danger" disabled={busy} onclick={() => clearLog("outbound")}>{t("confirm.do_it")}</button><button type="button" class="button" onclick={() => (clearing = "")}>{t("chat.cancel")}</button>{:else}<button type="button" class="button quiet" disabled={busy || !may()} onclick={() => (clearing = "outbound")}>{t("health.clear")}</button>{/if}</div>
         {/if}
       </div>
     {/if}

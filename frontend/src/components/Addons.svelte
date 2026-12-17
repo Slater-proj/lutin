@@ -8,6 +8,8 @@
   import ComfyPanel from "./ComfyPanel.svelte";
   import AddonPanel from "./AddonPanel.svelte";
   import { t } from "../lib/messages";
+  import { may } from "../lib/rights.svelte";
+  import RightsNote from "./RightsNote.svelte";
 
   type Choice = { value: string; label: string };
   type Setting = { key: string; secret: boolean; multiline: boolean; label: string; help: string; default: string; choices: Choice[] | null; value?: string; set?: boolean };
@@ -103,6 +105,7 @@
 <section class="addons" aria-labelledby="addons-title">
   <h2 id="addons-title">{t("addons.title")}</h2>
   <p class="muted">{t("addons.intro")}</p>
+  <RightsNote />
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
 
   {#if view}
@@ -131,7 +134,7 @@
             </details>
           {/if}
 
-          {#if addon.settings.length}
+          {#if addon.settings.length && may()}
             <form class="settings" onsubmit={(event) => { event.preventDefault(); void save(addon); }}>
               {#each addon.settings as setting (setting.key)}
                 {@const id = `addon-${addon.id}-${setting.key}`}
@@ -178,11 +181,11 @@
 
           <div class="actions">
             {#if addon.active}
-              <button type="button" class="button" disabled={busy} onclick={() => switchTo(addon, false)}>{t("addons.stop")}</button>
+              <button type="button" class="button" disabled={busy || !may()} onclick={() => switchTo(addon, false)}>{t("addons.stop")}</button>
             {:else}
-              <button type="button" class="button primary" disabled={busy} onclick={() => switchTo(addon, true)}>{t("addons.start")}</button>
+              <button type="button" class="button primary" disabled={busy || !may()} onclick={() => switchTo(addon, true)}>{t("addons.start")}</button>
             {/if}
-            <button type="button" class="button" disabled={busy} onclick={() => check(addon)}>{t("addons.check")}</button>
+            <button type="button" class="button" disabled={busy || !may()} onclick={() => check(addon)}>{t("addons.check")}</button>
           </div>
           {/if}
         </li>

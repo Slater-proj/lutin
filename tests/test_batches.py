@@ -416,5 +416,45 @@ class CommandLine(Base):
         self.assertIn("lutin serve", err.getvalue())
 
 
+class InstalledData(unittest.TestCase):
+    def test_the_command_writes_in_the_data_of_its_installation_never_in_the_home_folder(self):
+        """`lutin batch` once forgot to set the data folder: its batch went to ~/.lutin/donnees, where the running Lutin
+        never looks (and where the tests of the scripting page piled up their batches)."""
+        import shutil  # noqa: PLC0415
+        import subprocess  # noqa: PLC0415
+        import sys  # noqa: PLC0415
+
+        base = Path(tempfile.mkdtemp(prefix="lutin-batch-home-"))
+        self.addCleanup(shutil.rmtree, base, ignore_errors=True)
+        portable, user, docs = base / "portable", base / "user", base / "docs"
+        for folder in (portable / "config", user, docs):
+            folder.mkdir(parents=True)
+        (docs / "a.txt").write_text("a", encoding="utf-8")
+        (portable / "config" / "config.json").write_text(
+            json.dumps({"emplacements": {"travail": str(docs)}}), encoding="utf-8"
+        )
+        env = {k: v for k, v in os.environ.items() if not k.startswith("LUTIN_")}
+        env.update(
+            LUTIN_HOME=str(portable),
+            LUTIN_RACINE=str(docs),
+            USERPROFILE=str(user),
+            HOME=str(user),
+            PYTHONPATH=str(Path(__file__).resolve().parent.parent / "src"),
+            PYTHONIOENCODING="utf-8",
+        )
+        done = subprocess.run(
+            [sys.executable, "-m", "lutin", "batch", "Résume.", "--files", "a.txt", "--output", "out"],
+            cwd=docs,
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            timeout=120,
+        )
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertFalse((user / ".lutin").exists(), "nothing in the home folder")
+        self.assertTrue((portable / "donnees").is_dir(), "the batch is in the installation's data")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -14,7 +14,7 @@
 
   let data = $state<Listing | null>(null);
   let problem = $state("");
-  let histories = $state<Record<string, TreeEvent[] | "loading">>({});
+  let histories = $state<Record<string, TreeEvent[] | "loading" | "failed">>({});
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const roots = $derived(nest(data?.nodes ?? []));
@@ -37,7 +37,7 @@
     try {
       histories[node.id] = (await api<{ history: TreeEvent[] }>("GET", "/task-tree/" + encodeURIComponent(node.id))).history;
     } catch (cause) {
-      delete histories[node.id];
+      histories[node.id] = "failed"; // said in place, instead of « Loading » for ever
       problem = explainError(cause);
     }
   }
@@ -82,7 +82,9 @@
     {#if node.result}<p class="muted">{t("ttree.result", node.result)}</p>{/if}
     <details ontoggle={(event) => opened(node, event)}>
       <summary>{t("ttree.history")}<span class="visually-hidden"> : {name}</span></summary>
-      {#if histories[node.id] === "loading" || histories[node.id] === undefined}
+      {#if histories[node.id] === "failed"}
+        <p class="problem">{t("ttree.history_failed")}</p>
+      {:else if histories[node.id] === "loading" || histories[node.id] === undefined}
         <p class="muted">{t("diag.loading")}</p>
       {:else}
         <ol class="events">

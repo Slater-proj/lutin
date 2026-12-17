@@ -1,12 +1,14 @@
 <script lang="ts">
   // The skills: sheets of your own saying how you want something done. The model sees only the title and the « read when… » line of each, and opens a sheet when it needs it.
-  // Adding, changing and deleting are for the machine itself (the server refuses a paired device and says so).
+  // Adding, changing and deleting need the configurator right (this machine or its declared administrator): see RightsNote.
   // V2 A-2: each change is a version that can be put back, and a skill can be locked so that the model never changes it.
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { t } from "../lib/messages";
+  import { may } from "../lib/rights.svelte";
   import Learning from "./Learning.svelte";
   import Proposals from "./Proposals.svelte";
+  import RightsNote from "./RightsNote.svelte";
 
   type Skill = { name: string; title: string; read_when: string; locked: boolean; hidden: number };
   type Version = { version: number; text: string; author: string; source: string; time: string };
@@ -121,6 +123,7 @@
 <section class="skills" aria-labelledby="skills-title">
   <h2 id="skills-title">{t("skills.title")}</h2>
   <p class="muted">{t("skills.intro")}</p>
+  <RightsNote />
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   <Proposals skills changed={load} />
 
@@ -141,7 +144,7 @@
             {#if skill.read_when}<p class="muted">{t("skills.read_when", skill.read_when)}</p>{/if}
             {#if skill.hidden}<p class="problem hidden-chars">{t("skills.hidden", skill.hidden)}</p>{/if}
             <div class="actions">
-              <button type="button" class="button" disabled={busy} onclick={() => edit(skill)}>{t("skills.edit")}</button>
+              <button type="button" class="button" disabled={busy || !may()} onclick={() => edit(skill)}>{t("skills.edit")}</button>
               {#if deleting === skill.name}
                 <span class="confirm" role="group" aria-label={t("skills.delete_confirm", skill.name)}>
                   <span>{t("skills.delete_confirm", skill.name)}</span>
@@ -149,10 +152,10 @@
                   <button type="button" class="button" onclick={() => (deleting = "")}>{t("chat.cancel")}</button>
                 </span>
               {:else}
-                <button type="button" class="button" disabled={busy} onclick={() => (deleting = skill.name)}>{t("skills.delete")}</button>
+                <button type="button" class="button" disabled={busy || !may()} onclick={() => (deleting = skill.name)}>{t("skills.delete")}</button>
               {/if}
               <button type="button" class="button quiet" disabled={busy} aria-expanded={open === skill.name} onclick={() => showVersions(skill)}>{t("skills.versions")}</button>
-              <label class="lock"><input type="checkbox" checked={skill.locked} disabled={busy} onchange={(event) => lock(skill, event.currentTarget.checked)} /> {t("skills.locked")}</label>
+              <label class="lock"><input type="checkbox" checked={skill.locked} disabled={busy || !may()} onchange={(event) => lock(skill, event.currentTarget.checked)} /> {t("skills.locked")}</label>
             </div>
             {#if open === skill.name}
               <ol class="versions">
@@ -161,7 +164,7 @@
                     <span class="muted">{t("mcentre.version", version.version, version.time.replace("T", " "), author(version.author), version.source || "—")}</span>
                     {#if !version.text}<span class="muted">{t("skills.deleted")}</span>{/if}
                     {#if index > 0 && version.text}
-                      <button type="button" class="button quiet" disabled={busy} onclick={() => restore(skill, version.version)}>{t("mcentre.back_to")}</button>
+                      <button type="button" class="button quiet" disabled={busy || !may()} onclick={() => restore(skill, version.version)}>{t("mcentre.back_to")}</button>
                     {/if}
                   </li>
                 {/each}
@@ -172,6 +175,7 @@
       </ul>
     {/if}
 
+    {#if may()}
     <form class="add" onsubmit={save}>
       <h3>{editing ? t("skills.edit_title", editing) : t("skills.add_title")}</h3>
       {#if !editing}
@@ -187,6 +191,7 @@
         {#if editing}<button type="button" class="button" onclick={reset}>{t("chat.cancel")}</button>{/if}
       </div>
     </form>
+    {/if}
   {:else if !problem}
     <p class="muted">{t("skills.loading")}</p>
   {/if}

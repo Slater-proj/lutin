@@ -5,6 +5,7 @@
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { t, type MessageKey } from "../lib/messages";
+  import { may } from "../lib/rights.svelte";
   import Proposals from "./Proposals.svelte";
   import MemoryDoctor from "./MemoryDoctor.svelte";
   import MemoryTransfer from "./MemoryTransfer.svelte";
@@ -136,7 +137,7 @@
                 <button type="button" class="button quiet" disabled={busy} onclick={() => forget(memory)}>{t("mcentre.forget")}</button>
               {:else}
                 <button type="button" class="button quiet" disabled={busy} onclick={() => restore(memory, memory.version - 1)}>{t("mcentre.put_back")}</button>
-                <button type="button" class="button quiet danger" disabled={busy} onclick={() => (purging = memory.id)}>{t("mcentre.purge")}</button>
+                <button type="button" class="button quiet danger" disabled={busy || !may()} onclick={() => (purging = memory.id)}>{t("mcentre.purge")}</button>
               {/if}
               <button type="button" class="button quiet" disabled={busy} aria-expanded={open === memory.id} onclick={() => showHistory(memory)}>{t("mcentre.history")}</button>
             </span>

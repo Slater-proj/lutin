@@ -3,6 +3,8 @@
   // set per work folder, when it is worth it, and offers `git init` there after a confirmation that names the folder. Without git on the machine
   // it says how to install it instead. `enable` does the work and answers the reason it failed, or an empty text.
   import { t, type MessageKey } from "../lib/messages";
+  import { may } from "../lib/rights.svelte";
+  import RightsNote from "./RightsNote.svelte";
 
   type Git = { state: "no_git" | "not_repo"; folder: string; refusal: string; platform: "windows" | "mac" | "linux" };
   let { git, busy, enable }: { git: Git; busy: boolean; enable: (folder: string) => Promise<string> } = $props();
@@ -35,7 +37,8 @@
     {#if git.refusal}
       <p class="refusal">{git.refusal}</p>
     {:else if !asking}
-      <div class="actions"><button type="button" class="button primary" disabled={busy} onclick={() => { failure = ""; asking = true; }}>{t("health.git.enable")}</button></div>
+      <RightsNote />
+      <div class="actions"><button type="button" class="button primary" disabled={busy || !may()} onclick={() => { failure = ""; asking = true; }}>{t("health.git.enable")}</button></div>
     {:else}
       <div class="confirm" role="group" aria-label={t("health.git.confirm", git.folder)}>
         <p>{t("health.git.confirm", git.folder)}</p>

@@ -9,7 +9,9 @@
   import { RIGHTS, type Right } from "../lib/machines";
   import { t, type MessageKey } from "../lib/messages";
   import { requestPath, SHARES, waiting, type NodeView, type Share } from "../lib/node";
+  import { may } from "../lib/rights.svelte";
   import type { Status } from "../lib/types";
+  import RightsNote from "./RightsNote.svelte";
 
   let node = $state<NodeView | null>(null);
   let level = $state("");
@@ -102,6 +104,7 @@
 <section class="lend" aria-labelledby="lend-title">
   <h2 id="lend-title">{t("lend.title")}</h2>
   <p class="muted">{t("lend.intro")}</p>
+  <RightsNote />
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
 
   {#if !node}
@@ -115,8 +118,8 @@
             <li>
               <p>{t("lend.request", request.machine, rightName(request.right))} <span class="muted">{request.date}</span></p>
               <div class="actions">
-                <button type="button" class="button primary" disabled={busy} onclick={() => answer(request, true)}>{t("lend.accept")}</button>
-                <button type="button" class="button" disabled={busy} onclick={() => answer(request, false)}>{t("lend.refuse")}</button>
+                <button type="button" class="button primary" disabled={busy || !may("here")} onclick={() => answer(request, true)}>{t("lend.accept")}</button>
+                <button type="button" class="button" disabled={busy || !may("here")} onclick={() => answer(request, false)}>{t("lend.refuse")}</button>
               </div>
             </li>
           {/each}
@@ -127,7 +130,7 @@
     {#if node.pending_shutdown}
       <div class="waiting shutdown">
         <p><strong>{t("lend.shutdown", node.pending_shutdown.by, node.pending_shutdown.in_s)}</strong></p>
-        <div class="actions"><button type="button" class="button primary" disabled={busy} onclick={cancelShutdown}>{t("lend.cancel_shutdown")}</button></div>
+        <div class="actions"><button type="button" class="button primary" disabled={busy || !may("here")} onclick={cancelShutdown}>{t("lend.cancel_shutdown")}</button></div>
       </div>
     {/if}
 
@@ -136,7 +139,7 @@
     {:else}
       <div class="row switch">
         <label for="lend-on">{t("lend.on")}</label>
-        <input id="lend-on" type="checkbox" role="switch" checked={node.lending} disabled={busy} onchange={setLending} aria-describedby="lend-on-help" />
+        <input id="lend-on" type="checkbox" role="switch" checked={node.lending} disabled={busy || !may()} onchange={setLending} aria-describedby="lend-on-help" />
         <p class="help" id="lend-on-help">{t("lend.on_help")}</p>
       </div>
     {/if}
@@ -148,7 +151,7 @@
           <p class="code" aria-live="polite">{code.code}</p>
           <p class="help">{t("lend.code_help", address || "http://…", Math.round(code.valid_seconds / 60))}</p>
         {/if}
-        <div class="actions"><button type="button" class="button" disabled={busy} onclick={newCode}>{code ? t("lend.another_code") : t("lend.give_code")}</button></div>
+        <div class="actions"><button type="button" class="button" disabled={busy || !may()} onclick={newCode}>{code ? t("lend.another_code") : t("lend.give_code")}</button></div>
       </div>
 
       <div class="part">
@@ -175,8 +178,8 @@
                   </span>
                 {:else}
                   <span class="actions">
-                    <button type="button" class="button quiet" disabled={busy} onclick={() => ((renaming = allowed.name), (newName = allowed.name))}>{t("lend.rename")}<span class="visually-hidden"> {allowed.name}</span></button>
-                    <button type="button" class="button quiet danger" disabled={busy} onclick={() => (revoking = allowed.name)}>{t("lend.revoke")}<span class="visually-hidden"> {allowed.name}</span></button>
+                    <button type="button" class="button quiet" disabled={busy || !may()} onclick={() => ((renaming = allowed.name), (newName = allowed.name))}>{t("lend.rename")}<span class="visually-hidden"> {allowed.name}</span></button>
+                    <button type="button" class="button quiet danger" disabled={busy || !may()} onclick={() => (revoking = allowed.name)}>{t("lend.revoke")}<span class="visually-hidden"> {allowed.name}</span></button>
                   </span>
                 {/if}
               </li>
@@ -189,17 +192,18 @@
     <div class="part">
       <h3>{t("lend.granted")}</h3>
       <p class="help">{t("lend.granted_help")}</p>
+      <RightsNote need="here" />
       <div class="fields">
         {#each SHARES as share (share)}
           <div class="row switch">
             <label for={"lend-share-" + share}>{t(("lend.share." + share) as MessageKey)}</label>
-            <input id={"lend-share-" + share} type="checkbox" role="switch" checked={node.shares[share]} disabled={busy} onchange={(event) => permit({ shares: { [share as Share]: event.currentTarget.checked } })} />
+            <input id={"lend-share-" + share} type="checkbox" role="switch" checked={node.shares[share]} disabled={busy || !may("here")} onchange={(event) => permit({ shares: { [share as Share]: event.currentTarget.checked } })} />
           </div>
         {/each}
         {#each RIGHTS as right (right)}
           <div class="row switch">
             <label for={"lend-allow-" + right}>{t(("lend.allow." + right) as MessageKey)}<span class="care">{t("settings.risky")}</span></label>
-            <input id={"lend-allow-" + right} type="checkbox" role="switch" checked={node.allow[right]} disabled={busy} onchange={(event) => permit({ allow: { [right]: event.currentTarget.checked } })} aria-describedby={"lend-allow-" + right + "-help"} />
+            <input id={"lend-allow-" + right} type="checkbox" role="switch" checked={node.allow[right]} disabled={busy || !may("here")} onchange={(event) => permit({ allow: { [right]: event.currentTarget.checked } })} aria-describedby={"lend-allow-" + right + "-help"} />
             <p class="help" id={"lend-allow-" + right + "-help"}>{t(("lend.allow_help." + right) as MessageKey)}</p>
           </div>
         {/each}
@@ -209,7 +213,7 @@
     <div class="part">
       <div class="row switch">
         <label for="lend-autostart">{t("lend.autostart")}</label>
-        <input id="lend-autostart" type="checkbox" role="switch" checked={node.startup.installed} disabled={busy || !node.startup.possible} onchange={(event) => permit({ autostart: event.currentTarget.checked })} aria-describedby="lend-autostart-help" />
+        <input id="lend-autostart" type="checkbox" role="switch" checked={node.startup.installed} disabled={busy || !node.startup.possible || !may("here")} onchange={(event) => permit({ autostart: event.currentTarget.checked })} aria-describedby="lend-autostart-help" />
         <p class="help" id="lend-autostart-help">{node.startup.limits}</p>
       </div>
     </div>

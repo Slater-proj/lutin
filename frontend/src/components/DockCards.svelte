@@ -1,5 +1,6 @@
 <script lang="ts">
   // What the dock shows above the field when Lutin waits for the person: the check of an answer against the web, and the approval it asks before it acts.
+  import { may } from "../lib/rights.svelte";
   import Diff from "./Diff.svelte";
   import { t } from "../lib/messages";
   import type { Approval, LiveTurn } from "../lib/turn";
@@ -55,7 +56,8 @@
       <button type="button" class="button primary" aria-keyshortcuts="Y O" onclick={() => onanswer(true)}>{approval.canRemember && !where ? t("approval.once") : t("approval.approve")}</button>
       {#if approval.canRemember && !where}
         <button type="button" class="button" onclick={() => onanswer(true, "chat")}>{t("approval.chat")}</button>
-        <button type="button" class="button" onclick={() => onanswer(true, "always")}>{t("approval.always")}</button>
+        <!-- a permanent rule is the configurator's (POST /turns/{id}/approval refuses « always » to anyone else) -->
+        {#if may()}<button type="button" class="button" onclick={() => onanswer(true, "always")}>{t("approval.always")}</button>{/if}
       {/if}
       {#if suspended}<button type="button" class="button" onclick={() => onanswer(true, "once", true)}>{t("approval.restore")}</button>{/if}
       <button type="button" class="button danger" aria-keyshortcuts="N" onclick={() => onanswer(false)}>{t("approval.refuse")}</button>

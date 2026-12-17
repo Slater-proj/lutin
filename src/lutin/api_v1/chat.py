@@ -817,7 +817,16 @@ def open_conversation_folder(request):
     return {"opened": True}
 
 
-GIT_STATES = {"M": "modified", "A": "added", "D": "deleted", "R": "renamed", "??": "untracked", "U": "conflict"}
+# change_review.git_view already turns git's two letters into French words (change_review.GIT_STATES): the API names them
+GIT_STATES = {
+    "modifié": "modified",
+    "ajouté": "added",
+    "supprimé": "deleted",
+    "renommé": "renamed",
+    "copié": "copied",
+    "nouveau": "untracked",
+    "conflit": "conflict",
+}
 
 
 @route("GET", "/git", SESSION)
@@ -844,8 +853,7 @@ def git_state(request):
         "branch": seen["branche"],
         "total": seen["total"],
         "files": [
-            {"path": f["chemin"], "state": GIT_STATES.get(str(f["etat"]).strip()[:2], str(f["etat"]).strip())}
-            for f in seen["modifies"]
+            {"path": f["chemin"], "state": GIT_STATES.get(str(f["etat"]).strip(), "modified")} for f in seen["modifies"]
         ],
     }
 

@@ -9,6 +9,8 @@
   import { actionsOf, rightsToAsk, RIGHTS, type MachineAction, type MachinesView, type PairedMachine, type Right } from "../lib/machines";
   import { language, t, type MessageKey } from "../lib/messages";
   import { settingsPath } from "../lib/settings";
+  import { may } from "../lib/rights.svelte";
+  import RightsNote from "./RightsNote.svelte";
 
   let { onchanged }: { onchanged: () => void } = $props();
 
@@ -124,6 +126,7 @@
 <section class="machines" aria-labelledby="machines-title">
   <h2 id="machines-title">{t("machines.title")}</h2>
   <p class="muted">{t("machines.intro")}</p>
+  <RightsNote />
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   <p class="notice" role="status">{notice}</p>
 
@@ -131,7 +134,7 @@
     {#if !problem}<p class="muted">{t("machines.loading")}</p>{/if}
   {:else if !view.enabled}
     <p>{t("machines.off")}</p>
-    <div class="actions"><button type="button" class="button primary turn-on" disabled={busy} onclick={turnOn}>{t("machines.turn_on")}</button></div>
+    <div class="actions"><button type="button" class="button primary turn-on" disabled={busy || !may()} onclick={turnOn}>{t("machines.turn_on")}</button></div>
   {:else}
     <div class="field">
       <label for="machine-answering">{t("machines.answering")}</label>
@@ -170,17 +173,17 @@
               <div class="confirm" role="group" aria-label={t(("machines." + (asking.what === "unpair" ? "unpair" : "action." + asking.what)) as MessageKey)}>
                 <p>{t(("machines.confirm." + asking.what) as MessageKey, machine.name)}</p>
                 <div class="actions">
-                  <button type="button" class="button primary" disabled={busy} onclick={() => confirmed(machine, asking!.what)}>{t("machines.confirm_yes")}</button>
+                  <button type="button" class="button primary" disabled={busy || !may()} onclick={() => confirmed(machine, asking!.what)}>{t("machines.confirm_yes")}</button>
                   <button type="button" class="button" onclick={() => (asking = null)}>{t("chat.cancel")}</button>
                 </div>
               </div>
             {:else}
               <div class="actions">
                 {#each actionsOf(machine) as action (action)}
-                  <button type="button" class="button" data-action={action} disabled={busy} onclick={() => click(machine, action)}>{t(("machines.action." + action) as MessageKey)}</button>
+                  <button type="button" class="button" data-action={action} disabled={busy || !may()} onclick={() => click(machine, action)}>{t(("machines.action." + action) as MessageKey)}</button>
                 {/each}
                 {#each rightsToAsk(machine) as right (right)}
-                  <button type="button" class="button quiet" data-right={right} disabled={busy} onclick={() => ask(machine, right)}>{t("machines.ask", rightName(right))}</button>
+                  <button type="button" class="button quiet" data-right={right} disabled={busy || !may()} onclick={() => ask(machine, right)}>{t("machines.ask", rightName(right))}</button>
                 {/each}
               </div>
             {/if}
@@ -197,14 +200,14 @@
                   <label for={"mac-" + machine.id}>{t("machines.mac")}</label>
                   <div class="row">
                     <input id={"mac-" + machine.id} type="text" autocomplete="off" spellcheck="false" placeholder="00:1A:2B:3C:4D:5E" value={macs[machine.id] ?? machine.mac} oninput={(event) => (macs = { ...macs, [machine.id]: event.currentTarget.value })} />
-                    <button type="submit" class="button" disabled={busy}>{t("machines.mac_save")}</button>
+                    <button type="submit" class="button" disabled={busy || !may()}>{t("machines.mac_save")}</button>
                   </div>
                   {#if machine.mac_auto}<p class="help">{t("machines.mac_auto")}</p>{/if}
                 </form>
                 <div class="actions">
-                  {#if machine.shares.skills}<button type="button" class="button" disabled={busy} onclick={() => importFrom(machine, "skills")}>{t("machines.import.skills")}</button>{/if}
-                  {#if machine.shares.memory}<button type="button" class="button" disabled={busy} onclick={() => importFrom(machine, "memory")}>{t("machines.import.memory")}</button>{/if}
-                  <button type="button" class="button quiet danger unpair" disabled={busy} onclick={() => (asking = { id: machine.id, what: "unpair" })}>{t("machines.unpair")}<span class="visually-hidden"> {machine.name}</span></button>
+                  {#if machine.shares.skills}<button type="button" class="button" disabled={busy || !may()} onclick={() => importFrom(machine, "skills")}>{t("machines.import.skills")}</button>{/if}
+                  {#if machine.shares.memory}<button type="button" class="button" disabled={busy || !may()} onclick={() => importFrom(machine, "memory")}>{t("machines.import.memory")}</button>{/if}
+                  <button type="button" class="button quiet danger unpair" disabled={busy || !may()} onclick={() => (asking = { id: machine.id, what: "unpair" })}>{t("machines.unpair")}<span class="visually-hidden"> {machine.name}</span></button>
                 </div>
               </div>
             </details>
@@ -213,6 +216,7 @@
       </ul>
     {/if}
 
+    {#if may()}
     <form class="pair card" onsubmit={pair} aria-labelledby="machines-pair">
       <h3 id="machines-pair">{t("machines.pair")}</h3>
       <p class="help">{t("machines.pair_help")}</p>
@@ -232,8 +236,9 @@
       </div>
       <div class="actions"><button type="submit" class="button primary" disabled={busy || !address.trim() || !code.trim()}>{t("machines.pair_button")}</button></div>
     </form>
+    {/if}
 
-    <div class="actions"><button type="button" class="button quiet" disabled={busy} onclick={turnOff}>{t("machines.turn_off")}</button></div>
+    <div class="actions"><button type="button" class="button quiet" disabled={busy || !may()} onclick={turnOff}>{t("machines.turn_off")}</button></div>
     <p class="help">{t("machines.turn_off_help")}</p>
 
     {#if view.log.length}

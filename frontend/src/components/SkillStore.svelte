@@ -7,9 +7,11 @@
   import { onMount, tick } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { language, t, type MessageKey } from "../lib/messages";
+  import { may } from "../lib/rights.svelte";
   import { directoryPath, formatInstalls, mergeDirectory, picksFor, safeLink, SKILL_THEMES, mergeHits, searchTerms, type DirectoryHit, type Hit, type SkillPick } from "../lib/store";
   import { searchPath, type SkillCard } from "../lib/thirdskills";
   import Described from "./Described.svelte";
+  import RightsNote from "./RightsNote.svelte";
   import SkillReview from "./SkillReview.svelte";
 
   type Page = { sources: { repo: string; name: string; default: boolean }[]; projects: { id: string; name: string }[]; current: string; offline: boolean };
@@ -178,6 +180,7 @@
 
 <section class="skills" aria-labelledby="store-sk-title">
   <h2 id="store-sk-title" class="visually-hidden">{t("store.mode.skills")}</h2>
+  <RightsNote />
 
   {#if offline}<p class="warn" role="status">{t("store.sk.offline")}</p>{/if}
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
@@ -195,12 +198,12 @@
   <form class="search" role="search" onsubmit={submit}>
     <label for="store-sk-query" class="visually-hidden">{t("store.sk.search_label")}</label>
     <input id="store-sk-query" type="search" aria-describedby="store-sk-note" bind:value={query} placeholder={t("store.sk.search_ph")} autocomplete="off" spellcheck="false" />
-    <button type="submit" class="button primary" disabled={busy || offline || query.trim().length < (where === "directory" ? 2 : 1)}>{t("store.sk.search_go")}</button>
+    <button type="submit" class="button primary" disabled={busy || offline || !may() || query.trim().length < (where === "directory" ? 2 : 1)}>{t("store.sk.search_go")}</button>
   </form>
 
   <div class="chips" role="group" aria-label={t("store.themes")}>
     {#each SKILL_THEMES as entry (entry.id)}
-      <button type="button" class="chip" aria-pressed={theme === entry.id} disabled={busy} onclick={() => choose(entry.id)}>{t(("store.theme." + entry.id) as MessageKey)}</button>
+      <button type="button" class="chip" aria-pressed={theme === entry.id} disabled={busy || !may()} onclick={() => choose(entry.id)}>{t(("store.theme." + entry.id) as MessageKey)}</button>
     {/each}
   </div>
 
@@ -236,7 +239,7 @@
               </p>
               {#if !hit.listed}<p class="muted">{t("store.sk.dir_add_help", hit.repo)}</p>{/if}
               <div class="actions">
-                <button type="button" class="button" disabled={busy || offline} onclick={() => reviewHit(hit)}>{hit.listed ? t("store.sk.look") : t("store.sk.dir_add")}</button>
+                <button type="button" class="button" disabled={busy || offline || !may()} onclick={() => reviewHit(hit)}>{hit.listed ? t("store.sk.look") : t("store.sk.dir_add")}</button>
                 {#if safeLink(hit.url)}<a href={safeLink(hit.url)} target="_blank" rel="noopener noreferrer">{t("store.sk.dir_view")}</a>{/if}
               </div>
             </li>
@@ -266,11 +269,11 @@
                 <p class="muted">{t("store.sk.no_description")}</p>
               {/if}
               <p class="muted">{t("tps.files", hit.files)} · {t("tps.tokens", hit.tokens)}{#if hit.scripts}{" "}· <span class="badge warning">{t("tps.scripts")}</span>{/if}</p>
-              <div class="actions"><button type="button" class="button" disabled={busy || offline} onclick={() => look(hit.repo, hit.dir)}>{t("store.sk.look")}</button></div>
+              <div class="actions"><button type="button" class="button" disabled={busy || offline || !may()} onclick={() => look(hit.repo, hit.dir)}>{t("store.sk.look")}</button></div>
             </li>
           {/each}
         </ul>
-        {#if more}<div class="actions"><button type="button" class="button" disabled={busy || offline} onclick={() => run(true)}>{t("tps.more")}</button></div>{/if}
+        {#if more}<div class="actions"><button type="button" class="button" disabled={busy || offline || !may()} onclick={() => run(true)}>{t("tps.more")}</button></div>{/if}
       {/if}
     </div>
   {/if}
@@ -290,7 +293,7 @@
               </div>
             </div>
             <Described text={pickText(pick)} lang={lang} />
-            <div class="actions"><button type="button" class="button" disabled={busy || offline} onclick={() => look(pick.repo, pick.dir)}>{t("store.sk.look")}</button></div>
+            <div class="actions"><button type="button" class="button" disabled={busy || offline || !may()} onclick={() => look(pick.repo, pick.dir)}>{t("store.sk.look")}</button></div>
           </li>
         {/each}
       </ul>

@@ -319,7 +319,9 @@ class Status(unittest.TestCase):
             ],
         )
         self.assertEqual(answer["turns"], [], "no turn runs")
-        self.assertEqual(answer["access"], {"level": "network", "can_configure": True, "read_only": False})
+        self.assertEqual(
+            answer["access"], {"level": "network", "can_configure": True, "read_only": False, "here": True}
+        )
         self.assertEqual(sorted(answer["engine"]), ["id", "name", "running"])
         self.assertEqual(
             (answer["engine"]["id"], answer["engine"]["running"]), ("ollama", False), "no engine answers in this test"
@@ -413,7 +415,8 @@ class Status(unittest.TestCase):
     def test_a_paired_device_reads_the_status_and_learns_it_cannot_configure(self):
         status, answer = call("GET", "/api/v1/status", DEVICE)
         self.assertEqual(
-            (status, answer["access"]), (200, {"level": "network", "can_configure": False, "read_only": False})
+            (status, answer["access"]),
+            (200, {"level": "network", "can_configure": False, "read_only": False, "here": False}),
         )
 
 

@@ -6,6 +6,8 @@
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { t } from "../lib/messages";
+  import { may } from "../lib/rights.svelte";
+  import RightsNote from "./RightsNote.svelte";
 
   type Parameter = { name: string; type: "string" | "integer" | "number" | "boolean" | "choice"; description: string; required: boolean; default?: unknown; choices?: string[] };
   type Check = { name: string; command: string; timeout: number };
@@ -37,6 +39,7 @@
   let shown = $state<Record<string, string>>({});
   let deleting = $state("");
   let draft = $state("");
+  let editing = $state(false); // Edit filled the form: it opens by itself until the recipe is saved
 
   function explain(cause: unknown): string {
     if (cause instanceof ApiError) {
@@ -117,6 +120,8 @@
       const whole = await api<Record<string, unknown>>("GET", `/recipes/${encodeURIComponent(recipe.name)}`);
       delete whole.version;
       draft = JSON.stringify(whole, null, 2);
+      editing = true;
+      requestAnimationFrame(() => document.getElementById("recipe-json")?.focus());
     });
 
   const remove = (recipe: Recipe): Promise<void> =>
@@ -137,6 +142,7 @@
       }
       const saved = await api<Recipe>("POST", "/recipes", body);
       draft = "";
+      editing = false;
       await load();
       notice = t("recipes.saved", saved.title, saved.version);
     });
@@ -158,6 +164,7 @@
 <section class="recipes" aria-labelledby="recipes-title">
   <h2 id="recipes-title">{t("recipes.title")}</h2>
   <p class="muted">{t("recipes.intro")}</p>
+  <RightsNote />
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   {#if notice}<p class="notice" role="status">{notice}</p>{/if}
 
@@ -190,9 +197,9 @@
                 </div>
               {/if}
               <div class="actions">
-                <button type="button" class="button" disabled={busy} aria-expanded={using === recipe.name} onclick={() => open(recipe)}>{t("recipes.use")}</button>
+                <button type="button" class="button" disabled={busy || !may()} aria-expanded={using === recipe.name} onclick={() => open(recipe)}>{t("recipes.use")}</button>
                 <button type="button" class="button" disabled={busy} aria-expanded={shown[recipe.name] !== undefined} onclick={() => show(recipe)}>{t("recipes.show")}</button>
-                <button type="button" class="button" disabled={busy} onclick={() => edit(recipe)}>{t("recipes.edit")}</button>
+                <button type="button" class="button" disabled={busy || !may()} onclick={() => edit(recipe)}>{t("recipes.edit")}</button>
                 {#if deleting === recipe.name}
                   <span class="confirm" role="group" aria-label={t("recipes.delete_confirm", recipe.title)}>
                     <span>{t("recipes.delete_confirm", recipe.title)}</span>
@@ -200,7 +207,7 @@
                     <button type="button" class="button" onclick={() => (deleting = "")}>{t("chat.cancel")}</button>
                   </span>
                 {:else}
-                  <button type="button" class="button" disabled={busy} onclick={() => (deleting = recipe.name)}>{t("recipes.delete")}</button>
+                  <button type="button" class="button" disabled={busy || !may()} onclick={() => (deleting = recipe.name)}>{t("recipes.delete")}</button>
                 {/if}
               </div>
               {#if shown[recipe.name] !== undefined}<pre class="json">{shown[recipe.name]}</pre>{/if}
@@ -255,7 +262,8 @@
       </ul>
     {/if}
 
-    <NewForm title={t("recipes.import_title")} empty={(view ?? []).length === 0}>
+    {#if may()}
+    <NewForm title={t("recipes.import_title")} empty={(view ?? []).length === 0} forceOpen={editing}>
     <form class="card add" onsubmit={save}>
       <h3>{t("recipes.import_title")}</h3>
       <label for="recipe-json">{t("recipes.json")}</label>
@@ -267,6 +275,7 @@
       </div>
     </form>
     </NewForm>
+    {/if}
   {/if}
 </section>
 

@@ -1,6 +1,7 @@
 """`lutin batch` (alias `lot`): a batch for scripts (ADR 0043), recorded in this installation's data and processed by the
 Lutin that runs, as the background works are; `--wait` follows it until it ends."""
 
+import os
 import sys
 import time
 
@@ -17,8 +18,18 @@ def _line(view):
     )
 
 
+def _installed_data():
+    """Read and write the batches in the data folder of this installation, as the other commands do: without it, a batch
+    went to the default folder of app_context (~/.lutin/donnees), where the running Lutin never looks."""
+    from .installation import context
+
+    folders, _ = context()
+    os.environ.setdefault("LUTIN_DONNEES", str(folders["donnees"]))
+
+
 def command_batch_status(args):
     """`lutin batch-status <id>`: where a batch is."""
+    _installed_data()
     from .. import background_jobs
 
     try:
@@ -35,6 +46,8 @@ def command_batch_status(args):
 def command_batch(args):
     """`lutin batch`: create a batch, and follow it with `--wait`."""
     from pathlib import Path
+
+    _installed_data()
 
     from .. import batches
 

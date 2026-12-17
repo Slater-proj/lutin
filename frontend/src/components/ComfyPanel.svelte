@@ -7,6 +7,7 @@
   import { canAskDownload, downloadBody, downloadShare, kindCounts, type ComfyPanel } from "../lib/comfy";
   import { formatBytes } from "../lib/format";
   import { language, t } from "../lib/messages";
+  import { may } from "../lib/rights.svelte";
 
   const base = "/addons/comfyui/panel";
   const lang = language();
@@ -104,12 +105,14 @@
     {:else}
       <p class="muted">{t("comfy.folder_none")}</p>
     {/if}
+    {#if may()}
     <form class="row" onsubmit={useFolder}>
       <label for="comfy-folder">{t("comfy.folder_label")}</label>
       <input id="comfy-folder" type="text" bind:value={folder} autocomplete="off" spellcheck="false" />
       <button type="submit" class="button" disabled={busy || !folder.trim()}>{t("comfy.folder_use")}</button>
       <button type="button" class="button" disabled={busy} onclick={() => send("detect")}>{t("comfy.detect")}</button>
     </form>
+    {/if}
 
     <h4>{t("comfy.models")}</h4>
     {#if kindCounts(panel.models.by_kind).length === 0}
@@ -119,7 +122,7 @@
         {#each kindCounts(panel.models.by_kind) as entry (entry.kind)}<li>{entry.kind}: {entry.count}</li>{/each}
       </ul>
     {/if}
-    <div class="actions"><button type="button" class="button" disabled={busy} onclick={() => send("refresh_models")}>{t("comfy.refresh")}</button></div>
+    <div class="actions"><button type="button" class="button" disabled={busy || !may()} onclick={() => send("refresh_models")}>{t("comfy.refresh")}</button></div>
     {#if panel.unusable_models.length}<p class="muted">{t("comfy.unusable", panel.unusable_models.length)}</p>{/if}
 
     <h4>{t("comfy.makes")}</h4>
@@ -132,10 +135,11 @@
     <h4>{t("comfy.download")}</h4>
     {#if panel.download.state === "running"}
       <p role="status">{t("comfy.downloading", panel.download.name)}{share !== null ? " · " + share + " %" : ""}{panel.download.total_bytes ? " · " + formatBytes(panel.download.done_bytes, lang) + " / " + formatBytes(panel.download.total_bytes, lang) : ""}</p>
-      <div class="actions"><button type="button" class="button" disabled={busy} onclick={() => send("cancel_download")}>{t("comfy.cancel")}</button></div>
+      <div class="actions"><button type="button" class="button" disabled={busy || !may()} onclick={() => send("cancel_download")}>{t("comfy.cancel")}</button></div>
     {:else}
       {#if panel.download.state === "done"}<p class="done" role="status">{t("comfy.done", panel.download.name)}</p>{/if}
       {#if panel.download.state === "failed"}<p class="warn" role="status">{panel.download.error}</p>{/if}
+      {#if may()}
       <form onsubmit={download}>
         <p class="muted">{t("comfy.download_help")}</p>
         <label for="comfy-url">{t("comfy.url")}</label>
@@ -150,6 +154,7 @@
           {#if confirming}<button type="button" class="button" onclick={() => (confirming = false)}>{t("chat.cancel")}</button>{/if}
         </div>
       </form>
+      {/if}
     {/if}
   {:else if !problem}
     <p class="muted">{t("comfy.loading")}</p>

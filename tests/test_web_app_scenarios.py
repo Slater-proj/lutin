@@ -505,6 +505,14 @@ class Stories(unittest.TestCase):
         self.go("#/settings/safety")
         p.attendre("[...document.querySelectorAll('.rules .list code')].some(c => c.innerText.includes('hostname'))")
         p.evaluer("document.querySelector('.rules .list .button').click()")
+        p.attendre("!!document.querySelector('.rules .list .button.danger')")  # removing asks once more
+        self.assertTrue(
+            p.evaluer(
+                "[...document.querySelectorAll('.rules .list code')].some(c => c.innerText.includes('hostname'))"
+            ),
+            "nothing is removed before the confirmation",
+        )
+        p.evaluer("document.querySelector('.rules .list .button.danger').click()")
         p.attendre("![...document.querySelectorAll('.rules .list code')].some(c => c.innerText.includes('hostname'))")
         self.go("#/chat")
         T.SCENARIO[:] = [[T.appel_outil("executer", commande="hostname")], [{"content": "Troisième nom."}]]

@@ -13,6 +13,8 @@
   import ProjectSettings from "../components/ProjectSettings.svelte";
   import Takeover from "../components/Takeover.svelte";
   import ConversationImport from "../components/ConversationImport.svelte";
+  import RightsNote from "../components/RightsNote.svelte";
+  import { may } from "../lib/rights.svelte";
 
   import type { Project, Projects } from "../lib/types";
 
@@ -105,6 +107,7 @@
   <header>
     <h1>{t("projects.title")}</h1>
     <p class="muted">{t("projects.intro")}</p>
+    <RightsNote />
   </header>
 
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
@@ -132,7 +135,7 @@
                   <button type="button" class="button" onclick={() => (removing = "")}>{t("chat.cancel")}</button>
                 </span>
               {:else}
-                <button type="button" class="button" disabled={busy} onclick={() => (removing = project.id)}>{t("projects.remove")}</button>
+                <button type="button" class="button" disabled={busy || !may()} onclick={() => (removing = project.id)}>{t("projects.remove")}</button>
               {/if}
             </div>
             <ProjectDetails id={project.id} name={project.name} {canConfigure} onchanged={(view) => (data = view)} />
@@ -145,6 +148,7 @@
       </ul>
     {/if}
 
+    {#if may()}
     <form class="add" onsubmit={add}>
       <h2>{t("projects.add_title")}</h2>
       <label for="project-path">{t("projects.path")}</label>
@@ -180,8 +184,10 @@
       <div class="actions"><button type="submit" class="button primary" disabled={busy || !path.trim()}>{t("projects.add")}</button></div>
     </form>
     <ClaudeImport onimported={(answer) => (data = { projects: answer.projects as Project[], current: answer.current })} />
+    {/if}
     <ConversationImport />
-    <ProjectGit canConfigure={canConfigure} />
+    <!-- /git reads the current project: a project chosen above is another repository -->
+    {#key data?.current}<ProjectGit canConfigure={canConfigure} />{/key}
     {#if canConfigure}
       <section class="add" aria-labelledby="takeover-title">
         <h2 id="takeover-title">{t("takeover.title")}</h2>

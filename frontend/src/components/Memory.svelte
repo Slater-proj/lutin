@@ -1,9 +1,11 @@
 <script lang="ts">
   // The two notes the model always has in front of it: the context (who you are, what you work on) and the memory (what to remember). Plain text, kept when you press the button.
-  // Writing them is for the machine itself (the server refuses a paired device and says so).
+  // Writing them needs the configurator right (this machine or its declared administrator): see RightsNote.
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { t } from "../lib/messages";
+  import { may } from "../lib/rights.svelte";
+  import RightsNote from "./RightsNote.svelte";
 
   type Notes = { context: string; memory: string };
 
@@ -67,17 +69,18 @@
 <section class="memory" aria-labelledby="memory-title">
   <h2 id="memory-title">{t("memory.title")}</h2>
   <p class="muted">{t("memory.intro")}</p>
+  <RightsNote />
   {#if problem}<p class="problem" role="alert">{problem}{#if stale}{" "}<button type="button" class="button quiet" onclick={load}>{t("memory.reload")}</button>{/if}</p>{/if}
   {#if done}<p class="done" role="status">{done}</p>{/if}
   {#if notes}
     <form onsubmit={save}>
       <label for="memory-context">{t("memory.context")}</label>
-      <textarea id="memory-context" rows="5" maxlength="60000" bind:value={context} aria-describedby="memory-context-help"></textarea>
+      <textarea id="memory-context" rows="5" maxlength="60000" bind:value={context} readonly={!may()} aria-describedby="memory-context-help"></textarea>
       <p class="muted" id="memory-context-help">{t("memory.context_help")}</p>
       <label for="memory-notes">{t("memory.memory")}</label>
-      <textarea id="memory-notes" rows="5" maxlength="60000" bind:value={memory} aria-describedby="memory-notes-help"></textarea>
+      <textarea id="memory-notes" rows="5" maxlength="60000" bind:value={memory} readonly={!may()} aria-describedby="memory-notes-help"></textarea>
       <p class="muted" id="memory-notes-help">{t("memory.memory_help")}</p>
-      <div class="actions"><button type="submit" class="button primary" disabled={busy || (context === notes.context && memory === notes.memory)}>{t("memory.save")}</button></div>
+      <div class="actions"><button type="submit" class="button primary" disabled={busy || !may() || (context === notes.context && memory === notes.memory)}>{t("memory.save")}</button></div>
     </form>
   {:else if !problem}
     <p class="muted">{t("memory.loading")}</p>

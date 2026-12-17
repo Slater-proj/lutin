@@ -5,6 +5,7 @@
   import { api } from "../lib/api";
   import { cronLooksRight, INTERVAL_RANGE, RETRIES_MAX, timingBody, timingForm, timingSendable, type Form } from "../lib/automation";
   import { t } from "../lib/messages";
+  import { may } from "../lib/rights.svelte";
   import { explainError } from "../lib/session_rights";
   import type { ScheduledTask } from "../lib/tasks";
 
@@ -62,7 +63,7 @@
   <input id={id + "-retries"} type="number" min="0" max={RETRIES_MAX} bind:value={form.retries} />
   {#if problem}<p class="warn" role="alert">{problem}</p>{/if}
   <div class="actions">
-    <button type="submit" class="button primary" disabled={busy || !timingSendable(form, task.recipe !== null)}>{t("tasks.save")}</button>
+    <button type="submit" class="button primary" disabled={busy || !may() || !timingSendable(form, task.recipe !== null)}>{t("tasks.save")}</button>
     <button type="button" class="button" disabled={busy} onclick={oncancel}>{t("chat.cancel")}</button>
   </div>
 </form>

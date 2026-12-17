@@ -28,6 +28,7 @@
   let alive = true;
   let screen = $state<WelcomeScreen>("here");
   let direction = $state<1 | -1>(1);
+  let readOnceMore = false;
   let moved = false; // the first screen keeps the focus where the page put it; a screen reached afterwards gives it to its title
 
   function showScreen(next: WelcomeScreen): void {
@@ -95,6 +96,13 @@
     busy = false;
   }
 
+  async function retry(name: string): Promise<void> {
+    await guarded(async () => {
+      await api("POST", "/models", { name });
+      await loadModels();
+    });
+  }
+
   async function finish(skipped: boolean): Promise<void> {
     await guarded(async () => {
       await api("POST", "/setup/complete", { skipped });
@@ -118,7 +126,10 @@
       if (!alive) return;
       tick += 1;
       if (step === "engine" && readEnginesAgain(engine, tick)) void loadEngines().catch(() => undefined);
-      if ((step === "model" || step === "done") && downloading) void loadModels().catch(() => undefined);
+      if ((step === "model" || step === "done") && (downloading || readOnceMore)) {
+        readOnceMore = downloading; // the list of the engine may name the new model a moment after its download says « done »: one more read
+        void loadModels().catch(() => undefined);
+      }
     }, 1000);
     return () => {
       alive = false;
@@ -251,12 +262,17 @@
               <li>
                 <span><strong>{download.name}</strong> <span class="muted">{t(("models.state_" + download.state) as "models.state_done")}{download.state === "downloading" && share !== null ? " · " + share + " %" : ""}</span></span>
                 {#if download.state === "downloading"}<DownloadRing done={download.done_bytes} total={download.total_bytes} label={download.name} />{/if}
+                {#if download.state === "failed"}
+                  {#if download.text}<span class="problem">{download.text}</span>{/if}
+                  <button type="button" class="button" onclick={() => retry(download.name)}>{t("setup.retry")}<span class="visually-hidden"> {download.name}</span></button>
+                {/if}
               </li>
             {/each}
           </ul>
         {/if}
         <div class="actions">
           <button type="button" class="button primary" onclick={() => go("done")}>{hasModel ? t("setup.next") : t("setup.model_later")}</button>
+          <button type="button" class="button quiet" onclick={() => go("engine")}>{t("setup.back")}</button>
         </div>
       </section>
     {:else}

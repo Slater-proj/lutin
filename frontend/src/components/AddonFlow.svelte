@@ -5,6 +5,7 @@
   import { ApiError, api } from "../lib/api";
   import { canPropose, flowText, isChanged, parseFlow, type Flow } from "../lib/addonflow";
   import { t } from "../lib/messages";
+  import { may } from "../lib/rights.svelte";
 
   let { id, check }: { id: string; check: { ok: boolean } | null } = $props();
 
@@ -97,8 +98,8 @@
       <textarea id={"flow-" + id} rows="14" spellcheck="false" bind:value={text}></textarea>
       <p class="muted">{view.modified ? t("flow.is_yours") : t("flow.is_shipped")}</p>
       <div class="actions">
-        <button type="submit" class="button primary" disabled={busy || !changed}>{t("flow.save")}</button>
-        {#if canPropose(check)}<button type="button" class="button" disabled={busy} onclick={propose}>{t("flow.propose")}</button>{/if}
+        <button type="submit" class="button primary" disabled={busy || !changed || !may()}>{t("flow.save")}</button>
+        {#if canPropose(check)}<button type="button" class="button" disabled={busy || !may()} onclick={propose}>{t("flow.propose")}</button>{/if}
         {#if view.modified}
           {#if restoring}
             <span class="confirm" role="group" aria-label={t("flow.restore_confirm")}>
@@ -107,7 +108,7 @@
               <button type="button" class="button" onclick={() => (restoring = false)}>{t("chat.cancel")}</button>
             </span>
           {:else}
-            <button type="button" class="button" disabled={busy} onclick={() => (restoring = true)}>{t("flow.restore")}</button>
+            <button type="button" class="button" disabled={busy || !may()} onclick={() => (restoring = true)}>{t("flow.restore")}</button>
           {/if}
         {/if}
       </div>

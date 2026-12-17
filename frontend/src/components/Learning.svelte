@@ -4,6 +4,7 @@
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { t, type MessageKey } from "../lib/messages";
+  import { may } from "../lib/rights.svelte";
 
   let { changed }: { changed: () => Promise<void> } = $props();
 
@@ -76,7 +77,7 @@
       {#each archived as skill (skill.name)}
         <li>
           <span><strong>{skill.title}</strong> <span class="muted">{skill.name}</span></span>
-          <button type="button" class="button quiet" disabled={busy} onclick={() => putBack(skill)}>{t("learning.put_back")}</button>
+          <button type="button" class="button quiet" disabled={busy || !may()} onclick={() => putBack(skill)}>{t("learning.put_back")}</button>
         </li>
       {/each}
     </ul>

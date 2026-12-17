@@ -25,7 +25,19 @@
     return t("error.generic", String(cause));
   }
 
+  let following = false;
+
   async function follow(): Promise<void> {
+    if (following) return; // one loop at a time: the one of the page and the one of « start »
+    following = true;
+    try {
+      await followLoop();
+    } finally {
+      following = false;
+    }
+  }
+
+  async function followLoop(): Promise<void> {
     while (alive) {
       calibration = await api<Calibration>("GET", "/calibration");
       if (!calibration.running) break;
@@ -45,7 +57,11 @@
     busy = false;
   }
 
-  const start = (): Promise<void> => act(async () => (await api("POST", "/calibration", {}), await follow()));
+  // the measure is followed outside `act`: busy would keep Cancel disabled for the whole run
+  const start = async (): Promise<void> => {
+    await act(async () => void (calibration = (await api("POST", "/calibration", {}), await api<Calibration>("GET", "/calibration"))));
+    void follow().catch((cause) => (problem = explain(cause)));
+  };
   const cancel = (): Promise<void> => act(async () => void (calibration = await api<Calibration>("DELETE", "/calibration")));
   const use = (): Promise<void> => act(async () => {
       calibration = await api<Calibration>("POST", "/calibration/apply", {});

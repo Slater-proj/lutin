@@ -4,6 +4,8 @@
   import { onMount } from "svelte";
   import { api, ApiError, download, upload } from "../lib/api";
   import { t } from "../lib/messages";
+  import { may } from "../lib/rights.svelte";
+  import RightsNote from "./RightsNote.svelte";
 
   type Where = { config: string; data: string; memory: string; backups: string };
   type Restored = { files: number; kept_before: string; version: string; date: string; restart_needed: boolean };
@@ -55,6 +57,7 @@
 <section class="backup" aria-labelledby="backup-title">
   <h2 id="backup-title">{t("backup.title")}</h2>
   <p class="muted">{t("backup.intro")}</p>
+  <RightsNote />
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   <p class="notice" role="status">{notice}</p>
   {#if where}
@@ -65,10 +68,11 @@
       <dt>{t("backup.backups")}</dt><dd>{where.backups}</dd>
     </dl>
   {/if}
-  <div class="actions"><button type="button" class="button primary" disabled={busy} onclick={save}>{t("backup.save")}</button></div>
+  <div class="actions"><button type="button" class="button primary" disabled={busy || !may()} onclick={save}>{t("backup.save")}</button></div>
   <div class="part">
     <h3>{t("backup.restore_title")}</h3>
     <p class="muted">{t("backup.restore_help")}</p>
+    {#if may()}
     <label for="backup-file">{t("backup.choose")}</label>
     <input id="backup-file" type="file" accept=".zip,application/zip" bind:this={input} onchange={(event) => (chosen = event.currentTarget.files?.[0] ?? null)} />
     {#if chosen}
@@ -79,6 +83,7 @@
           <button type="button" class="button" onclick={() => { chosen = null; if (input) input.value = ""; }}>{t("chat.cancel")}</button>
         </div>
       </div>
+    {/if}
     {/if}
   </div>
 </section>

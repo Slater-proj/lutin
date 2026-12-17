@@ -1,10 +1,12 @@
 <script lang="ts">
   // The saved prompts: texts kept under a name and called with a slash in the Chat (« /recap the budget »). The same library as « /prompt » in the Chat, here to read, change and delete them.
-  // Reading is open to a paired device; saving and deleting are for the machine itself (the server refuses a device and says so).
+  // Reading is open to a paired device; saving and deleting need the configurator right (this machine or its declared administrator).
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { t } from "../lib/messages";
   import { isCommandName, PROMPT_NAME } from "../lib/prompts";
+  import { may } from "../lib/rights.svelte";
+  import RightsNote from "./RightsNote.svelte";
 
   type Prompt = { name: string; description: string; text: string };
 
@@ -89,6 +91,7 @@
 <section class="prompts" aria-labelledby="prompts-title" data-testid="saved-prompts">
   <h2 id="prompts-title">{t("prompts.title")}</h2>
   <p class="muted">{t("prompts.intro")}</p>
+  <RightsNote />
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
 
   {#if prompts}
@@ -106,7 +109,7 @@
             </div>
             <p class="muted preview">{prompt.description || prompt.text}</p>
             <div class="actions">
-              <button type="button" class="button" disabled={busy} onclick={() => edit(prompt)}>{t("prompts.edit")}</button>
+              <button type="button" class="button" disabled={busy || !may()} onclick={() => edit(prompt)}>{t("prompts.edit")}</button>
               {#if deleting === prompt.name}
                 <span class="confirm" role="group" aria-label={t("prompts.delete_confirm", prompt.name)}>
                   <span>{t("prompts.delete_confirm", prompt.name)}</span>
@@ -114,7 +117,7 @@
                   <button type="button" class="button" onclick={() => (deleting = "")}>{t("chat.cancel")}</button>
                 </span>
               {:else}
-                <button type="button" class="button" disabled={busy} onclick={() => (deleting = prompt.name)}>{t("prompts.delete")}</button>
+                <button type="button" class="button" disabled={busy || !may()} onclick={() => (deleting = prompt.name)}>{t("prompts.delete")}</button>
               {/if}
             </div>
           </li>
@@ -122,6 +125,7 @@
       </ul>
     {/if}
 
+    {#if may()}
     <form class="add" onsubmit={save}>
       <h3>{editing ? t("prompts.edit_title", editing) : t("prompts.add_title")}</h3>
       {#if !editing}
@@ -138,6 +142,7 @@
         {#if editing}<button type="button" class="button" onclick={reset}>{t("chat.cancel")}</button>{/if}
       </div>
     </form>
+    {/if}
   {:else if !problem}
     <p class="muted">{t("prompts.loading")}</p>
   {/if}

@@ -5,7 +5,9 @@
   import { onDestroy, onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { formatBytes } from "../lib/format";
+  import { may } from "../lib/rights.svelte";
   import Described from "./Described.svelte";
+  import RightsNote from "./RightsNote.svelte";
   import SkillReview from "./SkillReview.svelte";
   import StoreBanner from "./StoreBanner.svelte";
   import { language, t } from "../lib/messages";
@@ -177,6 +179,7 @@
 <section class="tps" aria-labelledby="tps-title">
   <h2 id="tps-title">{t("tps.title")}</h2>
   <p class="muted">{t("tps.intro")}</p>
+  <RightsNote />
   <StoreBanner mode="skills" />
   {#if page?.offline}<p class="warn" role="status">{t("tps.offline")}</p>{/if}
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
@@ -188,10 +191,10 @@
       <form class="row" onsubmit={(event) => { event.preventDefault(); void search(); }}>
         <label for="tps-query">{t("tps.search_label")}</label>
         <input id="tps-query" type="text" bind:value={query} autocomplete="off" spellcheck="false" />
-        <button type="submit" class="button primary" disabled={busy || page.offline}>{t("tps.search_go")}</button>
+        <button type="submit" class="button primary" disabled={busy || page.offline || !may()}>{t("tps.search_go")}</button>
       </form>
       <div class="actions">
-        <button type="button" class="button" disabled={busy || page.offline || progress.running} onclick={describeAll}>{t("tps.describe")}</button>
+        <button type="button" class="button" disabled={busy || page.offline || progress.running || !may()} onclick={describeAll}>{t("tps.describe")}</button>
         {#if progress.running}<span class="muted" role="status">{t("tps.describing", progress.done, progress.total)}</span>{/if}
         {#if progress.error}<span class="problem">{progress.error}</span>{/if}
       </div>
@@ -211,11 +214,11 @@
                 </div>
                 {#if hit.description}<Described text={hit.description} lang="en" />{/if}
                 <p class="muted">{t("tps.files", hit.files)} · {formatBytes(hit.bytes, lang)} · {t("tps.tokens", hit.tokens)}</p>
-                <div class="actions"><button type="button" class="button" disabled={busy} onclick={() => look(hit.repo, hit.dir)}>{t("tps.look")}</button></div>
+                <div class="actions"><button type="button" class="button" disabled={busy || !may()} onclick={() => look(hit.repo, hit.dir)}>{t("tps.look")}</button></div>
               </li>
             {/each}
           </ul>
-          {#if found.more}<div class="actions"><button type="button" class="button" disabled={busy} onclick={() => search(true)}>{t("tps.more")}</button></div>{/if}
+          {#if found.more}<div class="actions"><button type="button" class="button" disabled={busy || !may()} onclick={() => search(true)}>{t("tps.more")}</button></div>{/if}
         {/if}
       {/if}
     </div>
@@ -263,10 +266,10 @@
               {#if skill.error}<p class="problem">{skill.error}</p>{/if}
               <div class="actions">
                 {#if skill.state === "quarantine"}
-                  <button type="button" class="button primary" disabled={busy} onclick={() => validate(skill)}>{t("tps.validate")}</button>
+                  <button type="button" class="button primary" disabled={busy || !may()} onclick={() => validate(skill)}>{t("tps.validate")}</button>
                 {/if}
                 {#if checked && skill.update}
-                  <button type="button" class="button" disabled={busy || page.offline} onclick={() => { project = skill.project; void look(skill.repo, skill.dir, skill.name); }}>{t("tps.update")}</button>
+                  <button type="button" class="button" disabled={busy || page.offline || !may()} onclick={() => { project = skill.project; void look(skill.repo, skill.dir, skill.name); }}>{t("tps.update")}</button>
                 {/if}
                 {#if removing === skill.name + "/" + skill.project}
                   <span class="confirm" role="group" aria-label={t("tps.remove_confirm", skill.name)}>
@@ -275,13 +278,13 @@
                     <button type="button" class="button" onclick={() => (removing = "")}>{t("chat.cancel")}</button>
                   </span>
                 {:else}
-                  <button type="button" class="button" disabled={busy} onclick={() => (removing = skill.name + "/" + skill.project)}>{t("tps.remove")}</button>
+                  <button type="button" class="button" disabled={busy || !may()} onclick={() => (removing = skill.name + "/" + skill.project)}>{t("tps.remove")}</button>
                 {/if}
               </div>
             </li>
           {/each}
         </ul>
-        <div class="actions"><button type="button" class="button" disabled={busy || page.offline} onclick={checkUpdates}>{t("tps.check")}</button></div>
+        <div class="actions"><button type="button" class="button" disabled={busy || page.offline || !may()} onclick={checkUpdates}>{t("tps.check")}</button></div>
       {/if}
     </div>
 
@@ -299,23 +302,25 @@
                   <button type="button" class="button" onclick={() => (removingSource = "")}>{t("chat.cancel")}</button>
                 </span>
               {:else}
-                <div class="actions"><button type="button" class="button" disabled={busy} onclick={() => (removingSource = source.repo)}>{t("tps.source_remove")}</button></div>
+                <div class="actions"><button type="button" class="button" disabled={busy || !may()} onclick={() => (removingSource = source.repo)}>{t("tps.source_remove")}</button></div>
               {/if}
             {/if}
           </li>
         {/each}
       </ul>
+      {#if may()}
       <form class="row" onsubmit={(event) => addSource(newSource, event)}>
         <label for="tps-source">{t("tps.source_add_label")}</label>
         <input id="tps-source" type="text" bind:value={newSource} autocomplete="off" spellcheck="false" placeholder="owner/name" />
         <button type="submit" class="button" disabled={busy || !newSource.trim()}>{t("tps.source_add")}</button>
       </form>
+      {/if}
       <h4>{t("tps.find_repos")}</h4>
       <div class="row">
         <label for="tps-repo-query">{t("tps.search_label")}</label>
         <input id="tps-repo-query" type="text" bind:value={repoQuery} autocomplete="off" spellcheck="false" />
-        <button type="button" class="button" disabled={busy || page.offline} onclick={() => findRepos(false)}>{t("tps.find_topic")}</button>
-        <button type="button" class="button" disabled={busy || page.offline} onclick={() => findRepos(true)}>{t("tps.find_lists")}</button>
+        <button type="button" class="button" disabled={busy || page.offline || !may()} onclick={() => findRepos(false)}>{t("tps.find_topic")}</button>
+        <button type="button" class="button" disabled={busy || page.offline || !may()} onclick={() => findRepos(true)}>{t("tps.find_lists")}</button>
       </div>
       {#if repos}
         {#if repos.length === 0}
@@ -331,7 +336,7 @@
                 </div>
                 {#if hit.description}<p class="muted">{hit.description}</p>{/if}
                 <div class="actions">
-                  <button type="button" class="button" disabled={busy || page.sources.some((source) => source.repo === hit.repo)} onclick={() => addSource(hit.repo)}>{t("tps.repo_add")}</button>
+                  <button type="button" class="button" disabled={busy || !may() || page.sources.some((source) => source.repo === hit.repo)} onclick={() => addSource(hit.repo)}>{t("tps.repo_add")}</button>
                 </div>
               </li>
             {/each}

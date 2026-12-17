@@ -1,6 +1,7 @@
 <script lang="ts">
   // The review of a third-party skill before it is copied into a project, shared by the Settings page and the store: what the server found in it (hidden orders, downloads, scripts), each risk
   // accepted on its own, and a second press to really copy it. A skill is text the model follows; nothing is ever run. Both ways to install (the store and the Settings) go through here, so the checks are the same.
+  import { may } from "../lib/rights.svelte";
   import { api, ApiError } from "../lib/api";
   import Described from "./Described.svelte";
   import { formatBytes } from "../lib/format";
@@ -115,7 +116,7 @@
     {#if confirming}<p class="warn" role="status">{t("tps.install_confirm", card.file_count, card.name, projectName(project))}</p>{/if}
     {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
     <div class="actions">
-      <button type="submit" class="button primary" disabled={busy || offline || !project || !canInstall(card, { danger: acceptDanger, noLicense: acceptNoLicense })}>
+      <button type="submit" class="button primary" disabled={busy || offline || !may() || !project || !canInstall(card, { danger: acceptDanger, noLicense: acceptNoLicense })}>
         {confirming ? t("tps.install_yes") : updating ? t("tps.update") : t("tps.install")}
       </button>
       <button type="button" class="button" onclick={onclose}>{t("chat.cancel")}</button>

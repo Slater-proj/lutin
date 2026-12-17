@@ -75,6 +75,8 @@ def status(request):
             "can_configure": bool(request.handler._configurator()),
             # a device paired without the write right (SECURITY-017): the page hides what it may not do
             "read_only": bool(request.handler._read_only_device()),
+            # what only this machine may change (access level, pairing, remote administration): the `local` routes
+            "here": bool(request.handler._strict_configurator()),
         },
         "offline": bool(offline.is_active()),
         "engine": {"id": engine.id, "name": engine.name, "running": bool(state["actif"])},

@@ -6,6 +6,8 @@
   import { api, ApiError } from "../lib/api";
   import { t, type MessageKey } from "../lib/messages";
   import { missionEnded } from "../lib/task_centre";
+  import { may } from "../lib/rights.svelte";
+  import RightsNote from "./RightsNote.svelte";
 
   type Mission = {
     id: string;
@@ -130,6 +132,7 @@
 <section class="missions" aria-labelledby="missions-title">
   <h2 id="missions-title">{t("missions.title")}</h2>
   <p class="muted">{t("missions.intro")}</p>
+  <RightsNote />
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
 
   {#if view}
@@ -192,7 +195,7 @@
                   <button type="button" class="button" onclick={() => (deleting = "")}>{t("chat.cancel")}</button>
                 </span>
               {:else}
-                <button type="button" class="button" disabled={busy} onclick={() => (deleting = mission.id)}>{t("missions.delete")}</button>
+                <button type="button" class="button" disabled={busy || !may()} onclick={() => (deleting = mission.id)}>{t("missions.delete")}</button>
               {/if}
             </div>
           </li>
@@ -200,6 +203,7 @@
       </ul>
     {/if}
 
+    {#if may()}
     <NewForm title={t("missions.add_title")} empty={view.length === 0}>
     <form class="add" onsubmit={start}>
       <h3>{t("missions.add_title")}</h3>
@@ -221,6 +225,7 @@
       <div class="actions"><button type="submit" class="button primary" disabled={busy || !name.trim() || !brief.trim() || !project}>{t("missions.start")}</button></div>
     </form>
     </NewForm>
+    {/if}
   {:else if !problem}
     <p class="muted">{t("missions.loading")}</p>
   {/if}

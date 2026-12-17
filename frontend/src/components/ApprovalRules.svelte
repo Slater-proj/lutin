@@ -4,6 +4,8 @@
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { t, type MessageKey } from "../lib/messages";
+  import { may } from "../lib/rights.svelte";
+  import RightsNote from "./RightsNote.svelte";
 
   type Rule = { id: string; effect: "deny" | "ask" | "allow"; command: string };
   type View = { rules: Rule[]; project_rules: { effect: string; command: string }[]; hardline: string[] };
@@ -55,6 +57,7 @@
 <section class="rules" aria-labelledby="rules-title">
   <h2 id="rules-title">{t("rules.title")}</h2>
   <p class="muted">{t("rules.intro")}</p>
+  <RightsNote />
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
 
   {#if view}
@@ -70,7 +73,7 @@
               <button type="button" class="button danger" disabled={busy} onclick={() => ((removing = ""), remove(rule))}>{t("rules.remove_yes")}<span class="visually-hidden"> {rule.command}</span></button>
               <button type="button" class="button" onclick={() => (removing = "")}>{t("chat.cancel")}</button>
             {:else}
-              <button type="button" class="button" disabled={busy} onclick={() => (removing = rule.id)}>{t("rules.remove")}<span class="visually-hidden"> {rule.command}</span></button>
+              <button type="button" class="button" disabled={busy || !may()} onclick={() => (removing = rule.id)}>{t("rules.remove")}<span class="visually-hidden"> {rule.command}</span></button>
             {/if}
           </li>
         {/each}
@@ -85,6 +88,7 @@
       </ul>
     {/if}
 
+    {#if may()}
     <form class="add" onsubmit={add}>
       <label for="rule-effect">{t("rules.add_effect")}</label>
       <select id="rule-effect" bind:value={effect}>
@@ -97,6 +101,7 @@
       <p class="muted" id="rule-help">{t("rules.help")}</p>
       <div class="actions"><button type="submit" class="button primary" disabled={busy || !command.trim()}>{t("rules.add")}</button></div>
     </form>
+    {/if}
 
     <details>
       <summary>{t("rules.hardline_title")}</summary>

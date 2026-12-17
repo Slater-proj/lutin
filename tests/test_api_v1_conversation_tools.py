@@ -109,12 +109,22 @@ class ConversationTools(unittest.TestCase):
             self.assertEqual((answer_status, answer["error"]["code"]), (status, code), answer)
             self.assertTrue(answer["error"]["message"], "the cause is said")
 
+    def test_every_git_state_word_has_its_english_name(self):
+        from lutin.api_v1 import chat  # noqa: PLC0415
+
+        self.assertLessEqual(set(change_review.GIT_STATES.values()), set(chat.GIT_STATES))
+
     def test_git_reads_proposes_and_commits_from_this_machine_only(self):
         state = {
             "dispo": True,
             "branche": "main",
-            "total": 2,
-            "modifies": [{"chemin": "a.py", "etat": " M"}, {"chemin": "b.py", "etat": "??"}],
+            "total": 3,
+            # what change_review.git_state really gives: git's letters already put in French words
+            "modifies": [
+                {"chemin": "a.py", "etat": "modifié"},
+                {"chemin": "b.py", "etat": "nouveau"},
+                {"chemin": "c.py", "etat": "conflit"},
+            ],
         }
         committed = []
         with (
@@ -128,7 +138,12 @@ class ConversationTools(unittest.TestCase):
         ):
             status, answer = V.call("GET", "/api/v1/git", V.DEVICE)
             self.assertEqual(
-                answer["files"], [{"path": "a.py", "state": "modified"}, {"path": "b.py", "state": "untracked"}]
+                answer["files"],
+                [
+                    {"path": "a.py", "state": "modified"},
+                    {"path": "b.py", "state": "untracked"},
+                    {"path": "c.py", "state": "conflict"},
+                ],
             )
             self.assertEqual(
                 V.call("POST", "/api/v1/git/message", V.DEVICE, {"files": ["a.py"]})[1], {"message": "fix: a"}

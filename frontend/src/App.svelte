@@ -12,6 +12,7 @@
   import DataMigrationBanner from "./components/DataMigrationBanner.svelte";
   import Palette from "./components/Palette.svelte";
   import { api, ApiError } from "./lib/api";
+  import { setRights } from "./lib/rights.svelte";
   import { t, type MessageKey } from "./lib/messages";
   import { waiting, type NodeView } from "./lib/node";
   import { nextTheme, readTheme, type Theme } from "./lib/theme";
@@ -80,6 +81,7 @@
       const now = await api<Status>("GET", "/status");
       if (document.hidden && status?.active_turns.some((id) => !now.active_turns.includes(id))) tabMark.doneUnseen = true; // something ended while nobody looked
       status = now;
+      setRights(now.access);
       problem = "";
     } catch (cause) {
       problem = cause instanceof ApiError && cause.message ? cause.message : t("error.unreachable");

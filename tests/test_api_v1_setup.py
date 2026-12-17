@@ -45,6 +45,25 @@ class Setup(unittest.TestCase):
             "a machine where a model was installed before Lutin",
         )
 
+    def test_a_guide_once_opened_comes_back_until_it_is_finished(self):
+        self.assertTrue(state()[1]["needed"], "opened on a new machine")
+        self.assertEqual(
+            state(history=True)[1],
+            {"done": False, "needed": True, "skipped": False},
+            "the model chosen in the guide wrote the settings file: a reload still shows the guide",
+        )
+        V.call("POST", "/api/v1/setup/complete", V.OWNER, body={})
+        self.assertEqual(state(history=True)[1]["needed"], False, "finished: never again")
+
+    def test_a_session_that_cannot_configure_never_gets_the_guide(self):
+        with (
+            mock.patch.object(api_v1.first_run, "_has_history", return_value=False),
+            mock.patch.object(A, "engine_state", return_value={"actif": True, "installes": [], "tailles": {}}),
+        ):
+            status, answer = V.call("GET", "/api/v1/setup", V.DEVICE)
+        self.assertEqual((status, answer["needed"]), (200, False), "it could neither install, choose nor finish")
+        self.assertFalse(api_v1._setup_path().exists(), "and the guide is not marked as opened")
+
     def test_history_is_decided_before_the_engine_is_asked(self):
         with (
             mock.patch.object(api_v1.first_run, "_has_history", return_value=True),

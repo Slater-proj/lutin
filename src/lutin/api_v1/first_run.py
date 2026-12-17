@@ -35,6 +35,10 @@ def setup_state():
     stored = storage.read_json(_setup_path(), {})
     if stored.get("done"):
         return {"done": True, "needed": False, "skipped": bool(stored.get("skipped"))}
+    if stored.get("started"):
+        # the guide was opened and not finished: the model it chose wrote the settings file, which is not a sign of an
+        # older installation, so a reload brings the guide back where the person left it
+        return {"done": False, "needed": True, "skipped": False}
     if _has_history():
         return {"done": False, "needed": False, "skipped": False}
     # Nothing proves a past use: the last proof is a model already installed (a machine where Ollama was set up before
@@ -45,8 +49,16 @@ def setup_state():
 @route("GET", "/setup", SESSION)
 def setup(request):
     """`needed`: the guide of the first launch should be shown. `done`: it was finished or skipped. An installation that
-    already lived is never `needed`."""
-    return setup_state()
+    already lived is never `needed`, and a session without the configurator right never gets it: every step of the
+    guide (the engine, the model, the end) changes the machine, and such a session could not leave it."""
+    state = setup_state()
+    if not state["needed"]:
+        return state
+    if not request.handler._configurator():
+        return {**state, "needed": False}
+    if not storage.read_json(_setup_path(), {}).get("started"):
+        storage.write_atomic(_setup_path(), json.dumps({"started": True}))
+    return state
 
 
 @route("POST", "/setup/complete", CONFIGURATOR)

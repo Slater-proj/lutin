@@ -6,6 +6,8 @@
   import { api, ApiError } from "../lib/api";
   import { t } from "../lib/messages";
   import StoreBanner from "./StoreBanner.svelte";
+  import { may } from "../lib/rights.svelte";
+  import RightsNote from "./RightsNote.svelte";
 
   type Tool = { name: string; description: string; read_only: boolean; allowed: boolean };
   type Connector = {
@@ -138,6 +140,7 @@
 <section class="connectors" aria-labelledby="connectors-title">
   <h2 id="connectors-title">{t("connectors.title")}</h2>
   <p class="muted">{t("connectors.intro")}</p>
+  <RightsNote />
   <StoreBanner mode="connectors" />
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   {#if done}<p class="done" role="status">{done}</p>{/if}
@@ -161,8 +164,8 @@
             {/if}
             {#if connector.error}<p class="warn">{connector.error}</p>{/if}
             <div class="checks">
-              <label class="inline"><input type="checkbox" checked={connector.active} disabled={busy} onchange={(event) => change(connector, { active: !connector.active }, event.currentTarget)} /> {t("connectors.active")}</label>
-              <label class="inline"><input type="checkbox" checked={connector.read_only} disabled={busy} onchange={(event) => change(connector, { read_only: !connector.read_only }, event.currentTarget)} /> {t("connectors.read_only")}</label>
+              <label class="inline"><input type="checkbox" checked={connector.active} disabled={busy || !may()} onchange={(event) => change(connector, { active: !connector.active }, event.currentTarget)} /> {t("connectors.active")}</label>
+              <label class="inline"><input type="checkbox" checked={connector.read_only} disabled={busy || !may()} onchange={(event) => change(connector, { read_only: !connector.read_only }, event.currentTarget)} /> {t("connectors.read_only")}</label>
             </div>
             {#if connector.tools.length}
               <details>
@@ -171,7 +174,7 @@
                   {#each connector.tools as tool (tool.name)}
                     <li>
                       <label class="inline">
-                        <input type="checkbox" checked={tool.allowed} disabled={busy} onchange={(event) => change(connector, { tool: tool.name, allowed: !tool.allowed }, event.currentTarget)} />
+                        <input type="checkbox" checked={tool.allowed} disabled={busy || !may()} onchange={(event) => change(connector, { tool: tool.name, allowed: !tool.allowed }, event.currentTarget)} />
                         <span><strong>{tool.name}</strong>{#if tool.read_only}{" "}<span class="muted">({t("connectors.reads_only")})</span>{/if}</span>
                       </label>
                       {#if tool.description}<p class="muted">{tool.description}</p>{/if}
@@ -183,16 +186,16 @@
               <p class="empty">{t("connectors.no_tools")}</p>
             {/if}
             <div class="actions">
-              <button type="button" class="button" disabled={busy} onclick={() => refresh(connector)}>{t("connectors.refresh")}</button>
-              <button type="button" class="button" disabled={busy} aria-expanded={rekeying === connector.id} onclick={() => ((rekeying = rekeying === connector.id ? "" : connector.id), (newSecrets = ""), (clearingKeys = false))}>{t("connectors.keys")}</button>
+              <button type="button" class="button" disabled={busy || !may()} onclick={() => refresh(connector)}>{t("connectors.refresh")}</button>
+              <button type="button" class="button" disabled={busy || !may()} aria-expanded={rekeying === connector.id} onclick={() => ((rekeying = rekeying === connector.id ? "" : connector.id), (newSecrets = ""), (clearingKeys = false))}>{t("connectors.keys")}</button>
               {#if removing === connector.id}
                 <span class="confirm" role="group" aria-label={t("connectors.remove_confirm", connector.name)}>
                   <span>{t("connectors.remove_confirm", connector.name)}</span>
-                  <button type="button" class="button danger" disabled={busy} onclick={() => remove(connector)}>{t("connectors.remove_yes")}</button>
+                  <button type="button" class="button danger" disabled={busy || !may()} onclick={() => remove(connector)}>{t("connectors.remove_yes")}</button>
                   <button type="button" class="button" onclick={() => (removing = "")}>{t("chat.cancel")}</button>
                 </span>
               {:else}
-                <button type="button" class="button" disabled={busy} onclick={() => (removing = connector.id)}>{t("connectors.remove")}</button>
+                <button type="button" class="button" disabled={busy || !may()} onclick={() => (removing = connector.id)}>{t("connectors.remove")}</button>
               {/if}
             </div>
             {#if rekeying === connector.id}
@@ -201,7 +204,7 @@
                 <textarea id={"rekey-" + connector.id} rows="3" spellcheck="false" bind:value={newSecrets} oninput={() => (clearingKeys = false)}></textarea>
                 <p class="muted">{t("connectors.keys_help", (connector.kind === "http" ? connector.header_names : connector.env_names).join(", ") || "—")}</p>
                 {#if clearingKeys}<p class="problem" role="alert">{t("connectors.keys_clear_confirm")}</p>{/if}
-                <div class="actions"><button type="submit" class={clearingKeys ? "button danger" : "button primary"} disabled={busy}>{clearingKeys ? t("confirm.do_it") : t("connectors.keys_save")}</button></div>
+                <div class="actions"><button type="submit" class={clearingKeys ? "button danger" : "button primary"} disabled={busy || !may()}>{clearingKeys ? t("confirm.do_it") : t("connectors.keys_save")}</button></div>
               </form>
             {/if}
           </li>
@@ -209,6 +212,7 @@
       </ul>
     {/if}
 
+    {#if may()}
     <div class="actions"><button type="button" class="button" disabled={busy} onclick={addDemo}>{t("connectors.demo")}</button></div>
     <form class="add" onsubmit={add}>
       <h3>{t("connectors.add_title")}</h3>
@@ -231,6 +235,7 @@
       <p class="muted" id="connector-secrets-help">{t("connectors.secrets_help")}</p>
       <div class="actions"><button type="submit" class="button primary" disabled={busy || !name.trim() || !(remote ? url.trim() : command.trim())}>{t("connectors.add")}</button></div>
     </form>
+    {/if}
   {:else if !problem}
     <p class="muted">{t("connectors.loading")}</p>
   {/if}

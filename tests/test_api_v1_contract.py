@@ -133,6 +133,14 @@ class Declared(Table):
             ("access_control.py", "_strict_configurator"): 1,  # `can_change` of the access screen
             ("configuration.py", "_configurator"): 4,  # `can_configure`, `can_turn_off`, the opening of produced files
             ("configuration.py", "_read_only_device"): 1,  # `read_only` of the session view
+            (
+                "configuration.py",
+                "_strict_configurator",
+            ): 1,  # `here` of the session view (what the `local` routes allow)
+            (
+                "first_run.py",
+                "_configurator",
+            ): 1,  # /setup: the guide is `needed` only for a session that can go through it
             ("openai_endpoint.py", "_configurator"): 1,  # `can_configure` of the OpenAI-compatible endpoint's state
             ("turns.py", "_configurator"): 1,  # "remember always": a stricter choice inside a route open to the session
         }

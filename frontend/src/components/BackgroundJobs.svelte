@@ -1,12 +1,14 @@
 <script lang="ts">
   // « Background work » on the Agents screen (docs/modernization/PARITY.md, item 13): a folder of documents, the kinds of files, an instruction applied
   // to each document while nobody talks to Lutin (it gives way as soon as someone writes). A trial stops after the first documents until they are
-  // validated. Creating and acting is for this machine; the report of a job is read here.
+  // validated. Creating and acting need the configurator right; the report of a job is read here.
   import NewForm from "./NewForm.svelte";
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { percent } from "../lib/format";
   import { t, type MessageKey } from "../lib/messages";
+  import { may } from "../lib/rights.svelte";
+  import RightsNote from "./RightsNote.svelte";
 
   type Job = { id: string; name: string; folder: string; patterns: string[]; instruction: string; regular: boolean; interval_hours: number; paused: boolean; validated: boolean; state: string; total: number; done: number; failed: number; message: string; has_report: boolean; kind?: string; output?: string; files?: number; parallel?: number; per_minute?: number };
 
@@ -60,6 +62,7 @@
 <section class="jobs" aria-labelledby="jobs-title">
   <h2 id="jobs-title">{t("jobs.title")}</h2>
   <p class="muted">{t("jobs.intro")}</p>
+  <RightsNote />
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   {#if jobs}
     {#if jobs.length === 0}<p class="empty">{t("jobs.none")}</p>{/if}
@@ -78,18 +81,18 @@
           {#if job.total}<progress max="100" value={share ?? 0} aria-label={job.name}></progress><p class="muted">{t("jobs.progress", job.done, job.total, job.failed)}</p>{/if}
           {#if job.message}<p class="muted">{job.message}</p>{/if}
           <div class="line">
-            {#if job.state === "to_validate"}<button type="button" class="button primary" disabled={busy} onclick={() => run(job, "validate")}>{t("jobs.validate")}</button>{/if}
+            {#if job.state === "to_validate"}<button type="button" class="button primary" disabled={busy || !may()} onclick={() => run(job, "validate")}>{t("jobs.validate")}</button>{/if}
             {#if job.paused}
-              <button type="button" class="button" disabled={busy} onclick={() => run(job, "resume")}>{t("jobs.resume")}</button>
+              <button type="button" class="button" disabled={busy || !may()} onclick={() => run(job, "resume")}>{t("jobs.resume")}</button>
             {:else}
-              <button type="button" class="button" disabled={busy} onclick={() => run(job, "pause")}>{t("jobs.pause")}</button>
+              <button type="button" class="button" disabled={busy || !may()} onclick={() => run(job, "pause")}>{t("jobs.pause")}</button>
             {/if}
             {#if restarting === job.id}
               <span>{t("jobs.restart_confirm")}</span>
               <button type="button" class="button danger" disabled={busy} onclick={() => ((restarting = ""), run(job, "restart"))}>{t("confirm.do_it")}</button>
               <button type="button" class="button" onclick={() => (restarting = "")}>{t("chat.cancel")}</button>
             {:else}
-              <button type="button" class="button" disabled={busy} onclick={() => (restarting = job.id)}>{t("jobs.restart")}</button>
+              <button type="button" class="button" disabled={busy || !may()} onclick={() => (restarting = job.id)}>{t("jobs.restart")}</button>
             {/if}
             {#if job.has_report || job.done}<button type="button" class="button" disabled={busy} onclick={() => showReport(job)}>{t("jobs.report")}</button>{/if}
             {#if deleting === job.id}
@@ -97,7 +100,7 @@
               <button type="button" class="button danger" disabled={busy} onclick={() => remove(job)}>{t("upkeep.delete_yes")}</button>
               <button type="button" class="button" onclick={() => (deleting = "")}>{t("chat.cancel")}</button>
             {:else}
-              <button type="button" class="button quiet danger" disabled={busy} onclick={() => (deleting = job.id)}>{t("jobs.delete")}<span class="visually-hidden"> {job.name}</span></button>
+              <button type="button" class="button quiet danger" disabled={busy || !may()} onclick={() => (deleting = job.id)}>{t("jobs.delete")}<span class="visually-hidden"> {job.name}</span></button>
             {/if}
           </div>
           {#if report?.id === job.id}<pre class="report">{report.text}</pre>{/if}
@@ -106,6 +109,7 @@
     </ul>
   {/if}
 
+  {#if may()}
   <NewForm title={t("jobs.add")} empty={(jobs ?? []).length === 0}>
   <form class="card add" onsubmit={add}>
     <h3>{t("jobs.add")}</h3>
@@ -118,6 +122,7 @@
     <div class="line"><button type="submit" class="button primary" disabled={busy || !form.name.trim() || !form.folder.trim() || !form.instruction.trim()}>{t("jobs.create")}</button></div>
   </form>
   </NewForm>
+  {/if}
 </section>
 
 <style>

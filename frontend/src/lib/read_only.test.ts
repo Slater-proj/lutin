@@ -33,7 +33,7 @@ describe("a device that only reads", () => {
       for (const key of ["readonly.note", "readonly.refused"] as const) {
         const sentence = language[key] ?? "";
         expect(sentence.length).toBeGreaterThan(40);
-        expect(sentence).toMatch(/Settings > Devices|Réglages > Appareils/);
+        expect(sentence).toMatch(/Settings › Devices|Réglages › Appareils/);
       }
     }
     expect(catalogue.en["readonly.refused"]).toMatch(/refused/i);

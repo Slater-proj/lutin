@@ -6,7 +6,9 @@
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { t, type MessageKey } from "../lib/messages";
+  import { may } from "../lib/rights.svelte";
   import { settingsPath } from "../lib/settings";
+  import RightsNote from "./RightsNote.svelte";
 
   let { changed, skills = false }: { changed: () => Promise<void>; skills?: boolean } = $props();
 
@@ -112,14 +114,15 @@
       {/each}
     </ul>
     {#if skills}
-      <p class="row"><button type="button" class="button quiet curator" disabled={busy} onclick={look}>{t("proposals.curator_now")}</button></p>
+      <p class="row"><button type="button" class="button quiet curator" disabled={busy || !may()} onclick={look}>{t("proposals.curator_now")}</button></p>
     {:else}
       <fieldset class="auto">
         <legend>{t("proposals.auto")}</legend>
         {#each KINDS as kind (kind)}
-          <label class="pick"><input type="checkbox" checked={automatic.includes(kind)} disabled={busy} onchange={(event) => toggle(kind, event.currentTarget.checked)} /> {kindName(kind)}</label>
+          <label class="pick"><input type="checkbox" checked={automatic.includes(kind)} disabled={busy || !may()} onchange={(event) => toggle(kind, event.currentTarget.checked)} /> {kindName(kind)}</label>
         {/each}
         <p class="muted">{t("proposals.auto_help")}</p>
+        <RightsNote />
       </fieldset>
     {/if}
   </section>

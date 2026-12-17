@@ -18,6 +18,8 @@
   import Team from "../components/Team.svelte";
   import Recipes from "../components/Recipes.svelte";
   import BackgroundJobs from "../components/BackgroundJobs.svelte";
+  import RightsNote from "../components/RightsNote.svelte";
+  import { may } from "../lib/rights.svelte";
   import { api, ApiError } from "../lib/api";
   import { language, t, type MessageKey } from "../lib/messages";
   import { chosenDays, dayList, dayName, isEveryDay, shownMoment, type ScheduledTask } from "../lib/tasks";
@@ -182,6 +184,7 @@
   <section class="part" aria-labelledby="tasks-title">
   <h2 id="tasks-title">{t("tasks.title")}</h2>
   <p class="muted">{t("tasks.intro")}</p>
+  <RightsNote />
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
 
   {#if data}
@@ -215,17 +218,17 @@
             </div>
             <div class="actions">
               {#if task.running}
-                <button type="button" class="button" disabled={busy} onclick={() => stop(task)}>{t("tasks.stop")}</button>
+                <button type="button" class="button" disabled={busy || !may()} onclick={() => stop(task)}>{t("tasks.stop")}</button>
               {:else}
-                <button type="button" class="button primary" disabled={busy} onclick={() => run(task)}>{t("tasks.run")}</button>
+                <button type="button" class="button primary" disabled={busy || !may()} onclick={() => run(task)}>{t("tasks.run")}</button>
               {/if}
               {#if task.trigger === "weekly" && !task.recipe}
-                <button type="button" class="button" disabled={busy} onclick={() => edit(task)}>{t("tasks.edit")}</button>
+                <button type="button" class="button" disabled={busy || !may()} onclick={() => edit(task)}>{t("tasks.edit")}</button>
               {/if}
               {#if task.trigger !== "weekly"}
-                <button type="button" class="button" disabled={busy} aria-expanded={timing === task.id} onclick={() => (timing = timing === task.id ? "" : task.id)}>{t("tasks.edit_timing")}</button>
+                <button type="button" class="button" disabled={busy || !may()} aria-expanded={timing === task.id} onclick={() => (timing = timing === task.id ? "" : task.id)}>{t("tasks.edit_timing")}</button>
               {/if}
-              <button type="button" class="button" disabled={busy} onclick={() => pause(task)}>{task.active ? t("tasks.pause") : t("tasks.resume")}</button>
+              <button type="button" class="button" disabled={busy || !may()} onclick={() => pause(task)}>{task.active ? t("tasks.pause") : t("tasks.resume")}</button>
               {#if deleting === task.id}
                 <span class="confirm" role="group" aria-label={t("tasks.delete_confirm", task.name)}>
                   <span>{t("tasks.delete_confirm", task.name)}</span>
@@ -233,7 +236,7 @@
                   <button type="button" class="button" onclick={() => (deleting = "")}>{t("chat.cancel")}</button>
                 </span>
               {:else}
-                <button type="button" class="button" disabled={busy} onclick={() => (deleting = task.id)}>{t("tasks.delete")}</button>
+                <button type="button" class="button" disabled={busy || !may()} onclick={() => (deleting = task.id)}>{t("tasks.delete")}</button>
               {/if}
             </div>
             {#if timing === task.id}
@@ -246,6 +249,7 @@
       </ul>
     {/if}
 
+    {#if may()}
     <NewForm title={editing ? t("tasks.edit_title") : t("tasks.add_title")} empty={data.tasks.length === 0} forceOpen={!!editing}>
     <form class="add" onsubmit={create}>
       <h3>{editing ? t("tasks.edit_title") : t("tasks.add_title")}</h3>
@@ -292,6 +296,7 @@
       </div>
     </form>
     </NewForm>
+    {/if}
   {:else if !problem}
     <p class="muted">{t("tasks.loading")}</p>
   {/if}

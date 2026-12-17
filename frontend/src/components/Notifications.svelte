@@ -1,10 +1,12 @@
 <script lang="ts">
   // The notification channels: where Lutin sends a message when a scheduled task is done (Gotify, ntfy, Telegram, a webhook). The form is drawn from what the
   // server says each kind asks for. A secret (token, webhook address) is typed once and never shown again: the list only says that it is set.
-  // Adding, testing and removing are for the machine itself (the server refuses a paired device and says so).
+  // Adding, testing and removing need the configurator right (this machine or its declared administrator): see RightsNote.
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { t } from "../lib/messages";
+  import { may } from "../lib/rights.svelte";
+  import RightsNote from "./RightsNote.svelte";
 
   type Field = { key: string; label: string; required: boolean; secret: boolean };
   type Kind = { id: string; name: string; fields: Field[] };
@@ -79,6 +81,7 @@
 <section class="notifications" aria-labelledby="notifications-title">
   <h2 id="notifications-title">{t("notifications.title")}</h2>
   <p class="muted">{t("notifications.intro")}</p>
+  <RightsNote />
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   {#if done}<p class="done" role="status">{done}</p>{/if}
 
@@ -91,7 +94,7 @@
           <li>
             <span class="what"><strong>{channel.name}</strong> <span class="muted">{channel.type_name}</span></span>
             <span class="actions">
-              <button type="button" class="button" disabled={busy} onclick={() => test(channel)}>{t("notifications.test")}</button>
+              <button type="button" class="button" disabled={busy || !may()} onclick={() => test(channel)}>{t("notifications.test")}</button>
               {#if removing === channel.id}
                 <span class="confirm" role="group" aria-label={t("notifications.remove_confirm", channel.name)}>
                   <span>{t("notifications.remove_confirm", channel.name)}</span>
@@ -99,7 +102,7 @@
                   <button type="button" class="button" onclick={() => (removing = "")}>{t("chat.cancel")}</button>
                 </span>
               {:else}
-                <button type="button" class="button" disabled={busy} onclick={() => (removing = channel.id)}>{t("notifications.remove")}</button>
+                <button type="button" class="button" disabled={busy || !may()} onclick={() => (removing = channel.id)}>{t("notifications.remove")}</button>
               {/if}
             </span>
           </li>
@@ -107,6 +110,7 @@
       </ul>
     {/if}
 
+    {#if may()}
     <form class="add" onsubmit={add}>
       <h3>{t("notifications.add_title")}</h3>
       <label for="notification-name">{t("notifications.name")}</label>
@@ -121,6 +125,7 @@
       {/each}
       <div class="actions"><button type="submit" class="button primary" disabled={busy || !name.trim()}>{t("notifications.add")}</button></div>
     </form>
+    {/if}
   {:else if !problem}
     <p class="muted">{t("notifications.loading")}</p>
   {/if}

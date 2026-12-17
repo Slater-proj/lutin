@@ -6344,7 +6344,10 @@ class Chat(unittest.TestCase):
         p.attendre(
             "document.querySelector('.setup h1') && document.querySelector('.setup h1').innerText === 'Tout est prêt'"
         )
-        self.assertFalse(flag.exists(), "not recorded before the end")
+        # the file only says the guide was opened (a reload brings it back); the end is not recorded before the last click
+        self.assertFalse(
+            flag.exists() and json.loads(flag.read_text(encoding="utf-8")).get("done"), "not recorded before the end"
+        )
         with (
             mock.patch.object(api_v1.first_run, "_measure_speed", return_value=33.0),
             mock.patch.object(api_v1.first_run, "SPEED", dict(api_v1.first_run.SPEED)),
