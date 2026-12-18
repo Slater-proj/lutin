@@ -161,6 +161,7 @@ ENGINE_KINDS = {
 # class missing here, or on a name here that no longer exists.
 BY_CLASS = {
     "lutin.addons.AddonError": DEPENDENCY,
+    "lutin.agent.models._Stopped": CANCEL,  # the person stopped a model download (DELETE /models/downloads/{name})
     "lutin.api_v1.routing.ApiError": VALIDATION,  # by its status and code: see `_by_code`
     "lutin.backup.BackupError": PERSISTENCE,
     "lutin.client.ClientError": TRANSPORT,
