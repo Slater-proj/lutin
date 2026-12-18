@@ -272,9 +272,12 @@
     text-decoration: none;
   }
 
-  li a:hover {
-    background: var(--color-surface-raised);
-    color: var(--color-text);
+  /* only where a pointer hovers: on a touch screen the last link touched kept this colour, one label darker than the others (QA V13) */
+  @media (hover: hover) {
+    li a:hover {
+      background: var(--color-surface-raised);
+      color: var(--color-text);
+    }
   }
 
   li a[aria-current="page"] {
@@ -429,6 +432,14 @@
       position: absolute;
       top: 2px;
       right: 2px;
+      margin: 0;
+    }
+
+    /* at the corner of the icon, like the count: in the column of a phone it fell below the name, outside the button */
+    .health-dot {
+      position: absolute;
+      top: 6px;
+      left: calc(50% + 8px);
       margin: 0;
     }
   }

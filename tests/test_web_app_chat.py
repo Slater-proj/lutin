@@ -2238,7 +2238,7 @@ class Chat(unittest.TestCase):
         self.assertFalse(p.evaluer("!!document.querySelector('#model-name')"), "nor Ollama's form under another engine")
         self.press(tab % json.dumps("Rechercher"))
         p.attendre("!!document.querySelector('.engine-models form button[type=submit]')")
-        self.assertIn("Modèles de LM Studio", p.evaluer("document.querySelector('.engine-models h2').innerText"))
+        self.assertIn("Modèles pour LM Studio", p.evaluer("document.querySelector('.engine-models h2').innerText"))
         self.assertTrue(p.evaluer("!!document.querySelector('.engine-models .model-help')"), "the names are explained")
         self.press("document.querySelector('.engine-models form button[type=submit]')")
         p.attendre("document.querySelectorAll('.engine-models .model-card').length === 1")
@@ -2483,7 +2483,7 @@ class Chat(unittest.TestCase):
             "every engine can run on a machine with an NVIDIA card",
         )
         self.press(catalogue)
-        p.attendre("document.querySelector('.engine-models h2')?.innerText === 'Modèles de ExLlamaV3'")
+        p.attendre("document.querySelector('.engine-models h2')?.innerText === 'Modèles pour ExLlamaV3'")
         self.assertNotIn(
             "Lutin n'a pas de catalogue à proposer",
             p.evaluer("document.querySelector('.models').innerText"),
@@ -2854,9 +2854,9 @@ class Chat(unittest.TestCase):
             lambda: committed == [("fix: billing", ["a.py"])], "the file ticked was committed with the message"
         )
         self.press(
-            "[...document.querySelectorAll('.project-git .button')].find(b => b.innerText === 'Afficher le journal')"
+            "[...document.querySelectorAll('.project-log .button')].find(b => b.innerText === 'Afficher le journal')"
         )
-        p.attendre("document.querySelector('.project-git .log')?.innerText.includes('a.py')")
+        p.attendre("document.querySelector('.project-log .log')?.innerText.includes('a.py')")
         if AXE.is_file():
             self.axe("on the project's Git")
         self.assertEqual(p.erreurs, [])
