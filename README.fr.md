@@ -201,7 +201,7 @@ ce que Lutin peut contacter : [docs/PRIVACY.fr.md](docs/PRIVACY.fr.md) · mettre
 | Cache (peut être supprimé) | `%LOCALAPPDATA%\Lutin\cache` | `~/.cache/lutin` |
 | Dossiers de travail | ceux que tu as choisis (`~/Lutin` par défaut) | idem |
 
-`LUTIN_HOME=<dossier>` met tout dans un seul dossier (mode portable).
+`LUTIN_HOME=<dossier>` met tout dans un seul dossier (mode portable). `LUTIN_CONFIG` est posé par Lutin lui-même pour les programmes qu'il lance : pour une autre configuration, choisis son dossier avec `LUTIN_HOME`.
 
 ## Documentation
 

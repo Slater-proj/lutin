@@ -3465,5 +3465,6 @@
 "lance un programme téléchargé depuis internet": "runs a program downloaded from the internet",
 "arrêt demandé…": "stop asked…",
 "Téléchargement arrêté.": "Download stopped.",
-"Aucun téléchargement de ce modèle.": "No download of this model."
+"Aucun téléchargement de ce modèle.": "No download of this model.",
+"LUTIN_CONFIG est posé par Lutin lui-même : « {} » est ignoré, la configuration lue est « {} ». Pour une autre configuration, choisis son dossier avec LUTIN_HOME.": "LUTIN_CONFIG is set by Lutin itself: « {} » is ignored, the configuration read is « {} ». For another configuration, choose its folder with LUTIN_HOME."
 }

@@ -26,5 +26,6 @@ Plan step 3. The code still reads the original names (mostly French). `lutin/env
 | `LUTIN_PROPOSALS` | `LUTIN_PROPOSITIONS` |
 
 The variables that already have an English name (`LUTIN_HOME`, `LUTIN_CONFIG`, `LUTIN_ENGINES`, `LUTIN_PORT`, `LUTIN_GPU`, `LUTIN_DOCKER`, `LUTIN_ADMINS`, `LUTIN_PROXY_IP`…) are not in the table.
+`LUTIN_CONFIG` is internal: the `lutin` command sets it to the config.json of the configuration folder for the guards and the programs it starts, and says so when it was set by hand to another file (`lutin.cli.config_note`). Another configuration is chosen with `LUTIN_HOME`.
 Renaming the names the code reads is a later step; the aliases stay until then, and the original names keep working after it (ADR 0001: no break for an installation that exists).
 Tested in `tests/test_environment.py`.

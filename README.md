@@ -194,7 +194,7 @@ contact: [docs/PRIVACY.md](docs/PRIVACY.md) · updating and going back: [docs/RO
 | Cache (can be deleted) | `%LOCALAPPDATA%\Lutin\cache` | `~/.cache/lutin` |
 | Workspace folders | the ones you chose (`~/Lutin` by default) | same |
 
-`LUTIN_HOME=<folder>` puts everything in a single folder (portable mode).
+`LUTIN_HOME=<folder>` puts everything in a single folder (portable mode). `LUTIN_CONFIG` is set by Lutin itself for the programs it starts: to use another configuration, choose its folder with `LUTIN_HOME`.
 
 ## Documentation
 

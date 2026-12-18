@@ -3,6 +3,7 @@
 import argparse
 import io
 import unittest
+from pathlib import Path
 from contextlib import redirect_stderr, redirect_stdout
 
 import context  # noqa: F401
@@ -96,6 +97,17 @@ class Actions(unittest.TestCase):
                 parse(*fr).action if fr[0] != "hors-ligne" else parse(*fr).etat,
                 str(en),
             )
+
+    def test_a_config_set_by_hand_is_named_with_the_way_to_choose_another(self):
+        from lutin.cli import config_note
+
+        kept = str(Path("home") / "config" / "config.json")
+        self.assertEqual(config_note({}, kept), "")
+        self.assertEqual(config_note({"LUTIN_CONFIG": kept}, kept), "", "the value the command set itself")
+        note = config_note({"LUTIN_CONFIG": "elsewhere.json"}, kept)
+        self.assertIn("elsewhere.json", note)
+        self.assertIn(kept, note)
+        self.assertIn("LUTIN_HOME", note)
 
     def test_unknown_value_lists_english_choices(self):
         error = io.StringIO()

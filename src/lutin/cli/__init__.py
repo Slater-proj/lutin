@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 from .. import __version__, config, offline  # noqa: F401  (`cli.__version__` is read by tests)
+from ..i18n import t as _t
 from .arguments import COMMAND_ALIASES, HELP_COMMANDS, HELP_GENERAL, parser, values  # noqa: F401
 from .batch import command_batch, command_batch_status
 from .data import command_backup, command_export, command_import, command_log, command_restore, command_takeover
@@ -46,12 +47,29 @@ def utf8():
             pass
 
 
+def config_note(environ, kept):
+    """What to say when LUTIN_CONFIG was set by hand to another file than `kept`, the config.json of the configuration
+    folder. LUTIN_CONFIG is Lutin's own: the command sets it for the guards and the programs it starts, so that they
+    read the same file as the command. Another configuration is chosen with LUTIN_HOME (or LUTIN_DATA), which moves
+    config.json with its neighbours. Empty when there is nothing to say."""
+    given = environ.get("LUTIN_CONFIG")
+    if not given or Path(given) == Path(kept):
+        return ""
+    return _t(
+        "LUTIN_CONFIG est posé par Lutin lui-même : « {} » est ignoré, la configuration lue est « {} ». Pour une autre configuration, choisis son dossier avec LUTIN_HOME."
+    ).format(given, kept)
+
+
 def main(argv=None):
     """Run the `lutin` command described by `argv` and return its exit code."""
     utf8()
     args = parser().parse_args(argv)
-    # The guards (offline mode...) read the configuration of this installation.
-    os.environ["LUTIN_CONFIG"] = str(Path(config.folders()["config"]) / "config.json")
+    # The guards (offline mode...) read the configuration of this installation: the one of the folders, always (V10).
+    kept = str(Path(config.folders()["config"]) / "config.json")
+    note = config_note(os.environ, kept)
+    if note:
+        print(note, file=sys.stderr)
+    os.environ["LUTIN_CONFIG"] = kept
     # The single net of the strict offline mode: no socket of this process reaches a public address while it is on.
     offline.install_net()
     commands = {
