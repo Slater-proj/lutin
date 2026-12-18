@@ -253,7 +253,9 @@ An inventory on 2026-12-05 found that the requirements outside the core had no t
 ## Next
 
 1. The maintainer reviews 2.2 on `lutin/v2.2` (the visual review was left for the end), runs the map's measure on a real
-   model, and decides on the ADRs still proposed (0023, 0024, 0026, 0029, 0035); 0045 accepted on 2026-12-18.
+   model, and decides on the ADRs still proposed. On 2026-12-18 he accepted 0023, 0024, 0034, 0035 and 0045, accepted 0026 and 0029 with
+   work to do in 2.2 (a snapshot before a mission, the export of a project, a store of secrets: ADR 0046), and kept 0028 proposed
+   (team mode experimental until its gate is measured).
 2. Merging `lutin/v2.2` into `main` publishes a release: only with the maintainer's explicit agreement.
 3. Open after the review, each listed with its size in the rows above: a side-by-side comparison of two models, voice (a
    local transcription server), real-engine measures of the prompt budget, more customer stories (goals, heartbeats,

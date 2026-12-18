@@ -1,7 +1,7 @@
 # ADR 0035 — An OpenAI-compatible endpoint, off by default
 
-Status: **proposed** on 2026-12-06 (V2, API-006); to be accepted by the maintainer. Images carried by the request are
-accepted since ADR 0042 (2026-12-16).
+Status: **accepted** by the maintainer on 2026-12-18, as written (proposed on 2026-12-06, V2, API-006). Images carried by
+the request are accepted since ADR 0042 (2026-12-16).
 
 ## Context
 

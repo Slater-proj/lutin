@@ -29,19 +29,19 @@ These records are technical documentation, written in English only (ADR 0001). T
 | [0020](0020-every-engine-the-same-way.md) | Every engine is installed, chosen and fed with models the same way | Accepted, implemented (stages 1 to 4) |
 | [0021](0021-memory-checked-at-load-engine-by-engine.md) | Memory is checked when a model loads, engine by engine | Accepted, stages 1 to 6 and the loading state implemented |
 | [0022](0022-the-old-page-goes-at-1.0.md) | The old page and its routes are removed at 1.0; the machine protocol stays | Accepted, implemented |
-| [0023](0023-durable-memory-in-the-sqlite-store.md) | Durable memory lives in the SQLite store, with a version for every change | Proposed (V2) |
-| [0024](0024-learning-through-proposals.md) | Lutin learns through proposals that the user validates | Proposed (V2) |
+| [0023](0023-durable-memory-in-the-sqlite-store.md) | Durable memory lives in the SQLite store, with a version for every change | Accepted (V2) |
+| [0024](0024-learning-through-proposals.md) | Lutin learns through proposals that the user validates | Accepted (V2) |
 | [0025](0025-one-task-model.md) | One task model for missions, goals, scheduled runs, cards and background jobs | Accepted (V2) |
 | [0026](0026-workspaces-local-ephemeral-docker-optional.md) | Workspaces: local by default, ephemeral when needed, Docker optional | Proposed (V2) |
 | [0027](0027-events-and-traces-in-one-local-format.md) | Events and traces: one local format, a sequence to catch up, nothing recorded by default | Accepted (V2) |
-| [0028](0028-team-mode.md) | Team mode: a planner that never edits, workers in ephemeral workspaces, the project's checks as judge | Proposed (V2); implemented behind the switch `mode_equipe`, off by default, released since 2.1; N3+ validation not done (review pending (Opus)) |
+| [0028](0028-team-mode.md) | Team mode: a planner that never edits, workers in ephemeral workspaces, the project's checks as judge | Proposed (V2); implemented behind the switch `mode_equipe`, off by default, released since 2.1, experimental; the maintainer answered its open questions on 2026-12-18; the gate is not measured |
 | [0029](0029-projects-are-the-unit-of-work.md) | Projects are the unit of work | Proposed (V2) |
 | [0030](0030-a-turn-can-be-undone.md) | A turn can be undone | Accepted (V2) |
 | [0031](0031-engines-in-two-tiers.md) | Engines in two tiers: managed and connected | Withdrawn on 2026-11-24, kept for the record |
 | [0032](0032-a-visible-plan-approved-before-long-work.md) | A visible plan, approved before long work | Accepted (V2) |
 | [0033](0033-one-command-safety-decision.md) | One command-safety decision for every path | Accepted (V2) |
-| [0034](0034-integrations-are-mcp-servers.md) | Integrations: MCP servers under a measured trial, outside the runtime | Proposed (V2) |
-| [0035](0035-an-openai-compatible-endpoint-off-by-default.md) | An OpenAI-compatible endpoint, off by default | Proposed (V2) |
+| [0034](0034-integrations-are-mcp-servers.md) | Integrations: MCP servers under a measured trial, outside the runtime | Accepted (V2); trial ends 2027-03-31 |
+| [0035](0035-an-openai-compatible-endpoint-off-by-default.md) | An OpenAI-compatible endpoint, off by default | Accepted (V2) |
 | [0036](0036-a-project-map-of-derived-tables.md) | A project map of derived tables, indexed in the background | Accepted (2.2) |
 | [0037](0037-secrets-used-in-a-turn-never-stored.md) | A secret seen in a turn is used, never stored, and reported | Accepted (2.2) |
 | [0038](0038-a-tree-of-summaries-written-at-rest.md) | A tree of summaries of a project, written while Lutin rests | Accepted (2.2) |

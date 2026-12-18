@@ -1,7 +1,8 @@
 # ADR 0034 — Integrations: MCP servers under a measured trial, outside the runtime
 
-Status: **proposed**, decided in principle by the maintainer on 2026-11-24 (V2 plan, D-4); trial rules added 2026-11-25 after review of the
-actual add-ons.
+Status: **accepted** by the maintainer on 2026-12-18: the trial, its thresholds and its end date (2027-03-31) as written; he runs
+`tools/integration_trial.py` on his machines. Decided in principle on 2026-11-24 (V2 plan, D-4); trial rules added 2026-11-25 after review of
+the actual add-ons.
 
 ## Context
 

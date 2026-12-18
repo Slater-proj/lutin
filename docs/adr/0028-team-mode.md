@@ -345,6 +345,16 @@ for the new loop and state, and the evaluation suite unchanged when `team_mode` 
 10. Keeping a failed run's workspaces until the person discards them, or a cleanup proposal after N days?
 11. The real-model harness (step 0): build it at the start of phase 7, or earlier, since D-11 and E-5 also wait for real measures?
 
+**Answers of the maintainer (2026-12-18, multiple-choice questions).** The ADR stays **proposed** and team mode stays experimental,
+off by default, until the gate is measured. (1) The thresholds are kept; the maintainer runs H2 and H3. (2) No check, no team run:
+Lutin says so and offers one agent. (3) Workers never run commands autonomously. (5) A cloud seat is allowed on request, ticked on
+the plan card, never in strict offline mode. (7) Paired machines of the local network stay allowed in strict offline mode (nothing
+leaves the network). (8) The limits are kept: 4 workers, 2 attempts each, 2 replans, one team at a time, 4 hours and 300 steps.
+(9) Web tools for the planner: off, allowed per run. (4) Remote workspaces: later, with a right of their own on the lending machine.
+(6) A worker whose model runs on a paired machine does not count against `CONCURRENT_TURNS`. (10) The workspaces of a failed run
+are kept; after 7 days Lutin proposes to delete them, never without the person. (11) The real-model harness is built after 2.2.
+Not built yet: (5), (6) and (10) change the code of team mode; they wait for the gate, with the harness.
+
 ## Not done: N3+ validation
 
 The plan (`MODEL_AND_BUDGET.md`) asks for Fable 5.2 to write or validate this ADR and to validate the architecture before code starts. It

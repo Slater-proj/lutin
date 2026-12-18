@@ -1,6 +1,6 @@
 # ADR 0024 — Lutin learns through proposals that the user validates
 
-Status: **proposed** (V2). Decided by the maintainer on 2026-11-19 (C-02, with C-26).
+Status: **accepted** by the maintainer on 2026-12-18, as written. Decided on 2026-11-19 (C-02, with C-26).
 Requirements: LEARNING-001 to LEARNING-007, LEARNING-016, MEMORY-006, MEMORY-007, MEMORY-015, MEMORY-016, SECURITY-010, SECURITY-013.
 
 ## Context

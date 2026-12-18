@@ -1,7 +1,7 @@
 # ADR 0023 — Durable memory lives in the SQLite store, with a version for every change
 
-Status: **proposed** (V2). The maintainer chose option A on 2026-11-19 (`docs/v2/CONFLICTS_AND_DECISIONS.md`, C-01), after a comparison with
-« Markdown files in Git » and « both kept in sync ». It becomes accepted when the maintainer accepts it, one ADR at a time.
+Status: **accepted** by the maintainer on 2026-12-18, with point 7 aligned on the import that was built (point 12). He chose option A on
+2026-11-19 (`docs/v2/CONFLICTS_AND_DECISIONS.md`, C-01), after a comparison with « Markdown files in Git » and « both kept in sync ».
 Requirements: MEMORY-001 to MEMORY-005, MEMORY-017, MEMORY-018, SECURITY-008.
 
 ## Context
@@ -44,7 +44,7 @@ Requirements: MEMORY-001 to MEMORY-005, MEMORY-017, MEMORY-018, SECURITY-008.
 4. **Restore** writes a new version that equals an old one. History is never rewritten, except to delete for real (point 6).
 5. **Concurrent writers** (agents, reflection jobs) write *drafts*. A draft is merged by code in a transaction; a contradiction with the current value is raised as a proposal (ADR 0024), never merged silently.
 6. **Deleting for real** (a secret written by mistake, a request of the user) removes the rows and their versions, then runs `VACUUM`. The memory centre says that this cannot be undone.
-7. **Export:** one Markdown file per scope, each entry with a simple front matter (`key: value`, no YAML features). The user may commit it to Git; Lutin never needs Git. Import is a separate step whose entries arrive as proposals.
+7. **Export:** one Markdown file per scope, each entry with a simple front matter (`key: value`, no YAML features). The user may commit it to Git; Lutin never needs Git. Import is a separate step: a sealed bundle, read as a dry run first, then brought in at once, where a memory that differs from one here is a conflict reported and never overwritten (point 12). The maintainer chose this over « each entry as a proposal » on 2026-12-18: a large import stays one decision, and nothing here is lost.
 8. **Secrets** are refused at write time by the same detector as the traces. A memory may refer to a secret id, never contain a secret.
 9. **Metadata is validated at the write path** (`memory_metadata`, MEMORY-005). The schema checks scope, kind, status, project, confidence (0 to 1), importance (whole number, 0 to 10), validity and last use (ISO dates or empty) and owner agent. The provenance of a memory (its author and its source) is the first row of `memory_versions`: a new memory without a known author and a source is refused with a clear error, before the duplicate check. Memories written before the rule with an empty source are reported (`without_provenance`), never rewritten. What a model or an agent says about its own memory is never taken as exact: its confidence is capped at 0.8 (0.8 when it gives none) and its importance is not kept, so a generated note never outranks the person's decisions in the core. A person's values are kept as given. No migration: every column already exists.
 10. **Duplicates and contradictions are found by rules and never merged** (`memory_hygiene`, MEMORY-006). A finding is a proposal the person reads (a duplicate names the note to keep, a contradiction names none); what follows is an ordinary versioned change. The proposals of ADR 0024 create memories, so they are not used for this; the limits (two languages, one sentence per note, listed verbs) are in the module header.
