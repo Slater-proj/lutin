@@ -99,7 +99,7 @@ Moving to 2.0: [MIGRATION](docs/v2/MIGRATION_AND_ROLLBACK.md) (what changes in y
 Five areas: **Chat**, **Agents**, **Projects**, **Models** and **Settings**, laid out for a phone held upright as well as for a 2560-pixel screen.
 
 <p align="center">
-  <img src="assets/capture-app-models.png" alt="The Models screen: the installed models in a grid, the one in use, and the tabs Recommended, Catalogue, Installed, Engines and Machines" width="94%">
+  <img src="assets/capture-app-models.png" alt="The Models screen: the installed models in a grid, the one in use, and a menu of parts: Installed, Recommended for you, Search, Measures, Engines and Machines" width="94%">
 </p>
 
 **Models**: a guide that recommends a model for what you want to do, the whole **catalogue** (what each model is for, how it fits your machine, what it is good and less good at), what is installed, the search and the measures, the engines, and the **Machines** tab: the other computers you paired, their state, their

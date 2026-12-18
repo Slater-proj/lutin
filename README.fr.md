@@ -105,7 +105,7 @@ Passer à la 2.0 : [MIGRATION](docs/v2/MIGRATION_AND_ROLLBACK.md) (ce qui change
 Cinq espaces : **Chat**, **Agents**, **Projets**, **Modèles** et **Réglages**, pensés pour un téléphone tenu droit comme pour un écran de 2560 pixels.
 
 <p align="center">
-  <img src="assets/capture-app-models.fr.png" alt="L'écran Modèles : les modèles installés en grille, celui en service, et les onglets Recommandés, Catalogue, Installés, Moteurs et Machines" width="94%">
+  <img src="assets/capture-app-models.fr.png" alt="L'écran Modèles : les modèles installés en grille, celui en service, et un menu de parties : Installés, Recommandés pour toi, Rechercher, Mesures, Moteurs et Machines" width="94%">
 </p>
 
 **Modèles** : un guide qui recommande un modèle selon ce que tu veux faire, tout le **catalogue** (à quoi sert chaque modèle, comment il tient sur ta machine, ce qu'il fait bien ou moins bien), ce qui est installé, la recherche et les mesures, les moteurs, et l'onglet **Machines** : les autres ordinateurs appairés, leur
