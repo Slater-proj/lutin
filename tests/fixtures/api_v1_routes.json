@@ -1600,6 +1600,11 @@
   "right": "session"
  },
  {
+  "method": "GET",
+  "path": "/api/v1/secrets/ends",
+  "right": "configurator"
+ },
+ {
   "method": "DELETE",
   "path": "/api/v1/secrets/{name}",
   "right": "configurator"

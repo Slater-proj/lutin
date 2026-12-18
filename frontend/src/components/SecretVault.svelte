@@ -1,17 +1,20 @@
 <script lang="ts">
   // The store of secrets (ADR 0046), in the section « Safety » of Settings, below the security overview: the names, their date and, for whoever
-  // may configure, the last four characters of each value (GET /secrets). A value is typed in once (PUT /secrets/{name}) and never shown again;
+  // may configure, the last four characters of each value (GET /secrets, GET /secrets/ends). A value is typed in once (PUT /secrets/{name}) and never shown again;
   // deleting asks first (DELETE /secrets/{name}). The names projects list that the store lacks (after a restore, on another machine) are said, to
   // be typed again: the backup and the project export never carry a value. A project chooses its secrets in its own settings (Projects).
   import { onMount } from "svelte";
   import { api } from "../lib/api";
   import { language, t } from "../lib/messages";
+  import { loadRights, may } from "../lib/rights.svelte";
   import { explainError } from "../lib/session_rights";
 
-  type Secret = { name: string; updated: number; protection: string; readable: boolean; end?: string };
-  type Vault = { protection: string; secrets: Secret[]; missing: { name: string; projects: string[] }[]; can_configure: boolean };
+  type Secret = { name: string; updated: number; protection: string; readable: boolean };
+  type Vault = { protection: string; secrets: Secret[]; missing: { name: string; projects: string[] }[] };
 
   let vault = $state<Vault | null>(null);
+  let ends = $state<Record<string, string>>({}); // the last four characters of each value, read by whoever may configure (GET /secrets/ends)
+  const configure = $derived(may());
   let name = $state("");
   let value = $state("");
   let asking = $state<string | null>(null);
@@ -22,9 +25,19 @@
   const lang = language();
   const moment = (seconds: number): string => new Date(seconds * 1000).toLocaleString(lang, { dateStyle: "medium", timeStyle: "short" });
 
+  async function readEnds(): Promise<void> {
+    if (!configure) return;
+    try {
+      ends = (await api<{ ends: Record<string, string> }>("GET", "/secrets/ends")).ends;
+    } catch {
+      ends = {}; // the names still show without them
+    }
+  }
+
   async function load(): Promise<void> {
     try {
       vault = await api<Vault>("GET", "/secrets");
+      await readEnds();
     } catch (cause) {
       problem = explainError(cause);
     }
@@ -37,6 +50,7 @@
     const saved = name.trim();
     try {
       vault = await api<Vault>("PUT", `/secrets/${encodeURIComponent(saved)}`, { value });
+      await readEnds();
       notice = t("vault.saved", saved);
       name = value = ""; // the value leaves the page as soon as it is kept
     } catch (cause) {
@@ -64,7 +78,9 @@
     document.getElementById("vault-value")?.focus();
   }
 
-  onMount(load);
+  onMount(() => {
+    void loadRights().then(load);
+  });
 </script>
 
 <section class="vault" aria-labelledby="vault-title">
@@ -79,9 +95,9 @@
         {#each vault.secrets as secret (secret.name)}
           <li>
             <code>{secret.name}</code>
-            <span class="muted">{secret.end ? t("vault.end", secret.end) + " · " : ""}{t("vault.updated", moment(secret.updated))}</span>
+            <span class="muted">{ends[secret.name] ? t("vault.end", ends[secret.name]) + " · " : ""}{t("vault.updated", moment(secret.updated))}</span>
             {#if !secret.readable}<span class="warn">{t("vault.unreadable")}</span>{/if}
-            {#if vault.can_configure}
+            {#if configure}
               {#if asking === secret.name}
                 <span class="confirm" role="group" aria-label={t("vault.delete_confirm", secret.name)}>
                   {t("vault.delete_confirm", secret.name)}
@@ -105,13 +121,13 @@
             <li>
               <code>{lack.name}</code>
               <span class="muted">{t("vault.missing_for", lack.projects.join(", "))}</span>
-              {#if vault.can_configure}<button type="button" class="button" disabled={busy} onclick={() => retype(lack.name)}>{t("vault.type_again")}</button>{/if}
+              {#if configure}<button type="button" class="button" disabled={busy} onclick={() => retype(lack.name)}>{t("vault.type_again")}</button>{/if}
             </li>
           {/each}
         </ul>
       </div>
     {/if}
-    {#if vault.can_configure}
+    {#if configure}
       <form onsubmit={save}>
         <label class="field" for="vault-name">{t("vault.name")}</label>
         <input id="vault-name" type="text" maxlength="60" autocomplete="off" spellcheck="false" placeholder="GITHUB_TOKEN" bind:value={name} disabled={busy} />

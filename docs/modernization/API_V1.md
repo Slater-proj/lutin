@@ -224,8 +224,8 @@ file as its body (20 MB at most) and answers `{dry_run, name, exported, instruct
 overwritten) or `none`, and `memory` is the report of `/memory-import`. A dry run unless `?dry_run=0`; the permissions only with
 `?permissions=1`. A file altered, not one, or holding a command or a value this Lutin refuses: `400 invalid_request`, nothing written.
 
-Store of secrets (2.2, ADR 0046): `GET /api/v1/secrets` (session) answers `{protection, secrets: [{name, updated, protection, readable,
-end?}], missing: [{name, projects}], can_configure}`: never a value; `end`, the last four characters, for the configurator only;
+Store of secrets (2.2, ADR 0046): `GET /api/v1/secrets` (session) answers `{protection, secrets: [{name, updated, protection, readable}],
+missing: [{name, projects}]}`: never a value; `GET /api/v1/secrets/ends` (configurator) answers `{ends: {name: last four characters}}`;
 `protection` is `dpapi` (sealed for this Windows account) or `plain` (a file only its owner reads); `missing` lists the names projects use
 that the store lacks. `PUT /api/v1/secrets/{name}` `{"value"}` saves or replaces a secret and `DELETE /api/v1/secrets/{name}` forgets it
 (`404 not_found`), both `configurator`, both answering the listing. A name that is not an environment variable or is reserved, or a value

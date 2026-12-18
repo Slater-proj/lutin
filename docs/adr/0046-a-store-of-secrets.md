@@ -30,8 +30,10 @@ add-ons keep their own secrets in clear in `secrets.json` (0600) in the data fol
   `LUTIN_`, `LD_`, `DYLD_`, `PYTHON` and `GIT_` are refused (case ignored). Values: 4 to 8000 characters on one line, the
   spaces around removed. At most 100 secrets.
 - **Rights**: `GET /api/v1/secrets` (session) gives the names, the date, the protection and whether the value can be
-  read here; the configurator also gets the last four characters, to tell two keys apart. `PUT /api/v1/secrets/{name}`
-  `{"value"}` and `DELETE /api/v1/secrets/{name}` need the configurator. No route, tool or screen gives a value back.
+  read here. `GET /api/v1/secrets/ends` (configurator) gives the last four characters of each value, to tell two keys
+  apart: a route of its own, so no handler asks the right itself (the rights are declared in the route table).
+  `PUT /api/v1/secrets/{name}` `{"value"}` and `DELETE /api/v1/secrets/{name}` need the configurator. No route, tool or
+  screen gives a value back.
 - **Use**: a command the model runs in a conversation of a project gets, as environment variables, the secrets the
   project lists that the store holds (the child's minimal environment of `child_env`, plus these): a command waited for,
   a followed job, and a command of a Docker workspace, where `docker exec` gets `--env NAME` without the value and reads
