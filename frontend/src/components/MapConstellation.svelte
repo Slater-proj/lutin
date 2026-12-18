@@ -8,6 +8,8 @@
   import type { MapNode } from "../lib/project_map";
 
   let { nodes, title, bloomed, selected = "", onopen }: { nodes: MapNode[]; title: string; bloomed: Set<string>; selected?: string; onopen: (star: Star) => void } = $props();
+  const uid = $props.id();
+  const keysId = "constellation-keys-" + uid; // one per map drawn: two maps on a page must not share it
 
   const drawing = $derived(constellation(nodes, title));
   let pointed = $state(""); // the star under the pointer or the focus
@@ -113,7 +115,7 @@
     viewBox={`${-EXTENT} ${-EXTENT} ${2 * EXTENT} ${2 * EXTENT}`}
     role="group"
     aria-label={t("projectmap.constellation", title)}
-    aria-describedby="constellation-keys"
+    aria-describedby={keysId}
     tabindex="0"
     {onkeydown}
     {onpointerdown}
@@ -157,7 +159,7 @@
       {/each}
     </g>
   </svg>
-  <p class="keys" id="constellation-keys">{t("projectmap.keys")}</p>
+  <p class="keys" id={keysId}>{t("projectmap.keys")}</p>
 </div>
 
 <style>

@@ -25,7 +25,7 @@ export type Goal = {
   conversation: string;
   parent: string;
 };
-export type GoalAction = "pause" | "continue" | "accept" | "cancel";
+export type GoalAction = "pause" | "continue" | "accept" | "cancel" | "delete";
 
 /** The limits of the server (goals.py): criteria, their length, the hours and the cycles. */
 export const CRITERIA_MAX = 10;
@@ -35,14 +35,15 @@ export const CYCLES_RANGE = { min: 1, max: 200, start: 30 } as const;
 
 const WORKING = ["pending", "planning", "running", "waiting_dependency", "retrying"];
 
-/** The actions that make sense in a state: pause what is at work, continue (with more budget if wanted) what stopped, accept what waits for a
- *  person, cancel anything not finished. */
+/** The actions that make sense in a state: pause what is at work, continue (with more budget if wanted) what stopped or waits for an
+ *  approval nobody gave, accept what waits for a person, cancel anything not finished, delete what is over (with its sub-goals and history). */
 export function actionsFor(state: string): GoalAction[] {
   const out: GoalAction[] = [];
   if (WORKING.includes(state)) out.push("pause");
-  if (["paused", "blocked", "failed"].includes(state)) out.push("continue");
+  if (["paused", "blocked", "failed", "waiting_approval"].includes(state)) out.push("continue");
   if (["paused", "blocked", "waiting_approval"].includes(state)) out.push("accept");
   if (!["completed", "cancelled"].includes(state)) out.push("cancel");
+  if (["completed", "cancelled", "failed"].includes(state)) out.push("delete");
   return out;
 }
 

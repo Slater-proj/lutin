@@ -66,8 +66,11 @@
     return () => clearTimeout(timer);
   });
 
+  // the centre before the project's own summary is written has no node: it says so instead of doing nothing
+  let centrePending = $state(false);
   function choose(star: Star): void {
     chosen = star.node;
+    centrePending = star.node === null;
   }
 
   /** The sources of a node: the conversations and message ranges it was written from. */
@@ -160,6 +163,8 @@
                 <button type="button" class="button quiet" onclick={() => (chosen = null)}>{t("projectmap.close")}</button>
               </p>
             </section>
+          {:else if centrePending}
+            <p class="muted" role="status">{t("projectmap.centre_pending")}</p>
           {/if}
         {:else}
           <ul class="tree" aria-label={t("projectmap.title")}>{#each roots as root (root.node.id)}{@render branch(root)}{/each}</ul>

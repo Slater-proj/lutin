@@ -36,16 +36,20 @@
     panel = (await api<{ panel: ComfyPanel }>("GET", base)).panel;
   }
 
-  async function act(action: () => Promise<void>): Promise<void> {
-    if (busy) return;
+  /** True when the action went through: a refused one keeps what was typed, to be corrected. */
+  async function act(action: () => Promise<void>): Promise<boolean> {
+    if (busy) return false;
     busy = true;
+    let done = false;
     try {
       problem = "";
       await action();
+      done = true;
     } catch (cause) {
       problem = explain(cause);
     }
     busy = false;
+    return done;
   }
 
   function stop(): void {
@@ -60,15 +64,15 @@
     timer = setInterval(() => void read().catch(stop), 4000);
   }
 
-  const send = (action: string, body: Record<string, unknown> = {}): Promise<void> =>
+  const send = (action: string, body: Record<string, unknown> = {}): Promise<boolean> =>
     act(async () => {
       panel = (await api<{ panel: ComfyPanel }>("POST", `${base}/${action}`, body)).panel;
     });
 
   const useFolder = (event: SubmitEvent): Promise<void> => {
     event.preventDefault();
-    return send("use_folder", { folder: folder.trim() }).then(() => {
-      folder = "";
+    return send("use_folder", { folder: folder.trim() }).then((done) => {
+      if (done) folder = "";
     });
   };
 
@@ -78,9 +82,9 @@
       confirming = true;
       return Promise.resolve();
     }
-    return send("download", downloadBody(url, kind, true)).then(() => {
+    return send("download", downloadBody(url, kind, true)).then((done) => {
       confirming = false;
-      url = "";
+      if (done) url = "";
     });
   };
 

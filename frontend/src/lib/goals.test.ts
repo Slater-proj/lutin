@@ -8,16 +8,16 @@ describe("actionsFor", () => {
     expect(actionsFor("running")).toEqual(["pause", "cancel"]);
   });
   it("offers accept, not pause, for what waits for an approval", () => {
-    expect(actionsFor("waiting_approval")).toEqual(["accept", "cancel"]);
+    expect(actionsFor("waiting_approval")).toEqual(["continue", "accept", "cancel"]);
   });
   it("offers continue and accept for what stopped", () => {
     expect(actionsFor("blocked")).toEqual(["continue", "accept", "cancel"]);
     expect(actionsFor("paused")).toEqual(["continue", "accept", "cancel"]);
-    expect(actionsFor("failed")).toEqual(["continue", "cancel"]);
+    expect(actionsFor("failed")).toEqual(["continue", "cancel", "delete"]);
   });
   it("offers nothing on a finished goal", () => {
-    expect(actionsFor("completed")).toEqual([]);
-    expect(actionsFor("cancelled")).toEqual([]);
+    expect(actionsFor("completed")).toEqual(["delete"]);
+    expect(actionsFor("cancelled")).toEqual(["delete"]);
   });
 });
 

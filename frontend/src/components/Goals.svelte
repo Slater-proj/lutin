@@ -94,7 +94,8 @@
   const steer = (goal: Goal, action: GoalAction): Promise<void> =>
     act(async () => {
       const path = "/goals/" + encodeURIComponent(goal.id);
-      if (action === "cancel") await api("POST", path + "/action", { action });
+      if (action === "delete") await api("DELETE", path);
+      else if (action === "cancel") await api("POST", path + "/action", { action });
       else if (action === "accept") await api("POST", path + "/action", note.trim() ? { action, note: note.trim() } : { action });
       else if (action === "continue") await api("POST", path + "/action", continueBody({ note, hours: moreHours, cycles: moreCycles }));
       else await api("POST", path + "/action", { action });
@@ -173,7 +174,7 @@
                   {#if action === "pause"}
                     <button type="button" class="button" disabled={busy} onclick={() => steer(goal, action)}>{t("goals.pause")}<span class="visually-hidden"> : {name}</span></button>
                   {:else if asking !== goal.id + ":" + action}
-                    <button type="button" class={action === "cancel" ? "button danger" : "button"} disabled={busy} onclick={() => { resetAsking(); asking = goal.id + ":" + action; }}
+                    <button type="button" class={action === "cancel" || action === "delete" ? "button danger" : "button"} disabled={busy} onclick={() => { resetAsking(); asking = goal.id + ":" + action; }}
                       >{t(("goals." + action) as MessageKey)}<span class="visually-hidden"> : {name}</span></button
                     >
                   {/if}
@@ -204,6 +205,14 @@
                 <p>{t("goals.cancel_confirm")}</p>
                 <div class="line">
                   <button type="button" class="button danger" disabled={busy} onclick={() => steer(goal, "cancel")}>{t("goals.cancel_yes")}</button>
+                  <button type="button" class="button" onclick={resetAsking}>{t("chat.cancel")}</button>
+                </div>
+              </div>
+            {:else if allowed && asking === goal.id + ":delete"}
+              <div class="ask" role="group" aria-label={t("goals.delete_confirm")}>
+                <p>{t("goals.delete_confirm")}</p>
+                <div class="line">
+                  <button type="button" class="button danger" disabled={busy} onclick={() => steer(goal, "delete")}>{t("goals.delete_yes")}</button>
                   <button type="button" class="button" onclick={resetAsking}>{t("chat.cancel")}</button>
                 </div>
               </div>

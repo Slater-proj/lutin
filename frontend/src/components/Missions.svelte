@@ -74,11 +74,14 @@
       view = (await api<Missions>("GET", "/missions")).missions;
     });
 
-  /** The progress is followed while the page is open: a mission moves on by itself. A failed refresh is not shown, the next one tries again. */
+  /** The progress is followed while the page is open: a mission moves on by itself. A failed refresh is not shown, the next one tries again; a
+   *  first read that failed is tried again the same way, and its message goes once the list is read. */
   async function follow(): Promise<void> {
-    if (busy || !view) return;
+    if (busy) return;
     try {
+      const first = !view;
       view = (await api<Missions>("GET", "/missions")).missions;
+      if (first) problem = "";
     } catch {
       /* the next turn of the timer asks again */
     }

@@ -126,8 +126,11 @@
   {/if}
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
   <p class="notice" role="status">{notice}</p>
+</section>
 
-  <h3>{t("log.title")}</h3>
+<!-- what Lutin changed is its own block, a card like the others of the Projects screen -->
+<section class="project-log" aria-labelledby="log-title">
+  <h2 id="log-title">{t("log.title")}</h2>
   <p class="muted">{t("log.help")}</p>
   {#if log === null}
     <div class="actions"><button type="button" class="button" disabled={busy} onclick={showLog}>{t("log.show")}</button></div>
@@ -142,10 +145,19 @@
 
 <style>
   .project-git,
+  .project-log,
   fieldset {
     display: flex;
     flex-direction: column;
     gap: var(--space-2);
+  }
+
+  .project-git,
+  .project-log {
+    padding: var(--space-4);
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-lg);
+    background: var(--color-surface);
   }
 
   fieldset {
@@ -156,7 +168,6 @@
   }
 
   h2,
-  h3,
   p {
     margin: 0;
   }
@@ -165,10 +176,6 @@
     font-size: var(--text-lg);
   }
 
-  h3 {
-    margin-top: var(--space-3);
-    font-size: var(--text-md, 1rem);
-  }
 
   .muted {
     color: var(--color-text-muted);

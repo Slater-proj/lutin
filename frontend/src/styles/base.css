@@ -82,6 +82,24 @@ code {
   text-decoration: none; /* a link drawn as a button (« Details » of a model) looks like the other buttons */
 }
 
+/* A file input everywhere: its button is drawn like the others (the browser's own grey button stood out on every theme). */
+input[type="file"]::file-selector-button {
+  min-height: var(--target);
+  margin-right: var(--space-3);
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  font: inherit;
+  cursor: pointer;
+}
+
+input[type="file"]:disabled::file-selector-button {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
 a.button {
   display: inline-flex;
   align-items: center;
