@@ -1080,6 +1080,74 @@ class Chat(unittest.TestCase):
         )
         self.assertEqual(p.erreurs, [])
 
+    def test_3ba_a_rename_begun_while_the_conversation_opens_is_not_undone(self):
+        """The conversation is on screen before its options are read. The screen used to be cleared only after that reading, which shut
+        again the title box opened by a click in that moment (CI on Linux, Python 3.10: test_3b never saw the focus on #title). The
+        reading of the options is held here, so that moment is certain instead of a matter of speed."""
+        p = self.page
+        entry = "[...document.querySelectorAll('.list .entry')].find(e => e.querySelector('.title')?.innerText === %s)"
+        other, renamed = entry % js("Change the file, I will reload"), entry % js("Renamed on the page")
+        p.attendre("!!(%s)" % other)
+        p.evaluer("(%s).click()" % other)
+        p.attendre(
+            "document.querySelector('header h1')?.innerText === 'Change the file, I will reload' && !document.querySelector('.rename-button').disabled"
+        )
+        p.evaluer("""(() => {
+            const real = window.fetch;
+            window.__realFetch = real;
+            window.__held = null;
+            window.__optionsShown = false;
+            let release;
+            const gate = new Promise((resolve) => (release = resolve));
+            window.__release = release;
+            window.fetch = (input, init) => {
+              if (window.__held === null && init?.method === 'GET' && /\\/conversations\\/[^/]+\\/options$/.test(String(input))) {
+                window.__held = String(input);
+                return gate.then(() => real(input, init)).then((response) => {
+                  const json = response.json.bind(response);
+                  // the opening goes on in microtasks once the body is read: a task queued then runs after it, and after the page has drawn it
+                  response.json = () => json().then((value) => { setTimeout(() => (window.__optionsShown = true), 0); return value; });
+                  return response;
+                });
+              }
+              return real(input, init);
+            };
+          })()""")
+        self.addCleanup(lambda: p.evaluer("window.__realFetch && (window.fetch = window.__realFetch)"))
+        p.evaluer("(%s).click()" % renamed)
+        p.attendre(
+            "window.__held !== null && document.querySelector('header h1')?.innerText === 'Renamed on the page' && document.querySelectorAll('.thread .mine').length === 2"
+        )
+        self.assertFalse(p.evaluer("window.__optionsShown"), "the options are still being read: the moment of the race")
+        p.evaluer("document.querySelector('.rename-button').click()")
+        p.attendre("document.activeElement && document.activeElement.id === 'title'")
+        p.evaluer("window.__release()")
+        p.attendre("window.__optionsShown === true")
+        self.assertEqual(
+            p.evaluer(
+                "new Promise((done) => requestAnimationFrame(() => done(document.activeElement && document.activeElement.id)))"
+            ),
+            "title",
+            "the end of the opening leaves the title box open and focused",
+        )
+        p.evaluer("window.fetch = window.__realFetch")
+        p.evaluer(
+            "document.querySelector('#title').dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))"
+        )
+        p.attendre(
+            "!document.querySelector('#title') && document.querySelector('header h1')?.innerText === 'Renamed on the page' && !!document.querySelector('#message') && !!document.querySelector('.composer button[type=submit]')"
+        )
+        self.assertEqual(
+            [
+                c["title"]
+                for c in T.appel("GET", "/conversations")["conversations"]
+                if c["title"] == "Renamed on the page"
+            ],
+            ["Renamed on the page"],
+            "the rename left with Escape changed nothing on the server",
+        )
+        self.assertEqual(p.erreurs, [])
+
     def test_3c_a_message_is_edited_and_the_conversation_goes_on_from_it(self):
         p = self.page
         before = p.evaluer("document.querySelectorAll('.thread .mine').length")
@@ -4045,10 +4113,12 @@ class Chat(unittest.TestCase):
             p.evaluer("location.hash = '#/chat'")
             p.attendre("!!document.querySelector('#message')")
             self.axe("on the Chat screen (%s)" % theme)
-            # the conversation of the earlier tests, named: the first entry of the list depends on what the other tests pinned or created
-            p.evaluer(
-                "([...document.querySelectorAll('.list .entry')].find(e => e.querySelector('.title')?.innerText === 'Renamed on the page') || document.querySelector('.list .entry')).click()"
-            )
+            # the conversation of the earlier tests, named: the first entry of the list depends on what the other tests pinned or created.
+            # The list is read after the screen is drawn: waited for (CI on Windows: clicked while still empty), and never another entry
+            # instead (CI on Linux, Python 3.10: an empty conversation was opened, which has no thread)
+            renamed = "[...document.querySelectorAll('.list .entry')].find(e => e.querySelector('.title')?.innerText === 'Renamed on the page')"
+            p.attendre("!!(%s)" % renamed)
+            p.evaluer("(%s).click()" % renamed)
             p.attendre("!!document.querySelector('.thread')")
             self.axe("on a conversation (%s)" % theme)
             if not p.evaluer("!!document.querySelector('#options-panel')"):

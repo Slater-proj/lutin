@@ -226,18 +226,21 @@
       temporaryNext = false;
       conversation = read;
       where = machine;
-      const readOptions = machine ? null : await api<ConversationOptions>("GET", `/conversations/${encodeURIComponent(id)}/options`);
-      if (!opening.current(ticket)) return;
-      options = readOptions;
-      optionsToSend = {};
+      // What the screen held for the conversation left is cleared as this one is shown, not after its options are read: a rename, an edit
+      // or a file attached once the conversation is on screen is not undone by the end of the opening (CI on Linux, Python 3.10: the
+      // title box opened by a click in that moment was shut again).
       attached.list = [];
       listOpen = false;
       renaming = false;
       cancelEdit();
       showAddress(machine ? null : id); // one of another machine is not kept in the address
-      if (!machine && conversation) listing.seen = markSeen(id, conversation.updated_at);
+      if (!machine) listing.seen = markSeen(id, read.updated_at);
       toolsOpen = false;
       mission = null;
+      const readOptions = machine ? null : await api<ConversationOptions>("GET", `/conversations/${encodeURIComponent(id)}/options`);
+      if (!opening.current(ticket)) return;
+      options = readOptions;
+      optionsToSend = {};
       if (!machine) void api<{ missions: { name: string; state: string; conversation: string }[] }>("GET", "/missions").then((answer) => (mission = answer.missions.find((entry) => entry.conversation === id) ?? null), () => undefined);
       if (machine) watching.stopWatching();
       else await watching.watch(id);
