@@ -3466,5 +3466,8 @@
 "arrêt demandé…": "stop asked…",
 "Téléchargement arrêté.": "Download stopped.",
 "Aucun téléchargement de ce modèle.": "No download of this model.",
-"LUTIN_CONFIG est posé par Lutin lui-même : « {} » est ignoré, la configuration lue est « {} ». Pour une autre configuration, choisis son dossier avec LUTIN_HOME.": "LUTIN_CONFIG is set by Lutin itself: « {} » is ignored, the configuration read is « {} ». For another configuration, choose its folder with LUTIN_HOME."
+"LUTIN_CONFIG est posé par Lutin lui-même : « {} » est ignoré, la configuration lue est « {} ». Pour une autre configuration, choisis son dossier avec LUTIN_HOME.": "LUTIN_CONFIG is set by Lutin itself: « {} » is ignored, the configuration read is « {} ». For another configuration, choose its folder with LUTIN_HOME.",
+"le dossier n'a pas pu être lu": "the folder could not be read",
+"Pas d'instantané du dossier avant la mission ({}) : elle continue, et seules les sauvegardes de chaque tour permettent de revenir en arrière.": "No snapshot of the folder before the mission ({}): it goes on, and only the backups of each turn can take it back.",
+"Instantané du dossier pris avant le premier tour ({} fichiers) : Missions peut le restaurer.": "Snapshot of the folder taken before the first turn ({} files): Missions can put it back."
 }

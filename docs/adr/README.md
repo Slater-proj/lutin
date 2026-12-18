@@ -32,7 +32,7 @@ These records are technical documentation, written in English only (ADR 0001). T
 | [0023](0023-durable-memory-in-the-sqlite-store.md) | Durable memory lives in the SQLite store, with a version for every change | Accepted (V2) |
 | [0024](0024-learning-through-proposals.md) | Lutin learns through proposals that the user validates | Accepted (V2) |
 | [0025](0025-one-task-model.md) | One task model for missions, goals, scheduled runs, cards and background jobs | Accepted (V2) |
-| [0026](0026-workspaces-local-ephemeral-docker-optional.md) | Workspaces: local by default, ephemeral when needed, Docker optional | Proposed (V2) |
+| [0026](0026-workspaces-local-ephemeral-docker-optional.md) | Workspaces: local by default, ephemeral when needed, Docker optional | Accepted (V2); snapshot before a mission in 2.2 |
 | [0027](0027-events-and-traces-in-one-local-format.md) | Events and traces: one local format, a sequence to catch up, nothing recorded by default | Accepted (V2) |
 | [0028](0028-team-mode.md) | Team mode: a planner that never edits, workers in ephemeral workspaces, the project's checks as judge | Proposed (V2); implemented behind the switch `mode_equipe`, off by default, released since 2.1, experimental; the maintainer answered its open questions on 2026-12-18; the gate is not measured |
 | [0029](0029-projects-are-the-unit-of-work.md) | Projects are the unit of work | Proposed (V2) |

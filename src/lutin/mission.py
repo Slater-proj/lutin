@@ -151,9 +151,38 @@ def create(nom, cahier, travail, duree_h=DURATION_DEFAULT_H, autonome=True, conv
             "actions": 0,
         }
         m.update(extra or {})
+        # A mission that writes keeps its folder as it was before its first turn (ADR 0026 point 6); a dry run writes
+        # nothing, and a team's worker works in an ephemeral copy that protects the original already.
+        m["instantane_a_prendre"] = bool(m["autonome"]) and not m.get("equipe")
         missions.append(m)
         _write(missions)
     return m
+
+
+def _snapshot_before(m):
+    """The snapshot of the mission's folder, taken before its first turn (ADR 0026 point 6, decided by the maintainer on
+    2026-12-18). It is taken here, on the thread that runs the turns, not in the request that created the mission: a big
+    folder does not hold that request, and no turn can write before the copy is done. A folder that cannot be kept (too
+    big, gone, Lutin's own data) does not stop the mission: its journal and `instantane_note` say so, and the backups of
+    each turn stay the way back."""
+    from . import snapshots
+
+    try:
+        taken = snapshots.take(m["dossier"], label=m["nom"], reason="mission")
+    except (snapshots.SnapshotError, OSError) as error:
+        why = str(error) if isinstance(error, snapshots.SnapshotError) else _t("le dossier n'a pas pu être lu")
+        line = _t(
+            "Pas d'instantané du dossier avant la mission ({}) : elle continue, et seules les sauvegardes de chaque tour permettent de revenir en arrière."
+        ).format(why)
+        fields = {"instantane": "", "instantane_note": line}
+    else:
+        line = _t(
+            "Instantané du dossier pris avant le premier tour ({} fichiers) : Missions peut le restaurer."
+        ).format(taken["files"])
+        fields = {"instantane": taken["id"], "instantane_note": ""}
+    journal = [*list(m.get("journal") or []), line][-MAX_LOG:]
+    tasks.note("mission", m["id"], "snapshot", {"taken": bool(fields["instantane"])})
+    return modify(m["id"], instantane_a_prendre=False, journal=journal, **fields)
 
 
 def find_for_conversation(conv_id):
@@ -220,6 +249,8 @@ def summary(m):
             "tentatives",
             "tentatives_max",
             "verifier",
+            "instantane",
+            "instantane_note",
         )
     } | {
         "cahier": (m.get("cahier") or "")[:300],
@@ -593,6 +624,11 @@ def advance(m):
     """One step of the running mission `m`: its budget (which ends it), its checks, or one turn. Returns True when a turn or
     the checks ran, STOPPED when a budget ended the mission, False when nothing could run (no seat, a busy folder). The
     missions loop and the team loop (ADR 0028: the workers carry `equipe`) both move a mission through here."""
+    if m.get("instantane_a_prendre"):
+        try:
+            m = _snapshot_before(m)
+        except ValueError:
+            return False  # deleted while its folder was copied
     spent = budgets.exceeded(
         "mission",
         {"hours": (time.time() - m["debut"]) / 3600, "turns": m["tours"]},

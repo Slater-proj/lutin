@@ -376,6 +376,9 @@ def _mission_view(entry):
         "message": entry.get("message") or "",
         "log": list(entry.get("journal") or []),
         "recipe": _recipe_view(entry),
+        # the snapshot of its folder taken before its first turn (ADR 0026), or why there is none
+        "snapshot": entry.get("instantane") or "",
+        "snapshot_note": entry.get("instantane_note") or "",
     }
 
 

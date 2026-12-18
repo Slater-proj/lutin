@@ -27,6 +27,8 @@
     message: string;
     log: string[];
     recipe: { name: string; version: number; checks: { name: string; command: string }[]; attempts: number; max_attempts: number; checking: boolean } | null;
+    snapshot: string; // the snapshot of its folder taken before its first turn (ADR 0026), "" when none
+    snapshot_note: string; // why there is none, when it could not be taken
   };
   type Missions = { missions: Mission[] };
   type Projects = { projects: { id: string; name: string; usable: boolean }[]; current: string };
@@ -41,6 +43,8 @@
   let busy = $state(false);
   let stopping = $state("");
   let deleting = $state("");
+  let restoring = $state(""); // the mission whose folder is about to be put back as it was before it
+  let restored = $state<Record<string, string>>({}); // what a restore did, per mission
   let name = $state("");
   let brief = $state("");
   let project = $state("");
@@ -111,6 +115,14 @@
     });
   };
 
+  /** The folder goes back to the snapshot taken before the mission's first turn: what it replaces or removes goes to Lutin's trash first. */
+  const restore = (mission: Mission): Promise<void> =>
+    act(async () => {
+      const done = await api<{ restored: string[]; removed: string[]; refused: string[] }>("POST", `/snapshots/${encodeURIComponent(mission.snapshot)}/restore`, {});
+      restored[mission.id] = t("missions.restored", done.restored.length, done.removed.length) + (done.refused.length ? " " + t("missions.restore_refused", done.refused.join(", ")) : "");
+      restoring = "";
+    });
+
   const remove = (mission: Mission): Promise<void> =>
     act(async () => {
       view = (await api<Missions>("DELETE", `/missions/${encodeURIComponent(mission.id)}`)).missions;
@@ -156,6 +168,9 @@
             {/if}
             <p class="muted">{t("missions.progress", mission.turns, mission.actions, t("opt.hours", mission.hours))}</p>
             <p class="where">{mission.project_path}</p>
+            {#if mission.snapshot_note}<p class="snapshot-note" role="note">{mission.snapshot_note}</p>{/if}
+            {#if mission.snapshot}<p class="muted">{t("missions.snapshot")}</p>{/if}
+            {#if restored[mission.id]}<p class="muted" role="status">{restored[mission.id]}</p>{/if}
             {#if mission.message && !ended(mission)}<p class="muted">{mission.message}</p>{/if}
             {#if mission.state === "blocked" && mission.question}
               <form class="question" onsubmit={(event) => reply(mission, event)}>
@@ -189,6 +204,17 @@
                   </span>
                 {:else}
                   <button type="button" class="button" disabled={busy} onclick={() => (stopping = mission.id)}>{t("missions.stop")}</button>
+                {/if}
+              {/if}
+              {#if mission.snapshot && mission.state !== "running"}
+                {#if restoring === mission.id}
+                  <span class="confirm" role="group" aria-label={t("missions.restore_confirm")}>
+                    <span>{t("missions.restore_confirm")}</span>
+                    <button type="button" class="button danger" disabled={busy} onclick={() => restore(mission)}>{t("missions.restore_yes")}</button>
+                    <button type="button" class="button" onclick={() => (restoring = "")}>{t("chat.cancel")}</button>
+                  </span>
+                {:else}
+                  <button type="button" class="button" disabled={busy || !may()} onclick={() => (restoring = mission.id)}>{t("missions.restore")}</button>
                 {/if}
               {/if}
               {#if deleting === mission.id}
@@ -292,6 +318,12 @@
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-2);
+  }
+
+  .snapshot-note {
+    padding: var(--space-2) var(--space-3);
+    border-left: 3px solid var(--color-warning);
+    font-size: var(--text-sm);
   }
 
   .where {

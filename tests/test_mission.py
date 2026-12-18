@@ -201,6 +201,55 @@ class Mission(unittest.TestCase):
         self.assertFalse((self.folder / "jeu.txt").exists())
         self.assertEqual(mission.find(m["id"])["etat"], "en_cours")
 
+    def test_the_folder_is_kept_before_the_first_turn_and_can_be_put_back(self):
+        """ADR 0026 point 6, decided on 2026-12-18: an autonomous mission takes a snapshot of its folder on its own
+        thread, before its first turn writes anything; restoring it removes what the mission wrote (to the trash)."""
+        from lutin import snapshots
+
+        (self.folder / "avant.txt").write_text("before", encoding="utf-8")
+        m = self.create_mission()
+        self.assertTrue(m["instantane_a_prendre"], "taken on the missions' thread, not in the request that creates it")
+        self.assertTrue(mission.one_step())
+        after = mission.find(m["id"])
+        self.assertFalse(after["instantane_a_prendre"])
+        self.assertEqual(after["instantane_note"], "")
+        kept = snapshots.read(after["instantane"])
+        self.assertEqual(
+            (kept["reason"], sorted(kept["files"])), ("mission", ["avant.txt"]), "taken before the turn wrote"
+        )
+        self.assertTrue(
+            any("Instantané du dossier pris avant le premier tour (1 fichiers)" in line for line in after["journal"])
+        )
+        self.assertEqual((self.folder / "jeu.txt").read_text(encoding="utf-8"), "version 1")
+        self.assertTrue(mission.one_step())
+        self.assertEqual(mission.find(m["id"])["instantane"], after["instantane"], "taken once, not at every turn")
+        done = snapshots.restore(after["instantane"])
+        self.assertEqual((done["removed"], done["refused"]), (["jeu.txt"], []))
+        self.assertEqual(sorted(f.name for f in self.folder.iterdir()), ["avant.txt"])
+
+    def test_a_dry_run_and_a_team_worker_take_no_snapshot(self):
+        """A dry run writes nothing; a team's worker works in an ephemeral copy that protects the original already."""
+        dry = self.create_mission(autonome=False)
+        self.assertFalse(dry["instantane_a_prendre"])
+        mission.one_step()
+        self.assertEqual(mission.find(dry["id"]).get("instantane", ""), "")
+        worker = mission.create("Ouvrier", "Une part.", "principal", 1, True, extra={"equipe": "t-1"})
+        self.assertFalse(worker["instantane_a_prendre"])
+
+    def test_a_folder_that_cannot_be_kept_does_not_stop_the_mission_and_says_so(self):
+        from lutin import snapshots
+
+        m = self.create_mission()
+        with mock.patch.object(snapshots, "max_bytes", return_value=0):
+            (self.folder / "gros.txt").write_text("x" * 10, encoding="utf-8")
+            self.assertTrue(mission.one_step(), "the mission goes on")
+        after = mission.find(m["id"])
+        self.assertEqual(after["instantane"], "")
+        self.assertIn("Pas d'instantané du dossier avant la mission", after["instantane_note"])
+        self.assertIn(after["instantane_note"], after["journal"])
+        self.assertEqual((self.folder / "jeu.txt").read_text(encoding="utf-8"), "version 1")
+        self.assertFalse(after["instantane_a_prendre"], "not tried again at every turn")
+
     def test_the_model_asks_a_question_and_the_answer_is_given_on_the_next_turn(self):
         m = self.create_mission()
         mission.one_step()

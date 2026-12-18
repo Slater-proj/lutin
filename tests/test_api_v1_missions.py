@@ -60,6 +60,8 @@ class Missions(unittest.TestCase):
                 "question",
                 "recipe",
                 "report",
+                "snapshot",
+                "snapshot_note",
                 "started_at",
                 "state",
                 "turns",
@@ -71,6 +73,17 @@ class Missions(unittest.TestCase):
         listed = call("GET", "/api/v1/missions")[1]["missions"]
         self.assertEqual([entry["id"] for entry in listed], [started["id"]])
         self.assertEqual(listed[0]["brief"], "Write a small game and test it.")
+        self.assertEqual((listed[0]["snapshot"], listed[0]["snapshot_note"]), ("", ""))
+
+    def test_the_snapshot_taken_before_the_first_turn_reaches_the_page(self):
+        """ADR 0026: the missions' thread keeps the folder before the first turn; the list says which snapshot, or why none
+        (`mission.state` passes a mission through `summary`, which keeps named fields only)."""
+        started = self.start()
+        mission._snapshot_before(mission.find(started["id"]))
+        listed = call("GET", "/api/v1/missions")[1]["missions"]
+        self.assertTrue(listed[0]["snapshot"].startswith("s-"), listed[0])
+        self.assertEqual(listed[0]["snapshot_note"], "")
+        self.assertTrue(any("Instantané du dossier pris" in line for line in listed[0]["log"]))
 
     def test_pause_resume_reply_and_stop(self):
         """Contract change decided by the maintainer before 2.0.0rc1: a mission the person stops reads `stopped`, no
