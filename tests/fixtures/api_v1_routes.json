@@ -455,6 +455,11 @@
   "right": "configurator"
  },
  {
+  "method": "GET",
+  "path": "/api/v1/deleted-skills",
+  "right": "session"
+ },
+ {
   "method": "DELETE",
   "path": "/api/v1/devices",
   "right": "configurator"

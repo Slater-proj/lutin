@@ -229,9 +229,13 @@
     <section class="group" aria-labelledby={"g-" + name}>
       <h2 id={"g-" + name}>{t(("settings.g." + name) as MessageKey)}</h2>
       <p class="muted">{t(("settings.gh." + name) as MessageKey)}</p>
-      <div class="fields">
-        {#each fieldsOf(name as GroupId) as field (field.name)}{@render row(field)}{/each}
-      </div>
+      {#if values}
+        <div class="fields">
+          {#each fieldsOf(name as GroupId) as field (field.name)}{@render row(field)}{/each}
+        </div>
+      {:else}
+        <p class="muted">{t("settings.fields_unread")}</p>
+      {/if}
     </section>
   {/if}
 {/snippet}
@@ -245,10 +249,12 @@
 
   {#if problem}<p class="problem" role="alert">{problem}</p>{/if}
 
-  {#if !values}
-    {#if !problem}<p class="muted">{t("settings.loading")}</p>{/if}
+  {#if !values && !problem}
+    <p class="muted">{t("settings.loading")}</p>
   {:else}
-    <Sections ids={flatten(SETTINGS_GROUPS)} groups={visibleGroups(SETTINGS_GROUPS, values.advanced === true, section)} groupLabel={(id) => t(("settings.group." + id) as MessageKey)} label={(id) => t(("settings.s." + id) as MessageKey)} base="#/settings" navLabel={t("settings.sections")} backLabel={t("settings.back")} chosen={section}>
+    <!-- the settings could not be read: the other parts (health, backup, diagnostics…) stay reachable, the fields wait for « Try again » -->
+    {#if !values}<p><button type="button" class="button" onclick={load}>{t("setup.retry")}</button></p>{/if}
+    <Sections ids={flatten(SETTINGS_GROUPS)} groups={visibleGroups(SETTINGS_GROUPS, values?.advanced === true, section)} groupLabel={(id) => t(("settings.group." + id) as MessageKey)} label={(id) => t(("settings.s." + id) as MessageKey)} base="#/settings" navLabel={t("settings.sections")} backLabel={t("settings.back")} chosen={section}>
       {#each SECTIONS[current] as name (name)}{@render part(name)}{/each}
     </Sections>
   {/if}

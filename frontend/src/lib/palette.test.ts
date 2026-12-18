@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { listEntries, PER_LIST, rank, score, SHOWN, type Groups, type PaletteEntry } from "./palette";
+import { listEntries, PER_LIST, rank, score, settingEntries, SHOWN, type Groups, type PaletteEntry } from "./palette";
+import { catalogue } from "./messages";
+import { FIELDS, SECTIONS } from "./settings";
 
 const entry = (label: string, group = "Groupe", hidden?: string): PaletteEntry => ({ kind: "section", label, group, target: "#/" + label, hidden });
 
@@ -11,6 +13,20 @@ const GROUPS: Groups = {
   useProject: (name) => "Travailler dans " + name,
   useModel: (name) => "Utiliser " + name,
 };
+
+describe("palette: the settings", () => {
+  const entries = settingEntries(SECTIONS, FIELDS, (name) => (catalogue.en as Record<string, string>)["settings.f." + name], (id) => id, "Settings");
+
+  it("leads each setting to the one section that shows it", () => {
+    for (const field of FIELDS) expect(entries.filter((entry) => entry.hidden === field.name), field.name).toHaveLength(1);
+    expect(entries.find((entry) => entry.hidden === "temperature")).toMatchObject({ target: "#/settings/general", group: "Settings â€º general" });
+  });
+
+  it("finds a setting by its label", () => {
+    expect(rank(entries, "creativ")[0]?.hidden).toBe("temperature");
+    for (const entry of entries) expect(entry.label, entry.hidden).toBeTruthy();
+  });
+});
 
 describe("palette", () => {
   it("matches every word typed, without accents or case", () => {

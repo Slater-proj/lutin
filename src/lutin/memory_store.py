@@ -498,9 +498,9 @@ def get_version(ident: str, version: int) -> dict | None:
     return next((item for item in history(ident) if item["version"] == version), None)
 
 
-def search(words: str, scope: str | None = None, limit: int = 20) -> list[dict]:
-    """The active memories that hold any of `words` (accents ignored), the best first. Without the index (a Python
-    built without FTS5): a scan of the table."""
+def search(words: str, scope: str | None = None, limit: int = 20, status: str = "active") -> list[dict]:
+    """The memories in `status` (active, or deleted: the forgotten ones) that hold any of `words` (accents ignored), the
+    best first. Without the index (a Python built without FTS5): a scan of the table."""
     from . import store
 
     with store.LOCK:  # one connection for every thread: a query at a time
@@ -508,9 +508,9 @@ def search(words: str, scope: str | None = None, limit: int = 20) -> list[dict]:
         terms = re.findall(r"\w+", str(words or ""))
         if not terms:
             return []
-        where, args = "m.status = 'active'", []
+        where, args = "m.status = ?", [status]
         if scope:
-            where, args = where + " AND m.scope = ?", [scope]
+            where, args = where + " AND m.scope = ?", [*args, scope]
         if has_index(connection):
             query = " OR ".join('"{}"'.format(term.replace('"', "")) for term in terms)
             cursor = connection.execute(

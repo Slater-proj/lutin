@@ -164,6 +164,26 @@ def versions(key: str) -> list[dict]:
     return [dict(zip(("version", "text", "author", "source", "time"), row, strict=True)) for row in rows]
 
 
+def deleted() -> list[dict]:
+    """The skills whose last version is their deletion (an empty text), the most recent first: `key`, `deleted` (when)
+    and `version`, the last version with a text (the one to put back). Empty before M-6."""
+    from . import store
+
+    if not ready():
+        return []
+    with store.LOCK:
+        rows = (
+            store.connection()
+            .execute(
+                "SELECT v.skill, v.time, (SELECT MAX(w.version) FROM skill_versions w WHERE w.skill = v.skill"
+                " AND w.text != '') FROM skill_versions v WHERE v.text = '' AND v.version = (SELECT MAX(u.version)"
+                " FROM skill_versions u WHERE u.skill = v.skill) ORDER BY v.time DESC, v.skill"
+            )
+            .fetchall()
+        )
+    return [{"key": key, "deleted": time, "version": version} for key, time, version in rows if version]
+
+
 def set_locked(key: str, on: bool) -> list[str]:
     """Lock or unlock a skill (setting `locked_skills`); returns the locked skills."""
     chosen = [item for item in (_m.settings().get("competences_verrouillees") or []) if item != key]

@@ -23,7 +23,7 @@
     (prompts ?? []).filter((prompt) => !filter.trim() || (prompt.name + " " + prompt.text).toLowerCase().includes(filter.trim().toLowerCase())),
   );
   const typed = $derived(name.trim().toLowerCase());
-  const nameProblem = $derived(!editing && typed ? (!PROMPT_NAME.test(typed) ? t("prompt.bad_name") : isCommandName(typed) ? t("prompt.reserved", typed) : "") : "");
+  const nameProblem = $derived(!editing && typed ? (!PROMPT_NAME.test(typed) ? t("prompt.bad_name") : isCommandName(typed) ? t("prompt.reserved", typed) : (prompts ?? []).some((prompt) => prompt.name === typed) ? t("prompt.exists", typed) : "") : "");
 
   function explain(cause: unknown): string {
     if (cause instanceof ApiError) {

@@ -47,7 +47,7 @@
   }
 
   async function reload(): Promise<void> {
-    const query = words.trim() ? "?scope=all&q=" + encodeURIComponent(words.trim()) : forgotten ? "?scope=all&status=deleted" : "?scope=all"; // the notes of the projects too: what the model keeps while a project is open
+    const query = "?scope=all" + (forgotten ? "&status=deleted" : "") + (words.trim() ? "&q=" + encodeURIComponent(words.trim()) : ""); // the notes of the projects too: what the model keeps while a project is open
     list = (await api<{ memories: Memory[] }>("GET", "/memories" + query)).memories;
   }
 

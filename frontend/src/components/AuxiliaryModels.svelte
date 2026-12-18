@@ -6,7 +6,7 @@
   import { onMount } from "svelte";
   import { api, ApiError } from "../lib/api";
   import { t, type MessageKey } from "../lib/messages";
-  import { AUX_IN_USE, entriesOf, withEntry, type AuxFunction, type AuxModels } from "../lib/auxiliary_models";
+  import { AUX_IN_USE, entriesOf, isValidEntry, withEntry, type AuxFunction, type AuxModels } from "../lib/auxiliary_models";
 
   let entries = $state<AuxModels | null>(null);
   let problem = $state("");
@@ -28,7 +28,13 @@
   }
 
   async function change(name: AuxFunction, event: Event): Promise<void> {
-    const next = withEntry(entries ?? {}, name, (event.currentTarget as HTMLInputElement).value);
+    const box = event.currentTarget as HTMLInputElement;
+    if (!isValidEntry(box.value)) {
+      problem = t("aux.invalid");
+      box.value = entries?.[name] ?? ""; // the server would drop it: what is kept is shown again
+      return;
+    }
+    const next = withEntry(entries ?? {}, name, box.value);
     try {
       problem = "";
       entries = entriesOf((await api<Record<string, unknown>>("PATCH", "/settings", { auxiliary_models: next })).auxiliary_models);

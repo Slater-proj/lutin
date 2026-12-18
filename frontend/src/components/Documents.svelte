@@ -56,26 +56,50 @@
     });
   };
   const removeNote = (entry: Note): Promise<void> => act(async () => void (notes = (await api<{ notes: Note[] }>("DELETE", "/notes?line=" + encodeURIComponent(entry.line))).notes));
+  /** The installation followed while it runs; three reads in a row that fail stop the following and say why (it never polls forever). */
+  function follow(): void {
+    clearInterval(timer);
+    let misses = 0;
+    timer = setInterval(async () => {
+      try {
+        meaning = await api<Meaning>("GET", "/search-by-meaning");
+        misses = 0;
+      } catch (cause) {
+        misses += 1;
+        if (misses >= 3) {
+          clearInterval(timer);
+          problem = explain(cause);
+        }
+        return;
+      }
+      if (meaning?.installation.state !== "running") clearInterval(timer);
+    }, 1500);
+  }
+
   const install = (): Promise<void> =>
     act(async () => {
       meaning = await api<Meaning>("POST", "/search-by-meaning/install", {});
-      clearInterval(timer);
-      timer = setInterval(async () => {
-        meaning = await api<Meaning>("GET", "/search-by-meaning").catch(() => meaning);
-        if (meaning?.installation.state !== "running") clearInterval(timer);
-      }, 1500);
+      follow();
     });
 
   onMount(() => {
     api<DocumentsView>("GET", "/documents").then((answer) => (docs = answer), (cause) => (problem = explain(cause)));
     api("GET", "/memories").then(
       () => (memoryCentre = true),
-      () => {
+      (cause) => {
+        // only a memory not yet moved to the store has the notes of MEMOIRE.md instead; any other failure is said
+        if (!(cause instanceof ApiError && cause.code === "memory_not_migrated")) {
+          problem = explain(cause);
+          return;
+        }
         memoryCentre = false;
-        api<{ notes: Note[] }>("GET", "/notes").then((answer) => (notes = answer.notes), () => undefined);
+        api<{ notes: Note[] }>("GET", "/notes").then((answer) => (notes = answer.notes), (failure) => (problem = explain(failure)));
       },
     );
-    api<Meaning>("GET", "/search-by-meaning").then((answer) => (meaning = answer), () => undefined);
+    api<Meaning>("GET", "/search-by-meaning").then((answer) => {
+      meaning = answer;
+      if (answer.installation.state === "running") follow(); // started earlier, maybe from another screen
+    }, () => undefined);
     void loadRights();
     return () => clearInterval(timer);
   });

@@ -61,6 +61,15 @@ class Memories(unittest.TestCase):
         found = call("GET", "/api/v1/memories?q=deploiement")[1]["memories"]
         self.assertEqual([m["text"] for m in found], ["Le déploiement passe par Ansible"])
 
+    def test_the_search_of_the_forgotten_notes_finds_only_them(self):
+        kept = call("POST", "/api/v1/memories", {"text": "Le serveur zq7 garde les sauvegardes"})[1]
+        gone = call("POST", "/api/v1/memories", {"text": "Le serveur zq7 est éteint le dimanche"})[1]
+        call("DELETE", "/api/v1/memories/" + gone["id"])
+        active = call("GET", "/api/v1/memories?scope=all&q=zq7")[1]["memories"]
+        self.assertEqual([m["id"] for m in active], [kept["id"]])
+        forgotten = call("GET", "/api/v1/memories?scope=all&status=deleted&q=zq7")[1]["memories"]
+        self.assertEqual([(m["id"], m["status"]) for m in forgotten], [(gone["id"], "deleted")])
+
     def test_scope_all_lists_the_notes_of_every_project_with_the_person_notes(self):
         """A note the model keeps while a project is open belongs to that project: the memory centre lists them all (it used to show only the
         notes of the person, so a project note could be neither read, corrected nor forgotten from the page: story 07 of tests/test_web_app_scenarios.py)."""

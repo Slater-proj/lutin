@@ -117,6 +117,19 @@ def skill_versions(request):
     return {"name": request.params["name"], "versions": _versions.versions(key), "locked": _versions.locked(key)}
 
 
+@route("GET", "/deleted-skills", SESSION)
+def deleted_skills(request):
+    """The skills of `skills/` that were deleted and can come back (V2 A-2): `name`, `deleted` (when) and `version`, the
+    last version with a text, to give to POST /skills/{name}/restore. Empty before the data update M-6."""
+    found = []
+    for entry in _versions.deleted():
+        folder, _slash, name = entry["key"].partition("/")
+        if folder != "skills" or not name or "/" in name or any(name.lower() == n.lower() for n, _ in _m.list_skills()):
+            continue  # a skill of a Claude project, or one written again since
+        found.append({"name": name, "deleted": entry["deleted"], "version": entry["version"]})
+    return {"skills": found}
+
+
 @route("POST", "/skills/{name}/restore", CONFIGURATOR)
 def restore_skill(request):
     """{"version": N}: the skill takes that version's text again, as a new version (a deleted skill comes back)."""

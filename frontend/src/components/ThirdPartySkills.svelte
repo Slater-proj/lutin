@@ -157,12 +157,14 @@
   const validate = (skill: Installed): Promise<void> =>
     act(async () => {
       installed = (await api<{ installed: Installed[] }>("POST", `${base}/installed/${encodeURIComponent(skill.name)}/validate`, { project: skill.project, confirm: true })).installed;
+      checked = false; // this list carries no update check: Â« Up to date Â» would be a guess
     });
 
   const remove = (skill: Installed): Promise<void> =>
     act(async () => {
       installed = (await api<{ installed: Installed[] }>("DELETE", `${base}/installed/${encodeURIComponent(skill.name)}?project=${encodeURIComponent(skill.project)}`)).installed;
       removing = "";
+      checked = false;
     });
 
   onMount(() => {

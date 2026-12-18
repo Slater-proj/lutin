@@ -12,8 +12,10 @@
 
   type Skill = { name: string; title: string; read_when: string; locked: boolean; hidden: number };
   type Version = { version: number; text: string; author: string; source: string; time: string };
+  type Gone = { name: string; deleted: string; version: number };
 
   let skills = $state<Skill[] | null>(null);
+  let gone = $state<Gone[]>([]);
   let problem = $state("");
   let busy = $state(false);
   let deleting = $state("");
@@ -60,11 +62,13 @@
 
   // the archive and history below are drawn again each time the list is read (an archive accepted or undone changes both)
   let readings = $state(0);
-  const load = (): Promise<void> =>
-    act(async () => {
-      skills = (await api<{ skills: Skill[] }>("GET", "/skills")).skills;
-      readings += 1;
-    });
+  // after every change: the list, the skills that can come back, and the archive and history below
+  async function relist(): Promise<void> {
+    skills = (await api<{ skills: Skill[] }>("GET", "/skills")).skills;
+    gone = (await api<{ skills: Gone[] }>("GET", "/deleted-skills").catch(() => ({ skills: [] as Gone[] }))).skills;
+    readings += 1;
+  }
+  const load = (): Promise<void> => act(relist);
 
   const edit = (skill: Skill): Promise<void> =>
     act(async () => {
@@ -78,16 +82,18 @@
     return act(async () => {
       if (editing) await api("PATCH", sheet(editing), { text });
       else await api("POST", "/skills", { name: name.trim(), text });
-      skills = (await api<{ skills: Skill[] }>("GET", "/skills")).skills;
+      await relist();
       reset();
     });
   };
 
   const remove = (skill: Skill): Promise<void> =>
     act(async () => {
-      skills = (await api<{ skills: Skill[] }>("DELETE", sheet(skill.name))).skills;
+      await api("DELETE", sheet(skill.name));
       deleting = "";
+      if (open === skill.name) open = "";
       if (editing === skill.name) reset();
+      await relist();
     });
 
   const showVersions = (skill: Skill): Promise<void> =>
@@ -104,13 +110,19 @@
     act(async () => {
       await api("POST", sheet(skill.name) + "/restore", { version });
       versions = (await api<{ versions: Version[] }>("GET", sheet(skill.name) + "/versions")).versions;
-      skills = (await api<{ skills: Skill[] }>("GET", "/skills")).skills;
+      await relist();
+    });
+
+  const bringBack = (skill: Gone): Promise<void> =>
+    act(async () => {
+      await api("POST", sheet(skill.name) + "/restore", { version: skill.version });
+      await relist();
     });
 
   const lock = (skill: Skill, locked: boolean): Promise<void> =>
     act(async () => {
       await api("POST", sheet(skill.name) + "/lock", { locked });
-      skills = (await api<{ skills: Skill[] }>("GET", "/skills")).skills;
+      await relist();
     });
 
   const author = (name: string): string => (name === "model" ? t("mcentre.by.model") : name === "file" ? t("skills.by_file") : t("mcentre.by.user"));
@@ -173,6 +185,21 @@
           </li>
         {/each}
       </ul>
+    {/if}
+
+    {#if gone.length > 0}
+      <details class="gone">
+        <summary>{t("skills.gone_title", gone.length)}</summary>
+        <ul class="list" aria-label={t("skills.gone_title", gone.length)}>
+          {#each gone as skill (skill.name)}
+            <li class="line">
+              <span>{skill.name}</span>
+              <span class="muted">{t("skills.gone_when", skill.deleted.replace("T", " "))}</span>
+              <button type="button" class="button quiet" disabled={busy || !may()} onclick={() => bringBack(skill)}>{t("skills.bring_back")}</button>
+            </li>
+          {/each}
+        </ul>
+      </details>
     {/if}
 
     {#if may()}

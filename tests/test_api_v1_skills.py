@@ -113,10 +113,18 @@ class Versions(unittest.TestCase):
         self.assertEqual(call("GET", "/api/v1/skills/steps.md/versions")[1]["versions"][0]["source"], "version 1")
         call("DELETE", "/api/v1/skills/steps.md")
         self.assertEqual(call("GET", "/api/v1/skills/steps.md/versions")[1]["versions"][0]["text"], "", "deleted")
+        gone = call("GET", "/api/v1/deleted-skills")[1]["skills"]  # other tests delete skills of their own
+        self.assertEqual(
+            [s["version"] for s in gone if s["name"] == "steps.md"], [3], "offered back, with its last text"
+        )
+        with mock.patch.object(proposals, "ready", lambda: False):
+            self.assertEqual(call("GET", "/api/v1/deleted-skills"), (200, {"skills": []}))
         status, answer = call("POST", "/api/v1/skills/steps.md/restore", {"version": 4})
         self.assertEqual((status, answer["error"]["code"]), (400, "invalid_request"), "the deletion has no text")
         self.assertEqual(call("POST", "/api/v1/skills/steps.md/restore", {"version": 2})[0], 200)
         self.assertEqual(call("GET", "/api/v1/skills/steps.md")[1]["text"], "# Steps\nTwo.", "it came back")
+        gone = call("GET", "/api/v1/deleted-skills")[1]["skills"]
+        self.assertNotIn("steps.md", [s["name"] for s in gone], "no longer offered")
 
     def test_lock_and_unlock(self):
         status, answer = call("POST", "/api/v1/skills/steps.md/lock", {"locked": True})

@@ -7,7 +7,8 @@
   import { t, type MessageKey } from "../lib/messages";
   import { AGENTS_GROUPS, MODELS_GROUPS, SETTINGS_GROUPS, flatten } from "../lib/menu_groups";
   import { applyMotion, MOTIONS } from "../lib/motion";
-  import { listEntries, rank, type EntryKind, type Lists, type PaletteEntry } from "../lib/palette";
+  import { listEntries, rank, settingEntries, type EntryKind, type Lists, type PaletteEntry } from "../lib/palette";
+  import { FIELDS, SECTIONS } from "../lib/settings";
   import { sweepTheme } from "../lib/theme_sweep";
   import type { Theme } from "../lib/theme";
   import Icon, { type IconName } from "./Icon.svelte";
@@ -22,6 +23,8 @@
     ...flatten(MODELS_GROUPS).map((id): PaletteEntry => ({ kind: "section", label: t(("models.tab_" + id) as MessageKey), group: t("nav.models"), target: "#/models/" + id })),
     ...THEMES.map((theme): PaletteEntry => ({ kind: "action", label: t("palette.theme_to", t(("display.theme." + theme) as MessageKey)), group: t("palette.actions"), target: "theme:" + theme })),
     ...MOTIONS.map((motion): PaletteEntry => ({ kind: "action", label: t("palette.motion_to", t(("display.motion." + motion) as MessageKey)), group: t("palette.actions"), target: "motion:" + motion })),
+    // last: within one rank a screen or a section comes before a setting of the same name (« Moteurs » is the tab, not a setting)
+    ...settingEntries(SECTIONS, FIELDS, (name) => t(("settings.f." + name) as MessageKey), (id) => t(("settings.s." + id) as MessageKey), t("nav.settings")),
   ];
   const ICON: Record<EntryKind, IconName> = { action: "plus", area: "menu", section: "settings", conversation: "chat", project: "projects", model: "models" };
 

@@ -72,7 +72,8 @@ def _write(action):
 @route("GET", "/memories", SESSION)
 def memories(request):
     """The memories of a scope (`scope`, default user; `project`; `all` for every scope and project), the oldest first; `status=deleted` lists the forgotten
-    ones, which can be restored; `q` searches the active ones by words, the best first."""
+    ones, which can be restored; `q` searches them by words (the active ones, or the forgotten ones with `status=deleted`),
+    the best first."""
     _require()
     query = request.query
     scope = query.get("scope", "user")
@@ -82,7 +83,9 @@ def memories(request):
     ):
         raise ApiError(400, "invalid_request", _t("Portée ou état inconnu."))
     if query.get("q", "").strip():
-        found = memory_store.search(query["q"], scope=None if scope == "all" else scope, limit=50)
+        found = memory_store.search(
+            query["q"], scope=None if scope == "all" else scope, limit=50, status=query.get("status", "active")
+        )
     elif scope == "all":
         found = memory_store.listing_all(query.get("status", "active"))
     else:

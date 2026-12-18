@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AUX_FUNCTIONS, entriesOf, withEntry } from "./auxiliary_models";
+import { AUX_FUNCTIONS, entriesOf, isValidEntry, withEntry } from "./auxiliary_models";
 import { catalogue } from "./messages";
 
 describe("auxiliary models", () => {
@@ -11,6 +11,13 @@ describe("auxiliary models", () => {
     const one = withEntry({ judge: "tiny:1b" }, "search", "  qwen3:1.7b ");
     expect(one).toEqual({ judge: "tiny:1b", search: "qwen3:1.7b" });
     expect(withEntry(one, "judge", "   ")).toEqual({ search: "qwen3:1.7b" });
+  });
+
+  it("refuses a name the server would drop", () => {
+    expect(isValidEntry("")).toBe(true);
+    expect(isValidEntry(" ollama:qwen3:1.7b ")).toBe(true);
+    expect(isValidEntry("qwen 3")).toBe(false);
+    expect(isValidEntry("x".repeat(101))).toBe(false);
   });
 
   it("keeps from the server only known functions with a text", () => {

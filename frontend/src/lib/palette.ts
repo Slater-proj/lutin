@@ -79,3 +79,19 @@ export function listEntries(lists: Lists, groups: Groups): PaletteEntry[] {
     .map((item): PaletteEntry => ({ kind: "model", label: groups.useModel(item.name), group: groups.models, target: "model:" + item.name, hidden: item.name }));
   return [...conversations, ...projects, ...models];
 }
+
+/** One entry per setting, leading to the section that shows it: Â« Creativity Â» is found as well as Â« General Â». `sections` is
+ * lib/settings SECTIONS (a part named like a group of fields stands for its fields), `fields` lib/settings FIELDS. */
+export function settingEntries(
+  sections: Record<string, readonly string[]>,
+  fields: readonly { name: string; group: string }[],
+  label: (field: string) => string,
+  sectionLabel: (section: string) => string,
+  root: string,
+): PaletteEntry[] {
+  return Object.entries(sections).flatMap(([section, parts]) =>
+    fields
+      .filter((field) => parts.includes(field.group))
+      .map((field): PaletteEntry => ({ kind: "section", label: label(field.name), group: root + " â€º " + sectionLabel(section), target: "#/settings/" + section, hidden: field.name })),
+  );
+}
