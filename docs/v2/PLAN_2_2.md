@@ -189,7 +189,7 @@ Decided by the maintainer on 2026-12-16 (multiple-choice questions):
    animation setting (§3.8). **Done** (CHANGELOG 2.2.0: the constellation, the sources, the activity bar, Ctrl+K,
    Settings › General › Display).
 7. Less strict where it is safe (§3.9): images in the `/v1` endpoint, a batch mode for scripts, permissions per project.
-   Images **done 2026-12-16** (ADR 0042); batch mode **done 2026-12-16** (ADR 0043); permissions per project **done 2026-12-16** (ADR 0044). A Blender add-on, asked by the maintainer during 2.2, is written with ADR 0045 **proposed** (§5, « 3D and games »: the headless runner with confirmation).
+   Images **done 2026-12-16** (ADR 0042); batch mode **done 2026-12-16** (ADR 0043); permissions per project **done 2026-12-16** (ADR 0044). A Blender add-on, asked by the maintainer during 2.2, is written with ADR 0045, **accepted 2026-12-18** (§5, « 3D and games »: the headless runner with confirmation).
 8. README and a page « using Lutin from a script » brought up to date with what the code already does. Decided by the
    maintainer on 2026-12-16: the page covers everything a script can use (the OpenAI endpoint `/v1` with text and
    images, `/api/v1` with a token, the command line, the batch mode), every example in `curl` and in Python without a

@@ -1,4 +1,4 @@
-"""The Blender add-on (ADR 0045, proposed): Lutin uses Blender, installed on this machine, without a window.
+"""The Blender add-on (ADR 0045): Lutin uses Blender, installed on this machine, without a window.
 
 Three tools for the model: `blender_scene` (what a .blend file holds, read by a script of Lutin's), `blender_rendre`
 (one frame rendered to a PNG) and `blender_script` (a Python script of the model's, run inside Blender). Each action

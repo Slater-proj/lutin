@@ -50,7 +50,7 @@ The project map (`docs/v2/PLAN_2_2.md` §3), step by step. Nothing here is in a 
   does. So do the tone of a message for the auto-replies, the flow an add-on proposes and a draft for X.
 - **Fixed**: a batch created through the API reads a relative path from Lutin's current working folder (it was read
   from the folder Lutin was started in); the command line reads it from the terminal's folder.
-- **New, proposed**: a Blender add-on (ADR 0045, waiting for the maintainer's acceptance). Off by default; once on, the
+- **New**: a Blender add-on (ADR 0045, accepted by the maintainer on 2026-12-18). Off by default; once on, the
   model can read a `.blend` scene, render a frame to a PNG shown under the answer, and run a Python script inside
   Blender. Lutin starts Blender itself without a window for each action (no server, no network), always without the
   person's Blender add-ons and the file's own scripts; a `.blend` file is never written in place. Reading and rendering

@@ -1,8 +1,9 @@
 # ADR 0045: a Blender add-on
 
-Status: **proposed** (2026-12-16). The maintainer asked during 2.2 for « a Blender plug-in so that Lutin can use it
-directly, like ComfyUI or VoiceStudio », and asked to be answered only when 2.2 is finished: the choices below were made
-without him, on the prudent side, and wait for his acceptance. Each one can change without touching the others.
+Status: **accepted** by the maintainer on 2026-12-18, as written (proposed 2026-12-16). The maintainer asked during
+2.2 for « a Blender plug-in so that Lutin can use it directly, like ComfyUI or VoiceStudio », and asked to be answered
+only when 2.2 is finished: the choices below were made without him, on the prudent side, then accepted after a
+multiple-choice question. Each one can change without touching the others. A trial with the real Blender is his.
 
 ## Context
 
